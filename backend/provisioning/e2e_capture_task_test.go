@@ -58,7 +58,8 @@ type recordedRequest struct {
 	body   map[string]any
 }
 
-func (f *fakeSCIMDownstream) handler() http.HandlerFunc {
+func (f *fakeSCIMDownstream) handler(t *testing.T) http.HandlerFunc {
+	t.Helper()
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&body)
@@ -74,17 +75,23 @@ func (f *fakeSCIMDownstream) handler() http.HandlerFunc {
 			id := fmt.Sprintf("remote-user-%d", f.nextID)
 			f.mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
+			if err := json.NewEncoder(w).Encode(map[string]string{"id": id}); err != nil {
+				t.Error(err)
+			}
 		case r.Method == http.MethodPost && r.URL.Path == "/Groups":
 			f.mu.Lock()
 			f.nextID++
 			id := fmt.Sprintf("remote-group-%d", f.nextID)
 			f.mu.Unlock()
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]string{"id": id})
+			if err := json.NewEncoder(w).Encode(map[string]string{"id": id}); err != nil {
+				t.Error(err)
+			}
 		case (r.Method == http.MethodPut || r.Method == http.MethodPatch):
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]string{})
+			if err := json.NewEncoder(w).Encode(map[string]string{}); err != nil {
+				t.Error(err)
+			}
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
 		default:
@@ -153,7 +160,7 @@ const e2eSecret = "test-bearer-token"
 func newE2EHarness(t *testing.T) *e2eHarness {
 	t.Helper()
 	downstream := &fakeSCIMDownstream{}
-	server := httptest.NewServer(downstream.handler())
+	server := httptest.NewServer(downstream.handler(t))
 	t.Cleanup(server.Close)
 
 	userRepo := idmanagement.NewMemoryModule().UserRepo
@@ -375,7 +382,9 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 			return
 		}
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]string{"id": "remote-after-retries"})
+		if err := json.NewEncoder(w).Encode(map[string]string{"id": "remote-after-retries"}); err != nil {
+			t.Error(err)
+		}
 	}))
 	t.Cleanup(server.Close)
 

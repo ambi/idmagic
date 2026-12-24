@@ -75,7 +75,6 @@ func FuzzVerifyClientAssertion(f *testing.F) {
 	f.Add("")
 	f.Add("a.b.c")
 
-	//nolint:unparam // keysFn は VerifyClientAssertion の引数の形に合わせる必要がある。
 	keysFn := func(context.Context, string) ([]map[string]any, error) {
 		return []map[string]any{jwk}, nil
 	}

@@ -27,10 +27,7 @@ export type SqlQueries = {
 }
 
 export type ConcurrencyProblem =
-  | 'row-lock-gap'
-  | 'unguarded-write'
-  | 'lock-outside-tx'
-  | 'missing-reason'
+  'row-lock-gap' | 'unguarded-write' | 'lock-outside-tx' | 'missing-reason'
 
 export type ConcurrencyFinding = {
   line: number

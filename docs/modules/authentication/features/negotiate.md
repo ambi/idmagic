@@ -78,7 +78,7 @@ SID による対応付けでは、AD の変更を同期するまで既存の Use
 
 導入と鍵の更新は [Kerberos の信頼設定と導入確認](../../../runbooks/kerberos-setup.md)に従う。
 
-チケット、SPNEGO、相互認証の応答と channel binding は `github.com/otuschhoff/gokrb5/v8` に委ねる。
+チケット、SPNEGO、相互認証の応答と channel binding は `github.com/otuschhoff/gokrb5/v9` に委ねる。
 要求ごとに keytab を読み直し、旧新 KVNO を持つファイルへ原子的に置き換えてローテーションする。
 ライブラリのプロセス内の再送拒否に加え、認証応答の共有ストアへ `krb5:` の名前空間のキーを 10 分間予約する。
 許容時刻差の両端を含む再送を、複数の API プロセスで拒否するためである。

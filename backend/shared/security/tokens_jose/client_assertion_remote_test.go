@@ -34,7 +34,9 @@ func TestClientAssertionUsesRemoteJWKSAndExpiresCachedKeys(t *testing.T) {
 		jwk := rsaPublicJWK(&current.Load().PublicKey)
 		jwk["kid"] = "client-key"
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{jwk}})
+		if err := json.NewEncoder(w).Encode(map[string]any{"keys": []any{jwk}}); err != nil {
+			t.Error(err)
+		}
 	}))
 	t.Cleanup(host.Close)
 	const uri = "https://192.0.2.1/keys"

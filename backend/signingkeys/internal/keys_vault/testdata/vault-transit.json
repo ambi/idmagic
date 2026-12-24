@@ -1,7 +1,7 @@
 {
   "counterpart": "HashiCorp Vault Transit secrets engine",
-  "counterpart_version": "Vault 2.2.2",
-  "retrieved_at": "2026-11-28",
+  "counterpart_version": "Vault 2.2.3",
+  "retrieved_at": "2026-12-25",
   "method": "mise run record-transit -- vault が 開発用サーバー（-dev、インメモリの保存、root トークン、監査デバイス、名前空間、ポリシーなし）を起動し、transit に Transit を有効にしてから往復を送った。本番の構成（監査デバイス、名前空間、ポリシー、HA の待機系）での応答は保証しない。X-Vault-Token は記録に使った使い捨ての root トークンを recorded-root-token へ置き換えた。要求は SigningKeys の HTTPTransitEngine と同じ本文とヘッダーで送り、順序は VaultKeyStore の初回取得、PS256 の署名、ローテーション、回転後の署名に合わせた。",
   "exchanges": [
     {
@@ -46,7 +46,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "eb88874c-7a2d-b220-2fe7-f73c0a2a4630",
+          "request_id": "b5bae848-e80e-c25c-ddc4-f32d92173976",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -64,10 +64,10 @@
             "keys": {
               "1": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:23.94116+09:00",
+                "creation_time": "2026-12-25T01:55:43.766066+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzbzvM5Xa90y3ISwu1BFY\nHIraW6a7t35taiMjSkxzzURPY+5PlrwjF50DhypYIPuMCMRXiA2MgRyyZOPFotVN\nA8vEC+0EZEtvyAxE+F7Gq2Ay/C/loX1BJ/cw4XA0Umx3kYUE0wLidyHDzWJ+ZDum\nCtvv9Uoh3BIAnpqDtFetvBLhm4ldmRT5DHmWTCdjhS7lcxSd0hCn/HmWcqG6wG+c\nHqjfepr/UD+yTAXQBEMRDdOXpInB5WOy/McSWJ3eEd+XEAUWpKN5dggp9Q58JvwG\n5UTdNhEJ7jdzxjuRi6d0Qqjtrj+VwKEPi5xoFe1T7ntSet8B98d+UhQNV35nS0pQ\nwQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTPDhHqws7HO3kZuObp6\n+DTHwaZUBZcnOO2QZyuYfepkkfkfkNfUqibzYnLd8d2DS+/etuFu6SlGdTcbuJ/o\nr53d+Y5PmibSv9QvZz8/v+FusGuc67P6zFD+TQArcp5R8VeM9jIcDPvUGD7Pw950\n18OjCFw2epULPF0Dnx0JsWJOZrON3jOhAUqko1ufhvyVjoJ5JNEynfYmbReea8cG\nTNbh1cOVCKLXAjnDPLVdqqdtKfy0fjZ31XhoKnfr2WUlDDXcCUesVYJ+Y0FGsgiN\nrv31e8iGvskZYm1c02LIGQyJYV0y+OOeVMCx2csdL6fwf47bqeT4/4c45S0kCvtA\nYQIDAQAB\n-----END PUBLIC KEY-----\n"
               }
             },
             "latest_version": 1,
@@ -106,7 +106,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "88a74885-90b8-afc1-9e20-475249d48eb7",
+          "request_id": "75b0ecc2-1f47-da13-f236-23a065641e55",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -124,10 +124,10 @@
             "keys": {
               "1": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:23.94116+09:00",
+                "creation_time": "2026-12-25T01:55:43.766066+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzbzvM5Xa90y3ISwu1BFY\nHIraW6a7t35taiMjSkxzzURPY+5PlrwjF50DhypYIPuMCMRXiA2MgRyyZOPFotVN\nA8vEC+0EZEtvyAxE+F7Gq2Ay/C/loX1BJ/cw4XA0Umx3kYUE0wLidyHDzWJ+ZDum\nCtvv9Uoh3BIAnpqDtFetvBLhm4ldmRT5DHmWTCdjhS7lcxSd0hCn/HmWcqG6wG+c\nHqjfepr/UD+yTAXQBEMRDdOXpInB5WOy/McSWJ3eEd+XEAUWpKN5dggp9Q58JvwG\n5UTdNhEJ7jdzxjuRi6d0Qqjtrj+VwKEPi5xoFe1T7ntSet8B98d+UhQNV35nS0pQ\nwQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTPDhHqws7HO3kZuObp6\n+DTHwaZUBZcnOO2QZyuYfepkkfkfkNfUqibzYnLd8d2DS+/etuFu6SlGdTcbuJ/o\nr53d+Y5PmibSv9QvZz8/v+FusGuc67P6zFD+TQArcp5R8VeM9jIcDPvUGD7Pw950\n18OjCFw2epULPF0Dnx0JsWJOZrON3jOhAUqko1ufhvyVjoJ5JNEynfYmbReea8cG\nTNbh1cOVCKLXAjnDPLVdqqdtKfy0fjZ31XhoKnfr2WUlDDXcCUesVYJ+Y0FGsgiN\nrv31e8iGvskZYm1c02LIGQyJYV0y+OOeVMCx2csdL6fwf47bqeT4/4c45S0kCvtA\nYQIDAQAB\n-----END PUBLIC KEY-----\n"
               }
             },
             "latest_version": 1,
@@ -175,13 +175,13 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "265322c7-14f5-cf75-9489-e59f60263848",
+          "request_id": "7c1f6b4f-abdc-f20f-a3aa-dda10c294789",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
           "data": {
             "key_version": 1,
-            "signature": "vault:v1:mCSM2bASNgomrYngMB3KFGA5aoMPTzvpavnmpNw9U9cnrIjR+41ScWedNVf36WPrgHiceebgztvnsqCARuAsZo4hNBcer5v86oXFnCeRAAE6Y075qNNWIj2p9D5o/WH5r1ea7Rlg7rzgDoZEnjYiOI2RVydodV7pcQaUoFF9CAwFTecckYXhtlI8JeuXnTcQwVSRi7pc0nRQ6MU8mqPEKhCSvulAff1mqgz6ksuTqxBcFWoKl8+CbNr5XLONDjQwxwdvuEkcqf6qy6MQGsBpKTZ0kNnz8kHdQAFhuz3/WycQffSKM+aLU1cAIdJVFpO77gKM580xCeys0V8VfJv8Xw=="
+            "signature": "vault:v1:Dx7vAKsKeoXqW2aFem6jkLUidIcFf6Kgnwf9H8LUxJspSVVfeSIINNusgb0uGChM8K2a06CwINc2VujzMjVolUmKDjE2ljNcCy/ayCb7sWbe2DzOgyWfDQYPBNc5NWu3UlzKIMWYH/RkJ96bhRQ4UTg2ehZIv8BMH7p7DOGGYBZBQydGz3d46JMqxQWBekyOfv4sz22DXeZ2sv2eyRYT+hUhLdTkKBDNFJeJGA81UzCV7zSW3i7543iZH2DpQIzNMAwpHJh0zXANZIlO+YSdpR1wEFm5UFpzru6CbwgEEZe7hmHF4X9HEUwW/iZERBfqK3NSod+Wxt4+4V90Jf4oMA=="
           },
           "wrap_info": null,
           "warnings": null,
@@ -207,7 +207,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "e31e0f29-3a02-f17d-b092-bb9b1025efa1",
+          "request_id": "7d6e7bb2-5e85-063d-6337-3887348449e9",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -225,10 +225,10 @@
             "keys": {
               "1": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:23.94116+09:00",
+                "creation_time": "2026-12-25T01:55:43.766066+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzbzvM5Xa90y3ISwu1BFY\nHIraW6a7t35taiMjSkxzzURPY+5PlrwjF50DhypYIPuMCMRXiA2MgRyyZOPFotVN\nA8vEC+0EZEtvyAxE+F7Gq2Ay/C/loX1BJ/cw4XA0Umx3kYUE0wLidyHDzWJ+ZDum\nCtvv9Uoh3BIAnpqDtFetvBLhm4ldmRT5DHmWTCdjhS7lcxSd0hCn/HmWcqG6wG+c\nHqjfepr/UD+yTAXQBEMRDdOXpInB5WOy/McSWJ3eEd+XEAUWpKN5dggp9Q58JvwG\n5UTdNhEJ7jdzxjuRi6d0Qqjtrj+VwKEPi5xoFe1T7ntSet8B98d+UhQNV35nS0pQ\nwQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTPDhHqws7HO3kZuObp6\n+DTHwaZUBZcnOO2QZyuYfepkkfkfkNfUqibzYnLd8d2DS+/etuFu6SlGdTcbuJ/o\nr53d+Y5PmibSv9QvZz8/v+FusGuc67P6zFD+TQArcp5R8VeM9jIcDPvUGD7Pw950\n18OjCFw2epULPF0Dnx0JsWJOZrON3jOhAUqko1ufhvyVjoJ5JNEynfYmbReea8cG\nTNbh1cOVCKLXAjnDPLVdqqdtKfy0fjZ31XhoKnfr2WUlDDXcCUesVYJ+Y0FGsgiN\nrv31e8iGvskZYm1c02LIGQyJYV0y+OOeVMCx2csdL6fwf47bqeT4/4c45S0kCvtA\nYQIDAQAB\n-----END PUBLIC KEY-----\n"
               }
             },
             "latest_version": 1,
@@ -267,7 +267,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "d6eb7c88-93bd-f671-cef9-ea71c5f5b452",
+          "request_id": "cddbdf1b-9fd2-f6ea-5a05-2098df3734b7",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -285,17 +285,17 @@
             "keys": {
               "1": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:23.94116+09:00",
+                "creation_time": "2026-12-25T01:55:43.766066+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzbzvM5Xa90y3ISwu1BFY\nHIraW6a7t35taiMjSkxzzURPY+5PlrwjF50DhypYIPuMCMRXiA2MgRyyZOPFotVN\nA8vEC+0EZEtvyAxE+F7Gq2Ay/C/loX1BJ/cw4XA0Umx3kYUE0wLidyHDzWJ+ZDum\nCtvv9Uoh3BIAnpqDtFetvBLhm4ldmRT5DHmWTCdjhS7lcxSd0hCn/HmWcqG6wG+c\nHqjfepr/UD+yTAXQBEMRDdOXpInB5WOy/McSWJ3eEd+XEAUWpKN5dggp9Q58JvwG\n5UTdNhEJ7jdzxjuRi6d0Qqjtrj+VwKEPi5xoFe1T7ntSet8B98d+UhQNV35nS0pQ\nwQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTPDhHqws7HO3kZuObp6\n+DTHwaZUBZcnOO2QZyuYfepkkfkfkNfUqibzYnLd8d2DS+/etuFu6SlGdTcbuJ/o\nr53d+Y5PmibSv9QvZz8/v+FusGuc67P6zFD+TQArcp5R8VeM9jIcDPvUGD7Pw950\n18OjCFw2epULPF0Dnx0JsWJOZrON3jOhAUqko1ufhvyVjoJ5JNEynfYmbReea8cG\nTNbh1cOVCKLXAjnDPLVdqqdtKfy0fjZ31XhoKnfr2WUlDDXcCUesVYJ+Y0FGsgiN\nrv31e8iGvskZYm1c02LIGQyJYV0y+OOeVMCx2csdL6fwf47bqeT4/4c45S0kCvtA\nYQIDAQAB\n-----END PUBLIC KEY-----\n"
               },
               "2": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:24.051961+09:00",
+                "creation_time": "2026-12-25T01:55:43.787349+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApOuq+mx+bV7zXVfW1JKN\nEp2uA6m4mycIpuCc4dDg5DTmWR8z3Xi/h8d+5PvUTgrCmzz3Wg3mDuXy1Mj8ZiDf\nINMxB1OV7pRdmKDvEUeOW0odjI1922S37LCTwPID/Y6RBtadYNRf49x7a+Vq8Nhx\nGpOmdmgiUEjoP1K8I7C1bRSwcqZ/6eCFqQ9Z8RBI4hX6oPwtT9QJWWQpSINioOLY\na+7OZDKVUWetzm7p+I6ovrDiTPOwmnWHkZ0UU+6TfcT3FaPmHkfgMcn7PMRzP6x8\nJREfpbQnxPu8mLSmkxk8J5Sosqkh1bi2Wpfju49g5z6cOpY9XQifVRTYPvBa3HiS\ncQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7HKCekBAFItf8kSVaALY\nflakQGS8RosCA5aEf93hY8JFf0xRaYdNe8baz2VxCZbrUPEeLQY/Q3LHkYf1wkgl\nY3KboqwKdH6bJkbWqDdXwKNkUjxgbisfuBLZckyoZDO2BnwZj+d1FJdI3i+sGAHJ\nx4ODzGxT7fJAivIT1IRo88mJ6eusE98d8fI2cZ6kFGrYf8IU2ez2ioFha6HJhpal\no4T9bJrx0DNFIjTxXTlGr59g2XfpFPN1IUqHkXHWGNoR/eMhJXgor+UtNcnXAU5G\nE6oHh0eW46y2KjHCgjmb/ZFZiA3dQidQTlq4TPDEoAy+dDPvXGfKepp8Y/jrGp1m\nIQIDAQAB\n-----END PUBLIC KEY-----\n"
               }
             },
             "latest_version": 2,
@@ -334,7 +334,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "d94385f1-873d-d646-f37f-671ec499aa89",
+          "request_id": "b1d8a88a-0540-ec17-b76d-a36669e7a3c9",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -352,17 +352,17 @@
             "keys": {
               "1": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:23.94116+09:00",
+                "creation_time": "2026-12-25T01:55:43.766066+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzbzvM5Xa90y3ISwu1BFY\nHIraW6a7t35taiMjSkxzzURPY+5PlrwjF50DhypYIPuMCMRXiA2MgRyyZOPFotVN\nA8vEC+0EZEtvyAxE+F7Gq2Ay/C/loX1BJ/cw4XA0Umx3kYUE0wLidyHDzWJ+ZDum\nCtvv9Uoh3BIAnpqDtFetvBLhm4ldmRT5DHmWTCdjhS7lcxSd0hCn/HmWcqG6wG+c\nHqjfepr/UD+yTAXQBEMRDdOXpInB5WOy/McSWJ3eEd+XEAUWpKN5dggp9Q58JvwG\n5UTdNhEJ7jdzxjuRi6d0Qqjtrj+VwKEPi5xoFe1T7ntSet8B98d+UhQNV35nS0pQ\nwQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAtTPDhHqws7HO3kZuObp6\n+DTHwaZUBZcnOO2QZyuYfepkkfkfkNfUqibzYnLd8d2DS+/etuFu6SlGdTcbuJ/o\nr53d+Y5PmibSv9QvZz8/v+FusGuc67P6zFD+TQArcp5R8VeM9jIcDPvUGD7Pw950\n18OjCFw2epULPF0Dnx0JsWJOZrON3jOhAUqko1ufhvyVjoJ5JNEynfYmbReea8cG\nTNbh1cOVCKLXAjnDPLVdqqdtKfy0fjZ31XhoKnfr2WUlDDXcCUesVYJ+Y0FGsgiN\nrv31e8iGvskZYm1c02LIGQyJYV0y+OOeVMCx2csdL6fwf47bqeT4/4c45S0kCvtA\nYQIDAQAB\n-----END PUBLIC KEY-----\n"
               },
               "2": {
                 "certificate_chain": "",
-                "creation_time": "2026-11-28T01:08:24.051961+09:00",
+                "creation_time": "2026-12-25T01:55:43.787349+09:00",
                 "hybrid_public_key": "",
                 "name": "rsa-2048",
-                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApOuq+mx+bV7zXVfW1JKN\nEp2uA6m4mycIpuCc4dDg5DTmWR8z3Xi/h8d+5PvUTgrCmzz3Wg3mDuXy1Mj8ZiDf\nINMxB1OV7pRdmKDvEUeOW0odjI1922S37LCTwPID/Y6RBtadYNRf49x7a+Vq8Nhx\nGpOmdmgiUEjoP1K8I7C1bRSwcqZ/6eCFqQ9Z8RBI4hX6oPwtT9QJWWQpSINioOLY\na+7OZDKVUWetzm7p+I6ovrDiTPOwmnWHkZ0UU+6TfcT3FaPmHkfgMcn7PMRzP6x8\nJREfpbQnxPu8mLSmkxk8J5Sosqkh1bi2Wpfju49g5z6cOpY9XQifVRTYPvBa3HiS\ncQIDAQAB\n-----END PUBLIC KEY-----\n"
+                "public_key": "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7HKCekBAFItf8kSVaALY\nflakQGS8RosCA5aEf93hY8JFf0xRaYdNe8baz2VxCZbrUPEeLQY/Q3LHkYf1wkgl\nY3KboqwKdH6bJkbWqDdXwKNkUjxgbisfuBLZckyoZDO2BnwZj+d1FJdI3i+sGAHJ\nx4ODzGxT7fJAivIT1IRo88mJ6eusE98d8fI2cZ6kFGrYf8IU2ez2ioFha6HJhpal\no4T9bJrx0DNFIjTxXTlGr59g2XfpFPN1IUqHkXHWGNoR/eMhJXgor+UtNcnXAU5G\nE6oHh0eW46y2KjHCgjmb/ZFZiA3dQidQTlq4TPDEoAy+dDPvXGfKepp8Y/jrGp1m\nIQIDAQAB\n-----END PUBLIC KEY-----\n"
               }
             },
             "latest_version": 2,
@@ -409,13 +409,13 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "b81fc435-c216-4ec2-90c1-9cf0ca47b0fc",
+          "request_id": "caedb0b2-fd88-025c-cb3f-3d309e147424",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
           "data": {
             "key_version": 2,
-            "signature": "vault:v2:JfKoNcsOXd0uHQgULTPLrj5f5uO6xiGJNPtIP+XfKZLqyQTx1uI8ULeC6V0l+LWOXPRcdTqMMSUKPpgZtLf2ogq4lGLtRP1veWvtJ224tjt6ufmimqLqtL3+IL6czKQ0CLK1SCyfVxx6O5+900qkhkba+xiI34IgMns1GJg8vy3eX/2p2H8Cplql+zD+c7vLkU82juWXLAH94zB4UtDl4Y7LMutOJ8GDNoRvoQuX2N13v0gEaw3NwXEIqkIubFt6ggS+wa/plU+VLtqbcoEsFpGPOmQ3x3kUyQCG3cdgJKp2ZMvAONMmpQpHARjFyhJlk2noWjrudIlBvWkCGN7eVQ=="
+            "signature": "vault:v2:l9PzYUQt8KVeTJP8NzYrKnJI+ks1/k/UCyNbi7RFlQTvCKn5srMpWp01lmlhKDacxf3LcuyIn6KsNrMh0v/cDJ0LQigyFHRXIrMSBVnf8iGbhKkT+TRNXCRPaaQPNbnjOWwRy9zmccYkILb4YhzRU47WcoAYuCA1HDKYHdyggJQ8RUCQJNLj7yGivJax0pgRtjXRqQGICAoAZsjEHtzJ+TZSXhVLdK52949EQVDzciWgpxYcqOrho1xi5Hme5xez7wwrLArrSj0DKAnfr7DJ/26Yl3ODv795ajiwTWbbdt8BlV1Uo/P1yHw5uPuO/YyQPs5fA89xnfNbb3BdMewcEQ=="
           },
           "wrap_info": null,
           "warnings": null,

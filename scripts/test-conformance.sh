@@ -13,8 +13,8 @@ fi
 
 # スイートのイメージの版と、イメージに入っていない実行器（scripts/run-test-plan.py）を取るリポジトリの commit。
 # 二つは同じ版を指す。版を上げるときは両方を変え、期待どおりの失敗と省略の一覧を見直す。
-suite_tag=release-v5.3.5
-suite_commit=246b2c14b8562012b02d0ac462d667fe49e1a937
+suite_tag=release-v5.3.6
+suite_commit=20a8e959e9502c3a48a04c895b06f17afcf9c02e
 suite_repository=https://gitlab.com/openid/conformance-suite.git
 
 repo_root=$(git rev-parse --show-toplevel)

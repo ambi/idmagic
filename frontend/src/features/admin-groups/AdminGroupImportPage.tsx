@@ -86,11 +86,7 @@ function importSubmitErrorMessage(t: typeof adminGroupsDictionary.ja, cause: unk
 }
 
 type GroupImportStep =
-  | 'select'
-  | 'preview_running'
-  | 'preview_result'
-  | 'apply_running'
-  | 'apply_result'
+  'select' | 'preview_running' | 'preview_result' | 'apply_running' | 'apply_result'
 
 // CSV は preview へ一度だけ送信し、apply は成功済み preview ID のみを参照する。
 export function AdminGroupImportPage({

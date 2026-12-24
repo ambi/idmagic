@@ -19,7 +19,10 @@ func TestDecode_RequiresProvenance(t *testing.T) {
 					fields[k] = v
 				}
 			}
-			data, _ := json.Marshal(fields)
+			data, err := json.Marshal(fields)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if _, err := Decode(data); err == nil {
 				t.Errorf("Decode() accepted a recording without %s", missing)
 			}

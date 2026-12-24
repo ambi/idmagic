@@ -106,7 +106,7 @@ func TestVerifyClientAssertionRejectsMalformedInput(t *testing.T) {
 	key, jwk := dpopTestKey(t)
 	jwk["kid"] = "client-key"
 	replay := newReplayStoreFake()
-	keysFn := func(_ context.Context, _ string) ([]map[string]any, error) { //nolint:unparam // error is always nil here; these cases all fail before the jwks load
+	keysFn := func(_ context.Context, _ string) ([]map[string]any, error) {
 		return []map[string]any{jwk}, nil
 	}
 	now := time.Now().UTC()

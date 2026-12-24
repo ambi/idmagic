@@ -34,7 +34,9 @@ func TestRemoteAuthorizerPreservesEmptyIDAndPolicyFacts(t *testing.T) {
 		for _, diff := range testing_httprecord.CompareJSON(want, body) {
 			t.Error(diff)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"decision": true})
+		if err := json.NewEncoder(w).Encode(map[string]any{"decision": true}); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer server.Close()
 	remote := NewRemote(server.URL)

@@ -17,10 +17,10 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 	"github.com/labstack/echo/v5"
-	"github.com/otuschhoff/gokrb5/v8/client"
-	"github.com/otuschhoff/gokrb5/v8/config"
-	"github.com/otuschhoff/gokrb5/v8/gssapi"
-	"github.com/otuschhoff/gokrb5/v8/spnego"
+	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/config"
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/spnego"
 )
 
 //spec:covers REQ-AUTHENTICATION-042, REQ-SOURCING-016: AD が発行したチケットと取り込んだ SID の対応でセッションが成立し、無効化と削除予約の後はセッションを増やさない。
@@ -70,7 +70,10 @@ func TestSambaKerberosDirectorySignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := client.NewWithPassword("alice", "EXAMPLE.COM", "Test-Alice-Password-123!", configuration, client.DisablePAReqEncPARep(true))
+	cl, err := client.NewWithPassword("alice", "EXAMPLE.COM", []byte("Test-Alice-Password-123!"), configuration, client.DisablePAReqEncPARep(true))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer cl.Destroy()
 	if err := cl.Login(); err != nil {
 		t.Fatal(err)

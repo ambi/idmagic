@@ -7,86 +7,94 @@
 #
 # 新しい許可を足すときは、なぜそれが本物の秘密ではないのかをここに書く。
 
+# prefilter は走査しないファイルを、filter は検出から外す行を選ぶ。どちらも true が除外を意味する。
+# `betterleaks fs .` はパスを `./` 付きで渡し、`betterleaks git .` は付けないので、`./` を外してから照合する。
+prefilter = '''
+matchesAny(trimPrefix(attributes["path"] ?? "", "./"), [
+  // Git の内部のファイル。履歴は mise run audit-secrets-history が走査する。
+  `^\.git/`,
+
+  // 追跡しない派生表示。入力側を走査すれば足りる。
+  `(^|/)node_modules/`,
+  `^spec/generated/`,
+  `^frontend/dist/`,
+  `^frontend/coverage/`,
+  `^site/`,
+  `^\.dev/`,
+  `^\.verification/`,
+
+  // mise run test-conformance が作る Git の対象外の作業領域。OpenID Foundation の適合試験スイートの複製（スイート自身の試験用の鍵を含む）と、使い捨てのスタックの結果を置く。リポジトリの外に対して何の権限も持たない。
+  `^\.conformance/`,
+
+  // mise run test-go-mutation が作業ツリーごとに残す、Git の対象外の変異テストの判定と被覆の記録。キーは入力から導いたハッシュであり、資格情報ではない。
+  `^\.gamut/`,
+
+  // tofu init が取得する、Git の対象外の provider の配布物。上流の実行ファイルに埋め込まれた説明文が当たるだけであり、このリポジトリの資格情報は入らない。
+  `(^|/)\.terraform/`,
+
+  // 作業用の worktree。中身は別の作業ツリーのファイルであり、それぞれの worktree で走らせる lint-repo が走査する。root 起点で書いた許可がこの下のパスには当たらないので、丸ごと外す。
+  `^\.worktrees/`,
+
+  // ローカル開発スタックの固定資格情報。dev.sh、docker-compose.dev.yaml、バックアップ訓練が起動する使い捨ての PostgreSQL とデモ利用者のもので、リポジトリの外に対して何の権限も持たない。本番で別の値を要求することは CONFIGURATION.md が定める。
+  `^dev\.sh$`,
+  `docker-compose\.dev\.yaml$`,
+  `^infra/backup/restore-drill\.sh$`,
+
+  // Directory Connector の統合テストが起動し、テストの終わりに消す OpenLDAP のコンテナの管理者パスワード。127.0.0.1 にだけ公開するテスト専用のコンテナのもので、リポジトリの外に対して何の権限も持たない。
+  `^backend/directoryconnector/(internal/)?testing_openldap/server\.go$`,
+
+  // Active Directory の読み取り方の統合テストが起動し、テストの終わりに消す Samba AD のコンテナの管理者と利用者のパスワード。infra/test/kerberos/start.sh が作る隔離した検証用の値と同じで、127.0.0.1 にだけ公開するテスト専用のコンテナのものであり、リポジトリの外に対して何の権限も持たない。
+  `^backend/directoryconnector/(internal/)?testing_sambaad/server\.go$`,
+
+  // Okta の SCIM 2.0 protocol reference の要求の例を転記した記録。password は Okta が作成の要求に入れる仮の値で、文書が「its value isn't relevant or sensitive in nature」と明記している。
+  `^backend/sourcing/internal/scim/handlers_http/testdata/okta-provisioning\.json$`,
+
+  // Chrome の CDP の仮想認証器が手元の使い捨ての E2E のスタックへ送った WebAuthn の本文の記録。authenticatorData と署名は、記録のたびに作り直す仮想認証器の公開鍵の資格情報の公開の値であり、秘密鍵は記録に含まない。
+  `^backend/authentication/internal/webauthn/usecases/testdata/chrome-virtual-authenticator\.json$`,
+
+  // RFC 6749 と RFC 6750 の要求と応答の例を転記したトークンエンドポイントの記録と、その例のクライアント資格情報の定数。値は RFC の本文に公開された例示であり、どの認可サーバーに対しても何の権限も持たない。
+  `^backend/shared/testing_oauthtwin/(recording\.go|testdata/rfc6749\.json)$`,
+
+  // RFC 8935 の 2.1 節の Figure 1 を転記した SET の配送の記録。JWT は RFC の本文に公開された例示の SET であり、発行者と受信者は example.com の架空の値で、どの受信者に対しても何の権限も持たない。
+  `^backend/sharedsignals/internal/push_http/testdata/rfc8935\.json$`,
+
+  // デモスクリプトが自分で起動したローカルサーバーに対して使う Basic 認証。demo.sh の手順そのものが公開の説明であり、値はデモ用のクライアント資格情報である。
+  `^demo\.sh$`,
+
+  // MCP クライアントの手順書を再現するスクリプトが、自分で起動したローカルの IdMagic へログインするときのデモ利用者のパスワード。dev.sh が作るデモ利用者と同じ公開の値であり、リポジトリの外に対して何の権限も持たない。
+  `^examples/mcp-client-walkthrough/walkthrough\.ts$`,
+
+  // OpenID Connect Core、Discovery と RFC 7517 の例を転記した上流 IdP の記録。値は仕様の本文に公開された例示である。
+  `^backend/authentication/internal/federation/testing_oidctwin/testdata/oidc\.json$`,
+
+  // 隔離した Samba AD が発行したチケットを Chrome が送った記録。チケットは記録のときの短い期限で失効しており、サービスの鍵は infra/test/kerberos/start.sh の検証用のパスワードから導かれる。
+  `^backend/authentication/internal/negotiate/protocol_kerberos/testdata/chrome-negotiate\.json$`,
+
+  // MSAL.NET が受け入れテストのスタックへ送った WS-Trust の記録。パスワードはテストの利用者 alice の固定値である。
+  `^backend/wsfederation/internal/handlers_http/testdata/msal-wstrust\.json$`,
+
+  // ローカル開発、E2E、適合試験の使い捨てのスタックが使うデータ鍵の親鍵。本番の鍵は配備ごとに別に作る。
+  `^infra/docker/data-master-keyset\.dev\.json$`,
+
+  // TypeSpec と設定の宣言から作る生成物。operationId と環境変数の説明文が「パスワード」を含むだけである。
+  `^spec/idmagic\.openapi\.baseline\.json$`,
+  `^backend/cmd/internal/bootstrap/startup_configuration_gen\.go$`,
+
+  // 「パスワード」という語を含むだけの文字列。UI の文言辞書、テストの固定値、TypeSpec のフィールド名、ロックファイル、文書の例示であり、値そのものが資格情報ではない。
+  `\.i18n\.ts$`,
+  `\.test\.tsx?$`,
+  `_test\.go$`,
+  `^frontend/tests/`,
+  `\.tsp$`,
+  `bun\.lock$`,
+  `\.md$`,
+])
+'''
+
+filter = '''
+// プロトコルが定める URN。SAML の認証コンテキストクラスと IdMagic の ACR 語彙であり、識別子であって秘密ではない。
+matchesAny(finding["line"], [`urn:[a-zA-Z0-9:.\-]*(?i:password|pwd)`])
+'''
+
 [extend]
 useDefault = true
-
-[[allowlists]]
-description = "追跡しない派生表示。入力側を走査すれば足りる。"
-paths = [
-  '''(^|/)node_modules/''',
-  '''^spec/generated/''',
-  '''^frontend/dist/''',
-  '''^frontend/coverage/''',
-  '''^site/''',
-  '''^\.dev/''',
-  '''^\.verification/''',
-]
-
-[[allowlists]]
-description = "mise run test-conformance が作る Git の対象外の作業領域。OpenID Foundation の適合試験スイートの複製（スイート自身の試験用の鍵を含む）と、使い捨てのスタックの結果を置く。リポジトリの外に対して何の権限も持たない。"
-paths = ['''^\.conformance/''']
-
-[[allowlists]]
-description = "mise run test-go-mutation が作業ツリーごとに残す、Git の対象外の変異テストの判定と被覆の記録。キーは入力から導いたハッシュであり、資格情報ではない。"
-paths = ['''^\.gamut/''']
-
-[[allowlists]]
-description = "作業用の worktree。中身は別の作業ツリーのファイルであり、それぞれの worktree で走らせる lint-repo が走査する。root 起点で書いた許可がこの下のパスには当たらないので、丸ごと外す。"
-paths = ['''^\.worktrees/''']
-
-[[allowlists]]
-description = "ローカル開発スタックの固定資格情報。dev.sh、docker-compose.dev.yaml、バックアップ訓練が起動する使い捨ての PostgreSQL とデモ利用者のもので、リポジトリの外に対して何の権限も持たない。本番で別の値を要求することは CONFIGURATION.md が定める。"
-paths = [
-  '''^dev\.sh$''',
-  '''docker-compose\.dev\.yaml$''',
-  '''^infra/backup/restore-drill\.sh$''',
-]
-
-[[allowlists]]
-description = "Directory Connector の統合テストが起動し、テストの終わりに消す OpenLDAP のコンテナの管理者パスワード。127.0.0.1 にだけ公開するテスト専用のコンテナのもので、リポジトリの外に対して何の権限も持たない。"
-paths = ['''^backend/directoryconnector/(internal/)?testing_openldap/server\.go$''']
-
-[[allowlists]]
-description = "Active Directory の読み取り方の統合テストが起動し、テストの終わりに消す Samba AD のコンテナの管理者と利用者のパスワード。infra/test/kerberos/start.sh が作る隔離した検証用の値と同じで、127.0.0.1 にだけ公開するテスト専用のコンテナのものであり、リポジトリの外に対して何の権限も持たない。"
-paths = ['''^backend/directoryconnector/(internal/)?testing_sambaad/server\.go$''']
-
-[[allowlists]]
-description = "Okta の SCIM 2.0 protocol reference の要求の例を転記した記録。password は Okta が作成の要求に入れる仮の値で、文書が「its value isn't relevant or sensitive in nature」と明記している。"
-paths = ['''^backend/sourcing/internal/scim/handlers_http/testdata/okta-provisioning\.json$''']
-
-[[allowlists]]
-description = "Chrome の CDP の仮想認証器が手元の使い捨ての E2E のスタックへ送った WebAuthn の本文の記録。authenticatorData と署名は、記録のたびに作り直す仮想認証器の公開鍵の資格情報の公開の値であり、秘密鍵は記録に含まない。"
-paths = ['''^backend/authentication/internal/webauthn/usecases/testdata/chrome-virtual-authenticator\.json$''']
-
-[[allowlists]]
-description = "RFC 6749 と RFC 6750 の要求と応答の例を転記したトークンエンドポイントの記録と、その例のクライアント資格情報の定数。値は RFC の本文に公開された例示であり、どの認可サーバーに対しても何の権限も持たない。"
-paths = ['''^backend/shared/testing_oauthtwin/(recording\.go|testdata/rfc6749\.json)$''']
-
-[[allowlists]]
-description = "RFC 8935 の 2.1 節の Figure 1 を転記した SET の配送の記録。JWT は RFC の本文に公開された例示の SET であり、発行者と受信者は example.com の架空の値で、どの受信者に対しても何の権限も持たない。"
-paths = ['''^backend/sharedsignals/internal/push_http/testdata/rfc8935\.json$''']
-
-[[allowlists]]
-description = "デモスクリプトが自分で起動したローカルサーバーに対して使う Basic 認証。demo.sh の手順そのものが公開の説明であり、値はデモ用のクライアント資格情報である。"
-paths = ['''^demo\.sh$''']
-
-[[allowlists]]
-description = "MCP クライアントの手順書を再現するスクリプトが、自分で起動したローカルの IdMagic へログインするときのデモ利用者のパスワード。dev.sh が作るデモ利用者と同じ公開の値であり、リポジトリの外に対して何の権限も持たない。"
-paths = ['''^examples/mcp-client-walkthrough/walkthrough\.ts$''']
-
-[[allowlists]]
-description = "「パスワード」という語を含むだけの文字列。UI の文言辞書、テストの固定値、TypeSpec のフィールド名、ロックファイル、文書の例示であり、値そのものが資格情報ではない。"
-paths = [
-  '''\.i18n\.ts$''',
-  '''\.test\.tsx?$''',
-  '''_test\.go$''',
-  '''^frontend/tests/''',
-  '''\.tsp$''',
-  '''bun\.lock$''',
-  '''\.md$''',
-]
-
-[[allowlists]]
-description = "プロトコルが定める URN。SAML の認証コンテキストクラスと IdMagic の ACR 語彙であり、識別子であって秘密ではない。"
-regexTarget = "line"
-regexes = ['''urn:[a-zA-Z0-9:.\-]*(?i:password|pwd)''']

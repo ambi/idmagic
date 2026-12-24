@@ -40,7 +40,9 @@ func TestExchangeSendsTheGrantAndProvesBothCalls(t *testing.T) {
 		if r.FormValue("token_exchange_grant") != "" || r.FormValue("subject_token") != "subject" || r.FormValue("resource") != resource {
 			t.Errorf("form = %v", r.PostForm)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]string{"access_token": "downstream", "token_type": "DPoP"})
+		if err := json.NewEncoder(w).Encode(map[string]string{"access_token": "downstream", "token_type": "DPoP"}); err != nil {
+			t.Error(err)
+		}
 	}))
 	defer server.Close()
 	client := Client{TokenURL: server.URL + "/token", ClientID: "c", ClientSecret: "s", Resource: resource, Key: key, HTTPClient: server.Client()}

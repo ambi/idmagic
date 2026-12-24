@@ -346,6 +346,7 @@ func TestRotateRefreshToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("親生成に失敗: %v", err)
 	}
+	parent.Record.TenantID = "tenant-1"
 	rotated, err := RotateRefreshToken(parent.Record, now.Add(time.Hour), entropy.Crypto())
 	if err != nil {
 		t.Fatalf("回転に失敗: %v", err)
@@ -353,6 +354,10 @@ func TestRotateRefreshToken(t *testing.T) {
 	rec := rotated.Record
 	if rec.ParentID == nil || *rec.ParentID != parent.Record.ID {
 		t.Errorf("ParentID が親を指していない: %v", rec.ParentID)
+	}
+	// 新しい記録も発行元のテナントに属する。欠けると保存先が拒否するか、別のテナントの記録になる。
+	if rec.TenantID != "tenant-1" {
+		t.Errorf("TenantID = %q, want tenant-1", rec.TenantID)
 	}
 	if rec.FamilyID != parent.Record.FamilyID {
 		t.Error("FamilyID が継承されていない")

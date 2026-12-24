@@ -26,9 +26,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
           install_args: bun
       - name: Select verification groups
         id: selection
@@ -48,9 +48,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
           install_args: bun
       - name: Require every selected verification group to succeed
         env:
@@ -65,9 +65,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       - name: Install tooling dependencies
         run: mise run setup-tools
       - name: Verify specification and generated references
@@ -89,9 +89,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       # 依存のコンパイル結果と解析結果を再利用する。鍵は依存と道具の版だけで決め、
       # 保存は main への push に限る。PR は main の結果を読むだけで、キャッシュを増やさない。
       - name: Restore Go caches
@@ -132,9 +132,9 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       - name: Restore Go caches
         id: go-cache
         uses: actions/cache/restore@v6
@@ -185,9 +185,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       - name: Restore Go caches
         id: go-cache
         uses: actions/cache/restore@v6
@@ -241,9 +241,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       - name: Install UI dependencies
         run: mise run install-ui
       - name: Verify UI (Dependencies, Lint, Format & Types)
@@ -279,9 +279,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       - name: Restore Go caches
         id: go-cache
         uses: actions/cache/restore@v6
@@ -312,9 +312,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       - name: Verify empty-database convergence
         run: mise run check-schema
 
@@ -329,9 +329,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.12.3
+          version: 2026.12.15
       # 抑止の理由と期限は、仕様ジョブの check-ci-spec が登録済みの規則として毎回確かめる。
       # 終了コードを残したまま失敗する。0 は検出なし、1 は検出あり、それ以外は検査器自身の
       # 失敗である。後段のアップロードはこの 3 つ目を SARIF ごと捨てるために status を読む。

@@ -10,8 +10,7 @@ const SEPARATOR = ' — '
 const TASK_PREFIX = 'mise run '
 
 export type FrictionTarget =
-  | { kind: 'path'; path: string; anchor?: string }
-  | { kind: 'task'; task: string }
+  { kind: 'path'; path: string; anchor?: string } | { kind: 'task'; task: string }
 
 export type FrictionEntry = { sha: string; date: string; target: FrictionTarget; detail: string }
 

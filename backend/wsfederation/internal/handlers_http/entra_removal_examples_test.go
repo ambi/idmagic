@@ -338,8 +338,14 @@ func TestEntraDomainRemovalRefusesWhileEntraStillFederatesTheDomain(t *testing.T
 				t.Fatalf("realm discovery calls = %v, want %d", realms.calls, tc.lookups)
 			}
 			after := entraRelyingParty(t, s)
-			beforeJSON, _ := json.Marshal(before)
-			afterJSON, _ := json.Marshal(after)
+			beforeJSON, err := json.Marshal(before)
+			if err != nil {
+				t.Fatal(err)
+			}
+			afterJSON, err := json.Marshal(after)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !bytes.Equal(beforeJSON, afterJSON) {
 				t.Fatalf("refused removal changed the RP:\nbefore %s\nafter  %s", beforeJSON, afterJSON)
 			}
@@ -482,7 +488,10 @@ func TestEntraDomainRemovalCanResumeAfterStorageFailure(t *testing.T) {
 				t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 			}
 			recordObservation(t, s, managedRollbackObservation(t, time.Now().UTC()))
-			before, _ := json.Marshal(entraRelyingParty(t, s))
+			before, err := json.Marshal(entraRelyingParty(t, s))
+			if err != nil {
+				t.Fatal(err)
+			}
 			*s.events = nil
 			fault := errors.New("storage unavailable")
 			if failure == "observation delete" {
@@ -494,7 +503,10 @@ func TestEntraDomainRemovalCanResumeAfterStorageFailure(t *testing.T) {
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("failed removal: status=%d body=%s, want 500", rec.Code, rec.Body.String())
 			}
-			after, _ := json.Marshal(entraRelyingParty(t, s))
+			after, err := json.Marshal(entraRelyingParty(t, s))
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !bytes.Equal(before, after) || removedEvent(t, *s.events) != nil {
 				t.Fatalf("failed removal changed the RP or emitted an event: before=%s after=%s events=%v", before, after, *s.events)
 			}

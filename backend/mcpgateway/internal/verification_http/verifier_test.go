@@ -50,17 +50,21 @@ func newRealm(t *testing.T) *realm {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": r.issuer(), "jwks_uri": r.server.URL + "/realms/default/jwks"})
+			if err := json.NewEncoder(w).Encode(map[string]any{"issuer": r.issuer(), "jwks_uri": r.server.URL + "/realms/default/jwks"}); err != nil {
+				t.Error(err)
+			}
 		case "/realms/default/jwks":
 			r.jwks.Add(1)
 			if r.failJWKS.Load() {
 				w.WriteHeader(http.StatusInternalServerError)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
+			if err := json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
 				"kty": "RSA", "kid": r.kid.Load(), "use": "sig", "alg": "PS256",
 				"n": b64(r.key.N.Bytes()), "e": b64(big.NewInt(int64(r.key.E)).Bytes()),
-			}}})
+			}}}); err != nil {
+				t.Error(err)
+			}
 		default:
 			http.NotFound(w, request)
 		}

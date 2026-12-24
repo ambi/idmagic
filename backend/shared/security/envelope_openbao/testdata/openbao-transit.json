@@ -1,7 +1,7 @@
 {
   "counterpart": "OpenBao Transit secrets engine",
-  "counterpart_version": "OpenBao 2.7.3",
-  "retrieved_at": "2026-11-28",
+  "counterpart_version": "OpenBao 2.7.4",
+  "retrieved_at": "2026-12-25",
   "method": "mise run record-transit -- openbao が 開発用サーバー（-dev、インメモリの保存、root トークン、監査デバイス、名前空間、ポリシーなし）を起動し、transit に Transit を有効にしてから往復を送った。本番の構成（監査デバイス、名前空間、ポリシー、HA の待機系）での応答は保証しない。X-Vault-Token は記録に使った使い捨ての root トークンを recorded-root-token へ置き換えた。要求は envelope_openbao の HTTPTransitEngine と同じ本文とヘッダーで送り、順序は OpenBaoMasterKeyProvider のラップと戻しに合わせた。回転と min_decryption_version の設定は運用者の操作であり、アダプターは送らない。",
   "exchanges": [
     {
@@ -46,7 +46,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "a2ece787-54c2-93cb-db31-6807ca84e98a",
+          "request_id": "27ad4893-3b85-f220-e6b7-7a491fb9c93b",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -58,7 +58,7 @@
             "exportable": false,
             "imported_key": false,
             "keys": {
-              "1": 1795795704
+              "1": 1798131342
             },
             "latest_version": 1,
             "min_available_version": 0,
@@ -99,12 +99,12 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "a41619e5-8a4a-929a-4f0c-679ab58322ea",
+          "request_id": "7cd09850-6147-fb37-da25-f2dbe64ef09d",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
           "data": {
-            "ciphertext": "vault:v1:1Bd6Si3xy6yvM943DFE/yQRbTD9QY9XSaHhqRNDNqYTexCAT70UOEi6rUzwSy8APMtoQMG2uz0oiRfd3",
+            "ciphertext": "vault:v1:iNigjeZ4okwS1rkA0+guHbRFhxWYadCwZ1Ogra+k6z6YIsoOf3/ucQxdzzhJ0M5ynadT19u0DMOgV0rR",
             "key_version": 1
           },
           "wrap_info": null,
@@ -124,7 +124,7 @@
           "X-Vault-Token": "recorded-root-token"
         },
         "body": {
-          "ciphertext": "vault:v1:1Bd6Si3xy6yvM943DFE/yQRbTD9QY9XSaHhqRNDNqYTexCAT70UOEi6rUzwSy8APMtoQMG2uz0oiRfd3"
+          "ciphertext": "vault:v1:iNigjeZ4okwS1rkA0+guHbRFhxWYadCwZ1Ogra+k6z6YIsoOf3/ucQxdzzhJ0M5ynadT19u0DMOgV0rR"
         }
       },
       "response": {
@@ -134,7 +134,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "ac83face-b7b6-3a33-40c4-b6ecb6f87117",
+          "request_id": "2b637a95-9dc8-9fda-4c8d-946bb5e053b9",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -164,7 +164,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "2d668a13-9e6f-8366-15fe-ba4b85044ab7",
+          "request_id": "78f8a487-b6c8-ac7b-ee0a-ae86a8246b49",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -176,8 +176,8 @@
             "exportable": false,
             "imported_key": false,
             "keys": {
-              "1": 1795795704,
-              "2": 1795795704
+              "1": 1798131342,
+              "2": 1798131342
             },
             "latest_version": 2,
             "min_available_version": 0,
@@ -218,12 +218,12 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "cb78d567-9367-f00c-daba-dcfbe5aa9732",
+          "request_id": "8ed8652e-d001-b009-6fe0-86acf9463a0d",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
           "data": {
-            "ciphertext": "vault:v2:6zaalBCBTH+Mo2jSqPnvje9lWQgCf5oZGLWPPq4JG4d+ts4VpSOdlCFZ4JlIhWF7hOvbI361teGdaUjI",
+            "ciphertext": "vault:v2:XdcxIswntzlAuMQHF/JOqtVDWfwGuqzy5BauLHRDHsIKyNtPo1qDja39CbQiCKYy0ga+BnlppqLdAmw3",
             "key_version": 2
           },
           "wrap_info": null,
@@ -243,7 +243,7 @@
           "X-Vault-Token": "recorded-root-token"
         },
         "body": {
-          "ciphertext": "vault:v1:1Bd6Si3xy6yvM943DFE/yQRbTD9QY9XSaHhqRNDNqYTexCAT70UOEi6rUzwSy8APMtoQMG2uz0oiRfd3"
+          "ciphertext": "vault:v1:iNigjeZ4okwS1rkA0+guHbRFhxWYadCwZ1Ogra+k6z6YIsoOf3/ucQxdzzhJ0M5ynadT19u0DMOgV0rR"
         }
       },
       "response": {
@@ -253,7 +253,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "ab85f14b-00e9-8587-835d-00223507f8b2",
+          "request_id": "fb11c19f-3b42-31b2-b4a0-fc0f810605b8",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -287,7 +287,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "82a6b1ff-90e5-e386-c95a-87e691eb4c93",
+          "request_id": "714e4414-1381-5943-29d9-6800914b528a",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,
@@ -299,7 +299,7 @@
             "exportable": false,
             "imported_key": false,
             "keys": {
-              "2": 1795795704
+              "2": 1798131342
             },
             "latest_version": 2,
             "min_available_version": 0,
@@ -330,7 +330,7 @@
           "X-Vault-Token": "recorded-root-token"
         },
         "body": {
-          "ciphertext": "vault:v1:1Bd6Si3xy6yvM943DFE/yQRbTD9QY9XSaHhqRNDNqYTexCAT70UOEi6rUzwSy8APMtoQMG2uz0oiRfd3"
+          "ciphertext": "vault:v1:iNigjeZ4okwS1rkA0+guHbRFhxWYadCwZ1Ogra+k6z6YIsoOf3/ucQxdzzhJ0M5ynadT19u0DMOgV0rR"
         }
       },
       "response": {
@@ -357,7 +357,7 @@
           "X-Vault-Token": "recorded-root-token"
         },
         "body": {
-          "ciphertext": "vault:v2:6zaalBCBTH+Mo2jSqPnvje9lWQgCf5oZGLWPPq4JG4d+ts4VpSOdlCFZ4JlIhWF7hOvbI361teGdaUjI"
+          "ciphertext": "vault:v2:XdcxIswntzlAuMQHF/JOqtVDWfwGuqzy5BauLHRDHsIKyNtPo1qDja39CbQiCKYy0ga+BnlppqLdAmw3"
         }
       },
       "response": {
@@ -367,7 +367,7 @@
           "Content-Type": "application/json"
         },
         "body": {
-          "request_id": "28bbf46e-cd6c-efb7-0e67-3dce334426c5",
+          "request_id": "d720ce17-ae57-2954-32f7-5d54fe23dfae",
           "lease_id": "",
           "renewable": false,
           "lease_duration": 0,

@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/otuschhoff/gokrb5/v8/crypto"
-	"github.com/otuschhoff/gokrb5/v8/gssapi"
-	"github.com/otuschhoff/gokrb5/v8/iana/nametype"
-	"github.com/otuschhoff/gokrb5/v8/keytab"
-	"github.com/otuschhoff/gokrb5/v8/spnego"
-	"github.com/otuschhoff/gokrb5/v8/types"
+	"github.com/otuschhoff/gokrb5/v9/crypto"
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/keytab"
+	"github.com/otuschhoff/gokrb5/v9/spnego"
+	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 // chromeNegotiate は frontend の外の記録の道具（chrome_record_test.go、mise run record-negotiate）が
@@ -42,7 +42,7 @@ func recordedServiceKeytab(t *testing.T, etypeID int32, kvno uint32) *keytab.Key
 		t.Fatal(err)
 	}
 	// AD のユーザーのアカウントの AES の salt は realm と sAMAccountName である。RC4 では使われない。
-	key, err := etype.StringToKey("Test-Service-Password-123!", "EXAMPLE.COMsvc-sso", etype.GetDefaultStringToKeyParams())
+	key, err := etype.StringToKey([]byte("Test-Service-Password-123!"), "EXAMPLE.COMsvc-sso", etype.GetDefaultStringToKeyParams())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,10 @@ func TestChromeNegotiate_TokenCarriesNoChannelBindings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := bindings.MD5Hash()
+	expected, err := bindings.MD5Hash()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if bytes.Equal(bnd, expected[:]) {
 		t.Fatalf("Chrome now sends the tls-server-end-point binding; record again and accept it (issue #115)")
 	}
