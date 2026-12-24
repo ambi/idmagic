@@ -28,6 +28,7 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
+	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	"github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signinpolicy"
@@ -48,8 +49,12 @@ const (
 )
 
 type tdOptions struct {
-	// totpSecret が空なら、利用者は第二要素を持たない。このファイルのテストはすべて第二要素を持つ。
+	// totpSecret が空なら、利用者は第二要素を持たない。
 	totpSecret string
+	// passwordOnly は、テナントのデフォルトのポリシーを置かず、パスワードだけでログインを完了させる。
+	passwordOnly bool
+	// webAuthn は、第二要素の WebAuthn の API を使えるようにする。
+	webAuthn bool
 	// trustedDeviceMaxAgeSeconds はテナントの信頼済みデバイス有効期間。0 は機能無効。
 	trustedDeviceMaxAgeSeconds int
 	// allowTrustedDevice は MFA ルールの allow_trusted_device。nil は既定 (true)。
@@ -58,12 +63,13 @@ type tdOptions struct {
 
 type tdServer struct {
 	url    string
+	users  userports.UserRepository
 	mu     sync.Mutex
 	events []spec.DomainEvent
 }
 
-// newTdServer は、TOTP を持ちテナントのデフォルトのポリシーが MFA を要求する利用者を 1 人置き、
-// Authentication の経路だけを載せたサーバーを返す。
+// newTdServer は、opts の第二要素を持つ利用者を 1 人置き、Authentication の経路だけを載せたサーバーを
+// 返す。opts.passwordOnly でなければ、テナントのデフォルトのポリシーが MFA を要求する。
 func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 	t.Helper()
 	ctx := context.Background()
@@ -106,32 +112,47 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 			t.Fatalf("seed mfa factor: %v", err)
 		}
 	}
+	if err := memory.PasswordHistoryRepo.Add(ctx, "user_alice", hash, now); err != nil {
+		t.Fatalf("seed password history: %v", err)
+	}
 	policies := signinpolicy.NewMemoryModule().DefaultRepo
-	if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-		Rules: []policydomain.SignInRule{{
-			RuleID: "default", Name: "Require MFA", Enabled: true,
-			RequiredAuthn:      policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
-			AllowTrustedDevice: opts.allowTrustedDevice,
-		}},
-	}); err != nil {
-		t.Fatalf("seed sign-in policy: %v", err)
+	if !opts.passwordOnly {
+		if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
+			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
+			Rules: []policydomain.SignInRule{{
+				RuleID: "default", Name: "Require MFA", Enabled: true,
+				RequiredAuthn:      policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
+				AllowTrustedDevice: opts.allowTrustedDevice,
+			}},
+		}); err != nil {
+			t.Fatalf("seed sign-in policy: %v", err)
+		}
+	}
+	module := authentication.Module{
+		SessionStore:        memory.SessionStore,
+		TrustedDeviceRepo:   memory.TrustedDeviceRepo,
+		MfaFactorRepo:       memory.MfaFactorRepo,
+		PasswordHistoryRepo: memory.PasswordHistoryRepo,
+		PasswordHasher:      hasher,
+	}
+	if opts.webAuthn {
+		rp, err := authentication.NewWebAuthn("idp.test", "idmagic", []string{tdIssuer})
+		if err != nil {
+			t.Fatalf("webauthn rp: %v", err)
+		}
+		module.WebAuthnRP = rp
+		module.WebAuthnCredentialRepo = memory.WebAuthnCredentialRepo
+		module.WebAuthnSessionStore = memory.WebAuthnSessionStore
 	}
 
-	server := &tdServer{}
+	server := &tdServer{users: users}
 	e := newModuleServer(&testing_server.Server{
 		Emit: func(event spec.DomainEvent) {
 			server.mu.Lock()
 			defer server.mu.Unlock()
 			server.events = append(server.events, event)
 		},
-		Module: authentication.Module{
-			SessionStore:        memory.SessionStore,
-			TrustedDeviceRepo:   memory.TrustedDeviceRepo,
-			MfaFactorRepo:       memory.MfaFactorRepo,
-			PasswordHistoryRepo: memory.PasswordHistoryRepo,
-			PasswordHasher:      hasher,
-		},
+		Module:     module,
 		TenantRepo: tenants,
 		Routes: authentication.RouteDeps{
 			UserRepo:                users,
@@ -164,6 +185,19 @@ func (s *tdServer) emitted(eventType string) bool {
 	return slices.ContainsFunc(s.events, func(event spec.DomainEvent) bool { return event.EventType() == eventType })
 }
 
+// emittedOf は、server が発行した型 E のイベントを発行順に返す。
+func emittedOf[E spec.DomainEvent](server *tdServer) []E {
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	var found []E
+	for _, event := range server.events {
+		if typed, ok := event.(E); ok {
+			found = append(found, typed)
+		}
+	}
+	return found
+}
+
 // csrf は CSRF cookie を発行する GET を送り、double-submit のトークンを返す。
 func (s *tdServer) csrf(t *testing.T, client *http.Client) string {
 	t.Helper()
@@ -181,32 +215,55 @@ func (s *tdServer) csrf(t *testing.T, client *http.Client) string {
 	return body.CSRFToken
 }
 
-// post は JSON を送り、状態コードと応答本文、Set-Cookie を返す。
-func (s *tdServer) post(t *testing.T, client *http.Client, path, csrf string, payload any) (int, tdFlow, []*http.Cookie) {
+// tdResponse は、本文を読み終えた応答である。
+type tdResponse struct {
+	status  int
+	header  http.Header
+	body    []byte
+	cookies []*http.Cookie
+}
+
+// send は header を付けて payload を JSON で送り、拒否された応答もそのまま返す。
+func (s *tdServer) send(
+	t *testing.T, client *http.Client, method, path string, header map[string]string, payload any,
+) tdResponse {
 	t.Helper()
 	encoded, err := json.Marshal(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	request, err := http.NewRequest(http.MethodPost, s.base()+path, bytes.NewReader(encoded))
+	request, err := http.NewRequest(method, s.base()+path, bytes.NewReader(encoded))
 	if err != nil {
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("Origin", tdIssuer)
+	for name, value := range header {
+		request.Header.Set(name, value)
+	}
 	response, err := client.Do(request)
 	if err != nil {
-		t.Fatalf("POST %s: %v", path, err)
+		t.Fatalf("%s %s: %v", method, path, err)
 	}
 	defer response.Body.Close()
+	body, err := io.ReadAll(response.Body)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return tdResponse{status: response.StatusCode, header: response.Header, body: body, cookies: response.Cookies()}
+}
+
+// post は double-submit を揃えて JSON を送り、状態コードと応答本文、Set-Cookie を返す。
+func (s *tdServer) post(t *testing.T, client *http.Client, path, csrf string, payload any) (int, tdFlow, []*http.Cookie) {
+	t.Helper()
+	response := s.send(t, client, http.MethodPost, path,
+		map[string]string{"X-Csrf-Token": csrf, "Origin": tdIssuer}, payload)
 	var flow tdFlow
-	if response.StatusCode == http.StatusOK {
-		if err := json.NewDecoder(response.Body).Decode(&flow); err != nil {
+	if response.status == http.StatusOK {
+		if err := json.Unmarshal(response.body, &flow); err != nil {
 			t.Fatalf("decode %s: %v", path, err)
 		}
 	}
-	return response.StatusCode, flow, response.Cookies()
+	return response.status, flow, response.cookies
 }
 
 // getJSON は GET の JSON 本文を返す。

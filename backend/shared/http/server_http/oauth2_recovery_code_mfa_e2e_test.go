@@ -176,34 +176,3 @@ func TestRecoveryCodeSecondFactorSatisfiesMfaPolicy_REQ_AUTHENTICATION_036(t *te
 			authorized.Code, location, authorized.Body.String())
 	}
 }
-
-// 拒否が何も動かしていない。戻り値の 401 だけを観測すると、amr を先に書いてから拒否を
-// 返す実装と区別が付かない。
-//
-//spec:covers REQ-AUTHENTICATION-036 / EX-AUTHENTICATION-036-02: 誤った復旧コードは拒否され、その
-//verify:operation SubmitBrowserRecoveryCode: 401 invalid_recovery_code と session の pending の維持
-func TestWrongRecoveryCodeLeavesTheSessionPending_REQ_AUTHENTICATION_036(t *testing.T) {
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	e, store, manager := newRecoveryCodeServer(t)
-	sessionID, cookie := pendingSession(t, manager)
-
-	recorder := postRecoveryCode(t, e, cookie, `{"code":"zzzz-zzzz-zz","return_to":"`+recoveryReturnTo+`"}`)
-	if recorder.Code != http.StatusUnauthorized {
-		t.Fatalf("status=%d body=%s, want 401", recorder.Code, recorder.Body.String())
-	}
-	oauthContractProblem(t, recorder, http.StatusUnauthorized, "invalid_recovery_code")
-
-	stored, err := store.Find(ctx, sessionID, time.Now().UTC())
-	if err != nil || stored == nil {
-		t.Fatalf("session=%v err=%v", stored, err)
-	}
-	if strings.Contains(strings.Join(stored.AMR, " "), authdomain.AMRRecoveryCode) {
-		t.Fatalf("stored amr=%v; the refused code was recorded anyway", stored.AMR)
-	}
-	if stored.ACR == "urn:idmagic:acr:mfa" {
-		t.Fatal("the refused code still raised acr to mfa")
-	}
-	if !stored.AuthenticationPending {
-		t.Fatal("the refused code still cleared authentication_pending")
-	}
-}

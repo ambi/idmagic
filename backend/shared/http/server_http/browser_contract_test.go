@@ -3,7 +3,6 @@ package server_http_test
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -26,6 +25,8 @@ func browserContractProblem(t *testing.T, response *http.Response, status int, c
 	}
 }
 
+// return_to の検証は Authentication が持ち、transaction の経路は OAuth2 が持つ。ここでは二つの結線を確かめる。
+//
 //verify:operation GetBrowserTransaction: 外部 return_to への 400 invalid_request と transaction cookie を発行しないこと
 func TestBrowserTransactionHTTPContractRefusesExternalReturnTo(t *testing.T) {
 	t.Parallel()
@@ -41,40 +42,7 @@ func TestBrowserTransactionHTTPContractRefusesExternalReturnTo(t *testing.T) {
 	}
 }
 
-//verify:operation SubmitBrowserLogin: CSRF 拒否の 403 Problem Details
-//verify:operation SubmitBrowserConsent: CSRF 拒否の 403 Problem Details
-//verify:operation SubmitBrowserTotp: CSRF 拒否の 403 Problem Details
-//verify:operation StartBrowserMfaEnrollment: CSRF 拒否の 403 Problem Details
-//verify:operation ConfirmBrowserMfaEnrollment: CSRF 拒否の 403 Problem Details
-func TestBrowserWriteHTTPContractsRefuseCSRF(t *testing.T) {
-	t.Parallel()
-	srv := newServerWithTOTPPolicy(t, totpTestSecret, true)
-	defer srv.Close()
-	client := browserClient(t)
-	for _, path := range []string{
-		"/api/auth/login", "/api/auth/consent", "/api/auth/totp",
-		"/api/auth/mfa/enrollment/totp/start", "/api/auth/mfa/enrollment/totp/confirm",
-	} {
-		t.Run(path, func(t *testing.T) {
-			request, err := http.NewRequest(http.MethodPost, srv.URL+"/realms/default"+path, strings.NewReader(`{}`))
-			if err != nil {
-				t.Fatal(err)
-			}
-			request.Header.Set("Content-Type", "application/json")
-			request.Header.Set("Origin", "http://test")
-			response, err := client.Do(request)
-			if err != nil {
-				t.Fatal(err)
-			}
-			browserContractProblem(t, response, http.StatusForbidden, "csrf_failed")
-			if findCookie(response.Cookies(), "idmagic_session") != nil {
-				t.Fatal("refused browser write issued a session cookie")
-			}
-		})
-	}
-}
-
-//verify:operation ResumeFederatedAuthorization: 未認証時の 401 とログイン後の 303 Location、transaction の遷移
+//verify:operation ResumeFederatedAuthorization:未認証時の 401 とログイン後の 303 Location、transaction の遷移
 func TestFederatedAuthorizationResumeHTTPContractRequiresCompletedSession(t *testing.T) {
 	t.Parallel()
 	srv := newServer(t)

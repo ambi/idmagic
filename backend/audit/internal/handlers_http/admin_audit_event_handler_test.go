@@ -366,7 +366,7 @@ func TestAdminAuditEventsAllTenantsRejectsSystemAdminOutsideControlPlaneTenant(t
 
 // 同じ範囲で答える。REQ-AUDIT-007。
 //
-//spec:covers EX-AUDIT-007-01: システム経路は全テナントの監査イベントを返し、エクスポートも 1 件参照も
+//spec:covers REQ-AUDIT-007, EX-AUDIT-007-01: システム経路は全テナントの監査イベントを返し、エクスポートも 1 件参照も
 //verify:operation ListSystemAuditEvents: 制御面主体の GET の 200 本文は全テナントの監査イベントを返す。
 //verify:operation ExportSystemAuditEvents: 制御面主体のエクスポートの 200 本文は全テナントのイベントを attachment として返す。
 //verify:operation GetSystemAuditEvent: 他テナントの ID を指定した GET の 200 本文の識別子、所属、種類、時刻とペイロードを照合する。

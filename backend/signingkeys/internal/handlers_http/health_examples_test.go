@@ -209,7 +209,7 @@ func TestKeyProviderOutageIsVisibleInHealthWhileJWKSServesCachedKeys(t *testing.
 	}
 }
 
-//spec:covers EX-SIGNINGKEYS-009-01: 制御面テナントで admin だけを持つ operator と、他テナントで Group 経由の system_admin を持つ tenant-operator は、署名鍵ヘルス一覧を access_denied で拒否され、応答は他テナントの識別子、提供元、active_kid、鍵数、到達性を含まず、全テナントの読み出しも起きない。tenant-operator が自テナントの鍵一覧は読めることで、Group 由来のロールが効いていることを対照にする。
+//spec:covers REQ-SIGNINGKEYS-009, EX-SIGNINGKEYS-009-01: 制御面テナントで admin だけを持つ operator と、他テナントで system_admin を直接持つ acme-operator と、Group 経由で持つ tenant-operator は、署名鍵ヘルス一覧を access_denied で拒否され、応答は他テナントの識別子、提供元、active_kid、鍵数、到達性を含まず、全テナントの読み出しも起きない。tenant-operator が自テナントの鍵一覧は読めることで、Group 由来のロールが効いていることを対照にする。
 func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 	keyStore, err := signingmemory.NewInMemoryKeyStore()
 	if err != nil {
@@ -243,6 +243,7 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 		realm string
 	}{
 		{"operator", healthUser("operator", tenancydomain.DefaultTenantID, "admin"), tenancydomain.DefaultRealm},
+		{"acme-operator", healthUser("acme-operator", tenantA, "system_admin"), tenantA},
 		{"tenant-operator", healthUser("tenant-operator", tenantA), tenantA},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

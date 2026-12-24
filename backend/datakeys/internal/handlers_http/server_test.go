@@ -15,6 +15,7 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
+	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -37,6 +38,10 @@ type dataKeyServer struct {
 	AuthnResolver authdomain.AuthenticationContextResolver
 	// Identities を渡すと、主体と API アクセストークンをこの代役から引く。
 	Identities *testing_http.Identities
+	// Emit は発行されたイベントの送り先である。nil なら捨てる。
+	Emit func(spec.DomainEvent)
+	// Jobs は再暗号化のジョブの投入先である。
+	Jobs jobsports.Enqueuer
 }
 
 // newDataKeyServer は、組み立て地点と同じ Echo の設定とテナントの解決の上に、DataKeys の経路だけを
@@ -44,7 +49,10 @@ type dataKeyServer struct {
 func newDataKeyServer(s dataKeyServer) *echo.Echo {
 	deps := support.Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		Emit: func(spec.DomainEvent) {},
+		Emit: s.Emit,
+	}
+	if deps.Emit == nil {
+		deps.Emit = func(spec.DomainEvent) {}
 	}
 	sessions := authentication.Module{AuthnResolver: s.AuthnResolver}
 	authenticator := &support.Authenticator{
@@ -61,7 +69,7 @@ func newDataKeyServer(s dataKeyServer) *echo.Echo {
 	}
 	hostTenant, pathTenant := tenancy.Module{TenantRepo: s.TenantRepo}.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
 	return testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
-		s.Module.RegisterRoutes(g, datakeys.RouteDeps{Deps: deps, Authenticator: authenticator, TenantRepo: s.TenantRepo})
+		s.Module.RegisterRoutes(g, datakeys.RouteDeps{Deps: deps, Authenticator: authenticator, TenantRepo: s.TenantRepo, Jobs: s.Jobs})
 	})
 }
 
