@@ -91,6 +91,7 @@ func RotateRefreshToken(parent *RefreshTokenRecord, now time.Time, random entrop
 	parentID := parent.ID
 	rec := &RefreshTokenRecord{
 		ID:                id,
+		TenantID:          parent.TenantID,
 		Hash:              HashRefreshToken(token),
 		FamilyID:          parent.FamilyID,
 		ParentID:          &parentID,
