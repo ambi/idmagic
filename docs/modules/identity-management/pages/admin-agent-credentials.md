@@ -34,7 +34,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | trustBundles | ready | ワークロード ID 連携を管理 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 連携](../../workloadidentity/pages/admin-workload-identity.md) / ready | なし |
 | registerProvider | ready | ワークロード ID 連携先を登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |
 | workloadBindings | ready | ワークロードの関連付けを試行、追加、編集、有効化、無効化または削除 | 常時 | IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.UpdateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding | 一致を表示し、保存した関連付けを再取得する | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
-| resourceServer | ready | リソースサーバーを登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの登録](../../oauth2/pages/admin-mcp-resource-server-create.md) / ready | なし |
+| resourceServer | ready | リソースサーバーを登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの登録](../../oauth2/pages/admin-mcp-resource-server-create.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 
 ## 表示状態

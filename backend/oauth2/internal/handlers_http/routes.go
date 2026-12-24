@@ -107,6 +107,7 @@ type Deps struct {
 	RelationChecker accessports.RelationChecker
 	HostedMcp       *HostedMcpRuntime
 	McpForwarder    oauthports.McpForwarder
+	McpConnectors   oauthports.McpConnectorRegistrar
 	// McpToolDiscovery は公開された MCP サーバーへの取得の通信である (REQ-OAUTH2-095)。
 	McpToolDiscovery oauthports.McpServerFetcher
 	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients (client

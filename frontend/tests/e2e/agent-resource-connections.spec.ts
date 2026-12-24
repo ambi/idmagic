@@ -34,10 +34,7 @@ test('administrator assigns a stage to an agent on the connection page', async (
     )
     await setInputValue(view, '#resource', `https://catalog-${suffix}.example/mcp`)
     await setInputValue(view, '#name', connection)
-    await setInputValue(view, '#scopes', 'documents:read')
-    // Gateway を使わない接続先として登録し、登録後に一覧へ戻る。
-    // セルフホスト型のツールと変更度は Gateway の設定の規則にあり、IdMagic には登録しない。
-    expect(await view.evaluate(`document.querySelector('#gateway-tool-name')===null`)).toBe(true)
+    // 登録は名前と URL だけで、続けて割当の画面が開く。
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
     const serverPath = await connectionPath(view, connection)

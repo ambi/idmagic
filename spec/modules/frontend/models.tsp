@@ -3,7 +3,7 @@ namespace IdMagicUi;
 using TypeSpec.Reflection;
 
 /** ページの領域。 */
-enum Area { authentication, account, admin, system }
+enum Area { authentication, account, admin, gateway, system }
 
 /** 利用者の作業による UI の分類。API の所有モジュールとは独立させる。 */
 enum Category {

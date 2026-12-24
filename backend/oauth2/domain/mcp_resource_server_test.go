@@ -1,9 +1,7 @@
 package domain
 
 import (
-	"encoding/json"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +58,6 @@ func TestMcpResourceServerValidate_rejectsResourceWithFragment(t *testing.T) {
 func TestMcpResourceServerValidate_scopesMayBeEmptyButNotTiers(t *testing.T) {
 	m := validMcpResourceServer()
 	m.Scopes = nil
-	m.AccessRules = nil
 	m.ScopeHints = nil
 	if err := m.Validate(); err != nil {
 		t.Fatalf("empty scopes rejected: %v", err)
@@ -131,51 +128,6 @@ func TestMcpResourceServer_IsActive(t *testing.T) {
 	m.State = McpResourceServerDisabled
 	if m.IsActive() {
 		t.Error("expected Disabled state to report IsActive() == false")
-	}
-}
-
-//spec:covers REQ-OAUTH2-117: 保存済みの規則の token_exchange_resources は読み込みで捨て、交換先にしない
-func TestStoredRuleExchangeResourcesAreIgnored(t *testing.T) {
-	var server McpResourceServer
-	if err := json.Unmarshal([]byte(`{"access_rules":[{"resource_type":"document","relation":"viewer","scopes":["read"],"token_exchange_resources":["https://storage.example/mcp"]}]}`), &server); err != nil {
-		t.Fatal(err)
-	}
-	encoded, err := json.Marshal(server.AccessRules)
-	if err != nil || strings.Contains(string(encoded), "token_exchange_resources") {
-		t.Errorf("access rules kept the exchange target: %s %v", encoded, err)
-	}
-}
-
-func TestMcpResourceServerValidateAccessRules(t *testing.T) {
-	valid := ResourceAccessRule{ResourceType: "document", Relation: "viewer", Scopes: []string{"docs.read"}}
-	many := make([]ResourceAccessRule, MaxResourceAccessRules+1)
-	for i := range many {
-		many[i] = ResourceAccessRule{ResourceType: "document", Relation: "r" + strconv.Itoa(i), Scopes: []string{"docs.read"}}
-	}
-	cases := []struct {
-		name  string
-		rules []ResourceAccessRule
-		ok    bool
-	}{
-		{"正常", []ResourceAccessRule{valid}, true},
-		{"64 文字の名前", []ResourceAccessRule{{ResourceType: strings.Repeat("a", 64), Relation: "viewer", Scopes: []string{"docs.read"}}}, true},
-		{"65 文字の名前", []ResourceAccessRule{{ResourceType: strings.Repeat("a", 65), Relation: "viewer", Scopes: []string{"docs.read"}}}, false},
-		{"大文字の型", []ResourceAccessRule{{ResourceType: "Document", Relation: "viewer", Scopes: []string{"docs.read"}}}, false},
-		{"空の関係", []ResourceAccessRule{{ResourceType: "document", Scopes: []string{"docs.read"}}}, false},
-		{"組の重複", []ResourceAccessRule{valid, valid}, false},
-		{"空のスコープ", []ResourceAccessRule{{ResourceType: "document", Relation: "viewer"}}, false},
-		{"登録にないスコープ", []ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"other"}}}, false},
-		{"上限の超過", many, false},
-		{"上限ちょうど", many[:MaxResourceAccessRules], true},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			m := validMcpResourceServer()
-			m.AccessRules = tc.rules
-			if err := m.Validate(); (err == nil) != tc.ok {
-				t.Fatalf("err=%v, want ok=%v", err, tc.ok)
-			}
-		})
 	}
 }
 

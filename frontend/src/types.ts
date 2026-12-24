@@ -610,13 +610,6 @@ export type ResourceAccessLimit = {
   window_seconds: number
 }
 
-// ResourceAccessRule はツール以外の操作の規則である。ツールの規則は Gateway が持つ (REQ-OAUTH2-064)。
-export type ResourceAccessRule = {
-  resource_type: string
-  relation: string
-  scopes: string[]
-}
-
 export type HostedMcpConfiguration = {
   upstream_url: string
   authentication: 'token_exchange' | 'upstream_oauth'
@@ -676,10 +669,11 @@ export type McpResourceServer = {
   gateway_id?: string
   gateway_path?: string
   gateway_hosting?: McpGateway['hosting']
+  // gateway_aggregation は、接続先が上流ではなく集約に対応することを表す。
+  gateway_aggregation?: boolean
   client_id?: string
   hosting?: HostedMcpConfiguration
   gateway_dpop_jwk?: Record<string, unknown>
-  access_rules?: ResourceAccessRule[]
   // downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
   downstream?: McpDownstreamDestination
   // ai_application_ids はこの接続先が AI アプリとして許可した OIDC のアプリケーションの ID である (REQ-OAUTH2-121)。
@@ -1552,14 +1546,6 @@ export type AdminAgentDelegation = {
 export type UpstreamOAuthConnectorStatus = 'active' | 'disabled'
 export type UpstreamOAuthConnectionStatus = 'active' | 'reauthorization_required'
 
-export type UpstreamOAuthExecutionRule = {
-  id: string
-  method: string
-  origin: string
-  path_prefix: string
-  required_scopes: string[]
-}
-
 export type UpstreamOAuthConnector = {
   id: string
   tenant_id: string
@@ -1572,7 +1558,6 @@ export type UpstreamOAuthConnector = {
   token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post'
   client_secret_configured: boolean
   allowed_scopes: string[]
-  rules: UpstreamOAuthExecutionRule[]
   created_at: string
   updated_at: string
 }
@@ -1586,7 +1571,6 @@ export type UpstreamOAuthConnectorCreateInput = {
   token_endpoint_auth_method?: UpstreamOAuthConnector['token_endpoint_auth_method']
   client_secret: string
   allowed_scopes: string[]
-  rules: UpstreamOAuthExecutionRule[]
 }
 
 export type UpstreamOAuthMyConnection = {

@@ -6,6 +6,7 @@ import { CopyableValue } from '../../components/CopyableValue'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import { MCP_STAGES, MCP_TIER_SCOPES, stageTools } from '../../lib/mcpAccess'
 import type {
@@ -56,6 +57,7 @@ export function AdminMcpResourceServerDetailPage({
   }
   const [server, setServer] = useState(initialServer)
   const [applications, setApplications] = useState(initialApplications)
+  const gateway = gatewayURLOf(server)
 
   return (
     <AdminShell
@@ -98,21 +100,11 @@ export function AdminMcpResourceServerDetailPage({
             value={server.resource}
             copyLabel={t.copyConnectionURL}
           />
-          <p className="text-sm font-medium">
-            {t.accessTokenLifetime.replace(
-              '{seconds}',
-              String(server.access_token_ttl_seconds ?? 600),
-            )}
-          </p>
-          <p className="text-sm text-slate-600">{t.accessTokenLifetimeHelp}</p>
-          {server.gateway_id && (
-            <a
-              className="text-sm underline"
-              href={tenantURL(`/admin/mcp-gateways/${server.gateway_id}`)}
-            >
-              {t.gatewayName} / {server.gateway_path}
+          {gateway ? (
+            <a className="text-sm underline" href={gateway}>
+              {t.openInGateway}
             </a>
-          )}
+          ) : null}
         </Card>
         <Card className="p-6">
           <McpAiApplications

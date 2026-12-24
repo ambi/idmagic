@@ -11,6 +11,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -24,9 +25,7 @@ type mcpResourceServerRequest struct {
 	Resource   string                                   `json:"resource"`
 	Name       string                                   `json:"name"`
 	Scopes     []string                                 `json:"scopes"`
-	// AccessRules は、更新で省くと変えない (REQ-OAUTH2-064)。
-	AccessRules []oauthdomain.ResourceAccessRule   `json:"access_rules"`
-	State       oauthdomain.McpResourceServerState `json:"state"`
+	State      oauthdomain.McpResourceServerState       `json:"state"`
 	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
 	AIApplicationIDs      *[]string `json:"ai_application_ids"`
 	AccessTokenTTLSeconds *int32    `json:"access_token_ttl_seconds"`
@@ -36,18 +35,12 @@ type mcpResourceServerRequest struct {
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
-	// 規則を持たない登録も null でなく空の配列で返す。
-	accessRules := make([]resourceAccessRuleResponse, len(m.AccessRules))
-	for i, rule := range m.AccessRules {
-		accessRules[i] = toResourceAccessRuleResponse(rule)
-	}
 	response := map[string]any{
 		"tenant_id":                         m.TenantID,
 		"id":                                m.ID,
 		"resource":                          m.Resource,
 		"name":                              m.Name,
 		"scopes":                            m.Scopes,
-		"access_rules":                      accessRules,
 		"access_token_ttl_seconds":          m.TokenLifetimeSeconds(),
 		"dpop_bound_access_tokens_required": m.RequiresDPoP(),
 		// 許可した AI アプリがない登録も null でなく空の配列で返す。
@@ -104,7 +97,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	actor, err := d.RequireAdmin(c)
+	actor, requireScope, err := d.RequireAdminWithScopeCheck(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -114,6 +107,12 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
 	if req.Relay != nil {
+		if err := requireConnectorScope(requireScope, req.Relay.Authentication); err != nil {
+			return d.WriteAdminAccessError(c, err)
+		}
+		if problem := req.Relay.connectorProblem(); problem != "" {
+			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", problem)
+		}
 		if req.Resource != "" {
 			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource cannot be combined with relay. The public URL is derived from relay.path.")
 		}
@@ -152,7 +151,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	m := &oauthdomain.McpResourceServer{
 		ScopeHints: req.ScopeHints,
 		TenantID:   tenantID, ID: id, Resource: req.Resource,
-		Name: req.Name, Scopes: scopes, AccessRules: req.AccessRules, State: state,
+		Name: req.Name, Scopes: scopes, State: state,
 		CreatedAt: now, UpdatedAt: now,
 		AccessTokenTTLSeconds: oauthdomain.DefaultMcpAccessTokenTTLSeconds,
 		DPoPRequired:          req.DPoPRequired,
@@ -168,6 +167,11 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if err := d.validateMcpResourceServer(c, m); err != nil {
 		return err
+	}
+	if m.DPoPRequired == nil {
+		// 中継の公開 URL は IdMagic 自身なので、宣言を読みに行かない (REQ-OAUTH2-137)。
+		required := req.Relay == nil && tokenusecases.McpServerRequiresDPoP(c.Request().Context(), d.McpToolDiscovery, m.Resource)
+		m.DPoPRequired = &required
 	}
 	if req.Relay != nil {
 		err = d.saveMcpRelay(c, actor.ID, m, *req.Relay)
@@ -220,9 +224,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.Scopes != nil {
 		existing.Scopes = req.Scopes
-	}
-	if req.AccessRules != nil {
-		existing.AccessRules = req.AccessRules
 	}
 	if req.State != "" {
 		existing.State = req.State

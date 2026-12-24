@@ -1,6 +1,4 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
-import { adminApplicationsDictionary } from '../../src/features/admin-applications/AdminApplicationsPage.i18n'
-import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServerDetailPage.i18n'
 import { assignStage, connectionPath } from './mcp-connection'
 import { expect, test } from 'bun:test'
@@ -18,15 +16,14 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
-  setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
   waitForUp,
 } from './fixtures'
-import { adminMcpGatewaysDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpGatewayPages.i18n'
+import { gatewayConsoleDictionary } from '../../src/features/gateway-console/gatewayConsole.i18n'
 
-const gatewayText = adminMcpGatewaysDictionary.en
+const gatewayText = gatewayConsoleDictionary.en
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 // 全 spec が同じテナントを共有し、デモの事前設定も同じ表示名で登録するので、表示名で選ぶ接続先を実行ごとに一意にする。
@@ -55,14 +52,6 @@ async function run(scenario: string): Promise<Step[]> {
   return body.steps
 }
 
-function fieldValue(view: Bun.WebView, label: string): Promise<string> {
-  return view.evaluate(`(() => {
-    const node = [...document.querySelectorAll('label')].find((item) => item.textContent?.trim() === ${JSON.stringify(label)})
-    const box = node?.parentElement
-    return box?.querySelector('code')?.textContent?.trim() ?? box?.querySelector('input')?.value ?? ''
-  })()`) as Promise<string>
-}
-
 //spec:covers REQ-IDMANAGEMENT-103, REQ-IDMANAGEMENT-104, REQ-OAUTH2-119: 画面で資格情報と接続先の割当を設定し、ツールの規則を Gateway の設定に置いたまま、実在のゲートウェイ越しの許可、拒否、停止を観測する。
 test('administrator governs a real agent from the console', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
@@ -84,29 +73,35 @@ test('administrator governs a real agent from the console', async () => {
     const unmanaged = await run('unmanaged')
     expect(unmanaged.map((item) => item.executed)).toEqual([true, true, true])
 
+    // 手順 2：ゲートウェイを登録する。資格情報は名前だけの登録で作られる。
     await navigateAndLogin(
       view,
-      '/realms/default/admin/applications/new',
-      'admin-application-create',
+      '/realms/default/gateway/self-hosted/new',
+      'gateway-self-hosted-create',
     )
-    const gatewayName = `文書ゲートウェイ-${Date.now()}`
-    await setInputValue(view, '#app-name', gatewayName)
-    await view.evaluate(
-      `[...document.querySelectorAll('button')].find((node) => node.textContent?.includes(${JSON.stringify(adminApplicationsDictionary.en.serviceKindSectionHeading)}))?.click()`,
+    await setInputValue(view, '#gateway-name', connectionName)
+    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
+    await waitForText(view, gatewayText.addProtected)
+    const gatewayClientID = String(
+      await view.evaluate(`document.querySelector('#gateway-client-id').textContent`),
     )
-    await clickEnabledButtonByText(view, adminApplicationsDictionary.en.add)
-    await waitForText(view, adminMcpResourceServersDictionary.en.resultSecret)
-    const gatewayClientID = await fieldValue(
-      view,
-      adminApplicationsDictionary.en.clientIdFieldLabel,
+    const gatewaySecret = String(
+      await view.evaluate(`document.querySelector('#gateway-secret').textContent`),
     )
-    const gatewaySecret = await fieldValue(view, adminMcpResourceServersDictionary.en.resultSecret)
     expect(gatewayClientID).not.toBe('')
     expect(gatewaySecret).not.toBe('')
 
-    // 作成したサービスの詳細を開ける（セッション切れの誤表示の回帰）。
-    await view.navigate(`${uiOrigin}/realms/default/admin/applications`)
-    await waitForPage(view, 'admin-applications')
+    // 手順 3：守る MCP サーバーを登録する。ツールと変更度はデモのゲートウェイの設定の規則にあり、スコープも入力しない。
+    await clickLinkByText(view, gatewayText.addProtected)
+    await waitForPage(view, 'gateway-self-hosted-detail')
+    await clickButtonByText(view, gatewayText.addProtected)
+    await setInputValue(view, '#public-path', 'documents')
+    await setInputValue(view, '#connection-resource', state.resource)
+    await setInputValue(view, '#connection-name', connectionName)
+    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
+    await waitForText(view, state.resource)
+
+    // 作成した資格情報のサービスの詳細を開ける（セッション切れの誤表示の回帰）。
     const serviceID = String(
       await view.evaluate(`fetch('/realms/default/api/admin/v1/applications?limit=200')
         .then((response) => response.json())
@@ -114,24 +109,6 @@ test('administrator governs a real agent from the console', async () => {
     )
     await view.navigate(`${uiOrigin}/realms/default/admin/applications/${serviceID}`)
     await waitForPage(view, 'admin-application-detail')
-
-    // 手順 3：保護する MCP サーバーを登録する。ツールと変更度はデモのゲートウェイの設定の規則にあり、スコープも入力しない。
-    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-gateways/new`)
-    await waitForPage(view, 'admin-mcp-gateway-create')
-    await setInputValue(view, '#gateway-name', connectionName)
-    // Gateway のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
-    // setSelectValue が開いた一覧に項目が現れるのを待つ。
-    await setSelectValue(view, '#gateway-client', gatewayClientID)
-    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, gatewayText.addUpstream)
-    await clickLinkByText(view, gatewayText.addUpstream)
-    await waitForPage(view, 'admin-mcp-gateway-detail')
-    await clickButtonByText(view, gatewayText.addUpstream)
-    await setInputValue(view, '#public-path', 'documents')
-    await setInputValue(view, '#connection-resource', state.resource)
-    await setInputValue(view, '#connection-name', connectionName)
-    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, state.resource)
 
     // 手順 4：エージェントを登録する。
     const name = `社内文書アシスタント-${Date.now()}`

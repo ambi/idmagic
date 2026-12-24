@@ -1,5 +1,6 @@
 import { useEffect, type ReactNode } from 'react'
 import { adminNavPageLabels } from '../lib/adminNav'
+import { gatewayNavPageLabels } from '../lib/gatewayNav'
 import { type Locale, useLocale } from '../lib/i18n'
 
 // markPage は描画したページ種別を <meta name="idmagic:page"> で DOM に表明する。
@@ -21,20 +22,16 @@ function markPage(kind: string) {
 const BRAND = 'IdMagic'
 const ADMIN = `${BRAND} 管理コンソール`
 const ACCOUNT = `${BRAND} マイページ`
+const GATEWAY = `${BRAND} ゲートウェイ コンソール`
 const SYSTEM = `${BRAND} システム管理`
 
 // メニューから開く管理画面の題名は、メニューの項目名から作る (REQ-FRONTEND-010)。
-const adminNavTitles = (locale: Locale, suffix: string) =>
-  Object.fromEntries(
-    Object.entries(adminNavPageLabels(locale)).map(([kind, label]) => [
-      kind,
-      `${label} | ${suffix}`,
-    ]),
-  )
+const navTitles = (labels: Record<string, string>, suffix: string) =>
+  Object.fromEntries(Object.entries(labels).map(([kind, label]) => [kind, `${label} | ${suffix}`]))
 
 const PAGE_TITLES_JA: Record<string, string> = {
   // 管理コンソール
-  ...adminNavTitles('ja', ADMIN),
+  ...navTitles(adminNavPageLabels('ja'), ADMIN),
   'admin-user-detail': `ユーザー詳細 | ${ADMIN}`,
   'admin-user-create': `ユーザーを追加 | ${ADMIN}`,
   'admin-user-import': `CSV インポート | ${ADMIN}`,
@@ -45,7 +42,7 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-agent-edit': `エージェントを編集 | ${ADMIN}`,
   'admin-agent-credentials': `クレデンシャルを管理 | ${ADMIN}`,
   'admin-agent-resources': `利用する接続先 | ${ADMIN}`,
-  'admin-mcp-resource-server-detail': `接続先 | ${ADMIN}`,
+  'admin-mcp-resource-server-detail': `MCP サーバー | ${ADMIN}`,
   'admin-agent-inventory': `エージェントの棚卸し | ${ADMIN}`,
   'admin-application-detail': `アプリケーション詳細 | ${ADMIN}`,
   'admin-application-create': `アプリケーションを追加 | ${ADMIN}`,
@@ -57,13 +54,12 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-group-edit': `グループを編集 | ${ADMIN}`,
   'admin-group-export': `CSV エクスポート | ${ADMIN}`,
   'admin-role-detail': `ロール詳細 | ${ADMIN}`,
-  'admin-upstream-oauth-create': `外部サービスの登録 | ${ADMIN}`,
   'account-api-tokens': `個人用 API トークン | ${ACCOUNT}`,
   'admin-api-token-create': `API アクセストークンを発行 | ${ADMIN}`,
   'account-api-token-create': `個人用 API トークンを発行 | ${ACCOUNT}`,
   'admin-group-attribute-create': `グループ属性を追加 | ${ADMIN}`,
-  'admin-mcp-resource-server-create': `MCP リソースサーバーを追加 | ${ADMIN}`,
-  'admin-mcp-resource-server-edit': `MCP リソースサーバーを編集 | ${ADMIN}`,
+  'admin-mcp-resource-server-create': `MCP サーバーを追加 | ${ADMIN}`,
+  'admin-mcp-resource-server-edit': `MCP サーバーを編集 | ${ADMIN}`,
   'admin-cross-app-access-new-issue': `発行の許可を追加 | ${ADMIN}`,
   'admin-cross-app-access-new-redeem': `受け入れの許可を追加 | ${ADMIN}`,
   'admin-wag-providers': `WAG 発行元 | ${ADMIN}`,
@@ -89,6 +85,14 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-identity-provider-create': `外部 ID プロバイダーを追加 | ${ADMIN}`,
   'admin-identity-provider-edit': `外部 ID プロバイダーを編集 | ${ADMIN}`,
   'admin-tenant-attribute-create': `ユーザー属性を追加 | ${ADMIN}`,
+  // ゲートウェイ コンソール
+  ...navTitles(gatewayNavPageLabels('ja'), GATEWAY),
+  'gateway-server-create': `MCP サーバーを追加 | ${GATEWAY}`,
+  'gateway-server-detail': `MCP サーバー | ${GATEWAY}`,
+  'gateway-aggregation-create': `集約を追加 | ${GATEWAY}`,
+  'gateway-aggregation-detail': `集約 | ${GATEWAY}`,
+  'gateway-self-hosted-create': `ゲートウェイを登録 | ${GATEWAY}`,
+  'gateway-self-hosted-detail': `自分で運用するゲートウェイ | ${GATEWAY}`,
   // マイページ
   'account-home': `アカウント情報 | ${ACCOUNT}`,
   'account-profile': `プロフィール | ${ACCOUNT}`,
@@ -126,7 +130,14 @@ const PAGE_TITLES_JA: Record<string, string> = {
 
 const PAGE_TITLES_EN: Record<string, string> = {
   ...Object.fromEntries(Object.keys(PAGE_TITLES_JA).map((kind) => [kind, `${kind} | ${BRAND}`])),
-  ...adminNavTitles('en', `${BRAND} Admin Console`),
+  ...navTitles(adminNavPageLabels('en'), `${BRAND} Admin Console`),
+  ...navTitles(gatewayNavPageLabels('en'), `${BRAND} Gateway Console`),
+  'gateway-server-create': `Add MCP server | ${BRAND} Gateway Console`,
+  'gateway-server-detail': `MCP server | ${BRAND} Gateway Console`,
+  'gateway-aggregation-create': `Add aggregation | ${BRAND} Gateway Console`,
+  'gateway-aggregation-detail': `Aggregation | ${BRAND} Gateway Console`,
+  'gateway-self-hosted-create': `Register gateway | ${BRAND} Gateway Console`,
+  'gateway-self-hosted-detail': `Self-hosted gateway | ${BRAND} Gateway Console`,
   'admin-wag-providers': `WAG providers | ${BRAND} Admin Console`,
   'admin-wag-provider-create': `Register WAG provider | ${BRAND} Admin Console`,
   'admin-wag-provider-detail': `WAG provider details | ${BRAND} Admin Console`,
@@ -140,7 +151,7 @@ const PAGE_TITLES_EN: Record<string, string> = {
   'admin-saml-idp-profiles': `SAML IdP profiles | ${BRAND} Admin Console`,
   'admin-agent-credentials': `Manage credentials | ${BRAND} Admin Console`,
   'admin-agent-resources': `Resource connections | ${BRAND} Admin Console`,
-  'admin-mcp-resource-server-detail': `Connection | ${BRAND} Admin Console`,
+  'admin-mcp-resource-server-detail': `MCP server | ${BRAND} Admin Console`,
   'admin-saml-idp-profile-detail': `SAML IdP profile details | ${BRAND} Admin Console`,
   'admin-saml-idp-profile-create': `Create SAML IdP profile | ${BRAND} Admin Console`,
   'admin-saml-idp-profile-edit': `Edit SAML IdP profile | ${BRAND} Admin Console`,

@@ -18,7 +18,7 @@ func ExecuteMCP(ctx context.Context, deps Deps, upstream upstreamoauthports.McpU
 	if len(in.Body) > upstreamoauthdomain.MaxRequestBodyBytes {
 		return nil, ErrRequestTooLarge
 	}
-	connector, rule, err := authorize(ctx, deps, in, token, target, upstreamoauthdomain.AuthorizeMCPSubject(token))
+	connector, err := authorize(ctx, deps, in, token, upstreamoauthdomain.AuthorizeMCPSubject(token))
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func ExecuteMCP(ctx context.Context, deps Deps, upstream upstreamoauthports.McpU
 	now := deps.now()
 	deps.emit(&upstreamoauthdomain.UpstreamOAuthExecutionPerformed{
 		At: now, TenantID: in.TenantID, ConnectorID: in.ConnectorID, UserID: token.Subject, AgentID: token.ActingAgent(),
-		RuleID: rule.ID, Method: in.Method, Origin: upstreamoauthdomain.Origin(target), UpstreamStatus: status,
+		Method: in.Method, Origin: upstreamoauthdomain.Origin(target), UpstreamStatus: status,
 	})
 	if err != nil {
 		return nil, err

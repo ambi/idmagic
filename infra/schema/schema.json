@@ -6836,12 +6836,6 @@
           "nullable": false
         },
         {
-          "name": "access_rules",
-          "type": "jsonb",
-          "nullable": false,
-          "default": "'[]'::jsonb"
-        },
-        {
           "name": "state",
           "type": "text",
           "nullable": false,
@@ -13716,11 +13710,6 @@
         },
         {
           "name": "allowed_scopes",
-          "type": "jsonb",
-          "nullable": false
-        },
-        {
-          "name": "rules",
           "type": "jsonb",
           "nullable": false
         },

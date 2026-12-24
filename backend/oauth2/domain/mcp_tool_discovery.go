@@ -94,6 +94,19 @@ func ParseProtectedResourceMetadata(raw []byte, resource string) (*ProtectedReso
 	return &ProtectedResourceMetadata{AuthorizationServers: servers, ScopesSupported: scopes, dpopAlgs: algs}, MetadataFound
 }
 
+// DeclaresDPoPRequired は、保護リソースのメタデータの本文が、登録の resource のものであり、DPoP に束縛した
+// トークンを必須と宣言しているかを返す (REQ-OAUTH2-137)。ほかの項目の有無と誤りは問わない。
+func DeclaresDPoPRequired(raw []byte, resource string) bool {
+	var document map[string]json.RawMessage
+	if json.Unmarshal(raw, &document) != nil {
+		return false
+	}
+	var declared string
+	var required bool
+	return json.Unmarshal(document["resource"], &declared) == nil && declared == resource &&
+		json.Unmarshal(document["dpop_bound_access_tokens_required"], &required) == nil && required
+}
+
 func stringArray(raw json.RawMessage) ([]string, bool) {
 	if len(raw) == 0 {
 		return nil, false

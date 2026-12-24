@@ -6,7 +6,6 @@ import {
   IconCheckupList,
   IconCloudUpload,
   IconForms,
-  IconKey,
   IconLayoutDashboard,
   IconListCheck,
   IconNetwork,
@@ -39,11 +38,9 @@ export type AdminNavKey =
   | 'sign-in-policy'
   | 'identity-providers'
   | 'mcp-resource-servers'
-  | 'mcp-gateways'
   | 'cross-app-access'
   | 'workload-identity'
   | 'consents'
-  | 'upstream-oauth'
   | 'audit-events'
   | 'jobs'
   | 'keys'
@@ -154,23 +151,9 @@ const entries: readonly AdminNavEntry[] = [
   {
     key: 'mcp-resource-servers',
     group: 'applications',
-    label: (t) => t.mcpResourceServers,
+    label: (t) => t.mcpServers,
     icon: IconPlugConnected,
     path: '/admin/mcp-resource-servers',
-  },
-  {
-    key: 'mcp-gateways',
-    group: 'applications',
-    label: (t) => t.mcpGateways,
-    icon: IconRoute,
-    path: '/admin/mcp-gateways',
-  },
-  {
-    key: 'upstream-oauth',
-    group: 'applications',
-    label: (t) => t.externalServiceOAuthSettings,
-    icon: IconKey,
-    path: '/admin/upstream-oauth',
   },
   {
     key: 'provisioning',

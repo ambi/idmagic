@@ -217,3 +217,143 @@ func TestAdminMcpRelayRejectionLeavesNothing(t *testing.T) {
 		}
 	})
 }
+
+func connectorDefinition(name string) map[string]any {
+	return map[string]any{
+		"name": name, "authorization_endpoint": "https://drive.example/authorize", "token_endpoint": "https://drive.example/token",
+		"client_id": "drive-client", "client_secret": "drive-secret", "allowed_scopes": []string{"files.read"},
+	}
+}
+
+func connectorRelay(connector map[string]any) map[string]any {
+	return map[string]any{"name": "Drive", "relay": map[string]any{
+		"path": "drive", "upstream_url": "https://drive.example/mcp", "authentication": "upstream_oauth", "connector": connector,
+	}}
+}
+
+//spec:covers REQ-OAUTH2-140: 外部サービスの OAuth を使う中継は、コネクタと接続先と上流を一度に保存し、クライアントシークレットを返さない
+//verify:operation CreateAdminMcpResourceServer: relay.connector を指定した作成の 201 の応答
+func TestAdminMcpRelayCreatesItsConnector(t *testing.T) {
+	f := newGatewayAdminFixture(t, true)
+	created, body := f.send(t, http.MethodPost, relayServersPath, connectorRelay(connectorDefinition("Drive")))
+	if created.Code != http.StatusCreated || body["dpop_bound_access_tokens_required"] != false {
+		t.Fatalf("create: %d %s", created.Code, created.Body)
+	}
+	if strings.Contains(created.Body.String(), "secret") {
+		t.Fatalf("response exposes a secret: %s", created.Body)
+	}
+	gateways := f.saved(t)
+	if len(gateways) != 1 || len(gateways[0].Upstreams) != 1 || len(f.connectors.saved) != 1 {
+		t.Fatalf("gateways = %+v, connectors = %v", gateways, f.connectors.saved)
+	}
+	upstream := gateways[0].Upstreams[0]
+	definition, found := f.connectors.saved[upstream.ConnectorID]
+	if !found || upstream.Authentication != "upstream_oauth" || definition.TenantID != tenancydomain.DefaultTenantID ||
+		definition.ClientSecret != "drive-secret" || definition.TokenEndpoint != "https://drive.example/token" || len(definition.AllowedScopes) != 1 {
+		t.Fatalf("upstream = %+v, connector = %+v", upstream, definition)
+	}
+}
+
+//spec:covers REQ-OAUTH2-140: コネクタを伴う中継の拒否と保存の失敗は、コネクタ、クライアント、接続先、Gateway のどれも残さない
+//verify:operation CreateAdminMcpResourceServer: relay.connector の拒否の状態コードとエラーの種類
+func TestAdminMcpRelayRejectionLeavesNoConnector(t *testing.T) {
+	relayWith := func(field string, value any) map[string]any {
+		body := connectorRelay(connectorDefinition("Drive"))
+		body["relay"].(map[string]any)[field] = value
+		return body
+	}
+	for name, tc := range map[string]struct {
+		body    map[string]any
+		prepare func(*gatewayAdminFixture)
+		status  int
+		kind    string
+	}{
+		"with a registered connector": {body: relayWith("connector_id", "connector-9"), status: http.StatusBadRequest, kind: "invalid_request"},
+		"with token exchange":         {body: relayWith("authentication", "token_exchange"), status: http.StatusBadRequest, kind: "invalid_request"},
+		"unknown connector field":     {body: relayWith("connector", map[string]any{"rules": []any{}}), status: http.StatusBadRequest, kind: "invalid_request"},
+		"private upstream":            {body: relayWith("upstream_url", "https://127.0.0.1/mcp"), status: http.StatusBadRequest, kind: "invalid_mcp_gateway"},
+		"invalid connector": {
+			body: relayWith("name", "x"), status: http.StatusBadRequest, kind: "invalid_request",
+			prepare: func(f *gatewayAdminFixture) { f.connectors.err = oauthports.ErrMcpConnectorInvalid },
+		},
+		"connector name taken": {
+			body: connectorRelay(connectorDefinition("Taken")), status: http.StatusConflict, kind: "connector_conflict",
+			prepare: func(f *gatewayAdminFixture) { f.connectors.err = oauthports.ErrMcpConnectorConflict },
+		},
+		"gateway changed": {
+			body: connectorRelay(connectorDefinition("Drive")), status: http.StatusConflict, kind: "mcp_gateway_conflict",
+			prepare: func(f *gatewayAdminFixture) { f.relays.conflict = true },
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newGatewayAdminFixture(t, true)
+			if tc.prepare != nil {
+				tc.prepare(f)
+			}
+			servers := len(listMcpResourceServers(t, f.e))
+			before, err := f.clients.FindAll(context.Background(), tenancydomain.DefaultTenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rejected, body := f.send(t, http.MethodPost, relayServersPath, tc.body)
+			if kind, _ := body["type"].(string); rejected.Code != tc.status || !strings.HasSuffix(kind, ":"+tc.kind) {
+				t.Fatalf("= %d %s, want %d %s", rejected.Code, rejected.Body, tc.status, tc.kind)
+			}
+			after, err := f.clients.FindAll(context.Background(), tenancydomain.DefaultTenantID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.connectors.saved) != 0 || len(after) != len(before) || len(listMcpResourceServers(t, f.e)) != servers || len(f.saved(t)) != 0 {
+				t.Fatalf("a rejected relay left a registration behind: connectors=%v", f.connectors.saved)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-OAUTH2-127, REQ-OAUTH2-140: 外部サービスの資格情報の送信先を決める上流は、connectors:write を持つ API アクセストークンでだけ保存できる
+//verify:operation CreateAdminMcpResourceServer: upstream_oauth の relay に connectors:write を求める 403
+//verify:operation CreateAdminMcpGateway: upstream_oauth の上流に connectors:write を求める 403
+//verify:operation UpdateAdminMcpGateway: upstream_oauth の上流に connectors:write を求める 403
+func TestAdminMcpUpstreamOAuthRequiresTheConnectorScope(t *testing.T) {
+	f := newGatewayAdminFixture(t, true)
+	existing, body := f.send(t, http.MethodPost, "/api/admin/v1/mcp-gateways", managedGateway("gateway"))
+	if existing.Code != http.StatusCreated {
+		t.Fatalf("create: %d %s", existing.Code, existing.Body)
+	}
+	saved, _ := body["id"].(string)
+	upstreams := func(authentication string) []any {
+		upstream := map[string]any{"path": "files", "resource_server_id": "rs-files", "upstream_url": "https://drive.example/mcp", "authentication": authentication}
+		if authentication == "upstream_oauth" {
+			upstream["connector_id"] = "connector-9"
+		}
+		return []any{upstream}
+	}
+	limited := f.apiTokens.IssueApiToken("admin", "mcp-resource-servers:write")
+	full := f.apiTokens.IssueApiToken("admin", "mcp-resource-servers:write", "connectors:write")
+	for _, request := range []struct {
+		name, method, path string
+		body               map[string]any
+	}{
+		{"relay", http.MethodPost, relayServersPath, connectorRelay(connectorDefinition("Drive"))},
+		{"create", http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Other", "hosting": "managed", "client_id": "gateway-2", "upstreams": upstreams("upstream_oauth")}},
+		{"update", http.MethodPatch, "/api/admin/v1/mcp-gateways/" + saved, map[string]any{"upstreams": upstreams("upstream_oauth")}},
+	} {
+		t.Run(request.name, func(t *testing.T) {
+			before := len(listMcpResourceServers(t, f.e)) + len(f.saved(t)) + len(f.connectors.saved)
+			rejected := f.sendWithToken(t, limited, request.method, request.path, request.body)
+			if rejected.Code != http.StatusForbidden || !strings.Contains(rejected.Header().Get("WWW-Authenticate"), `scope="connectors:write"`) {
+				t.Fatalf("limited token: %d %s %v", rejected.Code, rejected.Body, rejected.Header())
+			}
+			if after := len(listMcpResourceServers(t, f.e)) + len(f.saved(t)) + len(f.connectors.saved); after != before {
+				t.Fatal("a rejected request saved something")
+			}
+		})
+	}
+	// コネクタを使わない上流の保存には、追加のスコープを求めない。
+	if renamed := f.sendWithToken(t, limited, http.MethodPatch, "/api/admin/v1/mcp-gateways/"+saved, map[string]any{"name": "Renamed"}); renamed.Code != http.StatusOK {
+		t.Fatalf("rename: %d %s", renamed.Code, renamed.Body)
+	}
+	if created := f.sendWithToken(t, full, http.MethodPost, relayServersPath, connectorRelay(connectorDefinition("Drive"))); created.Code != http.StatusCreated {
+		t.Fatalf("full token: %d %s", created.Code, created.Body)
+	}
+}

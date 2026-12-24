@@ -260,14 +260,11 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 	now := testClock()
 	resourceServerID := newUUID(t)
 	m := &oauthdomain.McpResourceServer{
-		TenantID: tenant.ID,
-		ID:       resourceServerID,
-		Resource: "https://mcp.example.com/tools/github",
-		Name:     "GitHub MCP Tools",
-		Scopes:   []string{"docs.read", "docs.write"},
-		AccessRules: []oauthdomain.ResourceAccessRule{{
-			ResourceType: "document", Relation: "viewer", Scopes: []string{"docs.read"},
-		}},
+		TenantID:  tenant.ID,
+		ID:        resourceServerID,
+		Resource:  "https://mcp.example.com/tools/github",
+		Name:      "GitHub MCP Tools",
+		Scopes:    []string{"docs.read", "docs.write"},
 		State:     oauthdomain.McpResourceServerActive,
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -279,9 +276,6 @@ func TestMcpResourceServerRepositoryRoundTrip(t *testing.T) {
 	got, err := repo.FindByID(ctx, tenant.ID, resourceServerID)
 	if err != nil || got == nil {
 		t.Fatalf("find by id: %v %+v", err, got)
-	}
-	if len(got.AccessRules) != 1 || got.AccessRules[0].Relation != "viewer" {
-		t.Fatalf("access rules not round-tripped: %+v", got.AccessRules)
 	}
 	if got.Resource != m.Resource || got.State != oauthdomain.McpResourceServerActive {
 		t.Fatalf("unexpected resource server: %+v", got)

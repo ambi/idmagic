@@ -1,24 +1,24 @@
-# MCP リソースサーバーの登録
+# MCP サーバーの登録
 
-この文書は、MCP リソースサーバーの登録の操作と状態を示す。
+この文書は、MCP サーバーの登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP リソースサーバーの登録
+[OAuth2](../README.md) / [ページ一覧](README.md) / MCP サーバーの登録
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
 `admin-mcp-resource-server-create`　`/admin/mcp-resource-servers/new`
 
-接続方法を選び、MCP サーバーを一度の保存で登録する
+名前と URL だけで MCP サーバーを登録する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [OAuth2](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | リソースサーバー一覧 |
+| 入口 | MCP サーバーの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 名前、リソース URL、スコープと接続方法（直接接続、IdMagic 経由で中継）、中継では公開パスと公開 URL、上流の URL、認証方式、ツール、スコープの個人データの扱いと申告の説明、詳細設定のアクセストークンの有効期間と DPoP の束縛 |
+| 表示内容 | 名前と URL |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | 接続先の画面を開く | [接続先](admin-mcp-resource-server-detail.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
+| save | ready | 登録 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | AI アプリと割当を決める画面を開く | [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
 
 ## 表示状態
 

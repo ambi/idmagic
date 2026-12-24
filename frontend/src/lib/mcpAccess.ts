@@ -23,6 +23,16 @@ export const MCP_TIER_SCOPES: Record<McpStage, string[]> = {
   use_all: ['mcp.read', 'mcp.write', 'mcp.destructive'],
 }
 
+// parseScopes は、空白かカンマで区切ったスコープの入力を分ける。
+export function parseScopes(scopes: string): string[] {
+  return scopes.split(/[\s,]+/).filter(Boolean)
+}
+
+// isTierScope は、割当からトークンへ載る段階のスコープかを返す。登録のスコープには入れられない (REQ-OAUTH2-064)。
+export function isTierScope(scope: string): boolean {
+  return MCP_TIER_SCOPES.use_all.includes(scope)
+}
+
 // stageScope は、段階が含む最も広いツールに要る段階のスコープである。
 export function stageScope(stage: McpStage): string {
   return MCP_TIER_SCOPES[stage][MCP_TIER_SCOPES[stage].length - 1]

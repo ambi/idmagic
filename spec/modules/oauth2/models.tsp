@@ -309,9 +309,6 @@ model McpResourceServer {
   @doc("このリソースにアクセスするときに許す、段階のスコープ以外のスコープの許可リスト。空でもよい。`resource` とともに求めるスコープは、これと段階のスコープ（`mcp.read`、`mcp.write`、`mcp.destructive`）の部分集合でなければならない。段階のスコープの名前は含められない。")
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
-  @doc("評価できる操作の規則。")
-  @maxItems(100)
-  access_rules: ResourceAccessRule[];
   @doc("接続先宛てのアクセストークンの有効期間の上限（秒）。")
   @minValue(60)
   @maxValue(600)
@@ -350,8 +347,10 @@ model McpResourceServerRelay {
   @doc("上流の MCP の入口または REST API の固定の基底 URL。")
   upstream_url: url;
   authentication: "token_exchange" | "upstream_oauth";
-  @doc("`upstream_oauth` の上流のコネクタ ID。")
+  @doc("`upstream_oauth` の上流が使う、登録済みのコネクタの ID。`connector` とは同時に指定できない。")
   connector_id?: string;
+  @doc("`upstream_oauth` の上流と同じ保存で作るコネクタ。API アクセストークンには `connectors:write` も求める。")
+  connector?: UpstreamOAuthConnectorCreateRequest;
   @doc("REST の上流でのみ指定する OpenAPI と公開する操作。省略した場合は MCP の上流とする。")
   rest?: McpRestUpstream;
   @doc("公開 URL が受け入れる `Origin` の値。")
@@ -371,18 +370,15 @@ model McpResourceServerRequest {
   @minLength(1)
   @maxLength(200)
   name: string;
-  @doc("作成で省くか空にすると `mcp` だけを登録する。更新で省くと変えない。")
+  @doc("MCP サーバー自身が検査するスコープ。作成で省くと空になり、更新で省くと変えない。")
   scopes?: string[];
   @doc("省略は維持、空のオブジェクトは解除。登録したスコープだけを指定できる。")
   scope_hints?: Record<PermissionImpact>;
-  @doc("更新で省くと変えない。")
-  @maxItems(100)
-  access_rules?: ResourceAccessRule[];
   @doc("アクセストークンの有効期間の上限（秒）。作成で省くと 600、更新で省くと維持する。")
   @minValue(60)
   @maxValue(600)
   access_token_ttl_seconds?: int32;
-  @doc("DPoP の束縛を求めるか。作成で省くと true、更新で省くと維持する（REQ-OAUTH2-137）。")
+  @doc("DPoP の束縛を求めるか。作成で省くと MCP サーバーの保護リソースのメタデータの宣言から決め、更新で省くと維持する（REQ-OAUTH2-137）。")
   dpop_bound_access_tokens_required?: boolean;
   state?: McpResourceServerState;
   @doc("AI アプリとして許可した、同じテナントの OIDC のアプリケーションの ID（REQ-OAUTH2-121）。省略は維持、空の配列は解除。")
@@ -399,7 +395,6 @@ model McpResourceServerResponse {
   name: string;
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
-  access_rules: ResourceAccessRule[];
   @minValue(60)
   @maxValue(600)
   access_token_ttl_seconds: int32;
@@ -1421,20 +1416,6 @@ model ResourceAccessLimit {
   @minValue(1)
   @maxValue(2592000)
   window_seconds: int32;
-}
-
-
-@doc("リソースサーバーが評価を求められる操作の規則。登録にない操作は不許可になる。MCP のツールと方法（`idmagic_mcp_operation`、`idmagic_mcp_method`）は組み込みの操作であり、規則に書けない。")
-model ResourceAccessRule {
-  @pattern("^[a-z][a-z0-9_]*$")
-  @maxLength(64)
-  resource_type: string;
-  @pattern("^[a-z][a-z0-9_]*$")
-  @maxLength(64)
-  relation: string;
-  @doc("この操作にトークンが持つべきスコープ。登録の `scopes` の部分集合である。")
-  @minItems(1)
-  scopes: string[];
 }
 
 

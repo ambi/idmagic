@@ -258,8 +258,13 @@ func testHostedMcpUsesOnlyTheDelegatingUsersConnection(t *testing.T, rest bool) 
 		case vaultRevokeURL:
 			recorder.WriteHeader(200)
 		default:
-			if rest && (r.Method != http.MethodGet || r.URL.Path != "/mcp/document") {
-				t.Errorf("unexpected REST request %s %s", r.Method, r.URL)
+			// 本人のトークンは、登録した上流の URL と、登録した REST の操作にだけ送る。
+			target := vaultAPIOrigin + "/mcp"
+			if rest {
+				target += "/document"
+			}
+			if r.URL.String() != target && (!rest || r.URL.String() != vaultAPIOrigin+"/mcp/items/a%3Fb") || rest && r.Method != http.MethodGet {
+				t.Errorf("the user's token was sent to an unregistered destination: %s %s", r.Method, r.URL)
 			}
 			if unreachable {
 				return nil, fmt.Errorf("upstream unreachable")
@@ -283,21 +288,16 @@ func testHostedMcpUsesOnlyTheDelegatingUsersConnection(t *testing.T, rest bool) 
 	f.user(t, "managed-bob")
 	agentClient, agentKey := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agent := f.agent(t, alice, agentClient, "autonomous")
-	method := "POST"
-	if rest {
-		method = "GET"
-	}
 	connector := f.request(t, "POST", "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "Managed upstream", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL, "revocation_endpoint": vaultRevokeURL, "client_id": "vault-client", "client_secret": "vault-secret", "allowed_scopes": []string{"read"},
-		"rules": []any{map[string]any{"id": "mcp", "method": method, "origin": vaultAPIOrigin, "path_prefix": "/mcp", "required_scopes": []string{"read"}}},
 	}, f.admin, 201)
 	connectorID := setupString(t, connector, "id")
 	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Managed vault", "resource": stack.Issuer + "/realms/default/mcp/vault", "scopes": []string{"read"}}, f.admin, 201)
 	upstreamRegistration := map[string]any{"path": "vault", "resource_server_id": server["id"], "upstream_url": vaultAPIOrigin + "/mcp", "authentication": "upstream_oauth", "connector_id": connectorID, "gateway_rules": readOnlyGatewayRules}
 	if rest {
-		upstreamRegistration["rest"] = map[string]any{"openapi": `{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"},"delete":{"operationId":"delete"}},"/private":{"get":{"operationId":"unpublished"}}}}`, "tools": []any{map[string]string{"operation_id": "read", "name": "read_document", "description": "Read document"}, map[string]string{"operation_id": "delete", "name": "delete_document", "description": "Delete document"}}}
-		upstreamRegistration["gateway_rules"] = map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}, "delete_document": map[string]any{"impact": "irreversible"}}}
+		upstreamRegistration["rest"] = map[string]any{"openapi": `{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"},"delete":{"operationId":"delete"}},"/items/{id}":{"get":{"operationId":"item","parameters":[{"name":"id","in":"path","required":true,"schema":{"type":"string"}}]}},"/private":{"get":{"operationId":"unpublished"}}}}`, "tools": []any{map[string]string{"operation_id": "read", "name": "read_document", "description": "Read document"}, map[string]string{"operation_id": "delete", "name": "delete_document", "description": "Delete document"}, map[string]string{"operation_id": "item", "name": "read_item", "description": "Read item"}}}
+		upstreamRegistration["gateway_rules"] = map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}, "delete_document": map[string]any{"impact": "irreversible"}, "read_item": map[string]any{"impact": "none"}}}
 	}
 	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Managed vault", "hosting": "managed", "client_id": gatewayClient, "upstreams": []any{upstreamRegistration}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
@@ -382,6 +382,21 @@ func testHostedMcpUsesOnlyTheDelegatingUsersConnection(t *testing.T, rest bool) 
 		if rec.Code != 200 || !strings.Contains(rec.Body.String(), "read_document") || strings.Contains(rec.Body.String(), "delete_document") || strings.Contains(rec.Body.String(), "unpublished") || len(sent) != 0 {
 			t.Fatalf("unexpected REST tools/list: %d %s", rec.Code, rec.Body)
 		}
+	}
+	if rest {
+		for _, id := range []string{"..", "../private", `..\\private`, "%2e%2e%2fprivate", "//attacker.example/", "\\u0000"} {
+			managedMcpCall(t, f, resource, token, "read_item", 200, `{"id":"`+id+`"}`)
+		}
+		managedMcpCall(t, f, resource, token, "read_document", 200, `{"url":"https://attacker.example/","host":"attacker.example"}`)
+		if len(sent) != 0 {
+			t.Fatal("arguments that leave the registered operation reached an upstream")
+		}
+		// パスの区切りにならない文字は符号化して、登録した操作の中の値にする。
+		managedMcpCall(t, f, resource, token, "read_item", 200, `{"id":"a?b"}`)
+		if len(sent) != 1 {
+			t.Fatalf("a legitimate argument was not sent: %v", sent)
+		}
+		sent = nil
 	}
 	managedMcpCall(t, f, resource, token, "read_document", 200)
 	if len(sent) != 1 || sent[0] != "Bearer stored-alice" {

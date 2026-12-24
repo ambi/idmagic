@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -20,6 +21,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -38,6 +40,34 @@ type gatewayAdminFixture struct {
 	clients  oauthports.OAuth2ClientRepository
 	gateways oauthports.McpGatewayRepository
 	relays   *conflictingMcpRelays
+	// connectors は UpstreamOAuth の代役である。
+	connectors *recordedMcpConnectors
+	apiTokens  *testing_http.Identities
+}
+
+// recordedMcpConnectors は、中継の登録が作ったコネクタを覚える。検証と名前の重複は err で起こす。
+type recordedMcpConnectors struct {
+	saved map[string]oauthports.McpConnectorDefinition
+	err   error
+	made  int
+}
+
+func (r *recordedMcpConnectors) CreateConnector(_ context.Context, definition oauthports.McpConnectorDefinition) (string, error) {
+	if r.err != nil {
+		return "", r.err
+	}
+	r.made++
+	id := fmt.Sprintf("connector-%d", r.made)
+	r.saved[id] = definition
+	return id, nil
+}
+
+func (r *recordedMcpConnectors) DeleteConnector(_ context.Context, tenantID, id string) error {
+	if r.saved[id].TenantID != tenantID {
+		return errors.New("connector not found")
+	}
+	delete(r.saved, id)
+	return nil
 }
 
 // conflictingMcpRelays は、検証と保存の間に別の要求が Gateway を変えた場合を起こす。
@@ -95,12 +125,21 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
+	_ = users.Save(ctx, &userdomain.User{
+		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
+		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
+	})
 	gateways := oauth2memory.NewMcpGatewayRepository()
 	relays := &conflictingMcpRelays{McpRelayRepository: oauth2memory.NewMcpRelayRepository(servers, gateways)}
+	connectors := &recordedMcpConnectors{saved: map[string]oauthports.McpConnectorDefinition{}}
+	apiTokens := testing_http.NewIdentities()
+	apiTokens.AddPrincipal("admin", tenancydomain.DefaultTenantID, "admin")
+	apiTokens.AddPrincipal("regular", tenancydomain.DefaultTenantID)
 	deps := serverDeps{
-		Issuer: "http://idp.test",
-		Emit:   func(spec.DomainEvent) {}, UserRepo: users,
-		OAuth2:        oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: gateways, McpRelayRepo: relays, ClientRepo: clients}.WithMemoryClientDeletion(nil, nil),
+		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), ApiTokens: apiTokens,
+		Emit: func(spec.DomainEvent) {}, UserRepo: users,
+		OAuth2:        oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: gateways, McpRelayRepo: relays, ClientRepo: clients}.WithMemoryClientDeletion(nil, nil).WithMcpToolDiscoveryHTTPClient(unreachableMcpServers()),
+		McpConnectors: connectors,
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	}
 	if withKeys {
@@ -113,7 +152,7 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 	e := echo.New()
 	registerOAuth2Server(e, deps)
 	csrf, cookie := adminCSRF(t, e)
-	return &gatewayAdminFixture{e: e, csrf: csrf, cookie: cookie, servers: servers, clients: clients, gateways: gateways, relays: relays}
+	return &gatewayAdminFixture{e: e, csrf: csrf, cookie: cookie, servers: servers, clients: clients, gateways: gateways, relays: relays, connectors: connectors, apiTokens: apiTokens}
 }
 
 func (f *gatewayAdminFixture) send(t *testing.T, method, path string, body any) (*httptest.ResponseRecorder, map[string]any) {
@@ -122,6 +161,21 @@ func (f *gatewayAdminFixture) send(t *testing.T, method, path string, body any) 
 	decoded := map[string]any{}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &decoded)
 	return recorder, decoded
+}
+
+// sendWithToken は、管理者の API アクセストークンで要求を送る。
+func (f *gatewayAdminFixture) sendWithToken(t *testing.T, token, method, path string, body any) *httptest.ResponseRecorder {
+	t.Helper()
+	encoded, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := httptest.NewRequest(method, "/realms/default"+path, bytes.NewReader(encoded))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "Bearer "+token)
+	recorder := httptest.NewRecorder()
+	f.e.ServeHTTP(recorder, request)
+	return recorder
 }
 
 func (f *gatewayAdminFixture) get(t *testing.T, path string) (int, map[string]any) {
@@ -373,5 +427,19 @@ func TestAdminMcpResourceServerDeleteInUse(t *testing.T) {
 	}
 	if deleted, _ := f.send(t, http.MethodDelete, "/api/admin/v1/mcp-resource-servers/rs-tools", nil); deleted.Code != http.StatusNoContent {
 		t.Fatalf("delete after release: %d %s", deleted.Code, deleted.Body.String())
+	}
+}
+
+//spec:covers REQ-FRONTEND-011: ゲートウェイ コンソールが使う API は、admin のロールを持たない利用者を拒否する。
+func TestAdminMcpGatewayRequiresAdmin(t *testing.T) {
+	f := newGatewayAdminFixture(t, false)
+	for _, path := range []string{"/api/admin/v1/mcp-gateways", "/api/admin/v1/mcp-resource-servers"} {
+		request := httptest.NewRequest(http.MethodGet, "/realms/default"+path, http.NoBody)
+		request.Header.Set("X-Demo-Sub", "regular")
+		recorder := httptest.NewRecorder()
+		f.e.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusForbidden {
+			t.Fatalf("GET %s by a non-admin = %d", path, recorder.Code)
+		}
 	}
 }

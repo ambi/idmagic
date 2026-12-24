@@ -88,10 +88,6 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	server.AccessRules = []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"}}}
-	if err := f.s.McpResourceServers.Save(context.Background(), server); err != nil {
-		t.Fatal(err)
-	}
 	// Gateway のクライアントは、接続先を中継するセルフホスト型の Gateway の登録から接続先を決める (REQ-OAUTH2-127)。
 	if err := f.s.McpGateways.Create(context.Background(), &oauthdomain.McpGateway{
 		TenantID: tenancydomain.DefaultTenantID, ID: evalGatewayID, Name: "Evaluator", Hosting: oauthdomain.McpGatewaySelfHosted,

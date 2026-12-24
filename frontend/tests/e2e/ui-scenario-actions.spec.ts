@@ -289,9 +289,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/new$/)
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', 'MCP E2E')
-    // 段階のスコープ（mcp.read など）は割当から載るので、登録のスコープには使えない。
-    await setInputValue(view, '#scopes', 'files:read, files:write')
-    // Gateway を使わない接続先として登録し、登録後に一覧へ戻る。
+    // 登録は名前と URL だけで、登録後に一覧へ戻る。
     // 送信のボタンは文言でなく形で選ぶ。
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')

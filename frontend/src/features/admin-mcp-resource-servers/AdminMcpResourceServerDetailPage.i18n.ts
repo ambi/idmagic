@@ -3,23 +3,21 @@ import { defineDictionary } from '../../lib/i18n'
 export const adminMcpResourceServerDetailDictionary = defineDictionary(
   {
     pageDescription:
-      '社員の AI アプリからこの接続先を使うための許可を、AI アプリ、割り当て、確認、接続の手順の順に設定します。',
+      '社員の AI アプリからこの MCP サーバーを使うための許可を、AI アプリ、割り当て、確認、接続の手順の順に設定します。',
     backToList: '一覧へ戻る',
     edit: '登録を編集',
-    gatewayName: 'ゲートウェイ',
-    connectionURL: '接続先の URL',
-    accessTokenLifetime: 'アクセストークンの有効期間（{seconds} 秒）',
-    accessTokenLifetimeHelp:
-      'JWT の期限で検証する接続先では、割り当ての縮小と停止の反映にかかる遅れの上限です。',
-    copyConnectionURL: '接続先の URL をコピー',
-    disabledNotice: 'この接続先は無効です。トークンは発行されず、新しい割り当ても追加できません。',
+    openInGateway: 'ゲートウェイ コンソールで開く',
+    connectionURL: 'URL',
+    copyConnectionURL: 'URL をコピー',
+    disabledNotice:
+      'この MCP サーバーは無効です。トークンは発行されず、新しい割り当ても追加できません。',
 
     stagesHeading: '段階が含むツール',
     stagesHelp:
       '段階は累積です。広い段階は狭い段階のツールをすべて含みます。段階はトークンの段階のスコープとして載り、ゲートウェイは規則の変更度とスコープでツールを判定します。変更度のないツールは「すべて」にだけ含まれます。',
     stagesSelfHosted:
-      'セルフホスト型のツールと変更度はゲートウェイの設定の rules にあります。IdMagic はツールの一覧を持ちません。',
-    stagesExternal: '利用できるツールは接続先と現在の権限によって決まります。',
+      '自分で運用するゲートウェイのツールと変更度はゲートウェイの設定の rules にあります。IdMagic はツールの一覧を持ちません。',
+    stagesExternal: '利用できるツールは MCP サーバーと現在の権限によって決まります。',
     stageUseRead: '読み取りだけ',
     stageUseReversible: '取り消せる変更まで',
     stageUseAll: 'すべて',
@@ -31,18 +29,16 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
 
     aiAppsHeading: '使ってよい AI アプリ',
     aiAppsHelp:
-      'ここで許可した AI アプリは、アプリケーションの割り当ての代わりに、この接続先に割り当てのある利用者にだけトークンを得ます。',
+      'ここで許可した AI アプリは、アプリケーションの割り当ての代わりに、この MCP サーバーに割り当てのある利用者にだけトークンを得ます。',
     aiAppsEmpty: 'まだ AI アプリを許可していません。',
-    aiAppsName: 'AI アプリ',
     aiAppsInstructions: '接続の手順',
     aiAppsGenericInstructions:
-      'AI アプリの MCP の設定で、接続先の URL を追加します。初回の接続でサインインと同意の画面が開きます。',
+      'AI アプリの MCP の設定で、URL を追加します。初回の接続でサインインと同意の画面が開きます。',
     aiAppsRemove: '外す',
     aiAppsRemoved: '{name} を外しました。',
     aiAppsRemoveFailed: 'AI アプリを外せませんでした。',
     aiAppsAddHeading: 'AI アプリを追加',
     aiAppsPreset: '選ぶ',
-    aiAppsPresetClaudeCode: 'Claude Code',
     aiAppsPresetOther: 'ほかの AI アプリ（CIMD の URL を入力）',
     aiAppsMetadataURL: 'クライアント ID メタデータ文書の URL',
     aiAppsMetadataURLHelp: 'AI アプリの提供元が公開している https の URL を入力します。',
@@ -52,7 +48,6 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
     aiAppsAdded: '{name} を許可しました。',
     aiAppsAlreadyAllowed: 'この AI アプリはすでに許可しています。',
     aiAppsAddFailed: 'AI アプリを追加できませんでした。',
-    aiAppsApplicationLink: 'アプリケーションを開く',
 
     assignmentsHeading: '割り当て',
     assignmentsHelp:
@@ -76,7 +71,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
     revoke: '取り消す',
     revokeTitle: 'この割り当てを取り消しますか？',
     revokeDescription:
-      'この主体のこの接続先へのすべての段階の割り当てを消します。次の判定から許可しません。',
+      'この主体のこの MCP サーバーへのすべての段階の割り当てを消します。次の判定から許可しません。',
     revokeConfirm: '割り当てを取り消す',
     revokeFailed: '割り当てを取り消せませんでした。',
     revoked: '{name} の割り当てを取り消しました。',
@@ -105,24 +100,21 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
   },
   {
     pageDescription:
-      'Set up what employees need to use this connection from their AI apps: AI apps, assignments, the check, and connection steps.',
+      'Set up what employees need to use this MCP server from their AI apps: AI apps, assignments, the check, and connection steps.',
     backToList: 'Back to list',
     edit: 'Edit registration',
-    gatewayName: 'Gateway',
-    connectionURL: 'Connection URL',
-    accessTokenLifetime: 'Access token lifetime ({seconds} seconds)',
-    accessTokenLifetimeHelp:
-      'For resources that enforce JWT expiration, this bounds the delay before reduced access or suspension takes effect.',
-    copyConnectionURL: 'Copy the connection URL',
+    openInGateway: 'Open in the gateway console',
+    connectionURL: 'URL',
+    copyConnectionURL: 'Copy the URL',
     disabledNotice:
-      'This connection is disabled. No tokens are issued and new assignments cannot be added.',
+      'This MCP server is disabled. No tokens are issued and new assignments cannot be added.',
 
     stagesHeading: 'Tools in each stage',
     stagesHelp:
       'Stages are cumulative: a wider stage includes every tool of the narrower ones. A stage is carried in tokens as tier scopes, and the gateway decides each tool from its rule\'s change level and those scopes. Tools without a change level are only in "All".',
     stagesSelfHosted:
       'For a self-hosted gateway, tools and their change levels are in the rules of the gateway configuration. IdMagic keeps no list of tools.',
-    stagesExternal: 'Available tools depend on the connection and current permissions.',
+    stagesExternal: 'Available tools depend on the MCP server and current permissions.',
     stageUseRead: 'Read only',
     stageUseReversible: 'Up to reversible changes',
     stageUseAll: 'All',
@@ -134,18 +126,16 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
 
     aiAppsHeading: 'Allowed AI apps',
     aiAppsHelp:
-      'AI apps allowed here get tokens only for users assigned to this connection, instead of through application assignments.',
+      'AI apps allowed here get tokens only for users assigned to this MCP server, instead of through application assignments.',
     aiAppsEmpty: 'No AI apps are allowed yet.',
-    aiAppsName: 'AI app',
     aiAppsInstructions: 'Connection steps',
     aiAppsGenericInstructions:
-      "Add the connection URL in the AI app's MCP settings. The first connection opens the sign-in and consent screens.",
+      "Add this URL in the AI app's MCP settings. The first connection opens the sign-in and consent screens.",
     aiAppsRemove: 'Remove',
     aiAppsRemoved: 'Removed {name}.',
     aiAppsRemoveFailed: "Couldn't remove the AI app.",
     aiAppsAddHeading: 'Add an AI app',
     aiAppsPreset: 'Choose',
-    aiAppsPresetClaudeCode: 'Claude Code',
     aiAppsPresetOther: 'Another AI app (enter its CIMD URL)',
     aiAppsMetadataURL: 'Client ID metadata document URL',
     aiAppsMetadataURLHelp: 'Enter the https URL that the AI app provider publishes.',
@@ -155,7 +145,6 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
     aiAppsAdded: 'Allowed {name}.',
     aiAppsAlreadyAllowed: 'This AI app is already allowed.',
     aiAppsAddFailed: "Couldn't add the AI app.",
-    aiAppsApplicationLink: 'Open the application',
 
     assignmentsHeading: 'Assignments',
     assignmentsHelp:
@@ -179,7 +168,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
     revoke: 'Revoke',
     revokeTitle: 'Revoke this assignment?',
     revokeDescription:
-      'Deletes every stage this principal has on this connection. The next decision no longer allows it.',
+      'Deletes every stage this principal has on this MCP server. The next decision no longer allows it.',
     revokeConfirm: 'Revoke assignment',
     revokeFailed: "Couldn't revoke the assignment.",
     revoked: 'Revoked the assignment of {name}.',

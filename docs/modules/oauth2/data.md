@@ -12,7 +12,7 @@
 | `DeviceAuthorization` | デバイスコードとユーザーコード | `OAuth2Client` を参照する |
 | `RefreshTokenRecord` | リフレッシュトークンとそのファミリー | `OAuth2Client` と User を参照する |
 | `ApprovalRequest` | 人間の承認の判断と CIBA のポーリングの記録 | `OAuth2Client` と User を参照する |
-| `McpResourceServer` | MCP のリソースサーバー。トークンの宛先、スコープ、操作の規則を持つ | `Tenant` を `tenant_id` で参照する |
+| `McpResourceServer` | MCP のリソースサーバー。トークンの宛先とスコープを持つ | `Tenant` を `tenant_id` で参照する |
 | `McpGateway` | Gateway の配置方法、Gateway のクライアント、上流と集約の登録を持つ | `Tenant`、`OAuth2Client`、上流と集約の `McpResourceServer` を参照する |
 | `AgentGuardrailPolicy` | Agent の発行の上限とテナントのデフォルト | `Tenant` を `tenant_id` で、`Agent` を `agent_id` で参照し、Agent の削除で消える |
 | `CrossAppAccessIssuePolicy`、`CrossAppAccessRedeemPolicy` | ID-JAG の発行と受け入れの許可 | `Tenant` を `tenant_id` で参照する。クライアントは `client_id` で、接続は Authentication の `IdentityProviderConnection` を `provider_id` で参照する |

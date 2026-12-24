@@ -171,9 +171,7 @@ upstream_oauth:
       client_id: external
       client_secret_file: %s
       allowed_scopes: [read]
-      rules:
-        - {id: mcp, method: POST, origin: %s, path_prefix: /mcp, required_scopes: [read]}
-`, issuer, resource, externalAPIOrigin, connector, public, write("database", []byte(dsn.String())), write("keyset", keyset), write("login-secret", []byte("browser-secret")), connector, externalAuthorizeURL, externalTokenURL, externalRevokeURL, write("external-secret", []byte("external-secret")), externalAPIOrigin)))
+`, issuer, resource, externalAPIOrigin, connector, public, write("database", []byte(dsn.String())), write("keyset", keyset), write("login-secret", []byte("browser-secret")), connector, externalAuthorizeURL, externalTokenURL, externalRevokeURL, write("external-secret", []byte("external-secret")))))
 	if rest {
 		content, err := os.ReadFile(config)
 		if err != nil {
@@ -188,7 +186,6 @@ upstream_oauth:
         - {operation_id: read, name: limited_document, description: 回数を制限する操作}
 `
 		text := strings.Replace(string(content), "upstream_oauth:", settings+"upstream_oauth:", 1)
-		text = strings.Replace(text, "method: POST", "method: GET", 1)
 		text = strings.Replace(text, "        read_document: {impact: none}", `        read_document: {impact: none}
         delete_document: {impact: irreversible}
         blocked_document: {impact: none, deny_when: 'true'}

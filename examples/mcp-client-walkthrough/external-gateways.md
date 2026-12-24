@@ -6,8 +6,8 @@ Gateway から要求ごとに IdMagic 固有の評価 API を呼ぶ必要はな�
 
 ## 接続先とトークンの設定
 
-1. Gateway の公開 MCP URL を IdMagic の接続先の `resource` として登録する。
-2. DPoP を検証しない Gateway では、接続先の `dpop_bound_access_tokens_required` を明示的に `false` にする。
+1. 管理コンソールの「MCP サーバー」で、名前と Gateway の公開 MCP URL を登録する。ゲートウェイ コンソールは使わない。
+2. 登録では DPoP を設定しない。IdMagic は、公開 URL のメタデータ（RFC 9728）が DPoP の必須を宣言した場合だけ、トークンの束縛を求める。
 3. Agent とクライアントの資格情報を登録し、その接続先の段階を割り当てる。
 4. クライアントは IdMagic の token エンドポイントに同じ `resource` を指定する。
 5. Gateway には IdMagic の発行者、JWKS と同じ audience を設定する。
@@ -27,7 +27,7 @@ Gateway や経路ごとの audience は、その接続先の URL だけに限定
 Gateway はツールをこの段階に分類し、必要なスコープを空白で区切った値として照合する。
 `mcp.write` を文字列の部分一致で調べず、未知のツールは許可しない。
 
-設定を省略した接続先と属性のない既存の登録では、送信者の束縛が必要になる。
+属性を持たない既存の登録では、送信者の束縛が必要になる。
 DPoP の証明も mTLS の束縛もない要求はトークンを得られない。
 既存の Bearer 利用を続ける場合は、管理者が対象を確認してから、その接続先だけで設定を無効にする。
 一括してすべての接続先を無効にする移行は行わない。
@@ -42,7 +42,7 @@ mTLS の束縛、クライアントに必須の DPoP と FAPI の条件は解除
 ### JWT と CEL の設定
 
 次は agentgateway v1.8.1 の設定例である。
-IdMagic の接続先を `https://agentgateway.example/mcp` とし、DPoP の設定を不要にする。
+IdMagic に `https://agentgateway.example/mcp` を登録する。
 `issuer` と `jwks.url` は実際の IdMagic のテナントに合わせる。
 この例では TLS の前段が公開 URL からローカルのポート 3000 へ転送する。
 
@@ -110,7 +110,7 @@ Docker からホストへの HTTP 転送はテスト用であり、SDK の local
 
 ### 入口の JWT 認証
 
-IdMagic には AgentCore Gateway の公開 MCP URL を接続先として登録し、DPoP を不要にする。
+IdMagic には AgentCore Gateway の公開 MCP URL を登録する。
 Gateway の authorizer は `CUSTOM_JWT` とし、Discovery は IdMagic のテナントの `/.well-known/openid-configuration` を指定する。
 `allowedAudience` は接続先の `resource` と同じ URL に限定する。
 `allowedScopes` に `mcp.read` を設定しても、ツール単位の段階は判定できないので、インターセプターでも検査する。

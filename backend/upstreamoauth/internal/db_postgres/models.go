@@ -53,7 +53,6 @@ type UpstreamOauthConnector struct {
 	SecretKeyVersion        int32
 	SecretCiphertext        []byte
 	AllowedScopes           []byte
-	Rules                   []byte
 	Version                 int64
 	CreatedAt               time.Time
 	UpdatedAt               time.Time

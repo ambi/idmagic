@@ -1,5 +1,4 @@
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
-import { adminUpstreamOAuthDictionary } from '../../src/features/admin-upstream-oauth/AdminUpstreamOAuthPage.i18n'
 import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { shellDictionary } from '../../src/components/shell.i18n'
@@ -87,63 +86,9 @@ test('navigation fits a short desktop and opens another area with keyboard or po
   }
 }, 60_000)
 
-//spec:covers REQ-FRONTEND-002: 一覧から専用の追加画面を経由し、保存した接続先を再取得する。
-test('connector creation uses a dedicated route', async () => {
-  const view = await openWebView({ width: 1440, height: 1100 })
-  try {
-    await navigateAndLogin(view, '/admin/upstream-oauth', 'admin-upstream-oauth')
-    expect(await view.evaluate(`document.querySelectorAll('main form').length`)).toBe(0)
-    await clickLinkByText(view, adminUpstreamOAuthDictionary.en.add)
-    await waitForPage(view, 'admin-upstream-oauth-create')
-    expect(
-      await view.evaluate(
-        `document.querySelector('#service-connection-client_secret').getAttribute('autocomplete')`,
-      ),
-    ).toBe('new-password')
-    expect(
-      await view.evaluate(`document.querySelector('#service-connection-revocation_endpoint').type`),
-    ).toBe('url')
-    const layout = await view.evaluate<{
-      twoColumns: boolean
-      sameRow: boolean
-      width: number
-    }>(`(() => {
-      const name = document.querySelector('#service-connection-name').getBoundingClientRect()
-      const client = document.querySelector('#service-connection-client_id').getBoundingClientRect()
-      return { twoColumns: client.left > name.left + 100, sameRow: Math.abs(client.top - name.top) < 5, width: document.querySelector('main form').getBoundingClientRect().width }
-    })()`)
-    expect(layout.twoColumns).toBe(true)
-    expect(layout.sameRow).toBe(true)
-    expect(layout.width).toBeGreaterThan(750)
-
-    const name = `Calendar ${Date.now()}`
-    await setInputValue(view, '#service-connection-name', name)
-    await setInputValue(view, '#service-connection-client_id', 'calendar-agent')
-    await setInputValue(
-      view,
-      '#service-connection-authorization_endpoint',
-      'https://calendar.example/authorize',
-    )
-    await setInputValue(
-      view,
-      '#service-connection-token_endpoint',
-      'https://calendar.example/token',
-    )
-    await setInputValue(view, '#service-connection-client_secret', 'example-machine-secret')
-    await setInputValue(view, '#service-connection-allowed_scopes', 'read')
-    await clickEnabledButtonByText(view, adminUpstreamOAuthDictionary.en.register)
-    await waitForPage(view, 'admin-upstream-oauth')
-
-    await waitForText(view, name)
-    expect(await view.evaluate(`document.querySelectorAll('main form').length`)).toBe(0)
-  } finally {
-    view.close()
-  }
-}, 60_000)
-
 //spec:covers REQ-FRONTEND-001: 件数と更新の配置を正式なルートで観測する。
-//spec:covers REQ-FRONTEND-010: 外部サービスの OAuth 設定は、アプリケーションの領域のナビゲーションから開く。
-test('resource lists share counts and refresh while external service OAuth settings sit under applications', async () => {
+//spec:covers REQ-FRONTEND-011: 管理コンソールのナビゲーションはゲートウェイの項目を持たず、ゲートウェイ コンソールは三つの項目と、管理コンソールへ戻るリンクを持つ。
+test('resource lists share counts and refresh and gateway settings live in their own console', async () => {
   const view = await openWebView({ width: 1440, height: 1100 })
   try {
     await navigateAndLogin(view, '/admin/groups', 'admin-groups')
@@ -163,14 +108,22 @@ test('resource lists share counts and refresh while external service OAuth setti
       await clickButtonByText(view, commonDictionary.en.refresh)
       await waitForText(view, commonDictionary.en.refresh)
     }
-    await view.navigate(`${uiOrigin}/admin/upstream-oauth`)
-    await waitForPage(view, 'admin-upstream-oauth')
-    expect(
-      await view.evaluate(`(() => {
-      const link = document.querySelector('aside a[href$="/admin/upstream-oauth"]')
-      return link?.closest('section')?.getAttribute('aria-label')
-    })()`),
-    ).toBe(shellDictionary.en.navApplications)
+    const links = (scope: string) =>
+      view.evaluate<string[]>(
+        `[...document.querySelectorAll(${JSON.stringify(scope)})].map((link) => new URL(link.href).pathname)`,
+      )
+    expect((await links('aside a')).filter((path) => path.includes('gateway'))).toEqual([])
+    await view.navigate(`${uiOrigin}/gateway`)
+    await waitForPage(view, 'gateway-servers')
+    const paths = await links('a')
+    for (const path of [
+      '/gateway/servers',
+      '/gateway/aggregations',
+      '/gateway/self-hosted',
+      '/admin',
+    ]) {
+      expect(paths).toContain(path)
+    }
   } finally {
     view.close()
   }
@@ -208,10 +161,10 @@ test('personal token issuance and revocation work from the account portal', asyn
 test('creation forms use one column on a narrow screen', async () => {
   const view = await openWebView({ width: 390, height: 844 })
   try {
-    await navigateAndLogin(view, '/admin/upstream-oauth/new', 'admin-upstream-oauth-create')
+    await navigateAndLogin(view, '/gateway/servers/new', 'gateway-server-create')
     const layout = await view.evaluate<{ stacked: boolean; overflow: boolean }>(`(() => {
-      const name = document.querySelector('#service-connection-name').getBoundingClientRect()
-      const client = document.querySelector('#service-connection-client_id').getBoundingClientRect()
+      const name = document.querySelector('#name').getBoundingClientRect()
+      const client = document.querySelector('#public-path').getBoundingClientRect()
       return { stacked: client.top > name.top + 30, overflow: document.documentElement.scrollWidth > window.innerWidth }
     })()`)
     expect(layout.stacked).toBe(true)

@@ -14,30 +14,29 @@ func TestMcpCatalogCAS(t *testing.T) {
 	testing_contract.RunMcpCatalogCAS(t, NewMcpResourceServerRepository(), "tenant-1", "catalog-cas", time.Now().UTC().Truncate(time.Microsecond))
 }
 
-//spec:covers REQ-OAUTH2-064: 保存または読み取りで得たアクセス規則の編集は、保存前の正本を変えない。
-func TestAccessRuleEditsRequireSave(t *testing.T) {
+//spec:covers REQ-OAUTH2-064: 保存または読み取りで得たスコープの編集は、保存した登録を変えない。
+func TestScopeEditsRequireSave(t *testing.T) {
 	ctx := context.Background()
 	repo := NewMcpResourceServerRepository()
-	server := &oauthdomain.McpResourceServer{TenantID: "tenant-1", ID: "catalog", Resource: "https://catalog.example/", AccessRules: []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"read"}}}}
+	server := &oauthdomain.McpResourceServer{TenantID: "tenant-1", ID: "catalog", Resource: "https://catalog.example/", Scopes: []string{"read"}}
 	if err := repo.Save(ctx, server); err != nil {
 		t.Fatal(err)
 	}
-	server.AccessRules[0].Relation = "editor"
-	server.AccessRules[0].Scopes[0] = "write"
+	server.Scopes[0] = "write"
 	loaded, err := repo.FindByID(ctx, "tenant-1", "catalog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.AccessRules[0].Relation != "viewer" || loaded.AccessRules[0].Scopes[0] != "read" {
-		t.Fatal("input changed saved catalog")
+	if loaded.Scopes[0] != "read" {
+		t.Fatal("input changed the saved registration")
 	}
-	loaded.AccessRules[0].Scopes[0] = "write"
+	loaded.Scopes[0] = "write"
 	again, err := repo.FindByResource(ctx, "tenant-1", "https://catalog.example/")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.AccessRules[0].Scopes[0] != "read" {
-		t.Fatal("read changed saved catalog")
+	if again.Scopes[0] != "read" {
+		t.Fatal("read changed the saved registration")
 	}
 }
 

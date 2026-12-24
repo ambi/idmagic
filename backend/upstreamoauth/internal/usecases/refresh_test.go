@@ -70,7 +70,6 @@ func newFixture(t *testing.T, access, refresh string, expiresIn time.Duration) *
 	f.connector = &upstreamoauthdomain.Connector{
 		ID: uuid.NewV4().String(), TenantID: testTenant, Name: "c", Status: upstreamoauthdomain.ConnectorActive,
 		TokenEndpoint: "https://idp.example.com/t", Version: 1,
-		Rules: []upstreamoauthdomain.ExecutionRule{{ID: "r", Method: "POST", Origin: "https://api.example.com", PathPrefix: "/"}},
 	}
 	f.deps = Deps{
 		Connectors: store.Connectors(), Connections: store.Connections(), Attempts: store.Attempts(), Upstream: f.upstream,

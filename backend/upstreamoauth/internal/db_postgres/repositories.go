@@ -62,7 +62,7 @@ func (r *ConnectorRepository) Create(ctx context.Context, c *upstreamoauthdomain
 	if err != nil {
 		return err
 	}
-	scopes, rules, err := connectorJSON(c)
+	scopes, err := marshalList(c.AllowedScopes)
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (r *ConnectorRepository) Create(ctx context.Context, c *upstreamoauthdomain
 		ID: c.ID, TenantID: c.TenantID, Name: c.Name, Status: string(c.Status),
 		AuthorizationEndpoint: c.AuthorizationEndpoint, TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint,
 		ClientID: c.ClientID, TokenEndpointAuthMethod: string(c.TokenEndpointAuthMethod),
-		SecretKeyVersion: version, SecretCiphertext: ciphertext, AllowedScopes: scopes, Rules: rules,
+		SecretKeyVersion: version, SecretCiphertext: ciphertext, AllowedScopes: scopes,
 		Version: c.Version, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	})
 	if err != nil {
@@ -88,7 +88,7 @@ func (r *ConnectorRepository) Update(ctx context.Context, c *upstreamoauthdomain
 	if err != nil {
 		return err
 	}
-	scopes, rules, err := connectorJSON(c)
+	scopes, err := marshalList(c.AllowedScopes)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func (r *ConnectorRepository) Update(ctx context.Context, c *upstreamoauthdomain
 		TenantID: c.TenantID, ID: c.ID, Name: c.Name, Status: string(c.Status),
 		AuthorizationEndpoint: c.AuthorizationEndpoint, TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint,
 		ClientID: c.ClientID, TokenEndpointAuthMethod: string(c.TokenEndpointAuthMethod),
-		SecretKeyVersion: version, SecretCiphertext: ciphertext, AllowedScopes: scopes, Rules: rules,
+		SecretKeyVersion: version, SecretCiphertext: ciphertext, AllowedScopes: scopes,
 		UpdatedAt: c.UpdatedAt, Version: c.Version,
 	})
 	if err != nil {
@@ -167,21 +167,7 @@ func (r *ConnectorRepository) toDomain(ctx context.Context, row *UpstreamOauthCo
 	if err := json.Unmarshal(row.AllowedScopes, &connector.AllowedScopes); err != nil {
 		return nil, err
 	}
-	if err := json.Unmarshal(row.Rules, &connector.Rules); err != nil {
-		return nil, err
-	}
 	return connector, nil
-}
-
-func connectorJSON(c *upstreamoauthdomain.Connector) (scopes, rules []byte, err error) {
-	if scopes, err = marshalList(c.AllowedScopes); err != nil {
-		return nil, nil, err
-	}
-	if c.Rules == nil {
-		return scopes, []byte("[]"), nil
-	}
-	rules, err = json.Marshal(c.Rules)
-	return scopes, rules, err
 }
 
 func isUniqueViolation(err error) bool {

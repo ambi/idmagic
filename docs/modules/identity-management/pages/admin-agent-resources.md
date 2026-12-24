@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| server | ready | 接続先の画面を開く | 常時 | UI 内の操作 | 移動先を表示する | [接続先](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
+| server | ready | 接続先の画面を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
-| resourceServers | ready | リソースサーバー | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |
+| resourceServers | ready | リソースサーバー | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 
 ## 表示状態

@@ -17,6 +17,8 @@ test('managed vault guide points users to their own connections', async () => {
     state: 'active',
     created_at: '2026-11-29T00:00:00Z',
     updated_at: '2026-11-29T00:00:00Z',
+    gateway_id: 'gw',
+    gateway_hosting: 'managed',
     hosting: {
       upstream_url: 'https://upstream.example/mcp',
       authentication: 'upstream_oauth',
@@ -30,6 +32,18 @@ test('managed vault guide points users to their own connections', async () => {
   expect(screen.getByText(`${t.connectorLabel}: documents-connector`)).toBeInTheDocument()
   expect(screen.getByText(server.resource)).toBeInTheDocument()
   expect(screen.queryByText(server.hosting!.upstream_url)).toBeNull()
+  for (const text of [
+    t.connectionTools,
+    t.connectionProtocol,
+    t.connectionUnsupported,
+    t.connectionCredentials,
+  ]) {
+    expect(screen.getByText(text)).toBeInTheDocument()
+  }
+  expect(screen.getByRole('link', { name: t.openInGateway })).toHaveAttribute(
+    'href',
+    '/gateway/servers/s1',
+  )
 })
 
 //spec:covers REQ-OAUTH2-100: 割当の手順から、Agent と本人や Group へ割り当てる接続先の利用割当の画面へ案内する。
@@ -62,6 +76,8 @@ test('guides self-hosted connections with the gateway URL and proxy conditions',
     resource: 'https://docs-mcp.example/',
     scopes: ['mcp'],
     client_id: 'gateway-evaluator',
+    gateway_id: 'gw',
+    gateway_hosting: 'self_hosted',
     state: 'active',
     created_at: '2026-11-30T00:00:00Z',
     updated_at: '2026-11-30T00:00:00Z',
@@ -73,4 +89,25 @@ test('guides self-hosted connections with the gateway URL and proxy conditions',
   expect(screen.getByText(t.selfHostedConnectionModes)).toBeInTheDocument()
   expect(screen.getByText(t.connectionCredentials)).toBeInTheDocument()
   expect(screen.queryByText('gateway-evaluator')).toBeNull()
+})
+
+//spec:covers REQ-OAUTH2-100: 集約では、集約と、載せた MCP サーバーの両方に割当が要ることを示す。
+test('tells that an aggregation and its servers both need assignments', async () => {
+  const t = adminMcpResourceServersDictionary.en
+  const server: McpResourceServer = {
+    id: 'all',
+    tenant_id: 'example',
+    name: 'All',
+    resource: 'https://idmagic.example/realms/example/mcp/all',
+    scopes: [],
+    state: 'active',
+    created_at: '',
+    updated_at: '',
+    gateway_id: 'gw',
+    gateway_hosting: 'managed',
+    gateway_aggregation: true,
+  }
+  await renderWithRouter(<McpConnectionGuide server={server} inGatewayConsole />)
+  expect(screen.getByText(t.connectionAggregation, { exact: false })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: t.openInGateway })).toBeNull()
 })

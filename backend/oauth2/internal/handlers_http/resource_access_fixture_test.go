@@ -75,9 +75,7 @@ func newResourceAccessFixture(t *testing.T, limiter rlports.RateLimiter, extra .
 		withOAuth2Clients(), withAuthorizationCodeFlow(), withTokenIssuance(), withAgents(f.agents, limiter),
 	}, extra...)...)
 	f.approvals = f.deps.OAuth2.ApprovalRequestStore
-	f.saveResource(t, "mcp-resource-access", resourceAccessURI, func(server *oauthdomain.McpResourceServer) {
-		server.AccessRules = []oauthdomain.ResourceAccessRule{{ResourceType: "document", Relation: "viewer", Scopes: []string{"tools:read"}}}
-	})
+	f.saveResource(t, "mcp-resource-access", resourceAccessURI, nil)
 	f.addAgent(t, resourceAccessAgentID, resourceAccessClientID)
 	f.addSecretClient(t, tenancydomain.DefaultTenantID, evaluatorClientID, evaluatorClientSecret)
 	if err := f.deps.OAuth2.McpGatewayRepo.Create(ctx, &oauthdomain.McpGateway{

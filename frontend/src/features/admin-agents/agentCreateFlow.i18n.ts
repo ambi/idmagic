@@ -1,6 +1,6 @@
 import { defineDictionary } from '../../lib/i18n'
 
-// agentCreateFlowDictionary はエージェントの登録で認証と MCP リソースサーバーを同時に準備する文言（REQ-IDMANAGEMENT-105）。
+// agentCreateFlowDictionary はエージェントの登録で認証と MCP サーバーを同時に準備する文言（REQ-IDMANAGEMENT-105）。
 export const agentCreateFlowDictionary = defineDictionary(
   {
     authHeading: '認証',

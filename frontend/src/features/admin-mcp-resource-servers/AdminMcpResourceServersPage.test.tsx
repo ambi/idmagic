@@ -21,7 +21,7 @@ const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui, { locale: 'ja' })
 
 describe('AdminMcpResourceServersPage', () => {
-  it('renders the resource and scopes in English by default', async () => {
+  it('renders the resource in English by default', async () => {
     await renderWithRouterBase(
       <AdminMcpResourceServersPage csrfToken="csrf" resourceServers={[resourceServer]} />,
     )
@@ -34,8 +34,6 @@ describe('AdminMcpResourceServersPage', () => {
       }),
     ).toBeInTheDocument()
     expect(within(screen.getByRole('table')).getByText(resourceServer.resource)).toBeInTheDocument()
-    expect(screen.getByText(resourceServer.scopes[0])).toBeInTheDocument()
-    // 選んだセルフホスト型の詳細にも、配る接続 URL を示す (REQ-OAUTH2-102)。
     expect(
       within(
         screen.getByRole('region', { name: adminMcpResourceServersDictionary.en.connectionGuide }),
@@ -117,7 +115,6 @@ describe('AdminMcpResourceServersPage', () => {
     const table = screen.getByRole('table')
     const row = within(table).getByRole('row', { name: /Documents/ })
     expect(row).toHaveTextContent('Active')
-    expect(row).toHaveTextContent('1')
     expect(screen.queryByText('docs-client')).toBeNull()
     fireEvent.click(within(table).getByRole('button', { name: 'Show details for Archive' }))
     expect(screen.queryByText('archive-client')).toBeNull()
@@ -129,6 +126,19 @@ describe('AdminMcpResourceServersPage', () => {
     await chooseDisplayLanguage('ja')
     expect(within(table).getByText('有効')).toBeInTheDocument()
     expect(within(table).getByText('無効')).toBeInTheDocument()
+  })
+
+  //spec:covers REQ-FRONTEND-011: 一覧からゲートウェイ コンソールへの入口を一つだけ示し、IdMagic に中継させる場合だけ使うことを添える。
+  it('offers one entry to the gateway console', async () => {
+    await renderWithRouterBase(
+      <AdminMcpResourceServersPage csrfToken="csrf" resourceServers={servers} />,
+    )
+    const t = adminMcpResourceServersDictionary.en
+    expect(screen.getByText(t.gatewayConsoleHelp, { exact: false })).toBeInTheDocument()
+    const links = [...document.querySelectorAll('a')].filter((link) =>
+      link.getAttribute('href')?.includes('/gateway'),
+    )
+    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/gateway/servers'])
   })
 
   it('explains how to add the first server', async () => {

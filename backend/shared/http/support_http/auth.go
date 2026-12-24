@@ -528,23 +528,29 @@ func authorizationToken(c *echo.Context) (string, string) {
 // RequireAdmin は認証済み + 有効ロールに admin を含む主体を要求する。
 // グループ由来ロールを含めた有効ロールで判定し、主体は直接のロールのまま返す。
 func (a *Authenticator) RequireAdmin(c *echo.Context) (*Principal, error) {
-	return a.RequireAdminWithAdditionalScopes(c)
+	principal, _, err := a.RequireAdminWithScopeCheck(c)
+	return principal, err
 }
 
-// RequireAdminWithAdditionalScopes は操作の通常の認可に加え、管理発行の API アクセストークンにすべての追加スコープを求める。
-func (a *Authenticator) RequireAdminWithAdditionalScopes(c *echo.Context, scopes ...string) (*Principal, error) {
+// RequireAdminWithScopeCheck は RequireAdmin と同じ認可を行い、管理発行の API アクセストークンが追加のスコープを
+// 持つかを確かめる関数も返す。求めるスコープが本文で決まる操作は、本文を読んだ後にその関数を呼ぶ。認証は DPoP の
+// 証明を記録し、一つの要求で一度しか行えないためである。API アクセストークンでない要求では、関数は常に nil を返す。
+func (a *Authenticator) RequireAdminWithScopeCheck(c *echo.Context) (*Principal, func(scope string) error, error) {
 	authn, err := a.Authenticate(c)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if token, ok := authn.(accessTokenAuthentication); ok && token.apiTokenID != "" {
-		for _, scope := range scopes {
-			if !slices.Contains(token.apiTokenScopes, scope) {
-				return nil, &InsufficientScopeError{Required: scope}
-			}
+	principal, err := a.requireAdminPrincipal(c, authn)
+	if err != nil {
+		return nil, nil, err
+	}
+	token, ok := authn.(accessTokenAuthentication)
+	return principal, func(scope string) error {
+		if ok && token.apiTokenID != "" && !slices.Contains(token.apiTokenScopes, scope) {
+			return &InsufficientScopeError{Required: scope}
 		}
-	}
-	return a.requireAdminPrincipal(c, authn)
+		return nil
+	}, nil
 }
 
 // RequireAdminApiToken は、管理者の管理発行の API アクセストークンによる要求だけを受け付け、主体と

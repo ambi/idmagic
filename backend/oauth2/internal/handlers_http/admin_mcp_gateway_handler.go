@@ -80,6 +80,27 @@ func (r mcpGatewayUpstreamRequest) domain() (oauthdomain.McpGatewayUpstream, err
 	return upstream, nil
 }
 
+// authentications は本文の上流の認証の方式を返す。
+func (r mcpGatewayRequest) authentications() []string {
+	if r.Upstreams == nil {
+		return nil
+	}
+	methods := make([]string, len(*r.Upstreams))
+	for i, upstream := range *r.Upstreams {
+		methods[i] = upstream.Authentication
+	}
+	return methods
+}
+
+// requireConnectorScope は、外部サービスの資格情報の送信先を決める上流の保存に connectors:write を求める
+// (REQ-OAUTH2-127)。コネクタを変えられない API アクセストークンに、送信先だけを変えさせないためである。
+func requireConnectorScope(requireScope func(string) error, authentications ...string) error {
+	if !slices.Contains(authentications, "upstream_oauth") {
+		return nil
+	}
+	return requireScope("connectors:write")
+}
+
 // apply は本文の項目を Gateway へ写す。配置方法は作成でだけ写す。
 func (r mcpGatewayRequest) apply(g *oauthdomain.McpGateway) error {
 	if r.Name != nil {
@@ -205,12 +226,16 @@ func (d Deps) handleCreateAdminMcpGateway(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	if _, err := d.RequireAdmin(c); err != nil {
+	_, requireScope, err := d.RequireAdminWithScopeCheck(c)
+	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var req mcpGatewayRequest
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+	}
+	if err := requireConnectorScope(requireScope, req.authentications()...); err != nil {
+		return d.WriteAdminAccessError(c, err)
 	}
 	if req.Hosting == nil || req.ClientID == nil {
 		return writeInvalidMcpGateway(c, "hosting and client_id are required.")
@@ -243,7 +268,8 @@ func (d Deps) handleUpdateAdminMcpGateway(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	if _, err := d.RequireAdmin(c); err != nil {
+	_, requireScope, err := d.RequireAdminWithScopeCheck(c)
+	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 	existing, err := d.McpGatewayRepo.FindByID(c.Request().Context(), support.RequestTenantID(c), c.Param("id"))
@@ -256,6 +282,9 @@ func (d Deps) handleUpdateAdminMcpGateway(c *echo.Context) error {
 	var req mcpGatewayRequest
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+	}
+	if err := requireConnectorScope(requireScope, req.authentications()...); err != nil {
+		return d.WriteAdminAccessError(c, err)
 	}
 	if req.Hosting != nil && *req.Hosting != existing.Hosting {
 		return writeInvalidMcpGateway(c, "hosting is immutable.")

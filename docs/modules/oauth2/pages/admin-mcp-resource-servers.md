@@ -1,16 +1,16 @@
-# MCP リソースサーバー
+# MCP サーバー
 
-この文書は、MCP リソースサーバーの操作と状態を示す。
+この文書は、MCP サーバーの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP リソースサーバー
+[OAuth2](../README.md) / [ページ一覧](README.md) / MCP サーバー
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
 `admin-mcp-resource-servers`　`/admin/mcp-resource-servers`
 
-AI アプリが使う MCP の接続先と、ツール以外の操作の規則を管理する
+AI アプリが使う MCP サーバーを管理する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ AI アプリが使う MCP の接続先と、ツール以外の操作の規則を
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 接続先と有効状態、選択した対象の詳細、編集と削除確認、Gateway の上流か集約が参照する接続先の削除の拒否、AI アプリと割当の概要 |
+| 表示内容 | 名前、URL と状態、選択した対象の使い始めるまでの手順、編集と削除の確認、Gateway が使う MCP サーバーの削除の拒否、ゲートウェイ コンソールへの入口と、使う場合の説明 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,10 +28,11 @@ AI アプリが使う MCP の接続先と、ツール以外の操作の規則を
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpResourceServers、IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer | 対象サーバーの一覧を更新する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの登録](admin-mcp-resource-server-create.md) / ready | なし |
-| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
-| detail | ready | 接続先を開く | 常時 | UI 内の操作 | 移動先を表示する | [接続先](admin-mcp-resource-server-detail.md) / ready | なし |
+| refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpResourceServers、IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer | MCP サーバーの一覧を更新する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの登録](admin-mcp-resource-server-create.md) / ready | なし |
+| edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
+| detail | ready | MCP サーバーを開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) / ready | なし |
+| gateway | ready | ゲートウェイ コンソールを開く | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバー](gateway-servers.md) / ready | なし |
 
 ## 表示状態
 

@@ -1,16 +1,16 @@
 -- name: InsertConnector :execrows
 INSERT INTO upstream_oauth_connectors (
   id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id,
-  token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, rules, version, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)
+  token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
 ON CONFLICT (tenant_id, name) DO NOTHING;
 
 -- name: UpdateConnector :execrows
 UPDATE upstream_oauth_connectors SET
   name=$3, status=$4, authorization_endpoint=$5, token_endpoint=$6, revocation_endpoint=$7, client_id=$8,
-  token_endpoint_auth_method=$9, secret_key_version=$10, secret_ciphertext=$11, allowed_scopes=$12, rules=$13,
-  updated_at=$14, version=version+1
-WHERE tenant_id=$1 AND id=$2 AND version=$15;
+  token_endpoint_auth_method=$9, secret_key_version=$10, secret_ciphertext=$11, allowed_scopes=$12,
+  updated_at=$13, version=version+1
+WHERE tenant_id=$1 AND id=$2 AND version=$14;
 
 -- name: FindConnector :one
 SELECT * FROM upstream_oauth_connectors WHERE tenant_id=$1 AND id=$2;

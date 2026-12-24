@@ -1,121 +1,159 @@
 import { expect, test } from 'bun:test'
 import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServerDetailPage.i18n'
+import { gatewayConsoleDictionary } from '../../src/features/gateway-console/gatewayConsole.i18n'
 import { assignStage, connectionPath } from './mcp-connection'
 import {
   clickButtonByText,
-  clickLinkByText,
-  clickEnabledButtonByText,
+  clickElementByAriaLabel,
+  clickSelector,
   demo,
   navigateAndLogin,
   openWebView,
+  selectedOptionLabel,
   setInputValue,
   setSelectValue,
-  waitForText,
-  waitForPage,
   uiOrigin,
+  waitForPage,
+  waitForText,
 } from './fixtures'
-import { adminMcpGatewaysDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpGatewayPages.i18n'
 
-const gatewayText = adminMcpGatewaysDictionary.en
+const t = gatewayConsoleDictionary.en
+const submit = 'form button[type="submit"]'
 
-//spec:covers REQ-OAUTH2-140, REQ-OAUTH2-091: 接続先の登録画面だけで中継を保存し、ゲートウェイを開かずに接続先の画面で公開 URL を得て、上流が用意したゲートウェイに加わったことを観測する。
-test('administrator registers a relayed MCP server in one step', async () => {
+// openServerForm はゲートウェイ コンソールの追加画面を開き、名前、公開パス、中継先の URL を入れる。
+async function openServerForm(view: Bun.WebView, path: string) {
+  await view.navigate(`${uiOrigin}/realms/default/gateway/servers/new`)
+  await waitForPage(view, 'gateway-server-create')
+  await setInputValue(view, '#name', path)
+  await setInputValue(view, '#public-path', path)
+  await setInputValue(view, '#upstream-url', `https://${path}.example/mcp`)
+  await waitForText(view, `/mcp/${path}`)
+}
+
+//spec:covers REQ-OAUTH2-140, REQ-OAUTH2-091, REQ-OAUTH2-123: 一度の保存で中継とツールの規則を登録し、公開 URL と割当の画面へのリンクを得る。式の文字数と承認の併用は送信前に示し、保存した規則を読み戻せる。
+test('administrator adds a relayed MCP server with its tool rules in one step', async () => {
   const view = await openWebView({ width: 1440, height: 1800 })
   try {
+    await navigateAndLogin(view, '/realms/default/gateway/servers', 'gateway-servers')
     const path = `relay-${Date.now()}`
-    await navigateAndLogin(
-      view,
-      '/realms/default/admin/mcp-resource-servers/new',
-      'admin-mcp-resource-server-create',
+    await openServerForm(view, path)
+    await setInputValue(view, '#gateway-tool-name', 'delete_document')
+    await clickButtonByText(view, t.toolAdd)
+    await setSelectValue(view, '#tool-impact-0', 'irreversible')
+    // 条件は閉じて始まる。
+    expect(await view.evaluate(`document.querySelector('details[open]') === null`)).toBe(true)
+    await clickSelector(view, 'form details summary')
+
+    const disabled = () => view.evaluate(`document.querySelector('${submit}').disabled`)
+    const expression = `arguments.name == '${'𠮷'.repeat(1024 - "arguments.name == ''".length)}'`
+    for (const selector of ['#rule-deny-when-0', '#rule-require-approval-when-0']) {
+      await setInputValue(view, selector, `${expression} `)
+      await waitForText(view, t.conditionTooLong)
+      expect(await disabled()).toBe(true)
+      await setInputValue(view, selector, expression)
+      await waitForText(view, '1024 / 1024')
+    }
+    await clickSelector(view, '#rule-approval-0')
+    await waitForText(view, t.approvalConditionConflict)
+    expect(await disabled()).toBe(true)
+    await setInputValue(view, '#rule-require-approval-when-0', '')
+    expect(await disabled()).toBe(false)
+
+    await clickSelector(view, submit)
+    await waitForPage(view, 'gateway-server-detail')
+    await waitForText(view, `/mcp/${path}`)
+    expect(await selectedOptionLabel(view, '#tool-impact-0')).toBe(t.toolImpactIrreversible)
+    expect(await view.evaluate(`document.querySelector('#rule-deny-when-0').value`)).toBe(
+      expression,
     )
-    await setInputValue(view, '#name', path)
-    await setSelectValue(view, '#connection-method', 'relay')
-    await setInputValue(view, '#public-path', path)
-    await setInputValue(view, '#upstream-url', `https://${path}.example/mcp`)
-    await waitForText(view, `/mcp/${path}`)
-    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForPage(view, 'admin-mcp-resource-server-detail')
-    await waitForText(view, `/mcp/${path}`)
-    const upstreams = await view.evaluate<unknown>(`(async () => {
-      const api = await import('/src/api.ts')
-      return (await api.listMcpGateways()).filter(gateway => gateway.hosting === 'managed')
-        .flatMap(gateway => gateway.upstreams)
-        .filter(upstream => upstream.path === ${JSON.stringify(path)})
-        .map(({ upstream_url, authentication }) => ({ upstream_url, authentication }))
-    })()`)
-    expect(upstreams).toEqual([
-      { upstream_url: `https://${path}.example/mcp`, authentication: 'token_exchange' },
-    ])
+    expect(await view.evaluate(`document.querySelector('#rule-approval-0').checked`)).toBe(true)
+    const id = decodeURIComponent(new URL(view.url).pathname.split('/').at(-1) ?? '')
+    expect(
+      await view.evaluate(
+        `[...document.querySelectorAll('main a')].some((link) => link.href.endsWith(${JSON.stringify(`/admin/mcp-resource-servers/${encodeURIComponent(id)}`)}))`,
+      ),
+    ).toBe(true)
   } finally {
     await view.close()
   }
-}, 60_000)
+}, 90_000)
 
-//spec:covers REQ-OAUTH2-052, REQ-OAUTH2-091, REQ-OAUTH2-100, REQ-OAUTH2-127, REQ-OAUTH2-129, REQ-OAUTH2-119: 接続先と Gateway の登録、二つの上流と集約の公開 URL、上流ごとの割当と取消を管理画面で観測する。
-test('administrator registers two managed upstreams and an aggregation', async () => {
+//spec:covers REQ-UPSTREAMOAUTH-019, REQ-OAUTH2-140: 外部サービスをテンプレートで同時に登録してリダイレクト URL を得て、MCP サーバーの削除で外部サービスも消える。
+test('administrator registers and removes an external service with its server', async () => {
   const view = await openWebView({ width: 1440, height: 1800 })
   try {
+    await navigateAndLogin(view, '/realms/default/gateway/servers', 'gateway-servers')
+    const path = `box-${Date.now()}`
+    const connectorIDs = () =>
+      view.evaluate<string[]>(
+        `import('/src/api.ts').then((api) => api.listUpstreamOAuthConnectors()).then((items) => items.map((item) => item.id))`,
+      )
+    await openServerForm(view, path)
+    await setSelectValue(view, '#upstream-authentication', 'upstream_oauth')
+    await setSelectValue(view, '#service', 'template:box')
+    await setInputValue(view, '#service-clientId', 'box-client')
+    await setInputValue(view, '#service-clientSecret', 'example-machine-secret')
+    await clickSelector(view, submit)
+    await waitForPage(view, 'gateway-server-detail')
+    const redirect = String(
+      await view.evaluate(`document.querySelector('#redirect-url').textContent`),
+    )
+    expect(redirect).toContain('/realms/default/api/upstream-oauth/v1/callback/')
+    const connector = decodeURIComponent(redirect.trim().split('/').at(-1) ?? '')
+    expect(await connectorIDs()).toContain(connector)
+
+    await view.navigate(`${uiOrigin}/realms/default/gateway/servers`)
+    await waitForPage(view, 'gateway-servers')
+    await clickElementByAriaLabel(view, `${t.delete}: ${path}`)
+    await waitForText(view, t.deleteServerTitle)
+    await view.click('[role="dialog"] button:last-child')
+    await waitForText(view, t.deletedNotice.replace('{name}', path))
+    expect(await connectorIDs()).not.toContain(connector)
+  } finally {
+    await view.close()
+  }
+}, 90_000)
+
+//spec:covers REQ-OAUTH2-091, REQ-OAUTH2-100, REQ-OAUTH2-129, REQ-OAUTH2-119: 二つの中継と集約の公開 URL、MCP サーバーごとの割当と取消を画面で観測する。
+test('administrator combines two relayed servers and assigns them separately', async () => {
+  const view = await openWebView({ width: 1440, height: 1800 })
+  try {
+    await navigateAndLogin(view, '/realms/default/gateway/servers', 'gateway-servers')
     const suffix = String(Date.now())
-    await navigateAndLogin(
-      view,
-      '/realms/default/admin/mcp-resource-servers/new',
-      'admin-mcp-resource-server-create',
-    )
-    expect(
-      await view.evaluate(
-        `['#gateway-client', '#public-path', '#upstream-url', '#downstream-resource'].every(id => !document.querySelector(id))`,
-      ),
-    ).toBe(true)
-    for (const path of ['documents', 'calendar']) {
-      await view.navigate(`${uiOrigin}/realms/default/admin/mcp-resource-servers/new`)
-      await waitForPage(view, 'admin-mcp-resource-server-create')
-      await setInputValue(view, '#name', `Upstream-${path}-${suffix}`)
-      await setInputValue(view, '#resource', `https://${path}-${suffix}.example/mcp`)
-      await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-      await waitForPage(view, 'admin-mcp-resource-server-detail')
+    const names = ['documents', 'calendar'].map((name) => `${name}-${suffix}`)
+    for (const name of names) {
+      await openServerForm(view, name)
+      await clickSelector(view, submit)
+      await waitForPage(view, 'gateway-server-detail')
+      await waitForText(view, `/mcp/${name}`)
     }
-    await view.navigate(`${uiOrigin}/realms/default/admin/mcp-gateways/new`)
-    await waitForPage(view, 'admin-mcp-gateway-create')
-    await setInputValue(view, '#gateway-name', `Managed-${suffix}`)
-    await setSelectValue(view, '#gateway-hosting', 'managed')
-    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, gatewayText.addUpstream)
-    await clickLinkByText(view, gatewayText.addUpstream)
-    await waitForPage(view, 'admin-mcp-gateway-detail')
-    for (const path of ['documents', 'calendar']) {
-      await clickEnabledButtonByText(view, gatewayText.addUpstream)
-      await setInputValue(view, '#public-path', `${path}-${suffix}`)
-      await setInputValue(view, '#connection-name', `${path}-${suffix}`)
-      await setInputValue(view, '#upstream-url', `https://${path}-${suffix}.example/mcp`)
-      await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-      await waitForText(view, `/mcp/${path}-${suffix}`)
-    }
-    await clickEnabledButtonByText(view, gatewayText.addAggregation)
+    await view.navigate(`${uiOrigin}/realms/default/gateway/aggregations/new`)
+    await waitForPage(view, 'gateway-aggregation-create')
+    await setInputValue(view, '#name', `All-${suffix}`)
     await setInputValue(view, '#public-path', `all-${suffix}`)
-    await setInputValue(view, '#connection-name', `All-${suffix}`)
-    await view.evaluate(
-      `document.querySelectorAll('fieldset input[type="checkbox"]').forEach(input => input.click())`,
-    )
-    await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, `/mcp/all-${suffix}`)
-    const detail = view.url
-    await view.navigate(detail)
-    await waitForPage(view, 'admin-mcp-gateway-detail')
-    for (const path of ['documents', 'calendar', 'all']) {
-      await waitForText(view, `/mcp/${path}-${suffix}`)
+    for (const name of names) {
+      await view.evaluate(
+        `[...document.querySelectorAll('label')].find((label) => label.textContent.trim() === ${JSON.stringify(name)}).querySelector('input').click()`,
+      )
     }
-    const first = await connectionPath(view, `documents-${suffix}`)
-    const second = await connectionPath(view, `calendar-${suffix}`)
+    await clickSelector(view, submit)
+    await waitForPage(view, 'gateway-aggregation-detail')
+    await waitForText(view, `/mcp/all-${suffix}`)
+
+    const [first, second] = [
+      await connectionPath(view, names[0]!),
+      await connectionPath(view, names[1]!),
+    ]
     await assignStage(view, first, 'user', demo.username, 'use_read')
     await assignStage(view, second, 'user', demo.username, 'use_read')
     await view.navigate(`${uiOrigin}${first}`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
-    const t = adminMcpResourceServerDetailDictionary.en
+    const detail = adminMcpResourceServerDetailDictionary.en
     await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(t.revoke)}) button.click() })`,
+      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(detail.revoke)}) button.click() })`,
     )
-    await clickButtonByText(view, t.revokeConfirm)
-    await waitForText(view, t.revoked.replace('{name}', demo.username))
+    await clickButtonByText(view, detail.revokeConfirm)
+    await waitForText(view, detail.revoked.replace('{name}', demo.username))
     const permitted = await view.evaluate<boolean[]>(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
