@@ -53,3 +53,23 @@ export async function parsePublicKey(text: string): Promise<ParsedPublicKey> {
     return null
   }
 }
+
+// jwkThumbprint は RFC 7638 の SHA-256 サムプリントを base64url で返す。対象は、クライアントの
+// 公開鍵として登録できる RSA と EC に限る。
+export async function jwkThumbprint(jwk: Record<string, unknown>): Promise<string | undefined> {
+  const members =
+    jwk.kty === 'RSA'
+      ? { e: jwk.e, kty: jwk.kty, n: jwk.n }
+      : jwk.kty === 'EC'
+        ? { crv: jwk.crv, kty: jwk.kty, x: jwk.x, y: jwk.y }
+        : undefined
+  if (!members) return undefined
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(JSON.stringify(members)),
+  )
+  return btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/, '')
+}

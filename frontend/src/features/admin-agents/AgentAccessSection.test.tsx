@@ -1,8 +1,9 @@
-import { screen } from '@testing-library/react'
-import { expect, it } from 'bun:test'
+import { fireEvent, screen } from '@testing-library/react'
+import { afterEach, expect, it, mock, spyOn } from 'bun:test'
+import * as api from '../../api'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminAgent } from '../../types'
-import { AdminAgentAccessPage } from './AdminAgentAccessPage'
+import { AgentAccessMaterials, AgentAccessSection } from './AgentAccessSection'
 
 const agent: AdminAgent = {
   id: 'agent-1',
@@ -15,10 +16,12 @@ const agent: AdminAgent = {
   created_at: '',
 }
 
+afterEach(() => mock.restore())
+
 //spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、段階と段階のスコープ、規則の条件と上限、セルフホスト型の規則の所在、関係の規則、二層のガードレールを許可判定と区別する。
 it('shows access materials without claiming an execution decision', async () => {
   await renderWithRouter(
-    <AdminAgentAccessPage
+    <AgentAccessMaterials
       agent={agent}
       summary={{
         as_of: '2026-11-13T00:00:00Z',
@@ -87,7 +90,7 @@ it('shows access materials without claiming an execution decision', async () => 
     />,
   )
   for (const value of [
-    'Bound client is missing',
+    'Authentication client is missing',
     'Expired',
     'Revoked',
     'Read only',
@@ -113,7 +116,7 @@ it('shows access materials without claiming an execution decision', async () => 
 //spec:covers REQ-IDMANAGEMENT-106: 空の各材料を区別する。
 it('explains empty materials', async () => {
   await renderWithRouter(
-    <AdminAgentAccessPage
+    <AgentAccessMaterials
       agent={agent}
       summary={{ as_of: '2026-11-13T00:00:00Z', clients: [], delegations: [] }}
       guardrails={{}}
@@ -121,7 +124,7 @@ it('explains empty materials', async () => {
       stages={{}}
     />,
   )
-  expect(screen.getByText('No authentication clients are bound.')).toBeTruthy()
+  expect(screen.getByText('No authentication clients yet.')).toBeTruthy()
   expect(screen.getByText('No delegation grants.')).toBeTruthy()
   expect(screen.getByText('No connection rules are registered.')).toBeTruthy()
   expect(screen.getAllByText('Not configured')).toHaveLength(2)
@@ -130,7 +133,7 @@ it('explains empty materials', async () => {
 //spec:covers REQ-OAUTH2-094: 接続先ごとに三項目の状態と、不足している設定とその修正先を示す。
 it('shows per-server check states with guidance linking to where each gap is fixed', async () => {
   await renderWithRouter(
-    <AdminAgentAccessPage
+    <AgentAccessMaterials
       agent={agent}
       summary={{
         as_of: '2026-11-13T00:00:00Z',
@@ -193,4 +196,20 @@ it('shows per-server check states with guidance linking to where each gap is fix
   expect(tenantGuidance.textContent).toContain('PUT /api/admin/v1/agent-guardrail-default')
   expect(tenantGuidance.closest('a')).toBeNull()
   expect(screen.getByText(/does not connect to MCP servers or run business tools/)).toBeTruthy()
+})
+
+//spec:covers REQ-IDMANAGEMENT-106: 材料の一部の読み取りが失敗したら、読めた材料も示さずに失敗を示し、再試行で読み直す。
+it('shows a failure instead of partial materials and reloads on retry', async () => {
+  const summary = spyOn(api, 'getAgentAccessSummary')
+    .mockRejectedValueOnce(new Error('unavailable'))
+    .mockResolvedValue({ as_of: '2026-11-13T00:00:00Z', clients: [], delegations: [] })
+  spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({})
+  spyOn(api, 'listMcpResourceServersWithGateways').mockResolvedValue([])
+  await renderWithRouter(<AgentAccessSection agent={agent} csrfToken="csrf" />)
+  expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load access information.")
+  expect(screen.queryByText('Not configured')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByText('No delegation grants.')).toBeTruthy()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(summary).toHaveBeenCalledTimes(2)
 })

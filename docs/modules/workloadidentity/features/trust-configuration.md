@@ -182,6 +182,21 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - 管理者が関連付けを編集するとき、WorkloadIdentity は、関連付け先の Agent を固定する。
 - 管理者が信頼設定の詳細を開いたとき、WorkloadIdentity は、関連付けと対象の Agent の資格情報へ移るリンクを示す。
 
+#### REQ-WORKLOADIDENTITY-025 信頼設定の登録画面は、発行元のテンプレートから入力の初期値を示す
+
+- 管理者が信頼設定の登録画面でテンプレートを選んだとき、WorkloadIdentity は、次の表の値、テナントの発行者識別子だけを受理する audience、3,600 秒の最大有効期間を入力欄へ反映し、管理者が送信するまで登録しない。
+
+| テンプレート | 種別 | 名前 | 発行者とトラストドメイン | JWKS の URL |
+| --- | --- | --- | --- | --- |
+| GitHub Actions | `oidc` | `GitHub Actions` | `https://token.actions.githubusercontent.com` とそのホスト名 | `https://token.actions.githubusercontent.com/.well-known/jwks` |
+| GitLab CI | `oidc` | `GitLab CI` | `https://gitlab.com` とそのホスト名 | `https://gitlab.com/oauth/discovery/keys` |
+| Kubernetes | `oidc` | `Kubernetes` | 空欄 | 空欄 |
+| SPIFFE | `spiffe` | `SPIFFE` | 空欄 | 空欄 |
+
+- テンプレートを選んでいる間、WorkloadIdentity は、すべての入力欄を編集できるままにする。
+- 管理者が別のテンプレートか「使わない」を選んだとき、WorkloadIdentity は、入力欄をその初期値に置き換える。
+- **判断**：テンプレートは画面が持つ入力の初期値であり、信頼設定の型と検証は変えない。
+
 ## セキュリティ上の考慮
 
 信頼設定と関連付けの登録、更新、無効化、削除は、`admin` ロールを持つ、有効かつ認証済みのユーザーだけが、所属テナントに対して行える。

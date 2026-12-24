@@ -6,8 +6,7 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminAgentCreatePage } from './AdminAgentCreatePage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
-import { oidcCredentialDictionary } from './oidcCredential.i18n'
-import { workloadPresetDictionary } from './workloadPreset.i18n'
+import { workloadIdentityFieldsDictionary } from './workloadIdentityFields.i18n'
 import type { AdminAgent, McpResourceServer, WorkloadTrustBundle } from '../../types'
 
 const t = adminAgentsDictionary.en
@@ -30,8 +29,7 @@ const agent: AdminAgent = {
 }
 
 const flow = agentCreateFlowDictionary.en
-const oidc = oidcCredentialDictionary.en
-const preset = workloadPresetDictionary.en
+const wi = workloadIdentityFieldsDictionary.en
 
 const server: McpResourceServer = {
   tenant_id: 'tenant-1',
@@ -190,9 +188,12 @@ describe('AdminAgentCreatePage', () => {
     expect(
       screen.getByRole('link', { name: `${flow.resultAssign}: Docs MCP` }).getAttribute('href'),
     ).toEndWith('/admin/mcp-resource-servers/server-1')
-    const config = document.querySelector('#result-agent-config')?.textContent ?? ''
-    expect(config).toContain('client_id: "agent-client"')
-    expect(config).toContain('resource: https://docs.example/mcp')
+    const config = document.querySelector('#agent-deployment-values')?.textContent ?? ''
+    expect(config).toContain('agent-client')
+    expect(config).toContain('/token')
+    expect(config).toContain('private_key_jwt')
+    expect(config).toContain('https://docs.example/mcp')
+    expect(document.body.textContent).not.toMatch(/OAuth2Client|\bbound\b|\bbinding\b/i)
     expect(config).not.toContain('agent-2')
   })
 
@@ -255,67 +256,25 @@ describe('AdminAgentCreatePage', () => {
     expect(paths.filter((path) => path.endsWith('/credentials'))).toHaveLength(2)
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-118: SPIFFE のプリセットは、トラストドメインの既存の ワークロード ID 連携先へ Agent、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作り、配置先へ spiffe_jwt を示す。
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-119: SPIFFE の連携先では SPIFFE ID だけを求め、トラストドメインの一致するものだけで、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作る。
   it('registers an agent that authenticates with a SPIFFE ID', async () => {
-    const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
-    stubGlobal(
-      'fetch',
-      mock((url: string, init?: RequestInit) => {
-        const method = init?.method ?? 'GET'
-        calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-        if (url.endsWith('/workload-identity/trust-bundles'))
-          return Promise.resolve(
-            response(200, {
-              trust_bundles: [
-                {
-                  id: 'tb-1',
-                  tenant_id: 'tenant-1',
-                  name: 'SPIRE',
-                  profile: 'spiffe',
-                  trust_domain: 'example.org',
-                  has_inline_jwks: false,
-                  accepted_audiences: ['idmagic'],
-                  max_subject_token_ttl_seconds: 300,
-                  status: 'enabled',
-                  created_at: '',
-                },
-              ],
-            }),
-          )
-        if (url.endsWith('/bindings'))
-          return Promise.resolve(
-            response(201, { id: 'binding-1', trust_bundle_id: 'tb-1', agent_id: 'agent-2' }),
-          )
-        if (url.endsWith('/api/admin/v1/agents'))
-          return Promise.resolve(response(201, { ...agent, id: 'agent-2' }))
-        if (url.endsWith('/api/admin/v1/clients'))
-          return Promise.resolve(response(201, { client: { client_id: 'spiffe-client' } }))
-        if (url.endsWith('/credentials')) return Promise.resolve(response(204))
-        return Promise.resolve(response(200, {}))
-      }),
-    )
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'spiffe-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.spiffeLabel))
-    expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
-    fireEvent.change(document.querySelector('#agent-preset-spiffeID')!, {
-      target: { value: 'spiffe://example.org/spiffe-bot' },
-    })
-    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(
-      preset.summaryAuth.replace('{preset}', preset.spiffeLabel),
-    )
-    await waitFor(() =>
-      expect(document.querySelector('#agent-preset-provider')).toHaveTextContent(
-        preset.providerExisting.replace('{name}', 'SPIRE'),
-      ),
-    )
-    // 既存の連携先を使うので、鍵の URL は求めない。
-    expect(document.querySelector('#agent-preset-spiffeJwksURI')).toBeNull()
-    // 失敗時の DOM の出力が重いので、真偽値で待つ。
+    const calls = workloadFetch([
+      trustBundle({ id: 'tb-1', name: 'SPIRE', profile: 'spiffe', trust_domain: 'example.org' }),
+    ])
+    await startWorkload('spiffe-bot')
+    // 連携先が一つだけなら選んだものとして扱う。
+    const spiffeID = await screen.findByLabelText(new RegExp(wi.spiffeIdLabel))
+    expect(screen.queryByLabelText(wi.formatCustom)).toBeNull()
+    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(wi.summaryAuth)
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(screen.getByRole('button', { name: t.register }))
+    fireEvent.change(spiffeID, { target: { value: 'spiffe://other.example/spiffe-bot' } })
+    expect(spiffeID).toHaveAccessibleDescription(
+      wi.spiffeDomainMismatch.replace('{trustDomain}', 'example.org'),
+    )
+    expect(submit.disabled).toBe(true)
+    fireEvent.change(spiffeID, { target: { value: 'spiffe://example.org/spiffe-bot' } })
+    expect(submit.disabled).toBe(false)
+    fireEvent.click(submit)
 
     expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
     const posts = calls.filter((call) => call.method === 'POST')
@@ -331,82 +290,26 @@ describe('AdminAgentCreatePage', () => {
       subject_pattern: 'spiffe://example.org/spiffe-bot',
       agent_id: 'agent-2',
     })
-    expect(document.querySelector('#result-agent-config')?.textContent).toContain(
-      'token_endpoint_auth_method: spiffe_jwt',
-    )
+    expect(document.querySelector('#agent-deployment-values')?.textContent).toContain('spiffe_jwt')
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-104: OIDC のワークロード ID を使うと、選んだ oidc の ワークロード ID 連携先へ Agent、federated_jwt のクライアント、紐付け、関連付けを一度の送信で作り、配置先へ federated_jwt を示す。
-  it('registers an agent that authenticates with an OIDC workload identity', async () => {
-    const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
-    stubGlobal(
-      'fetch',
-      mock((url: string, init?: RequestInit) => {
-        const method = init?.method ?? 'GET'
-        calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-        if (url.endsWith('/workload-identity/trust-bundles'))
-          return Promise.resolve(
-            response(200, {
-              trust_bundles: [
-                {
-                  id: 'tb-k8s',
-                  tenant_id: 'tenant-1',
-                  name: 'Kubernetes',
-                  profile: 'oidc',
-                  trust_domain: 'k8s-prod',
-                  issuer: 'https://k8s.example',
-                  has_inline_jwks: false,
-                  accepted_audiences: ['idmagic'],
-                  max_subject_token_ttl_seconds: 600,
-                  status: 'enabled',
-                  created_at: '',
-                },
-              ],
-            }),
-          )
-        if (url.endsWith('/bindings'))
-          return Promise.resolve(
-            response(201, { id: 'binding-1', trust_bundle_id: 'tb-k8s', agent_id: 'agent-2' }),
-          )
-        if (url.endsWith('/api/admin/v1/agents'))
-          return Promise.resolve(response(201, { ...agent, id: 'agent-2' }))
-        if (url.endsWith('/api/admin/v1/clients'))
-          return Promise.resolve(response(201, { client: { client_id: 'k8s-client' } }))
-        if (url.endsWith('/credentials')) return Promise.resolve(response(204))
-        return Promise.resolve(response(200, {}))
-      }),
-    )
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'k8s-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.otherOidcLabel))
-    expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
-    await waitFor(() => expect(document.querySelector('#agent-oidc-subject')).not.toBeNull())
-    fireEvent.change(document.querySelector('#agent-oidc-subject')!, {
-      target: { value: 'system:serviceaccount:prod:k8s-bot' },
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-119: 発行者から形式を見分けられない oidc の連携先では、主体のパターンを直接入力でき、例を示さない。
+  it('registers an agent with a subject pattern entered directly', async () => {
+    const calls = workloadFetch([trustBundle({ id: 'tb-k8s', issuer: 'https://k8s.example' })])
+    await startWorkload('k8s-bot')
+    fireEvent.change(await screen.findByLabelText(new RegExp(`^${escaped(wi.subjectLabel)}`)), {
+      target: { value: 'system:serviceaccount:prod:*' },
     })
-    expect(document.querySelector('#agent-create-summary')).toHaveTextContent(oidc.summaryAuth)
-    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(submit)
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
 
     expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
     const posts = calls.filter((call) => call.method === 'POST')
-    expect(posts.map((call) => new URL(call.url, 'http://x').pathname)).toEqual([
-      '/api/admin/v1/agents',
-      '/api/admin/v1/clients',
-      '/api/admin/v1/agents/agent-2/credentials',
-      '/api/admin/v1/workload-identity/trust-bundles/tb-k8s/bindings',
-    ])
     expect(posts[1]?.body).toMatchObject({ token_endpoint_auth_method: 'federated_jwt' })
-    expect(posts[1]?.body).not.toHaveProperty('jwks')
     expect(posts[3]?.body).toEqual({
-      subject_pattern: 'system:serviceaccount:prod:k8s-bot',
+      subject_pattern: 'system:serviceaccount:prod:*',
       agent_id: 'agent-2',
     })
-    expect(document.querySelector('#result-agent-config')?.textContent).toContain(
-      'token_endpoint_auth_method: federated_jwt',
-    )
+    expect(document.querySelector('#result-agent-example')).toBeNull()
   })
 
   //spec:covers REQ-IDMANAGEMENT-105: 登録画面は区分を選ばせず、autonomous で登録する。
@@ -424,88 +327,20 @@ describe('AdminAgentCreatePage', () => {
     await waitFor(() => expect(calls[0]?.body).toMatchObject({ kind: 'autonomous' }))
   })
 
-  //spec:covers REQ-IDMANAGEMENT-118, REQ-IDMANAGEMENT-105: GitHub Actions のプリセットは、連携先がなければ発行者、JWKS、テナントの発行者識別子の audience で作り、ID を含む主体で関連付け、workflow の例を示す。
-  it('creates a GitHub Actions provider and shows the workflow example', async () => {
-    const calls = presetFetch([])
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'ci-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.githubLabel))
+  //spec:covers REQ-IDMANAGEMENT-119, REQ-IDMANAGEMENT-105: GitHub の連携先では ID を含む主体を組み立てて関連付け、連携先を作らず、workflow の例を示す。
+  it('builds the GitHub Actions subject and shows the workflow example', async () => {
+    const calls = workloadFetch([githubBundle({})])
+    await startWorkload('deploy-bot')
+    await screen.findByLabelText('GitHub Actions')
     fillGitHub()
-    await waitFor(() =>
-      expect(document.querySelector('#agent-preset-subject')).toHaveTextContent(
-        'repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main',
-      ),
+    expect(document.querySelector('#agent-subject')).toHaveTextContent(
+      'repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main',
     )
-    await waitFor(() =>
-      expect(document.querySelector('#agent-preset-provider')).toHaveTextContent(
-        preset.providerCreate.replace(
-          '{name}',
-          'GitHub Actions (token.actions.githubusercontent.com)',
-        ),
-      ),
-    )
-    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(submit)
-
-    expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
-    const posts = calls.filter((call) => call.method === 'POST')
-    expect(posts.map((call) => new URL(call.url, 'http://x').pathname)).toEqual([
-      '/api/admin/v1/agents',
-      '/api/admin/v1/workload-identity/trust-bundles',
-      '/api/admin/v1/clients',
-      '/api/admin/v1/agents/agent-2/credentials',
-      '/api/admin/v1/workload-identity/trust-bundles/tb-new/bindings',
-    ])
-    expect(posts[0]?.body).toMatchObject({ kind: 'autonomous' })
-    const audiences = posts[1]?.body?.accepted_audiences as string[]
-    expect(posts[1]?.body).toEqual({
-      name: 'GitHub Actions (token.actions.githubusercontent.com)',
-      profile: 'oidc',
-      trust_domain: 'token.actions.githubusercontent.com',
-      issuer: 'https://token.actions.githubusercontent.com',
-      jwks_uri: 'https://token.actions.githubusercontent.com/.well-known/jwks',
-      accepted_audiences: [expect.stringMatching(/^https?:\/\//)],
-      max_subject_token_ttl_seconds: 3600,
-    })
-    expect(posts[2]?.body).toMatchObject({ token_endpoint_auth_method: 'federated_jwt' })
-    expect(posts[4]?.body).toEqual({
-      subject_pattern: 'repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main',
-      agent_id: 'agent-2',
-    })
-    // 例の audience と受理する audience は、配置先へ渡すトークンエンドポイントと同じ発行者識別子である。
-    const issuer = audiences[0]!
-    expect(document.querySelector('#result-agent-config')?.textContent).toContain(
-      `token_endpoint: ${issuer}/token`,
-    )
-    const example = document.querySelector('#result-agent-example')?.textContent ?? ''
-    expect(example).toContain('id-token: write')
-    expect(example).toContain(`audience=${encodeURIComponent(issuer)}`)
-    expect(example).toContain("--data-urlencode 'client_id=workload-client'")
-    expect(example).toContain('if: github.ref == "refs/heads/main"')
-  })
-
-  //spec:covers REQ-IDMANAGEMENT-118: 同じ発行者の有効な連携先があれば、連携先を作らずにそれへ関連付ける。
-  it('reuses the enabled provider of the same issuer', async () => {
-    const calls = presetFetch([githubBundle({ id: 'tb-gh', name: 'GitHub' })])
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'deploy-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.githubLabel))
-    fillGitHub()
-    fireEvent.click(screen.getByLabelText(preset.githubConditionEnvironment))
-    fireEvent.change(document.querySelector('#agent-preset-githubEnvironment')!, {
+    fireEvent.click(screen.getByLabelText(wi.githubConditionEnvironment))
+    fireEvent.change(document.querySelector('#agent-subject-githubEnvironment')!, {
       target: { value: 'production' },
     })
-    await waitFor(() =>
-      expect(document.querySelector('#agent-preset-provider')).toHaveTextContent(
-        preset.providerExisting.replace('{name}', 'GitHub'),
-      ),
-    )
-    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(submit)
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
 
     expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
     const posts = calls.filter((call) => call.method === 'POST')
@@ -515,105 +350,74 @@ describe('AdminAgentCreatePage', () => {
       '/api/admin/v1/agents/agent-2/credentials',
       '/api/admin/v1/workload-identity/trust-bundles/tb-gh/bindings',
     ])
-    expect(posts[3]?.body).toMatchObject({
+    expect(posts[3]?.body).toEqual({
       subject_pattern: 'repo:octo-org@123456/octo-repo@456789:environment:production',
+      agent_id: 'agent-2',
     })
-    expect(document.querySelector('#result-agent-example')?.textContent).toContain(
-      'environment: "production"',
-    )
+    // 例の audience は、環境に設定するトークンエンドポイントと同じ発行者識別子である。
+    const endpoint = document.querySelector('[data-value="token-endpoint"] code')?.textContent ?? ''
+    const example = document.querySelector('#result-agent-example')?.textContent ?? ''
+    expect(endpoint).toEndWith('/token')
+    expect(example).toContain(`audience=${encodeURIComponent(endpoint.replace(/\/token$/, ''))}`)
+    expect(example).toContain("--data-urlencode 'client_id=workload-client'")
+    expect(example).toContain('environment: "production"')
   })
 
-  //spec:covers REQ-IDMANAGEMENT-118: 同じ発行者の連携先が無効なら、連携先へのリンクを示し、送信を受け付けず、連携先を作らない。
-  it('refuses to register while the provider of the same issuer is disabled', async () => {
-    const calls = presetFetch([
-      githubBundle({ id: 'tb-off', name: 'Old GitHub', status: 'disabled' }),
-    ])
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'ci-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.githubLabel))
-    fillGitHub()
-    await waitFor(() =>
-      expect(document.querySelector('#agent-preset-provider')).toHaveTextContent(
-        preset.providerDisabled.replace('{name}', 'Old GitHub'),
-      ),
-    )
-    expect(screen.getByRole('link', { name: preset.openProvider })).toHaveAttribute(
-      'href',
-      expect.stringContaining('/admin/workload-identity/tb-off'),
+  //spec:covers REQ-IDMANAGEMENT-105: 有効な連携先がなければ登録画面へ案内し、送信を受け付けず、連携先を作らない。登録した後は読み直して続けられる。
+  it('guides to provider registration instead of creating a provider', async () => {
+    let bundles = [githubBundle({ status: 'disabled' })]
+    const calls = workloadFetch(() => bundles)
+    await startWorkload('ci-bot')
+    expect(await screen.findByText(wi.providersUnregistered)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: wi.registerProvider }).getAttribute('href')).toEndWith(
+      '/admin/workload-identity/new',
     )
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
     expect(submit.disabled).toBe(true)
     fireEvent.submit(submit.closest('form') as HTMLFormElement)
     await Promise.resolve()
     expect(calls.filter((call) => call.method === 'POST')).toEqual([])
+
+    bundles = [githubBundle({})]
+    fireEvent.click(screen.getByRole('button', { name: wi.providersRetry }))
+    expect(await screen.findByLabelText('GitHub Actions')).toBeChecked()
+    expect(screen.getByLabelText(t.agentNameLabel)).toHaveValue('ci-bot')
   })
 
-  //spec:covers REQ-IDMANAGEMENT-118: 主体に glob の記号や区切りの「:」を含む入力は受け付けない。
+  //spec:covers REQ-IDMANAGEMENT-119: 主体に glob の記号や区切りの「:」を含む入力は受け付けない。
   it('rejects subject parts that would widen or rewrite the subject', async () => {
-    presetFetch([])
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'ci-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.githubLabel))
+    workloadFetch([githubBundle({})])
+    await startWorkload('ci-bot')
+    await screen.findByLabelText('GitHub Actions')
     fillGitHub()
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
-    await waitFor(() => expect(submit.disabled).toBe(false))
+    expect(submit.disabled).toBe(false)
+    const change = (id: string, value: string) =>
+      fireEvent.change(document.querySelector(`#agent-subject-${id}`)!, { target: { value } })
     for (const branch of ['*', 'main:environment:prod', 'feature/[x]']) {
-      fireEvent.change(document.querySelector('#agent-preset-githubBranch')!, {
-        target: { value: branch },
-      })
+      change('githubBranch', branch)
       expect(submit.disabled).toBe(true)
     }
-    fireEvent.change(document.querySelector('#agent-preset-githubBranch')!, {
-      target: { value: 'release/2026' },
-    })
+    change('githubBranch', 'release/2026')
     expect(submit.disabled).toBe(false)
-    fireEvent.change(document.querySelector('#agent-preset-githubRepositoryID')!, {
-      target: { value: '0' },
-    })
+    change('githubRepositoryID', '0')
     expect(submit.disabled).toBe(true)
   })
-
-  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-118: 連携先の登録が失敗したら読み直し、再試行では同じ発行者の連携先ができていればそれを使う。
-  it('reuses a provider created meanwhile when retrying', async () => {
-    let bundles: WorkloadTrustBundle[] = []
-    const calls = presetFetch(() => bundles, {
-      onRegister: () => {
-        bundles = [githubBundle({ id: 'tb-other', name: 'GitHub' })]
-        return response(409, {
-          code: 'workload_trust_bundle_issuer_conflict',
-          message: 'Conflict.',
-        })
-      },
-    })
-    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
-
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'ci-bot' } })
-    fireEvent.click(screen.getByLabelText(preset.githubLabel))
-    fillGitHub()
-    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(submit)
-    await waitFor(() =>
-      expect(document.querySelector('#agent-preset-provider')).toHaveTextContent(
-        preset.providerExisting.replace('{name}', 'GitHub'),
-      ),
-    )
-    await waitFor(() => expect(submit.disabled).toBe(false))
-    fireEvent.click(submit)
-
-    expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
-    const posts = calls.filter((call) => call.method === 'POST')
-    expect(posts.map((call) => new URL(call.url, 'http://x').pathname)).toEqual([
-      '/api/admin/v1/agents',
-      '/api/admin/v1/workload-identity/trust-bundles',
-      '/api/admin/v1/clients',
-      '/api/admin/v1/agents/agent-2/credentials',
-      '/api/admin/v1/workload-identity/trust-bundles/tb-other/bindings',
-    ])
-  })
 })
+
+function escaped(value: string) {
+  return value.replace(/[()]/g, '\\$&')
+}
+
+async function startWorkload(name: string) {
+  await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+  fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: name } })
+  fireEvent.click(screen.getByLabelText(wi.methodLabel))
+}
+
+function trustBundle(patch: Partial<WorkloadTrustBundle>): WorkloadTrustBundle {
+  return githubBundle({ name: 'Provider', issuer: undefined, ...patch })
+}
 
 function githubBundle(patch: Partial<WorkloadTrustBundle>): WorkloadTrustBundle {
   return {
@@ -640,35 +444,22 @@ function fillGitHub() {
     ['githubRepository', 'octo-repo'],
     ['githubRepositoryID', '456789'],
   ] as const) {
-    fireEvent.change(document.querySelector(`#agent-preset-${id}`)!, { target: { value } })
+    fireEvent.change(document.querySelector(`#agent-subject-${id}`)!, { target: { value } })
   }
 }
 
-// presetFetch はプリセットの登録の各段階に応答し、呼び出しを記録する。bundles は一覧が返す信頼設定である。
-function presetFetch(
-  bundles: WorkloadTrustBundle[] | (() => WorkloadTrustBundle[]),
-  options: { onRegister?: () => ReturnType<typeof response> } = {},
-) {
+// workloadFetch は登録の各段階に応答し、呼び出しを記録する。bundles は一覧が返す信頼設定である。
+function workloadFetch(bundles: WorkloadTrustBundle[] | (() => WorkloadTrustBundle[])) {
   const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
   stubGlobal(
     'fetch',
     mock((url: string, init?: RequestInit) => {
       const method = init?.method ?? 'GET'
       calls.push({ method, url, body: init?.body ? JSON.parse(String(init.body)) : undefined })
-      if (url.endsWith('/workload-identity/trust-bundles')) {
-        if (method === 'GET')
-          return Promise.resolve(
-            response(200, {
-              trust_bundles: typeof bundles === 'function' ? bundles() : bundles,
-            }),
-          )
-        if (options.onRegister) {
-          const registered = options.onRegister()
-          options.onRegister = undefined
-          return Promise.resolve(registered)
-        }
-        return Promise.resolve(response(201, githubBundle({ id: 'tb-new' })))
-      }
+      if (url.endsWith('/workload-identity/trust-bundles') && method === 'GET')
+        return Promise.resolve(
+          response(200, { trust_bundles: typeof bundles === 'function' ? bundles() : bundles }),
+        )
       if (url.endsWith('/bindings'))
         return Promise.resolve(response(201, { id: 'binding-1', agent_id: 'agent-2' }))
       if (url.endsWith('/api/admin/v1/agents'))

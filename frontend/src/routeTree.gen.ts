@@ -109,7 +109,6 @@ import { Route as SystemTenantsRealmRouteImport } from './routes/system/tenants_
 import { Route as AdminAccessReviewsPlanIdIndexRouteImport } from './routes/admin/access-reviews_/$planId.index'
 import { Route as AdminAccessReviewsPlanIdEditRouteImport } from './routes/admin/access-reviews_/$planId.edit'
 import { Route as AdminAgentsAgentIdIndexRouteImport } from './routes/admin/agents_/$agentId.index'
-import { Route as AdminAgentsAgentIdAccessRouteImport } from './routes/admin/agents_/$agentId.access'
 import { Route as AdminAgentsAgentIdCredentialsRouteImport } from './routes/admin/agents_/$agentId.credentials'
 import { Route as AdminAgentsAgentIdEditRouteImport } from './routes/admin/agents_/$agentId.edit'
 import { Route as AdminAgentsAgentIdResourcesRouteImport } from './routes/admin/agents_/$agentId.resources'
@@ -670,12 +669,6 @@ const AdminAgentsAgentIdIndexRoute = AdminAgentsAgentIdIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AdminAgentsAgentIdRoute,
 } as any)
-const AdminAgentsAgentIdAccessRoute =
-  AdminAgentsAgentIdAccessRouteImport.update({
-    id: '/access',
-    path: '/access',
-    getParentRoute: () => AdminAgentsAgentIdRoute,
-  } as any)
 const AdminAgentsAgentIdCredentialsRoute =
   AdminAgentsAgentIdCredentialsRouteImport.update({
     id: '/credentials',
@@ -1008,7 +1001,6 @@ export interface FileRoutesByFullPath {
   '/system/tenants/$realm': typeof SystemTenantsRealmRouteWithChildren
   '/account/profile/': typeof AccountProfileIndexRoute
   '/admin/access-reviews/$planId/edit': typeof AdminAccessReviewsPlanIdEditRoute
-  '/admin/agents/$agentId/access': typeof AdminAgentsAgentIdAccessRoute
   '/admin/agents/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
   '/admin/agents/$agentId/edit': typeof AdminAgentsAgentIdEditRoute
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
@@ -1139,7 +1131,6 @@ export interface FileRoutesByTo {
   '/admin/workload-identity/new': typeof AdminWorkloadIdentityNewRoute
   '/admin/workload-identity/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
   '/admin/access-reviews/$planId/edit': typeof AdminAccessReviewsPlanIdEditRoute
-  '/admin/agents/$agentId/access': typeof AdminAgentsAgentIdAccessRoute
   '/admin/agents/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
   '/admin/agents/$agentId/edit': typeof AdminAgentsAgentIdEditRoute
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
@@ -1282,7 +1273,6 @@ export interface FileRoutesById {
   '/system/tenants_/$realm': typeof SystemTenantsRealmRouteWithChildren
   '/account/profile_/': typeof AccountProfileIndexRoute
   '/admin/access-reviews_/$planId/edit': typeof AdminAccessReviewsPlanIdEditRoute
-  '/admin/agents_/$agentId/access': typeof AdminAgentsAgentIdAccessRoute
   '/admin/agents_/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
   '/admin/agents_/$agentId/edit': typeof AdminAgentsAgentIdEditRoute
   '/admin/agents_/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
@@ -1427,7 +1417,6 @@ export interface FileRouteTypes {
     | '/system/tenants/$realm'
     | '/account/profile/'
     | '/admin/access-reviews/$planId/edit'
-    | '/admin/agents/$agentId/access'
     | '/admin/agents/$agentId/credentials'
     | '/admin/agents/$agentId/edit'
     | '/admin/agents/$agentId/resources'
@@ -1558,7 +1547,6 @@ export interface FileRouteTypes {
     | '/admin/workload-identity/new'
     | '/admin/workload-identity/wag-providers'
     | '/admin/access-reviews/$planId/edit'
-    | '/admin/agents/$agentId/access'
     | '/admin/agents/$agentId/credentials'
     | '/admin/agents/$agentId/edit'
     | '/admin/agents/$agentId/resources'
@@ -1700,7 +1688,6 @@ export interface FileRouteTypes {
     | '/system/tenants_/$realm'
     | '/account/profile_/'
     | '/admin/access-reviews_/$planId/edit'
-    | '/admin/agents_/$agentId/access'
     | '/admin/agents_/$agentId/credentials'
     | '/admin/agents_/$agentId/edit'
     | '/admin/agents_/$agentId/resources'
@@ -2463,13 +2450,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminAgentsAgentIdIndexRouteImport
       parentRoute: typeof AdminAgentsAgentIdRoute
     }
-    '/admin/agents_/$agentId/access': {
-      id: '/admin/agents_/$agentId/access'
-      path: '/access'
-      fullPath: '/admin/agents/$agentId/access'
-      preLoaderRoute: typeof AdminAgentsAgentIdAccessRouteImport
-      parentRoute: typeof AdminAgentsAgentIdRoute
-    }
     '/admin/agents_/$agentId/credentials': {
       id: '/admin/agents_/$agentId/credentials'
       path: '/credentials'
@@ -2814,7 +2794,6 @@ const AdminAccessReviewsPlanIdRouteWithChildren =
   )
 
 interface AdminAgentsAgentIdRouteChildren {
-  AdminAgentsAgentIdAccessRoute: typeof AdminAgentsAgentIdAccessRoute
   AdminAgentsAgentIdCredentialsRoute: typeof AdminAgentsAgentIdCredentialsRoute
   AdminAgentsAgentIdEditRoute: typeof AdminAgentsAgentIdEditRoute
   AdminAgentsAgentIdResourcesRoute: typeof AdminAgentsAgentIdResourcesRoute
@@ -2823,7 +2802,6 @@ interface AdminAgentsAgentIdRouteChildren {
 }
 
 const AdminAgentsAgentIdRouteChildren: AdminAgentsAgentIdRouteChildren = {
-  AdminAgentsAgentIdAccessRoute: AdminAgentsAgentIdAccessRoute,
   AdminAgentsAgentIdCredentialsRoute: AdminAgentsAgentIdCredentialsRoute,
   AdminAgentsAgentIdEditRoute: AdminAgentsAgentIdEditRoute,
   AdminAgentsAgentIdResourcesRoute: AdminAgentsAgentIdResourcesRoute,

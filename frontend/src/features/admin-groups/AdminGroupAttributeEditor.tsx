@@ -127,7 +127,7 @@ export function AdminGroupAttributeEditor({
       <h3 className="text-xs font-bold uppercase tracking-normal text-slate-400">
         {t.customAttributesHeading}
       </h3>
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         {defs.map((def) => (
           <AdminGroupAttributeField
             key={def.key}

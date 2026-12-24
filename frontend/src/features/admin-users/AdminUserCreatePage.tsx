@@ -112,14 +112,14 @@ export function AdminUserCreatePage({
       <div className="mt-6 admin-form">
         <Card className="shadow-[0_1px_2px_rgb(15_23_42/4%)]">
           <form onSubmit={handleSubmit}>
-            <div className="grid gap-6 p-6 md:grid-cols-2">
+            <div className="grid items-start gap-6 p-6 md:grid-cols-2">
               {error && (
                 <Alert className="md:col-span-2" variant="destructive">
                   {error}
                 </Alert>
               )}
 
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:col-span-2">
+              <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 md:col-span-2">
                 <Field
                   id="preferred_username"
                   label={t.username}

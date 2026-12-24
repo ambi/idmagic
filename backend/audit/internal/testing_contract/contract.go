@@ -66,7 +66,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("duplicate append changed count = (%d, %v)", count, err)
 	}
 	checkFreeText(t, f, second.ID)
-	runLatestByAgent(ctx, t, f)
+	runLatestByAttribute(ctx, t, f)
 	runDeleteOlderThan(ctx, t, f)
 }
 
@@ -139,16 +139,16 @@ func runDeleteOlderThan(ctx context.Context, t *testing.T, f Fixture) {
 	}
 }
 
-// runLatestByAgent は、Agent ごとの最新の発生時刻が、名指した種別だけから、テナントの中で、
+// runLatestByAttribute は、属性の値ごとの最新の発生時刻が、名指した種別だけから、テナントの中で、
 // 発生時刻の最大として決まることを確かめる。追記の順序と発生時刻の順序をわざと逆にする。
-func runLatestByAgent(ctx context.Context, t *testing.T, f Fixture) {
+func runLatestByAttribute(ctx context.Context, t *testing.T, f Fixture) {
 	t.Helper()
 	agentA, agentB, agentC := newID(t), newID(t), newID(t)
 	record := func(tenantID, eventType, agentID string, offset time.Duration) {
 		t.Helper()
 		rec := &auditports.AuditEventRecord{
 			ID: newID(t), TenantID: tenantID, Type: eventType, OccurredAt: f.Now.Add(offset),
-			Payload: map[string]any{"agentId": agentID}, SearchAttributes: map[string][]string{"agent.id": {agentID}},
+			Payload: map[string]any{"agentId": agentID}, SearchAttributes: map[string][]string{"agent.id": {agentID}, "client.id": {"client-of-" + agentID}},
 		}
 		if err := f.Repository.Append(ctx, rec); err != nil {
 			t.Fatalf("Append: %v", err)
@@ -161,9 +161,9 @@ func runLatestByAgent(ctx context.Context, t *testing.T, f Fixture) {
 	record(f.TenantB, "AccessTokenIssued", agentB, 40*time.Minute)
 	record(f.TenantA, "AgentRegistered", agentC, 50*time.Minute)
 
-	latest, err := f.Repository.LatestByAgent(ctx, f.TenantA, []string{agentA, agentB, agentC}, []string{"AccessTokenIssued", "TokenExchanged"})
+	latest, err := f.Repository.LatestByAttribute(ctx, f.TenantA, "agent.id", []string{agentA, agentB, agentC}, []string{"AccessTokenIssued", "TokenExchanged"})
 	if err != nil {
-		t.Fatalf("LatestByAgent: %v", err)
+		t.Fatalf("LatestByAttribute: %v", err)
 	}
 	if got := latest[agentA]; !got.Equal(f.Now.Add(20 * time.Minute)) {
 		t.Errorf("agentA latest = %s, want %s", got, f.Now.Add(20*time.Minute))
@@ -173,5 +173,14 @@ func runLatestByAgent(ctx context.Context, t *testing.T, f Fixture) {
 	}
 	if _, ok := latest[agentC]; ok {
 		t.Error("名指していない種別だけの Agent が結果に含まれた")
+	}
+
+	// 値の照合は名指した属性に限る。
+	byClient, err := f.Repository.LatestByAttribute(ctx, f.TenantA, "client.id", []string{"client-of-" + agentA, agentA}, []string{"AccessTokenIssued"})
+	if err != nil {
+		t.Fatalf("LatestByAttribute(client.id): %v", err)
+	}
+	if got := byClient["client-of-"+agentA]; len(byClient) != 1 || !got.Equal(f.Now.Add(10*time.Minute)) {
+		t.Errorf("client latest = %v, want only %s", byClient, f.Now.Add(10*time.Minute))
 	}
 }

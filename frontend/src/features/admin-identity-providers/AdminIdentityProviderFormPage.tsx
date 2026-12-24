@@ -158,7 +158,7 @@ function ConnectionFormShell({
       {error ? <Alert variant="destructive">{error}</Alert> : null}
 
       <Card className="p-5">
-        <form className="grid gap-4 md:grid-cols-2" onSubmit={submit}>
+        <form className="grid items-start gap-4 md:grid-cols-2" onSubmit={submit}>
           <Field label={t.displayName} error={<FieldError form={validation} name="displayName" />}>
             <Input
               required

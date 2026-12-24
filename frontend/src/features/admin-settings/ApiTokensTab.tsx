@@ -380,7 +380,7 @@ export function ApiTokensTab({
               className="mt-4 rounded-lg border border-slate-200 p-4"
             >
               <h4 className="text-sm font-semibold text-slate-900">{t.newTokenHeading}</h4>
-              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div className="mt-3 grid items-start gap-4 sm:grid-cols-2">
                 <div className="grid gap-1.5">
                   <Label htmlFor="token-desc" required>
                     {t.tokenDescriptionLabel}

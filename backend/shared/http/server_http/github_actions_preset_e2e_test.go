@@ -20,7 +20,7 @@ const (
 	githubPresetProvider = "GitHub Actions (token.actions.githubusercontent.com)"
 )
 
-//spec:covers REQ-IDMANAGEMENT-118, REQ-OAUTH2-108, REQ-WORKLOADIDENTITY-019: GitHub Actions のプリセットで作った連携先と関連付けに対し、aud をテナントの発行者識別子にした GitHub Actions の形のトークンを例の要求で送ると client_credentials のトークンを得て、条件の違うリポジトリ ID とブランチのトークンは no_binding_match で拒否する。
+//spec:covers REQ-IDMANAGEMENT-119, REQ-OAUTH2-108, REQ-WORKLOADIDENTITY-019: GitHub Actions のテンプレートの連携先と、GitHub Actions の形式の関連付けに対し、aud をテナントの発行者識別子にした GitHub Actions の形のトークンを例の要求で送ると client_credentials のトークンを得て、条件の違うリポジトリ ID とブランチのトークンは no_binding_match で拒否する。
 func TestGitHubActionsPresetIssuesTokenForTheExampleRequest(t *testing.T) {
 	t.Parallel()
 	f := &federatedClientAuthFixture{publicSetupPath: newPublicSetupPath(t)}

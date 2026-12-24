@@ -1183,6 +1183,8 @@ model AgentAccessClient {
   name?: string;
   scopes: string[];
   missing: boolean;
+  @doc("このクライアントが最後にトークンを得た時刻。監査の保持期間に発行の記録がなければ省く。")
+  last_token_issued_at?: utcDateTime;
 }
 
 @doc("全状態の代行付与。active は as_of における状態と期限だけから決まり、操作の許可を保証しない。")

@@ -8,13 +8,13 @@ INSERT INTO audit_event_search_attributes (event_id, tenant_id, attr_name, attr_
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (event_id, attr_name, attr_value) DO NOTHING;
 
--- name: LatestAuditEventByAgent :many
-SELECT a.attr_value::text AS agent_id, max(e.occurred_at)::timestamptz AS latest
+-- name: LatestAuditEventByAttribute :many
+SELECT a.attr_value::text AS attr_value, max(e.occurred_at)::timestamptz AS latest
 FROM audit_event_search_attributes a
 JOIN audit_events e ON e.id = a.event_id
 WHERE a.tenant_id = sqlc.arg(tenant_id)
-  AND a.attr_name = 'agent.id'
-  AND a.attr_value = ANY(sqlc.arg(agent_ids)::text[])
+  AND a.attr_name = sqlc.arg(attr_name)
+  AND a.attr_value = ANY(sqlc.arg(attr_values)::text[])
   AND e.type = ANY(sqlc.arg(event_types)::text[])
 GROUP BY a.attr_value;
 

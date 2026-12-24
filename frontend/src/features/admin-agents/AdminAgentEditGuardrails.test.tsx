@@ -69,6 +69,36 @@ describe('Agent guardrails in the edit page', () => {
     expect(takeAgentNotice('bot')).toBe('')
   })
 
+  //spec:covers REQ-IDMANAGEMENT-110: 主要な制限だけを最初に示し、残りは閉じた詳細設定に置き、値のない制限の扱いを選ばせない。
+  it('shows only the primary limits until the advanced settings are opened', async () => {
+    spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({})
+    await renderWithRouter(<AdminAgentEditPage csrfToken="csrf" agent={agent} />)
+    const resources = await screen.findByLabelText(t.resourcesLabel)
+    const advanced = screen.getByText(t.advanced).closest('details') as HTMLDetailsElement
+    expect(advanced.open).toBe(false)
+    for (const label of [t.resourcesLabel, t.requireApprovalLabel, t.expiresAtLabel])
+      expect(advanced).not.toContainElement(screen.getByLabelText(label))
+    for (const label of [
+      t.detailTypesLabel,
+      t.maxIssuancesLabel,
+      t.windowSecondsLabel,
+      t.ttlLabel,
+      t.depthLabel,
+    ])
+      expect(advanced).toContainElement(screen.getByLabelText(label))
+    expect(screen.queryByText(t.actionLabel)).toBeNull()
+    fireEvent.change(resources, { target: { value: 'https://mcp.example/' } })
+    expect(screen.getAllByText(t.actionLabel)).toHaveLength(1)
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-110: 詳細設定に保存済みの制限があれば、開いて示す。
+  it('opens the advanced settings when one of them is already set', async () => {
+    spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({ agent: policy })
+    await renderWithRouter(<AdminAgentEditPage csrfToken="csrf" agent={agent} />)
+    const ttl = await screen.findByLabelText(t.ttlLabel)
+    expect((ttl.closest('details') as HTMLDetailsElement).open).toBe(true)
+  })
+
   it('can cancel without sending the draft', async () => {
     spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({})
     const put = spyOn(api, 'putAgentGuardrailPolicy')

@@ -36,7 +36,7 @@ export function useOidcCredentialForm(
     form.data && bundle
       ? {
           method: 'federated_jwt',
-          trustBundle: { id: bundle.id },
+          trustBundleID: bundle.id,
           subjectPattern: form.data.subject,
         }
       : undefined

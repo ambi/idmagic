@@ -2,6 +2,7 @@ import { IconRobot, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, deleteAdminAgent, tenantURL } from '../../api'
 import { AdminPaneActions } from '../../components/AdminPaneActions'
+import { AgentDeploymentValues } from './AgentDeploymentValues'
 import { CopyableValue } from '../../components/CopyableValue'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -11,7 +12,6 @@ import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { kindLabel, StatusBadge } from './AdminAgentsShared'
 import { agentResourcesDictionary } from './agentResources.i18n'
-import { agentAccessDictionary } from './AdminAgentAccessPage.i18n'
 
 // accessDecisionsURL は、この Agent の評価の記録に絞った監査の検索を指す。絞り込みは監査の検索に任せ、
 // 停止した後も過去の判定を辿れるよう状態によらず同じ条件にする (REQ-IDMANAGEMENT-107)。
@@ -46,7 +46,6 @@ export function AgentDetailCard({
   const [confirmDelete, setConfirmDelete] = useState(false)
   const t = useDictionary(adminAgentsDictionary)
   const access = useDictionary(agentResourcesDictionary)
-  const accessSummary = useDictionary(agentAccessDictionary)
 
   if (!agent) {
     return (
@@ -170,13 +169,6 @@ export function AgentDetailCard({
           <Button
             variant="outline"
             nativeButton={false}
-            render={<a href={tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/access`)} />}
-          >
-            {accessSummary.title}
-          </Button>
-          <Button
-            variant="outline"
-            nativeButton={false}
             render={
               <a href={tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/resources`)} />
             }
@@ -200,23 +192,11 @@ export function AgentDetailCard({
             {t.accessDecisions}
           </Button>
         </div>
-        <h3 className="text-xs font-bold uppercase tracking-normal text-slate-400">
-          {t.credentialsHeading.replace('{count}', String(agent.client_ids.length))}
-        </h3>
-        <p className="mt-1 text-xs text-slate-500">{t.credentialsDescription}</p>
-        <ul className="mt-3 grid gap-2">
-          {agent.client_ids.map((clientID) => (
-            <li
-              key={clientID}
-              className="flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
-            >
-              <span className="truncate font-mono text-slate-700">{clientID}</span>
-            </li>
-          ))}
-          {agent.client_ids.length === 0 ? (
-            <li className="text-xs text-slate-400">{t.noCredentialsNotice}</li>
-          ) : null}
-        </ul>
+        {agent.client_ids.length > 0 ? (
+          <AgentDeploymentValues clientIDs={agent.client_ids} />
+        ) : (
+          <p className="text-sm text-slate-500">{t.authNotSetNotice}</p>
+        )}
       </section>
     </Card>
   )

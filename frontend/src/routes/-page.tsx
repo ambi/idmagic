@@ -62,7 +62,6 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-api-token-create': `API アクセストークンを発行 | ${ADMIN}`,
   'account-api-token-create': `個人用 API トークンを発行 | ${ACCOUNT}`,
   'admin-group-attribute-create': `グループ属性を追加 | ${ADMIN}`,
-  'admin-agent-access': `Agent のアクセス概要 | ${ADMIN}`,
   'admin-mcp-resource-server-create': `MCP リソースサーバーを追加 | ${ADMIN}`,
   'admin-mcp-resource-server-edit': `MCP リソースサーバーを編集 | ${ADMIN}`,
   'admin-cross-app-access-new-issue': `発行の許可を追加 | ${ADMIN}`,

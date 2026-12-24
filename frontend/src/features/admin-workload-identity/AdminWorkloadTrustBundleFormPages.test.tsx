@@ -93,6 +93,60 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
     })
   })
 
+  //spec:covers REQ-WORKLOADIDENTITY-025: テンプレートは発行元の値とテナントの発行者識別子の audience を欄へ入れ、送信するまで登録せず、編集した値を送る。
+  it('fills the form from a template and registers what the administrator confirms', async () => {
+    const fetchMock = mock((_url: string, _init: RequestInit) =>
+      Promise.resolve(response(201, bundle)),
+    )
+    stubGlobal('fetch', fetchMock)
+    stubGlobal('location', {
+      assign: mock(),
+      origin: 'https://idp.example',
+      pathname: '/',
+      search: '',
+    })
+    await renderWithRouter(<AdminWorkloadTrustBundleCreatePage csrfToken="csrf" />)
+
+    fireEvent.click(screen.getByLabelText('GitHub Actions'))
+    expect(screen.getByLabelText(t.issuerLabel)).toHaveValue(
+      'https://token.actions.githubusercontent.com',
+    )
+    expect(fetchMock).not.toHaveBeenCalled()
+    fill(t.nameLabel, 'CI')
+    fireEvent.submit(screen.getByRole('button', { name: t.register }).closest('form')!)
+
+    await screen.findByRole('button', { name: t.register })
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
+      name: 'CI',
+      profile: 'oidc',
+      trust_domain: 'token.actions.githubusercontent.com',
+      issuer: 'https://token.actions.githubusercontent.com',
+      jwks_uri: 'https://token.actions.githubusercontent.com/.well-known/jwks',
+      accepted_audiences: ['https://idp.example'],
+      max_subject_token_ttl_seconds: 3600,
+    })
+  })
+
+  //spec:covers REQ-WORKLOADIDENTITY-025: 残りのテンプレートも表の値だけを入れ、決められない欄は空のままにし、選び直すと前の値を残さない。
+  it('leaves the fields a template cannot know blank', async () => {
+    await renderWithRouter(<AdminWorkloadTrustBundleCreatePage csrfToken="csrf" />)
+    fireEvent.click(screen.getByLabelText('GitLab CI'))
+    expect(screen.getByLabelText(t.issuerLabel)).toHaveValue('https://gitlab.com')
+    expect(screen.getByLabelText(t.trustDomainLabel)).toHaveValue('gitlab.com')
+    expect(screen.getByLabelText(t.jwksUriLabel)).toHaveValue(
+      'https://gitlab.com/oauth/discovery/keys',
+    )
+    fireEvent.click(screen.getByLabelText('Kubernetes'))
+    expect(screen.getByLabelText(t.nameLabel)).toHaveValue('Kubernetes')
+    expect(screen.getByLabelText(t.issuerLabel)).toHaveValue('')
+    expect(screen.getByLabelText(t.jwksUriLabel)).toHaveValue('')
+    expect(screen.getByRole('button', { name: t.register })).toBeDisabled()
+    fireEvent.click(screen.getByLabelText('SPIFFE'))
+    expect(screen.getByLabelText(t.spiffeBundleUrlLabel)).toHaveValue('')
+    fireEvent.click(screen.getByLabelText(t.templateNone))
+    expect(screen.getByLabelText(t.nameLabel)).toHaveValue('')
+  })
+
   it('registers a SPIFFE bundle without an issuer, which the profile makes optional', async () => {
     const fetchMock = mock((_url: string, _init: RequestInit) =>
       Promise.resolve(response(201, { ...bundle, profile: 'spiffe', issuer: undefined })),

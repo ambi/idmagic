@@ -1,7 +1,7 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServerDetailPage.i18n'
-import { agentAccessDictionary } from '../../src/features/admin-agents/AdminAgentAccessPage.i18n'
+import { agentAccessDictionary } from '../../src/features/admin-agents/AgentAccessSection.i18n'
 import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
 import { expect, test } from 'bun:test'
 import {
@@ -101,8 +101,8 @@ test('administrator assigns a stage to an agent on the connection page', async (
     expect(await evaluate('use_read')).toEqual({ pair: true, user: true, agent: true })
     expect(await evaluate('use_reversible')).toEqual({ pair: false, user: false, agent: true })
 
-    await view.navigate(`${uiOrigin}${detailPath}/access`)
-    await waitForPage(view, 'admin-agent-access')
+    await view.navigate(`${uiOrigin}${detailPath}`)
+    await waitForPage(view, 'admin-agent-detail')
     await waitForText(view, agentAccessDictionary.en.help)
     await waitForText(view, agentAccessDictionary.en.noDelegations)
     const assignedRow = await view.evaluate(
@@ -130,8 +130,9 @@ test('administrator assigns a stage to an agent on the connection page', async (
     await view.navigate(`${uiOrigin}${detailPath}/resources`)
     await waitForPage(view, 'admin-agent-resources')
     await waitForText(view, agentResourcesDictionary.en.noAccess)
-    await view.navigate(`${uiOrigin}${detailPath}/access`)
-    await waitForPage(view, 'admin-agent-access')
+    await view.navigate(`${uiOrigin}${detailPath}`)
+    await waitForPage(view, 'admin-agent-detail')
+    await waitForText(view, agentAccessDictionary.en.help)
     const removedRow = await view.evaluate(
       `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.textContent`,
     )
@@ -142,8 +143,9 @@ test('administrator assigns a stage to an agent on the connection page', async (
     await setInputValue(view, '#name', `${connection} reviewed`)
     await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
     await waitForPage(view, 'admin-mcp-resource-servers')
-    await view.navigate(`${uiOrigin}${detailPath}/access`)
-    await waitForPage(view, 'admin-agent-access')
+    await view.navigate(`${uiOrigin}${detailPath}`)
+    await waitForPage(view, 'admin-agent-detail')
+    await waitForText(view, agentAccessDictionary.en.help)
     await waitForText(view, `${connection} reviewed`)
   } finally {
     view.close()

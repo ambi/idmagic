@@ -163,7 +163,7 @@ export function AttributeFormFields({
 }) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5 sm:col-span-2">
           <Label htmlFor="attr-label">{t.displayNameFieldLabel}</Label>
           <Input

@@ -76,15 +76,17 @@
 
 #### REQ-IDMANAGEMENT-106 管理者は Agent の権限の材料を評価結果と区別して一覧する
 
-- 管理者が Agent の権限の材料を要求したとき、IdManagement は、対象 Agent の束縛先のクライアントの識別子、名前、スコープ、代行を付与した利用者の識別子、スコープ、状態、期限と、最終のトークン発行時刻を返す。
+- 管理者が Agent の権限の材料を要求したとき、IdManagement は、対象 Agent の束縛先のクライアントの識別子、名前、スコープ、クライアントごとの最終のトークン発行時刻、代行を付与した利用者の識別子、スコープ、状態、期限と、最終のトークン発行時刻を返す。
 - 代行の付与を返すとき、IdManagement は、応答の `as_of` において `Granted` で期限より前の付与だけを有効と表示し、期限と同じ時刻の付与と撤回した付与を無効と表示する。
 - 束縛先のクライアントが存在しない場合、IdManagement は、その識別子を欠落として返し、スコープを推測しない。
 - 最終のトークン発行を返すとき、IdManagement は、REQ-IDMANAGEMENT-094 と同じ監査の種別から対象 Agent の最新の時刻を返す。
+- クライアントごとの最終のトークン発行を返すとき、IdManagement は、同じ監査の種別のうち `clientId` がそのクライアントである記録の最新の時刻を返す。
 - 発行記録がない場合、IdManagement は、最終発行の時刻を省く。
 - 管理者が一覧を再取得したとき、IdManagement は、付与と束縛先の現在の保存値を読み直す。
 - 管理者が別テナントか存在しない Agent を要求した場合、IdManagement は、404 と `agent_not_found` で拒否する。
 - 材料の読み取りに失敗した場合、IdManagement は、不完全な材料を成功の応答として返さない。
-- 管理画面で Agent の権限を確認するとき、IdManagement は、Agent 詳細から読み取り専用の一覧へ案内し、代行付与、束縛先のスコープ、最終発行、Agent へ直接付けた接続先ごとの割当の段階、登録した規則のスコープ、条件、承認、上限、Agent とテナントのデフォルトのガードレールを同じ画面で示す。
+- 管理者が Agent の詳細を開いたとき、IdManagement は、「アクセス」の節に、代行付与、束縛先のスコープ、最終発行、Agent へ直接付けた接続先ごとの割当の段階、登録した規則のスコープ、条件、承認、上限、Agent とテナントのデフォルトのガードレールを読み取り専用で示す。
+- 管理画面が材料の一部を読み取れなかった場合、IdManagement は、「アクセス」の節に失敗と再試行を示し、読めた材料だけを示さず、詳細のほかの操作を使えるままにする。
 - 管理画面で Agent の割当を示すとき、IdManagement は、割当を変える操作を置かず、各接続先の画面（REQ-OAUTH2-119）へのリンクを示す。
 - 管理画面が一覧を表示するとき、IdManagement は、条件式と関係を評価しておらず現在の許可を保証しないことを明示する。
 - 関係一覧が取得上限に達した場合、IdManagement は、不完全な一覧であることを管理画面で明示する。
@@ -124,6 +126,9 @@
 #### REQ-IDMANAGEMENT-110 管理者は Agent の基本情報とガードレールを一度の保存で更新できる
 
 - 管理者が Agent の編集画面を開いたとき、IdManagement は、基本情報と Agent 固有のガードレールの編集を一つのフォームに示し、継承するテナントの設定も確認できるようにする。
+- 管理者がガードレールを編集するとき、IdManagement は、許可する資源、所有者の承認の要否、ポリシーの有効期限を最初に示し、そのほかの制限を詳細設定にまとめる。
+- 詳細設定の制限が保存されているか、詳細設定の入力に誤りがある間、IdManagement は、詳細設定を開いて示す。
+- 制限の値が空の間、IdManagement は、その制限の超過に対する扱いの選択を示さない。
 - 管理者が保存を選んだとき、IdManagement は、変更した箇所だけを保存する。
 - 管理者が両方を変更して保存を選んだとき、IdManagement は、基本情報を保存してからガードレールの更新または削除を要求する。
 - 基本情報の保存が失敗した場合、IdManagement は、ガードレールの保存を要求せず、両方の入力を保持する。
@@ -262,6 +267,17 @@
 - Agent の関連付けを示すとき、IdManagement は、`oidc` の信頼設定への関連付けが、`federated_jwt` のクライアントの認証と、鍵で認証したクライアントの Token Exchange の両方に使われることを説明する。
 - **判断**：鍵を持たずに認証できるのは `spiffe_jwt` と `federated_jwt` のクライアントである。Token Exchange の `subject_token` は要求するクライアント自身の認証を別に求める（REQ-WORKLOADIDENTITY-001）ので、資格情報の画面では示さない。
 - **判断**：Okta の SPIFFE の資格情報と同じく、管理者には SPIFFE ID だけを求め、信頼設定はトラストドメインから決める。信頼設定は複数の Agent で共有する設定なので、資格情報の画面では作らず、専用の画面で登録させる。
+- 紐付け済みの資格情報を一覧するとき、IdManagement は、資格情報ごとに `client_id`、認証方式、最終のトークン発行時刻と、次の表の内容を示す。
+
+| 認証方式 | 示す内容 |
+| --- | --- |
+| `private_key_jwt`、公開鍵の登録 | 鍵ごとの、`kid` を持つ鍵の `kid` と RFC 7638 の SHA-256 サムプリント |
+| `private_key_jwt`、JWKS の URL の登録 | JWKS の URL |
+| `spiffe_jwt` | Agent の `spiffe` の信頼設定への関連付けの SPIFFE ID と、ワークロード ID 連携先の名前 |
+| `federated_jwt` | Agent の `oidc` の信頼設定への関連付けの主体のパターンと、ワークロード ID 連携先の名前 |
+
+- 最終のトークン発行の記録がない場合、IdManagement は、使用の記録がないことを示す。
+- 資格情報の内容を読み取れなかった場合、IdManagement は、失敗と再試行を示し、`client_id` の一覧と解除を使えるままにする。
 - 資格情報の ID を示すとき、IdManagement は、それが認証用クライアントの `client_id` であり、Agent ID、秘密鍵、シークレットとは異なることを説明する。
 - 管理者が ID のコピーを要求したとき、IdManagement は、クリップボードへの書き込みが完了してから成功を表示する。
 - クリップボードへ ID を書き込めなかった場合、IdManagement は、コピーの失敗を表示する。
@@ -270,44 +286,51 @@
 
 - 管理者がエージェントの登録で公開鍵を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じ三つの渡し方を示し、エージェントの登録、認証用クライアントの作成、紐付けを同じ送信で行う。
 - 管理者がエージェントの登録で鍵を生成するとき、IdManagement は、REQ-IDMANAGEMENT-103 と同じ生成と保存の手順を使う。
-- 管理者がエージェントの登録で認証の方法を選ぶとき、IdManagement は、GitHub Actions、GitLab CI、Kubernetes、SPIFFE、公開鍵、そのほかの OIDC 連携先、後で設定する、を同列の選択肢として示す。
-- 管理者がエージェントの登録で GitHub Actions、GitLab CI、Kubernetes、SPIFFE を使うとき、IdManagement は、REQ-IDMANAGEMENT-118 のとおりに信頼設定を決め、エージェント、REQ-IDMANAGEMENT-118 が作る信頼設定、クライアント、紐付け、関連付けを、この順に同じ送信で作る。
-- 管理者がエージェントの登録でそのほかの OIDC 連携先を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じく `enabled` の `oidc` の信頼設定と主体のパターンを求め、エージェント、`federated_jwt` のクライアント、紐付け、関連付けを、この順に同じ送信で作る。
+- 管理者がエージェントの登録で認証の方法を選ぶとき、IdManagement は、ワークロード ID 連携、公開鍵、後で設定する、を同列の選択肢として示す。
+- 管理者がエージェントの登録でワークロード ID 連携を使うとき、IdManagement は、`enabled` の信頼設定を一つ選ばせ、REQ-IDMANAGEMENT-119 のとおりに主体のパターンを決め、エージェント、クライアント（`spiffe` の信頼設定では `spiffe_jwt`、`oidc` では `federated_jwt`）、紐付け、選んだ信頼設定への関連付けを、この順に同じ送信で作る。
+- エージェントの登録では、IdManagement は、信頼設定を作らず、変更しない。
+- `enabled` の信頼設定がテナントにない間、IdManagement は、信頼設定の登録の画面への案内を示し、ワークロード ID 連携での登録を受け付けない。
 - 管理者が認証を「後で設定する」としたとき、IdManagement は、エージェントだけを登録し、認証用クライアントを作成しない。
 - 管理者がエージェントを登録するとき、IdManagement は、区分の選択と Agent 固有のガードレールを示さず、区分 `autonomous` で登録する。
 - **判断**：登録画面は人のいない自律ジョブの準備に絞る。`supervised` への変更とガードレールは編集画面が扱う（REQ-IDMANAGEMENT-009 の区分の指定は画面が `autonomous` を送ることで満たす）。
 - 管理者が登録で MCP リソースサーバーを選んだとき、IdManagement は、割当を作らず、登録の完了の画面に、その接続先の画面で割り当てる導線（REQ-OAUTH2-119）を示す。
 - 登録の途中の段階が失敗した場合、IdManagement は、完了した段階の結果を保持し、再試行でエージェントとクライアントを作り直さず、失敗した段階から続ける。
-- 登録が完了したとき、IdManagement は、client_id、トークンエンドポイント、クライアントの認証方式、選んだ MCP リソースサーバーのリソース、スコープを省略してよいことを、配置先へ渡す値としてまとめて示し、エージェント ID の転記を求めない。
+- 登録が完了したとき、IdManagement は、client_id、トークンエンドポイント、クライアントの認証方式、選んだ MCP リソースサーバーのリソース、スコープを省略してよいことを、エージェントを動かす環境に設定する値として一か所にまとめて示し、エージェント ID の転記を求めない。
+- 管理者が認証用クライアントを持つ Agent の詳細を開いたとき、IdManagement は、client_id とトークンエンドポイントを、エージェントを動かす環境に設定する値として一か所にまとめて示す。
 - 管理者が登録の内容を入力している間、IdManagement は、作るエージェント、認証の方法、使う接続先を一文の要約で示す。
 - **判断**：画面が既存の登録、作成、紐付けの API を順に呼ぶ。三つのモジュールにまたがる複合の API は新しい組み立て地点を要し、部分失敗の扱いは REQ-IDMANAGEMENT-104 と同じで足りるためである。
 
-#### REQ-IDMANAGEMENT-118 エージェントの登録の発行元のプリセットは、同じ発行元の有効な信頼設定を使い、なければデフォルト値で作る
+#### REQ-IDMANAGEMENT-118 エージェントの登録の発行元のプリセットは、同じ発行元の有効な信頼設定を使い、なければデフォルト値で作る (superseded by REQ-IDMANAGEMENT-119)
 
-- 管理者がプリセットを選んだとき、IdManagement は、次の表の入力を求め、発行者、JWKS の URL、主体のパターンを表のとおりに決める。
+主体の組み立ては REQ-IDMANAGEMENT-119 に、信頼設定のデフォルト値は REQ-WORKLOADIDENTITY-025 に移した。
+エージェントの登録は信頼設定を作らない（REQ-IDMANAGEMENT-105）。
 
-| プリセット | 入力 | 信頼設定の種別、発行者、JWKS の URL | 主体のパターン |
-| --- | --- | --- | --- |
-| GitHub Actions、ブランチ | 所有者、所有者 ID、リポジトリ、リポジトリ ID、ブランチ | `oidc`、`https://token.actions.githubusercontent.com`、`https://token.actions.githubusercontent.com/.well-known/jwks` | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:ref:refs/heads/<ブランチ>` |
-| GitHub Actions、environment | 所有者、所有者 ID、リポジトリ、リポジトリ ID、environment | GitHub Actions、ブランチと同じ | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:environment:<environment>` |
-| GitLab CI | 発行者（デフォルト `https://gitlab.com`）、JWKS の URL（デフォルト `<発行者>/oauth/discovery/keys`）、プロジェクトのパス、ブランチ | `oidc`、入力の発行者、入力の JWKS の URL | `project_path:<プロジェクトのパス>:ref_type:branch:ref:<ブランチ>` |
-| Kubernetes | 発行者、JWKS の URL、名前空間、サービスアカウント | `oidc`、入力の発行者、入力の JWKS の URL | `system:serviceaccount:<名前空間>:<サービスアカウント>` |
-| SPIFFE | SPIFFE ID、信頼設定がなければ JWKS の URL | `spiffe`、なし、入力の JWKS の URL | 入力の SPIFFE ID |
+#### REQ-IDMANAGEMENT-119 エージェントの登録は、選んだ信頼設定の発行元の形式で主体のパターンを組み立てる
 
-- 管理者が送信したとき、IdManagement は、`oidc` のプリセットでは発行者が一致し、SPIFFE ではトラストドメインが一致する信頼設定を探す。
-- 一致する信頼設定が `enabled` で種別が一致する間、IdManagement は、その信頼設定に関連付けを作り、信頼設定を作らない。
-- 一致する信頼設定がないとき、IdManagement は、プリセットの名前と発行者のホスト名（SPIFFE ではトラストドメイン）を名前に、発行者のホスト名（SPIFFE ではトラストドメイン）をトラストドメインに、テナントの発行者識別子だけを受理する audience に、3,600 秒を最大有効期間にして、信頼設定を登録する。
-- 一致する信頼設定が `disabled` か種別が異なる場合、IdManagement は、その信頼設定へのリンクと理由を示し、送信を受け付けず、信頼設定を作らず、有効化しない。
+- 管理者がエージェントの登録で `oidc` の信頼設定を選んだとき、IdManagement は、主体の形式として GitHub Actions、GitLab CI、Kubernetes、直接入力を示し、次の表の入力を求める。
+- 管理者が `spiffe` の信頼設定を選んだとき、IdManagement は、SPIFFE ID の入力だけを求める。
+
+| 形式 | 入力 | 主体のパターン |
+| --- | --- | --- |
+| GitHub Actions、ブランチ | 所有者、所有者 ID、リポジトリ、リポジトリ ID、ブランチ | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:ref:refs/heads/<ブランチ>` |
+| GitHub Actions、environment | 所有者、所有者 ID、リポジトリ、リポジトリ ID、environment | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:environment:<environment>` |
+| GitLab CI | プロジェクトのパス、ブランチ | `project_path:<プロジェクトのパス>:ref_type:branch:ref:<ブランチ>` |
+| Kubernetes | 名前空間、サービスアカウント | `system:serviceaccount:<名前空間>:<サービスアカウント>` |
+| 直接入力 | 主体のパターン | 入力のとおり |
+| SPIFFE | SPIFFE ID | 入力の SPIFFE ID |
+
+- 信頼設定の発行者が `https://token.actions.githubusercontent.com` か `https://gitlab.com` であるとき、IdManagement は、GitHub Actions か GitLab CI の形式を初期値にする。
+- 信頼設定の発行者がそのほかであるとき、IdManagement は、直接入力を初期値にする。
+- SPIFFE ID のトラストドメインが選んだ信頼設定と一致しない場合、IdManagement は、送信を受け付けない。
 - 所有者 ID とリポジトリ ID が正の整数でない場合、IdManagement は、送信を受け付けない。
-- GitHub Actions、GitLab CI、Kubernetes で、主体のパターンを組み立てる入力が空か、`*`、`?`、`[`、`\`、`:`、空白を含む場合、IdManagement は、送信を受け付けない。
+- GitHub Actions、GitLab CI、Kubernetes の形式で、主体のパターンを組み立てる入力が空か、`*`、`?`、`[`、`\`、`:`、空白を含む場合、IdManagement は、送信を受け付けない。
 - **判断**：組み立てる主体はワイルドカードを含まない完全一致にする。`:` は主体の区切りであり、ほかの部分の条件を書き換えられるためである。ブランチとプロジェクトのパスの `/` は受け付ける。
-- 管理者がプリセットを選んでいる間、IdManagement は、組み立てた主体のパターンと、検証に使う信頼設定（既存のものか新しく作るものか）を示す。
-- 管理者が GitHub Actions を選んでいる間、IdManagement は、ID を含む主体の形式が 2026-07-15 以降に作られたリポジトリのデフォルトであり、それより前のリポジトリでは `use_immutable_subject` の opt-in が要ること、ID を得る手順、environment を参照する job はブランチの条件に一致しないことを示す。
-- 管理者が GitLab CI を選んでいる間、IdManagement は、ID トークンの有効期間が job のタイムアウトであり、最大有効期間を超えるトークンは拒否されることを示す。
-- プリセットで登録が完了したとき、IdManagement は、配置先へ渡す値に加え、GitHub Actions では workflow、GitLab CI では `.gitlab-ci.yml`、Kubernetes では投影ボリューム、SPIFFE では JWT-SVID の audience の、`aud` をテナントの発行者識別子にしてトークンを得て `client_credentials` で要求する例を示す。
-- **判断**：GitHub Actions の主体は ID を含む形式だけを作る。名前だけの形式は、同じ名前で作り直したリポジトリや改名後の別のリポジトリに一致し、名前の部分のワイルドカードは別の所有者にも一致するためである。
-- **判断**：既存の信頼設定は有効化も変更もしない。信頼設定は複数の Agent が共有するので、登録画面からの変更がほかの Agent の認証を変えないようにする。
-- **判断**：プリセットは画面が持つ入力のデフォルト値であり、信頼設定と関連付けの型と検証は変えない。比較は issue #210 のコメントに記録した。
+- 管理者が形式ごとの入力を終えたとき、IdManagement は、組み立てた主体のパターンを示す。
+- 管理者が GitHub Actions の形式を選んでいる間、IdManagement は、ID を含む主体の形式が 2026-07-15 以降に作られたリポジトリのデフォルトであり、それより前のリポジトリでは `use_immutable_subject` の opt-in が要ること、ID を得る手順、environment を参照する job はブランチの条件に一致しないことを示す。
+- 管理者が GitLab CI の形式を選んでいる間、IdManagement は、ID トークンの有効期間が job のタイムアウトであり、信頼設定の最大有効期間を超えるトークンは拒否されることを示す。
+- 直接入力以外の形式で登録が完了したとき、IdManagement は、環境に設定する値に加え、GitHub Actions では workflow、GitLab CI では `.gitlab-ci.yml`、Kubernetes では投影ボリューム、SPIFFE では JWT-SVID の audience の、`aud` をテナントの発行者識別子にしてトークンを得て `client_credentials` で要求する例を示す。
+- **判断**：GitHub Actions の主体は ID を含む形式だけを組み立てる。名前だけの形式は、同じ名前で作り直したリポジトリや改名後の別のリポジトリに一致し、名前の部分のワイルドカードは別の所有者にも一致するためである。
+- **判断**：信頼設定は複数の Agent が共有するので、登録画面からは作らない。個別の登録の副作用で、ほかの Agent の認証の前提を変えないためである。
 
 ## セキュリティ上の考慮
 

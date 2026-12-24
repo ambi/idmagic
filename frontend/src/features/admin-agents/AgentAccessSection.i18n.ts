@@ -2,15 +2,17 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const agentAccessDictionary = defineDictionary(
   {
-    title: '権限の材料',
+    title: 'アクセス',
     help: '登録した権限の材料を並べています。条件式と関係は評価していないため、現在の実行許可を保証しません。利用者、対象、要求時刻を指定した評価で実行の可否を確認してください。',
-    back: 'エージェントの詳細',
+    loading: 'アクセスの情報を読み込んでいます…',
+    loadFailed: 'アクセスの情報を読み込めませんでした。',
+    retry: '再試行',
     asOf: '付与の有効性の確認時刻',
     lastIssued: '最終のトークン発行',
     noRecord: '記録なし',
     clients: '認証用クライアントのスコープ',
-    missing: '束縛先が存在しません',
-    noClients: '認証用クライアントは束縛されていません。',
+    missing: '認証用クライアントが存在しません',
+    noClients: '認証用クライアントはまだありません。',
     delegations: '代行を付与した利用者',
     noDelegations: '代行の付与はありません。',
     user: '利用者',
@@ -77,7 +79,7 @@ export const agentAccessDictionary = defineDictionary(
     gapAssignmentAgentInactive:
       'Agent が停止中のためトークンを発行できません。Agent を有効にしてください。',
     gapAssignmentNoCredentials:
-      '認証用クライアントが束縛されていません。資格情報の画面で束縛してください。',
+      '認証用クライアントがありません。クレデンシャルの画面で追加してください。',
     gapAssignmentUnassigned:
       'Agent はこの接続先の段階を持ちません。接続先の画面で段階を割り当ててください。',
     gapAssignmentUnknown:
@@ -96,15 +98,17 @@ export const agentAccessDictionary = defineDictionary(
       'テナントのデフォルトのガードレールの期限を過ぎています。管理 API の PUT /api/admin/v1/agent-guardrail-default で期限を見直してください。',
   },
   {
-    title: 'Access materials',
+    title: 'Access',
     help: 'These are registered access materials. Conditions and relationships have not been evaluated, so this list does not guarantee permission to execute. Evaluate a specific user, target, and request time to determine access.',
-    back: 'Agent details',
+    loading: 'Loading access information…',
+    loadFailed: "Couldn't load access information.",
+    retry: 'Retry',
     asOf: 'Delegation validity checked at',
     lastIssued: 'Last token issued',
     noRecord: 'No record',
     clients: 'Authentication client scopes',
-    missing: 'Bound client is missing',
-    noClients: 'No authentication clients are bound.',
+    missing: 'Authentication client is missing',
+    noClients: 'No authentication clients yet.',
     delegations: 'Users granting delegation',
     noDelegations: 'No delegation grants.',
     user: 'User',
@@ -171,7 +175,7 @@ export const agentAccessDictionary = defineDictionary(
     gapAssignmentAgentInactive:
       'The Agent is not active, so tokens cannot be issued. Enable the Agent.',
     gapAssignmentNoCredentials:
-      'No authentication client is bound. Bind one on the credentials page.',
+      'There is no authentication client. Add one on the credentials page.',
     gapAssignmentUnassigned:
       'The Agent has no stage on this connection. Assign a stage on the connection page.',
     gapAssignmentUnknown:

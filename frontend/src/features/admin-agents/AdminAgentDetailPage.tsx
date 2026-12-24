@@ -29,7 +29,7 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent } from '../../types'
 import { AgentDetailCard } from './AdminAgentDetailCard'
-import { AgentGuardrailPanel } from './AgentGuardrailPanel'
+import { AgentAccessSection } from './AgentAccessSection'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { takeAgentNotice } from './agentNavigation'
 
@@ -220,9 +220,7 @@ export function AdminAgentDetailPage({
           onDeleted={() => window.location.assign(tenantURL('/admin/agents'))}
         />
       </div>
-      <div className="mt-4 max-w-3xl">
-        <AgentGuardrailPanel key={agent.id} agentID={agent.id} />
-      </div>
+      <AgentAccessSection key={agent.id} agent={agent} csrfToken={csrfToken} />
     </AdminShell>
   )
 }

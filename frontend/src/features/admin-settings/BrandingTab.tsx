@@ -205,7 +205,7 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
               maxLength={80}
             />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <ColorField
               id="branding-primary-color"
               label={t.primaryColorLabel}

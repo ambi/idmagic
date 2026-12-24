@@ -60,7 +60,7 @@ function Section({
 }) {
   return (
     <fieldset
-      className="grid gap-4 rounded-lg border border-slate-200 p-5 sm:grid-cols-2"
+      className="grid items-start gap-4 rounded-lg border border-slate-200 p-5 sm:grid-cols-2"
       aria-describedby={helpID}
     >
       <legend className="px-1 text-base font-semibold">{title}</legend>

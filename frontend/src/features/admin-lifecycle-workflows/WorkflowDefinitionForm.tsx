@@ -315,7 +315,7 @@ export function WorkflowDefinitionForm({
 
   return (
     <Card className="mb-6 space-y-6 p-5">
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid items-start gap-4 md:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="workflow-name" required>
             {t.nameLabel}
@@ -370,7 +370,7 @@ export function WorkflowDefinitionForm({
           </div>
         ) : null}
         {draft.triggerKind === 'user_status_changed' ? (
-          <div className="mt-4 grid max-w-2xl gap-4 md:grid-cols-2">
+          <div className="mt-4 grid max-w-2xl items-start gap-4 md:grid-cols-2">
             <div className="space-y-2">
               <Label>{t.fromStatusLabel}</Label>
               <Select
@@ -498,7 +498,7 @@ export function WorkflowDefinitionForm({
               </div>
             ) : null}
             {action.kind === 'assign_application' || action.kind === 'unassign_application' ? (
-              <div className="grid max-w-2xl gap-4 md:grid-cols-2">
+              <div className="grid max-w-2xl items-start gap-4 md:grid-cols-2">
                 <div className="space-y-2">
                   <Label>{t.applicationLabel}</Label>
                   <Select

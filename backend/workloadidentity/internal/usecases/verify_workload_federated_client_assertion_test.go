@@ -122,7 +122,7 @@ const githubActionsIssuer = "https://token.actions.githubusercontent.com"
 // 管理画面の GitHub Actions のプリセットは、所有者とリポジトリの ID を含む主体を完全一致で関連付ける。
 // その関連付けは、条件の違うワークロードのトークンを一つも通さない。
 //
-//spec:covers REQ-WORKLOADIDENTITY-019, REQ-IDMANAGEMENT-118: GitHub Actions のプリセットの関連付けは、同じリポジトリ ID とブランチまたは environment のトークンだけを通し、別の ID、別のブランチ、environment の job、名前だけの形式を no_binding_match で拒否する。
+//spec:covers REQ-WORKLOADIDENTITY-019, REQ-IDMANAGEMENT-119: GitHub Actions の形式の関連付けは、同じリポジトリ ID とブランチまたは environment のトークンだけを通し、別の ID、別のブランチ、environment の job、名前だけの形式を no_binding_match で拒否する。
 func TestVerifyWorkloadClientAssertion_GitHubActionsPresetSubjects(t *testing.T) {
 	const (
 		branch      = "repo:octo-org@123456/octo-repo@456789:ref:refs/heads/main"

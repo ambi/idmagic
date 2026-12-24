@@ -12,7 +12,10 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
+import { Select, type SelectOption } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
+import type { IdentityProviderConnection } from '../../api/admin'
+import type { AdminApplication, AdminOAuth2Client } from '../../types'
 import { adminCrossAppAccessDictionary } from './AdminCrossAppAccessPage.i18n'
 
 function listURL() {
@@ -55,14 +58,72 @@ function Field({
   )
 }
 
+// Picker は登録済みの対象を名前で選ばせる。対象がなければ登録の画面へ案内する。
+function Picker({
+  id,
+  label,
+  help,
+  placeholder,
+  options,
+  empty,
+  value,
+  onChange,
+}: {
+  id: string
+  label: string
+  help?: string
+  placeholder: string
+  options: SelectOption[]
+  empty: { message: string; action: string; path: string }
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {options.length === 0 ? (
+        <p className="text-sm text-amber-800">
+          {empty.message}{' '}
+          <a className="underline" href={tenantURL(empty.path)}>
+            {empty.action}
+          </a>
+        </p>
+      ) : (
+        <Select
+          id={id}
+          required
+          placeholder={placeholder}
+          options={options}
+          value={value}
+          onValueChange={onChange}
+        />
+      )}
+      {help ? <p className="text-xs leading-5 text-slate-500">{help}</p> : null}
+    </div>
+  )
+}
+
+// clientOptions は機密クライアントだけを示す。ID-JAG の要求と償還はクライアントの認証を要する。
+function clientOptions(clients: AdminOAuth2Client[]): SelectOption[] {
+  return clients
+    .filter((client) => client.client_type === 'confidential')
+    .map((client) => ({
+      value: client.client_id,
+      label: client.client_name ? `${client.client_name} (${client.client_id})` : client.client_id,
+    }))
+}
+
 function CreateForm({
   actorUsername,
   title,
   submit,
+  ready,
   children,
 }: {
   actorUsername?: string
   title: string
+  // ready は、一覧から選ぶ値がすべて決まったかどうかである。
+  ready: boolean
   submit: () => Promise<unknown>
   children: ReactNode
 }) {
@@ -101,7 +162,7 @@ function CreateForm({
         <form className="flex flex-col gap-4" onSubmit={handleSubmit}>
           {children}
           <div className="flex gap-2.5">
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || !ready}>
               {t.register}
             </Button>
             <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
@@ -117,7 +178,11 @@ function CreateForm({
 export function AdminCrossAppAccessNewIssuePage({
   csrfToken,
   actorUsername,
+  clients,
+  applications,
 }: {
+  clients: AdminOAuth2Client[]
+  applications: AdminApplication[]
   csrfToken: string
   actorUsername?: string
 }) {
@@ -135,6 +200,7 @@ export function AdminCrossAppAccessNewIssuePage({
     <CreateForm
       actorUsername={actorUsername}
       title={t.addIssuePolicyTitle}
+      ready={clientId !== '' && relyingParty !== ''}
       submit={() =>
         createCrossAppAccessIssuePolicy(csrfToken, {
           client_id: clientId,
@@ -148,30 +214,50 @@ export function AdminCrossAppAccessNewIssuePage({
         })
       }
     >
-      <Field
+      <Picker
         id="client-id"
         label={t.clientIdLabel}
         help={t.clientIdIssueHelp}
+        placeholder={t.selectClient}
+        options={clientOptions(clients)}
+        empty={{
+          message: t.noClients,
+          action: t.addApplication,
+          path: '/admin/applications/new',
+        }}
         value={clientId}
         onChange={setClientId}
       />
       <Field
         id="audience"
         label={t.audienceLabel}
+        help={t.audienceHelp}
         placeholder={t.audiencePlaceholder}
         value={audience}
         onChange={setAudience}
       />
-      <Field
+      <Picker
         id="relying-party"
         label={t.relyingPartyLabel}
         help={t.relyingPartyHelp}
+        placeholder={t.selectApplication}
+        options={applications.flatMap(({ name, protocol }) =>
+          protocol?.type === 'oidc' && protocol.client_id
+            ? [{ value: protocol.client_id, label: name }]
+            : [],
+        )}
+        empty={{
+          message: t.noApplications,
+          action: t.addApplication,
+          path: '/admin/applications/new',
+        }}
         value={relyingParty}
         onChange={setRelyingParty}
       />
       <Field
         id="target-client"
         label={t.targetClientLabel}
+        help={t.targetClientHelp}
         value={targetClient}
         onChange={setTargetClient}
       />
@@ -190,14 +276,6 @@ export function AdminCrossAppAccessNewIssuePage({
         value={scopes}
         onChange={setScopes}
       />
-      <Field
-        id="detail-types"
-        label={t.detailTypesLabel}
-        help={t.listHelp}
-        required={false}
-        value={detailTypes}
-        onChange={setDetailTypes}
-      />
       <label className="flex items-center gap-2 text-sm text-slate-700">
         <input
           type="checkbox"
@@ -206,6 +284,21 @@ export function AdminCrossAppAccessNewIssuePage({
         />
         {t.releaseEmailLabel}
       </label>
+      <details>
+        <summary className="cursor-pointer text-sm font-medium text-slate-700">
+          {t.advanced}
+        </summary>
+        <div className="mt-4">
+          <Field
+            id="detail-types"
+            label={t.detailTypesLabel}
+            help={t.listHelp}
+            required={false}
+            value={detailTypes}
+            onChange={setDetailTypes}
+          />
+        </div>
+      </details>
     </CreateForm>
   )
 }
@@ -213,7 +306,11 @@ export function AdminCrossAppAccessNewIssuePage({
 export function AdminCrossAppAccessNewRedeemPage({
   csrfToken,
   actorUsername,
+  clients,
+  providers,
 }: {
+  clients: AdminOAuth2Client[]
+  providers: IdentityProviderConnection[]
   csrfToken: string
   actorUsername?: string
 }) {
@@ -226,6 +323,7 @@ export function AdminCrossAppAccessNewRedeemPage({
     <CreateForm
       actorUsername={actorUsername}
       title={t.addRedeemPolicyTitle}
+      ready={providerId !== '' && clientId !== ''}
       submit={() =>
         createCrossAppAccessRedeemPolicy(csrfToken, {
           provider_id: providerId,
@@ -234,11 +332,32 @@ export function AdminCrossAppAccessNewRedeemPage({
         })
       }
     >
-      <Field id="provider" label={t.providerLabel} value={providerId} onChange={setProviderId} />
-      <Field
+      <Picker
+        id="provider"
+        label={t.providerLabel}
+        placeholder={t.selectProvider}
+        options={providers
+          .filter((provider) => provider.protocol === 'oidc')
+          .map((provider) => ({ value: provider.id, label: provider.display_name }))}
+        empty={{
+          message: t.noProviders,
+          action: t.addProvider,
+          path: '/admin/identity-providers/new',
+        }}
+        value={providerId}
+        onChange={setProviderId}
+      />
+      <Picker
         id="client-id"
         label={t.clientIdLabel}
         help={t.clientIdRedeemHelp}
+        placeholder={t.selectClient}
+        options={clientOptions(clients)}
+        empty={{
+          message: t.noClients,
+          action: t.addApplication,
+          path: '/admin/applications/new',
+        }}
         value={clientId}
         onChange={setClientId}
       />

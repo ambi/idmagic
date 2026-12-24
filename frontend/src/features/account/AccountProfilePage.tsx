@@ -257,7 +257,7 @@ export function AccountProfileEditPresentation({
                 onChange={(event) => onNameChange(event.target.value)}
               />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid items-start gap-4 sm:grid-cols-2">
               <div className="grid gap-1.5">
                 <Label htmlFor="given-name">{t.givenName} (given_name)</Label>
                 <Input

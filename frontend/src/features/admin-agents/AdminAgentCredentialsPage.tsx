@@ -31,6 +31,8 @@ const jwksCredentialSchema = formSchema({ jwksURI: requiredUrl({ https: true }) 
 
 // 追加のスコープは、どの手段でも同じ規則で検査する。
 const scopeSchema = formSchema({ otherScopes: scopeText() })
+import { AgentCredentialDetails, useAgentCredentialDetails } from './AgentCredentialDetails'
+import { agentCredentialListDictionary } from './agentCredentialList.i18n'
 import { AgentActionConfirmation } from './AgentActionConfirmation'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
@@ -75,6 +77,8 @@ export function AdminAgentCredentialsPage({
   const [credentialKind, setCredentialKind] = useState<CredentialKind>('key')
   const [createdClient, setCreatedClient] = useState<{ id: string; bound: boolean } | null>(null)
   const [clientIDs, setClientIDs] = useState(agent.client_ids)
+  const cl = useDictionary(agentCredentialListDictionary)
+  const credentials = useAgentCredentialDetails(agent.id, clientIDs)
   const [clientID, setClientID] = useState('')
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
@@ -285,15 +289,35 @@ export function AdminAgentCredentialsPage({
           </section>
         ) : null}
         <h2 className="font-semibold">{flow.list}</h2>
+        {clientIDs.length > 0 && credentials.failed ? (
+          <div className="space-y-2">
+            <Alert variant="destructive">{cl.loadFailed}</Alert>
+            <Button type="button" variant="outline" onClick={credentials.reload}>
+              {cl.retry}
+            </Button>
+          </div>
+        ) : null}
         <ul className="space-y-2">
-          {clientIDs.map((id) => (
-            <li key={id} className="flex items-center justify-between gap-4 rounded-lg border p-3">
-              <CopyableValue value={id} copyLabel={t.copyID} />
-              <Button variant="outline" disabled={busy} onClick={() => setRemoving(id)}>
-                {t.unbind}
-              </Button>
-            </li>
-          ))}
+          {clientIDs.map((id) => {
+            const detail = credentials.details?.get(id)
+            return (
+              <li key={id} className="space-y-2 rounded-lg border p-3">
+                <div className="flex items-center justify-between gap-4">
+                  <CopyableValue value={id} copyLabel={t.copyID} />
+                  <Button variant="outline" disabled={busy} onClick={() => setRemoving(id)}>
+                    {t.unbind}
+                  </Button>
+                </div>
+                {detail ? (
+                  <AgentCredentialDetails detail={detail} />
+                ) : credentials.failed ? null : (
+                  <p role="status" className="text-sm text-slate-600">
+                    {cl.loading}
+                  </p>
+                )}
+              </li>
+            )
+          })}
           {clientIDs.length === 0 ? (
             <li className="text-sm text-slate-500">{t.noCredentialsNotice}</li>
           ) : null}
@@ -496,6 +520,7 @@ export function AdminAgentCredentialsPage({
         key={`${agent.id}:${bindingsVersion}`}
         csrfToken={csrfToken}
         agent={{ ...agent, client_ids: clientIDs }}
+        onChanged={credentials.reload}
       />
       {removing !== null ? (
         <AgentActionConfirmation

@@ -154,7 +154,7 @@ export function AdminApplicationSamlFormSection(props: Props) {
           className="w-full"
         />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid items-start gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
           <Label htmlFor="edit-saml-nameid-source">{t.nameIdSourceFieldLabel}</Label>
           <SourceAttributeSelect

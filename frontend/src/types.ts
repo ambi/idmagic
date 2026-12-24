@@ -1799,7 +1799,13 @@ export type AgentGuardrailAction = 'deny' | 'require_approval'
 export type AgentAccessSummary = {
   as_of: string
   last_token_issued_at?: string
-  clients: Array<{ client_id: string; name?: string; scopes: string[]; missing: boolean }>
+  clients: Array<{
+    client_id: string
+    name?: string
+    scopes: string[]
+    missing: boolean
+    last_token_issued_at?: string
+  }>
   delegations: Array<{
     user_id: string
     scopes: string[]

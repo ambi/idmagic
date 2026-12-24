@@ -38,7 +38,7 @@ export function useSpiffeCredentialForm(spiffeID: string, trustBundles: Workload
     form.data && bundle
       ? {
           method: 'spiffe_jwt',
-          trustBundle: { id: bundle.id },
+          trustBundleID: bundle.id,
           subjectPattern: form.data.spiffeID,
         }
       : undefined

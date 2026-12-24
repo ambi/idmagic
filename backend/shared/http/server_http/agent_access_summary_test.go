@@ -30,6 +30,8 @@ func TestAgentAccessSummaryReflectsChangesAndTenantBoundary(t *testing.T) {
 	if len(clients) != 1 || clients[0].(map[string]any)["client_id"] != client || len(clients[0].(map[string]any)["scopes"].([]any)) != 2 {
 		t.Fatalf("bound scopes=%v", clients)
 	}
+	unused, _ := f.keyClient(t, "read", "client_credentials")
+	f.request(t, http.MethodPost, "/api/admin/v1/agents/"+agent+"/credentials", map[string]any{"client_id": unused}, f.admin, http.StatusNoContent)
 	f.request(t, http.MethodPost, "/api/account/v1/agent-delegations", map[string]any{
 		"agent_id": agent, "scopes": []string{"read"},
 	}, f.admin, http.StatusCreated)
@@ -39,6 +41,14 @@ func TestAgentAccessSummaryReflectsChangesAndTenantBoundary(t *testing.T) {
 	if len(grants) != 1 || grants[0].(map[string]any)["user_id"] != stack.AdminUserID || grants[0].(map[string]any)["active"] != true || current["last_token_issued_at"] == nil || current["as_of"] == nil {
 		t.Fatalf("issued and delegated agent=%v", current)
 	}
+	// 最終発行は、トークンを得たクライアントだけに付く。
+	for _, item := range current["clients"].([]any) {
+		bound := item.(map[string]any)
+		if used := bound["last_token_issued_at"] != nil; used != (bound["client_id"] == client) {
+			t.Fatalf("client last issuance=%v", current["clients"])
+		}
+	}
+	f.request(t, http.MethodDelete, "/api/admin/v1/agents/"+agent+"/credentials/"+unused, nil, f.admin, http.StatusNoContent)
 	f.request(t, http.MethodPost, "/api/account/v1/agent-delegations/"+agent+"/revoke", nil, f.admin, http.StatusNoContent)
 	f.request(t, http.MethodPatch, "/api/admin/v1/clients/"+client, map[string]any{"scope": "write"}, f.admin, http.StatusOK)
 	current = read()

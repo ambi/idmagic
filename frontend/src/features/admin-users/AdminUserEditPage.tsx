@@ -270,7 +270,7 @@ export function AdminUserEditPage({
                     </div>
                   </div>
                 </div>
-                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                <div className="mt-5 grid items-start gap-4 sm:grid-cols-2">
                   <RoleDiff title={t.rolesAdded} roles={addedRoles} tone="add" />
                   <RoleDiff title={t.rolesRemoved} roles={removedRoles} tone="remove" />
                 </div>
@@ -301,7 +301,7 @@ export function AdminUserEditPage({
                     <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-slate-400">
                       {t.profileHeading}
                     </h3>
-                    <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid items-start gap-4 sm:grid-cols-2">
                       <div className="grid gap-2">
                         <Label htmlFor="user-editor-username" required>
                           {t.username}
