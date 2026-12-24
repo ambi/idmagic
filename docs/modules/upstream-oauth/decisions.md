@@ -6,6 +6,7 @@
 | --- | --- |
 | [ADR-TOKEN-VAULT-001](#adr-upstream-oauth-001) | Gateway が上流を代理で呼ぶ |
 | [ADR-TOKEN-VAULT-002](#adr-upstream-oauth-002) | 更新の単一飛行を行のリースで実現する |
+| [ADR-TOKEN-VAULT-003](#adr-upstream-oauth-003) | 外部サービスの OAuth 設定を残し、テンプレートから登録させる |
 
 <a id="adr-upstream-oauth-001"></a>
 
@@ -62,3 +63,48 @@ REQ-UPSTREAMOAUTH-010、REQ-UPSTREAMOAUTH-016
 ### 関連する要件
 
 REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013
+
+<a id="adr-upstream-oauth-003"></a>
+
+## 外部サービスの OAuth 設定を残し、テンプレートから登録させる
+
+### 背景
+
+コネクタの登録は、エンドポイント、クライアントの資格情報、スコープ、実行の規則を求める。
+外部サービスの文書を読みながらすべてを手で入力するのは、管理者の負担が大きい。
+一方、IdMagic のトークンを受け入れない外部サービスを本人の権限で呼ぶには、そのサービスが発行したトークンを保管する必要がある。
+マネージド型の Gateway も、`upstream_oauth` の上流でこのトークンを使う。
+
+2026-12-25 に公式文書を読んで、同種の製品の登録方法を比べた。
+実製品は操作していない。
+
+| 製品と出典 | 登録の方法 |
+| --- | --- |
+| [Auth0 Token Vault](https://auth0.com/docs/secure/call-apis-on-users-behalf/token-vault.md) | Google、Microsoft、Box、Slack、GitHub などの接続とカスタムの接続を並べる |
+| [Descope の Outbound Apps](https://docs.descope.com/identity-federation/outbound-apps/creating-outbound-apps) | 設定済みのアプリのライブラリかカスタムの接続から選ばせる（該当する文だけを確かめた） |
+| [Cloudflare MCP server portals](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/) | OAuth のエンドポイントを検出し、失敗したときだけ手で入力させる |
+
+### 決定
+
+外部サービスの OAuth 設定を残す。
+登録画面では、Google Workspace、Microsoft 365、Slack、GitHub、Box のテンプレートかカスタムを選ばせる（REQ-UPSTREAMOAUTH-019）。
+テンプレートは画面の初期値であり、公開契約とコネクタの保存の形を変えない。
+実行の規則は行で編集させ、JSON を入力させない。
+
+### 検討した代替案
+
+| 案 | 利点 | 欠点 | 採らない理由 |
+| --- | --- | --- | --- |
+| 外部サービスの OAuth 設定をなくす | 管理する対象が減る | IdMagic のトークンを受け入れない外部サービスを、本人の権限で呼べなくなる | マネージド型の Gateway から外部の SaaS へ届く経路を失う |
+| カスタムの入力だけを残す | テンプレートの保守が要らない | 管理者がサービスごとの文書からエンドポイントを写す | 比べた製品の二つが、設定済みのサービスから選ばせている |
+| エンドポイントを検出する | テンプレートのないサービスにも使える | スコープと実行の規則は決まらず、メタデータを公開しないサービスには使えない | 規則の入力が残る。対象の五つのサービスはテンプレートで足りる |
+| テンプレートをサーバーに持ち、コネクタから参照する | テンプレートの訂正が登録済みのコネクタに届く | エージェントが呼べる範囲が、管理者の操作なしに変わる | 許可の範囲は、管理者が保存した値だけで決める |
+
+### 結果と再検討の条件
+
+外部サービスがエンドポイントを変えたときは、テンプレートを直し、登録済みのコネクタは管理者が直す。
+テンプレートのないサービスの登録が増えたときは、テンプレートの追加か、メタデータからの検出を比べる。
+
+### 関連する要件
+
+REQ-UPSTREAMOAUTH-001、REQ-UPSTREAMOAUTH-019

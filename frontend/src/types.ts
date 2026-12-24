@@ -1594,6 +1594,7 @@ export type UpstreamOAuthConnectorCreateInput = {
   token_endpoint: string
   revocation_endpoint?: string
   client_id: string
+  token_endpoint_auth_method?: UpstreamOAuthConnector['token_endpoint_auth_method']
   client_secret: string
   allowed_scopes: string[]
   rules: UpstreamOAuthExecutionRule[]

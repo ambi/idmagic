@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { AuthenticationAPIError } from '../../api'
+import { AuthenticationAPIError, tenantURL } from '../../api'
 import {
   deleteUpstreamOAuthConnector,
   listUpstreamOAuthConnectors,
@@ -8,6 +8,7 @@ import {
 } from '../../api/admin'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
+import { CopyableValue } from '../../components/CopyableValue'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -15,6 +16,12 @@ import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
 import type { UpstreamOAuthConnector } from '../../types'
 import { adminUpstreamOAuthDictionary } from './AdminUpstreamOAuthPage.i18n'
+
+// redirectURL は、外部サービスの OAuth クライアントに登録する戻り先で、外部サービスごとに異なる (REQ-UPSTREAMOAUTH-005)。
+function redirectURL(connectorID: string): string {
+  const path = tenantURL(`/api/upstream-oauth/v1/callback/${encodeURIComponent(connectorID)}`)
+  return new URL(path, window.location.origin).toString()
+}
 
 export function AdminUpstreamOAuthPage({
   csrfToken,
@@ -97,6 +104,12 @@ export function AdminUpstreamOAuthPage({
               {t.rulesCount.replace('{count}', String(connector.rules.length))}
             </p>
             <p className="break-all text-xs text-slate-500">{connector.token_endpoint}</p>
+            <p className="mt-2 text-xs text-slate-500">{t.redirectURL}</p>
+            <CopyableValue
+              id={`redirect-url-${connector.id}`}
+              value={redirectURL(connector.id)}
+              copyLabel={t.redirectURL}
+            />
           </div>
           <div className="flex shrink-0 gap-2">
             <Button

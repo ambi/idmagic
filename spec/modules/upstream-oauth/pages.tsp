@@ -1,13 +1,13 @@
 namespace IdMagicUi;
 
 model UpstreamOAuthAdminPages {
-  @page(#{...adminContext, id: "admin-upstream-oauth", name: "外部サービスの OAuth 設定", entry: "管理メニュー", purpose: "エージェントが利用者の代わりに呼ぶ外部サービスの OAuth クライアントの設定を管理する", content: #["接続名、状態、トークン URL と規則数", "再取得、新規登録、有効化と停止・削除の確認"]}) @category(Category.connections)
+  @page(#{...adminContext, id: "admin-upstream-oauth", name: "外部サービスの OAuth 設定", entry: "管理メニュー", purpose: "エージェントが利用者の代わりに呼ぶ外部サービスの OAuth クライアントの設定を管理する", content: #["接続名、状態、トークン URL、外部サービスに登録するリダイレクト URL と規則数", "再取得、新規登録、有効化と停止・削除の確認"]}) @category(Category.connections)
   list: PageData<{
     @transition(#{event: "登録"}, UpstreamOAuthAdminPages.create) create: unknown;
     @transition(#{...update, event: "再取得", result: "外部サービスの一覧を更新する"}, UpstreamOAuthAdminPages.list) @uses(IdMagic.UpstreamOAuth.Operations.ListUpstreamOAuthConnectors) refresh: unknown;
     @transition(#{...update, event: "有効化または停止・削除を確認", result: "定義の状態と一覧を更新する"}, UpstreamOAuthAdminPages.list) @uses(IdMagic.UpstreamOAuth.Operations.UpdateUpstreamOAuthConnector, IdMagic.UpstreamOAuth.Operations.DeleteUpstreamOAuthConnector) status: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-upstream-oauth-create", name: "外部サービスの登録", entry: "外部サービスの OAuth 設定", purpose: "OAuth の接続先と利用を許可する要求を登録する", content: #["認可とトークンの接続先、クライアント認証", "接続を使えるアプリケーション", "要求の規則と権限"]}) @category(Category.connections)
+  @page(#{...adminContext, id: "admin-upstream-oauth-create", name: "外部サービスの登録", entry: "外部サービスの OAuth 設定", purpose: "OAuth の接続先と利用を許可する要求を登録する", content: #["テンプレート（Google Workspace、Microsoft 365、Slack、GitHub、Box）またはカスタムの選択と、外部サービスで行う準備", "認可、トークンと失効のエンドポイント、クライアント認証", "許可するスコープと、行で編集する実行の規則"]}) @category(Category.connections)
   create: PageData<{
     @transition(#{event: "登録", condition: "作成が成功", result: "外部サービスの一覧へ戻る"}, UpstreamOAuthAdminPages.list) @uses(IdMagic.UpstreamOAuth.Operations.CreateUpstreamOAuthConnector) save: unknown;
     @transition(#{event: "キャンセル"}, UpstreamOAuthAdminPages.list) cancel: unknown;
