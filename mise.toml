@@ -539,7 +539,8 @@ exec osv-scanner scan source \
 [tasks.audit-secrets-history]
 description = "Scan the whole Git history for secrets"
 # 履歴の走査だけは lint-repo に混ぜない。毎回のゲートに入れるには重く、監査として明示的に呼ぶものである。
-run = "betterleaks git . --config .betterleaks.toml --redact --validate=false --analyze=false"
+# 履歴からは消せない確認済みの値を .betterleaksignore で外す。
+run = "betterleaks git . --config .betterleaks.toml --ignore-file .betterleaksignore --redact --validate=false --analyze=false"
 
 # ---- 作業の文脈と仕様の調査 ----
 
