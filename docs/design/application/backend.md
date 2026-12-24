@@ -245,7 +245,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | OAuth2 | `internal` | `backend/oauth2/domain`, `backend/oauth2/ports`, `backend/oauth2/client/ports`, `backend/oauth2/consent/ports`, `backend/oauth2/logout/ports`, `backend/oauth2/testing_clientauth` |
 | Saml | `internal` | `backend/saml/domain`, `backend/saml/ports` |
 | WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
-| SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports` |
+| SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports`, `backend/sharedsignals/testing_push` |
 | UpstreamOAuth | `internal` | `backend/upstreamoauth/managed`, `backend/upstreamoauth/selfhost` |
 | McpGateway | `internal` | なし |
 

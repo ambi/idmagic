@@ -18,6 +18,8 @@ coverage-func.txt
 /.conformance/
 # mise run test-saml-consumers が書き出す SAML の出力と判定の結果。
 /.saml-consumers/
+# mise run test-easyssf が取得する easyssf と、起動用のスクリプト。
+/.easyssf/
 
 # Node / frontend
 frontend/node_modules/
