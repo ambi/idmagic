@@ -100,7 +100,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     authenticationTokenEditHelp:
       '中継先が IdMagic のトークンを検証します。中継先の URL を変えるときは、変更後の URL を管理コンソールで MCP サーバーとして先に登録します。',
     authenticationOAuthHelp: '利用者本人が連携した外部サービスのトークンを使います。',
-    detecting: '中継先の認証を確認しています…',
+    detecting: '中継先の認証を確認中…',
     detectedToken: '中継先は IdMagic のトークンを受け付けます。',
     detectedOAuth: '中継先が使う認可サーバーを検出しました。',
     detectNoAuthentication: '中継先は認証を求めていません。',
@@ -346,7 +346,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     detectPKCENotSupported:
       'The authorization server of the destination does not support PKCE (S256).',
     detectUnreachable: 'The destination or its authorization server cannot be reached.',
-    detectFailed: 'Could not check how the destination authenticates.',
+    detectFailed: "Couldn't check how the destination authenticates.",
     detectContinue: 'You can choose the authentication and continue.',
     detectRetry: 'Check again',
     boundURLHelp:
