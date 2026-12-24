@@ -3043,11 +3043,12 @@ export async function getAdminOAuth2Client(clientID: string): Promise<AdminOAuth
 
 // allPages はカーソルを最後まで辿る。選択肢を一覧から選ばせる欄では、先頭のページだけを示すと
 // 登録済みの対象を選べなくなる。
+// 総件数は使わない。クライアントの一覧のように Pagination-* を返さない契約もあるので、カーソルだけを読む。
 async function allPages<T, Item>(path: string, items: (body: T) => Item[] | null) {
   const all: Item[] = []
   let cursor: string | undefined
   do {
-    const page = await requestPage<T>(
+    const page = await requestCursorPage<T>(
       `${path}${pageQueryString({ cursor, limit: PICKER_LIST_LIMIT })}`,
     )
     all.push(...(items(page.body) ?? []))
