@@ -53,9 +53,9 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 
 ## IdMagic 側の準備
 
-1. 管理画面の「MCP Gateway」でセルフホスト型の Gateway を登録し、評価用のクライアントを同時に作る。
+1. 管理画面の「ゲートウェイ」でセルフホスト型の Gateway を登録し、ゲートウェイの資格情報を同時に作る。
 2. 登録の完了画面でクライアント ID と一度だけ表示するクライアントシークレットを控える（REQ-OAUTH2-088）。Gateway の詳細で上流ごとに接続先を登録し、設定の例を得る。
-3. 評価用のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
+3. Gateway のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 
 Agent と本人への利用割当は接続先の画面で段階（読み取りだけ、取り消せる変更まで、すべて）を選ぶ。どのツールがどの段階に含まれるかは、ゲートウェイの設定ファイルの `rules` の `impact` で決まる。
 
@@ -88,7 +88,7 @@ upstreams:
             - { by: [user], max_requests: 10, window_seconds: 3600 }
 idmagic:
   realm_url: https://idp.example.com/realms/acme
-  client_id: "<評価用のクライアント ID>"
+  client_id: "<Gateway のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/client-secret
 ```
 
@@ -171,7 +171,7 @@ IdMagic の評価の記録は許可のままである。
 
 専用ホストでは、上流をネットワークで隔てる代わりに、ゲートウェイの鍵に束縛したトークンだけを上流に受け付けさせる（REQ-MCPGATEWAY-008）。
 
-1. 管理コンソールでゲートウェイの接続先を開き、詳細設定「Gateway が上流へ別のトークンで転送する構成」に、上流の宛先の `resource` とスコープを入力して保存する（REQ-OAUTH2-117）。この `resource` が `downstream.resource` になる。上流を別の接続先として登録する必要はなく、評価用のクライアントのトークン交換のグラントと宛先のスコープは IdMagic が導く。
+1. 管理コンソールの「ゲートウェイ」で上流の編集を開き、上流の宛先の `resource` とスコープを入力して保存する（REQ-OAUTH2-117）。この `resource` が `downstream.resource` になる。上流を別の接続先として登録する必要はなく、Gateway のクライアントのトークン交換のグラントと宛先のスコープは IdMagic が導く。
 2. P-256 の秘密鍵を作り、実行のアカウントだけが読める権限（`0600`）で置く。
 
 ```sh
@@ -245,8 +245,8 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 | 症状 | 原因の候補 | 対応 |
 | --- | --- | --- |
 | ゲートウェイが起動しない | 設定の誤り。標準エラーに項目名を含む理由が出る | 理由の項目を[設定](../modules/mcp-gateway/features/runtime.md#設定)に合わせて直す。`resource`、`idmagic.realm_url`、`downstream.resource` は `https://` だけを受け付ける |
-| すべての呼び出しが 503 になり、結果が `unavailable` で理由が `evaluation_failed` | IdMagic へ届かない、IdMagic の CA を検証できない、評価用のクライアントの資格情報が無効、評価の流量制限 | 同じ相関 ID の `evaluation failed` の行の `error` に、接続の失敗か IdMagic の状態コード（資格情報の無効なら 401、流量制限なら 429）が出る。realm の URL への HTTPS の到達、`idmagic.ca_file`、シークレットのファイルとクライアントの状態を確かめる。上流へは届かないので、復旧後に MCP クライアントが再送する |
-| 理由が `token_exchange_failed` | 接続先の登録に上流の宛先がない、`downstream.resource` が登録の宛先と異なる、評価用のクライアントが登録に結び付いていない、操作が人の承認を求める | 編集画面の警告と、[下流のトークンへの差し替え](#下流のトークンへの差し替え)の 1 と 3 を確かめる。承認を求める操作は交換で転送できない |
+| すべての呼び出しが 503 になり、結果が `unavailable` で理由が `evaluation_failed` | IdMagic へ届かない、IdMagic の CA を検証できない、Gateway のクライアントの資格情報が無効、評価の流量制限 | 同じ相関 ID の `evaluation failed` の行の `error` に、接続の失敗か IdMagic の状態コード（資格情報の無効なら 401、流量制限なら 429）が出る。realm の URL への HTTPS の到達、`idmagic.ca_file`、シークレットのファイルとクライアントの状態を確かめる。上流へは届かないので、復旧後に MCP クライアントが再送する |
+| 理由が `token_exchange_failed` | 接続先の登録に上流の宛先がない、`downstream.resource` が登録の宛先と異なる、Gateway のクライアントが登録に結び付いていない、操作が人の承認を求める | 編集画面の警告と、[下流のトークンへの差し替え](#下流のトークンへの差し替え)の 1 と 3 を確かめる。承認を求める操作は交換で転送できない |
 | 結果が `upstream_failed` で 502 | 上流が止まっている、`upstream` の誤り | 上流を復旧する。ゲートウェイは再送しない |
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
 | 公開 URL へ 404 が返る | 前段がゲートウェイへ渡す経路が `resource` の経路と違う、`envoy_ext_authz` でクエリを付けた | 前段の転送の設定を直す |

@@ -220,7 +220,7 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-020, REQ-MCPGATEWAY-001: 評価を呼ばない構成は評価用のクライアントなしで、上限を持っても起動し、下流の交換を持つと起動しない
+//spec:covers REQ-MCPGATEWAY-020, REQ-MCPGATEWAY-001: 評価を呼ばない構成は Gateway のクライアントなしで、上限を持っても起動し、下流の交換を持つと起動しない
 func TestLoadConfigWithoutEvaluation(t *testing.T) {
 	local := strings.ReplaceAll(strings.ReplaceAll(validConfig, "  client_id: rs\n", ""), "  client_secret_file: SECRET\n", "")
 	config, err := LoadConfig(writeConfig(t, local))

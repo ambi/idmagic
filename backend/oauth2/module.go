@@ -60,6 +60,7 @@ type Module struct {
 	AuthzDetailTypeRepo    oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo  oauthports.McpResourceServerRepository
 	McpGatewayRepo         oauthports.McpGatewayRepository
+	McpRelayRepo           oauthports.McpRelayRepository
 	AgentGuardrailPolicies oauthports.AgentGuardrailPolicyRepository
 	CrossAppAccessPolicies oauthports.CrossAppAccessPolicyRepository
 	IDJAGReplayStore       oauthports.ClientAssertionReplayStore

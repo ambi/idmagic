@@ -228,7 +228,7 @@ func (d Deps) handleCreateAdminMcpGateway(c *echo.Context) error {
 	if err := req.apply(g); err != nil {
 		return writeInvalidMcpGateway(c, err.Error())
 	}
-	if err := d.validateMcpGateway(c, g); err != nil {
+	if err := d.validateMcpGateway(c, g, unsavedMcpRelay{}); err != nil {
 		return err
 	}
 	if err := d.McpGatewayRepo.Create(c.Request().Context(), g); errors.Is(err, oauthports.ErrMcpGatewayBindingTaken) {
@@ -269,7 +269,7 @@ func (d Deps) handleUpdateAdminMcpGateway(c *echo.Context) error {
 	if !g.UpdatedAt.After(expectedUpdatedAt) {
 		g.UpdatedAt = expectedUpdatedAt.Add(time.Microsecond)
 	}
-	if err := d.validateMcpGateway(c, &g); err != nil {
+	if err := d.validateMcpGateway(c, &g, unsavedMcpRelay{}); err != nil {
 		return err
 	}
 	saved, err := d.McpGatewayRepo.UpdateIfUnchanged(c.Request().Context(), &g, expectedUpdatedAt)
@@ -303,7 +303,7 @@ const mcpGatewayBindingTakenMessage = "client_id, a managed path, or a resource 
 // validateMcpGateway は登録を検証し、マネージド型の専用鍵を用意する。応答を書いたときは support.ErrResponseWritten を返す。
 //
 //status:follow
-func (d Deps) validateMcpGateway(c *echo.Context, g *oauthdomain.McpGateway) error {
+func (d Deps) validateMcpGateway(c *echo.Context, g *oauthdomain.McpGateway, unsaved unsavedMcpRelay) error {
 	// 長さの違反は汎用 API の 422 へ渡し、CEL の構文や組み合わせの 400 と分ける (REQ-OAUTH2-123)。
 	for i, upstream := range g.Upstreams {
 		for _, name := range slices.Sorted(maps.Keys(upstream.GatewayRules)) {
@@ -323,7 +323,7 @@ func (d Deps) validateMcpGateway(c *echo.Context, g *oauthdomain.McpGateway) err
 		return writeInvalidMcpGateway(c, err.Error())
 	}
 	ctx := c.Request().Context()
-	if problem, err := d.mcpGatewayBindingProblem(ctx, support.RequestIssuer(c, d.Issuer), g); err != nil {
+	if problem, err := d.mcpGatewayBindingProblem(ctx, support.RequestIssuer(c, d.Issuer), g, unsaved); err != nil {
 		return err
 	} else if problem != "" {
 		return writeInvalidMcpGateway(c, problem)
@@ -338,21 +338,29 @@ func (d Deps) validateMcpGateway(c *echo.Context, g *oauthdomain.McpGateway) err
 
 // mcpGatewayBindingProblem は、テナントの中で決まる条件を確かめ、満たさなければ理由を返す (REQ-OAUTH2-091、
 // REQ-OAUTH2-127)。同時の保存が破る一意性は保存が拒む。
-func (d Deps) mcpGatewayBindingProblem(ctx context.Context, issuer string, g *oauthdomain.McpGateway) (string, error) {
-	client, err := d.ClientRepo.FindByID(ctx, g.TenantID, g.ClientID)
-	if err != nil {
-		return "", err
-	}
-	if client == nil || client.ClientType != spec.ClientConfidential {
-		return "client_id must name a confidential client of this tenant.", nil
-	}
-	if bound, err := d.McpGatewayRepo.FindByClientID(ctx, g.TenantID, g.ClientID); err != nil {
-		return "", err
-	} else if bound != nil && bound.ID != g.ID {
-		return "client_id is already bound to another gateway.", nil
+func (d Deps) mcpGatewayBindingProblem(ctx context.Context, issuer string, g *oauthdomain.McpGateway, unsaved unsavedMcpRelay) (string, error) {
+	canExchange := unsaved.client
+	if !unsaved.client {
+		client, err := d.ClientRepo.FindByID(ctx, g.TenantID, g.ClientID)
+		if err != nil {
+			return "", err
+		}
+		if client == nil || client.ClientType != spec.ClientConfidential {
+			return "client_id must name a confidential client of this tenant.", nil
+		}
+		if bound, err := d.McpGatewayRepo.FindByClientID(ctx, g.TenantID, g.ClientID); err != nil {
+			return "", err
+		} else if bound != nil && bound.ID != g.ID {
+			return "client_id is already bound to another gateway.", nil
+		}
+		canExchange = slices.Contains(client.GrantTypes, spec.GrantTokenExchange)
 	}
 	servers := map[string]*oauthdomain.McpResourceServer{}
 	for _, id := range g.ResourceServerIDs() {
+		if server := unsaved.find(func(s *oauthdomain.McpResourceServer) bool { return s.ID == id }); server != nil {
+			servers[id] = server
+			continue
+		}
 		server, err := d.McpResourceServerRepo.FindByID(ctx, g.TenantID, id)
 		if err != nil {
 			return "", err
@@ -383,12 +391,15 @@ func (d Deps) mcpGatewayBindingProblem(ctx context.Context, issuer string, g *oa
 		if upstream.Authentication != "token_exchange" {
 			continue
 		}
-		if !slices.Contains(client.GrantTypes, spec.GrantTokenExchange) {
-			return "The evaluation client must declare the token exchange grant.", nil
+		if !canExchange {
+			return "The gateway client must declare the token exchange grant.", nil
 		}
-		target, err := d.McpResourceServerRepo.FindByResource(ctx, g.TenantID, upstream.UpstreamURL)
-		if err != nil {
-			return "", err
+		target := unsaved.find(func(s *oauthdomain.McpResourceServer) bool { return s.Resource == upstream.UpstreamURL })
+		if target == nil {
+			var err error
+			if target, err = d.McpResourceServerRepo.FindByResource(ctx, g.TenantID, upstream.UpstreamURL); err != nil {
+				return "", err
+			}
 		}
 		if target == nil || !target.IsActive() || slices.Contains(g.ResourceServerIDs(), target.ID) {
 			return fmt.Sprintf("upstream %q: upstream_url must name an active resource of this tenant.", upstream.Path), nil

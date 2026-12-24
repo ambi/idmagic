@@ -309,23 +309,23 @@ async function main() {
     : startDocumentServer();
   cleanups.push(() => upstream.stop());
 
-  // 4. 接続先を登録し、評価用のクライアントでゲートウェイを起動する。
+  // 4. 接続先を登録し、Gateway のクライアントでゲートウェイを起動する。
   const gatewayPort = freePort();
   const gatewayFront = tlsFront(tls, `http://127.0.0.1:${gatewayPort}`);
   const resource = `https://localhost:${gatewayFront.port}/mcp`;
   const serverName = live ? "ファイルストレージ MCP" : "文書 MCP";
-  const evaluator = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
+  const gatewayClient = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false,
     resource, name: serverName, ...(!live ? { access_token_ttl_seconds: 60 } : {}),
   });
   await admin("POST", "/api/admin/v1/mcp-gateways", {
-    name: serverName, hosting: "self_hosted", client_id: evaluator.client_id,
+    name: serverName, hosting: "self_hosted", client_id: gatewayClient.client_id,
     upstreams: [{ path: "mcp", resource_server_id: server.id,
       ...(storage ? { downstream: { resource: storageResource, scopes: [storageScope] } } : {}),
     }],
   });
   const secretFile = join(workDir, "gateway-secret");
-  writeFileSync(secretFile, `${evaluator.client_secret}\n`, { mode: 0o600 });
+  writeFileSync(secretFile, `${gatewayClient.client_secret}\n`, { mode: 0o600 });
   const configFile = join(workDir, "gateway.yaml");
   writeFileSync(configFile, [
     `listen: 127.0.0.1:${gatewayPort}`,
@@ -350,7 +350,7 @@ async function main() {
     "idmagic:",
     `  realm_url: ${realm}`,
     `  ca_file: ${tls.certFile}`,
-    `  client_id: "${evaluator.client_id}"`,
+    `  client_id: "${gatewayClient.client_id}"`,
     `  client_secret_file: ${secretFile}`,
     "",
   ].join("\n"), { mode: 0o600 });

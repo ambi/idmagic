@@ -64,7 +64,7 @@ func (d Deps) canIntrospectWAG(c *echo.Context, clientID string, audience []stri
 	if err != nil || server == nil || !server.IsActive() {
 		return false, err
 	}
-	// 接続先を中継する Gateway の評価用クライアントだけがトークンを確かめられる。
+	// 接続先を中継する Gateway のクライアントだけがトークンを確かめられる。
 	gateway, err := d.McpGatewayRepo.FindByResourceServer(ctx, tenantID, server.ID)
 	return gateway != nil && gateway.ClientID == clientID, err
 }

@@ -110,7 +110,7 @@ export function AdminMcpResourceServerDetailPage({
               className="text-sm underline"
               href={tenantURL(`/admin/mcp-gateways/${server.gateway_id}`)}
             >
-              MCP Gateway / {server.gateway_path}
+              {t.gatewayName} / {server.gateway_path}
             </a>
           )}
         </Card>

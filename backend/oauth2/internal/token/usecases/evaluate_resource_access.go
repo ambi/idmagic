@@ -55,7 +55,7 @@ func validateGatewayRule(g rules.Result) error {
 // ResourceAccessDeps は評価の境界である。Tokens は失効の判定まで済ませた結果を返す。
 type ResourceAccessDeps struct {
 	Servers oauthports.McpResourceServerRepository
-	// Gateways は評価用クライアントに束縛した Gateway を解決する (REQ-OAUTH2-062)。
+	// Gateways は Gateway のクライアントに束縛した Gateway を解決する (REQ-OAUTH2-062)。
 	Gateways  oauthports.McpGatewayRepository
 	Tokens    oauthports.TokenIntrospector
 	Clients   oauthports.OAuth2ClientRepository
@@ -230,7 +230,7 @@ type evaluationTarget struct {
 
 func (t evaluationTarget) viaAggregate() bool { return t.presented.ID != t.server.ID }
 
-// resolveGatewayTarget は評価用クライアントに束縛した Gateway の上流か集約のうち、接続先の resource が要求の
+// resolveGatewayTarget は Gateway のクライアントに束縛した Gateway の上流か集約のうち、接続先の resource が要求の
 // resource と一致する有効な接続先と、その上流の交換先を返す。集約を経た要求では、上流が集約に載っていることも
 // 求める。見つからなければ ErrResourceServerNotRegistered を返す。
 func resolveGatewayTarget(ctx context.Context, deps ResourceAccessDeps, in ResourceAccessRequest) (evaluationTarget, error) {

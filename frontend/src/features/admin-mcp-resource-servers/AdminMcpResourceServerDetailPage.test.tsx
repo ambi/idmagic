@@ -113,7 +113,7 @@ describe('AdminMcpResourceServerDetailPage', () => {
     expect(read.textContent).toContain('mcp.read')
     expect(read.textContent).not.toContain('含むツールはありません')
     expect(
-      screen.getByText(/セルフホスト型のツールと変更度は Gateway の設定の rules にあります/),
+      screen.getByText(/セルフホスト型のツールと変更度はゲートウェイの設定の rules にあります/),
     ).toBeTruthy()
   })
 

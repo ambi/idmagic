@@ -43,7 +43,7 @@ func aggregateRepos(t *testing.T, members ...oauthdomain.McpGatewayAggregationMe
 	return servers, gateways
 }
 
-//spec:covers REQ-OAUTH2-062: 評価用クライアントの Gateway の上流か集約のうち、resource が一致する有効な接続先だけを評価する
+//spec:covers REQ-OAUTH2-062: Gateway のクライアントの Gateway の上流か集約のうち、resource が一致する有効な接続先だけを評価する
 func TestEvaluateResourceAccessResolvesTheGatewayUpstream(t *testing.T) {
 	disabled := evalServer(t)
 	if err := disabled.Save(context.Background(), &oauthdomain.McpResourceServer{

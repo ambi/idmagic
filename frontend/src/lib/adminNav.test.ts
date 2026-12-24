@@ -67,7 +67,7 @@ describe('adminNavItems', () => {
           ['アプリケーション', '/realms/test-tenant/admin/applications'],
           ['Cross App Access', '/realms/test-tenant/admin/cross-app-access'],
           ['MCP リソースサーバー', '/realms/test-tenant/admin/mcp-resource-servers'],
-          ['MCP Gateway', '/realms/test-tenant/admin/mcp-gateways'],
+          ['ゲートウェイ', '/realms/test-tenant/admin/mcp-gateways'],
           ['外部サービスの OAuth 設定', '/realms/test-tenant/admin/upstream-oauth'],
           ['プロビジョニング', '/realms/test-tenant/admin/provisioning'],
         ],

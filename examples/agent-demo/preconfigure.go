@@ -239,7 +239,7 @@ func (d *demo) publicJWK() map[string]any {
 	}
 }
 
-// preconfigure は管理者が入力した資格情報でログインし、通常の管理と同じ管理 API で、接続先、評価用の
+// preconfigure は管理者が入力した資格情報でログインし、通常の管理と同じ管理 API で、接続先、Gateway の
 // クライアント、Agent、認証、閲覧の割当を作り、ゲートウェイを起動して接続する。
 func (d *demo) preconfigure(ctx context.Context, username, password string) ([]preparedItem, []step, error) {
 	d.mu.Lock()
@@ -320,7 +320,7 @@ func (d *demo) preconfigure(ctx context.Context, username, password string) ([]p
 	d.mu.Unlock()
 	items := []preparedItem{
 		{Item: "接続先", Value: demoConnectionName + "（" + d.resource + "）", Origin: "fixed", Why: "Agent が接続する Gateway の公開 URL。トークンの宛先になる", Path: "/admin/mcp-resource-servers"},
-		{Item: "評価用のクライアント", Value: application.ClientID, Origin: "generated", Why: "Gateway が IdMagic へ判定を問い合わせる資格情報。登録と同時に作成した", Path: "/admin/applications"},
+		{Item: "Gateway のクライアント", Value: application.ClientID, Origin: "generated", Why: "Gateway が IdMagic へ判定を問い合わせる資格情報。登録と同時に作成した", Path: "/admin/applications"},
 		{Item: "ツールの変更度", Value: "read_document は変更なし、write_document は取り消せる変更、delete_document は取り消せない変更", Origin: "fixed", Why: "Gateway の規則に書いた。変更度が求める段階のスコープを、Gateway がトークンで確かめる"},
 		{Item: "エージェント", Value: demoAgentName, Origin: "fixed", Why: "ログインした管理者が責任者になる", Path: "/admin/agents/" + url.PathEscape(agent.ID)},
 		{Item: "認証用クライアント", Value: client.Client.ClientID, Origin: "generated", Why: "このデモの公開鍵で認証する。秘密鍵はデモのプロセスのメモリだけにある", Path: "/admin/agents/" + url.PathEscape(agent.ID) + "/credentials"},

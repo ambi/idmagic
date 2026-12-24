@@ -23,7 +23,7 @@ type McpGatewayFixture struct {
 
 // RunMcpGatewayContract は、Gateway の全項目の往復、束縛の一意性、条件付きの更新、参照による検索を両保存先で確かめる。
 //
-//spec:covers REQ-OAUTH2-127: Gateway の配置方法、評価用クライアント、上流と集約の項目をすべて読み戻し、別の Gateway が使う評価用クライアント、マネージド型の公開パス、接続先を保存しないこと。
+//spec:covers REQ-OAUTH2-127: Gateway の配置方法、Gateway のクライアント、上流と集約の項目をすべて読み戻し、別の Gateway が使う Gateway のクライアント、マネージド型の公開パス、接続先を保存しないこと。
 //spec:covers REQ-OAUTH2-129: 集約の公開パス、接続先、載せる上流とツールを保存すること。
 func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepository, servers oauthports.McpResourceServerRepository, f McpGatewayFixture) {
 	t.Helper()

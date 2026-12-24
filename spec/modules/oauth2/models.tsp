@@ -344,10 +344,30 @@ model ProtectedResourceMetadata {
 }
 
 
-@doc("管理者が McpResourceServer を登録または更新する JSON のリクエスト。`resource` は作成時にだけ設定できる。")
+@doc("接続先の登録と同時に保存する、マネージド型の Gateway の上流（REQ-OAUTH2-140）。接続先の `resource` は `{issuer}/mcp/{path}` になる。")
+model McpResourceServerRelay {
+  path: McpGatewayPath;
+  @doc("上流の MCP の入口または REST API の固定の基底 URL。")
+  upstream_url: url;
+  authentication: "token_exchange" | "upstream_oauth";
+  @doc("`upstream_oauth` の上流のコネクタ ID。")
+  connector_id?: string;
+  @doc("REST の上流でのみ指定する OpenAPI と公開する操作。省略した場合は MCP の上流とする。")
+  rest?: McpRestUpstream;
+  @doc("公開 URL が受け入れる `Origin` の値。")
+  @maxItems(20)
+  allowed_origins?: url[];
+  @doc("ツールごとの規則（REQ-OAUTH2-123）。")
+  gateway_rules?: GatewayRules;
+}
+
+
+@doc("管理者が McpResourceServer を登録または更新する JSON のリクエスト。`resource` と `relay` は作成時にだけ設定できる。")
 model McpResourceServerRequest {
-  @doc("作成時は必須で、更新では変えられない。変えると、発行済みのトークンの `aud` の意味が変わってしまうためである。")
+  @doc("`relay` のない作成では必須で、`relay` のある作成と更新では指定できない。後から変えると、発行済みのトークンの `aud` の意味が変わってしまうためである。")
   resource?: string;
+  @doc("IdMagic 経由で中継する上流。作成でだけ指定できる（REQ-OAUTH2-140）。")
+  relay?: McpResourceServerRelay;
   @minLength(1)
   @maxLength(200)
   name: string;
@@ -514,7 +534,7 @@ model McpGatewayRequest {
 }
 
 
-@doc("Gateway の登録の表現。接続先とは別に、配置方法、評価用クライアント、上流、集約を持つ（REQ-OAUTH2-127）。管理は AdminMcpResourcesManage が守る。")
+@doc("Gateway の登録の表現。接続先とは別に、配置方法、Gateway のクライアント、上流、集約を持つ（REQ-OAUTH2-127）。管理は AdminMcpResourcesManage が守る。")
 model McpGatewayResponse {
   tenant_id: string;
   id: string;

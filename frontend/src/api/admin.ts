@@ -610,6 +610,8 @@ export type McpResourceServerInput = {
   scopes: string[]
   access_rules?: ResourceAccessRule[]
   state?: McpResourceServer['state']
+  // relay は接続先と同時に登録する中継で、作成の要求だけが受け付ける (REQ-OAUTH2-140)。
+  relay?: Omit<McpGatewayUpstream, 'resource_server_id' | 'downstream'>
 }
 
 export type McpGatewayInput = {

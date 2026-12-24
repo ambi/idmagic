@@ -53,6 +53,8 @@ type Deps struct {
 	McpResourceServerRepo oauthports.McpResourceServerRepository
 	// McpGatewayRepo は Gateway の登録である (REQ-OAUTH2-127)。
 	McpGatewayRepo oauthports.McpGatewayRepository
+	// McpRelayRepo は接続先と Gateway の上流を一体に保存する (REQ-OAUTH2-140)。
+	McpRelayRepo oauthports.McpRelayRepository
 	// AgentGuardrailPolicies は Agent の発行の上限である (REQ-OAUTH2-073)。
 	AgentGuardrailPolicies oauthports.AgentGuardrailPolicyRepository
 	// CrossAppAccessPolicies から IDJAGReplayStore までは ID-JAG の発行と償還の依存である。

@@ -13,7 +13,7 @@ export const agentResourcesDictionary = defineDictionary(
     stageUseReversible: '取り消せる変更まで',
     stageUseAll: 'すべて',
     noTools: '含むツールはありません。',
-    toolsInGateway: 'Gateway の設定の規則が決めます',
+    toolsInGateway: 'ゲートウェイの設定の規則が決めます',
     back: 'エージェントの詳細',
     truncated: '割り当ての取得上限に達しています。一覧は完全ではありません。',
     advanced: '対象別の付与と診断',

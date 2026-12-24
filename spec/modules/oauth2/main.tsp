@@ -1339,7 +1339,7 @@ op CreateAdminMcpGateway(
   @body body: IdMagic.Contract.McpGatewayRequest
 ): CreateAdminMcpGatewaySuccess_201 | AdminMcpGatewayError400 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError422 | McpResourceServerTemporarilyUnavailable;
 
-@doc("管理者が、McpGateway の名前、評価用クライアント、上流、集約を更新する。配置方法は変えられない（REQ-OAUTH2-127）。")
+@doc("管理者が、McpGateway の名前、Gateway のクライアント、上流、集約を更新する。配置方法は変えられない（REQ-OAUTH2-127）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("UpdateAdminMcpGateway")
 @route("/api/admin/v1/mcp-gateways/{id}")
@@ -1349,7 +1349,7 @@ op UpdateAdminMcpGateway(
   @body body: IdMagic.Contract.McpGatewayRequest
 ): AdminMcpGatewaySuccess_200 | AdminMcpGatewayError400 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError404 | AdminMcpGatewayError409 | AdminMcpGatewayError422 | McpResourceServerTemporarilyUnavailable;
 
-@doc("管理者が McpGateway を削除する。以降、その公開 URL への要求と、その評価用クライアントの評価を拒否する。接続先は削除しない（REQ-OAUTH2-127）。")
+@doc("管理者が McpGateway を削除する。以降、その公開 URL への要求と、その Gateway のクライアントの評価を拒否する。接続先は削除しない（REQ-OAUTH2-127）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("DeleteAdminMcpGateway")
 @route("/api/admin/v1/mcp-gateways/{id}")
@@ -1366,6 +1366,7 @@ model CreateAdminMcpResourceServerSuccess_201 {
 union CreateAdminMcpResourceServerError400Body {
   IdMagic.Contract.InvalidRequestError,
   IdMagic.Contract.InvalidMcpResourceServerError,
+  IdMagic.Contract.InvalidMcpGatewayError,
 }
 
 model CreateAdminMcpResourceServerError400 {
@@ -1389,6 +1390,7 @@ model CreateAdminMcpResourceServerError403 {
 
 union CreateAdminMcpResourceServerError409Body {
   IdMagic.Contract.McpResourceServerExistsError,
+  IdMagic.Contract.McpGatewayConflictError,
 }
 
 model CreateAdminMcpResourceServerError409 {
@@ -1397,14 +1399,14 @@ model CreateAdminMcpResourceServerError409 {
   @body body: CreateAdminMcpResourceServerError409Body;
 }
 
-@doc("管理者が、自身のテナントに McpResourceServer を登録する。`resource` はテナントの中で一意でなければならない。")
+@doc("管理者が、自身のテナントに McpResourceServer を登録する。`resource` はテナントの中で一意でなければならない。`relay` を指定すると、マネージド型の Gateway の上流も一体に保存する（REQ-OAUTH2-140）。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("CreateAdminMcpResourceServer")
 @route("/api/admin/v1/mcp-resource-servers")
 @post
 op CreateAdminMcpResourceServer(
   @body body: IdMagic.Contract.McpResourceServerRequest
-): CreateAdminMcpResourceServerSuccess_201 | CreateAdminMcpResourceServerError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminMcpResourceServerError403 | CreateAdminMcpResourceServerError409 | {
+): CreateAdminMcpResourceServerSuccess_201 | CreateAdminMcpResourceServerError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminMcpResourceServerError403 | CreateAdminMcpResourceServerError409 | McpResourceServerTemporarilyUnavailable | {
   @statusCode statusCode: 422;
   @header contentType: "application/problem+json";
   @body body: IdMagic.Contract.ProblemDetails;

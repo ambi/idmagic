@@ -35,10 +35,26 @@ type gatewayAdminFixture struct {
 	csrf     string
 	cookie   *http.Cookie
 	servers  *oauth2memory.McpResourceServerRepository
+	clients  oauthports.OAuth2ClientRepository
 	gateways oauthports.McpGatewayRepository
+	relays   *conflictingMcpRelays
 }
 
-// newGatewayAdminFixture は、評価用クライアントの候補と接続先を用意した管理 API である。withKeys が偽なら
+// conflictingMcpRelays は、検証と保存の間に別の要求が Gateway を変えた場合を起こす。
+type conflictingMcpRelays struct {
+	oauthports.McpRelayRepository
+	conflict bool
+	err      error
+}
+
+func (r *conflictingMcpRelays) Save(ctx context.Context, registration oauthports.McpRelayRegistration) (bool, error) {
+	if r.conflict {
+		return false, r.err
+	}
+	return r.McpRelayRepository.Save(ctx, registration)
+}
+
+// newGatewayAdminFixture は、Gateway のクライアントの候補と接続先を用意した管理 API である。withKeys が偽なら
 // マネージド型の鍵を用意できない。
 func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 	t.Helper()
@@ -79,10 +95,12 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
+	gateways := oauth2memory.NewMcpGatewayRepository()
+	relays := &conflictingMcpRelays{McpRelayRepository: oauth2memory.NewMcpRelayRepository(servers, gateways)}
 	deps := serverDeps{
 		Issuer: "http://idp.test",
 		Emit:   func(spec.DomainEvent) {}, UserRepo: users,
-		OAuth2:        oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(), ClientRepo: clients},
+		OAuth2:        oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: gateways, McpRelayRepo: relays, ClientRepo: clients}.WithMemoryClientDeletion(nil, nil),
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	}
 	if withKeys {
@@ -95,7 +113,7 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 	e := echo.New()
 	registerOAuth2Server(e, deps)
 	csrf, cookie := adminCSRF(t, e)
-	return &gatewayAdminFixture{e: e, csrf: csrf, cookie: cookie, servers: servers, gateways: deps.OAuth2.McpGatewayRepo}
+	return &gatewayAdminFixture{e: e, csrf: csrf, cookie: cookie, servers: servers, clients: clients, gateways: gateways, relays: relays}
 }
 
 func (f *gatewayAdminFixture) send(t *testing.T, method, path string, body any) (*httptest.ResponseRecorder, map[string]any) {
@@ -214,7 +232,7 @@ func jsonEqual(a, b any) bool {
 	return leftErr == nil && rightErr == nil && bytes.Equal(left, right)
 }
 
-//spec:covers REQ-OAUTH2-127: 未知の項目、必須の項目、配置方法の変更、評価用クライアント、公開パス、接続先の重複を拒否する
+//spec:covers REQ-OAUTH2-127: 未知の項目、必須の項目、配置方法の変更、Gateway のクライアント、公開パス、接続先の重複を拒否する
 //spec:covers REQ-OAUTH2-117: 宛先の検証とマネージド型の宛先の拒否
 //spec:covers REQ-OAUTH2-091: マネージド型の接続先の resource と交換の上流の条件
 //verify:operation CreateAdminMcpGateway: 拒否の状態コードとエラーの種類

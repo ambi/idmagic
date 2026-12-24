@@ -48,7 +48,7 @@ func TestHostedMcpCountsTheSavedLimits(t *testing.T) {
 	owner := f.user(t, "limited-owner")
 	agentClient, key := f.keyClient(t, "read", "client_credentials")
 	agent := f.agent(t, owner, agentClient, "autonomous")
-	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
+	gatewayClient, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
 	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Limited documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, http.StatusCreated)
 	upstream := func(limit int) map[string]any {
@@ -57,7 +57,7 @@ func TestHostedMcpCountsTheSavedLimits(t *testing.T) {
 		result["resource_server_id"] = server["id"]
 		return result
 	}
-	gateway := f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Limited documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{upstream(2)}}, f.admin, http.StatusCreated)
+	gateway := f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Limited documents", "hosting": "managed", "client_id": gatewayClient, "upstreams": []any{upstream(2)}}, f.admin, http.StatusCreated)
 	resource := setupString(t, server, "resource")
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{
 		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent},

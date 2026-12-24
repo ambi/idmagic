@@ -210,7 +210,7 @@ func (u McpGatewayUpstream) clone() McpGatewayUpstream {
 	return u
 }
 
-// Validate は Gateway の登録だけで決まる条件を確かめる。接続先の存在、テナントをまたぐ一意性、評価用
+// Validate は Gateway の登録だけで決まる条件を確かめる。接続先の存在、テナントをまたぐ一意性、Gateway の
 // クライアントの種類は、保存の前にユースケースが確かめる。
 func (g McpGateway) Validate() error {
 	if g.Hosting != McpGatewayManaged && g.Hosting != McpGatewaySelfHosted {

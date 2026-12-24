@@ -110,7 +110,7 @@ const servers: McpResourceServer[] = [
 ]
 
 describe('AdminMcpResourceServersPage', () => {
-  it('selects a server in the table and shows its evaluation client and actions', async () => {
+  it('selects a server in the table and shows its actions', async () => {
     await renderWithRouterBase(
       <AdminMcpResourceServersPage csrfToken="csrf" resourceServers={servers} />,
     )

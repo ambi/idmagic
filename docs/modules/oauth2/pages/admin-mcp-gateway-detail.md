@@ -1,10 +1,10 @@
-# MCP Gateway
+# ゲートウェイの詳細
 
-この文書は、MCP Gatewayの操作と状態を示す。
+この文書は、ゲートウェイの詳細の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP Gateway
+[OAuth2](../README.md) / [ページ一覧](README.md) / ゲートウェイの詳細
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
@@ -16,9 +16,9 @@ Gateway の上流と集約を編集し、接続と配置の手順を得る
 | --- | --- |
 | 主担当 | [OAuth2](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | MCP Gateway の一覧 |
+| 入口 | ゲートウェイの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 上流ごとの公開パス、接続先、上流 URL と認証（マネージド型）、下流の宛先（セルフホスト型）、上流を追加するときの接続先の作成または選択、マネージド型の上流の Gateway の規則（ツール名、変更度、条件、承認と上限）、MCP サーバーからのツールの取得と、注釈から提案した変更度、集約の公開パス、載せる上流とツール、マネージド型の公開 URL、対応条件と準備手順、セルフホスト型の設定ファイルの例 |
+| 表示内容 | 上流ごとの公開パス、接続先、上流 URL と認証（マネージド型）、下流の宛先（セルフホスト型）、上流を追加するときの接続先の作成または選択、マネージド型の上流の Gateway の規則（ツール名、変更度、条件、承認と上限）、MCP サーバーからのツールの取得と、注釈から提案した変更度、集約の公開パス、載せる上流とツール、上流と集約を除く操作の確認、マネージド型の公開 URL、対応条件と準備手順、セルフホスト型の設定ファイルの例 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,11 +28,11 @@ Gateway の上流と集約を編集し、接続と配置の手順を得る
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| addUpstream | ready | 上流を追加 | 常時 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer、IdMagic.OAuth2.Operations.UpdateAdminMcpGateway | 接続先を作るか選び、Gateway の上流に加える | [MCP Gateway](admin-mcp-gateway-detail.md) / ready | 対象の識別子と操作の入力値 |
-| discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools | 発見したツールを規則の候補として表示する | [MCP Gateway](admin-mcp-gateway-detail.md) / ready | 対象の識別子と操作の入力値 |
-| save | ready | 保存 | 常時 | IdMagic.OAuth2.Operations.UpdateAdminMcpGateway、IdMagic.OAuth2.Operations.GetAdminMcpGateway | 上流、規則、集約を保存して表示を更新する | [MCP Gateway](admin-mcp-gateway-detail.md) / ready | 対象の識別子と操作の入力値 |
+| addUpstream | ready | 上流を追加 | 常時 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer、IdMagic.OAuth2.Operations.UpdateAdminMcpGateway | 接続先を作るか選び、Gateway の上流に加える | [ゲートウェイの詳細](admin-mcp-gateway-detail.md) / ready | 対象の識別子と操作の入力値 |
+| discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools | 発見したツールを規則の候補として表示する | [ゲートウェイの詳細](admin-mcp-gateway-detail.md) / ready | 対象の識別子と操作の入力値 |
+| save | ready | 保存 | 常時 | IdMagic.OAuth2.Operations.UpdateAdminMcpGateway、IdMagic.OAuth2.Operations.GetAdminMcpGateway | 上流、規則、集約を保存して表示を更新する | [ゲートウェイの詳細](admin-mcp-gateway-detail.md) / ready | 対象の識別子と操作の入力値 |
 | resourceServer | ready | 接続先を開く | 常時 | UI 内の操作 | 移動先を表示する | [接続先](admin-mcp-resource-server-detail.md) / ready | なし |
-| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [MCP Gateway](admin-mcp-gateways.md) / ready | なし |
+| back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [ゲートウェイ](admin-mcp-gateways.md) / ready | なし |
 
 ## 表示状態
 

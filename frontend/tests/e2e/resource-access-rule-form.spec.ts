@@ -2,6 +2,7 @@ import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-
 import { expect, test } from 'bun:test'
 import {
   clickButtonByText,
+  clickLinkByText,
   clickSelector,
   navigateAndLogin,
   openWebView,
@@ -11,6 +12,9 @@ import {
   waitForPage,
   waitForText,
 } from './fixtures'
+import { adminMcpGatewaysDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpGatewayPages.i18n'
+
+const gatewayText = adminMcpGatewaysDictionary.en
 
 const t = adminMcpResourceServersDictionary.en
 const submitDisabled = `document.querySelector('form button[type="submit"]').disabled`
@@ -46,12 +50,10 @@ test('administrator sets the gateway rules of a managed connection', async () =>
     await setSelectValue(view, '#gateway-hosting', 'managed')
     await setInputValue(view, '#gateway-name', connection)
     await clickSelector(view, 'form button[type="submit"]')
-    await waitForText(view, 'Add upstream')
-    await view.evaluate(
-      `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Add upstream').click()`,
-    )
+    await waitForText(view, gatewayText.addUpstream)
+    await clickLinkByText(view, gatewayText.addUpstream)
     await waitForPage(view, 'admin-mcp-gateway-detail')
-    await clickButtonByText(view, 'Add upstream')
+    await clickButtonByText(view, gatewayText.addUpstream)
     await setInputValue(view, '#public-path', `rules-${suffix}`)
     await setSelectValue(view, '#upstream-authentication', 'token_exchange')
     await setInputValue(view, '#connection-name', connection)

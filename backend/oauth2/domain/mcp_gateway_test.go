@@ -147,7 +147,7 @@ func TestDiscoveryTargetFollowsTheUpstream(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-127: 公開パスの形と重複、接続先の重複、上流の件数、配置方法と評価用クライアントを確かめる
+//spec:covers REQ-OAUTH2-127: 公開パスの形と重複、接続先の重複、上流の件数、配置方法と Gateway のクライアントを確かめる
 //spec:covers REQ-OAUTH2-129: 集約はマネージド型だけが持ち、同じ Gateway の上流を重複なく 1 件以上載せる
 func TestMcpGatewayValidate(t *testing.T) {
 	if err := validManagedGateway().Validate(); err != nil {

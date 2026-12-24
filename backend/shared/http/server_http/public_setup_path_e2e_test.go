@@ -212,14 +212,14 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 }
 
 // resource は接続先を登録する。文書の閲覧の規則を持ち、ツールは登録しない（ツールの変更度は Gateway が申告する）。
-func (f *publicSetupPath) resource(t *testing.T, evaluator string) {
+func (f *publicSetupPath) resource(t *testing.T, gatewayClient string) {
 	t.Helper()
 	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"dpop_bound_access_tokens_required": false, "name": "Public documents", "resource": setupResource, "scopes": []string{"read"},
 		"access_rules": []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"read"}}},
 	}, f.admin, http.StatusCreated)
 	f.mcpServerID = setupString(t, result, "id")
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public documents", "hosting": "self_hosted", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": f.mcpServerID}}}, f.admin, http.StatusCreated)
+	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public documents", "hosting": "self_hosted", "client_id": gatewayClient, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": f.mcpServerID}}}, f.admin, http.StatusCreated)
 }
 
 func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subjectID string) {
@@ -271,8 +271,8 @@ func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
 	owner := f.user(t, "public-owner")
 	clientID, key := f.keyClient(t, "read", "client_credentials")
 	agentID := f.agent(t, owner, clientID, "autonomous")
-	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	f.relation(t, "writes", "agent", agentID)
 	issued := f.signedForm(t, key, clientID, "/token", url.Values{
 		"grant_type": {"client_credentials"}, "scope": {"read mcp.read"}, "resource": {setupResource},
@@ -300,8 +300,8 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	userID := f.user(t, "public-delegator")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, userID, clientID, "autonomous")
-	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	f.relation(t, "writes", "user", userID)
 	f.relation(t, "writes", "agent", agentID)
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")
@@ -349,8 +349,8 @@ func TestRegisteredWorkloadTrustControlsTokenExchange(t *testing.T) {
 	owner := f.user(t, "public-workload-owner")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, owner, clientID, "autonomous")
-	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	externalKey, externalJWK, _ := tpDPoPKey(t)
 	externalJWK["kid"] = "setup-key"
 	now := time.Now().UTC()
@@ -409,8 +409,8 @@ func TestWorkloadTokenExchangeRequiresTheBoundClient(t *testing.T) {
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, owner, clientID, "autonomous")
 	otherClient, otherKey := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
-	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	externalKey, externalJWK, _ := tpDPoPKey(t)
 	externalJWK["kid"] = "setup-key"
 	bundle := f.request(t, http.MethodPost, "/api/admin/v1/workload-identity/trust-bundles", map[string]any{
@@ -454,8 +454,8 @@ func TestSPIFFEBundleVerifiesWithJWTSVIDKeysOnly(t *testing.T) {
 	owner := f.user(t, "spiffe-bundle-owner")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, owner, clientID, "autonomous")
-	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	x509Key, x509JWK, _ := tpDPoPKey(t)
 	x509JWK["kid"], x509JWK["use"] = "setup-key", "x509-svid"
 	jwtKey, jwtJWK, _ := tpDPoPKey(t)

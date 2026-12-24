@@ -27,8 +27,8 @@ func newAIApplicationPath(t *testing.T) *aiApplicationPath {
 	f.request(t, http.MethodPatch, "/api/admin/v1/applications/"+f.appID+"/oidc", map[string]any{
 		"grant_types": []string{"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"},
 	}, f.admin, http.StatusNoContent)
-	evaluator, _ := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	listed := f.request(t, http.MethodGet, "/api/admin/v1/mcp-resource-servers", nil, f.admin, http.StatusOK)
 	servers, _ := listed["resource_servers"].([]any)
 	if len(servers) != 1 {

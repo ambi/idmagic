@@ -31,6 +31,8 @@ type mcpResourceServerRequest struct {
 	AIApplicationIDs      *[]string `json:"ai_application_ids"`
 	AccessTokenTTLSeconds *int32    `json:"access_token_ttl_seconds"`
 	DPoPRequired          *bool     `json:"dpop_bound_access_tokens_required"`
+	// Relay は IdMagic 経由で中継する上流で、作成でだけ受け付ける (REQ-OAUTH2-140)。
+	Relay *mcpRelayRequest `json:"relay"`
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
@@ -111,6 +113,16 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
+	if req.Relay != nil {
+		if req.Resource != "" {
+			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource cannot be combined with relay. The public URL is derived from relay.path.")
+		}
+		// 公開パスの誤りを、公開パスから作った resource の誤りとして示さない。
+		if !oauthdomain.ValidMcpGatewayPath(req.Relay.Path) {
+			return writeInvalidMcpGateway(c, "relay.path must be 1 to 63 lowercase letters, digits, or inner hyphens.")
+		}
+		req.Resource = oauthdomain.McpGatewayPublicURL(support.RequestIssuer(c, d.Issuer), req.Relay.Path)
+	}
 	if strings.TrimSpace(req.Resource) == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource is required.")
 	}
@@ -154,7 +166,15 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		}
 		m.AccessTokenTTLSeconds = *req.AccessTokenTTLSeconds
 	}
-	if err := d.saveValidatedMcpResourceServer(c, m, nil); err != nil {
+	if err := d.validateMcpResourceServer(c, m); err != nil {
+		return err
+	}
+	if req.Relay != nil {
+		err = d.saveMcpRelay(c, actor.ID, m, *req.Relay)
+	} else {
+		err = d.McpResourceServerRepo.Save(c.Request().Context(), m)
+	}
+	if err != nil {
 		return err
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", m.ID, nil, resourceImpact(m))
@@ -181,6 +201,9 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	var req mcpResourceServerRequest
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
+	}
+	if req.Relay != nil {
+		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "relay can only be set when the resource server is created. Edit the gateway instead.")
 	}
 	existing, err = d.withoutDeletedAIApplications(c.Request().Context(), existing)
 	if err != nil {
@@ -220,8 +243,15 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {
 		existing.UpdatedAt = expectedUpdatedAt.Add(time.Microsecond)
 	}
-	if err := d.saveValidatedMcpResourceServer(c, existing, &expectedUpdatedAt); err != nil {
+	if err := d.validateMcpResourceServer(c, existing); err != nil {
 		return err
+	}
+	saved, err := d.McpResourceServerRepo.SaveIfUnchanged(c.Request().Context(), existing, expectedUpdatedAt)
+	if err != nil {
+		return err
+	}
+	if !saved {
+		return support.WriteProblem(c, http.StatusConflict, "resource_server_conflict", "The resource server changed. Reload and retry.")
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", existing.ID, before, resourceImpact(existing))
 	return d.writeMcpResourceServer(c, http.StatusOK, existing)
@@ -261,7 +291,10 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt *time.Time) error {
+// validateMcpResourceServer は保存の前に登録を検証する。応答を書いたときは support.ErrResponseWritten を返す。
+//
+//status:follow
+func (d Deps) validateMcpResourceServer(c *echo.Context, m *oauthdomain.McpResourceServer) error {
 	if err := m.Validate(); err != nil {
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
 		return support.ErrResponseWritten
@@ -270,17 +303,6 @@ func (d Deps) saveValidatedMcpResourceServer(c *echo.Context, m *oauthdomain.Mcp
 		return err
 	} else if !ok {
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "ai_application_ids must name OIDC applications of the tenant.")
-		return support.ErrResponseWritten
-	}
-	if expectedUpdatedAt == nil {
-		return d.McpResourceServerRepo.Save(c.Request().Context(), m)
-	}
-	saved, err := d.McpResourceServerRepo.SaveIfUnchanged(c.Request().Context(), m, *expectedUpdatedAt)
-	if err != nil {
-		return err
-	}
-	if !saved {
-		_ = support.WriteProblem(c, http.StatusConflict, "resource_server_conflict", "The resource server changed. Reload and retry.")
 		return support.ErrResponseWritten
 	}
 	return nil

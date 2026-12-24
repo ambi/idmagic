@@ -27,11 +27,11 @@ import (
 )
 
 const (
-	evalResourceServerClient = "rs-evaluator"
-	// evalGatewayID と evalUpstreamPath は、評価用クライアントを束縛したセルフホスト型の Gateway とその上流である。
+	evalResourceServerClient = "rs-gatewayClient"
+	// evalGatewayID と evalUpstreamPath は、Gateway のクライアントを束縛したセルフホスト型の Gateway とその上流である。
 	evalGatewayID            = "00000000-0000-4000-8000-0000000000a7"
 	evalUpstreamPath         = "agent"
-	evalResourceServerSecret = "rs-evaluator-secret"
+	evalResourceServerSecret = "rs-gatewayClient-secret"
 	evalOtherResource        = "https://mcp.other.example/"
 )
 
@@ -75,7 +75,7 @@ func (f *resourceAccessFixture) writeAssignments(t *testing.T, body any) {
 	}
 }
 
-// seedEvaluator は評価用のクライアントを置き、登録の束縛と規則を設定する。
+// seedEvaluator は Gateway のクライアントを置き、登録の束縛と規則を設定する。
 func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -96,7 +96,7 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 	if err := f.s.McpResourceServers.Save(context.Background(), server); err != nil {
 		t.Fatal(err)
 	}
-	// 評価用クライアントは、接続先を中継するセルフホスト型の Gateway の登録から接続先を決める (REQ-OAUTH2-127)。
+	// Gateway のクライアントは、接続先を中継するセルフホスト型の Gateway の登録から接続先を決める (REQ-OAUTH2-127)。
 	if err := f.s.McpGateways.Create(context.Background(), &oauthdomain.McpGateway{
 		TenantID: tenancydomain.DefaultTenantID, ID: evalGatewayID, Name: "Evaluator", Hosting: oauthdomain.McpGatewaySelfHosted,
 		ClientID: evalResourceServerClient, Upstreams: []oauthdomain.McpGatewayUpstream{{Path: evalUpstreamPath, ResourceServerID: server.ID}},
@@ -228,12 +228,12 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 	now := time.Now().UTC()
 	hash := oauthdomain.HashClientSecret(evalResourceServerSecret)
 	if err := f.s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "another-evaluator", ClientType: spec.ClientConfidential,
+		TenantID: tenancydomain.DefaultTenantID, ClientID: "another-gatewayClient", ClientType: spec.ClientConfidential,
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, ClientSecretHash: &hash, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if w, _ := f.evaluate(t, "another-evaluator", evalResourceServerSecret, evalForm(token)); w.Code != http.StatusForbidden {
+	if w, _ := f.evaluate(t, "another-gatewayClient", evalResourceServerSecret, evalForm(token)); w.Code != http.StatusForbidden {
 		t.Fatalf("別クライアント: %d %s", w.Code, w.Body.String())
 	}
 	if err := f.s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{

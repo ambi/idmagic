@@ -2,32 +2,30 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const adminMcpResourceServersDictionary = defineDictionary(
   {
-    hostingMode: 'Gateway の提供形態',
-    gatewaySetup: 'Gateway 経由で接続する場合は MCP Gateway の画面から上流を追加します。',
+    hostingMode: 'ゲートウェイの提供形態',
     directConnectionPublish: '接続先を利用する AI アプリと主体の割り当てを設定します。',
     gatewayInUse:
-      'この接続先は Gateway が参照しています。先に Gateway の上流または集約から外してください。',
+      'この接続先はゲートウェイが参照しています。先にゲートウェイの上流または集約から外してください。',
     managed: 'マネージド型',
     selfHosted: 'セルフホスト型',
-    managedHelp: 'IdMagic 側で実行します。Gateway の別途配置は不要です。',
-    selfHostedHelp: 'MCP サーバーの近くや専用ホストへ、Gateway を配置して運用します。',
-    upstreamURL: '上流 MCP サーバーの URL',
+    managedHelp: 'IdMagic 側で実行します。ゲートウェイの別途配置は不要です。',
+    selfHostedHelp: 'MCP サーバーの近くや専用ホストへ、ゲートウェイを配置して運用します。',
+    upstreamURL: '上流の URL',
     upstreamAuthentication: '上流の認証方式',
     exchangeAuthentication: 'IdMagic のトークン',
-    vaultAuthentication: '外部 OAuth（UpstreamOAuth）',
-    exchangeHelp: '同じテナントに登録済みの HTTPS リソース URI を指定します。',
-    vaultHelp: '利用者本人が UpstreamOAuth で連携した接続を使います。',
-    connectorID: 'UpstreamOAuth のコネクター ID',
+    vaultAuthentication: '外部サービスの OAuth',
+    exchangeHelp: '同じテナントに登録済みの HTTPS のリソース URL を指定します。',
+    vaultHelp: '利用者本人が連携した外部サービスの接続を使います。',
     allowedOrigins: '許可するブラウザーのオリジン',
     allowedOriginsHelp:
       'https://agent.example の形で空白区切りで指定します。空欄では Origin 付きの要求を拒否します。',
-    managedResultIntro: 'Agent は次の公開 URL へ接続します。Gateway の起動作業は不要です。',
+    managedResultIntro: 'Agent は次の公開 URL へ接続します。ゲートウェイの起動作業は不要です。',
     publicURL: 'Agent の接続 URL',
     connectionGuide: '接続の準備と配布',
     connectionProtocol:
       'MCP 2026-07-28 の stateless HTTP に対応したクライアントと上流を使います。tools/list と tools/call を提供します。',
     connectionPublish:
-      '編集画面の Gateway の規則に上流のツール名と変更度を書き、Agent と、本人かその所属する Group に段階を割り当てます。上流のツールの追加や名前の変更も管理者が規則へ反映します。割り当ては次の画面で行います：',
+      '編集画面のゲートウェイの規則に上流のツール名と変更度を書き、Agent と、本人かその所属する Group に段階を割り当てます。上流のツールの追加や名前の変更も管理者が規則へ反映します。割り当ては次の画面で行います：',
     connectionVault:
       '利用者本人が次の画面で対象の外部サービスを連携します。上流が接続を拒否した場合は再連携か、管理者による接続設定の確認を行います。',
     connectionServices: '本人の外部サービス接続',
@@ -36,23 +34,23 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionUnsupported:
       '2025 版、legacy SSE、prompts、resources、MCP Apps には対応していません。任意のデスクトップクライアントでの接続を保証するものではありません。',
     connectionCredentials:
-      '評価用クライアントの資格情報は MCP クライアントへ配らないでください。URL の配布だけでは実行権限は付与されません。',
+      'ゲートウェイの資格情報は MCP クライアントへ配らないでください。URL の配布だけでは実行権限は付与されません。',
     selfHostedConnectionURL:
-      'Gateway をこの URL で公開します。MCP クライアントは、この URL を接続先と認可の resource の両方に使います。',
+      'ゲートウェイをこの URL で公開します。MCP クライアントは、この URL を接続先と認可の resource の両方に使います。',
     selfHostedConnectionModes:
       'MCP 2026-07-28 の stateless HTTP に対応したクライアントを使います。tools/list を現在の割り当てで絞ることと、URL の elicitation を宣言したクライアントを人の承認へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
     selfHostedConnectionPublish:
-      'Gateway の設定の rules にツールと変更度を書き、Agent と、本人かその所属する Group に段階を割り当てます。割り当ては次の画面で行います：',
-    publicKey: 'Gateway の専用公開鍵（JWK）',
+      'ゲートウェイの設定の rules にツールと変更度を書き、Agent と、本人かその所属する Group に段階を割り当てます。割り当ては次の画面で行います：',
+    publicKey: 'ゲートウェイの専用公開鍵（JWK）',
     exchangeBypassHelp:
       '上流では、この公開鍵のサムプリント（JKT）に束縛したトークンだけを受け付けてください。',
     vaultBypassHelp:
       '上流の資格情報は IdMagic だけが保持し、Agent が上流を直接呼べないようにしてください。',
     managedResultNext:
-      '編集画面の Gateway の規則にツールと変更度を書き、接続先の画面で段階を割り当てます。',
+      '編集画面のゲートウェイの規則にツールと変更度を書き、接続先の画面で段階を割り当てます。',
     statusActive: '有効',
     statusDisabled: '無効',
-    toolCount: 'Gateway の規則のツール',
+    toolCount: 'ゲートウェイの規則のツール',
     selectServer: '{name} の詳細を表示',
     selectServerNotice: '一覧からリソースサーバーを選んでください。',
     emptyHelp: '「リソースサーバーを登録」から登録できます。',
@@ -61,7 +59,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resultConfigHelp:
       'idmagic-mcp-gateway の設定ファイルとして保存します。upstream を保護する MCP サーバーの URL に置き換え、client_secret_file で指定したファイルにクライアントシークレットを書きます。',
     resultNext:
-      'Gateway は、設定の rules に書いたツールを変更度とトークンの段階のスコープで判定します。rules にないツールは実行されません。次に接続先の画面で段階を割り当てます。',
+      'ゲートウェイは、設定の rules に書いたツールを変更度とトークンの段階のスコープで判定します。rules にないツールは実行されません。次に接続先の画面で段階を割り当てます。',
     updatedNotice: '{resource} を更新しました。',
     registeredNotice: '{resource} を登録しました。',
     saveFailedError: '保存できませんでした。',
@@ -69,22 +67,21 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     deleteFailedError: '削除できませんでした。',
     pageTitle: 'MCP リソースサーバー',
     pageDescription:
-      'MCP ツールやデータソースのリソース URI と、アクセストークンで許可するスコープを管理します。',
+      'MCP ツールやデータソースのリソース URL と、アクセストークンで許可するスコープを管理します。',
     registerResourceServer: 'リソースサーバーを登録',
     registerResourceServerTitle: 'リソースサーバーの登録',
-    resourceLabel: 'リソース URI',
+    resourceLabel: 'リソース URL',
     resourcePlaceholder: 'https://mcp.example.com',
     nameLabel: '表示名',
     scopesLabel: 'サーバーが検査するスコープ',
     scopesPlaceholder: 'files:read, files:write',
     scopesHelp:
-      'Gateway で守る構成では入力は不要です。トークンには割り当てた段階が段階のスコープ（mcp.read、mcp.write、mcp.destructive）として載ります。MCP サーバー自身がトークンを検査する構成だけ、サーバーが定めたスコープ名を空白かカンマで区切って入力します。',
+      'ゲートウェイで守る構成では入力は不要です。トークンには割り当てた段階が段階のスコープ（mcp.read、mcp.write、mcp.destructive）として載ります。MCP サーバー自身がトークンを検査する構成だけ、サーバーが定めたスコープ名を空白かカンマで区切って入力します。',
     scopesTierReserved:
       '段階のスコープ（mcp.read、mcp.write、mcp.destructive）は入力できません。割り当てた段階から載ります。',
-    scopesAdvanced: 'MCP サーバー自身がトークンを検査する構成',
-    downstreamAdvanced: 'Gateway が上流へ別のトークンで転送する構成（トークン交換）',
+    downstreamAdvanced: 'ゲートウェイが上流へ別のトークンで転送する構成（トークン交換）',
     downstreamHelp:
-      '上流が IdMagic の別の宛先のトークンを求めるときに設定します。Gateway は許可した呼び出しごとに、この宛先のトークンへ交換して転送します。Gateway の設定の downstream.resource と同じ値にしてください。',
+      '上流が IdMagic の別の宛先のトークンを求めるときに設定します。ゲートウェイは許可した呼び出しごとに、この宛先のトークンへ交換して転送します。ゲートウェイの設定の downstream.resource と同じ値にしてください。',
     downstreamResource: '上流の宛先（resource）',
     downstreamScopes: '上流へのトークンのスコープ',
     downstreamScopesHelp:
@@ -153,9 +150,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleAdd: 'ツールを追加',
     relationRuleAdd: '関係の規則を追加',
     ruleRemove: '削除',
-    accessRulesAdvanced: '規則を JSON で編集する',
-    accessRulesUnreadable: 'JSON を読み取れません。下の JSON を直してください。',
-    gatewayRules: 'Gateway の規則',
+    gatewayRules: 'ゲートウェイの規則',
     gatewayRulesHelp:
       'ツールと変更度はここで決めます。変更度は、ツールを含む段階と、呼び出しに要る段階のスコープを決めます。規則にないツールは実行されません。',
     gatewayRulesEmpty:
@@ -195,22 +190,20 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     limitRequestsRange: '最大回数は 1 から 1000000000 の整数で入力してください。',
     limitWindowRange: '期間は 1 から 2592000 秒（30 日）の整数で入力してください。',
     limitDuplicate: '同じ単位と期間の上限がほかにあります。',
-    clientIdLabel: '評価用のクライアント ID',
-    clientIdHelp:
-      'このサーバーの代わりに IdMagic へ「この要求を通してよいか」を問い合わせるもの（MCP Gateway など）のクライアント ID です。アプリケーションで種類「サービス（M2M）」を作成して得ます。エージェントのクライアント ID ではありません。空にすると問い合わせできません。',
-    accessRulesLabel: '評価できる操作の規則（JSON）',
-    accessRulesPlaceholder:
-      '[{"resource_type": "document", "relation": "viewer", "scopes": ["mcp.read"]}]',
     accessRulesHelp:
-      'ツール以外の操作を関係で判定するときに使います。ツールの規則は Gateway の規則に書きます。',
-    accessRulesInvalidError: '操作の規則は JSON の配列で入力してください。',
+      'ツール以外の操作を関係で判定するときに使います。ツールの規則はゲートウェイの規則に書きます。',
+    ruleNameInvalid: '英小文字で始め、英小文字、数字、「_」の 64 文字以内で入力してください。',
+    ruleNameReserved: 'この種類は IdMagic が使うため、指定できません。',
+    ruleDuplicate: '同じ対象の種類と関係の規則がほかにあります。',
+    ruleScopesRequired: '必要なスコープを一つ以上選んでください。',
+    ruleScopeUnregistered: '接続先に登録していないスコープを外してください。',
     stateLabel: '状態',
     accessTokenTTLLabel: 'アクセストークンの有効期間（秒）',
     dpopRequiredLabel: 'DPoP の束縛',
     dpopRequired: '必須',
     dpopNotRequired: '不要（Bearer）',
     dpopRequiredHelp:
-      'DPoP を検証できない Gateway では「不要」を選びます。DPoP によるアクセストークンの束縛を行わず、Bearer で発行します。mTLS の束縛とクライアント側の必須設定は維持します。必須の場合も mTLS の束縛で条件を満たします。',
+      'DPoP を検証できないゲートウェイでは「不要」を選びます。DPoP によるアクセストークンの束縛を行わず、Bearer で発行します。mTLS の束縛とクライアント側の必須設定は維持します。必須の場合も mTLS の束縛で条件を満たします。',
     accessTokenTTLHelp:
       '60〜600 秒。トークンの期限で検証する接続先では、割り当ての縮小と停止が反映されるまでの遅れの上限になります。変更は次のトークン発行から適用されます。',
     update: '更新',
@@ -222,25 +215,46 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     backToList: '一覧に戻る',
     editResource: '{resource} の編集',
     resourceHelp:
-      'エージェントが接続する Gateway の公開 URL です。発行するトークンの宛先になり、登録後は変えられません。',
-    evaluatorLabel: '評価用のクライアント（Gateway の資格情報）',
-    evaluatorNew: '新しく追加する',
-    evaluatorNone: 'なし（判定を問い合わせない）',
-    evaluatorHelp:
-      'Gateway が IdMagic へ「この要求を通してよいか」を問い合わせるための資格情報です。新しく追加すると、保存と同時に追加して紐付けます。既存のサービスは名前で選びます。エージェントの資格情報ではありません。',
-    evaluatorUnlisted: '一覧にないクライアント（{clientId}）',
-    summaryNew: '「{name}」を登録し、評価用のクライアント「{client}」を新しく追加して紐付けます。',
-    summaryExisting: '「{name}」を登録し、既存の評価用のクライアントを紐付けます。',
-    summaryNone:
-      '「{name}」を登録します。Gateway はトークンの段階のスコープと規則で判定します。人の承認と上流へのトークン交換には、Gateway に束縛した機密クライアントが必要です。',
+      'AI アプリが接続する MCP サーバーの URL です。発行するトークンの宛先になり、登録後は変えられません。',
+    selfHostedResourceHelp:
+      'AI アプリが接続する、ゲートウェイの公開 URL です。発行するトークンの宛先になり、登録後は変えられません。',
+    connectionMethod: '接続方法',
+    connectionDirect: '直接接続',
+    connectionRelay: 'IdMagic 経由で中継',
+    connectionDirectHelp:
+      'AI アプリが MCP サーバーへ直接接続します。MCP サーバーが IdMagic のトークンを検証します。',
+    connectionRelayHelp:
+      'AI アプリは IdMagic の公開 URL へ接続します。IdMagic が規則と割り当てを確かめ、上流へ転送します。',
+    publicPath: '公開パス',
+    publicPathHelp: '接続 URL：',
+    publicPathInvalid:
+      '英小文字、数字、「-」の 63 文字以内で入力してください。先頭と末尾に「-」は使えません。',
+    exchangeRelayHelp:
+      '上流の MCP サーバーが IdMagic のトークンを検証します。上流の URL が未登録の場合は、その宛先も登録します。',
+    connectorLabel: '外部サービス',
+    connectorUnselected: '選択してください',
+    connectorEmpty: '外部サービスの OAuth 設定はまだありません。',
+    connectorRegister: '外部サービスを登録',
+    connectorLoadFailed: '外部サービスの一覧を取得できませんでした。',
+    upstreamType: '上流の種類',
+    upstreamTypeMcp: 'MCP サーバー',
+    restIncomplete: '公開する操作を一つ以上選び、ツール名、説明、変更度を入力してください。',
+    advancedSettings: '詳細設定',
+    gatewayName: 'ゲートウェイ',
+    selfHostedSetup: '自分で運用するゲートウェイで守る場合は、ゲートウェイの画面で登録します。',
+    selfHostedSetupLink: 'ゲートウェイを開く',
+    gatewayClientLabel: 'ゲートウェイの資格情報',
+    gatewayClientNew: '新しく追加する',
+    gatewayClientHelp:
+      'ゲートウェイが IdMagic に実行の許可を問い合わせるときと、上流へのトークンを得るときに使います。新しく追加すると、保存と同時に追加して紐付けます。既存のサービスは名前で選びます。エージェントの資格情報ではありません。',
     createdClientPending:
-      '評価用のクライアントは追加済みです（{clientId}）。MCP リソースサーバーの登録だけが未完了です。再試行してもクライアントを追加し直しません。',
+      'ゲートウェイの資格情報は追加済みです（{clientId}）。ゲートウェイの登録だけが未完了です。再試行しても資格情報を追加し直しません。',
     resultHeading: '登録しました',
     resultIntro:
-      'Gateway の配置先へ次の値を渡します。クライアントシークレットはこの画面でだけ表示します。',
-    resultClientID: '評価用のクライアント ID',
+      'ゲートウェイの配置先へ次の値を渡します。クライアントシークレットはこの画面でだけ表示します。',
+    resultClientID: 'ゲートウェイのクライアント ID',
     resultSecret: 'クライアントシークレット',
-    resultConfig: 'Gateway の設定ファイル（YAML）',
+    resultConfig: 'ゲートウェイの設定ファイル（YAML）',
     resultEdit: '次の設定へ進む',
     configRulesComment:
       'ツールごとに変更度（impact）を書きます。none は mcp.read、reversible は mcp.write、\n' +
@@ -270,7 +284,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     discoverToolsManagedHelp:
       '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。規則へ加えてから確かめ、保存します。',
     discoverToolsSelfHostedHelp:
-      '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。確かめて Gateway の設定の rules に書きます。',
+      '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。確かめてゲートウェイの設定の rules に書きます。',
     discoverSuggestedImpact: '変更度の候補：{impact}',
     discoverToolInRules: '規則にあります',
     discoverAddTool: '規則に加える',
@@ -283,7 +297,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
   },
   {
     hostingMode: 'Gateway hosting',
-    gatewaySetup: 'To connect through a gateway, add an upstream on the MCP Gateway page.',
     directConnectionPublish:
       'Configure the AI applications and principals that can use this connection.',
     gatewayInUse:
@@ -292,13 +305,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selfHosted: 'Self-hosted',
     managedHelp: 'Runs with IdMagic. No separate gateway deployment is needed.',
     selfHostedHelp: 'Deploy and operate the gateway near the MCP server or on a dedicated host.',
-    upstreamURL: 'Upstream MCP server URL',
+    upstreamURL: 'Upstream URL',
     upstreamAuthentication: 'Upstream authentication',
     exchangeAuthentication: 'IdMagic tokens',
-    vaultAuthentication: 'External OAuth (UpstreamOAuth)',
-    exchangeHelp: 'Use an HTTPS resource URI already registered in this tenant.',
-    vaultHelp: 'Uses the delegating user’s linked UpstreamOAuth connection.',
-    connectorID: 'UpstreamOAuth connector ID',
+    vaultAuthentication: 'OAuth of an external service',
+    exchangeHelp: 'Use an HTTPS resource URL already registered in this tenant.',
+    vaultHelp: 'Uses the external service connection that the user linked.',
     allowedOrigins: 'Allowed browser origins',
     allowedOriginsHelp:
       'Enter space-separated origins such as https://agent.example. Leave empty to reject requests with an Origin header.',
@@ -317,7 +329,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionUnsupported:
       '2025 versions, legacy SSE, prompts, resources, and MCP Apps are not supported. Connectivity with arbitrary desktop clients is not guaranteed.',
     connectionCredentials:
-      'Do not distribute the evaluator client credentials to MCP clients. Sharing the URL does not grant execution permissions.',
+      'Do not distribute the gateway credentials to MCP clients. Sharing the URL does not grant execution permissions.',
     selfHostedConnectionURL:
       'Publish your gateway at this URL. MCP clients use it as both the endpoint and the authorization resource.',
     selfHostedConnectionModes:
@@ -350,10 +362,10 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     deleteFailedError: "Couldn't delete.",
     pageTitle: 'MCP resource servers',
     pageDescription:
-      'Manage resource URIs for MCP tools and data sources and the scopes allowed in access tokens.',
+      'Manage resource URLs for MCP tools and data sources and the scopes allowed in access tokens.',
     registerResourceServer: 'Register resource server',
     registerResourceServerTitle: 'Register resource server',
-    resourceLabel: 'Resource URI',
+    resourceLabel: 'Resource URL',
     resourcePlaceholder: 'https://mcp.example.com',
     nameLabel: 'Display name',
     scopesLabel: 'Scopes checked by the server',
@@ -362,7 +374,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
       'Leave this empty when a gateway protects the server: tokens carry the assigned stage as tier scopes (mcp.read, mcp.write, mcp.destructive). Only when the MCP server checks tokens itself, enter the scope names it defines, separated by spaces or commas.',
     scopesTierReserved:
       'The tier scopes (mcp.read, mcp.write, mcp.destructive) cannot be entered. They come from the assigned stage.',
-    scopesAdvanced: 'The MCP server checks tokens itself',
     downstreamAdvanced: 'The gateway forwards with a different token (token exchange)',
     downstreamHelp:
       'Set this when the upstream requires a token for another IdMagic destination. For each allowed call, the gateway exchanges for a token for this destination and forwards it. Use the same value as downstream.resource in the gateway configuration.',
@@ -433,8 +444,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     ruleAdd: 'Add tool',
     relationRuleAdd: 'Add relationship rule',
     ruleRemove: 'Remove',
-    accessRulesAdvanced: 'Edit the rules as JSON',
-    accessRulesUnreadable: "The JSON couldn't be read. Fix it below.",
     gatewayRules: 'Gateway rules',
     gatewayRulesHelp:
       'Tools and their change levels are defined here. A change level decides which stages include the tool and which tier scope a call needs. Tools missing from the rules never run.',
@@ -475,15 +484,14 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     limitRequestsRange: 'Enter a whole number of calls from 1 to 1000000000.',
     limitWindowRange: 'Enter a whole number of seconds from 1 to 2592000 (30 days).',
     limitDuplicate: 'Another limit has the same units and window.',
-    clientIdLabel: 'Evaluation client ID',
-    clientIdHelp:
-      'The client ID of what asks IdMagic whether to allow a request on behalf of this server, such as an MCP gateway. Create it as a "Service (M2M)" application. This is not the client ID of the agent. Leave empty to disable decisions.',
-    accessRulesLabel: 'Operation rules (JSON)',
-    accessRulesPlaceholder:
-      '[{"resource_type": "document", "relation": "viewer", "scopes": ["mcp.read"]}]',
     accessRulesHelp:
       'Use these to decide operations other than tools by relationships. Write tool rules in the gateway rules.',
-    accessRulesInvalidError: 'Enter the operation rules as a JSON array.',
+    ruleNameInvalid:
+      'Start with a lowercase letter and use up to 64 lowercase letters, digits, and underscores.',
+    ruleNameReserved: 'IdMagic uses this kind, so it cannot be specified.',
+    ruleDuplicate: 'Another rule has the same kind of target and relation.',
+    ruleScopesRequired: 'Select at least one required scope.',
+    ruleScopeUnregistered: 'Clear the scopes that this connection does not register.',
     stateLabel: 'State',
     accessTokenTTLLabel: 'Access token lifetime (seconds)',
     dpopRequiredLabel: 'DPoP binding',
@@ -502,23 +510,46 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     backToList: 'Back to list',
     editResource: 'Edit {resource}',
     resourceHelp:
-      'The public URL of the gateway that agents connect to. Issued tokens are bound to it, and it cannot change after registration.',
-    evaluatorLabel: 'Evaluation client (gateway credential)',
-    evaluatorNew: 'Add a new client',
-    evaluatorNone: 'None (no decisions are requested)',
-    evaluatorHelp:
-      'The credential the gateway uses to ask IdMagic whether to allow a request. A new client is added and bound when you save. Choose an existing service by name. This is not the credential of an agent.',
-    evaluatorUnlisted: 'Client not in the list ({clientId})',
-    summaryNew: 'Register "{name}" and add and bind a new evaluation client "{client}".',
-    summaryExisting: 'Register "{name}" and bind the selected evaluation client.',
-    summaryNone:
-      'Register "{name}". The gateway decides from tier scopes and rules. Human approval and upstream token exchange require a confidential client bound to the gateway.',
+      'The URL of the MCP server that AI apps connect to. Issued tokens are bound to it, and it cannot change after registration.',
+    selfHostedResourceHelp:
+      'The public URL of the gateway that AI apps connect to. Issued tokens are bound to it, and it cannot change after registration.',
+    connectionMethod: 'Connection method',
+    connectionDirect: 'Direct connection',
+    connectionRelay: 'Relay through IdMagic',
+    connectionDirectHelp:
+      'AI apps connect directly to the MCP server, which verifies IdMagic tokens itself.',
+    connectionRelayHelp:
+      'AI apps connect to an IdMagic public URL. IdMagic checks rules and assignments, then forwards calls to the upstream.',
+    publicPath: 'Public path',
+    publicPathHelp: 'Connection URL:',
+    publicPathInvalid:
+      'Use up to 63 lowercase letters, digits, and hyphens. It cannot start or end with a hyphen.',
+    exchangeRelayHelp:
+      'The upstream MCP server verifies IdMagic tokens. If the upstream URL is not registered yet, that destination is registered too.',
+    connectorLabel: 'External service',
+    connectorUnselected: 'Select a service',
+    connectorEmpty: 'No external service OAuth settings yet.',
+    connectorRegister: 'Register external service',
+    connectorLoadFailed: "Couldn't load the external services.",
+    upstreamType: 'Upstream type',
+    upstreamTypeMcp: 'MCP server',
+    restIncomplete:
+      'Select at least one operation and enter a tool name, description, and change level for each.',
+    advancedSettings: 'Advanced settings',
+    gatewayName: 'Gateway',
+    selfHostedSetup:
+      'To protect the server with a gateway you operate, register it under Gateways.',
+    selfHostedSetupLink: 'Open gateways',
+    gatewayClientLabel: 'Gateway credentials',
+    gatewayClientNew: 'Add new credentials',
+    gatewayClientHelp:
+      'The gateway uses these to ask IdMagic whether to allow a call and to obtain upstream tokens. New credentials are added and bound when you save. Choose an existing service by name. These are not the credentials of an agent.',
     createdClientPending:
-      'The evaluation client was added ({clientId}), but the MCP resource server is not registered yet. Retrying does not add another client.',
+      'The gateway credentials were added ({clientId}), but the gateway is not registered yet. Retrying does not add them again.',
     resultHeading: 'Registered',
     resultIntro:
       'Give these values to where the gateway runs. The client secret is shown only on this screen.',
-    resultClientID: 'Evaluation client ID',
+    resultClientID: 'Gateway client ID',
     resultSecret: 'Client secret',
     resultConfig: 'Gateway configuration file (YAML)',
     resultEdit: 'Continue setup',

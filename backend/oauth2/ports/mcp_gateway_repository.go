@@ -8,7 +8,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 )
 
-// ErrMcpGatewayBindingTaken は、保存しようとした Gateway の評価用クライアント、マネージド型の公開パス、
+// ErrMcpGatewayBindingTaken は、保存しようとした Gateway のクライアント、マネージド型の公開パス、
 // 接続先のどれかを、同じテナントのほかの Gateway が使っていることを表す (REQ-OAUTH2-127)。
 var ErrMcpGatewayBindingTaken = errors.New("mcp gateway binding is taken by another gateway")
 
@@ -16,7 +16,7 @@ var ErrMcpGatewayBindingTaken = errors.New("mcp gateway binding is taken by anot
 var ErrMcpResourceServerInUse = errors.New("mcp resource server is used by a gateway")
 
 // McpGatewayRepository は Gateway の登録の永続境界である。すべての参照はテナントに閉じる。
-// 評価用クライアント、マネージド型の公開パス、接続先の束縛の一意性は保存が保証し、破れば
+// Gateway のクライアント、マネージド型の公開パス、接続先の束縛の一意性は保存が保証し、破れば
 // ErrMcpGatewayBindingTaken を返す。
 type McpGatewayRepository interface {
 	ListAll(ctx context.Context, tenantID string) ([]*oauthdomain.McpGateway, error)

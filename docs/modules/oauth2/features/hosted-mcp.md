@@ -8,7 +8,7 @@ IdMagic 自体の運用場所は問わず、IdMagic を自社で設置する場�
 用語の定義は[共通用語集](../../glossary.md)に置く。
 別途配置する Gateway は [McpGateway](../../mcp-gateway/features/runtime.md) が扱う。
 
-Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `McpGateway` が持つ（[REQ-OAUTH2-127](admin-access.md#req-oauth2-127-gateway-の登録は接続先と別に配置方法評価用クライアント上流の一覧を持って保存される)）。
+Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `McpGateway` が持つ（[REQ-OAUTH2-127](admin-access.md#req-oauth2-127-gateway-の登録は接続先と別に配置方法gateway-のクライアント上流の一覧を持って保存される)）。
 一つの Gateway は複数の上流を持ち、上流ごとに公開パスと接続先が一つ対応する。
 マネージド型の公開 URL は、テナントの正規 issuer に `/mcp/{公開パス}` を継いだ URL であり、対応する接続先の `resource` と一致する。
 マネージド型の Gateway は、複数の上流を一つの公開 URL に集めた集約も持てる。
@@ -26,10 +26,10 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - 認証の方式が `token_exchange` と `upstream_oauth` のどちらでもないか、上流 URL に利用者情報、クエリ、フラグメント、非公開の IP リテラル、曖昧なパスがある場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - マネージド型の上流の接続先の `resource` が公開 URL と一致しないか、上流 URL か認証の方式がないか、`downstream` を持つ場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - `token_exchange` の上流 URL が同じテナントの有効な接続先の `resource` でない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- `token_exchange` の上流を持つ Gateway の評価用クライアントが Token Exchange の grant を宣言していない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
+- `token_exchange` の上流を持つ Gateway のクライアントが Token Exchange の grant を宣言していない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
 - 管理者がマネージド型の Gateway を読んだとき、OAuth2 は、上流の設定と Gateway 専用の下流の公開 JWK を返し、秘密鍵と上流のトークンを返さない。
 - 鍵の提供元を利用できない場合、OAuth2 は、マネージド型の Gateway の作成、更新と取得を 503 と `temporarily_unavailable` で拒否する。
-- 管理者がマネージド型の上流を加えるとき、OAuth2 は、管理画面で公開パスから公開 URL を示し、その URL を `resource` にした接続先を作るか、`resource` が一致する既存の接続先を選ばせる。
+- 管理者が Gateway の画面でマネージド型の上流を加えるとき、OAuth2 は、公開パスから公開 URL を示し、その URL を `resource` にした接続先を作るか、`resource` が一致する既存の接続先を選ばせる。
 - マネージド型の上流を示すとき、OAuth2 は、配置用の設定とシークレットの代わりに、Agent が接続する公開 URL と迂回を防ぐ条件を管理画面へ示す。
 - **判断**：公開 URL を接続先の `resource` にする。MCP クライアントは接続した URL と保護リソースのメタデータの `resource` が一致することを確かめる（RFC 9728）ので、トークンの `aud` は公開 URL でなければならない。
 - **判断**：公開 URL は Agent の設定へ配られる。公開パスを変えるときは上流を作り直し、古い URL の意味を黙って変えない。接続先の `resource` は更新で変えられないので、上流の公開パスを変えると一致の条件で拒否される。
@@ -53,7 +53,7 @@ Gateway の設定は、接続先（`McpResourceServer`）とは別の登録 `Mcp
 - 接続の案内を示すとき、OAuth2 は、Gateway の規則へのツールと変更度の記入、Agent と、本人かその所属する Group への利用割当、クライアントの認可を経て呼び出す順序を示し、割り当てを行う接続先の画面へのリンクを示す。
 - 集約の接続の案内を示すとき、OAuth2 は、集約の接続先と、載せた上流の接続先の両方に割当が要ることを示す。
 - `upstream_oauth` の接続の案内を示すとき、OAuth2 は、本人が外部サービスの接続画面で連携してから使う手順と、その画面へのテナント内のリンク、コネクタ ID を示す。
-- 接続の案内を示すとき、OAuth2 は、2025 バージョン、legacy SSE、prompts、resources と MCP Apps を提供しないこと、評価用クライアントの資格情報を MCP クライアントへ配らないことを示す。
+- 接続の案内を示すとき、OAuth2 は、2025 バージョン、legacy SSE、prompts、resources と MCP Apps を提供しないこと、Gateway のクライアントの資格情報を MCP クライアントへ配らないことを示す。
 
 ### 要求の執行とメタデータ
 

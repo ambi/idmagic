@@ -70,7 +70,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	return f
 }
 
-// setDownstream は評価用の Gateway の上流を、宛先を持つか (downstream が nil なら持たない) 一つの上流で置き換える。
+// setDownstream はGateway の上流を、宛先を持つか (downstream が nil なら持たない) 一つの上流で置き換える。
 func (f *resourceAccessFixture) setDownstream(t *testing.T, resourceServerID string, downstream map[string]any) {
 	t.Helper()
 	upstream := map[string]any{"path": evalUpstreamPath, "resource_server_id": resourceServerID}

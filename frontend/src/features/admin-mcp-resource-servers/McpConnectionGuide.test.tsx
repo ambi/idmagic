@@ -27,7 +27,7 @@ test('managed vault guide points users to their own connections', async () => {
   expect(screen.getByRole('link', { name: t.connectionServices }).getAttribute('href')).toMatch(
     /\/account\/connections$/,
   )
-  expect(screen.getByText(`${t.connectorID}: documents-connector`)).toBeInTheDocument()
+  expect(screen.getByText(`${t.connectorLabel}: documents-connector`)).toBeInTheDocument()
   expect(screen.getByText(server.resource)).toBeInTheDocument()
   expect(screen.queryByText(server.hosting!.upstream_url)).toBeNull()
 })
