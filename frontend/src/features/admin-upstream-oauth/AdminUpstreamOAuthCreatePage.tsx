@@ -141,7 +141,7 @@ export function AdminUpstreamOAuthCreatePage({
     >
       <Card className="admin-form p-6">
         <form
-          className="grid gap-5 md:grid-cols-2"
+          className="grid items-start gap-5 md:grid-cols-2"
           autoComplete="off"
           onSubmit={(event) => void submit(event)}
         >

@@ -216,7 +216,7 @@ export function ConnectionSettingsForm({
 
         <section className="grid gap-3 border-t border-slate-100 pt-5">
           <SectionTitle>{t.reliabilityHeading}</SectionTitle>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label>{t.rateLimitFieldLabel}</Label>
               <Input
@@ -326,7 +326,7 @@ function GroupPushSection({
         {t.groupPushEnableLabel}
       </label>
       {groupPushEnabled ? (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid items-start gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label>{t.groupSelectionFieldLabel}</Label>
             <Select

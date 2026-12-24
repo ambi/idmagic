@@ -72,7 +72,7 @@ export function AdminWorkloadTrustBundleCreatePage({
     >
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card className="w-full admin-form p-4">
-        <form className="grid gap-4 md:grid-cols-2" onSubmit={handleSubmit}>
+        <form className="grid items-start gap-4 md:grid-cols-2" onSubmit={handleSubmit}>
           <TrustBundleFormFields
             form={form}
             validation={validation}

@@ -98,7 +98,7 @@ export function BindingForm({
   }
 
   return (
-    <form onSubmit={submit} className="grid gap-4 p-4 md:grid-cols-2">
+    <form onSubmit={submit} className="grid items-start gap-4 p-4 md:grid-cols-2">
       <div className="flex flex-col gap-1.5 md:col-span-2">
         <Label htmlFor="subject_pattern" required>
           {t.subjectPatternLabel}

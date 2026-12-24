@@ -233,7 +233,7 @@ export function AdminWagProviderFormPage({
       description={t.description}
     >
       <Card className="w-full admin-form p-4">
-        <form className="grid gap-4 md:grid-cols-2" onSubmit={submit}>
+        <form className="grid items-start gap-4 md:grid-cols-2" onSubmit={submit}>
           {field('name', t.name, true)}
           {field('issuer', t.issuer, !provider, Boolean(provider))}
           <div className="space-y-2">

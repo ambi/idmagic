@@ -399,7 +399,7 @@ export function AdminAgentCreatePage({
         <div className="mt-6 admin-form">
           <Card className="shadow-[0_1px_2px_rgb(15_23_42/4%)]">
             <form onSubmit={handleSubmit}>
-              <div className="grid gap-6 p-6 md:grid-cols-2">
+              <div className="grid items-start gap-6 p-6 md:grid-cols-2">
                 {error && <Alert variant="destructive">{error}</Alert>}
                 {progress.agentID ? (
                   <p

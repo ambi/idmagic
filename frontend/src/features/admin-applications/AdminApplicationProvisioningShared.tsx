@@ -108,7 +108,7 @@ export function CredentialFieldsEditor({
       ) : (
         <>
           <p className="text-xs text-amber-700">{t.oauth2GapNotice}</p>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid items-start gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label>{t.oauth2TokenUrlFieldLabel}</Label>
               <Input

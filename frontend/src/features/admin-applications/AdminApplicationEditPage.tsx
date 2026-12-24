@@ -615,7 +615,7 @@ export function AdminApplicationEditPage({
                 {!cimd ? (
                   <>
                     {app.kind !== 'service' ? (
-                      <div className="grid gap-4 sm:grid-cols-2">
+                      <div className="grid items-start gap-4 sm:grid-cols-2">
                         <div className="grid gap-1.5">
                           <Label htmlFor="edit-grant-types">{t.grantTypesFieldLabel}</Label>
                           <Input
@@ -781,7 +781,7 @@ export function AdminApplicationEditPage({
                     onChange={setNameIDSource}
                   />
                 </div>
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid items-start gap-4 sm:grid-cols-2">
                   <div className="grid gap-1.5">
                     <Label htmlFor="edit-audience" optional>
                       {t.audienceOptionalFieldLabel}

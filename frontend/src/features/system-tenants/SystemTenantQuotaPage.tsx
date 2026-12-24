@@ -91,7 +91,7 @@ export function SystemTenantQuotaPage({
         <form onSubmit={(event) => void handleSave(event)} className="grid gap-4">
           {error ? <Alert variant="destructive">{error}</Alert> : null}
           <p className="text-sm text-slate-500">{t.quotaHelp}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             {QUOTA_KEYS.map((key) => (
               <div key={key} className="grid gap-1.5">
                 <Label htmlFor={`tenant-quota-${key}`}>{t[QUOTA_LABELS[key]]}</Label>

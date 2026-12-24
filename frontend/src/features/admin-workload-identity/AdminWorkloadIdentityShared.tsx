@@ -361,7 +361,7 @@ export function TrustBundleFormFields({
         // 入力の誤りは詳細設定の中にもあり得るので、閉じたままでも欄のエラーで送信を止める。
         <details className="md:col-span-2" open={Boolean(form.issuer)}>
           <summary className="cursor-pointer text-sm font-medium">{t.advancedSettings}</summary>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">
+          <div className="mt-3 grid items-start gap-4 md:grid-cols-2">
             {issuer}
             {maxTtl}
           </div>

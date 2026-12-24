@@ -158,7 +158,7 @@ export function WorkloadPresetFields({
       <p className="text-sm text-slate-600">{t.presetDescription}</p>
       {preset === 'github' ? (
         <>
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid items-start gap-3 md:grid-cols-2">
             {field('githubOwner', t.githubOwnerLabel, undefined, 'octo-org')}
             {field('githubOwnerID', t.githubOwnerIDLabel, undefined, '123456')}
             {field('githubRepository', t.githubRepositoryLabel, undefined, 'octo-repo')}
@@ -218,7 +218,7 @@ export function WorkloadPresetFields({
             onApply={(kubernetesJwksURI) => set({ kubernetesJwksURI })}
             disabled={disabled}
           />
-          <div className="grid gap-3 md:grid-cols-2">
+          <div className="grid items-start gap-3 md:grid-cols-2">
             {field('kubernetesNamespace', t.kubernetesNamespaceLabel, undefined, 'prod')}
             {field('kubernetesServiceAccount', t.kubernetesServiceAccountLabel, undefined, 'agent')}
           </div>

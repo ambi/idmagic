@@ -228,7 +228,7 @@ function EntraFederationForm({
     <>
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card className="grid gap-4 p-4">
-        <form className="grid gap-3 sm:grid-cols-2" onSubmit={handleConfigure}>
+        <form className="grid items-start gap-3 sm:grid-cols-2" onSubmit={handleConfigure}>
           <div className="grid gap-1.5 sm:col-span-2">
             <Label htmlFor="entra_domain" required>
               {t.verifiedDomainLabel}
