@@ -156,12 +156,7 @@ export type GroupMembershipImportJob = {
 
 // 管理者向け CSV データエクスポート (per-type)。
 export type DataExportStatus =
-  | 'queued'
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'canceled'
-  | 'expired'
+  'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'expired'
 
 // GET/POST .../exports の公開ビュー。CSV 本体や PII 値は含まない。
 export type DataExportJob = {
@@ -495,12 +490,7 @@ export type ProvisioningGroupDisplayNameSource = 'name' | 'description' | 'email
 export type ProvisioningDeprovisionAction = 'deactivate' | 'delete' | 'none'
 export type ProvisioningSourceType = 'user' | 'group'
 export type ProvisioningOperation =
-  | 'create'
-  | 'update'
-  | 'deactivate'
-  | 'delete'
-  | 'membership_add'
-  | 'membership_remove'
+  'create' | 'update' | 'deactivate' | 'delete' | 'membership_add' | 'membership_remove'
 export type ProvisioningTaskStatus = 'pending' | 'in_flight' | 'succeeded' | 'dead_letter'
 
 export type ProvisioningFeatureFlags = {
@@ -830,8 +820,7 @@ export type EntraFederationProfile = {
 }
 
 export type WsFedTokenType =
-  | 'urn:oasis:names:tc:SAML:1.0:assertion'
-  | 'urn:oasis:names:tc:SAML:2.0:assertion'
+  'urn:oasis:names:tc:SAML:1.0:assertion' | 'urn:oasis:names:tc:SAML:2.0:assertion'
 
 export type WsFedRelyingParty = {
   tenant_id: string

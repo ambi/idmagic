@@ -36,11 +36,11 @@ import (
 
 	negotiatedomain "github.com/ambi/idmagic/backend/authentication/internal/negotiate/domain"
 	"github.com/ambi/idmagic/backend/authentication/internal/negotiate/protocol_kerberos"
-	"github.com/otuschhoff/gokrb5/v8/gssapi"
-	"github.com/otuschhoff/gokrb5/v8/keytab"
-	"github.com/otuschhoff/gokrb5/v8/service"
-	"github.com/otuschhoff/gokrb5/v8/spnego"
-	"github.com/otuschhoff/gokrb5/v8/types"
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/keytab"
+	"github.com/otuschhoff/gokrb5/v9/service"
+	"github.com/otuschhoff/gokrb5/v9/spnego"
+	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 // ChromeNegotiateRecording は Chrome が送った SPNEGO の初期トークンと、その相手の証明書である。
@@ -89,7 +89,7 @@ func diagnose(t *testing.T, token []byte, keytabFile, certificateFile string) st
 	}
 	parts = append(parts, fmt.Sprintf("expected application data=%q", bindings.ApplicationData))
 	for _, protection := range []service.ExtendedProtectionPolicy{service.ExtendedProtectionRequired, service.ExtendedProtectionDisabled} {
-		acceptor := spnego.SPNEGOService(kt,
+		acceptor := spnego.NewAcceptor(kt,
 			service.ServicePrincipals("HTTP/sso.example.com@EXAMPLE.COM"), service.MaxClockSkew(5*time.Minute),
 			service.ExtendedProtection(protection), service.ChannelBindings(&bindings),
 		)

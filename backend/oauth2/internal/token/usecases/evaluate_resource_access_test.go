@@ -664,8 +664,14 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 			if decision.Permitted || !slices.Equal(decision.Reasons, []string{tc.reason}) {
 				t.Fatalf("decision=%+v, want %s", decision, tc.reason)
 			}
-			got, _ := json.Marshal(decision.Remediation)
-			want, _ := json.Marshal(tc.want)
+			got, err := json.Marshal(decision.Remediation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := json.Marshal(tc.want)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if !bytes.Equal(got, want) {
 				t.Fatalf("remediation=%s, want %s", got, want)
 			}

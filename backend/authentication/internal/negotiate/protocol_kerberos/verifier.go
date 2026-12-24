@@ -13,24 +13,31 @@ import (
 	"net"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	negotiatedomain "github.com/ambi/idmagic/backend/authentication/internal/negotiate/domain"
 	negotiateports "github.com/ambi/idmagic/backend/authentication/internal/negotiate/ports"
-	"github.com/otuschhoff/gokrb5/v8/gssapi"
-	"github.com/otuschhoff/gokrb5/v8/iana/etypeID"
-	"github.com/otuschhoff/gokrb5/v8/keytab"
-	"github.com/otuschhoff/gokrb5/v8/service"
-	"github.com/otuschhoff/gokrb5/v8/spnego"
-	"github.com/otuschhoff/gokrb5/v8/types"
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
+	"github.com/otuschhoff/gokrb5/v9/keytab"
+	"github.com/otuschhoff/gokrb5/v9/service"
+	"github.com/otuschhoff/gokrb5/v9/spnego"
+	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 type Verifier struct{}
 
+const maxClockSkew = 5 * time.Minute
+
+// replayCache はプロセス内の再送拒否を要求の間で共有する。
+// gokrb5 v9 は渡さなければ acceptor ごとに空のキャッシュを作り、要求をまたぐ再送を見つけられない。
+var replayCache = sync.OnceValue(func() *service.Cache { return service.NewReplayCache(maxClockSkew) })
+
 // acceptedEncryption は AES の暗号方式（RFC 3962、RFC 8009）だけを受け付ける。RC4-HMAC は RFC 8429 が非推奨とする。
 func acceptedEncryption(etype int32) bool {
 	switch etype {
-	case etypeID.AES128_CTS_HMAC_SHA1_96, etypeID.AES256_CTS_HMAC_SHA1_96, etypeID.AES128_CTS_HMAC_SHA256_128, etypeID.AES256_CTS_HMAC_SHA384_192:
+	case etypeid.AES128_CTS_HMAC_SHA1_96, etypeid.AES256_CTS_HMAC_SHA1_96, etypeid.AES128_CTS_HMAC_SHA256_128, etypeid.AES256_CTS_HMAC_SHA384_192:
 		return true
 	}
 	return false
@@ -118,7 +125,7 @@ func (Verifier) Verify(ctx context.Context, config negotiatedomain.Config, token
 	}
 	// 別に解析した AP_REQ は、共有の再送キーを暗号化前の authenticator から作るために使う。
 	// この Verify は再送キャッシュを操作しない。SPNEGO と CBT の受理は直後の acceptor が行う。
-	valid, err := request.Verify(kt, 5*time.Minute, address, nil)
+	valid, err := request.Verify(kt, maxClockSkew, address, nil)
 	if err != nil || !valid {
 		return negotiateports.Verified{}, fmt.Errorf("negotiate: AP_REQ validation failed")
 	}
@@ -126,9 +133,9 @@ func (Verifier) Verify(ctx context.Context, config negotiatedomain.Config, token
 	if !request.Ticket.DecryptedEncPart.EndTime.After(now) || request.Authenticator.CRealm != config.Realm || len(request.Authenticator.CName.NameString) != 1 {
 		return negotiateports.Verified{}, fmt.Errorf("negotiate: ticket is expired or client realm is not accepted")
 	}
-	acceptor := spnego.SPNEGOService(kt,
+	acceptor := spnego.NewAcceptor(kt,
 		service.ServicePrincipals(config.ServicePrincipal+"@"+config.Realm),
-		service.ClientAddress(address), service.MaxClockSkew(5*time.Minute),
+		service.ClientAddress(address), service.MaxClockSkew(maxClockSkew), service.ReplayCache(replayCache()),
 		service.ExtendedProtection(service.ExtendedProtectionRequired), service.ChannelBindings(&bindings),
 	)
 	authenticated, _, status := acceptor.AcceptSecContext(&negotiation)
@@ -146,7 +153,7 @@ func (Verifier) Verify(ctx context.Context, config negotiatedomain.Config, token
 	var userSID string
 	if config.DirectoryConnectorID != "" && config.UserID(identity) == "" {
 		// PAC はサービス鍵で署名を検証し、チケットの利用者と照合してから読む。
-		present, pac, err := request.Ticket.GetPACType(kt, nil, nil)
+		present, pac, err := request.Ticket.GetPACType(kt, nil)
 		if err != nil {
 			return negotiateports.Verified{}, err
 		}

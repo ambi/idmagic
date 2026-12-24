@@ -11,7 +11,7 @@ export const deployment = {
     seed: '/app/idmagic-seed',
   },
   runtime: { persistence: 'postgres', signingKeys: 'local', dataKeys: 'static' },
-  schemaBaseImage: 'sqldef/psqldef:3.11.31@sha256:e7478d89331e8decb43b56dd5ac90905ccdf374f19478b8bb57d672fe3175d73',
+  schemaBaseImage: 'sqldef/psqldef:3.11.32@sha256:c717b8239df46c18c1bd25029ebdf4059b0a86375f279fceb6566581cf3762ff',
   batch: {
     retention: { name: 'retention-sweep', schedule: '15 * * * *', timeout: 1800, args: ['retention-sweep'] },
     signingKeys: { name: 'signing-key-lifecycle', schedule: '0 0 * * *', timeout: 3600, args: ['signing-key-lifecycle', '--cadence-days=90', '--grace-days=7'] },

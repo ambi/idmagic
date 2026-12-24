@@ -52,11 +52,13 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 			t.Errorf("取得先のパス=%s", r.URL.Path)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"client_id": clientID, "client_name": "CIMD の秘密鍵クライアント",
 			"redirect_uris": []string{redirect}, "grant_types": []string{"authorization_code", "refresh_token"},
 			"scope": "openid unapproved", "token_endpoint_auth_method": "private_key_jwt", "jwks": jwks,
-		})
+		}); err != nil {
+			t.Error(err)
+		}
 	}))
 	t.Cleanup(host.Close)
 	clientID = host.URL + "/client.json"

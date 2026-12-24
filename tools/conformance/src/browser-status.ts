@@ -20,12 +20,7 @@ export type ImageEntry = {
 // login と consent は駆動が操作する画面、idmagic-page はそれ以外の IdMagic の応答（SPA のエラーの画面や、
 // SPA を通さない JSON のエラー）、loading は SPA が画面の種類を表明する前である。
 export type PageKind =
-  | 'login'
-  | 'consent'
-  | 'idmagic-page'
-  | 'loading'
-  | 'suite-complete'
-  | 'suite-other'
+  'login' | 'consent' | 'idmagic-page' | 'loading' | 'suite-complete' | 'suite-other'
 
 // 画面から読む値。IdMagic の SPA は #root に描画し、meta[name="idmagic:page"] で画面の種類を示す。
 export type PageState = {

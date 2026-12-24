@@ -37,13 +37,15 @@ func TestClient_Discover_ParsesCapabilities(t *testing.T) {
 			t.Errorf("Authorization header = %q, want Bearer test-token", got)
 		}
 		w.Header().Set("Content-Type", "application/scim+json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"patch":  map[string]any{"supported": true},
 			"bulk":   map[string]any{"supported": false},
 			"filter": map[string]any{"supported": true},
 			"etag":   map[string]any{"supported": false},
 			"sort":   map[string]any{"supported": true},
-		})
+		}); err != nil {
+			t.Error(err)
+		}
 	})
 	caps, err := client.Discover(context.Background())
 	if err != nil {
@@ -67,7 +69,9 @@ func TestClient_CreateUser_ReturnsRemoteID(t *testing.T) {
 		}
 		w.Header().Set("ETag", `"v1"`)
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-1", "userName": "alice"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-1", "userName": "alice"}); err != nil {
+			t.Error(err)
+		}
 	})
 	remoteID, etag, err := client.CreateUser(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("userName", "username")}, map[string]any{"username": "alice"})
 	if err != nil {
@@ -85,7 +89,9 @@ func TestClient_CreateUser_ReturnsRemoteID(t *testing.T) {
 func TestClient_CreateUser_ReturnsConflictErrorOn409(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusConflict)
-		_ = json.NewEncoder(w).Encode(map[string]any{"detail": "userName already exists"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"detail": "userName already exists"}); err != nil {
+			t.Error(err)
+		}
 	})
 	_, _, err := client.CreateUser(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("userName", "username")}, map[string]any{"username": "alice"})
 	var conflict *provisioningports.ConflictError
@@ -113,7 +119,9 @@ func TestClient_UpdateUser_UsesPatchWhenSupported(t *testing.T) {
 			}
 		}
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"}); err != nil {
+			t.Error(err)
+		}
 	})
 	if _, err := client.UpdateUser(context.Background(), "remote-1", []provisioningdomain.AttributeMappingRule{simpleRule("active", "active")}, map[string]any{"active": false}, true); err != nil {
 		t.Fatalf("UpdateUser() error = %v", err)
@@ -129,7 +137,9 @@ func TestClient_UpdateUser_FallsBackToPutWhenPatchUnsupported(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		gotMethod = r.Method
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"}); err != nil {
+			t.Error(err)
+		}
 	})
 	if _, err := client.UpdateUser(context.Background(), "remote-1", []provisioningdomain.AttributeMappingRule{simpleRule("active", "active")}, map[string]any{"active": false}, false); err != nil {
 		t.Fatalf("UpdateUser() error = %v", err)
@@ -208,10 +218,12 @@ func TestClient_SearchUserByAttribute_FindsExisting(t *testing.T) {
 		if got := r.URL.Query().Get("filter"); got != `userName eq "alice"` {
 			t.Errorf("filter query = %q, want userName eq \"alice\"", got)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"totalResults": 1,
 			"Resources":    []any{map[string]any{"id": "remote-1"}},
-		})
+		}); err != nil {
+			t.Error(err)
+		}
 	})
 	remoteID, found, err := client.SearchUserByAttribute(context.Background(), "userName", "alice")
 	if err != nil {
@@ -224,7 +236,9 @@ func TestClient_SearchUserByAttribute_FindsExisting(t *testing.T) {
 
 func TestClient_SearchUserByAttribute_NotFound(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"totalResults": 0, "Resources": []any{}})
+		if err := json.NewEncoder(w).Encode(map[string]any{"totalResults": 0, "Resources": []any{}}); err != nil {
+			t.Error(err)
+		}
 	})
 	_, found, err := client.SearchUserByAttribute(context.Background(), "userName", "bob")
 	if err != nil {
@@ -241,7 +255,9 @@ func TestClient_CreateGroup_ReturnsRemoteID(t *testing.T) {
 			t.Fatalf("unexpected request %s %s", r.Method, r.URL.Path)
 		}
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-group-1"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-group-1"}); err != nil {
+			t.Error(err)
+		}
 	})
 	remoteID, _, err := client.CreateGroup(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("displayName", "display_name")}, map[string]any{"display_name": "Engineers"})
 	if err != nil {
@@ -268,7 +284,9 @@ func TestClient_PatchGroupMembers_SendsAddOperation(t *testing.T) {
 			t.Errorf("operation = %+v, want op=add path=members", op)
 		}
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-group-1"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-group-1"}); err != nil {
+			t.Error(err)
+		}
 	})
 	if err := client.PatchGroupMembers(context.Background(), "remote-group-1", "add", []string{"remote-user-1"}); err != nil {
 		t.Errorf("PatchGroupMembers() error = %v", err)

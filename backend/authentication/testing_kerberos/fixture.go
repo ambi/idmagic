@@ -18,16 +18,16 @@ import (
 	"time"
 
 	negotiatedomain "github.com/ambi/idmagic/backend/authentication/internal/negotiate/domain"
-	"github.com/otuschhoff/gokrb5/v8/client"
-	"github.com/otuschhoff/gokrb5/v8/config"
-	"github.com/otuschhoff/gokrb5/v8/crypto"
-	"github.com/otuschhoff/gokrb5/v8/gssapi"
-	"github.com/otuschhoff/gokrb5/v8/iana/etypeID"
-	"github.com/otuschhoff/gokrb5/v8/iana/nametype"
-	"github.com/otuschhoff/gokrb5/v8/keytab"
-	"github.com/otuschhoff/gokrb5/v8/messages"
-	"github.com/otuschhoff/gokrb5/v8/spnego"
-	"github.com/otuschhoff/gokrb5/v8/types"
+	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/config"
+	"github.com/otuschhoff/gokrb5/v9/crypto"
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
+	"github.com/otuschhoff/gokrb5/v9/iana/nametype"
+	"github.com/otuschhoff/gokrb5/v9/keytab"
+	"github.com/otuschhoff/gokrb5/v9/messages"
+	"github.com/otuschhoff/gokrb5/v9/spnego"
+	"github.com/otuschhoff/gokrb5/v9/types"
 )
 
 type Fixture struct {
@@ -68,7 +68,7 @@ func New(tb testing.TB) *Fixture {
 		tb.Fatal(err)
 	}
 	if err := kt.AddKey(keytab.Principal{Realm: "EXAMPLE.COM", Components: []string{"HTTP", "sso.example.com"}, NameType: nametype.KRB_NT_SRV_INST}, 1,
-		types.EncryptionKey{KeyType: etypeID.AES256_CTS_HMAC_SHA1_96, KeyValue: key}, now); err != nil {
+		types.EncryptionKey{KeyType: etypeid.AES256_CTS_HMAC_SHA1_96, KeyValue: key}, now); err != nil {
 		tb.Fatal(err)
 	}
 	encoded, err := kt.Marshal()
@@ -79,7 +79,7 @@ func New(tb testing.TB) *Fixture {
 	if err := os.WriteFile(keytabFile, encoded, 0o600); err != nil {
 		tb.Fatal(err)
 	}
-	return &Fixture{Certificate: cert, Keytab: kt, Directory: directory, KVNO: 1, EType: etypeID.AES256_CTS_HMAC_SHA1_96, GSSAPIFlags: []int{gssapi.ContextFlagMutual, gssapi.ContextFlagInteg, gssapi.ContextFlagConf}, Config: negotiatedomain.Config{
+	return &Fixture{Certificate: cert, Keytab: kt, Directory: directory, KVNO: 1, EType: etypeid.AES256_CTS_HMAC_SHA1_96, GSSAPIFlags: []int{gssapi.ContextFlagMutual, gssapi.ContextFlagInteg, gssapi.ContextFlagConf}, Config: negotiatedomain.Config{
 		Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: keytabFile, CertificateFile: certificateFile,
 		IntranetCIDRs: []string{"203.0.113.0/24"}, Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "alice-id"}},
 	}}
@@ -132,7 +132,10 @@ func (f *Fixture) TokenAt(tb testing.TB, principal, realm string, endTime time.T
 		}
 		bindings = &value
 	}
-	cl := client.NewWithPassword(principal, realm, "unused", config.New())
+	cl, err := client.NewWithPassword(principal, realm, []byte("unused"), config.New())
+	if err != nil {
+		tb.Fatal(err)
+	}
 	negotiation, err := spnego.NewNegTokenInitKRB5WithOptions(cl, ticket, sessionKey, spnego.KRB5TokenAPREQOptions{
 		GSSAPIFlags: f.GSSAPIFlags, ChannelBindings: bindings,
 	})

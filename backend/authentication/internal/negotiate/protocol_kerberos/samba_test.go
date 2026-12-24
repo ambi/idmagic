@@ -14,10 +14,10 @@ import (
 	negotiateports "github.com/ambi/idmagic/backend/authentication/internal/negotiate/ports"
 	"github.com/ambi/idmagic/backend/authentication/internal/negotiate/protocol_kerberos"
 	fixture "github.com/ambi/idmagic/backend/authentication/testing_kerberos"
-	"github.com/otuschhoff/gokrb5/v8/client"
-	"github.com/otuschhoff/gokrb5/v8/config"
-	"github.com/otuschhoff/gokrb5/v8/gssapi"
-	"github.com/otuschhoff/gokrb5/v8/spnego"
+	"github.com/otuschhoff/gokrb5/v9/client"
+	"github.com/otuschhoff/gokrb5/v9/config"
+	"github.com/otuschhoff/gokrb5/v9/gssapi"
+	"github.com/otuschhoff/gokrb5/v9/spnego"
 )
 
 //spec:covers REQ-AUTHENTICATION-042: Samba AD の KDC が実際に発行したチケットと PAC を、サービス keytab と CBT で検証し、RC4 のアカウントのチケットを暗号方式の拒否として区別する。
@@ -53,7 +53,10 @@ func TestVerifierAgainstSambaAD(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cl := client.NewWithPassword("alice", "EXAMPLE.COM", "Test-Alice-Password-123!", configuration, client.DisablePAReqEncPARep(true))
+	cl, err := client.NewWithPassword("alice", "EXAMPLE.COM", []byte("Test-Alice-Password-123!"), configuration, client.DisablePAReqEncPARep(true))
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer cl.Destroy()
 	if err := cl.Login(); err != nil {
 		t.Fatalf("AD login failed: %v", err)

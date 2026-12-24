@@ -46,28 +46,36 @@ func newRecordingClient(t *testing.T) (*Client, *[]recordedRequest) {
 		w.Header().Set("Content-Type", "application/scim+json")
 		switch {
 		case r.URL.Path == "/ServiceProviderConfig":
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"patch":  map[string]any{"supported": true},
 				"bulk":   map[string]any{"supported": true},
 				"filter": map[string]any{"supported": true},
 				"etag":   map[string]any{"supported": true},
 				"sort":   map[string]any{"supported": true},
-			})
+			}); err != nil {
+				t.Error(err)
+			}
 		case r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			if err := json.NewEncoder(w).Encode(map[string]any{
 				"totalResults": 1,
 				"Resources":    []any{map[string]any{"id": "remote-1"}},
-			})
+			}); err != nil {
+				t.Error(err)
+			}
 		case r.Method == http.MethodDelete:
 			w.WriteHeader(http.StatusNoContent)
 		case r.Method == http.MethodPost:
 			w.Header().Set("ETag", `"v1"`)
 			w.WriteHeader(http.StatusCreated)
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"})
+			if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"}); err != nil {
+				t.Error(err)
+			}
 		default:
 			w.Header().Set("ETag", `"v2"`)
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"})
+			if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"}); err != nil {
+				t.Error(err)
+			}
 		}
 	})
 	return client, recorded
@@ -225,7 +233,9 @@ func TestClient_SearchBuildsSingleEqualityFilter(t *testing.T) {
 func TestClient_UnknownErrorStatusIsNotRetryable(t *testing.T) {
 	client := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
-		_ = json.NewEncoder(w).Encode(map[string]any{"detail": "invalidValue", "scimType": "invalidValue"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"detail": "invalidValue", "scimType": "invalidValue"}); err != nil {
+			t.Error(err)
+		}
 	})
 	_, _, err := client.CreateUser(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("userName", "username")}, map[string]any{"username": "alice"})
 	if err == nil {

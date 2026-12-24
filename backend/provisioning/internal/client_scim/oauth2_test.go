@@ -64,7 +64,9 @@ func newOAuth2Downstream(t *testing.T, expiresIn int) *oauth2Downstream {
 			body["expires_in"] = down.expiresIn
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(body)
+		if err := json.NewEncoder(w).Encode(body); err != nil {
+			t.Error(err)
+		}
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		down.scimRequests.Add(1)
@@ -77,7 +79,9 @@ func newOAuth2Downstream(t *testing.T, expiresIn int) *oauth2Downstream {
 		}
 		w.Header().Set("Content-Type", "application/scim+json")
 		w.WriteHeader(http.StatusCreated)
-		_ = json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"})
+		if err := json.NewEncoder(w).Encode(map[string]any{"id": "remote-1"}); err != nil {
+			t.Error(err)
+		}
 	})
 	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
@@ -418,9 +422,11 @@ func TestClient_OAuth2ClientCredentials_RetriesOnceWhenTheDownstreamAlwaysReject
 	mux.HandleFunc("/oauth2/token", func(w http.ResponseWriter, _ *http.Request) {
 		tokenRequests.Add(1)
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		if err := json.NewEncoder(w).Encode(map[string]any{
 			"access_token": "issued", "token_type": "Bearer", "expires_in": 3600,
-		})
+		}); err != nil {
+			t.Error(err)
+		}
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
 		// トークンは発行されるが、SCIM の接点は常に拒否する。

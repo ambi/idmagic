@@ -17,8 +17,8 @@ done <<'JARS'
 b6efb2182cdd3a59d0268047b56efb307004141a1fd248c79e2723f66a429fd4 org/easyssf/easyssf-core/0.9.0/easyssf-core-0.9.0.jar
 6a351ec8ca005ea0949f6130890e138cf3615b733206e55989fb5cbf73d79736 org/easyssf/easyssf-receiver/0.9.0/easyssf-receiver-0.9.0.jar
 33152ea83ec50d22706fdaf3b07acbcd716f9a68edcabdd7c4d02843cbdcdcf6 com/nimbusds/nimbus-jose-jwt/10.9.1/nimbus-jose-jwt-10.9.1.jar
-7b751d952061954d5abfed7181c1f645d336091b679891591d63329c622eb832 org/slf4j/slf4j-api/2.0.17/slf4j-api-2.0.17.jar
-ddfea59ac074c6d3e24ac2c38622d2d963895e17f70b38ed4bdae4d780be6964 org/slf4j/slf4j-simple/2.0.17/slf4j-simple-2.0.17.jar
+7e1446499b359675d8aabe6af2de86b85e72ae8a2a932c0b40d0e5ba57097439 org/slf4j/slf4j-api/2.0.20/slf4j-api-2.0.20.jar
+8e701404786a4f87219d39d4853c86dfe4e86ae99376a39749df6c08e75022e0 org/slf4j/slf4j-simple/2.0.20/slf4j-simple-2.0.20.jar
 JARS
 
 receiver="$jars/receiver"

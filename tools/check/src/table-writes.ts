@@ -30,9 +30,7 @@ export type TableWrite = {
 
 /** クエリ入力を置いたパッケージの分類。テーブルの所有者と照合する名前を決める。 */
 export type QueryWriter =
-  | { kind: 'module'; name: string }
-  | { kind: 'shared' }
-  | { kind: 'composition' }
+  { kind: 'module'; name: string } | { kind: 'shared' } | { kind: 'composition' }
 
 export type QueryInput = {
   path: string

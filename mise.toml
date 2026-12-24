@@ -1,34 +1,30 @@
 min_version = "2026.10.0"
 
 [tools]
-go = "1.27.4"
-bun = "1.4.5"
-"aqua:opentofu/opentofu" = "1.13.11"
-"aqua:golangci/golangci-lint" = "2.15.0"
-# 1.31.1 までの配布バイナリは PostgreSQL のパーサーを起動のたびに WebAssembly からコンパイルし、
-# `sqlc parse` に約 0.5 秒かかる。純 Go のパーサー（oliphant）を含む版はまだリリースされていないので、
-# 検証した main のコミットを Go の擬似バージョンで固定する。コミットのハッシュで書くと、
-# update-development-tools が 1.31.1 を新しい版とみなして戻す。リリースされたら aqua の版指定へ戻す（#228）。
-"go:github.com/sqlc-dev/sqlc/cmd/sqlc" = "1.31.2-0.20261209144432-2f3020603c46"
+go = "1.27.5"
+bun = "1.5.0"
+"aqua:opentofu/opentofu" = "1.13.13"
+"aqua:golangci/golangci-lint" = "2.16.0"
+"aqua:sqlc-dev/sqlc" = "1.32.0"
 "aqua:kubernetes-sigs/kustomize" = "5.8.3"
-"aqua:sqldef/sqldef/psqldef" = "3.11.31"
+"aqua:sqldef/sqldef/psqldef" = "3.11.32"
 # 出力の形が版で変わるとスキーマを変えていない差分が出るので、更新したら generate-schema-reference で作り直す。
 "aqua:k1LoW/tbls" = "1.97.0"
 "aqua:jqlang/jq" = "1.8.2"
 "aqua:koalaman/shellcheck" = "0.12.0"
 "aqua:zizmorcore/zizmor" = "1.33.1"
-"aqua:betterleaks/betterleaks" = "1.10.1"
-"aqua:google/osv-scanner" = "2.7.1"
+"aqua:betterleaks/betterleaks" = "2.0.3"
+"aqua:google/osv-scanner" = "2.8.1"
 # 変異テストは局所的に走らせる道具で、ゲートには入っていない。それでもバージョンを固定するのは、
 # 生成される変異の集合がバージョンで変わり、issue や Pull Request に残した一覧が再現できなくなるためである。
-"go:github.com/ambi/gamut/cmd/gamut" = "0.2.0"
+"go:github.com/ambi/gamut/cmd/gamut" = "0.2.1"
 # AGENTS.md のツール表が指定する CLI と、タスクが呼ぶ検索と GitHub の CLI。
 # 実行環境ごとに別の経路で入れると版と実装がずれるので、取得元、版、対応 OS をここで固定する。
 "aqua:BurntSushi/ripgrep" = "16.0.0"
 "aqua:sharkdp/fd" = "10.5.2"
-"aqua:ast-grep/ast-grep" = "0.51.3"
-"aqua:mikefarah/yq" = "4.54.3"
-"aqua:cli/cli" = "2.106.1"
+"aqua:ast-grep/ast-grep" = "0.51.4"
+"aqua:mikefarah/yq" = "4.55.1"
+"aqua:cli/cli" = "2.108.0"
 "github:yusukebe/ax" = { version = "0.1.25", bin = "ax" }
 # 1.1.0 は既定を行ごとの置換に変え、配布物の `sd --version` は 1.0.0 と表示する。
 # AGENTS.md に書いた振る舞い（-F での `$` とバックスラッシュ、一致 0 件の終了コード）は、更新したら確かめ直す。
@@ -499,7 +495,7 @@ run_shellcheck() { git ls-files -z '*.sh' | xargs -0 shellcheck -e SC2030,SC2031
 
 check shellcheck run_shellcheck
 check zizmor zizmor --no-progress .github/workflows
-check betterleaks betterleaks dir . --config .betterleaks.toml --redact --no-banner
+check betterleaks betterleaks fs . --config .betterleaks.toml --redact --validate=false --analyze=false
 
 if [ -n "$failed" ]; then
   echo "failed:$failed" >&2
@@ -543,7 +539,7 @@ exec osv-scanner scan source \
 [tasks.audit-secrets-history]
 description = "Scan the whole Git history for secrets"
 # 履歴の走査だけは lint-repo に混ぜない。毎回のゲートに入れるには重く、監査として明示的に呼ぶものである。
-run = "betterleaks git . --config .betterleaks.toml --redact --no-banner"
+run = "betterleaks git . --config .betterleaks.toml --redact --validate=false --analyze=false"
 
 # ---- 作業の文脈と仕様の調査 ----
 
@@ -1031,7 +1027,7 @@ description = "Record upstream SAML responses from a local Keycloak dev server i
 run = '''
 #!/usr/bin/env sh
 set -eu
-go run ./backend/authentication/internal/federation/testing_samlrecord -image quay.io/keycloak/keycloak:26.8.2 "$@"
+go run ./backend/authentication/internal/federation/testing_samlrecord -image quay.io/keycloak/keycloak:26.8.4 "$@"
 '''
 
 [tasks.record-webauthn]
@@ -1066,8 +1062,8 @@ test "$#" -ge 1 || { echo "usage: mise run record-transit -- <vault|openbao> [-o
 product="$1"
 shift
 case "$product" in
-  vault) server="vault@2.2.2" ;;
-  openbao) server="openbao@2.7.3" ;;
+  vault) server="vault@2.2.3" ;;
+  openbao) server="openbao@2.7.4" ;;
   *) echo "unknown product: $product; want vault or openbao" >&2; exit 2 ;;
 esac
 mise exec "$server" -- go run ./backend/shared/testing_transitrecord -product "$product" "$@"
@@ -1407,7 +1403,7 @@ go run ./backend/cmd/idmagic-seed --environment "${1:-development}" --profile pe
 [tasks.ansible-single-host]
 description = "Manage and use the locked single-host Ansible environment"
 hide = true
-tools = { uv = "0.13.14" }
+tools = { uv = "0.14.0" }
 run = '''
 #!/usr/bin/env sh
 set -eu
@@ -1564,9 +1560,9 @@ docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary < "$rendere
 [tasks.check-monitoring]
 description = "Validate Prometheus, Alloy, Grafana, and Kubernetes monitoring assets"
 run = [
-  "docker run --rm --entrypoint promtool -v \"$PWD:/workspace:ro\" prom/prometheus:v3.16.0 check rules /workspace/infra/docker/prometheus-rules.yml",
-  "docker run --rm -v \"$PWD:/workspace:ro\" grafana/alloy:v1.22.0 validate /workspace/infra/docker/alloy-config.alloy",
-  "docker run --rm -e HOSTNAME=validation-node -v \"$PWD:/workspace:ro\" grafana/alloy:v1.22.0 validate /workspace/infra/k8s/monitoring/loki/alloy-config.alloy",
+  "docker run --rm --entrypoint promtool -v \"$PWD:/workspace:ro\" prom/prometheus:v3.17.0 check rules /workspace/infra/docker/prometheus-rules.yml",
+  "docker run --rm -v \"$PWD:/workspace:ro\" grafana/alloy:v1.23.0 validate /workspace/infra/docker/alloy-config.alloy",
+  "docker run --rm -e HOSTNAME=validation-node -v \"$PWD:/workspace:ro\" grafana/alloy:v1.23.0 validate /workspace/infra/k8s/monitoring/loki/alloy-config.alloy",
   "jq empty infra/docker/grafana-dashboard.json",
   "kustomize build infra/k8s/monitoring > /dev/null",
   "kustomize build infra/k8s/monitoring/operator > /dev/null",
@@ -1589,7 +1585,7 @@ export PUBLIC_HOST=validation.example.com POSTGRES_PASSWORD="${RANDOM}${RANDOM}"
 digest=sha256:0000000000000000000000000000000000000000000000000000000000000000
 export IDMAGIC_IMAGE="asia-northeast1-docker.pkg.dev/validation/idmagic/idmagic@$digest"
 export FRONTEND_IMAGE="asia-northeast1-docker.pkg.dev/validation/idmagic/idmagic-frontend@$digest"
-export POSTGRES_IMAGE="postgres:18-alpine@$digest" PSQLDEF_IMAGE="sqldef/psqldef:3.11.31@$digest"
+export POSTGRES_IMAGE="postgres:18-alpine@$digest" PSQLDEF_IMAGE="sqldef/psqldef:3.11.32@$digest"
 docker compose -f infra/deploy/single-host/compose.yaml --profile tools --profile restore config --format json |
   jq -e '.networks.restore.internal
     and (.services["restore-postgres"] | (.ports == null and .volumes == null and .tmpfs == ["/var/lib/postgresql"] and (.networks | keys) == ["restore"]))
