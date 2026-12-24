@@ -81,7 +81,7 @@ export const adminAgentsDictionary = defineDictionary(
     dismissConfirm: 'キャンセル',
     confirmKill: 'エージェントを緊急停止',
     confirmDeleteAgentPrompt:
-      'このエージェントを削除しますか？　紐付けされたクレデンシャルも解除されます。',
+      'このエージェントを削除しますか？　このエージェントは認証できなくなります。',
     confirmDelete: 'エージェントを削除',
     selectAgentPrompt: 'エージェントを選択してください。',
     genericOpError: '操作を完了できませんでした。',
@@ -183,7 +183,7 @@ export const adminAgentsDictionary = defineDictionary(
       'Kill this agent? This is a one-way action and cannot be undone. Once killed, it cannot be re-enabled and all credentials are invalidated.',
     dismissConfirm: 'Cancel',
     confirmKill: 'Kill agent',
-    confirmDeleteAgentPrompt: 'Delete this agent? Bound credentials will also be unbound.',
+    confirmDeleteAgentPrompt: 'Delete this agent? It will no longer be able to authenticate.',
     confirmDelete: 'Delete agent',
     selectAgentPrompt: 'Select an agent.',
     genericOpError: "Couldn't complete the action.",
