@@ -22,14 +22,15 @@ const reasonOperationAssignmentRequired = "operation_assignment_required"
 var preparationMethods = []string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}
 
 type resourceOperation struct {
-	Rule        oauthdomain.ResourceAccessRule
 	Registered  bool
 	Preparation bool
 	// Tool はツールの呼び出しでだけ真で、ResourceID がツール名である。
 	Tool bool
 }
 
-func resolveResourceOperation(server *oauthdomain.McpResourceServer, in ResourceAccessRequest) resourceOperation {
+// resolveResourceOperation は評価する操作を決める。組み込みの型のほかは、あるリソースサーバーから別の資源の関係を
+// 探索させないために、登録のない操作として扱う (REQ-OAUTH2-062)。
+func resolveResourceOperation(in ResourceAccessRequest) resourceOperation {
 	switch {
 	case in.ResourceType == spec.ResourceTypeMcpMethod && in.Relation == "access":
 		return resourceOperation{Registered: slices.Contains(preparationMethods, in.ResourceID), Preparation: true}
@@ -38,18 +39,12 @@ func resolveResourceOperation(server *oauthdomain.McpResourceServer, in Resource
 		valid := in.ResourceID != "" && utf8.RuneCountInString(in.ResourceID) <= rules.MaxToolNameChars
 		return resourceOperation{Registered: valid, Tool: true}
 	}
-	rule, ok := server.RuleFor(in.ResourceType, in.Relation)
-	return resourceOperation{Rule: rule, Registered: ok}
+	return resourceOperation{}
 }
 
 func operationPermission(ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, operation resourceOperation, in ResourceAccessRequest, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
 	if operation.Tool {
 		return checkToolStage(ctx, deps.Relations, server, string(in.ToolImpact), subject, actors, scopes)
-	}
-	for _, required := range operation.Rule.Scopes {
-		if !slices.Contains(scopes, required) {
-			return accessports.RelationDecision{Reasons: []string{"scope_subset_of_client_scope"}}, nil
-		}
 	}
 	return accessports.RelationDecision{Permitted: true}, nil
 }

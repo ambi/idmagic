@@ -341,7 +341,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 		TenantRepo:   tenants,
 		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule.GroupRepo, AttrSchemaRepo: idmModule.AttrSchemaRepo},
 		KeyStore:     keyStore,
-		OAuth2:       oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer},
+		OAuth2:       oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.WithMcpToolDiscoveryHTTPClient(unreachableMcpServers()),
 	}
 	for _, option := range options {
 		option(stack)

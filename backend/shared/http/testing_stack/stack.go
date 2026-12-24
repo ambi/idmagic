@@ -27,6 +27,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/cookiejar"
@@ -627,6 +628,12 @@ func WithMcpToolDiscoveryHTTPClient(client *http.Client) Option {
 	return func(b *builder) { b.deps.OAuth2 = b.deps.OAuth2.WithMcpToolDiscoveryHTTPClient(client) }
 }
 
+type unreachableTransport struct{}
+
+func (unreachableTransport) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("the MCP server is unreachable in tests")
+}
+
 func WithAdmissionBudget(budget support.AdmissionBudget) Option {
 	return func(b *builder) { b.deps.Admission = budget }
 }
@@ -737,7 +744,9 @@ func New(t *testing.T, options ...Option) *Stack {
 			TenantRepo:   tenants,
 			IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: groups, AttrSchemaRepo: idmModule.AttrSchemaRepo},
 			SigningKeys:  signingkeys.Module{KeyStore: keyStore},
-			OAuth2:       oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer},
+			OAuth2: oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.
+				// 接続先の登録は公開された MCP サーバーのメタデータを読む。テストを外へ出さないように通信を失敗させる。
+				WithMcpToolDiscoveryHTTPClient(&http.Client{Transport: unreachableTransport{}}),
 		},
 	}
 	for _, option := range options {

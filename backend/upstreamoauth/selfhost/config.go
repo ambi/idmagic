@@ -47,15 +47,6 @@ type ConnectorConfig struct {
 	ClientSecretFile        string                                      `yaml:"client_secret_file"`
 	TokenEndpointAuthMethod upstreamoauthdomain.TokenEndpointAuthMethod `yaml:"token_endpoint_auth_method"`
 	AllowedScopes           []string                                    `yaml:"allowed_scopes"`
-	Rules                   []RuleConfig                                `yaml:"rules"`
-}
-
-type RuleConfig struct {
-	ID             string   `yaml:"id"`
-	Method         string   `yaml:"method"`
-	Origin         string   `yaml:"origin"`
-	PathPrefix     string   `yaml:"path_prefix"`
-	RequiredScopes []string `yaml:"required_scopes"`
 }
 
 func (c Config) Validate() error {
@@ -168,9 +159,6 @@ func (c ConnectorConfig) connector(tenant string) (*upstreamoauthdomain.Connecto
 		method = upstreamoauthdomain.AuthMethodClientSecretBasic
 	}
 	connector := &upstreamoauthdomain.Connector{ID: c.ID, TenantID: tenant, Name: c.Name, Status: upstreamoauthdomain.ConnectorActive, AuthorizationEndpoint: c.AuthorizationEndpoint, TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint, ClientID: c.ClientID, ClientSecret: secret, TokenEndpointAuthMethod: method, AllowedScopes: c.AllowedScopes, Version: 1, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
-	for _, rule := range c.Rules {
-		connector.Rules = append(connector.Rules, upstreamoauthdomain.ExecutionRule(rule))
-	}
 	if err := connector.Validate(); err != nil {
 		return nil, err
 	}

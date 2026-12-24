@@ -314,6 +314,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	}
 	oauthRoutes := oauth2.RouteDeps{
 		McpForwarder:              upstreamoauthmanaged.McpForwarder(d.UpstreamOAuth, d.Emit),
+		McpConnectors:             upstreamoauthmanaged.McpConnectorRegistrar(d.UpstreamOAuth, d.Emit),
 		WorkloadVerifier:          workloadVerifier,
 		WAGTrust:                  d.WorkloadIdentity.WAGService(),
 		IDJAGTrust:                idJagTrust,

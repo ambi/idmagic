@@ -3,6 +3,8 @@ package handlers_http_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"maps"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +21,7 @@ import (
 
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/oauth2"
+	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
@@ -32,6 +35,11 @@ func newAdminMcpResourceServerHandler() *echo.Echo {
 }
 
 func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
+	return newAdminMcpResourceServerHandlerReading(unreachableMcpServers(), clients, supplied...)
+}
+
+// newAdminMcpResourceServerHandlerReading は、登録する MCP サーバーのメタデータを mcpServers から読む。
+func newAdminMcpResourceServerHandlerReading(mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
 	users := idmanagement.NewMemoryModule().UserRepo
 	var servers oauthports.McpResourceServerRepository = oauth2memory.NewMcpResourceServerRepository()
 	if len(supplied) > 0 {
@@ -49,7 +57,7 @@ func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientReposit
 	e := echo.New()
 	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://idp.test",
-		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(), ClientRepo: clients},
+		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(), ClientRepo: clients}.WithMcpToolDiscoveryHTTPClient(mcpServers),
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	return e
@@ -156,40 +164,96 @@ func TestAdminMcpResourceServerAccessTokenTTL(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-137: 接続先の作成で未指定は必須、明示した false は保存し、更新での省略は維持する。
-func TestAdminMcpResourceServerDPoPRequirement(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+//spec:covers REQ-OAUTH2-137: 作成で省略したときは MCP サーバーのメタデータの宣言に従い、宣言がないか読めなければ不要として保存する。
+//verify:operation CreateAdminMcpResourceServer: dpop_bound_access_tokens_required を省略した作成の応答
+func TestAdminMcpResourceServerFollowsTheDeclaredDPoPRequirement(t *testing.T) {
+	const resource = "https://mcp.example.com/tools/github"
+	const pathMetadata = "https://mcp.example.com/.well-known/oauth-protected-resource/tools/github"
+	const rootMetadata = "https://mcp.example.com/.well-known/oauth-protected-resource"
+	declaring := `{"resource":"` + resource + `","dpop_bound_access_tokens_required":true}`
+	for name, tc := range map[string]struct {
+		documents map[string]string
+		status    int
+		want      bool
+	}{
+		"declared at the path":       {map[string]string{pathMetadata: declaring}, http.StatusOK, true},
+		"declared at the root":       {map[string]string{rootMetadata: declaring}, http.StatusOK, true},
+		"declared as not required":   {map[string]string{pathMetadata: `{"resource":"` + resource + `","dpop_bound_access_tokens_required":false}`}, http.StatusOK, false},
+		"no declaration":             {map[string]string{pathMetadata: `{"resource":"` + resource + `","authorization_servers":["https://idp.test"]}`}, http.StatusOK, false},
+		"declared for another":       {map[string]string{pathMetadata: `{"resource":"https://other.example/","dpop_bound_access_tokens_required":true}`}, http.StatusOK, false},
+		"declaration of wrong type":  {map[string]string{pathMetadata: `{"resource":"` + resource + `","dpop_bound_access_tokens_required":"true"}`}, http.StatusOK, false},
+		"not a JSON document":        {map[string]string{pathMetadata: "<html>"}, http.StatusOK, false},
+		"no metadata":                {nil, http.StatusOK, false},
+		"error with a declared body": {map[string]string{pathMetadata: declaring}, http.StatusInternalServerError, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &http.Client{Transport: mcpServerTransport(func(r *http.Request) (*http.Response, error) {
+				if r.Method != http.MethodGet || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+					t.Errorf("unexpected request %s %s %v", r.Method, r.URL, r.Header)
+				}
+				recorder := httptest.NewRecorder()
+				if document, found := tc.documents[r.URL.String()]; found {
+					recorder.WriteHeader(tc.status)
+					_, _ = recorder.WriteString(document)
+				} else {
+					recorder.WriteHeader(http.StatusNotFound)
+				}
+				return recorder.Result(), nil
+			})}
+			e := newAdminMcpResourceServerHandlerReading(client, oauth2.NewMemoryModule().ClientRepo)
+			csrf, cookie := adminCSRF(t, e)
+			created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, map[string]any{"resource": resource, "name": "GitHub"})
+			var body map[string]any
+			if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if created.Code != http.StatusCreated || body["dpop_bound_access_tokens_required"] != tc.want {
+				t.Fatalf("status=%d body=%v, want required=%v", created.Code, body, tc.want)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-OAUTH2-137: 明示した値はメタデータを読まずに保存し、更新での省略は維持し、属性のない既存の登録は必須として扱う。
+func TestAdminMcpResourceServerKeepsTheDPoPRequirement(t *testing.T) {
+	reads := 0
+	client := &http.Client{Transport: mcpServerTransport(func(*http.Request) (*http.Response, error) {
+		reads++
+		return nil, errors.New("unreachable")
+	})}
+	servers := oauth2memory.NewMcpResourceServerRepository()
+	servers.Seed(&oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, ID: "legacy", Resource: "https://legacy.example/mcp", Name: "Legacy",
+		Scopes: []string{}, State: oauthdomain.McpResourceServerActive,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	})
+	e := newAdminMcpResourceServerHandlerReading(client, oauth2.NewMemoryModule().ClientRepo, servers)
 	csrf, cookie := adminCSRF(t, e)
 	path := "/api/admin/v1/mcp-resource-servers"
-	created := adminJSONRequest(t, e, http.MethodPost, path, csrf, cookie, validMcpResourceServerPayload())
-	var body map[string]any
-	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	if created.Code != http.StatusCreated || body["dpop_bound_access_tokens_required"] != true {
-		t.Fatalf("default: status=%d body=%v", created.Code, body)
-	}
-	path += "/" + body["id"].(string)
-	for _, update := range []map[string]any{{"dpop_bound_access_tokens_required": false}, {"name": "Renamed"}} {
-		got := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, update)
-		clear(body)
-		if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
-			t.Fatal(err)
+	send := func(method, path string, payload map[string]any, status int) map[string]any {
+		t.Helper()
+		got := adminJSONRequest(t, e, method, path, csrf, cookie, payload)
+		var body map[string]any
+		if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil || got.Code != status {
+			t.Fatalf("%s %s: status=%d body=%s err=%v", method, path, got.Code, got.Body, err)
 		}
-		if got.Code != http.StatusOK || body["dpop_bound_access_tokens_required"] != false {
-			t.Fatalf("update: status=%d body=%v", got.Code, body)
+		return body
+	}
+	for _, required := range []bool{true, false} {
+		payload := validMcpResourceServerPayload()
+		payload["resource"] = fmt.Sprintf("https://mcp.example.com/%v", required)
+		payload["dpop_bound_access_tokens_required"] = required
+		created := send(http.MethodPost, path, payload, http.StatusCreated)
+		renamed := send(http.MethodPatch, path+"/"+created["id"].(string), map[string]any{"name": "Renamed"}, http.StatusOK)
+		if created["dpop_bound_access_tokens_required"] != required || renamed["dpop_bound_access_tokens_required"] != required {
+			t.Fatalf("explicit %v: created=%v renamed=%v", required, created, renamed)
 		}
 	}
-	payload := validMcpResourceServerPayload()
-	payload["resource"] = "https://mcp.example.com/bearer"
-	payload["dpop_bound_access_tokens_required"] = false
-	got := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
-	clear(body)
-	if err := json.Unmarshal(got.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
+	if legacy := send(http.MethodPatch, path+"/legacy", map[string]any{"name": "Renamed"}, http.StatusOK); legacy["dpop_bound_access_tokens_required"] != true {
+		t.Fatalf("legacy=%v", legacy)
 	}
-	if got.Code != http.StatusCreated || body["dpop_bound_access_tokens_required"] != false {
-		t.Fatalf("explicit: status=%d body=%v", got.Code, body)
+	if reads != 0 {
+		t.Fatalf("read the metadata %d times", reads)
 	}
 }
 
@@ -296,43 +360,34 @@ func TestAdminMcpResourceServerRequiresAdmin(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: 規則の往復、省略した更新、Gateway の項目と不正な規則の拒否
-//verify:operation CreateAdminMcpResourceServer: access_rules の本文、Gateway の項目と拒否の状態コード
-//verify:operation UpdateAdminMcpResourceServer: access_rules の本文、Gateway の項目と拒否の状態コード
-func TestAdminMcpResourceServerAccessRules(t *testing.T) {
+//spec:covers REQ-OAUTH2-064: 操作の規則と Gateway の項目を応答に含めず、作成と更新で拒否すること
+//verify:operation CreateAdminMcpResourceServer: 操作の規則と Gateway の項目の拒否の状態コード
+//verify:operation UpdateAdminMcpResourceServer: 操作の規則と Gateway の項目の拒否の状態コード
+func TestAdminMcpResourceServerRefusesRulesAndGatewayFields(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)
-	rules := []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"docs.read"}}}
-	payload := validMcpResourceServerPayload()
-	payload["access_rules"] = rules
-
-	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload)
+	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create status=%d body=%s", created.Code, created.Body.String())
 	}
-	var body struct {
-		ID          string           `json:"id"`
-		AccessRules []map[string]any `json:"access_rules"`
-	}
+	var body map[string]any
 	if err := json.Unmarshal(created.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.AccessRules) != 1 || strings.Contains(created.Body.String(), `"client_id"`) || strings.Contains(created.Body.String(), `"hosting"`) {
-		t.Fatalf("created=%s", created.Body.String())
+	for _, field := range []string{"access_rules", "client_id", "hosting", "downstream"} {
+		if _, present := body[field]; present {
+			t.Fatalf("the response has %s: %s", field, created.Body.String())
+		}
 	}
-
-	path := "/api/admin/v1/mcp-resource-servers/" + body.ID
-	updated := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{"name": "renamed", "scopes": []string{"docs.read"}})
-	if updated.Code != http.StatusOK || !strings.Contains(updated.Body.String(), `"relation":"viewer"`) {
-		t.Fatalf("省略した更新: status=%d body=%s", updated.Code, updated.Body.String())
-	}
+	path := "/api/admin/v1/mcp-resource-servers/" + body["id"].(string)
 
 	other := validMcpResourceServerPayload()
 	other["resource"] = "https://mcp.example.com/tools/other"
 	for field, value := range map[string]any{
-		"client_id":  "gateway",
-		"hosting":    "managed",
-		"downstream": map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}},
+		"client_id":    "gateway",
+		"hosting":      "managed",
+		"downstream":   map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}},
+		"access_rules": []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"docs.read"}}},
 	} {
 		withField := maps.Clone(other)
 		withField[field] = value
@@ -341,16 +396,6 @@ func TestAdminMcpResourceServerAccessRules(t *testing.T) {
 		}
 		if rec := adminJSONRequest(t, e, http.MethodPatch, path, csrf, cookie, map[string]any{field: value}); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_request") {
 			t.Fatalf("更新の %s: status=%d body=%s", field, rec.Code, rec.Body.String())
-		}
-	}
-	other["access_rules"] = []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"not-allowed"}}}
-	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest {
-		t.Fatalf("範囲外のスコープ: status=%d", rec.Code)
-	}
-	for _, builtIn := range []string{"idmagic_mcp_operation", "idmagic_mcp_method"} {
-		other["access_rules"] = []map[string]any{{"resource_type": builtIn, "relation": "invoke", "scopes": []string{"docs.read"}}}
-		if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, other); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_resource_server") {
-			t.Fatalf("組み込みの型 %s: status=%d body=%s", builtIn, rec.Code, rec.Body.String())
 		}
 	}
 	listed := listMcpResourceServers(t, e)

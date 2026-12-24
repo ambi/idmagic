@@ -3,12 +3,12 @@ package usecases
 import (
 	"context"
 	"errors"
-	"net/url"
 
 	upstreamoauthdomain "github.com/ambi/idmagic/backend/upstreamoauth/internal/domain"
 )
 
-// ExecuteInput は代理実行の入力である。
+// ExecuteInput は代理実行の入力である。URL は、呼び出し元の Gateway が登録した上流から決めた送信先である
+// (REQ-UPSTREAMOAUTH-016)。
 type ExecuteInput struct {
 	TenantID, ConnectorID, Method, URL string
 	Headers                            map[string]string
@@ -16,14 +16,14 @@ type ExecuteInput struct {
 }
 
 func authorize(
-	ctx context.Context, deps Deps, in ExecuteInput, token upstreamoauthdomain.CallerToken, target *url.URL, refusal string,
-) (*upstreamoauthdomain.Connector, upstreamoauthdomain.ExecutionRule, error) {
-	deny := func(reason string, err error) (*upstreamoauthdomain.Connector, upstreamoauthdomain.ExecutionRule, error) {
+	ctx context.Context, deps Deps, in ExecuteInput, token upstreamoauthdomain.CallerToken, refusal string,
+) (*upstreamoauthdomain.Connector, error) {
+	deny := func(reason string, err error) (*upstreamoauthdomain.Connector, error) {
 		deps.emit(&upstreamoauthdomain.UpstreamOAuthExecutionDenied{
 			At: deps.now(), TenantID: in.TenantID, ConnectorID: in.ConnectorID,
 			UserID: token.Subject, AgentID: token.ActingAgent(), Reason: reason,
 		})
-		return nil, upstreamoauthdomain.ExecutionRule{}, err
+		return nil, err
 	}
 	if refusal != "" {
 		return deny(refusal, ErrAccessDenied)
@@ -33,25 +33,19 @@ func authorize(
 		return deny("connector_unavailable", err)
 	}
 	if err != nil {
-		return nil, upstreamoauthdomain.ExecutionRule{}, ErrTemporarilyUnavailable
-	}
-	rule, matched := connector.MatchRule(in.Method, target)
-	if !matched {
-		return deny(upstreamoauthdomain.ReasonRuleMismatch, ErrAccessDenied)
+		return nil, ErrTemporarilyUnavailable
 	}
 	connection, err := deps.Connections.Find(ctx, in.TenantID, in.ConnectorID, token.Subject)
 	if err != nil {
-		return nil, upstreamoauthdomain.ExecutionRule{}, ErrTemporarilyUnavailable
+		return nil, ErrTemporarilyUnavailable
 	}
 	switch {
 	case connection == nil:
 		return deny("connection_not_found", ErrConnectionNotFound)
 	case connection.Status != upstreamoauthdomain.ConnectionActive:
 		return deny("connection_reauthorization_required", ErrReauthorizationRequired)
-	case !connection.HasScopes(rule.RequiredScopes):
-		return deny(upstreamoauthdomain.ReasonScopeInsufficient, ErrAccessDenied)
 	}
-	return connector, rule, nil
+	return connector, nil
 }
 
 func translateRefreshError(err error) error {

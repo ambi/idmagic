@@ -57,7 +57,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	}}})
 	// 宛先と別の登録済みのリソースは、許可の流用を試す相手である。
 	other := *server
-	other.ID, other.Resource, other.AccessRules = "downstream-other", exchangeOtherDownstream, nil
+	other.ID, other.Resource = "downstream-other", exchangeOtherDownstream
 	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
 		t.Fatal(err)
 	}

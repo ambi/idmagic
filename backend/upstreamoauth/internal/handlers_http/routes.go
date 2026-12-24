@@ -49,31 +49,8 @@ type connectorResponse struct {
 	TokenEndpointAuthMethod upstreamoauthdomain.TokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 	ClientSecretConfigured  bool                                        `json:"client_secret_configured"`
 	AllowedScopes           []string                                    `json:"allowed_scopes"`
-	Rules                   []executionRuleResponse                     `json:"rules"`
 	CreatedAt               time.Time                                   `json:"created_at"`
 	UpdatedAt               time.Time                                   `json:"updated_at"`
-}
-
-type executionRuleResponse struct {
-	ID             string   `json:"id"`
-	Method         string   `json:"method"`
-	Origin         string   `json:"origin"`
-	PathPrefix     string   `json:"path_prefix"`
-	RequiredScopes []string `json:"required_scopes"`
-}
-
-func toExecutionRuleResponses(rules []upstreamoauthdomain.ExecutionRule) []executionRuleResponse {
-	if rules == nil {
-		return nil
-	}
-	out := make([]executionRuleResponse, len(rules))
-	for i, rule := range rules {
-		out[i] = executionRuleResponse{
-			ID: rule.ID, Method: rule.Method, Origin: rule.Origin, PathPrefix: rule.PathPrefix,
-			RequiredScopes: rule.RequiredScopes,
-		}
-	}
-	return out
 }
 
 func toConnectorResponse(c *upstreamoauthdomain.Connector) connectorResponse {
@@ -81,7 +58,7 @@ func toConnectorResponse(c *upstreamoauthdomain.Connector) connectorResponse {
 		ID: c.ID, TenantID: c.TenantID, Name: c.Name, Status: c.Status, AuthorizationEndpoint: c.AuthorizationEndpoint,
 		TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint, ClientID: c.ClientID,
 		TokenEndpointAuthMethod: c.TokenEndpointAuthMethod, ClientSecretConfigured: c.ClientSecret != "",
-		AllowedScopes: c.AllowedScopes, Rules: toExecutionRuleResponses(c.Rules), CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
+		AllowedScopes: c.AllowedScopes, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
 
@@ -94,7 +71,6 @@ type connectorCreateRequest struct {
 	TokenEndpointAuthMethod upstreamoauthdomain.TokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 	ClientSecret            string                                      `json:"client_secret"`
 	AllowedScopes           []string                                    `json:"allowed_scopes"`
-	Rules                   []upstreamoauthdomain.ExecutionRule         `json:"rules"`
 }
 
 // invalidConnector、connectorConflict、connectorMissing は、Connector の管理の操作が返すエラーを
@@ -136,7 +112,7 @@ func (d Deps) handleCreateConnector(c *echo.Context) error {
 		TenantID: support.RequestTenantID(c), Name: req.Name, AuthorizationEndpoint: req.AuthorizationEndpoint,
 		TokenEndpoint: req.TokenEndpoint, RevocationEndpoint: req.RevocationEndpoint, ClientID: req.ClientID,
 		TokenEndpointAuthMethod: req.TokenEndpointAuthMethod, ClientSecret: req.ClientSecret,
-		AllowedScopes: req.AllowedScopes, Rules: req.Rules,
+		AllowedScopes: req.AllowedScopes,
 	})
 	if body, ok := invalidConnector(err); ok {
 		return r.Status400(c, body)
@@ -191,7 +167,6 @@ type connectorUpdateRequest struct {
 	TokenEndpointAuthMethod *upstreamoauthdomain.TokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 	ClientSecret            *string                                      `json:"client_secret"`
 	AllowedScopes           *[]string                                    `json:"allowed_scopes"`
-	Rules                   *[]upstreamoauthdomain.ExecutionRule         `json:"rules"`
 }
 
 func (d Deps) handleUpdateConnector(c *echo.Context) error {
@@ -209,7 +184,7 @@ func (d Deps) handleUpdateConnector(c *echo.Context) error {
 	connector, err := upstreamoauthusecases.UpdateConnector(c.Request().Context(), d.UseCases, support.RequestTenantID(c), c.Param("id"), upstreamoauthusecases.ConnectorChanges{
 		Name: req.Name, Status: req.Status, AuthorizationEndpoint: req.AuthorizationEndpoint, TokenEndpoint: req.TokenEndpoint,
 		RevocationEndpoint: req.RevocationEndpoint, ClientID: req.ClientID, TokenEndpointAuthMethod: req.TokenEndpointAuthMethod,
-		ClientSecret: req.ClientSecret, AllowedScopes: req.AllowedScopes, Rules: req.Rules,
+		ClientSecret: req.ClientSecret, AllowedScopes: req.AllowedScopes,
 	})
 	if body, ok := invalidConnector(err); ok {
 		return r.Status400(c, body)

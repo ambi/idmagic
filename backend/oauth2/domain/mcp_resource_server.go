@@ -38,8 +38,6 @@ type McpResourceServer struct {
 	Scopes                []string                     `json:"scopes"`
 	AccessTokenTTLSeconds int32                        `json:"access_token_ttl_seconds"`
 	DPoPRequired          *bool                        `json:"dpop_bound_access_tokens_required,omitempty"`
-	// AccessRules は評価できる操作。ここにない操作は不許可になる。
-	AccessRules []ResourceAccessRule `json:"access_rules"`
 	// AIApplicationIDs は、この接続先が AI アプリとして許可した OIDC のアプリケーションの ID である
 	// (REQ-OAUTH2-121)。そのクライアントは割り当ての代わりに接続先の割当でトークンを得る (REQ-OAUTH2-122)。
 	AIApplicationIDs []string               `json:"ai_application_ids,omitempty"`
@@ -140,7 +138,7 @@ func (m McpResourceServer) Validate() error {
 			return errors.New("ai application ids must be distinct and non-empty")
 		}
 	}
-	if err := spec.All(
+	return spec.All(
 		spec.Required("ID", m.ID),
 		spec.Required("Resource", m.Resource, spec.URL(), spec.Must(isAbsoluteURIWithoutFragment,
 			"resource must be an absolute URI without a fragment (RFC 8707 §2)")),
@@ -148,8 +146,5 @@ func (m McpResourceServer) Validate() error {
 		spec.Required("State", m.State, spec.Must(McpResourceServerState.Valid, "mcp resource server state is not in enum")),
 		spec.Required("CreatedAt", m.CreatedAt),
 		spec.Required("UpdatedAt", m.UpdatedAt),
-	); err != nil {
-		return err
-	}
-	return m.validateAccessRules()
+	)
 }

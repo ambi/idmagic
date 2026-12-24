@@ -2,6 +2,7 @@ package handlers_http_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -59,6 +60,15 @@ type serverDeps struct {
 	// モジュールが持つので、置いたトークンをそのまま受けるダブルを渡す。nil なら、Bearer は OAuth2 の
 	// アクセストークンとして読み、API アクセストークンは受けない。
 	ApiTokens *testing_http.Identities
+	// McpConnectors は中継の登録と同時にコネクタを作る UpstreamOAuth の代役である。
+	McpConnectors oauthports.McpConnectorRegistrar
+}
+
+// unreachableMcpServers は、接続先の登録がメタデータを読みに行く通信をすべて失敗させる。テストを外へ出さない。
+func unreachableMcpServers() *http.Client {
+	return &http.Client{Transport: mcpServerTransport(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("the MCP server is unreachable in tests")
+	})}
 }
 
 // oauth2ApplicationGate は、OAuth2 が受け取る Application のアクセスの判定である。
@@ -129,6 +139,7 @@ func registerOAuth2Server(e *echo.Echo, d serverDeps) {
 		ApplicationGate:           gate,
 		ClientDisplayNameResolver: clientNames{module: module},
 		KeyStore:                  d.KeyStore,
+		McpConnectors:             d.McpConnectors,
 		TenantRepo:                d.TenantRepo,
 		UserRepo:                  idm.UserRepo,
 		AgentRepo:                 idm.AgentRepo,

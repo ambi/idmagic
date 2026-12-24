@@ -35,11 +35,6 @@ func (t CallerToken) ActingAgent() string {
 	return ""
 }
 
-const (
-	ReasonRuleMismatch      = "rule_mismatch"
-	ReasonScopeInsufficient = "scope_insufficient"
-)
-
 // AuthorizeMCPSubject は Gateway で検証済みのトークンの主体が本人であることを確かめる。
 func AuthorizeMCPSubject(token CallerToken) string {
 	if token.Subject == "" || token.Subject == token.ClientID || token.PrincipalType != "" {
@@ -49,7 +44,7 @@ func AuthorizeMCPSubject(token CallerToken) string {
 }
 
 // ParseExecutionTarget は解釈の揺れる URL を拒否する (REQ-UPSTREAMOAUTH-009)。上流と Vault で
-// パスの解釈が分かれると、規則を通った要求が別の資源へ届く。
+// パスの解釈が分かれると、登録した上流の下を指すはずの要求が別の資源へ届く。
 func ParseExecutionTarget(raw string) (*url.URL, error) {
 	lowered := strings.ToLower(raw)
 	for _, ambiguous := range []string{"\\", "%2f", "%5c", "%2e", "%00", "\t", "\n", "\r"} {

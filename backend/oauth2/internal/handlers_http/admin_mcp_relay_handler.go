@@ -26,13 +26,48 @@ const relayGatewayName = "Managed gateway"
 
 // mcpRelayRequest は接続先の登録に添える上流の本文である。接続先は登録そのものが決めるので受け取らない。
 type mcpRelayRequest struct {
-	Path           string          `json:"path"`
-	UpstreamURL    string          `json:"upstream_url"`
-	Authentication string          `json:"authentication"`
-	ConnectorID    string          `json:"connector_id"`
-	REST           *mcp.RESTConfig `json:"rest"`
-	AllowedOrigins []string        `json:"allowed_origins"`
-	GatewayRules   json.RawMessage `json:"gateway_rules"`
+	Path           string `json:"path"`
+	UpstreamURL    string `json:"upstream_url"`
+	Authentication string `json:"authentication"`
+	ConnectorID    string `json:"connector_id"`
+	// Connector は中継と同時に作るコネクタの定義である。登録済みのコネクタを指す ConnectorID とは排他である。
+	Connector      *mcpRelayConnectorRequest `json:"connector"`
+	REST           *mcp.RESTConfig           `json:"rest"`
+	AllowedOrigins []string                  `json:"allowed_origins"`
+	GatewayRules   json.RawMessage           `json:"gateway_rules"`
+}
+
+type mcpRelayConnectorRequest struct {
+	Name                    string   `json:"name"`
+	AuthorizationEndpoint   string   `json:"authorization_endpoint"`
+	TokenEndpoint           string   `json:"token_endpoint"`
+	RevocationEndpoint      string   `json:"revocation_endpoint"`
+	ClientID                string   `json:"client_id"`
+	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
+	ClientSecret            string   `json:"client_secret"`
+	AllowedScopes           []string `json:"allowed_scopes"`
+}
+
+func (r mcpRelayConnectorRequest) definition(tenantID string) oauthports.McpConnectorDefinition {
+	return oauthports.McpConnectorDefinition{
+		TenantID: tenantID, Name: r.Name, AuthorizationEndpoint: r.AuthorizationEndpoint, TokenEndpoint: r.TokenEndpoint,
+		RevocationEndpoint: r.RevocationEndpoint, ClientID: r.ClientID, ClientSecret: r.ClientSecret,
+		TokenEndpointAuthMethod: r.TokenEndpointAuthMethod, AllowedScopes: r.AllowedScopes,
+	}
+}
+
+// connectorProblem は、同時に作るコネクタと組み合わせられない指定の理由を返す。なければ空文字列を返す。
+func (r mcpRelayRequest) connectorProblem() string {
+	switch {
+	case r.Connector == nil:
+		return ""
+	case r.ConnectorID != "":
+		return "relay.connector cannot be combined with relay.connector_id."
+	case r.Authentication == "token_exchange":
+		return "relay.connector requires upstream_oauth authentication."
+	default:
+		return ""
+	}
 }
 
 func (r mcpRelayRequest) domain(resourceServerID string) (oauthdomain.McpGatewayUpstream, error) {
@@ -62,6 +97,9 @@ func (u unsavedMcpRelay) find(match func(*oauthdomain.McpResourceServer) bool) *
 //status:follow
 func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.McpResourceServer, relay mcpRelayRequest) error {
 	ctx := c.Request().Context()
+	if relay.Connector != nil {
+		relay.ConnectorID = unsavedMcpConnectorID
+	}
 	upstream, err := relay.domain(server.ID)
 	if err != nil {
 		return writeInvalidMcpGateway(c, err.Error())
@@ -92,6 +130,17 @@ func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.
 			return writeInvalidMcpGateway(c, err.Error())
 		}
 	}
+	var cleanup mcpRelayCleanup
+	if relay.Connector != nil {
+		connectorID, err := d.createMcpRelayConnector(c, relay.Connector.definition(server.TenantID))
+		if err != nil {
+			return err
+		}
+		cleanup.add(func(ctx context.Context) error {
+			return d.McpConnectors.DeleteConnector(ctx, server.TenantID, connectorID)
+		})
+		gateway.Upstreams[len(gateway.Upstreams)-1].ConnectorID = connectorID
+	}
 	if unsaved.client {
 		created, err := clientusecases.CreateAdminOAuth2Client(ctx, d.adminClientDeps(), clientusecases.CreateAdminOAuth2ClientInput{
 			ActorUserID: actorID, Now: now,
@@ -100,9 +149,12 @@ func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.
 			},
 		})
 		if err != nil {
-			return err
+			return errors.Join(err, cleanup.run(ctx))
 		}
 		gateway.ClientID = created.Client.ClientID
+		cleanup.add(func(ctx context.Context) error {
+			return clientusecases.DeleteAdminOAuth2Client(ctx, d.adminClientDeps(), actorID, gateway.ClientID, now)
+		})
 	}
 	saved, err := d.McpRelayRepo.Save(ctx, oauthports.McpRelayRegistration{
 		ResourceServers: unsaved.servers, Gateway: gateway, ExpectedUpdatedAt: expectedUpdatedAt,
@@ -110,11 +162,9 @@ func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.
 	if err == nil && saved {
 		return nil
 	}
-	if unsaved.client {
-		// 片付けに失敗したら、残ったクライアントを競合の応答で隠さない。
-		if deleteErr := clientusecases.DeleteAdminOAuth2Client(context.WithoutCancel(ctx), d.adminClientDeps(), actorID, gateway.ClientID, now); deleteErr != nil {
-			return errors.Join(err, deleteErr)
-		}
+	// 片付けに失敗したら、残ったクライアントとコネクタを競合の応答で隠さない。
+	if cleanupErr := cleanup.run(ctx); cleanupErr != nil {
+		return errors.Join(err, cleanupErr)
 	}
 	// 検証は通っているので、束縛の衝突も同時の変更である。読み直して登録し直せば成功するか、理由が分かる。
 	if err != nil && !errors.Is(err, oauthports.ErrMcpGatewayBindingTaken) {
@@ -122,6 +172,43 @@ func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.
 	}
 	_ = support.WriteProblem(c, http.StatusConflict, "mcp_gateway_conflict", "The gateway changed. Retry the registration.")
 	return support.ErrResponseWritten
+}
+
+// unsavedMcpConnectorID は、検証を通った後に作るコネクタの ID の代わりに、上流の検証へ渡す値である。
+const unsavedMcpConnectorID = "unsaved"
+
+// mcpRelayCleanup は、中継の保存の前に作ったものを、保存が失敗したときに消す操作である。
+type mcpRelayCleanup []func(context.Context) error
+
+func (m *mcpRelayCleanup) add(remove func(context.Context) error) { *m = append(*m, remove) }
+
+// run は要求が取り消されていても、作ったものを新しい順にすべて消す。
+func (m mcpRelayCleanup) run(ctx context.Context) error {
+	ctx = context.WithoutCancel(ctx)
+	var failed error
+	for _, remove := range slices.Backward(m) {
+		failed = errors.Join(failed, remove(ctx))
+	}
+	return failed
+}
+
+// createMcpRelayConnector は中継の上流が使うコネクタを作る。応答を書いたときは support.ErrResponseWritten を返す。
+//
+//status:follow
+func (d Deps) createMcpRelayConnector(c *echo.Context, definition oauthports.McpConnectorDefinition) (string, error) {
+	if d.McpConnectors == nil {
+		return "", errors.New("upstream OAuth connectors are not configured")
+	}
+	id, err := d.McpConnectors.CreateConnector(c.Request().Context(), definition)
+	switch {
+	case errors.Is(err, oauthports.ErrMcpConnectorInvalid):
+		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The connector definition is invalid.")
+		return "", support.ErrResponseWritten
+	case errors.Is(err, oauthports.ErrMcpConnectorConflict):
+		_ = support.WriteProblem(c, http.StatusConflict, "connector_conflict", "The connector conflicts with an existing one.")
+		return "", support.ErrResponseWritten
+	}
+	return id, err
 }
 
 // mcpGatewayForRelay は、上流を加えられるマネージド型の Gateway のうち最も古いものを返す。なければ nil を返す。

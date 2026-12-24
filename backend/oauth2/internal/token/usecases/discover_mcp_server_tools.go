@@ -25,6 +25,7 @@ const (
 	discoveryPageLimit      = 4 << 20
 	discoveryMaxPages       = 10
 	discoveryOverallTimeout = 30 * time.Second
+	dpopDeclarationTimeout  = 5 * time.Second // REQ-OAUTH2-137
 	discoveryTokenLifetime  = 60 * time.Second
 	discoveryRatePolicy     = "mcp_tool_discovery"
 )
@@ -144,8 +145,32 @@ func DiscoverMcpServerTools(ctx context.Context, deps McpToolDiscoveryDeps, in M
 	return result, nil
 }
 
-// fetchMetadata は path を継いだ URL から順に GET し、404 のときだけ次の URL を試す。
+// McpServerRequiresDPoP は、公開された MCP サーバーがメタデータで DPoP の束縛を必須と宣言しているかを返す
+// (REQ-OAUTH2-137)。資格情報を送らず、読めないか宣言がなければ偽を返す。
+func McpServerRequiresDPoP(ctx context.Context, fetcher oauthports.McpServerFetcher, resource string) bool {
+	if fetcher == nil || oauthdomain.ValidateMcpUpstreamURL(resource) != nil {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(ctx, dpopDeclarationTimeout)
+	defer cancel()
+	var out DiscoveredMetadata
+	body := fetchMetadataDocument(ctx, fetcher, resource, &out)
+	return body != nil && oauthdomain.DeclaresDPoPRequired(body, resource)
+}
+
 func fetchMetadata(ctx context.Context, fetcher oauthports.McpServerFetcher, resource string, out *DiscoveredMetadata) *oauthdomain.ProtectedResourceMetadata {
+	body := fetchMetadataDocument(ctx, fetcher, resource, out)
+	if body == nil {
+		return nil
+	}
+	metadata, parsed := oauthdomain.ParseProtectedResourceMetadata(body, resource)
+	out.Status = parsed
+	return metadata
+}
+
+// fetchMetadataDocument は path を継いだ URL から順に GET し、404 のときだけ次の URL を試す。200 の応答の本文を
+// 返し、得られなければ理由を out に記して nil を返す。
+func fetchMetadataDocument(ctx context.Context, fetcher oauthports.McpServerFetcher, resource string, out *DiscoveredMetadata) []byte {
 	urls, err := oauthdomain.ProtectedResourceMetadataURLs(resource)
 	if err != nil {
 		out.Status = oauthdomain.MetadataInvalid
@@ -174,9 +199,7 @@ func fetchMetadata(ctx context.Context, fetcher oauthports.McpServerFetcher, res
 			out.Status = oauthdomain.MetadataInvalid
 			return nil
 		}
-		metadata, parsed := oauthdomain.ParseProtectedResourceMetadata(body, resource)
-		out.Status = parsed
-		return metadata
+		return append([]byte{}, body...)
 	}
 	return nil
 }

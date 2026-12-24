@@ -28,7 +28,6 @@ import (
 const (
 	vaultIssuer       = "https://idp.example"
 	vaultRealm        = vaultIssuer + "/realms/default"
-	vaultAPIOrigin    = "https://api.upstream.example"
 	vaultTokenURL     = "https://idp.upstream.example/token"
 	vaultAuthorizeURL = "https://idp.upstream.example/authorize"
 	vaultRevokeURL    = "https://idp.upstream.example/revoke"
@@ -98,7 +97,6 @@ func newVaultFixture(t *testing.T) *vaultFixture {
 	created := f.session(t, vaultOwner, http.MethodPost, "/api/admin/v1/upstream-oauth/connectors", map[string]any{
 		"name": "upstream", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL, "revocation_endpoint": vaultRevokeURL,
 		"client_id": "vault-client", "client_secret": "vault-client-secret", "allowed_scopes": []string{"read"},
-		"rules": []map[string]any{{"id": "items", "method": "GET", "origin": vaultAPIOrigin, "path_prefix": "/v1/items", "required_scopes": []string{"read"}}},
 	})
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create connector: %d %s", created.Code, created.Body.String())
@@ -328,7 +326,7 @@ func TestUpstreamOAuthHTTPContracts(t *testing.T) {
 	base := "/api/admin/v1/upstream-oauth/connectors"
 	definition := map[string]any{
 		"name": "contract", "authorization_endpoint": vaultAuthorizeURL, "token_endpoint": vaultTokenURL,
-		"client_id": "c", "client_secret": "contract-secret", "allowed_scopes": []string{"read"}, "rules": []map[string]any{},
+		"client_id": "c", "client_secret": "contract-secret", "allowed_scopes": []string{"read"},
 	}
 	createdRecorder := f.session(t, vaultOwner, http.MethodPost, base, definition)
 	created := vaultObject(t, createdRecorder, http.StatusCreated)

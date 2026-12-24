@@ -780,7 +780,6 @@ CREATE TABLE mcp_resource_servers (
     resource TEXT NOT NULL,
     name TEXT NOT NULL,
     scopes JSONB NOT NULL,
-    access_rules JSONB NOT NULL DEFAULT '[]',
     state TEXT NOT NULL DEFAULT 'active'
         CHECK (state IN ('active', 'disabled')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -1802,7 +1801,6 @@ CREATE TABLE upstream_oauth_connectors (
     secret_key_version INTEGER NOT NULL,
     secret_ciphertext BYTEA NOT NULL,
     allowed_scopes JSONB NOT NULL,
-    rules JSONB NOT NULL,
     version BIGINT NOT NULL DEFAULT 1,
     created_at TIMESTAMPTZ NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL,

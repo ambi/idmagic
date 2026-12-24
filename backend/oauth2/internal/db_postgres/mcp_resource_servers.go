@@ -41,11 +41,6 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 			return nil, err
 		}
 	}
-	if len(row.AccessRules) > 0 {
-		if err := json.Unmarshal(row.AccessRules, &m.AccessRules); err != nil {
-			return nil, err
-		}
-	}
 	if len(row.AiApplicationIds) > 0 {
 		if err := json.Unmarshal(row.AiApplicationIds, &m.AIApplicationIDs); err != nil {
 			return nil, err
@@ -105,26 +100,17 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 	if err != nil {
 		return err
 	}
-	rules := m.AccessRules
-	if rules == nil {
-		rules = []oauthdomain.ResourceAccessRule{}
-	}
-	accessRules, err := json.Marshal(rules)
-	if err != nil {
-		return err
-	}
 	aiApplications, err := marshalAIApplicationIDs(m.AIApplicationIDs)
 	if err != nil {
 		return err
 	}
 	return New(r.Pool).UpsertMcpResourceServer(ctx, UpsertMcpResourceServerParams{
-		ScopeHints:  hints,
-		TenantID:    m.TenantID,
-		ID:          m.ID,
-		Resource:    m.Resource,
-		Name:        m.Name,
-		Scopes:      scopes,
-		AccessRules: accessRules,
+		ScopeHints: hints,
+		TenantID:   m.TenantID,
+		ID:         m.ID,
+		Resource:   m.Resource,
+		Name:       m.Name,
+		Scopes:     scopes,
 		// AiApplicationIds は AI アプリとして許可したアプリケーションの ID である (REQ-OAUTH2-121)。
 		AiApplicationIds:              aiApplications,
 		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
@@ -156,14 +142,6 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 	if err != nil {
 		return false, err
 	}
-	rules := m.AccessRules
-	if rules == nil {
-		rules = []oauthdomain.ResourceAccessRule{}
-	}
-	accessRules, err := json.Marshal(rules)
-	if err != nil {
-		return false, err
-	}
 	aiApplications, err := marshalAIApplicationIDs(m.AIApplicationIDs)
 	if err != nil {
 		return false, err
@@ -172,7 +150,7 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
 		ScopeHints:                    hints,
 		DpopBoundAccessTokensRequired: m.RequiresDPoP(),
-		TenantID:                      m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, AccessRules: accessRules, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
+		TenantID:                      m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
 	})
 	return rows == 1, err
 }

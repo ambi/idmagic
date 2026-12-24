@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"slices"
 	"strings"
 	"time"
 )
@@ -63,16 +62,6 @@ func (c Connection) NeedsRefresh(now time.Time) bool {
 // Expired はアクセストークンが期限を過ぎたかを返す。
 func (c Connection) Expired(now time.Time) bool {
 	return c.ExpiresAt != nil && !now.Before(*c.ExpiresAt)
-}
-
-// HasScopes は付与スコープが required をすべて含むかを返す。
-func (c Connection) HasScopes(required []string) bool {
-	for _, scope := range required {
-		if !slices.Contains(c.GrantedScopes, scope) {
-			return false
-		}
-	}
-	return true
 }
 
 // ConnectionAttempt は進行中の連携である。

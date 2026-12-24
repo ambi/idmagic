@@ -164,7 +164,6 @@ func (r connectorRepo) Delete(_ context.Context, tenantID, id string) (bool, err
 
 func cloneConnector(c upstreamoauthdomain.Connector) upstreamoauthdomain.Connector {
 	c.AllowedScopes = slices.Clone(c.AllowedScopes)
-	c.Rules = slices.Clone(c.Rules)
 	return c
 }
 

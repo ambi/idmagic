@@ -133,6 +133,8 @@ type BuiltinResource = tokenusecases.BuiltinResource
 // RouteDeps は OAuth2 の経路が共通基盤とほかのモジュールから受け取る依存である。
 type RouteDeps struct {
 	McpForwarder oauthports.McpForwarder
+	// McpConnectors は中継の登録と同時にコネクタを作る。UpstreamOAuth が実装する (REQ-OAUTH2-140)。
+	McpConnectors oauthports.McpConnectorRegistrar
 	support.Deps
 	*support.Authenticator
 	// RelationChecker は承認と集約の上流の現在の割当を確かめる。AccessControl が実装する。
@@ -299,6 +301,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		HostedMcp:                  m.hostedMcp,
 		McpToolDiscovery:           m.mcpToolDiscoveryFetcher(),
 		McpForwarder:               d.McpForwarder,
+		McpConnectors:              d.McpConnectors,
 		AgentGuardrailPolicies:     m.AgentGuardrailPolicies,
 		CrossAppAccessPolicies:     m.CrossAppAccessPolicies,
 		IDJAGTrust:                 d.IDJAGTrust,

@@ -1,20 +1,10 @@
 package domain
 
 import (
-	"net/url"
 	"strings"
 	"testing"
 	"time"
 )
-
-func mustURL(t *testing.T, raw string) *url.URL {
-	t.Helper()
-	parsed, err := url.Parse(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return parsed
-}
 
 //spec:covers REQ-UPSTREAMOAUTH-016: 検証済みの本人の主体を受け付け、非本人主体を拒否すること
 func TestAuthorizeMCPSubject(t *testing.T) {
@@ -57,28 +47,7 @@ func TestParseExecutionTargetRefusesAmbiguousURLs(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-UPSTREAMOAUTH-009: パスの接頭辞をセグメントの境界で照合すること
-func TestMatchRuleUsesSegmentBoundaries(t *testing.T) {
-	connector := Connector{Rules: []ExecutionRule{{ID: "r", Method: "GET", Origin: "https://api.example.com", PathPrefix: "/v1/items"}}}
-	cases := map[string]bool{
-		"https://api.example.com/v1/items":      true,
-		"https://api.example.com/v1/items/1":    true,
-		"https://api.example.com/v1/itemsecret": false,
-		"https://api.example.com/v1":            false,
-		"https://api.example.com:8443/v1/items": false,
-		"https://other.example.com/v1/items":    false,
-	}
-	for raw, want := range cases {
-		if _, got := connector.MatchRule("GET", mustURL(t, raw)); got != want {
-			t.Errorf("%s: got %v, want %v", raw, got, want)
-		}
-	}
-	if _, got := connector.MatchRule("POST", mustURL(t, "https://api.example.com/v1/items")); got {
-		t.Error("another method matched")
-	}
-}
-
-//spec:covers REQ-UPSTREAMOAUTH-001: エンドポイントと規則の検証
+//spec:covers REQ-UPSTREAMOAUTH-001: エンドポイントと必須の項目の検証
 func TestConnectorValidate(t *testing.T) {
 	valid := func() Connector {
 		return Connector{
@@ -86,7 +55,6 @@ func TestConnectorValidate(t *testing.T) {
 			TokenEndpointAuthMethod: AuthMethodClientSecretBasic,
 			AuthorizationEndpoint:   "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t",
 			AllowedScopes: []string{"read"},
-			Rules:         []ExecutionRule{{ID: "r", Method: "GET", Origin: "https://api.example.com", PathPrefix: "/v1", RequiredScopes: []string{"read"}}},
 		}
 	}
 	if err := valid().Validate(); err != nil {
@@ -96,18 +64,8 @@ func TestConnectorValidate(t *testing.T) {
 		"http token endpoint":    func(c *Connector) { c.TokenEndpoint = "http://idp.example.com/t" },
 		"internal authorization": func(c *Connector) { c.AuthorizationEndpoint = "https://10.0.0.1/a" },
 		"userinfo revocation":    func(c *Connector) { c.RevocationEndpoint = "https://u:p@idp.example.com/r" },
-		"bad method":             func(c *Connector) { c.Rules[0].Method = "TRACE" },
-		"relative prefix":        func(c *Connector) { c.Rules[0].PathPrefix = "v1" },
-		"dotted prefix":          func(c *Connector) { c.Rules[0].PathPrefix = "/v1/../admin" },
-		"origin with path":       func(c *Connector) { c.Rules[0].Origin = "https://api.example.com/v1" },
-		"unnormalized origin":    func(c *Connector) { c.Rules[0].Origin = "https://API.example.com" },
-		"loopback origin":        func(c *Connector) { c.Rules[0].Origin = "https://localhost" },
-		"unlisted scope":         func(c *Connector) { c.Rules[0].RequiredScopes = []string{"write"} },
-		"duplicate rule":         func(c *Connector) { c.Rules = append(c.Rules, c.Rules[0]) },
+		"loopback token":         func(c *Connector) { c.TokenEndpoint = "https://localhost/t" },
 		"empty secret":           func(c *Connector) { c.ClientSecret = "" },
-		"too many rules": func(c *Connector) {
-			c.Rules = make([]ExecutionRule, maxExecutionRules+1)
-		},
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

@@ -25,7 +25,7 @@ func (q *Queries) DeleteMcpResourceServer(ctx context.Context, arg DeleteMcpReso
 }
 
 const getMcpResourceServer = `-- name: GetMcpResourceServer :one
-SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND id = $2
 `
@@ -44,7 +44,6 @@ func (q *Queries) GetMcpResourceServer(ctx context.Context, arg GetMcpResourceSe
 		&i.Resource,
 		&i.Name,
 		&i.Scopes,
-		&i.AccessRules,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -57,7 +56,7 @@ func (q *Queries) GetMcpResourceServer(ctx context.Context, arg GetMcpResourceSe
 }
 
 const getMcpResourceServerByResource = `-- name: GetMcpResourceServerByResource :one
-SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND resource = $2
 `
@@ -76,7 +75,6 @@ func (q *Queries) GetMcpResourceServerByResource(ctx context.Context, arg GetMcp
 		&i.Resource,
 		&i.Name,
 		&i.Scopes,
-		&i.AccessRules,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -89,7 +87,7 @@ func (q *Queries) GetMcpResourceServerByResource(ctx context.Context, arg GetMcp
 }
 
 const listMcpResourceServersByTenant = `-- name: ListMcpResourceServersByTenant :many
-SELECT tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required
 FROM mcp_resource_servers
 WHERE tenant_id = $1
 ORDER BY resource
@@ -110,7 +108,6 @@ func (q *Queries) ListMcpResourceServersByTenant(ctx context.Context, tenantID s
 			&i.Resource,
 			&i.Name,
 			&i.Scopes,
-			&i.AccessRules,
 			&i.State,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -134,8 +131,8 @@ UPDATE mcp_resource_servers SET
   name = $1, scopes = $2,
   scope_hints = $3,
   dpop_bound_access_tokens_required = $4,
-  access_rules = $5, ai_application_ids = $6, access_token_ttl_seconds = $7, state = $8, updated_at = $9
-WHERE tenant_id = $10 AND id = $11 AND updated_at = $12
+  ai_application_ids = $5, access_token_ttl_seconds = $6, state = $7, updated_at = $8
+WHERE tenant_id = $9 AND id = $10 AND updated_at = $11
 `
 
 type UpdateMcpResourceServerIfUnchangedParams struct {
@@ -143,7 +140,6 @@ type UpdateMcpResourceServerIfUnchangedParams struct {
 	Scopes                        []byte
 	ScopeHints                    []byte
 	DpopBoundAccessTokensRequired bool
-	AccessRules                   []byte
 	AiApplicationIds              []byte
 	AccessTokenTtlSeconds         int32
 	State                         string
@@ -159,7 +155,6 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 		arg.Scopes,
 		arg.ScopeHints,
 		arg.DpopBoundAccessTokensRequired,
-		arg.AccessRules,
 		arg.AiApplicationIds,
 		arg.AccessTokenTtlSeconds,
 		arg.State,
@@ -175,13 +170,12 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 }
 
 const upsertMcpResourceServer = `-- name: UpsertMcpResourceServer :exec
-INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, access_rules, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, ai_application_ids, access_token_ttl_seconds, dpop_bound_access_tokens_required)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   scopes = EXCLUDED.scopes,
   scope_hints = EXCLUDED.scope_hints,
-  access_rules = EXCLUDED.access_rules,
   ai_application_ids = EXCLUDED.ai_application_ids,
   access_token_ttl_seconds = EXCLUDED.access_token_ttl_seconds,
   dpop_bound_access_tokens_required = EXCLUDED.dpop_bound_access_tokens_required,
@@ -195,7 +189,6 @@ type UpsertMcpResourceServerParams struct {
 	Resource                      string
 	Name                          string
 	Scopes                        []byte
-	AccessRules                   []byte
 	State                         string
 	CreatedAt                     time.Time
 	UpdatedAt                     time.Time
@@ -212,7 +205,6 @@ func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpReso
 		arg.Resource,
 		arg.Name,
 		arg.Scopes,
-		arg.AccessRules,
 		arg.State,
 		arg.CreatedAt,
 		arg.UpdatedAt,

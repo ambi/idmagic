@@ -32,7 +32,6 @@ type ConnectorChanges struct {
 	Status                                                                                 *upstreamoauthdomain.ConnectorStatus
 	TokenEndpointAuthMethod                                                                *upstreamoauthdomain.TokenEndpointAuthMethod
 	AllowedScopes                                                                          *[]string
-	Rules                                                                                  *[]upstreamoauthdomain.ExecutionRule
 }
 
 func (c ConnectorChanges) apply(connector *upstreamoauthdomain.Connector) {
@@ -45,7 +44,6 @@ func (c ConnectorChanges) apply(connector *upstreamoauthdomain.Connector) {
 	assign(&connector.Status, c.Status)
 	assign(&connector.TokenEndpointAuthMethod, c.TokenEndpointAuthMethod)
 	assign(&connector.AllowedScopes, c.AllowedScopes)
-	assign(&connector.Rules, c.Rules)
 }
 
 func assign[T any](destination, value *T) {

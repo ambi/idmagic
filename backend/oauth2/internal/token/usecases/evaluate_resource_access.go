@@ -300,7 +300,7 @@ func evaluateForServer(
 			return ResourceAccessDecision{}, evaluationAudit{}, err
 		}
 	}
-	operation := resolveResourceOperation(server, in)
+	operation := resolveResourceOperation(in)
 	registered := operation.Registered
 	// 規則にない操作も試行者を記録するためにトークンを確かめるが、理由は語り分けない。
 	reasonFor := func(reason string) string {

@@ -27,7 +27,6 @@ func connector(f Fixture, name string) *upstreamoauthdomain.Connector {
 		AuthorizationEndpoint: "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t",
 		ClientID: "client", ClientSecret: "client-secret", TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
 		AllowedScopes: []string{"read"},
-		Rules:         []upstreamoauthdomain.ExecutionRule{{ID: "r", Method: "GET", Origin: "https://api.example.com", PathPrefix: "/v1", RequiredScopes: []string{"read"}}},
 		Version:       1, CreatedAt: f.Now, UpdatedAt: f.Now,
 	}
 }
@@ -65,7 +64,7 @@ func connectorContract(t *testing.T, f Fixture) {
 		t.Fatalf("duplicate name: %v", err)
 	}
 	found, err := f.Connectors.Find(ctx, f.TenantA, created.ID)
-	if err != nil || found == nil || found.ClientSecret != "client-secret" || len(found.Rules) != 1 {
+	if err != nil || found == nil || found.ClientSecret != "client-secret" || len(found.AllowedScopes) != 1 {
 		t.Fatalf("find: %+v, %v", found, err)
 	}
 	if other, err := f.Connectors.Find(ctx, f.TenantB, created.ID); err != nil || other != nil {

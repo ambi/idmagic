@@ -93,7 +93,6 @@ type UpstreamOAuthExecutionPerformed struct {
 	ConnectorID    string    `json:"connectorId"`
 	UserID         string    `json:"userId"`
 	AgentID        string    `json:"agentId"`
-	RuleID         string    `json:"ruleId"`
 	Method         string    `json:"method"`
 	Origin         string    `json:"origin"`
 	UpstreamStatus int       `json:"upstreamStatus"`

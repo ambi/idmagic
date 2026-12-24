@@ -51,7 +51,6 @@ type McpResourceServer struct {
 	Resource                      string
 	Name                          string
 	Scopes                        []byte
-	AccessRules                   []byte
 	State                         string
 	CreatedAt                     time.Time
 	UpdatedAt                     time.Time

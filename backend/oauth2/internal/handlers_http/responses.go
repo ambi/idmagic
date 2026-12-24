@@ -145,17 +145,6 @@ func toCrossAppAccessRedeemPolicyResponses(policies []*oauthdomain.CrossAppAcces
 	return out
 }
 
-// resourceAccessRuleResponse は MCP リソースサーバーのアクセス規則の外部形である。
-type resourceAccessRuleResponse struct {
-	ResourceType string   `json:"resource_type"`
-	Relation     string   `json:"relation"`
-	Scopes       []string `json:"scopes"`
-}
-
-func toResourceAccessRuleResponse(r oauthdomain.ResourceAccessRule) resourceAccessRuleResponse {
-	return resourceAccessRuleResponse{ResourceType: r.ResourceType, Relation: r.Relation, Scopes: r.Scopes}
-}
-
 // gatewayRulesResponse はマネージド型の Gateway の規則の外部形である。version は規則の内容から導き、
 // 評価の記録の gatewayRuleVersion と照らせる (REQ-OAUTH2-123)。
 type gatewayRulesResponse struct {

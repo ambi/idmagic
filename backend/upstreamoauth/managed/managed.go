@@ -10,7 +10,9 @@ import (
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/upstreamoauth"
+	upstreamoauthdomain "github.com/ambi/idmagic/backend/upstreamoauth/internal/domain"
 	"github.com/ambi/idmagic/backend/upstreamoauth/internal/handlers_http"
+	upstreamoauthports "github.com/ambi/idmagic/backend/upstreamoauth/internal/ports"
 	upstreamoauthusecases "github.com/ambi/idmagic/backend/upstreamoauth/internal/usecases"
 	"github.com/labstack/echo/v5"
 )
@@ -48,6 +50,39 @@ func (f mcpForwarder) ForwardMCP(ctx context.Context, in oauthports.McpForwardRe
 	default:
 		return nil, oauthports.ErrMcpForwardUnavailable
 	}
+}
+
+// McpConnectorRegistrar は、OAuth2 の中継の登録からコネクタを作る口を、管理画面の作成と同じ操作へ結ぶ。
+// UpstreamOAuth の保存先がなければ nil を返す。
+func McpConnectorRegistrar(m upstreamoauth.Module, emit func(spec.DomainEvent)) oauthports.McpConnectorRegistrar {
+	if m.Connectors == nil {
+		return nil
+	}
+	return mcpConnectorRegistrar{deps: upstreamoauthusecases.Deps{Connectors: m.Connectors, Emit: emit}}
+}
+
+type mcpConnectorRegistrar struct{ deps upstreamoauthusecases.Deps }
+
+func (r mcpConnectorRegistrar) CreateConnector(ctx context.Context, in oauthports.McpConnectorDefinition) (string, error) {
+	connector, err := upstreamoauthusecases.CreateConnector(ctx, r.deps, upstreamoauthdomain.Connector{
+		TenantID: in.TenantID, Name: in.Name, AuthorizationEndpoint: in.AuthorizationEndpoint,
+		TokenEndpoint: in.TokenEndpoint, RevocationEndpoint: in.RevocationEndpoint, ClientID: in.ClientID,
+		TokenEndpointAuthMethod: upstreamoauthdomain.TokenEndpointAuthMethod(in.TokenEndpointAuthMethod),
+		ClientSecret:            in.ClientSecret, AllowedScopes: in.AllowedScopes,
+	})
+	switch {
+	case errors.Is(err, upstreamoauthdomain.ErrInvalidConnector):
+		return "", oauthports.ErrMcpConnectorInvalid
+	case errors.Is(err, upstreamoauthports.ErrConnectorConflict):
+		return "", oauthports.ErrMcpConnectorConflict
+	case err != nil:
+		return "", err
+	}
+	return connector.ID, nil
+}
+
+func (r mcpConnectorRegistrar) DeleteConnector(ctx context.Context, tenantID, connectorID string) error {
+	return upstreamoauthusecases.DeleteConnector(ctx, r.deps, tenantID, connectorID)
 }
 
 // Register は経路を登録する。
