@@ -829,7 +829,10 @@ func TestRemediationIsReturnedAsAChallenge(t *testing.T) {
 					t.Fatalf("remediation in header = %t, want %t", got, tc.inHeader)
 				}
 				data, _ := body["error"].(map[string]any)["data"].(map[string]any)
-				got, _ := json.Marshal(data["authorization_remediation"])
+				got, err := json.Marshal(data["authorization_remediation"])
+				if err != nil {
+					t.Fatal(err)
+				}
 				if string(got) != string(remediation) {
 					t.Fatalf("error.data remediation = %s", got)
 				}

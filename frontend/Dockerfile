@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-alpine AS build
+FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine AS build
 ARG VITE_DEMO_LOGIN_ENABLED=false
 ENV VITE_DEMO_LOGIN_ENABLED=$VITE_DEMO_LOGIN_ENABLED
 WORKDIR /src

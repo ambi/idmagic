@@ -61,12 +61,7 @@ export type AdminNavItem = {
 }
 
 type AdminNavGroupKey =
-  | 'overview'
-  | 'directory'
-  | 'applications'
-  | 'security'
-  | 'governance'
-  | 'operations'
+  'overview' | 'directory' | 'applications' | 'security' | 'governance' | 'operations'
 
 type ShellText = (typeof shellDictionary)[Locale]
 

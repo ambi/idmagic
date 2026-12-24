@@ -101,7 +101,7 @@ func TestVerifyJWT(t *testing.T) {
 	now := time.Unix(1_800_000_000, 0)
 	base := map[string]any{"iss": "https://issuer.example", "aud": "client", "sub": "s", "exp": now.Unix() + 60}
 	expect := JWTExpectation{Issuer: "https://issuer.example", Audience: "client", RequireExpiration: true, Now: now}
-	fixedKey := func(map[string]any) (crypto.PublicKey, error) { return &key.PublicKey, nil } //nolint:unparam // VerifyJWT の keyFor の形に合わせる。鍵の選択の失敗は別の行が確かめる。
+	fixedKey := func(map[string]any) (crypto.PublicKey, error) { return &key.PublicKey, nil }
 	sign := func(t *testing.T, alg string, header, claims map[string]any) string {
 		t.Helper()
 		token, err := SignJWT(key, alg, header, claims)

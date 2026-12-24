@@ -342,7 +342,6 @@ func TestRefreshTokenStoreRoundTrip_PreservesResource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rotate: %v", err)
 	}
-	rotated.Record.TenantID = tenant.ID
 	if _, err := store.Rotate(ctx, found.ID, rotated.Record); err != nil {
 		t.Fatalf("store rotate: %v", err)
 	}
@@ -380,7 +379,6 @@ func TestRefreshTokenStoreRevokeFamily_ReportsNewlyRevokedIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("rotate: %v", err)
 	}
-	rotated.Record.TenantID = tenant.ID
 	if _, err := store.Rotate(ctx, first.Record.ID, rotated.Record); err != nil {
 		t.Fatalf("store rotate: %v", err)
 	}

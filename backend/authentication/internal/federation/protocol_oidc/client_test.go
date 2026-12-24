@@ -214,7 +214,10 @@ func fakeHTTPClient(responses map[string]any) *http.Client {
 				Header: http.Header{"Content-Type": []string{"application/json"}},
 			}, nil
 		}
-		body, _ := json.Marshal(value)
+		body, err := json.Marshal(value)
+		if err != nil {
+			return nil, err
+		}
 		return &http.Response{
 			StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(body))),
 			Header: http.Header{"Content-Type": []string{"application/json"}},

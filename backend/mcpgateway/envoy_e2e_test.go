@@ -166,15 +166,19 @@ func newEnvoyFixture(t *testing.T) *envoyFixture {
 	idmagic = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/realms/default/.well-known/openid-configuration":
-			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": envoyIssuer, "jwks_uri": idmagic.URL + "/realms/default/jwks"})
+			if err := json.NewEncoder(w).Encode(map[string]any{"issuer": envoyIssuer, "jwks_uri": idmagic.URL + "/realms/default/jwks"}); err != nil {
+				t.Error(err)
+			}
 			return
 		case "/realms/default/jwks":
 			public := envoySigningKey().PublicKey
-			_ = json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
+			if err := json.NewEncoder(w).Encode(map[string]any{"keys": []any{map[string]any{
 				"kty": "RSA", "kid": envoyKeyID, "use": "sig", "alg": "PS256",
 				"n": base64.RawURLEncoding.EncodeToString(public.N.Bytes()),
 				"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(public.E)).Bytes()),
-			}}})
+			}}}); err != nil {
+				t.Error(err)
+			}
 			return
 		}
 		f.evaluations.Add(1)

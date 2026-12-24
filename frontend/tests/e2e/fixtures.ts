@@ -1106,8 +1106,12 @@ export async function chooseSearchOption(
   if (!typed)
     throw new Error(`search input not found: ${inputName}\n  ${await describePageState(view)}`)
   while (Date.now() < deadline) {
+    // 直前に選んだ別の入力欄の候補は、閉じるまで DOM に残る。この入力欄が開いた一覧の中だけを探す。
     const selected = await view.evaluate(`(() => {
-      const target = [...document.querySelectorAll('[role="option"]')]
+      const input = [...document.querySelectorAll('input[role="combobox"]')]
+        .find((node) => node.getAttribute('aria-label') === ${JSON.stringify(inputName)})
+      const list = document.getElementById(input?.getAttribute('aria-controls') ?? '')
+      const target = [...(list?.querySelectorAll('[role="option"]') ?? [])]
         .find((item) => (item.textContent ?? '').includes(${JSON.stringify(optionText)}))
       if (!(target instanceof HTMLElement)) return false
       target.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))

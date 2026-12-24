@@ -121,11 +121,15 @@ func newLocalDecisionFixture(t *testing.T) *localDecisionFixture {
 	f.idmagic = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/realms/default/.well-known/openid-configuration":
-			_ = json.NewEncoder(w).Encode(map[string]any{"issuer": f.issuer(), "jwks_uri": f.issuer() + "/jwks"})
+			if err := json.NewEncoder(w).Encode(map[string]any{"issuer": f.issuer(), "jwks_uri": f.issuer() + "/jwks"}); err != nil {
+				t.Error(err)
+			}
 		case "/realms/default/jwks":
-			_ = json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{
+			if err := json.NewEncoder(w).Encode(jose.JSONWebKeySet{Keys: []jose.JSONWebKey{{
 				Key: &key.PublicKey, KeyID: localDecisionKeyID, Use: "sig", Algorithm: "PS256",
-			}}})
+			}}}); err != nil {
+				t.Error(err)
+			}
 		default:
 			f.approvals.Add(1)
 			w.WriteHeader(http.StatusNotFound)

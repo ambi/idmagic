@@ -178,7 +178,10 @@ func TestConditionalAdminResources(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					usageBefore, _ := json.Marshal(usage)
+					usageBefore, err := json.Marshal(usage)
+					if err != nil {
+						t.Fatal(err)
+					}
 					for _, method := range []string{tc.method, http.MethodDelete} {
 						if method == http.MethodDelete && !tc.deletable {
 							continue
@@ -210,7 +213,10 @@ func TestConditionalAdminResources(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					usageAfter, _ := json.Marshal(usage)
+					usageAfter, err := json.Marshal(usage)
+					if err != nil {
+						t.Fatal(err)
+					}
 					if !bytes.Equal(usageBefore, usageAfter) {
 						t.Fatal("refused request changed usage")
 					}
