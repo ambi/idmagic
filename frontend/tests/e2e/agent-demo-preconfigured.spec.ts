@@ -101,7 +101,7 @@ test('administrator starts the agent demo preconfigured and widens its stage', a
       await view.evaluate(`document.querySelector('#prepared-items').innerText`),
     )
     for (const expected of [
-      '評価用のクライアント',
+      'Gateway のクライアント',
       'ツールの変更度',
       'IdMagic が作成',
       '割り当てた段階',

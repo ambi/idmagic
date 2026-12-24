@@ -202,7 +202,7 @@ export function AdminMcpResourceServersPage({
                   className="underline"
                   href={tenantURL(`/admin/mcp-gateways/${target.gateway_id}`)}
                 >
-                  MCP Gateway / {target.gateway_path}
+                  {dict.gatewayName} / {target.gateway_path}
                 </a>
               </p>
             )

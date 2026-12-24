@@ -13,7 +13,7 @@
    gh issue develop <番号> --base main --name <ブランチ名> --checkout
    ```
 
-   既定のチェックアウトが使用中なら、`--checkout` の代わりに `--worktree .worktrees/<名前>` を使う。
+   既定のチェックアウトが使用中なら、`--checkout` に `--worktree .worktrees/<名前>` を加える。
 2. issue、触れる仕様、設計文書、最小のコードとテストを読む。
    読んだ内容から必要になった参照だけを追加で読む。
 3. issue の設計節に次を書く。

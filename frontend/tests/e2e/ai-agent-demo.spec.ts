@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { spawn, spawnSync } from 'bun'
 import {
   clickButtonByText,
+  clickLinkByText,
   clickElementByAriaLabel,
   clickEnabledButtonByText,
   clickMenuItemByText,
@@ -23,6 +24,9 @@ import {
   waitForText,
   waitForUp,
 } from './fixtures'
+import { adminMcpGatewaysDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpGatewayPages.i18n'
+
+const gatewayText = adminMcpGatewaysDictionary.en
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 // 全 spec が同じテナントを共有し、デモの事前設定も同じ表示名で登録するので、表示名で選ぶ接続先を実行ごとに一意にする。
@@ -115,16 +119,14 @@ test('administrator governs a real agent from the console', async () => {
     await view.navigate(`${uiOrigin}/realms/default/admin/mcp-gateways/new`)
     await waitForPage(view, 'admin-mcp-gateway-create')
     await setInputValue(view, '#gateway-name', connectionName)
-    // 評価用のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
+    // Gateway のクライアントは手順 2 のサービスを選ぶ。選択肢は開くまで描画されないので、
     // setSelectValue が開いた一覧に項目が現れるのを待つ。
-    await setSelectValue(view, '#evaluator-client', gatewayClientID)
+    await setSelectValue(view, '#gateway-client', gatewayClientID)
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, 'Add upstream')
-    await view.evaluate(
-      `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Add upstream').click()`,
-    )
+    await waitForText(view, gatewayText.addUpstream)
+    await clickLinkByText(view, gatewayText.addUpstream)
     await waitForPage(view, 'admin-mcp-gateway-detail')
-    await clickButtonByText(view, 'Add upstream')
+    await clickButtonByText(view, gatewayText.addUpstream)
     await setInputValue(view, '#public-path', 'documents')
     await setInputValue(view, '#connection-resource', state.resource)
     await setInputValue(view, '#connection-name', connectionName)

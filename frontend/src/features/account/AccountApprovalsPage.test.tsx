@@ -53,7 +53,7 @@ describe('AccountApprovalsPresentation', () => {
     expect(screen.getByText('個人データを扱わない')).toBeInTheDocument()
     expect(screen.getByText('取り消せる変更')).toBeInTheDocument()
     expect(screen.getByText('取り消せない変更')).toBeInTheDocument()
-    expect(screen.getByText(/Gateway の申告です/)).toBeInTheDocument()
+    expect(screen.getByText(/ゲートウェイの申告です/)).toBeInTheDocument()
     expect(screen.getByText('個人データの扱いは不明')).toBeInTheDocument()
     expect(screen.getByText('pay')).toBeInTheDocument()
   })
@@ -67,7 +67,7 @@ describe('AccountApprovalsPresentation', () => {
     await renderWithRouter(
       <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
     )
-    expect(screen.queryByText(/Gateway の申告です/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/ゲートウェイの申告です/)).not.toBeInTheDocument()
     expect(screen.getAllByText('影響度未登録').length).toBeGreaterThan(0)
   })
   //spec:covers CIBA-CORE-BINDING-MESSAGE: binding_message を承認画面が実際に描き、クライアント、

@@ -1,10 +1,10 @@
-# MCP Gateway
+# ゲートウェイ
 
-この文書は、MCP Gatewayの操作と状態を示す。
+この文書は、ゲートウェイの操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP Gateway
+[OAuth2](../README.md) / [ページ一覧](README.md) / ゲートウェイ
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
@@ -28,9 +28,9 @@ MCP サーバーを中継する Gateway の配置、上流、集約を管理す�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpGateways、IdMagic.OAuth2.Operations.DeleteAdminMcpGateway | Gateway の一覧を更新する | [MCP Gateway](admin-mcp-gateways.md) / ready | 対象の識別子と操作の入力値 |
-| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP Gateway の登録](admin-mcp-gateway-create.md) / ready | なし |
-| detail | ready | Gateway を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP Gateway](admin-mcp-gateway-detail.md) / ready | なし |
+| refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpGateways、IdMagic.OAuth2.Operations.DeleteAdminMcpGateway | Gateway の一覧を更新する | [ゲートウェイ](admin-mcp-gateways.md) / ready | 対象の識別子と操作の入力値 |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [ゲートウェイの登録](admin-mcp-gateway-create.md) / ready | なし |
+| detail | ready | Gateway を開く | 常時 | UI 内の操作 | 移動先を表示する | [ゲートウェイの詳細](admin-mcp-gateway-detail.md) / ready | なし |
 
 ## 表示状態
 

@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { AdminMcpGatewayCreatePage } from '../../../features/admin-mcp-resource-servers/AdminMcpGatewayPages'
+import { AdminMcpGatewayCreatePage } from '../../../features/admin-mcp-resource-servers/AdminMcpGatewayCreatePage'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 

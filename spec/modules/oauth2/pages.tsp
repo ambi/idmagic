@@ -35,12 +35,12 @@ model McpResourceServerPages {
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "接続先を開く"}, McpResourceServerPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "リソース識別子とスコープで接続先を登録する", content: #["リソース識別子、名前とスコープ", "ツール以外の操作の規則", "スコープの個人データの扱いと申告の説明", "Gateway を使う接続先は Gateway の画面で上流として作ることの案内"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP リソースサーバーの登録", entry: "リソースサーバー一覧", purpose: "接続方法を選び、MCP サーバーを一度の保存で登録する", content: #["名前、リソース URL、スコープと接続方法（直接接続、IdMagic 経由で中継）", "中継では公開パスと公開 URL、上流の URL、認証方式、ツール", "スコープの個人データの扱いと申告の説明", "詳細設定のアクセストークンの有効期間と DPoP の束縛"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{event: "登録", condition: "登録が成功", result: "接続先の画面を開く"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先の名前、スコープ、規則、状態を更新する", content: #["現在の名前、スコープ、ツール以外の操作の規則と状態", "スコープの個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP リソースサーバーの編集", entry: "リソースサーバー一覧", purpose: "接続先の名前、スコープ、規則、状態を更新する", content: #["現在の名前、スコープと状態", "行で編集するツール以外の操作の規則", "スコープの個人データの扱いと申告の説明", "保存とキャンセル"]}) @category(Category.agents)
   edit: PageData<{
     @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
@@ -58,19 +58,19 @@ model McpResourceServerPages {
 }
 
 model McpGatewayPages {
-  @page(#{...adminContext, id: "admin-mcp-gateways", name: "MCP Gateway", entry: "管理メニュー", purpose: "MCP サーバーを中継する Gateway の配置、上流、集約を管理する", content: #["Gateway と配置方法、上流と集約の数", "削除確認"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-gateways", name: "ゲートウェイ", entry: "管理メニュー", purpose: "MCP サーバーを中継する Gateway の配置、上流、集約を管理する", content: #["Gateway と配置方法、上流と集約の数", "削除確認"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "Gateway の一覧を更新する"}, McpGatewayPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpGateways, IdMagic.OAuth2.Operations.DeleteAdminMcpGateway) refresh: unknown;
     @transition(#{event: "登録"}, McpGatewayPages.create) create: unknown;
     @transition(#{event: "Gateway を開く"}, McpGatewayPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-gateway-create", name: "MCP Gateway の登録", entry: "MCP Gateway の一覧", purpose: "配置方法と評価用クライアントを選んで Gateway を登録する", content: #["名前と配置方法（マネージド型、セルフホスト型）", "評価用クライアントの既存アプリケーションの利用または新規作成", "登録結果と初期資格情報", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-gateway-create", name: "ゲートウェイの登録", entry: "ゲートウェイの一覧", purpose: "配置方法と Gateway のクライアントを選んで Gateway を登録する", content: #["名前と配置方法（マネージド型、セルフホスト型）", "ゲートウェイの資格情報の新規作成または既存のサービスの利用", "登録結果と初期資格情報", "作成途中の失敗時は作成済みの対象を保持"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{...update, event: "登録", result: "必要なアプリケーションと Gateway を登録し結果を表示する", toState: "success"}, McpGatewayPages.create) @uses(IdMagic.Application.Operations.CreateAdminApplication, IdMagic.Application.Operations.UpdateApplicationOidcConfig, IdMagic.OAuth2.Operations.CreateAdminMcpGateway) save: unknown;
     @transition(#{event: "上流を追加", from: "success"}, McpGatewayPages.detail) detail: unknown;
     @transition(#{event: "キャンセルまたは一覧へ"}, McpGatewayPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-gateway-detail", name: "MCP Gateway", entry: "MCP Gateway の一覧", purpose: "Gateway の上流と集約を編集し、接続と配置の手順を得る", content: #["上流ごとの公開パス、接続先、上流 URL と認証（マネージド型）、下流の宛先（セルフホスト型）", "上流を追加するときの接続先の作成または選択", "マネージド型の上流の Gateway の規則（ツール名、変更度、条件、承認と上限）", "MCP サーバーからのツールの取得と、注釈から提案した変更度", "集約の公開パス、載せる上流とツール", "マネージド型の公開 URL、対応条件と準備手順", "セルフホスト型の設定ファイルの例"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-gateway-detail", name: "ゲートウェイの詳細", entry: "ゲートウェイの一覧", purpose: "Gateway の上流と集約を編集し、接続と配置の手順を得る", content: #["上流ごとの公開パス、接続先、上流 URL と認証（マネージド型）、下流の宛先（セルフホスト型）", "上流を追加するときの接続先の作成または選択", "マネージド型の上流の Gateway の規則（ツール名、変更度、条件、承認と上限）", "MCP サーバーからのツールの取得と、注釈から提案した変更度", "集約の公開パス、載せる上流とツール", "上流と集約を除く操作の確認", "マネージド型の公開 URL、対応条件と準備手順", "セルフホスト型の設定ファイルの例"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{...update, event: "上流を追加", result: "接続先を作るか選び、Gateway の上流に加える"}, McpGatewayPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer, IdMagic.OAuth2.Operations.UpdateAdminMcpGateway) addUpstream: unknown;
     @transition(#{...update, event: "ツールを取得", result: "発見したツールを規則の候補として表示する"}, McpGatewayPages.detail) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools) discover: unknown;

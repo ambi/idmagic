@@ -67,11 +67,11 @@ a{color:var(--accent)}
 
 <h2>2. 準備：管理画面だけで統制する</h2>
 <p>統制の効果だけを見るなら「設定済みで始める」、設定の手間を確かめるなら「自分で設定する」を選びます。どちらも同じ管理 API と管理画面の操作で、同じ設定を作ります。</p>
-<p class="note">実運用で MCP クライアントへ配る接続 URL と対応条件は、IdMagic の「AI エージェント」の「接続先」の一覧で接続先を選ぶと、詳細の「接続の準備と配布」に出ます。評価用のクライアントの資格情報は配りません。<a id="servers-link" target="_blank" rel="noreferrer">MCP リソースサーバーの一覧を開く</a></p>
+<p class="note">実運用で MCP クライアントへ配る接続 URL と対応条件は、IdMagic の「MCP リソースサーバー」の一覧で接続先を選ぶと、詳細の「接続の準備と配布」に出ます。Gateway のクライアントの資格情報は配りません。<a id="servers-link" target="_blank" rel="noreferrer">MCP リソースサーバーの一覧を開く</a></p>
 <div class="compare">
   <div class="panel">
     <h3>設定済みで始める</h3>
-    <p>管理者として一度ログインすると、デモが管理画面と同じ管理 API で、接続先、評価用のクライアント、エージェント、認証、閲覧の割当を作り、ゲートウェイを起動して接続します。作ったものは管理画面で確かめられ、監査イベントにはログインした管理者の操作として残ります。パスワードは保存しません。</p>
+    <p>管理者として一度ログインすると、デモが管理画面と同じ管理 API で、接続先、Gateway のクライアント、エージェント、認証、閲覧の割当を作り、ゲートウェイを起動して接続します。作ったものは管理画面で確かめられ、監査イベントにはログインした管理者の操作として残ります。パスワードは保存しません。</p>
     <label for="admin-username">管理者のユーザー名</label>
     <input id="admin-username" value="alice" autocomplete="username">
     <label for="admin-password">パスワード（デモでは <code>demo-password-1234</code>）</label>
@@ -264,11 +264,11 @@ async function init() {
   $('servers-link').href = `${state.console}/admin/mcp-resource-servers`
   // fields は [入力欄, 値, 出所]。keep はデモへ写す値である。
   const steps = [
-    { title: '接続先', path: '/admin/mcp-resource-servers/new',
-      why: '保護する MCP サーバーの接続先と、ゲートウェイが IdMagic へ問い合わせるための資格情報を一度に登録します。スコープとツール名の入力はありません。',
-      todo: '表示名とリソース URI を入れ、評価用のクライアントは「新しく作成する」のまま「登録」を押します。結果に出るクライアント ID とシークレットを下へ写し、「ゲートウェイを起動」を押します。',
-      fields: [['リソース URI', state.resource, 'demo'], ['表示名', '社内文書 MCP', 'you']],
-      keep: [['gateway-client', '評価用のクライアント ID'], ['gateway-secret', 'クライアントシークレット', 'password']],
+    { title: '接続先', path: '/admin/mcp-gateways/new',
+      why: 'ゲートウェイと、それが IdMagic へ問い合わせるための資格情報を登録し、保護する MCP サーバーを上流に加えます。スコープとツール名の入力はありません。',
+      todo: '名前に「社内文書 MCP」を入れ、配置方法は「セルフホスト型」、ゲートウェイの資格情報は新しく作る選択のまま登録します。結果に出るクライアント ID とシークレットを下へ写します。続けて「上流を追加」を開き、公開パス、リソース URL、名前を入れて保存し、「ゲートウェイを起動」を押します。',
+      fields: [['名前', '社内文書 MCP', 'you'], ['公開パス', 'documents', 'demo'], ['リソース URL', state.resource, 'demo']],
+      keep: [['gateway-client', 'ゲートウェイのクライアント ID'], ['gateway-secret', 'クライアントシークレット', 'password']],
       action: { label: 'ゲートウェイを起動', run: () => post('/api/gateway', { gateway_client_id: $('gateway-client').value, gateway_client_secret: $('gateway-secret').value }) } },
     { title: 'エージェント', path: '/admin/agents/new',
       why: 'エージェントの登録と、秘密鍵の署名による認証を一度に設定します。IdMagic へ渡すのは公開鍵だけです。登録した管理者が責任者になります。',

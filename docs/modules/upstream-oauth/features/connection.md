@@ -68,6 +68,7 @@
 
 - 開始した本人のセッションで、有効な `state` と `code` を受けたとき、UpstreamOAuth は、`state` を消費し、PKCE の検証子でコードを交換し、接続を `active` で保存し、`UpstreamOAuthConnectionLinked` を発行し、アカウントポータルへ `result=linked` で戻す。
 - トークンの応答が `scope` を持たないとき、UpstreamOAuth は、要求したスコープを付与スコープとして保存する。
+- トークンの応答が `scope` を持つとき、UpstreamOAuth は、空白とカンマのどちらも区切りとして付与スコープを読む。
 - トークンの応答の `expires_in` から接続の期限を決めるとき、UpstreamOAuth は、[REQ-UPSTREAMOAUTH-012](execution.md#req-upstreamoauth-012-更新は単一飛行で回転した更新トークンを保存する) と同じ規則に従う。
 - すでに接続があるとき、UpstreamOAuth は、同じ接続のトークンと付与スコープを置き換える。
 - `state` が未知、消費済み、期限切れ、別のコネクタのものである場合、UpstreamOAuth は、接続を変えず、`result=invalid_state` で戻す。

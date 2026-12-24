@@ -1041,6 +1041,10 @@ func (CreateAdminMcpResourceServer) Status422(c *echo.Context, body Body) error 
 	return body.writeWith(c, 422)
 }
 
+func (CreateAdminMcpResourceServer) Status503(c *echo.Context, body Body) error {
+	return body.writeWith(c, 503)
+}
+
 // CreateAdminOAuth2Client は操作 CreateAdminOAuth2Client が宣言した状態コードの応答だけを書く。
 type CreateAdminOAuth2Client struct{}
 

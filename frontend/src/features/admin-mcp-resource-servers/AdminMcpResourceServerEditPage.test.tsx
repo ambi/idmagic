@@ -25,7 +25,8 @@ describe('AdminMcpResourceServerEditPage', () => {
   const originalLocation = window.location
   afterEach(() => restoreGlobals())
 
-  it('locks the resource URI, validates rules and updates the resource server', async () => {
+  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-064: ツール以外の操作の規則は編集画面の行で編集し、JSON の欄と折りたたみの入れ子を持たない。サーバーが拒む行は保存する前に示す。
+  it('locks the resource URL, edits operation rules as rows and updates the resource server', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const saved: unknown[] = []
     stubGlobal(
@@ -44,7 +45,8 @@ describe('AdminMcpResourceServerEditPage', () => {
     expect(screen.getByLabelText(t.accessTokenTTLLabel)).toHaveValue('60')
     fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '120' } })
     for (const label of [
-      t.evaluatorLabel,
+      t.gatewayClientLabel,
+      t.connectionMethod,
       t.hostingMode,
       t.downstreamResource,
       t.upstreamURL,
@@ -53,15 +55,25 @@ describe('AdminMcpResourceServerEditPage', () => {
       expect(screen.queryByLabelText(label)).toBeNull()
     }
     fireEvent.change(screen.getByLabelText(t.nameLabel), { target: { value: 'Renamed MCP' } })
-    fireEvent.change(screen.getByLabelText(t.accessRulesLabel), { target: { value: '{}' } })
-    fireEvent.click(screen.getByRole('button', { name: t.update }))
-    expect(await screen.findByText(t.accessRulesInvalidError)).toBeInTheDocument()
-    expect(saved).toHaveLength(0)
+    expect(document.querySelector('textarea, details details')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t.relationRuleAdd }))
+    const update = screen.getByRole('button', { name: t.update })
+    expect(update).toBeDisabled()
+    const type = screen.getByLabelText(t.ruleResourceType)
+    fireEvent.change(screen.getByLabelText(t.ruleRelation), { target: { value: 'viewer' } })
+    fireEvent.change(type, { target: { value: 'Document' } })
+    expect(type).toHaveAccessibleDescription(t.ruleNameInvalid)
+    fireEvent.change(type, { target: { value: 'idmagic_mcp_method' } })
+    expect(type).toHaveAccessibleDescription(t.ruleNameReserved)
+    fireEvent.change(type, { target: { value: 'document' } })
+    expect(type).not.toHaveAttribute('aria-invalid')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'files:read' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'files:write' }))
+    expect(screen.getByText(t.ruleScopesRequired)).toBeInTheDocument()
+    expect(update).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'files:read' }))
     const rules = [{ resource_type: 'document', relation: 'viewer', scopes: ['files:read'] }]
-    fireEvent.change(screen.getByLabelText(t.accessRulesLabel), {
-      target: { value: JSON.stringify(rules) },
-    })
-    fireEvent.click(screen.getByRole('button', { name: t.update }))
+    fireEvent.click(update)
     await waitFor(() =>
       expect(saved).toEqual([
         {
@@ -76,6 +88,28 @@ describe('AdminMcpResourceServerEditPage', () => {
       ]),
     )
     expect(window.location.assign).toHaveBeenCalledWith('/admin/mcp-resource-servers')
+  })
+
+  //spec:covers REQ-OAUTH2-064: 同じ対象の種類と関係の組、登録から外したスコープを持つ規則を保存させない。
+  it('refuses duplicate rules and scopes that are no longer registered', async () => {
+    const rule = { resource_type: 'document', relation: 'viewer', scopes: ['files:write'] }
+    await renderWithRouter(
+      <AdminMcpResourceServerEditPage
+        csrfToken="csrf"
+        resourceServer={{ ...resourceServer, access_rules: [rule, rule] }}
+      />,
+    )
+    const update = screen.getByRole('button', { name: t.update })
+    expect(screen.getByText(t.ruleDuplicate)).toBeInTheDocument()
+    expect(update).toBeDisabled()
+    fireEvent.click(screen.getAllByRole('button', { name: t.ruleRemove })[1]!)
+    expect(update).toBeEnabled()
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
+    expect(screen.getByText(t.ruleScopeUnregistered)).toBeInTheDocument()
+    expect(update).toBeDisabled()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'files:write' }))
+    fireEvent.click(screen.getByRole('checkbox', { name: 'files:read' }))
+    expect(update).toBeEnabled()
   })
 
   //spec:covers REQ-OAUTH2-064: 段階のスコープを登録のスコープに入れさせない。

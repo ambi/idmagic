@@ -61,7 +61,7 @@ func evalServer(t *testing.T) oauthports.McpResourceServerRepository {
 	return repo
 }
 
-// evalGateway は、評価用クライアントを rs-1 の上流を持つセルフホスト型の Gateway に束縛する。downstream が
+// evalGateway は、Gateway のクライアントを rs-1 の上流を持つセルフホスト型の Gateway に束縛する。downstream が
 // 空でなければ、上流はその宛先を持つ (REQ-OAUTH2-117)。
 func evalGateway(t *testing.T, downstream string) oauthports.McpGatewayRepository {
 	t.Helper()

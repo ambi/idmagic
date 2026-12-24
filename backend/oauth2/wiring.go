@@ -49,12 +49,14 @@ func NewJWTSigner(issuer string, ks signingports.KeyStore) *JWTSigner {
 // NewMemoryModule は OAuth2 が所有する保存先をメモリで作る。トークンの発行器、検証器、
 // イベントの出力先は組み立て地点が設定する。
 func NewMemoryModule() Module {
+	servers, gateways := db_memory.NewMcpResourceServerRepository(), db_memory.NewMcpGatewayRepository()
 	return Module{
 		ClientRepo:                 db_memory.NewClientRepository(),
 		ConsentRepo:                db_memory.NewConsentRepository(),
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
-		McpResourceServerRepo:      db_memory.NewMcpResourceServerRepository(),
-		McpGatewayRepo:             db_memory.NewMcpGatewayRepository(),
+		McpResourceServerRepo:      servers,
+		McpGatewayRepo:             gateways,
+		McpRelayRepo:               db_memory.NewMcpRelayRepository(servers, gateways),
 		AgentGuardrailPolicies:     db_memory.NewAgentGuardrailPolicyRepository(),
 		CrossAppAccessPolicies:     db_memory.NewCrossAppAccessPolicyRepository(),
 		IDJAGReplayStore:           db_memory.NewClientAssertionReplayStore(),
@@ -82,6 +84,7 @@ func NewPostgresModule(pool postgres.DB) Module {
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
 		McpResourceServerRepo:      &db_postgres.McpResourceServerRepository{Pool: pool},
 		McpGatewayRepo:             &db_postgres.McpGatewayRepository{Pool: pool},
+		McpRelayRepo:               &db_postgres.McpRelayRepository{Pool: pool},
 		AgentGuardrailPolicies:     &db_postgres.AgentGuardrailPolicyRepository{Pool: pool},
 		CrossAppAccessPolicies:     &db_postgres.CrossAppAccessPolicyRepository{Pool: pool},
 		IDJAGReplayStore:           &db_postgres.ReplayStore{Pool: pool, Kind: "id_jag"},
@@ -280,6 +283,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
 		McpGatewayRepo:             m.McpGatewayRepo,
+		McpRelayRepo:               m.McpRelayRepo,
 		HostedMcp:                  m.hostedMcp,
 		McpToolDiscovery:           m.mcpToolDiscoveryFetcher(),
 		McpForwarder:               d.McpForwarder,

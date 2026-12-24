@@ -75,10 +75,10 @@ PORT=3001 bun run server.ts
 
 ### 2. 接続先を登録し、ゲートウェイを起動する
 
-管理画面の「AI エージェント」の「接続先」で、ゲートウェイの公開 URL を接続先として登録する。
+管理画面の「ゲートウェイ」でセルフホスト型のゲートウェイを登録し、上流にゲートウェイの公開 URL をリソース URL とする接続先を加える。
 この手順は Bearer のトークンを使うため、接続先の DPoP の設定を明示的に不要にする。
 省略すると送信者の束縛が必要になり、このクライアントの発行要求は拒否される。
-評価用のクライアントを同時に作ると、クライアント ID とシークレットが一度だけ表示される。
+ゲートウェイの資格情報を同時に作ると、クライアント ID とシークレットが一度だけ表示される。
 シークレットはファイルに置き、ゲートウェイを動かすアカウントだけが読めるようにする。
 
 ```yaml
@@ -88,7 +88,7 @@ resource: https://mcp.example/mcp
 upstream: http://127.0.0.1:3001/
 idmagic:
   realm_url: https://idp.example/realms/default
-  client_id: "<評価用のクライアント ID>"
+  client_id: "<Gateway のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/secret
 rules:
   tools:

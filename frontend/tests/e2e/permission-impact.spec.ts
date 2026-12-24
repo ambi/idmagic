@@ -1,10 +1,8 @@
-import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { permissionImpactDictionary } from '../../src/components/PermissionImpact.i18n'
 import { expect, test } from 'bun:test'
 import {
   authorizePath,
   clickSelector,
-  clickSummaryByText,
   navigateAndLogin,
   openWebView,
   selectedOptionLabel,
@@ -28,7 +26,6 @@ test('permission impact is saved and shown before consent', async () => {
     )
     await setInputValue(view, '#resource', `https://impact-${suffix}.example/mcp`)
     await setInputValue(view, '#name', name)
-    await clickSummaryByText(view, adminMcpResourceServersDictionary.en.scopesAdvanced)
     await setInputValue(view, '#scopes', 'openid')
     await setSelectValue(view, '#scope-impact-0-changes', 'reversible')
     await setSelectValue(view, '#scope-impact-0-personal-data', 'false')

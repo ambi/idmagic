@@ -6,6 +6,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
       '社員の AI アプリからこの接続先を使うための許可を、AI アプリ、割り当て、確認、接続の手順の順に設定します。',
     backToList: '一覧へ戻る',
     edit: '登録を編集',
+    gatewayName: 'ゲートウェイ',
     connectionURL: '接続先の URL',
     accessTokenLifetime: 'アクセストークンの有効期間（{seconds} 秒）',
     accessTokenLifetimeHelp:
@@ -15,9 +16,9 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
 
     stagesHeading: '段階が含むツール',
     stagesHelp:
-      '段階は累積です。広い段階は狭い段階のツールをすべて含みます。段階はトークンの段階のスコープとして載り、Gateway は規則の変更度とスコープでツールを判定します。変更度のないツールは「すべて」にだけ含まれます。',
+      '段階は累積です。広い段階は狭い段階のツールをすべて含みます。段階はトークンの段階のスコープとして載り、ゲートウェイは規則の変更度とスコープでツールを判定します。変更度のないツールは「すべて」にだけ含まれます。',
     stagesSelfHosted:
-      'セルフホスト型のツールと変更度は Gateway の設定の rules にあります。IdMagic はツールの一覧を持ちません。',
+      'セルフホスト型のツールと変更度はゲートウェイの設定の rules にあります。IdMagic はツールの一覧を持ちません。',
     stagesExternal: '利用できるツールは接続先と現在の権限によって決まります。',
     stageUseRead: '読み取りだけ',
     stageUseReversible: '取り消せる変更まで',
@@ -88,7 +89,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
 
     checkHeading: '実行できるかを確かめる',
     checkHelp:
-      '判定は割り当て、スコープ、Agent の状態だけを見ています。Gateway の規則（条件、承認、回数の上限）は含みません。',
+      '判定は割り当て、スコープ、Agent の状態だけを見ています。ゲートウェイの規則（条件、承認、回数の上限）は含みません。',
     checkUser: '利用者',
     checkAgent: 'Agent（任意）',
     checkRun: '確かめる',
@@ -107,6 +108,7 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
       'Set up what employees need to use this connection from their AI apps: AI apps, assignments, the check, and connection steps.',
     backToList: 'Back to list',
     edit: 'Edit registration',
+    gatewayName: 'Gateway',
     connectionURL: 'Connection URL',
     accessTokenLifetime: 'Access token lifetime ({seconds} seconds)',
     accessTokenLifetimeHelp:

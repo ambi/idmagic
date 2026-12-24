@@ -1,6 +1,6 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from '../../src/features/admin-agents/agentCreateFlow.i18n'
-import { credentialFlowDictionary } from '../../src/features/admin-agents/credentialFlow.i18n'
+import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -19,7 +19,10 @@ import {
   waitForText,
   waitForUp,
 } from './fixtures'
+import { adminMcpGatewaysDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpGatewayPages.i18n'
 import { assignStage } from './mcp-connection'
+
+const gatewayText = adminMcpGatewaysDictionary.en
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const demoOrigin = 'http://127.0.0.1:5186'
@@ -52,7 +55,7 @@ async function last(scenario: string): Promise<Step | undefined> {
   return (await post('/api/run', { scenario })).steps.at(-1)
 }
 
-//spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-OAUTH2-124, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-017, REQ-MCPGATEWAY-019: 一つの画面で接続先と評価用クライアントを登録し、ツールの変更度を Gateway の設定の規則に置き、接続先の画面で段階を広げて狭める。トークンは割当の段階のスコープを持ち、広げた段階は取り直したトークンから効き、段階が覆わない削除は拒否し、覆った削除は Gateway の規則が承認を求めて止め、狭めた段階は手元のトークンの次の依頼から効く。
+//spec:covers REQ-IDMANAGEMENT-105, REQ-OAUTH2-088, REQ-OAUTH2-083, REQ-OAUTH2-119, REQ-OAUTH2-124, REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-017, REQ-MCPGATEWAY-019: 一つの画面で接続先と Gateway のクライアントを登録し、ツールの変更度を Gateway の設定の規則に置き、接続先の画面で段階を広げて狭める。トークンは割当の段階のスコープを持ち、広げた段階は取り直したトークンから効き、段階が覆わない削除は拒否し、覆った削除は Gateway の規則が承認を求めて止め、狭めた段階は手元のトークンの次の依頼から効く。
 test('administrator enables writing and deletion independently in the agent demo', async () => {
   // go run は子プロセスを残すので、kill が本体へ届くように先にビルドして直接起動する。
   const binary = join(tmpdir(), `idmagic-agent-demo-operations-${process.pid}`)
@@ -77,29 +80,27 @@ test('administrator enables writing and deletion independently in the agent demo
     await waitForUp(`${demoOrigin}/api/state`)
     const state = (await (await fetch(`${demoOrigin}/api/state`)).json()) as DemoState
 
-    // 接続先を登録する。評価用のクライアントは同じ送信で作られ、client_id もスコープも入力しない。
+    // 接続先を登録する。Gateway のクライアントは同じ送信で作られ、client_id もスコープも入力しない。
     await navigateAndLogin(
       view,
       '/realms/default/admin/mcp-gateways/new',
       'admin-mcp-gateway-create',
     )
     await setInputValue(view, '#gateway-name', connectionName)
-    expect(await selectedOptionLabel(view, '#evaluator-client')).toBe(
-      credentialFlowDictionary.en.create,
+    expect(await selectedOptionLabel(view, '#gateway-client')).toBe(
+      adminMcpResourceServersDictionary.en.gatewayClientNew,
     )
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, 'Add upstream')
+    await waitForText(view, gatewayText.addUpstream)
     const gatewayClientID = String(
       await view.evaluate(`document.querySelector('#gateway-client-id').textContent`),
     )
     const gatewaySecret = String(
       await view.evaluate(`document.querySelector('#gateway-secret').textContent`),
     )
-    await view.evaluate(
-      `[...document.querySelectorAll('a')].find(a => a.textContent.trim() === 'Add upstream').click()`,
-    )
+    await clickLinkByText(view, gatewayText.addUpstream)
     await waitForPage(view, 'admin-mcp-gateway-detail')
-    await clickButtonByText(view, 'Add upstream')
+    await clickButtonByText(view, gatewayText.addUpstream)
     await setInputValue(view, '#public-path', 'documents')
     await setInputValue(view, '#connection-resource', resource)
     await setInputValue(view, '#connection-name', connectionName)

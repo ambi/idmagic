@@ -3,8 +3,11 @@ import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { UpstreamOAuthConnector } from '../../types'
 import { AdminUpstreamOAuthPage } from './AdminUpstreamOAuthPage'
-import { AdminUpstreamOAuthCreatePage, parseRules } from './AdminUpstreamOAuthCreatePage'
+import { chooseSelectValue } from '../../test/select'
+import { AdminUpstreamOAuthCreatePage } from './AdminUpstreamOAuthCreatePage'
 import { adminUpstreamOAuthDictionary } from './AdminUpstreamOAuthPage.i18n'
+import { executionRuleProblems } from './executionRuleProblems'
+import { serviceTemplates } from './serviceTemplates'
 
 const t = adminUpstreamOAuthDictionary.en
 const connector: UpstreamOAuthConnector = {
@@ -28,11 +31,21 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-describe('parseRules', () => {
-  it('accepts only a JSON array', () => {
-    expect(parseRules('[]')).toEqual([])
-    expect(parseRules('{}')).toBeNull()
-    expect(parseRules('not json')).toBeNull()
+//spec:covers REQ-UPSTREAMOAUTH-019: どのテンプレートの初期値も、サーバーの検証と同じ規則を満たすこと
+describe('serviceTemplates', () => {
+  it('offers the five services with valid initial values', () => {
+    expect(serviceTemplates.map((template) => template.name)).toEqual([
+      'Google Workspace',
+      'Microsoft 365',
+      'Slack',
+      'GitHub',
+      'Box',
+    ])
+    for (const template of serviceTemplates) {
+      expect(executionRuleProblems(template.rules, template.allowed_scopes.split(' '))).toEqual(
+        template.rules.map(() => ({})),
+      )
+    }
   })
 })
 
@@ -65,16 +78,95 @@ describe('AdminUpstreamOAuthPage', () => {
     expect(fetcher).not.toHaveBeenCalled()
   })
 
-  it('refuses rules that are not an array before calling the server', async () => {
-    const fetcher = mock(async () => new Response(null, { status: 500 }))
-    globalThis.fetch = fetcher as unknown as typeof fetch
+  it('shows the redirect URL to register at the external service', async () => {
+    await renderWithRouter(<AdminUpstreamOAuthPage csrfToken="csrf" connectors={[connector]} />)
+    expect(screen.getByText(/\/api\/upstream-oauth\/v1\/callback\/c1$/)).toBeInTheDocument()
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019: テンプレートがエンドポイント、認証方式、スコープ、規則を埋め、資格情報だけを足して登録でき、JSON の欄を持たないこと
+  it('registers an external service from a template', async () => {
+    const calls: unknown[] = []
+    globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)))
+      return Response.json(connector, { status: 201 })
+    }) as unknown as typeof fetch
+    const onCreated = mock()
+    await renderWithRouter(<AdminUpstreamOAuthCreatePage csrfToken="csrf" onCreated={onCreated} />)
+    await chooseSelectValue(screen.getByLabelText(t.template), 'slack')
+    expect(document.querySelector('textarea')).toBeNull()
+    fireEvent.change(screen.getByLabelText(t.clientId), { target: { value: 'client' } })
+    fireEvent.change(screen.getByLabelText(t.clientSecret), { target: { value: 'secret' } })
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+    await waitFor(() => expect(onCreated).toHaveBeenCalled())
+    expect(calls).toEqual([
+      {
+        name: 'Slack',
+        authorization_endpoint: 'https://slack.com/oauth/v2_user/authorize',
+        token_endpoint: 'https://slack.com/api/oauth.v2.user.access',
+        token_endpoint_auth_method: 'client_secret_post',
+        client_id: 'client',
+        client_secret: 'secret',
+        allowed_scopes: ['search:read.public'],
+        rules: [
+          {
+            id: 'mcp',
+            method: 'POST',
+            origin: 'https://mcp.slack.com',
+            path_prefix: '/mcp',
+            required_scopes: ['search:read.public'],
+          },
+        ],
+      },
+    ])
+  })
+
+  //spec:covers REQ-UPSTREAMOAUTH-019, REQ-UPSTREAMOAUTH-001: 規則を行で編集し、サーバーが拒む値を保存の前に欄へ示すこと
+  it('edits execution rules as rows and shows invalid values', async () => {
+    const calls: { rules?: unknown }[] = []
+    globalThis.fetch = mock(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(JSON.parse(String(init?.body)))
+      return Response.json(connector, { status: 201 })
+    }) as unknown as typeof fetch
     await renderWithRouter(<AdminUpstreamOAuthCreatePage csrfToken="csrf" onCreated={() => {}} />)
-    fireEvent.change(screen.getByLabelText(t.rules), { target: { value: '{}' } })
-    fireEvent.submit(
-      screen.getByRole('button', { name: t.register }).closest('form') as HTMLFormElement,
-    )
-    expect(screen.getByText(t.rulesInvalid)).toBeInTheDocument()
-    expect(fetcher).not.toHaveBeenCalled()
+    const input = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    input(t.name, 'Calendar')
+    input(t.clientId, 'client')
+    input(t.clientSecret, 'secret')
+    input(t.authorizationEndpoint, 'https://idp.example/authorize')
+    input(t.tokenEndpoint, 'https://idp.example/token')
+    input(t.allowedScopes, 'read write')
+    const register = screen.getByRole('button', { name: t.register })
+    expect(register).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: t.ruleAdd }))
+    expect(register).toBeDisabled()
+    for (const value of ['http://api.example', 'https://api.example/v1', 'https://API.example']) {
+      input(t.ruleOrigin, value)
+      expect(screen.getByLabelText(t.ruleOrigin)).toHaveAccessibleDescription(t.ruleOriginInvalid)
+    }
+    input(t.ruleOrigin, 'https://api.example')
+    for (const value of ['events', '/events/../admin']) {
+      input(t.rulePath, value)
+      expect(screen.getByLabelText(t.rulePath)).toHaveAccessibleDescription(t.rulePathInvalid)
+    }
+    input(t.rulePath, '/events')
+    await chooseSelectValue(screen.getByLabelText(t.ruleMethod), 'DELETE')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'write' }))
+    input(t.allowedScopes, 'read')
+    expect(screen.getByText(t.ruleScopeNotAllowed)).toBeInTheDocument()
+    expect(register).toBeDisabled()
+    input(t.allowedScopes, 'read write')
+    fireEvent.click(register)
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]?.rules).toEqual([
+      {
+        id: 'rule-1',
+        method: 'DELETE',
+        origin: 'https://api.example',
+        path_prefix: '/events',
+        required_scopes: ['write'],
+      },
+    ])
   })
 
   //spec:covers WCAG22-LABELS-ERRORS: サーバーが拒む端点を欄のエラー文で示し、登録ボタンを無効にすること

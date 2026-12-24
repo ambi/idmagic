@@ -40,7 +40,7 @@ export const adminNavigationPages = [
   },
   {
     key: 'mcp-gateways',
-    label: ['MCP Gateway', 'MCP Gateway'],
+    label: [shellDictionary.ja.mcpGateways, shellDictionary.en.mcpGateways],
     group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
     path: '/admin/mcp-gateways',
     marker: 'admin-mcp-gateways',

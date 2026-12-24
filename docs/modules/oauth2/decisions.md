@@ -16,7 +16,7 @@
 | [ADR-OAUTH2-009](#adr-oauth2-009) | Agent の操作に対する人間の承認を CIBA で実装する |
 | [ADR-OAUTH2-010](#adr-oauth2-010) | sid のクレームに LoginSession の ID をそのまま使う |
 | [ADR-OAUTH2-011](#adr-oauth2-011) | ID-JAG の発行と償還を既存のトークン交換から分ける |
-| [ADR-OAUTH2-012](#adr-oauth2-012) | MCP Gateway の複数上流と集約 |
+| [ADR-OAUTH2-012](#adr-oauth2-012) | MCP Gateway の複数上流、集約と登録の流れ |
 | [ADR-OAUTH2-013](#adr-oauth2-013) | 別サイトからの POST の認可要求にセッションを届けない |
 | [ADR-OAUTH2-014](#adr-oauth2-014) | 認可コードの再提示による失効をコードの有効期間と照合の通る要求に限る |
 | [ADR-OAUTH2-015](#adr-oauth2-015) | localhost のループバックのリダイレクトでもポートの違いを許す |
@@ -381,7 +381,7 @@ RFC になったとき、または `actor_token` のプロファイルが定ま�
 
 <a id="adr-oauth2-012"></a>
 
-## MCP Gateway の複数上流と集約
+## MCP Gateway の複数上流、集約と登録の流れ
 
 ### 背景
 
@@ -399,9 +399,26 @@ MCP ゲートウェイは、呼び出しごとに主体、操作と対象を評�
 | [Azure API Management の既存 MCP サーバーの公開](https://learn.microsoft.com/en-us/azure/api-management/expose-existing-mcp-server) | 制約と登録手順の本文。サーバーごとに上流と経路の接頭辞を登録して公開 URL を得る。外部サーバーの tools と resources に対応し、prompts は対象にしない。 | サーバーごとの公開でも接続と統制を提供できる。すべての MCP 機能をそろえることは必須条件ではない。 |
 | [IBM ContextForge の管理概念](https://ibm.github.io/mcp-context-forge/overview/ui-concepts/)と[仮想サーバーの登録処理](https://github.com/IBM/mcp-context-forge/blob/612778b87cefc96583c4af9375bca0ce436a1877/mcpgateway/services/server_service.py#L654) | Virtual Servers と Gateways の本文、および固定コミットの `register_server`。選択した tools、resources、prompts を仮想サーバーに関連付けて保存する。 | 集約は公開する集合の所有と更新を伴う。画面の追加だけでは完結しない。 |
 
+登録の順序は、2026-12-25 に公式文書の登録の手順と概念の節を読んで比べた。
+実製品は操作していない。
+
+| 製品と出典 | 管理者が最初に登録するもの | 複数サーバーの集約 |
+| --- | --- | --- |
+| [Azure API Management](https://learn.microsoft.com/en-us/azure/api-management/expose-existing-mcp-server) | MCP サーバー。上流の URL、名前、Base path を一つの画面で入れる | 読んだ手順にはない |
+| [Redpanda](https://docs.redpanda.com/agentic-data-plane/connect/register-remote.md) | MCP サーバー。「Remote (Proxied)」を選び、名前、URL、認証を入れる | 読んだ範囲にはない |
+| [ngrok](https://ngrok.com/docs/ai-gateway/mcp-gateway.md) | MCP サーバー。ラベル、上流の URL、認証を入れる | 一つの URL に自動で集約する |
+| [Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/ai-controls/mcp-portals/) | MCP サーバー。名前、HTTP URL、ポリシー、OAuth の資格情報を入れる | 別の対象「ポータル」を作り、サーバーを加える |
+| [AWS AgentCore Gateway](https://docs.aws.amazon.com/bedrock-agentcore/latest/devguide/gateway-core-concepts.html) | ゲートウェイ。その後にターゲットを加える | ゲートウェイが集約する |
+
+5 製品のうち 4 製品は MCP サーバーの登録から始まる。
+
 ### 決定
 
-Gateway の登録を接続先の登録から分け、一つの Gateway に複数の上流を登録し、公開パスごとに接続できるようにする。
+Gateway と接続先を別の対象として保存し、一つの Gateway に複数の上流を登録し、公開パスごとに接続できるようにする。
+登録の流れは一つにする。
+管理者は接続先の登録で「直接接続」か「IdMagic 経由で中継」を選び、中継を選んだときは、接続先と Gateway の上流を一つの操作で保存する（REQ-OAUTH2-140）。
+マネージド型の Gateway とそのクライアントは IdMagic が用意し、管理者に選ばせない。
+Gateway を接続先と別に登録させると、MCP クライアントから見れば一つの MCP サーバーであるものに、二つの対象の登録を求めることになるためである（#244）。
 マネージド型では、管理者が上流とツールを選んで一つの集約の URL を公開する。
 社内の MCP サーバーが増えると、利用者は接続先ごとの設定と認可を繰り返す必要があるためである（#212）。
 集約の URL をトークンの宛先にし、ツール名は上流の公開パスを接頭辞として区別する。
@@ -414,7 +431,7 @@ Gateway の登録を接続先の登録から分け、一つの Gateway に複数
 
 | 利用経路または候補 | 現在の扱いと採否 |
 | --- | --- |
-| 管理者が接続先を準備する | MCP Gateway の管理画面で配置方法を選び、上流と集約を登録する。ツールの変更度と条件を上流の Gateway の規則で決め、操作の割当を段階で管理する。 |
+| 管理者が接続先を準備する | 接続先の登録で接続方法を選び、中継ではツールの変更度と条件も同じ画面で決める。集約とセルフホスト型の上流は「ゲートウェイ」の画面で加える。操作の割当は接続先の画面で段階を選ぶ。 |
 | Agent が許可された操作を呼ぶ | 接続先を指定し、上流の規則、現在の割当、対象と引数、条件、上限と承認を評価する。集約では集約と上流の両方の割当を評価する。 |
 | 本人の上流 OAuth 資格情報を使う | UpstreamOAuth のコネクタを管理者が設定し、本人が外部サービス接続画面で接続、再連携、解除を行う。接続不足と更新拒否には、その画面への復旧の案内を返す。上流の 401 は資格情報の拒否として再連携と管理者の設定確認を案内し、接続の失効とは断定せず、自動再送しない。上流 DCR とクライアント内での認証の自動開始は行わない。 |
 | 認証なしの上流や閉域の上流へ接続する | マネージド型の上流認証は Token Exchange と UpstreamOAuth に限る。資格情報を付けずに転送する構成や閉域の上流には、セルフホスト型を使う。Cloudflare のネットワーク接続基盤に相当する中継は追加しない。 |
@@ -438,6 +455,8 @@ Gateway の登録を接続先の登録から分け、一つの Gateway に複数
 | 独立した集約ポータルを設ける | 資源登録を保ったまま、用途別の公開集合を独立に管理できる | 所属と別名、削除と失効、カタログ、セッションを所有する状態と公開契約が増える | 登録と認可は OAuth2、本人の接続は Vault が所有する。採用した案内と復旧は既存の所有者で完結する |
 | 接続案内を既存画面に加える | 管理者が保存済みの値から手順を配り、再訪して確認できる | 管理者からの配布は残る。本人向けの発見はできない | 採用。新たな可視集合を所有せず、登録と復旧の既存経路を結べる |
 | 上流を自動登録しカタログを同期する | 管理者の入力と上流の改訂を追う負担を減らす | DCR のクライアントと秘密の更新、共有の管理者接続、同期に使う主体の可視範囲を扱う必要がある | 本人の上流 OAuth 接続を Agent の代行にだけ使う設計を保つ。手動のツール公開とライブの定義の取得で呼び出せる経路を採る |
+| 上流の設定を接続先の行に持たせ、`McpGateway` をなくす | 保存する対象が一つになる | 集約とセルフホスト型は Gateway を必要とするので、二つの形が残る | 登録の負担は、保存を分けたままでも操作を一つにすればなくなる。データの移行と公開契約の破壊的な変更に見合わない |
+| 画面から接続先と Gateway の作成を順に呼ぶ | API を変えずに済む | 途中で失敗すると、上流のない接続先が残る | 中継の登録は一つのトランザクションで保存し、途中の状態を残さない |
 | URL elicitation で上流認可を自動継続する | MCP クライアント内から認証を進めやすい | 対話した本人、元の引数と単回使用の承認に束縛した継続を追加する必要がある | 現在は接続の不足を示すエラーと本人の画面へのリンクで復旧する。Agent は連携を開始せず、本人の対話セッションが既存の認可を開始する |
 
 ### 結果と再検討の条件
@@ -463,7 +482,7 @@ Gateway の登録、評価、集約の中継は OAuth2 が所有する。
 | REQ-OAUTH2-100、REQ-OAUTH2-101 | [接続の案内と復旧](features/hosted-mcp.md) |
 | REQ-OAUTH2-083、REQ-OAUTH2-086 | [リソースアクセスの評価](features/resource-access.md) |
 | REQ-OAUTH2-099、REQ-MCPGATEWAY-015 | [表示可能なツール](features/resource-access.md)、[ツール一覧の絞り込み](../mcp-gateway/features/runtime.md) |
-| REQ-OAUTH2-087 | [管理 API の認可](features/admin-access.md) |
+| REQ-OAUTH2-127、REQ-OAUTH2-140 | [接続先と Gateway の登録](features/admin-access.md) |
 | REQ-MCPGATEWAY-003、REQ-MCPGATEWAY-013 | [セルフホスト型 Gateway](../mcp-gateway/features/runtime.md) |
 | REQ-UPSTREAMOAUTH-007 | [本人の接続と解除](../upstream-oauth/features/connection.md) |
 | REQ-UPSTREAMOAUTH-016 | [MCP の代理転送](../upstream-oauth/features/execution.md) |

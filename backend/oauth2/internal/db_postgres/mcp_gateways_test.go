@@ -18,6 +18,12 @@ func TestMcpGatewayContract(t *testing.T) {
 		testing_contract.McpGatewayFixture{TenantID: seedTenant(t, db).ID, NewID: func() string { return newUUID(t) }, Now: testClock()})
 }
 
+func TestMcpRelayContract(t *testing.T) {
+	db := pgtest.Require(t)
+	testing_contract.RunMcpRelayContract(t, &oauthpg.McpRelayRepository{Pool: db}, &oauthpg.McpGatewayRepository{Pool: db}, &oauthpg.McpResourceServerRepository{Pool: db},
+		testing_contract.McpGatewayFixture{TenantID: seedTenant(t, db).ID, NewID: func() string { return newUUID(t) }, Now: testClock()})
+}
+
 //spec:covers REQ-OAUTH2-128: Gateway の上流が参照する接続先の削除を、参照の制約で拒否する。
 func TestMcpResourceServerDeleteInUse(t *testing.T) {
 	db := pgtest.Require(t)

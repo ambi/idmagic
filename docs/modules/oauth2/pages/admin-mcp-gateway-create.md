@@ -1,24 +1,24 @@
-# MCP Gateway の登録
+# ゲートウェイの登録
 
-この文書は、MCP Gateway の登録の操作と状態を示す。
+この文書は、ゲートウェイの登録の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP Gateway の登録
+[OAuth2](../README.md) / [ページ一覧](README.md) / ゲートウェイの登録
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
 `admin-mcp-gateway-create`　`/admin/mcp-gateways/new`
 
-配置方法と評価用クライアントを選んで Gateway を登録する
+配置方法と Gateway のクライアントを選んで Gateway を登録する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [OAuth2](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | MCP Gateway の一覧 |
+| 入口 | ゲートウェイの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 名前と配置方法（マネージド型、セルフホスト型）、評価用クライアントの既存アプリケーションの利用または新規作成、登録結果と初期資格情報、作成途中の失敗時は作成済みの対象を保持 |
+| 表示内容 | 名前と配置方法（マネージド型、セルフホスト型）、ゲートウェイの資格情報の新規作成または既存のサービスの利用、登録結果と初期資格情報、作成途中の失敗時は作成済みの対象を保持 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 常時 | IdMagic.Application.Operations.CreateAdminApplication、IdMagic.Application.Operations.UpdateApplicationOidcConfig、IdMagic.OAuth2.Operations.CreateAdminMcpGateway | 必要なアプリケーションと Gateway を登録し結果を表示する | [MCP Gateway の登録](admin-mcp-gateway-create.md) / success | 対象の識別子と操作の入力値 |
-| detail | success | 上流を追加 | 常時 | UI 内の操作 | 移動先を表示する | [MCP Gateway](admin-mcp-gateway-detail.md) / ready | なし |
-| cancel | ready | キャンセルまたは一覧へ | 常時 | UI 内の操作 | 移動先を表示する | [MCP Gateway](admin-mcp-gateways.md) / ready | なし |
+| save | ready | 登録 | 常時 | IdMagic.Application.Operations.CreateAdminApplication、IdMagic.Application.Operations.UpdateApplicationOidcConfig、IdMagic.OAuth2.Operations.CreateAdminMcpGateway | 必要なアプリケーションと Gateway を登録し結果を表示する | [ゲートウェイの登録](admin-mcp-gateway-create.md) / success | 対象の識別子と操作の入力値 |
+| detail | success | 上流を追加 | 常時 | UI 内の操作 | 移動先を表示する | [ゲートウェイの詳細](admin-mcp-gateway-detail.md) / ready | なし |
+| cancel | ready | キャンセルまたは一覧へ | 常時 | UI 内の操作 | 移動先を表示する | [ゲートウェイ](admin-mcp-gateways.md) / ready | なし |
 
 ## 表示状態
 

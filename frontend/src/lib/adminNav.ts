@@ -166,7 +166,7 @@ const entries: readonly AdminNavEntry[] = [
   {
     key: 'mcp-gateways',
     group: 'applications',
-    label: () => 'MCP Gateway',
+    label: (t) => t.mcpGateways,
     icon: IconRoute,
     path: '/admin/mcp-gateways',
   },

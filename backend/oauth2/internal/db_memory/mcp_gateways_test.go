@@ -20,6 +20,16 @@ func TestMcpGatewayContract(t *testing.T) {
 	})
 }
 
+func TestMcpRelayContract(t *testing.T) {
+	var next atomic.Int64
+	servers, gateways := NewMcpResourceServerRepository(), NewMcpGatewayRepository()
+	testing_contract.RunMcpRelayContract(t, NewMcpRelayRepository(servers, gateways), gateways, servers, testing_contract.McpGatewayFixture{
+		TenantID: "tenant-1",
+		NewID:    func() string { return fmt.Sprintf("id-%d", next.Add(1)) },
+		Now:      time.Now().UTC().Truncate(time.Microsecond),
+	})
+}
+
 //spec:covers REQ-OAUTH2-091: 上流の設定と許可 Origin を、保存後の入力や読み取り値の書き換えで変更しない。
 func TestManagedMcpGatewayEditsRequireSave(t *testing.T) {
 	repo := NewMcpGatewayRepository()

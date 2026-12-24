@@ -34,8 +34,8 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 		}, f.admin, http.StatusCreated)
 	}
 	assign(t)
-	evaluator, evaluatorKey := f.keyClient(t, "read", "client_credentials")
-	f.resource(t, evaluator)
+	gatewayClient, evaluatorKey := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
 	f.relation(t, "writes", "user", userID)
 
 	code, _ := f.login(t, "app-user", clientID, scope, map[string]string{"resource": setupResource})
@@ -52,7 +52,7 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 				t.Fatalf("introspection active=%v, want %v", got, want)
 			}
 		}
-		approval := f.signedForm(t, evaluatorKey, evaluator, "/resource-access/approval", url.Values{
+		approval := f.signedForm(t, evaluatorKey, gatewayClient, "/resource-access/approval", url.Values{
 			"token": {access}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"},
 			"resource_id": {"read_document"}, "tool_impact": {"none"}, "operation_key": {"application-use"}, "approval_start": {"true"},
 		}, http.StatusOK)

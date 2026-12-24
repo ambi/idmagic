@@ -574,7 +574,7 @@ erDiagram
 | テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
 | --- | --- | --- | --- |
 | `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、操作の規則、アクセストークンの有効期間 |
-| `mcp_gateways` | OAuth2 | 非キーカラム | Gateway の配置方法、評価用クライアント、上流と集約の設定 |
+| `mcp_gateways` | OAuth2 | 非キーカラム | Gateway の配置方法、Gateway のクライアント、上流と集約の設定 |
 | `mcp_gateway_routes` | OAuth2 | 非キーカラム | Gateway の公開パスと接続先の対応、テナント内の一意性と接続先の参照整合性 |
 | `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
 | `cross_app_access_issue_policies` | OAuth2 | 非キーカラム | ID-JAG の発行の許可 |

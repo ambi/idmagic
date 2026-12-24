@@ -4,7 +4,7 @@ import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 
-// 接続の準備は保存済みの登録から案内し、未保存のフォームや評価用の秘密を配布しない。
+// 接続の準備は保存済みの登録から案内し、未保存のフォームやゲートウェイの資格情報を配布しない。
 // マネージド型は IdMagic の公開 URL を (REQ-OAUTH2-100)、セルフホスト型は Gateway を公開する
 // URL である resource を示す (REQ-OAUTH2-102)。
 export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
@@ -50,7 +50,7 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
               {t.connectionServices}
             </a>
             <p className="mt-1 break-all font-mono text-xs">
-              {t.connectorID}: {hosting.connector_id}
+              {t.connectorLabel}: {hosting.connector_id}
             </p>
           </li>
         ) : null}
@@ -62,7 +62,7 @@ export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
       )}
       {server.gateway_id && (
         <a className="underline" href={tenantURL(`/admin/mcp-gateways/${server.gateway_id}`)}>
-          MCP Gateway / {server.gateway_path}
+          {t.gatewayName} / {server.gateway_path}
         </a>
       )}
     </section>

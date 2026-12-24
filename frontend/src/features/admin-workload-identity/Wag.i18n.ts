@@ -41,7 +41,7 @@ export const wagDictionary = defineDictionary(
     inlineStored: '登録済みの公開 JWKS（内容は API から返りません）',
     policies: '発行ポリシー（JSON）',
     policiesHelp:
-      '1〜32 件の配列を入力してください。各項目には HTTPS の resource、許可する scopes、任意の default_scopes と claims（name と value の完全一致条件）を指定します。デフォルトスコープは許可スコープ内に限ります。保存済みのポリシーの id は Gateway の操作の割り当てが参照するので、変えずに残してください。id を除くと新しいポリシーとして保存します。',
+      '1〜32 件の配列を入力してください。各項目には HTTPS の resource、許可する scopes、任意の default_scopes と claims（name と value の完全一致条件）を指定します。デフォルトスコープは許可スコープ内に限ります。保存済みのポリシーの id はゲートウェイの操作の割り当てが参照するので、変えずに残してください。id を除くと新しいポリシーとして保存します。',
     invalidPolicies:
       '宛先、スコープ、クレーム条件を確認してください。1〜32 件の有効なポリシーが必要です。',
     acceptance: 'テナント全体の WAG 受け入れ',
@@ -60,7 +60,7 @@ export const wagDictionary = defineDictionary(
       'このテナント全体の WAG 受け入れを「{state}」にします。発行元ごとの設定は保持します。後から元の状態へ変更できます。',
     confirmProvider: '「{name}」を「{state}」にします。後から元の状態へ変更できます。',
     lifetimeHelp:
-      '無効化すると以後のトークン発行を拒否します。IdMagic Gateway を通る操作は次の評価から拒否されます。トークンを直接検証する MCP サーバーでは、発行済みのアクセストークンを有効期限まで使えます。',
+      '無効化すると以後のトークン発行を拒否します。IdMagic のゲートウェイを通る操作は次の評価から拒否されます。トークンを直接検証する MCP サーバーでは、発行済みのアクセストークンを有効期限まで使えます。',
     empty: 'WAG 発行元はまだありません。発行元を登録してください。',
     audit: '監査イベントを確認',
     currentTenant: '現在のテナント',

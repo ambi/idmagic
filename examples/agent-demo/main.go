@@ -750,7 +750,7 @@ func (d *demo) startGateway(ctx context.Context, input connectInput) ([]step, er
 	input.GatewayClientID = strings.TrimSpace(input.GatewayClientID)
 	input.GatewaySecret = strings.TrimSpace(input.GatewaySecret)
 	if input.GatewayClientID == "" || input.GatewaySecret == "" {
-		return nil, errors.New("評価用のクライアント ID とシークレットを入力してください。")
+		return nil, errors.New("ゲートウェイのクライアント ID とシークレットを入力してください。")
 	}
 	secretFile := filepath.Join(d.workDir, "gateway-secret")
 	if err := os.WriteFile(secretFile, []byte(input.GatewaySecret+"\n"), 0o600); err != nil {

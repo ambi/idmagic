@@ -154,7 +154,8 @@ func parseTokenResponse(response *http.Response, body []byte) (upstreamoauthport
 	}
 	result := upstreamoauthports.TokenResponse{AccessToken: parsed.AccessToken, RefreshToken: parsed.RefreshToken}
 	if parsed.Scope != "" {
-		result.Scopes = strings.Fields(parsed.Scope)
+		// RFC 6749 §3.3 の区切りは空白だが、GitHub はカンマで返す。
+		result.Scopes = strings.FieldsFunc(parsed.Scope, func(r rune) bool { return r == ' ' || r == ',' })
 	}
 	if parsed.ExpiresIn != nil {
 		result.ExpiresIn = upstreamoauthdomain.TokenLifetime(*parsed.ExpiresIn)

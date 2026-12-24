@@ -74,7 +74,7 @@ IdMagic は主体、割当、トークンの発行、委任、承認、停止、
 | --- | --- | --- |
 | 別の Agent に仕事を引き継ぐ | 元の利用者と `act` の連鎖 | [複数エージェントの委任](delegation.md#複数エージェントの委任) |
 | ブラウザーを開けない端末や CLI から本人の認可を得る | 別端末の利用者、Device Authorization Grant | [端末からの利用者の認可](delegation.md#端末からの利用者の認可) |
-| 既存の Envoy や業務 API に判定を組み込む | 評価用クライアントと実行する主体を分離 | [Envoy と業務 API](connections.md#envoy-と業務-api) |
+| 既存の Envoy や業務 API に判定を組み込む | Gateway のクライアントと実行する主体を分離 | [Envoy と業務 API](connections.md#envoy-と業務-api) |
 
 ## 機能の全体像
 
@@ -114,7 +114,7 @@ flowchart LR
 | issuer / realm URL | 認可サーバーの識別子。ローカルでは `http://localhost:5173/realms/default`。公開メタデータの `issuer` で確認する | メタデータ取得、鍵とトークンの検証、信頼設定 |
 | Agent ID | 「エージェント」の登録結果 | 資格情報の紐付け、操作の割当、本人の委任、停止、監査 |
 | 認証用クライアント ID | Agent に紐付けた OAuth クライアントの ID | Agent がトークンを要求するときの `client_id` |
-| 評価用クライアント ID | MCP リソースサーバーの登録時に作成または設定するクライアント | Gateway や業務 API が IdMagic に認可を照会するときの認証 |
+| Gateway のクライアント ID | 「ゲートウェイ」の登録時に作成または選択する資格情報 | Gateway や業務 API が IdMagic に認可を照会するときの認証 |
 | リソース URI | MCP リソースサーバーなどに登録した保護対象の URI | トークン要求の `resource` と対象の照合。末尾の `/` も含めて一致させる |
 | ツール名 | MCP の `tools/call` で使う名前 | Gateway の規則、承認の明細、アクセス判定の記録 |
 | 対象 ID | 文書システムなどが決める `handbook` のような識別子 | ツール引数、対象ごとのアクセス権、承認明細 |

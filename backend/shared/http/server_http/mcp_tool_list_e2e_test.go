@@ -30,12 +30,12 @@ func TestHostedMcpToolListsFollowCurrentAssignments(t *testing.T) {
 	owner := f.user(t, "list-owner")
 	agentClient, key := f.keyClient(t, "read", "client_credentials")
 	agent := f.agent(t, owner, agentClient, "autonomous")
-	evaluator, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
+	gatewayClient, _ := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Upstream", "resource": "https://upstream.example/mcp", "scopes": []string{"read"}}, f.admin, 201)
 	// hidden は変更度を持たず、最上位の段階にだけ含まれる。
 	gatewayRules := map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}, "delete_document": map[string]any{"impact": "irreversible"}}}
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Listed documents", "resource": stack.Issuer + "/realms/default/mcp/documents", "scopes": []string{"read"}}, f.admin, 201)
-	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Listed documents", "hosting": "managed", "client_id": evaluator, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": gatewayRules}}}, f.admin, 201)
+	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{"name": "Listed documents", "hosting": "managed", "client_id": gatewayClient, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange", "gateway_rules": gatewayRules}}}, f.admin, 201)
 	resource := setupString(t, server, "resource")
 	tuple := func(relation string) map[string]any {
 		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": relation, "subject_type": "agent", "subject_id": agent}

@@ -1,6 +1,6 @@
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
-import { AuthenticationAPIError, createMcpResourceServer, tenantURL } from '../../api'
+import { AuthenticationAPIError, createMcpResourceServer } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -8,14 +8,17 @@ import { Card } from '../../components/ui/card'
 import { useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
+import { detailURL, gatewayListURL, listURL } from './AdminMcpResourceServersShared'
+import { McpResourceServerFormFields } from './McpResourceServerFormFields'
 import {
-  detailURL,
   emptyForm,
-  listURL,
-  McpResourceServerFormFields,
-  parseAccessRules,
+  formValues,
+  relayedUpstreamInput,
   resourceServerSchema,
-} from './AdminMcpResourceServersShared'
+  scopeHintsInput,
+} from './mcpResourceServerForm'
+
+// AdminMcpResourceServerCreatePage は接続先を登録する。IdMagic 経由の中継も同じ保存で登録する (REQ-OAUTH2-140)。
 export function AdminMcpResourceServerCreatePage({
   csrfToken,
   actorUsername,
@@ -27,19 +30,19 @@ export function AdminMcpResourceServerCreatePage({
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const t = useDictionary(adminMcpResourceServersDictionary)
-  const schema = useMemo(() => resourceServerSchema(t), [t])
-  const validation = useFormValidation(schema, {
-    resource: form.resource,
-    name: form.name,
-    accessTokenTTLSeconds: form.accessTokenTTLSeconds,
-    scopes: form.scopes,
-    accessRules: form.accessRules,
-    gatewayRules: JSON.stringify(form.gatewayRules),
-    upstreamURL: form.upstreamURL,
-    connectorId: form.connectorId,
-    downstreamResource: form.downstreamResource,
-    downstreamScopes: form.downstreamScopes,
-  })
+  const relay = form.connection === 'relay'
+  const connector = relay && form.upstreamAuthentication === 'upstream_oauth'
+  const rest = relay && !!form.rest
+  const schema = useMemo(
+    () =>
+      resourceServerSchema(
+        t,
+        { resource: !relay, path: relay, upstream: relay, connector, rest },
+        form.scopes,
+      ),
+    [t, relay, connector, rest, form.scopes],
+  )
+  const validation = useFormValidation(schema, formValues(form))
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -49,22 +52,16 @@ export function AdminMcpResourceServerCreatePage({
       validation.revealAll()
       return
     }
-    const accessRules = parseAccessRules(data.accessRules) ?? []
     setSaving(true)
     try {
       const server = await createMcpResourceServer(csrfToken, {
-        resource: data.resource,
+        ...(relay ? {} : { resource: data.resource }),
         name: data.name,
         access_token_ttl_seconds: data.accessTokenTTLSeconds,
         dpop_bound_access_tokens_required: form.dpopRequired,
         scopes: data.scopes,
-        scope_hints: Object.fromEntries(
-          data.scopes.flatMap((scope) =>
-            form.scopeHints[scope] ? [[scope, form.scopeHints[scope]]] : [],
-          ),
-        ),
-        ...(accessRules.length > 0 ? { access_rules: accessRules } : {}),
-        state: form.state,
+        scope_hints: scopeHintsInput(form, data.scopes),
+        ...(relay ? { relay: { path: form.path.trim(), ...relayedUpstreamInput(form) } } : {}),
       })
       window.location.assign(detailURL(server.id))
     } catch (cause) {
@@ -99,12 +96,17 @@ export function AdminMcpResourceServerCreatePage({
             form={form}
             validation={validation}
             onChange={setForm}
-            locked={false}
+            editing={false}
             t={t}
           />
-          <a className="text-sm underline md:col-span-2" href={tenantURL('/admin/mcp-gateways')}>
-            {t.gatewaySetup}
-          </a>
+          {relay ? null : (
+            <p className="text-sm text-slate-500 md:col-span-2">
+              {t.selfHostedSetup}{' '}
+              <a className="underline" href={gatewayListURL()}>
+                {t.selfHostedSetupLink}
+              </a>
+            </p>
+          )}
           <div className="flex gap-2.5 md:col-span-2">
             <Button type="submit" disabled={saving || !validation.data}>
               {t.register}

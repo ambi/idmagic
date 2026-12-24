@@ -145,7 +145,7 @@ export const adminApplicationsDictionary = defineDictionary(
     audienceDefaultSuffix: '{value}（既定）',
     tokenTypeFieldLabel: 'トークン種別',
     claimMappingRulesFieldLabel: 'クレームマッピング',
-    mcpEntitlementsHeading: 'Gateway に公開する接続先の割り当て',
+    mcpEntitlementsHeading: 'ゲートウェイに公開する接続先の割り当て',
     mcpEntitlementsHelp:
       '選んだ接続先の利用段階を ID トークンの idmagic_mcp_entitlements に載せます。',
     mcpEntitlementsDeletedConnection: '削除された接続先',
