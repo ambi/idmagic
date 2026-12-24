@@ -377,7 +377,7 @@ model TenantBrandingUpdateRequest {
   sign_in_aside?: TenantSignInAside;
 }
 
-@doc("サインイン画面の側面の枠の表示方法。")
+@doc("認証画面の側面の枠の表示方法。側面の枠を持つすべての認証画面に適用する。")
 enum TenantSignInAsideMode { default, custom, hidden }
 
 @doc("custom では見出しと本文を指定し、どちらもプレーンテキストとして表示する。")

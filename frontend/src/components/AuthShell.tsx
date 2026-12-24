@@ -8,23 +8,17 @@ import { shellDictionary } from './shell.i18n'
 
 type AuthShellProps = {
   children: ReactNode
+  // 画面に固有の側面の文言。テナントが側面の文言を設定していないときだけ表示する。
   asideTitle?: string
   asideText?: string
   // aside=false で左のプロモ枠を出さない (認証済み self-service 画面向け)。
   aside?: boolean
-  useSignInAside?: boolean
 }
 
-export function AuthShell({
-  children,
-  asideTitle,
-  asideText,
-  aside = true,
-  useSignInAside = false,
-}: AuthShellProps) {
+export function AuthShell({ children, asideTitle, asideText, aside = true }: AuthShellProps) {
   const t = useDictionary(shellDictionary)
   const branding = useTenantBranding()
-  const signInAside = useSignInAside ? branding.sign_in_aside : undefined
+  const signInAside = branding.sign_in_aside
   const showAside = aside && signInAside?.mode !== 'hidden'
   const asideCopy = signInAside?.mode === 'custom' ? signInAside : undefined
   const footerLinks = [branding.footer_link_1, branding.footer_link_2].filter(

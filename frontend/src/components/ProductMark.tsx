@@ -14,7 +14,7 @@ type ProductMarkProps = {
 }
 
 export function ProductMark({ size }: ProductMarkProps) {
-  // 同じ画面に Brand が二つ並ぶ (サインイン画面の側面の枠と本文) ため、グラデーションの ID を分ける。
+  // 同じ画面に Brand が二つ並ぶ (認証画面の側面の枠と本文) ため、グラデーションの ID を分ける。
   const gradientID = `product-mark-${useId()}`
   return (
     <svg

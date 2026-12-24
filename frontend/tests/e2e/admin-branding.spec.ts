@@ -21,7 +21,7 @@ import {
   waitForAnyText,
 } from './fixtures'
 
-//spec:covers REQ-TENANCY-052: 管理画面からサインイン画面の側面を変更し、テナントの文言と非表示の両方でログイン画面を開く。
+//spec:covers REQ-TENANCY-052: 管理画面から認証画面の側面を変更し、テナントの文言と非表示の両方でログイン画面と同意画面を開く。
 test('Tenant branding controls the sign-in aside', async () => {
   const admin = await openWebView({ width: 1280, height: 960 })
   let original: Branding['sign_in_aside']
@@ -51,9 +51,13 @@ test('Tenant branding controls the sign-in aside', async () => {
     const brandedLogin = await openWebView({ width: 1280, height: 960 })
     try {
       await brandedLogin.navigate(
-        `${uiOrigin}${authorizePath('custom-sign-in-aside')}&prompt=login`,
+        `${uiOrigin}${authorizePath('custom-sign-in-aside')}&prompt=login%20consent`,
       )
       await waitForPage(brandedLogin, 'login')
+      await waitForText(brandedLogin, 'Staff sign-in')
+      await waitForText(brandedLogin, 'Use the account provided by your organization.')
+      await loginFromCurrentPage(brandedLogin)
+      await waitForPage(brandedLogin, 'consent')
       await waitForText(brandedLogin, 'Staff sign-in')
       await waitForText(brandedLogin, 'Use the account provided by your organization.')
     } finally {
@@ -84,6 +88,18 @@ test('Tenant branding controls the sign-in aside', async () => {
       ).toBeLessThan(2)
       await loginFromCurrentPage(compactLogin)
       await waitForPage(compactLogin, 'consent')
+      // ブランド設定は画面の表示後に届くので、枠が消えるまで待つ。
+      expect(
+        await compactLogin.evaluate(`new Promise((resolve) => {
+          const deadline = performance.now() + 3000
+          function observe() {
+            const present = document.querySelector('.auth-aside') !== null
+            if (!present || performance.now() >= deadline) resolve(present)
+            else requestAnimationFrame(observe)
+          }
+          observe()
+        })`),
+      ).toBe(false)
     } finally {
       compactLogin.close()
     }
