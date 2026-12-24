@@ -17,7 +17,7 @@ import (
 //spec:covers REQ-APPLICATION-006, REQ-APPLICATION-007: 所有者の資格情報を管理用の項目だけへ写し、保存上の識別子とハッシュを応答へ混ぜない。
 func TestOIDCSecretResponsesExposeOnlyManagementMetadata(t *testing.T) {
 	f := newSecretExampleFixture(t)
-	applicationID, _, _ := f.createApplication(t)
+	applicationID, _ := f.createApplication(t)
 	path := "/api/admin/v1/applications/" + applicationID
 
 	detail := adminJSON(t, f.e, http.MethodGet, path, f.csrf, f.cookie, nil)
@@ -260,7 +260,7 @@ func TestOIDCCatalogDeleteReleasesQuotaAndRemovesTheOwnedClient(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := newSecretExampleFixtureWithQuota(t, quotas)
-	applicationID, clientID, _ := f.createApplication(t)
+	applicationID, clientID := f.createApplication(t)
 	response := adminJSON(t, f.e, http.MethodDelete, "/api/admin/v1/applications/"+applicationID, f.csrf, f.cookie, nil)
 	assertApplicationNoContent(t, response)
 	client, err := f.clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, clientID)
@@ -279,7 +279,7 @@ func TestOIDCCatalogDeleteReleasesQuotaAndRemovesTheOwnedClient(t *testing.T) {
 func TestFirstPartyApplicationDeletionIsRefused(t *testing.T) {
 	quotas := tenancy.NewMemoryModule().QuotaRepo
 	f := newSecretExampleFixtureWithPolicy(t, quotas, signinpolicy.NewMemoryModule())
-	applicationID, clientID, _ := f.createApplication(t)
+	applicationID, clientID := f.createApplication(t)
 	client, err := f.clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, clientID)
 	if err != nil || client == nil {
 		t.Fatalf("client=%+v err=%v", client, err)

@@ -15,7 +15,7 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	"github.com/ambi/idmagic/backend/jobs"
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
@@ -98,8 +98,10 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 			emit := func(spec.DomainEvent) {}
 			jobModule.Enqueuer = jobs.NewEnqueuer(jobModule.Repo, tenants.QuotaRepo, emit)
 			jobModule.Canceler = jobs.NewCanceler(jobModule.Repo, tenants.QuotaRepo, emit)
-			e := echo.New()
-			httpadapter.Register(e, httpadapter.Deps{Issuer: "http://test", TenantRepo: newSingleTenantRepo(), UserRepo: users, AuthnResolver: resolver, Audit: module, Jobs: jobModule, Tenancy: tenants, Emit: emit})
+			e := newAuditServer(auditServer{
+				Emit: emit, Module: module, TenantRepo: newSingleTenantRepo(), UserRepo: users,
+				AuthnResolver: resolver, Jobs: jobModule,
+			})
 			path := "/realms/" + realm + base
 			rejected := httptest.NewRecorder()
 			e.ServeHTTP(rejected, httptest.NewRequest("POST", path, http.NoBody))
@@ -231,10 +233,9 @@ func TestAuditExportUnavailable(t *testing.T) {
 			}}
 			module := audit.NewMemoryModule(0)
 			module.ExportArtifacts = nil
-			e := echo.New()
-			httpadapter.Register(e, httpadapter.Deps{
-				Issuer: "http://test", TenantRepo: newSingleTenantRepo(), UserRepo: users,
-				AuthnResolver: resolver, Audit: module, Jobs: jobs.NewMemoryModule(),
+			e := newAuditServer(auditServer{
+				Module: module, TenantRepo: newSingleTenantRepo(), UserRepo: users,
+				AuthnResolver: resolver, Jobs: jobs.NewMemoryModule(),
 			})
 			for _, operation := range []struct{ method, suffix string }{
 				{http.MethodPost, ""},

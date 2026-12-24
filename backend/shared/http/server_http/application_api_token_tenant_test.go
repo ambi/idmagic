@@ -1,5 +1,13 @@
 package server_http_test
 
+// Application の API アクセストークンを、発行したテナントとは別のテナントへ提示したときの拒否を
+// 観測する。
+//
+// トークンのテナントへの束縛は ApiTokens の照合が持ち、ApplicationCatalog の経路はその結果を
+// 受け取るだけである。モジュールのテストが使うトークンの代役は束縛を再現しないので、ApiTokens と
+// カタログの経路を結んだこの組み立て地点で確かめる。スコープごとの通過と拒否はカタログのテストが
+// 確かめる。
+
 import (
 	"bytes"
 	"context"
@@ -14,6 +22,18 @@ import (
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
+
+// defaultRealm は testing_stack が常に建てる既定テナントの realm である。
+const defaultRealm = "default"
+
+func applicationProblemCode(t *testing.T, body []byte) string {
+	t.Helper()
+	var problem support.Problem
+	if err := json.Unmarshal(body, &problem); err != nil {
+		t.Fatalf("decode problem: %v; body=%s", err, body)
+	}
+	return problem.Type
+}
 
 func applicationApiTokenRequest(t *testing.T, s *stack.Stack, method, path, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()

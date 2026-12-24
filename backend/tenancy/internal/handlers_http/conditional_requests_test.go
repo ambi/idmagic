@@ -27,7 +27,7 @@ func TestConditionalBrandingUpdatesRejectStaleValues(t *testing.T) {
 	}
 	patch := func(tag, body string) *httptest.ResponseRecorder {
 		t.Helper()
-		csrf, cookie := passwordResetContextCSRF(t, e, "/realms/acme/api/auth/password-reset-context")
+		csrf, cookie := browserCSRF()
 		req := httptest.NewRequest(http.MethodPatch, "/realms/acme/api/admin/v1/tenant/branding", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", "http://idp.test")

@@ -15,8 +15,8 @@ import (
 func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
 	quotas := tenancy.NewMemoryModule().QuotaRepo
 	f := newSecretExampleFixtureWithQuota(t, quotas)
-	appID, clientID, _ := f.createApplication(t)
-	_, otherClientID, _ := f.createApplication(t)
+	appID, clientID := f.createApplication(t)
+	_, otherClientID := f.createApplication(t)
 	now := time.Now().UTC()
 	for _, id := range []string{clientID, otherClientID} {
 		if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: id, Hash: id, ClientID: id, TenantID: tenancydomain.DefaultTenantID, UserID: "admin", IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {

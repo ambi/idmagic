@@ -24,15 +24,10 @@ import (
 	"testing"
 	"time"
 
-	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
-	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
-	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
@@ -65,13 +60,11 @@ type rulesServer struct {
 	tenants   *memory.TenantRepository
 	branding  *memory.TenantBrandingRepository
 	templates *memory.NotificationTemplateRepository
-	schemas   userports.TenantUserAttributeSchemaRepository
-	groups    groupports.GroupRepository
 	events    *[]spec.DomainEvent
 }
 
-// newRulesServer は default (制御面) と acme の 2 テナントを持つサーバーを production と同じ
-// `httpadapter.Register` で組み立てる。actor が要求の主体になる。
+// newRulesServer は default (制御面) と acme の 2 テナントを持つ、Tenancy の経路だけの
+// サーバーを組み立てる。actor が要求の主体になる。
 func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) *rulesServer {
 	t.Helper()
 	ctx := context.Background()
@@ -83,9 +76,6 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 		tenants:   memory.NewTenantRepository(),
 		branding:  memory.NewTenantBrandingRepository(),
 		templates: memory.NewNotificationTemplateRepository(),
-		schemas:   idmanagement.NewMemoryModule().AttrSchemaRepo,
-		groups:    idmanagement.NewMemoryModule().GroupRepo,
-		e:         echo.New(),
 	}
 	for _, tenant := range []*tenancydomain.Tenant{activeTenant(tenancydomain.DefaultTenantID, "Default"), activeTenant("acme", "Acme")} {
 		if err := s.tenants.Save(ctx, tenant); err != nil {
@@ -114,23 +104,18 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 			TenantRepo: s.tenants, BrandingRepo: s.branding, TemplateRepo: s.templates,
 		},
 	}
-	httpadapter.Register(s.e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
+	s.e = newTenancyServer(tenancyServer{
 		PaginationCodec:  support.NewCursorCodec([]byte("tenancy-rules-cursor-secret")),
 		TenantBaseDomain: options.tenantBaseDomain,
-		TenantRepo:       s.tenants,
 		Emit:             func(event spec.DomainEvent) { events = append(events, event) },
 		UserRepo:         userRepo,
-		GroupRepo:        s.groups,
-		AttrSchemaRepo:   s.schemas,
-		EmailSender:      sender,
 		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: amr,
 		}},
+		Notifier:         notifier,
 		FederationSigner: options.signer,
-		SigningKeys:      keys,
-		Notification:     notificationports.Module{EmailSender: sender, Notifier: notifier},
-		Tenancy: tenancy.Module{
+		KeyProvisioner:   keys,
+		Module: tenancy.Module{
 			TenantRepo:            s.tenants,
 			BrandingRepo:          s.branding,
 			BrandingAssetStore:    memory.NewTenantBrandingAssetStore(),
@@ -165,7 +150,7 @@ func (s *rulesServer) send(t *testing.T, method, path string, body any) *httptes
 
 func (s *rulesServer) sendRaw(t *testing.T, method, path, contentType string, body *bytes.Reader) *httptest.ResponseRecorder {
 	t.Helper()
-	csrf, cookie := passwordResetContextCSRF(t, s.e, tenantPrefix(path)+"/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	request := httptest.NewRequest(method, path, body)
 	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("Origin", "http://idp.test")
@@ -1058,76 +1043,6 @@ func TestIntegrationEndpointsWithoutCredentialsReturnNothing(t *testing.T) {
 	assertTenancyProblem(t, response, http.StatusServiceUnavailable, "federation_credentials_unavailable")
 	if strings.Contains(response.Body.String(), "/authorize") || strings.Contains(response.Body.String(), "issuer") {
 		t.Fatalf("refusal carries endpoints: %s", response.Body.String())
-	}
-}
-
-// ---- 属性スキーマ ----
-
-const userSchemaPath = "/realms/acme/api/admin/v1/tenant/user-attribute-schema"
-
-func attribute(key, attributeType string) map[string]any {
-	return map[string]any{"key": key, "type": attributeType, "visibility": "admin_readable"}
-}
-
-func (s *rulesServer) seedReferencedSchema(t *testing.T) {
-	t.Helper()
-	requireStatus(t, s.send(t, http.MethodPut, userSchemaPath, map[string]any{
-		"attributes": []any{attribute("region", "string"), attribute("shift", "string")},
-	}), http.StatusOK)
-	if err := s.groups.SaveDynamicRule(context.Background(), &groupdomain.DynamicGroupRule{
-		GroupID: "engineering", TenantID: "acme", Expression: `user.region == "emea"`, Enabled: true,
-		Version: 1, ReferencedAttributes: []string{"region"}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
-	}); err != nil {
-		t.Fatal(err)
-	}
-	*s.events = (*s.events)[:0]
-}
-
-func (s *rulesServer) storedAttributeTypes(t *testing.T) map[string]string {
-	t.Helper()
-	schema, err := s.schemas.FindByTenant(context.Background(), "acme")
-	if err != nil || schema == nil {
-		t.Fatalf("schema = %+v, err = %v", schema, err)
-	}
-	types := map[string]string{}
-	for _, def := range schema.Attributes {
-		types[def.Key] = string(def.Type)
-	}
-	return types
-}
-
-//spec:covers EX-TENANCY-043-01, EX-TENANCY-043-02: 動的グループが参照する属性の削除と型の変更は 409 attribute_referenced_by_dynamic_group になり、スキーマを変えずイベントも発行しない。
-func TestUserAttributeSchemaRefusesChangingAReferencedAttribute(t *testing.T) {
-	for name, attributes := range map[string][]any{
-		"delete":      {attribute("shift", "string")},
-		"change type": {attribute("region", "boolean"), attribute("shift", "string")},
-	} {
-		t.Run(name, func(t *testing.T) {
-			s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
-			s.seedReferencedSchema(t)
-
-			response := s.send(t, http.MethodPut, userSchemaPath, map[string]any{"attributes": attributes})
-			requireProblem(t, response, http.StatusConflict, "attribute_referenced_by_dynamic_group")
-			if got := s.storedAttributeTypes(t); got["region"] != "string" || got["shift"] != "string" {
-				t.Fatalf("schema = %v, want unchanged", got)
-			}
-			if len(*s.events) != 0 {
-				t.Fatalf("events = %d, want 0", len(*s.events))
-			}
-		})
-	}
-}
-
-//spec:covers EX-TENANCY-043-03: 参照されていない属性だけを外す更新は成功し、要求になかった属性は削除される。
-func TestUserAttributeSchemaReplacesTheWholeDefinition(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
-	s.seedReferencedSchema(t)
-
-	requireStatus(t, s.send(t, http.MethodPut, userSchemaPath, map[string]any{
-		"attributes": []any{attribute("region", "string")},
-	}), http.StatusOK)
-	if got := s.storedAttributeTypes(t); len(got) != 1 || got["region"] != "string" {
-		t.Fatalf("schema = %v, want only region", got)
 	}
 }
 

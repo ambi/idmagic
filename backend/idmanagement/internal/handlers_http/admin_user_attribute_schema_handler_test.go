@@ -13,17 +13,11 @@ import (
 	"testing"
 	"time"
 
-	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
-
-	"github.com/ambi/idmagic/backend/idmanagement"
-
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
-	memory "github.com/ambi/idmagic/backend/tenancy/internal/db_memory"
-
-	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
+	"github.com/ambi/idmagic/backend/idmanagement/internal/testing_server"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -47,49 +41,20 @@ func newUserAttributeSchemaServer(
 	return newUserAttributeSchemaServerWithUsers(t, actor, seeds, tenants...)
 }
 
-// newUserAttributeSchemaServerWithUsers は、組み立て地点と同じく User とスキーマの保存先を一つの
-// IdManagement のモジュールから作り、users を保存したサーバーを返す。
+// newUserAttributeSchemaServerWithUsers は、users を保存したサーバーを返す。
 func newUserAttributeSchemaServerWithUsers(
 	t *testing.T, actor *userdomain.User, users []*userdomain.User, tenants ...*tenancydomain.Tenant,
 ) (*echo.Echo, userports.TenantUserAttributeSchemaRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	identity := idmanagement.NewMemoryModule()
-	userRepo := identity.UserRepo
-	for _, u := range users {
-		if err := userRepo.Save(context.Background(), u); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tenantRepo := memory.NewTenantRepository()
-	for _, tenant := range tenants {
-		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
-			t.Fatal(err)
-		}
-	}
-	schemaRepo := identity.AttrSchemaRepo
-	resolver := &fakeAuthnResolver{}
-	if actor != nil {
-		resolver.ctx = &authdomain.AuthenticationContext{
-			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
-		}
-	}
-	events := make([]spec.DomainEvent, 0)
-	emit := func(e spec.DomainEvent) { events = append(events, e) }
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenantRepo,
-		Emit:       emit, UserRepo: userRepo,
-		AttrSchemaRepo: schemaRepo,
-		AuthnResolver:  resolver,
-	})
-	return e, schemaRepo, &events
+	s := newAttributeSchemaServer(t, actor, users, tenants...)
+	return s.e, s.module.AttrSchemaRepo, s.events
 }
 
+// putUserAttributeSchema は、Origin と double-submit の CSRF トークンを揃えて属性スキーマを PUT する。
+// User と Group のどちらのスキーマの経路にも使う。
 func putUserAttributeSchema(t *testing.T, e *echo.Echo, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
-	tenant := tenantPrefix(path)
-	csrf, cookie := passwordResetContextCSRF(t, e, tenant+"/api/auth/password-reset-context")
+	csrf, cookie := testing_server.CSRF()
 	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +97,7 @@ func TestUserAttributeSchemaGetRejectsNonAdmin(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	assertTenancyProblem(t, rec, http.StatusForbidden, "access_denied")
+	assertSchemaProblem(t, rec, http.StatusForbidden, "access_denied")
 }
 
 //spec:covers EX-TENANCY-002-01: admin が editable_by_user=true の custom 属性を追加すると更新後のスキーマへ保存される。
@@ -190,7 +155,7 @@ func TestUserAttributeSchemaPutRejectsBuiltinCollision(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "urn:idmagic:error:invalid_attribute_schema") {
 		t.Fatalf("unexpected body=%s", rec.Body.String())
 	}
-	assertTenancyProblem(t, rec, http.StatusUnprocessableEntity, "invalid_attribute_schema")
+	assertSchemaProblem(t, rec, http.StatusUnprocessableEntity, "invalid_attribute_schema")
 }
 
 func memberWithBadge(id, tenantID, badge string) *userdomain.User {
@@ -219,7 +184,7 @@ func TestUserAttributeSchemaPutRejectsUniqueOverSharedValues(t *testing.T) {
 	*events = nil
 
 	rec := putUserAttributeSchema(t, e, path, badge(true))
-	assertTenancyProblem(t, rec, http.StatusConflict, "attribute_values_not_unique")
+	assertSchemaProblem(t, rec, http.StatusConflict, "attribute_values_not_unique")
 	stored, err := schemaRepo.FindByTenant(context.Background(), "acme")
 	if err != nil || stored == nil || stored.Attributes[0].Unique {
 		t.Fatalf("refused schema was stored: (%+v, %v)", stored, err)

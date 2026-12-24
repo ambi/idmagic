@@ -1,11 +1,10 @@
-package server_http
+package handlers_http_test
 
 // 主要ユースケース追跡: REQ-TENANCY-012。
 //
-// 製品の外部入口 (Register が組み立てるルート木、テナント解決ミドルウェア、
-// 認証合成を含む) から、テナントのクォータ更新が Origin と CSRF トークンの検証を
-// 通ることを確かめる。合成の側でクォータ経路だけが検査を外れていないかを見るため、
-// ハンドラーを直接構築せずサーバー全体へ要求を投げる。
+// 組み立て地点と同じ Echo の設定とテナントの解決の上に Tenancy の経路を載せ、テナントの
+// クォータ更新が Origin と CSRF トークンの検証を通ることを確かめる。経路の登録の側でクォータの
+// 経路だけが検査を外れていないかを見るため、ハンドラーを直接構築せずサーバーへ要求を投げる。
 
 import (
 	"context"
@@ -14,19 +13,18 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/idmanagement"
+	"github.com/labstack/echo/v5"
 
+	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
+	"github.com/ambi/idmagic/backend/idmanagement"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	memory "github.com/ambi/idmagic/backend/tenancy/internal/db_memory"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
-
-	"github.com/labstack/echo/v5"
 )
 
 const (
@@ -36,57 +34,50 @@ const (
 	quotaCsrfRequested   = 20000
 )
 
-// observedQuotaRepository は SetQuota の呼び出し回数を数える。403 を書いた後に保存へ
-// 進む誤実装は応答からは見えないため、ポートの呼び出しそのものを観測する。
-type observedQuotaRepository struct {
-	tenantports.QuotaRepository
-	setQuotaCalls atomic.Int32
-}
-
-func (r *observedQuotaRepository) SetQuota(ctx context.Context, tenantID string, quota *tenancydomain.TenantQuota) error {
-	r.setQuotaCalls.Add(1)
-	return r.QuotaRepository.SetQuota(ctx, tenantID, quota)
-}
-
 type quotaCsrfServer struct {
 	e      *echo.Echo
 	quotas *observedQuotaRepository
 }
 
-func newQuotaCsrfServer(t *testing.T) *quotaCsrfServer {
+// systemConsoleOperator は、default テナントの system_admin が直近の MFA で認証した
+// ログインセッションである。制御面の操作は直近の MFA の認証を求める (REQ-SYSTEM-033)。
+func systemConsoleOperator(t *testing.T) (*fakeAuthnResolver, *idmanagement.Module) {
 	t.Helper()
-	now := time.Date(2026, 9, 5, 0, 0, 0, 0, time.UTC)
+	module := idmanagement.NewMemoryModule()
+	if err := module.UserRepo.Save(context.Background(), settingsActor("ops", tenancydomain.DefaultTenantID, []string{"system_admin"})); err != nil {
+		t.Fatal(err)
+	}
+	return &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
+		UserID: "ops", AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+	}}, &module
+}
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+func quotaCsrfTenants(t *testing.T) tenantports.TenantRepository {
+	t.Helper()
+	tenants := memory.NewTenantRepository()
 	for _, tenant := range []*tenancydomain.Tenant{
-		{
-			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
-		},
-		{
-			ID: quotaCsrfTargetID, Realm: quotaCsrfTargetID, DisplayName: "Acme",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
-		},
+		activeTenant(tenancydomain.DefaultTenantID, "Default"),
+		activeTenant(quotaCsrfTargetID, "Acme"),
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
+	return tenants
+}
 
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), controlPlaneTestUser("ops", tenancydomain.DefaultTenantID, "system_admin"))
-
-	quotas := &observedQuotaRepository{QuotaRepository: tenancy.NewMemoryModule().QuotaRepo}
+func newQuotaCsrfServer(t *testing.T) *quotaCsrfServer {
+	t.Helper()
+	quotas := &observedQuotaRepository{QuotaRepository: memory.NewQuotaRepository()}
 	seeded := quotaCsrfSeededUsers
 	if err := quotas.QuotaRepository.SetQuota(t.Context(), quotaCsrfTargetID, &tenancydomain.TenantQuota{Users: &seeded}); err != nil {
 		t.Fatal(err)
 	}
-
-	e := echo.New()
-	Register(e, Deps{
-		Issuer: quotaCsrfIssuer, Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenants, UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: "ops"},
-		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
+	resolver, users := systemConsoleOperator(t)
+	e := newTenancyServer(tenancyServer{
+		Module:        tenancy.Module{TenantRepo: quotaCsrfTenants(t), QuotaRepo: quotas},
+		UserRepo:      users.UserRepo,
+		AuthnResolver: resolver,
 	})
 	return &quotaCsrfServer{e: e, quotas: quotas}
 }
@@ -186,26 +177,21 @@ func TestUpdateTenantQuotaAcceptsSystemConsoleSessionWithCSRF(t *testing.T) {
 }
 
 // Tenancy が登録する状態変更ルートの棚卸しを、散文ではなくテストとして固定する。
-// どのルートも周囲資格情報の要求を副作用より前に拒否するので、リポジトリを一切
-// 与えないサーバーでも 403 が返る。新しい状態変更ルートを検査なしで足すと、この
-// 表に追加した時点で落ちる。
+// どのルートも周囲資格情報の要求を副作用より前に拒否するので、保存先をテナントのほかに
+// 与えないサーバーでも 403 が返る。新しい状態変更ルートを検査なしで足すと、この表に追加した
+// 時点で落ちる。属性スキーマの経路は IdManagement が登録するので、IdManagement のテストが
+// 同じ棚卸しを持つ。
 func TestTenancyStateChangingAdminRoutesVerifyBrowserRequests(t *testing.T) {
 	t.Parallel()
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Date(2026, 9, 5, 0, 0, 0, 0, time.UTC),
-	}); err != nil {
+	tenants := memory.NewTenantRepository()
+	if err := tenants.Save(t.Context(), activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), controlPlaneTestUser("ops", tenancydomain.DefaultTenantID, "system_admin"))
-
-	e := echo.New()
-	Register(e, Deps{
-		Issuer: quotaCsrfIssuer, Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenants, UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: "ops"},
-		Tenancy: tenancy.Module{TenantRepo: tenants},
+	resolver, users := systemConsoleOperator(t)
+	e := newTenancyServer(tenancyServer{
+		Module:        tenancy.Module{TenantRepo: tenants},
+		UserRepo:      users.UserRepo,
+		AuthnResolver: resolver,
 	})
 	beforeTenants, err := tenants.FindAll(t.Context())
 	if err != nil {
@@ -215,8 +201,6 @@ func TestTenancyStateChangingAdminRoutesVerifyBrowserRequests(t *testing.T) {
 	const prefix = "/realms/" + tenancydomain.DefaultRealm
 	for _, route := range []struct{ method, path string }{
 		{http.MethodPatch, prefix + "/api/admin/v1/settings"},
-		{http.MethodPut, prefix + "/api/admin/v1/tenant/user-attribute-schema"},
-		{http.MethodPut, prefix + "/api/admin/v1/tenant/group-attribute-schema"},
 		{http.MethodPatch, prefix + "/api/admin/v1/tenant/branding"},
 		{http.MethodPost, prefix + "/api/admin/v1/tenant/branding/assets/logo"},
 		{http.MethodDelete, prefix + "/api/admin/v1/tenant/branding/assets/logo"},

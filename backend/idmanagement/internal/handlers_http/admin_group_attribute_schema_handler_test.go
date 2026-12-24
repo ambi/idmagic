@@ -12,18 +12,11 @@ import (
 	"testing"
 	"time"
 
-	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
-
-	"github.com/ambi/idmagic/backend/idmanagement"
-
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
-	memory "github.com/ambi/idmagic/backend/tenancy/internal/db_memory"
-
-	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -39,34 +32,12 @@ func newGroupAttributeSchemaServer(
 	t *testing.T, actor *userdomain.User, tenants ...*tenancydomain.Tenant,
 ) (*echo.Echo, groupports.TenantGroupAttributeSchemaRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	var users []*userdomain.User
 	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
+		users = append(users, actor)
 	}
-	tenantRepo := memory.NewTenantRepository()
-	for _, tenant := range tenants {
-		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
-			t.Fatal(err)
-		}
-	}
-	schemaRepo := idmanagement.NewMemoryModule().GroupAttrSchemaRepo
-	resolver := &fakeAuthnResolver{}
-	if actor != nil {
-		resolver.ctx = &authdomain.AuthenticationContext{
-			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
-		}
-	}
-	events := make([]spec.DomainEvent, 0)
-	emit := func(e spec.DomainEvent) { events = append(events, e) }
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenantRepo,
-		Emit:       emit, UserRepo: userRepo,
-		IdManagement:  idmanagement.Module{GroupAttrSchemaRepo: schemaRepo},
-		AuthnResolver: resolver,
-	})
-	return e, schemaRepo, &events
+	s := newAttributeSchemaServer(t, actor, users, tenants...)
+	return s.e, s.module.GroupAttrSchemaRepo, s.events
 }
 
 //verify:operation GetTenantGroupAttributeSchema: 200 JSON は自身の tenant_id と空の属性一覧を返す。
@@ -94,7 +65,7 @@ func TestGroupAttributeSchemaGetRejectsNonAdmin(t *testing.T) {
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	assertTenancyProblem(t, rec, http.StatusForbidden, "access_denied")
+	assertSchemaProblem(t, rec, http.StatusForbidden, "access_denied")
 }
 
 //spec:covers EX-TENANCY-020-01: cost_center 属性を保存し、更新後のスキーマと TenantGroupAttributeSchemaUpdated を観測する。
@@ -154,5 +125,5 @@ func TestGroupAttributeSchemaPutRejectsDuplicateKey(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "urn:idmagic:error:invalid_attribute_schema") {
 		t.Fatalf("unexpected body=%s", rec.Body.String())
 	}
-	assertTenancyProblem(t, rec, http.StatusUnprocessableEntity, "invalid_attribute_schema")
+	assertSchemaProblem(t, rec, http.StatusUnprocessableEntity, "invalid_attribute_schema")
 }

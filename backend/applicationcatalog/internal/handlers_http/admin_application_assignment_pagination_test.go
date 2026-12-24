@@ -9,8 +9,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
@@ -19,9 +17,8 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	"github.com/ambi/idmagic/backend/saml"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
+
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/wsfederation"
 	"github.com/labstack/echo/v5"
@@ -51,18 +48,13 @@ func newApplicationAssignmentPaginationHandler(t *testing.T) (*echo.Echo, apppor
 	}); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          "http://idp.test",
-		Emit:            func(spec.DomainEvent) {},
+	e := newCatalogServer(catalogServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:        users,
-		GroupRepo:       idmanagement.NewMemoryModule().GroupRepo,
 		Application:     module, SignInPolicy: newCatalogSignInPolicyModule(),
-		Saml:          saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:        oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation:  wsfederation.NewMemoryModule(),
-		AuthnResolver: authentication.DemoHeaderResolver{},
+		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
+		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
+		WsFederation: wsfederation.NewMemoryModule(),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
 	})
 	return e, assignmentRepo, appID
 }

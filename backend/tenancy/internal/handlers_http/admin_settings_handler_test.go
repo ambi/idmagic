@@ -23,8 +23,9 @@ import (
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/tenancy"
 	tenancyhttp "github.com/ambi/idmagic/backend/tenancy/internal/handlers_http"
 
 	"github.com/labstack/echo/v5"
@@ -50,12 +51,10 @@ func newSettingsServer(t *testing.T, actor *userdomain.User, tenants ...*tenancy
 	}
 	events := make([]spec.DomainEvent, 0)
 	emit := func(e spec.DomainEvent) { events = append(events, e) }
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenantRepo,
-		Emit:       emit, UserRepo: userRepo,
-
+	e := newTenancyServer(tenancyServer{
+		Emit:          emit,
+		Module:        tenancy.Module{TenantRepo: tenantRepo},
+		UserRepo:      userRepo,
 		AuthnResolver: resolver,
 	})
 	return e, tenantRepo, &events
@@ -352,9 +351,7 @@ func TestAdminSettingsPatchRequiresCSRF(t *testing.T) {
 func patchSettings(t *testing.T, e *echo.Echo, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	const path = "/realms/acme/api/admin/v1/settings"
-	// CSRF token / cookie を tenant local の password_reset_context 経由で発行する。
-	tenant := tenantPrefix(path)
-	csrf, cookie := passwordResetContextCSRF(t, e, tenant+"/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -413,19 +410,4 @@ func TestAdminSettingsExposeDefaultLocale(t *testing.T) {
 	}); resp.Code != http.StatusBadRequest {
 		t.Fatalf("unsupported locale status=%d body=%s", resp.Code, resp.Body.String())
 	}
-}
-
-func tenantPrefix(path string) string {
-	// "/realms/acme/api/admin/v1/settings" -> "/realms/acme"
-	const prefix = "/realms/"
-	if len(path) < len(prefix) || path[:len(prefix)] != prefix {
-		return ""
-	}
-	rest := path[len(prefix):]
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == '/' {
-			return prefix + rest[:i]
-		}
-	}
-	return prefix + rest
 }

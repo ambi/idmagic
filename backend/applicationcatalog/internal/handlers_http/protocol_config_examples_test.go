@@ -17,8 +17,6 @@ import (
 
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
 
 	claimports "github.com/ambi/idmagic/backend/claimmapping/ports"
@@ -31,7 +29,6 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	"github.com/ambi/idmagic/backend/signinpolicy"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/wsfederation"
@@ -419,18 +416,16 @@ func newApplicationHandlerWithProtocolOwners(
 	})
 	events := &recordedEvents{}
 	schema := seedAttributeSchema(t)
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:   "http://idp.test",
-		Emit:     events.record,
-		UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo,
-		Application:   application.NewMemoryModule(),
-		SignInPolicy:  signinpolicy.NewMemoryModule(),
-		IdManagement:  idmanagement.Module{AttrSchemaRepo: schema},
-		Saml:          samlModule,
-		OAuth2:        oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation:  wsfedModule,
-		AuthnResolver: authentication.DemoHeaderResolver{},
+	e := newCatalogServer(catalogServer{
+		Emit:         events.record,
+		Application:  application.NewMemoryModule(),
+		SignInPolicy: signinpolicy.NewMemoryModule(),
+		Saml:         samlModule,
+		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
+		WsFederation: wsfedModule,
+		IdManagement: idmanagement.Module{
+			UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AttrSchemaRepo: schema,
+		},
 	})
 	return e, events, schema
 }

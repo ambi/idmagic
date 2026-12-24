@@ -22,14 +22,11 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
-	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/notification/email_memory"
-	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys"
@@ -42,13 +39,13 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// refusalServer は、テナント境界と拒否の効果を読むのに必要なポートだけを張った合成サーバー。
-// 経路は production と同じ `httpadapter.Register` が組み立てる。
+// refusalServer は、テナント境界と拒否の効果を読むのに必要なポートだけを張った、Tenancy の
+// 経路だけのサーバー。Group の作成がクォータで止まることのように、IdManagement の経路と結線した
+// 拒否は組み立て地点のテストが確かめる。
 type refusalServer struct {
 	e        *echo.Echo
 	branding *memory.TenantBrandingRepository
 	quotas   *memory.QuotaRepository
-	groups   groupports.GroupRepository
 	sender   *email_memory.NoopEmailSender
 	events   *[]spec.DomainEvent
 }
@@ -83,10 +80,8 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 	}
 
 	server := &refusalServer{
-		e:        echo.New(),
 		branding: memory.NewTenantBrandingRepository(),
 		quotas:   memory.NewQuotaRepository(),
-		groups:   idmanagement.NewMemoryModule().GroupRepo,
 		sender:   &email_memory.NoopEmailSender{},
 	}
 	events := make([]spec.DomainEvent, 0)
@@ -113,24 +108,20 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 		},
 	}
 
-	httpadapter.Register(server.e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		PaginationCodec:  support.NewCursorCodec([]byte("test-pagination-secret")),
-		TenantRepo:       tenantRepo,
-		Emit:             func(event spec.DomainEvent) { events = append(events, event) },
-		UserRepo:         userRepo,
-		GroupRepo:        server.groups,
-		EmailSender:      server.sender,
-		AuthnResolver:    resolver,
-		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
-		Notification:     notificationports.Module{EmailSender: server.sender, Notifier: notifier},
-		Tenancy: tenancy.Module{
+	server.e = newTenancyServer(tenancyServer{
+		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
+		Emit:            func(event spec.DomainEvent) { events = append(events, event) },
+		Module: tenancy.Module{
 			TenantRepo:            tenantRepo,
 			BrandingRepo:          server.branding,
 			BrandingAssetStore:    memory.NewTenantBrandingAssetStore(),
 			NotificationTemplates: templates,
 			QuotaRepo:             server.quotas,
 		},
+		UserRepo:         userRepo,
+		AuthnResolver:    resolver,
+		Notifier:         notifier,
+		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 	})
 	return server
 }
@@ -156,7 +147,7 @@ func (s *refusalServer) send(t *testing.T, method, path string, body any) *httpt
 			t.Fatal(err)
 		}
 	}
-	csrf, cookie := passwordResetContextCSRF(t, s.e, tenantPrefix(path)+"/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	request := httptest.NewRequest(method, path, bytes.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
@@ -385,101 +376,6 @@ func TestUpdateBrandingRefusesIncompleteFooterLinkAndSavesNothing(t *testing.T) 
 	if public := server.get(t, "/realms/acme/api/branding"); !strings.Contains(
 		public.Body.String(), "https://support.example.com") {
 		t.Fatalf("対照のリンクが公開 branding に出ていない: %s", public.Body.String())
-	}
-}
-
-// groupNames は呼び出し元から見えるグループ一覧の名前を返す。
-// 「作成されていない」を、保存層の内部表現ではなく管理 API の読み取りモデルで読む。
-func (s *refusalServer) groupNames(t *testing.T, realm string) []string {
-	t.Helper()
-	listed := s.get(t, "/realms/"+realm+"/api/admin/v1/groups")
-	if listed.Code != http.StatusOK {
-		t.Fatalf("group list status=%d body=%s", listed.Code, listed.Body.String())
-	}
-	var body struct {
-		Groups []struct {
-			Name string `json:"name"`
-		} `json:"groups"`
-	}
-	if err := json.Unmarshal(listed.Body.Bytes(), &body); err != nil {
-		t.Fatalf("group list body=%s: %v", listed.Body.String(), err)
-	}
-	names := make([]string, 0, len(body.Groups))
-	for _, group := range body.Groups {
-		names = append(names, group.Name)
-	}
-	return names
-}
-
-// groupUsage は現在の groups 使用量を値で返す。Repository の GetUsage は保存中の構造体を
-// そのまま返すので、返り値を持ち越して前後を比べると必ず一致してしまう。
-func (s *refusalServer) groupUsage(t *testing.T) int {
-	t.Helper()
-	usage, err := s.quotas.GetUsage(context.Background(), tenancydomain.DefaultTenantID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return usage.Groups
-}
-
-// Group は作成されず、使用量も増えない。
-//
-// 使用量だけ増える実装は、応答からは正しい拒否と区別できないのに、以後の正当な作成まで
-// 拒否し続ける。上限を上げても使用量が先に進んでいるので、被害は運用で消えない。
-// だから拒否の効果は「作られていない」と「使用量が動いていない」の両方で読む。
-//
-//spec:covers EX-TENANCY-013-01: 上限に達したテナントの Group 作成は `QuotaExceededError` で拒否され、
-func TestCreateGroupRefusesOverHardQuotaAndLeavesUsageUnchanged(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin(tenancydomain.DefaultTenantID))
-	ctx := context.Background()
-	limit := 1
-	if err := server.quotas.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Groups: &limit}); err != nil {
-		t.Fatal(err)
-	}
-
-	// 上限まで埋める。ここまでは同じ入口が通ることが、この後の拒否の対照にもなる。
-	filled := server.send(t, http.MethodPost, "/realms/default/api/admin/v1/groups",
-		map[string]any{"name": "engineering"})
-	if filled.Code != http.StatusCreated {
-		t.Fatalf("対照 status=%d body=%s, want 201", filled.Code, filled.Body.String())
-	}
-	// 値でとる。この Repository の GetUsage は生きたポインターを返すので、
-	// 構造体を持ち越して前後を比べると、増えた使用量まで一緒に動いて必ず一致する。
-	usageAtLimit := server.groupUsage(t)
-	if usageAtLimit != 1 {
-		t.Fatalf("前提が壊れている: usage.groups = %d, want 1", usageAtLimit)
-	}
-
-	refused := server.send(t, http.MethodPost, "/realms/default/api/admin/v1/groups",
-		map[string]any{"name": "support"})
-	if refused.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("status=%d body=%s, want 422", refused.Code, refused.Body.String())
-	}
-	if !strings.Contains(refused.Body.String(), "quota_exceeded") {
-		t.Fatalf("body=%s, want the quota refusal", refused.Body.String())
-	}
-
-	// 効果 1: Group が作られていない。読み取りモデルで名前まで確かめる。
-	names := server.groupNames(t, "default")
-	if len(names) != 1 || names[0] != "engineering" {
-		t.Fatalf("拒否されたのにグループ一覧が %v", names)
-	}
-	// 効果 2: 使用量が動いていない。使用量だけ増える実装は応答からは正しい拒否に見えるのに、
-	// 上限を上げても使用量が先に進んでいるので、以後の正当な作成まで拒否し続ける。
-	if usageAfter := server.groupUsage(t); usageAfter != usageAtLimit {
-		t.Fatalf("usage.groups = %d, want it to stay %d", usageAfter, usageAtLimit)
-	}
-
-	// 対照 2: 上限を上げれば同じ要求が通る。拒否が Quota に由来し、
-	// 作成の経路そのものが塞がっていたのではないことを示す。
-	raised := 2
-	if err := server.quotas.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Groups: &raised}); err != nil {
-		t.Fatal(err)
-	}
-	allowed := server.send(t, http.MethodPost, "/realms/default/api/admin/v1/groups",
-		map[string]any{"name": "support"})
-	if allowed.Code != http.StatusCreated {
-		t.Fatalf("上限を上げた後の status=%d body=%s, want 201", allowed.Code, allowed.Body.String())
 	}
 }
 

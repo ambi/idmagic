@@ -18,9 +18,9 @@ import (
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	samltoken "github.com/ambi/idmagic/backend/shared/security/tokens_saml"
-	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantmemory "github.com/ambi/idmagic/backend/tenancy/internal/db_memory"
 	tenancyhttp "github.com/ambi/idmagic/backend/tenancy/internal/handlers_http"
@@ -67,17 +67,13 @@ func integrationEndpointServer(t *testing.T, endpointStyle tenancydomain.TenantE
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:           "https://idp.example",
-		TenantBaseDomain: "idp.example",
-		Contract:         spec.CurrentRuntimeContract(),
-		TenantRepo:       tenantRepo,
+	return newTenancyServer(tenancyServer{
+		Issuer: "https://idp.example", TenantBaseDomain: "idp.example",
+		Module:           tenancy.Module{TenantRepo: tenantRepo},
 		UserRepo:         userRepo,
 		AuthnResolver:    stubIntegrationAuthnResolver{userID: "admin"},
 		FederationSigner: signer,
 	})
-	return e
 }
 
 type stubIntegrationAuthnResolver struct {

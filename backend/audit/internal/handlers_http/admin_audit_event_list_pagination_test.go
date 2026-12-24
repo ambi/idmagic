@@ -16,7 +16,7 @@ import (
 	auditmemory "github.com/ambi/idmagic/backend/audit/internal/db_memory"
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
@@ -38,16 +38,11 @@ func newAuditAdminPaginationServer(t *testing.T, events []*auditports.AuditEvent
 	resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 		UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
 	}}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          "http://test",
-		TenantRepo:      newSingleTenantRepo(),
+	return newAuditServer(auditServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:        userRepo,
-		Audit:           audit.Module{AuditEventRepo: auditStore},
-		AuthnResolver:   resolver,
+		Module:          audit.Module{AuditEventRepo: auditStore},
+		TenantRepo:      newSingleTenantRepo(), UserRepo: userRepo, AuthnResolver: resolver,
 	})
-	return e
 }
 
 func decodeAuditEventListBody(t *testing.T, body []byte) []map[string]any {
@@ -284,14 +279,10 @@ func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
 	resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 		UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
 	}}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          "http://test",
-		TenantRepo:      newSingleTenantRepo(),
+	e := newAuditServer(auditServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:        userRepo,
-		Audit:           audit.Module{AuditEventRepo: &countFailingAuditRepo{AuditEventStore: store}},
-		AuthnResolver:   resolver,
+		Module:          audit.Module{AuditEventRepo: &countFailingAuditRepo{AuditEventStore: store}},
+		TenantRepo:      newSingleTenantRepo(), UserRepo: userRepo, AuthnResolver: resolver,
 	})
 
 	resp := getAdminAuditEvents(e, "/realms/acme/api/admin/v1/audit-events")

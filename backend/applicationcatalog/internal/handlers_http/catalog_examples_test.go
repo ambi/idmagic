@@ -13,8 +13,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
 
 	"github.com/ambi/idmagic/backend/application"
@@ -23,8 +21,6 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	"github.com/ambi/idmagic/backend/signinpolicy"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/wsfederation"
@@ -374,19 +370,15 @@ func newTwoTenantApplicationHandler(t *testing.T) *echo.Echo {
 		ID: "globex-admin", TenantID: "globex", PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:     "http://idp.test",
-		Emit:       func(spec.DomainEvent) {},
-		TenantRepo: tenants, UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo,
-		Application:   application.NewMemoryModule(),
-		SignInPolicy:  signinpolicy.NewMemoryModule(),
-		Saml:          saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:        oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation:  wsfederation.NewMemoryModule(),
-		AuthnResolver: authentication.DemoHeaderResolver{},
+	return newCatalogServer(catalogServer{
+		TenantRepo:   tenants,
+		Application:  application.NewMemoryModule(),
+		SignInPolicy: signinpolicy.NewMemoryModule(),
+		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
+		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
+		WsFederation: wsfederation.NewMemoryModule(),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
 	})
-	return e
 }
 
 // getAs は sub として認証した GET を送る。sub が空なら認証しない。

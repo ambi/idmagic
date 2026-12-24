@@ -19,9 +19,6 @@ import (
 	"github.com/ambi/idmagic/backend/idmanagement"
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 
-	"github.com/ambi/idmagic/backend/oauth2"
-	"github.com/ambi/idmagic/backend/shared/http/server_http/applicationdeps"
-
 	"github.com/ambi/idmagic/backend/application"
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	appmemory "github.com/ambi/idmagic/backend/application/internal/db_memory"
@@ -205,15 +202,6 @@ func TestCharacterizeApplicationGatePropagatesStoreFailures(t *testing.T) {
 	}
 }
 
-// oauth2memory は正式な境界の変換で、メモリの保存先から表示名の照会を作る。
-var oauth2memory = struct {
-	NewClientRepository func() appports.ClientNames
-}{
-	NewClientRepository: func() appports.ClientNames {
-		return applicationdeps.NewClientNames(oauth2.NewMemoryModule().ClientRepo)
-	},
-}
-
 type countingClients struct {
 	OAuth2ClientRepository appports.ClientNames
 	lookups                int
@@ -225,7 +213,7 @@ func (r *countingClients) FindClientName(ctx context.Context, tenantID, clientID
 }
 
 func TestCharacterizeClientDisplayNamesResolveEachClientOnce(t *testing.T) {
-	clients := &countingClients{OAuth2ClientRepository: oauth2memory.NewClientRepository()}
+	clients := &countingClients{OAuth2ClientRepository: fixedClientNames{}}
 	module := application.Module{Repo: appmemory.NewApplicationRepository()}
 	names := module.ClientDisplayNames(clients).ResolveAll(
 		context.Background(), tenancydomain.DefaultTenantID, []string{"a", "b", "a"},

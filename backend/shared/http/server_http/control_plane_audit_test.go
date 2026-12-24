@@ -98,7 +98,7 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 
 	e := echo.New()
 	Register(e, Deps{
-		Issuer: quotaCsrfIssuer, Contract: spec.CurrentRuntimeContract(),
+		Issuer: systemConsoleOrigin, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, TenantBaseDomain: "idp.test", Emit: emit,
 		UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: controlPlaneAuditActor},
 		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: tenancy.NewMemoryModule().QuotaRepo},

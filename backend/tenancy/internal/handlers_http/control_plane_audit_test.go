@@ -20,7 +20,6 @@ import (
 	"github.com/ambi/idmagic/backend/authentication"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
-	"github.com/ambi/idmagic/backend/shared/http/server_http/tenancydeps"
 	"github.com/ambi/idmagic/backend/signingkeys"
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
@@ -101,7 +100,7 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 			AccessTokens: oauth2.Module{TokenIntrospector: staticIntrospector{sub: actor.ID, scope: "idmagic.admin"}}.ResourceAccessTokens(nil, nil, nil, nil, nil),
 		},
 		TenantRepo:            tenantRepo,
-		TestNotificationActor: tenancydeps.TestNotificationActors(userRepo),
+		TestNotificationActor: testNotificationActors(userRepo),
 		QuotaRepo:             memory.NewQuotaRepository(),
 		KeyProvisioner:        signingkeys.NewMemoryModule(),
 	}

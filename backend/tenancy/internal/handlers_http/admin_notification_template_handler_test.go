@@ -20,8 +20,9 @@ import (
 
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+
 	"github.com/ambi/idmagic/backend/shared/notification/email_memory"
+	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -50,19 +51,17 @@ func newNotificationTemplateServer(t *testing.T, actor *userdomain.User) (*echo.
 	}
 	events := make([]spec.DomainEvent, 0)
 	sender := &email_memory.NoopEmailSender{}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo:    tenantRepo,
-		Emit:          func(event spec.DomainEvent) { events = append(events, event) },
-		UserRepo:      userRepo,
-		EmailSender:   sender,
-		AuthnResolver: resolver,
-		Tenancy: tenancy.Module{
+	e := newTenancyServer(tenancyServer{
+		Emit: func(event spec.DomainEvent) { events = append(events, event) },
+		Module: tenancy.Module{
 			TenantRepo:            tenantRepo,
 			BrandingRepo:          memory.NewTenantBrandingRepository(),
 			NotificationTemplates: memory.NewNotificationTemplateRepository(),
 		},
+		UserRepo:      userRepo,
+		AuthnResolver: resolver,
+		// 組み立て地点の既定と同じく、送信は通知テンプレートのカタログを通す。
+		Notifier: &template.Notifier{Sender: sender},
 	})
 	return e, sender, &events
 }
@@ -87,7 +86,7 @@ func notificationRequest(t *testing.T, e *echo.Echo, method, path string, body a
 	} else {
 		reader = bytes.NewReader(nil)
 	}
-	csrf, cookie := passwordResetContextCSRF(t, e, "/realms/acme/api/auth/password-reset-context")
+	csrf, cookie := browserCSRF()
 	req := httptest.NewRequest(method, defaultRealmPath(path), reader)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://idp.test")
