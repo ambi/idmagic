@@ -54,7 +54,7 @@ func Start(t *testing.T) *Server {
 		t.Fatalf("Samba AD 試験には稼働中の Docker が必要: %v\n%s", err, output)
 	}
 	_, here, _, _ := runtime.Caller(0)
-	docker(t, 10*time.Minute, "build", "--quiet", "--tag", image, filepath.Join(filepath.Dir(here), "..", "..", "..", "..", "infra", "test", "kerberos"))
+	docker(t, 10*time.Minute, "build", "--quiet", "--tag", image, filepath.Join(filepath.Dir(here), "..", "..", "..", "infra", "test", "kerberos"))
 	ca, certificate, key := issueCertificates(t)
 	id := strings.TrimSpace(docker(t, time.Minute, "run", "--detach", "--hostname", "dc",
 		"-p", "127.0.0.1::636",

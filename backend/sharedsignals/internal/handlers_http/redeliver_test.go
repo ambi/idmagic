@@ -55,7 +55,7 @@ func (s *exampleStack) onlyDelivery(t *testing.T, streamID string) *ssdomain.Sec
 func (s *exampleStack) deadLetterOneDelivery(t *testing.T, streamID string) (*ssdomain.SecurityEventDelivery, time.Time) {
 	t.Helper()
 	s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	s.killAgent(t)
+	s.revokeKilledAgent(t)
 	now := time.Now().UTC()
 	down := &scriptedPusher{err: errors.New("receiver down")}
 	for range ssdomain.DefaultMaxDeliveryAttempts {

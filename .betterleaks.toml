@@ -44,11 +44,11 @@ paths = [
 
 [[allowlists]]
 description = "Directory Connector の統合テストが起動し、テストの終わりに消す OpenLDAP のコンテナの管理者パスワード。127.0.0.1 にだけ公開するテスト専用のコンテナのもので、リポジトリの外に対して何の権限も持たない。"
-paths = ['''^backend/directoryconnector/internal/testing_openldap/server\.go$''']
+paths = ['''^backend/directoryconnector/(internal/)?testing_openldap/server\.go$''']
 
 [[allowlists]]
 description = "Active Directory の読み取り方の統合テストが起動し、テストの終わりに消す Samba AD のコンテナの管理者と利用者のパスワード。infra/test/kerberos/start.sh が作る隔離した検証用の値と同じで、127.0.0.1 にだけ公開するテスト専用のコンテナのものであり、リポジトリの外に対して何の権限も持たない。"
-paths = ['''^backend/directoryconnector/internal/testing_sambaad/server\.go$''']
+paths = ['''^backend/directoryconnector/(internal/)?testing_sambaad/server\.go$''']
 
 [[allowlists]]
 description = "Okta の SCIM 2.0 protocol reference の要求の例を転記した記録。password は Okta が作成の要求に入れる仮の値で、文書が「its value isn't relevant or sensitive in nature」と明記している。"

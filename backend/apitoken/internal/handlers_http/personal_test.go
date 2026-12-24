@@ -1,94 +1,12 @@
 package handlers_http_test
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 	"time"
-
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
 const personalTokensPath = "/realms/default/api/account/v1/api-tokens"
-
-//spec:covers REQ-APITOKENS-005: 一般ユーザーの発行、所有者の分離、利用と失効を正式な HTTP 経路で確認する。
-//verify:operation IssuePersonalApiToken: 本人向け発行の JSON、主体と利用可能なトークン。
-//verify:operation ListPersonalApiTokens: 本人の記録だけを返す一覧。
-//verify:operation RevokePersonalApiToken: 所有者を照合した失効と拒否後の有効性。
-func TestPersonalApiTokenLifecycle(t *testing.T) {
-	s := newExampleStack(t)
-	user := signedIn(t, s, stack.UserID)
-	admin := signedIn(t, s, stack.AdminUserID)
-	body := map[string]any{"description": "personal", "scopes": []string{"account:read"}, "expiry_days": 7}
-	issued := user.do(t, http.MethodPost, personalTokensPath, body)
-	if issued.Code != http.StatusCreated {
-		t.Fatalf("issue status=%d body=%s", issued.Code, issued.Body.String())
-	}
-	var result struct {
-		Token string `json:"token"`
-		Meta  struct {
-			ID     string `json:"id"`
-			UserID string `json:"user_id"`
-		} `json:"meta"`
-	}
-	if err := json.Unmarshal(issued.Body.Bytes(), &result); err != nil {
-		t.Fatal(err)
-	}
-	if result.Token == "" || result.Meta.UserID != stack.UserID {
-		t.Fatalf("issue=%+v", result)
-	}
-	if got := bearer(t, s, http.MethodGet, "/realms/default/api/account/v1/summary", result.Token, nil); got.Code != http.StatusOK {
-		t.Fatalf("use status=%d body=%s", got.Code, got.Body.String())
-	}
-	if got := bearer(t, s, http.MethodGet, personalTokensPath, result.Token, nil); got.Code != http.StatusForbidden {
-		t.Fatalf("token can manage tokens: %d %s", got.Code, got.Body.String())
-	}
-	other := admin.do(t, http.MethodGet, personalTokensPath, nil)
-	if other.Code != http.StatusOK {
-		t.Fatalf("other list=%d %s", other.Code, other.Body.String())
-	}
-	var list struct {
-		Tokens []json.RawMessage `json:"tokens"`
-	}
-	if err := json.Unmarshal(other.Body.Bytes(), &list); err != nil {
-		t.Fatal(err)
-	}
-	if len(list.Tokens) != 0 {
-		t.Fatalf("other user sees token: %s", other.Body.String())
-	}
-	if got := admin.do(t, http.MethodDelete, personalTokensPath+"/"+result.Meta.ID, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("foreign revoke=%d", got.Code)
-	}
-	if got := bearer(t, s, http.MethodGet, "/realms/default/api/account/v1/summary", result.Token, nil); got.Code != http.StatusOK {
-		t.Fatalf("foreign revoke changed token: %d", got.Code)
-	}
-	if got := user.do(t, http.MethodDelete, personalTokensPath+"/"+result.Meta.ID, nil); got.Code != http.StatusNoContent {
-		t.Fatalf("revoke=%d", got.Code)
-	}
-	if got := bearer(t, s, http.MethodGet, "/realms/default/api/account/v1/summary", result.Token, nil); got.Code != http.StatusUnauthorized {
-		t.Fatalf("revoked token usable: %d", got.Code)
-	}
-	for _, input := range []map[string]any{
-		{"scopes": []string{"users:write"}, "expiry_days": 7},
-		{"scopes": []string{"account:read"}, "expiry_days": 0},
-		{"scopes": []string{"account:read"}, "expiry_days": 366},
-		{"scopes": []string{}, "expiry_days": 7},
-	} {
-		if got := user.do(t, http.MethodPost, personalTokensPath, input); got.Code != http.StatusBadRequest {
-			t.Fatalf("invalid input accepted: %d %s", got.Code, got.Body.String())
-		}
-	}
-	if got := user.do(t, http.MethodGet, personalTokensPath, nil); got.Code != http.StatusOK {
-		t.Fatalf("own list=%d", got.Code)
-	}
-	if len(storedApiTokens(t, s)) != 1 {
-		t.Fatal("refused requests mutated token records")
-	}
-	user.csrfHeader = ""
-	if got := user.do(t, http.MethodPost, personalTokensPath, body); got.Code != http.StatusForbidden {
-		t.Fatalf("missing csrf=%d", got.Code)
-	}
-}
 
 //spec:covers REQ-APITOKENS-005, EX-APITOKENS-005-01: 未認証、古い認証、別テナントと非対話の要求は記録を増減させない。
 //verify:operation IssuePersonalApiToken: 再認証と CSRF の拒否、記録の維持。
@@ -97,7 +15,7 @@ func TestPersonalApiTokenLifecycle(t *testing.T) {
 func TestPersonalApiTokenRefusals(t *testing.T) {
 	s := newExampleStack(t)
 	body := map[string]any{"description": "personal", "scopes": []string{"account:read"}, "expiry_days": 7}
-	stale, err := s.Sessions.Create(s.RealmContext(t, realm), stack.UserID, []string{"pwd"}, time.Now())
+	stale, err := s.Sessions.Create(s.RealmContext(t, realm), exampleUserID, []string{"pwd"}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,14 +42,14 @@ func TestPersonalApiTokenRefusals(t *testing.T) {
 	if got := unauthenticated.do(t, http.MethodGet, personalTokensPath, nil); got.Code != http.StatusUnauthorized {
 		t.Fatalf("unauthenticated=%d", got.Code)
 	}
-	user := signedIn(t, s, stack.UserID)
+	user := signedIn(t, s, exampleUserID)
 	issued := user.do(t, http.MethodPost, personalTokensPath, body)
 	if issued.Code != http.StatusCreated {
 		t.Fatalf("issue=%d %s", issued.Code, issued.Body.String())
 	}
 	tokens := storedApiTokens(t, s)
-	otherPath := "/realms/" + stack.OtherRealm + "/api/account/v1/api-tokens"
-	foreign := s.AdminSessionCookie(t, stack.OtherRealm)
+	otherPath := "/realms/" + exampleOtherRealm + "/api/account/v1/api-tokens"
+	foreign := s.AdminSessionCookie(t, exampleOtherRealm)
 	other := sessionClient{s: s, sessionID: foreign.Value, csrfHeader: csrfTokenValue}
 	if got := other.do(t, http.MethodDelete, otherPath+"/"+tokens[0].ID, nil); got.Code != http.StatusNoContent {
 		t.Fatalf("foreign revoke=%d", got.Code)

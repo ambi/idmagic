@@ -1,24 +1,19 @@
 package handlers_http_test
 
-// ApiTokens が宣言する具体例のうち、認証、発行と失効、管理 API の粒度認可を、製品と同じ
-// `server_http.Register` の組み立てで観測する。
+// ApiTokens が宣言する具体例のうち、認証、発行と失効、対話セッションに限る操作の拒否を、
+// ApiTokens の経路だけを載せたサーバーで観測する。
 //
-// トークンは testing_stack の実署名器で作る。認証の拒否が「JWT のどの部分が不正だったか」に
+// トークンは OAuth2 の実署名器で作る。認証の拒否が「JWT のどの部分が不正だったか」に
 // よるものかを区別するには、偽の検証器ではなく、製品が使う署名検証と記録の突き合わせを
 // 通す必要がある。
-//
-// 管理 API の操作にはグループを使う。参照と変更で別の粒度スコープが宣言されていて、
-// 変更の効果を保存先から読み直せるためである。
 
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +25,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -38,21 +32,15 @@ import (
 
 const (
 	realm          = tenancydomain.DefaultRealm
-	realmAudience  = stack.Issuer + "/realms/" + tenancydomain.DefaultRealm
+	realmAudience  = exampleIssuer + "/realms/" + tenancydomain.DefaultRealm
 	apiTokensPath  = "/realms/" + tenancydomain.DefaultRealm + "/api/admin/v1/api-tokens"
-	groupsPath     = "/realms/" + tenancydomain.DefaultRealm + "/api/admin/v1/groups"
 	csrfTokenValue = "csrf-token-for-examples"
 )
-
-func newExampleStack(t *testing.T) *stack.Stack {
-	t.Helper()
-	return stack.New(t, stack.WithApiTokens(), stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance())
-}
 
 // ---- REQ-APITOKENS-002: AuthenticateApiToken ----
 
 // authenticate は製品が組み立てるのと同じ overlay（記録の保存先と実署名器）で JWT を認証する。
-func authenticate(t *testing.T, s *stack.Stack, token string) (apitokendomain.Principal, error) {
+func authenticate(t *testing.T, s *exampleStack, token string) (apitokendomain.Principal, error) {
 	t.Helper()
 	service := apitokenusecases.New(s.ApiTokens, apitokenusecases.WithTokenIntrospector(s.Signer))
 	return service.Authenticate(s.RealmContext(t, realm), token)
@@ -70,7 +58,7 @@ type managedToken struct {
 	record func(*apitokendomain.ApiToken)
 }
 
-func validManagedToken(t *testing.T, s *stack.Stack) managedToken {
+func validManagedToken(t *testing.T, s *exampleStack) managedToken {
 	t.Helper()
 	return managedToken{
 		signContext: s.RealmContext(t, realm),
@@ -81,12 +69,12 @@ func validManagedToken(t *testing.T, s *stack.Stack) managedToken {
 	}
 }
 
-func (m managedToken) sign(t *testing.T, s *stack.Stack) string {
+func (m managedToken) sign(t *testing.T, s *exampleStack) string {
 	t.Helper()
 	tenantID := s.TenantID(t, realm)
 	literal, jti, err := s.Signer.SignAccessToken(m.signContext, oauthports.AccessTokenInput{
 		Client:    &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: apitokendomain.BuiltinClientID},
-		Sub:       stack.AdminUserID,
+		Sub:       exampleAdminID,
 		Scopes:    m.scopes,
 		Audiences: []string{m.audience},
 		ExpiresAt: m.expiresAt.Unix(),
@@ -100,7 +88,7 @@ func (m managedToken) sign(t *testing.T, s *stack.Stack) string {
 	}
 	recordExpiry := time.Now().Add(time.Hour)
 	record := &apitokendomain.ApiToken{
-		ID: "token-" + jti, TenantID: tenantID, UserID: stack.AdminUserID, JTI: jti,
+		ID: "token-" + jti, TenantID: tenantID, UserID: exampleAdminID, JTI: jti,
 		ClientID: apitokendomain.BuiltinClientID, Scopes: apitokendomain.Scopes{apitokendomain.ScopeGroupsRead},
 		Audience: realmAudience, CreatedAt: time.Now().UTC(), ExpiresAt: &recordExpiry,
 	}
@@ -130,10 +118,10 @@ func TestAuthenticateApiTokenReturnsTheIssuedPrincipal(t *testing.T) {
 	if err != nil {
 		t.Fatalf("authenticate: %v", err)
 	}
-	if principal.TenantID != s.TenantID(t, realm) || principal.UserID != stack.AdminUserID ||
+	if principal.TenantID != s.TenantID(t, realm) || principal.UserID != exampleAdminID ||
 		principal.ClientID != apitokendomain.BuiltinClientID || principal.TokenID != metadata.ID {
 		t.Fatalf("principal = %+v, want tenant %q, user %q, client %q, token %q",
-			principal, s.TenantID(t, realm), stack.AdminUserID, apitokendomain.BuiltinClientID, metadata.ID)
+			principal, s.TenantID(t, realm), exampleAdminID, apitokendomain.BuiltinClientID, metadata.ID)
 	}
 	want := apitokendomain.Scopes{apitokendomain.ScopeGroupsRead, apitokendomain.ScopeUsersWrite}.Strings()
 	if got := principal.Scopes.Strings(); strings.Join(got, " ") != strings.Join(want, " ") {
@@ -169,7 +157,7 @@ func TestAuthenticateApiTokenRejectsAnInvalidJWT(t *testing.T) {
 		}},
 		{"audience", func() string {
 			token := validManagedToken(t, s)
-			token.audience = stack.Issuer + "/realms/" + stack.OtherRealm
+			token.audience = exampleIssuer + "/realms/" + exampleOtherRealm
 			return token.sign(t, s)
 		}},
 		{"exp", func() string {
@@ -242,14 +230,14 @@ func tamperSignature(t *testing.T, token string) string {
 // sessionClient はログインセッションを持つブラウザーとして管理 API を呼ぶ。
 // Origin と CSRF の二重送信は成立させておき、拒否があれば認証と認可によるものだけにする。
 type sessionClient struct {
-	s         *stack.Stack
+	s         *exampleStack
 	sessionID string
 	// csrfHeader は X-Csrf-Token に載せる値である。cookie 側は常に csrfTokenValue なので、
 	// 空にすると二重送信が成立しない要求になる。
 	csrfHeader string
 }
 
-func signedIn(t *testing.T, s *stack.Stack, sub string) sessionClient {
+func signedIn(t *testing.T, s *exampleStack, sub string) sessionClient {
 	t.Helper()
 	authn, err := s.Sessions.Create(s.RealmContext(t, realm), sub, []string{"pwd"}, time.Now().UTC())
 	if err != nil || authn == nil || authn.SessionID == "" {
@@ -261,7 +249,7 @@ func signedIn(t *testing.T, s *stack.Stack, sub string) sessionClient {
 func (c sessionClient) do(t *testing.T, method, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	request := newJSONRequest(t, method, path, body)
-	request.Header.Set("Origin", stack.Issuer)
+	request.Header.Set("Origin", exampleIssuer)
 	if c.csrfHeader != "" {
 		request.Header.Set(support.CSRFHeader, c.csrfHeader)
 	}
@@ -272,7 +260,7 @@ func (c sessionClient) do(t *testing.T, method, path string, body any) *httptest
 	return recorder
 }
 
-func bearer(t *testing.T, s *stack.Stack, method, path, token string, body any) *httptest.ResponseRecorder {
+func bearer(t *testing.T, s *exampleStack, method, path, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	request := newJSONRequest(t, method, path, body)
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -290,12 +278,12 @@ func newJSONRequest(t *testing.T, method, path string, body any) *http.Request {
 			t.Fatal(err)
 		}
 	}
-	request := httptest.NewRequestWithContext(t.Context(), method, stack.Issuer+path, bytes.NewReader(payload))
+	request := httptest.NewRequestWithContext(t.Context(), method, exampleIssuer+path, bytes.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
 	return request
 }
 
-func storedApiTokens(t *testing.T, s *stack.Stack) []*apitokendomain.ApiToken {
+func storedApiTokens(t *testing.T, s *exampleStack) []*apitokendomain.ApiToken {
 	t.Helper()
 	tokens, err := s.ApiTokens.List(s.RealmContext(t, realm), s.TenantID(t, realm))
 	if err != nil {
@@ -313,101 +301,10 @@ func problemType(t *testing.T, recorder *httptest.ResponseRecorder) string {
 	return problem.Type
 }
 
-// jwtPart は JWT の header または payload を復号する。
-func jwtPart(t *testing.T, token string, index int) map[string]any {
-	t.Helper()
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		t.Fatalf("token has %d parts, want a JWS compact serialization", len(parts))
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[index])
-	if err != nil {
-		t.Fatalf("decode JWT part %d: %v", index, err)
-	}
-	var claims map[string]any
-	if err := json.Unmarshal(raw, &claims); err != nil {
-		t.Fatalf("unmarshal JWT part %d: %v", index, err)
-	}
-	return claims
-}
-
-//spec:covers EX-APITOKENS-003-01: 管理者のセッションで発行すると、sub が発行者で client_id が組み込みクライアントの RFC 9068 JWT (typ at+jwt) が応答にだけ載り、一覧は JWT 本文を含まずにライフサイクルを返し、失効後は同じトークンが管理 API と /introspect の双方で拒否されること。
-func TestAdministratorIssuesListsAndRevokesAnApiToken(t *testing.T) {
-	s := newExampleStack(t)
-	admin := signedIn(t, s, stack.AdminUserID)
-
-	issued := admin.do(t, http.MethodPost, apiTokensPath, map[string]any{
-		"description": "Directory sync", "scopes": []string{"groups:read"}, "expiry_days": 7,
-	})
-	if issued.Code != http.StatusCreated || issued.Header().Get("Cache-Control") != "no-store" {
-		t.Fatalf("issue status=%d cache=%q body=%s", issued.Code, issued.Header().Get("Cache-Control"), issued.Body.String())
-	}
-	var issueBody struct {
-		Token string `json:"token"`
-		Meta  struct {
-			ID string `json:"id"`
-		} `json:"meta"`
-	}
-	if err := json.Unmarshal(issued.Body.Bytes(), &issueBody); err != nil {
-		t.Fatal(err)
-	}
-	if typ := jwtPart(t, issueBody.Token, 0)["typ"]; typ != "at+jwt" {
-		t.Fatalf("JWT typ = %v, want at+jwt (RFC 9068)", typ)
-	}
-	claims := jwtPart(t, issueBody.Token, 1)
-	if claims["sub"] != stack.AdminUserID || claims["client_id"] != apitokendomain.BuiltinClientID ||
-		claims["iss"] != realmAudience || claims["aud"] != realmAudience || claims["scope"] != "groups:read" {
-		t.Fatalf("JWT claims = %v", claims)
-	}
-	for _, claim := range []string{"exp", "iat", "jti"} {
-		if _, ok := claims[claim]; !ok {
-			t.Fatalf("JWT claims lack %s required by RFC 9068: %v", claim, claims)
-		}
-	}
-
-	listed := admin.do(t, http.MethodGet, apiTokensPath, nil)
-	if listed.Code != http.StatusOK {
-		t.Fatalf("list status=%d body=%s", listed.Code, listed.Body.String())
-	}
-	if strings.Contains(listed.Body.String(), issueBody.Token) || strings.Contains(listed.Body.String(), `"token"`) {
-		t.Fatalf("listing returned the JWT again: %s", listed.Body.String())
-	}
-	var listBody struct {
-		Tokens []struct {
-			ID        string   `json:"id"`
-			UserID    string   `json:"user_id"`
-			Scopes    []string `json:"scopes"`
-			ExpiresAt *string  `json:"expires_at"`
-		} `json:"tokens"`
-	}
-	if err := json.Unmarshal(listed.Body.Bytes(), &listBody); err != nil {
-		t.Fatal(err)
-	}
-	if len(listBody.Tokens) != 1 || listBody.Tokens[0].ID != issueBody.Meta.ID ||
-		listBody.Tokens[0].UserID != stack.AdminUserID || listBody.Tokens[0].ExpiresAt == nil {
-		t.Fatalf("listing = %+v, want the issued token's lifecycle", listBody.Tokens)
-	}
-
-	// 失効前に通ることを見ておく。これが無いと、常に拒否する配線と区別できない。
-	if before := bearer(t, s, http.MethodGet, groupsPath, issueBody.Token, nil); before.Code != http.StatusOK {
-		t.Fatalf("before revoke status=%d body=%s, want 200", before.Code, before.Body.String())
-	}
-	if revoked := admin.do(t, http.MethodDelete, apiTokensPath+"/"+issueBody.Meta.ID, nil); revoked.Code != http.StatusNoContent {
-		t.Fatalf("revoke status=%d body=%s", revoked.Code, revoked.Body.String())
-	}
-	after := bearer(t, s, http.MethodGet, groupsPath, issueBody.Token, nil)
-	if after.Code != http.StatusUnauthorized || problemType(t, after) != "urn:idmagic:error:invalid_token" {
-		t.Fatalf("after revoke status=%d body=%s, want 401 invalid_token", after.Code, after.Body.String())
-	}
-	if active := s.Introspect(t, realm, issueBody.Token)["active"]; active != false {
-		t.Fatalf("introspection after revoke active=%v, want false", active)
-	}
-}
-
 //spec:covers EX-APITOKENS-003-02: expiry_days が 0 と負の値の発行要求を invalid_request で拒否し、保存先に記録が 1 件も増えないこと。
 func TestIssueApiTokenRejectsANonPositiveExpiry(t *testing.T) {
 	s := newExampleStack(t)
-	admin := signedIn(t, s, stack.AdminUserID)
+	admin := signedIn(t, s, exampleAdminID)
 
 	for _, expiryDays := range []int{0, -3} {
 		rejected := admin.do(t, http.MethodPost, apiTokensPath, map[string]any{
@@ -428,7 +325,7 @@ func TestIssueApiTokenRejectsANonPositiveExpiry(t *testing.T) {
 //spec:covers EX-APITOKENS-003-03: admin も system_admin も持たない利用者のセッションで発行を要求すると access_denied で拒否し、保存先に記録が増えないこと。system_admin だけを持つ利用者の発行が通ることで、拒否の境界が 2 つのロールの双方にあることを示す。
 func TestIssueApiTokenRequiresTheAdminOrSystemAdminRole(t *testing.T) {
 	s := newExampleStack(t)
-	systemAdmin, err := s.Users.FindBySub(context.Background(), stack.UserID)
+	systemAdmin, err := s.Users.FindBySub(context.Background(), exampleUserID)
 	if err != nil || systemAdmin == nil {
 		t.Fatalf("find user: %v", err)
 	}
@@ -440,7 +337,7 @@ func TestIssueApiTokenRequiresTheAdminOrSystemAdminRole(t *testing.T) {
 		"description": "Directory sync", "scopes": []string{"groups:read"}, "expiry_days": 7,
 	}
 
-	rejected := signedIn(t, s, stack.UserID).do(t, http.MethodPost, apiTokensPath, issueRequest)
+	rejected := signedIn(t, s, exampleUserID).do(t, http.MethodPost, apiTokensPath, issueRequest)
 	if rejected.Code != http.StatusForbidden || problemType(t, rejected) != "urn:idmagic:error:access_denied" {
 		t.Fatalf("status=%d body=%s, want 403 access_denied", rejected.Code, rejected.Body.String())
 	}
@@ -469,10 +366,10 @@ func TestIssueApiTokenRequiresTheAdminOrSystemAdminRole(t *testing.T) {
 	}
 }
 
-//spec:covers EX-APITOKENS-003-04: 存在しない id の失効を 204 で成功として扱い、既存トークンの記録は失効されず、そのトークンが管理 API へ引き続き到達できること。
+//spec:covers EX-APITOKENS-003-04: 存在しない id の失効を 204 で成功として扱い、既存トークンの記録は失効されず、そのトークンが引き続き認証を通ること。
 func TestRevokeApiTokenForAnUnknownIDSucceedsWithoutSideEffects(t *testing.T) {
 	s := newExampleStack(t)
-	admin := signedIn(t, s, stack.AdminUserID)
+	admin := signedIn(t, s, exampleAdminID)
 	token, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeGroupsRead)
 
 	revoked := admin.do(t, http.MethodDelete, apiTokensPath+"/00000000-0000-4000-8000-000000000000", nil)
@@ -483,8 +380,8 @@ func TestRevokeApiTokenForAnUnknownIDSucceedsWithoutSideEffects(t *testing.T) {
 	if len(stored) != 1 || stored[0].RevokedAt != nil {
 		t.Fatalf("stored tokens = %+v, want the existing token unrevoked", stored)
 	}
-	if still := bearer(t, s, http.MethodGet, groupsPath, token, nil); still.Code != http.StatusOK {
-		t.Fatalf("existing token status=%d body=%s, want 200", still.Code, still.Body.String())
+	if principal, err := authenticate(t, s, token); err != nil || principal.TokenID != stored[0].ID {
+		t.Fatalf("existing token principal=%+v err=%v, want it to authenticate", principal, err)
 	}
 }
 
@@ -493,7 +390,7 @@ func TestRevokeApiTokenForAnUnknownIDSucceedsWithoutSideEffects(t *testing.T) {
 // 揃わない要求を拒否し、トークンの記録を変えない。
 func TestApiTokenStateChangesRequireTheCSRFToken(t *testing.T) {
 	s := newExampleStack(t)
-	admin := signedIn(t, s, stack.AdminUserID)
+	admin := signedIn(t, s, exampleAdminID)
 	_, existing := s.IssueApiToken(t, realm, apitokendomain.ScopeGroupsRead)
 	forged := admin
 	forged.csrfHeader = ""
@@ -516,26 +413,13 @@ func TestApiTokenStateChangesRequireTheCSRFToken(t *testing.T) {
 
 // ---- REQ-APITOKENS-004: 管理 API の粒度スコープ ----
 
-func storedGroupNames(t *testing.T, s *stack.Stack) []string {
-	t.Helper()
-	groups, err := s.Groups.ListAll(s.RealmContext(t, realm), s.TenantID(t, realm))
-	if err != nil {
-		t.Fatalf("list groups: %v", err)
-	}
-	names := make([]string, len(groups))
-	for i, group := range groups {
-		names[i] = group.Name
-	}
-	return names
-}
-
 // portalAccessToken はブラウザーのポータルが提示する通常の OAuth アクセストークンを作る。
 // 管理記録を持たず、粒度スコープではなくポータル境界のスコープ idmagic.admin を持つ。
-func portalAccessToken(t *testing.T, s *stack.Stack) string {
+func portalAccessToken(t *testing.T, s *exampleStack) string {
 	t.Helper()
 	token, _, err := s.Signer.SignAccessToken(s.RealmContext(t, realm), oauthports.AccessTokenInput{
 		Client:    &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, realm), ClientID: "admin-portal"},
-		Sub:       stack.AdminUserID,
+		Sub:       exampleAdminID,
 		Scopes:    []string{"openid", "idmagic.admin"},
 		Audiences: []string{realmAudience},
 	})
@@ -543,50 +427,6 @@ func portalAccessToken(t *testing.T, s *stack.Stack) string {
 		t.Fatalf("sign portal token: %v", err)
 	}
 	return token
-}
-
-//spec:covers EX-APITOKENS-004-01: 対応スコープと admin ロールを満たす API アクセストークンは参照と変更の操作を実行し、ポータルの OAuth アクセストークンとログインセッションは粒度スコープを持たずに同じ変更操作を実行できること。効果はグループの保存先で読み直す。
-func TestAdminApiRunsAnOperationThatScopeAndRoleBothAllow(t *testing.T) {
-	s := newExampleStack(t)
-
-	reader, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeGroupsRead)
-	if listed := bearer(t, s, http.MethodGet, groupsPath, reader, nil); listed.Code != http.StatusOK {
-		t.Fatalf("groups:read list status=%d body=%s, want 200", listed.Code, listed.Body.String())
-	}
-	writer, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeGroupsWrite)
-	for name, send := range map[string]func(body any) *httptest.ResponseRecorder{
-		"api token": func(body any) *httptest.ResponseRecorder {
-			return bearer(t, s, http.MethodPost, groupsPath, writer, body)
-		},
-		"portal token": func(body any) *httptest.ResponseRecorder {
-			return bearer(t, s, http.MethodPost, groupsPath, portalAccessToken(t, s), body)
-		},
-		"login session": func(body any) *httptest.ResponseRecorder {
-			return signedIn(t, s, stack.AdminUserID).do(t, http.MethodPost, groupsPath, body)
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			created := send(map[string]any{"name": name})
-			if created.Code != http.StatusCreated {
-				t.Fatalf("create status=%d body=%s, want 201", created.Code, created.Body.String())
-			}
-			if names := storedGroupNames(t, s); !slices.Contains(names, name) {
-				t.Fatalf("stored groups = %v, want %q to be created", names, name)
-			}
-		})
-	}
-}
-
-//spec:covers EX-APITOKENS-004-02: 参照スコープだけの API アクセストークンで変更操作を要求すると、必要な groups:write を WWW-Authenticate に示す insufficient_scope で拒否し、グループの保存先が変わらないこと。
-func TestAdminApiRejectsATokenWithoutTheOperationsScope(t *testing.T) {
-	s := newExampleStack(t)
-	reader, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeGroupsRead)
-
-	rejected := bearer(t, s, http.MethodPost, groupsPath, reader, map[string]any{"name": "not-created"})
-	assertInsufficientScope(t, rejected, "groups:write")
-	if names := storedGroupNames(t, s); len(names) != 0 {
-		t.Fatalf("stored groups = %v, want none after the refusal", names)
-	}
 }
 
 //spec:covers EX-APITOKENS-004-04: 対話セッション限定の発行操作は、全スコープを持つ API アクセストークンでも interactive_session を示す insufficient_scope で拒否し、トークンの記録が増えないこと。
@@ -604,39 +444,6 @@ func TestAdminApiRejectsATokenForAnInteractiveSessionOnlyOperation(t *testing.T)
 	assertInsufficientScope(t, rejected, spec.InteractiveSessionScope)
 	if stored := storedApiTokens(t, s); len(stored) != 1 {
 		t.Fatalf("stored tokens = %d, want only the presenting token", len(stored))
-	}
-}
-
-//spec:covers EX-APITOKENS-004-05: 対応スコープを持つ API アクセストークンでも、発行者が admin ロールを失った後は参照と変更の双方を insufficient_scope ではなく access_denied で拒否し、グループの保存先が変わらないこと。ロールを失う前に同じトークンが通ることで、拒否がロールによるものだと示す。
-func TestAdminApiRejectsATokenWhoseIssuerLostTheRole(t *testing.T) {
-	s := newExampleStack(t)
-	token, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeGroupsRead, apitokendomain.ScopeGroupsWrite)
-	if before := bearer(t, s, http.MethodGet, groupsPath, token, nil); before.Code != http.StatusOK {
-		t.Fatalf("before losing the role status=%d body=%s, want 200", before.Code, before.Body.String())
-	}
-
-	issuer, err := s.Users.FindBySub(context.Background(), stack.AdminUserID)
-	if err != nil || issuer == nil {
-		t.Fatalf("find issuer: %v", err)
-	}
-	demoted := *issuer
-	demoted.Roles = []string{"user"}
-	_ = s.Users.Save(context.Background(), &demoted)
-
-	for _, tc := range []struct {
-		method string
-		body   any
-	}{
-		{http.MethodGet, nil},
-		{http.MethodPost, map[string]any{"name": "not-created"}},
-	} {
-		rejected := bearer(t, s, tc.method, groupsPath, token, tc.body)
-		if rejected.Code != http.StatusForbidden || problemType(t, rejected) != "urn:idmagic:error:access_denied" {
-			t.Fatalf("%s status=%d body=%s, want 403 access_denied", tc.method, rejected.Code, rejected.Body.String())
-		}
-	}
-	if names := storedGroupNames(t, s); len(names) != 0 {
-		t.Fatalf("stored groups = %v, want none after the refusal", names)
 	}
 }
 

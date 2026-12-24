@@ -1,6 +1,6 @@
 //go:build openldap
 
-package directoryconnector_test
+package server_http_test
 
 import (
 	"bytes"
@@ -20,7 +20,7 @@ import (
 	"github.com/go-ldap/ldap/v3"
 
 	"github.com/ambi/idmagic/backend/directoryconnector"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/testing_openldap"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_openldap"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_stack"
@@ -43,7 +43,7 @@ func TestDirectoryConnectorSyncsOpenLDAPUsers(t *testing.T) {
 	stack := testing_stack.New(t, testing_stack.WithAuthorizationCodeFlow(), testing_stack.WithTokenIssuance(), testing_stack.WithSCIM(), testing_stack.WithApplicationApi())
 	idmagic := httptest.NewTLSServer(stack.Echo)
 	t.Cleanup(idmagic.Close)
-	token := createConnector(t, stack)
+	token := createOpenLDAPConnector(t, stack)
 
 	dir := t.TempDir()
 	write := func(name string, content []byte) string {
@@ -104,12 +104,12 @@ ldap:
 	if log := main("", "run", "-once"); !strings.Contains(log, `"mode":"full"`) || !strings.Contains(log, `"items":3`) {
 		t.Fatalf("first sync log = %s", log)
 	}
-	alice := findUser(t, stack, "alice")
-	bob := findUser(t, stack, "bob")
+	alice := findDirectoryUser(t, stack, "alice")
+	bob := findDirectoryUser(t, stack, "bob")
 	if alice.Email != "alice@example.test" || bob == nil {
 		t.Fatalf("alice = %+v", alice)
 	}
-	if group, members := findGroup(t, stack); group == nil || group.Name != "sales" || !group.UpstreamManaged || !slices.Equal(members, []string{alice.ID}) {
+	if group, members := findDirectoryGroup(t, stack); group == nil || group.Name != "sales" || !group.UpstreamManaged || !slices.Equal(members, []string{alice.ID}) {
 		t.Fatalf("group = %+v members = %v, want the upstream managed sales with alice only", group, members)
 	}
 
@@ -133,20 +133,20 @@ ldap:
 	if log := main("", "run", "-once"); !strings.Contains(log, `"mode":"incremental"`) {
 		t.Fatalf("second sync log = %s", log)
 	}
-	renamed := findUser(t, stack, "alice2")
+	renamed := findDirectoryUser(t, stack, "alice2")
 	if renamed == nil || renamed.ID != alice.ID {
 		t.Fatalf("renamed = %+v, want the same user %s", renamed, alice.ID)
 	}
-	if old := findUser(t, stack, "alice"); old != nil {
+	if old := findDirectoryUser(t, stack, "alice"); old != nil {
 		t.Fatalf("the old username still resolves to %+v", old)
 	}
-	if bob := findUser(t, stack, "bob"); bob == nil || bob.Email != "robert@example.test" {
+	if bob := findDirectoryUser(t, stack, "bob"); bob == nil || bob.Email != "robert@example.test" {
 		t.Fatalf("bob = %+v", bob)
 	}
-	if group, members := findGroup(t, stack); group == nil || group.Name != "sales-team" || !slices.Equal(members, []string{bob.ID}) {
+	if group, members := findDirectoryGroup(t, stack); group == nil || group.Name != "sales-team" || !slices.Equal(members, []string{bob.ID}) {
 		t.Fatalf("group = %+v members = %v, want sales renamed to sales-team with bob only", group, members)
 	}
-	originalGroup, _ := findGroup(t, stack)
+	originalGroup, _ := findDirectoryGroup(t, stack)
 	directory.Do(t, func(conn *ldap.Conn) error {
 		modify := ldap.NewModifyRequest("cn=sales-team,"+testing_openldap.PeopleDN, nil)
 		modify.Replace("description", []string{"Sales Division"})
@@ -204,7 +204,7 @@ ldap:
 			wantGroupName = strings.TrimPrefix(suffix, "@") + "-Sales Division"
 			bobUsername, wantBobName = "robert"+suffix, "Staff Bob"
 		}
-		if group, members := findGroup(t, stack); group.ID != originalGroup.ID || group.Name != wantGroupName || !slices.Equal(members, []string{bob.ID}) {
+		if group, members := findDirectoryGroup(t, stack); group.ID != originalGroup.ID || group.Name != wantGroupName || !slices.Equal(members, []string{bob.ID}) {
 			t.Fatalf("group = %+v members=%v, want name %q, same ID and membership", group, members, wantGroupName)
 		}
 		bobUser, err := stack.Users.FindByUsername(t.Context(), tenancydomain.DefaultTenantID, bobUsername)
@@ -214,7 +214,7 @@ ldap:
 	}
 	assertAlice := func(username string) {
 		t.Helper()
-		got := findUser(t, stack, username)
+		got := findDirectoryUser(t, stack, username)
 		if got == nil || got.ID != alice.ID || got.Email != alice.Email {
 			t.Fatalf("%s = %+v, want the original Alice %s", username, got, alice.ID)
 		}
@@ -228,7 +228,7 @@ ldap:
 	assertAlice("alice@mapped.test")
 	fullSync("@next.test")
 	assertAlice("alice@next.test")
-	if old := findUser(t, stack, "alice@mapped.test"); old != nil {
+	if old := findDirectoryUser(t, stack, "alice@mapped.test"); old != nil {
 		t.Fatalf("old username = %+v", old)
 	}
 
@@ -244,7 +244,7 @@ ldap:
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatalf("collision target changed: before=%+v after=%+v err=%v", before, after, err)
 	}
-	if other := findUser(t, stack, "robert@blocked.test"); other == nil || other.ID != bob.ID {
+	if other := findDirectoryUser(t, stack, "robert@blocked.test"); other == nil || other.ID != bob.ID {
 		t.Fatalf("other user = %+v, want %s", other, bob.ID)
 	}
 	var enrollment struct {
@@ -279,8 +279,8 @@ ldap:
 	assertAlice("alice@example.test")
 }
 
-// findGroup は default のテナントのただ一つの Group と、メンバーの User の ID を返す。
-func findGroup(t *testing.T, stack *testing_stack.Stack) (*groupdomain.Group, []string) {
+// findDirectoryGroup は default のテナントのただ一つの Group と、メンバーの User の ID を返す。
+func findDirectoryGroup(t *testing.T, stack *testing_stack.Stack) (*groupdomain.Group, []string) {
 	t.Helper()
 	groups, err := stack.Groups.ListAll(t.Context(), tenancydomain.DefaultTenantID)
 	if err != nil || len(groups) != 1 {
@@ -297,23 +297,23 @@ func findGroup(t *testing.T, stack *testing_stack.Stack) (*groupdomain.Group, []
 	return groups[0], ids
 }
 
-type user struct{ ID, Email string }
+type directoryUser struct{ ID, Email string }
 
-func findUser(t *testing.T, stack *testing_stack.Stack, username string) *user {
+func findDirectoryUser(t *testing.T, stack *testing_stack.Stack, username string) *directoryUser {
 	t.Helper()
 	found, err := stack.Users.FindByUsername(t.Context(), tenancydomain.DefaultTenantID, username)
 	if err != nil || found == nil {
 		return nil
 	}
-	result := &user{ID: found.ID}
+	result := &directoryUser{ID: found.ID}
 	if found.Email != nil {
 		result.Email = *found.Email
 	}
 	return result
 }
 
-// createConnector は管理者の対話のセッションで Connector を作り、登録トークンを返す。
-func createConnector(t *testing.T, stack *testing_stack.Stack) string {
+// createOpenLDAPConnector は管理者の対話のセッションで Connector を作り、登録トークンを返す。
+func createOpenLDAPConnector(t *testing.T, stack *testing_stack.Stack) string {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, testing_stack.Issuer+"/realms/default/api/admin/v1/directory-connectors",
 		strings.NewReader(`{"display_name":"OpenLDAP"}`))

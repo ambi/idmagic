@@ -1,7 +1,6 @@
-package directoryconnector_test
+package server_http_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,10 +9,7 @@ import (
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/api_http"
-	directoryconnectordomain "github.com/ambi/idmagic/backend/directoryconnector/internal/domain"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/state_file"
-	directoryconnectorusecases "github.com/ambi/idmagic/backend/directoryconnector/internal/usecases"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_connector"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
@@ -25,34 +21,14 @@ const (
 	scimADURN      = "urn:ietf:params:scim:schemas:extension:idmagic:2.0:User"
 )
 
-type scimADDirectory struct{}
-
-func (scimADDirectory) VerifySourceAnchor(_ context.Context, _ directoryconnectordomain.Scope, guid, anchor, attribute string) string {
-	if guid == scimADGUID && anchor == scimADAnchor && attribute == "mS-DS-ConsistencyGuid" {
-		return "accepted"
-	}
-	return "invalid_credentials"
-}
-
-func (scimADDirectory) VerifyPassword(_ context.Context, _ directoryconnectordomain.Scope, guid, password string) string {
-	if guid == scimADGUID && password == scimADPassword {
-		return "accepted"
-	}
-	return "invalid_credentials"
-}
-
-func (scimADDirectory) VerifyIdentifierPassword(context.Context, directoryconnectordomain.Scope, string, string, string, string) string {
-	return "invalid_credentials"
-}
-
 //spec:covers REQ-SOURCING-032 REQ-SOURCING-033 REQ-SOURCING-034: SCIM の取り込み元と Connector を管理 API で束縛し、認証済み Connector で不変 ID を検証して、関連付けと解除の前後のサインインを観測する。
 //verify:operation LinkScimDirectoryUser: 関連付けの成功、異なる sourceAnchor、取り込み元、テナントを拒否する。
 //verify:operation UnlinkScimDirectoryUser: 関連付けを解除し、SCIM の User を残す。
 func TestSCIMUserDelegationThroughProductionRouter(t *testing.T) {
-	testSCIMUserDelegation(t, scimADDirectory{}, directoryconnectordomain.Scope{}, scimADGUID, scimADAnchor, scimADPassword, "alice@ad.example")
+	testSCIMUserDelegation(t, testing_connector.SingleEntry(scimADGUID, scimADAnchor, scimADPassword), scimADGUID, scimADAnchor, scimADPassword, "alice@ad.example")
 }
 
-func testSCIMUserDelegation(t *testing.T, directory directoryconnectorusecases.PasswordDirectory, scope directoryconnectordomain.Scope, guid, anchor, password, adUPN string) {
+func testSCIMUserDelegation(t *testing.T, directory testing_connector.Directory, guid, anchor, password, adUPN string) {
 	t.Helper()
 	s := testing_stack.New(t, testing_stack.WithBrowserFlow(), testing_stack.WithSCIM(), testing_stack.WithApplicationApi(), testing_stack.WithLoginThrottle(30, 60))
 	tenantID := s.TenantID(t, "default")
@@ -98,38 +74,11 @@ func testSCIMUserDelegation(t *testing.T, directory directoryconnectorusecases.P
 	path := "/api/admin/v1/directory-connectors/" + connectorID
 	api := httptest.NewTLSServer(s.Echo)
 	t.Cleanup(api.Close)
-	store := state_file.New(t.TempDir())
-	base := api.URL + "/realms/default"
-	enrollment, err := directoryconnectorusecases.Enroll(t.Context(), api_http.NewEnrollmentClient(base, api.Client()), store, grant["enrollment_token"].(string))
-	if err != nil {
-		t.Fatal(err)
-	}
-	key, _, err := store.LoadCredentials()
-	if err != nil {
-		t.Fatal(err)
-	}
-	apiClient := api_http.NewClient(base, api.Client(), key, enrollment, time.Now)
-	if _, err := apiClient.StartRun(t.Context(), directoryconnectordomain.ModeFull); err == nil {
+	connector := testing_connector.Enroll(t, api.URL+"/realms/default", api.Client(), grant["enrollment_token"].(string))
+	if err := connector.StartFullRun(t.Context()); err == nil {
 		t.Fatal("authentication-only Connector accepted an ingestion run")
 	}
-	encryption, err := store.LoadEncryptionKey(enrollment.KeyID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(t.Context())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		directoryconnectorusecases.PasswordReceiver{API: api_http.NewClient(base, api.Client(), key, enrollment, time.Now), Directory: directory, Scope: scope, Key: encryption, ConnectorID: connectorID, Mapping: directoryconnectordomain.Mapping{"on_premises_immutable_id": "mS-DS-ConsistencyGuid"}, Now: time.Now, Sleep: func(ctx context.Context, delay time.Duration) error {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(delay):
-				return nil
-			}
-		}}.Run(ctx)
-	}()
-	t.Cleanup(func() { cancel(); <-done })
+	connector.ReceivePasswords(t, directory)
 	deadline := time.Now().Add(5 * time.Second)
 	for admin(http.MethodGet, "default", path, "", 200)["encryption_key_id"] == nil {
 		if time.Now().After(deadline) {

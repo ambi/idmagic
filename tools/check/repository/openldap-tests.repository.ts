@@ -23,9 +23,9 @@ function testFiles(pkg: string, tags?: string): string[] {
 
 it('通常の Go 試験から OpenLDAP の結合試験と E2E を除き、タグで明示的に選べる', () => {
   for (const [pkg, file] of [
-    ['./backend/directoryconnector', 'connector_e2e_test.go'],
+    ['./backend/shared/http/server_http', 'directory_connector_openldap_test.go'],
     ['./backend/directoryconnector/internal/ldap_goldap', 'directory_integration_test.go'],
-    ['./backend/directoryconnector/internal/testing_openldap', 'server_test.go'],
+    ['./backend/directoryconnector/testing_openldap', 'server_test.go'],
   ] as const) {
     expect(testFiles(pkg)).not.toContain(file)
     expect(testFiles(pkg, 'openldap')).toContain(file)

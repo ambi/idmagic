@@ -233,7 +233,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | IdManagement | `internal` | `backend/idmanagement/domain`, `backend/idmanagement/user/domain`, `backend/idmanagement/user/ports`, `backend/idmanagement/group/domain`, `backend/idmanagement/group/ports`, `backend/idmanagement/agent/domain`, `backend/idmanagement/agent/ports` |
 | IdGovernance | `internal` | なし |
 | Sourcing | `internal` | `backend/sourcing/scim/ports`, `backend/sourcing/directory/ports` |
-| DirectoryConnector | `internal` | なし |
+| DirectoryConnector | `internal` | `backend/directoryconnector/testing_connector`, `backend/directoryconnector/testing_openldap`, `backend/directoryconnector/testing_sambaad` |
 | Provisioning | `internal` | `backend/provisioning/testing_scim` |
 | WorkloadIdentity | `internal` | `backend/workloadidentity/domain` |
 | Authentication | `internal` | `backend/authentication/domain`, `backend/authentication/mfa/domain`, `backend/authentication/password/domain`, `backend/authentication/password/ports`, `backend/authentication/recovery/domain`, `backend/authentication/recovery/ports`, `backend/authentication/session/domain`, `backend/authentication/session/ports`, `backend/authentication/signin/ports`, `backend/authentication/testing_federation`, `backend/authentication/testing_kerberos`, `backend/authentication/totp/domain`, `backend/authentication/totp/ports`, `backend/authentication/trusteddevice/domain`, `backend/authentication/trusteddevice/ports`, `backend/authentication/webauthn/domain`, `backend/authentication/webauthn/ports` |

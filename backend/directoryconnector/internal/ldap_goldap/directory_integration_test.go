@@ -16,7 +16,7 @@ import (
 
 	directoryconnectordomain "github.com/ambi/idmagic/backend/directoryconnector/internal/domain"
 	"github.com/ambi/idmagic/backend/directoryconnector/internal/ldap_goldap"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/testing_openldap"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_openldap"
 )
 
 func config(url string, startTLS bool, tlsConfig *tls.Config) ldap_goldap.Config {

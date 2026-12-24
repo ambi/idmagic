@@ -10,11 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	sharedsignalsmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
@@ -24,8 +21,6 @@ import (
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
-
-	"github.com/labstack/echo/v5"
 )
 
 //spec:covers REQ-SHAREDSIGNALS-006: 管理 API で登録した送信 stream に失効 event を射影し、worker が実 HTTP receiver へ SET を配送して delivered にする。
@@ -53,12 +48,11 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 	streams := sharedsignalsmemory.NewSsfStreamRepository()
 	configs := sharedsignalsmemory.NewSsfTransmitterConfigRepository()
 	deliveries := sharedsignalsmemory.NewSecurityEventDeliveryRepository()
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:        "http://idp.test",
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		IdManagement:  idmanagement.Module{UserRepo: users},
-		SharedSignals: sharedsignals.Module{
+	idm := idmanagement.NewMemoryModule()
+	idm.UserRepo = users
+	e := newSharedSignalsServer(t, sharedSignalsServer{
+		IdManagement: idm,
+		Module: sharedsignals.Module{
 			StreamRepo: streams, TransmitterConfigRepo: configs, ReceiverConfigRepo: sharedsignalsmemory.NewSsfReceiverConfigRepository(),
 			DeliveryRepo: deliveries, ReceivedEventRepo: sharedsignalsmemory.NewReceivedSecurityEventRepository(),
 			RevocationEpochRepo: sharedsignalsmemory.NewAgentRevocationEpochRepository(),
@@ -66,7 +60,7 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 			CheckDeliveryEndpoint: func(context.Context, string) error { return nil },
 		},
 	})
-	csrf, cookie := sharedSignalsAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 	created := sharedSignalsAdminPost(t, e, "/api/admin/v1/shared-signals/streams/transmitter", csrf, cookie, map[string]any{
 		"delivery_endpoint": receiver.URL,
 		"audience":          "https://receiver.example",

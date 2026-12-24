@@ -187,6 +187,7 @@ type Stack struct {
 	// Agents と RevocationEpochs は WithAgentRevocation が配る。
 	Agents               agentports.AgentRepository
 	WorkloadIdentity     workloadidentity.Module
+	SharedSignals        sharedsignals.Module
 	RevocationEpochs     ssports.AgentRevocationEpochRepository
 	UserRevocationEpochs ssports.UserRevocationEpochRepository
 	// AuditEvents は WithAudit が配る監査の保存先である。
@@ -534,12 +535,13 @@ func WithAgentRevocation() Option {
 		idmModule := idmanagement.NewMemoryModule()
 		b.stack.Agents = idmModule.AgentRepo
 		b.stack.WorkloadIdentity = workloadidentity.NewMemoryModule()
-		b.stack.RevocationEpochs = sharedsignals.NewAgentRevocationEpochRepository()
-		b.stack.UserRevocationEpochs = sharedsignals.NewUserRevocationEpochRepository()
+		b.stack.SharedSignals = sharedsignals.NewMemoryModule()
+		b.stack.RevocationEpochs = b.stack.SharedSignals.RevocationEpochRepo
+		b.stack.UserRevocationEpochs = b.stack.SharedSignals.UserRevocationEpochRepo
 		b.deps.IdManagement.AgentRepo = b.stack.Agents
 		b.deps.IdManagement.AgentObservationRepo = idmModule.AgentObservationRepo
 		b.deps.WorkloadIdentity = b.stack.WorkloadIdentity
-		b.deps.SharedSignals = sharedsignals.Module{RevocationEpochRepo: b.stack.RevocationEpochs, UserRevocationEpochRepo: b.stack.UserRevocationEpochs}
+		b.deps.SharedSignals = b.stack.SharedSignals
 	}
 }
 

@@ -69,7 +69,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | [IdManagement](identity-management/README.md) | `backend/idmanagement` | User、Group、Agent、プロフィール、属性定義の管理、アイデンティティのライフサイクル |
 | [IdGovernance](identity-governance/README.md) | `backend/idgovernance` | LifecycleWorkflow とアクセスの見直しのポリシーとオーケストレーション |
 | [Sourcing](sourcing/README.md) | `backend/sourcing` | 上流の権威からの内向きアイデンティティ取り込み |
-| [DirectoryConnector](directory-connector/README.md) | `backend/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位 |
+| [DirectoryConnector](directory-connector/README.md) | `backend/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位。`testing_connector`、`testing_openldap`、`testing_sambaad` は組み立て地点のテストが Connector と LDAP の試験サーバーを動かすための部品 |
 | [Provisioning](provisioning/README.md) | `backend/provisioning` | IdMagic を正とする外向き SCIM プロビジョニング。`testing_scim` はテスト用の下流 HTTP クライアントの組み立て専用 |
 | [WorkloadIdentity](workloadidentity/README.md) | `backend/workloadidentity` | 外部アテステーションと Agent の対応付け |
 

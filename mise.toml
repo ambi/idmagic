@@ -1016,8 +1016,8 @@ run = [
 ]
 
 [tasks.lint-go-openldap]
-description = "Lint Directory Connector including OpenLDAP- and Samba AD-tagged tests"
-run = "golangci-lint run --allow-serial-runners --build-tags=openldap,sambaad ./backend/directoryconnector/..."
+description = "Lint Directory Connector and its composition-root tests with the OpenLDAP and Samba AD tags"
+run = "golangci-lint run --allow-serial-runners --build-tags=openldap,sambaad ./backend/directoryconnector/... ./backend/shared/http/server_http"
 
 [tasks.list-outdated-example-dependencies]
 description = "List MCP walkthrough dependencies that have a newer release"
@@ -1123,17 +1123,17 @@ run = "mise run -c lint-go-openldap ::: test-go-openldap-integration ::: test-go
 [tasks.test-go-openldap-e2e]
 description = "Run Directory Connector E2E against real OpenLDAP (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-e2e.json -- -count=1 -tags=openldap ./backend/directoryconnector -run '^TestDirectory(ConnectorSyncsOpenLDAPUsers|DelegationAuthenticatesThroughTheProductionRouter)$'"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-e2e.json -- -count=1 -tags=openldap ./backend/shared/http/server_http -run '^TestDirectory(ConnectorSyncsOpenLDAPUsers|DelegationAuthenticatesThroughTheProductionRouter)$'"
 
 [tasks.test-go-openldap-integration]
 description = "Run LDAP adapter integration tests against real OpenLDAP (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-integration.json -- -count=1 -tags=openldap ./backend/directoryconnector/internal/ldap_goldap ./backend/directoryconnector/internal/testing_openldap"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-integration.json -- -count=1 -tags=openldap ./backend/directoryconnector/internal/ldap_goldap ./backend/directoryconnector/testing_openldap"
 
 [tasks.test-go-sambaad]
 description = "Run the Active Directory LDAP adapter and SCIM password delegation against an isolated Samba AD domain controller (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-sambaad.json -- -count=1 -tags=sambaad ./backend/directoryconnector/internal/ldap_goldap ./backend/directoryconnector"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-sambaad.json -- -count=1 -tags=sambaad ./backend/directoryconnector/internal/ldap_goldap ./backend/shared/http/server_http -run '^TestActiveDirectory|SambaAD$'"
 
 [tasks.test-kerberos-ad]
 description = "Verify Kerberos tickets against an isolated Samba AD domain controller"
