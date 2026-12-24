@@ -9,7 +9,6 @@ import {
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { CharacterCount } from '../../components/CharacterCount'
-import { CopyableValue } from '../../components/CopyableValue'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -34,47 +33,22 @@ import { parsePublicKey } from './publicKey'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
 import {
   prepareWorkloadCredential,
-  useAllWorkloadTrustBundles,
   useWorkloadTrustBundles,
   type WorkloadProgress,
 } from './workloadCredential'
-import { OidcCredentialFields, useOidcCredentialForm } from './OidcCredentialFields'
-import { oidcCredentialDictionary } from './oidcCredential.i18n'
-import { useWorkloadPresetForm, WorkloadPresetFields } from './WorkloadPresetFields'
-import { workloadPresetDictionary } from './workloadPreset.i18n'
-import {
-  emptyPresetValues,
-  type PresetValues,
-  presetExample,
-  PRESET_MAX_TTL_SECONDS,
-  type WorkloadPreset,
-} from './workloadPresets'
+import { AgentDeploymentValues } from './AgentDeploymentValues'
+import { useWorkloadIdentityForm, WorkloadIdentityFields } from './WorkloadIdentityFields'
+import { workloadIdentityFieldsDictionary } from './workloadIdentityFields.i18n'
+import { tokenExample } from './workloadSubject'
+import { tenantIssuer, tenantTokenEndpoint } from '../../lib/tenantIssuer'
 
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
-// X.509-SVID に対応したら、spiffe の中で SVID の種類を選ばせる (issue #142)。
-type AuthMethod = WorkloadPreset | 'key' | 'oidc' | 'later'
-
-const PRESETS: readonly WorkloadPreset[] = ['github', 'gitlab', 'kubernetes', 'spiffe']
-
-function isPreset(method: AuthMethod): method is WorkloadPreset {
-  return (PRESETS as readonly string[]).includes(method)
-}
-
-// 配置先へ渡す token_endpoint_auth_method の値。「後で設定する」ではクライアントを作らないので示さない。
-const AUTH_METHOD_VALUES: Record<AuthMethod, string> = {
-  github: 'federated_jwt',
-  gitlab: 'federated_jwt',
-  kubernetes: 'federated_jwt',
-  spiffe: 'spiffe_jwt',
-  key: 'private_key_jwt',
-  oidc: 'federated_jwt',
-  later: '',
-}
+type AuthMethod = 'workload' | 'key' | 'later'
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
-// ワークロードで認証する手段では、信頼設定と関連付けの段階が加わる。
+// ワークロードで認証する手段では、関連付けの段階が加わる。
 type Progress = WorkloadProgress & { agentID?: string }
 
 // AdminAgentCreatePage はエージェントの登録と認証の準備を一つの送信で行う。選んだ接続先には割当を作らず、
@@ -93,15 +67,8 @@ export function AdminAgentCreatePage({
   const listPath = tenantURL('/admin/agents')
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(agentCreateFlowDictionary)
-  const oc = useDictionary(oidcCredentialDictionary)
-  const wp = useDictionary(workloadPresetDictionary)
+  const wi = useDictionary(workloadIdentityFieldsDictionary)
   const activeServers = resourceServers.filter((server) => server.state === 'active')
-  // tenantIssuer はテナントの発行者識別子である。トークンエンドポイントと同じく、管理画面を開いた
-  // origin とテナントのパスから求める。ワークロードのトークンの aud はこの値だけにする。
-  const tenantIssuer = new URL(tenantURL('') || '/', window.location.origin)
-    .toString()
-    .replace(/\/$/, '')
-  const tokenEndpoint = `${tenantIssuer}/token`
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [owner, setOwner] = useState('')
@@ -109,19 +76,9 @@ export function AdminAgentCreatePage({
   const [keySource, setKeySource] = useState<KeySource>('paste')
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
-  const [presetValues, setPresetValues] = useState<PresetValues>(emptyPresetValues)
-  const preset = isPreset(method) ? method : undefined
-  const allBundles = useAllWorkloadTrustBundles(preset !== undefined)
-  const presetForm = useWorkloadPresetForm(preset, presetValues, allBundles, tenantIssuer)
-  const [oidcBundleID, setOidcBundleID] = useState('')
-  const [oidcSubject, setOidcSubject] = useState('')
-  const oidcBundles = useWorkloadTrustBundles('oidc', method === 'oidc')
-  const oidcForm = useOidcCredentialForm(
-    { trustBundleID: oidcBundleID, subject: oidcSubject },
-    oidcBundles,
-  )
-  // workloadForm は鍵を持たずワークロードで認証する手段の入力であり、ほかの手段では undefined である。
-  const workloadForm = preset ? presetForm : method === 'oidc' ? oidcForm : undefined
+  const trustBundles = useWorkloadTrustBundles(undefined, method === 'workload')
+  const workload = useWorkloadIdentityForm(trustBundles)
+  const workloadForm = method === 'workload' ? workload : undefined
   const useJwksURI = method === 'key' && keySource === 'jwks_uri'
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [progress, setProgress] = useState<Progress>({})
@@ -144,12 +101,6 @@ export function AdminAgentCreatePage({
   const form = useFormValidation(schema, { name, description, publicKey, jwksURI })
 
   const chosen = activeServers.filter((server) => selected.has(server.id))
-  const presetLabels: Record<WorkloadPreset, string> = {
-    github: wp.githubLabel,
-    gitlab: wp.gitlabLabel,
-    kubernetes: wp.kubernetesLabel,
-    spiffe: wp.spiffeLabel,
-  }
   const summary = flow.summary
     .replace('{name}', name.trim() || '—')
     .replace(
@@ -158,11 +109,9 @@ export function AdminAgentCreatePage({
         ? useJwksURI
           ? flow.summaryAuthJwksUri
           : flow.summaryAuthKey
-        : preset
-          ? wp.summaryAuth.replace('{preset}', presetLabels[preset])
-          : method === 'oidc'
-            ? oc.summaryAuth
-            : flow.summaryAuthLater,
+        : method === 'workload'
+          ? wi.summaryAuth
+          : flow.summaryAuthLater,
     )
     .replace(
       '{operations}',
@@ -259,9 +208,6 @@ export function AdminAgentCreatePage({
       }
       setDone(true)
     } catch (cause) {
-      // 信頼設定の登録が失敗したら、同じ発行元の信頼設定がほかの操作で作られた場合に備えて
-      // 読み直す。再試行は読み直した信頼設定で、使うか作るかを決め直す。
-      if (preset && !next.trustBundleID) void allBundles.reload()
       setError(
         cause instanceof AuthenticationAPIError
           ? cause.code === 'agent_client_auth_method_not_allowed'
@@ -276,28 +222,16 @@ export function AdminAgentCreatePage({
   }
 
   const resources = [...new Set(chosen.map((server) => server.resource))]
-  const resolution = presetForm.resolution
   const example =
-    preset && progress.clientID
-      ? presetExample(preset, presetValues, {
-          tenantIssuer,
-          tokenEndpoint,
+    workloadForm?.format && workloadForm.bundle && progress.clientID
+      ? tokenExample(workloadForm.format, workloadForm.values, {
+          tenantIssuer: tenantIssuer(),
+          tokenEndpoint: tenantTokenEndpoint(),
           clientID: progress.clientID,
           resources,
-          maxTTLSeconds:
-            resolution?.kind === 'existing'
-              ? resolution.bundle.max_subject_token_ttl_seconds
-              : PRESET_MAX_TTL_SECONDS,
+          maxTTLSeconds: workloadForm.bundle.max_subject_token_ttl_seconds,
         })
       : ''
-  const config = progress.clientID
-    ? [
-        `token_endpoint: ${tokenEndpoint}`,
-        `client_id: ${JSON.stringify(progress.clientID)}`,
-        `token_endpoint_auth_method: ${AUTH_METHOD_VALUES[method]}`,
-        ...resources.map((resource) => `resource: ${resource}`),
-      ].join('\n')
-    : ''
 
   return (
     <AdminShell
@@ -320,53 +254,24 @@ export function AdminAgentCreatePage({
         <Card className="mt-6 p-6" aria-live="polite">
           <h2 className="text-base font-semibold">{flow.resultHeading}</h2>
           {progress.clientID ? (
-            <>
-              <p className="mt-1 text-sm text-slate-600">{flow.resultIntro}</p>
-              <dl className="mt-3 grid gap-2 text-sm">
-                <dt className="font-medium">{flow.resultClientId}</dt>
-                <dd id="result-agent-client-id">
-                  <CopyableValue value={progress.clientID} copyLabel={flow.copy} />
-                </dd>
-                <dt className="font-medium">{flow.resultTokenEndpoint}</dt>
-                <dd>
-                  <code>{tokenEndpoint}</code>
-                </dd>
-                {resources.length > 0 ? (
-                  <>
-                    <dt className="font-medium">{flow.resultResources}</dt>
-                    <dd>
-                      {resources.map((resource) => (
-                        <code key={resource} className="block">
-                          {resource}
-                        </code>
-                      ))}
-                    </dd>
-                  </>
-                ) : null}
-                <dt className="font-medium">{flow.resultConfig}</dt>
-                <dd>
+            <div className="mt-3 grid gap-4">
+              <AgentDeploymentValues
+                clientIDs={[progress.clientID]}
+                authMethod={workloadForm?.input?.method ?? 'private_key_jwt'}
+                resources={resources}
+              />
+              {example ? (
+                <div>
+                  <h3 className="text-sm font-semibold">{wi.resultExample}</h3>
                   <pre
-                    id="result-agent-config"
-                    className="overflow-x-auto rounded-md bg-slate-50 p-3 text-xs"
+                    id="result-agent-example"
+                    className="mt-2 overflow-x-auto rounded-md bg-slate-50 p-3 text-xs"
                   >
-                    {config}
+                    {example}
                   </pre>
-                </dd>
-                {example ? (
-                  <>
-                    <dt className="font-medium">{wp.resultExample}</dt>
-                    <dd>
-                      <pre
-                        id="result-agent-example"
-                        className="overflow-x-auto rounded-md bg-slate-50 p-3 text-xs"
-                      >
-                        {example}
-                      </pre>
-                    </dd>
-                  </>
-                ) : null}
-              </dl>
-            </>
+                </div>
+              ) : null}
+            </div>
           ) : (
             <p className="mt-1 text-sm text-slate-600">{flow.resultNoClient}</p>
           )}
@@ -407,7 +312,6 @@ export function AdminAgentCreatePage({
                     role="status"
                   >
                     {progress.agentID ? `${flow.stageAgent} ` : ''}
-                    {progress.trustBundleID && preset ? `${wp.stageTrustBundle} ` : ''}
                     {progress.clientID
                       ? `${flow.stageClient.replace('{clientId}', progress.clientID)} `
                       : ''}
@@ -469,12 +373,8 @@ export function AdminAgentCreatePage({
                   <div className="flex flex-wrap gap-4 text-sm">
                     {(
                       [
-                        ['github', wp.githubLabel],
-                        ['gitlab', wp.gitlabLabel],
-                        ['kubernetes', wp.kubernetesLabel],
-                        ['spiffe', wp.spiffeLabel],
+                        ['workload', wi.methodLabel],
                         ['key', flow.authKey],
-                        ['oidc', wp.otherOidcLabel],
                         ['later', flow.authLater],
                       ] as const
                     ).map(([value, label]) => (
@@ -484,8 +384,8 @@ export function AdminAgentCreatePage({
                           name="auth-method"
                           value={value}
                           checked={method === value}
-                          // 信頼設定かクライアントを準備した後は、手段を変えさせない。
-                          disabled={Boolean(progress.clientID || progress.trustBundleID)}
+                          // クライアントを準備した後は、手段を変えさせない。
+                          disabled={Boolean(progress.clientID)}
                           onChange={() => setMethod(value)}
                         />
                         {label}
@@ -512,26 +412,12 @@ export function AdminAgentCreatePage({
                       disabled={busy || Boolean(progress.clientID)}
                     />
                   ) : null}
-                  {preset ? (
-                    <WorkloadPresetFields
-                      csrfToken={csrfToken}
-                      preset={preset}
-                      values={presetValues}
-                      onChange={setPresetValues}
-                      validation={presetForm}
-                      trustBundles={allBundles}
-                      // 信頼設定を準備した後は、発行元と主体を変えさせない。
-                      disabled={busy || Boolean(progress.trustBundleID)}
-                    />
-                  ) : null}
-                  {method === 'oidc' ? (
-                    <OidcCredentialFields
-                      subject={oidcSubject}
-                      onSubjectChange={setOidcSubject}
-                      onTrustBundleChange={setOidcBundleID}
-                      validation={oidcForm}
-                      trustBundles={oidcBundles}
+                  {method === 'workload' ? (
+                    <WorkloadIdentityFields
+                      workload={workload}
+                      trustBundles={trustBundles}
                       disabled={busy || Boolean(progress.bindingID)}
+                      locked={Boolean(progress.clientID)}
                     />
                   ) : null}
                 </fieldset>

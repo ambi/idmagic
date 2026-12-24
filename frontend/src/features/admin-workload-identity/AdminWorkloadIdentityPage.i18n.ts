@@ -9,6 +9,10 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'ワークロード ID 連携では、エージェントが動く実行環境（SPIRE や Kubernetes）が発行する ID を、IdMagic が信頼します。連携先ごとに、トラストドメインや発行者と、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報で決めます。',
     registerTrustBundle: '連携先を登録',
     registerTrustBundleTitle: '連携先の登録',
+    templateLabel: 'テンプレート',
+    templateHelp:
+      '選ぶと、発行元に合わせた値を下の欄に入れます。選び直すと、欄の入力を置き換えます。',
+    templateNone: '使わない',
     emptyNotice: '連携先はまだありません。',
     backToList: '一覧に戻る',
     reloadAriaLabel: '再読み込み',
@@ -210,6 +214,10 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'With workload identity federation, IdMagic trusts the identities issued by the environments agents run in (SPIRE, Kubernetes, and so on). For each provider, register its trust domain or issuer and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent.',
     registerTrustBundle: 'Register provider',
     registerTrustBundleTitle: 'Register provider',
+    templateLabel: 'Template',
+    templateHelp:
+      'Choosing one fills the fields below for that issuer. Choosing another replaces what you entered.',
+    templateNone: 'None',
     emptyNotice: 'No providers yet.',
     backToList: 'Back to list',
     reloadAriaLabel: 'Reload',

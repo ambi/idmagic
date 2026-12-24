@@ -8,12 +8,13 @@ import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import {
-  emptyBundleForm,
   listURL,
   TrustBundleFormFields,
   useTrustBundleValidation,
 } from './AdminWorkloadIdentityShared'
 import { parseInlineJwks } from './presentation'
+import { tenantIssuer } from '../../lib/tenantIssuer'
+import { templateForm, type TrustBundleTemplate } from './trustBundleTemplates'
 import { IssuerMetadataAssistance } from './IssuerMetadataAssistance'
 
 export function AdminWorkloadTrustBundleCreatePage({
@@ -23,7 +24,8 @@ export function AdminWorkloadTrustBundleCreatePage({
   csrfToken: string
   actorUsername?: string
 }) {
-  const [form, setForm] = useState(emptyBundleForm)
+  const [form, setForm] = useState(() => templateForm('none', ''))
+  const [template, setTemplate] = useState<TrustBundleTemplate | 'none'>('none')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const t = useDictionary(adminWorkloadIdentityDictionary)
@@ -73,6 +75,36 @@ export function AdminWorkloadTrustBundleCreatePage({
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card className="w-full admin-form p-4">
         <form className="grid items-start gap-4 md:grid-cols-2" onSubmit={handleSubmit}>
+          <fieldset className="grid gap-2 md:col-span-2">
+            <legend className="mb-1 text-sm font-medium">{t.templateLabel}</legend>
+            <p className="text-xs leading-5 text-slate-500">{t.templateHelp}</p>
+            <div className="flex flex-wrap gap-4 text-sm">
+              {(
+                [
+                  ['none', t.templateNone],
+                  ['github', 'GitHub Actions'],
+                  ['gitlab', 'GitLab CI'],
+                  ['kubernetes', 'Kubernetes'],
+                  ['spiffe', 'SPIFFE'],
+                ] as const
+              ).map(([value, label]) => (
+                <label key={value} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="trust-bundle-template"
+                    value={value}
+                    checked={template === value}
+                    disabled={saving}
+                    onChange={() => {
+                      setTemplate(value)
+                      setForm(templateForm(value, tenantIssuer()))
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
           <TrustBundleFormFields
             form={form}
             validation={validation}

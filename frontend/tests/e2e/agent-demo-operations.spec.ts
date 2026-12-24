@@ -136,12 +136,12 @@ test('administrator enables writing and deletion independently in the agent demo
     await waitForText(view, agentCreateFlowDictionary.en.resultHeading)
     const agentClientID = String(
       await view.evaluate(
-        `document.querySelector('#result-agent-client-id code')?.textContent ?? ''`,
+        `document.querySelector('#agent-deployment-values [data-value="client-id"] code')?.textContent ?? ''`,
       ),
     )
     expect(agentClientID).not.toBe('')
     expect(
-      await view.evaluate(`document.querySelector('#result-agent-config').textContent`),
+      await view.evaluate(`document.querySelector('#agent-deployment-values').textContent`),
     ).toContain(resource)
     await clickLinkByText(view, `${agentCreateFlowDictionary.en.resultAssign}: ${connectionName}`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
