@@ -171,7 +171,7 @@ func fetchMetadata(ctx context.Context, fetcher oauthports.McpServerFetcher, res
 // fetchMetadataDocument は path を継いだ URL から順に GET し、404 のときだけ次の URL を試す。200 の応答の本文を
 // 返し、得られなければ理由を out に記して nil を返す。
 func fetchMetadataDocument(ctx context.Context, fetcher oauthports.McpServerFetcher, resource string, out *DiscoveredMetadata) []byte {
-	urls, err := oauthdomain.ProtectedResourceMetadataURLs(resource)
+	urls, err := mcp.ProtectedResourceMetadataURLs(resource)
 	if err != nil {
 		out.Status = oauthdomain.MetadataInvalid
 		return nil
