@@ -1,5 +1,9 @@
 package server_http_test
 
+// Provisioning の管理 API へ、別のテナントで発行した API アクセストークンを提示したときの拒否を
+// 観測する。トークンのテナントへの束縛は ApiTokens の照合が持つので、両方を結んだ組み立て地点で
+// 確かめる。スコープごとの通過と拒否は Provisioning のテストが確かめる。
+
 import (
 	"bytes"
 	"context"
@@ -28,44 +32,6 @@ func provisioningAPIRequestInRealm(t *testing.T, s *stack.Stack, realm, method, 
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, req)
 	return recorder
-}
-
-//spec:covers EX-PROVISIONING-001-01: provisioning:read は接続一覧を参照でき、provisioning:write は接続を登録できる。
-func TestProvisioningScopesAllowOnlyTheirNamedOperations(t *testing.T) {
-	t.Parallel()
-	s := stack.New(t, stack.WithApiTokens(), stack.WithProvisioning())
-	readToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeProvisioningRead)
-	read := provisioningAPIRequest(t, s, http.MethodGet, "/api/admin/v1/provisioning/connections", readToken, "")
-	if read.Code != http.StatusOK {
-		t.Fatalf("read status=%d body=%s, want 200", read.Code, read.Body.String())
-	}
-
-	writeToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeProvisioningWrite)
-	created := provisioningAPIRequest(t, s, http.MethodPost, "/api/admin/v1/applications/app-1/provisioning", writeToken,
-		`{"base_url":"https://downstream.example/scim/v2","credential":{"auth_method":"bearer_token","bearer_token":"secret"}}`)
-	if created.Code != http.StatusCreated {
-		t.Fatalf("write status=%d body=%s, want 201", created.Code, created.Body.String())
-	}
-	connection, err := s.Provisioning.ConnectionRepo.Find(context.Background(), s.TenantID(t, "default"), "app-1")
-	if err != nil || connection == nil {
-		t.Fatalf("stored connection = (%+v, %v), want registered connection", connection, err)
-	}
-}
-
-//spec:covers EX-PROVISIONING-001-02: provisioning:read だけのトークンは接続登録を拒否し、接続を作らない。
-func TestProvisioningReadScopeCannotRegisterAConnection(t *testing.T) {
-	t.Parallel()
-	s := stack.New(t, stack.WithApiTokens(), stack.WithProvisioning())
-	readToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeProvisioningRead)
-	refused := provisioningAPIRequest(t, s, http.MethodPost, "/api/admin/v1/applications/app-1/provisioning", readToken,
-		`{"base_url":"https://downstream.example/scim/v2","credential":{"auth_method":"bearer_token","bearer_token":"secret"}}`)
-	if refused.Code != http.StatusForbidden {
-		t.Fatalf("status=%d body=%s, want 403", refused.Code, refused.Body.String())
-	}
-	connection, err := s.Provisioning.ConnectionRepo.Find(context.Background(), s.TenantID(t, "default"), "app-1")
-	if err != nil || connection != nil {
-		t.Fatalf("stored connection after refusal = (%+v, %v), want none", connection, err)
-	}
 }
 
 // テナントの一致しない API アクセストークンは、アプリケーションの接続、テナントの接続、

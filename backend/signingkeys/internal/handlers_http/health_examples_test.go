@@ -2,9 +2,8 @@ package handlers_http_test
 
 // 署名鍵の健全性一覧の具体例を観測する。
 //
-// testing_stack は鍵ストアをメモリ実装に固定し、テナント保存先の読み出しを数えられない。
-// KeyProvider の障害と、横断収集が走らないことはその 2 つでしか観測できないため、
-// ここでは `Register` を直接組む。
+// KeyProvider の障害は鍵ストアを差し替えなければ、横断収集が走らないことはテナントの保存先の
+// 読み出しを数えなければ観測できないため、newExampleStack を使わずに両方を渡して組み立てる。
 
 import (
 	"context"
@@ -25,13 +24,11 @@ import (
 
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 
+	"github.com/ambi/idmagic/backend/authentication"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	groupdomain "github.com/ambi/idmagic/backend/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	signinghttp "github.com/ambi/idmagic/backend/signingkeys/internal/handlers_http"
 	signingmemory "github.com/ambi/idmagic/backend/signingkeys/internal/keys_memory"
 	signingvault "github.com/ambi/idmagic/backend/signingkeys/internal/keys_vault"
@@ -81,13 +78,10 @@ func newHealthServer(t *testing.T, keyStore signingports.KeyStore, groups groupp
 	}
 	users := idmanagement.NewMemoryModule().UserRepo
 	_ = users.Save(context.Background(), actor)
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo:    tenants,
-		IdManagement:  idmanagement.Module{UserRepo: users, GroupRepo: groups},
-		SigningKeys:   signingkeys.Module{KeyStore: keyStore},
-		AuthnResolver: fixedResolver{sub: actor.ID},
+	e := newSigningKeyServer(signingKeyServer{
+		Issuer: exampleIssuer, KeyStore: keyStore, TenantRepo: tenants,
+		IdManagement:   idmanagement.Module{UserRepo: users, GroupRepo: groups},
+		Authentication: authentication.Module{AuthnResolver: fixedResolver{sub: actor.ID}},
 	})
 	return healthServer{echo: e, tenants: tenants}
 }

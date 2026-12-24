@@ -20,12 +20,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	authorizationLocal "github.com/ambi/idmagic/backend/shared/policy/authorization_local"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/tenancy"
-	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -78,30 +73,11 @@ func newServerOn(t *testing.T, store *authorizationmemory.Store, user *userdomai
 			t.Fatal(err)
 		}
 	}
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	for _, id := range []string{"acme", "globex"} {
-		tenant := &tenancydomain.Tenant{
-			ID: id, Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive,
-			CreatedAt: time.Now().UTC(),
-		}
-		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
-			t.Fatal(err)
-		}
-	}
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		PaginationCodec: support.NewCursorCodec([]byte("authorization-cursor-secret")),
-		TenantRepo:      tenantRepo,
-		Emit:            func(spec.DomainEvent) {},
-		IdManagement:    idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
-		AccessControl: accesscontrol.Module{
-			TupleRepo: authorizationmemory.NewRelationTupleRepository(store),
-		},
-		Authorizer:    authorizationLocal.Local{},
-		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: user.ID, AuthTime: time.Now().Unix()}},
+	return newAccessControlServer(t, accessControlServer{
+		Module:       accesscontrol.Module{TupleRepo: authorizationmemory.NewRelationTupleRepository(store)},
+		IdManagement: idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
+		Actor:        user,
 	})
-	return e
 }
 
 func get(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
@@ -114,18 +90,7 @@ func get(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
 // post は CSRF cookie と Origin を揃えた管理 API の POST。
 func post(t *testing.T, e *echo.Echo, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
-	csrfRec := httptest.NewRecorder()
-	e.ServeHTTP(csrfRec, httptest.NewRequest(http.MethodGet, realmPrefix+"/api/auth/password-reset-context", http.NoBody))
-	var csrfBody struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(csrfRec.Body.Bytes(), &csrfBody); err != nil {
-		t.Fatalf("csrf context: %v (body %s)", err, csrfRec.Body.String())
-	}
-	cookies := csrfRec.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
+	csrf, cookie := browserCSRF()
 	payload, err := json.Marshal(body)
 	if err != nil {
 		t.Fatal(err)
@@ -133,8 +98,8 @@ func post(t *testing.T, e *echo.Echo, path string, body any) *httptest.ResponseR
 	req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://idp.test")
-	req.Header.Set("X-Csrf-Token", csrfBody.CSRFToken)
-	req.AddCookie(cookies[0])
+	req.Header.Set("X-Csrf-Token", csrf)
+	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec

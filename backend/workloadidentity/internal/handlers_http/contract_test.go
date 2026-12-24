@@ -22,7 +22,7 @@ const workloadBundleInput = `{"name":"cluster","trust_domain":"issuer.example","
 func workloadContractRequests(t *testing.T, sinks ...func(spec.DomainEvent)) func(sub, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	e := newWorkloadIdentityHandler(t, sinks...)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 	return func(sub, method, path, body string) *httptest.ResponseRecorder {
 		t.Helper()
 		request := httptest.NewRequest(method, path, strings.NewReader(body))

@@ -13,7 +13,7 @@ import (
 
 	directoryconnectordomain "github.com/ambi/idmagic/backend/directoryconnector/internal/domain"
 	"github.com/ambi/idmagic/backend/directoryconnector/internal/ldap_goldap"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/testing_sambaad"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_sambaad"
 )
 
 func sambaDirectory(t *testing.T, server *testing_sambaad.Server) *ldap_goldap.Directory {

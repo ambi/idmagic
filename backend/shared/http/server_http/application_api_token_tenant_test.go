@@ -23,18 +23,6 @@ import (
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
-// defaultRealm は testing_stack が常に建てる既定テナントの realm である。
-const defaultRealm = "default"
-
-func applicationProblemCode(t *testing.T, body []byte) string {
-	t.Helper()
-	var problem support.Problem
-	if err := json.Unmarshal(body, &problem); err != nil {
-		t.Fatalf("decode problem: %v; body=%s", err, body)
-	}
-	return problem.Type
-}
-
 func applicationApiTokenRequest(t *testing.T, s *stack.Stack, method, path, token string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	var payload bytes.Buffer

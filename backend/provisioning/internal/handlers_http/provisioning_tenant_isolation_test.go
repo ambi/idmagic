@@ -9,8 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/provisioning"
 	provisioningdomain "github.com/ambi/idmagic/backend/provisioning/internal/domain"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
 const (
@@ -21,12 +22,12 @@ const (
 
 // seedDefaultTenantProvisioning は default テナントに接続を 1 件と、その接続に属するプロビジョニングタスクを
 // 1 件置く。越境した参照が漏らしうる値は接続先 URL とプロビジョニングタスク id である。
-func seedDefaultTenantProvisioning(t *testing.T, s *stack.Stack) {
+func seedDefaultTenantProvisioning(t *testing.T, s provisioningServer) {
 	t.Helper()
 	ctx := context.Background()
-	tenantID := s.TenantID(t, "default")
+	tenantID := tenancydomain.DefaultTenantID
 	now := time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC)
-	if err := s.Provisioning.ConnectionRepo.Register(ctx, &provisioningdomain.ProvisioningConnection{
+	if err := s.Module.ConnectionRepo.Register(ctx, &provisioningdomain.ProvisioningConnection{
 		ApplicationID: isolatedApplicationID, TenantID: tenantID,
 		Status: provisioningdomain.ConnectionActive, BaseURL: isolatedBaseURL,
 		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{
@@ -42,9 +43,9 @@ func seedDefaultTenantProvisioning(t *testing.T, s *stack.Stack) {
 	}, "secret"); err != nil {
 		t.Fatalf("seed connection: %v", err)
 	}
-	if _, err := s.Provisioning.TaskRepo.Save(ctx, &provisioningdomain.ProvisioningTask{
+	if _, err := s.Module.TaskRepo.Save(ctx, &provisioningdomain.ProvisioningTask{
 		ID: isolatedTaskID, TenantID: tenantID, ConnectionID: isolatedApplicationID,
-		SourceType: provisioningdomain.SourceTypeUser, SourceID: stack.UserID, SourceVersion: 1,
+		SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1", SourceVersion: 1,
 		Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -52,10 +53,10 @@ func seedDefaultTenantProvisioning(t *testing.T, s *stack.Stack) {
 	}
 }
 
-func adminSessionGet(t *testing.T, s *stack.Stack, realm, path string, session *http.Cookie) *httptest.ResponseRecorder {
+func adminSessionGet(t *testing.T, s provisioningServer, realm, path, adminID string) *httptest.ResponseRecorder {
 	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, stack.Issuer+"/realms/"+realm+path, http.NoBody)
-	request.AddCookie(session)
+	request := httptest.NewRequest(http.MethodGet, provisioningIssuer+"/realms/"+realm+path, http.NoBody)
+	request.Header.Set("X-Demo-Sub", adminID)
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	return recorder
@@ -86,10 +87,8 @@ func decodeProvisioningProblem(t *testing.T, recorder *httptest.ResponseRecorder
 //
 //spec:covers REQ-PROVISIONING-015, EX-PROVISIONING-015-01: 他テナントの管理者が同じ id で接続とプロビジョニングタスクを参照すると、存在しない id と同じ 404 provisioning_not_found になり、接続先 URL とプロビジョニングタスク id を返さない。
 func TestForeignTenantAdminSeesProvisioningAsMissing(t *testing.T) {
-	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithProvisioning())
+	s := newProvisioningServer(t, provisioning.NewMemoryModule())
 	seedDefaultTenantProvisioning(t, s)
-	ownerSession := s.AdminSessionCookie(t, "default")
-	foreignSession := s.AdminSessionCookie(t, stack.OtherRealm)
 
 	cases := []struct {
 		name        string
@@ -112,12 +111,12 @@ func TestForeignTenantAdminSeesProvisioningAsMissing(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			owned := adminSessionGet(t, s, "default", tc.path, ownerSession)
+			owned := adminSessionGet(t, s, "default", tc.path, provisioningAdminID)
 			if owned.Code != http.StatusOK || !strings.Contains(owned.Body.String(), tc.leaked) {
 				t.Fatalf("前提が壊れている: 所有テナントの参照が status=%d body=%s", owned.Code, owned.Body.String())
 			}
 
-			foreign := adminSessionGet(t, s, stack.OtherRealm, tc.path, foreignSession)
+			foreign := adminSessionGet(t, s, foreignRealm, tc.path, foreignAdminID)
 			if foreign.Code != http.StatusNotFound {
 				t.Fatalf("越境の参照 status=%d body=%s, want 404", foreign.Code, foreign.Body.String())
 			}
@@ -129,7 +128,7 @@ func TestForeignTenantAdminSeesProvisioningAsMissing(t *testing.T) {
 				t.Fatalf("越境の参照 type=%q, want provisioning_not_found", got.Type)
 			}
 
-			missing := adminSessionGet(t, s, stack.OtherRealm, tc.missingPath, foreignSession)
+			missing := adminSessionGet(t, s, foreignRealm, tc.missingPath, foreignAdminID)
 			if missing.Code != foreign.Code {
 				t.Fatalf("存在しない id の status=%d, 越境の status=%d", missing.Code, foreign.Code)
 			}

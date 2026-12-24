@@ -1,15 +1,13 @@
 //go:build sambaad
 
-package directoryconnector_test
+package server_http_test
 
 import (
 	"encoding/base64"
 	"testing"
-	"time"
 
-	directoryconnectordomain "github.com/ambi/idmagic/backend/directoryconnector/internal/domain"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/ldap_goldap"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/testing_sambaad"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_connector"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_sambaad"
 	"github.com/go-ldap/ldap/v3"
 )
 
@@ -31,10 +29,6 @@ func TestSCIMUserDelegationAgainstSambaAD(t *testing.T) {
 		change.Replace("mS-DS-ConsistencyGuid", []string{string(anchor)})
 		return conn.Modify(change)
 	})
-	directory, err := ldap_goldap.New(ldap_goldap.Config{URL: server.LDAPSURL, TLS: server.TLS(t), Dialect: directoryconnectordomain.ActiveDirectory, BindDN: testing_sambaad.AdminDN, BindPassword: testing_sambaad.AdminPassword, PageSize: 100, Timeout: 5 * time.Second})
-	if err != nil {
-		t.Fatal(err)
-	}
-	scope := directoryconnectordomain.Scope{BaseDNs: []string{testing_sambaad.UsersDN}, Filter: directoryconnectordomain.DefaultUserFilter(directoryconnectordomain.ActiveDirectory)}
-	testSCIMUserDelegation(t, directory, scope, guid, base64.StdEncoding.EncodeToString(anchor), testing_sambaad.AlicePassword, "alice@example.com")
+	directory := testing_connector.ActiveDirectory(t, server.LDAPSURL, server.TLS(t), testing_sambaad.AdminDN, testing_sambaad.AdminPassword, testing_sambaad.UsersDN)
+	testSCIMUserDelegation(t, directory, guid, base64.StdEncoding.EncodeToString(anchor), testing_sambaad.AlicePassword, "alice@example.com")
 }

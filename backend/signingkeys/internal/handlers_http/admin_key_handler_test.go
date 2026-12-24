@@ -26,9 +26,8 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 
-	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
+	"github.com/ambi/idmagic/backend/authentication"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -45,28 +44,17 @@ type signingKeyView struct {
 func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signingkeys.KeyStore, *[]spec.DomainEvent) {
 	t.Helper()
 	userRepo := idmanagement.NewMemoryModule().UserRepo
-	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
-	}
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore("acme")
+	_ = userRepo.Save(context.Background(), actor)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(otherRealm)
 	if err != nil {
 		t.Fatal(err)
 	}
-	resolver := &fakeAuthnResolver{}
-	if actor != nil {
-		resolver.ctx = &authdomain.AuthenticationContext{
-			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
-		}
-	}
 	events := make([]spec.DomainEvent, 0)
-	emit := func(e spec.DomainEvent) { events = append(events, e) }
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-
-		TenantRepo: newSingleTenantRepo(),
-		Emit:       emit, UserRepo: userRepo,
-		KeyStore: keyStore, AuthnResolver: resolver,
+	e := newSigningKeyServer(signingKeyServer{
+		Issuer: "http://idp.test", KeyStore: keyStore, TenantRepo: newExampleTenants(t),
+		IdManagement:   idmanagement.Module{UserRepo: userRepo},
+		Authentication: authentication.Module{AuthnResolver: fixedResolver{sub: actor.ID}},
+		Emit:           func(e spec.DomainEvent) { events = append(events, e) },
 	})
 	return e, keyStore, &events
 }
@@ -88,39 +76,14 @@ func getAdminKeys(e *echo.Echo, path string) *httptest.ResponseRecorder {
 
 func postRotate(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	// CSRF token / cookie は password_reset_context 経由で発行する。
-	csrf, cookie := passwordResetContextCSRF(t, e, "/realms/default/api/auth/password-reset-context")
 	req := httptest.NewRequest(http.MethodPost, defaultRealmPath(path), bytes.NewReader([]byte("{}")))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://idp.test")
-	req.Header.Set("X-Csrf-Token", csrf)
-	req.AddCookie(cookie)
+	req.Header.Set(support.CSRFHeader, csrfTokenValue)
+	req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: csrfTokenValue})
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec
-}
-
-func passwordResetContextCSRF(t *testing.T, e *echo.Echo, path string) (string, *http.Cookie) {
-	t.Helper()
-	req := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	rec := httptest.NewRecorder()
-	e.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("csrf bootstrap status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	result := rec.Result()
-	defer result.Body.Close()
-	cookies := result.Cookies()
-	if len(cookies) == 0 || body.CSRFToken == "" {
-		t.Fatalf("csrf=%q cookies=%v", body.CSRFToken, cookies)
-	}
-	return body.CSRFToken, cookies[0]
 }
 
 func TestAdminKeysListRequiresAdminRole(t *testing.T) {

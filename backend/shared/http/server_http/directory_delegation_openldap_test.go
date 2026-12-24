@@ -1,6 +1,6 @@
 //go:build openldap
 
-package directoryconnector_test
+package server_http_test
 
 import (
 	"bytes"
@@ -24,7 +24,7 @@ import (
 	"github.com/ambi/idmagic/backend/authentication"
 
 	"github.com/ambi/idmagic/backend/directoryconnector"
-	"github.com/ambi/idmagic/backend/directoryconnector/internal/testing_openldap"
+	"github.com/ambi/idmagic/backend/directoryconnector/testing_openldap"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -90,7 +90,7 @@ ldap:
 sync:
   interval: 1h
 `, api.URL, write("idmagic-ca.pem", pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: api.Certificate().Raw})), filepath.Join(dir, "state"), ldapServer.LDAPSURL, write("ldap-ca.pem", ldapServer.CA), testing_openldap.ServerName, testing_openldap.AdminDN, write("bind-password", []byte(testing_openldap.AdminPassword)), testing_openldap.PeopleDN))
-	token := createConnector(t, stack)
+	token := createOpenLDAPConnector(t, stack)
 	var output lockedBuffer
 	if code := directoryconnector.Main(t.Context(), []string{"enroll", "-config", config}, strings.NewReader(token+"\n"), io.Discard, &output); code != 0 {
 		t.Fatalf("enroll=%d %s", code, output.String())

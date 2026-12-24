@@ -1,9 +1,9 @@
 package handlers_http_test
 
-// SharedSignals が宣言する具体例を、製品と同じ `server_http.Register` の組み立てで確かめる。
+// SharedSignals が宣言する具体例を、SharedSignals の経路だけを載せたサーバーで確かめる。
 //
-// 入口は製品のものだけを使う。Agent の強制終了は IdManagement の管理 API、トークンは
-// `/token` と `/introspect`、SET は受信エンドポイントへ実際に署名したものを送る。
+// SET は受信エンドポイントへ実際に署名したものを送る。Agent の停止が管理 API から
+// 失効エポックと `/introspect` へ届くことは、組み立て地点のテストが確かめる。
 // 受信側の検証器は製品と同じ `verify_jose` であり、外部の送信者の公開鍵をインライン
 // JWKS として受信ストリームへ登録する。応答だけでは拒否の後に効果を残す実装を
 // 見分けられないので、失効エポック、ストリーム、配送、クォータの利用量、イベントを
@@ -21,37 +21,25 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
-	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
-
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/backend/idmanagement"
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
+	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	"github.com/ambi/idmagic/backend/oauth2"
-	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	"github.com/ambi/idmagic/backend/oauth2/testing_clientauth"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	tokensjose "github.com/ambi/idmagic/backend/shared/security/tokens_jose"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
-	"github.com/ambi/idmagic/backend/signingkeys"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
-
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -67,13 +55,8 @@ const (
 	trustedIssuer    = "https://issuer.example"
 	receiverAudience = "https://idp.test/ssf"
 
-	// agentClientID は Agent に束縛するクライアントで、private_key_jwt で認証する。
-	// 共有シークレットのクライアントには Agent のトークンが発行されない (REQ-OAUTH2-055)。
+	// agentClientID は Agent に束縛するクライアントで、SET の主体を client_id から引く例で使う。
 	agentClientID = "agent-client"
-	// resourceServerID は `/introspect` のクライアント認証に使う。トークンの状態を
-	// 製品の入口から読むために要る。
-	resourceServerID     = "resource-server"
-	resourceServerSecret = "resource-server-secret"
 
 	sessionRevokedURI = "https://schemas.openid.net/secevent/caep/event-type/session-revoked"
 	// 送信者が名乗る鍵の識別子。偽造の事例は同じ識別子を別の鍵に名乗らせる。
@@ -83,45 +66,6 @@ const (
 	exampleAgentID     = "A1"
 	otherTenantAgentID = "A2"
 )
-
-// eventLog は `Deps.Emit` が受けたイベントを発行順に覚える。
-type eventLog struct {
-	mu     sync.Mutex
-	events []spec.DomainEvent
-}
-
-func (l *eventLog) record(event spec.DomainEvent) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.events = append(l.events, event)
-}
-
-func (l *eventLog) all() []spec.DomainEvent {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return slices.Clone(l.events)
-}
-
-func (l *eventLog) count(eventType string) int {
-	n := 0
-	for _, event := range l.all() {
-		if event.EventType() == eventType {
-			n++
-		}
-	}
-	return n
-}
-
-// rejections は発行された SecurityEventRejected の検証結果を発行順に返す。
-func (l *eventLog) rejections() []ssdomain.SecurityEventVerificationResult {
-	var results []ssdomain.SecurityEventVerificationResult
-	for _, event := range l.all() {
-		if rejected, ok := event.(*ssdomain.SecurityEventRejected); ok {
-			results = append(results, rejected.VerificationResult)
-		}
-	}
-	return results
-}
 
 // countingTransmitterConfigs と countingReceiverConfigs は保存の回数を数える。
 // 付随する設定は stream の id でしか引けないので、拒否した登録が設定だけを残して
@@ -163,25 +107,12 @@ type exampleStack struct {
 	epochs             *ssmemory.AgentRevocationEpochRepository
 	received           *recordingReceivedEventRepository
 	quotas             tenantports.QuotaRepository
-	keyStore           signingkeys.KeyStore
-	csrf               string
-	cookie             *http.Cookie
-	agentCredential    *testing_clientauth.PrivateKeyJWT
+	module             sharedsignals.Module
 }
 
 func newExampleStack(t *testing.T) *exampleStack {
 	t.Helper()
 	now := time.Now().UTC()
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
-		{ID: exampleOtherTenant, Realm: exampleOtherTenant, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
-	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
-			t.Fatalf("seed tenant: %v", err)
-		}
-	}
 	users := idmanagement.NewMemoryModule().UserRepo
 	for _, user := range []*userdomain.User{
 		{ID: exampleAdmin, PreferredUsername: exampleAdmin, Roles: []string{"admin"}},
@@ -194,34 +125,6 @@ func newExampleStack(t *testing.T) *exampleStack {
 		_ = users.Save(context.Background(), user)
 	}
 
-	clients := oauth2.NewMemoryModule().ClientRepo
-	resourceServerHash := oauthdomain.HashClientSecret(resourceServerSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: resourceServerID, ClientSecretHash: &resourceServerHash,
-		ClientType:              spec.ClientConfidential,
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                   "openid",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               now,
-	})
-	agentCredential := testing_clientauth.NewPrivateKeyJWT(t, agentClientID)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: agentClientID,
-		ClientType:              spec.ClientConfidential,
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS:                    agentCredential.JWKS(),
-		Scope:                   "openid",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               now,
-	})
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	signer := oauth2.NewJWTSigner(exampleIssuer, keyStore)
 	quotas := tenancy.NewMemoryModule().QuotaRepo
 	limit := 20
 	if err := quotas.SetQuota(context.Background(), tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{SsfStreams: &limit}); err != nil {
@@ -229,36 +132,43 @@ func newExampleStack(t *testing.T) *exampleStack {
 	}
 
 	s := &exampleStack{
-		e: echo.New(), events: &eventLog{}, agents: idmanagement.NewMemoryModule().AgentRepo,
-		agentCredential:    agentCredential,
+		events: &eventLog{}, agents: idmanagement.NewMemoryModule().AgentRepo,
 		streams:            ssmemory.NewSsfStreamRepository(),
 		transmitterConfigs: &countingTransmitterConfigs{SsfTransmitterConfigRepository: ssmemory.NewSsfTransmitterConfigRepository()},
 		receiverConfigs:    &countingReceiverConfigs{SsfReceiverConfigRepository: ssmemory.NewSsfReceiverConfigRepository()},
 		deliveries:         ssmemory.NewSecurityEventDeliveryRepository(),
 		epochs:             ssmemory.NewAgentRevocationEpochRepository(),
 		received:           &recordingReceivedEventRepository{delegate: ssmemory.NewReceivedSecurityEventRepository()},
-		quotas:             quotas, keyStore: keyStore,
+		quotas:             quotas,
 	}
-	httpadapter.Register(s.e, httpadapter.Deps{
-		Issuer: exampleIssuer, Emit: s.events.record, TenantRepo: tenants,
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		IdManagement:  idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AgentRepo: s.agents},
-		SigningKeys:   signingkeys.Module{KeyStore: keyStore},
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, TokenIssuer: signer, TokenIntrospector: signer,
-			RefreshStore: oauth2.NewMemoryModule().RefreshStore, AccessTokenDenylist: oauth2.NewMemoryModule().AccessTokenDenylist,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-		},
-		Tenancy:     tenancy.Module{QuotaRepo: quotas},
-		JWKResolver: tokensjose.NewJWKResolver(),
-		SharedSignals: sharedsignals.Module{
-			RevocationEpochRepo: s.epochs, StreamRepo: s.streams,
-			TransmitterConfigRepo: s.transmitterConfigs, ReceiverConfigRepo: s.receiverConfigs,
-			DeliveryRepo: s.deliveries, ReceivedEventRepo: s.received,
-		},
+	s.module = sharedsignals.Module{
+		RevocationEpochRepo: s.epochs, StreamRepo: s.streams,
+		TransmitterConfigRepo: s.transmitterConfigs, ReceiverConfigRepo: s.receiverConfigs,
+		DeliveryRepo: s.deliveries, ReceivedEventRepo: s.received,
+	}
+	s.e = newSharedSignalsServer(t, sharedSignalsServer{
+		Module:       s.module,
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AgentRepo: s.agents},
+		QuotaRepo:    quotas, Emit: s.events.Record,
 	})
-	s.csrf, s.cookie = sharedSignalsAdminCSRF(t, s.e)
 	return s
+}
+
+// revokeKilledAgent は、A1 の強制終了を確定した IdManagement が渡すのと同じイベントを、
+// SharedSignals の反応器へ渡す。管理 API の強制終了から反応器までの結線は組み立て地点の
+// テストが確かめる。
+func (s *exampleStack) revokeKilledAgent(t *testing.T) {
+	t.Helper()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	if err != nil {
+		t.Fatalf("key store: %v", err)
+	}
+	reactor := s.module.AgentRevocationReactor(s.agents, keyStore, exampleIssuer, s.events.Record)
+	if err := reactor.React(context.Background(), &idmdomain.AgentKilled{
+		At: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ActorUserID: exampleAdmin, AgentID: exampleAgentID,
+	}); err != nil {
+		t.Fatalf("react to the kill: %v", err)
+	}
 }
 
 // request は sub として管理 API を呼ぶ。CSRF の二重送信と Origin は成立させておき、
@@ -278,9 +188,10 @@ func (s *exampleStack) request(t *testing.T, sub, method, path string, body any)
 	req := httptest.NewRequest(method, "/realms/default"+path, reader)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", exampleIssuer)
-	req.Header.Set("X-Csrf-Token", s.csrf)
+	csrf, cookie := browserCSRF()
+	req.Header.Set("X-Csrf-Token", csrf)
 	req.Header.Set("X-Demo-Sub", sub)
-	req.AddCookie(s.cookie)
+	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	s.e.ServeHTTP(rec, req)
 	return rec
@@ -373,7 +284,6 @@ func assertSETRejected(t *testing.T, rec *httptest.ResponseRecorder) {
 }
 
 // seedAgent は Active の Agent を置き、agentClientID のクライアントを束縛する。
-// 所有者は Active の管理者であり、client_credentials の発行を止める理由を持たない。
 func (s *exampleStack) seedAgent(t *testing.T, tenantID, agentID string) {
 	t.Helper()
 	now := time.Now().UTC()
@@ -400,67 +310,6 @@ func (s *exampleStack) epoch(t *testing.T, tenantID, agentID string) *ssdomain.A
 		t.Fatal(err)
 	}
 	return epoch
-}
-
-// issueAgentToken は Agent に束縛されたクライアントで `/token` から access token を取る。
-func (s *exampleStack) issueAgentToken(t *testing.T) string {
-	t.Helper()
-	form := s.agentCredential.AuthenticateForm(t,
-		url.Values{"grant_type": {"client_credentials"}, "scope": {"openid"}}, exampleIssuer+"/realms/default/token")
-	req := httptest.NewRequest(http.MethodPost, "/realms/default/token", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	rec := httptest.NewRecorder()
-	s.e.ServeHTTP(rec, req)
-	var body struct {
-		AccessToken string `json:"access_token"`
-	}
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.AccessToken == "" {
-		t.Fatalf("token status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	return body.AccessToken
-}
-
-func (s *exampleStack) introspect(t *testing.T, token string) map[string]any {
-	t.Helper()
-	form := url.Values{"token": {token}, "token_type_hint": {"access_token"}}
-	req := httptest.NewRequest(http.MethodPost, "/realms/default/introspect", strings.NewReader(form.Encode()))
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(resourceServerID, resourceServerSecret)
-	rec := httptest.NewRecorder()
-	s.e.ServeHTTP(rec, req)
-	var body map[string]any
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &body) != nil {
-		t.Fatalf("introspect status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	return body
-}
-
-// reissueAt は製品が発行した access token と同じ claim を持ち、iat だけを issuedAt に
-// 置いたトークンを、製品と同じ署名鍵で作る。発行時刻は秒単位なので、強制終了の後に
-// 発行したトークンを時計を待たずに作るにはこうするしかない。
-func (s *exampleStack) reissueAt(t *testing.T, token string, issuedAt time.Time) string {
-	t.Helper()
-	parts := strings.Split(token, ".")
-	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var claims map[string]any
-	if err := json.Unmarshal(raw, &claims); err != nil {
-		t.Fatal(err)
-	}
-	claims["iat"] = issuedAt.Unix()
-	claims["jti"] = "reissued-" + strings.ReplaceAll(issuedAt.Format(time.RFC3339Nano), ":", "")
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	key, err := s.keyStore.GetActiveKey(ctx, time.Now().UTC())
-	if err != nil {
-		t.Fatal(err)
-	}
-	reissued, err := tokensjose.SignPS256(key.PrivateKey, key.Kid, map[string]string{"typ": "at+jwt"}, claims)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return reissued
 }
 
 // transmitterKey は外部の送信者の署名鍵である。
@@ -516,95 +365,6 @@ func (k *transmitterKey) sign(t *testing.T, jti string, subject map[string]any) 
 
 func issSub(sub string) map[string]any {
 	return map[string]any{"format": "iss_sub", "iss": trustedIssuer, "sub": sub}
-}
-
-// killAgent は管理者として A1 の KillAgent を呼び、呼ぶ直前と直後の時刻を返す。
-func (s *exampleStack) killAgent(t *testing.T) (time.Time, time.Time) {
-	t.Helper()
-	before := time.Now().UTC()
-	rec := s.admin(t, http.MethodPost, "/api/admin/v1/agents/"+exampleAgentID+"/kill", nil)
-	after := time.Now().UTC()
-	if rec.Code != http.StatusNoContent {
-		t.Fatalf("kill status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	return before, after
-}
-
-// assertEpochAdvancedByKill は、強制終了が A1 の失効エポックを要求の時刻まで進め、
-// RevocationEpochAdvanced と AgentAccessRevoked をその Agent について発行したことを確かめる。
-func (s *exampleStack) assertEpochAdvancedByKill(t *testing.T, before, after time.Time) {
-	t.Helper()
-	const agentID = exampleAgentID
-	epoch := s.epoch(t, tenancydomain.DefaultTenantID, agentID)
-	if epoch == nil {
-		t.Fatal("KillAgent did not advance the revocation epoch")
-	}
-	if epoch.Epoch.Before(before) || epoch.Epoch.After(after) || epoch.Reason != ssdomain.RevocationReasonAgentKilled {
-		t.Fatalf("epoch=%+v, want reason=AgentKilled within [%s, %s]", epoch, before, after)
-	}
-	var advanced, revoked bool
-	for _, event := range s.events.all() {
-		switch e := event.(type) {
-		case *ssdomain.RevocationEpochAdvanced:
-			advanced = advanced || (e.AgentID == agentID && e.Epoch.Equal(epoch.Epoch))
-		case *ssdomain.AgentAccessRevoked:
-			revoked = revoked || e.AgentID == agentID
-		}
-	}
-	if !advanced || !revoked {
-		t.Fatalf("RevocationEpochAdvanced=%v AgentAccessRevoked=%v for %s; events=%v", advanced, revoked, agentID, s.events.all())
-	}
-}
-
-// 強制終了の前に `/token` が発行したトークンを、強制終了の前後で `/introspect` へ
-// 問い合わせる。前で active=true を観測しておくので、false が強制終了の結果だと読める。
-//
-//spec:covers EX-SHAREDSIGNALS-001-01: KillAgent が失効エポックを要求の時刻へ進めて RevocationEpochAdvanced と AgentAccessRevoked を発行し、強制終了の前に `/token` が発行したトークンの `/introspect` が active=true から active=false へ変わる。
-func TestKillAgentRevokesTokensIssuedBeforeIt(t *testing.T) {
-	s := newExampleStack(t)
-	s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	at1 := s.issueAgentToken(t)
-	if active := s.introspect(t, at1)["active"]; active != true {
-		t.Fatalf("before kill active=%v, want true", active)
-	}
-
-	before, after := s.killAgent(t)
-
-	s.assertEpochAdvancedByKill(t, before, after)
-	if body := s.introspect(t, at1); body["active"] != false || len(body) != 1 {
-		t.Fatalf("after kill introspection=%v, want only active=false", body)
-	}
-}
-
-// 無効化から再有効化した後に発行したトークンは、同じ Agent のものでも失効対象にしない。
-// 比較の向きを取り違えた実装を見分けるため、無効化の前に発行したトークンが無効のままで
-// あることも同じテストで観測する。強制終了は一方向の終端で、発行時の Agent が Active で
-// なければエポックによらず無効になる (REQ-OAUTH2-012) ので、この対照には使えない。
-//
-//spec:covers EX-SHAREDSIGNALS-001-02: DisableAgent が失効エポックを進めた後に EnableAgent で再有効化すると、`issued_at` が新しいエポックより後のトークンは `/introspect` で active=true と client_id を返し、エポックより前のトークンは active=false のままである。
-func TestTokenIssuedAfterTheEpochStaysActive(t *testing.T) {
-	s := newExampleStack(t)
-	s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	at1 := s.issueAgentToken(t)
-
-	for _, action := range []string{"disable", "enable"} {
-		if rec := s.admin(t, http.MethodPost, "/api/admin/v1/agents/"+exampleAgentID+"/"+action, nil); rec.Code != http.StatusNoContent {
-			t.Fatalf("%s status=%d body=%s", action, rec.Code, rec.Body.String())
-		}
-	}
-
-	epoch := s.epoch(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	if epoch == nil || epoch.Reason != ssdomain.RevocationReasonAgentDisabled {
-		t.Fatalf("epoch=%+v, want reason=AgentDisabled", epoch)
-	}
-	reissued := s.reissueAt(t, at1, epoch.Epoch.Add(time.Second))
-	body := s.introspect(t, reissued)
-	if body["active"] != true || body["client_id"] != agentClientID {
-		t.Fatalf("token issued after the epoch: introspection=%v, want active=true for %s", body, agentClientID)
-	}
-	if active := s.introspect(t, at1)["active"]; active != false {
-		t.Fatalf("token issued before the epoch: active=%v, want false", active)
-	}
 }
 
 // 登録した鍵の kid を名乗りながら別の鍵で署名した SET を拒否させる。同じ内容を登録した
@@ -694,90 +454,6 @@ func TestSetNamingAnotherTenantsAgentIsRejected(t *testing.T) {
 	}
 }
 
-// 受信側に到達できない送信ストリームがある状態で強制終了する。強制終了の応答が返った
-// 時点で、配送はまだ 1 度も試みられていない。
-//
-//spec:covers EX-SHAREDSIGNALS-007-01: 受信側へ到達できない送信ストリームがあっても、KillAgent の応答の時点で失効エポックは進んでトークンの `/introspect` は active=false を返し、そのストリームの SecurityEventDelivery は試行 0 回の pending として配送待ちの一覧に載る。
-func TestKillAdvancesTheEpochWhileTheReceiverIsUnreachable(t *testing.T) {
-	s := newExampleStack(t)
-	streamID := s.registerTransmitter(t, "https://unreachable.invalid/events")
-	s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	at1 := s.issueAgentToken(t)
-
-	before, after := s.killAgent(t)
-
-	s.assertEpochAdvancedByKill(t, before, after)
-	if active := s.introspect(t, at1)["active"]; active != false {
-		t.Fatalf("after kill active=%v, want false", active)
-	}
-	deliveries, err := s.deliveries.ListByStream(context.Background(), tenancydomain.DefaultTenantID, streamID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(deliveries) != 1 || deliveries[0].Status != ssdomain.SecurityEventDeliveryStatusPending || deliveries[0].AttemptCount != 0 {
-		t.Fatalf("deliveries=%+v, want one pending delivery with no attempt", deliveries)
-	}
-	now := time.Now().UTC()
-	due, err := s.deliveries.ClaimDue(context.Background(), now, now.Add(time.Minute), 10, 10)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(due) != 1 || due[0].ID != deliveries[0].ID {
-		t.Fatalf("due=%+v, want the pending delivery to be due for an attempt", due)
-	}
-}
-
-// 削除は Agent の行を消す。削除の確定より後に動く反応器がエポックを記録でき、Agent を引かずに
-// SET の主体を組めることを、管理 API の削除から観測する。
-//
-//spec:covers REQ-SHAREDSIGNALS-001, EX-SHAREDSIGNALS-001-03: DeleteAgent が失効エポックを理由 AgentDeleted で削除の時刻へ進めて RevocationEpochAdvanced と AgentAccessRevoked を発行し、送信ストリームに主体が削除した Agent、reason が AgentDeleted、initiating_entity が admin の pending の配送を作り、削除の前に発行したトークンの `/introspect` が active=false を返す。
-func TestDeletingAgentPropagatesRevocation(t *testing.T) {
-	s := newExampleStack(t)
-	streamID := s.registerTransmitter(t, "https://receiver.example/events")
-	s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	at1 := s.issueAgentToken(t)
-	if active := s.introspect(t, at1)["active"]; active != true {
-		t.Fatalf("before delete active=%v, want true", active)
-	}
-
-	before := time.Now().UTC().Add(-time.Second)
-	if rec := s.admin(t, http.MethodDelete, "/api/admin/v1/agents/"+exampleAgentID, nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("delete status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	after := time.Now().UTC().Add(time.Second)
-
-	epoch := s.epoch(t, tenancydomain.DefaultTenantID, exampleAgentID)
-	if epoch == nil || epoch.Reason != ssdomain.RevocationReasonAgentDeleted || epoch.Epoch.Before(before) || epoch.Epoch.After(after) {
-		t.Fatalf("epoch=%+v, want reason=AgentDeleted within [%s, %s]", epoch, before, after)
-	}
-	var advanced, revoked bool
-	for _, event := range s.events.all() {
-		switch e := event.(type) {
-		case *ssdomain.RevocationEpochAdvanced:
-			advanced = advanced || (e.AgentID == exampleAgentID && e.Reason == ssdomain.RevocationReasonAgentDeleted)
-		case *ssdomain.AgentAccessRevoked:
-			revoked = revoked || (e.AgentID == exampleAgentID && e.Reason == ssdomain.RevocationReasonAgentDeleted)
-		}
-	}
-	if !advanced || !revoked {
-		t.Fatalf("RevocationEpochAdvanced=%v AgentAccessRevoked=%v; events=%v", advanced, revoked, s.events.all())
-	}
-	deliveries, err := s.deliveries.ListByStream(context.Background(), tenancydomain.DefaultTenantID, streamID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(deliveries) != 1 || deliveries[0].Status != ssdomain.SecurityEventDeliveryStatusPending {
-		t.Fatalf("deliveries=%+v, want one pending delivery", deliveries)
-	}
-	set := deliveries[0].Set.Event
-	if set.Subject.PrincipalID != exampleAgentID || set.Reason == nil || *set.Reason != ssdomain.RevocationReasonAgentDeleted || set.InitiatingEntity != ssdomain.InitiatingEntityAdmin {
-		t.Fatalf("SET event=%+v, want subject %s, reason AgentDeleted, initiating_entity admin", set, exampleAgentID)
-	}
-	if body := s.introspect(t, at1); body["active"] != false {
-		t.Fatalf("after delete introspection=%v, want active=false", body)
-	}
-}
-
 // 無効化したストリームと、有効なまま残したストリームを並べる。有効なほうが受理し、
 // 配送を作ることが対照になる。
 //
@@ -815,7 +491,7 @@ func TestDisabledStreamNeitherReceivesNorTransmits(t *testing.T) {
 		}
 		s.seedAgent(t, tenancydomain.DefaultTenantID, exampleAgentID)
 
-		s.killAgent(t)
+		s.revokeKilledAgent(t)
 
 		for streamID, want := range map[string]int{disabled: 0, enabled: 1} {
 			deliveries, err := s.deliveries.ListByStream(context.Background(), tenancydomain.DefaultTenantID, streamID)
@@ -883,13 +559,13 @@ func TestTransmitterStreamRegistrationStopsAtTheHardQuota(t *testing.T) {
 		t.Fatalf("transmitter config saves went from %d to %d on a refused registration", configSaves, s.transmitterConfigs.saves)
 	}
 	var exceeded bool
-	for _, event := range s.events.all() {
+	for _, event := range s.events.All() {
 		if e, ok := event.(*tenancydomain.QuotaExceeded); ok && e.Resource == tenancydomain.ResourceSsfStreams && e.HardLimit {
 			exceeded = true
 		}
 	}
 	if !exceeded {
-		t.Fatalf("QuotaExceeded(ssf_streams) was not emitted: %v", s.events.all())
+		t.Fatalf("QuotaExceeded(ssf_streams) was not emitted: %v", s.events.All())
 	}
 	if usage := s.streamUsage(t); usage != 20 {
 		t.Fatalf("ssf_streams usage=%d after the refusal, want 20", usage)

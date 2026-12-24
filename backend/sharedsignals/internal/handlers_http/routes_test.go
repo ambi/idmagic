@@ -15,11 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/authentication"
-
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
@@ -50,7 +47,8 @@ func newSharedSignalsHandler(t *testing.T) *echo.Echo {
 
 func newSharedSignalsHandlerWithReceivedEvents(t *testing.T) (*echo.Echo, *recordingReceivedEventRepository) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	idm := idmanagement.NewMemoryModule()
+	userRepo := idm.UserRepo
 	now := time.Now().UTC()
 	_ = userRepo.Save(context.Background(), &userdomain.User{
 		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
@@ -61,13 +59,10 @@ func newSharedSignalsHandlerWithReceivedEvents(t *testing.T) (*echo.Echo, *recor
 		ID: "alice", PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})
-	e := echo.New()
 	receivedEvents := &recordingReceivedEventRepository{delegate: sharedsignalsmemory.NewReceivedSecurityEventRepository()}
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:        "http://idp.test",
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		IdManagement:  idmanagement.Module{UserRepo: userRepo},
-		SharedSignals: sharedsignals.Module{
+	e := newSharedSignalsServer(t, sharedSignalsServer{
+		IdManagement: idm,
+		Module: sharedsignals.Module{
 			StreamRepo:            sharedsignalsmemory.NewSsfStreamRepository(),
 			TransmitterConfigRepo: sharedsignalsmemory.NewSsfTransmitterConfigRepository(),
 			ReceiverConfigRepo:    sharedsignalsmemory.NewSsfReceiverConfigRepository(),
@@ -77,28 +72,6 @@ func newSharedSignalsHandlerWithReceivedEvents(t *testing.T) (*echo.Echo, *recor
 		},
 	})
 	return e, receivedEvents
-}
-
-func sharedSignalsAdminCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
 }
 
 func sharedSignalsAdminPost(t *testing.T, e *echo.Echo, path, csrf string, cookie *http.Cookie, body any) *httptest.ResponseRecorder {
@@ -123,7 +96,7 @@ func sharedSignalsAdminPost(t *testing.T, e *echo.Echo, path, csrf string, cooki
 //spec:covers REQ-SHAREDSIGNALS-011: SsfStream の登録は管理者に限られる。管理者なら受理される
 func TestRegisterTransmitterStreamRejectsNonAdmin(t *testing.T) {
 	e := newSharedSignalsHandler(t)
-	csrf, cookie := sharedSignalsAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 
 	request := httptest.NewRequest(http.MethodPost, "/realms/default/api/admin/v1/shared-signals/streams/transmitter",
 		bytes.NewReader([]byte(`{"delivery_endpoint":"https://receiver.example/events","audience":"https://receiver.example","event_types":["https://schemas.openid.net/secevent/caep/event-type/session-revoked"]}`)))
@@ -161,7 +134,7 @@ func TestRegisterTransmitterStreamRejectsNonAdmin(t *testing.T) {
 // 管理 API 側: 業務規則違反は 422 の Problem Details。
 func TestRegisterTransmitterStreamRejectsEmptyEventTypes(t *testing.T) {
 	e := newSharedSignalsHandler(t)
-	csrf, cookie := sharedSignalsAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 
 	rec := sharedSignalsAdminPost(t, e, "/api/admin/v1/shared-signals/streams/transmitter", csrf, cookie, map[string]any{
 		"delivery_endpoint": "https://receiver.example/events",

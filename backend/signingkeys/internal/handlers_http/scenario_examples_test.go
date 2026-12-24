@@ -1,7 +1,7 @@
 package handlers_http_test
 
-// SigningKeys が宣言する具体例のうち、管理 API と JWKS から観測できるものを、製品と同じ
-// `server_http.Register` の組み立てで観測する。
+// SigningKeys が宣言する具体例のうち、管理 API と JWKS から観測できるものを、SigningKeys の
+// 経路だけを載せたサーバーで観測する。
 //
 // ローテーションと無効化の効果は、応答ではなく `/jwks` と鍵ストアの現在の鍵から読み直す。拒否を
 // 返しながらローテーションだけ済ませる実装は、応答だけを読むテストを通ってしまう。
@@ -25,7 +25,6 @@ import (
 
 	apitokendomain "github.com/ambi/idmagic/backend/apitoken/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	signingdomain "github.com/ambi/idmagic/backend/signingkeys/domain"
 	signinghttp "github.com/ambi/idmagic/backend/signingkeys/internal/handlers_http"
@@ -41,21 +40,16 @@ const (
 	csrfTokenValue = "csrf-token-for-examples"
 )
 
-func newExampleStack(t *testing.T) *stack.Stack {
-	t.Helper()
-	return stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithApiTokens())
-}
-
 // sessionClient はログインセッションを持つブラウザーとして管理 API を呼ぶ。
 // Origin と CSRF の二重送信は成立させておき、拒否があれば認証と認可によるものだけにする。
 type sessionClient struct {
-	s         *stack.Stack
+	s         *exampleStack
 	sessionID string
 }
 
-func signedInAdmin(t *testing.T, s *stack.Stack) sessionClient {
+func signedInAdmin(t *testing.T, s *exampleStack) sessionClient {
 	t.Helper()
-	authn, err := s.Sessions.Create(s.RealmContext(t, realm), stack.AdminUserID, []string{"pwd", "otp"}, time.Now().UTC())
+	authn, err := s.Sessions.Create(s.RealmContext(t, realm), exampleAdminID, []string{"pwd", "otp"}, time.Now().UTC())
 	if err != nil || authn == nil || authn.SessionID == "" {
 		t.Fatalf("create admin session: authn=%+v err=%v", authn, err)
 	}
@@ -65,7 +59,7 @@ func signedInAdmin(t *testing.T, s *stack.Stack) sessionClient {
 func (c sessionClient) post(t *testing.T, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := newRequest(t, http.MethodPost, path, body)
-	request.Header.Set("Origin", stack.Issuer)
+	request.Header.Set("Origin", exampleIssuer)
 	request.Header.Set(support.CSRFHeader, csrfTokenValue)
 	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: c.sessionID})
 	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: csrfTokenValue})
@@ -74,7 +68,7 @@ func (c sessionClient) post(t *testing.T, path, body string) *httptest.ResponseR
 	return recorder
 }
 
-func bearerPost(t *testing.T, s *stack.Stack, path, token string) *httptest.ResponseRecorder {
+func bearerPost(t *testing.T, s *exampleStack, path, token string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := newRequest(t, http.MethodPost, path, "")
 	request.Header.Set("Authorization", "Bearer "+token)
@@ -85,7 +79,7 @@ func bearerPost(t *testing.T, s *stack.Stack, path, token string) *httptest.Resp
 
 func newRequest(t *testing.T, method, path, body string) *http.Request {
 	t.Helper()
-	request := httptest.NewRequestWithContext(t.Context(), method, stack.Issuer+path, bytes.NewReader([]byte(body)))
+	request := httptest.NewRequestWithContext(t.Context(), method, exampleIssuer+path, bytes.NewReader([]byte(body)))
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}
@@ -93,7 +87,7 @@ func newRequest(t *testing.T, method, path, body string) *http.Request {
 }
 
 // jwksKids は `/realms/<realm>/jwks` が公開している kid の集合を返す。
-func jwksKids(t *testing.T, s *stack.Stack, jwksRealm string) []string {
+func jwksKids(t *testing.T, s *exampleStack, jwksRealm string) []string {
 	t.Helper()
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, newRequest(t, http.MethodGet, "/realms/"+jwksRealm+"/jwks", ""))
@@ -115,7 +109,7 @@ func jwksKids(t *testing.T, s *stack.Stack, jwksRealm string) []string {
 	return kids
 }
 
-func activeKid(t *testing.T, s *stack.Stack, keyRealm string, usage signingdomain.KeyUsage) string {
+func activeKid(t *testing.T, s *exampleStack, keyRealm string, usage signingdomain.KeyUsage) string {
 	t.Helper()
 	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(s.RealmContext(t, keyRealm), usage), time.Now().UTC())
 	if err != nil || key == nil {
@@ -162,7 +156,7 @@ func problemType(t *testing.T, recorder *httptest.ResponseRecorder) string {
 }
 
 // rotatedTenant は管理者のセッションで 1 回ローテートし、現在の鍵 K2 と、JWKS に残る検証用鍵 K1 を返す。
-func rotatedTenant(t *testing.T, s *stack.Stack) (admin sessionClient, k1, k2 string) {
+func rotatedTenant(t *testing.T, s *exampleStack) (admin sessionClient, k1, k2 string) {
 	t.Helper()
 	k1 = activeKid(t, s, realm, signingdomain.KeyUsageSigning)
 	admin = signedInAdmin(t, s)
@@ -238,23 +232,23 @@ func TestArchivingAnExpiredVerifyingKeyRemovesItFromTheJWKS(t *testing.T) {
 //spec:covers EX-SIGNINGKEYS-004-01: 両テナントが鍵を持つ状態で default テナントの管理者がローテートすると、default の /jwks は自テナントの kid だけを載せ、acme の kid を載せない。acme の /jwks も同様に default の kid を載せない。
 func TestTenantJwksCarryOnlyTheirOwnKids(t *testing.T) {
 	s := newExampleStack(t)
-	otherKid := activeKid(t, s, stack.OtherRealm, signingdomain.KeyUsageSigning)
+	otherKid := activeKid(t, s, otherRealm, signingdomain.KeyUsageSigning)
 	_, k1, k2 := rotatedTenant(t, s)
 
 	ownKids := jwksKids(t, s, realm)
 	if !slices.Contains(ownKids, k1) || !slices.Contains(ownKids, k2) || slices.Contains(ownKids, otherKid) {
-		t.Fatalf("%s jwks = %v, want %q and %q without %s's %q", realm, ownKids, k1, k2, stack.OtherRealm, otherKid)
+		t.Fatalf("%s jwks = %v, want %q and %q without %s's %q", realm, ownKids, k1, k2, otherRealm, otherKid)
 	}
-	otherKids := jwksKids(t, s, stack.OtherRealm)
+	otherKids := jwksKids(t, s, otherRealm)
 	if !slices.Contains(otherKids, otherKid) || slices.Contains(otherKids, k1) || slices.Contains(otherKids, k2) {
-		t.Fatalf("%s jwks = %v, want only its own %q", stack.OtherRealm, otherKids, otherKid)
+		t.Fatalf("%s jwks = %v, want only its own %q", otherRealm, otherKids, otherKid)
 	}
 }
 
 //spec:covers REQ-SIGNINGKEYS-010, EX-SIGNINGKEYS-010-01: 無効化した鍵を保持して公開から除き、契約の項目名でイベントを一度だけ発行する。
 //verify:operation DisableTenantKey: 無効化の 200 本文は対象の公開鍵メタデータと active=false を返し、JWKS からだけ対象を除く。
 func TestAdministratorDisablesTheVerifyingKey(t *testing.T) {
-	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithApiTokens(), stack.WithAudit())
+	s := newExampleStack(t)
 	admin, k1, k2 := rotatedTenant(t, s)
 
 	disabled := admin.post(t, adminKeysPath+"/"+k1+"/disable", "")
@@ -346,7 +340,7 @@ func TestReadOnlyApiTokenCannotRotateOrDisable(t *testing.T) {
 	s := newExampleStack(t)
 	_, k1, k2 := rotatedTenant(t, s)
 	before := len(s.Events.Types())
-	token, _ := s.IssueApiToken(t, realm, apitokendomain.ScopeSigningKeysRead)
+	token := s.Identities.IssueApiToken(exampleAdminID, string(apitokendomain.ScopeSigningKeysRead))
 
 	for _, path := range []string{rotatePath, adminKeysPath + "/" + k1 + "/disable"} {
 		refused := bearerPost(t, s, path, token)

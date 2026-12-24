@@ -81,7 +81,7 @@ func TestReceiveTopLevelSubjectHTTP(t *testing.T) {
 				t.Fatalf("失効エポック=%+v", epoch)
 			}
 			if s.events.count("SecurityEventReceived") != 1 || s.events.count("SecurityEventRejected") != 0 {
-				t.Fatalf("受信イベント=%+v", s.events.all())
+				t.Fatalf("受信イベント=%+v", s.events.All())
 			}
 		})
 	}

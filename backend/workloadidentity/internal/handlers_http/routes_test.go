@@ -19,11 +19,14 @@ import (
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
+	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/workloadidentity"
+	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 	workloadmemory "github.com/ambi/idmagic/backend/workloadidentity/internal/db_memory"
 
 	"github.com/labstack/echo/v5"
@@ -50,50 +53,57 @@ func newWorkloadIdentityHandler(t *testing.T, sinks ...func(spec.DomainEvent)) *
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e := echo.New()
-	var sink func(spec.DomainEvent)
+	emit := func(spec.DomainEvent) {}
 	if len(sinks) > 0 {
-		sink = sinks[0]
+		emit = sinks[0]
 	}
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:        "http://idp.test",
-		Emit:          sink,
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		IdManagement:  idmanagement.Module{UserRepo: userRepo, AgentRepo: agents},
-		WorkloadIdentity: workloadidentity.Module{
-			TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
-			BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
+	module := workloadidentity.Module{
+		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
+		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
+	}
+	deps := support.Deps{Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), Emit: emit}
+	sessions := authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}
+	keys := tokens_jose.NewJWKResolver()
+	routes := workloadidentity.RouteDeps{
+		Deps: deps,
+		Authenticator: &support.Authenticator{
+			Sessions:   sessions.SessionAuthentications(),
+			Privileged: sessions.PrivilegedAuthentications(),
+			Principals: idmanagement.Module{UserRepo: userRepo}.Principals(),
 		},
-	})
-	return e
-}
-
-func workloadAdminCSRF(t *testing.T, e *echo.Echo) (string, *http.Cookie) {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	response := httptest.NewRecorder()
-	e.ServeHTTP(response, request)
-	if response.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", response.Code, response.Body.String())
+		AgentRepo: agents,
+		// 組み立て地点が結ぶ鍵の解決と同じ規則をここに置く。
+		FetchJWKS: func(ctx context.Context, bundle *workloaddomain.WorkloadTrustBundle) ([]map[string]any, error) {
+			if bundle.IsSPIFFE() {
+				return keys.ResolveSPIFFEBundle(ctx, bundle.JWKSURI, bundle.JWKS)
+			}
+			return keys.ResolveJWKSSource(ctx, bundle.JWKSURI, bundle.JWKS)
+		},
 	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+	tenants := tenancy.NewMemoryModule()
+	if err := tenants.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
+		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
+		Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	cookies := response.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
+	// 組み立て地点と同じ Echo の設定とテナントの解決の上に、WorkloadIdentity の経路だけを載せる。
+	hostTenant, pathTenant := tenants.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
+	return testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
+		module.RegisterRoutes(g, routes)
+	})
+}
+
+// browserCSRF は、Cookie とヘッダーの両方で送る double submit のトークンを返す。
+func browserCSRF() (string, *http.Cookie) {
+	const token = "workload-csrf-token"
+	return token, &http.Cookie{Name: support.CSRFCookie, Value: token}
 }
 
 //verify:operation RegisterWorkloadTrustBundle: name がない登録要求は 422 の workload_trust_bundle_name_required 本文を返す。
 func TestRegisterTrustBundleRejectsMissingName(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 
 	payload, err := json.Marshal(map[string]any{
 		"trust_domain":       "issuer.example",
@@ -133,7 +143,7 @@ func TestRegisterTrustBundleRejectsMissingName(t *testing.T) {
 //verify:operation RegisterWorkloadTrustBundle: jwks_uri と jwks を両方持つ登録要求は 422 の workload_trust_bundle_jwks_source_conflict 本文を返す。
 func TestRegisterTrustBundleRejectsBothJWKSSources(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 
 	payload, err := json.Marshal(map[string]any{
 		"name":               "both-sources",
@@ -171,7 +181,7 @@ func TestRegisterTrustBundleRejectsBothJWKSSources(t *testing.T) {
 //spec:covers REQ-WORKLOADIDENTITY-008: 名前または発行者が重複する信頼設定の登録は、Problem Details の 409 を返す。
 func TestRegisterTrustBundleReportsUniquenessConflict(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 	payload, err := json.Marshal(map[string]any{
 		"name": "prod-cluster", "trust_domain": "issuer.example", "issuer": "https://issuer.example",
 		"accepted_audiences": []string{"https://idmagic.example"}, "jwks_uri": "https://issuer.example/jwks",
@@ -234,7 +244,7 @@ func TestRegisterTrustBundleReportsUniquenessConflict(t *testing.T) {
 //spec:covers REQ-WORKLOADIDENTITY-010: 信頼設定の登録は管理者に限られる。管理者なら受理される
 func TestRegisterTrustBundleRejectsNonAdmin(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 
 	payload, err := json.Marshal(map[string]any{
 		"name":               "prod-cluster",
@@ -283,7 +293,7 @@ func TestRegisterTrustBundleRejectsNonAdmin(t *testing.T) {
 //spec:covers REQ-WORKLOADIDENTITY-008: 管理 API で保存した信頼設定の状態変更を、同じ公開読取経路で観測する。
 func TestAdminWorkloadTrustBundleLifecycle(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 	adminRequest := func(method, path string, body []byte) *httptest.ResponseRecorder {
 		t.Helper()
 		request := httptest.NewRequest(method, path, bytes.NewReader(body))
@@ -361,7 +371,7 @@ func TestAdminWorkloadTrustBundleLifecycle(t *testing.T) {
 //verify:operation DeleteAgentWorkloadBinding: 非管理者の関連付け削除要求は 403 access_denied の本文を返す。
 func TestWorkloadIdentityAdminOperationsRejectNonAdmin(t *testing.T) {
 	e := newWorkloadIdentityHandler(t)
-	csrf, cookie := workloadAdminCSRF(t, e)
+	csrf, cookie := browserCSRF()
 
 	send := func(sub, method, path string, body []byte) *httptest.ResponseRecorder {
 		t.Helper()

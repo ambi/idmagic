@@ -39,7 +39,7 @@ func TestReceiveSecurityEventByEventTypeHTTP(t *testing.T) {
 			t.Fatalf("失効エポック=%+v, want unchanged", epoch)
 		}
 		if s.events.count("SecurityEventReceived") != 0 || s.events.count("SecurityEventRejected") != 0 {
-			t.Fatalf("イベント=%+v, want neither SecurityEventReceived nor SecurityEventRejected", s.events.all())
+			t.Fatalf("イベント=%+v, want neither SecurityEventReceived nor SecurityEventRejected", s.events.All())
 		}
 	})
 
@@ -56,7 +56,7 @@ func TestReceiveSecurityEventByEventTypeHTTP(t *testing.T) {
 			t.Fatalf("失効エポック=%+v, want unchanged", epoch)
 		}
 		if s.events.count("SecurityEventReceived") != 0 || s.events.count("SecurityEventRejected") != 0 {
-			t.Fatalf("イベント=%+v, want neither SecurityEventReceived nor SecurityEventRejected", s.events.all())
+			t.Fatalf("イベント=%+v, want neither SecurityEventReceived nor SecurityEventRejected", s.events.All())
 		}
 	})
 }
