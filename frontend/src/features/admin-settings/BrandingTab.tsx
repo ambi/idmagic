@@ -252,6 +252,7 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
             <Select
               id="branding-sign-in-aside"
               aria-label={t.signInAsideLabel}
+              aria-describedby="branding-sign-in-aside-hint"
               value={asideMode}
               onValueChange={(value) => setAsideMode(value as SignInAside['mode'])}
               options={[
@@ -260,6 +261,9 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
                 { value: 'hidden', label: t.signInAsideHidden },
               ]}
             />
+            <p id="branding-sign-in-aside-hint" className="text-xs text-slate-500">
+              {t.signInAsideHint}
+            </p>
           </div>
           {asideMode === 'custom' && (
             <>
