@@ -16,7 +16,7 @@ const captureAuditEventDeliveries = `-- name: CaptureAuditEventDeliveries :exec
 INSERT INTO security_event_deliveries (id,tenant_id,stream_id,set_jti,set_payload,status,audit_event,created_at)
 SELECT gen_random_uuid(),s.tenant_id,s.id,gen_random_uuid()::text,'{}'::jsonb,'pending',$1::jsonb,$2::timestamptz
 FROM ssf_streams s
-WHERE s.tenant_id=$3 AND s.direction='transmit' AND s.status='enabled'
+WHERE s.tenant_id=$3 AND s.direction='transmit' AND s.status IN ('enabled','paused')
   AND ('*'=ANY(s.audit_event_types) OR $4::text=ANY(s.audit_event_types))
 `
 
@@ -42,7 +42,7 @@ WITH ranked AS (
   SELECT d.id,row_number() OVER (PARTITION BY d.stream_id ORDER BY d.created_at,d.id) AS position
   FROM security_event_deliveries d JOIN ssf_streams s ON s.id=d.stream_id
   WHERE d.status IN ('pending','failed') AND (d.next_attempt_at IS NULL OR d.next_attempt_at<=$1::timestamptz)
-    AND s.status='enabled'
+    AND (s.status='enabled' OR d.set_payload ? 'stream_update')
 ), locked AS (
   SELECT d.id FROM security_event_deliveries d JOIN ranked r ON r.id=d.id
   WHERE r.position<=$2::bigint AND d.status IN ('pending','failed')
@@ -102,6 +102,20 @@ func (q *Queries) ClaimDueSecurityEventDeliveries(ctx context.Context, arg Claim
 	return items, nil
 }
 
+const discardUndeliveredSecurityEventDeliveries = `-- name: DiscardUndeliveredSecurityEventDeliveries :exec
+DELETE FROM security_event_deliveries WHERE tenant_id=$1 AND stream_id=$2 AND status IN ('pending','failed')
+`
+
+type DiscardUndeliveredSecurityEventDeliveriesParams struct {
+	TenantID string
+	StreamID string
+}
+
+func (q *Queries) DiscardUndeliveredSecurityEventDeliveries(ctx context.Context, arg DiscardUndeliveredSecurityEventDeliveriesParams) error {
+	_, err := q.db.Exec(ctx, discardUndeliveredSecurityEventDeliveries, arg.TenantID, arg.StreamID)
+	return err
+}
+
 const listSecurityEventDeliveriesByStream = `-- name: ListSecurityEventDeliveriesByStream :many
 SELECT id,tenant_id,stream_id,set_jti,set_payload,status,attempt_count,next_attempt_at,
 last_error,created_at,delivered_at,audit_event
@@ -146,12 +160,12 @@ func (q *Queries) ListSecurityEventDeliveriesByStream(ctx context.Context, arg L
 	return items, nil
 }
 
-const purgeSettledSecurityEventDeliveries = `-- name: PurgeSettledSecurityEventDeliveries :execrows
-DELETE FROM security_event_deliveries WHERE status IN ('delivered','dead_letter') AND created_at<$1
+const purgeSecurityEventDeliveries = `-- name: PurgeSecurityEventDeliveries :execrows
+DELETE FROM security_event_deliveries WHERE created_at<$1
 `
 
-func (q *Queries) PurgeSettledSecurityEventDeliveries(ctx context.Context, createdAt time.Time) (int64, error) {
-	result, err := q.db.Exec(ctx, purgeSettledSecurityEventDeliveries, createdAt)
+func (q *Queries) PurgeSecurityEventDeliveries(ctx context.Context, createdAt time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, purgeSecurityEventDeliveries, createdAt)
 	if err != nil {
 		return 0, err
 	}
@@ -241,6 +255,35 @@ func (q *Queries) SaveSecurityEventDelivery(ctx context.Context, arg SaveSecurit
 		arg.LastError,
 		arg.CreatedAt,
 		arg.DeliveredAt,
+	)
+	return err
+}
+
+const saveSecurityEventDeliveryAttempt = `-- name: SaveSecurityEventDeliveryAttempt :exec
+UPDATE security_event_deliveries SET status=$1,attempt_count=$2,
+ next_attempt_at=$3,last_error=$4,delivered_at=$5
+WHERE tenant_id=$6 AND id=$7
+`
+
+type SaveSecurityEventDeliveryAttemptParams struct {
+	Status        string
+	AttemptCount  int32
+	NextAttemptAt pgtype.Timestamptz
+	LastError     pgtype.Text
+	DeliveredAt   pgtype.Timestamptz
+	TenantID      string
+	ID            string
+}
+
+func (q *Queries) SaveSecurityEventDeliveryAttempt(ctx context.Context, arg SaveSecurityEventDeliveryAttemptParams) error {
+	_, err := q.db.Exec(ctx, saveSecurityEventDeliveryAttempt,
+		arg.Status,
+		arg.AttemptCount,
+		arg.NextAttemptAt,
+		arg.LastError,
+		arg.DeliveredAt,
+		arg.TenantID,
+		arg.ID,
 	)
 	return err
 }

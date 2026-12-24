@@ -3,6 +3,7 @@ package db_postgres
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -49,22 +50,30 @@ func (r *SecurityEventDeliveryRepository) ClaimDue(ctx context.Context, now, lea
 	return out, nil
 }
 
-func (r *SecurityEventDeliveryRepository) PurgeSettled(ctx context.Context, before time.Time) (int64, error) {
-	return New(r.Pool).PurgeSettledSecurityEventDeliveries(ctx, before)
+func (r *SecurityEventDeliveryRepository) DiscardUndelivered(ctx context.Context, tenantID, streamID string) error {
+	return New(r.Pool).DiscardUndeliveredSecurityEventDeliveries(ctx, DiscardUndeliveredSecurityEventDeliveriesParams{TenantID: tenantID, StreamID: streamID})
+}
+
+func (r *SecurityEventDeliveryRepository) PurgeCreatedBefore(ctx context.Context, before time.Time) (int64, error) {
+	return New(r.Pool).PurgeSecurityEventDeliveries(ctx, before)
 }
 
 func (r *SsfStreamRepository) RecordDeliveryFailure(ctx context.Context, tenantID, id string, now time.Time) (bool, error) {
-	row, err := New(r.Pool).RecordSsfStreamDeliveryFailure(ctx, RecordSsfStreamDeliveryFailureParams{
-		TenantID: tenantID, ID: id, Now: now, Threshold: ssdomain.AutoDisableFailures,
-		MinElapsedSeconds: ssdomain.AutoDisableElapsed.Seconds(),
+	exhausted, err := New(r.Pool).CountSsfStreamDeliveryFailure(ctx, CountSsfStreamDeliveryFailureParams{
+		TenantID: tenantID, ID: id, Now: now, Threshold: ssdomain.AutoPauseFailures,
+		MinElapsedSeconds: ssdomain.AutoPauseElapsed.Seconds(),
 	})
-	if err != nil {
-		if err == pgx.ErrNoRows { //nolint:errorlint // pgx は包まずに返す。
-			return false, nil
-		}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil || !exhausted {
 		return false, err
 	}
-	return row.PreviousStatus == string(ssdomain.SsfStreamStatusEnabled) && row.NewStatus == string(ssdomain.SsfStreamStatusDisabled), nil
+	// 数えた後に別の周期が止めたか、成功が記録を消したストリームは止めない。
+	paused, err := New(r.Pool).PauseFailingSsfStream(ctx, PauseFailingSsfStreamParams{
+		TenantID: tenantID, ID: id, Now: now, Threshold: ssdomain.AutoPauseFailures, Reason: ssdomain.AutoPauseReason,
+	})
+	return paused > 0, err
 }
 
 func (r *SsfStreamRepository) RecordDeliverySuccess(ctx context.Context, tenantID, id string) error {

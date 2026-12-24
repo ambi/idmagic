@@ -37,5 +37,5 @@ func (d *Dependencies) UserLifecycleCommands(emit func(spec.DomainEvent), actor 
 // AgentRevocationReactor は、Agent と所有者のイベントで失効エポックを進め、外部の受信側へ SET を投影する反応器を
 // 組み立てる。派生イベントは emit へ記録する。
 func (d *Dependencies) AgentRevocationReactor(emit func(spec.DomainEvent)) userports.AccessRevocationReactor {
-	return d.SharedSignals.AgentRevocationReactor(d.IdManagement.AgentRepo, d.SigningKeys.KeyStore, d.Issuer, emit)
+	return d.SharedSignals.AgentRevocationReactor(d.IdManagement.AgentRepo, emit)
 }

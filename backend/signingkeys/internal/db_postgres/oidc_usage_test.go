@@ -9,7 +9,7 @@ import (
 
 //spec:covers REQ-SIGNINGKEYS-015: PostgreSQL から読み直した OIDC の鍵が RS256 を保ち、用途の分離と公開の猶予を共有契約で検査すること。
 func TestOIDCSigningKeyContract(t *testing.T) {
-	contract.RunOIDC(t, func(t *testing.T) contract.Fixture {
+	contract.RunRS256Usages(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
 		db := pgtest.Require(t)
 		ctx := newContractTenant(t, db)

@@ -19,7 +19,17 @@ type SsfStream struct {
 	UpdatedAt  *time.Time
 	// AuditEventTypes は送信側のストリームが配送する監査イベントの種類である。空は購読しない。
 	AuditEventTypes []string
-	// ConsecutiveFailures と FirstFailureAt は自動無効化の判定に使う。配送の結果だけが更新する。
+	// StatusChangedBy と StatusReason は状態の最後の変更の記録である。保存先の ChangeStatus だけが Status とともに更新する。
+	StatusChangedBy SsfStreamStatusActor
+	StatusReason    string
+	// ClientID は受信側が作ったストリームの所有者である。管理者が登録したストリームでは空になる。
+	ClientID string
+	// EventsRequested は受信側が要求した種類の URI をそのまま持つ。
+	EventsRequested []string
+	Description     string
+	// LastVerificationAt は検証の要求の間隔の判定に使う。ReserveVerification だけが更新する。
+	LastVerificationAt *time.Time
+	// ConsecutiveFailures と FirstFailureAt は自動停止の判定に使う。配送の結果だけが更新する。
 	ConsecutiveFailures int
 	FirstFailureAt      *time.Time
 }
@@ -51,6 +61,36 @@ func (s SsfStream) Validate() error {
 // IsEnabled は SsfStream が配送/受理に使える状態かを返す (SsfStreamLifecycle)。
 func (s SsfStream) IsEnabled() bool {
 	return s.Status == SsfStreamStatusEnabled
+}
+
+// KeepsDeliveries は、このストリーム宛ての新しい配送を作るかを返す。一時停止の間は作って保持する。
+func (s SsfStream) KeepsDeliveries() bool {
+	return s.Direction == SsfStreamDirectionTransmit && s.Status != SsfStreamStatusDisabled
+}
+
+// HeldByAdministrator は、受信側が動かせない停止かを返す (REQ-SHAREDSIGNALS-024)。
+func (s SsfStream) HeldByAdministrator() bool {
+	return s.Status == SsfStreamStatusDisabled && s.StatusChangedBy == SsfStreamStatusActorAdmin
+}
+
+// 受信側がストリームを扱うスコープ。ScopeManage は ScopeRead を含む。
+const (
+	ScopeRead   = "ssf.read"
+	ScopeManage = "ssf.manage"
+)
+
+// StatusChange はストリームの状態の変更の要求である。
+type StatusChange struct {
+	Status SsfStreamStatus
+	Actor  SsfStreamStatusActor
+	Reason string
+	At     time.Time
+}
+
+// StatusChangeResult は状態の変更の結果である。Applied が偽なら、管理者の停止がストリームを守った。
+type StatusChangeResult struct {
+	Previous SsfStreamStatus
+	Applied  bool
 }
 
 // Subscribes は指定した CAEP イベント種別を本 stream が対象としているかを返す。

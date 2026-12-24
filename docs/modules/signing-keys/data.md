@@ -18,6 +18,7 @@
 | `OidcSigning` | RS256 の ID トークンと、そのクライアントへのログアウトトークン。JWKS に `Signing` の鍵と並べて公開する | デフォルトのスコープ |
 | `XmlFederationSigning` | SAML と WS-Federation の XML 署名 | SAML では IdP のプロファイルの ID |
 | `IdJagSigning` | ID-JAG の RS256 の署名。JWKS に `Signing` の鍵と並べて公開する | デフォルトのスコープ |
+| `SsfSigning` | SET の RS256 の署名。JWKS に `Signing` の鍵と並べて公開する | デフォルトのスコープ |
 | `McpGatewayDPoP` | マネージド型 Gateway の下流への DPoP の証明。公開 JWK は資源登録の管理の応答で渡し、JWKS には載せない | 資源登録の ID |
 
 | 提供元（`KeyProvider`） | 秘密鍵の置き場所 | 署名する主体 |
@@ -35,7 +36,7 @@
 
 | 主体 | 所有するモジュール | 鍵の集合 | 作る時点 |
 | --- | --- | --- | --- |
-| テナント | Tenancy | `Signing`、`OidcSigning`、`IdJagSigning`、`XmlFederationSigning` のデフォルトのスコープ | テナントの作成。IdP の起動時の default テナントの確認でも、欠けた集合を作る |
+| テナント | Tenancy | `Signing`、`OidcSigning`、`IdJagSigning`、`SsfSigning`、`XmlFederationSigning` のデフォルトのスコープ | テナントの作成。IdP の起動時の default テナントの確認でも、欠けた集合を作る |
 | SAML の追加の IdP プロファイル | Saml | `XmlFederationSigning` のプロファイル ID | プロファイルの作成 |
 | マネージド型 Gateway の資源登録 | OAuth2 | `McpGatewayDPoP` の資源登録 ID | マネージド型の登録 |
 
@@ -114,7 +115,7 @@ XML の候補を先に公開するため、集合ごとに準備済みの鍵も�
 Local は mutex、Database は同じ advisory lock と部分一意索引でこれを保つ。
 切り替えと無効化も同じ直列化の内側で状態を読み直すので、無効化の途中で候補を有効にする競合を避ける。
 
-PostgreSQL の構成で Vault を選んだとき、XML 鍵と OIDC の RS256 鍵の世代と公開部分と状態は `vault_signing_key_sets` に保存する。
+PostgreSQL の構成で Vault を選んだとき、XML 鍵と、OIDC と SET の RS256 鍵の世代と公開部分と状態は `vault_signing_key_sets` に保存する。
 保存するのは証明書、公開 JWK、Vault のバージョン、用途とスコープ、有効か準備済みか、ライフサイクルの時刻であり、秘密鍵は含めない。
 要求ごとに保存した選択を読み、署名には指定した Vault のバージョンを使う。
 OIDC の公開鍵は JWK から復元し、XML の証明書を必要としない。

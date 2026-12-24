@@ -2,12 +2,14 @@ package bootstrap
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	auditusecases "github.com/ambi/idmagic/backend/audit"
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
 	"github.com/ambi/idmagic/backend/shared/logging"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -82,14 +84,9 @@ func (d *Dependencies) observeUpstreamOAuthLifecycle(ctx context.Context, logger
 	if err := upstreamoauthmanaged.ApplyUserChange(ctx, d.UpstreamOAuth, change); err != nil {
 		logger.Error(ctx, "upstream OAuth lifecycle failed", "error", err)
 	}
-	if d.SharedSignals.StreamRepo == nil || d.Tenancy.TenantRepo == nil {
+	if d.SharedSignals.StreamRepo == nil {
 		return
 	}
-	tenant, err := d.Tenancy.TenantRepo.FindByID(ctx, change.TenantID)
-	if err != nil || tenant == nil {
-		return
-	}
-	issuer, _ := tenancy.CanonicalLocation(tenant, d.Issuer, d.TenantBaseDomain)
 	kind := ssdomain.RiscEventTypeAccountDisabled
 	switch change.Status {
 	case "active":
@@ -97,7 +94,25 @@ func (d *Dependencies) observeUpstreamOAuthLifecycle(ctx context.Context, logger
 	case "purged":
 		kind = ssdomain.RiscEventTypeAccountPurged
 	}
-	if err := d.SharedSignals.ProjectAccountLifecycle(ctx, d.SigningKeys.KeyStore, issuer, change.TenantID, change.UserID, kind, change.At); err != nil {
+	if err := d.SharedSignals.ProjectAccountLifecycle(ctx, change.TenantID, change.UserID, kind, change.At); err != nil {
 		logger.Error(ctx, "RISC event projection failed", "error", err)
 	}
+}
+
+// SecurityEventDeliverySources は、SET の配送が試行のたびに引く、署名鍵、テナントの発行者、クライアントの許可を結ぶ。
+func (d *Dependencies) SecurityEventDeliverySources() sharedsignals.DeliverySources {
+	return sharedsignals.DeliverySources{Keys: d.SigningKeys.KeyStore, Issuer: d.tenantIssuer, ClientScopes: d.OAuth2.RegisteredClientScopes}
+}
+
+// tenantIssuer はテナントの正規の発行者を返す。
+func (d *Dependencies) tenantIssuer(ctx context.Context, tenantID string) (string, error) {
+	tenant, err := d.Tenancy.TenantRepo.FindByID(ctx, tenantID)
+	if err != nil {
+		return "", err
+	}
+	if tenant == nil {
+		return "", fmt.Errorf("tenant %s does not exist", tenantID)
+	}
+	issuer, _ := tenancy.CanonicalLocation(tenant, d.Issuer, d.TenantBaseDomain)
+	return issuer, nil
 }

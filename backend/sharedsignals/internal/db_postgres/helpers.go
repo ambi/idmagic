@@ -13,6 +13,9 @@ func textPtrOrNil(t pgtype.Text) *string {
 	return &t.String
 }
 
+// textOrNull は空文字を NULL として書く。
+func textOrNull(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+
 func textOrNilPtr(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}

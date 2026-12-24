@@ -185,7 +185,7 @@ func TestCreatedTenantPublishesItsKeysBeforeAnySignature(t *testing.T) {
 	}
 	ctx := tenantports.WithTenantID(context.Background(), tenant.ID)
 	want := map[string]bool{}
-	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning} {
+	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageSsfSigning} {
 		key, err := keys.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
 		if err != nil {
 			t.Fatalf("%s key after creation: %v", usage, err)

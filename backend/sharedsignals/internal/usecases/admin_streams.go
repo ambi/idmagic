@@ -117,37 +117,37 @@ func validateEventTypes(types []ssdomain.CaepEventType) error {
 	return nil
 }
 
-// saveTransmitterStream は quota 予約後の永続化をまとめる。呼び出し側が失敗時に
-// 予約を返す 1 箇所だけを持てるように切り出してある。
-func saveTransmitterStream(
-	ctx context.Context, deps AdminStreamDeps, tenantID string,
-	in RegisterSsfTransmitterStreamInput, maxAttempts int, now time.Time,
-) (*ssdomain.SsfStream, error) {
+// registerTransmitterStream は、上限の枠を予約して送信側のストリームと設定を保存し、SsfStreamRegistered を
+// 発行する。ストリームが生まれなければ枠を返す。設定の保存に失敗したら、送れないストリームを残さない。
+func registerTransmitterStream(ctx context.Context, deps AdminStreamDeps, stream *ssdomain.SsfStream, config *ssdomain.SsfTransmitterConfig, now time.Time) error {
 	id, err := ssdomain.NewSsfStreamID()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	stream := &ssdomain.SsfStream{
-		ID: id, TenantID: tenantID, Direction: ssdomain.SsfStreamDirectionTransmit,
-		EventTypes: in.EventTypes, AuditEventTypes: in.AuditEventTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now,
-	}
+	stream.ID, stream.Direction, stream.Status, stream.CreatedAt = id, ssdomain.SsfStreamDirectionTransmit, ssdomain.SsfStreamStatusEnabled, now
+	config.StreamID = id
 	if err := stream.Validate(); err != nil {
-		return nil, err
-	}
-	config := &ssdomain.SsfTransmitterConfig{
-		StreamID: id, DeliveryEndpoint: in.DeliveryEndpoint, Audience: in.Audience,
-		DeliveryAuthorization: in.DeliveryAuthorization, MaxDeliveryAttempts: maxAttempts,
+		return err
 	}
 	if err := config.Validate(); err != nil {
-		return nil, err
+		return err
+	}
+	if err := checkStreamQuota(ctx, deps, stream.TenantID, now); err != nil {
+		return err
 	}
 	if err := deps.StreamRepo.Save(ctx, stream); err != nil {
-		return nil, err
+		releaseStreamQuota(ctx, deps, stream.TenantID)
+		return err
 	}
-	if err := deps.TransmitterConfigRepo.Save(ctx, tenantID, config); err != nil {
-		return nil, err
+	if err := deps.TransmitterConfigRepo.Save(ctx, stream.TenantID, config); err != nil {
+		cleanup := context.WithoutCancel(ctx)
+		if deleteErr := deps.StreamRepo.Delete(cleanup, stream.TenantID, id); deleteErr != nil {
+			return errors.Join(err, deleteErr)
+		}
+		releaseStreamQuota(cleanup, deps, stream.TenantID)
+		return err
 	}
-	return stream, nil
+	return emit(deps.Emit, &ssdomain.SsfStreamRegistered{At: now, TenantID: stream.TenantID, StreamID: id, Direction: ssdomain.SsfStreamDirectionTransmit})
 }
 
 // RegisterSsfTransmitterStreamInput mirrors SsfTransmitterStreamRegisterRequest.
@@ -180,23 +180,18 @@ func RegisterSsfTransmitterStream(ctx context.Context, deps AdminStreamDeps, in 
 	if in.MaxDeliveryAttempts != nil && *in.MaxDeliveryAttempts > 0 {
 		maxAttempts = *in.MaxDeliveryAttempts
 	}
-	if err := checkStreamQuota(ctx, deps, tenantID, now); err != nil {
-		return nil, err
+	stream := &ssdomain.SsfStream{TenantID: tenantID, EventTypes: in.EventTypes, AuditEventTypes: in.AuditEventTypes}
+	config := &ssdomain.SsfTransmitterConfig{
+		DeliveryEndpoint: in.DeliveryEndpoint, Audience: in.Audience,
+		DeliveryAuthorization: in.DeliveryAuthorization, MaxDeliveryAttempts: maxAttempts,
 	}
-	stream, err := saveTransmitterStream(ctx, deps, tenantID, in, maxAttempts, now)
-	if err != nil {
-		// 予約した枠は、stream が生まれなかった時点で必ず返す。
-		releaseStreamQuota(ctx, deps, tenantID)
-		return nil, err
-	}
-	id := stream.ID
-	if err := emit(deps.Emit, &ssdomain.SsfStreamRegistered{At: now, TenantID: tenantID, StreamID: id, Direction: ssdomain.SsfStreamDirectionTransmit}); err != nil {
+	if err := registerTransmitterStream(ctx, deps, stream, config, now); err != nil {
 		return nil, err
 	}
 	return stream, nil
 }
 
-// saveReceiverStream は saveTransmitterStream の受信側の対。
+// saveReceiverStream は quota 予約後の永続化をまとめる。
 func saveReceiverStream(
 	ctx context.Context, deps AdminStreamDeps, tenantID string,
 	in RegisterSsfReceiverStreamInput, now time.Time,
@@ -336,34 +331,40 @@ func setStreamStatus(ctx context.Context, deps AdminStreamDeps, id string, statu
 	if stream == nil {
 		return nil, ErrStreamNotFound
 	}
-	if stream.Status == status {
+	result, err := deps.StreamRepo.ChangeStatus(ctx, tenantID, id, ssdomain.StatusChange{
+		Status: status, Actor: ssdomain.SsfStreamStatusActorAdmin, At: now,
+	})
+	if err != nil {
+		return nil, err
+	}
+	if result == nil {
+		return nil, ErrStreamNotFound
+	}
+	stream.Status, stream.StatusChangedBy, stream.StatusReason, stream.UpdatedAt = status, ssdomain.SsfStreamStatusActorAdmin, "", &now
+	if result.Previous == status {
 		return stream, nil
 	}
-	updated := *stream
-	updated.Status = status
-	updated.UpdatedAt = &now
-	if err := updated.Validate(); err != nil {
-		return nil, err
-	}
-	if err := deps.StreamRepo.Save(ctx, &updated); err != nil {
-		return nil, err
-	}
-	// 再有効化は連続の失敗の記録を消す。残すと次の一回の失敗で再び無効化される。
-	if status == ssdomain.SsfStreamStatusEnabled {
-		if err := deps.StreamRepo.RecordDeliverySuccess(ctx, tenantID, id); err != nil {
+	if stream.Direction == ssdomain.SsfStreamDirectionTransmit {
+		if err := notifyStreamUpdated(ctx, deps.DeliveryRepo, stream, status, "", now); err != nil {
 			return nil, err
 		}
 	}
-	var event spec.DomainEvent
-	if status == ssdomain.SsfStreamStatusDisabled {
-		event = &ssdomain.SsfStreamDisabled{At: now, TenantID: tenantID, StreamID: id}
-	} else {
-		event = &ssdomain.SsfStreamEnabled{At: now, TenantID: tenantID, StreamID: id}
-	}
-	if err := emit(deps.Emit, event); err != nil {
+	if err := emit(deps.Emit, statusChangedEvent(tenantID, id, status, now)); err != nil {
 		return nil, err
 	}
-	return &updated, nil
+	return stream, nil
+}
+
+// statusChangedEvent は、管理者か受信側による状態の変更のイベントを返す。
+func statusChangedEvent(tenantID, id string, status ssdomain.SsfStreamStatus, now time.Time) spec.DomainEvent {
+	switch status {
+	case ssdomain.SsfStreamStatusDisabled:
+		return &ssdomain.SsfStreamDisabled{At: now, TenantID: tenantID, StreamID: id}
+	case ssdomain.SsfStreamStatusPaused:
+		return &ssdomain.SsfStreamPaused{At: now, TenantID: tenantID, StreamID: id}
+	default:
+		return &ssdomain.SsfStreamEnabled{At: now, TenantID: tenantID, StreamID: id}
+	}
 }
 
 // DeleteSsfStream は SsfStream を削除し、付随する Transmitter/ReceiverConfig を

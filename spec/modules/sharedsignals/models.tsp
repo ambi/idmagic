@@ -60,10 +60,19 @@ enum SsfStreamDirection {
 }
 
 
-@doc("ストリームが動いているかどうか。")
+@doc("ストリームの状態。`paused` は送信側のストリームだけが取り、配送を保持して再有効化で送る。`disabled` は配送を保持しない。")
 enum SsfStreamStatus {
   enabled: "enabled",
+  paused: "paused",
   disabled: "disabled",
+}
+
+
+@doc("ストリームの状態を最後に変えた者。`admin` は管理者、`receiver` はストリームを作った受信側、`system` は配送の結果による自動の停止である。")
+enum SsfStreamStatusActor {
+  admin: "admin",
+  receiver: "receiver",
+  system: "system",
 }
 
 
@@ -125,29 +134,6 @@ model SsfSubject {
   subject_type: string;
   tenant_id: string;
   principal_id: string;
-}
-
-
-@doc("署名して SET に包む前の、CAEP のイベントの意味。")
-model CaepEvent {
-  event_type: CaepEventType;
-  subject: SsfSubject;
-  reason?: RevocationReason;
-  event_timestamp: utcDateTime;
-  @doc("`policy`、`admin`、`user` のいずれか。")
-  initiating_entity: string;
-}
-
-
-@doc("Security Event Token（RFC 8417）。署名したコンパクトな JWT と、復号した標準のクレームからなる。")
-model SecurityEventToken {
-  jti: string;
-  iss: url;
-  aud: string;
-  iat: utcDateTime;
-  event: CaepEvent;
-  @doc("署名した JWT のコンパクト直列化。")
-  compact: string;
 }
 
 
@@ -219,6 +205,14 @@ model SsfStream {
   @doc("送信側のストリームが配送する監査イベントの種類。`[\"*\"]` は全種別、空は配送しないことを表す。受信側のストリームでは常に空である。")
   audit_event_types: string[];
   status: SsfStreamStatus = SsfStreamStatus.enabled;
+  @doc("状態を最後に変えた者。登録の後に一度も変えていなければ省く。")
+  status_changed_by?: SsfStreamStatusActor;
+  @doc("状態の最後の変更で受け取った、または System が付けた理由。")
+  status_reason?: string;
+  @doc("ストリームを作ったクライアントの `client_id`。管理者が登録したストリームでは省く。")
+  client_id?: string;
+  @doc("受信側がストリームに付けた説明。")
+  description?: string;
   created_at: utcDateTime;
   updated_at?: utcDateTime;
 }
@@ -248,13 +242,12 @@ model SsfReceiverConfig {
 }
 
 
-@doc("送信する SET の配送状態。プロジェクターが RevocationEpochAdvanced から作り、配送と再試行は少なくとも一回である。")
+@doc("送信する SET の配送状態。配送と再試行は少なくとも一回である。SET は試行のたびに同じ `jti` と内容で署名し、応答には含めない。")
 model SecurityEventDelivery {
   id: string;
   tenant_id: string;
   stream_id: string;
   set_jti: string;
-  set: SecurityEventToken;
   status: SecurityEventDeliveryStatus = SecurityEventDeliveryStatus.pending;
   attempt_count: int64 = 0;
   next_attempt_at?: utcDateTime;
@@ -279,7 +272,7 @@ model ReceivedSecurityEvent {
 }
 
 
-@doc("Agent の失効のエポックが進み、ローカルの失効が確定した。送信のプロジェクターはこのイベントを起点に、CaepEvent と SecurityEventDelivery を作る。")
+@doc("Agent の失効のエポックが進み、ローカルの失効が確定した。送信のプロジェクターはこのイベントを起点に、SecurityEventDelivery を作る。")
 model RevocationEpochAdvanced {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -309,7 +302,7 @@ model AgentAccessRevoked {
 }
 
 
-@doc("管理者が新しい SsfStream を登録した。")
+@doc("管理者または受信側が新しい SsfStream を登録した。")
 model SsfStreamRegistered {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -318,7 +311,7 @@ model SsfStreamRegistered {
 }
 
 
-@doc("管理者が SsfStream のメタデータを更新した。")
+@doc("管理者または受信側が SsfStream のメタデータを更新した。")
 model SsfStreamUpdated {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -326,7 +319,7 @@ model SsfStreamUpdated {
 }
 
 
-@doc("管理者が SsfStream を無効にした。以降は何も配送せず、何も受け付けない。")
+@doc("管理者または受信側が SsfStream を無効にした。以降は何も受け付けず、イベントを配送も保持もしない。")
 model SsfStreamDisabled {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -334,7 +327,7 @@ model SsfStreamDisabled {
 }
 
 
-@doc("管理者が、無効にした SsfStream を再び有効にした。")
+@doc("管理者または受信側が、止まっている SsfStream を再び有効にした。")
 model SsfStreamEnabled {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -342,7 +335,7 @@ model SsfStreamEnabled {
 }
 
 
-@doc("管理者が SsfStream を削除した。それに結び付く TransmitterConfig または ReceiverConfig も一緒に削除した。")
+@doc("管理者または受信側が SsfStream を削除した。それに結び付く TransmitterConfig または ReceiverConfig も一緒に削除した。")
 model SsfStreamDeleted {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -438,11 +431,141 @@ model SecurityEventStreamNotFoundError {
 
 namespace IdMagic.Contract {
 
-@doc("連続の失敗でストリームを自動的に無効化した。")
+@doc("ストリームを作ったクライアントが許可を失ったので、ストリームを自動的に無効にした。")
 model SsfStreamAutoDisabled {
   occurredAt: utcDateTime;
   tenantId: string;
   streamId: string;
+}
+
+
+@doc("連続の失敗でストリームを自動的に一時停止した。配送は保持し、再有効化で送る。")
+model SsfStreamAutoPaused {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  streamId: string;
+}
+
+
+@doc("受信側が自身の SsfStream を一時停止した。配送は保持し、再有効化で送る。")
+model SsfStreamPaused {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  streamId: string;
+}
+
+
+@doc("クライアントがすでにストリームを持つので、二つ目を作れない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:ssf_stream_already_exists` である。")
+model SsfStreamAlreadyExistsError is ProblemDetails;
+
+
+@doc("管理者がストリームを無効にしたので、受信側は状態の変更も削除もできない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:ssf_stream_held_by_administrator` である。")
+model SsfStreamHeldByAdministratorError is ProblemDetails;
+
+
+@doc("前の検証の要求から `min_verification_interval` 秒が過ぎていない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:rate_limited` である。")
+model SsfVerificationRateLimitedError is ProblemDetails;
+
+
+@doc("SSF 1.0 の 7.1 節の送信側の設定メタデータ。")
+model SsfTransmitterConfiguration {
+  @doc("SSF の仕様の版。常に `1_0` である。")
+  spec_version: string;
+  @doc("テナントの発行者。このテナントの SET の `iss` と一致する。")
+  issuer: url;
+  jwks_uri: url;
+  @doc("対応する配送方法の URI。Push の `urn:ietf:rfc:8935` だけである。")
+  delivery_methods_supported: string[];
+  configuration_endpoint: url;
+  status_endpoint: url;
+  verification_endpoint: url;
+  @doc("対応する認可の方式。OAuth 2.0 の `urn:ietf:rfc:6749` だけである。")
+  authorization_schemes: SsfAuthorizationScheme[];
+  @doc("常に `ALL` である。主体を追加しなくても、すべての主体のイベントを送る。")
+  default_subjects: string;
+}
+
+
+model SsfAuthorizationScheme {
+  spec_urn: string;
+}
+
+
+@doc("SSF 1.0 の 6.1.1 節の Push の配送の設定。")
+model SsfStreamDeliveryRequest {
+  @doc("`urn:ietf:rfc:8935` だけを受け付ける。")
+  method: string;
+  @doc("SET を受け取る公開の HTTPS の URL。")
+  endpoint_url?: url;
+  @doc("SET をプッシュするときに `Authorization` ヘッダーの値としてそのまま送る。応答では返さない。")
+  authorization_header?: string;
+}
+
+
+@doc("ストリームの設定が返す配送の設定。`authorization_header` は秘密なので含めない。")
+model SsfStreamDelivery {
+  method: string;
+  endpoint_url: url;
+}
+
+
+@doc("受信側がストリームを作るための JSON のリクエスト。")
+model SsfStreamCreateRequest {
+  @doc("受け取るイベントの種類の URI。IdMagic が送る種類を一つ以上含めなければならず、知らない種類は無視する。")
+  events_requested?: string[];
+  @doc("省略は Poll の要求とみなすので 400 になる。")
+  delivery?: SsfStreamDeliveryRequest;
+  description?: string;
+}
+
+
+@doc("受信側がストリームを更新または置換するための JSON のリクエスト。送信側の項目を含めるときは、現在の値と一致しなければならない。")
+model SsfStreamChangeRequest {
+  stream_id: string;
+  events_requested?: string[];
+  delivery?: SsfStreamDeliveryRequest;
+  description?: string;
+  iss?: string;
+  @doc("文字列または文字列の配列。")
+  aud?: unknown;
+  events_supported?: string[];
+  events_delivered?: string[];
+  min_verification_interval?: int64;
+}
+
+
+@doc("SSF 1.0 の 8.1.1 節のストリームの設定。")
+model SsfStreamConfiguration {
+  stream_id: string;
+  iss: url;
+  @doc("ストリームを作ったクライアントの `client_id`。")
+  aud: string;
+  @doc("IdMagic が送るイベントの種類の URI。")
+  events_supported: string[];
+  @doc("受信側が要求した値。知らない種類も含む。")
+  events_requested: string[];
+  @doc("このストリームで送る種類。")
+  events_delivered: string[];
+  delivery: SsfStreamDelivery;
+  @doc("検証を続けて要求するときに空ける秒数。")
+  min_verification_interval: int64;
+  description?: string;
+}
+
+
+@doc("SSF 1.0 の 8.1.2 節のストリームの状態。")
+model SsfStreamStatusBody {
+  stream_id: string;
+  status: SsfStreamStatus;
+  reason?: string;
+}
+
+
+@doc("受信側が検証イベントを要求するための JSON のリクエスト。")
+model SsfVerificationRequest {
+  stream_id: string;
+  @doc("検証イベントでそのまま返す値。1024 文字まで。")
+  state?: string;
 }
 
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/netip"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -78,13 +79,17 @@ func TestNewAuditSetEventAllowlist(t *testing.T) {
 
 //spec:covers REQ-SHAREDSIGNALS-016: sub_id は対象、行為者、テナントの順に選ぶ。
 func TestAuditSubjectID(t *testing.T) {
-	for want, event := range map[string]AuditSetEvent{
-		"target": {TenantID: "tenant", Actor: &AuditSetActor{ID: "actor"}, TargetID: "target"},
-		"actor":  {TenantID: "tenant", Actor: &AuditSetActor{ID: "actor"}},
-		"tenant": {TenantID: "tenant"},
+	const issuer = "https://idp.example"
+	for name, tc := range map[string]struct {
+		event AuditSetEvent
+		want  map[string]any
+	}{
+		"target": {AuditSetEvent{TenantID: "tenant", Actor: &AuditSetActor{ID: "actor"}, TargetID: "target"}, map[string]any{"format": "iss_sub", "iss": issuer, "sub": "target"}},
+		"actor":  {AuditSetEvent{TenantID: "tenant", Actor: &AuditSetActor{ID: "actor"}}, map[string]any{"format": "iss_sub", "iss": issuer, "sub": "actor"}},
+		"tenant": {AuditSetEvent{TenantID: "tenant"}, map[string]any{"format": "opaque", "id": "tenant"}},
 	} {
-		if got := event.SubjectID(); got["id"] != want || got["format"] != "opaque" {
-			t.Errorf("SubjectID = %v, want %s", got, want)
+		if got := tc.event.SubjectID(issuer); !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: SubjectID = %v, want %v", name, got, tc.want)
 		}
 	}
 }

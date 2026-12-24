@@ -36,10 +36,15 @@ func RunStreams(t *testing.T, newFixture func(*testing.T) StreamFixture) {
 	}{
 		{"ストリームの往復", streamRoundTrip},
 		{"ストリームのテナント", streamTenant},
-		{"連続失敗による無効化", streamAutoDisable},
+		{"状態の変更", streamStatusChange},
+		{"状態の変更と配送", streamStatusDeliveries},
+		{"クライアントのストリーム", clientStream},
+		{"検証の間隔", verificationInterval},
+		{"連続失敗による一時停止", streamAutoPause},
 		{"送信の設定", transmitterConfig},
 		{"受信の設定", receiverConfig},
 		{"配送の往復", deliveryRoundTrip},
+		{"試行の結果", deliveryAttempt},
 		{"配送の取り出し", deliveryClaim},
 		{"配送のやり直しと掃除", deliveryRedeliverAndPurge},
 		{"受理の記録", receivedEvents},
@@ -49,10 +54,11 @@ func RunStreams(t *testing.T, newFixture func(*testing.T) StreamFixture) {
 	}
 }
 
-// failureOwned は連続の失敗の記録を往復から外す。記録は RecordDeliveryFailure と RecordDeliverySuccess だけが更新する。
-var failureOwned = []testing_roundtrip.Exempt{
+// operationOwned は保存が書かない項目を往復から外す。
+var operationOwned = []testing_roundtrip.Exempt{
 	testing_roundtrip.Except("ConsecutiveFailures", "配送の結果だけが更新する"),
 	testing_roundtrip.Except("FirstFailureAt", "配送の結果だけが更新する"),
+	testing_roundtrip.Except("LastVerificationAt", "検証の予約だけが更新する"),
 }
 
 func newStream(f StreamFixture, tenantID string, direction ssdomain.SsfStreamDirection) *ssdomain.SsfStream {
@@ -89,13 +95,15 @@ func streamRoundTrip(t *testing.T, f StreamFixture) {
 	full := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
 	full.EventTypes = []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked, ssdomain.CaepEventTypeCredentialChange}
 	full.Status, full.UpdatedAt, full.AuditEventTypes = ssdomain.SsfStreamStatusDisabled, &updatedAt, []string{"UserCreated"}
-	testing_roundtrip.RequireFullyPopulated(t, *full, failureOwned...)
+	full.StatusChangedBy, full.StatusReason = ssdomain.SsfStreamStatusActorAdmin, "maintenance"
+	full.ClientID, full.EventsRequested, full.Description = "client-"+full.ID, []string{"https://example.com/unknown"}, "receiver"
+	testing_roundtrip.RequireFullyPopulated(t, *full, operationOwned...)
 	saveStream(t, f, full)
 	got := findStream(t, f, f.TenantA, full.ID)
 	if got == nil {
 		t.Fatal("保存したストリームを読めない")
 	}
-	testing_roundtrip.AssertEqual(t, *full, *got, failureOwned...)
+	testing_roundtrip.AssertEqual(t, *full, *got, operationOwned...)
 	// 連続の失敗の記録は配送の結果だけが更新する。保存は記録を書かず、既存の記録を消さない。
 	if got.ConsecutiveFailures != 0 || got.FirstFailureAt != nil {
 		t.Fatalf("新しいストリームの失敗の記録 = (%d, %v)、記録なしのはず", got.ConsecutiveFailures, got.FirstFailureAt)
@@ -105,10 +113,15 @@ func streamRoundTrip(t *testing.T, f StreamFixture) {
 	}
 	forged := *full
 	forged.ConsecutiveFailures, forged.FirstFailureAt = 0, nil
+	forged.Status, forged.StatusChangedBy, forged.StatusReason = ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorReceiver, ""
 	saveStream(t, f, &forged)
 	got = findStream(t, f, f.TenantA, full.ID)
 	if got == nil || got.ConsecutiveFailures != 1 || got.FirstFailureAt == nil || !got.FirstFailureAt.Equal(firstFailure) {
 		t.Fatalf("再保存の後の失敗の記録 = %+v、(1, %v) のままのはず", got, firstFailure)
+	}
+	// 状態は ChangeStatus だけが変える。古い読み取りからの保存で、管理者の停止を外さない。
+	if got.Status != full.Status || got.StatusChangedBy != full.StatusChangedBy || got.StatusReason != full.StatusReason {
+		t.Fatalf("再保存の後の状態 = %+v、%s のままのはず", got, full.Status)
 	}
 	all, err := f.Streams.ListAll(ctx, f.TenantA)
 	if err != nil {
@@ -152,16 +165,203 @@ func streamTenant(t *testing.T, f StreamFixture) {
 	}
 }
 
-// streamAutoDisable は、連続の失敗が回数と経過時間の両方の閾値に達したときだけストリームを無効にし、成功が記録を
-// 消すことを確かめる。配送のジョブは true を受け取ったときだけ無効化を通知する。
+func changeStatus(t *testing.T, f StreamFixture, id string, status ssdomain.SsfStreamStatus, actor ssdomain.SsfStreamStatusActor) *ssdomain.StatusChangeResult {
+	t.Helper()
+	result, err := f.Streams.ChangeStatus(context.Background(), f.TenantA, id, ssdomain.StatusChange{Status: status, Actor: actor, Reason: "by " + string(actor), At: f.Now.Add(time.Hour)})
+	if err != nil {
+		t.Fatalf("ChangeStatus: %v", err)
+	}
+	return result
+}
+
+// streamStatusChange は、状態の変更が変更者と理由を残し、管理者の停止を管理者だけが外せることを確かめる。
 //
-//spec:covers REQ-SHAREDSIGNALS-018: 連続の失敗が回数と経過時間の閾値に達したときに一度だけ有効なストリームを無効にして true を返し、成功は失敗の記録を消すこと。
-func streamAutoDisable(t *testing.T, f StreamFixture) {
+//spec:covers REQ-SHAREDSIGNALS-024: 状態の変更は前の状態を返して変更者と理由を残し、管理者が止めたストリームを受信側と System は変えも消しもせず、別のテナントと存在しないストリームには届かないこと。
+func streamStatusChange(t *testing.T, f StreamFixture) {
 	t.Helper()
 	ctx := context.Background()
 	s := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
 	saveStream(t, f, s)
-	for i := range ssdomain.AutoDisableFailures - 1 {
+	if _, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		status            ssdomain.SsfStreamStatus
+		actor             ssdomain.SsfStreamStatusActor
+		previous, current ssdomain.SsfStreamStatus
+		applied           bool
+	}{
+		{ssdomain.SsfStreamStatusPaused, ssdomain.SsfStreamStatusActorReceiver, ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusPaused, true},
+		{ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusActorAdmin, ssdomain.SsfStreamStatusPaused, ssdomain.SsfStreamStatusDisabled, true},
+		{ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorReceiver, ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusDisabled, false},
+		{ssdomain.SsfStreamStatusPaused, ssdomain.SsfStreamStatusActorSystem, ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusDisabled, false},
+		{ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorAdmin, ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusEnabled, true},
+		{ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusActorReceiver, ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusDisabled, true},
+		{ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorReceiver, ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusEnabled, true},
+	} {
+		result := changeStatus(t, f, s.ID, step.status, step.actor)
+		got := findStream(t, f, f.TenantA, s.ID)
+		if result == nil || result.Previous != step.previous || result.Applied != step.applied || got.Status != step.current {
+			t.Fatalf("%s による %s = (%+v, %s)、want %+v", step.actor, step.status, result, got.Status, step)
+		}
+		if step.applied && (got.StatusChangedBy != step.actor || got.StatusReason != "by "+string(step.actor) || got.UpdatedAt == nil || !got.UpdatedAt.Equal(f.Now.Add(time.Hour))) {
+			t.Fatalf("変更の記録 = %+v", got)
+		}
+	}
+	if got := findStream(t, f, f.TenantA, s.ID); got.ConsecutiveFailures != 0 || got.FirstFailureAt != nil {
+		t.Fatalf("再有効化の後の失敗の記録 = %+v、消えるはず", got)
+	}
+	if result, err := f.Streams.ChangeStatus(ctx, f.TenantB, s.ID, ssdomain.StatusChange{Status: ssdomain.SsfStreamStatusPaused, Actor: ssdomain.SsfStreamStatusActorAdmin, At: f.Now}); err != nil || result != nil {
+		t.Fatalf("別のテナントの ChangeStatus = (%+v, %v)、nil のはず", result, err)
+	}
+
+	changeStatus(t, f, s.ID, ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusActorAdmin)
+	if deleted, err := f.Streams.DeleteUnlessHeld(ctx, f.TenantA, s.ID); err != nil || deleted {
+		t.Fatalf("管理者が止めたストリームの DeleteUnlessHeld = (%v, %v)", deleted, err)
+	}
+	changeStatus(t, f, s.ID, ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorAdmin)
+	if deleted, err := f.Streams.DeleteUnlessHeld(ctx, f.TenantB, s.ID); err != nil || deleted {
+		t.Fatalf("別のテナントの DeleteUnlessHeld = (%v, %v)", deleted, err)
+	}
+	if deleted, err := f.Streams.DeleteUnlessHeld(ctx, f.TenantA, s.ID); err != nil || !deleted || findStream(t, f, f.TenantA, s.ID) != nil {
+		t.Fatalf("DeleteUnlessHeld = (%v, %v)、消えるはず", deleted, err)
+	}
+}
+
+// streamStatusDeliveries は、一時停止が配送を保持し、再有効化が待ち時間をなくし、無効化が未送信の配送を捨てることを
+// 確かめる。Stream Updated Event だけは停止中も取り出せる。
+//
+//spec:covers REQ-SHAREDSIGNALS-018, REQ-SHAREDSIGNALS-008: 一時停止の間は Stream Updated Event だけを取り出して残りを保持し、再有効化で待ち時間なく取り出し、無効化は未送信の配送を捨てて終端の配送と Stream Updated Event を残すこと。
+func streamStatusDeliveries(t *testing.T, f StreamFixture) {
+	t.Helper()
+	ctx := context.Background()
+	s, other := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit), newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
+	saveStream(t, f, s)
+	saveStream(t, f, other)
+	base, later := f.Now.Add(-48*time.Hour), f.Now.Add(time.Hour)
+	pending, waiting, dead := newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusPending, base), newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusFailed, base.Add(time.Second)), newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusDeadLetter, base)
+	waiting.NextAttemptAt = &later
+	update := controlDelivery(f, s, base.Add(2*time.Second))
+	update.StreamUpdate = &ssdomain.StreamUpdatedEvent{Status: ssdomain.SsfStreamStatusPaused}
+	otherPending := newDelivery(f, other, ssdomain.SecurityEventDeliveryStatusPending, later.Add(time.Hour))
+	otherPending.NextAttemptAt = &later
+	for _, d := range []*ssdomain.SecurityEventDelivery{pending, waiting, dead, update, otherPending} {
+		saveDelivery(t, f, d)
+	}
+	claim := func(perStream int) []string {
+		t.Helper()
+		claimed, err := f.Deliveries.ClaimDue(ctx, f.Now, f.Now.Add(time.Minute), perStream, 1000)
+		if err != nil {
+			t.Fatalf("ClaimDue: %v", err)
+		}
+		slices.SortFunc(claimed, func(a, b *ssdomain.SecurityEventDelivery) int { return a.CreatedAt.Compare(b.CreatedAt) })
+		ids := []string{}
+		for _, d := range claimed {
+			if d.StreamID == s.ID {
+				ids = append(ids, d.ID)
+			}
+		}
+		return ids
+	}
+
+	changeStatus(t, f, s.ID, ssdomain.SsfStreamStatusPaused, ssdomain.SsfStreamStatusActorSystem)
+	if got := claim(1); !slices.Equal(got, []string{update.ID}) {
+		t.Fatalf("一時停止中の取り出し = %v、%s だけのはず", got, update.ID)
+	}
+	if got := listDeliveries(t, f, f.TenantA, s.ID); len(got) != 4 {
+		t.Fatalf("一時停止中の配送 = %d 件、すべて残るはず", len(got))
+	}
+	changeStatus(t, f, s.ID, ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorReceiver)
+	if got := claim(10); !slices.Equal(got, []string{pending.ID, waiting.ID, update.ID}) {
+		t.Fatalf("再有効化の後の取り出し = %v、作成順にすべてのはず", got)
+	}
+	// すでに enabled のストリームを enabled にしても、再試行の待ち時間を縮めない。
+	changeStatus(t, f, s.ID, ssdomain.SsfStreamStatusEnabled, ssdomain.SsfStreamStatusActorReceiver)
+	if got := claim(10); len(got) != 0 {
+		t.Fatalf("状態の変わらない有効化の後の取り出し = %v", got)
+	}
+
+	changeStatus(t, f, s.ID, ssdomain.SsfStreamStatusDisabled, ssdomain.SsfStreamStatusActorAdmin)
+	kept := map[string]bool{}
+	for _, d := range listDeliveries(t, f, f.TenantA, s.ID) {
+		kept[d.ID] = true
+	}
+	if len(kept) != 2 || !kept[dead.ID] || !kept[update.ID] {
+		t.Fatalf("無効化の後の配送 = %v、dead_letter と Stream Updated Event だけのはず", kept)
+	}
+	if err := f.Deliveries.DiscardUndelivered(ctx, f.TenantB, s.ID); err != nil || len(listDeliveries(t, f, f.TenantA, s.ID)) != 2 {
+		t.Fatalf("別のテナントの DiscardUndelivered が届いた: %v", err)
+	}
+	if err := f.Deliveries.DiscardUndelivered(ctx, f.TenantA, s.ID); err != nil {
+		t.Fatalf("DiscardUndelivered: %v", err)
+	}
+	if got := listDeliveries(t, f, f.TenantA, s.ID); len(got) != 1 || got[0].ID != dead.ID {
+		t.Fatalf("DiscardUndelivered の後の配送 = %+v", got)
+	}
+	if got := listDeliveries(t, f, f.TenantA, other.ID); len(got) != 1 || got[0].NextAttemptAt == nil || !got[0].NextAttemptAt.Equal(later) {
+		t.Fatalf("ほかのストリームの配送 = %+v、変わらないはず", got)
+	}
+}
+
+// clientStream は、一つのクライアントが持てるストリームをテナントごとに一つに限ることを確かめる。
+//
+//spec:covers REQ-SHAREDSIGNALS-023: 同じテナントの同じクライアントの二つ目の保存だけを拒否し、管理者のストリームと別のテナントは妨げないこと。
+func clientStream(t *testing.T, f StreamFixture) {
+	t.Helper()
+	ctx := context.Background()
+	clientID := "client-" + f.NewID()
+	first, second := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit), newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
+	first.ClientID, second.ClientID = clientID, clientID
+	saveStream(t, f, first)
+	if err := f.Streams.Save(ctx, second); !errors.Is(err, ssdomain.ErrClientStreamExists) {
+		t.Fatalf("二つ目の Save = %v、ErrClientStreamExists のはず", err)
+	}
+	if got := findStream(t, f, f.TenantA, second.ID); got != nil {
+		t.Fatalf("拒否したストリームが残る: %+v", got)
+	}
+	saveStream(t, f, first)
+	saveStream(t, f, newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit))
+	saveStream(t, f, newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit))
+	elsewhere := newStream(f, f.TenantB, ssdomain.SsfStreamDirectionTransmit)
+	elsewhere.ClientID = clientID
+	saveStream(t, f, elsewhere)
+}
+
+// verificationInterval は、検証の予約が間隔ごとに一つだけ成功することを確かめる。
+//
+//spec:covers REQ-SHAREDSIGNALS-025: 検証の予約は、前の予約から間隔が過ぎたときだけ成功し、別のテナントからは成功しないこと。
+func verificationInterval(t *testing.T, f StreamFixture) {
+	t.Helper()
+	ctx := context.Background()
+	s := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
+	saveStream(t, f, s)
+	for _, step := range []struct {
+		tenant string
+		at     time.Duration
+		want   bool
+	}{
+		{f.TenantB, 0, false}, {f.TenantA, 0, true}, {f.TenantA, time.Minute - time.Second, false}, {f.TenantA, time.Minute, true}, {f.TenantA, time.Minute + time.Second, false},
+	} {
+		if got, err := f.Streams.ReserveVerification(ctx, step.tenant, s.ID, f.Now.Add(step.at), time.Minute); err != nil || got != step.want {
+			t.Fatalf("%v 後の ReserveVerification = (%v, %v)、%v のはず", step.at, got, err, step.want)
+		}
+	}
+	saveStream(t, f, s)
+	if got := findStream(t, f, f.TenantA, s.ID); got.LastVerificationAt == nil || !got.LastVerificationAt.Equal(f.Now.Add(time.Minute)) {
+		t.Fatalf("再保存の後の検証の時刻 = %v、消えないはず", got.LastVerificationAt)
+	}
+}
+
+// streamAutoPause は、連続の失敗が回数と経過時間の両方の閾値に達したときだけストリームを一時停止し、成功が記録を
+// 消すことを確かめる。配送のジョブは true を受け取ったときだけ停止を通知する。
+//
+//spec:covers REQ-SHAREDSIGNALS-018: 連続の失敗が回数と経過時間の閾値に達したときに一度だけ有効なストリームを paused にして true を返し、成功は失敗の記録を消すこと。
+func streamAutoPause(t *testing.T, f StreamFixture) {
+	t.Helper()
+	ctx := context.Background()
+	s := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
+	saveStream(t, f, s)
+	for i := range ssdomain.AutoPauseFailures - 1 {
 		if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(time.Duration(i)*time.Second)); err != nil || disabled {
 			t.Fatalf("%d 回目の RecordDeliveryFailure = (%v, %v)、閾値の前は false のはず", i+1, disabled, err)
 		}
@@ -172,23 +372,24 @@ func streamAutoDisable(t *testing.T, f StreamFixture) {
 	if got := findStream(t, f, f.TenantA, s.ID); got == nil || got.ConsecutiveFailures != 0 || got.FirstFailureAt != nil {
 		t.Fatalf("成功の後のストリーム = %+v、失敗の記録は消えるはず", got)
 	}
-	for i := range ssdomain.AutoDisableFailures - 1 {
+	for i := range ssdomain.AutoPauseFailures - 1 {
 		if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now); err != nil || disabled {
 			t.Fatalf("%d 回目の RecordDeliveryFailure = (%v, %v)", i+1, disabled, err)
 		}
 	}
-	// 回数は閾値に達しても、最初の失敗から閾値の時間が経っていなければ無効にしない。
-	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(ssdomain.AutoDisableElapsed-time.Second)); err != nil || disabled {
+	// 回数は閾値に達しても、最初の失敗から閾値の時間が経っていなければ止めない。
+	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(ssdomain.AutoPauseElapsed-time.Second)); err != nil || disabled {
 		t.Fatalf("時間の閾値の前の RecordDeliveryFailure = (%v, %v)、false のはず", disabled, err)
 	}
-	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(ssdomain.AutoDisableElapsed)); err != nil || !disabled {
+	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(ssdomain.AutoPauseElapsed)); err != nil || !disabled {
 		t.Fatalf("両方の閾値に達した RecordDeliveryFailure = (%v, %v)、true のはず", disabled, err)
 	}
-	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(2*ssdomain.AutoDisableElapsed)); err != nil || disabled {
-		t.Fatalf("無効にした後の RecordDeliveryFailure = (%v, %v)、false のはず", disabled, err)
+	if disabled, err := f.Streams.RecordDeliveryFailure(ctx, f.TenantA, s.ID, f.Now.Add(2*ssdomain.AutoPauseElapsed)); err != nil || disabled {
+		t.Fatalf("停止した後の RecordDeliveryFailure = (%v, %v)、false のはず", disabled, err)
 	}
-	if got := findStream(t, f, f.TenantA, s.ID); got == nil || got.Status != ssdomain.SsfStreamStatusDisabled {
-		t.Fatalf("無効にしたストリーム = %+v", got)
+	if got := findStream(t, f, f.TenantA, s.ID); got == nil || got.Status != ssdomain.SsfStreamStatusPaused ||
+		got.StatusChangedBy != ssdomain.SsfStreamStatusActorSystem || got.StatusReason == "" {
+		t.Fatalf("停止したストリーム = %+v", got)
 	}
 }
 
@@ -267,12 +468,9 @@ func newDelivery(f StreamFixture, s *ssdomain.SsfStream, status ssdomain.Securit
 	jti := f.NewID()
 	return &ssdomain.SecurityEventDelivery{
 		ID: f.NewID(), TenantID: s.TenantID, StreamID: s.ID, SetJTI: jti, Status: status, CreatedAt: createdAt,
-		Set: ssdomain.SecurityEventToken{
-			JTI: jti, Issuer: "https://idmagic.example/", Audience: "https://receiver.example/", IssuedAt: createdAt, Compact: "header.payload.signature",
-			Event: ssdomain.CaepEvent{
-				EventType: ssdomain.CaepEventTypeSessionRevoked, Subject: ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: s.TenantID, PrincipalID: f.UserID},
-				Reason: &reason, EventTimestamp: createdAt, InitiatingEntity: ssdomain.InitiatingEntityAdmin,
-			},
+		Event: &ssdomain.CaepEvent{
+			EventType: ssdomain.CaepEventTypeSessionRevoked, Subject: ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeUser, TenantID: s.TenantID, PrincipalID: f.UserID},
+			Reason: &reason, EventTimestamp: createdAt, InitiatingEntity: ssdomain.InitiatingEntityAdmin,
 		},
 	}
 }
@@ -304,16 +502,45 @@ func deliveryRoundTrip(t *testing.T, f StreamFixture) {
 	next, lastError, delivered := f.Now.Add(time.Minute), "timeout", f.Now.Add(2*time.Minute)
 	full := newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusDelivered, f.Now)
 	full.AttemptCount, full.NextAttemptAt, full.LastError, full.DeliveredAt = 2, &next, &lastError, &delivered
-	audit := testing_roundtrip.Except("AuditEvent", "配送は CAEP の SET か監査の記録のどちらか一方を運び、監査の配送は監査の記録と同じ確定で作る")
-	testing_roundtrip.RequireFullyPopulated(t, *full, audit)
+	exclusive := []testing_roundtrip.Exempt{
+		testing_roundtrip.Except("AuditEvent", "配送の内容は一つだけで、監査の配送は監査の記録と同じ確定で作る"),
+		testing_roundtrip.Except("Verification", "配送の内容は一つだけである"),
+		testing_roundtrip.Except("StreamUpdate", "配送の内容は一つだけである"),
+	}
+	testing_roundtrip.RequireFullyPopulated(t, *full, exclusive...)
 	saveDelivery(t, f, full)
 	listed := listDeliveries(t, f, f.TenantA, s.ID)
 	if len(listed) != 1 {
 		t.Fatalf("ListByStream = %+v、1 件のはず", listed)
 	}
-	testing_roundtrip.AssertEqual(t, *full, *listed[0], audit)
+	testing_roundtrip.AssertEqual(t, *full, *listed[0])
 	if leaked := listDeliveries(t, f, f.TenantB, s.ID); len(leaked) != 0 {
 		t.Fatalf("別のテナントの ListByStream = %+v", leaked)
+	}
+
+	state := "state"
+	verification, noState, update := controlDelivery(f, s, f.Now.Add(time.Second)), controlDelivery(f, s, f.Now.Add(2*time.Second)), controlDelivery(f, s, f.Now.Add(3*time.Second))
+	verification.Verification = &ssdomain.VerificationEvent{State: &state}
+	noState.Verification = &ssdomain.VerificationEvent{}
+	update.StreamUpdate = &ssdomain.StreamUpdatedEvent{Status: ssdomain.SsfStreamStatusPaused, Reason: "why"}
+	want := []*ssdomain.SecurityEventDelivery{verification, noState, update}
+	for _, d := range want {
+		saveDelivery(t, f, d)
+	}
+	listed = listDeliveries(t, f, f.TenantA, s.ID)
+	if len(listed) != 4 {
+		t.Fatalf("ListByStream = %+v、4 件のはず", listed)
+	}
+	for i, d := range want {
+		testing_roundtrip.AssertEqual(t, *d, *listed[i+1])
+	}
+}
+
+// controlDelivery は、内容を持たない pending の配送を返す。
+func controlDelivery(f StreamFixture, s *ssdomain.SsfStream, createdAt time.Time) *ssdomain.SecurityEventDelivery {
+	return &ssdomain.SecurityEventDelivery{
+		ID: f.NewID(), TenantID: s.TenantID, StreamID: s.ID, SetJTI: f.NewID(),
+		Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: createdAt,
 	}
 }
 
@@ -365,9 +592,9 @@ func deliveryClaim(t *testing.T, f StreamFixture) {
 }
 
 // deliveryRedeliverAndPurge は、配信不能の配送のやり直しが指定したストリームの dead_letter だけを一度だけ戻し、掃除が
-// 期限より前の終端の配送だけを消すことを確かめる。
+// 状態を問わず期限より前の配送だけを消すことを確かめる。
 //
-//spec:covers REQ-SHAREDSIGNALS-013: 配信不能の配送のやり直しは指定したテナントとストリームの dead_letter だけを pending に一度だけ戻し、掃除は期限より前の終端の配送だけを消すこと。
+//spec:covers REQ-SHAREDSIGNALS-013, REQ-SHAREDSIGNALS-018: 配信不能の配送のやり直しは指定したテナントとストリームの dead_letter だけを pending に一度だけ戻し、掃除は状態を問わず期限より前の配送だけを消すこと。
 func deliveryRedeliverAndPurge(t *testing.T, f StreamFixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -391,20 +618,55 @@ func deliveryRedeliverAndPurge(t *testing.T, f StreamFixture) {
 	if listed := listDeliveries(t, f, f.TenantA, other.ID); len(listed) != 1 || listed[0].Status != ssdomain.SecurityEventDeliveryStatusDeadLetter {
 		t.Fatalf("ほかのストリームの配送 = %+v、dead_letter のままのはず", listed)
 	}
-	old := newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusDelivered, f.Now.Add(-48*time.Hour))
+	old, oldPending := newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusDelivered, f.Now.Add(-48*time.Hour)), newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusPending, f.Now.Add(-48*time.Hour))
 	saveDelivery(t, f, old)
-	if _, err := f.Deliveries.PurgeSettled(ctx, f.Now.Add(-time.Hour)); err != nil {
-		t.Fatalf("PurgeSettled: %v", err)
+	saveDelivery(t, f, oldPending)
+	if _, err := f.Deliveries.PurgeCreatedBefore(ctx, f.Now.Add(-time.Hour)); err != nil {
+		t.Fatalf("PurgeCreatedBefore: %v", err)
 	}
 	listed := listDeliveries(t, f, f.TenantA, s.ID)
-	if slices.ContainsFunc(listed, func(d *ssdomain.SecurityEventDelivery) bool { return d.ID == old.ID }) {
-		t.Fatal("期限より前の配送済みの配送が残る")
+	if slices.ContainsFunc(listed, func(d *ssdomain.SecurityEventDelivery) bool { return d.ID == old.ID || d.ID == oldPending.ID }) {
+		t.Fatal("期限より前の配送が残る")
 	}
 	if len(listed) != 2 {
 		t.Fatalf("掃除の後の配送 = %+v、未完了の 2 件が残るはず", listed)
 	}
 	if listed := listDeliveries(t, f, f.TenantA, other.ID); len(listed) != 1 {
 		t.Fatalf("期限の後の dead_letter = %+v、残るはず", listed)
+	}
+}
+
+// deliveryAttempt は、試行の結果が既存の配送にだけ書かれることを確かめる。
+//
+//spec:covers REQ-SHAREDSIGNALS-006, REQ-SHAREDSIGNALS-018: 試行の結果の保存は状態、回数、次の試行、エラー、配送の時刻だけを変え、送信の間に捨てた配送と別のテナントの配送を作りも変えもしないこと。
+func deliveryAttempt(t *testing.T, f StreamFixture) {
+	t.Helper()
+	ctx := context.Background()
+	s := newStream(f, f.TenantA, ssdomain.SsfStreamDirectionTransmit)
+	saveStream(t, f, s)
+	saved := newDelivery(f, s, ssdomain.SecurityEventDeliveryStatusPending, f.Now)
+	saveDelivery(t, f, saved)
+	next, lastError, delivered := f.Now.Add(time.Minute), "timeout", f.Now.Add(2*time.Minute)
+	attempted := *saved
+	attempted.Status, attempted.AttemptCount, attempted.NextAttemptAt, attempted.LastError, attempted.DeliveredAt = ssdomain.SecurityEventDeliveryStatusFailed, 1, &next, &lastError, &delivered
+	elsewhere := attempted
+	elsewhere.TenantID = f.TenantB
+	if err := f.Deliveries.SaveAttempt(ctx, &elsewhere); err != nil {
+		t.Fatalf("別のテナントの SaveAttempt: %v", err)
+	}
+	testing_roundtrip.AssertEqual(t, *saved, *listDeliveries(t, f, f.TenantA, s.ID)[0])
+	if err := f.Deliveries.SaveAttempt(ctx, &attempted); err != nil {
+		t.Fatalf("SaveAttempt: %v", err)
+	}
+	testing_roundtrip.AssertEqual(t, attempted, *listDeliveries(t, f, f.TenantA, s.ID)[0])
+	if err := f.Deliveries.DiscardUndelivered(ctx, f.TenantA, s.ID); err != nil {
+		t.Fatalf("DiscardUndelivered: %v", err)
+	}
+	if err := f.Deliveries.SaveAttempt(ctx, &attempted); err != nil {
+		t.Fatalf("捨てた配送の SaveAttempt: %v", err)
+	}
+	if got := listDeliveries(t, f, f.TenantA, s.ID); len(got) != 0 {
+		t.Fatalf("捨てた配送が戻った: %+v", got)
 	}
 }
 

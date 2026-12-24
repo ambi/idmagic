@@ -29,6 +29,9 @@ type sharedSignalsServer struct {
 	Module       sharedsignals.Module
 	IdManagement idmanagement.Module
 	QuotaRepo    tenantports.QuotaRepository
+	// AccessTokens と ClientScopes は、受信側のクライアントのトークンと現在の許可を与える。
+	AccessTokens support.AccessTokenVerifier
+	ClientScopes sharedsignals.ClientScopes
 	Emit         func(spec.DomainEvent)
 }
 
@@ -57,19 +60,21 @@ func newSharedSignalsServer(t *testing.T, s sharedSignalsServer) *echo.Echo {
 		Authenticator: &support.Authenticator{
 			Sessions:   sessions.SessionAuthentications(),
 			Privileged: sessions.PrivilegedAuthentications(),
-			Principals: s.IdManagement.Principals(),
+			Principals: s.IdManagement.Principals(), AccessTokens: s.AccessTokens,
 		},
 		AgentRepo: s.IdManagement.AgentRepo, Users: s.IdManagement.UserRepo,
-		QuotaRepo: s.QuotaRepo, JWKResolver: tokensjose.NewJWKResolver(),
+		QuotaRepo: s.QuotaRepo, ClientScopes: s.ClientScopes, JWKResolver: tokensjose.NewJWKResolver(),
 		Emit: func(event spec.DomainEvent) error {
 			emit(event)
 			return nil
 		},
 	}
 	hostTenant, pathTenant := tenants.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
-	return testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
+	e := testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
 		s.Module.RegisterRoutes(g, routes)
 	})
+	s.Module.RegisterPathMetadata(e.Group("/.well-known/ssf-configuration", pathTenant), deps)
+	return e
 }
 
 // browserCSRF は、Cookie とヘッダーの両方で送る double submit のトークンを返す。

@@ -142,6 +142,7 @@ func Register(e *echo.Echo, d Deps) {
 	hostTenant, pathTenant := (tenancy.Module{TenantRepo: d.TenantRepo}).HTTPMiddleware(d.Issuer, d.TenantBaseDomain)
 	tenantGroup := support.RegisterTenantRoutes(e, hostTenant, pathTenant, func(g *echo.Group) { registerTenantRoutes(g, d) })
 	d.OAuth2.RegisterMcpPathMetadata(e.Group("/.well-known/oauth-protected-resource/realms/:tenant_id", pathTenant), d.Deps)
+	d.SharedSignals.RegisterPathMetadata(e.Group("/.well-known/ssf-configuration", pathTenant), d.Deps)
 
 	// 制御面の経路は管理発行の API アクセストークンを受けない。
 	authenticator := newAuthenticator(d, nil)
@@ -269,7 +270,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	jobEnqueuer := d.Jobs.Enqueuer
 
 	// User と Agent を止める IdManagement の操作は、管理 API でも管理 API の外でも、この反応器を必須の依存として受け取る。
-	revocationReactor := d.SharedSignals.AgentRevocationReactor(d.IdManagement.AgentRepo, d.SigningKeys.KeyStore, d.Issuer, d.Emit)
+	revocationReactor := d.SharedSignals.AgentRevocationReactor(d.IdManagement.AgentRepo, d.Emit)
 	// 以降の経路が発行する Authentication と OAuth2 のイベントは、記録の後に User の失効へ反応させる。
 	d.Emit = userRevocationEmit(d.Emit, revocationReactor)
 
@@ -372,7 +373,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Deps: d.Deps, Authenticator: authenticator,
 		AgentRepo: d.IdManagement.AgentRepo, JWKResolver: d.JWKResolver,
 		Users: d.IdManagement.UserRepo, EndUserSessions: endUserSessions(d.Authentication.SessionStore),
-		QuotaRepo: d.Tenancy.QuotaRepo,
+		QuotaRepo: d.Tenancy.QuotaRepo, ClientScopes: d.OAuth2.RegisteredClientScopes,
 		Emit: func(event spec.DomainEvent) error {
 			if d.Emit != nil {
 				d.Emit(event)

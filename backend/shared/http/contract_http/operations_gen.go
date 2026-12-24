@@ -1400,6 +1400,33 @@ func (CreateScimUser) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
+// CreateSsfStreamConfiguration は操作 CreateSsfStreamConfiguration が宣言した状態コードの応答だけを書く。
+type CreateSsfStreamConfiguration struct{}
+
+func (CreateSsfStreamConfiguration) Status201(c *echo.Context, body Body) error {
+	return body.writeWith(c, 201)
+}
+
+func (CreateSsfStreamConfiguration) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (CreateSsfStreamConfiguration) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (CreateSsfStreamConfiguration) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (CreateSsfStreamConfiguration) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
+func (CreateSsfStreamConfiguration) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
 // CreateTenant は操作 CreateTenant が宣言した状態コードの応答だけを書く。
 type CreateTenant struct{}
 
@@ -2028,6 +2055,25 @@ func (DeleteSsfStream) Status403(c *echo.Context, body Body) error {
 }
 
 func (DeleteSsfStream) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+// DeleteSsfStreamConfiguration は操作 DeleteSsfStreamConfiguration が宣言した状態コードの応答だけを書く。
+type DeleteSsfStreamConfiguration struct{}
+
+func (DeleteSsfStreamConfiguration) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (DeleteSsfStreamConfiguration) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DeleteSsfStreamConfiguration) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (DeleteSsfStreamConfiguration) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
@@ -4007,6 +4053,20 @@ func (GetSsfStream) Status403(c *echo.Context, body Body) error {
 
 func (GetSsfStream) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
+}
+
+// GetSsfTransmitterConfiguration は操作 GetSsfTransmitterConfiguration が宣言した状態コードの応答だけを書く。
+type GetSsfTransmitterConfiguration struct{}
+
+func (GetSsfTransmitterConfiguration) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+// GetSsfTransmitterPathConfiguration は操作 GetSsfTransmitterPathConfiguration が宣言した状態コードの応答だけを書く。
+type GetSsfTransmitterPathConfiguration struct{}
+
+func (GetSsfTransmitterPathConfiguration) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
 }
 
 // GetSystemAuditEvent は操作 GetSystemAuditEvent が宣言した状態コードの応答だけを書く。
@@ -6466,6 +6526,44 @@ func (ReadinessProbe) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
+// ReadSsfStreamConfiguration は操作 ReadSsfStreamConfiguration が宣言した状態コードの応答だけを書く。
+type ReadSsfStreamConfiguration struct{}
+
+func (ReadSsfStreamConfiguration) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ReadSsfStreamConfiguration) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ReadSsfStreamConfiguration) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ReadSsfStreamConfiguration) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+// ReadSsfStreamStatus は操作 ReadSsfStreamStatus が宣言した状態コードの応答だけを書く。
+type ReadSsfStreamStatus struct{}
+
+func (ReadSsfStreamStatus) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ReadSsfStreamStatus) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ReadSsfStreamStatus) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ReadSsfStreamStatus) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 // ReceiveSecurityEvent は操作 ReceiveSecurityEvent が宣言した状態コードの応答だけを書く。
 type ReceiveSecurityEvent struct{}
 
@@ -6970,6 +7068,29 @@ func (ReorderMyApplications) Status401(c *echo.Context, body Body) error {
 
 func (ReorderMyApplications) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+// ReplaceSsfStreamConfiguration は操作 ReplaceSsfStreamConfiguration が宣言した状態コードの応答だけを書く。
+type ReplaceSsfStreamConfiguration struct{}
+
+func (ReplaceSsfStreamConfiguration) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ReplaceSsfStreamConfiguration) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (ReplaceSsfStreamConfiguration) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ReplaceSsfStreamConfiguration) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ReplaceSsfStreamConfiguration) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
 }
 
 // ReportDirectoryConnectorHeartbeat は操作 ReportDirectoryConnectorHeartbeat が宣言した状態コードの応答だけを書く。
@@ -9231,6 +9352,52 @@ func (UpdateSsfStream) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
+// UpdateSsfStreamConfiguration は操作 UpdateSsfStreamConfiguration が宣言した状態コードの応答だけを書く。
+type UpdateSsfStreamConfiguration struct{}
+
+func (UpdateSsfStreamConfiguration) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateSsfStreamConfiguration) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateSsfStreamConfiguration) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateSsfStreamConfiguration) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateSsfStreamConfiguration) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+// UpdateSsfStreamStatus は操作 UpdateSsfStreamStatus が宣言した状態コードの応答だけを書く。
+type UpdateSsfStreamStatus struct{}
+
+func (UpdateSsfStreamStatus) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateSsfStreamStatus) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateSsfStreamStatus) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateSsfStreamStatus) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateSsfStreamStatus) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 // UpdateTenant は操作 UpdateTenant が宣言した状態コードの応答だけを書く。
 type UpdateTenant struct{}
 
@@ -9564,6 +9731,33 @@ func (UserInfo) Status403(c *echo.Context, body Body) error {
 
 func (UserInfo) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
+}
+
+// VerifySsfStream は操作 VerifySsfStream が宣言した状態コードの応答だけを書く。
+type VerifySsfStream struct{}
+
+func (VerifySsfStream) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (VerifySsfStream) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (VerifySsfStream) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (VerifySsfStream) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (VerifySsfStream) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (VerifySsfStream) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
 }
 
 // WriteMcpAssignments は操作 WriteMcpAssignments が宣言した状態コードの応答だけを書く。

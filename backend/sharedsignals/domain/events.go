@@ -63,6 +63,36 @@ type SsfStreamDisabled struct {
 func (e *SsfStreamDisabled) EventType() string     { return "SsfStreamDisabled" }
 func (e *SsfStreamDisabled) OccurredAt() time.Time { return e.At }
 
+// SsfStreamAutoDisabled は、作ったクライアントが許可を失ったストリームを自動的に無効化した事実である。
+type SsfStreamAutoDisabled struct {
+	At       time.Time `json:"-"`
+	TenantID string    `json:"tenantId"`
+	StreamID string    `json:"streamId"`
+}
+
+func (e *SsfStreamAutoDisabled) EventType() string     { return "SsfStreamAutoDisabled" }
+func (e *SsfStreamAutoDisabled) OccurredAt() time.Time { return e.At }
+
+// SsfStreamPaused は受信側が自身のストリームを一時停止した事実である。
+type SsfStreamPaused struct {
+	At       time.Time `json:"-"`
+	TenantID string    `json:"tenantId"`
+	StreamID string    `json:"streamId"`
+}
+
+func (e *SsfStreamPaused) EventType() string     { return "SsfStreamPaused" }
+func (e *SsfStreamPaused) OccurredAt() time.Time { return e.At }
+
+// SsfStreamAutoPaused は連続の失敗でストリームを自動的に一時停止した事実である。
+type SsfStreamAutoPaused struct {
+	At       time.Time `json:"-"`
+	TenantID string    `json:"tenantId"`
+	StreamID string    `json:"streamId"`
+}
+
+func (e *SsfStreamAutoPaused) EventType() string     { return "SsfStreamAutoPaused" }
+func (e *SsfStreamAutoPaused) OccurredAt() time.Time { return e.At }
+
 type SsfStreamEnabled struct {
 	At       time.Time `json:"-"`
 	TenantID string    `json:"tenantId"`

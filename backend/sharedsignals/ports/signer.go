@@ -2,13 +2,8 @@ package ports
 
 import "context"
 
-// SecurityEventTokenSigner signs RFC 8417 claims into a compact PS256 JWT
-// using the given tenant's active signing key. It is a port so the
-// use_cases layer (usecases.BuildAndSignSecurityEventToken) never depends
-// on the adapters-layer JWT signing package directly (Clean Architecture
-// layering, enforced by `mise run check-boundaries`); the composition root
-// injects an implementation that wraps SigningKeys' KeyStore + the shared
-// PS256 signer (decisions 3/7: reuse existing key management).
+// SecurityEventTokenSigner は SET のクレームを、テナントの ssf_signing の有効な鍵で署名し、
+// compact serialization の JWT を返す。
 type SecurityEventTokenSigner interface {
 	Sign(ctx context.Context, tenantID string, claims map[string]any) (compact string, err error)
 }

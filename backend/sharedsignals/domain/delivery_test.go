@@ -20,24 +20,14 @@ func validCaepEvent() ssdomain.CaepEvent {
 	}
 }
 
-func validSecurityEventToken() ssdomain.SecurityEventToken {
-	return ssdomain.SecurityEventToken{
-		JTI:      "jti_1",
-		Issuer:   "https://idmagic.example",
-		Audience: "https://receiver.example",
-		IssuedAt: time.Now().UTC(),
-		Event:    validCaepEvent(),
-		Compact:  "eyJ...",
-	}
-}
-
 func validDelivery() ssdomain.SecurityEventDelivery {
+	event := validCaepEvent()
 	return ssdomain.SecurityEventDelivery{
 		ID:        "delivery_1",
 		TenantID:  "tenant-a",
 		StreamID:  "stream_1",
 		SetJTI:    "jti_1",
-		Set:       validSecurityEventToken(),
+		Event:     &event,
 		Status:    ssdomain.SecurityEventDeliveryStatusPending,
 		CreatedAt: time.Now().UTC(),
 	}
@@ -54,7 +44,15 @@ func TestSecurityEventDeliveryValidateHappyAndFailure(t *testing.T) {
 		{"ok", func(*ssdomain.SecurityEventDelivery) {}, false},
 		{"bad status", func(d *ssdomain.SecurityEventDelivery) { d.Status = ssdomain.SecurityEventDeliveryStatus("x") }, true},
 		{"negative attempt count", func(d *ssdomain.SecurityEventDelivery) { d.AttemptCount = -1 }, true},
-		{"invalid nested set", func(d *ssdomain.SecurityEventDelivery) { d.Set.Compact = "" }, true},
+		{"invalid event", func(d *ssdomain.SecurityEventDelivery) { d.Event.EventType = "x" }, true},
+		{"no content", func(d *ssdomain.SecurityEventDelivery) { d.Event = nil }, true},
+		{"two contents", func(d *ssdomain.SecurityEventDelivery) { d.Verification = &ssdomain.VerificationEvent{} }, true},
+		{"verification", func(d *ssdomain.SecurityEventDelivery) {
+			d.Event, d.Verification = nil, &ssdomain.VerificationEvent{}
+		}, false},
+		{"invalid stream update", func(d *ssdomain.SecurityEventDelivery) {
+			d.Event, d.StreamUpdate = nil, &ssdomain.StreamUpdatedEvent{Status: "x"}
+		}, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

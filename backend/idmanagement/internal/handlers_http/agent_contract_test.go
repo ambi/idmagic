@@ -38,7 +38,7 @@ func TestAgentDisableRetriesRevocationAtTheOriginalTime(t *testing.T) {
 	f := newIdmRefusalServer(t, func(server *testing_server.Server) {
 		signals := sharedsignals.NewMemoryModule()
 		signals.RevocationEpochRepo = epochs
-		server.Routes.Reactor = signals.AgentRevocationReactor(server.Module.AgentRepo, nil, server.Issuer, server.Emit)
+		server.Routes.Reactor = signals.AgentRevocationReactor(server.Module.AgentRepo, server.Emit)
 	})
 	tenantID := tenancydomain.DefaultTenantID
 	session := f.seedSession(t, "agent-disable-retry", tenantID, idmRefusalAdmin)

@@ -16,7 +16,7 @@ import (
 // レルムの IdMagic API の識別子は iss と同じレルムの発行者識別子なので、署名器のデフォルト値
 // ではなくテナント文脈の発行者識別子が aud に入ることを読む。
 //
-//spec:covers REQ-OAUTH2-001, RFC9068-DEFAULT-AUDIENCE: resource を指定しない発行では、account スコープを含めば aud がテナント文脈の発行者識別子に、含まなければ client_id になり、resource の指定は推定より優先する。
+//spec:covers REQ-OAUTH2-001, RFC9068-DEFAULT-AUDIENCE: resource を指定しない発行では、account または SSF のスコープを含めば aud がテナント文脈の発行者識別子に、含まなければ client_id になり、resource の指定は推定より優先する。
 func TestAccessTokenWithoutResourceInfersAudienceFromScope(t *testing.T) {
 	ks, err := testing_keys.NewDefaultTenantKeyStore("acme")
 	if err != nil {
@@ -34,6 +34,7 @@ func TestAccessTokenWithoutResourceInfersAudienceFromScope(t *testing.T) {
 	}{
 		{name: "account スコープはレルムの IdMagic API", scopes: []string{"openid", "account:read"}, want: realmAPI},
 		{name: "細かい account スコープも同じ", scopes: []string{"account:mfa:write"}, want: realmAPI},
+		{name: "SSF のスコープもレルムの IdMagic API", scopes: []string{"ssf.manage"}, want: realmAPI},
 		{name: "account スコープが無ければ client_id", scopes: []string{"openid", "idmagic.account"}, want: "c1"},
 		{name: "resource の指定は推定より優先する", scopes: []string{"account:read"}, audiences: []string{"https://mcp.example"}, want: "https://mcp.example"},
 	} {

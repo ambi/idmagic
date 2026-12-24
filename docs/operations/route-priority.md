@@ -131,7 +131,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：240
+経路の数：243
 
 | 経路 | メソッド |
 | --- | --- |
@@ -374,11 +374,14 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/scim/v2/ServiceProviderConfig` | GET |
 | `/scim/v2/Users` | GET, POST |
 | `/scim/v2/Users/{id}` | DELETE, GET, PATCH, PUT |
+| `/ssf/status` | GET, POST |
+| `/ssf/stream` | DELETE, GET, PATCH, POST, PUT |
 | `/ssf/streams/{stream_id}/events` | POST |
+| `/ssf/verify` | POST |
 
 ## `interactive_auth`
 
-経路の数：59
+経路の数：61
 
 | 経路 | メソッド |
 | --- | --- |
@@ -387,6 +390,8 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/.well-known/oauth-protected-resource/mcp/{path}` | GET |
 | `/.well-known/oauth-protected-resource/realms/{tenant_id}/mcp/{path}` | GET |
 | `/.well-known/openid-configuration` | GET |
+| `/.well-known/ssf-configuration` | GET |
+| `/.well-known/ssf-configuration/realms/{tenant_id}` | GET |
 | `/api/account/v1/step-up/complete` | POST |
 | `/api/account/v1/step-up/start` | POST |
 | `/api/account/v1/step-up/webauthn/challenge` | POST |

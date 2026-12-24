@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -30,9 +31,10 @@ func newAuditFixture(t *testing.T, auditTypes []string) *auditFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	streams, deliveries := ssmemory.NewLinkedRepositories()
 	f := &auditFixture{
-		streams: ssmemory.NewSsfStreamRepository(), configs: ssmemory.NewSsfTransmitterConfigRepository(),
-		deliveries: ssmemory.NewSecurityEventDeliveryRepository(), signer: &capturingSigner{}, pusher: &fakePusher{},
+		streams: streams, configs: ssmemory.NewSsfTransmitterConfigRepository(),
+		deliveries: deliveries, signer: &capturingSigner{}, pusher: &fakePusher{},
 		emitted: &[]spec.DomainEvent{}, now: now,
 	}
 	f.stream = &ssdomain.SsfStream{ID: "s1", TenantID: "tenant-a", Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: auditTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}
@@ -44,8 +46,9 @@ func newAuditFixture(t *testing.T, auditTypes []string) *auditFixture {
 	}
 	f.deps = ssusecases.DeliverDeps{
 		DeliveryRepo: f.deliveries, TransmitterConfigRepo: f.configs, StreamRepo: f.streams, Pusher: f.pusher,
-		Signer: f.signer, Issuer: "https://idp.example",
-		Emit: func(e spec.DomainEvent) error { *f.emitted = append(*f.emitted, e); return nil },
+		Signer:    f.signer,
+		IssuerFor: func(context.Context, string) (string, error) { return "https://idp.example", nil },
+		Emit:      func(e spec.DomainEvent) error { *f.emitted = append(*f.emitted, e); return nil },
 	}
 	return f
 }
@@ -56,6 +59,23 @@ func (f *auditFixture) capture(t *testing.T, id, eventType string) {
 	if err := ssusecases.CaptureAuditEvent(context.Background(), f.streams, f.deliveries, event, f.now); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (f *auditFixture) setStatus(t *testing.T, status ssdomain.SsfStreamStatus) {
+	t.Helper()
+	if _, err := f.streams.ChangeStatus(t.Context(), "tenant-a", "s1", ssdomain.StatusChange{Status: status, Actor: ssdomain.SsfStreamStatusActorReceiver, At: f.now}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (f *auditFixture) countEvents(eventType string) int {
+	n := 0
+	for _, e := range *f.emitted {
+		if e.EventType() == eventType {
+			n++
+		}
+	}
+	return n
 }
 
 func (f *auditFixture) list(t *testing.T) []*ssdomain.SecurityEventDelivery {
@@ -88,7 +108,7 @@ func TestAuditDeliverySignsMinimalSet(t *testing.T) {
 	if strings.Contains(fmt.Sprint(claims), "a@example.com") {
 		t.Fatalf("claims contain personal data: %v", claims)
 	}
-	if claims["sub_id"].(map[string]any)["id"] != "u2" || claims["aud"] != "aud" || claims["iss"] != "https://idp.example" {
+	if !reflect.DeepEqual(claims["sub_id"], map[string]any{"format": "iss_sub", "iss": "https://idp.example", "sub": "u2"}) || claims["aud"] != "aud" || claims["iss"] != "https://idp.example" {
 		t.Fatalf("claims = %#v", claims)
 	}
 	f.pusher.err = nil
@@ -122,67 +142,199 @@ func TestCaptureSelectsSubscribedStreams(t *testing.T) {
 	if got := f.list(t); len(got) != 1 || got[0].AuditEvent == nil || got[0].AuditEvent.EventID != "match" || got[0].SetJTI == "" {
 		t.Fatalf("deliveries = %+v", got)
 	}
-	disabled := *f.stream
-	disabled.Status = ssdomain.SsfStreamStatusDisabled
-	if err := f.streams.Save(context.Background(), &disabled); err != nil {
-		t.Fatal(err)
+	f.setStatus(t, ssdomain.SsfStreamStatusPaused)
+	f.capture(t, "while-paused", "UserCreated")
+	if got := f.list(t); len(got) != 2 {
+		t.Fatalf("captured while paused: %d", len(got))
 	}
+	f.setStatus(t, ssdomain.SsfStreamStatusDisabled)
 	f.capture(t, "while-disabled", "UserCreated")
-	if got := f.list(t); len(got) != 1 {
-		t.Fatalf("captured while disabled: %d", len(got))
+	if got := f.list(t); len(got) != 0 {
+		t.Fatalf("captured or held while disabled: %d", len(got))
 	}
 }
 
-//spec:covers REQ-SHAREDSIGNALS-018: 閾値で無効化し、配送が止まり、再有効化で再開する。
-//spec:covers EX-SHAREDSIGNALS-018-01: 閾値で無効化する。
-//spec:covers SSF10-STATUS-NO-TRANSMIT: disabled のストリームへ送らない。
-func TestConsecutiveFailuresDisableStream(t *testing.T) {
+//spec:covers REQ-SHAREDSIGNALS-018, EX-SHAREDSIGNALS-018-01, EX-SHAREDSIGNALS-018-02: 閾値で一時停止し、停止中の監査も保持し、再有効化で保持した配送をすべて作成順に送る。
+//spec:covers SSF10-STATUS-NO-TRANSMIT: 一時停止中は Stream Updated Event だけを送る。
+//spec:covers REQ-SHAREDSIGNALS-027, EX-SHAREDSIGNALS-027-01, SSF10-STREAM-UPDATED: 自動の停止を Stream Updated Event で知らせる。
+func TestConsecutiveFailuresPauseTheStreamAndHoldDeliveries(t *testing.T) {
 	f := newAuditFixture(t, []string{"*"})
 	f.pusher.err = errors.New("receiver unreachable")
 	now := f.now
-	for i := range ssdomain.AutoDisableFailures {
-		f.capture(t, fmt.Sprintf("e%d", i), "UserCreated")
+	process := func() {
+		t.Helper()
 		if _, err := ssusecases.ProcessDueDeliveries(context.Background(), f.deps, now, 100); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for i := range ssdomain.AutoPauseFailures {
+		f.now = now
+		f.capture(t, fmt.Sprintf("e%02d", i), "UserCreated")
+		process()
 		now = now.Add(4 * time.Minute)
 	}
 	stream, err := f.streams.FindByID(context.Background(), "tenant-a", "s1")
-	if err != nil || stream.Status != ssdomain.SsfStreamStatusDisabled {
+	if err != nil || stream.Status != ssdomain.SsfStreamStatusPaused || stream.StatusChangedBy != ssdomain.SsfStreamStatusActorSystem {
 		t.Fatalf("stream = %+v err=%v", stream, err)
 	}
-	autoDisabled := 0
-	for _, e := range *f.emitted {
-		if e.EventType() == "SsfStreamAutoDisabled" {
-			autoDisabled++
-		}
+	if f.countEvents("SsfStreamAutoPaused") != 1 || f.countEvents("SsfStreamAutoDisabled") != 0 {
+		t.Fatalf("events = %v", eventTypes(*f.emitted))
 	}
-	if autoDisabled != 1 {
-		t.Fatalf("SsfStreamAutoDisabled = %d", autoDisabled)
-	}
+	f.now = now
+	f.capture(t, "while-paused", "UserCreated")
+
+	f.pusher.err = nil
 	calls := f.pusher.calls
-	later := now.Add(2 * time.Hour)
-	if _, err := ssusecases.ProcessDueDeliveries(context.Background(), f.deps, later, 100); err != nil {
-		t.Fatal(err)
+	now = now.Add(2 * time.Hour)
+	process()
+	process()
+	if f.pusher.calls != calls+1 {
+		t.Fatalf("sent %d while paused, want only the stream-updated event", f.pusher.calls-calls)
 	}
-	if f.pusher.calls != calls {
-		t.Fatal("sent to a disabled stream")
+	updated, ok := f.signer.claims["events"].(map[string]any)[streamUpdatedURI].(map[string]any)
+	if !ok || updated["status"] != "paused" {
+		t.Fatalf("claims = %v", f.signer.claims)
 	}
-	admin := ssusecases.AdminStreamDeps{StreamRepo: f.streams, Emit: f.deps.Emit}
-	ctx := adminStreamTestCtx()
-	if _, err := ssusecases.EnableSsfStream(ctx, admin, "s1", later); err != nil {
+
+	admin := ssusecases.AdminStreamDeps{StreamRepo: f.streams, DeliveryRepo: f.deliveries, Emit: f.deps.Emit}
+	if _, err := ssusecases.EnableSsfStream(adminStreamTestCtx(), admin, "s1", now); err != nil {
 		t.Fatal(err)
 	}
 	stream, _ = f.streams.FindByID(context.Background(), "tenant-a", "s1")
 	if stream.ConsecutiveFailures != 0 || stream.FirstFailureAt != nil {
 		t.Fatalf("failures not cleared: %+v", stream)
 	}
-	f.pusher.err = nil
-	if _, err := ssusecases.ProcessDueDeliveries(context.Background(), f.deps, later.Add(3*time.Minute), 100); err != nil {
+	for range 4 {
+		process()
+	}
+	for _, d := range f.list(t) {
+		if d.AuditEvent != nil && d.Status != ssdomain.SecurityEventDeliveryStatusDelivered && d.Status != ssdomain.SecurityEventDeliveryStatusDeadLetter {
+			t.Fatalf("held delivery did not resume: %+v", d)
+		}
+		if d.AuditEvent != nil && d.AuditEvent.EventID == "while-paused" && d.Status != ssdomain.SecurityEventDeliveryStatusDelivered {
+			t.Fatalf("the event captured while paused was lost: %+v", d)
+		}
+	}
+}
+
+// 前の成功で連続の失敗は途切れる。同じ周に成功と失敗が続いても、失敗は 1 回から数え直す。
+//
+//spec:covers REQ-SHAREDSIGNALS-018: 受理された配送は、その周の後の失敗より前に連続の失敗の記録を消す。
+func TestAcceptedDeliveryResetsTheFailureCountWithinACycle(t *testing.T) {
+	f := newAuditFixture(t, []string{"*"})
+	for range 5 {
+		if _, err := f.streams.RecordDeliveryFailure(t.Context(), "tenant-a", "s1", f.now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.capture(t, "e1", "UserCreated")
+	f.now = f.now.Add(time.Second)
+	f.capture(t, "e2", "UserCreated")
+	f.deps.Pusher = &scriptedPusher{errs: []error{nil, errors.New("down")}}
+	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 100); err != nil {
 		t.Fatal(err)
 	}
-	if f.pusher.calls == calls {
-		t.Fatal("held deliveries did not resume")
+	if stream, _ := f.streams.FindByID(t.Context(), "tenant-a", "s1"); stream.ConsecutiveFailures != 1 {
+		t.Fatalf("consecutive failures = %d, want 1", stream.ConsecutiveFailures)
+	}
+}
+
+// statusChangingPusher は最初の配送の間にストリームを無効化する。
+type statusChangingPusher struct {
+	f     *auditFixture
+	t     *testing.T
+	calls int
+}
+
+func (p *statusChangingPusher) Push(ctx context.Context, _, _, _ string) error {
+	p.calls++
+	if _, err := p.f.streams.ChangeStatus(ctx, "tenant-a", "s1", ssdomain.StatusChange{
+		Status: ssdomain.SsfStreamStatusDisabled, Actor: ssdomain.SsfStreamStatusActorReceiver, At: p.f.now,
+	}); err != nil {
+		p.t.Error(err)
+	}
+	return errors.New("down")
+}
+
+//spec:covers REQ-SHAREDSIGNALS-008, SSF10-STATUS-NO-TRANSMIT: 送信の間に無効化したストリームの配送を、試行の結果の保存で戻さない。
+func TestDisablingDuringAPushDoesNotResurrectTheDelivery(t *testing.T) {
+	f := newAuditFixture(t, []string{"*"})
+	f.capture(t, "e1", "UserCreated")
+	f.capture(t, "e2", "UserCreated")
+	pusher := &statusChangingPusher{f: f, t: t}
+	f.deps.Pusher = pusher
+	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 100); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.list(t); len(got) != 0 || pusher.calls != 1 {
+		t.Fatalf("calls=%d deliveries=%+v", pusher.calls, got)
+	}
+}
+
+func (f *auditFixture) ownByClient(t *testing.T, scopes ssusecases.ClientScopes) {
+	t.Helper()
+	if err := f.streams.Delete(t.Context(), "tenant-a", "s1"); err != nil {
+		t.Fatal(err)
+	}
+	f.stream.ClientID = "client-1"
+	if err := f.streams.Save(t.Context(), f.stream); err != nil {
+		t.Fatal(err)
+	}
+	f.deps.ClientScopes = scopes
+}
+
+//spec:covers REQ-SHAREDSIGNALS-026, EX-SHAREDSIGNALS-026-01, REQ-SHAREDSIGNALS-027: クライアントが消えたか許可を失ったストリームは、接続せずに無効化し、配送を捨て、Stream Updated Event を作らない。
+func TestLostClientPermissionDisablesTheStream(t *testing.T) {
+	for name, scopes := range map[string][]string{"deleted": nil, "read only": {"ssf.read"}} {
+		t.Run(name, func(t *testing.T) {
+			f := newAuditFixture(t, []string{"*"})
+			f.ownByClient(t, func(_ context.Context, tenantID, clientID string) ([]string, error) {
+				if tenantID != "tenant-a" || clientID != "client-1" {
+					t.Fatalf("looked up %s/%s", tenantID, clientID)
+				}
+				return scopes, nil
+			})
+			f.capture(t, "e1", "UserCreated")
+			for range 2 {
+				if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 100); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stream, _ := f.streams.FindByID(t.Context(), "tenant-a", "s1")
+			if f.pusher.calls != 0 || stream.Status != ssdomain.SsfStreamStatusDisabled || stream.StatusChangedBy != ssdomain.SsfStreamStatusActorSystem {
+				t.Fatalf("calls=%d stream=%+v", f.pusher.calls, stream)
+			}
+			if got := f.list(t); len(got) != 0 {
+				t.Fatalf("deliveries = %+v", got)
+			}
+			if got := eventTypes(*f.emitted); len(got) != 1 || got[0] != "SsfStreamAutoDisabled" {
+				t.Fatalf("events = %v", got)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-SHAREDSIGNALS-026: 許可を確かめられない間は接続せず、試行の回数を使わず、確かめられたら送る。
+func TestUnverifiablePermissionKeepsTheDelivery(t *testing.T) {
+	f := newAuditFixture(t, []string{"*"})
+	f.ownByClient(t, nil)
+	f.capture(t, "e1", "UserCreated")
+	unavailable := func(context.Context, string, string) ([]string, error) { return nil, errors.New("storage down") }
+	now := f.now
+	for _, scopes := range []ssusecases.ClientScopes{nil, unavailable} {
+		f.deps.ClientScopes = scopes
+		if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, now, 100); err == nil {
+			t.Fatal("want the failure to be reported")
+		}
+		got := f.list(t)
+		if f.pusher.calls != 0 || len(got) != 1 || got[0].AttemptCount != 0 || got[0].Status != ssdomain.SecurityEventDeliveryStatusPending {
+			t.Fatalf("calls=%d deliveries=%+v", f.pusher.calls, got)
+		}
+		now = now.Add(time.Hour)
+	}
+	f.deps.ClientScopes = func(context.Context, string, string) ([]string, error) { return []string{"ssf.manage"}, nil }
+	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, now, 100); err != nil || f.pusher.calls != 1 {
+		t.Fatalf("calls=%d err=%v", f.pusher.calls, err)
 	}
 }
 

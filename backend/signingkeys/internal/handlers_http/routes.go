@@ -58,7 +58,7 @@ func publicKeys(ctx context.Context, store signingports.KeyStore) ([]*signingdom
 	if err != nil {
 		return nil, err
 	}
-	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning} {
+	for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageSsfSigning} {
 		additional, err := store.ListPublicKeys(signingports.WithKeyUsage(ctx, usage), now)
 		if err != nil {
 			return nil, err

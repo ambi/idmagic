@@ -8,7 +8,62 @@ package db_postgres
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const changeSsfStreamStatus = `-- name: ChangeSsfStreamStatus :one
+WITH prior AS (
+  SELECT p.id,p.status FROM ssf_streams p WHERE p.tenant_id=$1 AND p.id=$2 FOR UPDATE
+), changed AS (
+  UPDATE ssf_streams s SET
+    status=$3::text,status_changed_by=$4::text,status_reason=$5::text,
+    updated_at=$6::timestamptz,
+    consecutive_failures=CASE WHEN $3::text='enabled' THEN 0 ELSE s.consecutive_failures END,
+    first_failure_at=CASE WHEN $3::text='enabled' THEN NULL ELSE s.first_failure_at END
+  FROM prior
+  WHERE s.id=prior.id AND ($4::text='admin'
+    OR NOT (s.status='disabled' AND s.status_changed_by IS NOT DISTINCT FROM 'admin'))
+  RETURNING s.id,prior.status AS previous_status
+), discarded AS (
+  DELETE FROM security_event_deliveries d USING changed
+  WHERE d.stream_id=changed.id AND $3::text='disabled'
+    AND d.status IN ('pending','failed') AND NOT (d.set_payload ? 'stream_update')
+), resumed AS (
+  UPDATE security_event_deliveries d SET next_attempt_at=NULL FROM changed
+  WHERE d.stream_id=changed.id AND $3::text='enabled' AND changed.previous_status<>'enabled'
+    AND d.status IN ('pending','failed')
+)
+SELECT prior.status AS previous_status,EXISTS (SELECT 1 FROM changed)::boolean AS applied FROM prior
+`
+
+type ChangeSsfStreamStatusParams struct {
+	TenantID string
+	ID       string
+	Status   string
+	Actor    string
+	Reason   string
+	Now      time.Time
+}
+
+type ChangeSsfStreamStatusRow struct {
+	PreviousStatus string
+	Applied        bool
+}
+
+func (q *Queries) ChangeSsfStreamStatus(ctx context.Context, arg ChangeSsfStreamStatusParams) (*ChangeSsfStreamStatusRow, error) {
+	row := q.db.QueryRow(ctx, changeSsfStreamStatus,
+		arg.TenantID,
+		arg.ID,
+		arg.Status,
+		arg.Actor,
+		arg.Reason,
+		arg.Now,
+	)
+	var i ChangeSsfStreamStatusRow
+	err := row.Scan(&i.PreviousStatus, &i.Applied)
+	return &i, err
+}
 
 const clearSsfStreamDeliveryFailures = `-- name: ClearSsfStreamDeliveryFailures :exec
 UPDATE ssf_streams SET consecutive_failures=0,first_failure_at=NULL WHERE tenant_id=$1 AND id=$2
@@ -22,6 +77,36 @@ type ClearSsfStreamDeliveryFailuresParams struct {
 func (q *Queries) ClearSsfStreamDeliveryFailures(ctx context.Context, arg ClearSsfStreamDeliveryFailuresParams) error {
 	_, err := q.db.Exec(ctx, clearSsfStreamDeliveryFailures, arg.TenantID, arg.ID)
 	return err
+}
+
+const countSsfStreamDeliveryFailure = `-- name: CountSsfStreamDeliveryFailure :one
+UPDATE ssf_streams SET
+  consecutive_failures=consecutive_failures+1,
+  first_failure_at=COALESCE(first_failure_at,$1::timestamptz)
+WHERE tenant_id=$2 AND id=$3
+RETURNING (status='enabled' AND consecutive_failures>=$4::int
+  AND $1::timestamptz-first_failure_at>=make_interval(secs=>$5::float8))::boolean AS exhausted
+`
+
+type CountSsfStreamDeliveryFailureParams struct {
+	Now               time.Time
+	TenantID          string
+	ID                string
+	Threshold         int32
+	MinElapsedSeconds float64
+}
+
+func (q *Queries) CountSsfStreamDeliveryFailure(ctx context.Context, arg CountSsfStreamDeliveryFailureParams) (bool, error) {
+	row := q.db.QueryRow(ctx, countSsfStreamDeliveryFailure,
+		arg.Now,
+		arg.TenantID,
+		arg.ID,
+		arg.Threshold,
+		arg.MinElapsedSeconds,
+	)
+	var exhausted bool
+	err := row.Scan(&exhausted)
+	return exhausted, err
 }
 
 const deleteSsfStream = `-- name: DeleteSsfStream :exec
@@ -38,8 +123,27 @@ func (q *Queries) DeleteSsfStream(ctx context.Context, arg DeleteSsfStreamParams
 	return err
 }
 
+const deleteSsfStreamUnlessHeld = `-- name: DeleteSsfStreamUnlessHeld :execrows
+DELETE FROM ssf_streams WHERE tenant_id=$1 AND id=$2
+  AND NOT (status='disabled' AND status_changed_by IS NOT DISTINCT FROM 'admin')
+`
+
+type DeleteSsfStreamUnlessHeldParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) DeleteSsfStreamUnlessHeld(ctx context.Context, arg DeleteSsfStreamUnlessHeldParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteSsfStreamUnlessHeld, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const findSsfStreamByID = `-- name: FindSsfStreamByID :one
-SELECT id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,consecutive_failures,first_failure_at
+SELECT id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,consecutive_failures,first_failure_at,
+status_changed_by,status_reason,client_id,events_requested,description,last_verification_at
 FROM ssf_streams WHERE tenant_id=$1 AND id=$2
 `
 
@@ -62,12 +166,19 @@ func (q *Queries) FindSsfStreamByID(ctx context.Context, arg FindSsfStreamByIDPa
 		&i.AuditEventTypes,
 		&i.ConsecutiveFailures,
 		&i.FirstFailureAt,
+		&i.StatusChangedBy,
+		&i.StatusReason,
+		&i.ClientID,
+		&i.EventsRequested,
+		&i.Description,
+		&i.LastVerificationAt,
 	)
 	return &i, err
 }
 
 const listSsfStreamsByTenant = `-- name: ListSsfStreamsByTenant :many
-SELECT id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,consecutive_failures,first_failure_at
+SELECT id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,consecutive_failures,first_failure_at,
+status_changed_by,status_reason,client_id,events_requested,description,last_verification_at
 FROM ssf_streams WHERE tenant_id=$1 ORDER BY created_at
 `
 
@@ -91,6 +202,12 @@ func (q *Queries) ListSsfStreamsByTenant(ctx context.Context, tenantID string) (
 			&i.AuditEventTypes,
 			&i.ConsecutiveFailures,
 			&i.FirstFailureAt,
+			&i.StatusChangedBy,
+			&i.StatusReason,
+			&i.ClientID,
+			&i.EventsRequested,
+			&i.Description,
+			&i.LastVerificationAt,
 		); err != nil {
 			return nil, err
 		}
@@ -102,53 +219,68 @@ func (q *Queries) ListSsfStreamsByTenant(ctx context.Context, tenantID string) (
 	return items, nil
 }
 
-const recordSsfStreamDeliveryFailure = `-- name: RecordSsfStreamDeliveryFailure :one
-WITH prior AS (
-  SELECT status FROM ssf_streams WHERE tenant_id=$1 AND id=$2 FOR UPDATE
-)
-UPDATE ssf_streams s SET
-  consecutive_failures=s.consecutive_failures+1,
-  first_failure_at=COALESCE(s.first_failure_at,$3::timestamptz),
-  status=CASE WHEN s.status='enabled' AND s.consecutive_failures+1>=$4::int
-    AND $3::timestamptz-COALESCE(s.first_failure_at,$3::timestamptz)>=make_interval(secs=>$5::float8)
-    THEN 'disabled' ELSE s.status END
-FROM prior
-WHERE s.tenant_id=$1 AND s.id=$2
-RETURNING prior.status AS previous_status,s.status AS new_status
+const pauseFailingSsfStream = `-- name: PauseFailingSsfStream :execrows
+UPDATE ssf_streams SET
+  status='paused',status_changed_by='system',status_reason=$1::text,updated_at=$2::timestamptz
+WHERE tenant_id=$3 AND id=$4
+  AND status='enabled' AND consecutive_failures>=$5::int
 `
 
-type RecordSsfStreamDeliveryFailureParams struct {
-	TenantID          string
-	ID                string
-	Now               time.Time
-	Threshold         int32
-	MinElapsedSeconds float64
+type PauseFailingSsfStreamParams struct {
+	Reason    string
+	Now       time.Time
+	TenantID  string
+	ID        string
+	Threshold int32
 }
 
-type RecordSsfStreamDeliveryFailureRow struct {
-	PreviousStatus string
-	NewStatus      string
-}
-
-func (q *Queries) RecordSsfStreamDeliveryFailure(ctx context.Context, arg RecordSsfStreamDeliveryFailureParams) (*RecordSsfStreamDeliveryFailureRow, error) {
-	row := q.db.QueryRow(ctx, recordSsfStreamDeliveryFailure,
+func (q *Queries) PauseFailingSsfStream(ctx context.Context, arg PauseFailingSsfStreamParams) (int64, error) {
+	result, err := q.db.Exec(ctx, pauseFailingSsfStream,
+		arg.Reason,
+		arg.Now,
 		arg.TenantID,
 		arg.ID,
-		arg.Now,
 		arg.Threshold,
-		arg.MinElapsedSeconds,
 	)
-	var i RecordSsfStreamDeliveryFailureRow
-	err := row.Scan(&i.PreviousStatus, &i.NewStatus)
-	return &i, err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const reserveSsfStreamVerification = `-- name: ReserveSsfStreamVerification :execrows
+UPDATE ssf_streams SET last_verification_at=$1::timestamptz
+WHERE tenant_id=$2 AND id=$3
+  AND (last_verification_at IS NULL OR last_verification_at<=$4::timestamptz)
+`
+
+type ReserveSsfStreamVerificationParams struct {
+	Now      time.Time
+	TenantID string
+	ID       string
+	NotAfter time.Time
+}
+
+func (q *Queries) ReserveSsfStreamVerification(ctx context.Context, arg ReserveSsfStreamVerificationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reserveSsfStreamVerification,
+		arg.Now,
+		arg.TenantID,
+		arg.ID,
+		arg.NotAfter,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveSsfStream = `-- name: SaveSsfStream :exec
-INSERT INTO ssf_streams (id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+INSERT INTO ssf_streams (id,tenant_id,direction,event_types,status,created_at,updated_at,audit_event_types,
+ status_changed_by,status_reason,client_id,events_requested,description)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 ON CONFLICT (id) DO UPDATE SET
- event_types=EXCLUDED.event_types,status=EXCLUDED.status,updated_at=EXCLUDED.updated_at,
- audit_event_types=EXCLUDED.audit_event_types
+ event_types=EXCLUDED.event_types,updated_at=EXCLUDED.updated_at,audit_event_types=EXCLUDED.audit_event_types,
+ events_requested=EXCLUDED.events_requested,description=EXCLUDED.description
 `
 
 type SaveSsfStreamParams struct {
@@ -160,6 +292,11 @@ type SaveSsfStreamParams struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	AuditEventTypes []string
+	StatusChangedBy pgtype.Text
+	StatusReason    string
+	ClientID        pgtype.Text
+	EventsRequested []string
+	Description     string
 }
 
 func (q *Queries) SaveSsfStream(ctx context.Context, arg SaveSsfStreamParams) error {
@@ -172,6 +309,11 @@ func (q *Queries) SaveSsfStream(ctx context.Context, arg SaveSsfStreamParams) er
 		arg.CreatedAt,
 		arg.UpdatedAt,
 		arg.AuditEventTypes,
+		arg.StatusChangedBy,
+		arg.StatusReason,
+		arg.ClientID,
+		arg.EventsRequested,
+		arg.Description,
 	)
 	return err
 }

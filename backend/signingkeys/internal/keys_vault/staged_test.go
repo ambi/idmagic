@@ -27,7 +27,7 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 //spec:covers REQ-SIGNINGKEYS-015: Vault の OIDC の鍵が用途と方式、署名とローテーションの共有契約を満たすこと。
 func TestOIDCSigningKeyContract(t *testing.T) {
-	contract.RunOIDC(t, func(t *testing.T) contract.Fixture {
+	contract.RunRS256Usages(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
 		return contract.Fixture{Store: adaptercrypto.NewVaultKeyStore(newFakeTransit(), "oidc-test-"), Context: tenantCtx()}
 	})

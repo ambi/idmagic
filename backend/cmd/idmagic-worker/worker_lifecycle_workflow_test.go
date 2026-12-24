@@ -493,8 +493,8 @@ func TestWorkerDisableUserStepQueuesTheRevocationForTransmitStreams(t *testing.T
 		t.Fatalf("deliveries = %d, want one per agent (%d)", len(deliveries), len(f.agentIDs))
 	}
 	for _, d := range deliveries {
-		if d.Status != ssdomain.SecurityEventDeliveryStatusPending || d.Set.Issuer != "https://idp.example" {
-			t.Fatalf("delivery = status %s, iss %q; want pending and signed under the worker's issuer", d.Status, d.Set.Issuer)
+		if d.Status != ssdomain.SecurityEventDeliveryStatusPending || d.Event == nil || d.Event.EventType != ssdomain.CaepEventTypeSessionRevoked {
+			t.Fatalf("delivery = %+v; want a pending session-revoked event", d)
 		}
 	}
 }

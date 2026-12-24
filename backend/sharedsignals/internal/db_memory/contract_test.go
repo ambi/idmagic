@@ -21,9 +21,10 @@ func TestPersistenceContract(t *testing.T) {
 func TestStreamContract(t *testing.T) {
 	testing_contract.RunStreams(t, func(t *testing.T) testing_contract.StreamFixture {
 		t.Helper()
+		streams, deliveries := dbmemory.NewLinkedRepositories()
 		return testing_contract.StreamFixture{
-			Streams: dbmemory.NewSsfStreamRepository(), Transmitters: dbmemory.NewSsfTransmitterConfigRepository(),
-			Receivers: dbmemory.NewSsfReceiverConfigRepository(), Deliveries: dbmemory.NewSecurityEventDeliveryRepository(),
+			Streams: streams, Transmitters: dbmemory.NewSsfTransmitterConfigRepository(),
+			Receivers: dbmemory.NewSsfReceiverConfigRepository(), Deliveries: deliveries,
 			Received: dbmemory.NewReceivedSecurityEventRepository(), UserEpochs: dbmemory.NewUserRevocationEpochRepository(),
 			TenantA: "tenant-a", TenantB: "tenant-b", UserID: "user-1", Now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 			NewID: func() string {

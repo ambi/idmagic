@@ -11,6 +11,7 @@ import (
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
+	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 )
 
 // fakePusher records Push calls and returns a scripted error (nil = success).
@@ -31,19 +32,33 @@ func seedDelivery(t *testing.T, repo *ssmemory.SecurityEventDeliveryRepository, 
 	const id = "d1"
 	d := &ssdomain.SecurityEventDelivery{
 		ID: id, TenantID: deliveryTestTenantID, StreamID: streamID, SetJTI: "jti_" + id,
-		Set: ssdomain.SecurityEventToken{
-			JTI: "jti_" + id, Issuer: "https://idp.example", Audience: "https://receiver.example", IssuedAt: time.Now().UTC(),
-			Event: ssdomain.CaepEvent{
-				EventType:      ssdomain.CaepEventTypeSessionRevoked,
-				Subject:        ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: deliveryTestTenantID, PrincipalID: "agent_1"},
-				EventTimestamp: time.Now().UTC(), InitiatingEntity: ssdomain.InitiatingEntityAdmin,
-			},
-			Compact: "header.payload.sig",
+		Event: &ssdomain.CaepEvent{
+			EventType:      ssdomain.CaepEventTypeSessionRevoked,
+			Subject:        ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: deliveryTestTenantID, PrincipalID: "agent_1"},
+			EventTimestamp: time.Now().UTC(), InitiatingEntity: ssdomain.InitiatingEntityAdmin,
 		},
 		Status: status, AttemptCount: attemptCount, CreatedAt: time.Now().UTC(),
 	}
 	if err := repo.Save(context.Background(), d); err != nil {
 		t.Fatalf("seed delivery %s: %v", id, err)
+	}
+}
+
+// deliverDeps は、有効なストリーム stream_1 と orphan_stream を持つ配送の依存を返す。署名は形だけである。
+func deliverDeps(t *testing.T, deliveries *ssmemory.SecurityEventDeliveryRepository, configs *ssmemory.SsfTransmitterConfigRepository, pusher ssports.SecurityEventPusher) ssusecases.DeliverDeps {
+	t.Helper()
+	streams := ssmemory.NewSsfStreamRepository()
+	for _, id := range []string{"stream_1", "orphan_stream"} {
+		if err := streams.Save(t.Context(), &ssdomain.SsfStream{
+			ID: id, TenantID: deliveryTestTenantID, Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
+			EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, CreatedAt: time.Now().UTC(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return ssusecases.DeliverDeps{
+		DeliveryRepo: deliveries, TransmitterConfigRepo: configs, StreamRepo: streams, Pusher: pusher, Signer: &capturingSigner{},
+		IssuerFor: func(context.Context, string) (string, error) { return "https://idp.example", nil },
 	}
 }
 
@@ -69,10 +84,8 @@ func TestProcessDueDeliveries_SuccessMarksDelivered(t *testing.T) {
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{}
-	deps := ssusecases.DeliverDeps{
-		DeliveryRepo: deliveryRepo, TransmitterConfigRepo: configRepo, Pusher: pusher,
-		Emit: func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil },
-	}
+	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
+	deps.Emit = func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil }
 	now := time.Now().UTC()
 	n, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10)
 	if err != nil {
@@ -103,11 +116,9 @@ func TestProcessDueDeliveries_FailureBelowMaxSchedulesBackoffRetry(t *testing.T)
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{err: errors.New("receiver unreachable")}
-	deps := ssusecases.DeliverDeps{
-		DeliveryRepo: deliveryRepo, TransmitterConfigRepo: configRepo, Pusher: pusher,
-		Emit:        func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil },
-		RandomDelay: func(time.Duration) time.Duration { return time.Second },
-	}
+	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
+	deps.Emit = func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil }
+	deps.RandomDelay = func(time.Duration) time.Duration { return time.Second }
 	now := time.Now().UTC()
 	if _, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10); err != nil {
 		t.Fatalf("ProcessDueDeliveries: %v", err)
@@ -150,11 +161,9 @@ func TestProcessDueDeliveries_RandomizesRetryTime(t *testing.T) {
 			seedDelivery(t, repo, "stream_1", ssdomain.SecurityEventDeliveryStatusPending, tc.attempts)
 			now := time.Now().UTC()
 			var limit time.Duration
-			_, err := ssusecases.ProcessDueDeliveries(ctx, ssusecases.DeliverDeps{
-				DeliveryRepo: repo, TransmitterConfigRepo: configs,
-				Pusher:      &fakePusher{err: errors.New("unavailable")},
-				RandomDelay: func(upper time.Duration) time.Duration { limit = upper; return chosen },
-			}, now, 10)
+			deps := deliverDeps(t, repo, configs, &fakePusher{err: errors.New("unavailable")})
+			deps.RandomDelay = func(upper time.Duration) time.Duration { limit = upper; return chosen }
+			_, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -190,11 +199,9 @@ func TestProcessDueDeliveries_ExhaustingMaxAttemptsDeadLetters(t *testing.T) {
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{err: errors.New("receiver unreachable")}
 	// 待ち時間は上限までの乱数なので、上限そのものを返して伸び方を決定的にする。
-	deps := ssusecases.DeliverDeps{
-		DeliveryRepo: deliveryRepo, TransmitterConfigRepo: configRepo, Pusher: pusher,
-		Emit:        func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil },
-		RandomDelay: func(upper time.Duration) time.Duration { return upper },
-	}
+	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
+	deps.Emit = func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil }
+	deps.RandomDelay = func(upper time.Duration) time.Duration { return upper }
 
 	// now を毎回 1 時間ずつ進めて呼ぶ: backoff の上限 (30分) より確実に大きい
 	// 間隔にすることで、直前の next_attempt_at が次の呼び出し時点で必ず due に
@@ -284,10 +291,8 @@ func TestProcessDueDeliveries_SuccessOnTheLastAllowedAttemptDelivers(t *testing.
 	var emitted []spec.DomainEvent
 	unreachable := errors.New("receiver unreachable")
 	pusher := &scriptedPusher{errs: []error{unreachable, unreachable}}
-	deps := ssusecases.DeliverDeps{
-		DeliveryRepo: deliveryRepo, TransmitterConfigRepo: configRepo, Pusher: pusher,
-		Emit: func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil },
-	}
+	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
+	deps.Emit = func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil }
 	now := time.Now().UTC()
 	for attempt := range 3 {
 		if _, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10); err != nil {
@@ -334,10 +339,8 @@ func TestProcessDueDeliveries_RetryEmitsRetriedBeforeOutcome(t *testing.T) {
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{}
-	deps := ssusecases.DeliverDeps{
-		DeliveryRepo: deliveryRepo, TransmitterConfigRepo: configRepo, Pusher: pusher,
-		Emit: func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil },
-	}
+	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
+	deps.Emit = func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil }
 	if _, err := ssusecases.ProcessDueDeliveries(ctx, deps, time.Now().UTC(), 10); err != nil {
 		t.Fatalf("ProcessDueDeliveries: %v", err)
 	}
@@ -356,7 +359,7 @@ func TestProcessDueDeliveries_MissingTransmitterConfigFailsClosed(t *testing.T) 
 	seedDelivery(t, deliveryRepo, "orphan_stream", ssdomain.SecurityEventDeliveryStatusPending, 0)
 
 	pusher := &fakePusher{}
-	deps := ssusecases.DeliverDeps{DeliveryRepo: deliveryRepo, TransmitterConfigRepo: configRepo, Pusher: pusher}
+	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
 	if _, err := ssusecases.ProcessDueDeliveries(ctx, deps, time.Now().UTC(), 10); err != nil {
 		t.Fatalf("ProcessDueDeliveries: %v", err)
 	}

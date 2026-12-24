@@ -7,9 +7,14 @@
       "meaning": "配送と受信を行う"
     },
     {
+      "name": "paused",
+      "kind": "—",
+      "meaning": "送信側のストリームだけが取る。配送を送らずに保持し、再有効化で作成順に送る"
+    },
+    {
       "name": "disabled",
       "kind": "—",
-      "meaning": "配送も受信も行わない。再有効化できる"
+      "meaning": "配送も受信も行わず、配送を保持しない。再有効化できる"
     },
     {
       "name": "deleted",
@@ -20,9 +25,58 @@
   "transitions": [
     {
       "from": "enabled",
+      "event": "SsfStreamPaused",
+      "guard": "—",
+      "to": "paused",
+      "effects": ""
+    },
+    {
+      "from": "enabled",
+      "event": "SsfStreamAutoPaused",
+      "guard": "連続の失敗が閾値に達した",
+      "to": "paused",
+      "effects": "Stream Updated Event の配送を作る"
+    },
+    {
+      "from": "enabled",
       "event": "SsfStreamDisabled",
       "guard": "—",
       "to": "disabled",
+      "effects": "未送信の配送を消す"
+    },
+    {
+      "from": "enabled",
+      "event": "SsfStreamAutoDisabled",
+      "guard": "ストリームを作ったクライアントが許可を失った",
+      "to": "disabled",
+      "effects": "未送信の配送を消す"
+    },
+    {
+      "from": "paused",
+      "event": "SsfStreamEnabled",
+      "guard": "—",
+      "to": "enabled",
+      "effects": "保持した配送の送信を再開する"
+    },
+    {
+      "from": "paused",
+      "event": "SsfStreamDisabled",
+      "guard": "—",
+      "to": "disabled",
+      "effects": "未送信の配送を消す"
+    },
+    {
+      "from": "paused",
+      "event": "SsfStreamAutoDisabled",
+      "guard": "ストリームを作ったクライアントが許可を失った",
+      "to": "disabled",
+      "effects": "未送信の配送を消す"
+    },
+    {
+      "from": "disabled",
+      "event": "SsfStreamPaused",
+      "guard": "—",
+      "to": "paused",
       "effects": ""
     },
     {
@@ -40,6 +94,13 @@
       "effects": ""
     },
     {
+      "from": "paused",
+      "event": "SsfStreamDeleted",
+      "guard": "—",
+      "to": "deleted",
+      "effects": ""
+    },
+    {
       "from": "disabled",
       "event": "SsfStreamDeleted",
       "guard": "—",
@@ -50,6 +111,7 @@
   "operations": [
     "無効化",
     "再有効化",
+    "一時停止",
     "削除",
     "SET の受信"
   ],
@@ -64,6 +126,12 @@
       "再有効化": [
         {
           "kind": "noop"
+        }
+      ],
+      "一時停止": [
+        {
+          "kind": "transition",
+          "to": "paused"
         }
       ],
       "削除": [
@@ -84,10 +152,11 @@
         }
       ]
     },
-    "disabled": {
+    "paused": {
       "無効化": [
         {
-          "kind": "noop"
+          "kind": "transition",
+          "to": "disabled"
         }
       ],
       "再有効化": [
@@ -96,10 +165,64 @@
           "to": "enabled"
         }
       ],
+      "一時停止": [
+        {
+          "kind": "noop"
+        }
+      ],
       "削除": [
         {
           "kind": "transition",
           "to": "deleted"
+        }
+      ],
+      "SET の受信": [
+        {
+          "kind": "refusal",
+          "response": "400 security_event_rejected"
+        }
+      ]
+    },
+    "disabled": {
+      "無効化": [
+        {
+          "kind": "noop"
+        }
+      ],
+      "再有効化": [
+        {
+          "kind": "refusal",
+          "response": "403 ssf_stream_held_by_administrator",
+          "condition": "管理者が止めたストリームへの受信側の要求"
+        },
+        {
+          "kind": "transition",
+          "to": "enabled",
+          "condition": "それ以外"
+        }
+      ],
+      "一時停止": [
+        {
+          "kind": "refusal",
+          "response": "403 ssf_stream_held_by_administrator",
+          "condition": "管理者が止めたストリームへの受信側の要求"
+        },
+        {
+          "kind": "transition",
+          "to": "paused",
+          "condition": "それ以外"
+        }
+      ],
+      "削除": [
+        {
+          "kind": "refusal",
+          "response": "403 ssf_stream_held_by_administrator",
+          "condition": "管理者が止めたストリームへの受信側の要求"
+        },
+        {
+          "kind": "transition",
+          "to": "deleted",
+          "condition": "それ以外"
         }
       ],
       "SET の受信": [
@@ -117,6 +240,12 @@
         }
       ],
       "再有効化": [
+        {
+          "kind": "refusal",
+          "response": "404 ssf_stream_not_found"
+        }
+      ],
+      "一時停止": [
         {
           "kind": "refusal",
           "response": "404 ssf_stream_not_found"

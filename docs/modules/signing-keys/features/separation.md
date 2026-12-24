@@ -52,6 +52,16 @@ XML フェデレーションの鍵には、その公開鍵を含む自己署名�
 - PostgreSQL または Vault の提供元から鍵を読み直したとき、SigningKeys は、同じ用途と方式を保つ。
 - OAuth2 がアクセストークンを検証するとき、SigningKeys は、`oidc_signing` の鍵を検証の候補に含めない。
 
+#### REQ-SIGNINGKEYS-017 SET は専用の鍵を使い、RS256 で公開する
+
+- SharedSignals が SET に署名するとき、SigningKeys は、テナントの有効な `ssf_signing` の鍵を RS256 で使い、ほかの用途の鍵を使わない。
+- クライアントがテナントの JWKS を取得したとき、SigningKeys は、公開中の `ssf_signing` の鍵を `alg` が RS256、`use` が sig の JWK として返す。
+- 周期のバッチを実行するとき、SigningKeys は、`ssf_signing` の鍵を、`signing` と同じ周期と猶予で独立にローテーションし、期限まで旧鍵を公開する。
+- 管理者が `usage` に `ssf_signing` を指定したとき、SigningKeys は、その用途の一覧、ローテーション、無効化を行う。
+- PostgreSQL または Vault の提供元から鍵を読み直したとき、SigningKeys は、同じ用途と方式を保つ。
+- OAuth2 がアクセストークンと ID Token を検証するとき、SigningKeys は、`ssf_signing` の鍵を候補に含めない。
+- **判断**：SET と ID トークンはどちらも RS256 なので、鍵を共用すると、外部の受信側へ配った SET を ID トークンの `id_token_hint` として検証してしまう。
+
 ### テナントによる XML の署名
 
 #### REQ-SIGNINGKEYS-005 XML フェデレーション署名資格情報はテナントと用途で分離される

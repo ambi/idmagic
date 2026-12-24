@@ -7,13 +7,21 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ambi/idmagic/backend/shared/logging"
 	"github.com/ambi/idmagic/backend/shared/resilience"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 )
 
-var errMissingTransmitterConfig = errors.New("sharedsignals: delivery has no transmitter config for its stream")
+// 配送の last_error に残す失敗。発行者と鍵の取得の詳細は内部の宛先を含み得るので、ログにだけ残す。
+var (
+	errMissingTransmitterConfig = errors.New("sharedsignals: delivery has no transmitter config for its stream")
+	errIssuerUnavailable        = errors.New("sharedsignals: the tenant issuer could not be determined")
+	errSigningFailed            = errors.New("sharedsignals: the security event token could not be signed")
+	// errPermissionUnverified は、組み立てがクライアントの許可の確認を渡していないことを表す。
+	errPermissionUnverified = errors.New("sharedsignals: client permission check is not configured")
+)
 
 // deliveryBackoffBase/Cap mirror jobs.domain's exponential-backoff shape
 // (base * 2^(attempts-1), capped) but are scoped to SecurityEventDelivery's
@@ -45,6 +53,9 @@ func nextAttemptDelay(attemptCount int, randomDelay func(time.Duration) time.Dur
 	return randomDelay(delay)
 }
 
+// ClientScopes は登録済みのクライアントに許可しているスコープを返す。クライアントがなければ nil を返す。
+type ClientScopes func(ctx context.Context, tenantID, clientID string) ([]string, error)
+
 // DeliverDeps holds what ProcessDueDeliveries needs.
 type DeliverDeps struct {
 	// RandomDelay は並行呼び出し可能で、0 以上上限以下を返す。nil なら本番用の一様乱数を使う。
@@ -52,11 +63,14 @@ type DeliverDeps struct {
 	DeliveryRepo          ssports.SecurityEventDeliveryRepository
 	TransmitterConfigRepo ssports.SsfTransmitterConfigRepository
 	Pusher                ssports.SecurityEventPusher
-	// StreamRepo は無効化されたストリームへ送らないことと、連続の失敗の記録に使う。
+	// StreamRepo は停止中のストリームへ送らないことと、連続の失敗の記録に使う。
 	StreamRepo ssports.SsfStreamRepository
-	// Signer と Issuer は監査の SET を送信時に署名する。
-	Signer ssports.SecurityEventTokenSigner
-	Issuer string
+	Signer     ssports.SecurityEventTokenSigner
+	// IssuerFor はテナントの発行者を返す。SET の iss と、主体の iss に使う。
+	IssuerFor func(ctx context.Context, tenantID string) (string, error)
+	// ClientScopes は、受信側が作ったストリームのクライアントにいま許可しているスコープを返す。
+	// クライアントがなければ nil を返す。
+	ClientScopes ClientScopes
 	// Emit records SecurityEventTransmitted/SecurityEventDeliveryFailed/
 	// SecurityEventDeliveryRetried/SecurityEventDeliveryDeadLettered for
 	// audit (best-effort; nil skips).
@@ -104,53 +118,109 @@ func ProcessDueDeliveries(ctx context.Context, deps DeliverDeps, now time.Time, 
 // deliverStream は一つのストリームの配送を順に送る。失敗したら残りを送らない。死んだ宛先へ
 // 送信の期限の分だけ待ち続けないためで、残りはリースの失効で試行の回数を使わずに戻る。
 func deliverStream(ctx context.Context, deps DeliverDeps, deliveries []*ssdomain.SecurityEventDelivery, now time.Time) error {
-	first := deliveries[0]
-	if deps.StreamRepo != nil {
-		stream, err := deps.StreamRepo.FindByID(ctx, first.TenantID, first.StreamID)
+	accepted := false
+	for _, d := range deliveries {
+		// 先の配送を待つ間に停止や許可の変更があり得るので、送る直前に毎回確かめる。
+		stream, err := deps.StreamRepo.FindByID(ctx, d.TenantID, d.StreamID)
 		if err != nil {
 			return err
 		}
-		// 無効化されたストリームへは送らない。行はそのまま残り、再有効化で再開する。
-		if stream != nil && !stream.IsEnabled() {
+		if stream == nil {
 			return nil
 		}
-	}
-	for _, d := range deliveries {
+		if !stream.IsEnabled() && !d.SentWhileStopped() {
+			continue
+		}
+		permitted, err := clientPermitted(ctx, deps, stream)
+		if err != nil {
+			return err
+		}
+		if !permitted {
+			return disableForLostPermission(ctx, deps, stream, now)
+		}
 		delivered, err := deliverOne(ctx, deps, d, now)
 		if err != nil {
 			return err
 		}
-		if !delivered {
-			return recordStreamFailure(ctx, deps, first, now)
+		if !accepted && delivered {
+			accepted = true
+			if err := deps.StreamRepo.RecordDeliverySuccess(ctx, d.TenantID, d.StreamID); err != nil {
+				return err
+			}
 		}
-	}
-	if deps.StreamRepo != nil {
-		return deps.StreamRepo.RecordDeliverySuccess(ctx, first.TenantID, first.StreamID)
+		if !delivered {
+			return recordStreamFailure(ctx, deps, stream, now)
+		}
 	}
 	return nil
 }
 
-func recordStreamFailure(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEventDelivery, now time.Time) error {
-	if deps.StreamRepo == nil {
-		return nil
+// clientPermitted は、受信側が作ったストリームのクライアントがいまも管理を許可されているかを返す
+// (REQ-SHAREDSIGNALS-026)。確かめられなければ誤りを返し、配送はリースの失効で戻る。
+func clientPermitted(ctx context.Context, deps DeliverDeps, stream *ssdomain.SsfStream) (bool, error) {
+	if stream.ClientID == "" {
+		return true, nil
 	}
-	disabled, err := deps.StreamRepo.RecordDeliveryFailure(ctx, d.TenantID, d.StreamID, now)
-	if err != nil || !disabled {
-		return err
+	if deps.ClientScopes == nil {
+		return false, errPermissionUnverified
 	}
-	return emit(deps.Emit, &ssdomain.SsfStreamAutoDisabled{At: now, TenantID: d.TenantID, StreamID: d.StreamID})
+	scopes, err := deps.ClientScopes(ctx, stream.TenantID, stream.ClientID)
+	return slices.Contains(scopes, ssdomain.ScopeManage), err
 }
 
-// compactFor は送る SET を返す。監査の配送は送信時に署名する。捕捉が監査の Tx の中にあり、
-// 鍵の取得と署名を入れないためである。jti は配送の行に固定するので、再試行でも変わらない。
-func compactFor(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEventDelivery, config *ssdomain.SsfTransmitterConfig) (string, error) {
-	if d.AuditEvent == nil {
-		return d.Set.Compact, nil
+// disableForLostPermission はストリームを止めて未送信の配送を捨てる。許可を失った宛先には
+// Stream Updated Event も送らない。
+func disableForLostPermission(ctx context.Context, deps DeliverDeps, stream *ssdomain.SsfStream, now time.Time) error {
+	result, err := deps.StreamRepo.ChangeStatus(ctx, stream.TenantID, stream.ID, ssdomain.StatusChange{
+		Status: ssdomain.SsfStreamStatusDisabled, Actor: ssdomain.SsfStreamStatusActorSystem, Reason: ssdomain.PermissionLostReason, At: now,
+	})
+	if err != nil {
+		return err
 	}
+	if err := deps.DeliveryRepo.DiscardUndelivered(ctx, stream.TenantID, stream.ID); err != nil {
+		return err
+	}
+	if result == nil || !result.Applied || result.Previous == ssdomain.SsfStreamStatusDisabled {
+		return nil
+	}
+	return emit(deps.Emit, &ssdomain.SsfStreamAutoDisabled{At: now, TenantID: stream.TenantID, StreamID: stream.ID})
+}
+
+func recordStreamFailure(ctx context.Context, deps DeliverDeps, stream *ssdomain.SsfStream, now time.Time) error {
+	paused, err := deps.StreamRepo.RecordDeliveryFailure(ctx, stream.TenantID, stream.ID, now)
+	if err != nil || !paused {
+		return err
+	}
+	if err := notifyStreamUpdated(ctx, deps.DeliveryRepo, stream, ssdomain.SsfStreamStatusPaused, ssdomain.AutoPauseReason, now); err != nil {
+		return err
+	}
+	return emit(deps.Emit, &ssdomain.SsfStreamAutoPaused{At: now, TenantID: stream.TenantID, StreamID: stream.ID})
+}
+
+// notifyStreamUpdated は、受信側の要求によらない状態の変更を知らせる配送を作る (REQ-SHAREDSIGNALS-027)。
+func notifyStreamUpdated(ctx context.Context, deliveries ssports.SecurityEventDeliveryRepository, stream *ssdomain.SsfStream, status ssdomain.SsfStreamStatus, reason string, now time.Time) error {
+	return enqueue(ctx, deliveries, stream, now, func(d *ssdomain.SecurityEventDelivery) {
+		d.StreamUpdate = &ssdomain.StreamUpdatedEvent{Status: status, Reason: reason}
+	})
+}
+
+// signDelivery は配送の SET を試行のたびに署名する。保持した配送の再開ややり直しが鍵のローテーションを
+// またいでも、受信側が公開中の鍵で検証できるようにするためである。
+func signDelivery(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEventDelivery, config *ssdomain.SsfTransmitterConfig) (string, error) {
 	if config == nil {
 		return "", errMissingTransmitterConfig
 	}
-	return SignAuditSecurityEventToken(ctx, deps.Signer, deps.Issuer, config.Audience, d.SetJTI, *d.AuditEvent)
+	issuer, err := deps.IssuerFor(ctx, d.TenantID)
+	if err != nil || issuer == "" {
+		logging.Error(ctx, "sharedsignals: tenant issuer is unavailable", "error", err, "tenant_id", d.TenantID)
+		return "", errIssuerUnavailable
+	}
+	compact, err := deps.Signer.Sign(ctx, d.TenantID, securityEventClaims(d, issuer, config.Audience))
+	if err != nil {
+		logging.Error(ctx, "sharedsignals: signing a security event token failed", "error", err, "tenant_id", d.TenantID)
+		return "", errSigningFailed
+	}
+	return compact, nil
 }
 
 func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEventDelivery, now time.Time) (bool, error) {
@@ -170,7 +240,7 @@ func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEvent
 	updated := *d
 	updated.AttemptCount++
 
-	compact, pushErr := compactFor(ctx, deps, d, config)
+	compact, pushErr := signDelivery(ctx, deps, d, config)
 	if pushErr == nil {
 		pushErr = pushToConfig(ctx, deps.Pusher, config, compact)
 	}
@@ -179,7 +249,7 @@ func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEvent
 		updated.DeliveredAt = &now
 		updated.NextAttemptAt = nil
 		updated.LastError = nil
-		if err := deps.DeliveryRepo.Save(ctx, &updated); err != nil {
+		if err := deps.DeliveryRepo.SaveAttempt(ctx, &updated); err != nil {
 			return false, err
 		}
 		if isAudit {
@@ -205,7 +275,7 @@ func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEvent
 		next := now.Add(nextAttemptDelay(updated.AttemptCount, deps.RandomDelay))
 		updated.NextAttemptAt = &next
 	}
-	if err := deps.DeliveryRepo.Save(ctx, &updated); err != nil {
+	if err := deps.DeliveryRepo.SaveAttempt(ctx, &updated); err != nil {
 		return false, err
 	}
 	if err := emit(deps.Emit, &ssdomain.SecurityEventDeliveryFailed{At: now, TenantID: d.TenantID, StreamID: d.StreamID, SetJTI: d.SetJTI, AttemptCount: updated.AttemptCount}); err != nil {
@@ -217,13 +287,7 @@ func deliverOne(ctx context.Context, deps DeliverDeps, d *ssdomain.SecurityEvent
 	return false, emit(deps.Emit, &ssdomain.SecurityEventDeliveryDeadLettered{At: now, TenantID: d.TenantID, StreamID: d.StreamID, SetJTI: d.SetJTI})
 }
 
-// pushToConfig pushes to config's delivery endpoint, or fails closed if the
-// stream's transmitter config was deleted out from under a pending delivery
-// (data inconsistency, not a normal transport failure).
 func pushToConfig(ctx context.Context, pusher ssports.SecurityEventPusher, config *ssdomain.SsfTransmitterConfig, compactSET string) error {
-	if config == nil {
-		return errMissingTransmitterConfig
-	}
 	authorization := ""
 	if config.DeliveryAuthorization != nil {
 		authorization = *config.DeliveryAuthorization
@@ -239,22 +303,11 @@ func CaptureAuditEvent(ctx context.Context, streams ssports.SsfStreamRepository,
 		return err
 	}
 	for _, stream := range all {
-		if stream.Direction != ssdomain.SsfStreamDirectionTransmit || !stream.IsEnabled() || !stream.SubscribesAudit(event.EventType) {
+		if !stream.KeepsDeliveries() || !stream.SubscribesAudit(event.EventType) {
 			continue
 		}
-		id, err := ssdomain.NewSecurityEventDeliveryID()
-		if err != nil {
-			return err
-		}
-		jti, err := spec.NewUUIDv4()
-		if err != nil {
-			return err
-		}
 		captured := event
-		if err := deliveries.Save(ctx, &ssdomain.SecurityEventDelivery{
-			ID: id, TenantID: stream.TenantID, StreamID: stream.ID, SetJTI: jti, AuditEvent: &captured,
-			Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
-		}); err != nil {
+		if err := enqueue(ctx, deliveries, stream, now, func(d *ssdomain.SecurityEventDelivery) { d.AuditEvent = &captured }); err != nil {
 			return err
 		}
 	}

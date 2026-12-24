@@ -2221,16 +2221,24 @@ CREATE TABLE ssf_streams (
     tenant_id UUID NOT NULL,
     direction TEXT NOT NULL CHECK (direction IN ('receive', 'transmit')),
     event_types JSONB NOT NULL,
-    status TEXT NOT NULL DEFAULT 'enabled' CHECK (status IN ('enabled', 'disabled')),
+    status TEXT NOT NULL DEFAULT 'enabled' CHECK (status IN ('enabled', 'paused', 'disabled')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     audit_event_types TEXT[] NOT NULL DEFAULT '{}',
     consecutive_failures INTEGER NOT NULL DEFAULT 0,
     first_failure_at TIMESTAMPTZ,
+    status_changed_by TEXT CHECK (status_changed_by IN ('admin', 'receiver', 'system')),
+    status_reason TEXT NOT NULL DEFAULT '',
+    client_id TEXT,
+    events_requested TEXT[] NOT NULL DEFAULT '{}',
+    description TEXT NOT NULL DEFAULT '',
+    last_verification_at TIMESTAMPTZ,
     CONSTRAINT ssf_streams_tenant_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
 );
 CREATE INDEX ssf_streams_tenant_idx ON ssf_streams (tenant_id);
+CREATE UNIQUE INDEX ssf_streams_client_key ON ssf_streams (tenant_id, client_id)
+    WHERE client_id IS NOT NULL;
 
 CREATE TABLE ssf_transmitter_configs (
     stream_id UUID PRIMARY KEY,
@@ -2285,9 +2293,8 @@ CREATE INDEX security_event_deliveries_due_idx
     ON security_event_deliveries (status, next_attempt_at)
     WHERE status IN ('pending', 'failed');
 
-CREATE INDEX security_event_deliveries_settled_idx
-    ON security_event_deliveries (created_at)
-    WHERE status IN ('delivered', 'dead_letter');
+CREATE INDEX security_event_deliveries_created_idx
+    ON security_event_deliveries (created_at);
 
 CREATE TABLE received_security_events (
     id UUID PRIMARY KEY,

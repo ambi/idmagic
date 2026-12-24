@@ -54,6 +54,12 @@ type SsfStream struct {
 	AuditEventTypes     []string
 	ConsecutiveFailures int32
 	FirstFailureAt      pgtype.Timestamptz
+	StatusChangedBy     pgtype.Text
+	StatusReason        string
+	ClientID            pgtype.Text
+	EventsRequested     []string
+	Description         string
+	LastVerificationAt  pgtype.Timestamptz
 }
 
 type SsfTransmitterConfig struct {

@@ -18,7 +18,7 @@ func RunProvision(t *testing.T, newFixture func(*testing.T) Fixture) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	for _, usage := range []signingdomain.KeyUsage{
 		signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning,
-		signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageXMLFederationSigning,
+		signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageSsfSigning, signingdomain.KeyUsageXMLFederationSigning,
 	} {
 		ctx := signingports.WithKeyScope(signingports.WithKeyUsage(f.Context, usage), "provision-contract")
 		if key, err := f.Store.GetActiveKey(ctx, now); !errors.Is(err, signingdomain.ErrNoActiveKey) || key != nil {

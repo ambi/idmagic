@@ -226,8 +226,8 @@ func TestDeletingAgentPropagatesRevocation(t *testing.T) {
 	if len(deliveries) != 1 || deliveries[0].Status != ssdomain.SecurityEventDeliveryStatusPending {
 		t.Fatalf("deliveries=%+v, want one pending delivery", deliveries)
 	}
-	set := deliveries[0].Set.Event
-	if set.Subject.PrincipalID != "A1" || set.Reason == nil || *set.Reason != ssdomain.RevocationReasonAgentDeleted || set.InitiatingEntity != ssdomain.InitiatingEntityAdmin {
+	set := deliveries[0].Event
+	if set == nil || set.Subject.PrincipalID != "A1" || set.Reason == nil || *set.Reason != ssdomain.RevocationReasonAgentDeleted || set.InitiatingEntity != ssdomain.InitiatingEntityAdmin {
 		t.Fatalf("SET event=%+v, want subject A1, reason AgentDeleted, initiating_entity admin", set)
 	}
 	f.requireInactive(t, "削除した A1 のトークン", at1)

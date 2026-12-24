@@ -17,6 +17,8 @@ import (
 type SecurityEventDeliveryRepository struct {
 	mu         sync.RWMutex
 	deliveries map[string]*ssdomain.SecurityEventDelivery // key: sharedmem.TenantKey(tenant_id, id)
+	// streams は停止中のストリームを知る先である。つながなければ、すべてのストリームを enabled とみなす。
+	streams *SsfStreamRepository
 }
 
 func NewSecurityEventDeliveryRepository() *SecurityEventDeliveryRepository {
@@ -64,14 +66,30 @@ func (r *SecurityEventDeliveryRepository) Save(_ context.Context, d *ssdomain.Se
 	return nil
 }
 
+func (r *SecurityEventDeliveryRepository) SaveAttempt(_ context.Context, d *ssdomain.SecurityEventDelivery) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if existing := r.deliveries[sharedmem.ScopedKey(d.TenantID, d.ID, kernel.DefaultTenantID)]; existing != nil {
+		existing.Status, existing.AttemptCount, existing.NextAttemptAt = d.Status, d.AttemptCount, d.NextAttemptAt
+		existing.LastError, existing.DeliveredAt = d.LastError, d.DeliveredAt
+	}
+	return nil
+}
+
 // ClaimDue は配送の時刻が来た配送を、ストリームごとに perStream 件まで取得し、時刻を leaseUntil へ進める。
-// ストリームの状態を知らないので、無効化の判定は呼び出し側が行う。
 func (r *SecurityEventDeliveryRepository) ClaimDue(_ context.Context, now, leaseUntil time.Time, perStream, limit int) ([]*ssdomain.SecurityEventDelivery, error) {
+	stopped := map[string]bool{}
+	if r.streams != nil {
+		stopped = r.streams.stopped()
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	due := make([]*ssdomain.SecurityEventDelivery, 0)
 	for _, d := range r.deliveries {
 		if d.IsSettled() || (d.NextAttemptAt != nil && d.NextAttemptAt.After(now)) {
+			continue
+		}
+		if stopped[streamKey(d.TenantID, d.StreamID)] && !d.SentWhileStopped() {
 			continue
 		}
 		due = append(due, d)
@@ -80,7 +98,7 @@ func (r *SecurityEventDeliveryRepository) ClaimDue(_ context.Context, now, lease
 	counts := map[string]int{}
 	out := make([]*ssdomain.SecurityEventDelivery, 0)
 	for _, d := range due {
-		key := d.TenantID + "/" + d.StreamID
+		key := streamKey(d.TenantID, d.StreamID)
 		if counts[key] >= perStream || len(out) >= limit {
 			continue
 		}
@@ -92,13 +110,40 @@ func (r *SecurityEventDeliveryRepository) ClaimDue(_ context.Context, now, lease
 	return out, nil
 }
 
-// PurgeSettled は before より前に作られた終端の配送を消す。
-func (r *SecurityEventDeliveryRepository) PurgeSettled(_ context.Context, before time.Time) (int64, error) {
+func (r *SecurityEventDeliveryRepository) DiscardUndelivered(_ context.Context, tenantID, streamID string) error {
+	r.discard(tenantID, streamID, func(*ssdomain.SecurityEventDelivery) bool { return true })
+	return nil
+}
+
+// discard はストリームの未送信の配送のうち、match が真のものを消す。
+func (r *SecurityEventDeliveryRepository) discard(tenantID, streamID string, match func(*ssdomain.SecurityEventDelivery) bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for key, d := range r.deliveries {
+		if d.TenantID == tenantID && d.StreamID == streamID && !d.IsSettled() && match(d) {
+			delete(r.deliveries, key)
+		}
+	}
+}
+
+// resume はストリームの未送信の配送の待ち時間をなくす。
+func (r *SecurityEventDeliveryRepository) resume(tenantID, streamID string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, d := range r.deliveries {
+		if d.TenantID == tenantID && d.StreamID == streamID && !d.IsSettled() {
+			d.NextAttemptAt = nil
+		}
+	}
+}
+
+// PurgeCreatedBefore は before より前に作られた配送を、状態を問わず消す。
+func (r *SecurityEventDeliveryRepository) PurgeCreatedBefore(_ context.Context, before time.Time) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var deleted int64
 	for key, d := range r.deliveries {
-		if d.IsSettled() && d.CreatedAt.Before(before) {
+		if d.CreatedAt.Before(before) {
 			delete(r.deliveries, key)
 			deleted++
 		}

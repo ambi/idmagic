@@ -2,9 +2,7 @@ package usecases_test
 
 import (
 	"context"
-	"encoding/base64"
-	"encoding/json"
-	"strings"
+	"errors"
 	"testing"
 	"time"
 
@@ -12,12 +10,11 @@ import (
 	"github.com/ambi/idmagic/backend/shared/spec"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	ssmemory "github.com/ambi/idmagic/backend/sharedsignals/internal/db_memory"
-	"github.com/ambi/idmagic/backend/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/backend/sharedsignals/internal/usecases"
-	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
+	ssports "github.com/ambi/idmagic/backend/sharedsignals/ports"
 )
 
-//spec:covers REQ-SHAREDSIGNALS-020: RISC の購読先だけに正規の主体とイベント URI を配送する。
+//spec:covers REQ-SHAREDSIGNALS-020: RISC の購読先だけに利用者の状態変更の配送を作る。
 func TestProjectAccountLifecycle(t *testing.T) {
 	deps, streams, configs, deliveries := newProjectorDeps(t)
 	seedTransmitStream(t, streams, configs, "risc", ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.RiscEventTypeAccountPurged})
@@ -29,23 +26,9 @@ func TestProjectAccountLifecycle(t *testing.T) {
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("deliveries=%v err=%v", rows, err)
 	}
-	parts := strings.Split(rows[0].Set.Compact, ".")
-	if len(parts) != 3 {
-		t.Fatal("expected signed JWT")
-	}
-	raw, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		t.Fatal(err)
-	}
-	var claims struct {
-		Subject map[string]any `json:"sub_id"`
-		Events  map[string]any `json:"events"`
-	}
-	if err := json.Unmarshal(raw, &claims); err != nil {
-		t.Fatal(err)
-	}
-	if claims.Subject["format"] != "iss_sub" || claims.Subject["iss"] != deps.Issuer || claims.Subject["sub"] != "user-one" || claims.Events["https://schemas.openid.net/secevent/risc/event-type/account-purged"] == nil {
-		t.Fatalf("claims=%s", raw)
+	event := rows[0].Event
+	if event == nil || event.EventType != ssdomain.RiscEventTypeAccountPurged || event.Subject.PrincipalID != "user-one" {
+		t.Fatalf("event=%+v", event)
 	}
 	other, err := deliveries.ListByStream(t.Context(), projectTestTenantID, "caep")
 	if err != nil || len(other) != 0 {
@@ -55,17 +38,9 @@ func TestProjectAccountLifecycle(t *testing.T) {
 
 func newProjectorDeps(t *testing.T) (ssusecases.ProjectorDeps, *ssmemory.SsfStreamRepository, *ssmemory.SsfTransmitterConfigRepository, *ssmemory.SecurityEventDeliveryRepository) {
 	t.Helper()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
-	if err != nil {
-		t.Fatalf("NewInMemoryKeyStore: %v", err)
-	}
-	streamRepo := ssmemory.NewSsfStreamRepository()
+	streamRepo, deliveryRepo := ssmemory.NewLinkedRepositories()
 	configRepo := ssmemory.NewSsfTransmitterConfigRepository()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	deps := ssusecases.ProjectorDeps{
-		StreamRepo: streamRepo, TransmitterConfigRepo: configRepo, DeliveryRepo: deliveryRepo,
-		Signer: &sign_jose.Signer{KeyStore: keyStore}, Issuer: "https://idp.example/tenant-a",
-	}
+	deps := ssusecases.ProjectorDeps{StreamRepo: streamRepo, DeliveryRepo: deliveryRepo}
 	return deps, streamRepo, configRepo, deliveryRepo
 }
 
@@ -112,11 +87,8 @@ func TestProjectAgentAccessRevoked_EnqueuesForSubscribedEnabledStream(t *testing
 	if d.Status != ssdomain.SecurityEventDeliveryStatusPending {
 		t.Fatalf("expected pending status, got %+v", d)
 	}
-	if d.Set.Compact == "" || d.SetJTI != d.Set.JTI {
-		t.Fatalf("expected a signed SET attached to the delivery: %+v", d)
-	}
-	if d.Set.Event.Subject.PrincipalID != "agent_1" || *d.Set.Event.Reason != ssdomain.RevocationReasonAgentKilled {
-		t.Fatalf("unexpected CAEP event content: %+v", d.Set.Event)
+	if d.SetJTI == "" || d.Event == nil || d.Event.Subject.PrincipalID != "agent_1" || *d.Event.Reason != ssdomain.RevocationReasonAgentKilled {
+		t.Fatalf("unexpected delivery content: %+v", d)
 	}
 }
 
@@ -148,32 +120,6 @@ func TestProjectAgentAccessRevoked_SkipsDisabledUnsubscribedAndReceiveStreams(t 
 		if len(deliveries) != 0 {
 			t.Fatalf("%s: expected no delivery, got %+v", streamID, deliveries)
 		}
-	}
-}
-
-// TestProjectAgentAccessRevoked_SkipsStreamWithoutTransmitterConfig — RED:
-// SsfTransmitterConfig を持たない stream (整合性が崩れたデータ) は no-op で
-// スキップする (エラーにはしない)。
-func TestProjectAgentAccessRevoked_SkipsStreamWithoutTransmitterConfig(t *testing.T) {
-	ctx := context.Background()
-	deps, streamRepo, _, deliveryRepo := newProjectorDeps(t)
-	if err := streamRepo.Save(ctx, &ssdomain.SsfStream{
-		ID: "orphan_stream", TenantID: "tenant-a", Direction: ssdomain.SsfStreamDirectionTransmit,
-		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: time.Now().UTC(),
-	}); err != nil {
-		t.Fatalf("seed orphan stream: %v", err)
-	}
-
-	event := &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: "tenant-a", AgentID: "agent_1", Reason: ssdomain.RevocationReasonAgentKilled}
-	if err := ssusecases.ProjectAgentAccessRevoked(ctx, deps, event); err != nil {
-		t.Fatalf("ProjectAgentAccessRevoked: %v", err)
-	}
-	deliveries, err := deliveryRepo.ListByStream(ctx, "tenant-a", "orphan_stream")
-	if err != nil {
-		t.Fatalf("ListByStream: %v", err)
-	}
-	if len(deliveries) != 0 {
-		t.Fatalf("expected no delivery for a stream without transmitter config, got %+v", deliveries)
 	}
 }
 
@@ -244,7 +190,7 @@ func TestNewAgentRevocationReactor_RecordsAndProjectsTheRevocation(t *testing.T)
 	t.Run("ProjectionFailureDoesNotFailTheRevocation", func(t *testing.T) {
 		projector, streamRepo, configRepo, _ := newProjectorDeps(t)
 		seedTransmitStream(t, streamRepo, configRepo, "stream_1", ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
-		projector.Issuer = ""
+		projector.DeliveryRepo = failingDeliveries{projector.DeliveryRepo}
 		epochs := ssmemory.NewAgentRevocationEpochRepository()
 		reactor := ssusecases.NewAgentRevocationReactor(ssusecases.RevocationReactorDeps{EpochRepo: epochs, Projector: projector})
 		ctx := context.Background()
@@ -255,4 +201,26 @@ func TestNewAgentRevocationReactor_RecordsAndProjectsTheRevocation(t *testing.T)
 			t.Fatalf("epoch = %+v, %v; want advanced", epoch, err)
 		}
 	})
+}
+
+type failingDeliveries struct {
+	ssports.SecurityEventDeliveryRepository
+}
+
+func (failingDeliveries) Save(context.Context, *ssdomain.SecurityEventDelivery) error {
+	return errors.New("storage down")
+}
+
+// 一時停止の間に起きた失効は、再開まで保持するために配送を作る。
+//
+//spec:covers REQ-SHAREDSIGNALS-006, REQ-SHAREDSIGNALS-018: paused のストリームにも配送を作る。
+func TestProjectionKeepsEventsForPausedStreams(t *testing.T) {
+	deps, streams, configs, deliveries := newProjectorDeps(t)
+	seedTransmitStream(t, streams, configs, "paused", ssdomain.SsfStreamStatusPaused, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
+	if err := ssusecases.ProjectAgentAccessRevoked(t.Context(), deps, &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: projectTestTenantID, AgentID: "a", Reason: ssdomain.RevocationReasonAgentKilled}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := deliveries.ListByStream(t.Context(), projectTestTenantID, "paused"); err != nil || len(got) != 1 {
+		t.Fatalf("deliveries=%v err=%v", got, err)
+	}
 }
