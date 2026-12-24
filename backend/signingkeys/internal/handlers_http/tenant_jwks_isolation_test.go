@@ -18,8 +18,6 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/labstack/echo/v5"
@@ -59,11 +57,7 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 	}
 	ownA, ownB := publishedKids("tenant-a"), publishedKids("tenant-b")
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo: tenants, KeyStore: keyStore,
-	})
+	e := newSigningKeyServer(signingKeyServer{Issuer: exampleIssuer, TenantRepo: tenants, KeyStore: keyStore})
 
 	kidsA := jwksKidSet(t, e, "/realms/tenant-a/jwks")
 	if !maps.Equal(kidsA, ownA) {

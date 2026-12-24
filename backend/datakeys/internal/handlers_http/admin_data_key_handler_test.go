@@ -15,10 +15,8 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/datakeys"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
@@ -48,15 +46,9 @@ func newDataKeyAdminServer(t *testing.T, actor *userdomain.User) *echo.Echo {
 		t.Fatal(err)
 	}
 
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
-		TenantRepo:    newSingleTenantRepo(),
-		UserRepo:      userRepo,
-		AuthnResolver: resolver,
-		DataKeys:      module,
+	return newDataKeyServer(dataKeyServer{
+		Module: module, TenantRepo: newSingleTenantRepo(), UserRepo: userRepo, AuthnResolver: resolver,
 	})
-	return e
 }
 
 func TestAdminDataKeysHealthListsBootstrappedTenants(t *testing.T) {

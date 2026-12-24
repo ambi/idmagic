@@ -9,65 +9,30 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/signinpolicy"
-
-	"github.com/ambi/idmagic/backend/authentication"
-
-	"github.com/ambi/idmagic/backend/idmanagement"
-
-	"github.com/ambi/idmagic/backend/application"
-	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	"github.com/ambi/idmagic/backend/provisioning"
 	provisioningmemory "github.com/ambi/idmagic/backend/provisioning/internal/db_memory"
 	provisioningdomain "github.com/ambi/idmagic/backend/provisioning/internal/domain"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/labstack/echo/v5"
 )
 
-// newAdminTaskPaginationHandler は provisioning/handlers_http 配下に他の admin
-// ハンドラのような共有 test helper が存在しないため新規に用意する。GetTask/RetryTask
+// newAdminTaskPaginationHandler は、タスクを直接置ける保存先を持つサーバーを返す。GetTask/RetryTask
 // は connection_id (= application id) の文字列一致しか見ないため、実在する Application/
 // ProvisioningConnection レコードは不要 (usecases/admin_test.go と同じ前提)。
 func newAdminTaskPaginationHandler(t *testing.T) (*echo.Echo, *provisioningmemory.ProvisioningTaskRepository) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
 	taskRepo := provisioningmemory.NewProvisioningTaskRepository()
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer:          "http://idp.test",
-		Emit:            func(spec.DomainEvent) {},
-		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:        users,
-		GroupRepo:       idmanagement.NewMemoryModule().GroupRepo,
-		Application: application.Module{
-			Repo:           application.NewMemoryModule().Repo,
-			IconStore:      application.NewMemoryModule().IconStore,
-			AssignmentRepo: application.NewMemoryModule().AssignmentRepo,
-			OrderingRepo:   application.NewMemoryModule().OrderingRepo,
-			CategoryRepo:   application.NewMemoryModule().CategoryRepo,
-		},
-		SignInPolicy: signinpolicy.NewMemoryModule(),
-		Provisioning: provisioning.Module{
-			ConnectionRepo: provisioningmemory.NewProvisioningConnectionRepository(taskRepo, provisioningmemory.NewRemoteResourceLinkRepository()),
-			RemoteLinkRepo: provisioningmemory.NewRemoteResourceLinkRepository(),
-			TaskRepo:       taskRepo,
-		},
-		AuthnResolver: authentication.DemoHeaderResolver{},
+	links := provisioningmemory.NewRemoteResourceLinkRepository()
+	server := newProvisioningServer(t, provisioning.Module{
+		ConnectionRepo: provisioningmemory.NewProvisioningConnectionRepository(taskRepo, links),
+		RemoteLinkRepo: links,
+		TaskRepo:       taskRepo,
 	})
-	return e, taskRepo
+	return server.Echo, taskRepo
 }
 
 // defaultRealmPath は bare path を default テナントの正規ロケーション配下へ移す。
-// 他パッケージ (例: idmanagement/handlers_http) の同名 helper を複製したもの
-// (_test.go はパッケージを跨げないため、Phase 2 と同方針)。
 func defaultRealmPath(path string) string {
 	if strings.HasPrefix(path, "/realms/") {
 		return path

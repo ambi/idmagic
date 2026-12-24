@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/backend/authentication"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	"github.com/ambi/idmagic/backend/idmanagement"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
@@ -20,8 +21,8 @@ import (
 	jobsdomain "github.com/ambi/idmagic/backend/jobs/domain"
 	jobsmemory "github.com/ambi/idmagic/backend/jobs/internal/db_memory"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
-	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -164,18 +165,22 @@ func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(
 	srv.quotas = tenancy.NewMemoryModule().QuotaRepo
 	emit := func(e spec.DomainEvent) { srv.emitted = append(srv.emitted, e) }
 	served := serve(repo)
-	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{
-		Issuer: "http://idp.test", Emit: emit,
+	deps := support.Deps{
+		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), Emit: emit,
 		PaginationCodec: support.NewCursorCodec([]byte("jobs-test-cursor-secret")),
-		TenantRepo:      jobsTenantRepo{},
-		UserRepo:        userRepo,
-		IdManagement:    idmanagement.Module{UserRepo: userRepo},
-		Tenancy:         tenancy.Module{QuotaRepo: srv.quotas},
-		AuthnResolver:   resolver,
-		Jobs:            jobs.Module{Repo: served, Canceler: jobs.NewCanceler(served, srv.quotas, emit)},
+	}
+	sessions := authentication.Module{AuthnResolver: resolver}
+	authenticator := &support.Authenticator{
+		Sessions:   sessions.SessionAuthentications(),
+		Privileged: sessions.PrivilegedAuthentications(),
+		Principals: idmanagement.Module{UserRepo: userRepo}.Principals(),
+	}
+	module := jobs.Module{Repo: served, Canceler: jobs.NewCanceler(served, srv.quotas, emit)}
+	// 組み立て地点と同じ Echo の設定とテナントの解決の上に、Jobs の経路だけを載せる。
+	hostTenant, pathTenant := tenancy.Module{TenantRepo: jobsTenantRepo{}}.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
+	srv.e = testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
+		module.RegisterRoutes(g, deps, authenticator)
 	})
-	srv.e = e
 	return srv
 }
 
@@ -186,25 +191,8 @@ func (s *jobsTestServer) get(path string) *httptest.ResponseRecorder {
 	return rec
 }
 
-// csrf は state-changing なブラウザー経路に必要なトークンと Cookie を取る。
-func (s *jobsTestServer) csrf(t *testing.T, realmPath string) (string, *http.Cookie) {
-	t.Helper()
-	rec := s.get(realmPath + "/api/auth/account")
-	if rec.Code != http.StatusOK {
-		t.Fatalf("account status=%d body=%s", rec.Code, rec.Body.String())
-	}
-	var body struct {
-		CSRFToken string `json:"csrf_token"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	cookies := rec.Result().Cookies()
-	if len(cookies) == 0 {
-		t.Fatal("csrf cookie missing")
-	}
-	return body.CSRFToken, cookies[0]
-}
+// jobsCSRFToken は、Cookie とヘッダーの両方で送る double submit のトークンである。
+const jobsCSRFToken = "jobs-csrf-token"
 
 func (s *jobsTestServer) cancel(t *testing.T, jobID string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -214,11 +202,10 @@ func (s *jobsTestServer) cancel(t *testing.T, jobID string) *httptest.ResponseRe
 // cancelPath は任意の取消し経路へ、ブラウザー経路に必要なトークンと Cookie を揃えて送る。
 func (s *jobsTestServer) cancelPath(t *testing.T, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	token, cookie := s.csrf(t, "/realms/"+s.actorRealm)
 	req := httptest.NewRequest(http.MethodPost, path, http.NoBody)
 	req.Header.Set("Origin", "http://idp.test")
-	req.Header.Set("X-Csrf-Token", token)
-	req.AddCookie(cookie)
+	req.Header.Set(support.CSRFHeader, jobsCSRFToken)
+	req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: jobsCSRFToken})
 	rec := httptest.NewRecorder()
 	s.e.ServeHTTP(rec, req)
 	return rec

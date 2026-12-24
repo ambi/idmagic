@@ -33,9 +33,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -82,6 +80,7 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 
 	httpadapter "github.com/ambi/idmagic/backend/shared/http/server_http"
+	"github.com/ambi/idmagic/backend/shared/http/testing_http"
 	rlports "github.com/ambi/idmagic/backend/shared/ratelimit/ports"
 	testingpasswords "github.com/ambi/idmagic/backend/shared/security/testing_passwords"
 
@@ -132,65 +131,10 @@ const (
 	WsFedReplyURL = "https://rp.example/wsfed"
 )
 
-// EventLog は `Deps.Emit` が受けたイベントを発行順に覚える。
-//
-// 宣言済みの具体例の `Then` は「どのイベントが発行されるか」で書かれていることが多く、
-// 応答だけを読むテストは、状態は変えたが通知を出さない実装を通してしまう。記録は
-// 常時行う。option にすると「イベントを読まないテストでは配線しない」が既定になり、
-// 読みたくなったときに配線から書き直すことになる。
-//
-// 排他するのは、`httptest.Server` 越しに動かすテストが同じ log へ並行に書くためである。
-type EventLog struct {
-	mu     sync.Mutex
-	events []spec.DomainEvent
-}
-
-func (l *EventLog) record(event spec.DomainEvent) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	l.events = append(l.events, event)
-}
-
-// Types は発行されたイベント型を発行順に返す。
-func (l *EventLog) Types() []string {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	types := make([]string, len(l.events))
-	for i, event := range l.events {
-		types[i] = event.EventType()
-	}
-	return types
-}
-
-// All は発行されたイベントを発行順に複製して返す。型だけでは「どの主体について
-// 発行されたか」を読めない具体例のためにある。
-func (l *EventLog) All() []spec.DomainEvent {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return slices.Clone(l.events)
-}
-
-// AssertEmitted は、名指したイベント型がすべて発行されたことを確かめる。
-func (l *EventLog) AssertEmitted(t *testing.T, eventTypes ...string) {
-	t.Helper()
-	emitted := l.Types()
-	for _, want := range eventTypes {
-		if !slices.Contains(emitted, want) {
-			t.Fatalf("%s が発行されていない: %v", want, emitted)
-		}
-	}
-}
-
-// AssertNotEmitted は、拒否がそのイベントを 1 件も残していないことを確かめる。
-func (l *EventLog) AssertNotEmitted(t *testing.T, eventTypes ...string) {
-	t.Helper()
-	emitted := l.Types()
-	for _, unwanted := range eventTypes {
-		if slices.Contains(emitted, unwanted) {
-			t.Fatalf("%s が発行されている: %v", unwanted, emitted)
-		}
-	}
-}
+// EventLog は `Deps.Emit` が受けたイベントを発行順に覚える。記録は常時行う。option にすると
+// 「イベントを読まないテストでは配線しない」が既定になり、読みたくなったときに配線から
+// 書き直すことになる。
+type EventLog = testing_http.EventLog
 
 // Stack は建てたスタックと、そこへ配線した保存先をまとめて持つ。
 //
@@ -786,7 +730,7 @@ func New(t *testing.T, options ...Option) *Stack {
 		// 組み立てを観測することになる。
 		deps: httpadapter.Deps{
 			Issuer: Issuer, Contract: spec.CurrentRuntimeContract(),
-			Emit:         stack.Events.record,
+			Emit:         stack.Events.Record,
 			TenantRepo:   tenants,
 			IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: groups, AttrSchemaRepo: idmModule.AttrSchemaRepo},
 			SigningKeys:  signingkeys.Module{KeyStore: keyStore},
