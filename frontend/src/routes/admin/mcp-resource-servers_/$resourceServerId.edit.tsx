@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { listMcpResourceServers } from '../../../api/admin'
+import { listMcpResourceServersWithGateways } from '../../../api/admin'
 import { AuthenticationAPIError } from '../../../api/core'
 import { AdminMcpResourceServerEditPage } from '../../../features/admin-mcp-resource-servers/AdminMcpResourceServerEditPage'
 import { requirePortalAccount } from '../../-guards'
@@ -8,7 +8,7 @@ import { PageMarker } from '../../-page'
 export const Route = createFileRoute('/admin/mcp-resource-servers_/$resourceServerId/edit')({
   loader: async ({ location, params }) => {
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    const resourceServer = (await listMcpResourceServers()).find(
+    const resourceServer = (await listMcpResourceServersWithGateways()).find(
       (item) => item.id === params.resourceServerId,
     )
     if (!resourceServer) {

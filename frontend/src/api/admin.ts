@@ -46,7 +46,6 @@ import type {
   McpGatewayUpstream,
   McpGatewayAggregation,
   McpToolDiscoveryResult,
-  ResourceAccessRule,
   TenantUserAttributeSchema,
   GroupAttributeDef,
   TenantGroupAttributeSchema,
@@ -608,10 +607,12 @@ export type McpResourceServerInput = {
   resource?: string
   name: string
   scopes: string[]
-  access_rules?: ResourceAccessRule[]
   state?: McpResourceServer['state']
   // relay は接続先と同時に登録する中継で、作成の要求だけが受け付ける (REQ-OAUTH2-140)。
-  relay?: Omit<McpGatewayUpstream, 'resource_server_id' | 'downstream'>
+  relay?: Omit<McpGatewayUpstream, 'resource_server_id' | 'downstream'> & {
+    // connector は中継と同時に登録する外部サービスで、connector_id とは排他である。
+    connector?: UpstreamOAuthConnectorCreateInput
+  }
 }
 
 export type McpGatewayInput = {
@@ -624,10 +625,6 @@ export type McpGatewayInput = {
 
 export async function listMcpGateways(): Promise<McpGateway[]> {
   return (await request<{ gateways: McpGateway[] }>('/api/admin/v1/mcp-gateways')).gateways
-}
-
-export async function getMcpGateway(id: string): Promise<McpGateway> {
-  return request(`/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`)
 }
 
 export async function createMcpGateway(
@@ -687,6 +684,7 @@ export function withMcpGateway(
         gateway_id: gateway.id,
         gateway_hosting: gateway.hosting,
         gateway_path: upstream?.path ?? aggregation?.path,
+        ...(aggregation ? { gateway_aggregation: true } : {}),
         ...(upstream?.upstream_url && upstream.authentication
           ? {
               hosting: {
@@ -734,7 +732,8 @@ export async function discoverMcpTools(
 export async function updateMcpResourceServer(
   csrfToken: string,
   resourceServerID: string,
-  input: McpResourceServerInput,
+  // 省いた項目は保存済みの値を保つ。
+  input: Partial<Omit<McpResourceServerInput, 'resource' | 'relay'>>,
 ): Promise<McpResourceServer> {
   return request(
     `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`,
@@ -2787,21 +2786,15 @@ export async function listUpstreamOAuthConnectors(): Promise<UpstreamOAuthConnec
   ).items
 }
 
-export async function createUpstreamOAuthConnector(
-  csrfToken: string,
-  input: UpstreamOAuthConnectorCreateInput,
-): Promise<UpstreamOAuthConnector> {
-  return request('/api/admin/v1/upstream-oauth/connectors', adminRequest(csrfToken, 'POST', input))
-}
-
-export async function setUpstreamOAuthConnectorStatus(
+// updateUpstreamOAuthConnector は渡した項目だけを変える。シークレットを省くと保存済みの値を保つ。
+export async function updateUpstreamOAuthConnector(
   csrfToken: string,
   id: string,
-  status: UpstreamOAuthConnectorStatus,
+  input: Partial<UpstreamOAuthConnectorCreateInput> & { status?: UpstreamOAuthConnectorStatus },
 ): Promise<UpstreamOAuthConnector> {
   return request(
     `/api/admin/v1/upstream-oauth/connectors/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'PATCH', { status }),
+    adminRequest(csrfToken, 'PATCH', input),
   )
 }
 

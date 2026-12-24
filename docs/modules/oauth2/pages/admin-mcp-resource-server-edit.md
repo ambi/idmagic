@@ -1,24 +1,24 @@
-# MCP リソースサーバーの編集
+# MCP サーバーの編集
 
-この文書は、MCP リソースサーバーの編集の操作と状態を示す。
+この文書は、MCP サーバーの編集の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[OAuth2](../README.md) / [ページ一覧](README.md) / MCP リソースサーバーの編集
+[OAuth2](../README.md) / [ページ一覧](README.md) / MCP サーバーの編集
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
 `admin-mcp-resource-server-edit`　`/admin/mcp-resource-servers/$resourceServerId/edit`
 
-接続先の名前、スコープ、規則、状態を更新する
+MCP サーバーの名前と状態を更新する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [OAuth2](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | リソースサーバー一覧 |
+| 入口 | MCP サーバーの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 現在の名前、スコープと状態、行で編集するツール以外の操作の規則、スコープの個人データの扱いと申告の説明、保存とキャンセル |
+| 表示内容 | 名前、URL と状態、詳細設定の、MCP サーバー自身が検査するスコープ、IdMagic が中継する MCP サーバーでは、ゲートウェイ コンソールへのリンク |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP リソースサーバー](admin-mcp-resource-servers.md) / ready | なし |
+| save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
+| gateway | ready | ゲートウェイ コンソールで開く | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバーの設定](gateway-server-detail.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
 
 ## 表示状態
 

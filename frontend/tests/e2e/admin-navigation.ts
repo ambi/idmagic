@@ -33,17 +33,10 @@ export const adminNavigationPages = [
   },
   {
     key: 'mcp-resource-servers',
-    label: [shellDictionary.ja.mcpResourceServers, shellDictionary.en.mcpResourceServers],
+    label: [shellDictionary.ja.mcpServers, shellDictionary.en.mcpServers],
     group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
     path: '/admin/mcp-resource-servers',
     marker: 'admin-mcp-resource-servers',
-  },
-  {
-    key: 'mcp-gateways',
-    label: [shellDictionary.ja.mcpGateways, shellDictionary.en.mcpGateways],
-    group: [shellDictionary.ja.navApplications, shellDictionary.en.navApplications],
-    path: '/admin/mcp-gateways',
-    marker: 'admin-mcp-gateways',
   },
   {
     key: 'cross-app-access',

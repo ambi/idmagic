@@ -29,7 +29,6 @@
     "tests/e2e/localized-ui.spec.ts": 3240,
     "tests/e2e/negotiate.spec.ts": 2301,
     "tests/e2e/permission-impact.spec.ts": 4879,
-    "tests/e2e/resource-access-rule-form.spec.ts": 4419,
     "tests/e2e/tenant-quota.spec.ts": 4066,
     "tests/e2e/ui-scenario-actions.spec.ts": 69878,
     "tests/e2e/ui-scenario-smoke.spec.ts": 12733,

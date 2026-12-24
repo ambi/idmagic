@@ -73,7 +73,6 @@ it('shows access materials without claiming an execution decision', async () => 
               },
             },
           },
-          access_rules: [{ resource_type: 'document', relation: 'viewer', scopes: ['read'] }],
         },
         {
           id: 'self',
@@ -95,7 +94,6 @@ it('shows access materials without claiming an execution decision', async () => 
     'Revoked',
     'Read only',
     "Included in the agent's stage",
-    'document#viewer',
     'Tools and change levels are in the Gateway configuration rules',
     'Up to reversible changes',
     'request.hour > 20',

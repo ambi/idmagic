@@ -26,7 +26,6 @@ import type {
   AgentGuardrailPolicy,
   AgentGuardrailPolicySet,
   McpResourceServer,
-  ResourceAccessRule,
 } from '../../types'
 import { agentAccessDictionary } from './AgentAccessSection.i18n'
 import {
@@ -41,7 +40,6 @@ import {
 type AccessRow =
   | { kind: 'tool'; key: string; server: McpResourceServer; tool: GatewayTool }
   | { kind: 'gateway'; key: string; server: McpResourceServer }
-  | { kind: 'relation'; key: string; server: McpResourceServer; rule: ResourceAccessRule }
 
 type AgentAccessData = {
   summary: AgentAccessSummary
@@ -142,8 +140,8 @@ export function AgentAccessMaterials({
   }
   const { locale } = useLocale()
   const date = (value: string) => new Date(value).toLocaleString(locale)
-  // 行は、マネージド型の規則のツール、セルフホスト型の Gateway の規則（IdMagic はツールを知らない）、
-  // ツール以外の操作の関係の規則である (REQ-IDMANAGEMENT-106)。
+  // 行は、マネージド型の規則のツールと、セルフホスト型の Gateway の規則（IdMagic はツールを知らない）である
+  // (REQ-IDMANAGEMENT-106)。
   const rows: AccessRow[] = resourceServers.flatMap((server) => [
     ...(server.hosting
       ? gatewayTools(server).map((tool) => ({
@@ -153,12 +151,6 @@ export function AgentAccessMaterials({
           tool,
         }))
       : [{ kind: 'gateway' as const, key: 'gateway', server }]),
-    ...(server.access_rules ?? []).map((rule) => ({
-      kind: 'relation' as const,
-      key: `${rule.resource_type}#${rule.relation}`,
-      server,
-      rule,
-    })),
   ])
   const checks = checkMcpConnections({
     agent,
@@ -302,7 +294,7 @@ export function AgentAccessMaterials({
                         </td>
                         <td className="p-2">{stageNames[impactStage(row.tool.impact)]}</td>
                       </>
-                    ) : row.kind === 'gateway' ? (
+                    ) : (
                       // セルフホスト型のツールと変更度は Gateway の設定にあり、IdMagic は段階だけを示す。
                       <>
                         <td className="p-2">{t.selfHostedTools}</td>
@@ -315,17 +307,6 @@ export function AgentAccessMaterials({
                             : stage
                               ? stageNames[stage]
                               : t.unassigned}
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        <td className="p-2">
-                          <p>{`${row.rule.resource_type}#${row.rule.relation}`}</p>
-                          <p>{t.relation}</p>
-                        </td>
-                        <td className="p-2">{row.rule.scopes.join(', ')}</td>
-                        <td className="p-2">
-                          {`${t.relation}: ${row.rule.resource_type}#${row.rule.relation}`}
                         </td>
                       </>
                     )}

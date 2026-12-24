@@ -33,7 +33,7 @@ describe('adminNavItems', () => {
     expect(users?.href).toBe('/realms/test-tenant/admin/users')
     expect(mcpResourceServers).toEqual(
       expect.objectContaining({
-        label: 'MCP リソースサーバー',
+        label: 'MCP サーバー',
         href: '/realms/test-tenant/admin/mcp-resource-servers',
         active: false,
       }),
@@ -66,9 +66,7 @@ describe('adminNavItems', () => {
         [
           ['アプリケーション', '/realms/test-tenant/admin/applications'],
           ['Cross App Access', '/realms/test-tenant/admin/cross-app-access'],
-          ['MCP リソースサーバー', '/realms/test-tenant/admin/mcp-resource-servers'],
-          ['ゲートウェイ', '/realms/test-tenant/admin/mcp-gateways'],
-          ['外部サービスの OAuth 設定', '/realms/test-tenant/admin/upstream-oauth'],
+          ['MCP サーバー', '/realms/test-tenant/admin/mcp-resource-servers'],
           ['プロビジョニング', '/realms/test-tenant/admin/provisioning'],
         ],
       ],
@@ -119,7 +117,7 @@ describe('adminNavItems', () => {
       expect.arrayContaining([
         'Agents',
         'Cross App Access',
-        'MCP resource servers',
+        'MCP servers',
         'Lifecycle workflows',
         'Consents and delegations',
       ]),

@@ -57,8 +57,8 @@ export const adminAgentsDictionary = defineDictionary(
     credentialKindLabel: 'エージェントが認証に使うもの',
     keyScopeLabel: 'エージェントに許す範囲（スコープ）',
     keyScopeHelp:
-      'MCP リソースサーバーに登録したスコープから選びます。文書ごとの可否は、ここではなく細粒度認可で決まります。',
-    keyScopeNoServers: 'MCP リソースサーバーがまだ登録されていません。',
+      'MCP サーバーに登録したスコープから選びます。文書ごとの可否は、ここではなく細粒度認可で決まります。',
+    keyScopeNoServers: 'MCP サーバーがまだ登録されていません。',
     keyScopeRegisterServer: '先に登録する',
     keyScopeAllowApproval: '人の承認を依頼できるようにする（openid profile）',
     keyScopeOther: 'その他のスコープを空白区切りで入力',
@@ -160,8 +160,8 @@ export const adminAgentsDictionary = defineDictionary(
     credentialKindLabel: 'What the agent authenticates with',
     keyScopeLabel: 'What the agent may request (scopes)',
     keyScopeHelp:
-      'Choose from the scopes registered on MCP resource servers. Access to each document is decided by fine-grained authorization, not here.',
-    keyScopeNoServers: 'No MCP resource server is registered yet.',
+      'Choose from the scopes registered on MCP servers. Access to each document is decided by fine-grained authorization, not here.',
+    keyScopeNoServers: 'No MCP server is registered yet.',
     keyScopeRegisterServer: 'Register one first',
     keyScopeAllowApproval: 'Allow requesting human approval (openid profile)',
     keyScopeOther: 'Enter other scopes, separated by spaces',

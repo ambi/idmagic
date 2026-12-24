@@ -125,11 +125,16 @@ func newGatewayAdminFixture(t *testing.T, withKeys bool) *gatewayAdminFixture {
 		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
+	_ = users.Save(ctx, &userdomain.User{
+		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
+		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
+	})
 	gateways := oauth2memory.NewMcpGatewayRepository()
 	relays := &conflictingMcpRelays{McpRelayRepository: oauth2memory.NewMcpRelayRepository(servers, gateways)}
 	connectors := &recordedMcpConnectors{saved: map[string]oauthports.McpConnectorDefinition{}}
 	apiTokens := testing_http.NewIdentities()
 	apiTokens.AddPrincipal("admin", tenancydomain.DefaultTenantID, "admin")
+	apiTokens.AddPrincipal("regular", tenancydomain.DefaultTenantID)
 	deps := serverDeps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(), ApiTokens: apiTokens,
 		Emit: func(spec.DomainEvent) {}, UserRepo: users,
@@ -422,5 +427,19 @@ func TestAdminMcpResourceServerDeleteInUse(t *testing.T) {
 	}
 	if deleted, _ := f.send(t, http.MethodDelete, "/api/admin/v1/mcp-resource-servers/rs-tools", nil); deleted.Code != http.StatusNoContent {
 		t.Fatalf("delete after release: %d %s", deleted.Code, deleted.Body.String())
+	}
+}
+
+//spec:covers REQ-FRONTEND-011: ゲートウェイ コンソールが使う API は、admin のロールを持たない利用者を拒否する。
+func TestAdminMcpGatewayRequiresAdmin(t *testing.T) {
+	f := newGatewayAdminFixture(t, false)
+	for _, path := range []string{"/api/admin/v1/mcp-gateways", "/api/admin/v1/mcp-resource-servers"} {
+		request := httptest.NewRequest(http.MethodGet, "/realms/default"+path, http.NoBody)
+		request.Header.Set("X-Demo-Sub", "regular")
+		recorder := httptest.NewRecorder()
+		f.e.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusForbidden {
+			t.Fatalf("GET %s by a non-admin = %d", path, recorder.Code)
+		}
 	}
 }

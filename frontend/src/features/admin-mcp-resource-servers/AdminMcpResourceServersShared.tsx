@@ -20,19 +20,6 @@ export function newURL(): string {
   return tenantURL('/admin/mcp-resource-servers/new')
 }
 
-export function gatewayListURL(): string {
-  return tenantURL('/admin/mcp-gateways')
-}
-
-export function gatewayDetailURL(gatewayID: string): string {
-  return tenantURL(`/admin/mcp-gateways/${encodeURIComponent(gatewayID)}`)
-}
-
-/** 発行者の URL。マネージド型の公開 URL は `{issuer}/mcp/{公開パス}` である。 */
-export function issuerURL(): string {
-  return new URL(tenantURL(''), window.location.origin).toString().replace(/\/$/, '')
-}
-
 export function McpResourceServerStatus({ state }: { state: McpResourceServer['state'] }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   return (

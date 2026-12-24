@@ -4,7 +4,6 @@ import {
   AuthenticationAPIError,
   deleteMcpResourceServer,
   listMcpResourceServersWithGateways,
-  tenantURL,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
@@ -13,14 +12,20 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
+import { gatewayURL, gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { editURL, newURL, McpResourceServerStatus } from './AdminMcpResourceServersShared'
+import {
+  detailURL,
+  editURL,
+  McpResourceServerStatus,
+  newURL,
+} from './AdminMcpResourceServersShared'
 import { McpConnectionGuide } from './McpConnectionGuide'
 
-// AdminMcpResourceServersPage は MCP リソースサーバーの参照専用一覧。作成/編集は専用ルート
-// (new / $resourceServerId/edit) に一本化されている (policy #2)。
+// AdminMcpResourceServersPage は MCP サーバーの参照専用一覧。作成と編集は専用の画面で行う。ゲートウェイ コンソールへの
+// 入口はここだけに置く (REQ-FRONTEND-011)。
 export function AdminMcpResourceServersPage({
   csrfToken,
   actorUsername,
@@ -84,7 +89,6 @@ export function AdminMcpResourceServersPage({
                 <th className="px-4 py-3">{dict.nameLabel}</th>
                 <th className="px-4 py-3">{dict.resourceLabel}</th>
                 <th className="px-4 py-3">{dict.stateLabel}</th>
-                <th className="px-4 py-3 text-right">{dict.toolCount}</th>
               </tr>
             </thead>
             <tbody>
@@ -111,12 +115,6 @@ export function AdminMcpResourceServersPage({
                   <td className="px-4 py-3">
                     <McpResourceServerStatus state={item.state} />
                   </td>
-                  <td className="px-4 py-3 text-right">
-                    {/* セルフホスト型のツールは Gateway の設定にあり、IdMagic は数を知らない。 */}
-                    {item.hosting
-                      ? Object.keys(item.hosting.gateway_rules?.tools ?? {}).length
-                      : '—'}
-                  </td>
                 </tr>
               ))}
             </tbody>
@@ -136,29 +134,14 @@ export function AdminMcpResourceServersPage({
                 <h2 className="break-all text-base font-semibold">{selected.name}</h2>
                 <McpResourceServerStatus state={selected.state} />
               </div>
-
-              <dl className="mt-4 grid gap-2 text-sm">
-                <dt className="font-medium">{dict.ruleScopes}</dt>
-                <dd className="flex flex-wrap gap-1.5 font-mono text-xs">
-                  {selected.scopes.map((scope) => (
-                    <span key={scope} className="rounded-full bg-slate-50 px-2 py-0.5">
-                      {scope}
-                    </span>
-                  ))}
-                </dd>
-              </dl>
-              <McpConnectionGuide server={selected} />
+              <div className="mt-4">
+                <McpConnectionGuide server={selected} />
+              </div>
               <div className="mt-4 flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   nativeButton={false}
-                  render={
-                    <a
-                      href={tenantURL(
-                        `/admin/mcp-resource-servers/${encodeURIComponent(selected.id)}`,
-                      )}
-                    />
-                  }
+                  render={<a href={detailURL(selected.id)} />}
                 >
                   {dict.accessTitle}
                 </Button>
@@ -189,6 +172,12 @@ export function AdminMcpResourceServersPage({
           )}
         </Card>
       </div>
+      <p className="mt-4 text-sm text-slate-600">
+        {dict.gatewayConsoleHelp}{' '}
+        <a className="underline" href={gatewayURL('servers')}>
+          {dict.gatewayConsoleLink}
+        </a>
+      </p>
       {target ? (
         <ConfirmActionDialog
           title={dict.delete}
@@ -198,11 +187,8 @@ export function AdminMcpResourceServersPage({
             target.gateway_id && (
               <p className="text-sm">
                 {dict.gatewayInUse}{' '}
-                <a
-                  className="underline"
-                  href={tenantURL(`/admin/mcp-gateways/${target.gateway_id}`)}
-                >
-                  {dict.gatewayName} / {target.gateway_path}
+                <a className="underline" href={gatewayURLOf(target)}>
+                  {dict.openInGateway}
                 </a>
               </p>
             )

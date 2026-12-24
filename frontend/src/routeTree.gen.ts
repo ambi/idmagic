@@ -16,6 +16,7 @@ import { Route as CallbackRouteImport } from './routes/callback'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as DeviceRouteImport } from './routes/device'
 import { Route as Forgot_passwordRouteImport } from './routes/forgot_password'
+import { Route as GatewayRouteRouteImport } from './routes/gateway/route'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MfaEnrollmentRouteImport } from './routes/mfa-enrollment'
 import { Route as Reset_passwordRouteImport } from './routes/reset_password'
@@ -50,15 +51,17 @@ import { Route as AdminIdentityProvidersRouteImport } from './routes/admin/ident
 import { Route as AdminJobsRouteImport } from './routes/admin/jobs'
 import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AdminLifecycleWorkflowsRouteImport } from './routes/admin/lifecycle-workflows'
-import { Route as AdminMcpGatewaysRouteImport } from './routes/admin/mcp-gateways'
 import { Route as AdminMcpResourceServersRouteImport } from './routes/admin/mcp-resource-servers'
 import { Route as AdminProvisioningRouteImport } from './routes/admin/provisioning'
 import { Route as AdminRolesRouteImport } from './routes/admin/roles'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminSignInPolicyRouteImport } from './routes/admin/sign-in-policy'
-import { Route as AdminUpstreamOauthRouteImport } from './routes/admin/upstream-oauth'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AdminWorkloadIdentityRouteImport } from './routes/admin/workload-identity'
+import { Route as GatewayIndexRouteImport } from './routes/gateway/index'
+import { Route as GatewayAggregationsRouteImport } from './routes/gateway/aggregations'
+import { Route as GatewaySelfHostedRouteImport } from './routes/gateway/self-hosted'
+import { Route as GatewayServersRouteImport } from './routes/gateway/servers'
 import { Route as SystemIndexRouteImport } from './routes/system/index'
 import { Route as SystemAuditEventsRouteImport } from './routes/system/audit-events'
 import { Route as SystemDataKeysRouteImport } from './routes/system/data-keys'
@@ -90,14 +93,11 @@ import { Route as AdminIdentityProvidersIdRouteImport } from './routes/admin/ide
 import { Route as AdminIdentityProvidersNewRouteImport } from './routes/admin/identity-providers_/new'
 import { Route as AdminKeysXmlFederationRouteImport } from './routes/admin/keys_/xml-federation'
 import { Route as AdminLifecycleWorkflowsNewRouteImport } from './routes/admin/lifecycle-workflows_/new'
-import { Route as AdminMcpGatewaysGatewayIdRouteImport } from './routes/admin/mcp-gateways_/$gatewayId'
-import { Route as AdminMcpGatewaysNewRouteImport } from './routes/admin/mcp-gateways_/new'
 import { Route as AdminMcpResourceServersNewRouteImport } from './routes/admin/mcp-resource-servers_/new'
 import { Route as AdminRolesNameRouteImport } from './routes/admin/roles_/$name'
 import { Route as AdminSettingsSamlIdpProfilesRouteImport } from './routes/admin/settings_/saml-idp-profiles'
 import { Route as AdminTenantAttributesRouteImport } from './routes/admin/tenant/attributes'
 import { Route as AdminTenantGroup_attributesRouteImport } from './routes/admin/tenant/group_attributes'
-import { Route as AdminUpstreamOauthNewRouteImport } from './routes/admin/upstream-oauth_/new'
 import { Route as AdminUsersIdRouteImport } from './routes/admin/users_/$id'
 import { Route as AdminUsersExportsRouteImport } from './routes/admin/users_/exports'
 import { Route as AdminUsersImportRouteImport } from './routes/admin/users_/import'
@@ -105,6 +105,12 @@ import { Route as AdminUsersNewRouteImport } from './routes/admin/users_/new'
 import { Route as AdminWorkloadIdentityTrustBundleIdRouteImport } from './routes/admin/workload-identity_/$trustBundleId'
 import { Route as AdminWorkloadIdentityNewRouteImport } from './routes/admin/workload-identity_/new'
 import { Route as AdminWorkloadIdentityWagProvidersRouteImport } from './routes/admin/workload-identity_/wag-providers'
+import { Route as GatewayAggregationsServerIdRouteImport } from './routes/gateway/aggregations_/$serverId'
+import { Route as GatewayAggregationsNewRouteImport } from './routes/gateway/aggregations_/new'
+import { Route as GatewaySelfHostedGatewayIdRouteImport } from './routes/gateway/self-hosted_/$gatewayId'
+import { Route as GatewaySelfHostedNewRouteImport } from './routes/gateway/self-hosted_/new'
+import { Route as GatewayServersServerIdRouteImport } from './routes/gateway/servers_/$serverId'
+import { Route as GatewayServersNewRouteImport } from './routes/gateway/servers_/new'
 import { Route as SystemTenantsRealmRouteImport } from './routes/system/tenants_/$realm'
 import { Route as AdminAccessReviewsPlanIdIndexRouteImport } from './routes/admin/access-reviews_/$planId.index'
 import { Route as AdminAccessReviewsPlanIdEditRouteImport } from './routes/admin/access-reviews_/$planId.edit'
@@ -183,6 +189,11 @@ const DeviceRoute = DeviceRouteImport.update({
 const Forgot_passwordRoute = Forgot_passwordRouteImport.update({
   id: '/forgot_password',
   path: '/forgot_password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GatewayRouteRoute = GatewayRouteRouteImport.update({
+  id: '/gateway',
+  path: '/gateway',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -356,11 +367,6 @@ const AdminLifecycleWorkflowsRoute = AdminLifecycleWorkflowsRouteImport.update({
   path: '/lifecycle-workflows',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminMcpGatewaysRoute = AdminMcpGatewaysRouteImport.update({
-  id: '/mcp-gateways',
-  path: '/mcp-gateways',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
 const AdminMcpResourceServersRoute = AdminMcpResourceServersRouteImport.update({
   id: '/mcp-resource-servers',
   path: '/mcp-resource-servers',
@@ -386,11 +392,6 @@ const AdminSignInPolicyRoute = AdminSignInPolicyRouteImport.update({
   path: '/sign-in-policy',
   getParentRoute: () => AdminRouteRoute,
 } as any)
-const AdminUpstreamOauthRoute = AdminUpstreamOauthRouteImport.update({
-  id: '/upstream-oauth',
-  path: '/upstream-oauth',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
 const AdminUsersRoute = AdminUsersRouteImport.update({
   id: '/users',
   path: '/users',
@@ -400,6 +401,26 @@ const AdminWorkloadIdentityRoute = AdminWorkloadIdentityRouteImport.update({
   id: '/workload-identity',
   path: '/workload-identity',
   getParentRoute: () => AdminRouteRoute,
+} as any)
+const GatewayIndexRoute = GatewayIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
+const GatewayAggregationsRoute = GatewayAggregationsRouteImport.update({
+  id: '/aggregations',
+  path: '/aggregations',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
+const GatewaySelfHostedRoute = GatewaySelfHostedRouteImport.update({
+  id: '/self-hosted',
+  path: '/self-hosted',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
+const GatewayServersRoute = GatewayServersRouteImport.update({
+  id: '/servers',
+  path: '/servers',
+  getParentRoute: () => GatewayRouteRoute,
 } as any)
 const SystemIndexRoute = SystemIndexRouteImport.update({
   id: '/',
@@ -565,17 +586,6 @@ const AdminLifecycleWorkflowsNewRoute =
     path: '/lifecycle-workflows/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminMcpGatewaysGatewayIdRoute =
-  AdminMcpGatewaysGatewayIdRouteImport.update({
-    id: '/mcp-gateways_/$gatewayId',
-    path: '/mcp-gateways/$gatewayId',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminMcpGatewaysNewRoute = AdminMcpGatewaysNewRouteImport.update({
-  id: '/mcp-gateways_/new',
-  path: '/mcp-gateways/new',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
 const AdminMcpResourceServersNewRoute =
   AdminMcpResourceServersNewRouteImport.update({
     id: '/mcp-resource-servers_/new',
@@ -604,11 +614,6 @@ const AdminTenantGroup_attributesRoute =
     path: '/tenant/group_attributes',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminUpstreamOauthNewRoute = AdminUpstreamOauthNewRouteImport.update({
-  id: '/upstream-oauth_/new',
-  path: '/upstream-oauth/new',
-  getParentRoute: () => AdminRouteRoute,
-} as any)
 const AdminUsersIdRoute = AdminUsersIdRouteImport.update({
   id: '/users_/$id',
   path: '/users/$id',
@@ -647,6 +652,38 @@ const AdminWorkloadIdentityWagProvidersRoute =
     path: '/workload-identity/wag-providers',
     getParentRoute: () => AdminRouteRoute,
   } as any)
+const GatewayAggregationsServerIdRoute =
+  GatewayAggregationsServerIdRouteImport.update({
+    id: '/aggregations_/$serverId',
+    path: '/aggregations/$serverId',
+    getParentRoute: () => GatewayRouteRoute,
+  } as any)
+const GatewayAggregationsNewRoute = GatewayAggregationsNewRouteImport.update({
+  id: '/aggregations_/new',
+  path: '/aggregations/new',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
+const GatewaySelfHostedGatewayIdRoute =
+  GatewaySelfHostedGatewayIdRouteImport.update({
+    id: '/self-hosted_/$gatewayId',
+    path: '/self-hosted/$gatewayId',
+    getParentRoute: () => GatewayRouteRoute,
+  } as any)
+const GatewaySelfHostedNewRoute = GatewaySelfHostedNewRouteImport.update({
+  id: '/self-hosted_/new',
+  path: '/self-hosted/new',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
+const GatewayServersServerIdRoute = GatewayServersServerIdRouteImport.update({
+  id: '/servers_/$serverId',
+  path: '/servers/$serverId',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
+const GatewayServersNewRoute = GatewayServersNewRouteImport.update({
+  id: '/servers_/new',
+  path: '/servers/new',
+  getParentRoute: () => GatewayRouteRoute,
+} as any)
 const SystemTenantsRealmRoute = SystemTenantsRealmRouteImport.update({
   id: '/tenants_/$realm',
   path: '/tenants/$realm',
@@ -906,6 +943,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/account': typeof AccountRouteRouteWithChildren
   '/admin': typeof AdminRouteRouteWithChildren
+  '/gateway': typeof GatewayRouteRouteWithChildren
   '/system': typeof SystemRouteRouteWithChildren
   '/callback': typeof CallbackRoute
   '/consent': typeof ConsentRoute
@@ -942,15 +980,16 @@ export interface FileRoutesByFullPath {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/lifecycle-workflows': typeof AdminLifecycleWorkflowsRoute
-  '/admin/mcp-gateways': typeof AdminMcpGatewaysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
-  '/admin/upstream-oauth': typeof AdminUpstreamOauthRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/workload-identity': typeof AdminWorkloadIdentityRoute
+  '/gateway/aggregations': typeof GatewayAggregationsRoute
+  '/gateway/self-hosted': typeof GatewaySelfHostedRoute
+  '/gateway/servers': typeof GatewayServersRoute
   '/system/audit-events': typeof SystemAuditEventsRoute
   '/system/data-keys': typeof SystemDataKeysRoute
   '/system/jobs': typeof SystemJobsRoute
@@ -959,6 +998,7 @@ export interface FileRoutesByFullPath {
   '/system/tenants': typeof SystemTenantsRoute
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
+  '/gateway/': typeof GatewayIndexRoute
   '/system/': typeof SystemIndexRoute
   '/account/api-tokens/new': typeof AccountApiTokensNewRoute
   '/account/email/verify': typeof AccountEmailVerifyRoute
@@ -983,14 +1023,11 @@ export interface FileRoutesByFullPath {
   '/admin/identity-providers/new': typeof AdminIdentityProvidersNewRoute
   '/admin/keys/xml-federation': typeof AdminKeysXmlFederationRoute
   '/admin/lifecycle-workflows/new': typeof AdminLifecycleWorkflowsNewRoute
-  '/admin/mcp-gateways/$gatewayId': typeof AdminMcpGatewaysGatewayIdRoute
-  '/admin/mcp-gateways/new': typeof AdminMcpGatewaysNewRoute
   '/admin/mcp-resource-servers/new': typeof AdminMcpResourceServersNewRoute
   '/admin/roles/$name': typeof AdminRolesNameRoute
   '/admin/settings/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
   '/admin/tenant/attributes': typeof AdminTenantAttributesRoute
   '/admin/tenant/group_attributes': typeof AdminTenantGroup_attributesRoute
-  '/admin/upstream-oauth/new': typeof AdminUpstreamOauthNewRoute
   '/admin/users/$id': typeof AdminUsersIdRouteWithChildren
   '/admin/users/exports': typeof AdminUsersExportsRoute
   '/admin/users/import': typeof AdminUsersImportRoute
@@ -998,6 +1035,12 @@ export interface FileRoutesByFullPath {
   '/admin/workload-identity/$trustBundleId': typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   '/admin/workload-identity/new': typeof AdminWorkloadIdentityNewRoute
   '/admin/workload-identity/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
+  '/gateway/aggregations/$serverId': typeof GatewayAggregationsServerIdRoute
+  '/gateway/aggregations/new': typeof GatewayAggregationsNewRoute
+  '/gateway/self-hosted/$gatewayId': typeof GatewaySelfHostedGatewayIdRoute
+  '/gateway/self-hosted/new': typeof GatewaySelfHostedNewRoute
+  '/gateway/servers/$serverId': typeof GatewayServersServerIdRoute
+  '/gateway/servers/new': typeof GatewayServersNewRoute
   '/system/tenants/$realm': typeof SystemTenantsRealmRouteWithChildren
   '/account/profile/': typeof AccountProfileIndexRoute
   '/admin/access-reviews/$planId/edit': typeof AdminAccessReviewsPlanIdEditRoute
@@ -1081,15 +1124,16 @@ export interface FileRoutesByTo {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/lifecycle-workflows': typeof AdminLifecycleWorkflowsRoute
-  '/admin/mcp-gateways': typeof AdminMcpGatewaysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
-  '/admin/upstream-oauth': typeof AdminUpstreamOauthRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/workload-identity': typeof AdminWorkloadIdentityRoute
+  '/gateway/aggregations': typeof GatewayAggregationsRoute
+  '/gateway/self-hosted': typeof GatewaySelfHostedRoute
+  '/gateway/servers': typeof GatewayServersRoute
   '/system/audit-events': typeof SystemAuditEventsRoute
   '/system/data-keys': typeof SystemDataKeysRoute
   '/system/jobs': typeof SystemJobsRoute
@@ -1098,6 +1142,7 @@ export interface FileRoutesByTo {
   '/system/tenants': typeof SystemTenantsRoute
   '/account': typeof AccountIndexRoute
   '/admin': typeof AdminIndexRoute
+  '/gateway': typeof GatewayIndexRoute
   '/system': typeof SystemIndexRoute
   '/account/api-tokens/new': typeof AccountApiTokensNewRoute
   '/account/email/verify': typeof AccountEmailVerifyRoute
@@ -1117,19 +1162,22 @@ export interface FileRoutesByTo {
   '/admin/identity-providers/new': typeof AdminIdentityProvidersNewRoute
   '/admin/keys/xml-federation': typeof AdminKeysXmlFederationRoute
   '/admin/lifecycle-workflows/new': typeof AdminLifecycleWorkflowsNewRoute
-  '/admin/mcp-gateways/$gatewayId': typeof AdminMcpGatewaysGatewayIdRoute
-  '/admin/mcp-gateways/new': typeof AdminMcpGatewaysNewRoute
   '/admin/mcp-resource-servers/new': typeof AdminMcpResourceServersNewRoute
   '/admin/roles/$name': typeof AdminRolesNameRoute
   '/admin/settings/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
   '/admin/tenant/attributes': typeof AdminTenantAttributesRoute
   '/admin/tenant/group_attributes': typeof AdminTenantGroup_attributesRoute
-  '/admin/upstream-oauth/new': typeof AdminUpstreamOauthNewRoute
   '/admin/users/exports': typeof AdminUsersExportsRoute
   '/admin/users/import': typeof AdminUsersImportRoute
   '/admin/users/new': typeof AdminUsersNewRoute
   '/admin/workload-identity/new': typeof AdminWorkloadIdentityNewRoute
   '/admin/workload-identity/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
+  '/gateway/aggregations/$serverId': typeof GatewayAggregationsServerIdRoute
+  '/gateway/aggregations/new': typeof GatewayAggregationsNewRoute
+  '/gateway/self-hosted/$gatewayId': typeof GatewaySelfHostedGatewayIdRoute
+  '/gateway/self-hosted/new': typeof GatewaySelfHostedNewRoute
+  '/gateway/servers/$serverId': typeof GatewayServersServerIdRoute
+  '/gateway/servers/new': typeof GatewayServersNewRoute
   '/admin/access-reviews/$planId/edit': typeof AdminAccessReviewsPlanIdEditRoute
   '/admin/agents/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
   '/admin/agents/$agentId/edit': typeof AdminAgentsAgentIdEditRoute
@@ -1178,6 +1226,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/account': typeof AccountRouteRouteWithChildren
   '/admin': typeof AdminRouteRouteWithChildren
+  '/gateway': typeof GatewayRouteRouteWithChildren
   '/system': typeof SystemRouteRouteWithChildren
   '/callback': typeof CallbackRoute
   '/consent': typeof ConsentRoute
@@ -1214,15 +1263,16 @@ export interface FileRoutesById {
   '/admin/jobs': typeof AdminJobsRoute
   '/admin/keys': typeof AdminKeysRoute
   '/admin/lifecycle-workflows': typeof AdminLifecycleWorkflowsRoute
-  '/admin/mcp-gateways': typeof AdminMcpGatewaysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
-  '/admin/upstream-oauth': typeof AdminUpstreamOauthRoute
   '/admin/users': typeof AdminUsersRoute
   '/admin/workload-identity': typeof AdminWorkloadIdentityRoute
+  '/gateway/aggregations': typeof GatewayAggregationsRoute
+  '/gateway/self-hosted': typeof GatewaySelfHostedRoute
+  '/gateway/servers': typeof GatewayServersRoute
   '/system/audit-events': typeof SystemAuditEventsRoute
   '/system/data-keys': typeof SystemDataKeysRoute
   '/system/jobs': typeof SystemJobsRoute
@@ -1231,6 +1281,7 @@ export interface FileRoutesById {
   '/system/tenants': typeof SystemTenantsRoute
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
+  '/gateway/': typeof GatewayIndexRoute
   '/system/': typeof SystemIndexRoute
   '/account/api-tokens_/new': typeof AccountApiTokensNewRoute
   '/account/email/verify': typeof AccountEmailVerifyRoute
@@ -1255,14 +1306,11 @@ export interface FileRoutesById {
   '/admin/identity-providers_/new': typeof AdminIdentityProvidersNewRoute
   '/admin/keys_/xml-federation': typeof AdminKeysXmlFederationRoute
   '/admin/lifecycle-workflows_/new': typeof AdminLifecycleWorkflowsNewRoute
-  '/admin/mcp-gateways_/$gatewayId': typeof AdminMcpGatewaysGatewayIdRoute
-  '/admin/mcp-gateways_/new': typeof AdminMcpGatewaysNewRoute
   '/admin/mcp-resource-servers_/new': typeof AdminMcpResourceServersNewRoute
   '/admin/roles_/$name': typeof AdminRolesNameRoute
   '/admin/settings_/saml-idp-profiles': typeof AdminSettingsSamlIdpProfilesRoute
   '/admin/tenant/attributes': typeof AdminTenantAttributesRoute
   '/admin/tenant/group_attributes': typeof AdminTenantGroup_attributesRoute
-  '/admin/upstream-oauth_/new': typeof AdminUpstreamOauthNewRoute
   '/admin/users_/$id': typeof AdminUsersIdRouteWithChildren
   '/admin/users_/exports': typeof AdminUsersExportsRoute
   '/admin/users_/import': typeof AdminUsersImportRoute
@@ -1270,6 +1318,12 @@ export interface FileRoutesById {
   '/admin/workload-identity_/$trustBundleId': typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   '/admin/workload-identity_/new': typeof AdminWorkloadIdentityNewRoute
   '/admin/workload-identity_/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
+  '/gateway/aggregations_/$serverId': typeof GatewayAggregationsServerIdRoute
+  '/gateway/aggregations_/new': typeof GatewayAggregationsNewRoute
+  '/gateway/self-hosted_/$gatewayId': typeof GatewaySelfHostedGatewayIdRoute
+  '/gateway/self-hosted_/new': typeof GatewaySelfHostedNewRoute
+  '/gateway/servers_/$serverId': typeof GatewayServersServerIdRoute
+  '/gateway/servers_/new': typeof GatewayServersNewRoute
   '/system/tenants_/$realm': typeof SystemTenantsRealmRouteWithChildren
   '/account/profile_/': typeof AccountProfileIndexRoute
   '/admin/access-reviews_/$planId/edit': typeof AdminAccessReviewsPlanIdEditRoute
@@ -1322,6 +1376,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/admin'
+    | '/gateway'
     | '/system'
     | '/callback'
     | '/consent'
@@ -1358,15 +1413,16 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/keys'
     | '/admin/lifecycle-workflows'
-    | '/admin/mcp-gateways'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
-    | '/admin/upstream-oauth'
     | '/admin/users'
     | '/admin/workload-identity'
+    | '/gateway/aggregations'
+    | '/gateway/self-hosted'
+    | '/gateway/servers'
     | '/system/audit-events'
     | '/system/data-keys'
     | '/system/jobs'
@@ -1375,6 +1431,7 @@ export interface FileRouteTypes {
     | '/system/tenants'
     | '/account/'
     | '/admin/'
+    | '/gateway/'
     | '/system/'
     | '/account/api-tokens/new'
     | '/account/email/verify'
@@ -1399,14 +1456,11 @@ export interface FileRouteTypes {
     | '/admin/identity-providers/new'
     | '/admin/keys/xml-federation'
     | '/admin/lifecycle-workflows/new'
-    | '/admin/mcp-gateways/$gatewayId'
-    | '/admin/mcp-gateways/new'
     | '/admin/mcp-resource-servers/new'
     | '/admin/roles/$name'
     | '/admin/settings/saml-idp-profiles'
     | '/admin/tenant/attributes'
     | '/admin/tenant/group_attributes'
-    | '/admin/upstream-oauth/new'
     | '/admin/users/$id'
     | '/admin/users/exports'
     | '/admin/users/import'
@@ -1414,6 +1468,12 @@ export interface FileRouteTypes {
     | '/admin/workload-identity/$trustBundleId'
     | '/admin/workload-identity/new'
     | '/admin/workload-identity/wag-providers'
+    | '/gateway/aggregations/$serverId'
+    | '/gateway/aggregations/new'
+    | '/gateway/self-hosted/$gatewayId'
+    | '/gateway/self-hosted/new'
+    | '/gateway/servers/$serverId'
+    | '/gateway/servers/new'
     | '/system/tenants/$realm'
     | '/account/profile/'
     | '/admin/access-reviews/$planId/edit'
@@ -1497,15 +1557,16 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/keys'
     | '/admin/lifecycle-workflows'
-    | '/admin/mcp-gateways'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
-    | '/admin/upstream-oauth'
     | '/admin/users'
     | '/admin/workload-identity'
+    | '/gateway/aggregations'
+    | '/gateway/self-hosted'
+    | '/gateway/servers'
     | '/system/audit-events'
     | '/system/data-keys'
     | '/system/jobs'
@@ -1514,6 +1575,7 @@ export interface FileRouteTypes {
     | '/system/tenants'
     | '/account'
     | '/admin'
+    | '/gateway'
     | '/system'
     | '/account/api-tokens/new'
     | '/account/email/verify'
@@ -1533,19 +1595,22 @@ export interface FileRouteTypes {
     | '/admin/identity-providers/new'
     | '/admin/keys/xml-federation'
     | '/admin/lifecycle-workflows/new'
-    | '/admin/mcp-gateways/$gatewayId'
-    | '/admin/mcp-gateways/new'
     | '/admin/mcp-resource-servers/new'
     | '/admin/roles/$name'
     | '/admin/settings/saml-idp-profiles'
     | '/admin/tenant/attributes'
     | '/admin/tenant/group_attributes'
-    | '/admin/upstream-oauth/new'
     | '/admin/users/exports'
     | '/admin/users/import'
     | '/admin/users/new'
     | '/admin/workload-identity/new'
     | '/admin/workload-identity/wag-providers'
+    | '/gateway/aggregations/$serverId'
+    | '/gateway/aggregations/new'
+    | '/gateway/self-hosted/$gatewayId'
+    | '/gateway/self-hosted/new'
+    | '/gateway/servers/$serverId'
+    | '/gateway/servers/new'
     | '/admin/access-reviews/$planId/edit'
     | '/admin/agents/$agentId/credentials'
     | '/admin/agents/$agentId/edit'
@@ -1593,6 +1658,7 @@ export interface FileRouteTypes {
     | '/'
     | '/account'
     | '/admin'
+    | '/gateway'
     | '/system'
     | '/callback'
     | '/consent'
@@ -1629,15 +1695,16 @@ export interface FileRouteTypes {
     | '/admin/jobs'
     | '/admin/keys'
     | '/admin/lifecycle-workflows'
-    | '/admin/mcp-gateways'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
-    | '/admin/upstream-oauth'
     | '/admin/users'
     | '/admin/workload-identity'
+    | '/gateway/aggregations'
+    | '/gateway/self-hosted'
+    | '/gateway/servers'
     | '/system/audit-events'
     | '/system/data-keys'
     | '/system/jobs'
@@ -1646,6 +1713,7 @@ export interface FileRouteTypes {
     | '/system/tenants'
     | '/account/'
     | '/admin/'
+    | '/gateway/'
     | '/system/'
     | '/account/api-tokens_/new'
     | '/account/email/verify'
@@ -1670,14 +1738,11 @@ export interface FileRouteTypes {
     | '/admin/identity-providers_/new'
     | '/admin/keys_/xml-federation'
     | '/admin/lifecycle-workflows_/new'
-    | '/admin/mcp-gateways_/$gatewayId'
-    | '/admin/mcp-gateways_/new'
     | '/admin/mcp-resource-servers_/new'
     | '/admin/roles_/$name'
     | '/admin/settings_/saml-idp-profiles'
     | '/admin/tenant/attributes'
     | '/admin/tenant/group_attributes'
-    | '/admin/upstream-oauth_/new'
     | '/admin/users_/$id'
     | '/admin/users_/exports'
     | '/admin/users_/import'
@@ -1685,6 +1750,12 @@ export interface FileRouteTypes {
     | '/admin/workload-identity_/$trustBundleId'
     | '/admin/workload-identity_/new'
     | '/admin/workload-identity_/wag-providers'
+    | '/gateway/aggregations_/$serverId'
+    | '/gateway/aggregations_/new'
+    | '/gateway/self-hosted_/$gatewayId'
+    | '/gateway/self-hosted_/new'
+    | '/gateway/servers_/$serverId'
+    | '/gateway/servers_/new'
     | '/system/tenants_/$realm'
     | '/account/profile_/'
     | '/admin/access-reviews_/$planId/edit'
@@ -1736,6 +1807,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccountRouteRoute: typeof AccountRouteRouteWithChildren
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
+  GatewayRouteRoute: typeof GatewayRouteRouteWithChildren
   SystemRouteRoute: typeof SystemRouteRouteWithChildren
   CallbackRoute: typeof CallbackRoute
   ConsentRoute: typeof ConsentRoute
@@ -1797,6 +1869,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot_password'
       fullPath: '/forgot_password'
       preLoaderRoute: typeof Forgot_passwordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/gateway': {
+      id: '/gateway'
+      path: '/gateway'
+      fullPath: '/gateway'
+      preLoaderRoute: typeof GatewayRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -2037,13 +2116,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLifecycleWorkflowsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/mcp-gateways': {
-      id: '/admin/mcp-gateways'
-      path: '/mcp-gateways'
-      fullPath: '/admin/mcp-gateways'
-      preLoaderRoute: typeof AdminMcpGatewaysRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
     '/admin/mcp-resource-servers': {
       id: '/admin/mcp-resource-servers'
       path: '/mcp-resource-servers'
@@ -2079,13 +2151,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminSignInPolicyRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/upstream-oauth': {
-      id: '/admin/upstream-oauth'
-      path: '/upstream-oauth'
-      fullPath: '/admin/upstream-oauth'
-      preLoaderRoute: typeof AdminUpstreamOauthRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
     '/admin/users': {
       id: '/admin/users'
       path: '/users'
@@ -2099,6 +2164,34 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/workload-identity'
       preLoaderRoute: typeof AdminWorkloadIdentityRouteImport
       parentRoute: typeof AdminRouteRoute
+    }
+    '/gateway/': {
+      id: '/gateway/'
+      path: '/'
+      fullPath: '/gateway/'
+      preLoaderRoute: typeof GatewayIndexRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/aggregations': {
+      id: '/gateway/aggregations'
+      path: '/aggregations'
+      fullPath: '/gateway/aggregations'
+      preLoaderRoute: typeof GatewayAggregationsRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/self-hosted': {
+      id: '/gateway/self-hosted'
+      path: '/self-hosted'
+      fullPath: '/gateway/self-hosted'
+      preLoaderRoute: typeof GatewaySelfHostedRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/servers': {
+      id: '/gateway/servers'
+      path: '/servers'
+      fullPath: '/gateway/servers'
+      preLoaderRoute: typeof GatewayServersRouteImport
+      parentRoute: typeof GatewayRouteRoute
     }
     '/system/': {
       id: '/system/'
@@ -2317,20 +2410,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminLifecycleWorkflowsNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/mcp-gateways_/$gatewayId': {
-      id: '/admin/mcp-gateways_/$gatewayId'
-      path: '/mcp-gateways/$gatewayId'
-      fullPath: '/admin/mcp-gateways/$gatewayId'
-      preLoaderRoute: typeof AdminMcpGatewaysGatewayIdRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/mcp-gateways_/new': {
-      id: '/admin/mcp-gateways_/new'
-      path: '/mcp-gateways/new'
-      fullPath: '/admin/mcp-gateways/new'
-      preLoaderRoute: typeof AdminMcpGatewaysNewRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
     '/admin/mcp-resource-servers_/new': {
       id: '/admin/mcp-resource-servers_/new'
       path: '/mcp-resource-servers/new'
@@ -2364,13 +2443,6 @@ declare module '@tanstack/react-router' {
       path: '/tenant/group_attributes'
       fullPath: '/admin/tenant/group_attributes'
       preLoaderRoute: typeof AdminTenantGroup_attributesRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/upstream-oauth_/new': {
-      id: '/admin/upstream-oauth_/new'
-      path: '/upstream-oauth/new'
-      fullPath: '/admin/upstream-oauth/new'
-      preLoaderRoute: typeof AdminUpstreamOauthNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/users_/$id': {
@@ -2421,6 +2493,48 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/workload-identity/wag-providers'
       preLoaderRoute: typeof AdminWorkloadIdentityWagProvidersRouteImport
       parentRoute: typeof AdminRouteRoute
+    }
+    '/gateway/aggregations_/$serverId': {
+      id: '/gateway/aggregations_/$serverId'
+      path: '/aggregations/$serverId'
+      fullPath: '/gateway/aggregations/$serverId'
+      preLoaderRoute: typeof GatewayAggregationsServerIdRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/aggregations_/new': {
+      id: '/gateway/aggregations_/new'
+      path: '/aggregations/new'
+      fullPath: '/gateway/aggregations/new'
+      preLoaderRoute: typeof GatewayAggregationsNewRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/self-hosted_/$gatewayId': {
+      id: '/gateway/self-hosted_/$gatewayId'
+      path: '/self-hosted/$gatewayId'
+      fullPath: '/gateway/self-hosted/$gatewayId'
+      preLoaderRoute: typeof GatewaySelfHostedGatewayIdRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/self-hosted_/new': {
+      id: '/gateway/self-hosted_/new'
+      path: '/self-hosted/new'
+      fullPath: '/gateway/self-hosted/new'
+      preLoaderRoute: typeof GatewaySelfHostedNewRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/servers_/$serverId': {
+      id: '/gateway/servers_/$serverId'
+      path: '/servers/$serverId'
+      fullPath: '/gateway/servers/$serverId'
+      preLoaderRoute: typeof GatewayServersServerIdRouteImport
+      parentRoute: typeof GatewayRouteRoute
+    }
+    '/gateway/servers_/new': {
+      id: '/gateway/servers_/new'
+      path: '/servers/new'
+      fullPath: '/gateway/servers/new'
+      preLoaderRoute: typeof GatewayServersNewRouteImport
+      parentRoute: typeof GatewayRouteRoute
     }
     '/system/tenants_/$realm': {
       id: '/system/tenants_/$realm'
@@ -2943,13 +3057,11 @@ interface AdminRouteRouteChildren {
   AdminJobsRoute: typeof AdminJobsRoute
   AdminKeysRoute: typeof AdminKeysRoute
   AdminLifecycleWorkflowsRoute: typeof AdminLifecycleWorkflowsRoute
-  AdminMcpGatewaysRoute: typeof AdminMcpGatewaysRoute
   AdminMcpResourceServersRoute: typeof AdminMcpResourceServersRoute
   AdminProvisioningRoute: typeof AdminProvisioningRoute
   AdminRolesRoute: typeof AdminRolesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSignInPolicyRoute: typeof AdminSignInPolicyRoute
-  AdminUpstreamOauthRoute: typeof AdminUpstreamOauthRoute
   AdminUsersRoute: typeof AdminUsersRoute
   AdminWorkloadIdentityRoute: typeof AdminWorkloadIdentityRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -2973,14 +3085,11 @@ interface AdminRouteRouteChildren {
   AdminIdentityProvidersNewRoute: typeof AdminIdentityProvidersNewRoute
   AdminKeysXmlFederationRoute: typeof AdminKeysXmlFederationRoute
   AdminLifecycleWorkflowsNewRoute: typeof AdminLifecycleWorkflowsNewRoute
-  AdminMcpGatewaysGatewayIdRoute: typeof AdminMcpGatewaysGatewayIdRoute
-  AdminMcpGatewaysNewRoute: typeof AdminMcpGatewaysNewRoute
   AdminMcpResourceServersNewRoute: typeof AdminMcpResourceServersNewRoute
   AdminRolesNameRoute: typeof AdminRolesNameRoute
   AdminSettingsSamlIdpProfilesRoute: typeof AdminSettingsSamlIdpProfilesRoute
   AdminTenantAttributesRoute: typeof AdminTenantAttributesRoute
   AdminTenantGroup_attributesRoute: typeof AdminTenantGroup_attributesRoute
-  AdminUpstreamOauthNewRoute: typeof AdminUpstreamOauthNewRoute
   AdminUsersIdRoute: typeof AdminUsersIdRouteWithChildren
   AdminUsersExportsRoute: typeof AdminUsersExportsRoute
   AdminUsersImportRoute: typeof AdminUsersImportRoute
@@ -3018,13 +3127,11 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminJobsRoute: AdminJobsRoute,
   AdminKeysRoute: AdminKeysRoute,
   AdminLifecycleWorkflowsRoute: AdminLifecycleWorkflowsRoute,
-  AdminMcpGatewaysRoute: AdminMcpGatewaysRoute,
   AdminMcpResourceServersRoute: AdminMcpResourceServersRoute,
   AdminProvisioningRoute: AdminProvisioningRoute,
   AdminRolesRoute: AdminRolesRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminSignInPolicyRoute: AdminSignInPolicyRoute,
-  AdminUpstreamOauthRoute: AdminUpstreamOauthRoute,
   AdminUsersRoute: AdminUsersRoute,
   AdminWorkloadIdentityRoute: AdminWorkloadIdentityRoute,
   AdminIndexRoute: AdminIndexRoute,
@@ -3050,14 +3157,11 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminIdentityProvidersNewRoute: AdminIdentityProvidersNewRoute,
   AdminKeysXmlFederationRoute: AdminKeysXmlFederationRoute,
   AdminLifecycleWorkflowsNewRoute: AdminLifecycleWorkflowsNewRoute,
-  AdminMcpGatewaysGatewayIdRoute: AdminMcpGatewaysGatewayIdRoute,
-  AdminMcpGatewaysNewRoute: AdminMcpGatewaysNewRoute,
   AdminMcpResourceServersNewRoute: AdminMcpResourceServersNewRoute,
   AdminRolesNameRoute: AdminRolesNameRoute,
   AdminSettingsSamlIdpProfilesRoute: AdminSettingsSamlIdpProfilesRoute,
   AdminTenantAttributesRoute: AdminTenantAttributesRoute,
   AdminTenantGroup_attributesRoute: AdminTenantGroup_attributesRoute,
-  AdminUpstreamOauthNewRoute: AdminUpstreamOauthNewRoute,
   AdminUsersIdRoute: AdminUsersIdRouteWithChildren,
   AdminUsersExportsRoute: AdminUsersExportsRoute,
   AdminUsersImportRoute: AdminUsersImportRoute,
@@ -3093,6 +3197,36 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
 
 const AdminRouteRouteWithChildren = AdminRouteRoute._addFileChildren(
   AdminRouteRouteChildren,
+)
+
+interface GatewayRouteRouteChildren {
+  GatewayAggregationsRoute: typeof GatewayAggregationsRoute
+  GatewaySelfHostedRoute: typeof GatewaySelfHostedRoute
+  GatewayServersRoute: typeof GatewayServersRoute
+  GatewayIndexRoute: typeof GatewayIndexRoute
+  GatewayAggregationsServerIdRoute: typeof GatewayAggregationsServerIdRoute
+  GatewayAggregationsNewRoute: typeof GatewayAggregationsNewRoute
+  GatewaySelfHostedGatewayIdRoute: typeof GatewaySelfHostedGatewayIdRoute
+  GatewaySelfHostedNewRoute: typeof GatewaySelfHostedNewRoute
+  GatewayServersServerIdRoute: typeof GatewayServersServerIdRoute
+  GatewayServersNewRoute: typeof GatewayServersNewRoute
+}
+
+const GatewayRouteRouteChildren: GatewayRouteRouteChildren = {
+  GatewayAggregationsRoute: GatewayAggregationsRoute,
+  GatewaySelfHostedRoute: GatewaySelfHostedRoute,
+  GatewayServersRoute: GatewayServersRoute,
+  GatewayIndexRoute: GatewayIndexRoute,
+  GatewayAggregationsServerIdRoute: GatewayAggregationsServerIdRoute,
+  GatewayAggregationsNewRoute: GatewayAggregationsNewRoute,
+  GatewaySelfHostedGatewayIdRoute: GatewaySelfHostedGatewayIdRoute,
+  GatewaySelfHostedNewRoute: GatewaySelfHostedNewRoute,
+  GatewayServersServerIdRoute: GatewayServersServerIdRoute,
+  GatewayServersNewRoute: GatewayServersNewRoute,
+}
+
+const GatewayRouteRouteWithChildren = GatewayRouteRoute._addFileChildren(
+  GatewayRouteRouteChildren,
 )
 
 interface SystemTenantsRealmRouteChildren {
@@ -3142,6 +3276,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccountRouteRoute: AccountRouteRouteWithChildren,
   AdminRouteRoute: AdminRouteRouteWithChildren,
+  GatewayRouteRoute: GatewayRouteRouteWithChildren,
   SystemRouteRoute: SystemRouteRouteWithChildren,
   CallbackRoute: CallbackRoute,
   ConsentRoute: ConsentRoute,

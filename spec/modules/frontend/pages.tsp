@@ -42,6 +42,8 @@ model FrontendRouteNotes {
   @route(#{route: "/admin/groups_/$groupId", kind: "layout", reason: "グループの詳細と編集を束ねる Outlet。"}) group: unknown;
   @route(#{route: "/admin/applications_/$applicationId", kind: "layout", reason: "アプリケーションの詳細、編集と同期管理を束ねる Outlet。"}) application: unknown;
   @route(#{route: "/admin/access-reviews_/$planId", kind: "layout", reason: "レビュー計画の詳細と編集を束ねる Outlet。"}) accessReview: unknown;
+  @route(#{route: "/gateway", kind: "layout", reason: "ゲートウェイ コンソールにテナントのテーマを適用する Outlet。"}) gateway: unknown;
+  @route(#{route: "/gateway/", kind: "redirect", reason: "中継する MCP サーバーの一覧へ転送する。"}) gatewayHome: unknown;
   @route(#{route: "__root__", kind: "layout", reason: "エラー境界と Outlet を提供するルートで、独立したページではない。"}) root: unknown;
   @route(#{route: "/account", kind: "layout", reason: "本人向けの子ページを収める Outlet。概要ページは /account/ が描画する。"}) account: unknown;
   @route(#{route: "/admin", kind: "layout", reason: "管理コンソールの子ページを収める Outlet。概要ページは /admin/ が描画する。"}) admin: unknown;

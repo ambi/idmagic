@@ -25,8 +25,7 @@ describe('AdminMcpResourceServerEditPage', () => {
   const originalLocation = window.location
   afterEach(() => restoreGlobals())
 
-  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-064: ツール以外の操作の規則は編集画面の行で編集し、JSON の欄と折りたたみの入れ子を持たない。サーバーが拒む行は保存する前に示す。
-  it('locks the resource URL, edits operation rules as rows and updates the resource server', async () => {
+  function recordUpdates() {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const saved: unknown[] = []
     stubGlobal(
@@ -36,80 +35,78 @@ describe('AdminMcpResourceServerEditPage', () => {
         return Promise.resolve(Response.json(resourceServer))
       }),
     )
+    return saved
+  }
+
+  //spec:covers REQ-OAUTH2-133, REQ-OAUTH2-137: 有効期間と DPoP の欄を持たず、送らないことで保存済みの値を維持する。
+  it('updates the name without touching the settings that are not shown', async () => {
+    const saved = recordUpdates()
     await renderWithRouter(
       <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
     )
+    const form = screen.getByLabelText(t.nameLabel).closest('form') as HTMLFormElement
+    expect([...form.querySelectorAll('label')].map((item) => item.getAttribute('for'))).toEqual([
+      'name',
+      'resource',
+      'state',
+      'scopes',
+    ])
     expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
-    expect(screen.getByLabelText(t.dpopRequiredLabel)).toHaveTextContent(t.dpopNotRequired)
-    await chooseSelectValue(screen.getByLabelText(t.dpopRequiredLabel), 'true')
-    expect(screen.getByLabelText(t.accessTokenTTLLabel)).toHaveValue('60')
-    fireEvent.change(screen.getByLabelText(t.accessTokenTTLLabel), { target: { value: '120' } })
-    for (const label of [
-      t.gatewayClientLabel,
-      t.connectionMethod,
-      t.hostingMode,
-      t.downstreamResource,
-      t.upstreamURL,
-      t.toolName,
-    ]) {
-      expect(screen.queryByLabelText(label)).toBeNull()
-    }
     fireEvent.change(screen.getByLabelText(t.nameLabel), { target: { value: 'Renamed MCP' } })
-    expect(document.querySelector('textarea, details details')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: t.relationRuleAdd }))
-    const update = screen.getByRole('button', { name: t.update })
-    expect(update).toBeDisabled()
-    const type = screen.getByLabelText(t.ruleResourceType)
-    fireEvent.change(screen.getByLabelText(t.ruleRelation), { target: { value: 'viewer' } })
-    fireEvent.change(type, { target: { value: 'Document' } })
-    expect(type).toHaveAccessibleDescription(t.ruleNameInvalid)
-    fireEvent.change(type, { target: { value: 'idmagic_mcp_method' } })
-    expect(type).toHaveAccessibleDescription(t.ruleNameReserved)
-    fireEvent.change(type, { target: { value: 'document' } })
-    expect(type).not.toHaveAttribute('aria-invalid')
-    fireEvent.click(screen.getByRole('checkbox', { name: 'files:read' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'files:write' }))
-    expect(screen.getByText(t.ruleScopesRequired)).toBeInTheDocument()
-    expect(update).toBeDisabled()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'files:read' }))
-    const rules = [{ resource_type: 'document', relation: 'viewer', scopes: ['files:read'] }]
-    fireEvent.click(update)
-    await waitFor(() =>
-      expect(saved).toEqual([
-        {
-          name: 'Renamed MCP',
-          access_token_ttl_seconds: 120,
-          dpop_bound_access_tokens_required: true,
-          scopes: resourceServer.scopes,
-          scope_hints: {},
-          access_rules: rules,
-          state: 'active',
-        },
-      ]),
-    )
+    fireEvent.click(screen.getByRole('button', { name: t.update }))
+    await waitFor(() => expect(saved).toEqual([{ name: 'Renamed MCP', state: 'active' }]))
     expect(window.location.assign).toHaveBeenCalledWith('/admin/mcp-resource-servers')
   })
 
-  //spec:covers REQ-OAUTH2-064: 同じ対象の種類と関係の組、登録から外したスコープを持つ規則を保存させない。
-  it('refuses duplicate rules and scopes that are no longer registered', async () => {
-    const rule = { resource_type: 'document', relation: 'viewer', scopes: ['files:write'] }
+  //spec:covers REQ-OAUTH2-097: スコープを減らしたときは、API で登録した影響度を残したスコープの分だけ引き継ぐ。
+  it('keeps the hints of the remaining scopes', async () => {
+    const saved = recordUpdates()
+    const read = { changes: 'none' as const, personal_data: false }
     await renderWithRouter(
       <AdminMcpResourceServerEditPage
         csrfToken="csrf"
-        resourceServer={{ ...resourceServer, access_rules: [rule, rule] }}
+        resourceServer={{
+          ...resourceServer,
+          scope_hints: {
+            'files:read': read,
+            'files:write': { changes: 'reversible', personal_data: false },
+          },
+        }}
       />,
     )
-    const update = screen.getByRole('button', { name: t.update })
-    expect(screen.getByText(t.ruleDuplicate)).toBeInTheDocument()
-    expect(update).toBeDisabled()
-    fireEvent.click(screen.getAllByRole('button', { name: t.ruleRemove })[1]!)
-    expect(update).toBeEnabled()
     fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
-    expect(screen.getByText(t.ruleScopeUnregistered)).toBeInTheDocument()
-    expect(update).toBeDisabled()
-    fireEvent.click(screen.getByRole('checkbox', { name: 'files:write' }))
-    fireEvent.click(screen.getByRole('checkbox', { name: 'files:read' }))
-    expect(update).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: t.update }))
+    await waitFor(() =>
+      expect(saved).toEqual([
+        {
+          name: 'Example MCP',
+          state: 'active',
+          scopes: ['files:read'],
+          scope_hints: { 'files:read': read },
+        },
+      ]),
+    )
+  })
+
+  //spec:covers REQ-OAUTH2-140: IdMagic が中継する MCP サーバーでは名前と URL を変えさせず、ゲートウェイ コンソールへ案内する。
+  it('sends relayed servers to the gateway console', async () => {
+    const saved = recordUpdates()
+    await renderWithRouter(
+      <AdminMcpResourceServerEditPage
+        csrfToken="csrf"
+        resourceServer={{ ...resourceServer, gateway_id: 'gw', gateway_hosting: 'managed' }}
+      />,
+    )
+    expect(screen.getByLabelText(t.nameLabel)).toBeDisabled()
+    expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
+    expect(screen.queryByLabelText(t.scopesLabel)).toBeNull()
+    expect(screen.getByRole('link', { name: t.openInGateway })).toHaveAttribute(
+      'href',
+      '/gateway/servers/resource-server-1',
+    )
+    await chooseSelectValue(screen.getByLabelText(t.stateLabel), 'disabled')
+    fireEvent.click(screen.getByRole('button', { name: t.update }))
+    await waitFor(() => expect(saved).toEqual([{ state: 'disabled' }]))
   })
 
   //spec:covers REQ-OAUTH2-064: 段階のスコープを登録のスコープに入れさせない。

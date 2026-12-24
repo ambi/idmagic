@@ -22,14 +22,13 @@ export const agentAccessDictionary = defineDictionary(
     expired: '期限切れ',
     revoked: '撤回済み',
     expires: '期限',
-    rules: '接続先の規則と段階',
-    noRules: '接続先の規則は登録されていません。',
-    server: '接続先と資源',
+    rules: 'MCP サーバーの規則と段階',
+    noRules: 'MCP サーバーの規則は登録されていません。',
+    server: 'MCP サーバーと資源',
     operation: '操作',
     assigned: 'Agent の段階が含む',
     unassigned: 'Agent の段階が含まない',
     stageUnknown: '段階を確かめられない',
-    relation: '関係の評価が必要',
     target: '必要な段階',
     stageUseRead: '読み取りだけ',
     stageUseReversible: '取り消せる変更まで',
@@ -70,7 +69,7 @@ export const agentAccessDictionary = defineDictionary(
       'IdMagic が保存している設定だけで判定しています。MCP サーバーへの接続と業務ツールの実行は行いません。',
     checkOk: '問題なし',
     checkGap: '不足あり',
-    noConnections: '確認する接続先はありません。',
+    noConnections: '確認する MCP サーバーはありません。',
     itemRegistration: '登録',
     itemAssignment: '割り当て',
     itemTokenLimits: 'トークンの上限',
@@ -81,17 +80,17 @@ export const agentAccessDictionary = defineDictionary(
     gapAssignmentNoCredentials:
       '認証用クライアントがありません。クレデンシャルの画面で追加してください。',
     gapAssignmentUnassigned:
-      'Agent はこの接続先の段階を持ちません。接続先の画面で段階を割り当ててください。',
+      'Agent はこの MCP サーバーの段階を持ちません。MCP サーバーの画面で段階を割り当ててください。',
     gapAssignmentUnknown:
-      '判定を求められなかったため、割り当ての有無を確かめられません。接続先の画面で確認してください。',
+      '判定を求められなかったため、割り当ての有無を確かめられません。MCP サーバーの画面で確認してください。',
     gapAgentGuardrailResource:
-      'Agent のガードレールがこの接続先への発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
+      'Agent のガードレールがこの MCP サーバーへの発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
     gapAgentGuardrailDetailType:
       'Agent のガードレールが認可詳細の種類を許可していません。ガードレールの編集画面で許可する種類を見直してください。',
     gapAgentGuardrailExpired:
       'Agent のガードレールの期限を過ぎています。ガードレールの編集画面で期限を見直してください。',
     gapTenantGuardrailResource:
-      'テナントのデフォルトのガードレールがこの接続先への発行を拒否します。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する資源を見直してください。',
+      'テナントのデフォルトのガードレールがこの MCP サーバーへの発行を拒否します。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する資源を見直してください。',
     gapTenantGuardrailDetailType:
       'テナントのデフォルトのガードレールが認可詳細の種類を許可していません。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する種類を見直してください。',
     gapTenantGuardrailExpired:
@@ -125,7 +124,6 @@ export const agentAccessDictionary = defineDictionary(
     assigned: "Included in the agent's stage",
     unassigned: "Not included in the agent's stage",
     stageUnknown: "Couldn't check the stage",
-    relation: 'Relationship evaluation required',
     target: 'Required stage',
     stageUseRead: 'Read only',
     stageUseReversible: 'Up to reversible changes',

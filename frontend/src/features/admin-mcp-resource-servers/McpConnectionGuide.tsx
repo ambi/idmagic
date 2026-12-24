@@ -1,70 +1,77 @@
 import { tenantURL } from '../../api'
 import { CopyableValue } from '../../components/CopyableValue'
+import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
+import { detailURL } from './AdminMcpResourceServersShared'
 
-// 接続の準備は保存済みの登録から案内し、未保存のフォームやゲートウェイの資格情報を配布しない。
-// マネージド型は IdMagic の公開 URL を (REQ-OAUTH2-100)、セルフホスト型は Gateway を公開する
-// URL である resource を示す (REQ-OAUTH2-102)。
-export function McpConnectionGuide({ server }: { server: McpResourceServer }) {
+// McpConnectionGuide は保存済みの登録から、使い始めるまでの手順を案内する。管理コンソールとゲートウェイ
+// コンソールが共有する (REQ-OAUTH2-100、REQ-OAUTH2-102)。ゲートウェイの資格情報は示さない。
+export function McpConnectionGuide({
+  server,
+  inGatewayConsole = false,
+}: {
+  server: McpResourceServer
+  // inGatewayConsole は、その MCP サーバーのゲートウェイの画面に置くことを表し、同じ画面へのリンクを省く。
+  inGatewayConsole?: boolean
+}) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const hosting = server.hosting
-  const selfHosted = server.gateway_hosting === 'self_hosted' || !!server.client_id
-  const managed = server.gateway_hosting === 'managed' || !!hosting
+  const selfHosted = server.gateway_hosting === 'self_hosted'
+  const managed = server.gateway_hosting === 'managed'
+  const gateway = inGatewayConsole ? undefined : gatewayURLOf(server)
+  const oauth = hosting?.authentication === 'upstream_oauth'
 
   return (
-    <section className="mt-4 flex flex-col gap-3 text-sm" aria-label={t.connectionGuide}>
+    <section className="flex flex-col gap-3 text-sm" aria-label={t.connectionGuide}>
       <h3 className="font-semibold">{t.connectionGuide}</h3>
       <CopyableValue
         id="result-public-url"
         value={server.resource}
         copyLabel={t.copy.replace('{label}', t.publicURL)}
       />
-      {managed ? (
-        <p>{t.connectionProtocol}</p>
-      ) : selfHosted ? (
-        <>
-          <p>{t.selfHostedConnectionURL}</p>
-          <p>{t.selfHostedConnectionModes}</p>
-        </>
-      ) : null}
+      {selfHosted ? <p>{t.selfHostedConnectionURL}</p> : null}
       <ol className="list-decimal space-y-2 pl-5">
+        {(managed && !server.gateway_aggregation) || selfHosted ? (
+          <li>{t.connectionTools}</li>
+        ) : null}
         <li>
-          {managed
-            ? t.connectionPublish
-            : selfHosted
-              ? t.selfHostedConnectionPublish
-              : t.directConnectionPublish}{' '}
-          <a
-            className="text-blue-700 underline"
-            href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
-          >
+          {server.gateway_aggregation ? t.connectionAggregation : t.connectionPublish}{' '}
+          <a className="text-blue-700 underline" href={detailURL(server.id)}>
             {t.accessTitle}
           </a>
         </li>
-        {hosting?.authentication === 'upstream_oauth' ? (
+        {oauth ? (
           <li>
             {t.connectionVault}{' '}
             <a className="text-blue-700 underline" href={tenantURL('/account/connections')}>
               {t.connectionServices}
             </a>
-            <p className="mt-1 break-all font-mono text-xs">
-              {t.connectorLabel}: {hosting.connector_id}
-            </p>
           </li>
         ) : null}
         <li>{t.connectionAuthorize}</li>
       </ol>
-      {managed ? <p className="text-xs text-slate-600">{t.connectionUnsupported}</p> : null}
-      {(managed || selfHosted) && (
-        <p className="text-xs text-slate-600">{t.connectionCredentials}</p>
-      )}
-      {server.gateway_id && (
-        <a className="underline" href={tenantURL(`/admin/mcp-gateways/${server.gateway_id}`)}>
-          {t.gatewayName} / {server.gateway_path}
+      {managed || selfHosted ? (
+        <details className="text-xs leading-5 text-slate-600">
+          <summary className="cursor-pointer">{t.connectionConditions}</summary>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>{managed ? t.connectionProtocol : t.selfHostedConnectionModes}</li>
+            {managed ? <li>{t.connectionUnsupported}</li> : null}
+            <li>{t.connectionCredentials}</li>
+            {oauth ? (
+              <li className="break-all">
+                {t.connectorLabel}: {hosting.connector_id}
+              </li>
+            ) : null}
+          </ul>
+        </details>
+      ) : null}
+      {gateway ? (
+        <a className="underline" href={gateway}>
+          {t.openInGateway}
         </a>
-      )}
+      ) : null}
     </section>
   )
 }

@@ -8,6 +8,7 @@ const areas: Record<string, string> = {
   authentication: '認証',
   account: 'アカウントポータル',
   admin: '管理コンソール',
+  gateway: 'ゲートウェイ コンソール',
   system: 'システムコンソール',
 }
 

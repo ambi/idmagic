@@ -1,6 +1,5 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from '../../src/features/admin-agents/agentCreateFlow.i18n'
-import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,16 +12,15 @@ import {
   navigateAndLogin,
   openWebView,
   setInputValue,
-  selectedOptionLabel,
   uiOrigin,
   waitForPage,
   waitForText,
   waitForUp,
 } from './fixtures'
-import { adminMcpGatewaysDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpGatewayPages.i18n'
+import { gatewayConsoleDictionary } from '../../src/features/gateway-console/gatewayConsole.i18n'
 import { assignStage } from './mcp-connection'
 
-const gatewayText = adminMcpGatewaysDictionary.en
+const gatewayText = gatewayConsoleDictionary.en
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..')
 const demoOrigin = 'http://127.0.0.1:5186'
@@ -83,24 +81,21 @@ test('administrator enables writing and deletion independently in the agent demo
     // 接続先を登録する。Gateway のクライアントは同じ送信で作られ、client_id もスコープも入力しない。
     await navigateAndLogin(
       view,
-      '/realms/default/admin/mcp-gateways/new',
-      'admin-mcp-gateway-create',
+      '/realms/default/gateway/self-hosted/new',
+      'gateway-self-hosted-create',
     )
     await setInputValue(view, '#gateway-name', connectionName)
-    expect(await selectedOptionLabel(view, '#gateway-client')).toBe(
-      adminMcpResourceServersDictionary.en.gatewayClientNew,
-    )
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForText(view, gatewayText.addUpstream)
+    await waitForText(view, gatewayText.addProtected)
     const gatewayClientID = String(
       await view.evaluate(`document.querySelector('#gateway-client-id').textContent`),
     )
     const gatewaySecret = String(
       await view.evaluate(`document.querySelector('#gateway-secret').textContent`),
     )
-    await clickLinkByText(view, gatewayText.addUpstream)
-    await waitForPage(view, 'admin-mcp-gateway-detail')
-    await clickButtonByText(view, gatewayText.addUpstream)
+    await clickLinkByText(view, gatewayText.addProtected)
+    await waitForPage(view, 'gateway-self-hosted-detail')
+    await clickButtonByText(view, gatewayText.addProtected)
     await setInputValue(view, '#public-path', 'documents')
     await setInputValue(view, '#connection-resource', resource)
     await setInputValue(view, '#connection-name', connectionName)
@@ -120,7 +115,7 @@ test('administrator enables writing and deletion independently in the agent demo
     expect(started.steps.at(-1)).toMatchObject({ outcome: 'allowed' })
 
     // セルフホスト型の規則は Gateway の設定にあるので、IdMagic でツールを登録せず、接続先の画面へ進む。
-    await clickLinkByText(view, 'documents')
+    await clickLinkByText(view, connectionName)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
 
     // 一つの登録画面で Agent と公開鍵の認証を作り、使う接続先を選ぶ。割当は接続先の画面で行う。Agent ID は控えない。
