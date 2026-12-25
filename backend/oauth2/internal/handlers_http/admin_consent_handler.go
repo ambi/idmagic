@@ -85,7 +85,7 @@ func (d Deps) handleGetAdminConsent(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	consent, err := consentusecases.GetConsent(
-		ctx, d.ConsentDeps(), c.Param("sub"), c.Param("client_id"),
+		ctx, d.ConsentDeps(), c.Param("sub"), support.PathParam(c, "client_id"),
 	)
 	if body, ok := consentMissing(err); ok {
 		return r.Status404(c, body)
@@ -125,7 +125,7 @@ func (d Deps) handleRevokeAdminConsent(c *echo.Context) error {
 	}
 	err = consentusecases.RevokeConsent(
 		c.Request().Context(), d.ConsentDeps(), actor.ID,
-		c.Param("sub"), c.Param("client_id"), time.Now().UTC(),
+		c.Param("sub"), support.PathParam(c, "client_id"), time.Now().UTC(),
 	)
 	if body, ok := consentMissing(err); ok {
 		return r.Status404(c, body)

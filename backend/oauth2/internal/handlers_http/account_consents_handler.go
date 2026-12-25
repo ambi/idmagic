@@ -69,7 +69,7 @@ func (d Deps) handleRevokeMyConsent(c *echo.Context) error {
 		return contract.RefuseAccount(c, err, r)
 	}
 	// 操作者も対象も自分の sub に固定する。URL の client_id 以外は信用しない。
-	err = d.accountConsents().Revoke(c.Request().Context(), sub, c.Param("client_id"), time.Now().UTC())
+	err = d.accountConsents().Revoke(c.Request().Context(), sub, support.PathParam(c, "client_id"), time.Now().UTC())
 	if body, ok := consentMissing(err); ok {
 		return r.Status404(c, body)
 	}
