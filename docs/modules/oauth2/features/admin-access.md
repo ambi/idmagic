@@ -84,9 +84,11 @@
 - 上流を加えられるマネージド型の Gateway がないとき、OAuth2 は、Token Exchange のグラントを持つ機密のクライアントと、そのクライアントに束縛したマネージド型の Gateway を作り、クライアントシークレットを応答に含めない。
 - `token_exchange` の中継で上流の URL を `resource` に持つ接続先がテナントにないとき、OAuth2 は、上流の URL を `resource` にし、DPoP の束縛を必須にした接続先を、同じ保存で作る。
 - 管理者が `upstream_oauth` の中継に `connector` を指定したとき、OAuth2 は、[REQ-UPSTREAMOAUTH-001](../../upstream-oauth/features/connector.md#req-upstreamoauth-001-管理者は検証を通ったコネクタを管理できクライアントシークレットは応答に現れない) の検証を通ったコネクタを UpstreamOAuth に作らせ、上流に結び、クライアントシークレットを応答に含めない。
+- 管理者が `upstream_oauth` の中継に `discovered_connector` を指定したとき、OAuth2 は、[REQ-UPSTREAMOAUTH-021](../../upstream-oauth/features/connector.md#req-upstreamoauth-021-検出した認可サーバーには管理者が確かめた発行者だけを使って接続を登録する) のコネクタを UpstreamOAuth に作らせ、上流に結ぶ。
 - `relay` と `resource` の両方を持つ作成か、`relay` を持つ更新を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
+- `discovered_connector` を `connector`、`connector_id`、`token_exchange` のどれかと同時に指定した場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
 - `connector` を `connector_id` か `token_exchange` と同時に指定したか、`connector` がコネクタの検証を通らない場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
-- `connector` と同じ名前のコネクタがテナントにある場合、OAuth2 は、409 と `connector_conflict` で拒否し、何も保存しない。
+- `connector` か `discovered_connector` と同じ名前のコネクタがテナントにある場合、OAuth2 は、409 と `connector_conflict` で拒否し、何も保存しない。
 - コネクタを作った後に中継の保存が失敗した場合、OAuth2 は、作ったコネクタを消してから拒否する。
 - 中継の公開パス、上流の URL、認証の方式、規則が Gateway の上流の検証（REQ-OAUTH2-091、REQ-OAUTH2-123、REQ-OAUTH2-127、REQ-OAUTH2-135）を通らない場合、OAuth2 は、Gateway の保存と同じ状態とエラーで拒否し、接続先、Gateway、クライアントのどれも保存しない。
 - 公開 URL を `resource` に持つ接続先がテナントにある場合、OAuth2 は、409 と `resource_exists` で拒否し、何も保存しない。

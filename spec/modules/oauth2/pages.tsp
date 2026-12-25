@@ -68,6 +68,7 @@ model GatewayServerPages {
   }, ListStates>;
   @page(#{...gatewayContext, id: "gateway-server-create", name: "中継する MCP サーバーの追加", entry: "中継する MCP サーバーの一覧", purpose: "中継、ツールの規則と外部サービスを一度の保存で登録する", content: #["名前、公開パスと公開 URL、中継先の URL", "中継先の認証と、テンプレート、カスタム、登録済みから選ぶ外部サービス", "中継先の種類（MCP サーバー、REST API）", "公開するツールと変更度。条件、承認と上限は閉じておく"]}) @category(Category.agents)
   create: PageData<{
+    @transition(#{...update, event: "中継先の URL を入力", result: "検出した認証と認可サーバーか、検出できない理由を示す"}, GatewayServerPages.create) @uses(IdMagic.UpstreamOAuth.Operations.DiscoverUpstreamOAuth) detect: unknown;
     @transition(#{event: "追加", condition: "保存が成功", result: "割当の画面へのリンクとリダイレクト URL を示す"}, GatewayServerPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, GatewayServerPages.list) cancel: unknown;
   }>;

@@ -28,6 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| detect | ready | 中継先の URL を入力 | 常時 | IdMagic.UpstreamOAuth.Operations.DiscoverUpstreamOAuth | 検出した認証と認可サーバーか、検出できない理由を示す | [中継する MCP サーバーの追加](gateway-server-create.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 追加 | 保存が成功 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | 割当の画面へのリンクとリダイレクト URL を示す | [中継する MCP サーバーの設定](gateway-server-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバー](gateway-servers.md) / ready | なし |
 

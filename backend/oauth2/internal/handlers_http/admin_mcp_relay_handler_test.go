@@ -231,6 +231,31 @@ func connectorRelay(connector map[string]any) map[string]any {
 	}}
 }
 
+func discoveredRelay(changes map[string]any) map[string]any {
+	relay := map[string]any{
+		"path": "drive", "upstream_url": "https://drive.example/mcp", "authentication": "upstream_oauth",
+		"discovered_connector": map[string]any{"name": "Drive", "issuer": "https://login.example", "allowed_scopes": []string{"files.read"}},
+	}
+	maps.Copy(relay, changes)
+	return map[string]any{"name": "Drive", "relay": relay}
+}
+
+//spec:covers REQ-OAUTH2-140: 検出した認可サーバーを指定した中継は、確かめた発行者と中継先の URL をコネクタの所有者へ渡し、作ったコネクタに上流を結ぶ
+//verify:operation CreateAdminMcpResourceServer: relay.discovered_connector を指定した作成の 201 の応答
+func TestAdminMcpRelayCreatesADiscoveredConnector(t *testing.T) {
+	f := newGatewayAdminFixture(t, true)
+	created, _ := f.send(t, http.MethodPost, relayServersPath, discoveredRelay(nil))
+	gateways := f.saved(t)
+	if created.Code != http.StatusCreated || len(gateways) != 1 || len(f.connectors.discovered) != 1 {
+		t.Fatalf("create: %d %s", created.Code, created.Body)
+	}
+	definition := f.connectors.discovered[0]
+	if gateways[0].Upstreams[0].ConnectorID != "connector-1" || definition.ConfirmedIssuer != "https://login.example" || definition.UpstreamURL != "https://drive.example/mcp" ||
+		definition.TenantID != tenancydomain.DefaultTenantID || definition.TenantIssuer == "" || len(definition.AllowedScopes) != 1 {
+		t.Fatalf("upstream = %+v, connector = %+v", gateways[0].Upstreams[0], definition)
+	}
+}
+
 //spec:covers REQ-OAUTH2-140: 外部サービスの OAuth を使う中継は、コネクタと接続先と上流を一度に保存し、クライアントシークレットを返さない
 //verify:operation CreateAdminMcpResourceServer: relay.connector を指定した作成の 201 の応答
 func TestAdminMcpRelayCreatesItsConnector(t *testing.T) {
@@ -275,6 +300,25 @@ func TestAdminMcpRelayRejectionLeavesNoConnector(t *testing.T) {
 		"invalid connector": {
 			body: relayWith("name", "x"), status: http.StatusBadRequest, kind: "invalid_request",
 			prepare: func(f *gatewayAdminFixture) { f.connectors.err = oauthports.ErrMcpConnectorInvalid },
+		},
+		"with a discovered connector": {body: relayWith("discovered_connector", map[string]any{"name": "Drive"}), status: http.StatusBadRequest, kind: "invalid_request"},
+		"discovered with a registered connector": {
+			body: discoveredRelay(map[string]any{"connector_id": "connector-9"}), status: http.StatusBadRequest, kind: "invalid_request",
+		},
+		"discovered with token exchange": {
+			body: discoveredRelay(map[string]any{"authentication": "token_exchange"}), status: http.StatusBadRequest, kind: "invalid_request",
+		},
+		"authorization server changed": {
+			body: discoveredRelay(nil), status: http.StatusConflict, kind: "authorization_server_changed",
+			prepare: func(f *gatewayAdminFixture) { f.connectors.err = oauthports.ErrMcpAuthorizationServerChanged },
+		},
+		"registration failed": {
+			body: discoveredRelay(nil), status: http.StatusConflict, kind: "client_registration_failed",
+			prepare: func(f *gatewayAdminFixture) { f.connectors.err = oauthports.ErrMcpClientRegistrationFailed },
+		},
+		"discovered but gateway changed": {
+			body: discoveredRelay(nil), status: http.StatusConflict, kind: "mcp_gateway_conflict",
+			prepare: func(f *gatewayAdminFixture) { f.relays.conflict = true },
 		},
 		"connector name taken": {
 			body: connectorRelay(connectorDefinition("Taken")), status: http.StatusConflict, kind: "connector_conflict",

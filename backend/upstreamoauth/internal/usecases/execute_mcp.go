@@ -18,7 +18,7 @@ func ExecuteMCP(ctx context.Context, deps Deps, upstream upstreamoauthports.McpU
 	if len(in.Body) > upstreamoauthdomain.MaxRequestBodyBytes {
 		return nil, ErrRequestTooLarge
 	}
-	connector, err := authorize(ctx, deps, in, token, upstreamoauthdomain.AuthorizeMCPSubject(token))
+	connector, err := authorize(ctx, deps, in, token, target, upstreamoauthdomain.AuthorizeMCPSubject(token))
 	if err != nil {
 		return nil, err
 	}

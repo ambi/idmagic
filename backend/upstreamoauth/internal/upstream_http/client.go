@@ -98,9 +98,16 @@ func (c *Client) Revoke(ctx context.Context, client upstreamoauthports.OAuthClie
 }
 
 func (c *Client) postForm(ctx context.Context, client upstreamoauthports.OAuthClient, endpoint string, form url.Values) (*http.Response, error) {
-	if client.AuthMethod == upstreamoauthdomain.AuthMethodClientSecretPost {
+	basic := true
+	switch client.AuthMethod {
+	case upstreamoauthdomain.AuthMethodClientSecretPost:
+		basic = false
 		form.Set("client_id", client.ClientID)
 		form.Set("client_secret", client.ClientSecret)
+	case upstreamoauthdomain.AuthMethodNone:
+		basic = false
+		form.Set("client_id", client.ClientID)
+	case upstreamoauthdomain.AuthMethodClientSecretBasic:
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	if err != nil {
@@ -109,7 +116,7 @@ func (c *Client) postForm(ctx context.Context, client upstreamoauthports.OAuthCl
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	// JSON を既定にしない上流があるので明示する。
 	request.Header.Set("Accept", "application/json")
-	if client.AuthMethod != upstreamoauthdomain.AuthMethodClientSecretPost {
+	if basic {
 		// RFC 6749 §2.3.1: 資格情報は form-urlencoded してから Basic にする。
 		request.SetBasicAuth(url.QueryEscape(client.ClientID), url.QueryEscape(client.ClientSecret))
 	}
@@ -121,6 +128,9 @@ func (c *Client) postForm(ctx context.Context, client upstreamoauthports.OAuthCl
 }
 
 func (c *Client) token(ctx context.Context, client upstreamoauthports.OAuthClient, form url.Values) (upstreamoauthports.TokenResponse, error) {
+	if client.Resource != "" {
+		form.Set("resource", client.Resource)
+	}
 	response, err := c.postForm(ctx, client, client.TokenEndpoint, form)
 	if err != nil {
 		return upstreamoauthports.TokenResponse{}, err

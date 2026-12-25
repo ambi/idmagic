@@ -9,12 +9,17 @@ import (
 
 // CreateConnector はコネクタを作る (REQ-UPSTREAMOAUTH-001)。
 func CreateConnector(ctx context.Context, deps Deps, connector upstreamoauthdomain.Connector) (*upstreamoauthdomain.Connector, error) {
-	now := deps.now()
 	connector.ID = uuid.NewV4().String()
-	connector.Status = upstreamoauthdomain.ConnectorActive
+	connector.RegistrationMethod = upstreamoauthdomain.RegistrationManual
 	if connector.TokenEndpointAuthMethod == "" {
 		connector.TokenEndpointAuthMethod = upstreamoauthdomain.AuthMethodClientSecretBasic
 	}
+	return saveNewConnector(ctx, deps, connector)
+}
+
+func saveNewConnector(ctx context.Context, deps Deps, connector upstreamoauthdomain.Connector) (*upstreamoauthdomain.Connector, error) {
+	now := deps.now()
+	connector.Status = upstreamoauthdomain.ConnectorActive
 	connector.Version, connector.CreatedAt, connector.UpdatedAt = 1, now, now
 	if err := connector.Validate(); err != nil {
 		return nil, err
@@ -58,7 +63,11 @@ func UpdateConnector(ctx context.Context, deps Deps, tenantID, id string, change
 	if err != nil {
 		return nil, err
 	}
+	stored := *connector
 	changes.apply(connector)
+	if !stored.AcceptsUpdate(*connector) {
+		return nil, upstreamoauthdomain.ErrInvalidConnector
+	}
 	connector.UpdatedAt = deps.now()
 	if err := connector.Validate(); err != nil {
 		return nil, err
@@ -99,5 +108,6 @@ func oauthClient(connector *upstreamoauthdomain.Connector) oauthClientConfig {
 	return oauthClientConfig{
 		TokenEndpoint: connector.TokenEndpoint, RevocationEndpoint: connector.RevocationEndpoint,
 		ClientID: connector.ClientID, ClientSecret: connector.ClientSecret, AuthMethod: connector.TokenEndpointAuthMethod,
+		Resource: connector.Resource,
 	}
 }

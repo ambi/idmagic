@@ -100,6 +100,34 @@ export const gatewayConsoleDictionary = defineDictionary(
     authenticationTokenEditHelp:
       '中継先が IdMagic のトークンを検証します。中継先の URL を変えるときは、変更後の URL を管理コンソールで MCP サーバーとして先に登録します。',
     authenticationOAuthHelp: '利用者本人が連携した外部サービスのトークンを使います。',
+    detecting: '中継先の認証を確認中…',
+    detectedToken: '中継先は IdMagic のトークンを受け付けます。',
+    detectedOAuth: '中継先が使う認可サーバーを検出しました。',
+    detectNoAuthentication: '中継先は認証を求めていません。',
+    detectMetadataNotFound: '中継先が認証の情報を公開していません。',
+    detectMetadataInvalid: '中継先が公開する認証の情報を読めません。',
+    detectResourceMismatch: '中継先が公開する認証の情報は、別の URL のものです。',
+    detectServerMetadataNotFound: '中継先の認可サーバーが、接続の情報を公開していません。',
+    detectServerMetadataInvalid: '中継先の認可サーバーの情報を使えません。',
+    detectIssuerMismatch: '中継先の認可サーバーの情報が、別の発行者を示しています。',
+    detectPKCENotSupported: '中継先の認可サーバーは PKCE（S256）に対応していません。',
+    detectUnreachable: '中継先か認可サーバーに接続できません。',
+    detectFailed: '中継先の認証を確認できませんでした。',
+    detectContinue: '認証を選んで登録を続けられます。',
+    detectRetry: 'もう一度確認',
+    boundURLHelp:
+      '連携したトークンはこの MCP サーバーにだけ送るため、URL は変えられません。別の URL を使うときは、新しく追加してください。',
+    serviceDiscovered: '検出した認可サーバー',
+    serviceDiscoveredAutomatic: 'OAuth クライアントは IdMagic が自動で登録します。',
+    serviceDiscoveredManual:
+      'この認可サーバーには自動で登録できません。OAuth クライアントを作成し、その値を入力します。',
+    authorizationServer: '認可サーバー',
+    authorizationServerConfirm:
+      '利用者はここでサインインして連携します。正しいことを確かめてから追加してください。',
+    authorizationServerChanged:
+      '中継先の認可サーバーが、確認した後に変わりました。検出し直した内容を確かめてください。',
+    clientRegistrationFailed:
+      '認可サーバーが自動の登録を受け付けませんでした。クライアント ID とシークレットを入力してください。',
     service: '外部サービスの OAuth',
     serviceChoice: '外部サービス',
     serviceUnselected: '選択してください',
@@ -303,6 +331,37 @@ export const gatewayConsoleDictionary = defineDictionary(
     authenticationTokenEditHelp:
       'The destination verifies IdMagic tokens. Before changing the destination URL, register the new URL as an MCP server in the admin console.',
     authenticationOAuthHelp: 'Uses the token of the external service that each user linked.',
+    detecting: 'Checking how the destination authenticates…',
+    detectedToken: 'The destination accepts IdMagic tokens.',
+    detectedOAuth: 'Found the authorization server of the destination.',
+    detectNoAuthentication: 'The destination does not require authentication.',
+    detectMetadataNotFound: 'The destination does not publish its authentication settings.',
+    detectMetadataInvalid: 'The authentication settings of the destination cannot be read.',
+    detectResourceMismatch: 'The published authentication settings belong to another URL.',
+    detectServerMetadataNotFound:
+      'The authorization server of the destination does not publish its settings.',
+    detectServerMetadataInvalid:
+      'The settings of the authorization server of the destination cannot be used.',
+    detectIssuerMismatch: 'The settings of the authorization server name another issuer.',
+    detectPKCENotSupported:
+      'The authorization server of the destination does not support PKCE (S256).',
+    detectUnreachable: 'The destination or its authorization server cannot be reached.',
+    detectFailed: "Couldn't check how the destination authenticates.",
+    detectContinue: 'You can choose the authentication and continue.',
+    detectRetry: 'Check again',
+    boundURLHelp:
+      'Linked tokens are sent only to this MCP server, so its URL cannot be changed. Add a new server to use another URL.',
+    serviceDiscovered: 'Detected authorization server',
+    serviceDiscoveredAutomatic: 'IdMagic registers the OAuth client automatically.',
+    serviceDiscoveredManual:
+      'This authorization server does not support automatic registration. Create an OAuth client and enter its values.',
+    authorizationServer: 'Authorization server',
+    authorizationServerConfirm:
+      'Users sign in here to link their accounts. Make sure it is correct before you add the server.',
+    authorizationServerChanged:
+      'The authorization server of the destination changed after you checked it. Review the new result.',
+    clientRegistrationFailed:
+      'The authorization server refused automatic registration. Enter a client ID and secret.',
     service: 'OAuth of the external service',
     serviceChoice: 'External service',
     serviceUnselected: 'Select a service',

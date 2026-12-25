@@ -6,20 +6,27 @@ import { Select } from '../../components/ui/select'
 import type { UpstreamOAuthConnector } from '../../types'
 import { RestOperationsEditor } from './RestOperationsEditor'
 import {
+  changeUpstreamURL,
   chooseService,
   type ConnectorForm,
   connectorService,
   CUSTOM_SERVICE,
   type Dictionary,
+  DISCOVERED_SERVICE,
+  isUpstreamURL,
+  needsClientCredentials,
   type RelayForm,
   type RelayValidation,
   selectedConnectorID,
   selectedTemplate,
+  servesURL,
   splitScopes,
   templateService,
 } from './relayForm'
 import { serviceTemplates } from './serviceTemplates'
 import { ToolRulesFields } from './ToolRulesFields'
+import { UpstreamDiscoveryStatus } from './UpstreamDiscoveryStatus'
+import type { UpstreamDiscovery } from './useUpstreamDiscovery'
 
 type FieldsProps = {
   form: RelayForm
@@ -28,12 +35,30 @@ type FieldsProps = {
   connectors: UpstreamOAuthConnector[]
   // editing は保存済みの MCP サーバーの編集を表す。外部サービスを新しく登録できるのは追加のときだけである。
   editing: boolean
+  // discovery は中継先の認証の検出で、追加のときだけ渡す。
+  discovery?: UpstreamDiscovery
   t: Dictionary
 }
 
 // RelayFields は中継先の URL、認証、公開するツールの入力で、追加と編集の画面が共有する
 // (REQ-OAUTH2-140、REQ-UPSTREAMOAUTH-019)。
-export function RelayFields({ form, validation, onChange, connectors, editing, t }: FieldsProps) {
+export function RelayFields({
+  form,
+  validation,
+  onChange,
+  connectors,
+  editing,
+  discovery,
+  t,
+}: FieldsProps) {
+  // 検出で登録した外部サービスのトークンはその MCP サーバーにだけ送るので、結んだまま URL を変えさせない。
+  const boundURL =
+    editing &&
+    form.authentication === 'upstream_oauth' &&
+    connectors.some((item) => item.id === selectedConnectorID(form) && item.resource)
+  const detect = () => {
+    if (isUpstreamURL(form.upstreamURL)) discovery?.check(form.upstreamURL.trim())
+  }
   return (
     <>
       <div className="flex flex-col gap-1.5 md:col-span-2">
@@ -45,10 +70,26 @@ export function RelayFields({ form, validation, onChange, connectors, editing, t
           type="url"
           value={form.upstreamURL}
           required
-          onChange={(event) => onChange({ ...form, upstreamURL: event.target.value })}
+          readOnly={boundURL}
+          onChange={(event) => {
+            discovery?.reset()
+            onChange(changeUpstreamURL(form, event.target.value))
+          }}
           {...validation.fieldProps('upstreamURL')}
+          onBlur={() => {
+            validation.fieldProps('upstreamURL').onBlur()
+            detect()
+          }}
         />
         <FieldError form={validation} name="upstreamURL" />
+        {boundURL ? <p className="text-xs leading-5 text-slate-500">{t.boundURLHelp}</p> : null}
+        {discovery?.state ? (
+          <UpstreamDiscoveryStatus
+            state={discovery.state}
+            onRetry={() => discovery.check(form.upstreamURL.trim(), true)}
+            t={t}
+          />
+        ) : null}
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="upstream-authentication">{t.authentication}</Label>
@@ -120,6 +161,8 @@ export function RelayFields({ form, validation, onChange, connectors, editing, t
 function ServiceFields({ form, validation, onChange, connectors, editing, t }: FieldsProps) {
   const template = selectedTemplate(form.service)
   const custom = form.service === CUSTOM_SERVICE
+  const discovered = form.service === DISCOVERED_SERVICE ? form.discovered : undefined
+  const saved = connectors.find((item) => item.id === selectedConnectorID(form))
   const registered = selectedConnectorID(form)
   const setup = {
     google: t.templateGoogle,
@@ -128,6 +171,9 @@ function ServiceFields({ form, validation, onChange, connectors, editing, t }: F
     github: t.templateGithub,
     box: t.templateBox,
   }
+  const usable = connectors.filter(
+    (item) => item.id === registered || servesURL(item, form.upstreamURL),
+  )
   const choose = (service: string) => {
     const connector = connectors.find((item) => connectorService(item.id) === service)
     onChange(
@@ -161,7 +207,12 @@ function ServiceFields({ form, validation, onChange, connectors, editing, t }: F
     </div>
   )
   // 登録済みの外部サービスは、追加では値を入力させず、編集では資格情報とスコープを更新させる。
-  const credentials = template || custom || (editing && registered)
+  // 自動で登録した資格情報は IdMagic が管理するので、示しも編集もさせない (REQ-UPSTREAMOAUTH-021)。
+  const editsRegistered = editing && registered
+  const automatic = editsRegistered && saved !== undefined && saved.registration_method !== 'manual'
+  const manual = discovered !== undefined && needsClientCredentials(form)
+  const credentials = template || custom || manual || (editsRegistered && !automatic)
+  const issuer = discovered?.issuer ?? (editsRegistered ? saved?.issuer : undefined)
   return (
     <fieldset className="grid gap-4 rounded-md border p-4 md:col-span-2 md:grid-cols-2">
       <legend className="px-1 text-sm font-medium">{t.service}</legend>
@@ -176,7 +227,8 @@ function ServiceFields({ form, validation, onChange, connectors, editing, t }: F
           className="max-w-md"
           options={[
             { value: '', label: t.serviceUnselected },
-            ...connectors.map((item) => ({
+            ...(form.discovered ? [{ value: DISCOVERED_SERVICE, label: t.serviceDiscovered }] : []),
+            ...usable.map((item) => ({
               value: connectorService(item.id),
               label: editing ? item.name : t.serviceRegistered.replace('{name}', item.name),
             })),
@@ -197,11 +249,32 @@ function ServiceFields({ form, validation, onChange, connectors, editing, t }: F
             ? setup[template.key]
             : custom
               ? t.serviceCustomHelp
-              : editing
-                ? t.serviceEditHelp
-                : t.serviceHelp}
+              : discovered
+                ? manual
+                  ? t.serviceDiscoveredManual
+                  : t.serviceDiscoveredAutomatic
+                : editing
+                  ? t.serviceEditHelp
+                  : t.serviceHelp}
         </p>
       </div>
+      {issuer ? (
+        <dl className="grid gap-1 text-sm md:col-span-2">
+          <dt className="font-medium">{t.authorizationServer}</dt>
+          <dd className="break-all font-mono">{issuer}</dd>
+          {discovered ? (
+            <dd className="text-xs leading-5 text-slate-500">{t.authorizationServerConfirm}</dd>
+          ) : null}
+          {discovered && manual ? (
+            <>
+              <dt className="font-medium">{t.authorizationEndpoint}</dt>
+              <dd className="break-all font-mono">{discovered.authorization_endpoint}</dd>
+              <dt className="font-medium">{t.tokenEndpoint}</dt>
+              <dd className="break-all font-mono">{discovered.token_endpoint}</dd>
+            </>
+          ) : null}
+        </dl>
+      ) : null}
       {credentials ? (
         <>
           {field('clientId', t.clientId)}
@@ -236,10 +309,10 @@ function ServiceFields({ form, validation, onChange, connectors, editing, t }: F
           </div>
         </>
       ) : null}
-      {credentials ? (
+      {credentials || automatic || discovered ? (
         <div className="md:col-span-2">{field('scopes', t.serviceScopes, { optional: true })}</div>
       ) : null}
-      {template || custom ? (
+      {template || custom || manual ? (
         <p className="text-xs leading-5 text-slate-500 md:col-span-2">{t.redirectURLLater}</p>
       ) : null}
     </fieldset>

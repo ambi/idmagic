@@ -1797,7 +1797,12 @@ CREATE TABLE upstream_oauth_connectors (
     revocation_endpoint TEXT NOT NULL DEFAULT '',
     client_id TEXT NOT NULL,
     token_endpoint_auth_method TEXT NOT NULL
-        CHECK (token_endpoint_auth_method IN ('client_secret_basic', 'client_secret_post')),
+        CHECK (token_endpoint_auth_method IN ('client_secret_basic', 'client_secret_post', 'none')),
+    registration_method TEXT NOT NULL DEFAULT 'manual'
+        CHECK (registration_method IN ('manual', 'client_id_metadata_document', 'dynamic')),
+    issuer TEXT NOT NULL DEFAULT '',
+    resource TEXT NOT NULL DEFAULT '',
+    response_iss_required BOOLEAN NOT NULL DEFAULT FALSE,
     secret_key_version INTEGER NOT NULL,
     secret_ciphertext BYTEA NOT NULL,
     allowed_scopes JSONB NOT NULL,

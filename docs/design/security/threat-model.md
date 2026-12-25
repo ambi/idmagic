@@ -282,6 +282,9 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | UpstreamOAuth, OAuth2 | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-005、REQ-OAUTH2-101: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
 | THREAT-095 | Denial of service | 回転する更新トークンの競合で接続を壊す | UpstreamOAuth | REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013 | `covered` |
 | THREAT-108 | Elevation of privilege | マネージド型 Gateway で別テナントの登録、別本人の接続、割当のない集約の上流を使い、上流を代理実行する | OAuth2, UpstreamOAuth | REQ-OAUTH2-092、REQ-OAUTH2-127、REQ-OAUTH2-131、REQ-UPSTREAMOAUTH-016 | `covered` |
+| THREAT-139 | Elevation of privilege | 検出する中継先か、そのメタデータが示す URL で、内部のアドレスへ要求を送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-010、REQ-UPSTREAMOAUTH-020: 公開アドレスの HTTPS だけへ接続し、リダイレクトを追わず、応答の本文を返さず、回数を制限する | `covered` |
+| THREAT-140 | Spoofing | 中継先か要求の改変が、利用者を攻撃者の認可サーバーへ誘導するか、別の認可サーバーの認可コードを攻撃者へ送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-020、REQ-UPSTREAMOAUTH-021: 管理者が確かめた発行者に束縛し、エンドポイントを保存の時点で読み直し、応答の `iss` を照合する | `covered` |
+| THREAT-141 | Information disclosure | 検出で得たトークンを、保護リソースと異なる上流へ送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-005、REQ-UPSTREAMOAUTH-016: `resource` を指定して取得し、その外の URL へ送らない | `covered` |
 | THREAT-109 | Information disclosure | マネージド型 Gateway の上流 URL、DNS、リダイレクトを使って内部資源や別の宛先へ資格情報を送らせる | OAuth2, UpstreamOAuth | REQ-OAUTH2-091、REQ-OAUTH2-092 | `covered` |
 | THREAT-110 | Denial of service | MCP の応答を無制限に開くか過大な本文を送り、API の受付資源を占有する | OAuth2, System | REQ-OAUTH2-092、REQ-SYSTEM-018 | `covered` |
 | THREAT-111 | Denial of service | 同じ API プロセスで動くマネージド型 Gateway のメモリ枯渇やプロセス停止が、認証も同時に停止させる | OAuth2, System | REQ-OAUTH2-092: 転送予算による抑制。プロセスの停止の隔離はない | `accepted` |

@@ -2,10 +2,7 @@ package domain
 
 import (
 	"encoding/json"
-	"errors"
-	"net/url"
 	"slices"
-	"strings"
 	"unicode/utf8"
 )
 
@@ -55,23 +52,6 @@ func (m ProtectedResourceMetadata) Trusts(issuer string) bool {
 // SupportsES256DPoP は ES256 の DPoP 証明を受け付けると宣言しているかを返す (REQ-OAUTH2-096)。
 func (m ProtectedResourceMetadata) SupportsES256DPoP() bool {
 	return slices.Contains(m.dpopAlgs, "ES256")
-}
-
-const wellKnownProtectedResource = "/.well-known/oauth-protected-resource"
-
-// ProtectedResourceMetadataURLs は RFC 9728 §3.1 の path を継いだ URL と、MCP の Authorization 仕様が
-// 次に試す origin 直下の URL を、試す順に返す。path が空なら一件である。
-func ProtectedResourceMetadataURLs(resource string) ([]string, error) {
-	parsed, err := url.Parse(resource)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return nil, errors.New("resource must be an absolute URL")
-	}
-	origin := parsed.Scheme + "://" + parsed.Host
-	path := strings.TrimSuffix(parsed.EscapedPath(), "/")
-	if path == "" {
-		return []string{origin + wellKnownProtectedResource}, nil
-	}
-	return []string{origin + wellKnownProtectedResource + path, origin + wellKnownProtectedResource}, nil
 }
 
 // ParseProtectedResourceMetadata は 200 の応答の本文を検査する。resource は RFC 9728 §3.3 に従い、

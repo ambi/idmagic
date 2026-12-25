@@ -1555,11 +1555,55 @@ export type UpstreamOAuthConnector = {
   token_endpoint: string
   revocation_endpoint?: string
   client_id: string
-  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post'
+  // none は自動で登録した公開クライアントだけが持つ。
+  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'none'
   client_secret_configured: boolean
+  registration_method: UpstreamOAuthRegistrationMethod
+  // issuer と resource は、検出で登録した外部サービスだけが持つ。
+  issuer?: string
+  resource?: string
   allowed_scopes: string[]
   created_at: string
   updated_at: string
+}
+
+export type UpstreamOAuthRegistrationMethod = 'manual' | 'client_id_metadata_document' | 'dynamic'
+
+// UpstreamOAuthDiscoveredServer は、中継先の URL から検出した認可サーバーである (REQ-UPSTREAMOAUTH-020)。
+export type UpstreamOAuthDiscoveredServer = {
+  issuer: string
+  resource: string
+  authorization_endpoint: string
+  token_endpoint: string
+  revocation_endpoint?: string
+  scopes: string[]
+  registration_method: UpstreamOAuthRegistrationMethod
+}
+
+export type UpstreamOAuthDiscoveryFailure =
+  | 'authentication_not_required'
+  | 'metadata_not_found'
+  | 'metadata_invalid'
+  | 'resource_mismatch'
+  | 'authorization_server_metadata_not_found'
+  | 'authorization_server_metadata_invalid'
+  | 'issuer_mismatch'
+  | 'pkce_not_supported'
+  | 'unreachable'
+
+export type UpstreamOAuthDiscovery = {
+  authentication: 'idmagic_token' | 'upstream_oauth' | 'unknown'
+  authorization_server?: UpstreamOAuthDiscoveredServer
+  failure?: UpstreamOAuthDiscoveryFailure
+}
+
+// UpstreamOAuthDiscoveredConnectorInput は、検出した認可サーバーへの登録である。資格情報を省くと自動で登録する。
+export type UpstreamOAuthDiscoveredConnectorInput = {
+  name: string
+  issuer: string
+  allowed_scopes: string[]
+  client_id?: string
+  client_secret?: string
 }
 
 export type UpstreamOAuthConnectorCreateInput = {

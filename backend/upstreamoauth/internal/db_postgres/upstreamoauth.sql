@@ -1,8 +1,9 @@
 -- name: InsertConnector :execrows
 INSERT INTO upstream_oauth_connectors (
   id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id,
-  token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at
-) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
+  token_endpoint_auth_method, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at,
+  registration_method, issuer, resource, response_iss_required
+) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 ON CONFLICT (tenant_id, name) DO NOTHING;
 
 -- name: UpdateConnector :execrows

@@ -48,8 +48,10 @@ type gatewayAdminFixture struct {
 // recordedMcpConnectors は、中継の登録が作ったコネクタを覚える。検証と名前の重複は err で起こす。
 type recordedMcpConnectors struct {
 	saved map[string]oauthports.McpConnectorDefinition
-	err   error
-	made  int
+	// discovered は、検出した認可サーバーへの登録として届いた定義である。
+	discovered []oauthports.McpDiscoveredConnectorDefinition
+	err        error
+	made       int
 }
 
 func (r *recordedMcpConnectors) CreateConnector(_ context.Context, definition oauthports.McpConnectorDefinition) (string, error) {
@@ -60,6 +62,14 @@ func (r *recordedMcpConnectors) CreateConnector(_ context.Context, definition oa
 	id := fmt.Sprintf("connector-%d", r.made)
 	r.saved[id] = definition
 	return id, nil
+}
+
+func (r *recordedMcpConnectors) CreateDiscoveredConnector(ctx context.Context, definition oauthports.McpDiscoveredConnectorDefinition) (string, error) {
+	id, err := r.CreateConnector(ctx, oauthports.McpConnectorDefinition{TenantID: definition.TenantID, Name: definition.Name})
+	if err == nil {
+		r.discovered = append(r.discovered, definition)
+	}
+	return id, err
 }
 
 func (r *recordedMcpConnectors) DeleteConnector(_ context.Context, tenantID, id string) error {

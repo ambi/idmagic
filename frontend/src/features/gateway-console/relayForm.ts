@@ -1,4 +1,10 @@
-import type { UpstreamOAuthConnectorCreateInput, UpstreamOAuthConnector } from '../../types'
+import type {
+  UpstreamOAuthConnector,
+  UpstreamOAuthConnectorCreateInput,
+  UpstreamOAuthDiscoveredConnectorInput,
+  UpstreamOAuthDiscoveredServer,
+  UpstreamOAuthDiscovery,
+} from '../../types'
 import type { GatewayToolRule, McpGatewayUpstream } from '../../types'
 import {
   type FieldSchema,
@@ -39,14 +45,18 @@ export type RelayForm = {
   path: string
   upstreamURL: string
   authentication: NonNullable<McpGatewayUpstream['authentication']>
-  // service は外部サービスの選択で、登録済みのコネクタ (id:)、テンプレート (template:)、カスタムのどれかである。
+  // service は外部サービスの選択で、登録済みのコネクタ (id:)、テンプレート (template:)、カスタム、検出した
+  // 認可サーバーのどれかである。
   service: string
   connector: ConnectorForm
+  // discovered は、いまの中継先の URL から検出した認可サーバーである (REQ-UPSTREAMOAUTH-020)。
+  discovered?: UpstreamOAuthDiscoveredServer
   rest?: NonNullable<McpGatewayUpstream['rest']>
   rules: ToolRules
 }
 
 export const CUSTOM_SERVICE = 'custom'
+export const DISCOVERED_SERVICE = 'discovered'
 export const connectorService = (id: string) => `id:${id}`
 export const templateService = (key: ServiceTemplate['key']) => `template:${key}`
 
@@ -78,6 +88,50 @@ export const emptyRelayForm: RelayForm = {
   rules: {},
 }
 
+// changeUpstreamURL は URL を変え、前の URL から検出した認可サーバーを捨てる。
+export function changeUpstreamURL(form: RelayForm, upstreamURL: string): RelayForm {
+  return {
+    ...form,
+    upstreamURL,
+    discovered: undefined,
+    service: form.service === DISCOVERED_SERVICE ? '' : form.service,
+  }
+}
+
+/** 検出の結果に認証の選択を合わせる。検出できなければ、選択を変えない (REQ-UPSTREAMOAUTH-019)。 */
+export function applyDiscovery(form: RelayForm, result: UpstreamOAuthDiscovery): RelayForm {
+  const discovered = result.authorization_server
+  if (discovered) {
+    return {
+      ...form,
+      discovered,
+      authentication: 'upstream_oauth',
+      service: DISCOVERED_SERVICE,
+      connector: { ...emptyConnector, scopes: discovered.scopes.join(' ') },
+    }
+  }
+  return result.authentication === 'idmagic_token'
+    ? { ...form, authentication: 'token_exchange' }
+    : form
+}
+
+/** 検出した認可サーバーに、管理者が用意したクライアントの資格情報が要るか。 */
+export const needsClientCredentials = (form: RelayForm) =>
+  form.discovered?.registration_method === 'manual'
+
+/** 検出で登録した外部サービスのトークンは、その保護リソースの下だけに送れる (REQ-UPSTREAMOAUTH-016)。 */
+export function servesURL(connector: UpstreamOAuthConnector, upstreamURL: string): boolean {
+  if (!connector.resource) return true
+  if (!URL.canParse(upstreamURL) || !URL.canParse(connector.resource)) return false
+  const target = new URL(upstreamURL)
+  const resource = new URL(connector.resource)
+  const base = resource.pathname.replace(/\/$/, '')
+  return (
+    target.origin === resource.origin &&
+    (target.pathname === base || target.pathname.startsWith(`${base}/`))
+  )
+}
+
 // chooseService は選んだテンプレートの初期値を入れる。カスタムへ移るときは入力した値を残す (REQ-UPSTREAMOAUTH-019)。
 export function chooseService(form: RelayForm, service: string): RelayForm {
   const template = selectedTemplate(service)
@@ -105,23 +159,32 @@ export function publicPath(t: Dictionary): FieldSchema<string> {
   )
 }
 
+const upstreamURLSchema = requiredUrl({ https: true, noFragment: true })
+
+/** 検出を要求できる中継先の URL か。 */
+export const isUpstreamURL = (value: string) => upstreamURLSchema.safeParse(value).success
+
 // 規則は oauth2/domain の Gateway の上流と upstreamoauth/domain のコネクタの検証に従う。
 export function relaySchema(t: Dictionary, form: RelayForm, connectorRequired: boolean) {
   const oauth = form.authentication === 'upstream_oauth'
   const registered = selectedConnectorID(form) !== undefined
-  const creates = oauth && form.service !== '' && !registered
+  const credentials =
+    oauth &&
+    form.service !== '' &&
+    !registered &&
+    (form.service !== DISCOVERED_SERVICE || needsClientCredentials(form))
   const custom = oauth && form.service === CUSTOM_SERVICE
   return formSchema({
     name: requiredText(LENGTH.displayName),
     path: publicPath(t),
-    upstreamURL: requiredUrl({ https: true, noFragment: true }),
+    upstreamURL: upstreamURLSchema,
     service: when(oauth, requiredText()),
     authorizationEndpoint: when(custom, requiredUrl({ https: true })),
     tokenEndpoint: when(custom, requiredUrl({ https: true })),
     revocationEndpoint: when(custom, optionalUrl({ https: true })),
-    clientId: when(creates || connectorRequired, requiredText()),
-    clientSecret: when(creates, requiredSecret()),
-    scopes: when(creates || connectorRequired, scopeText()),
+    clientId: when(credentials || connectorRequired, requiredText()),
+    clientSecret: when(credentials, requiredSecret()),
+    scopes: when(oauth && (!registered || connectorRequired), scopeText()),
     rest: when(
       form.rest !== undefined,
       rule(text(), () =>
@@ -186,7 +249,13 @@ export function connectorInput(
   form: RelayForm,
   connectors: UpstreamOAuthConnector[],
 ): UpstreamOAuthConnectorCreateInput | undefined {
-  if (form.authentication !== 'upstream_oauth' || selectedConnectorID(form)) return undefined
+  if (
+    form.authentication !== 'upstream_oauth' ||
+    selectedConnectorID(form) ||
+    form.service === DISCOVERED_SERVICE
+  ) {
+    return undefined
+  }
   const { connector } = form
   const server = form.name.trim()
   const template = selectedTemplate(form.service)?.name
@@ -207,5 +276,27 @@ export function connectorInput(
     token_endpoint_auth_method: connector.authMethod,
     client_secret: connector.clientSecret,
     allowed_scopes: splitScopes(connector.scopes),
+  }
+}
+
+/** 検出した認可サーバーへの登録。検出を選んでいなければ undefined を返す (REQ-UPSTREAMOAUTH-021)。 */
+export function discoveredConnectorInput(
+  form: RelayForm,
+): UpstreamOAuthDiscoveredConnectorInput | undefined {
+  const { connector, discovered } = form
+  if (
+    form.authentication !== 'upstream_oauth' ||
+    form.service !== DISCOVERED_SERVICE ||
+    !discovered
+  ) {
+    return undefined
+  }
+  return {
+    name: form.name.trim(),
+    issuer: discovered.issuer,
+    allowed_scopes: splitScopes(connector.scopes),
+    ...(needsClientCredentials(form)
+      ? { client_id: connector.clientId.trim(), client_secret: connector.clientSecret }
+      : {}),
   }
 }

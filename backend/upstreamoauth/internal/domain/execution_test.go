@@ -54,7 +54,7 @@ func TestConnectorValidate(t *testing.T) {
 			Name: "n", Status: ConnectorActive, ClientID: "c", ClientSecret: "s",
 			TokenEndpointAuthMethod: AuthMethodClientSecretBasic,
 			AuthorizationEndpoint:   "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t",
-			AllowedScopes: []string{"read"},
+			AllowedScopes: []string{"read"}, RegistrationMethod: RegistrationManual,
 		}
 	}
 	if err := valid().Validate(); err != nil {

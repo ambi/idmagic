@@ -99,6 +99,8 @@ import type {
   UpstreamOAuthConnector,
   UpstreamOAuthConnectorCreateInput,
   UpstreamOAuthConnectorStatus,
+  UpstreamOAuthDiscoveredConnectorInput,
+  UpstreamOAuthDiscovery,
   CheckAccessInput,
   FgaCheckResult,
   RelationTuple,
@@ -612,6 +614,8 @@ export type McpResourceServerInput = {
   relay?: Omit<McpGatewayUpstream, 'resource_server_id' | 'downstream'> & {
     // connector は中継と同時に登録する外部サービスで、connector_id とは排他である。
     connector?: UpstreamOAuthConnectorCreateInput
+    // discovered_connector は検出した認可サーバーへの登録で、ほかの二つとは排他である。
+    discovered_connector?: UpstreamOAuthDiscoveredConnectorInput
   }
 }
 
@@ -2784,6 +2788,17 @@ export async function listUpstreamOAuthConnectors(): Promise<UpstreamOAuthConnec
   return (
     await request<{ items: UpstreamOAuthConnector[] }>('/api/admin/v1/upstream-oauth/connectors')
   ).items
+}
+
+// discoverUpstreamOAuth は中継先の URL から認証と認可サーバーを検出する。何も保存しない (REQ-UPSTREAMOAUTH-020)。
+export async function discoverUpstreamOAuth(
+  csrfToken: string,
+  url: string,
+): Promise<UpstreamOAuthDiscovery> {
+  return request(
+    '/api/admin/v1/upstream-oauth/discoveries',
+    adminRequest(csrfToken, 'POST', { url }),
+  )
 }
 
 // updateUpstreamOAuthConnector は渡した項目だけを変える。シークレットを省くと保存済みの値を保つ。

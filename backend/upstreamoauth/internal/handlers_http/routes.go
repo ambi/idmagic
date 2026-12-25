@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"time"
 
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
@@ -27,6 +26,7 @@ type Deps struct {
 // RegisterRoutes は UpstreamOAuth の経路を登録する。
 func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/admin/v1/upstream-oauth/connectors", d.handleCreateConnector)
+	g.POST("/api/admin/v1/upstream-oauth/discoveries", d.handleDiscover)
 	g.GET("/api/admin/v1/upstream-oauth/connectors", d.handleListConnectors)
 	g.GET("/api/admin/v1/upstream-oauth/connectors/:id", d.handleGetConnector)
 	g.PATCH("/api/admin/v1/upstream-oauth/connectors/:id", d.handleUpdateConnector)
@@ -35,6 +35,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/account/v1/upstream-oauth/connections/:connector_id/authorize", d.handleStartLink)
 	g.DELETE("/api/account/v1/upstream-oauth/connections/:connector_id", d.handleUnlink)
 	g.GET("/api/upstream-oauth/v1/callback/:connector_id", d.handleCallback)
+	g.GET("/api/upstream-oauth/v1/clients/:connector_id", d.handleClientDocument)
 }
 
 type connectorResponse struct {
@@ -48,6 +49,9 @@ type connectorResponse struct {
 	ClientID                string                                      `json:"client_id"`
 	TokenEndpointAuthMethod upstreamoauthdomain.TokenEndpointAuthMethod `json:"token_endpoint_auth_method"`
 	ClientSecretConfigured  bool                                        `json:"client_secret_configured"`
+	RegistrationMethod      upstreamoauthdomain.RegistrationMethod      `json:"registration_method"`
+	Issuer                  string                                      `json:"issuer,omitempty"`
+	Resource                string                                      `json:"resource,omitempty"`
 	AllowedScopes           []string                                    `json:"allowed_scopes"`
 	CreatedAt               time.Time                                   `json:"created_at"`
 	UpdatedAt               time.Time                                   `json:"updated_at"`
@@ -58,6 +62,7 @@ func toConnectorResponse(c *upstreamoauthdomain.Connector) connectorResponse {
 		ID: c.ID, TenantID: c.TenantID, Name: c.Name, Status: c.Status, AuthorizationEndpoint: c.AuthorizationEndpoint,
 		TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint, ClientID: c.ClientID,
 		TokenEndpointAuthMethod: c.TokenEndpointAuthMethod, ClientSecretConfigured: c.ClientSecret != "",
+		RegistrationMethod: c.RegistrationMethod, Issuer: c.Issuer, Resource: c.Resource,
 		AllowedScopes: c.AllowedScopes, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
 }
@@ -273,7 +278,7 @@ func hasTokenAuthorization(c *echo.Context) bool {
 }
 
 func (d Deps) callbackURI(c *echo.Context, connectorID string) string {
-	return support.TenantURL(c, "/api/upstream-oauth/v1/callback/"+url.PathEscape(connectorID), d.Issuer)
+	return upstreamoauthusecases.CallbackURI(support.RequestIssuer(c, d.Issuer), connectorID)
 }
 
 func (d Deps) handleStartLink(c *echo.Context) error {
@@ -345,7 +350,8 @@ func (d Deps) handleCallback(c *echo.Context) error {
 	result, err := upstreamoauthusecases.CompleteLink(c.Request().Context(), d.UseCases, upstreamoauthusecases.CompleteLinkInput{
 		TenantID: support.RequestTenantID(c), ConnectorID: connectorID, UserID: userID,
 		State: c.QueryParam("state"), Code: c.QueryParam("code"), UpstreamError: c.QueryParam("error"),
-		RedirectURI: d.callbackURI(c, connectorID),
+		ResponseIssuer: c.QueryParam("iss"),
+		RedirectURI:    d.callbackURI(c, connectorID),
 	})
 	if err != nil {
 		slog.ErrorContext(c.Request().Context(), "upstream OAuth callback failed", "connector_id", connectorID)

@@ -17,6 +17,10 @@ var (
 	ErrConnectorConflict = errors.New("connector conflict")
 	// ErrUpstreamUnreachable は上流へ到達できないか、時間内に応答しないことを表す。
 	ErrUpstreamUnreachable = errors.New("upstream unreachable")
+	// ErrDocumentTooLarge はメタデータの本文が上限を超えることを表す。
+	ErrDocumentTooLarge = errors.New("document too large")
+	// ErrClientRegistrationRefused は、認可サーバーが登録を拒んだか、使えない資格情報を返したことを表す。
+	ErrClientRegistrationRefused = errors.New("client registration refused")
 )
 
 // SubjectLifecycle は接続の本人の無効化と削除を保存する。
@@ -69,6 +73,8 @@ type OAuthClient struct {
 	ClientID           string
 	ClientSecret       string
 	AuthMethod         upstreamoauthdomain.TokenEndpointAuthMethod
+	// Resource はトークンの要求に付ける保護リソースである (RFC 8707)。空なら付けない。
+	Resource string
 }
 
 // TokenResponse は上流のトークンの応答である。
@@ -103,6 +109,25 @@ type UpstreamClient interface {
 	ExchangeCode(ctx context.Context, client OAuthClient, code, verifier, redirectURI string) (TokenResponse, error)
 	Refresh(ctx context.Context, client OAuthClient, refreshToken string) (TokenResponse, error)
 	Revoke(ctx context.Context, client OAuthClient, token, tokenTypeHint string) error
+}
+
+// ClientRegistration は RFC 7591 の登録の要求である。
+type ClientRegistration struct {
+	Endpoint, ClientName, RedirectURI string
+	AuthMethod                        upstreamoauthdomain.TokenEndpointAuthMethod
+}
+
+// RegisteredClient は認可サーバーが発行した資格情報である。
+type RegisteredClient struct{ ClientID, ClientSecret string }
+
+// DiscoveryClient は検出と登録の外向きの HTTP である。資格情報を送らない。
+type DiscoveryClient interface {
+	// Probe は資格情報のない MCP の要求を送り、状態コードと WWW-Authenticate を返す。本文は読まない。
+	Probe(ctx context.Context, url string) (status int, challenges []string, err error)
+	// GetDocument は JSON の文書を取得する。上限を超える本文は ErrDocumentTooLarge で返す。
+	GetDocument(ctx context.Context, url string) (status int, body []byte, err error)
+	// RegisterClient は動的な登録を一度だけ要求する。拒否と、使えない応答は ErrClientRegistrationRefused で返す。
+	RegisterClient(ctx context.Context, registration ClientRegistration) (RegisteredClient, error)
 }
 
 // McpUpstreamClient は本文を保持せずに応答を開く。受け取り側が閉じる。

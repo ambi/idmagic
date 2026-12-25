@@ -26,8 +26,8 @@ func connector(f Fixture, name string) *upstreamoauthdomain.Connector {
 		ID: f.NewID(), TenantID: f.TenantA, Name: name, Status: upstreamoauthdomain.ConnectorActive,
 		AuthorizationEndpoint: "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t",
 		ClientID: "client", ClientSecret: "client-secret", TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
-		AllowedScopes: []string{"read"},
-		Version:       1, CreatedAt: f.Now, UpdatedAt: f.Now,
+		RegistrationMethod: upstreamoauthdomain.RegistrationManual, AllowedScopes: []string{"read"},
+		Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now,
 	}
 }
 
@@ -43,6 +43,7 @@ func linked(f Fixture, connectorID, access, refresh string) *upstreamoauthdomain
 func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 	t.Helper()
 	t.Run("connector tenant isolation and optimistic update", func(t *testing.T) { connectorContract(t, newFixture(t)) })
+	t.Run("discovered connector keeps its binding", func(t *testing.T) { discoveredConnectorContract(t, newFixture(t)) })
 	t.Run("connector list is scoped and ordered", func(t *testing.T) { connectorListContract(t, newFixture(t)) })
 	t.Run("connection usage timestamp is scoped", func(t *testing.T) { lastUsedContract(t, newFixture(t)) })
 	t.Run("connection relink keeps identity", func(t *testing.T) { relinkContract(t, newFixture(t)) })
@@ -50,6 +51,31 @@ func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 	t.Run("reauthorization clears tokens", func(t *testing.T) { reauthorizationContract(t, newFixture(t)) })
 	t.Run("attempt is bound and consumed once", func(t *testing.T) { attemptContract(t, newFixture(t)) })
 	t.Run("connector delete removes connections", func(t *testing.T) { deleteContract(t, newFixture(t)) })
+}
+
+//spec:covers REQ-UPSTREAMOAUTH-021: 検出で登録したコネクタの登録方法と束縛は、更新の後も保たれ、公開クライアントはシークレットを持たない。
+func discoveredConnectorContract(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := t.Context()
+	created := connector(f, "discovered")
+	created.RegistrationMethod, created.TokenEndpointAuthMethod, created.ClientSecret = upstreamoauthdomain.RegistrationMetadataDocument, upstreamoauthdomain.AuthMethodNone, ""
+	created.Issuer, created.Resource, created.ResponseIssRequired = "https://idp.example.com", "https://mcp.example.com/mcp", true
+	if err := f.Connectors.Create(ctx, created); err != nil {
+		t.Fatal(err)
+	}
+	found, err := f.Connectors.Find(ctx, f.TenantA, created.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found.Name = "renamed"
+	if err := f.Connectors.Update(ctx, found); err != nil {
+		t.Fatal(err)
+	}
+	found, err = f.Connectors.Find(ctx, f.TenantA, created.ID)
+	if err != nil || found.RegistrationMethod != created.RegistrationMethod || found.TokenEndpointAuthMethod != created.TokenEndpointAuthMethod ||
+		found.ClientSecret != "" || found.Issuer != created.Issuer || found.Resource != created.Resource || !found.ResponseIssRequired {
+		t.Fatalf("discovered connector: %+v, %v", found, err)
+	}
 }
 
 func connectorContract(t *testing.T, f Fixture) {

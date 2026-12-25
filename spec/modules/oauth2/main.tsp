@@ -1392,6 +1392,8 @@ union CreateAdminMcpResourceServerError409Body {
   IdMagic.Contract.McpResourceServerExistsError,
   IdMagic.Contract.McpGatewayConflictError,
   IdMagic.Contract.UpstreamOAuthConnectorConflictError,
+  IdMagic.Contract.UpstreamOAuthAuthorizationServerChangedError,
+  IdMagic.Contract.UpstreamOAuthClientRegistrationFailedError,
 }
 
 model CreateAdminMcpResourceServerError409 {

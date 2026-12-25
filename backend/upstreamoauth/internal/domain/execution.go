@@ -52,7 +52,7 @@ func ParseExecutionTarget(raw string) (*url.URL, error) {
 			return nil, ErrInvalidExecutionRequest
 		}
 	}
-	target, err := parseOutboundURL(raw)
+	target, err := ParseOutboundURL(raw)
 	if err != nil {
 		return nil, ErrInvalidExecutionRequest
 	}

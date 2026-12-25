@@ -158,7 +158,7 @@ func (c ConnectorConfig) connector(tenant string) (*upstreamoauthdomain.Connecto
 	if method == "" {
 		method = upstreamoauthdomain.AuthMethodClientSecretBasic
 	}
-	connector := &upstreamoauthdomain.Connector{ID: c.ID, TenantID: tenant, Name: c.Name, Status: upstreamoauthdomain.ConnectorActive, AuthorizationEndpoint: c.AuthorizationEndpoint, TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint, ClientID: c.ClientID, ClientSecret: secret, TokenEndpointAuthMethod: method, AllowedScopes: c.AllowedScopes, Version: 1, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
+	connector := &upstreamoauthdomain.Connector{ID: c.ID, TenantID: tenant, Name: c.Name, Status: upstreamoauthdomain.ConnectorActive, AuthorizationEndpoint: c.AuthorizationEndpoint, TokenEndpoint: c.TokenEndpoint, RevocationEndpoint: c.RevocationEndpoint, ClientID: c.ClientID, ClientSecret: secret, TokenEndpointAuthMethod: method, RegistrationMethod: upstreamoauthdomain.RegistrationManual, AllowedScopes: c.AllowedScopes, Version: 1, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}
 	if err := connector.Validate(); err != nil {
 		return nil, err
 	}

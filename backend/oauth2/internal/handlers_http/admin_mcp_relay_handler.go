@@ -31,10 +31,20 @@ type mcpRelayRequest struct {
 	Authentication string `json:"authentication"`
 	ConnectorID    string `json:"connector_id"`
 	// Connector は中継と同時に作るコネクタの定義である。登録済みのコネクタを指す ConnectorID とは排他である。
-	Connector      *mcpRelayConnectorRequest `json:"connector"`
-	REST           *mcp.RESTConfig           `json:"rest"`
-	AllowedOrigins []string                  `json:"allowed_origins"`
-	GatewayRules   json.RawMessage           `json:"gateway_rules"`
+	Connector *mcpRelayConnectorRequest `json:"connector"`
+	// DiscoveredConnector は、検出した認可サーバーに登録するコネクタである。ほかの二つとは排他である。
+	DiscoveredConnector *mcpRelayDiscoveredConnectorRequest `json:"discovered_connector"`
+	REST                *mcp.RESTConfig                     `json:"rest"`
+	AllowedOrigins      []string                            `json:"allowed_origins"`
+	GatewayRules        json.RawMessage                     `json:"gateway_rules"`
+}
+
+type mcpRelayDiscoveredConnectorRequest struct {
+	Name          string   `json:"name"`
+	Issuer        string   `json:"issuer"`
+	AllowedScopes []string `json:"allowed_scopes"`
+	ClientID      string   `json:"client_id"`
+	ClientSecret  string   `json:"client_secret"`
 }
 
 type mcpRelayConnectorRequest struct {
@@ -56,15 +66,22 @@ func (r mcpRelayConnectorRequest) definition(tenantID string) oauthports.McpConn
 	}
 }
 
+// createsConnector は、中継と同時にコネクタを作るかを返す。
+func (r mcpRelayRequest) createsConnector() bool {
+	return r.Connector != nil || r.DiscoveredConnector != nil
+}
+
 // connectorProblem は、同時に作るコネクタと組み合わせられない指定の理由を返す。なければ空文字列を返す。
 func (r mcpRelayRequest) connectorProblem() string {
 	switch {
-	case r.Connector == nil:
+	case !r.createsConnector():
 		return ""
+	case r.Connector != nil && r.DiscoveredConnector != nil:
+		return "relay.connector cannot be combined with relay.discovered_connector."
 	case r.ConnectorID != "":
-		return "relay.connector cannot be combined with relay.connector_id."
+		return "A new connector cannot be combined with relay.connector_id."
 	case r.Authentication == "token_exchange":
-		return "relay.connector requires upstream_oauth authentication."
+		return "A new connector requires upstream_oauth authentication."
 	default:
 		return ""
 	}
@@ -97,7 +114,7 @@ func (u unsavedMcpRelay) find(match func(*oauthdomain.McpResourceServer) bool) *
 //status:follow
 func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.McpResourceServer, relay mcpRelayRequest) error {
 	ctx := c.Request().Context()
-	if relay.Connector != nil {
+	if relay.createsConnector() {
 		relay.ConnectorID = unsavedMcpConnectorID
 	}
 	upstream, err := relay.domain(server.ID)
@@ -131,8 +148,8 @@ func (d Deps) saveMcpRelay(c *echo.Context, actorID string, server *oauthdomain.
 		}
 	}
 	var cleanup mcpRelayCleanup
-	if relay.Connector != nil {
-		connectorID, err := d.createMcpRelayConnector(c, relay.Connector.definition(server.TenantID))
+	if relay.createsConnector() {
+		connectorID, err := d.createMcpRelayConnector(c, server.TenantID, relay)
 		if err != nil {
 			return err
 		}
@@ -195,17 +212,32 @@ func (m mcpRelayCleanup) run(ctx context.Context) error {
 // createMcpRelayConnector は中継の上流が使うコネクタを作る。応答を書いたときは support.ErrResponseWritten を返す。
 //
 //status:follow
-func (d Deps) createMcpRelayConnector(c *echo.Context, definition oauthports.McpConnectorDefinition) (string, error) {
+func (d Deps) createMcpRelayConnector(c *echo.Context, tenantID string, relay mcpRelayRequest) (string, error) {
 	if d.McpConnectors == nil {
 		return "", errors.New("upstream OAuth connectors are not configured")
 	}
-	id, err := d.McpConnectors.CreateConnector(c.Request().Context(), definition)
+	var id string
+	var err error
+	if discovered := relay.DiscoveredConnector; discovered != nil {
+		id, err = d.McpConnectors.CreateDiscoveredConnector(c.Request().Context(), oauthports.McpDiscoveredConnectorDefinition{
+			TenantID: tenantID, TenantIssuer: support.RequestIssuer(c, d.Issuer), Name: discovered.Name, UpstreamURL: relay.UpstreamURL,
+			ConfirmedIssuer: discovered.Issuer, ClientID: discovered.ClientID, ClientSecret: discovered.ClientSecret, AllowedScopes: discovered.AllowedScopes,
+		})
+	} else {
+		id, err = d.McpConnectors.CreateConnector(c.Request().Context(), relay.Connector.definition(tenantID))
+	}
 	switch {
 	case errors.Is(err, oauthports.ErrMcpConnectorInvalid):
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The connector definition is invalid.")
 		return "", support.ErrResponseWritten
 	case errors.Is(err, oauthports.ErrMcpConnectorConflict):
 		_ = support.WriteProblem(c, http.StatusConflict, "connector_conflict", "The connector conflicts with an existing one.")
+		return "", support.ErrResponseWritten
+	case errors.Is(err, oauthports.ErrMcpAuthorizationServerChanged):
+		_ = support.WriteProblem(c, http.StatusConflict, "authorization_server_changed", "The upstream no longer declares the confirmed authorization server.")
+		return "", support.ErrResponseWritten
+	case errors.Is(err, oauthports.ErrMcpClientRegistrationFailed):
+		_ = support.WriteProblem(c, http.StatusConflict, "client_registration_failed", "The authorization server did not register the client automatically.")
 		return "", support.ErrResponseWritten
 	}
 	return id, err

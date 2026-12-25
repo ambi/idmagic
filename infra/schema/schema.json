@@ -13699,6 +13699,30 @@
           "nullable": false
         },
         {
+          "name": "registration_method",
+          "type": "text",
+          "nullable": false,
+          "default": "'manual'::text"
+        },
+        {
+          "name": "issuer",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "resource",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "response_iss_required",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
           "name": "secret_key_version",
           "type": "integer",
           "nullable": false
@@ -13770,6 +13794,16 @@
           ]
         },
         {
+          "name": "upstream_oauth_connectors_registration_method_check",
+          "type": "CHECK",
+          "def": "CHECK ((registration_method = ANY (ARRAY['manual'::text, 'client_id_metadata_document'::text, 'dynamic'::text])))",
+          "table": "public.upstream_oauth_connectors",
+          "referenced_table": "",
+          "columns": [
+            "registration_method"
+          ]
+        },
+        {
           "name": "upstream_oauth_connectors_status_check",
           "type": "CHECK",
           "def": "CHECK ((status = ANY (ARRAY['active'::text, 'disabled'::text])))",
@@ -13817,7 +13851,7 @@
         {
           "name": "upstream_oauth_connectors_token_endpoint_auth_method_check",
           "type": "CHECK",
-          "def": "CHECK ((token_endpoint_auth_method = ANY (ARRAY['client_secret_basic'::text, 'client_secret_post'::text])))",
+          "def": "CHECK ((token_endpoint_auth_method = ANY (ARRAY['client_secret_basic'::text, 'client_secret_post'::text, 'none'::text])))",
           "table": "public.upstream_oauth_connectors",
           "referenced_table": "",
           "columns": [
