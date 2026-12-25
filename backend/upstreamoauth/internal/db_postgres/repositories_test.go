@@ -220,6 +220,48 @@ func TestConnectionCiphertextIsBoundToItsRecord(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-UPSTREAMOAUTH-003, REQ-UPSTREAMOAUTH-021: 動的な登録で得たシークレットを平文で保存せず、別の行へ複製した暗号文を読めない。
+func TestDynamicClientSecretIsEncryptedAndBoundToItsConnector(t *testing.T) {
+	ctx := context.Background()
+	pool := pgtest.Require(t)
+	tenant := pgfixtures.SeedTenant(t, pool)
+	repo := &db_postgres.ConnectorRepository{Pool: pool, Cipher: newCipher(t, tenant.ID)}
+	create := func(name, secret string) string {
+		now := pgtest.Now()
+		connector := &upstreamoauthdomain.Connector{
+			ID: uuid.NewV4().String(), TenantID: tenant.ID, Name: name, Status: upstreamoauthdomain.ConnectorActive,
+			AuthorizationEndpoint: "https://idp.example.com/a", TokenEndpoint: "https://idp.example.com/t",
+			Issuer: "https://idp.example.com", Resource: "https://mcp.example.com/mcp",
+			ClientID: name, ClientSecret: secret, TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
+			RegistrationMethod: upstreamoauthdomain.RegistrationDynamic, Version: 1, CreatedAt: now, UpdatedAt: now,
+		}
+		if err := repo.Create(ctx, connector); err != nil {
+			t.Fatal(err)
+		}
+		return connector.ID
+	}
+	victim, attacker := create("victim", "victim-registered-secret"), create("attacker", "attacker-registered-secret")
+
+	found, err := repo.Find(ctx, tenant.ID, victim)
+	if err != nil || found == nil || found.ClientSecret != "victim-registered-secret" {
+		t.Fatalf("connector = %+v, err = %v", found, err)
+	}
+	var row string
+	var ciphertext []byte
+	if err := pool.QueryRow(ctx, `SELECT c::text, secret_ciphertext FROM upstream_oauth_connectors c WHERE id=$1`, victim).Scan(&row, &ciphertext); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(row, "victim-registered-secret") || bytes.Contains(ciphertext, []byte("victim-registered-secret")) {
+		t.Fatal("the registered client secret is stored in plaintext")
+	}
+	if _, err := pool.Exec(ctx, `UPDATE upstream_oauth_connectors SET secret_ciphertext=$1 WHERE id=$2`, ciphertext, attacker); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := repo.Find(ctx, tenant.ID, attacker); err == nil {
+		t.Fatalf("a ciphertext copied to another connector decrypted: %+v", found)
+	}
+}
+
 //spec:covers REQ-UPSTREAMOAUTH-007: 復号できない行でも解除が成功すること
 func TestDeleteSucceedsWhenTokensCannotBeDecrypted(t *testing.T) {
 	f := newConnectionFixture(t)
