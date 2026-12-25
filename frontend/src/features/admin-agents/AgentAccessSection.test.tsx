@@ -124,7 +124,7 @@ it('explains empty materials', async () => {
   )
   expect(screen.getByText('No authentication clients yet.')).toBeTruthy()
   expect(screen.getByText('No delegation grants.')).toBeTruthy()
-  expect(screen.getByText('No connection rules are registered.')).toBeTruthy()
+  expect(screen.getByText('No MCP server rules are registered.')).toBeTruthy()
   expect(screen.getAllByText('Not configured')).toHaveLength(2)
 })
 
@@ -181,9 +181,9 @@ it('shows per-server check states with guidance linking to where each gap is fix
   const serverEdit = '/admin/mcp-resource-servers/srv-gap/edit'
   for (const [guidance, href] of [
     ['The registration is disabled.', serverEdit],
-    ['The Agent has no stage on this connection.', '/admin/mcp-resource-servers/srv-gap'],
+    ['This MCP server is not assigned to the agent.', '/admin/agents/agent-1/resources'],
     [
-      'The Agent guardrail denies issuance for this connection.',
+      'The agent guardrail denies issuance for this MCP server.',
       '/admin/agents/agent-1/edit#agent-guardrails',
     ],
   ] as const) {

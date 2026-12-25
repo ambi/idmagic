@@ -6,6 +6,8 @@ import (
 	"time"
 
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	agentusecases "github.com/ambi/idmagic/backend/idmanagement/agent/usecases"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -29,6 +31,7 @@ type AgentGuardrailDeps struct {
 	Limiter           rlports.RateLimiter
 	AgentRepo         agentports.AgentRepository
 	UserRepo          userports.UserRepository
+	GroupRepo         groupports.GroupRepository
 	Emit              func(spec.DomainEvent)
 	ClientID          string
 	GrantType         string
@@ -215,10 +218,10 @@ func (g *guardedIssuer) approvedByOwner(ctx context.Context, agentID, sub string
 		return false, nil
 	}
 	agent, err := g.deps.AgentRepo.FindByID(ctx, tenantports.TenantID(ctx), agentID)
-	if err != nil || agent == nil || agent.OwnerUserID != sub {
+	if err != nil || agent == nil {
 		return false, err
 	}
-	return AgentOwnerIsActive(ctx, g.deps.UserRepo, agent)
+	return agentusecases.AgentOwners{Users: g.deps.UserRepo, Groups: g.deps.GroupRepo}.IsActiveOwner(ctx, agent, sub)
 }
 
 func (g *guardedIssuer) consumeRates(ctx context.Context, evaluation *agentGuardrailEvaluation, in oauthports.AccessTokenInput) error {

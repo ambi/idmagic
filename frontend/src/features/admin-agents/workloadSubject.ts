@@ -94,7 +94,6 @@ export type ExampleContext = {
   tenantIssuer: string
   tokenEndpoint: string
   clientID: string
-  resources: string[]
   // maxTTLSeconds は検証に使う信頼設定の最大有効期間である。Kubernetes の例の期限に使う。
   maxTTLSeconds: number
 }
@@ -109,9 +108,6 @@ function tokenRequest(context: ExampleContext, assertion: string): string[] {
     '  -d grant_type=client_credentials \\',
     `  --data-urlencode ${shellQuote(`client_id=${context.clientID}`)} \\`,
     `  -d client_assertion_type=${ASSERTION_TYPE} \\`,
-    ...context.resources.map(
-      (resource) => `  --data-urlencode ${shellQuote(`resource=${resource}`)} \\`,
-    ),
     `  --data-urlencode "client_assertion=${assertion}" | jq -r .access_token)`,
   ]
 }

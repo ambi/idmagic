@@ -42,7 +42,7 @@ export const adminTenantAttributesDictionary = defineDictionary(
     close: '閉じる',
     displayNameFieldLabel: '表示名',
     displayNamePlaceholder: '例：部署',
-    displayNameHelp: '利用者・管理者に見せる日本語名。未設定なら属性キーを表示します。',
+    displayNameHelp: 'ユーザー・管理者に見せる日本語名。未設定なら属性キーを表示します。',
     keyFieldLabel: '属性キー',
     attributeKeyInvalidError:
       '英小文字で始め、英小文字、数字、_ だけを使った 63 文字以内のキーを入力してください。',

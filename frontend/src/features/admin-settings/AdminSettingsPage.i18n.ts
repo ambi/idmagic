@@ -12,7 +12,7 @@ export const adminSettingsDictionary = defineDictionary(
       'エージェントの Token Exchange で許可する委譲チェーンの深さを制限します。',
     tabTrustedDeviceLabel: '信頼済みデバイス',
     tabTrustedDeviceDescription:
-      '利用者が記憶させた端末で、二段階目の確認を一定期間省略できるようにします。',
+      'ユーザーが記憶させた端末で、二段階目の確認を一定期間省略できるようにします。',
     tabBrandingLabel: 'ブランディング',
     tabBrandingDescription: 'ロゴ・配色・サポート/法務リンクなど hosted UI の見た目を設定します。',
     tabIntegrationEndpointsLabel: '連携エンドポイント',
@@ -41,7 +41,7 @@ export const adminSettingsDictionary = defineDictionary(
     displayNameHelp: '管理画面と承諾画面に表示される名前です。',
     defaultLocaleLabel: '既定の言語',
     defaultLocaleHelp:
-      '通知メールの言語です。利用者ごとの言語が未設定のときにこの言語を使います。どちらも未設定ならシステムの既定になります。',
+      '通知メールの言語です。ユーザーごとの言語が未設定のときにこの言語を使います。どちらも未設定ならシステムの既定になります。',
     defaultLocaleSystemOption: 'システムの既定に従う',
     defaultLocaleJaOption: '日本語',
     defaultLocaleEnOption: '英語',
@@ -70,7 +70,7 @@ export const adminSettingsDictionary = defineDictionary(
     delegationDepthSuffix: ' 段',
     trustedDeviceHeading: '信頼済みデバイス',
     trustedDeviceSubheading:
-      '利用者が二段階目の確認に成功した直後に明示同意した端末を記憶し、その期間だけ次回以降の二段階目の確認を省略できるようにします。',
+      'ユーザーが二段階目の確認に成功した直後に明示同意した端末を記憶し、その期間だけ次回以降の二段階目の確認を省略できるようにします。',
     trustedDeviceSecurityWarning:
       '二段階目の確認を条件付きで省略する設定です。既定は無効で、有効にする期間は短いほど安全です。パスワードや認証要素の変更、認証器のリセット、全セッションの失効、アカウントの無効化では記憶を自動で取り消します。パスワード変更などの機微な操作では、記憶済みでも必ず再認証を求めます。',
     trustedDeviceStatusLabel: '状態',
@@ -106,7 +106,7 @@ export const adminSettingsDictionary = defineDictionary(
     maxAgeFieldLabel: '有効期限（max_age_days）',
     maxAgeHint: '空欄で期限なし。設定する場合は {min}〜{max} 日。',
     maxAgeDescription:
-      '有効期限を設定すると、期限を過ぎたパスワードの利用者は次回ログイン後にパスワードの変更を求められます。ログイン自体は失敗しません。',
+      '有効期限を設定すると、期限を過ぎたパスワードのユーザーは次回ログイン後にパスワードの変更を求められます。ログイン自体は失敗しません。',
     atLeastHint: '{n} 以上',
     atMostHint: '{n} 以下',
     passwordPolicyUpdatedNotice: 'パスワードポリシーを更新しました。',

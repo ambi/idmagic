@@ -12,7 +12,7 @@ import (
 
 // RunMcpCatalogCAS は、保護リソースの全項目の往復と、スコープの削除と再登録を挟んだ古い保存の拒否を両保存先で確認する。
 //
-//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度、許可した AI アプリをすべて読み戻すこと。
+//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度をすべて読み戻すこと。
 func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
@@ -64,7 +64,6 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 	full := &oauthdomain.McpResourceServer{
 		TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/mcp", Name: "Round trip", Scopes: []string{"pay"},
 		ScopeHints:            map[string]*oauthdomain.PermissionImpact{"pay": impact},
-		AIApplicationIDs:      []string{"app-" + id},
 		AccessTokenTTLSeconds: 120,
 		DPoPRequired:          new(true),
 		State:                 oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now.Add(time.Minute),

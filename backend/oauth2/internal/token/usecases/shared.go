@@ -4,8 +4,8 @@ import oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 
 type OAuthError = oauthusecases.OAuthError
 
-// AIApplications は AI アプリのトークンを接続先の割当で確かめる部品である (REQ-OAUTH2-122)。
-type AIApplications = oauthusecases.AIApplications
+// AgentDelegation は Agent がユーザーの代理で動いてよいかの判定である (REQ-OAUTH2-122)。
+type AgentDelegation = oauthusecases.AgentDelegation
 
 var (
 	ResourceAccessTokenConstraint = oauthusecases.ResourceAccessTokenConstraint
@@ -24,6 +24,7 @@ var (
 	RejectAgentClientWithoutKeyProof    = oauthusecases.RejectAgentClientWithoutKeyProof
 	// 要求したクライアントの Agent を発行するトークンへ記録する (REQ-OAUTH2-012)。
 	IssuerForRequestingAgent = oauthusecases.IssuerForRequestingAgent
+	EmitForRequestingAgent   = oauthusecases.EmitForRequestingAgent
 	IssuerWithAgentGuardrail = oauthusecases.IssuerWithAgentGuardrail
 )
 

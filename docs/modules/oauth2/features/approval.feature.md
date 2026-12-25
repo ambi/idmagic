@@ -199,7 +199,7 @@
 
   | example_id | condition | result |
   | --- | --- | --- |
-  | EX-OAUTH2-050-05 | ワークロード ID 連携の attestation が "A1" の client へ写る交換である | エラー "UnauthorizedClientError" |
+  | EX-OAUTH2-050-05 | ワークロード ID の attestation が "A1" の client へ写る交換である | エラー "UnauthorizedClientError" |
   | EX-OAUTH2-050-07 | 交換に関与するどの Agent も `autonomous` である | 交換は成立する |
 
 ### Example: EX-OAUTH2-050-06 `subject_token` が承認を経て "A1" へ発行済みのトークンである

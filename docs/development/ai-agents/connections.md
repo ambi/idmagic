@@ -6,7 +6,7 @@
 
 ## 配置の選択
 
-IdMagic は AI アプリと主体の利用の許可、トークンの発行を担い、ツールごとの規則は Gateway が担う。
+IdMagic はユーザーとエージェントの利用の許可、トークンの発行を担い、ツールごとの規則は Gateway が担う。
 Gateway には IdMagic のもののほか、別製品も使える。
 別製品を使う手順は[別製品の Gateway](../../../examples/mcp-client-walkthrough/external-gateways.md)に示す。IdMagic のゲートウェイ コンソールは使わない。
 
@@ -27,9 +27,9 @@ Gateway には IdMagic のもののほか、別製品も使える。
 ## Gateway を使わない接続
 
 1. 管理コンソールの「MCP サーバー」で、名前と MCP サーバーの公開 URL を登録する。
-2. 続けて開く画面で、使ってよい AI アプリと、使える人の段階を決める。
+2. 続けて開く画面で、使えるユーザーと使えるエージェントに段階を割り当てる。ユーザーの代理で使うには両方の割り当てが要る。
 3. MCP サーバーは IdMagic の issuer、署名、有効期限、接続先と一致する `aud`、操作に必要なスコープを検証する。
-4. AI アプリは公開 URL を接続先と認可の `resource` に指定して取得したトークンを使う。
+4. エージェントは公開 URL を MCP サーバーの URL と認可の `resource` に指定して取得したトークンを使う。
 
 ## アクセストークンの有効期間
 
@@ -149,7 +149,7 @@ Gateway が報告した `downstream.resource` と登録の宛先が異なると�
 ### 外部 OAuth を使うマネージド MCP
 
 [管理者による外部サービスの準備](#管理者による外部サービスの準備)の手順で、MCP サーバーと外部サービスを一度に登録する。
-AI アプリには Gateway 宛てのトークンを発行し、利用者に MCP の操作を割り当てる。
+エージェントには Gateway 宛てのトークンを発行し、ユーザーとエージェントに MCP サーバーを割り当てる。
 本人のトークンは、登録した中継先の URL へだけ送られる。
 
 Gateway は現在の操作割当と条件を検査し、UpstreamOAuth は本人の接続とスコープを検査する。
@@ -161,7 +161,7 @@ Agent 自身の M2M トークンを、本人の接続を選ぶ代わりには使
 1. 中継する MCP サーバーを追加し、それぞれに必要な割当を設定する。
 2. ゲートウェイ コンソールの「集約」で「集約を追加」を開き、名前、公開パス、まとめる MCP サーバーとツールを指定する。
 3. 集約にも段階を割り当てる。
-4. AI アプリには集約の公開 URL と、その URL を `resource` に指定する手順を配る。
+4. エージェントの利用者には集約の公開 URL と、その URL を `resource` に指定する手順を配る。
 
 集約のツール名は上流の公開パスと元のツール名を `_` でつないだ名前になる。
 一覧には、現在の割当とスコープで利用できるツールが載る。
@@ -207,7 +207,7 @@ upstreams:
 OpenBao Transit を使う場合は `keyset_file` の代わりに `openbao` の `address`、`token_file`、任意の `mount`、`key_prefix` を設定する。
 IdMagic の SSF 送信側ストリームを作り、`account-disabled`、`account-enabled`、`account-purged` を購読する。
 配送先と audience はどちらも `https://gateway.example.com/connections/security-events` を指定する。
-利用者は `https://gateway.example.com/connections` で本人のアカウントから接続し、AI アプリを MCP の公開 URL に接続する。
+利用者は `https://gateway.example.com/connections` で本人のアカウントから接続し、エージェントを MCP の公開 URL に接続する。
 
 UpstreamOAuth は、本人が外部 SaaS に接続して得たアクセストークンと refresh token を暗号化して保管し、Agent に渡さず代理実行する。
 Agent への本人の委任と、外部サービスへの本人の OAuth 接続は別々に作る。
@@ -244,7 +244,7 @@ URL を入力し終えると、IdMagic が中継先の認証を確かめ、結�
 1. 本人がアカウント画面の「外部サービス」から対象の外部サービスを選ぶ。
 2. 外部サービスへリダイレクトされ、本人がログインして必要なスコープに同意する。
 3. IdMagic へ戻り、接続が有効になったことと付与スコープを確認する。
-4. AI アプリを Gateway の公開 URL に接続し、本人の認可を行う。
+4. エージェントを Gateway の公開 URL に接続し、本人の認可を行う。
 
 外部接続の作成はブラウザーセッションと PKCE、state の検証を使い、API トークンで本人の接続を勝手に作れない。
 ローカルの接続画面は <http://localhost:5173/realms/default/account/connections> である。

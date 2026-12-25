@@ -54,7 +54,6 @@ export const shellDictionary = defineDictionary(
     gatewayAggregations: '集約',
     selfHostedGateways: '自分で運用するゲートウェイ',
     crossAppAccess: 'Cross App Access',
-    workloadIdentity: 'ワークロード ID 連携',
     consentsAndDelegations: '同意と委任',
     auditEvents: '監査イベント',
     jobs: '非同期ジョブ',
@@ -76,7 +75,7 @@ export const shellDictionary = defineDictionary(
     contactAdministrator: '問題がある場合は管理者へお問い合わせください',
     defaultAuthAsideTitle: '組織のすべてのサービスへ、安全なひとつの入口から。',
     defaultAuthAsideText:
-      'IdMagic は、利用者とアプリケーションを保護するエンタープライズ認証基盤です。',
+      'IdMagic は、ユーザーとアプリケーションを保護するエンタープライズ認証基盤です。',
   },
   {
     account: 'Account',
@@ -131,7 +130,6 @@ export const shellDictionary = defineDictionary(
     gatewayAggregations: 'Aggregations',
     selfHostedGateways: 'Self-hosted gateways',
     crossAppAccess: 'Cross App Access',
-    workloadIdentity: 'Workload identity federation',
     consentsAndDelegations: 'Consents and delegations',
     auditEvents: 'Audit events',
     jobs: 'Background jobs',

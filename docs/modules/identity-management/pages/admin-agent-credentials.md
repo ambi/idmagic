@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と連携先、最終のトークン発行、既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択、公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択、SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内、ワークロード ID 連携先との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明、作成後の関連付けの部分失敗、解除の確認と関連するリソースサーバー |
+| 表示内容 | 紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と発行元、最終のトークン発行、既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択、公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択、SPIFFE ID と、そのトラストドメインを検証するワークロード ID 発行元の表示または登録への案内、ワークロード ID 発行元との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明、作成後の関連付けの部分失敗、解除の確認と関連するリソースサーバー |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -31,8 +31,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | bind | ready | 作成または関連付け | 常時 | IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential | 資格情報を登録し Agent へ関連付けて再取得する | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
 | workloadCredential | ready | SPIFFE ID で作成 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding | クライアント、束縛と関連付けを順に作り、失敗した段階から再試行できるようにする | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
 | unbind | ready | 解除を確認 | 常時 | IdMagic.IdManagement.Operations.UnbindAgentCredential | 関連付けを解除して資格情報を再取得する | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
-| trustBundles | ready | ワークロード ID 連携を管理 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 連携](../../workloadidentity/pages/admin-workload-identity.md) / ready | なし |
-| registerProvider | ready | ワークロード ID 連携先を登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |
+| trustBundles | ready | ワークロード ID 発行元を管理 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元](../../workloadidentity/pages/admin-workload-identity.md) / ready | なし |
+| registerProvider | ready | ワークロード ID 発行元を追加 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |
 | workloadBindings | ready | ワークロードの関連付けを試行、追加、編集、有効化、無効化または削除 | 常時 | IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.UpdateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding | 一致を表示し、保存した関連付けを再取得する | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
 | resourceServer | ready | リソースサーバーを登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの登録](../../oauth2/pages/admin-mcp-resource-server-create.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |

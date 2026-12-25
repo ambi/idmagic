@@ -740,7 +740,8 @@ CREATE TABLE agents (
     name TEXT NOT NULL,
     description TEXT,
     kind TEXT NOT NULL,
-    owner_user_id UUID NOT NULL,
+    owner_user_id UUID,
+    owner_group_id UUID,
     status TEXT NOT NULL DEFAULT 'active'
         CHECK (status IN ('active', 'disabled', 'killed')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -755,6 +756,7 @@ CREATE TABLE agents (
         REFERENCES users(id) ON DELETE RESTRICT,
     CONSTRAINT agents_tenant_id_id_unique UNIQUE (tenant_id, id),
     CONSTRAINT agents_tenant_name_key UNIQUE (tenant_id, name_key),
+    CONSTRAINT agents_owner_exactly_one CHECK (num_nonnulls(owner_user_id, owner_group_id) = 1),
     CONSTRAINT agents_name_length CHECK (char_length(name) BETWEEN 1 AND 100),
     CONSTRAINT agents_description_length
         CHECK (description IS NULL OR char_length(description) <= 500)
@@ -785,7 +787,6 @@ CREATE TABLE mcp_resource_servers (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     scope_hints JSONB,
-    ai_application_ids JSONB NOT NULL DEFAULT '[]',
     access_token_ttl_seconds INTEGER NOT NULL DEFAULT 600 CHECK (access_token_ttl_seconds BETWEEN 60 AND 600),
     dpop_bound_access_tokens_required BOOLEAN NOT NULL DEFAULT true,
     CONSTRAINT mcp_resource_servers_tenant_id_fkey
@@ -1218,6 +1219,16 @@ CREATE TABLE application_sign_in_policies (
     CONSTRAINT application_sign_in_policies_application_fkey
         FOREIGN KEY (application_id)
         REFERENCES applications (id) ON DELETE CASCADE
+);
+
+CREATE TABLE agent_sign_in_policies (
+    agent_id UUID PRIMARY KEY,
+    rules JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT agent_sign_in_policies_agent_fkey
+        FOREIGN KEY (agent_id)
+        REFERENCES agents (id) ON DELETE CASCADE
 );
 
 CREATE TABLE tenant_default_sign_in_policies (

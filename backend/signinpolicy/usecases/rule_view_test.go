@@ -12,7 +12,7 @@ import (
 
 // 管理 API の応答をそのまま保存しても規則が変わらないように、応答は保存の入力の項目を一つも落とさない。
 //
-//spec:covers REQ-APPLICATION-009: 応答の規則は、リスクの条件とアクセスの拒否を含む、保存した規則のすべての項目を持つ。
+//spec:covers REQ-APPLICATION-009, REQ-OAUTH2-142: 応答の規則は、リスクの条件とアクセスの拒否を含む、保存した規則のすべての項目を持つ。
 func TestRuleViewsKeepEveryRuleField(t *testing.T) {
 	maxAge, grace, start, risk := 300, 86400, time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), policydomain.SignInRiskMedium
 	want := []policydomain.SignInRule{{

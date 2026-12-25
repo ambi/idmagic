@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import type { AdminAuditEvent, WorkloadTrustBundle } from '../../types'
+import { AgentsTabs } from '../admin-agents/AgentsTabs'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { wagDictionary } from './Wag.i18n'
 import { wagListURL } from './AdminWagProviders'
@@ -37,7 +38,7 @@ export function AdminWorkloadTrustBundlesPage({
 
   return (
     <AdminShell
-      active="workload-identity"
+      active="agents"
       actorUsername={actorUsername}
       title={t.pageTitle}
       description={t.pageDescription}
@@ -53,6 +54,7 @@ export function AdminWorkloadTrustBundlesPage({
         </Button>
       }
     >
+      <AgentsTabs current="issuers" />
       <Button variant="outline" nativeButton={false} render={<a href={wagListURL()} />}>
         {wag.manage}
       </Button>

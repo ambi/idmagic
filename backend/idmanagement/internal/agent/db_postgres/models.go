@@ -11,18 +11,19 @@ import (
 )
 
 type Agent struct {
-	ID          string
-	TenantID    string
-	Name        string
-	Description pgtype.Text
-	Kind        string
-	OwnerUserID string
-	Status      string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	DisabledAt  pgtype.Timestamptz
-	KilledAt    pgtype.Timestamptz
-	NameKey     string
+	ID           string
+	TenantID     string
+	Name         string
+	Description  pgtype.Text
+	Kind         string
+	OwnerUserID  pgtype.UUID
+	OwnerGroupID pgtype.UUID
+	Status       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DisabledAt   pgtype.Timestamptz
+	KilledAt     pgtype.Timestamptz
+	NameKey      string
 }
 
 type AgentObservation struct {

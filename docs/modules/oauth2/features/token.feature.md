@@ -378,7 +378,15 @@
 - Then 401 と "invalid_client" で拒否され、トークンは発行されない
 - And "D1" は承認済みのままであり、"A1" は `Active` のままである
 
-## Rule: REQ-OAUTH2-055 Agent に束縛したクライアントのトークン要求は、共有シークレットに依らない認証方式のときだけ受け付ける
+### Example: EX-OAUTH2-046-08 所有者の Group に `Active` なメンバーがいない
+
+- Given "A1" の所有者は、"owner1" と `Active` の "owner2" をメンバーに持つ Group "G1" である
+- When "agent-app" として client_credentials でトークンを要求する
+- Then トークンは発行される
+- When 管理者が "owner2" も無効化し、"agent-app" として再び要求する
+- Then エラー "InvalidClientError" で拒否され、"A1" は `Active` のままである
+
+## Rule: REQ-OAUTH2-055 Agent に束縛したクライアントのトークン要求は、共有シークレットに依らないときだけ受け付け、公開クライアントはユーザーの代理に限る
 
 ### Example: EX-OAUTH2-055-01 共有シークレットのクライアントを束縛した Agent
 
@@ -399,6 +407,13 @@
 - Given `Active` の Agent "A1" が `token_endpoint_auth_method` が `private_key_jwt` のクライアント "agent-app" に束縛されている
 - When "agent-app" として有効なクライアントアサーションで client_credentials のトークンを要求する
 - Then リクエストは受理され、`agent_id` に "A1" を載せたアクセストークンが発行される
+
+### Example: EX-OAUTH2-055-04 公開クライアントの Agent は自分の ID で動けない
+
+- Given `Active` の Agent "Claude Code" が Client ID Metadata Document の公開クライアントに束縛されている
+- And 文書の `grant_types` は `client_credentials` を含む
+- When そのクライアントとして client_credentials のトークンを要求する
+- Then エラー "InvalidClientError" で拒否され、トークンは発行されない
 
 ## Rule: REQ-OAUTH2-047 管理コンソールとアカウントポータルの Bearer 認証も失効判定を通る
 

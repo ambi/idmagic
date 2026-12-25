@@ -64,26 +64,28 @@ export async function configureLiveStorage(directory: string, realm: string, ca:
 
 type AdminCall = <T = unknown>(method: string, path: string, body?: unknown) => Promise<T>;
 export type LiveDemo = {
-  applicationID: string;
-  // assignment は、ログインした利用者の所属する Group への、接続先の「読み取りだけ」の段階の割当を表す関係である。
-  assignment: Record<string, string>;
+  agentID: string;
+  // ログインしたユーザーの所属する Group と、Claude Code のエージェントへの、「読み取りだけ」の割当である。
+  userAssignment: Record<string, string>;
+  agentAssignment: Record<string, string>;
 };
 
-// configureLiveDemo は接続先の画面と同じ設定を管理 API で行う。ログインした利用者を入れた Group に
-// 接続先の「読み取りだけ」の段階を割り当て、Claude Code を AI アプリとして登録して接続先に許可する。
+// configureLiveDemo は管理画面と同じ設定を管理 API で行う。Claude Code をエージェントとして登録し、
+// ログインしたユーザーを入れた Group とエージェントの両方に、MCP サーバーの「読み取りだけ」を割り当てる。
 // どのツールが読み取りかは Gateway の規則の変更度が決める。
 export async function configureLiveDemo(admin: AdminCall, serverID: string): Promise<LiveDemo> {
   const operationType = "idmagic_mcp_operation";
   const subject = await admin<{ sub: string }>("GET", "/userinfo");
   const group = await admin<{ id: string }>("POST", "/api/admin/v1/groups", { name: "storage-readers", member_type: "user" });
   await admin("POST", `/api/admin/v1/groups/${group.id}/members/${subject.sub}`);
-  const assignment = { resource_type: operationType, resource_id: serverID, relation: "use_read", subject_type: "group", subject_id: group.id, subject_relation: "member" };
-  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [assignment] });
-  const { application } = await admin<{ application: { id: string } }>("POST", "/api/admin/v1/applications", {
-    name: "Claude Code", type: "oidc", client_id_metadata_document: claudeMetadataURL, scope: "mcp offline_access",
-  });
-  await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${serverID}`, { ai_application_ids: [application.id] });
-  return { applicationID: application.id, assignment };
+  const agent = await admin<{ id: string }>("POST", "/api/admin/v1/agents", { name: "Claude Code", kind: "autonomous" });
+  await admin("POST", "/api/admin/v1/clients", { client_id_metadata_document: claudeMetadataURL, scope: "mcp offline_access" });
+  await admin("POST", `/api/admin/v1/agents/${agent.id}/credentials`, { client_id: claudeMetadataURL });
+  const stage = { resource_type: operationType, resource_id: serverID, relation: "use_read" };
+  const userAssignment = { ...stage, subject_type: "group", subject_id: group.id, subject_relation: "member" };
+  const agentAssignment = { ...stage, subject_type: "agent", subject_id: agent.id };
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [userAssignment, agentAssignment] });
+  return { agentID: agent.id, userAssignment, agentAssignment };
 }
 
 function shellArg(value: string): string {
@@ -91,7 +93,7 @@ function shellArg(value: string): string {
 }
 
 export function prepareLiveWorkspace(
-  directory: string, certificate: string, resource: string, realm: string, applicationID: string,
+  directory: string, certificate: string, resource: string, realm: string, agentID: string,
 ): string {
   const workspace = join(directory, "workspace");
   mkdirSync(workspace, { mode: 0o700 });
@@ -117,7 +119,7 @@ export function prepareLiveWorkspace(
     '  else chrome=$(command -v google-chrome || command -v chromium || true); fi',
     'fi',
     'if [ -z "$chrome" ]; then echo "Set CHROME_BIN to a Chrome or Chromium executable." >&2; exit 1; fi',
-    `exec "$chrome" --user-data-dir=${shellArg(join(directory, "browser"))} --ignore-certificate-errors-spki-list=${shellArg(fingerprint)} ${shellArg(`${realm}/admin/applications/${applicationID}`)}`,
+    `exec "$chrome" --user-data-dir=${shellArg(join(directory, "browser"))} --ignore-certificate-errors-spki-list=${shellArg(fingerprint)} ${shellArg(`${realm}/admin/agents/${agentID}`)}`,
     "",
   ].join("\n"), { mode: 0o700 });
   return shellArg(directory);

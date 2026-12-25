@@ -3,6 +3,7 @@ package usecases
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -67,9 +68,8 @@ type IntrospectDeps struct {
 	// Applications は、トークンのクライアントの Application の状態と利用者の割り当てを引く
 	// (REQ-OAUTH2-116)。nil なら Application の判定を行わない。
 	Applications ApplicationUse
-	// AIApplications は、AI アプリのトークンを割り当ての代わりに接続先の割当で確かめる (REQ-OAUTH2-122)。
-	// 結ばない配線では AI アプリのトークンもアプリケーションの割り当てで確かめる。
-	AIApplications AIApplications
+	// Delegation は、Agent に束縛したクライアントのトークンを MCP サーバーの割当で確かめる (REQ-OAUTH2-122)。
+	Delegation AgentDelegation
 }
 
 // AccessTokenIsRevoked は署名検証を通過済みの access token が、その後に失効させられて
@@ -113,7 +113,7 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 	if revoked, err := userRevoked(ctx, deps, tenantID, r.Sub, issuedAt); err != nil || revoked {
 		return revoked, err
 	}
-	if withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.AIApplications, deps.Clients, tenantID, r.ClientID, r.Sub, tokenResource(r.Aud)); err != nil || withdrawn {
+	if withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.Delegation, deps.Clients, tenantID, r.ClientID, r.Sub, tokenResource(r.Aud)); err != nil || withdrawn {
 		return withdrawn, err
 	}
 	if deps.AgentRepo == nil {
@@ -189,12 +189,21 @@ func delegationWithdrawn(ctx context.Context, deps IntrospectDeps, tenantID stri
 	}
 	now := time.Now().UTC()
 	scopes := strings.Fields(r.Scope)
+	// Agent 自身が交換して得たトークンは付与だけで確かめ、Gateway が引き継いだトークンだけ同意も見る。
+	var direct agentConsent
+	if original := originalActor(r.Act); original != r.ClientID {
+		if direct, err = consentToAgentClient(ctx, deps.Consents, deps.AgentRepo, tenantID, r.Sub, original); err != nil {
+			return false, err
+		}
+	}
 	for _, agentID := range agents {
 		grant, err := deps.Consents.FindAgentDelegation(ctx, tenantID, r.Sub, agentID)
 		if err != nil {
 			return false, err
 		}
-		if grant == nil || !grant.PermitsDelegation(scopes, now) || issuedAt.Before(grant.GrantedAt.Truncate(time.Second)) {
+		if !slices.ContainsFunc(direct.grants(grant, agentID), func(c *oauthdomain.Consent) bool {
+			return c.PermitsDelegation(scopes, now) && !issuedAt.Before(c.GrantedAt.Truncate(time.Second))
+		}) {
 			return true, nil
 		}
 	}
@@ -295,7 +304,7 @@ func introspectRefreshToken(ctx context.Context, deps IntrospectDeps, token stri
 	if !active {
 		return &IntrospectionResponse{Active: false}, true, nil
 	}
-	withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.AIApplications, deps.Clients, rec.TenantID, rec.ClientID, rec.UserID, optionalResource(rec.Resource))
+	withdrawn, err := applicationUseWithdrawn(ctx, deps.Applications, deps.Delegation, deps.Clients, rec.TenantID, rec.ClientID, rec.UserID, optionalResource(rec.Resource))
 	if err != nil {
 		return nil, false, err
 	}

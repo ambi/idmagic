@@ -18,6 +18,7 @@ import (
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
@@ -46,8 +47,8 @@ type Deps struct {
 	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
 	// (REQ-OAUTH2-116)。nil なら確かめない。
 	ApplicationUse tokenusecases.ApplicationUse
-	// AIApplications は、AI アプリのクライアントを割り当ての代わりに接続先の割当で判定する (REQ-OAUTH2-122)。
-	AIApplications oauthusecases.AIApplications
+	// Delegation は、Agent がユーザーの代理で動く認可とトークンを判定する (REQ-OAUTH2-122、REQ-OAUTH2-142)。
+	Delegation oauthusecases.AgentDelegation
 
 	AuthzDetailTypeRepo   oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo oauthports.McpResourceServerRepository
@@ -73,6 +74,7 @@ type Deps struct {
 	PARStore                   oauthports.PARStore
 	RequestStore               oauthports.AuthorizationRequestStore
 	UserRepo                   userports.UserRepository
+	GroupRepo                  groupports.GroupRepository
 	CodeStore                  oauthports.AuthorizationCodeStore
 	JWKResolver                *tokens_jose.JWKResolver
 	ClientAssertionReplayStore oauthports.ClientAssertionReplayStore
@@ -126,6 +128,7 @@ type Deps struct {
 	// 認可で MFA の登録を始めさせるかの方針を読む。ApplicationGate と同じ保存先を結ぶ。
 	ApplicationSignInPolicyRepo policyports.SignInPolicyRepository
 	DefaultSignInPolicyRepo     policyports.DefaultSignInPolicyRepository
+	AgentSignInPolicyRepo       policyports.AgentSignInPolicyRepository
 }
 
 // ResolveAuthentication はリクエストの認証を、AMR や保留の目的まで読める認証の文脈として返す。
@@ -247,6 +250,8 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handleGetAdminAgentGuardrailPolicy)
 	g.PUT("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handlePutAdminAgentGuardrailPolicy)
 	g.DELETE("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handleDeleteAdminAgentGuardrailPolicy)
+	g.GET("/api/admin/v1/agents/:agent_id/sign-in-policy", d.handleGetAdminAgentSignInPolicy)
+	g.PUT("/api/admin/v1/agents/:agent_id/sign-in-policy", d.handleUpdateAdminAgentSignInPolicy)
 	g.GET("/api/admin/v1/agent-guardrail-default", d.handleGetAdminAgentGuardrailDefault)
 	g.PUT("/api/admin/v1/agent-guardrail-default", d.handlePutAdminAgentGuardrailDefault)
 	g.DELETE("/api/admin/v1/agent-guardrail-default", d.handleDeleteAdminAgentGuardrailDefault)

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { searchAdminUserOptions } from '../../api/admin'
+import { searchAdminGroups, searchAdminUserOptions } from '../../api/admin'
 import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent } from '../../types'
@@ -11,50 +11,160 @@ const STATUS_STYLES: Record<AdminAgent['status'], string> = {
   killed: 'bg-rose-100 text-rose-700',
 }
 
-// OwnerSelect は所有者を利用者名でテナント全体から検索して選ばせる (REQ-FRONTEND-007)。
+// AgentOwner は Agent の責任者である。User か Group のどちらか一つを指す (REQ-IDMANAGEMENT-073)。
+export type AgentOwner = { type: 'user' | 'group'; id: string }
+
+export function agentOwner(agent: AdminAgent): AgentOwner {
+  return agent.owner_group_id
+    ? { type: 'group', id: agent.owner_group_id }
+    : { type: 'user', id: agent.owner_user_id ?? '' }
+}
+
+// ownerInput は、選んだ種類の所有者だけを API の入力にする。空の値は所有者を指定しない。
+export function ownerInput(owner: AgentOwner): {
+  owner_user_id?: string
+  owner_group_id?: string
+} {
+  if (!owner.id) return {}
+  return owner.type === 'group' ? { owner_group_id: owner.id } : { owner_user_id: owner.id }
+}
+
+// OwnerLabel は所有者の種類と名前を示す。名前を引けなければ ID のまま示す。
+export function OwnerLabel({ agent, name }: { agent: AdminAgent; name?: string }) {
+  const t = useDictionary(adminAgentsDictionary)
+  const owner = agentOwner(agent)
+  if (!owner.id) return <>—</>
+  return (
+    <>
+      {owner.type === 'group' ? `${t.ownerTypeGroup}: ` : ''}
+      {name ?? <span className="font-mono">{owner.id}</span>}
+    </>
+  )
+}
+
+const searchOwners: Record<
+  AgentOwner['type'],
+  (query: string, limit: number) => Promise<SearchSelectOption[]>
+> = {
+  user: searchAdminUserOptions,
+  // エージェントのグループは責任を負えない (REQ-IDMANAGEMENT-073)。
+  group: async (query, limit) =>
+    (await searchAdminGroups(query, limit))
+      .filter((group) => group.member_type !== 'agent')
+      .map((group) => ({ value: group.id, label: group.name })),
+}
+
+// OwnerFields は所有者の種類を選ばせ、名前でテナント全体から検索して選ばせる (REQ-FRONTEND-007)。
 // 名前の分からない現在の所有者も、別の値に見せず ID のまま表示する。
-export function OwnerSelect({
+export function OwnerFields({
   id,
   value,
   onChange,
   ownerName,
   emptyLabel,
+  help,
   disabled,
 }: {
   id: string
-  value?: string
-  onChange?: (value: string) => void
+  value: AgentOwner
+  onChange: (value: AgentOwner) => void
   // 現在の所有者の名前。検索の候補に現れなくても表示を保つ。
   ownerName?: string
-  // 空の値の意味（既定の所有者など）。値を消すと空に戻る。
+  // ユーザーを選ばないときの意味（既定の所有者など）。
   emptyLabel?: string
+  help: string
   disabled?: boolean
 }) {
+  const t = useDictionary(adminAgentsDictionary)
   const [chosen, setChosen] = useState<SearchSelectOption | null>(null)
-  const selected =
-    value && chosen?.value === value
+  const [initial] = useState(value)
+  const knownName = value.id === initial.id && value.type === initial.type ? ownerName : undefined
+  const selected = !value.id
+    ? undefined
+    : chosen?.value === value.id
       ? chosen
-      : value
-        ? { value, label: ownerName || value }
-        : undefined
+      : { value: value.id, label: knownName || value.id }
+  const targetLabel = value.type === 'group' ? t.ownerGroupLabel : t.ownerUserLabel
   return (
-    <RemoteSearchSelect
-      id={id}
-      value={value ?? ''}
-      selectedOption={selected}
-      onValueChange={(next, option) => {
-        setChosen(option)
-        onChange?.(next)
-      }}
-      search={searchAdminUserOptions}
-      placeholder={emptyLabel}
-      disabled={disabled}
-    />
+    <fieldset className="grid gap-1.5" disabled={disabled}>
+      <legend className="mb-1.5 text-sm font-medium">{t.ownerSubLabel}</legend>
+      <div className="flex gap-4 text-sm">
+        {(
+          [
+            ['user', t.ownerTypeUser],
+            ['group', t.ownerTypeGroup],
+          ] as const
+        ).map(([type, label]) => (
+          <label key={type} className="flex items-center gap-2">
+            <input
+              type="radio"
+              name={`${id}-type`}
+              value={type}
+              checked={value.type === type}
+              onChange={() => onChange({ type, id: '' })}
+            />
+            {label}
+          </label>
+        ))}
+      </div>
+      <RemoteSearchSelect
+        key={value.type}
+        id={id}
+        aria-label={targetLabel}
+        value={value.id}
+        selectedOption={selected}
+        onValueChange={(next, option) => {
+          setChosen(option)
+          onChange({ type: value.type, id: next })
+        }}
+        search={searchOwners[value.type]}
+        placeholder={value.type === 'user' ? emptyLabel : undefined}
+        disabled={disabled}
+      />
+      <p className="text-xs text-slate-500">
+        {help}
+        {value.type === 'group' ? ` ${t.ownerGroupHelp}` : ''}
+      </p>
+    </fieldset>
   )
 }
 
-export function kindLabel(kind: AdminAgent['kind'], t: AdminAgentsDictionary) {
-  return kind === 'autonomous' ? t.kindAutonomous : t.kindSupervised
+// ApprovalField は Agent の区分を、区分が決める結果だけで示す。オンは supervised、オフは autonomous である
+// (REQ-IDMANAGEMENT-105)。
+export function ApprovalField({
+  id,
+  value,
+  onChange,
+  disabled,
+}: {
+  id: string
+  value: AdminAgent['kind']
+  onChange: (value: AdminAgent['kind']) => void
+  disabled?: boolean
+}) {
+  const t = useDictionary(adminAgentsDictionary)
+  return (
+    <div className="grid gap-1.5">
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input
+          id={id}
+          type="checkbox"
+          checked={value === 'supervised'}
+          disabled={disabled}
+          aria-describedby={`${id}-help`}
+          onChange={(event) => onChange(event.target.checked ? 'supervised' : 'autonomous')}
+        />
+        {t.approvalLabel}
+      </label>
+      <p id={`${id}-help`} className="text-xs text-slate-500">
+        {t.approvalHelp}
+      </p>
+    </div>
+  )
+}
+
+export function approvalText(kind: AdminAgent['kind'], t: AdminAgentsDictionary) {
+  return kind === 'supervised' ? t.approvalOn : t.approvalOff
 }
 
 function statusLabel(status: AdminAgent['status'], t: AdminAgentsDictionary) {

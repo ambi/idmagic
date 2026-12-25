@@ -47,10 +47,10 @@ type RefreshDeps struct {
 	// Applications は、クライアントの Application が無効か利用者の割り当てがないリフレッシュを拒む
 	// (REQ-OAUTH2-116)。nil なら判定しない。
 	Applications ApplicationUse
-	// AIApplications は、AI アプリのリフレッシュを割り当ての代わりに接続先の割当で確かめる (REQ-OAUTH2-122)。
-	AIApplications AIApplications
-	TokenIssuer    oauthports.TokenIssuer
-	Authorizer     accessports.Authorizer
+	// Delegation は、Agent に束縛したクライアントのリフレッシュを MCP サーバーの割当で確かめる (REQ-OAUTH2-122)。
+	Delegation  AgentDelegation
+	TokenIssuer oauthports.TokenIssuer
+	Authorizer  accessports.Authorizer
 	// TierScopes は段階のスコープをその時点の割当で絞り直す (REQ-OAUTH2-125)。
 	TierScopes TierScopeNarrower
 	Emit       func(spec.DomainEvent)
@@ -118,7 +118,7 @@ func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now t
 		}
 	}
 	// 停止と解除はファミリーを失効させない。再び有効にしたときに同じトークンを通すためである。
-	withdrawn, err := refreshApplicationWithdrawn(ctx, deps.Applications, deps.AIApplications, tenantID, client, record.UserID, optionalResource(record.Resource))
+	withdrawn, err := refreshApplicationWithdrawn(ctx, deps.Applications, deps.Delegation, tenantID, client, record.UserID, optionalResource(record.Resource))
 	if err != nil {
 		return nil, err
 	}

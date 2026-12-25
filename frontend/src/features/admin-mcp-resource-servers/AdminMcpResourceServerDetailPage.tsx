@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { tenantURL } from '../../api'
 import type { WagProvider } from '../../api/wag'
 import { AdminShell } from '../../components/AdminShell'
@@ -8,28 +7,26 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
+import { claudeCodeCommand } from '../../lib/claudeCode'
 import { MCP_STAGES, MCP_TIER_SCOPES, stageTools } from '../../lib/mcpAccess'
 import type {
   AdminAgent,
-  AdminApplication,
   AdminGroup,
   AdminUser,
   McpResourceServer,
   RelationTuple,
 } from '../../types'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
-import { McpAiApplications } from './McpAiApplications'
-import { McpExecutionCheck } from './McpExecutionCheck'
-import { McpStageAssignments, stageLabel } from './McpStageAssignments'
+import { McpStageAssignments } from './McpStageAssignments'
+import { stageLabel } from '../mcp-assignments/StageAssignmentPanel'
+import { stageAssignmentsDictionary } from '../mcp-assignments/stageAssignments.i18n'
 
-// AdminMcpResourceServerDetailPage は、社員の AI アプリから接続先を使うための許可を一か所に集める。
-// AI アプリの許可 (REQ-OAUTH2-121)、主体への段階の割当 (REQ-OAUTH2-119)、実行できるかの確認
-// (REQ-OAUTH2-120)、接続の手順を同じ画面に置く。
+// AdminMcpResourceServerDetailPage は、MCP サーバーを使えるユーザーとエージェントの割当を分けて示し、
+// URL と接続の手順を同じ画面に置く (REQ-OAUTH2-119)。
 export function AdminMcpResourceServerDetailPage({
   csrfToken,
   actorUsername,
-  server: initialServer,
-  applications: initialApplications,
+  server,
   tuples,
   truncated,
   users,
@@ -40,7 +37,6 @@ export function AdminMcpResourceServerDetailPage({
   csrfToken: string
   actorUsername?: string
   server: McpResourceServer
-  applications: AdminApplication[]
   tuples: RelationTuple[]
   truncated: boolean
   users: AdminUser[]
@@ -50,13 +46,12 @@ export function AdminMcpResourceServerDetailPage({
   wagProviders?: WagProvider[] | null
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)
+  const stages = useDictionary(stageAssignmentsDictionary)
   const stageChanges = {
     use_read: t.stageChangesRead,
     use_reversible: t.stageChangesReversible,
     use_all: t.stageChangesAll,
   }
-  const [server, setServer] = useState(initialServer)
-  const [applications, setApplications] = useState(initialApplications)
   const gateway = gatewayURLOf(server)
 
   return (
@@ -107,14 +102,26 @@ export function AdminMcpResourceServerDetailPage({
           ) : null}
         </Card>
         <Card className="p-6">
-          <McpAiApplications
+          <McpStageAssignments
+            audience="users"
             csrfToken={csrfToken}
             server={server}
-            applications={applications}
-            onChange={(next, nextApplications) => {
-              setServer({ ...server, ...next })
-              setApplications(nextApplications)
-            }}
+            tuples={tuples}
+            truncated={truncated}
+            users={users}
+            groups={groups}
+          />
+        </Card>
+        <Card className="p-6">
+          <McpStageAssignments
+            audience="agents"
+            csrfToken={csrfToken}
+            server={server}
+            tuples={tuples}
+            truncated={truncated}
+            groups={groups}
+            agents={agents}
+            wagProviders={wagProviders}
           />
         </Card>
         <Card className="space-y-3 p-6">
@@ -125,7 +132,7 @@ export function AdminMcpResourceServerDetailPage({
               const tools = stageTools(server, stage)
               return (
                 <div key={stage} className="flex flex-col gap-1 rounded-md border p-3 text-sm">
-                  <dt className="font-medium">{stageLabel(t, stage)}</dt>
+                  <dt className="font-medium">{stageLabel(stages, stage)}</dt>
                   <dd className="font-mono text-xs">{MCP_TIER_SCOPES[stage].join(' ')}</dd>
                   <dd className="text-slate-600">{stageChanges[stage]}</dd>
                   {/* ツール名はマネージド型の規則にだけある。セルフホスト型の規則は Gateway の設定にある (REQ-OAUTH2-119)。 */}
@@ -155,20 +162,14 @@ export function AdminMcpResourceServerDetailPage({
             </p>
           )}
         </Card>
-        <Card className="p-6">
-          <McpStageAssignments
-            csrfToken={csrfToken}
-            server={server}
-            tuples={tuples}
-            truncated={truncated}
-            users={users}
-            groups={groups}
-            agents={agents}
-            wagProviders={wagProviders}
+        <Card className="space-y-2 p-6">
+          <h2 className="text-lg font-semibold">{t.claudeCodeHeading}</h2>
+          <p className="text-sm text-slate-600">{t.claudeCodeHelp}</p>
+          <CopyableValue
+            id="claude-code-command"
+            value={claudeCodeCommand(server)}
+            copyLabel={t.copyCommand}
           />
-        </Card>
-        <Card className="p-6">
-          <McpExecutionCheck csrfToken={csrfToken} serverID={server.id} agents={agents} />
         </Card>
       </div>
     </AdminShell>

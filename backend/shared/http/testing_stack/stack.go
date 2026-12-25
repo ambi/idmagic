@@ -220,6 +220,14 @@ func WithOAuth2ClientRepository(repository oauthports.OAuth2ClientRepository) Op
 	}
 }
 
+// WithClientMetadataDocuments は、許可した Client ID Metadata Document を client で取得する製品の解決器を配線する。
+// クライアントの保存先を配線する選択肢より後に置く。
+func WithClientMetadataDocuments(client *http.Client) Option {
+	return func(b *builder) {
+		b.deps.OAuth2 = b.deps.OAuth2.WithClientMetadataDocuments(client)
+	}
+}
+
 // WithOAuth2Clients は OAuth2 クライアントと、その管理 API が読み書きする保存先を配線する。
 // 認可詳細タイプと MCP リソースサーバーも同じ管理 API 群に属するので一緒に配る。
 // REQ-OAUTH2-003 の粒度スコープは resource ごとに別のスコープを割り当てるため、
@@ -560,6 +568,10 @@ func WithAccessControl() Option {
 	return func(b *builder) {
 		b.deps.AccessControl = accesscontrol.NewMemoryModule()
 		b.deps.OAuth2.Authorizer = authorizationlocal.Local{}
+		// 割当を読む Agent の代理の判定は、サインインポリシーも読む (REQ-OAUTH2-142)。
+		if b.deps.SignInPolicy.AgentRepo == nil {
+			b.deps.SignInPolicy = signinpolicy.NewMemoryModule()
+		}
 	}
 }
 

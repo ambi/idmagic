@@ -10,11 +10,14 @@ import (
 
 type Querier interface {
 	DeleteAppSignInPolicy(ctx context.Context, arg DeleteAppSignInPolicyParams) error
+	GetAgentSignInPolicy(ctx context.Context, arg GetAgentSignInPolicyParams) (*GetAgentSignInPolicyRow, error)
 	GetAppSignInPolicy(ctx context.Context, arg GetAppSignInPolicyParams) (*GetAppSignInPolicyRow, error)
 	GetTenantDefaultSignInPolicy(ctx context.Context, tenantID string) (*TenantDefaultSignInPolicy, error)
 	ListAppSignInPoliciesByTenant(ctx context.Context, tenantID string) ([]*ListAppSignInPoliciesByTenantRow, error)
+	LockAgentForPolicy(ctx context.Context, arg LockAgentForPolicyParams) (string, error)
 	LockApplicationForPolicy(ctx context.Context, arg LockApplicationForPolicyParams) (string, error)
 	LockTenantForDefaultPolicy(ctx context.Context, id string) (string, error)
+	UpsertAgentSignInPolicy(ctx context.Context, arg UpsertAgentSignInPolicyParams) error
 	UpsertAppSignInPolicy(ctx context.Context, arg UpsertAppSignInPolicyParams) error
 	UpsertTenantDefaultSignInPolicy(ctx context.Context, arg UpsertTenantDefaultSignInPolicyParams) error
 }

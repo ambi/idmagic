@@ -230,7 +230,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | ApiTokens | `internal` | `backend/apitoken/domain`, `backend/apitoken/ports` |
 | Audit | `internal` | `backend/audit/ports`, `backend/audit/domain` |
 | Frontend | `HTTP` | なし |
-| IdManagement | `internal` | `backend/idmanagement/domain`, `backend/idmanagement/user/domain`, `backend/idmanagement/user/ports`, `backend/idmanagement/group/domain`, `backend/idmanagement/group/ports`, `backend/idmanagement/agent/domain`, `backend/idmanagement/agent/ports` |
+| IdManagement | `internal` | `backend/idmanagement/domain`, `backend/idmanagement/user/domain`, `backend/idmanagement/user/ports`, `backend/idmanagement/group/domain`, `backend/idmanagement/group/ports`, `backend/idmanagement/agent/domain`, `backend/idmanagement/agent/ports`, `backend/idmanagement/agent/usecases` |
 | IdGovernance | `internal` | なし |
 | Sourcing | `internal` | `backend/sourcing/scim/ports`, `backend/sourcing/directory/ports` |
 | DirectoryConnector | `internal` | `backend/directoryconnector/testing_connector`, `backend/directoryconnector/testing_openldap`, `backend/directoryconnector/testing_sambaad` |

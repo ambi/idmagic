@@ -117,9 +117,9 @@ func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDep
 type VerifyUserCodeDeps struct {
 	DeviceCodeStore oauthports.DeviceCodeStore
 	Emit            func(spec.DomainEvent)
-	// AIApplications は、AI アプリの承認でアプリケーションの割り当てを確かめないために使う。接続先の割当は
+	// Delegation は、Agent に束縛したクライアントの承認を、Agent の状態とサインインポリシーで判定する。割当は
 	// デバイスコードの交換で、要求の resource について確かめる (REQ-OAUTH2-122)。
-	AIApplications AIApplications
+	Delegation AgentDelegation
 }
 
 type ApproveUserCodeInput struct {
@@ -150,14 +150,13 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 	if _, err := decideUserCode(rec.State, spec.DeviceEventApprove); err != nil {
 		return refused, err
 	}
-	applicationID, _, err := deps.AIApplications.Application(ctx, rec.TenantID, rec.ClientID)
+	agent, err := deps.Delegation.Agent(ctx, rec.TenantID, rec.ClientID)
 	if err != nil {
 		return refused, err
 	}
 	var decision appdomain.ApplicationAccessDecision
-	if applicationID != "" {
-		decision, err = deps.AIApplications.Gate.EvaluateApplicationAccessWithoutAssignment(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
-			rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
+	if agent != nil {
+		decision, err = deps.Delegation.EvaluateSignIn(ctx, agent, rec.ClientID, in.Authn, in.ClientIP)
 	} else {
 		decision, err = gate.EvaluateApplicationAccess(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
 			rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
@@ -166,6 +165,11 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 		return refused, err
 	}
 	if !decision.Allowed || decision.StepUpRequired {
+		if agent != nil {
+			emit(deps.Emit, &oauthdomain.AgentDelegationDenied{
+				At: now, TenantID: rec.TenantID, AgentID: agent.ID, ClientID: rec.ClientID, UserID: in.Authn.UserID, Reason: decision.Reason,
+			})
+		}
 		if deps.Emit != nil && decision.ApplicationID != "" {
 			if decision.StepUpRequired {
 				deps.Emit(&appdomain.AppStepUpRequired{
@@ -304,8 +308,8 @@ type ExchangeDeviceCodeDeps struct {
 	TokenIssuer           oauthports.TokenIssuer
 	McpResourceServerRepo oauthports.McpResourceServerRepository
 	Emit                  func(spec.DomainEvent)
-	// AIApplications は、AI アプリのトークンを、要求の resource の接続先の割当で判定する (REQ-OAUTH2-122)。
-	AIApplications AIApplications
+	// Delegation は、Agent に束縛したクライアントのトークンを、要求の resource の MCP サーバーの割当で判定する (REQ-OAUTH2-122)。
+	Delegation AgentDelegation
 	// TierScopes は段階のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
 	TierScopes TierScopeNarrower
 	// ResolveAttributeDefs は ID Token の属性 claim 生成用。nil 可。
@@ -404,12 +408,18 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		audiences = []string{mcpResourceServer.Resource}
 		requested = mcpResourceServer.Resource
 	}
-	ai, err := deps.AIApplications.Check(ctx, tenantID, client.ClientID, user.ID, requested)
+	agent, err := deps.Delegation.Agent(ctx, tenantID, client.ClientID)
 	if err != nil {
 		return nil, err
 	}
-	if ai.Error != "" {
-		return nil, NewOAuthError(ai.Error, "The AI application requires a resource the user is assigned to.")
+	if agent != nil {
+		refusal, err := deps.Delegation.CheckAssignments(ctx, agent, user.ID, requested)
+		if err != nil {
+			return nil, err
+		}
+		if refusal != "" {
+			return nil, NewOAuthError(refusal, "The agent must request an MCP server that both the user and the agent are assigned to.")
+		}
 	}
 
 	if mcpResourceServer == nil && slices.ContainsFunc(scopes, spec.IsMcpTierScope) {

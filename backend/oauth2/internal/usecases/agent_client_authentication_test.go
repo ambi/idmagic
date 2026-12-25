@@ -48,6 +48,32 @@ func TestRejectAgentClientWithoutKeyProof(t *testing.T) {
 		{oauthdomain.AuthMethodClientSecretPost, false},
 		{oauthdomain.AuthMethodNone, false},
 	}
+	// CIMD の公開クライアントは、ユーザーのサインインを伴うグラントだけを使える。
+	for grant, accepted := range map[string]bool{
+		"authorization_code": true, "refresh_token": true, "client_credentials": false,
+		"urn:ietf:params:oauth:grant-type:token-exchange": false,
+	} {
+		t.Run("bound/client metadata document/"+grant, func(t *testing.T) {
+			var events []spec.DomainEvent
+			deps := oauthusecases.AgentIssuanceDeps{
+				AgentRepo: agentRepo, Emit: func(event spec.DomainEvent) { events = append(events, event) },
+			}
+			client := &oauthdomain.OAuth2Client{
+				ClientID: "agent_client", TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, MetadataDocument: true,
+			}
+			err := oauthusecases.RejectAgentClientWithoutKeyProof(ctx, deps, client, grant, now)
+			if accepted {
+				if err != nil || len(events) != 0 {
+					t.Fatalf("err=%v events=%v, want acceptance", err, events)
+				}
+				return
+			}
+			assertInvalidClient(t, err)
+			if len(events) != 1 {
+				t.Fatalf("events=%v, want one rejection", events)
+			}
+		})
+	}
 	for _, tc := range cases {
 		t.Run("bound/"+string(tc.method), func(t *testing.T) {
 			var events []spec.DomainEvent

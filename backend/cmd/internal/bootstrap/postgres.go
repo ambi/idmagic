@@ -128,7 +128,7 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		dataKeysModule.Migrators.Register(name, migrator)
 	})
 	// CIMD の解決のイベントの発行先は NewEmitFunc の後で cmd/idmagic/server.go が結ぶ。
-	oauth2Module := oauth2.NewPostgresModule(resilientDB).WithClientMetadataDocuments().
+	oauth2Module := oauth2.NewPostgresModule(resilientDB).WithClientMetadataDocuments(nil).
 		WithPostgresClientDeletion(resilientDB, oauth2.PostgresClientDeletionParticipants{
 			DeleteBindingsInTx: idmanagement.DeleteClientBindingsInTx, QuotaInTx: tenancy.QuotaRepositoryInTx,
 		})

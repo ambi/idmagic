@@ -65,7 +65,7 @@ export function AdminWorkloadTrustBundleEditPage({
 
   return (
     <AdminShell
-      active="workload-identity"
+      active="agents"
       actorUsername={actorUsername}
       title={trustBundle.name}
       description={t.pageDescription}

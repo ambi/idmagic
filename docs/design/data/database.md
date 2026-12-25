@@ -277,7 +277,7 @@ erDiagram
 | `tenant_user_attribute_schemas` | IdManagement | 単独主キー | テナントが定義する利用者の拡張属性 |
 | `tenant_group_attribute_schemas` | IdManagement | 単独主キー | テナントが定義するグループの拡張属性 |
 | `role_definitions` | IdManagement | 非キーカラム | テナントが User と Group に割り当てられるロールの定義。組み込みの定義は保存しない |
-| `agents` | IdManagement | 非キーカラム | エージェントの Aggregate。所有者と状態を格納する |
+| `agents` | IdManagement | 非キーカラム | エージェントの Aggregate。所有者（User か Group のどちらか一つ）と状態を格納する。所有者の Group には外部キーを張らない |
 | `agent_credential_bindings` | IdManagement | 非キーカラム | エージェントと、同じテナントの OAuth クライアントの対応 |
 | `agent_observations` | IdManagement | 非キーカラム | 外部の発見器が報告した未確認の観測と、管理者の決定。認可とトークンの発行は読まない |
 | `csv_artifacts` | IdManagement | 非キーカラム | CSV インポートの入力と結果の成果物。本体は分割片に置く |
@@ -369,6 +369,8 @@ erDiagram
     }
     application_sign_in_policies {
     }
+    agent_sign_in_policies {
+    }
     tenant_default_sign_in_policies {
     }
     tenants ||--o{ mfa_enrollment_bypasses : 例外を持つ
@@ -394,6 +396,7 @@ erDiagram
     tenants ||--o{ applications : アプリケーションを持つ
     applications ||--o{ application_icons : アイコンを持つ
     applications ||--o| application_sign_in_policies : サインイン方針を持つ
+    agents ||--o| agent_sign_in_policies : サインイン方針を持つ
     tenants ||--|| tenant_default_sign_in_policies : デフォルト方針を持つ
     applications ||--o{ application_assignments : 割り当てを持つ
     users ||--|| application_orderings : 表示順を持つ
@@ -432,7 +435,8 @@ erDiagram
 | `application_orderings` | Application | なし | 利用者ごとの、ポータルでのアプリケーションの並び順 |
 | `application_categories` | Application | 複合主キーの一部 | ポータルでアプリケーションをまとめる分類 |
 | `application_sign_in_policies` | SignInPolicy | なし | アプリケーション単位のサインイン方針 |
-| `tenant_default_sign_in_policies` | SignInPolicy | 単独主キー | 個別のサインイン方針が設定されていないアプリケーションに適用するデフォルトのサインイン方針 |
+| `agent_sign_in_policies` | SignInPolicy | なし | Agent 単位のサインイン方針 |
+| `tenant_default_sign_in_policies` | SignInPolicy | 単独主キー | 個別のサインイン方針が設定されていないアプリケーションと Agent に適用するデフォルトのサインイン方針 |
 
 ### 連携プロトコル
 

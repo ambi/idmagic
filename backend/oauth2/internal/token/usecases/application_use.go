@@ -13,15 +13,16 @@ import (
 // 続けてよいかを答える (REQ-APPLICATION-022)。判定は Application が所有し、組み立て地点が結ぶ。
 type ApplicationUse interface {
 	AllowsContinuedUse(ctx context.Context, tenantID string, bindingType appdomain.ApplicationProtocolType, bindingKey, sub string) (bool, error)
+	oauthusecases.BoundApplicationStatus
 }
 
 // applicationUseWithdrawn は、利用者をサブジェクトとするトークンのクライアントの Application が
 // 無効か、利用者の割り当てがないかを判定する (REQ-OAUTH2-116)。対象は認可エンドポイントの割り当ての
 // 関門と同じにし、サブジェクトがクライアントのトークンと first-party のクライアントは確かめない。
 // 停止をイベントで失効へ写さず使用のたびに読むので、再び有効にすれば同じトークンが通る。
-// resource はトークンが束縛された接続先で、AI アプリのトークンの判定に使う。
-func applicationUseWithdrawn(ctx context.Context, apps ApplicationUse, ai oauthusecases.AIApplications, clients oauthports.OAuth2ClientRepository, tenantID, clientID, sub, resource string) (bool, error) {
-	if apps == nil || clientID == "" {
+// Agent に束縛したクライアントのトークンは、割り当ての代わりに、宛先 resource の MCP サーバーの割当で判定する。
+func applicationUseWithdrawn(ctx context.Context, apps ApplicationUse, delegation AgentDelegation, clients oauthports.OAuth2ClientRepository, tenantID, clientID, sub, resource string) (bool, error) {
+	if (apps == nil && delegation.Agents == nil) || clientID == "" {
 		return false, nil
 	}
 	user, err := isUserSubject(ctx, clients, tenantID, sub)
@@ -37,39 +38,41 @@ func applicationUseWithdrawn(ctx context.Context, apps ApplicationUse, ai oauthu
 			return false, nil
 		}
 	}
-	return clientApplicationWithdrawn(ctx, apps, ai, tenantID, clientID, sub, resource)
-}
-
-// clientApplicationWithdrawn は、利用者とクライアントが確定した後の Application の問い合わせである。
-// AI アプリのクライアントでは、割り当ての代わりに、トークンの接続先がそのアプリケーションを許可し、
-// 利用者がその接続先に割当を持つことを確かめる (REQ-OAUTH2-116、REQ-OAUTH2-122)。
-func clientApplicationWithdrawn(ctx context.Context, apps ApplicationUse, ai oauthusecases.AIApplications, tenantID, clientID, sub, resource string) (bool, error) {
-	access, err := ai.Check(ctx, tenantID, clientID, sub, resource)
+	agent, err := delegation.Agent(ctx, tenantID, clientID)
 	if err != nil {
 		return false, err
 	}
-	if access.AI() {
-		if access.Error != "" {
-			return true, nil
-		}
-		allowed, err := ai.Gate.AllowsContinuedUseWithoutAssignment(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID)
+	if agent != nil {
+		allowed, err := delegation.AllowsAccessTokenUse(ctx, agent, clientID, sub, resource)
 		return err == nil && !allowed, err
 	}
-	allowed, err := apps.AllowsContinuedUse(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, sub)
-	if err != nil {
-		return false, err
+	return applicationWithdrawn(ctx, apps, tenantID, clientID, sub)
+}
+
+func applicationWithdrawn(ctx context.Context, apps ApplicationUse, tenantID, clientID, sub string) (bool, error) {
+	if apps == nil {
+		return false, nil
 	}
-	return !allowed, nil
+	allowed, err := apps.AllowsContinuedUse(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, sub)
+	return err == nil && !allowed, err
 }
 
 // refreshApplicationWithdrawn は、リフレッシュの対象の利用者がクライアントの Application を使い
 // 続けられないかを判定する。リフレッシュトークンは利用者のグラントでだけ発行するので、サブジェクトの
 // 種類は確かめない。
-func refreshApplicationWithdrawn(ctx context.Context, apps ApplicationUse, ai oauthusecases.AIApplications, tenantID string, client *oauthdomain.OAuth2Client, sub, resource string) (bool, error) {
-	if apps == nil || client.FirstParty {
+func refreshApplicationWithdrawn(ctx context.Context, apps ApplicationUse, delegation AgentDelegation, tenantID string, client *oauthdomain.OAuth2Client, sub, resource string) (bool, error) {
+	if client.FirstParty {
 		return false, nil
 	}
-	return clientApplicationWithdrawn(ctx, apps, ai, tenantID, client.ClientID, sub, resource)
+	agent, err := delegation.Agent(ctx, tenantID, client.ClientID)
+	if err != nil {
+		return false, err
+	}
+	if agent != nil {
+		allowed, err := delegation.AllowsRefresh(ctx, agent, client.ClientID, sub, resource)
+		return err == nil && !allowed, err
+	}
+	return applicationWithdrawn(ctx, apps, tenantID, client.ClientID, sub)
 }
 
 // tokenResource は、resource indicator で一つの接続先へ束縛したトークンの接続先を返す。

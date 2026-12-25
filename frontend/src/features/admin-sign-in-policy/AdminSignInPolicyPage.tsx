@@ -65,7 +65,7 @@ function strengthLabel(strength: RequiredAuthnStrength, t: AdminSignInPolicyDict
 }
 
 // summarizeRules は実効ルール列を利用者向けの短い文へ要約する。内部ルール名は見せない。
-function summarizeRules(
+export function summarizeRules(
   rules: SignInRule[],
   t: AdminSignInPolicyDictionary,
   riskText: SignInRiskRuleDictionary,
@@ -222,6 +222,8 @@ export function DefaultPolicyFormPresentation({
   onSubmit,
   saving,
   error,
+  ruleName = DEFAULT_RULE_NAME,
+  withEnrollment = true,
 }: {
   rule?: SignInRule
   riskRule?: SignInRule
@@ -229,6 +231,9 @@ export function DefaultPolicyFormPresentation({
   onSubmit: (rules: SignInRule[]) => Promise<void>
   saving: boolean
   error?: string
+  ruleName?: string
+  // 第二要素の登録の猶予はテナントのデフォルトだけが持つ。上書きでは入力欄も値も持たない。
+  withEnrollment?: boolean
 }) {
   const [risk, setRisk] = useState<SignInRiskSetting>(riskSettingOf(riskRule))
   const [strength, setStrength] = useState<RequiredAuthnStrength>(
@@ -255,10 +260,10 @@ export function DefaultPolicyFormPresentation({
       formSchema({
         reauthMaxAge: optionalPositiveInteger(),
         networkCIDRs: cidrList(),
-        enforcementStart: when(strength === 'mfa', requiredText()),
-        gracePeriod: when(strength === 'mfa', positiveInteger()),
+        enforcementStart: when(withEnrollment && strength === 'mfa', requiredText()),
+        gracePeriod: when(withEnrollment && strength === 'mfa', positiveInteger()),
       }),
-    [strength],
+    [strength, withEnrollment],
   )
   const form = useFormValidation(schema, {
     reauthMaxAge,
@@ -280,7 +285,7 @@ export function DefaultPolicyFormPresentation({
     const rules: SignInRule[] = [
       {
         rule_id: rule?.rule_id ?? '',
-        name: DEFAULT_RULE_NAME,
+        name: ruleName,
         enabled: true,
         required_authn: { strength },
         condition: {
@@ -318,7 +323,7 @@ export function DefaultPolicyFormPresentation({
         />
         <p className="text-xs text-slate-500">{t.mfaStepUpHelp}</p>
       </div>
-      {strength === 'mfa' ? (
+      {withEnrollment && strength === 'mfa' ? (
         <div className="grid gap-4 rounded-lg border border-amber-200 bg-amber-50/50 p-4">
           <div className="grid gap-1.5">
             <Label htmlFor="mfa-enforcement-start" required>

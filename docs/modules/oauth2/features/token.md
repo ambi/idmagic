@@ -100,19 +100,29 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 
 #### REQ-OAUTH2-046 停止した Agent または所有者のクライアントは、どのグラントでも新しいトークンを取得できない
 
-- Agent に束縛したクライアントがトークンを要求したとき、OAuth2 は、グラントの種類によらず発行のたびに Agent の状態と所有者の User を確認し、Agent と所有者がともに `Active` の Agent にだけトークンを発行する。
+- Agent に束縛したクライアントがトークンを要求したとき、OAuth2 は、グラントの種類によらず発行のたびに Agent の状態と所有者を確認し、`Active` の Agent で、所有者の User が `Active` か、所有者の Group に `Active` なメンバーが一人以上いる要求だけにトークンを発行する。
 - `Disabled` または `Killed` の Agent のクライアントの要求を受けた場合、OAuth2 は、401 と `invalid_client` で拒否し、トークンを発行せず、Agent の `status` を書き換えない。
-- 所有者が `Active` でないか解決できない Agent のクライアントの要求を受けた場合、OAuth2 は、401 と `invalid_client` で拒否し、トークンを発行せず、Agent の `status` を書き換えない。
+- 所有者の User が `Active` でないか、所有者の Group に `Active` なメンバーがいないか、所有者を解決できない Agent のクライアントの要求を受けた場合、OAuth2 は、401 と `invalid_client` で拒否し、トークンを発行せず、Agent の `status` を書き換えない。
 - 束縛した Agent のないクライアントの要求を受けたとき、OAuth2 は、所有者を解決せずに要求を処理する。
-- **例**：EX-OAUTH2-046-01、EX-OAUTH2-046-02、EX-OAUTH2-046-03、EX-OAUTH2-046-04、EX-OAUTH2-046-05、EX-OAUTH2-046-06、EX-OAUTH2-046-07
+- **例**：EX-OAUTH2-046-01、EX-OAUTH2-046-02、EX-OAUTH2-046-03、EX-OAUTH2-046-04、EX-OAUTH2-046-05、EX-OAUTH2-046-06、EX-OAUTH2-046-07、EX-OAUTH2-046-08
 
-#### REQ-OAUTH2-055 Agent に束縛したクライアントのトークン要求は、共有シークレットに依らない認証方式のときだけ受け付ける
+#### REQ-OAUTH2-055 Agent に束縛したクライアントのトークン要求は、共有シークレットに依らないときだけ受け付け、公開クライアントはユーザーの代理に限る
 
-- `token_endpoint_auth_method` が `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` のいずれかの、Agent に束縛したクライアントがトークンエンドポイントで認証したとき、OAuth2 は、グラントの種類によらず認証方式による拒否をせずに要求を処理する。
-- `token_endpoint_auth_method` が `client_secret_basic`、`client_secret_post`、`none` のクライアントが Agent に束縛されている場合、OAuth2 は、401 と `invalid_client` で拒否し、トークンを発行せず、Agent、クライアント、認証方式、グラントの種類を載せた `AgentClientAuthenticationRejected` を発行する。
+- Agent に束縛したクライアントのトークン要求を受けたとき、OAuth2 は、次の表に従って認証方式とグラントで受け付けるかを決める。
+
+| クライアントの認証方式 | `authorization_code`、`refresh_token` | ほかのグラント |
+| --- | --- | --- |
+| `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` | 受け付ける | 受け付ける |
+| `none`（Client ID Metadata Document のクライアント） | 受け付ける | 拒否する |
+| `none`（登録したクライアント） | 拒否する | 拒否する |
+| `client_secret_basic`、`client_secret_post` | 拒否する | 拒否する |
+
+- 表で拒否する場合、OAuth2 は、401 と `invalid_client` を返し、トークンを発行せず、Agent、クライアント、認証方式、グラントの種類を載せた `AgentClientAuthenticationRejected` を発行する。
 - 束縛した Agent のないクライアントの要求を受けたとき、OAuth2 は、認証方式による拒否をしない。
 - **判断**：束縛の後でクライアントの認証方式が変わっても拒否できるように、束縛の作成ではなく要求ごとに判定する（REQ-IDMANAGEMENT-074 の束縛時の拒否は、誤った構成を早く知らせる補助である）。応答はほかの Agent の発行拒否（REQ-OAUTH2-046）と同じ `invalid_client` にし、束縛の有無を外部から区別させない。
-- **例**：EX-OAUTH2-055-01、EX-OAUTH2-055-02、EX-OAUTH2-055-03
+- **判断**：端末で動く AI クライアントは秘密を守れないので、公開クライアントとして認める。鍵を持たないクライアントに自分の ID での発行を許すと、`client_id` を知る誰もが Agent を名乗れるので、ユーザーのサインインと同意を経るグラントに限る。
+- **判断**：公開クライアントは Client ID Metadata Document に限る。リダイレクト先を、管理者が許可した URL の持ち主が定めるので、登録の写し間違いや改変が起きない。
+- **例**：EX-OAUTH2-055-01、EX-OAUTH2-055-02、EX-OAUTH2-055-03、EX-OAUTH2-055-04
 
 #### REQ-OAUTH2-034 トークンエンドポイントはテナント境界を越えた資格情報を受理しない
 
@@ -255,9 +265,10 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 - 付与がないか、`Granted` でないか、期限切れか、発行するスコープを含まない Agent がある場合、OAuth2 は、400 と `invalid_grant` で拒否し、トークンを発行せず、`TokenExchangeRejected` を発行する。
 - REQ-OAUTH2-079 の登録済み Gateway の Token Exchange では、OAuth2 は、本人の委任の付与を確かめる。
 - 付与を読めない場合、OAuth2 は、トークンを発行しない。
-- 関わる Agent がない Token Exchange か、サブジェクトが登録されたクライアントの Token Exchange か、ワークロード ID 連携の Token Exchange を受けたとき、OAuth2 は、付与を確かめない。
+- 関わる Agent がない Token Exchange か、サブジェクトが登録されたクライアントの Token Exchange か、ワークロード ID による Token Exchange を受けたとき、OAuth2 は、付与を確かめない。
 - **判断**：`client_credentials` のトークンは別のクライアントの交換の後に `sub` と `client_id` が異なるので、両者の比較では利用者を見分けられない。サブジェクトを登録されたクライアントとして解決できなければ、利用者として付与を求める。
-- **判断**：クライアントの同意では代わりにしない。同意はクライアントが利用者としてアクセスすることへの許可であり、Agent の代行への許可ではない。
+- 交換を経ずに Agent のクライアントへ発行した `subject_token` では、OAuth2 は、本人がそのクライアントに与えた、期限内で発行するスコープを含む同意を、その Agent への付与として扱う。
+- **判断**：ほかのクライアントに発行した `subject_token` では、クライアントの同意を付与の代わりにしない。同意はそのクライアントが利用者としてアクセスすることへの許可であり、Agent の代行への許可ではない。Agent のクライアントが認可画面を経て得たトークンでは、同意の相手が代行する Agent そのものなので、同じ許可を二度求めない。
 
 #### REQ-OAUTH2-056 送信者制約付きの `subject_token` の交換は、同じ鍵の証明を伴うときだけ受け付け、同じ制約を引き継ぐ
 
@@ -389,7 +400,7 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 
 #### REQ-OAUTH2-012 停止した Agent が発行に関わったトークンはイントロスペクションで active=false になる
 
-- アクセストークンを発行するとき、OAuth2 は、要求したクライアントに束縛された Agent、トークン交換の `subject_token` と `actor_token` の発行時の Agent、ワークロード ID 連携が名指す Agent を、発行時の Agent として `agent_chain` のクレームに載せる。
+- アクセストークンを発行するとき、OAuth2 は、要求したクライアントに束縛された Agent、トークン交換の `subject_token` と `actor_token` の発行時の Agent、ワークロード ID の関連付けが名指す Agent を、発行時の Agent として `agent_chain` のクレームに載せる。
 - 発行時の Agent（`agent_chain` と `agent_id` のクレームが名指す Agent）のどれかの revocation epoch より前に発行したトークンをイントロスペクトされたとき、OAuth2 は、`active=false` だけを返す。
 - 発行時の Agent のどれかが削除されているか `Active` でないトークンをイントロスペクトされたとき、OAuth2 は、`active=false` だけを返す。
 - トークンのクライアントに現在束縛された Agent の revocation epoch より前に発行したトークンをイントロスペクトされたとき、OAuth2 は、`active=false` だけを返す。
@@ -404,6 +415,7 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 
 - `act` を持ち、サブジェクトが登録されたクライアントでないトークンをイントロスペクトされたとき、OAuth2 は、発行時の Agent（REQ-OAUTH2-012）のそれぞれについて、そのサブジェクトの付与を確かめる。
 - 発行時の Agent のどれかの付与がないか、`Granted` でないか、期限切れか、トークンのスコープを含まないか、`granted_at` より前に発行したトークンをイントロスペクトされたとき、OAuth2 は、`active=false` だけを返す。
+- 登録済み Gateway が交換したトークンでは、OAuth2 は、元のトークンのクライアントに本人が与えた同意を、そのクライアントに束縛した Agent への付与として扱う（REQ-OAUTH2-060）。
 - 同じ Agent の別の利用者の付与を撤回したとき、OAuth2 は、そのトークンの判定を変えない。
 - 付与を読めない場合、OAuth2 は、トークンを有効として返さない。
 - **判断**：失効エポックは進めない。エポックは Agent 単位なので、進めると同じ Agent の他の利用者の代行まで止まる。
@@ -415,7 +427,9 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 - アプリケーションが無効か、利用者にもその Group にも割り当てがないトークンをイントロスペクトされたとき、OAuth2 は、`active=false` だけを返す。
 - アプリケーションが無効か、利用者にもその Group にも割り当てがないリフレッシュトークンで `refresh_token` のグラントを要求された場合、OAuth2 は、400 と `invalid_grant` で拒否し、リフレッシュトークンをローテーションも失効もさせない。
 - アプリケーションを再び有効にするか割り当てを戻した後に、同じトークンを提示されたとき、OAuth2 は、ほかの判定に従って有効として扱う。
-- AI アプリとして許可したアプリケーション（REQ-OAUTH2-122）に関連付けたクライアントのトークンを確かめるとき、OAuth2 は、利用者とその Group の割り当ての代わりに、トークンの `resource` の接続先がそのアプリケーションを許可し、利用者がその接続先にどれかの段階の割当を持つことを、割り当てがあることとして扱う。
+- Agent に束縛したクライアントの、MCP サーバー宛てのアクセストークンを確かめるとき、OAuth2 は、ユーザーとその Group の割り当ての代わりに、その MCP サーバーにユーザーと Agent の両方がどれかの段階の割当を持つこと（REQ-OAUTH2-122）を確かめる。
+- Agent に束縛したクライアントの、MCP サーバー以外を宛先とするアクセストークンを確かめるとき、OAuth2 は、関連付いたアプリケーションの有効性だけを確かめる。
+- Agent に束縛したクライアントのリフレッシュトークンで更新を要求されたとき、OAuth2 は、同じ割当を確かめ、`resource` を持たないリフレッシュトークンを拒否する。
 - サブジェクトが登録されたクライアントであるトークン、IdMagic 自身のクライアント（first-party）のトークン、Application に関連付けていないクライアントのトークンを提示されたとき、OAuth2 は、この確認を行わない。
 - アプリケーションか割り当てを読めない場合、OAuth2 は、トークンを有効として返さず、リフレッシュを許可しない。
 - **判断**：対象は、認可エンドポイントの割り当ての関門（REQ-APPLICATION-011）と同じにする。発行の時点で割り当てを求めないクライアントに、使用の時点で求めると、発行できても使えないトークンが生じるからである。

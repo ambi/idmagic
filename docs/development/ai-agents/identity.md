@@ -168,7 +168,7 @@ GitHub Actions では `audience` に IdMagic の issuer を指定して ID ト�
 
 ### GitHub Actions の Agent を画面から登録する
 
-発行者の信頼設定は複数の Agent で共有するので、先にワークロード ID 連携の画面で登録し、Agent の登録ではそれを選ぶ。
+発行者の信頼設定は複数の Agent で共有するので、先にエージェントの画面の「ワークロード ID 発行元」のタブで登録し、Agent の登録ではそれを選ぶ。
 
 1. リポジトリと所有者の数値 ID を確かめる。
 
@@ -179,16 +179,16 @@ GitHub Actions では `audience` に IdMagic の issuer を指定して ID ト�
 2. 2026-07-15 より前に作ったリポジトリでは、ID を含む主体の形式を有効にする。
    この形式でない主体のトークンは関連付けに一致しない。
    有効にするのは、リポジトリまたは組織の OIDC の設定（REST API の `PUT /repos/{owner}/{repo}/actions/oidc/customization/sub` などの `use_immutable_subject`）である。
-3. 管理画面の「ワークロード ID 連携」の「連携先を登録」で、テンプレートに GitHub Actions を選んで登録する。
-   同じ発行者の連携先が登録済みなら、この手順は要らない。
-4. 「エージェントの登録」で「ワークロード ID 連携を使う」と登録した連携先を選び、所有者、所有者 ID、リポジトリ、リポジトリ ID と、ブランチか environment の一方を入力する。
+3. 「ワークロード ID 発行元」のタブの「発行元を追加」で、テンプレートに GitHub Actions を選んで登録する。
+   同じ発行者の発行元が登録済みなら、この手順は要らない。
+4. 「エージェントの登録」で「ワークロード ID を使う（鍵の配布は不要）」と登録した発行元を選び、所有者、所有者 ID、リポジトリ、リポジトリ ID と、ブランチか environment の一方を入力する。
    environment を参照する job のトークンの `sub` は environment の形式になるので、その job には environment の条件を選ぶ。
 5. 画面が示す照合の主体を確かめて登録する。
 6. 登録後に示される workflow の例を、リポジトリの workflow に写す。
    例は `permissions: id-token: write` の下で、`audience` に IdMagic の issuer を指定して ID トークンを得て、`client_credentials` でアクセストークンを要求する。
 
-GitLab CI、Kubernetes、SPIFFE も、連携先のテンプレートと主体の形式を選ぶ同じ手順で登録し、登録後にトークンを得る例を示す。
-GitLab の ID トークンの有効期間は job のタイムアウトなので、タイムアウトを連携先の最大有効期間（テンプレートの初期値は 1 時間）以下にする。
+GitLab CI、Kubernetes、SPIFFE も、発行元のテンプレートと主体の形式を選ぶ同じ手順で登録し、登録後にトークンを得る例を示す。
+GitLab の ID トークンの有効期間は job のタイムアウトなので、タイムアウトを発行元の最大有効期間（テンプレートの初期値は 1 時間）以下にする。
 
 信頼設定や関連付けを無効化すると、その経路による以後の認証と交換が止まる。
 発行済みトークンも止める必要がある場合は、Agent の無効化を併せて行う。

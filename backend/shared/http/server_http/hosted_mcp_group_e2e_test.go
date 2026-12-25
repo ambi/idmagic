@@ -45,11 +45,12 @@ func TestHostedMcpGroupAssignmentFollowsMembership(t *testing.T) {
 
 	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
 	f.request(t, http.MethodDelete, "/api/admin/v1/groups/"+group+"/members/"+alice, nil, f.admin, http.StatusNoContent)
-	managedMcpCall(t, f, resource, token, "read_document", http.StatusOK)
+	// 上流宛ての交換は、割当を失ったユーザーの代理のトークンを有効として扱わない (REQ-OAUTH2-116)。
+	managedMcpCall(t, f, resource, token, "read_document", http.StatusUnauthorized)
 	issued = f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "subject_token": {setupString(t, subject, "access_token")}, "resource": {resource}, "scope": {"read mcp.read"}}, http.StatusOK)
-	managedMcpCall(t, f, resource, setupString(t, issued, "access_token"), "read_document", http.StatusForbidden)
-	if forwarded != 2 {
-		t.Fatalf("forwarded %d requests, want two using the issued token", forwarded)
+	managedMcpCall(t, f, resource, setupString(t, issued, "access_token"), "read_document", http.StatusUnauthorized)
+	if forwarded != 1 {
+		t.Fatalf("forwarded %d requests, want one before the membership ended", forwarded)
 	}
 }
 

@@ -1,39 +1,52 @@
+import { useState } from 'react'
 import { tenantURL } from '../../api'
 import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
 import { AdminShell } from '../../components/AdminShell'
-import { Alert } from '../../components/ui/alert'
+import { CopyableValue } from '../../components/CopyableValue'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
+import { SearchableSelect } from '../../components/ui/combobox'
+import { Label } from '../../components/ui/label'
+import { CLAUDE_CODE_METADATA_URL, claudeCodeCommand } from '../../lib/claudeCode'
 import { useDictionary } from '../../lib/i18n'
-import { type McpStage, stageAssignments, stageTools } from '../../lib/mcpAccess'
+import { stageTools } from '../../lib/mcpAccess'
 import type { AdminAgent, McpResourceServer, RelationTuple } from '../../types'
+import { StageAssignmentPanel } from '../mcp-assignments/StageAssignmentPanel'
+import { useStageAssignments } from '../mcp-assignments/useStageAssignments'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
-// AdminAgentResourcesPage は、Agent に直接付けた接続先の割当を読み取り専用で示す (REQ-IDMANAGEMENT-106)。
-// 割当を変える操作は置かず、各接続先の画面 (REQ-OAUTH2-119) へ案内する。
+// AdminAgentResourcesPage は、Agent に直接付けた MCP サーバーの割当を示し、その場で追加、変更、
+// 取り消しする (REQ-IDMANAGEMENT-120)。書き方は MCP サーバーの画面と同じである。
 export function AdminAgentResourcesPage({
+  csrfToken,
   actorUsername,
   agent,
   resourceServers,
   tuples,
 }: {
-  csrfToken?: string
+  csrfToken: string
   actorUsername?: string
   agent: AdminAgent
   resourceServers: McpResourceServer[]
   tuples: RelationTuple[]
 }) {
   const t = useDictionary(agentResourcesDictionary)
-  const stageLabel: Record<McpStage, string> = {
-    use_read: t.stageUseRead,
-    use_reversible: t.stageUseReversible,
-    use_all: t.stageUseAll,
-  }
+  const { busy, apply, assignmentsOf } = useStageAssignments(csrfToken, tuples)
+  const [serverID, setServerID] = useState('')
+  const subject = { type: 'agent' as const, id: agent.id }
+
   const granted = resourceServers.flatMap((server) =>
-    stageAssignments(tuples, server.id)
+    assignmentsOf(server.id)
       .filter((item) => item.subject.type === 'agent' && item.subject.id === agent.id)
       .map((item) => ({ server, stage: item.stage })),
   )
+  const grantedIDs = new Set(granted.map(({ server }) => server.id))
+  const candidates = resourceServers.filter(
+    (server) => server.state === 'active' && !grantedIDs.has(server.id),
+  )
+  const chosen = candidates.find((server) => server.id === serverID)
+  const usable = granted.filter(({ server }) => server.state === 'active')
+
   return (
     <AdminShell
       active="agents"
@@ -52,66 +65,71 @@ export function AdminAgentResourcesPage({
     >
       <Card className="space-y-5 p-6">
         <p className="text-sm text-slate-600">{t.help}</p>
-        {tuples.length >= RELATION_TUPLE_LIST_LIMIT ? (
-          <Alert variant="destructive">{t.truncated}</Alert>
-        ) : null}
-        {granted.length === 0 ? (
-          <p>{t.noAccess}</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                {[t.server, t.stage, t.tools].map((label) => (
-                  <th key={label} className="p-2">
-                    {label}
-                  </th>
-                ))}
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {granted.map(({ server, stage }) => {
-                const tools = stageTools(server, stage)
-                return (
-                  <tr key={server.id} className="border-t">
-                    <td className="p-2">
-                      {server.name}
-                      {server.state !== 'active' ? ` (${t.disabled})` : ''}
-                    </td>
-                    <td className="p-2">{stageLabel[stage]}</td>
-                    <td className="p-2">
-                      {server.hosting
-                        ? tools.map((tool) => tool.name).join(', ') || t.noTools
-                        : t.toolsInGateway}
-                    </td>
-                    <td className="p-2 text-right">
-                      <a
-                        className="underline"
-                        href={tenantURL(
-                          `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`,
-                        )}
-                      >
-                        {t.openConnection}
-                      </a>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-        <div className="flex gap-4 text-sm">
-          <a className="underline" href={tenantURL('/admin/mcp-resource-servers')}>
-            {t.setup}
-          </a>
-          <a
-            className="underline"
-            href={tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}/credentials`)}
-          >
-            {t.credentials}
-          </a>
-        </div>
+        <StageAssignmentPanel
+          id="agent-servers"
+          leadingColumns={[t.server]}
+          trailingColumns={[t.tools]}
+          rows={granted.map(({ server, stage }) => ({
+            key: server.id,
+            name: server.name,
+            stage,
+            leading: [
+              <>
+                <a
+                  className="underline"
+                  href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
+                >
+                  {server.name}
+                </a>
+                {server.state !== 'active' ? ` (${t.disabled})` : ''}
+              </>,
+            ],
+            trailing: [
+              server.hosting
+                ? stageTools(server, stage)
+                    .map((tool) => tool.name)
+                    .join(', ') || t.noTools
+                : t.toolsInGateway,
+            ],
+          }))}
+          emptyNotice={t.noAccess}
+          truncated={tuples.length >= RELATION_TUPLE_LIST_LIMIT}
+          busy={busy}
+          onApply={(id, next) => apply(id, subject, next)}
+          addHeading={t.addHeading}
+          addTarget={chosen ? { key: chosen.id, name: chosen.name } : undefined}
+          onAdded={() => setServerID('')}
+          addFields={
+            <div className="space-y-1 sm:col-span-2">
+              <Label htmlFor="agent-servers-server">{t.server}</Label>
+              <SearchableSelect
+                id="agent-servers-server"
+                aria-label={t.server}
+                value={serverID}
+                disabled={busy}
+                onValueChange={setServerID}
+                options={candidates.map((server) => ({ value: server.id, label: server.name }))}
+              />
+            </div>
+          }
+        />
+        <a className="text-sm underline" href={tenantURL('/admin/mcp-resource-servers')}>
+          {t.setup}
+        </a>
       </Card>
+      {agent.client_ids.includes(CLAUDE_CODE_METADATA_URL) && usable.length > 0 ? (
+        <Card className="mt-6 space-y-3 p-6">
+          <h2 className="font-semibold">{t.claudeCodeHeading}</h2>
+          <p className="text-sm text-slate-600">{t.claudeCodeHelp}</p>
+          {usable.map(({ server }) => (
+            <CopyableValue
+              key={server.id}
+              value={claudeCodeCommand(server)}
+              copyLabel={t.copyCommand.replace('{name}', server.name)}
+            />
+          ))}
+        </Card>
+      ) : null}
     </AdminShell>
   )
 }

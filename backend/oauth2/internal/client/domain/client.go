@@ -150,9 +150,21 @@ var agentClientAuthMethods = []TokenEndpointAuthMethod{
 }
 
 // AgentClientAuthMethodAllowed はクライアントの認証方式を Agent のクライアントに許すかを返す。
-// Agent に束縛できるのはこの方式のクライアントだけである (AIMS00-AGENT-CLIENT-AUTH)。
+// Agent に束縛できるのは、この方式のクライアントと Client ID Metadata Document のクライアントだけである
+// (AIMS00-AGENT-CLIENT-AUTH)。後者の公開クライアントが使えるグラントは AgentGrantAllowed が限る。
 func (c OAuth2Client) AgentClientAuthMethodAllowed() bool {
-	return slices.Contains(agentClientAuthMethods, c.TokenEndpointAuthMethod)
+	return c.MetadataDocument || slices.Contains(agentClientAuthMethods, c.TokenEndpointAuthMethod)
+}
+
+// AgentGrantAllowed は、Agent に束縛したクライアントのトークン要求を、認証方式とグラントから受け付けてよいかを
+// 返す (REQ-OAUTH2-055)。公開クライアントは client_id を知る誰でも名乗れるので、ユーザーのサインインと同意を経る
+// グラントだけを許す。
+func (c OAuth2Client) AgentGrantAllowed(grant spec.GrantType) bool {
+	if slices.Contains(agentClientAuthMethods, c.TokenEndpointAuthMethod) {
+		return true
+	}
+	return c.MetadataDocument && c.TokenEndpointAuthMethod == AuthMethodNone &&
+		(grant == spec.GrantAuthorizationCode || grant == spec.GrantRefreshToken)
 }
 
 func ValidateLogoutURI(raw string) bool {

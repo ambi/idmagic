@@ -34,16 +34,24 @@ func textOrNil(s *string) pgtype.Text {
 	return pgtype.Text{String: *s, Valid: true}
 }
 
+func uuidString(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return id.String()
+}
+
 func agentFromRow(row *Agent) (*agentdomain.Agent, error) {
 	a := &agentdomain.Agent{
-		ID:          row.ID,
-		TenantID:    row.TenantID,
-		Name:        row.Name,
-		Kind:        idmdomain.AgentKind(row.Kind),
-		OwnerUserID: row.OwnerUserID,
-		Status:      idmdomain.AgentStatus(row.Status),
-		CreatedAt:   row.CreatedAt,
-		UpdatedAt:   row.UpdatedAt,
+		ID:           row.ID,
+		TenantID:     row.TenantID,
+		Name:         row.Name,
+		Kind:         idmdomain.AgentKind(row.Kind),
+		OwnerUserID:  uuidString(row.OwnerUserID),
+		OwnerGroupID: uuidString(row.OwnerGroupID),
+		Status:       idmdomain.AgentStatus(row.Status),
+		CreatedAt:    row.CreatedAt,
+		UpdatedAt:    row.UpdatedAt,
 	}
 	if row.Description.Valid {
 		a.Description = &row.Description.String
@@ -197,19 +205,29 @@ func (r *AgentRepository) Update(
 }
 
 func writeAgent(ctx context.Context, db DBTX, agent *agentdomain.Agent) error {
+	var owners [2]pgtype.UUID
+	for i, id := range []string{agent.OwnerUserID, agent.OwnerGroupID} {
+		if id == "" {
+			continue
+		}
+		if err := owners[i].Scan(id); err != nil {
+			return err
+		}
+	}
 	return New(db).SaveAgent(ctx, SaveAgentParams{
-		ID:          agent.ID,
-		TenantID:    agent.TenantID,
-		Name:        agent.Name,
-		NameKey:     idmdomain.NameKey(agent.Name),
-		Description: textOrNil(agent.Description),
-		Kind:        string(agent.Kind),
-		OwnerUserID: agent.OwnerUserID,
-		Status:      string(agent.Status),
-		CreatedAt:   agent.CreatedAt,
-		UpdatedAt:   agent.UpdatedAt,
-		DisabledAt:  timestamptzOrNil(agent.DisabledAt),
-		KilledAt:    timestamptzOrNil(agent.KilledAt),
+		ID:           agent.ID,
+		TenantID:     agent.TenantID,
+		Name:         agent.Name,
+		NameKey:      idmdomain.NameKey(agent.Name),
+		Description:  textOrNil(agent.Description),
+		Kind:         string(agent.Kind),
+		OwnerUserID:  owners[0],
+		OwnerGroupID: owners[1],
+		Status:       string(agent.Status),
+		CreatedAt:    agent.CreatedAt,
+		UpdatedAt:    agent.UpdatedAt,
+		DisabledAt:   timestamptzOrNil(agent.DisabledAt),
+		KilledAt:     timestamptzOrNil(agent.KilledAt),
 	})
 }
 

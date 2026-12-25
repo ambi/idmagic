@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServerDetailPage.i18n'
+import { stageAssignmentsDictionary } from '../../src/features/mcp-assignments/stageAssignments.i18n'
 import { gatewayConsoleDictionary } from '../../src/features/gateway-console/gatewayConsole.i18n'
 import { assignStage, connectionPath } from './mcp-connection'
 import {
@@ -148,12 +148,11 @@ test('administrator combines two relayed servers and assigns them separately', a
     await assignStage(view, second, 'user', demo.username, 'use_read')
     await view.navigate(`${uiOrigin}${first}`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
-    const detail = adminMcpResourceServerDetailDictionary.en
     await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(detail.revoke)}) button.click() })`,
+      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(stageAssignmentsDictionary.en.revoke)}) button.click() })`,
     )
-    await clickButtonByText(view, detail.revokeConfirm)
-    await waitForText(view, detail.revoked.replace('{name}', demo.username))
+    await clickButtonByText(view, stageAssignmentsDictionary.en.revokeConfirm)
+    await waitForText(view, stageAssignmentsDictionary.en.revoked.replace('{name}', demo.username))
     const permitted = await view.evaluate<boolean[]>(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')

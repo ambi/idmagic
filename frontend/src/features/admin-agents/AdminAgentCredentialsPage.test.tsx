@@ -118,7 +118,7 @@ function spiffeFetch(bundles: WorkloadTrustBundle[], failBinding = 0) {
   return requests
 }
 
-//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-089: SPIFFE ID のトラストドメインの ワークロード ID 連携先へ、鍵を持たない spiffe_jwt のクライアント、束縛、関連付けを順に作り、失敗した段階だけを再試行する。
+//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-089: SPIFFE ID のトラストドメインの ワークロード ID 発行元へ、鍵を持たない spiffe_jwt のクライアント、束縛、関連付けを順に作り、失敗した段階だけを再試行する。
 it('creates a SPIFFE ID credential and retries only the failed stage', async () => {
   const requests = spiffeFetch([{ ...spiffeBundle, id: 'oidc', profile: 'oidc' }, spiffeBundle], 1)
   const { container } = await renderWithRouter(
@@ -153,7 +153,7 @@ it('creates a SPIFFE ID credential and retries only the failed stage', async () 
   ])
 })
 
-//spec:covers REQ-IDMANAGEMENT-104: SPIFFE ID のトラストドメインに有効な ワークロード ID 連携先がなければ、登録へ案内し、作成させない。
+//spec:covers REQ-IDMANAGEMENT-104: SPIFFE ID のトラストドメインに有効な ワークロード ID 発行元がなければ、登録へ案内し、作成させない。
 it('asks to register a workload identity provider for an unknown trust domain', async () => {
   const requests = spiffeFetch([
     { ...spiffeBundle, trust_domain: 'off.example', status: 'disabled' },
@@ -218,7 +218,7 @@ const oidcBundle: WorkloadTrustBundle = {
   issuer: 'https://k8s.example',
 }
 
-//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-108: 有効な oidc の ワークロード ID 連携先へ、鍵を持たない federated_jwt のクライアント、束縛、主体のパターンの関連付けを順に作り、失敗した段階だけを再試行する。spiffe の連携先は選択肢に出さない。
+//spec:covers REQ-IDMANAGEMENT-104, REQ-OAUTH2-108: 有効な oidc の ワークロード ID 発行元へ、鍵を持たない federated_jwt のクライアント、束縛、主体のパターンの関連付けを順に作り、失敗した段階だけを再試行する。spiffe の発行元は選択肢に出さない。
 it('creates an OIDC workload identity credential and retries only the failed stage', async () => {
   const requests = spiffeFetch([{ ...spiffeBundle, id: 'spiffe' }, oidcBundle], 1)
   const { container } = await renderWithRouter(
@@ -254,7 +254,7 @@ it('creates an OIDC workload identity credential and retries only the failed sta
   ])
 })
 
-//spec:covers REQ-IDMANAGEMENT-104: 有効な oidc の ワークロード ID 連携先がなければ、登録へ案内し、作成させない。
+//spec:covers REQ-IDMANAGEMENT-104: 有効な oidc の ワークロード ID 発行元がなければ、登録へ案内し、作成させない。
 it('asks to register an OIDC workload identity provider when none is enabled', async () => {
   const requests = spiffeFetch([spiffeBundle, { ...oidcBundle, status: 'disabled' }])
   const { container } = await renderWithRouter(
@@ -340,7 +340,7 @@ function detailFetch(state: { failing: boolean }) {
   return Object.keys(clients)
 }
 
-//spec:covers REQ-IDMANAGEMENT-104: 一覧は資格情報ごとに認証方式と最終発行を示し、公開鍵はサムプリント、取得先は URL、ワークロードはその種別の主体と連携先を示す。読み取りの失敗中も ID と解除を使える。
+//spec:covers REQ-IDMANAGEMENT-104: 一覧は資格情報ごとに認証方式と最終発行を示し、公開鍵はサムプリント、取得先は URL、ワークロードはその種別の主体と発行元を示す。読み取りの失敗中も ID と解除を使える。
 it('shows what identifies each credential', async () => {
   const cl = agentCredentialListDictionary.en
   const state = { failing: true }

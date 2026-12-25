@@ -1,5 +1,5 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
-import { adminMcpResourceServerDetailDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServerDetailPage.i18n'
+import { stageAssignmentsDictionary } from '../../src/features/mcp-assignments/stageAssignments.i18n'
 import { assignStage, connectionPath } from './mcp-connection'
 import { expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
@@ -150,12 +150,11 @@ test('administrator governs a real agent from the console', async () => {
     // 「すべて」の段階は削除を覆うが、デモのゲートウェイの規則が削除に人の承認を求めるので届かない。
     expect((await run('delete')).at(-1)).toMatchObject({ outcome: 'denied', executed: false })
 
-    const detail = adminMcpResourceServerDetailDictionary.en
     await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(name)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(detail.revoke)}) button.click() })`,
+      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(name)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(stageAssignmentsDictionary.en.revoke)}) button.click() })`,
     )
-    await clickButtonByText(view, detail.revokeConfirm)
-    await waitForText(view, detail.revoked.replace('{name}', name))
+    await clickButtonByText(view, stageAssignmentsDictionary.en.revokeConfirm)
+    await waitForText(view, stageAssignmentsDictionary.en.revoked.replace('{name}', name))
     // 取消は発行済みのトークンに届かず、次の発行から段階が外れる。手元のトークンを捨てた依頼は拒否される。
     const reissued = await run('read-public-reissued')
     expect(reissued.at(-1)?.outcome).toBe('denied')

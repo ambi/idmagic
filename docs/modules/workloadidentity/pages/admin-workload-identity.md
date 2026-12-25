@@ -1,24 +1,24 @@
-# ワークロード ID 連携
+# ワークロード ID 発行元
 
-この文書は、ワークロード ID 連携の操作と状態を示す。
+この文書は、ワークロード ID 発行元の操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / ワークロード ID 連携
+[WorkloadIdentity](../README.md) / [ページ一覧](README.md) / ワークロード ID 発行元
 
-分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 連携](../../../reference/ui-pages/admin/workload/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 発行元](../../../reference/ui-pages/admin/workload/README.md)
 
 `admin-workload-identity`　`/admin/workload-identity`
 
-Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼する設定を、複数の Agent で共有するワークロード ID 連携先として管理する
+Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼する設定を、複数の Agent で共有する発行元として管理する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [WorkloadIdentity](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | 管理メニューの Agent の直後 |
+| 入口 | Agent 一覧のタブ |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 発行者またはトラストドメイン、方式と状態、再取得、登録と詳細 |
+| 表示内容 | エージェントとワークロード ID 発行元のタブ、発行者またはトラストドメイン、方式と状態、再取得、登録と詳細 |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 
@@ -28,10 +28,10 @@ Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles | 連携先の一覧を更新する | [ワークロード ID 連携](admin-workload-identity.md) / ready | 対象の識別子と操作の入力値 |
+| refresh | ready | 再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles | ワークロード ID 発行元の一覧を更新する | [ワークロード ID 発行元](admin-workload-identity.md) / ready | 対象の識別子と操作の入力値 |
 | wag | ready | WAG 発行元を管理 | 常時 | UI 内の操作 | 移動先を表示する | [WAG 発行元](admin-wag-providers.md) / ready | なし |
-| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の登録](admin-workload-trust-bundle-create.md) / ready | なし |
-| detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
+| create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の登録](admin-workload-trust-bundle-create.md) / ready | なし |
+| detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
 
 ## 表示状態
 

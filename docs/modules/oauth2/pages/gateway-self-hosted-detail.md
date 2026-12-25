@@ -30,7 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 守る MCP サーバーを保存または除く | 常時 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer、IdMagic.OAuth2.Operations.UpdateAdminMcpGateway | ゲートウェイの登録を更新する | [自分で運用するゲートウェイの設定](gateway-self-hosted-detail.md) / ready | 対象の識別子と操作の入力値 |
 | discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools | 取得したツールを設定ファイルの規則の雛形として示す | [自分で運用するゲートウェイの設定](gateway-self-hosted-detail.md) / ready | 対象の識別子と操作の入力値 |
-| assign | ready | MCP サーバーを開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) / ready | なし |
+| assign | ready | MCP サーバーを開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [自分で運用するゲートウェイ](gateway-self-hosted.md) / ready | なし |
 
 ## 表示状態

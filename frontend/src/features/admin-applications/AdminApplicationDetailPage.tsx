@@ -13,7 +13,7 @@ import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.
 import { useDictionary, useFormatters } from '../../lib/i18n'
 import { Microsoft365Federation } from '../admin-entra-federation/AdminEntraFederationPage'
 import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
-import { AiApplicationAssignmentNotice, AssignmentList } from './AdminApplicationAssignments'
+import { AssignmentList } from './AdminApplicationAssignments'
 import { AdminApplicationDetailActions } from './AdminApplicationDetailActions'
 import { IdMagicSetupCard } from './IdMagicSetupCard'
 import { Microsoft365DeletionBlocked } from './Microsoft365DeletionBlocked'
@@ -51,7 +51,6 @@ export function AdminApplicationDetailPage({
   samlIDPProfiles = [],
   entraFederation,
   entraAssigned = true,
-  aiConnections = [],
   entitlementConnections = [],
 }: {
   csrfToken: string
@@ -63,8 +62,6 @@ export function AdminApplicationDetailPage({
   entraFederation?: EntraFederationDomains
   // entraAssigned は、Microsoft Entra ID のアプリに割り当てが一つ以上あるかである。
   entraAssigned?: boolean
-  // aiConnections は、このアプリケーションを AI アプリとして許可した接続先である (REQ-OAUTH2-121)。
-  aiConnections?: McpResourceServer[]
   entitlementConnections?: McpResourceServer[]
 }) {
   const app = detail.application
@@ -495,11 +492,7 @@ export function AdminApplicationDetailPage({
             {app.kind !== 'service' ? (
               <section className="grid gap-3 border-t border-slate-100 pt-5">
                 <SectionTitle>{t.assignmentsHeading}</SectionTitle>
-                {aiConnections.length > 0 ? (
-                  <AiApplicationAssignmentNotice connections={aiConnections} />
-                ) : (
-                  <AssignmentList appID={app.id} onError={setError} />
-                )}
+                <AssignmentList appID={app.id} onError={setError} />
               </section>
             ) : null}
           </div>

@@ -21,7 +21,7 @@
 | DynamicGroupRule | User の中核属性と TenantUserAttributeSchema で定義した属性だけを参照し、所属可否を Boolean で返す制限付き CEL 式。規則のバージョンが一致する動的メンバーシップだけを有効とする。 | dynamic membership rule, 動的グループルール |
 | EffectiveRoles | 認可判断で使う User の有効ロール集合。User への直接付与と、所属 Group から付与可能なロールの和集合である。 | 有効ロール |
 | GroupRoleDelegation | 自動所属の Group について、管理者が現在のロール一覧と規則の式を指定して業務ロールの付与を許す承認。管理ロールは委任できない。 | 業務ロールの委任 |
-| Agent | テナント単位の非人間プリンシパル。自身の資格情報は持たず、AgentCredentialBinding で既存の OAuth2Client にバインドしてトークンを得る。所有者（同じテナントの User）は必須であり、所有者が止まると Agent も止まる。 | agent, エージェント, AI エージェント, 非人間アイデンティティ |
+| Agent | テナント単位の非人間プリンシパル。自身の資格情報は持たず、AgentCredentialBinding で既存の OAuth2Client にバインドしてトークンを得る。所有者（同じテナントの User か Group）は必須であり、責任を負える所有者がいなくなると発行も止まる。 | agent, エージェント, AI エージェント, 非人間アイデンティティ |
 | Killed | Agent の緊急停止 (kill-switch) による一方向終端状態。Killed からは復帰できず、新規トークンを一切発行しない (fail-closed)。 | killed |
 | DisableAgent | Agent を Active から Disabled に遷移させる可逆な運用停止。`/api/admin/agents/{agent_id}/disable` から発火。 | disable agent |
 | EnableAgent | Disabled の Agent を Active に戻す。`/api/admin/agents/{agent_id}/enable` から発火。 | enable agent |

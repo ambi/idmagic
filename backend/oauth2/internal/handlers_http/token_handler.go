@@ -54,7 +54,7 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 	if err := tokenusecases.RejectAgentClientWithoutKeyProof(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, Emit: d.Emit}, client, grantType, time.Now().UTC()); err != nil {
 		return d, nil, err
 	}
-	agent, err := tokenusecases.ResolveIssuableAgent(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, UserRepo: d.UserRepo}, client.ClientID)
+	agent, err := tokenusecases.ResolveIssuableAgent(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo}, client.ClientID)
 	if err != nil {
 		return d, nil, err
 	}
@@ -63,10 +63,11 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 		requestingAgentID = agent.ID
 	}
 	d.TokenIssuer = tokenusecases.IssuerWithAgentGuardrail(tokenusecases.IssuerForRequestingAgent(d.TokenIssuer, requestingAgentID), tokenusecases.AgentGuardrailDeps{
-		Policies: d.AgentGuardrailPolicies, Limiter: d.RateLimiter, AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, Emit: d.Emit,
+		Policies: d.AgentGuardrailPolicies, Limiter: d.RateLimiter, AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, Emit: d.Emit,
 		ClientID: client.ClientID, GrantType: grantType, RequestID: logging.RequestIDFromContext(ctx),
 		RequestingAgentID: requestingAgentID, Now: time.Now().UTC(),
 	})
+	d.Emit = tokenusecases.EmitForRequestingAgent(d.Emit, requestingAgentID)
 	if !slices.Contains(client.GrantTypes, spec.GrantType(grantType)) {
 		return d, nil, tokenusecases.NewOAuthError("unauthorized_client", "undeclared grant_type")
 	}
@@ -210,7 +211,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		res, err := tokenusecases.RefreshTokens(ctx, tokenusecases.RefreshDeps{
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo,
 			RefreshStore: d.RefreshStore, UserEpochs: d.UserRevocationEpochRepo, TokenIssuer: d.TokenIssuer,
-			Applications: d.ApplicationUse, AIApplications: d.AIApplications,
+			Applications: d.ApplicationUse, Delegation: d.Delegation,
 			Authorizer: d.Authorizer, Emit: d.Emit,
 			McpResourceServerRepo: d.McpResourceServerRepo, TierScopes: d.tierScopes(requestingAgentID),
 		}, tokenusecases.RefreshInput{
@@ -318,7 +319,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo,
 			DeviceCodeStore: d.DeviceCodeStore, RefreshStore: d.RefreshStore,
 			TokenIssuer:           d.TokenIssuer,
-			McpResourceServerRepo: d.McpResourceServerRepo, AIApplications: d.AIApplications,
+			McpResourceServerRepo: d.McpResourceServerRepo, Delegation: d.Delegation,
 			TierScopes:           d.tierScopes(requestingAgentID),
 			Emit:                 d.Emit,
 			ResolveAttributeDefs: d.effectiveUserAttributeDefs,
@@ -344,7 +345,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 
 	case "urn:openid:params:grant-type:ciba":
 		result, err := approvalusecases.ExchangeApproval(ctx, approvalusecases.ExchangeApprovalDeps{
-			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, AgentRepo: d.AgentRepo,
+			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, AgentRepo: d.AgentRepo,
 			Store: d.ApprovalRequestStore, TokenIssuer: d.TokenIssuer,
 			ResolveAttributeDefs: d.effectiveUserAttributeDefs, ResourceServers: d.McpResourceServerRepo, Emit: d.Emit,
 			TierScopes: d.tierScopes(requestingAgentID),
@@ -445,7 +446,7 @@ func (d Deps) introspectDeps() tokenusecases.IntrospectDeps {
 		AgentRepo:           d.AgentRepo, RevocationEpochRepo: d.RevocationEpochRepo,
 		Consents: d.ConsentRepo, Clients: d.ClientRepo,
 		Users: d.UserRepo, UserEpochs: d.UserRevocationEpochRepo,
-		WAG: d.WAGTrust, Applications: d.ApplicationUse, AIApplications: d.AIApplications,
+		WAG: d.WAGTrust, Applications: d.ApplicationUse, Delegation: d.Delegation,
 	}
 }
 

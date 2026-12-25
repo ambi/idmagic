@@ -3,7 +3,7 @@ import { defineDictionary } from '../../lib/i18n'
 export const agentAccessDictionary = defineDictionary(
   {
     title: 'アクセス',
-    help: '登録した権限の材料を並べています。条件式と関係は評価していないため、現在の実行許可を保証しません。利用者、対象、要求時刻を指定した評価で実行の可否を確認してください。',
+    help: '登録した権限の材料を並べています。条件式と関係は評価していないため、現在の実行許可を保証しません。ユーザー、対象、要求時刻を指定した評価で実行の可否を確認してください。',
     loading: 'アクセスの情報を読み込んでいます…',
     loadFailed: 'アクセスの情報を読み込めませんでした。',
     retry: '再試行',
@@ -13,9 +13,9 @@ export const agentAccessDictionary = defineDictionary(
     clients: '認証用クライアントのスコープ',
     missing: '認証用クライアントが存在しません',
     noClients: '認証用クライアントはまだありません。',
-    delegations: '代行を付与した利用者',
+    delegations: '代行を付与したユーザー',
     noDelegations: '代行の付与はありません。',
-    user: '利用者',
+    user: 'ユーザー',
     scopes: 'スコープ',
     state: '状態',
     active: '付与は有効',
@@ -26,8 +26,8 @@ export const agentAccessDictionary = defineDictionary(
     noRules: 'MCP サーバーの規則は登録されていません。',
     server: 'MCP サーバーと資源',
     operation: '操作',
-    assigned: 'Agent の段階が含む',
-    unassigned: 'Agent の段階が含まない',
+    assigned: 'エージェントの段階が含む',
+    unassigned: 'エージェントの段階が含まない',
     stageUnknown: '段階を確かめられない',
     target: '必要な段階',
     stageUseRead: '読み取りだけ',
@@ -44,10 +44,10 @@ export const agentAccessDictionary = defineDictionary(
     selfHostedTools: 'ツールと変更度はゲートウェイの設定の rules にある',
     global: '操作全体',
     limit: '{by} ごとに {seconds} 秒間で {count} 回',
-    agent: 'Agent',
+    agent: 'エージェント',
     resource: '資源',
     guardrails: '発行時のガードレール',
-    agentPolicy: 'Agent の設定',
+    agentPolicy: 'エージェントの設定',
     tenantPolicy: 'テナントのデフォルト',
     noPolicy: '設定なし',
     allowed_resources: '許可する資源',
@@ -76,19 +76,19 @@ export const agentAccessDictionary = defineDictionary(
     stageScopes: 'トークンに載る段階のスコープ：',
     gapRegistrationInactive: '登録が無効です。編集画面で有効化してください。',
     gapAssignmentAgentInactive:
-      'Agent が停止中のためトークンを発行できません。Agent を有効にしてください。',
+      'エージェントが停止中のためトークンを発行できません。エージェントを有効にしてください。',
     gapAssignmentNoCredentials:
       '認証用クライアントがありません。クレデンシャルの画面で追加してください。',
     gapAssignmentUnassigned:
-      'Agent はこの MCP サーバーの段階を持ちません。MCP サーバーの画面で段階を割り当ててください。',
+      'エージェントにこの MCP サーバーを割り当てていません。「MCP サーバーの割り当て」で割り当ててください。',
     gapAssignmentUnknown:
       '判定を求められなかったため、割り当ての有無を確かめられません。MCP サーバーの画面で確認してください。',
     gapAgentGuardrailResource:
-      'Agent のガードレールがこの MCP サーバーへの発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
+      'エージェントのガードレールがこの MCP サーバーへの発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
     gapAgentGuardrailDetailType:
-      'Agent のガードレールが認可詳細の種類を許可していません。ガードレールの編集画面で許可する種類を見直してください。',
+      'エージェントのガードレールが認可詳細の種類を許可していません。ガードレールの編集画面で許可する種類を見直してください。',
     gapAgentGuardrailExpired:
-      'Agent のガードレールの期限を過ぎています。ガードレールの編集画面で期限を見直してください。',
+      'エージェントのガードレールの期限を過ぎています。ガードレールの編集画面で期限を見直してください。',
     gapTenantGuardrailResource:
       'テナントのデフォルトのガードレールがこの MCP サーバーへの発行を拒否します。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する資源を見直してください。',
     gapTenantGuardrailDetailType:
@@ -117,9 +117,9 @@ export const agentAccessDictionary = defineDictionary(
     expired: 'Expired',
     revoked: 'Revoked',
     expires: 'Expires',
-    rules: 'Connection rules and stages',
-    noRules: 'No connection rules are registered.',
-    server: 'Connection and resource',
+    rules: 'MCP server rules and stages',
+    noRules: 'No MCP server rules are registered.',
+    server: 'MCP server and resource',
     operation: 'Operation',
     assigned: "Included in the agent's stage",
     unassigned: "Not included in the agent's stage",
@@ -164,28 +164,28 @@ export const agentAccessDictionary = defineDictionary(
       'Judged only from settings IdMagic stores. It does not connect to MCP servers or run business tools.',
     checkOk: 'No issues',
     checkGap: 'Missing settings',
-    noConnections: 'No connections to check.',
+    noConnections: 'No MCP servers to check.',
     itemRegistration: 'Registration',
     itemAssignment: 'Assignment',
     itemTokenLimits: 'Token limits',
     stageScopes: 'Tier scopes in tokens:',
     gapRegistrationInactive: 'The registration is disabled. Enable it on the edit page.',
     gapAssignmentAgentInactive:
-      'The Agent is not active, so tokens cannot be issued. Enable the Agent.',
+      'The agent is not active, so tokens cannot be issued. Enable the agent.',
     gapAssignmentNoCredentials:
       'There is no authentication client. Add one on the credentials page.',
     gapAssignmentUnassigned:
-      'The Agent has no stage on this connection. Assign a stage on the connection page.',
+      'This MCP server is not assigned to the agent. Assign it under MCP server assignments.',
     gapAssignmentUnknown:
-      "Couldn't get a decision, so assignments couldn't be checked. Check them on the connection page.",
+      "Couldn't get a decision, so assignments couldn't be checked. Check them on the MCP server page.",
     gapAgentGuardrailResource:
-      'The Agent guardrail denies issuance for this connection. Review allowed resources on the guardrail edit page.',
+      'The agent guardrail denies issuance for this MCP server. Review allowed resources on the guardrail edit page.',
     gapAgentGuardrailDetailType:
-      'The Agent guardrail does not allow the authorization detail types. Review allowed types on the guardrail edit page.',
+      'The agent guardrail does not allow the authorization detail types. Review allowed types on the guardrail edit page.',
     gapAgentGuardrailExpired:
-      'The Agent guardrail has expired. Review its expiry on the guardrail edit page.',
+      'The agent guardrail has expired. Review its expiry on the guardrail edit page.',
     gapTenantGuardrailResource:
-      'The tenant default guardrail denies issuance for this connection. Review allowed resources with PUT /api/admin/v1/agent-guardrail-default.',
+      'The tenant default guardrail denies issuance for this MCP server. Review allowed resources with PUT /api/admin/v1/agent-guardrail-default.',
     gapTenantGuardrailDetailType:
       'The tenant default guardrail does not allow the authorization detail types. Review allowed types with PUT /api/admin/v1/agent-guardrail-default.',
     gapTenantGuardrailExpired:

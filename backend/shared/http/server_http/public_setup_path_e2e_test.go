@@ -609,13 +609,9 @@ func TestRegisteredSupervisedAgentRequiresApproval(t *testing.T) {
 		t.Fatalf("unapproved request: %v, want authorization_pending without a token", pending)
 	}
 
-	browser := f.s.Browser(t, "default")
-	_ = browser.Authorize(t, stack.AuthorizationQuery("public-setup-pkce-verifier-01234567890123456789", map[string]string{
-		"client_id": clientID, "redirect_uri": redirectURI,
-	})).Body.Close()
-	browser.SignIn(t, username, password)
-	browser.Consent(t, "allow")
-	cookie := &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
+	// 承認する本人は、Agent とは別のクライアントからサインインする。
+	portalClient, _ := f.keyClient(t, "openid", "authorization_code")
+	_, cookie := f.login(t, username, portalClient, "openid")
 	listed := f.request(t, http.MethodGet, "/api/account/v1/approval-requests", nil, cookie, http.StatusOK)
 	requests, ok := listed["approval_requests"].([]any)
 	if !ok || len(requests) != 1 {

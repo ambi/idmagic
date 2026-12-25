@@ -30,8 +30,8 @@ import {
   subjectPattern,
 } from './workloadSubject'
 
-// useWorkloadIdentityForm は、選んだワークロード ID 連携先と、その発行元の形式で組み立てる主体を
-// 検査し、送信に使う値を返す (REQ-IDMANAGEMENT-119)。連携先が一つだけなら、選ばなくてもそれを使う。
+// useWorkloadIdentityForm は、選んだワークロード ID 発行元と、その発行元の形式で組み立てる主体を
+// 検査し、送信に使う値を返す (REQ-IDMANAGEMENT-119)。発行元が一つだけなら、選ばなくてもそれを使う。
 export function useWorkloadIdentityForm(trustBundles: WorkloadTrustBundles) {
   const t = useDictionary(workloadIdentityFieldsDictionary)
   const [chosenID, setChosenID] = useState('')
@@ -102,7 +102,7 @@ export function useWorkloadIdentityForm(trustBundles: WorkloadTrustBundles) {
     subjectTooLong,
     setValues,
     setFormat: setChosenFormat,
-    // 形式は発行元で決まるので、連携先を選び直したら初期値へ戻す。
+    // 形式は発行元で決まるので、発行元を選び直したら初期値へ戻す。
     chooseTrustBundle: (next: string) => {
       setChosenID(next)
       setChosenFormat(undefined)
@@ -110,8 +110,8 @@ export function useWorkloadIdentityForm(trustBundles: WorkloadTrustBundles) {
   }
 }
 
-// WorkloadIdentityFields は、ワークロード ID 連携先の選択と、発行元の形式に合わせた主体の入力である。
-// 連携先はほかのエージェントと共有するので、この画面では作らず、「ワークロード ID 連携」で登録する。
+// WorkloadIdentityFields は、ワークロード ID 発行元の選択と、発行元の形式に合わせた主体の入力である。
+// 発行元はほかのエージェントと共有するので、この画面では作らず、「ワークロード ID 発行元」のタブで登録する。
 export function WorkloadIdentityFields({
   workload,
   trustBundles,
@@ -121,7 +121,7 @@ export function WorkloadIdentityFields({
   workload: ReturnType<typeof useWorkloadIdentityForm>
   trustBundles: WorkloadTrustBundles
   disabled: boolean
-  // locked は、連携先の種別に合わせたクライアントを作った後で、連携先を変えさせない状態である。
+  // locked は、発行元の種別に合わせたクライアントを作った後で、発行元を変えさせない状態である。
   locked: boolean
 }) {
   const t = useDictionary(workloadIdentityFieldsDictionary)

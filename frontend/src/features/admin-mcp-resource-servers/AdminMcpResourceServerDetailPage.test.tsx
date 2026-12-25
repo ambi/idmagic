@@ -4,14 +4,12 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { chooseSelectValue } from '../../test/select'
 import type {
   AdminAgent,
-  AdminApplication,
   AdminGroup,
   AdminUser,
   McpResourceServer,
   RelationTuple,
 } from '../../types'
 import { AdminMcpResourceServerDetailPage } from './AdminMcpResourceServerDetailPage'
-import { CLAUDE_CODE_METADATA_URL } from './McpAiApplications'
 
 const originalFetch = globalThis.fetch
 afterEach(() => {
@@ -27,7 +25,6 @@ const server: McpResourceServer = {
   state: 'active',
   created_at: '',
   updated_at: '',
-  ai_application_ids: [],
   hosting: {
     upstream_url: 'https://upstream.example/mcp',
     authentication: 'token_exchange',
@@ -42,11 +39,6 @@ const groups = [
   { id: 'g2', name: 'Editors', member_type: 'user', roles: [], member_count: 0 },
 ] as unknown as AdminGroup[]
 const agents = [{ id: 'a1', name: 'Writer', status: 'active' }] as AdminAgent[]
-const claudeCode = {
-  id: 'app-claude',
-  name: 'Claude Code',
-  protocol: { type: 'oidc', client_id: CLAUDE_CODE_METADATA_URL },
-} as AdminApplication
 const stage = (relation: string, subject: Partial<RelationTuple>): RelationTuple => ({
   resource_type: 'idmagic_mcp_operation',
   resource_id: 's1',
@@ -79,7 +71,6 @@ async function renderPage(
     <AdminMcpResourceServerDetailPage
       csrfToken="csrf"
       server={server}
-      applications={[]}
       tuples={[]}
       truncated={false}
       users={users}
@@ -91,6 +82,9 @@ async function renderPage(
     { locale: 'ja' },
   )
 }
+
+const usersSection = () => screen.getByRole('region', { name: '使えるユーザー' })
+const agentsSection = () => screen.getByRole('region', { name: '使えるエージェント' })
 
 describe('AdminMcpResourceServerDetailPage', () => {
   //spec:covers REQ-OAUTH2-119: 段階ごとに段階のスコープと変更度を示し、マネージド型では規則の変更度から含むツールを示し、変更度のないツールは「すべて」にだけ含める
@@ -119,7 +113,37 @@ describe('AdminMcpResourceServerDetailPage', () => {
     ).toBeTruthy()
   })
 
-  //spec:covers REQ-OAUTH2-119: 割り当て済みの主体を種類と段階で示し、段階の変更と取消をそれぞれ一つの差分で書く
+  //spec:covers REQ-OAUTH2-119: ユーザーと人の Group、Agent とエージェントの Group を二つの一覧に分け、両方の割当が要ることを示す
+  it('splits assignments into users and agents and says both are needed', async () => {
+    await renderPage({
+      tuples: [
+        stage('use_read', {}),
+        stage('use_read', { subject_type: 'group', subject_id: 'g2', subject_relation: 'member' }),
+        stage('use_all', { subject_type: 'agent', subject_id: 'a1' }),
+        stage('use_all', { subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
+        stage('use_read', { subject_type: 'wag_policy', subject_id: 'w1/p1' }),
+      ],
+    })
+    const rows = (region: HTMLElement) =>
+      within(region)
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) => [...row.querySelectorAll('td')].slice(0, 2).map((cell) => cell.textContent))
+    expect(rows(usersSection())).toEqual([
+      ['ユーザー', 'alice'],
+      ['グループ', 'Editors'],
+    ])
+    expect(rows(agentsSection())).toEqual([
+      ['エージェント', 'Writer'],
+      ['エージェントのグループ', 'Bots'],
+      ['WAG の発行ポリシー', 'w1/p1'],
+    ])
+    expect(
+      within(agentsSection()).getByText(/ユーザーとエージェントの両方の割り当てが要り/),
+    ).toBeTruthy()
+  })
+
+  //spec:covers REQ-OAUTH2-119: 段階の変更と取消をそれぞれ一つの差分で書く
   it('changes and revokes the stage of an assigned subject in one change each', async () => {
     const calls = recordRequests()
     await renderPage({
@@ -128,10 +152,6 @@ describe('AdminMcpResourceServerDetailPage', () => {
         stage('use_all', { subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
       ],
     })
-    const table = screen.getByRole('table')
-    expect(within(table).getByText('Group（エージェントの Group）')).toBeTruthy()
-    expect(screen.getByText(/AI アプリには割り当ては要りません/)).toBeTruthy()
-
     await chooseSelectValue(screen.getByLabelText('段階: alice'), 'use_reversible')
     fireEvent.click(
       within(screen.getByRole('row', { name: /alice/ })).getByRole('button', { name: '変更' }),
@@ -158,19 +178,19 @@ describe('AdminMcpResourceServerDetailPage', () => {
   //spec:covers REQ-OAUTH2-119: 取得上限に達したら、ほかの割り当てがあり得ることを示し、変更と取消をさせない
   it('disables changes when assignments may be incomplete', async () => {
     await renderPage({ tuples: [stage('use_read', {})], truncated: true })
-    expect(screen.getByText(/ほかの割り当てが存在し得ます/)).toBeTruthy()
+    expect(within(usersSection()).getByText(/ほかの割り当てが存在し得ます/)).toBeTruthy()
     expect(screen.getByRole('button', { name: '取り消す' })).toBeDisabled()
   })
 
-  //spec:covers REQ-OAUTH2-119: 追加の候補から割り当て済みの主体を除き、選んだ段階を書く
-  it('adds an agent with the chosen stage and hides subjects already assigned', async () => {
+  //spec:covers REQ-OAUTH2-119: 「使えるエージェント」から Agent を追加し、選んだ段階を書く
+  it('adds an agent with the chosen stage', async () => {
     const calls = recordRequests()
-    await renderPage({ tuples: [stage('use_read', {})] })
-    await chooseSelectValue(screen.getByLabelText('種類'), 'agent')
-    fireEvent.mouseDown(screen.getByLabelText('名前'))
+    await renderPage()
+    const section = within(agentsSection())
+    fireEvent.mouseDown(section.getByLabelText('名前'))
     fireEvent.click(await screen.findByRole('option', { name: 'Writer' }))
-    await chooseSelectValue(screen.getByLabelText('段階'), 'use_all')
-    fireEvent.click(screen.getByRole('button', { name: '割り当てる' }))
+    await chooseSelectValue(section.getByLabelText('段階'), 'use_all')
+    fireEvent.click(section.getByRole('button', { name: '割り当てる' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]!.body).toEqual({
       writes: [stage('use_all', { subject_type: 'agent', subject_id: 'a1' })],
@@ -178,54 +198,35 @@ describe('AdminMcpResourceServerDetailPage', () => {
     })
   })
 
-  //spec:covers REQ-OAUTH2-121: プリセットの AI アプリは、同じ URL のアプリケーションがなければ作り、接続先の許可に加え、接続の手順を示す
-  it('creates the preset application when missing, allows it and shows the connection command', async () => {
-    const calls = recordRequests((call) => {
-      if (call.url.endsWith('/api/admin/v1/applications') && call.method === 'POST') {
-        return Response.json({ application: claudeCode }, { status: 201 })
-      }
-      if (call.url.endsWith('/api/admin/v1/mcp-resource-servers/s1')) {
-        return Response.json({ ...server, ai_application_ids: ['app-claude'] })
-      }
-      return undefined
-    })
-    await renderPage()
-    expect(screen.getByText('まだ AI アプリを許可していません。')).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: '追加' }))
-    await screen.findByText(
-      'claude mcp add --transport http team-docs https://idmagic.example/realms/t/mcp/s1',
-    )
-    expect(calls[0]!.body).toEqual({
-      name: 'Claude Code',
-      type: 'oidc',
-      client_id_metadata_document: CLAUDE_CODE_METADATA_URL,
-      // 段階のスコープは登録しなくても許されるので、接続先のスコープが空なら offline_access だけを登録する (REQ-OAUTH2-124)。
-      scope: 'offline_access',
-    })
-    expect(calls[1]).toMatchObject({
-      method: 'PATCH',
-      body: { ai_application_ids: ['app-claude'] },
-    })
-  })
-
-  //spec:covers REQ-OAUTH2-121: 同じ URL を許可したアプリケーションがあれば作らずに使い、外してもアプリケーションを消さない
-  it('reuses an existing application and removes it without deleting the application', async () => {
-    const calls = recordRequests((call) =>
-      call.url.endsWith('/api/admin/v1/mcp-resource-servers/s1')
+  //spec:covers REQ-OAUTH2-119: Group の候補は、追加する一覧の種別だけにし、割り当て済みのものを除く
+  it('offers only groups of the kind that the list holds', async () => {
+    recordRequests((call) =>
+      call.url.includes('/api/admin/v1/groups')
         ? Response.json({
-            ...server,
-            ai_application_ids: (call.body as { ai_application_ids: string[] }).ai_application_ids,
+            groups: [...groups, { ...groups[1]!, id: 'g3', name: 'Assigned editors' }],
           })
         : undefined,
     )
-    await renderPage({ applications: [claudeCode] })
-    fireEvent.click(screen.getByRole('button', { name: '追加' }))
-    await screen.findByRole('link', { name: 'Claude Code' })
-    fireEvent.click(screen.getByRole('button', { name: '外す' }))
-    await screen.findByText('まだ AI アプリを許可していません。')
-    expect(calls.map((call) => [call.method, call.body])).toEqual([
-      ['PATCH', { ai_application_ids: ['app-claude'] }],
-      ['PATCH', { ai_application_ids: [] }],
-    ])
+    await renderPage({
+      tuples: [
+        stage('use_read', { subject_type: 'group', subject_id: 'g3', subject_relation: 'member' }),
+      ],
+    })
+    const section = within(usersSection())
+    await chooseSelectValue(section.getByLabelText('種類'), 'group')
+    fireEvent.mouseDown(section.getByLabelText('名前'))
+    await screen.findByRole('option', { name: 'Editors' })
+    expect(screen.queryByRole('option', { name: 'Bots' })).toBeNull()
+    expect(screen.queryByRole('option', { name: 'Assigned editors' })).toBeNull()
+  })
+
+  //spec:covers REQ-OAUTH2-119: MCP サーバーの URL と、Claude Code での接続の手順を示す
+  it('shows the Claude Code command for the server', async () => {
+    await renderPage()
+    expect(
+      screen.getByText(
+        'claude mcp add --transport http team-docs https://idmagic.example/realms/t/mcp/s1',
+      ),
+    ).toBeTruthy()
   })
 })

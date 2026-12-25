@@ -7,7 +7,6 @@ import {
   listMcpResourceServers,
   listSamlIDPProfiles,
 } from '../../../api/admin'
-import { aiConnectionsOf } from '../../../features/admin-applications/AdminApplicationAssignments'
 import { AdminApplicationDetailPage } from '../../../features/admin-applications/AdminApplicationDetailPage'
 import { ENTRA_REALM } from '../../../features/admin-entra-federation/entraNavigation'
 import { requirePortalAccount } from '../../-guards'
@@ -38,7 +37,6 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/')({
       entraAssigned: entraAssignments ? entraAssignments.length > 0 : undefined,
       integrationEndpoints,
       samlIDPProfiles,
-      aiConnections: aiConnectionsOf(params.applicationId, servers),
       entitlementConnections: servers,
     }
   },

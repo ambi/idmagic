@@ -395,7 +395,14 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 			delegatingAgents = agents
 		}
 	}
-	granted, err := delegationsPermit(ctx, deps.Consents, tenantID, subject.Sub, delegatingAgents, delegatedScopes, now)
+	// 交換を経ていないトークンは、本人が認可画面で Agent のクライアントに同意して得たものである。
+	var direct agentConsent
+	if len(delegatingAgents) > 0 && subject.Act == nil {
+		if direct, err = consentToAgentClient(ctx, deps.Consents, deps.AgentRepo, tenantID, subject.Sub, subject.ClientID); err != nil {
+			return nil, err
+		}
+	}
+	granted, err := delegationsPermit(ctx, deps.Consents, direct, tenantID, subject.Sub, delegatingAgents, delegatedScopes, now)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +502,9 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 }
 
 // delegationsPermit は、agents のすべてに sub の付与があり、scopes の代行を許すかを判定する。
-func delegationsPermit(ctx context.Context, consents oauthports.ConsentRepository, tenantID, sub string, agents, scopes []string, now time.Time) (bool, error) {
+func delegationsPermit(
+	ctx context.Context, consents oauthports.ConsentRepository, direct agentConsent, tenantID, sub string, agents, scopes []string, now time.Time,
+) (bool, error) {
 	if len(agents) == 0 {
 		return true, nil
 	}
@@ -507,7 +516,7 @@ func delegationsPermit(ctx context.Context, consents oauthports.ConsentRepositor
 		if err != nil {
 			return false, err
 		}
-		if grant == nil || !grant.PermitsDelegation(scopes, now) {
+		if !slices.ContainsFunc(direct.grants(grant, agentID), func(c *oauthdomain.Consent) bool { return c.PermitsDelegation(scopes, now) }) {
 			return false, nil
 		}
 	}

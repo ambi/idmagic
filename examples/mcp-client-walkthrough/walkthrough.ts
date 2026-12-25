@@ -363,7 +363,7 @@ async function main() {
     return response?.ok ? true : undefined;
   });
   if (live) {
-    const { applicationID, assignment } = await configureLiveDemo(admin, server.id);
+    const { agentID, userAssignment, agentAssignment } = await configureLiveDemo(admin, server.id);
     if (verifyCimd) {
       const token = await loginWithAuthorizationCode(realm, tls.cert, resource);
       const requests: Recorded[] = [];
@@ -377,31 +377,31 @@ async function main() {
       const call = (document_id: string) => client.callTool({ name: "read_document", arguments: { document_id } });
       const allowed = await outcome(() => call("project-plan"));
       check("チーム内の文書", "交換した資格情報でストレージに届く", allowed, allowed === "ok" && upstream.calls.length === 1);
-      // 接続先が Claude Code を許可していなければ、アプリケーションの割り当てのない利用者はトークンを得ない。
-      await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, { ai_application_ids: [] });
+      // ユーザーの割当があっても、エージェントに割り当てていなければトークンを得ない。
+      await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [agentAssignment] });
       const unallowed = await outcome(() => loginWithAuthorizationCode(realm, tls.cert, resource));
-      check("許可していない AI アプリ", "認可で access_denied を返す", unallowed, unallowed.includes("access_denied"));
-      await admin("PATCH", `/api/admin/v1/mcp-resource-servers/${server.id}`, { ai_application_ids: [applicationID] });
-      await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [assignment] });
+      check("割り当てていないエージェント", "認可で access_denied を返す", unallowed, unallowed.includes("access_denied"));
+      await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [agentAssignment] });
+      await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [userAssignment] });
       const revoked = await outcome(() => call("project-plan"));
       check("割当の取消", "同じトークンの次の呼び出しをゲートウェイで拒否する", revoked, revoked !== "ok" && upstream.calls.length === 1);
-      await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [assignment] });
+      await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [userAssignment] });
       const agentToken = await directAgentToken(admin, realm, tls.cert);
       const direct = await fetch(upstream.url, {
         method: "POST", headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_document", arguments: { document_id: "project-plan" } } }),
       });
       check("ストレージへの直接呼び出し", "401 を返す", `HTTP ${direct.status}`, direct.status === 401 && upstream.calls.length === 1);
-      await admin("PATCH", `/api/admin/v1/applications/${applicationID}`, { status: "disabled" });
+      await admin("POST", `/api/admin/v1/agents/${agentID}/disable`);
       const disabled = await outcome(() => call("project-plan"));
-      check("CIMD アプリケーションの停止", "同じトークンの次の呼び出しを拒否する", disabled, disabled !== "ok" && upstream.calls.length === 1);
+      check("エージェントの無効化", "同じトークンの次の呼び出しを拒否する", disabled, disabled !== "ok" && upstream.calls.length === 1);
       return;
     }
-    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, applicationID);
+    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, agentID);
     console.log("ライブデモを起動しました。デモの終了は Ctrl+C です。");
-    console.log(`  接続先: ${resource}`);
+    console.log(`  MCP サーバー: ${resource}`);
     console.log(`  管理画面: ${realm}/admin`);
-    console.log(`  Claude Code のアプリケーション: ${realm}/admin/applications/${applicationID}`);
+    console.log(`  Claude Code のエージェント: ${realm}/admin/agents/${agentID}`);
     console.log(`  監査イベント: ${realm}/admin/audit_events`);
     console.log(`  デモ用のログイン: ${adminUser} / ${adminPassword}`);
     console.log(`  別の端末で実行: cd ${workspace}`);

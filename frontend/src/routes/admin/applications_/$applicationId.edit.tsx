@@ -7,7 +7,6 @@ import {
   listMcpResourceServers,
   listSamlIDPProfiles,
 } from '../../../api/admin'
-import { aiConnectionsOf } from '../../../features/admin-applications/AdminApplicationAssignments'
 import { AdminApplicationEditPage } from '../../../features/admin-applications/AdminApplicationEditPage'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
@@ -32,7 +31,6 @@ export const Route = createFileRoute('/admin/applications_/$applicationId/edit')
       samlIDPProfiles,
       userAttributes: attributeSchema?.attributes ?? [],
       directoryConnectors,
-      aiConnections: aiConnectionsOf(params.applicationId, servers),
       entitlementConnections: servers,
     }
   },

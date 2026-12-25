@@ -6,7 +6,9 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	agentusecases "github.com/ambi/idmagic/backend/idmanagement/agent/usecases"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -21,6 +23,8 @@ import (
 type AgentIssuanceDeps struct {
 	AgentRepo agentports.AgentRepository
 	UserRepo  userports.UserRepository
+	// GroupRepo は所有者の Group のメンバーを読む先である。nil の配線では、Group が所有する Agent への発行を拒否する。
+	GroupRepo groupports.GroupRepository
 	// Emit は区分を根拠とした拒否を監査へ流す。nil の配線では拒否そのものは変わらず、
 	// 記録だけが落ちる。
 	Emit func(spec.DomainEvent)
@@ -51,7 +55,7 @@ func ResolveIssuableAgent(ctx context.Context, deps AgentIssuanceDeps, clientID 
 	if !agent.IsActive() {
 		return nil, NewOAuthError("invalid_client", "agent is disabled or killed")
 	}
-	active, err := AgentOwnerIsActive(ctx, deps.UserRepo, agent)
+	active, err := AgentOwnerIsActive(ctx, deps.UserRepo, deps.GroupRepo, agent)
 	if err != nil {
 		return nil, err
 	}
@@ -61,9 +65,10 @@ func ResolveIssuableAgent(ctx context.Context, deps AgentIssuanceDeps, clientID 
 	return agent, nil
 }
 
-// RejectAgentClientWithoutKeyProof は、client が Agent に束縛されていて、その認証方式が
-// Agent のクライアントに許す方式でない (共有シークレットか none) 場合に invalid_client を返す
-// (REQ-OAUTH2-055)。束縛が無い client では何もしない。
+// RejectAgentClientWithoutKeyProof は、client が Agent に束縛されていて、その認証方式とグラントの
+// 組が Agent のクライアントに許すものでない場合に invalid_client を返す (REQ-OAUTH2-055)。
+// 共有シークレットはどのグラントも、公開クライアントはユーザーの代理以外を拒否する。
+// 束縛が無い client では何もしない。
 //
 // 束縛の作成時にも同じ条件で拒否しているが、束縛の後でクライアントの認証方式を
 // 変えられるので、トークン要求ごとのこの判定を正とする。Agent を解決しないグラント
@@ -75,7 +80,7 @@ func ResolveIssuableAgent(ctx context.Context, deps AgentIssuanceDeps, clientID 
 func RejectAgentClientWithoutKeyProof(
 	ctx context.Context, deps AgentIssuanceDeps, client *oauthdomain.OAuth2Client, grantType string, now time.Time,
 ) error {
-	if deps.AgentRepo == nil || client.AgentClientAuthMethodAllowed() {
+	if deps.AgentRepo == nil || client.AgentGrantAllowed(spec.GrantType(grantType)) {
 		return nil
 	}
 	tenantID := tenantports.TenantID(ctx)
@@ -114,6 +119,23 @@ func (i requestingAgentIssuer) SignAccessToken(ctx context.Context, in oauthport
 	return i.TokenIssuer.SignAccessToken(ctx, in)
 }
 
+// EmitForRequestingAgent は、トークンを要求したクライアントに束縛された Agent を、アクセストークンの発行の
+// 監査へ加える発行先を返す (REQ-OAUTH2-122)。ユースケースが Agent を記録済みならそのまま流す。
+// IssuerForRequestingAgent と同じ理由で、グラントごとに書き写さない。
+func EmitForRequestingAgent(emit func(spec.DomainEvent), agentID string) func(spec.DomainEvent) {
+	if emit == nil || agentID == "" {
+		return emit
+	}
+	return func(event spec.DomainEvent) {
+		if issued, ok := event.(*oauthdomain.AccessTokenIssued); ok && issued.AgentID == "" {
+			recorded := *issued
+			recorded.AgentID = agentID
+			event = &recorded
+		}
+		emit(event)
+	}
+}
+
 // AgentOwnerIsActive は agent の所有者がオフボードされていないかを返す。所有者を
 // 解決できない場合 (ハード削除、別テナント) は false で、fail-closed に倒す。
 // userRepo が nil の配線では判定を行わず true を返す。
@@ -121,20 +143,16 @@ func (i requestingAgentIssuer) SignAccessToken(ctx context.Context, in oauthport
 // ResolveIssuableAgent が client_id から Agent を引く経路とは別に、既に Agent を
 // 手元に持っている発行経路 (CIBA の auth_req_id 交換など) が、自身の段に合った
 // OAuth error code を選べるように分けてある。
-func AgentOwnerIsActive(ctx context.Context, userRepo userports.UserRepository, agent *agentdomain.Agent) (bool, error) {
+func AgentOwnerIsActive(ctx context.Context, userRepo userports.UserRepository, groupRepo groupports.GroupRepository, agent *agentdomain.Agent) (bool, error) {
 	if userRepo == nil || agent == nil {
 		return true, nil
 	}
-	owner, err := userRepo.FindBySub(ctx, agent.OwnerUserID)
-	if err != nil {
-		return false, err
-	}
-	return owner != nil && owner.TenantID == tenantports.TenantID(ctx) && owner.IsActive(), nil
+	return agentusecases.AgentOwners{Users: userRepo, Groups: groupRepo}.Active(ctx, agent)
 }
 
 // AgentRequiresHumanApproval は agent が人間の承認を記録する経路からしかトークンを
 // 得られない区分かを返す (REQ-OAUTH2-050)。承認を記録するのは現在 CIBA だけで、
-// client_credentials・トークン交換・ワークロード ID 連携による交換は true の Agent
+// client_credentials・トークン交換・ワークロード ID による交換は true の Agent
 // に対して拒否する。束縛された Agent がない client (agent == nil) は対象外。
 //
 // 判定は Supervised との一致ではなく Autonomous の否定で書く。区分に既知でない値が
@@ -163,7 +181,7 @@ func ResolveIssuableAgentWithoutApproval(
 }
 
 // RejectAgentIssuanceWithoutApproval は既に手元にある Agent へ同じ区分のゲートを適用する。
-// client_id から Agent を引かない経路 (ワークロード ID 連携の grant、subject_token が
+// client_id から Agent を引かない経路 (ワークロード ID の grant、subject_token が
 // 名指す Agent) のためにある。
 //
 // 拒否は RFC 6749 の unauthorized_client (認証済みクライアントがその grant type を使う

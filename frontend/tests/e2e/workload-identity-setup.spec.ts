@@ -104,7 +104,7 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
     // ワークロード ID 連携先は資格情報の画面では作らず、登録の画面へ案内する。
     await waitForText(
       view,
-      `No enabled workload identity provider exists for trust domain "${trustDomain}". Register one first.`,
+      `No enabled workload ID issuer exists for trust domain "${trustDomain}". Register one first.`,
     )
 
     await view.navigate(`${uiOrigin}/realms/default/admin/workload-identity/new`)
@@ -125,7 +125,7 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
     await setInputValue(view, '#agent-spiffe-id', `spiffe://${trustDomain}/agent`)
     await waitForText(
       view,
-      `Trust domain "${trustDomain}" is verified by workload identity provider "SPIRE ${suffix}".`,
+      `Trust domain "${trustDomain}" is verified by workload ID issuer "SPIRE ${suffix}".`,
     )
     await clickButtonByText(view, spiffeCredentialDictionary.en.create)
     await waitForText(view, spiffeCredentialDictionary.en.created)

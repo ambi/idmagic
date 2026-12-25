@@ -35,6 +35,7 @@ import type {
   AdminUserGroups,
   ApplicationAssignment,
   ApplicationStatus,
+  AgentSignInPolicyView,
   AppSignInPolicyView,
   TenantDefaultSignInPolicyView,
   SignInRule,
@@ -653,18 +654,6 @@ export async function deleteMcpGateway(csrfToken: string, id: string): Promise<v
   await request(
     `/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`,
     adminRequest(csrfToken, 'DELETE'),
-  )
-}
-
-// updateMcpResourceServerAIApplications は、接続先が AI アプリとして許可するアプリケーションだけを置き換える (REQ-OAUTH2-121)。
-export async function updateMcpResourceServerAIApplications(
-  csrfToken: string,
-  resourceServerID: string,
-  applicationIDs: string[],
-): Promise<McpResourceServer> {
-  return request(
-    `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`,
-    adminRequest(csrfToken, 'PATCH', { ai_application_ids: applicationIDs }),
   )
 }
 
@@ -1948,14 +1937,18 @@ export type RegisterAdminAgentInput = {
   name: string
   description?: string
   kind?: AdminAgent['kind']
+  // 所有者は一方だけを送る。登録で両方を省くと、操作した管理者が所有者になる (REQ-IDMANAGEMENT-073)。
   owner_user_id?: string
+  owner_group_id?: string
 }
 
 export type UpdateAdminAgentInput = {
   name?: string
   description?: string
   kind?: AdminAgent['kind']
+  // 所有者は一方だけを送る。登録で両方を省くと、操作した管理者が所有者になる (REQ-IDMANAGEMENT-073)。
   owner_user_id?: string
+  owner_group_id?: string
 }
 
 export async function registerAdminAgent(
@@ -2014,6 +2007,22 @@ export async function createAdminAgentKeyClient(
     token_endpoint_auth_method: 'private_key_jwt',
     ...keys,
   })
+}
+
+// createAdminAgentMetadataClient は、クライアント ID メタデータ文書の URL を client_id に使う公開クライアントを
+// 許可する。名前、リダイレクト URI、グラントは文書から得るので、上限のスコープだけを送る (REQ-OAUTH2-118)。
+export async function createAdminAgentMetadataClient(
+  csrfToken: string,
+  input: { metadataURL: string; scope: string },
+): Promise<string> {
+  const result = await request<{ client: { client_id: string } }>(
+    '/api/admin/v1/clients',
+    adminRequest(csrfToken, 'POST', {
+      client_id_metadata_document: input.metadataURL,
+      scope: input.scope,
+    }),
+  )
+  return result.client.client_id
 }
 
 // ワークロードのトークンで認証するクライアント（SPIFFE の JWT-SVID は spiffe_jwt）は鍵を
@@ -2450,6 +2459,27 @@ export async function updateAppSignInPolicy(
 ): Promise<AppSignInPolicyView> {
   return replaceResource<AppSignInPolicyView>(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/sign-in-policy`,
+    csrfToken,
+    { rules },
+    snapshot,
+  )
+}
+
+export async function getAgentSignInPolicy(id: string): Promise<AgentSignInPolicyView> {
+  return request<AgentSignInPolicyView>(
+    `/api/admin/v1/agents/${encodeURIComponent(id)}/sign-in-policy`,
+  )
+}
+
+// updateAgentSignInPolicy は Agent の上書きを置き換える。空の規則はテナントのデフォルトに戻す (REQ-OAUTH2-142)。
+export async function updateAgentSignInPolicy(
+  csrfToken: string,
+  id: string,
+  rules: SignInRule[],
+  snapshot?: object,
+): Promise<AgentSignInPolicyView> {
+  return replaceResource<AgentSignInPolicyView>(
+    `/api/admin/v1/agents/${encodeURIComponent(id)}/sign-in-policy`,
     csrfToken,
     { rules },
     snapshot,

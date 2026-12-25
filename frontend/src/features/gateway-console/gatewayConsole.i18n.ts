@@ -31,7 +31,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     ruleLimitWindowSeconds: '期間（秒）',
     ruleLimitBy: '数える単位',
     ruleLimitByAgent: 'エージェントごと',
-    ruleLimitByUser: '利用者ごと',
+    ruleLimitByUser: 'ユーザーごと',
     ruleLimitAdd: '上限を追加',
     ruleLimitRemove: '上限を削除',
     approvalConditionConflict:
@@ -42,7 +42,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     limitWindowRange: '期間は 1 から 2592000 秒（30 日）の整数で入力してください。',
     limitDuplicate: '同じ単位と期間の上限がほかにあります。',
     publicPath: '公開パス',
-    publicPathHelp: 'AI アプリが接続する URL：',
+    publicPathHelp: 'エージェントが接続する URL：',
     publicPathInvalid:
       '英小文字、数字、「-」の 63 文字以内で入力してください。先頭と末尾に「-」は使えません。',
     restIncomplete: '公開する操作を一つ以上選び、ツール名、説明、変更度を入力してください。',
@@ -82,7 +82,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     discoverClientIDHint: 'MCP サーバーの運用者は、次の client_id の一覧取得を許可してください：',
     serversTitle: 'MCP サーバー',
     serversDescription:
-      'AI アプリからの呼び出しを、IdMagic のゲートウェイが確かめてから中継する MCP サーバーです。',
+      'エージェントからの呼び出しを、IdMagic のゲートウェイが確かめてから中継する MCP サーバーです。',
     serversEmpty: '中継する MCP サーバーはまだありません。',
     addServer: 'MCP サーバーを追加',
     addServerDescription:
@@ -99,7 +99,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     authenticationTokenHelp: '中継先が IdMagic のトークンを検証します。',
     authenticationTokenEditHelp:
       '中継先が IdMagic のトークンを検証します。中継先の URL を変えるときは、変更後の URL を管理コンソールで MCP サーバーとして先に登録します。',
-    authenticationOAuthHelp: '利用者本人が連携した外部サービスのトークンを使います。',
+    authenticationOAuthHelp: 'ユーザー本人が連携した外部サービスのトークンを使います。',
     detecting: '中継先の認証を確認中…',
     detectedToken: '中継先は IdMagic のトークンを受け付けます。',
     detectedOAuth: '中継先が使う認可サーバーを検出しました。',
@@ -123,7 +123,7 @@ export const gatewayConsoleDictionary = defineDictionary(
       'この認可サーバーには自動で登録できません。OAuth クライアントを作成し、その値を入力します。',
     authorizationServer: '認可サーバー',
     authorizationServerConfirm:
-      '利用者はここでサインインして連携します。正しいことを確かめてから追加してください。',
+      'ユーザーはここでサインインして連携します。正しいことを確かめてから追加してください。',
     authorizationServerChanged:
       '中継先の認可サーバーが、確認した後に変わりました。検出し直した内容を確かめてください。',
     clientRegistrationFailed:
@@ -157,9 +157,9 @@ export const gatewayConsoleDictionary = defineDictionary(
     templateGoogle: 'Google Cloud で Web アプリケーションの OAuth クライアントを作成します。',
     templateMicrosoft:
       'Microsoft Entra で複数テナント対応のアプリを登録します。自社のテナントだけで使うアプリでは、続けて「カスタム」を選び、URL の organizations をテナント ID に置き換えます。',
-    templateSlack: 'Slack のアプリで PKCE を有効にし、利用者のスコープを追加します。',
+    templateSlack: 'Slack のアプリで PKCE を有効にし、ユーザーのスコープを追加します。',
     templateGithub: 'GitHub で OAuth App を作成します。',
-    templateBox: 'Box の開発者コンソールで、OAuth 2.0 の利用者認証を使うアプリを作成します。',
+    templateBox: 'Box の開発者コンソールで、OAuth 2.0 のユーザー認証を使うアプリを作成します。',
     tools: '公開するツール',
     toolsHelp:
       'ここにないツールは実行されません。変更度は、ツールを使える割り当ての段階を決めます。',
@@ -191,9 +191,8 @@ export const gatewayConsoleDictionary = defineDictionary(
     deleteFailed: '削除できませんでした。',
     deleteServerTitle: 'MCP サーバーを削除しますか？',
     deleteAggregationTitle: '集約を削除しますか？',
-    deleteServerDescription:
-      'AI アプリは公開 URL を使えなくなり、AI アプリの許可と割り当ても消えます。',
-    deleteServerConnector: '外部サービス「{name}」の設定と、利用者本人の接続もすべて消えます。',
+    deleteServerDescription: 'エージェントは公開 URL を使えなくなり、割り当ても消えます。',
+    deleteServerConnector: '外部サービス「{name}」の設定と、ユーザー本人の接続もすべて消えます。',
     bypassHeading: 'ゲートウェイを通らない呼び出しを防ぐ',
     bypassHelp:
       '中継先では、この公開鍵のサムプリント（JKT）に束縛したトークンだけを受け付けてください。',
@@ -224,7 +223,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     server: 'MCP サーバー',
     newServer: '新しく登録する',
     gatewayPublicURL: 'ゲートウェイの公開 URL',
-    gatewayPublicURLHelp: 'AI アプリが接続する URL です。登録後は変えられません。',
+    gatewayPublicURLHelp: 'エージェントが接続する URL です。登録後は変えられません。',
     removeProtectedTitle: 'この MCP サーバーを除きますか？',
     removeProtectedDescription:
       'ゲートウェイはこの MCP サーバーへの呼び出しを許可しなくなります。MCP サーバーの登録と割り当ては残ります。',
@@ -273,7 +272,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     limitWindowRange: 'Enter a whole number of seconds from 1 to 2592000 (30 days).',
     limitDuplicate: 'Another limit has the same units and window.',
     publicPath: 'Public path',
-    publicPathHelp: 'URL that AI apps connect to:',
+    publicPathHelp: 'URL that agents connect to:',
     publicPathInvalid:
       'Use up to 63 lowercase letters, digits, and hyphens. It cannot start or end with a hyphen.',
     restIncomplete:
@@ -313,7 +312,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     discoverClientIDHint: 'Ask the MCP server operator to allow listing for this client_id:',
     serversTitle: 'MCP servers',
     serversDescription:
-      'MCP servers that the IdMagic gateway relays after checking each call from AI apps.',
+      'MCP servers that the IdMagic gateway relays after checking each call from agents.',
     serversEmpty: 'No relayed MCP servers yet.',
     addServer: 'Add MCP server',
     addServerDescription:
@@ -427,7 +426,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     deleteServerTitle: 'Delete this MCP server?',
     deleteAggregationTitle: 'Delete this aggregation?',
     deleteServerDescription:
-      'AI apps can no longer use the public URL, and its AI app permissions and assignments are removed.',
+      'Agents can no longer use the public URL, and its assignments are removed.',
     deleteServerConnector:
       'The settings of the external service "{name}" and all linked user accounts are removed too.',
     bypassHeading: 'Block calls that bypass the gateway',
@@ -460,7 +459,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     server: 'MCP server',
     newServer: 'Register a new one',
     gatewayPublicURL: 'Public URL of the gateway',
-    gatewayPublicURLHelp: 'The URL that AI apps connect to. It cannot change after registration.',
+    gatewayPublicURLHelp: 'The URL that agents connect to. It cannot change after registration.',
     removeProtectedTitle: 'Remove this MCP server?',
     removeProtectedDescription:
       'The gateway no longer allows calls to this MCP server. Its registration and assignments remain.',

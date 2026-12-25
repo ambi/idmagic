@@ -215,14 +215,20 @@ func settingsFromRules(rules []policydomain.SignInRule) signInSettings {
 // アプリが独自ポリシーを持たなければ (=デフォルトを適用) 常に false。弱さは認証強度・再認証時間・
 // 許可ネットワークの 3 項目のいずれかで判定する。
 func AppPolicyWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, app *policydomain.AppSignInPolicy) bool {
-	if !app.Configured() {
+	return app != nil && rulesWeakerThanDefault(def, app.Rules)
+}
+
+// rulesWeakerThanDefault は、上書きの規則がデフォルトより弱いかを返す。有効な規則がなければデフォルトを
+// 適用するので false である。
+func rulesWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, override []policydomain.SignInRule) bool {
+	if !policydomain.Overrides(override) {
 		return false
 	}
 	var defSettings signInSettings
 	if def != nil {
 		defSettings = settingsFromRules(def.Rules)
 	}
-	appSettings := settingsFromRules(app.Rules)
+	appSettings := settingsFromRules(override)
 
 	// 認証強度: デフォルトが MFA 必須なのにアプリがそうでない。
 	if defSettings.requireMfa && !appSettings.requireMfa {
@@ -243,7 +249,7 @@ func AppPolicyWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, app
 	for _, level := range []policydomain.SignInRiskLevel{
 		policydomain.SignInRiskLow, policydomain.SignInRiskMedium, policydomain.SignInRiskHigh,
 	} {
-		if riskActionAt(app.Rules, level) < riskActionAt(defRules(def), level) {
+		if riskActionAt(override, level) < riskActionAt(defRules(def), level) {
 			return true
 		}
 	}

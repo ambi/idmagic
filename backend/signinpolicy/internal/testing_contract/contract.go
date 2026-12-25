@@ -13,10 +13,14 @@ import (
 	policyports "github.com/ambi/idmagic/backend/signinpolicy/ports"
 )
 
-// Fixture の ApplicationID と OtherApplicationID は TenantA のアプリケーションである。TenantB は分離を確かめる別のテナントである。
+// Fixture の ApplicationID と OtherApplicationID は TenantA のアプリケーション、AgentID と OtherAgentID は TenantA の
+// Agent である。TenantB は分離を確かめる別のテナントである。
 type Fixture struct {
 	Applications       policyports.SignInPolicyRepository
 	Defaults           policyports.DefaultSignInPolicyRepository
+	Agents             policyports.AgentSignInPolicyRepository
+	AgentID            string
+	OtherAgentID       string
 	TenantA            string
 	TenantB            string
 	ApplicationID      string
@@ -36,6 +40,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		{"アプリケーション別のテナント", applicationTenant},
 		{"アプリケーション別の更新", applicationUpdate},
 		{"テナントのデフォルト", defaults},
+		{"Agent 別のポリシー", agents},
 	} {
 		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
 	}
@@ -193,5 +198,57 @@ func defaults(t *testing.T, f Fixture) {
 	}
 	if got, err := f.Defaults.Get(ctx, f.TenantA); err != nil || got == nil || len(got.Rules) != 1 {
 		t.Fatalf("失敗した Update の後のポリシー = (%+v, %v)", got, err)
+	}
+}
+
+// agents は、Agent のポリシーのすべての規則を読み戻し、別のテナントとほかの Agent から引けず、更新が失敗すれば何も
+// 変えないことを確かめる。空の規則の保存は、テナントのデフォルトに戻す操作である。
+//
+//spec:covers REQ-OAUTH2-142: Agent のポリシーの規則をすべて読み戻し、別のテナントとほかの Agent からは見つからず、更新が失敗すれば何も変えず、空の規則で置き換えられること。
+func agents(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := context.Background()
+	get := func(tenantID, agentID string) *policydomain.AgentSignInPolicy {
+		t.Helper()
+		got, err := f.Agents.Get(ctx, tenantID, agentID)
+		if err != nil {
+			t.Fatalf("Get: %v", err)
+		}
+		return got
+	}
+	policy := &policydomain.AgentSignInPolicy{TenantID: f.TenantA, AgentID: f.AgentID, Rules: fullRules(f), CreatedAt: f.Now, UpdatedAt: f.Now.Add(time.Second)}
+	testing_roundtrip.RequireFullyPopulated(t, *policy, trustedDeviceFalse)
+	replace := func(next *policydomain.AgentSignInPolicy, wantCurrent bool) {
+		t.Helper()
+		if _, err := f.Agents.Update(ctx, f.TenantA, f.AgentID, func(current *policydomain.AgentSignInPolicy) (*policydomain.AgentSignInPolicy, error) {
+			if (current != nil) != wantCurrent {
+				t.Fatalf("Update に渡った現在の値 = %+v", current)
+			}
+			return next, nil
+		}); err != nil {
+			t.Fatalf("Update: %v", err)
+		}
+	}
+	replace(policy, false)
+	got := get(f.TenantA, f.AgentID)
+	if got == nil {
+		t.Fatal("保存したポリシーを読めない")
+	}
+	testing_roundtrip.AssertEqual(t, *policy, *got)
+	if leaked, other := get(f.TenantB, f.AgentID), get(f.TenantA, f.OtherAgentID); leaked != nil || other != nil {
+		t.Fatalf("別のテナントの Get = %+v、ほかの Agent の Get = %+v", leaked, other)
+	}
+	if _, err := f.Agents.Update(ctx, f.TenantA, f.AgentID, func(current *policydomain.AgentSignInPolicy) (*policydomain.AgentSignInPolicy, error) {
+		current.Rules = nil
+		return nil, errNoChange
+	}); !errors.Is(err, errNoChange) {
+		t.Fatalf("失敗する Update: %v", err)
+	}
+	if got := get(f.TenantA, f.AgentID); got == nil || len(got.Rules) != 1 {
+		t.Fatalf("失敗した Update の後のポリシー = %+v", got)
+	}
+	replace(&policydomain.AgentSignInPolicy{TenantID: f.TenantA, AgentID: f.AgentID, CreatedAt: f.Now, UpdatedAt: f.Now}, true)
+	if got := get(f.TenantA, f.AgentID); got == nil || len(got.Rules) != 0 {
+		t.Fatalf("空の規則で置き換えた後のポリシー = %+v", got)
 	}
 }

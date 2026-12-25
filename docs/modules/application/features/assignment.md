@@ -31,7 +31,7 @@
 - 利用者にもその Group にも割り当てがない場合、Application は、フェデレーションを拒否する。
 - 無効なアプリケーションへのフェデレーションを要求された場合、Application は、フェデレーションを拒否する。
 - アプリケーションに関連付けていないプロトコル設定へのフェデレーションでは、Application は、割り当てを求めない。
-- 接続先が AI アプリとして許可したアプリケーションへの認可を OAuth2 から確かめられたとき、Application は、割り当てを確かめず、アプリケーションが有効かとサインインポリシーだけを評価し、接続先の割当の確認を OAuth2（[REQ-OAUTH2-122](../../oauth2/features/authorization.md#req-oauth2-122-ai-アプリのトークンはai-アプリを許可した接続先に割当のある利用者にだけ発行する)）に委ねる。
+- Agent に束縛したクライアントのアプリケーションについて OAuth2 から確かめられたとき、Application は、割り当てとサインインポリシーを確かめず、アプリケーションが有効かだけを答え、ほかの確認を OAuth2（[REQ-OAUTH2-122](../../oauth2/features/authorization.md#req-oauth2-122-agent-がユーザーの代理で得るトークンはユーザーと-agent-の両方に割当のある-mcp-サーバーにだけ発行する)）に委ねる。
 - **例**：EX-APPLICATION-011-01、EX-APPLICATION-011-02
 
 #### REQ-APPLICATION-012 hidden の割り当てはポータル一覧から除外するがプロトコルの利用は許可する

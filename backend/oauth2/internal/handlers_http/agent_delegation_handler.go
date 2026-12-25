@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
@@ -71,7 +72,7 @@ func (d Deps) toAccountAgentDelegation(ctx context.Context, tenantID string, gra
 	}
 	if agent != nil {
 		response.AgentName = agent.Name
-		response.OwnerName = d.resolveUsername(ctx, usernames, agent.OwnerUserID)
+		response.OwnerName = d.agentOwnerName(ctx, usernames, agent)
 	}
 	return response, nil
 }
@@ -92,7 +93,7 @@ func (d Deps) handleListDelegableAgents(c *echo.Context) error {
 		for _, agent := range agents {
 			if agent.IsActive() {
 				response = append(response, delegableAgentResponse{
-					AgentID: agent.ID, Name: agent.Name, OwnerName: d.resolveUsername(ctx, usernames, agent.OwnerUserID),
+					AgentID: agent.ID, Name: agent.Name, OwnerName: d.agentOwnerName(ctx, usernames, agent),
 				})
 			}
 		}
@@ -229,4 +230,19 @@ func (d Deps) handleListAdminAgentDelegations(c *echo.Context) error {
 		}
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"delegations": response})
+}
+
+// agentOwnerName は所有者の表示名を返す。読めない所有者は空にし、一覧は失敗させない。
+func (d Deps) agentOwnerName(ctx context.Context, usernames map[string]string, agent *agentdomain.Agent) string {
+	if agent.OwnerGroupID == "" {
+		return d.resolveUsername(ctx, usernames, agent.OwnerUserID)
+	}
+	if d.GroupRepo == nil {
+		return ""
+	}
+	group, err := d.GroupRepo.FindByID(ctx, agent.TenantID, agent.OwnerGroupID)
+	if err != nil || group == nil {
+		return ""
+	}
+	return group.Name
 }

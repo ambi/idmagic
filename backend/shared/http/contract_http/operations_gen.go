@@ -3246,6 +3246,25 @@ func (GetAdminAgentGuardrailPolicy) Status404(c *echo.Context, body Body) error 
 	return body.writeWith(c, 404)
 }
 
+// GetAdminAgentSignInPolicy は操作 GetAdminAgentSignInPolicy が宣言した状態コードの応答だけを書く。
+type GetAdminAgentSignInPolicy struct{}
+
+func (GetAdminAgentSignInPolicy) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetAdminAgentSignInPolicy) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (GetAdminAgentSignInPolicy) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (GetAdminAgentSignInPolicy) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 // GetAdminApplication は操作 GetAdminApplication が宣言した状態コードの応答だけを書く。
 type GetAdminApplication struct{}
 
@@ -8674,6 +8693,33 @@ func (UpdateAccessReviewPlan) Status403(c *echo.Context, body Body) error {
 
 func (UpdateAccessReviewPlan) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
+}
+
+// UpdateAdminAgentSignInPolicy は操作 UpdateAdminAgentSignInPolicy が宣言した状態コードの応答だけを書く。
+type UpdateAdminAgentSignInPolicy struct{}
+
+func (UpdateAdminAgentSignInPolicy) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateAdminAgentSignInPolicy) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateAdminAgentSignInPolicy) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateAdminAgentSignInPolicy) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateAdminAgentSignInPolicy) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (UpdateAdminAgentSignInPolicy) Status412(c *echo.Context, body Body) error {
+	return body.writeWith(c, 412)
 }
 
 // UpdateAdminApplication は操作 UpdateAdminApplication が宣言した状態コードの応答だけを書く。

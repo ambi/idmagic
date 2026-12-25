@@ -124,6 +124,27 @@ type TenantDefaultSignInPolicy struct {
 	UpdatedAt time.Time    `json:"updated_at"`
 }
 
+// AgentSignInPolicy は、ユーザーが Agent に代理を任せるサインインの条件。
+// 有効な規則を持つとテナントデフォルトを上書き (置換) する。
+type AgentSignInPolicy struct {
+	TenantID  string       `json:"tenant_id"`
+	AgentID   string       `json:"agent_id"`
+	Rules     []SignInRule `json:"rules"`
+	CreatedAt time.Time    `json:"created_at"`
+	UpdatedAt time.Time    `json:"updated_at"`
+}
+
+// AgentSignInPolicyUpdated は Agent の sign-in policy を更新した event。
+type AgentSignInPolicyUpdated struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	ActorUserID string    `json:"actorUserId"`
+	AgentID     string    `json:"agentId"`
+}
+
+func (e *AgentSignInPolicyUpdated) EventType() string     { return "AgentSignInPolicyUpdated" }
+func (e *AgentSignInPolicyUpdated) OccurredAt() time.Time { return e.At }
+
 // AppSignInPolicyUpdated は Application の sign-in policy を更新した event。
 type AppSignInPolicyUpdated struct {
 	At            time.Time `json:"-"`

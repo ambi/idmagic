@@ -55,7 +55,6 @@ describe('adminNavItems', () => {
           ['ユーザー', '/realms/test-tenant/admin/users'],
           ['グループ', '/realms/test-tenant/admin/groups'],
           ['エージェント', '/realms/test-tenant/admin/agents'],
-          ['ワークロード ID 連携', '/realms/test-tenant/admin/workload-identity'],
           ['ユーザー属性', '/realms/test-tenant/admin/tenant/attributes'],
           ['グループ属性', '/realms/test-tenant/admin/tenant/group_attributes'],
           ['ディレクトリ同期', '/realms/test-tenant/admin/directory-connectors'],

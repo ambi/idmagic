@@ -27,3 +27,17 @@ type DefaultSignInPolicyRepository interface {
 	Save(ctx context.Context, policy *policydomain.TenantDefaultSignInPolicy) error
 	Update(ctx context.Context, tenantID string, change func(*policydomain.TenantDefaultSignInPolicy) (*policydomain.TenantDefaultSignInPolicy, error)) (*policydomain.TenantDefaultSignInPolicy, error)
 }
+
+// AgentLookup は、Agent の保存表現を受け取らずに同じテナントの実在だけを確認する。
+type AgentLookup interface {
+	AgentExists(ctx context.Context, tenantID, agentID string) (bool, error)
+}
+
+// AgentSignInPolicyRepository は Agent の sign-in policy の永続境界。Agent を削除するとポリシーも消えるので、
+// 削除の操作は持たない (REQ-OAUTH2-142)。
+type AgentSignInPolicyRepository interface {
+	// Get は agent_id に一致する policy を返す。未設定か別のテナントの Agent なら (nil, nil)。
+	Get(ctx context.Context, tenantID, agentID string) (*policydomain.AgentSignInPolicy, error)
+	// Update は現在の値に change を適用して保存する。change が失敗すれば何も変えない。
+	Update(ctx context.Context, tenantID, agentID string, change func(*policydomain.AgentSignInPolicy) (*policydomain.AgentSignInPolicy, error)) (*policydomain.AgentSignInPolicy, error)
+}

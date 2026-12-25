@@ -386,6 +386,11 @@ export type AppSignInPolicyView = {
   weaker_than_default: boolean
 }
 
+// AgentSignInPolicyView は、Agent の上書き、テナントのデフォルト、実効の規則を分けて持つ (REQ-OAUTH2-142)。
+export type AgentSignInPolicyView = Omit<AppSignInPolicyView, 'policy'> & {
+  policy: { agent_id: string; rules: SignInRule[] }
+}
+
 // プロトコル設定はアプリ詳細で解決される。OAuth2 client / WS-Fed RP の実設定を映す。
 // advanced 項目を含め、低レベル client 画面を廃してアプリ編集画面に集約する。
 // client_type / token_endpoint_auth_method / fapi_profile は更新契約上の不変項目で表示専用。
@@ -676,8 +681,6 @@ export type McpResourceServer = {
   gateway_dpop_jwk?: Record<string, unknown>
   // downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
   downstream?: McpDownstreamDestination
-  // ai_application_ids はこの接続先が AI アプリとして許可した OIDC のアプリケーションの ID である (REQ-OAUTH2-121)。
-  ai_application_ids?: string[]
   state: 'active' | 'disabled'
   created_at: string
   updated_at: string
@@ -973,7 +976,9 @@ export type AdminAgent = {
   name: string
   description?: string
   kind: 'autonomous' | 'supervised'
-  owner_user_id: string
+  // 所有者は User か Group のどちらか一つである (REQ-IDMANAGEMENT-073)。
+  owner_user_id?: string
+  owner_group_id?: string
   status: 'active' | 'disabled' | 'killed'
   client_ids: string[]
   created_at: string

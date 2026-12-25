@@ -9,7 +9,7 @@ import { StepUpRequiredError, UnauthenticatedError } from '../../api/core'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { widestStage } from '../admin-mcp-resource-servers/mcpStageCheck'
+import { widestStage } from './agentStage'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import {
   type GatewayTool,
@@ -401,7 +401,7 @@ function McpConnectionCheckCard({
       case 'assignment_no_credentials':
         return { text: t.gapAssignmentNoCredentials, href: agentPage('/credentials') }
       case 'assignment_unassigned':
-        return { text: t.gapAssignmentUnassigned, href: connectionPage }
+        return { text: t.gapAssignmentUnassigned, href: agentPage('/resources') }
       case 'assignment_unknown':
         return { text: t.gapAssignmentUnknown, href: connectionPage }
       case 'agent_guardrail_resource':

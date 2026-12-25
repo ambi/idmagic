@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-agent-create`　`/admin/agents/new`
 
-責任者と初期の資格情報・アクセスを指定する
+責任者と認証の方法を指定する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 基本情報と責任者（区分は autonomous で登録し、選ばせない）、ワークロード ID 連携、公開鍵、後で設定するの選択、登録済みのワークロード ID 連携先の選択または登録への案内と、発行元の形式に合わせた主体の入力、公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択、利用する接続先（割当は接続先の画面で行う）、段階ごとの進捗と失敗した段階からの再試行、登録後の、エージェントを動かす環境に設定する値と、トークンを得る設定の例 |
+| 表示内容 | 基本情報と、責任者のユーザーまたはグループ、ユーザーがサインインして使う（クライアント ID メタデータ文書の URL）、ワークロード ID、公開鍵、後で設定するの選択、Claude Code の候補と URL の直接入力、ユーザーの代理でだけ動くことの説明、トークンの発行に人の承認を求めるかのオンとオフ、登録済みのワークロード ID 発行元の選択または登録への案内と、発行元の形式に合わせた主体の入力、公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択、段階ごとの進捗と失敗した段階からの再試行、登録後の、エージェントを動かす環境に設定する値と、トークンを得る設定の例、MCP サーバーを割り当てる画面への導線 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,11 +28,11 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| assign | success | 接続先で割り当てる | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
-| save | ready | 登録 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.IdManagement.Operations.RegisterAgent、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding | Agent、資格情報と関連付けを順に登録し、結果、設定の例と接続先で割り当てる導線を表示する | [Agent の登録](admin-agent-create.md) / success | 対象の識別子と操作の入力値 |
+| assign | success | MCP サーバーを割り当てる | 常時 | UI 内の操作 | 移動先を表示する | [Agent への MCP サーバーの割り当て](admin-agent-resources.md) / ready | なし |
+| save | ready | 登録 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.IdManagement.Operations.RegisterAgent、IdMagic.OAuth2.Operations.CreateAdminOAuth2Client、IdMagic.IdManagement.Operations.BindAgentCredential、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding | Agent、資格情報と関連付けを順に登録し、結果、設定の例と MCP サーバーを割り当てる導線を表示する | [Agent の登録](admin-agent-create.md) / success | 対象の識別子と操作の入力値 |
 | retry | ready | 失敗した登録を再試行 | 途中の段階が失敗 | UI 内の操作 | 作成済みの対象を保ち、残りの設定を再試行する | [Agent の登録](admin-agent-create.md) / ready | 対象の識別子と操作の入力値 |
 | detail | success | 作成した Agent を開く | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
-| registerProvider | ready | ワークロード ID 連携先を登録 | 常時 | UI 内の操作 | 移動先を表示する | [連携先の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |
+| registerProvider | ready | ワークロード ID 発行元を追加 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |
 | cancel | ready | キャンセルまたは戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 一覧](admin-agents.md) / ready | なし |
 
 ## 表示状態
