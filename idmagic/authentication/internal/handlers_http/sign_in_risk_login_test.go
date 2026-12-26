@@ -24,6 +24,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
@@ -63,6 +64,8 @@ type riskServerOptions struct {
 	enrollmentBypass bool
 	// leaked は、漏洩したものとして照合器が答えるパスワードである。空なら照合器を配線しない。
 	leaked string
+	// intelligence は要求元の IP の情報を引く先である。nil なら配線しない。
+	intelligence ipintelligenceports.Intelligence
 }
 
 // leakedPasswords は、自身と同じパスワードだけを漏洩したものと答える照合器である。
@@ -125,6 +128,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		MfaFactorRepo:           memory.MfaFactorRepo,
 		MfaEnrollmentBypassRepo: memory.MfaEnrollmentBypassRepo,
 		SignInRiskRepo:          memory.SignInRiskRepo,
+		IPIntelligence:          opts.intelligence,
 		UserRiskRepo:            memory.UserRiskRepo,
 		PasswordHistoryRepo:     memory.PasswordHistoryRepo,
 		PasswordResetTokenStore: memory.PasswordResetTokenStore,

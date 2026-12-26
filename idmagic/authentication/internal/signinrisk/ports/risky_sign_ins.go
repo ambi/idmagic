@@ -25,6 +25,8 @@ type RiskySignIn struct {
 	RiskLevel   string
 	RiskSignals []string
 	IP          string
+	// CountryCode は IP から推定した国。得られなければ空である。
+	CountryCode string
 	UserAgent   string
 	// Hashes は見慣れた性質の ValueHash と同じ計算の値である。
 	Hashes PropertyHashes
@@ -68,10 +70,11 @@ type RiskySignInRepository interface {
 	ListPageBefore(ctx context.Context, filter RiskySignInFilter, before *RiskySignInPosition, limit int) ([]RiskySignIn, error)
 	Count(ctx context.Context, filter RiskySignInFilter) (int64, error)
 	// Review は確認の状態と見慣れた性質を一緒に確定する。ConfirmedSafe は記録の性質を At に使われた
-	// ものとして記録し、ConfirmedCompromised は消す。既に同じ状態なら何も変えずに changed を false に
+	// ものとして記録し、ConfirmedCompromised は消し、
+	// User の直前の位置も消す。既に同じ状態なら何も変えずに changed を false に
 	// する。記録がなければ nil を返す。
 	Review(ctx context.Context, review Review) (signIn *RiskySignIn, changed bool, err error)
-	// DeleteAllForSub は User の記録をすべて消す。User の完全削除が呼ぶ。
+	// DeleteAllForSub は User の記録と直前の位置をすべて消す。User の完全削除が呼ぶ。
 	DeleteAllForSub(ctx context.Context, userID string) error
 	// DeleteDetectedBefore は cutoff より前のサインインの記録を消す。保持期間の掃除が呼ぶ。
 	DeleteDetectedBefore(ctx context.Context, cutoff time.Time) (int64, error)

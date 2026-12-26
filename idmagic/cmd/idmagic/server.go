@@ -133,6 +133,13 @@ func Run() error {
 	} else if fingerprint != "" {
 		logger.Info(context.Background(), "Kerberos trust configured", "configuration_sha256", fingerprint)
 	}
+	if watch, err := deps.Authentication.ConfigureIPIntelligence(api.IPIntelligenceDatabases, api.TorExitListFile); err != nil {
+		return fmt.Errorf("configure IP intelligence: %w", err)
+	} else if watch != nil {
+		logger.Info(context.Background(), "IP intelligence loaded",
+			"databases", len(api.IPIntelligenceDatabases), "tor_exit_list", api.TorExitListFile != "")
+		go watch(ctx)
+	}
 
 	e := echo.New()
 

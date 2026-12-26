@@ -13,7 +13,7 @@ func (d Deps) emitAuthenticationFailure(c *echo.Context, username, reason string
 	if d.Emit != nil {
 		d.Emit(&authdomain.AuthenticationFailed{
 			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), Username: username, Reason: reason,
-			IP: c.RealIP(), UserAgent: c.Request().UserAgent(),
+			IP: c.RealIP(), CountryCode: d.ClientIPIntelligence(c).CountryCode, UserAgent: c.Request().UserAgent(),
 		})
 	}
 }

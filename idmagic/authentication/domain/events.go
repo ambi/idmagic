@@ -38,6 +38,7 @@ type SignInRiskDetected struct {
 	RiskLevel   string    `json:"riskLevel"`
 	RiskSignals []string  `json:"riskSignals"`
 	IP          string    `json:"ip,omitempty"`
+	CountryCode string    `json:"countryCode,omitempty"`
 	UserAgent   string    `json:"userAgent,omitempty"`
 }
 

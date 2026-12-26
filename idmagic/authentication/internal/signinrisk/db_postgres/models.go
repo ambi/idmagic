@@ -22,6 +22,9 @@ type RiskySignIn struct {
 	UserAgent        string
 	DeviceHash       string
 	NetworkHash      string
+	CountryHash      string
+	AsnHash          string
+	CountryCode      string
 	State            string
 	ReviewedByUserID pgtype.UUID
 	ReviewedAt       pgtype.Timestamptz

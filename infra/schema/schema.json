@@ -4479,7 +4479,7 @@
         {
           "name": "familiar_sign_in_properties_kind_check",
           "type": "CHECK",
-          "def": "CHECK ((kind = ANY (ARRAY['device'::text, 'network'::text])))",
+          "def": "CHECK ((kind = ANY (ARRAY['device'::text, 'network'::text, 'country'::text, 'asn'::text])))",
           "table": "public.familiar_sign_in_properties",
           "referenced_table": "",
           "columns": [
@@ -5832,6 +5832,136 @@
           "type": "FOREIGN KEY",
           "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
           "table": "public.known_sign_in_devices",
+          "referenced_table": "public.users",
+          "columns": [
+            "user_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "public.last_sign_in_locations",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "latitude",
+          "type": "double precision",
+          "nullable": false
+        },
+        {
+          "name": "longitude",
+          "type": "double precision",
+          "nullable": false
+        },
+        {
+          "name": "accuracy_radius_km",
+          "type": "double precision",
+          "nullable": false
+        },
+        {
+          "name": "signed_in_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "last_sign_in_locations_idle_idx",
+          "def": "CREATE INDEX last_sign_in_locations_idle_idx ON public.last_sign_in_locations USING btree (signed_in_at)",
+          "table": "public.last_sign_in_locations",
+          "columns": [
+            "signed_in_at"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_pkey",
+          "def": "CREATE UNIQUE INDEX last_sign_in_locations_pkey ON public.last_sign_in_locations USING btree (user_id)",
+          "table": "public.last_sign_in_locations",
+          "columns": [
+            "user_id"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_tenant_idx",
+          "def": "CREATE INDEX last_sign_in_locations_tenant_idx ON public.last_sign_in_locations USING btree (tenant_id)",
+          "table": "public.last_sign_in_locations",
+          "columns": [
+            "tenant_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "last_sign_in_locations_accuracy_radius_km_check",
+          "type": "CHECK",
+          "def": "CHECK ((accuracy_radius_km >= (0)::double precision))",
+          "table": "public.last_sign_in_locations",
+          "referenced_table": "",
+          "columns": [
+            "accuracy_radius_km"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_latitude_check",
+          "type": "CHECK",
+          "def": "CHECK (((latitude >= ('-90'::integer)::double precision) AND (latitude <= (90)::double precision)))",
+          "table": "public.last_sign_in_locations",
+          "referenced_table": "",
+          "columns": [
+            "latitude"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_longitude_check",
+          "type": "CHECK",
+          "def": "CHECK (((longitude >= ('-180'::integer)::double precision) AND (longitude <= (180)::double precision)))",
+          "table": "public.last_sign_in_locations",
+          "referenced_table": "",
+          "columns": [
+            "longitude"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (user_id)",
+          "table": "public.last_sign_in_locations",
+          "referenced_table": "",
+          "columns": [
+            "user_id"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_tenant_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.last_sign_in_locations",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "last_sign_in_locations_user_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "table": "public.last_sign_in_locations",
           "referenced_table": "public.users",
           "columns": [
             "user_id"
@@ -9598,6 +9728,24 @@
           "name": "network_hash",
           "type": "text",
           "nullable": false
+        },
+        {
+          "name": "country_hash",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "asn_hash",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
+        },
+        {
+          "name": "country_code",
+          "type": "text",
+          "nullable": false,
+          "default": "''::text"
         },
         {
           "name": "state",
@@ -15039,6 +15187,32 @@
         "user_id"
       ],
       "cardinality": "zero_or_more",
+      "parent_table": "public.users",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.last_sign_in_locations",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.last_sign_in_locations",
+      "columns": [
+        "user_id"
+      ],
+      "cardinality": "zero_or_one",
       "parent_table": "public.users",
       "parent_columns": [
         "id"

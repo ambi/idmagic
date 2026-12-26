@@ -314,6 +314,7 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 		LoginAttemptThrottle:    m.LoginAttemptThrottle,
 
 		SignInRiskRepo:       m.SignInRiskRepo,
+		IPIntelligence:       m.IPIntelligence,
 		UserRiskRepo:         m.UserRiskRepo,
 		SentinelPasswordHash: m.SentinelPasswordHash,
 		TenantSaltStore:      d.TenantSaltStore,

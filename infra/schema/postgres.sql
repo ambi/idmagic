@@ -352,7 +352,7 @@ CREATE INDEX known_sign_in_devices_idle_idx
 CREATE TABLE familiar_sign_in_properties (
     tenant_id UUID NOT NULL,
     user_id UUID NOT NULL,
-    kind TEXT NOT NULL CHECK (kind IN ('device', 'network')),
+    kind TEXT NOT NULL CHECK (kind IN ('device', 'network', 'country', 'asn')),
     value_hash TEXT NOT NULL,
     first_seen_at TIMESTAMPTZ NOT NULL,
     last_seen_at TIMESTAMPTZ NOT NULL,
@@ -366,6 +366,24 @@ CREATE TABLE familiar_sign_in_properties (
 CREATE INDEX familiar_sign_in_properties_idle_idx
     ON familiar_sign_in_properties (last_seen_at);
 
+CREATE TABLE last_sign_in_locations (
+    user_id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    accuracy_radius_km DOUBLE PRECISION NOT NULL CHECK (accuracy_radius_km >= 0),
+    signed_in_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT last_sign_in_locations_tenant_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    CONSTRAINT last_sign_in_locations_user_fkey
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX last_sign_in_locations_tenant_idx
+    ON last_sign_in_locations (tenant_id);
+CREATE INDEX last_sign_in_locations_idle_idx
+    ON last_sign_in_locations (signed_in_at);
+
 CREATE TABLE risky_sign_ins (
     id UUID PRIMARY KEY,
     tenant_id UUID NOT NULL,
@@ -378,6 +396,9 @@ CREATE TABLE risky_sign_ins (
     user_agent TEXT NOT NULL,
     device_hash TEXT NOT NULL,
     network_hash TEXT NOT NULL,
+    country_hash TEXT NOT NULL DEFAULT '',
+    asn_hash TEXT NOT NULL DEFAULT '',
+    country_code TEXT NOT NULL DEFAULT '',
     state TEXT NOT NULL DEFAULT 'unreviewed'
         CHECK (state IN ('unreviewed', 'confirmed_safe', 'confirmed_compromised')),
     reviewed_by_user_id UUID,

@@ -8,6 +8,7 @@ package handlers_http
 
 import (
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
+	ipintelligencehttp "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/handlers_http"
 	mfahttp "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/handlers_http"
 	passwordhttp "github.com/ambi/idmagic/idmagic/authentication/internal/password/handlers_http"
 	recoveryhttp "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/handlers_http"
@@ -81,6 +82,7 @@ func RegisterRoutes(
 	g.GET("/api/admin/v1/risky-sign-ins", func(c *echo.Context) error { return sessionhttp.HandleListRiskySignIns(d, c) })
 	g.POST("/api/admin/v1/risky-sign-ins/:id/confirm-safe", func(c *echo.Context) error { return sessionhttp.HandleConfirmRiskySignInSafe(d, c) })
 	g.POST("/api/admin/v1/risky-sign-ins/:id/confirm-compromised", func(c *echo.Context) error { return sessionhttp.HandleConfirmRiskySignInCompromised(d, c) })
+	g.GET("/api/admin/v1/ip-data-sources", func(c *echo.Context) error { return ipintelligencehttp.HandleListIPDataSources(d, c) })
 	g.GET("/api/admin/v1/authentication-event-buckets", func(c *echo.Context) error { return handleListAuthEventBuckets(d, c) })
 	g.POST("/api/admin/v1/users/:sub/mfa-enrollment-bypass", func(c *echo.Context) error { return mfahttp.HandleIssueMfaEnrollmentBypass(d, c) })
 	g.DELETE("/api/admin/v1/users/:sub/mfa-enrollment-bypass", func(c *echo.Context) error { return mfahttp.HandleRevokeMfaEnrollmentBypass(d, c) })

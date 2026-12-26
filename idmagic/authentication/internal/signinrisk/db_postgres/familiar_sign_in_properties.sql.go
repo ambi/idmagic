@@ -40,7 +40,29 @@ SELECT
         WHERE p.tenant_id = $1 AND p.user_id = $2
           AND p.last_seen_at >= $3
           AND p.kind = 'network' AND p.value_hash = $5
-    )::boolean AS network_familiar
+    )::boolean AS network_familiar,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = $1 AND p.user_id = $2
+          AND p.last_seen_at >= $3 AND p.kind = 'country'
+    )::boolean AS has_country_history,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = $1 AND p.user_id = $2
+          AND p.last_seen_at >= $3
+          AND p.kind = 'country' AND p.value_hash = $6
+    )::boolean AS country_familiar,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = $1 AND p.user_id = $2
+          AND p.last_seen_at >= $3 AND p.kind = 'asn'
+    )::boolean AS has_asn_history,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = $1 AND p.user_id = $2
+          AND p.last_seen_at >= $3
+          AND p.kind = 'asn' AND p.value_hash = $7
+    )::boolean AS asn_familiar
 `
 
 type FindFamiliarityParams struct {
@@ -49,12 +71,18 @@ type FindFamiliarityParams struct {
 	Since       time.Time
 	DeviceHash  string
 	NetworkHash string
+	CountryHash string
+	AsnHash     string
 }
 
 type FindFamiliarityRow struct {
-	HasHistory      bool
-	DeviceFamiliar  bool
-	NetworkFamiliar bool
+	HasHistory        bool
+	DeviceFamiliar    bool
+	NetworkFamiliar   bool
+	HasCountryHistory bool
+	CountryFamiliar   bool
+	HasAsnHistory     bool
+	AsnFamiliar       bool
 }
 
 // 最後の利用が since 以降の性質だけを照合する。保持期間の掃除の前でも古い性質を見慣れたものにしない。
@@ -65,9 +93,19 @@ func (q *Queries) FindFamiliarity(ctx context.Context, arg FindFamiliarityParams
 		arg.Since,
 		arg.DeviceHash,
 		arg.NetworkHash,
+		arg.CountryHash,
+		arg.AsnHash,
 	)
 	var i FindFamiliarityRow
-	err := row.Scan(&i.HasHistory, &i.DeviceFamiliar, &i.NetworkFamiliar)
+	err := row.Scan(
+		&i.HasHistory,
+		&i.DeviceFamiliar,
+		&i.NetworkFamiliar,
+		&i.HasCountryHistory,
+		&i.CountryFamiliar,
+		&i.HasAsnHistory,
+		&i.AsnFamiliar,
+	)
 	return &i, err
 }
 

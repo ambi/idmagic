@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 )
 
@@ -22,10 +23,20 @@ type Repository struct {
 	mu       sync.Mutex
 	lastSeen map[propertyKey]time.Time
 	signIns  map[string]signinriskports.RiskySignIn
+	// locations は User の ID ごとの直前の位置である。User の ID はテナントをまたいで一意である。
+	locations map[string]tenantLocation
+}
+
+type tenantLocation struct {
+	tenantID string
+	location authdomain.SignInLocation
 }
 
 func NewRepository() *Repository {
-	return &Repository{lastSeen: map[propertyKey]time.Time{}, signIns: map[string]signinriskports.RiskySignIn{}}
+	return &Repository{
+		lastSeen: map[propertyKey]time.Time{}, signIns: map[string]signinriskports.RiskySignIn{},
+		locations: map[string]tenantLocation{},
+	}
 }
 
 func (r *Repository) Familiarity(
@@ -39,11 +50,17 @@ func (r *Repository) Familiarity(
 			continue
 		}
 		out.HasHistory = true
+		out.HasCountryHistory = out.HasCountryHistory || key.kind == signinriskports.PropertyCountry
+		out.HasASNHistory = out.HasASNHistory || key.kind == signinriskports.PropertyASN
 		switch {
 		case key.kind == signinriskports.PropertyDevice && hashes.Device != "" && key.valueHash == hashes.Device:
 			out.DeviceFamiliar = true
 		case key.kind == signinriskports.PropertyNetwork && hashes.Network != "" && key.valueHash == hashes.Network:
 			out.NetworkFamiliar = true
+		case key.kind == signinriskports.PropertyCountry && hashes.Country != "" && key.valueHash == hashes.Country:
+			out.CountryFamiliar = true
+		case key.kind == signinriskports.PropertyASN && hashes.ASN != "" && key.valueHash == hashes.ASN:
+			out.ASNFamiliar = true
 		}
 	}
 	return out, nil
@@ -98,5 +115,34 @@ func (r *Repository) DeleteIdleBefore(_ context.Context, cutoff time.Time) (int6
 			deleted++
 		}
 	}
+	for userID, stored := range r.locations {
+		if stored.location.At.Before(cutoff) {
+			delete(r.locations, userID)
+			deleted++
+		}
+	}
 	return deleted, nil
+}
+
+func (r *Repository) LastLocation(
+	_ context.Context, tenantID, userID string, since time.Time,
+) (*authdomain.SignInLocation, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	stored, ok := r.locations[userID]
+	if !ok || stored.tenantID != tenantID || stored.location.At.Before(since) {
+		return nil, nil
+	}
+	return &stored.location, nil
+}
+
+func (r *Repository) RememberLocation(
+	_ context.Context, tenantID, userID string, location authdomain.SignInLocation,
+) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if stored, ok := r.locations[userID]; !ok || !location.At.Before(stored.location.At) {
+		r.locations[userID] = tenantLocation{tenantID: tenantID, location: location}
+	}
+	return nil
 }

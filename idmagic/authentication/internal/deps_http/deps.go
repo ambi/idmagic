@@ -11,6 +11,7 @@ import (
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
 	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	negotiateusecases "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/usecases"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
@@ -79,6 +80,9 @@ type Deps struct {
 	// nil ならリスクを算出せず、サインインポリシーはリスクの規則を条件を満たしたものとして評価する。
 	SignInRiskRepo signinriskports.Repository
 
+	// IPIntelligence は要求元の IP の国、ASN、位置、匿名性を引く。nil ならどれも得られないものとして扱う。
+	IPIntelligence ipintelligenceports.Intelligence
+
 	// UserRiskRepo は解消していない利用者のリスク。nil なら利用者のリスクを持たない。
 	UserRiskRepo userriskports.Repository
 
@@ -114,6 +118,7 @@ func (d Deps) PasswordAuthentication() authusecases.PasswordAuthentication {
 		LoginAttemptThrottle: d.LoginAttemptThrottle, AuthEventBucketStore: d.AuthEventBucketStore,
 		TenantSaltStore: d.TenantSaltStore, Emit: d.Emit, Metrics: d.Metrics,
 		BreachedPasswordChecker: d.BreachedPasswordChecker, UserRisk: d.UserRiskDeps(),
+		IPIntelligence: d.IPIntelligence,
 	}
 }
 

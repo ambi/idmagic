@@ -13,8 +13,8 @@ import (
 // ErrRiskySignInNotFound は、リスクのあるサインインの記録がテナントにないことを表す。
 var ErrRiskySignInNotFound = errors.New("risky sign-in not found")
 
-// ConfirmSafe は、リスクのあるサインインを本人のものと確認し、その端末とネットワークを見慣れた
-// 性質にする (REQ-AUTHENTICATION-049)。
+// ConfirmSafe は、リスクのあるサインインを本人のものと確認し、その端末、ネットワーク、国、ASN を
+// 見慣れた性質にする (REQ-AUTHENTICATION-049)。
 func (d Deps) ConfirmSafe(ctx context.Context, tenantID, id, actorUserID string, now time.Time) (signinriskports.RiskySignIn, error) {
 	return d.review(ctx, signinriskports.Review{
 		TenantID: tenantID, ID: id, State: signinriskports.ConfirmedSafe, ReviewerID: actorUserID, At: now,

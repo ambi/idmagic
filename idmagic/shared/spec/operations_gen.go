@@ -242,6 +242,7 @@ var generatedOperations = map[string]Operation{
 	"ListGroupMemberExports": {Method: "GET", Path: "/api/admin/v1/groups/{group_id}/members/exports", Deprecated: false, ApiTokenScopes: []string{"groups:read"}},
 	"ListGroups": {Method: "GET", Path: "/api/admin/v1/groups", Deprecated: false, ApiTokenScopes: []string{"groups:read"}},
 	"ListIdentityProviderConnections": {Method: "GET", Path: "/api/admin/v1/identity-providers", Deprecated: false, ApiTokenScopes: []string{"interactive_session"}},
+	"ListIPDataSources": {Method: "GET", Path: "/api/admin/v1/ip-data-sources", Deprecated: false, ApiTokenScopes: []string{"sessions:read"}},
 	"ListJobs": {Method: "GET", Path: "/api/admin/v1/jobs", Deprecated: false, ApiTokenScopes: []string{"jobs:read"}},
 	"ListLinkedExternalIdentities": {Method: "GET", Path: "/api/account/v1/linked-identities", Deprecated: false, ApiTokenScopes: nil},
 	"ListMcpAssignments": {Method: "GET", Path: "/api/admin/v1/mcp-assignments", Deprecated: false, ApiTokenScopes: []string{"interactive_session"}},

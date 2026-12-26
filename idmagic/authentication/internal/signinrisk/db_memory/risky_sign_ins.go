@@ -108,6 +108,7 @@ func (r *Repository) Review(
 				tenantID: signIn.TenantID, userID: signIn.UserID, kind: property.Kind, valueHash: property.ValueHash,
 			})
 		}
+		delete(r.locations, signIn.UserID)
 	case signinriskports.Unreviewed:
 	}
 	return signIn, true, nil
@@ -115,6 +116,9 @@ func (r *Repository) Review(
 
 func (r *Repository) DeleteAllForSub(_ context.Context, userID string) error {
 	r.deleteWhere(func(signIn signinriskports.RiskySignIn) bool { return signIn.UserID == userID })
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.locations, userID)
 	return nil
 }
 

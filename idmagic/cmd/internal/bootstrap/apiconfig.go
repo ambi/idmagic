@@ -26,6 +26,10 @@ type APIConfig struct {
 	PaginationCursorSecret Secret
 	NegotiateConfigFile    string
 
+	// IPIntelligenceDatabases と TorExitListFile は、要求元の IP の情報を引くファイルのパス。空なら使わない。
+	IPIntelligenceDatabases []string
+	TorExitListFile         string
+
 	// EntraRealmDiscovery は、Entra のドメインの解除の前に Microsoft のレルム探索を呼ぶかを選ぶ。
 	// 無効なら nil で、解除は取り込んだ観測記録だけで判定する。
 	EntraRealmDiscovery wsfedports.EntraRealmDiscovery
@@ -51,6 +55,8 @@ func LoadAPIConfig(l *ConfigLoader) APIConfig {
 	cfg.DrainGracePeriod = values.DRAIN_GRACE_PERIOD_SECONDS
 	cfg.PaginationCursorSecret = values.PAGINATION_CURSOR_SECRET
 	cfg.NegotiateConfigFile = values.NEGOTIATE_CONFIG_FILE
+	cfg.IPIntelligenceDatabases = values.IP_INTELLIGENCE_DATABASES
+	cfg.TorExitListFile = values.TOR_EXIT_LIST_FILE
 	if values.ENTRA_REALM_DISCOVERY == "microsoft" {
 		cfg.EntraRealmDiscovery = loadEntraRealmDiscovery(l, "ENTRA_REALM_DISCOVERY_URL", values.ENTRA_REALM_DISCOVERY_URL)
 	}
