@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -54,9 +55,11 @@ type Identity struct {
 // Session はログインした本人の状態である。
 type Session struct {
 	Identity
-	State    string    `json:"state,omitempty"`
-	Nonce    string    `json:"nonce,omitempty"`
-	Verifier string    `json:"verifier,omitempty"`
+	State    string `json:"state,omitempty"`
+	Nonce    string `json:"nonce,omitempty"`
+	Verifier string `json:"verifier,omitempty"`
+	// ReturnTo はログインの後に開く経路で、BasePath の下だけを受け付ける。
+	ReturnTo string    `json:"return_to,omitempty"`
 	CSRF     string    `json:"csrf,omitempty"`
 	Expires  time.Time `json:"expires"`
 }
@@ -74,7 +77,7 @@ func (l *Login) Register(mux *http.ServeMux) {
 
 // Session は要求の cookie から、期限内のセッションを返す。
 func (l *Login) Session(r *http.Request) (Session, error) {
-	state, err := l.readCookie(r, l.SessionCookie)
+	state, err := l.readCookie(r, l.cookieName(l.SessionCookie))
 	if err == nil && state.Subject == "" {
 		err = errors.New("no session")
 	}
@@ -82,10 +85,21 @@ func (l *Login) Session(r *http.Request) (Session, error) {
 }
 
 // End はセッションの cookie を消す。
-func (l *Login) End(w http.ResponseWriter) { clearCookie(w, l.SessionCookie) }
+func (l *Login) End(w http.ResponseWriter) { l.clearCookie(w, l.SessionCookie) }
 
-func clearCookie(w http.ResponseWriter, name string) {
-	http.SetCookie(w, &http.Cookie{Name: name, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1})
+// secure は、公開のオリジンが HTTPS かを返す。HTTP はループバックだけで、設定の検証が通す。
+func (l *Login) secure() bool { return strings.HasPrefix(l.PublicURL, "https://") }
+
+// cookieName は、HTTP の公開のオリジンでは Secure を要する __Host- の接頭辞を外す。
+func (l *Login) cookieName(name string) string {
+	if l.secure() {
+		return name
+	}
+	return strings.TrimPrefix(name, "__Host-")
+}
+
+func (l *Login) clearCookie(w http.ResponseWriter, name string) {
+	http.SetCookie(w, &http.Cookie{Name: l.cookieName(name), Path: "/", Secure: l.secure(), HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: -1}) //nolint:gosec // Secure は公開のオリジンが HTTPS なら必ず付き、ループバックの HTTP でだけ外れる。
 }
 
 func randomString() string {
@@ -95,6 +109,7 @@ func randomString() string {
 }
 
 func (l *Login) writeCookie(w http.ResponseWriter, r *http.Request, name string, state Session) error {
+	name = l.cookieName(name)
 	raw, err := json.Marshal(state)
 	if err != nil {
 		return err
@@ -103,7 +118,7 @@ func (l *Login) writeCookie(w http.ResponseWriter, r *http.Request, name string,
 	if err != nil {
 		return err
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: base64.RawURLEncoding.EncodeToString(sealed), Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: state.Expires})
+	http.SetCookie(w, &http.Cookie{Name: name, Value: base64.RawURLEncoding.EncodeToString(sealed), Path: "/", Secure: l.secure(), HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: state.Expires}) //nolint:gosec // Secure は公開のオリジンが HTTPS なら必ず付き、ループバックの HTTP でだけ外れる。
 	return nil
 }
 
@@ -130,6 +145,14 @@ func (l *Login) readCookie(r *http.Request, name string) (Session, error) {
 	return state, nil
 }
 
+// returnTo は、画面の下の経路だけをそのまま返し、ほかは画面の最初の経路にする。
+func (l *Login) returnTo(target string) string {
+	if !strings.HasPrefix(target, l.BasePath+"/") || path.Clean(target) != target || strings.ContainsAny(target, "\\?#%") {
+		return l.BasePath
+	}
+	return target
+}
+
 func (l *Login) redirectURI() string { return l.PublicURL + l.BasePath + "/login/callback" }
 
 func (l *Login) start(w http.ResponseWriter, r *http.Request) {
@@ -143,7 +166,7 @@ func (l *Login) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	state := Session{State: randomString(), Nonce: randomString(), Verifier: randomString(), Expires: time.Now().Add(loginTTL)}
+	state := Session{State: randomString(), Nonce: randomString(), Verifier: randomString(), ReturnTo: l.returnTo(r.URL.Query().Get("return_to")), Expires: time.Now().Add(loginTTL)}
 	if err := l.writeCookie(w, r, l.LoginCookie, state); err != nil {
 		http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 		return
@@ -161,8 +184,8 @@ func (l *Login) start(w http.ResponseWriter, r *http.Request) {
 }
 
 func (l *Login) callback(w http.ResponseWriter, r *http.Request) {
-	state, err := l.readCookie(r, l.LoginCookie)
-	clearCookie(w, l.LoginCookie)
+	state, err := l.readCookie(r, l.cookieName(l.LoginCookie))
+	l.clearCookie(w, l.LoginCookie)
 	code := r.URL.Query().Get("code")
 	if err != nil || state.State == "" || state.State != r.URL.Query().Get("state") || code == "" {
 		http.Error(w, "invalid login", http.StatusForbidden)
@@ -207,5 +230,5 @@ func (l *Login) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	http.Redirect(w, r, l.BasePath, http.StatusSeeOther)
+	http.Redirect(w, r, l.returnTo(state.ReturnTo), http.StatusSeeOther)
 }

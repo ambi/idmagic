@@ -6709,11 +6709,6 @@
           "default": "now()"
         },
         {
-          "name": "scope_hints",
-          "type": "jsonb",
-          "nullable": true
-        },
-        {
           "name": "access_token_ttl_seconds",
           "type": "integer",
           "nullable": false,
@@ -6732,6 +6727,11 @@
         },
         {
           "name": "downstream",
+          "type": "jsonb",
+          "nullable": true
+        },
+        {
+          "name": "scope_descriptions",
           "type": "jsonb",
           "nullable": true
         }

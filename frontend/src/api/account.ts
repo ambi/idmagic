@@ -9,7 +9,6 @@ import type {
   DelegableAgent,
   MyApplication,
   PortalCategory,
-  ScopeHints,
   TotpEnrollmentStart,
 } from '../types'
 import { adminRequest, request, responseAPIError, StepUpRequiredError, tenantURL } from './core'
@@ -53,8 +52,6 @@ export async function listAccountConsents(): Promise<AccountConsent[]> {
 }
 
 export type AccountApprovalRequest = {
-  scope_hints?: ScopeHints
-  detail_impacts?: ScopeHints
   tool_name?: string
   id: string
   client_id: string
@@ -338,7 +335,6 @@ export async function updateNotificationPreferences(
 
 export async function listAccountAgentDelegations(): Promise<{
   delegations: AccountAgentDelegation[]
-  scope_hints: ScopeHints
 }> {
   return request('/api/account/v1/agent-delegations')
 }

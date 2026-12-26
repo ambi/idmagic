@@ -21,7 +21,7 @@
 
 | 項目 | 内容 | デフォルト値 |
 | --- | --- | --- |
-| `management.public_url` | ゲートウェイの公開のオリジン。経路を持たない `https://` の URL | 必須 |
+| `management.public_url` | ゲートウェイの公開のオリジン。経路を持たない URL で、`https://` か、ループバックのホストへの `http://`（[REQ-MCPGATEWAY-001](runtime.md#req-mcpgateway-001-設定の誤りでは起動せずシークレットをログへ出さない)） | 必須 |
 | `management.database_url_file` | ゲートウェイ専用の PostgreSQL の接続文字列を置いたファイル | 必須 |
 | `management.keyset_file`、`management.openbao` | 保存するシークレットの鍵の提供元。どちらか一方だけを書く | 必須 |
 | `management.tenants` | テナントの一覧。1〜100 件 | 必須 |
@@ -50,7 +50,7 @@
 | --- | --- |
 | `{public_url}/t/{テナント}/mcp/{公開パス}` | 上流か集約の MCP の入口。トークンの宛先のデフォルト値と、DPoP の証明の `htu` になる |
 | `{public_url}/.well-known/oauth-protected-resource/t/{テナント}/mcp/{公開パス}` | 上流か集約の保護リソースのメタデータ |
-| `{public_url}/t/{テナント}/admin` | 管理画面 |
+| `{public_url}/t/{テナント}/admin` | 管理画面。上流、集約、コネクタの一覧、詳細、登録、編集は、それぞれこの下に URL を持つ |
 | `{public_url}/t/{テナント}/connections` | 本人の接続画面 |
 
 ### 設定の文書
@@ -69,6 +69,26 @@
 | `upstreams[].rest` | [REST 操作の公開](runtime.md#rest-操作の公開)と同じ選択 |
 | `aggregations[].path`、`aggregations[].audience` | 集約の公開パスと、トークンの `aud` に求める値 |
 | `aggregations[].members[]` | 集約に載せる上流の `upstream_path` と、載せるツールの元の名前の一覧 `tools`。`tools` を省くとすべてを載せる |
+
+### 管理画面の用語
+
+管理画面は、管理者が他製品と MCP のクライアントで見る語を使う。
+設定の文書、設定ファイル、この仕様は、中継の構造を表す語を使う。
+
+| 管理画面の語 | 設定の項目 | この仕様の語 |
+| --- | --- | --- |
+| MCP サーバー | `upstreams[]` | 上流 |
+| 接続先の URL、REST API のベース URL | `upstreams[].upstream` | 上流の URL |
+| 名前 | `path` | 公開パス |
+| MCP サーバーの URL | `{public_url}/t/{テナント}/mcp/{公開パス}` | 公開 URL |
+| ツールのポリシー | `upstreams[].tools` | 規則 |
+| オーディエンス | `audience` | トークンの宛先 |
+| トークン交換後のオーディエンス | `upstreams[].downstream_resource` | 下流へ渡すトークンの宛先 |
+| 仮想 MCP サーバー | `aggregations[]` | 集約 |
+| OAuth クライアント | `upstreams[].connector_id` が指すもの | コネクタ |
+| 接続済みアカウント | なし | 本人の接続 |
+
+- **判断**：画面で「上流」と「コネクタ」を使わない。「上流」は中継の実装を知らない管理者に伝わらず、「コネクタ」は MCP サーバーそのものを指す製品がある。設定の項目名は、保存済みの文書と設定ファイルの互換のために変えない。
 
 ### 本人の識別
 
@@ -90,6 +110,7 @@ ID トークンとアクセストークンで同じ利用者を表すクレー�
 - `management` と、`upstreams`、`idmagic`、`identity_provider`、`upstream_oauth` のどれかを併せて書いた場合、McpGateway は、起動しない。
 - `management` を書き、`mode` が `proxy` でない場合、McpGateway は、起動しない。
 - `management` の項目が[起動時の設定](#起動時の設定)の条件を満たさないか、二つのテナントの `name` が同じである場合、McpGateway は、項目を理由に示し、起動しない。
+- `management.public_url` が `http://` のとき、McpGateway は、管理画面と接続画面の cookie に `Secure` を付けない。それ以外では必ず付ける。
 - テナントが二つ以上あり、あるテナントの `max_concurrent_requests` が `management.max_concurrent_requests` 以上である場合、McpGateway は、起動しない。
 - DB へ接続できないか、必要なテーブルがない場合、McpGateway は、起動しない。
 - **判断**：一次情報を一つにする。両方を読むと、画面で消した上流が設定ファイルに残るなど、どちらが有効かを判断できない。
@@ -102,10 +123,28 @@ ID トークンとアクセストークンで同じ利用者を表すクレー�
 - 管理画面のログインを始めたとき、McpGateway は、テナントの IdP へ、`state`、`nonce`、PKCE の `S256` を持つ認可コードフローの要求を送る。
 - ログインのコールバックを受けたとき、McpGateway は、`state` の一致、ID トークンの署名、発行者、唯一の宛先としての `login.client_id`、期限、`nonce` を検証する。
 - `login.admin_claim` の文字列か文字列の配列が `login.admin_values` の値を一つ以上含むとき、McpGateway は、1 時間のセッションを始める。
+- セッションなしで管理画面の URL を開いたとき、McpGateway は、ログインさせた後に同じ URL を開く。
+- ログインの後に開く URL が、同じテナントの管理画面の下でない場合、McpGateway は、管理画面の最初の画面を開く。
 - ID トークンが検証を通らないか、管理者を表すクレームを持たない場合、McpGateway は、403 を返し、セッションを始めない。
 - `identity_provider` の Discovery が認可とトークンのエンドポイントを `https://` で示さない場合、McpGateway は、503 を返し、ログインを始めない。
 - **判断**：管理者でない本人へ、下位の役割を与えない。クレームの設定の誤りが、意図しない権限として現れないようにする。
 - **判断**：管理者から外した本人は、セッションの期限の 1 時間まで管理画面を使える。
+
+### 管理画面の操作
+
+#### REQ-MCPGATEWAY-041 管理画面は、IdMagic の管理コンソールと同じ流れで、詳細を確かめてから編集させる
+
+- 管理者が上流、集約、コネクタの一覧を開いたとき、McpGateway は、選んだ項目の要約と、詳細、編集、削除の操作を並べて示す。
+- 管理者が詳細を開いたとき、McpGateway は、設定を参照専用で示し、編集は専用の URL の画面で行わせる。
+- 管理者が削除を選んだとき、McpGateway は、影響を示す確認の後にだけ削除する。
+- 管理者が上流を登録するとき、McpGateway は、先に MCP サーバーか REST API かを選ばせ、選んだ種類の項目だけを示す。
+- 管理者が MCP サーバーのツールを取得したとき、McpGateway は、ツールごとに、上流のスコープから必要なものを選ばせる。
+- 管理者が OpenAPI の文書を入力したとき、McpGateway は、文書の `operationId` から公開する操作を選ばせ、入力していない名前と基底の URL を、文書の `info.title` と `servers` から埋める。
+- 何も設定していないツールを示すとき、McpGateway は、上流のすべてのスコープを求めることを示す。
+- 上流を登録したとき、McpGateway は、クライアントが接続する URL を「MCP サーバーの URL」として、写せる形で詳細の先頭に示す。
+- 上流、集約、コネクタ、本人の接続を示すとき、McpGateway は、[管理画面の用語](#管理画面の用語)の語を使う。
+- **判断**：テナントの IdP が IdMagic でも、画面に IdMagic だけの案内を置かない。ゲートウェイはどの IdP とも組み合わせて使う独立した製品である。
+- **判断**：画面の枠組みを IdMagic の管理コンソールに合わせる。同じ管理者が続けて使うので、流れが異なると、操作のたびに覚え直しになる。ツールごとの規則のように、IdMagic にない設定だけを独自の形にする。
 
 ### テナントの分離
 

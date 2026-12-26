@@ -11,6 +11,7 @@ import (
 	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 	"github.com/ambi/idmagic/backend/workloadidentity/internal/db_memory"
 	"github.com/ambi/idmagic/backend/workloadidentity/internal/db_postgres"
+	"github.com/ambi/idmagic/backend/workloadidentity/internal/github_repository"
 	"github.com/ambi/idmagic/backend/workloadidentity/internal/handlers_http"
 	"github.com/ambi/idmagic/backend/workloadidentity/internal/issuer_metadata"
 	workloadusecases "github.com/ambi/idmagic/backend/workloadidentity/internal/usecases"
@@ -49,7 +50,10 @@ func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
 		Deps: d.Deps, Authenticator: d.Authenticator, AgentRepo: d.AgentRepo,
 		TrustBundleRepo: m.TrustBundleRepo, BindingRepo: m.BindingRepo, FetchJWKS: d.FetchJWKS,
 		WAG: m.WAGService(),
-	}, issuer_metadata.NewClient().Discover)
+	}, handlers_http.Lookups{
+		Issuer:           issuer_metadata.NewClient().Discover,
+		GitHubRepository: github_repository.NewClient().Find,
+	})
 }
 
 func (m Module) WAGService() workloadusecases.WAG {

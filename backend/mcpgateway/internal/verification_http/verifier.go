@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -378,23 +377,8 @@ func (r *replayMemory) RecordIfNew(_ context.Context, jti string, _ int, now tim
 	return true, nil
 }
 
-// acceptableJWKSURI は https の jwks_uri か、手元で開発する IdMagic のループバックの http の jwks_uri を受ける。
-// realm_url は https に限るので、平文の鍵の取得をほかのホストへ向けさせない。
+// acceptableJWKSURI は、通信を途中で読み書きされない jwks_uri だけを受ける。
 func acceptableJWKSURI(raw string) bool {
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Host == "" || parsed.User != nil {
-		return false
-	}
-	switch parsed.Scheme {
-	case "https":
-		return true
-	case "http":
-		host := parsed.Hostname()
-		if host == "localhost" {
-			return true
-		}
-		ip := net.ParseIP(host)
-		return ip != nil && ip.IsLoopback()
-	}
-	return false
+	return err == nil && parsed.User == nil && mcpgatewaydomain.ProtectedTransport(parsed)
 }

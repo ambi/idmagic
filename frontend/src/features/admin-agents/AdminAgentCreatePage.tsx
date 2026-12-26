@@ -25,8 +25,8 @@ import {
   when,
 } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import { CLAUDE_CODE_METADATA_URL } from '../../lib/claudeCode'
 import { LENGTH } from '../../lib/lengthLimits'
+import { MCP_CLIENTS } from '../../lib/mcpClients'
 import type { AdminAgent, McpResourceServer } from '../../types'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
@@ -76,7 +76,6 @@ export function AdminAgentCreatePage({
   const [owner, setOwner] = useState<AgentOwner>({ type: 'user', id: '' })
   const [kind, setKind] = useState<AdminAgent['kind']>('autonomous')
   const [method, setMethod] = useState<AuthMethod>('metadata')
-  const [otherMetadata, setOtherMetadata] = useState(false)
   const [metadataURL, setMetadataURL] = useState('')
   const [keySource, setKeySource] = useState<KeySource>('paste')
   const [publicKey, setPublicKey] = useState('')
@@ -99,12 +98,9 @@ export function AdminAgentCreatePage({
         publicKey: when(method === 'key' && !useJwksURI, requiredText()),
         // 配置先の JWKS URI は、サーバーが tokens_jose.ValidateJWKSURI で検証する。
         jwksURI: when(useJwksURI, requiredUrl({ https: true })),
-        metadataURL: when(
-          method === 'metadata' && otherMetadata,
-          requiredUrl({ https: true }, LENGTH.uri),
-        ),
+        metadataURL: when(method === 'metadata', requiredUrl({ https: true }, LENGTH.uri)),
       }),
-    [method, useJwksURI, otherMetadata],
+    [method, useJwksURI],
   )
   const form = useFormValidation(schema, {
     name,
@@ -195,9 +191,9 @@ export function AdminAgentCreatePage({
           record,
         )
       }
-      if (method === 'metadata' && !next.clientID) {
+      if (data.metadataURL !== undefined && !next.clientID) {
         next.clientID = await createAdminAgentMetadataClient(csrfToken, {
-          metadataURL: data.metadataURL ?? CLAUDE_CODE_METADATA_URL,
+          metadataURL: data.metadataURL,
           scope,
         })
         setProgress({ ...next })
@@ -244,6 +240,73 @@ export function AdminAgentCreatePage({
           maxTTLSeconds: workloadForm.bundle.max_subject_token_ttl_seconds,
         })
       : ''
+
+  // methodFields は、認証の方法ごとの入力である。選んだ選択肢の直下にだけ示す (REQ-IDMANAGEMENT-105)。
+  const methodFields = {
+    metadata: (
+      <div className="grid gap-3">
+        <p className="text-sm text-slate-600">{flow.metadataDescription}</p>
+        <div className="grid gap-1.5">
+          <Label htmlFor="agent-metadata-url" required>
+            {flow.metadataUrlLabel}
+          </Label>
+          <Input
+            id="agent-metadata-url"
+            type="url"
+            value={metadataURL}
+            disabled={busy || Boolean(progress.clientID)}
+            onChange={(event) => setMetadataURL(event.target.value)}
+            {...form.fieldProps('metadataURL')}
+          />
+          <FieldError form={form} name="metadataURL" />
+          <p className="text-xs text-slate-500">{flow.metadataUrlHelp}</p>
+          <div className="flex flex-wrap gap-2">
+            {MCP_CLIENTS.map((client) => (
+              <Button
+                key={client.name}
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={busy || Boolean(progress.clientID)}
+                onClick={() => setMetadataURL(client.metadataURL)}
+              >
+                {flow.metadataFill.replace('{client}', client.name)}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </div>
+    ),
+    workload: (
+      <WorkloadIdentityFields
+        csrfToken={csrfToken}
+        workload={workload}
+        trustBundles={trustBundles}
+        disabled={busy || Boolean(progress.bindingID)}
+        locked={Boolean(progress.clientID)}
+      />
+    ),
+    key: (
+      <PublicKeyFields
+        idPrefix="agent-create"
+        source={keySource}
+        onSourceChange={setKeySource}
+        publicKey={publicKey}
+        onPublicKeyChange={setPublicKey}
+        jwksURI={jwksURI}
+        onJwksURIChange={setJwksURI}
+        publicKeyField={{
+          props: form.fieldProps('publicKey'),
+          error: <FieldError form={form} name="publicKey" />,
+        }}
+        jwksURIField={{
+          props: form.fieldProps('jwksURI'),
+          error: <FieldError form={form} name="jwksURI" />,
+        }}
+        disabled={busy || Boolean(progress.clientID)}
+      />
+    ),
+  }
 
   return (
     <AdminShell
@@ -377,7 +440,7 @@ export function AdminAgentCreatePage({
                 <fieldset className="grid gap-2 md:col-span-2">
                   <legend className="mb-1 font-semibold">{flow.authHeading}</legend>
                   <p className="text-xs text-slate-500">{flow.authHelp}</p>
-                  <div className="flex flex-wrap gap-4 text-sm">
+                  <div className="grid gap-2">
                     {(
                       [
                         ['metadata', flow.authMetadata],
@@ -386,92 +449,32 @@ export function AdminAgentCreatePage({
                         ['later', flow.authLater],
                       ] as const
                     ).map(([value, label]) => (
-                      <label key={value} className="flex items-center gap-2">
-                        <input
-                          type="radio"
-                          name="auth-method"
-                          value={value}
-                          checked={method === value}
-                          // クライアントを準備した後は、手段を変えさせない。
-                          disabled={Boolean(progress.clientID)}
-                          onChange={() => setMethod(value)}
-                        />
-                        {label}
-                      </label>
+                      <div
+                        key={value}
+                        className={
+                          method === value
+                            ? 'rounded-lg border border-slate-400 bg-white'
+                            : 'rounded-lg border border-slate-200 bg-white'
+                        }
+                      >
+                        <label className="flex items-center gap-2 p-3 text-sm font-medium">
+                          <input
+                            type="radio"
+                            name="auth-method"
+                            value={value}
+                            checked={method === value}
+                            // クライアントを準備した後は、手段を変えさせない。
+                            disabled={Boolean(progress.clientID)}
+                            onChange={() => setMethod(value)}
+                          />
+                          {label}
+                        </label>
+                        {method === value && value !== 'later' ? (
+                          <div className="border-t border-slate-200 p-4">{methodFields[value]}</div>
+                        ) : null}
+                      </div>
                     ))}
                   </div>
-                  {method === 'metadata' ? (
-                    <div className="grid gap-3">
-                      <p className="text-sm text-slate-600">{flow.metadataDescription}</p>
-                      <fieldset className="grid gap-2">
-                        <legend className="text-sm font-medium">{flow.metadataAgentLabel}</legend>
-                        <div className="flex flex-wrap gap-4 text-sm">
-                          {(
-                            [
-                              [false, flow.metadataClaudeCode],
-                              [true, flow.metadataOther],
-                            ] as const
-                          ).map(([other, label]) => (
-                            <label key={label} className="flex items-center gap-2">
-                              <input
-                                type="radio"
-                                name="metadata-agent"
-                                checked={otherMetadata === other}
-                                disabled={busy || Boolean(progress.clientID)}
-                                onChange={() => setOtherMetadata(other)}
-                              />
-                              {label}
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
-                      {otherMetadata ? (
-                        <div className="grid gap-1.5">
-                          <Label htmlFor="agent-metadata-url" required>
-                            {flow.metadataUrlLabel}
-                          </Label>
-                          <Input
-                            id="agent-metadata-url"
-                            type="url"
-                            value={metadataURL}
-                            disabled={busy || Boolean(progress.clientID)}
-                            onChange={(event) => setMetadataURL(event.target.value)}
-                            {...form.fieldProps('metadataURL')}
-                          />
-                          <FieldError form={form} name="metadataURL" />
-                          <p className="text-xs text-slate-500">{flow.metadataUrlHelp}</p>
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                  {method === 'key' ? (
-                    <PublicKeyFields
-                      idPrefix="agent-create"
-                      source={keySource}
-                      onSourceChange={setKeySource}
-                      publicKey={publicKey}
-                      onPublicKeyChange={setPublicKey}
-                      jwksURI={jwksURI}
-                      onJwksURIChange={setJwksURI}
-                      publicKeyField={{
-                        props: form.fieldProps('publicKey'),
-                        error: <FieldError form={form} name="publicKey" />,
-                      }}
-                      jwksURIField={{
-                        props: form.fieldProps('jwksURI'),
-                        error: <FieldError form={form} name="jwksURI" />,
-                      }}
-                      disabled={busy || Boolean(progress.clientID)}
-                    />
-                  ) : null}
-                  {method === 'workload' ? (
-                    <WorkloadIdentityFields
-                      workload={workload}
-                      trustBundles={trustBundles}
-                      disabled={busy || Boolean(progress.bindingID)}
-                      locked={Boolean(progress.clientID)}
-                    />
-                  ) : null}
                 </fieldset>
 
                 {method === 'metadata' ? null : (

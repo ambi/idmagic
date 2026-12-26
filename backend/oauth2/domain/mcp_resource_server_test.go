@@ -59,7 +59,6 @@ func TestMcpResourceServerValidate_rejectsResourceWithFragment(t *testing.T) {
 func TestMcpResourceServerValidate_scopesMayBeEmpty(t *testing.T) {
 	m := validMcpResourceServer()
 	m.Scopes = nil
-	m.ScopeHints = nil
 	if err := m.Validate(); err != nil {
 		t.Fatalf("empty scopes rejected: %v", err)
 	}

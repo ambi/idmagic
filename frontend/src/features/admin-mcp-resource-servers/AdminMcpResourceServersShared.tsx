@@ -1,5 +1,7 @@
-import { tenantURL } from '../../api'
+import { useState } from 'react'
+import { discoverMcpServerScopes, tenantURL } from '../../api'
 import { FieldError } from '../../components/FieldError'
+import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import {
@@ -15,16 +17,20 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
-import type { McpResourceServer } from '../../types'
+import type { McpResourceServer, ScopeDescriptions } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 
 export function listURL(): string {
   return tenantURL('/admin/mcp-resource-servers')
 }
 
-// detailURL は接続先の画面で、割当と実行の確認を行う (REQ-OAUTH2-119)。
+// detailURL は参照だけの詳細を、assignmentsURL は割当を変える画面を指す (REQ-OAUTH2-119)。
 export function detailURL(resourceServerID: string): string {
   return tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`)
+}
+
+export function assignmentsURL(resourceServerID: string): string {
+  return `${detailURL(resourceServerID)}/assignments`
 }
 
 export function editURL(resourceServerID: string): string {
@@ -50,28 +56,133 @@ export function McpResourceServerStatus({ state }: { state: McpResourceServer['s
   )
 }
 
-// ScopesField は登録のスコープの欄である。割当とゲートウェイの規則はこのスコープから選ぶ (REQ-OAUTH2-064)。
+// ScopesField は登録のスコープの欄である。割当はこのスコープから選ぶ (REQ-OAUTH2-064)。管理者が選んだときだけ、
+// MCP サーバーが公開するスコープを読んで、入力済みのスコープに加える (REQ-OAUTH2-144)。
 export function ScopesField({
+  csrfToken,
+  resource,
   value,
   onChange,
 }: {
+  csrfToken: string
+  // resource は読み取る MCP サーバーの URL である。URL の欄が妥当でない間は undefined にする。
+  resource: string | undefined
   value: string
-  onChange: (next: string) => void
+  onChange: (update: (current: string) => string) => void
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ resource: string; message: string }>()
+
+  async function discover(target: string) {
+    setBusy(true)
+    setResult(undefined)
+    try {
+      const scopes = await discoverMcpServerScopes(csrfToken, target)
+      if (scopes.length > 0) {
+        onChange((current) => [...new Set([...parseScopes(current), ...scopes])].join(' '))
+      }
+      setResult({
+        resource: target,
+        message: scopes.length > 0 ? t.scopesDiscovered : t.scopesNotDeclared,
+      })
+    } catch {
+      setResult({ resource: target, message: t.scopesDiscoveryFailed })
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor="scopes" optional>
         {t.scopesLabel}
       </Label>
-      <Input
-        id="scopes"
-        value={value}
-        placeholder="docs.read docs.write"
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className="flex flex-wrap gap-2">
+        <Input
+          id="scopes"
+          className="min-w-0 flex-1"
+          value={value}
+          placeholder="docs.read docs.write"
+          onChange={(event) => {
+            const next = event.target.value
+            onChange(() => next)
+          }}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          className="h-11"
+          disabled={busy || !resource}
+          onClick={() => {
+            if (resource) void discover(resource)
+          }}
+        >
+          {busy ? t.discoveringScopes : t.discoverScopes}
+        </Button>
+      </div>
+      {result && result.resource === resource ? (
+        <p role="status" className="text-xs leading-5 text-slate-700">
+          {result.message}
+        </p>
+      ) : null}
       <p className="text-xs leading-5 text-slate-500">{t.scopesHelp}</p>
     </div>
+  )
+}
+
+// ScopeDescriptionFields は、入力したスコープごとに、同意の画面に示す日本語と英語の説明を受け取る (REQ-OAUTH2-145)。
+export function ScopeDescriptionFields({
+  scopes,
+  value,
+  onChange,
+}: {
+  scopes: string[]
+  value: ScopeDescriptions
+  onChange: (next: ScopeDescriptions) => void
+}) {
+  const t = useDictionary(adminMcpResourceServersDictionary)
+  if (scopes.length === 0) return null
+  const languages = [
+    { key: 'ja', label: t.scopeDescriptionJa },
+    { key: 'en', label: t.scopeDescriptionEn },
+  ] as const
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="text-sm font-medium">{t.scopeDescriptions}</legend>
+      <p className="text-xs leading-5 text-slate-500">{t.scopeDescriptionsHelp}</p>
+      {scopes.map((scope) => (
+        <div key={scope} className="grid gap-2 sm:grid-cols-[12rem_1fr_1fr] sm:items-center">
+          <code className="break-all text-sm">{scope}</code>
+          {languages.map(({ key, label }) => (
+            <Input
+              key={key}
+              aria-label={`${scope}: ${label}`}
+              placeholder={label}
+              maxLength={LENGTH.displayName}
+              value={value[scope]?.[key] ?? ''}
+              onChange={(event) =>
+                onChange({ ...value, [scope]: { ...value[scope], [key]: event.target.value } })
+              }
+            />
+          ))}
+        </div>
+      ))}
+    </fieldset>
+  )
+}
+
+// scopeDescriptionsInput は、登録するスコープの、空でない説明だけを返す。
+export function scopeDescriptionsInput(
+  scopes: string[],
+  value: ScopeDescriptions,
+): ScopeDescriptions {
+  return Object.fromEntries(
+    scopes.flatMap((scope) => {
+      const ja = value[scope]?.ja?.trim()
+      const en = value[scope]?.en?.trim()
+      return ja || en ? [[scope, { ...(ja ? { ja } : {}), ...(en ? { en } : {}) }]] : []
+    }),
   )
 }
 
@@ -137,7 +248,8 @@ const exchangeFields = [
   { name: 'downstream_scopes', label: 'downstreamScopesLabel', help: 'downstreamHelp' },
 ] as const
 
-// ExchangeFields は、承認と交換を使う構成でだけ要る欄を閉じた詳細設定に置く (REQ-OAUTH2-143)。
+// ExchangeFields は、MCP Gateway が承認か交換を行う構成でだけ要る欄を、閉じた節に置く (REQ-OAUTH2-143)。
+// 保存済みの値か誤りがある間は開き、設定に気付けるようにする。
 export function ExchangeFields({
   values,
   validation,
@@ -148,8 +260,14 @@ export function ExchangeFields({
   onChange: (next: Partial<ExchangeValues>) => void
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
+  const [open, setOpen] = useState(() => exchangeFields.some(({ name }) => values[name] !== ''))
+  const invalid = exchangeFields.some(({ name }) => validation.problem(name) !== undefined)
   return (
-    <details className="text-sm">
+    <details
+      className="text-sm"
+      open={invalid || open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary className="cursor-pointer font-medium">{t.exchangeSettings}</summary>
       <div className="mt-3 grid gap-4">
         <p className="text-xs leading-5 text-slate-500">{t.exchangeHelp}</p>

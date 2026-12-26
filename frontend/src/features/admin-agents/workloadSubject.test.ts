@@ -50,9 +50,8 @@ describe('workload subject', () => {
   //spec:covers REQ-IDMANAGEMENT-119: GitHub Actions の主体は所有者とリポジトリの ID を含み、ブランチか environment の一方で終わる。
   it('builds the immutable GitHub Actions subject', () => {
     const repository = {
-      githubOwner: 'octo-org',
       githubOwnerID: '123456',
-      githubRepository: 'octo-repo',
+      githubRepository: 'octo-org/octo-repo',
       githubRepositoryID: '456789',
     }
     expect(githubSubject(values({ ...repository, githubBranch: 'main' }))).toBe(

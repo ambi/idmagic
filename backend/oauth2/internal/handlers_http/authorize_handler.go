@@ -111,7 +111,12 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 		})
 	}
 
-	d.setTransactionCookie(c, out.Request.ID)
+	// 操作を求めるときだけ Cookie を渡す。操作なしで終わる要求が書き換えると、別のタブで進行中の
+	// サインインのトランザクションを失わせる (REQ-OAUTH2-005)。
+	interact := func(path string) error {
+		d.setTransactionCookie(c, out.Request.ID)
+		return c.Redirect(http.StatusSeeOther, path)
+	}
 	if d.AuthnResolver != nil {
 		authn, _ := d.AuthnResolver.Resolve(c.Request().Context(), authdomain.HTTPHeadersAdapter{H: c.Request().Header})
 		if authn != nil {
@@ -120,7 +125,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 				if prompt.None {
 					return d.redirectAuthorizationError(c, out.Request, "login_required", "additional factor verification required")
 				}
-				return c.Redirect(http.StatusSeeOther, d.SignIn.PendingPath(c, authn))
+				return interact(d.SignIn.PendingPath(c, authn))
 			}
 			policy := oauthdomain.ParsePrompt(out.Request)
 			requested := out.Request.RequestedAssurance()
@@ -133,7 +138,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 				if prompt.None {
 					return d.redirectAuthorizationError(c, out.Request, "login_required", "The existing session does not satisfy the authentication requirements.")
 				}
-				return c.Redirect(http.StatusSeeOther, support.TenantRoute(c, "/login"))
+				return interact(support.TenantRoute(c, "/login"))
 			}
 			// 新しさを満たし MFA の水準だけが足りないセッションには、登録済みのいずれかの第二要素を
 			// 求める。再認証の要求では記憶済みの端末を MFA の充足と認めない (REQ-AUTHENTICATION-027)。
@@ -152,7 +157,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 				if pending == nil {
 					return d.redirectAuthorizationError(c, out.Request, "login_required", "The existing session does not satisfy the authentication requirements.")
 				}
-				return c.Redirect(http.StatusSeeOther, d.SignIn.PendingPath(c, authn))
+				return interact(d.SignIn.PendingPath(c, authn))
 			}
 			if out.Client.FirstParty {
 				redirected, err := d.SignIn.EnforceTenantDefault(c, authn, !prompt.None)
@@ -163,15 +168,15 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 					if prompt.None {
 						return d.redirectAuthorizationError(c, out.Request, "login_required", "The existing session does not satisfy the authentication requirements.")
 					}
-					return c.Redirect(http.StatusSeeOther, d.SignIn.PendingPath(c, authn))
+					return interact(d.SignIn.PendingPath(c, authn))
 				}
 			}
 			next, err := d.completeAfterAuthn(c, out.Request, out.Client, authn)
 			if err != nil {
 				return err
 			}
-			if next.ends() {
-				d.clearTransactionCookie(c)
+			if !next.ends() {
+				d.setTransactionCookie(c, out.Request.ID)
 			}
 			return redirectAuthorizationNext(c, next)
 		}
@@ -182,7 +187,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 			return d.redirectAuthorizationError(c, out.Request, "login_required", "Reauthentication cannot be performed when prompt=none.")
 		}
 	}
-	return c.Redirect(http.StatusSeeOther, support.TenantRoute(c, "/login"))
+	return interact(support.TenantRoute(c, "/login"))
 }
 
 // authorizationRequestParameters は認可要求のパラメーターを一つの出所から読む。GET は問い合わせ、

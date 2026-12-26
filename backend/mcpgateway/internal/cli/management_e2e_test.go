@@ -490,6 +490,30 @@ func TestManagedSettingsReachEveryReplicaWithoutRestart(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-MCPGATEWAY-028, REQ-MCPGATEWAY-041: 詳細と編集の URL を直接開くとログインへ送って同じ URL へ戻し、ログイン済みなら画面と部品を配る
+func TestManagedScreensHaveTheirOwnURLs(t *testing.T) {
+	t.Parallel()
+	f := newManagedFixture(t, "gateway_managed_screens")
+	const screen = "/t/corp/admin/servers/docs/edit"
+	get := func(path string, cookies ...*http.Cookie) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, managedPublic+path, http.NoBody)
+		for _, cookie := range cookies {
+			r.AddCookie(cookie)
+		}
+		return serve(f.first, r)
+	}
+	login := "/t/corp/admin/login?" + url.Values{"return_to": {screen}}.Encode()
+	if w := get(screen); w.Code != http.StatusSeeOther || w.Header().Get("Location") != login {
+		t.Fatalf("without a session: %d %s", w.Code, w.Header().Get("Location"))
+	}
+	admin := f.administrator("corp")
+	want(t, "deep screen", get(screen, admin.cookie), http.StatusOK, `src="/t/corp/admin/assets/app.js"`)
+	want(t, "asset", get("/t/corp/admin/assets/lib.js"), http.StatusOK, "export")
+	if w := get("/t/corp/admin/assets/index.html"); w.Code != http.StatusNotFound {
+		t.Fatalf("template served as an asset: %d", w.Code)
+	}
+}
+
 //spec:covers REQ-MCPGATEWAY-029, EX-MCPGATEWAY-029-01: 別のテナントのセッション、トークン、コネクタの識別子では、設定、資格情報、接続を読み書きできない
 func TestManagedTenantsAreIsolated(t *testing.T) {
 	t.Parallel()

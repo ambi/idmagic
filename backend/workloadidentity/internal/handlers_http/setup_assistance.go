@@ -113,9 +113,39 @@ func (d Deps) handleDiscoverIssuerMetadata(c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "issuer is required."))
 	}
 	issuer := strings.TrimSpace(req.Issuer)
-	uri, err := d.discoverIssuer(c.Request().Context(), issuer)
+	uri, err := d.lookup.Issuer(c.Request().Context(), issuer)
 	if err != nil {
 		return r.Status400(c, contract.Problem("workload_issuer_metadata_invalid", "Could not fetch valid issuer metadata. Check the issuer URL."))
 	}
 	return r.Status200(c, contract.JSON(issuerMetadataResponse{Issuer: issuer, JWKSURI: uri}))
+}
+
+type (
+	githubRepositoryRequest struct {
+		Repository string `json:"repository"`
+	}
+	githubRepositoryResponse struct {
+		Repository   string `json:"repository"`
+		RepositoryID int64  `json:"repository_id"`
+		OwnerID      int64  `json:"owner_id"`
+	}
+)
+
+func (d Deps) handleFindGitHubRepository(c *echo.Context) error {
+	r := contract.FindGitHubRepository{}
+	if err := d.VerifyBrowserRequest(c); err != nil {
+		return err
+	}
+	if _, err := d.RequireAdmin(c); err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	var req githubRepositoryRequest
+	if err := support.DecodeJSON(c.Request(), &req); err != nil || strings.TrimSpace(req.Repository) == "" {
+		return r.Status400(c, contract.Problem("invalid_request", "repository is required."))
+	}
+	found, err := d.lookup.GitHubRepository(c.Request().Context(), strings.TrimSpace(req.Repository))
+	if err != nil {
+		return r.Status400(c, contract.Problem("github_repository_unavailable", "Could not read the repository from GitHub. Private repositories cannot be read."))
+	}
+	return r.Status200(c, contract.JSON(githubRepositoryResponse{Repository: found.FullName, RepositoryID: found.ID, OwnerID: found.OwnerID}))
 }

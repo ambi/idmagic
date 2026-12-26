@@ -1,7 +1,6 @@
 import { adminWorkloadIdentityDictionary } from '../../src/features/admin-workload-identity/AdminWorkloadIdentityPage.i18n'
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { agentAccessDictionary } from '../../src/features/admin-agents/AgentAccessSection.i18n'
-import { agentGuardrailDictionary } from '../../src/features/admin-agents/AgentGuardrailPanel.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { expect, test } from 'bun:test'
 import {
@@ -15,8 +14,8 @@ import {
   waitForText,
 } from './fixtures'
 
-//spec:covers REQ-OAUTH2-077, REQ-IDMANAGEMENT-110: 一度の保存で基本情報とガードレールを更新し、詳細で再取得する。
-test('administrator saves agent profile and guardrails together', async () => {
+//spec:covers REQ-OAUTH2-077, REQ-IDMANAGEMENT-110: 編集画面で基本情報だけを更新し、管理 API で設定したガードレールを詳細で示す。
+test('administrator saves the agent profile and sees the guardrail set through the API', async () => {
   const view = await openPage()
   try {
     const name = `settings-${Date.now()}`
@@ -44,7 +43,7 @@ test('administrator saves agent profile and guardrails together', async () => {
     await clickLinkByText(view, adminAgentsDictionary.en.editAgentHeading)
     await waitForPage(view, 'admin-agent-edit')
     await setInputValue(view, '#agent-editor-description', 'saved basic information')
-    await setInputValue(view, '#guardrail-ttl', '90')
+    expect(await view.evaluate(`document.querySelector('[id^="guardrail-"]') === null`)).toBe(true)
     await clickButtonByText(view, adminAgentsDictionary.en.save)
     await waitForPage(view, 'admin-agent-detail')
     await waitForText(view, 'saved basic information')
@@ -54,23 +53,18 @@ test('administrator saves agent profile and guardrails together', async () => {
       ),
     ).toBe(true)
 
-    await waitForText(view, agentAccessDictionary.en.max_token_ttl_seconds)
-    expect(
-      await view.evaluate(`(() => {
-      return [...document.querySelectorAll('dd')].some(node => node.textContent === '90')
-    })()`),
-    ).toBe(true)
-
+    await view.evaluate(`(async () => {
+      const api = await import('/src/api.ts')
+      const account = await api.request('/api/auth/account')
+      await api.request('/api/admin/v1/agents/${detailPath.split('/').at(-1)}/guardrail-policy', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': account.csrf_token },
+        body: JSON.stringify({ max_token_ttl_seconds: 90, expected_version: '' }),
+      })
+    })()`)
     await view.navigate(`${uiOrigin}${detailPath}`)
     await waitForPage(view, 'admin-agent-detail')
     expect(await view.evaluate(`document.querySelector('[role="status"]') === null`)).toBe(true)
-    await view.navigate(`${uiOrigin}${detailPath}/guardrail/edit`)
-    await waitForPage(view, 'admin-agent-edit')
-    await waitForText(view, agentGuardrailDictionary.en.ttlLabel)
-    expect(await view.evaluate(`document.querySelector('#guardrail-ttl').value`)).toBe('90')
-    await setInputValue(view, '#guardrail-ttl', '120')
-    await clickLinkByText(view, commonDictionary.en.cancel)
-    await waitForPage(view, 'admin-agent-detail')
     await waitForText(view, agentAccessDictionary.en.max_token_ttl_seconds)
     expect(
       await view.evaluate(

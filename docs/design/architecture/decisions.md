@@ -369,7 +369,7 @@ Gateway は資源へのアクセスの執行の関心を持ち、判定を手元
 
 割当は「誰に」と「何を」の組である。
 「誰に」はユーザー、エージェント、Group で選び、「何を」は接続先に登録したスコープで選ぶ。
-範囲のデフォルトは「すべて」であり、スコープを定めない接続先では、使えるかどうかだけを割当で決める。
+管理画面ではスコープを一つずつ選び、スコープを定めない接続先では、使えるかどうかだけを割当で決める。
 IdMagic 独自の段階やスコープ名は持たない（#248）。最初の分担では三段階の共通のスコープを置いたが、接続先が定めたスコープと二重になり、管理者が対応を覚える必要があったので廃止した。
 IdMagic はこれを、Gateway の型に応じて次の二つの形で公開する。
 Gateway の判定には IdMagic の独自 API を使わせず、IdMagic の Gateway も同じ形だけで判定する。
@@ -469,11 +469,11 @@ Gateway の資格情報とその Gateway 宛てのトークンを取得した者
 本人がその接続の利用を委任した根拠は、Gateway 宛てのトークンの主体が接続の持ち主と一致することに置き、以前の認可詳細の種類 `token_vault_connection` を廃止する。
 Auth0 の製品名である Token Vault の名前は使わない。
 
-#### ツールの影響度を申告させない
+#### 権限の影響度を申告させない
 
-同意と代行の付与の画面では、スコープごとに登録した影響度を示す。
-承認の画面では、ツール名と引数を示し、ツールの影響度は推測しない（REQ-OAUTH2-098）。
-ツールの変更の大きさを別に申告させると、必要なスコープと二つの分類を管理者が揃え続けることになる。
+スコープ、認可詳細の種類、ツールのどれにも、変更の大きさや個人データの扱いを申告させない。
+同意の画面では、接続先に登録したスコープの説明を示し（REQ-OAUTH2-008、REQ-OAUTH2-145）、承認の画面では、ツール名と引数を示す。
+影響度は OAuth 2.0 にない独自の分類で、申告のない権限には一律の警告が出て、読み取りだけの権限と区別できなかった。
 
 #### 別製品の Gateway が PEP になる条件
 
@@ -578,12 +578,12 @@ Gateway の管理者は、IdMagic の管理コンソールとは別の画面を�
 
 | 要件 | 機能仕様 |
 | --- | --- |
-| REQ-OAUTH2-143 | [接続先の登録](../../modules/oauth2/features/admin-access.md) |
+| REQ-OAUTH2-143、REQ-OAUTH2-145 | [接続先の登録](../../modules/oauth2/features/admin-access.md) |
 | REQ-OAUTH2-062、REQ-OAUTH2-083 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
 | REQ-OAUTH2-124、REQ-OAUTH2-138 | [トークン](../../modules/oauth2/features/token.md) |
 | REQ-APPLICATION-023 | [アプリケーションの管理](../../modules/application/features/catalog.md) |
 | REQ-MCPGATEWAY-030、REQ-MCPGATEWAY-034、REQ-MCPGATEWAY-040 | [MCP Gateway の管理](../../modules/mcp-gateway/features/management.md) |
-| REQ-OAUTH2-098 | [同意](../../modules/oauth2/features/consent.md) |
+| REQ-OAUTH2-008 | [同意](../../modules/oauth2/features/consent.md) |
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |
 | REQ-AUTHORIZATION-002、REQ-AUTHORIZATION-020 | [関係タプル](../../modules/authorization/features/relation-tuple.md) |
 | REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017 | [MCP Gateway の実行](../../modules/mcp-gateway/features/runtime.md) |

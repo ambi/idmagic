@@ -30,14 +30,14 @@ func (s McpResourceServerState) Valid() bool {
 }
 
 type McpResourceServer struct {
-	ScopeHints            map[string]*PermissionImpact `json:"scope_hints,omitempty"`
-	TenantID              string                       `json:"tenant_id"`
-	ID                    string                       `json:"id"`
-	Resource              string                       `json:"resource"`
-	Name                  string                       `json:"name"`
-	Scopes                []string                     `json:"scopes"`
-	AccessTokenTTLSeconds int32                        `json:"access_token_ttl_seconds"`
-	DPoPRequired          *bool                        `json:"dpop_bound_access_tokens_required,omitempty"`
+	ScopeDescriptions     map[string]ScopeDescription `json:"scope_descriptions,omitempty"`
+	TenantID              string                      `json:"tenant_id"`
+	ID                    string                      `json:"id"`
+	Resource              string                      `json:"resource"`
+	Name                  string                      `json:"name"`
+	Scopes                []string                    `json:"scopes"`
+	AccessTokenTTLSeconds int32                       `json:"access_token_ttl_seconds"`
+	DPoPRequired          *bool                       `json:"dpop_bound_access_tokens_required,omitempty"`
 	// ClientID は、この MCP サーバーの承認とトークン交換を要求するクライアントである (REQ-OAUTH2-143)。空なら両方を受けない。
 	ClientID string `json:"client_id,omitempty"`
 	// Downstream は、ClientID のクライアントが subject_token を交換できる宛先である。
@@ -140,7 +140,7 @@ func (m McpResourceServer) Validate() error {
 	if !ValidMcpAccessTokenTTLSeconds(m.TokenLifetimeSeconds()) {
 		return errors.New("access_token_ttl_seconds must be between 60 and 600")
 	}
-	if err := m.validateScopeHints(); err != nil {
+	if err := m.validateScopeDescriptions(); err != nil {
 		return err
 	}
 	if err := m.validateDownstream(); err != nil {

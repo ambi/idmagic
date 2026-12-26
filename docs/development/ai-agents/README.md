@@ -35,15 +35,15 @@ flowchart LR
 | 別の認可サーバーのアプリへ、ユーザーの権限で接続する | [トークン](../../modules/oauth2/features/token.md)の ID-JAG |
 
 手元で試すときは、`mise run dev-memory` で起動し、<http://localhost:5173/realms/default/admin> に `alice`、パスワード `demo-password-1234` でログインする。
-MCP Gateway と実在の MCP クライアントは `https://` の URL を求めるので、この環境では動かない。
-一通りの流れは `mise run test-mcp-client-walkthrough` が、TLS を含めて起動して確かめる。
+MCP Gateway は、IdMagic を起動したまま別の端末で `mise run dev-mcp-gateway` を実行すると、管理画面が <http://localhost:8090/t/default/admin> に開く。
+実在の MCP クライアントを含む一通りの流れは `mise run test-mcp-client-walkthrough` が、TLS を含めて起動して確かめる。
 
 ### 人が使うエージェント
 
-1. 「MCP サーバー」で、名前、公開 URL、そのサーバーが使うスコープを登録する。スコープを使わないサーバーでは空のままにする。
-2. 「エージェント」で AI クライアントを登録する。Claude Code なら、使う人数によらずテナントに一件でよい。
+1. 「MCP サーバー」で、名前、公開 URL、そのサーバーが使うスコープを登録する。スコープは MCP サーバーのメタデータから取得でき、スコープを使わないサーバーでは空のままにする。
+2. 「エージェント」で AI クライアントを登録する。Claude Code と Codex は URL をボタンで入力でき、それぞれ、使う人数によらずテナントに一件でよい。
    所有者は使う人ではなく管理の責任者である。大勢が使うエージェントではグループを所有者にすると、一人の退職で止まらない。
-3. MCP サーバーの詳細で、使えるユーザー（またはグループ）と使えるエージェントに割り当てる。範囲は「すべて」か、登録したスコープから選ぶ。
+3. MCP サーバーの割り当ての画面で、使えるユーザー（またはグループ）と使えるエージェントに、登録したスコープを選んで割り当てる。
 4. ユーザーに MCP サーバーの公開 URL を伝える。ユーザーは AI クライアントにその URL を加え、ログインして同意する。
 
 MCP サーバーは、IdMagic の署名、発行者、有効期限、自分の URL と一致する `aud`、操作に必要なスコープを検証する。
@@ -54,7 +54,7 @@ MCP サーバーは、IdMagic の署名、発行者、有効期限、自分の U
 2. 「エージェント」で、名前、所有者、認証方法を決めて登録する。
    実行環境が ID を発行するなら（GitHub Actions、GitLab CI、Kubernetes、SPIFFE）、先に「ワークロード ID 発行元」を登録し、鍵を配らずに認証する。
    発行しないなら、エージェント側で鍵の組を作り、公開鍵だけを登録する。
-3. MCP サーバーの詳細で、エージェントに割り当てる。
+3. MCP サーバーの割り当ての画面で、エージェントに割り当てる。
 4. エージェントは、token エンドポイントに `grant_type=client_credentials` と、`resource` に MCP サーバーの公開 URL を指定してトークンを得る。
    `scope` を省くと、割り当てたスコープがすべて載る。
 
@@ -70,7 +70,7 @@ MCP サーバーの手前に置き、ツールごとに必要なスコープ、�
 
 | 配置 | 選ぶ場合 | 手順 |
 | --- | --- | --- |
-| マネージド型 | IdMagic の運用者がテナントへ Gateway を提供している | Gateway の管理画面で上流を登録する（[提供する手順](../../runbooks/mcp-gateway.md#マネージド型としてテナントへ提供する)） |
+| マネージド型 | IdMagic の運用者がテナントへ Gateway を提供している | Gateway の管理画面で MCP サーバーを登録する（[提供する手順](../../runbooks/mcp-gateway.md#マネージド型としてテナントへ提供する)） |
 | セルフホスト型 | 中継先が閉じたネットワークにあるか、資格情報を手元に置きたい | [MCP ゲートウェイの導入と運用](../../runbooks/mcp-gateway.md) |
 | 別製品の Gateway | すでに agentgateway か、Cloudflare などの SASE/SSE の製品を使っている | [トークンで判定する製品](../../../examples/mcp-client-walkthrough/external-gateways.md)、[ログインで判定する製品](../../runbooks/login-connected-mcp-gateway.md) |
 

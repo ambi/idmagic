@@ -124,7 +124,7 @@ func TestAuthorizeFormPostReturnsTheErrorAsAnAutoSubmittingForm(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-103: 同意済みのセッションへの form_post の要求に、認可コード、state、iss を hidden に持つフォームを /authorize から直接返し、トランザクションの Cookie を消すこと
+//spec:covers REQ-OAUTH2-103: 同意済みのセッションへの form_post の要求に、認可コード、state、iss を hidden に持つフォームを /authorize から直接返すこと
 func TestAuthorizeFormPostIssuesTheCodeAsAForm(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{
 		UserID: "user_alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}, SessionID: "sess-1",
@@ -143,15 +143,6 @@ func TestAuthorizeFormPostIssuesTheCodeAsAForm(t *testing.T) {
 	if form.Action != authRedirectURI || form.Fields.Get("code") == "" ||
 		form.Fields.Get("state") != "st" || form.Fields.Get("iss") != "http://test/realms/default" {
 		t.Fatalf("form action=%q fields=%v", form.Action, form.Fields)
-	}
-	cleared := false
-	for _, cookie := range rec.Result().Cookies() {
-		if strings.HasSuffix(cookie.Name, "idmagic_transaction") && cookie.MaxAge < 0 {
-			cleared = true
-		}
-	}
-	if !cleared {
-		t.Fatalf("the transaction cookie must be cleared after delivering the response: %v", rec.Result().Cookies())
 	}
 }
 

@@ -42,11 +42,11 @@ type McpResourceServer struct {
 	State                         string
 	CreatedAt                     time.Time
 	UpdatedAt                     time.Time
-	ScopeHints                    []byte
 	AccessTokenTtlSeconds         int32
 	DpopBoundAccessTokensRequired bool
 	ClientID                      pgtype.Text
 	Downstream                    []byte
+	ScopeDescriptions             []byte
 }
 
 type Oauth2Client struct {

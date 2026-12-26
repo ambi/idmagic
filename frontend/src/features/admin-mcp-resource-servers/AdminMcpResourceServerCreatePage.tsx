@@ -18,26 +18,25 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
+import type { ScopeDescriptions } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import {
-  detailURL,
-  ExchangeFields,
-  exchangeInput,
-  exchangeSchemas,
-  exchangeValues,
+  assignmentsURL,
   listURL,
+  ScopeDescriptionFields,
+  scopeDescriptionsInput,
   ScopesField,
 } from './AdminMcpResourceServersShared'
 
 // resource は RFC 8707 のリソース指示子（フラグメントのない絶対 URI）である。
-const fields = {
+const schema = formSchema({
   name: requiredText(LENGTH.displayName),
   resource: requiredUrl({ noFragment: true }),
   scopes: optionalList(parseScopes),
-}
+})
 
-// AdminMcpResourceServerCreatePage は名前、URL、スコープと、任意の承認と交換の設定で MCP サーバーを登録し、続けてユーザーとエージェントの割当を決める画面を
-// 開く。ほかの項目はサーバーが決める (REQ-OAUTH2-052)。
+// AdminMcpResourceServerCreatePage は名前、URL、スコープで MCP サーバーを登録し、続けて割当を決める画面を開く。
+//ほかの項目はサーバーが決める (REQ-OAUTH2-052)。
 export function AdminMcpResourceServerCreatePage({
   csrfToken,
   actorUsername,
@@ -46,10 +45,11 @@ export function AdminMcpResourceServerCreatePage({
   actorUsername?: string
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
-  const [form, setForm] = useState({ name: '', resource: '', scopes: '', ...exchangeValues() })
+  const [form, setForm] = useState({ name: '', resource: '', scopes: '' })
+  const [descriptions, setDescriptions] = useState<ScopeDescriptions>({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const validation = useFormValidation(formSchema({ ...fields, ...exchangeSchemas(form) }), form)
+  const validation = useFormValidation(schema, form)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -60,14 +60,17 @@ export function AdminMcpResourceServerCreatePage({
     }
     setError('')
     setSaving(true)
+    const scopeDescriptions = scopeDescriptionsInput(data.scopes, descriptions)
     try {
       const server = await createMcpResourceServer(csrfToken, {
         name: data.name,
         resource: data.resource,
         scopes: data.scopes,
-        ...exchangeInput(data),
+        ...(Object.keys(scopeDescriptions).length > 0
+          ? { scope_descriptions: scopeDescriptions }
+          : {}),
       })
-      window.location.assign(detailURL(server.id))
+      window.location.assign(assignmentsURL(server.id))
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
       setSaving(false)
@@ -124,11 +127,18 @@ export function AdminMcpResourceServerCreatePage({
             <FieldError form={validation} name="resource" />
             <p className="text-xs leading-5 text-slate-500">{t.resourceHelp}</p>
           </div>
-          <ScopesField value={form.scopes} onChange={(scopes) => setForm({ ...form, scopes })} />
-          <ExchangeFields
-            values={form}
-            validation={validation}
-            onChange={(next) => setForm({ ...form, ...next })}
+          <ScopesField
+            csrfToken={csrfToken}
+            resource={schema.shape.resource.safeParse(form.resource).data as string | undefined}
+            value={form.scopes}
+            onChange={(update) =>
+              setForm((current) => ({ ...current, scopes: update(current.scopes) }))
+            }
+          />
+          <ScopeDescriptionFields
+            scopes={[...new Set(parseScopes(form.scopes))]}
+            value={descriptions}
+            onChange={setDescriptions}
           />
           <div className="flex gap-2.5">
             <Button type="submit" disabled={saving || !validation.data}>

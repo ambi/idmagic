@@ -34,11 +34,6 @@ describe('AdminMcpResourceServersPage', () => {
       }),
     ).toBeInTheDocument()
     expect(within(screen.getByRole('table')).getByText(resourceServer.resource)).toBeInTheDocument()
-    expect(
-      within(
-        screen.getByRole('region', { name: adminMcpResourceServersDictionary.en.connectionGuide }),
-      ).getByText(resourceServer.resource),
-    ).toBeInTheDocument()
   })
 
   it('renders in Japanese when explicitly selected', async () => {
@@ -71,9 +66,6 @@ describe('AdminMcpResourceServersPage', () => {
         name: adminMcpResourceServersDictionary.en.registerResourceServer,
       }),
     ).toHaveAttribute('href', '/admin/mcp-resource-servers/new')
-    expect(
-      screen.getByRole('button', { name: adminMcpResourceServersDictionary.en.edit }),
-    ).toHaveAttribute('href', '/admin/mcp-resource-servers/resource-server-1/edit')
   })
 })
 
@@ -114,10 +106,13 @@ describe('AdminMcpResourceServersPage', () => {
     fireEvent.click(within(table).getByRole('button', { name: 'Show details for Archive' }))
     expect(screen.queryByText('archive-client')).toBeNull()
     expect(screen.queryByText('docs-client')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Edit' })).toHaveAttribute(
-      'href',
-      '/admin/mcp-resource-servers/two/edit',
-    )
+    for (const [name, href] of [
+      ['Details', '/admin/mcp-resource-servers/two'],
+      ['Edit', '/admin/mcp-resource-servers/two/edit'],
+    ] as const) {
+      expect(screen.getByRole('button', { name })).toHaveAttribute('href', href)
+    }
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument()
     await chooseDisplayLanguage('ja')
     expect(within(table).getByText('有効')).toBeInTheDocument()
     expect(within(table).getByText('無効')).toBeInTheDocument()

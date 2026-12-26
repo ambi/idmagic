@@ -57,26 +57,28 @@ describe('AdminMcpResourceServerEditPage', () => {
     fireEvent.change(screen.getByLabelText(t.nameLabel), { target: { value: 'Renamed MCP' } })
     fireEvent.click(screen.getByRole('button', { name: t.update }))
     await waitFor(() => expect(saved).toEqual([{ name: 'Renamed MCP', state: 'active' }]))
-    expect(window.location.assign).toHaveBeenCalledWith('/admin/mcp-resource-servers')
+    expect(window.location.assign).toHaveBeenCalledWith(
+      '/admin/mcp-resource-servers/resource-server-1',
+    )
+    expect(form.querySelector('details')).not.toHaveAttribute('open')
   })
 
-  //spec:covers REQ-OAUTH2-097: スコープを減らしたときは、API で登録した影響度を残したスコープの分だけ引き継ぐ。
-  it('keeps the hints of the remaining scopes', async () => {
+  //spec:covers REQ-OAUTH2-145: スコープと説明を変えたときは、残したスコープの説明だけを送る。
+  it('sends the descriptions of the remaining scopes', async () => {
     const saved = recordUpdates()
-    const read = { changes: 'none' as const, personal_data: false }
     await renderWithRouter(
       <AdminMcpResourceServerEditPage
         csrfToken="csrf"
         resourceServer={{
           ...resourceServer,
-          scope_hints: {
-            'files:read': read,
-            'files:write': { changes: 'reversible', personal_data: false },
-          },
+          scope_descriptions: { 'files:read': { ja: '読む' }, 'files:write': { ja: '書く' } },
         }}
       />,
     )
     fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
+    fireEvent.change(screen.getByLabelText(`files:read: ${t.scopeDescriptionEn}`), {
+      target: { value: 'Read' },
+    })
     fireEvent.click(screen.getByRole('button', { name: t.update }))
     await waitFor(() =>
       expect(saved).toEqual([
@@ -84,13 +86,13 @@ describe('AdminMcpResourceServerEditPage', () => {
           name: 'Example MCP',
           state: 'active',
           scopes: ['files:read'],
-          scope_hints: { 'files:read': read },
+          scope_descriptions: { 'files:read': { ja: '読む', en: 'Read' } },
         },
       ]),
     )
   })
 
-  //spec:covers REQ-OAUTH2-143: 空にした承認と交換の設定を、解除の値で送る。
+  //spec:covers REQ-OAUTH2-143: 保存済みの連携の設定は開いて示し、空にすると解除の値で送る。
   it('clears the exchange settings that were emptied', async () => {
     const saved = recordUpdates()
     await renderWithRouter(
@@ -103,6 +105,7 @@ describe('AdminMcpResourceServerEditPage', () => {
         }}
       />,
     )
+    expect(document.querySelector('details')).toHaveAttribute('open')
     for (const label of [
       t.exchangeClientLabel,
       t.downstreamResourceLabel,
@@ -114,6 +117,33 @@ describe('AdminMcpResourceServerEditPage', () => {
     await waitFor(() =>
       expect(saved).toEqual([
         { name: 'Example MCP', state: 'active', client_id: '', downstream: null },
+      ]),
+    )
+  })
+
+  //spec:covers REQ-OAUTH2-143: 交換先はクライアントとスコープがそろうまで保存させず、そろえば三つの値を送る。
+  it('requires the client and the scopes of an exchange destination', async () => {
+    const saved = recordUpdates()
+    await renderWithRouter(
+      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
+    )
+    const update = screen.getByRole('button', { name: t.update })
+    const enter = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } })
+    enter(t.downstreamResourceLabel, 'https://upstream.example/mcp')
+    expect(update).toBeDisabled()
+    enter(t.exchangeClientLabel, 'gateway')
+    expect(update).toBeDisabled()
+    enter(t.downstreamScopesLabel, 'mcp')
+    fireEvent.click(update)
+    await waitFor(() =>
+      expect(saved).toEqual([
+        {
+          name: 'Example MCP',
+          state: 'active',
+          client_id: 'gateway',
+          downstream: { resource: 'https://upstream.example/mcp', scopes: ['mcp'] },
+        },
       ]),
     )
   })

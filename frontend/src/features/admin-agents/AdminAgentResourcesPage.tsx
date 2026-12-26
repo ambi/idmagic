@@ -2,15 +2,15 @@ import { useState } from 'react'
 import { tenantURL } from '../../api'
 import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
 import { AdminShell } from '../../components/AdminShell'
-import { CopyableValue } from '../../components/CopyableValue'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { SearchableSelect } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
-import { CLAUDE_CODE_METADATA_URL, claudeCodeCommand } from '../../lib/claudeCode'
 import { useDictionary } from '../../lib/i18n'
+import { MCP_CLIENTS } from '../../lib/mcpClients'
 import type { AdminAgent, McpResourceServer, RelationTuple } from '../../types'
 import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
+import { McpClientCommands } from '../mcp-assignments/McpClientCommands'
 import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
@@ -111,19 +111,21 @@ export function AdminAgentResourcesPage({
           {t.setup}
         </a>
       </Card>
-      {agent.client_ids.includes(CLAUDE_CODE_METADATA_URL) && usable.length > 0 ? (
-        <Card className="mt-6 space-y-3 p-6">
-          <h2 className="font-semibold">{t.claudeCodeHeading}</h2>
-          <p className="text-sm text-slate-600">{t.claudeCodeHelp}</p>
-          {usable.map(({ server }) => (
-            <CopyableValue
-              key={server.id}
-              value={claudeCodeCommand(server)}
-              copyLabel={t.copyCommand.replace('{name}', server.name)}
-            />
-          ))}
-        </Card>
-      ) : null}
+      {usable.length > 0
+        ? MCP_CLIENTS.filter((client) => agent.client_ids.includes(client.metadataURL)).map(
+            (client) => (
+              <Card key={client.name} className="mt-6 space-y-3 p-6">
+                <h2 className="font-semibold">
+                  {t.connectHeading.replace('{client}', client.name)}
+                </h2>
+                <p className="text-sm text-slate-600">{t.connectHelp}</p>
+                {usable.map(({ server }) => (
+                  <McpClientCommands key={server.id} client={client} server={server} />
+                ))}
+              </Card>
+            ),
+          )
+        : null}
     </AdminShell>
   )
 }

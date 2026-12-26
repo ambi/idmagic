@@ -135,6 +135,26 @@ op DiscoverWorkloadIssuerMetadata(
   @body body: IdMagic.Contract.WorkloadIssuerMetadataRequest
 ): DiscoverWorkloadIssuerMetadataSuccess_200 | DiscoverWorkloadIssuerMetadataError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAgentWorkloadBindingError403;
 
+model FindGitHubRepositorySuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.GitHubRepositoryResponse;
+}
+
+model FindGitHubRepositoryError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRequestError | IdMagic.Contract.GitHubRepositoryUnavailableError;
+}
+
+@doc("GitHub の公開 API から、GitHub Actions の主体に使う所有者とリポジトリの ID を読む。何も保存しない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("FindGitHubRepository")
+@route("/api/admin/v1/workload-identity/github-repository")
+@post
+op FindGitHubRepository(
+  @body body: IdMagic.Contract.GitHubRepositoryRequest
+): FindGitHubRepositorySuccess_200 | FindGitHubRepositoryError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAgentWorkloadBindingError403;
+
 model WorkloadTrustBundleNotFoundResponse {
   @statusCode statusCode: 404;
   @header contentType: "application/problem+json";

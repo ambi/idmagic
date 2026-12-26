@@ -11,6 +11,10 @@ resources:
     demo:
       client_id: 00000000-0000-4000-8000-000000000021
       client_redirect_uris: [http://localhost:3000/callback, http://localhost:5173/realms/default/callback, http://localhost:8080/realms/default/callback]
+      clients:
+        - id: 00000000-0000-4000-8000-000000000024
+          name: MCP Gateway
+          redirect_uris: [http://localhost:8090/t/default/admin/login/callback, http://localhost:8090/t/default/connections/login/callback]
       users:
         - {id: 00000000-0000-4000-8000-000000000001, preferred_username: alice, email: alice@example.com, roles: [admin]}
         - {id: 00000000-0000-4000-8000-000000000002, preferred_username: root, email: root@example.com, roles: [admin, system_admin]}
@@ -28,6 +32,7 @@ resources:
         - {id: 00000000-0000-4000-8000-000000000102, name: IdMagic Account Portal, launch_url: /realms/default/account, binding_type: oidc, binding_value: 00000000-0000-4000-8000-000000000023, assigned_user: 00000000-0000-4000-8000-000000000001}
         - {id: 00000000-0000-4000-8000-000000000103, name: Demo Client, binding_type: oidc, binding_value: 00000000-0000-4000-8000-000000000021, assigned_user: 00000000-0000-4000-8000-000000000001}
         - {id: 00000000-0000-4000-8000-000000000104, name: Demo WS-Federation RP, launch_url: https://rp.example/wsfed, binding_type: wsfed, binding_value: urn:idmagic:demo-rp, assigned_user: 00000000-0000-4000-8000-000000000001}
+        - {id: 00000000-0000-4000-8000-000000000105, name: MCP Gateway, launch_url: http://localhost:8090/t/default/admin, binding_type: oidc, binding_value: 00000000-0000-4000-8000-000000000024, assigned_user: 00000000-0000-4000-8000-000000000001}
     secrets:
       client_secret:
         provider: env

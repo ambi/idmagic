@@ -18,7 +18,7 @@ const agent: AdminAgent = {
 
 afterEach(() => mock.restore())
 
-//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、割当のスコープ、ツールの条件を決める場所、二層のガードレールを許可判定と区別する。
+//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、割当のスコープ、二層のガードレールを許可判定と区別する。
 it('shows access materials without claiming an execution decision', async () => {
   await renderWithRouter(
     <AgentAccessMaterials
@@ -78,21 +78,20 @@ it('shows access materials without claiming an execution decision', async () => 
     'Authentication client is missing',
     'Expired',
     'Revoked',
-    'The gateway or the MCP server decides the tools, their conditions, and their limits.',
     'None allowed',
     '60',
   ]) {
     expect(screen.getByText(value)).toBeTruthy()
   }
   // 登録の二つのスコープのうち、割り当てた一つだけを示す。
-  expect(screen.getAllByRole('link', { name: 'Documents' })[0]!.closest('tr')?.textContent).toMatch(
-    /Assignedread$/,
-  )
+  const documents = screen.getByRole('link', { name: 'Documents' })
+  expect(documents).toHaveAttribute('href', '/admin/mcp-resource-servers/s')
+  expect(documents.closest('section')?.querySelector('code')?.textContent).toBe('read')
   expect(screen.getByText(/does not guarantee permission/)).toBeTruthy()
   expect(document.querySelector('form')).toBeNull()
 })
 
-//spec:covers REQ-IDMANAGEMENT-106: 空の各材料を区別する。
+//spec:covers REQ-IDMANAGEMENT-106: 空の各材料を区別し、設定のないガードレールは示さない。
 it('explains empty materials', async () => {
   await renderWithRouter(
     <AgentAccessMaterials
@@ -106,7 +105,7 @@ it('explains empty materials', async () => {
   expect(screen.getByText('No authentication clients yet.')).toBeTruthy()
   expect(screen.getByText('No delegation grants.')).toBeTruthy()
   expect(screen.getByText('No MCP servers yet.')).toBeTruthy()
-  expect(screen.getAllByText('Not configured')).toHaveLength(2)
+  expect(screen.queryByText('Issuance guardrails')).toBeNull()
 })
 
 //spec:covers REQ-OAUTH2-094: 接続先ごとに三項目の状態と、不足している設定とその修正先を示す。
@@ -153,28 +152,46 @@ it('shows per-server check states with guidance linking to where each gap is fix
           created_at: '',
           updated_at: '',
         },
+        {
+          id: 'srv-other',
+          tenant_id: 't',
+          name: 'Unassigned connection',
+          resource: 'https://other.example',
+          scopes: [],
+          state: 'active',
+          created_at: '',
+          updated_at: '',
+        },
       ]}
-      ranges={{ 'srv-ok': 'all', 'srv-gap': null }}
+      ranges={{ 'srv-ok': 'all', 'srv-gap': 'unknown', 'srv-other': null }}
     />,
   )
   expect(screen.getAllByText('No issues')).toHaveLength(3)
   expect(screen.getAllByText('Missing settings')).toHaveLength(3)
-  const serverEdit = '/admin/mcp-resource-servers/srv-gap/edit'
+  const serverPage = '/admin/mcp-resource-servers/srv-gap'
   for (const [guidance, href] of [
-    ['The registration is disabled.', serverEdit],
-    ['This MCP server is not assigned to the agent.', '/admin/agents/agent-1/resources'],
-    [
-      'The agent guardrail denies issuance for this MCP server.',
-      '/admin/agents/agent-1/edit#agent-guardrails',
-    ],
+    ['The registration is disabled.', `${serverPage}/edit`],
+    ["assignments couldn't be checked", serverPage],
   ] as const) {
     expect(screen.getByRole('link', { name: new RegExp(guidance) })).toHaveAttribute('href', href)
   }
-  // テナントのデフォルトは管理コンソールに編集画面がないため、管理 API を案内してリンクにしない。
-  const tenantGuidance = screen.getByText(/The tenant default guardrail denies issuance/)
-  expect(tenantGuidance.textContent).toContain('PUT /api/admin/v1/agent-guardrail-default')
-  expect(tenantGuidance.closest('a')).toBeNull()
-  expect(screen.getByText(/does not connect to MCP servers or run business tools/)).toBeTruthy()
+  // 割当のない MCP サーバーは不足とせず、件数と割当の画面への導線だけを示す。
+  expect(screen.queryByText('Unassigned connection')).toBeNull()
+  expect(screen.getByText(/not assigned to: 1\./)).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'MCP server assignments' })).toHaveAttribute(
+    'href',
+    '/admin/agents/agent-1/resources',
+  )
+  // ガードレールは管理コンソールに編集画面がないため、管理 API を案内してリンクにしない。
+  for (const [guidance, operation] of [
+    [/The agent guardrail denies issuance/, 'PUT /api/admin/v1/agents/agent-1/guardrail-policy'],
+    [/The tenant default guardrail denies issuance/, 'PUT /api/admin/v1/agent-guardrail-default'],
+  ] as const) {
+    const item = screen.getByText(guidance)
+    expect(item.textContent).toContain(operation)
+    expect(item.closest('a')).toBeNull()
+  }
+  expect(screen.getByText(/does not connect to the MCP servers/)).toBeTruthy()
 })
 
 //spec:covers REQ-IDMANAGEMENT-106: 材料の一部の読み取りが失敗したら、読めた材料も示さずに失敗を示し、再試行で読み直す。
@@ -186,7 +203,7 @@ it('shows a failure instead of partial materials and reloads on retry', async ()
   spyOn(api, 'listMcpResourceServers').mockResolvedValue([])
   await renderWithRouter(<AgentAccessSection agent={agent} csrfToken="csrf" />)
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load access information.")
-  expect(screen.queryByText('Not configured')).toBeNull()
+  expect(screen.queryByText('No delegation grants.')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
   expect(await screen.findByText('No delegation grants.')).toBeTruthy()
   expect(screen.queryByRole('alert')).toBeNull()

@@ -29,6 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | ページ | URL | 目的 |
 | --- | --- | --- |
 | [MCP サーバー](admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | ユーザーとエージェントが使う MCP サーバーを管理する |
-| [MCP サーバーの登録](admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 名前と URL だけで MCP サーバーを登録する |
-| [MCP サーバーの編集](admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | MCP サーバーの名前と状態を更新する |
-| [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | MCP サーバーを使えるユーザーとエージェントを一か所で決める |
+| [MCP サーバーの登録](admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 名前と URL で MCP サーバーを登録する |
+| [MCP サーバーの編集](admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | MCP サーバーの登録を更新する |
+| [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | MCP サーバーの登録と、使えるユーザーとエージェントを確かめる |
+| [MCP サーバーの割り当て](admin-mcp-resource-server-assignments.md) | `/admin/mcp-resource-servers/$resourceServerId/assignments` | MCP サーバーを使えるユーザーとエージェントを決める |

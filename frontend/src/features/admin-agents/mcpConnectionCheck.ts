@@ -23,7 +23,6 @@ export type ConnectionCheckGap =
   | 'registration_inactive'
   | 'assignment_agent_inactive'
   | 'assignment_no_credentials'
-  | 'assignment_unassigned'
   | 'assignment_unknown'
   | 'agent_guardrail_resource'
   | 'agent_guardrail_expired'
@@ -38,7 +37,7 @@ export type AgentRangeResult = McpAssignmentRange | null | 'unknown'
 // range は判定で Agent が持つ範囲で、割当の項目に許されたスコープを示すのに使う。
 export type McpConnectionCheck = {
   server: McpResourceServer
-  range: AgentRangeResult
+  range: Exclude<AgentRangeResult, null>
   items: Record<ConnectionCheckItem, ConnectionCheckGap[]>
 }
 
@@ -85,7 +84,7 @@ function guardrailDeniedGaps(
 }
 
 // checkMcpConnections は、接続先ごとに三項目の状態を保存値と割当の判定から求める (REQ-OAUTH2-094)。
-// ranges は接続先ごとに判定で Agent が持つ範囲である。
+// ranges は接続先ごとに判定で Agent が持つ範囲である。割当のない接続先は確かめるものがないので、結果に含めない。
 export function checkMcpConnections({
   agent,
   summary,
@@ -102,17 +101,17 @@ export function checkMcpConnections({
   now?: Date
 }): McpConnectionCheck[] {
   const boundClients = summary.clients.filter((client) => !client.missing)
-  return resourceServers.map((server) => {
+  return resourceServers.flatMap((server) => {
+    const range = server.id in ranges ? ranges[server.id] : 'unknown'
+    if (range === null) return []
     const registration: ConnectionCheckGap[] = []
     if (server.state !== 'active') registration.push('registration_inactive')
 
-    const range = server.id in ranges ? ranges[server.id] : 'unknown'
     const assignment: ConnectionCheckGap[] = []
     if (agent.status !== 'active') assignment.push('assignment_agent_inactive')
     if (boundClients.length === 0) assignment.push('assignment_no_credentials')
     // 判定を求められなければ、割当がないとは示さず、確かめられないことを示す。
     if (range === 'unknown') assignment.push('assignment_unknown')
-    else if (range === null) assignment.push('assignment_unassigned')
 
     // 接続先のスコープはクライアントの登録の外でも発行されるので (REQ-OAUTH2-124)、束縛先のスコープは不足に数えない。
     const tokenLimits: ConnectionCheckGap[] = [
@@ -120,6 +119,6 @@ export function checkMcpConnections({
       ...guardrailDeniedGaps('tenant', guardrails.tenant_default, server, now),
     ]
 
-    return { server, range, items: { registration, assignment, tokenLimits } }
+    return [{ server, range, items: { registration, assignment, tokenLimits } }]
   })
 }

@@ -10,15 +10,15 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-server-edit`　`/admin/mcp-resource-servers/$resourceServerId/edit`
 
-MCP サーバーの名前と状態を更新する
+MCP サーバーの登録を更新する
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [OAuth2](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | MCP サーバーの一覧 |
+| 入口 | MCP サーバーの一覧または詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 名前、URL、状態とスコープ、詳細設定の、承認と交換を行うクライアントと交換先 |
+| 表示内容 | 名前、URL、状態とスコープ、MCP サーバーのメタデータからのスコープの取得、MCP Gateway との連携の、承認と交換を行うクライアントと交換先 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,9 @@ MCP サーバーの名前と状態を更新する
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
-| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
+| discover | ready | スコープを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpServerMetadata | MCP サーバーが公開するスコープを欄に加えるか、取得できない理由を示す | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) / ready | 対象の識別子と操作の入力値 |
+| save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 詳細へ戻る | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
+| cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
 
 ## 表示状態
 

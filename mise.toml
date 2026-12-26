@@ -1385,6 +1385,11 @@ run = '''
 DATA_KEY_PROVIDER="${DATA_KEY_PROVIDER:-static}" DATA_MASTER_KEYSET_FILE="${DATA_MASTER_KEYSET_FILE:-infra/docker/data-master-keyset.dev.json}" ADDR=:8081 ISSUER=http://localhost:5173 WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID:-localhost}" WEBAUTHN_RP_ORIGINS="${WEBAUTHN_RP_ORIGINS:-http://localhost:5173}" WEBAUTHN_RP_DISPLAY_NAME="${WEBAUTHN_RP_DISPLAY_NAME:-IdMagic Local}" go run ./backend/cmd/idmagic
 '''
 
+[tasks.dev-mcp-gateway]
+description = "Start an MCP Gateway with its admin console next to a running local IdMagic stack"
+raw = true
+run = "./scripts/dev-mcp-gateway.sh"
+
 [tasks.dev-memory]
 description = "Start the lightweight API and UI stack"
 raw = true

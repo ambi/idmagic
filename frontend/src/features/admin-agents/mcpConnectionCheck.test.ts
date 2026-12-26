@@ -103,11 +103,6 @@ it('flags each assignment gap independently', () => {
       overrides: { summary: summary([{ client_id: 'gone', scopes: [], missing: true }]) },
       expected: ['assignment_no_credentials'],
     },
-    {
-      name: 'no assignment',
-      overrides: { range: null },
-      expected: ['assignment_unassigned'],
-    },
   ]
   for (const { name, overrides, expected } of cases) {
     expect({ name, gaps: gapsOf(check(overrides), 'assignment') }).toEqual({
@@ -115,6 +110,19 @@ it('flags each assignment gap independently', () => {
       gaps: expected,
     })
   }
+})
+
+//spec:covers REQ-OAUTH2-094: 割当のない MCP サーバーは不足として示さない。
+it('leaves out servers that are not assigned', () => {
+  expect(
+    checkMcpConnections({
+      agent,
+      summary: summary([boundClient]),
+      guardrails: {},
+      resourceServers: [server()],
+      ranges: { 'srv-1': null },
+    }),
+  ).toEqual([])
 })
 
 //spec:covers REQ-OAUTH2-094: 判定を完了できなければ、割当がないと示さず確かめられないことを示す。

@@ -78,12 +78,12 @@ type LoginConfig struct {
 }
 
 func (m fileManagement) load() (*ManagementConfig, error) {
-	public, err := absoluteURL("management.public_url", m.PublicURL, "https")
+	public, err := protectedURL("management.public_url", m.PublicURL)
 	if err != nil {
 		return nil, err
 	}
 	if public.Path != "" {
-		return nil, errors.New("management.public_url must be an HTTPS origin without a path")
+		return nil, errors.New("management.public_url must be an origin without a path")
 	}
 	if m.DatabaseURLFile == "" || (m.KeysetFile == "") == (m.OpenBao == nil) {
 		return nil, errors.New("management requires database_url_file and exactly one of keyset_file or openbao")

@@ -345,6 +345,22 @@ model WorkloadIssuerMetadataResponse {
 @doc("発行者情報の取得先、応答または issuer の検証に失敗した。type は urn:idmagic:error:workload_issuer_metadata_invalid である。")
 model WorkloadIssuerMetadataInvalidError is ProblemDetails;
 
+@doc("GitHub Actions の主体に使う公開リポジトリを探す入力（REQ-WORKLOADIDENTITY-027）。")
+model GitHubRepositoryRequest {
+  @doc("`<所有者>/<リポジトリ>`。")
+  repository: string;
+}
+
+@doc("公開リポジトリの名前と ID。`repository` は GitHub の表記である（REQ-WORKLOADIDENTITY-027）。")
+model GitHubRepositoryResponse {
+  repository: string;
+  repository_id: safeint;
+  owner_id: safeint;
+}
+
+@doc("GitHub から公開リポジトリを読めない。非公開のリポジトリも含む。type は urn:idmagic:error:github_repository_unavailable である。")
+model GitHubRepositoryUnavailableError is ProblemDetails;
+
 @doc("管理者が関連付けのパターンまたは Agent を更新した。")
 model AgentWorkloadBindingUpdated {
   occurredAt: utcDateTime;

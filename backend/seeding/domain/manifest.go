@@ -104,9 +104,17 @@ type DemoApplicationSeed struct {
 	AssignedUser string `yaml:"assigned_user" json:"assigned_user"`
 }
 
+// DemoClientSeed は、手元で IdMagic につなぐ別のプロセスの機密クライアントである。
+type DemoClientSeed struct {
+	ID           string   `yaml:"id" json:"id"`
+	Name         string   `yaml:"name" json:"name"`
+	RedirectURIs []string `yaml:"redirect_uris" json:"redirect_uris"`
+}
+
 type DevelopmentDemoSeed struct {
 	ClientID           string                `yaml:"client_id" json:"client_id"`
 	ClientRedirectURIs []string              `yaml:"client_redirect_uris" json:"client_redirect_uris"`
+	Clients            []DemoClientSeed      `yaml:"clients,omitempty" json:"clients,omitempty"`
 	Users              []DemoUserSeed        `yaml:"users" json:"users"`
 	Groups             []DemoGroupSeed       `yaml:"groups" json:"groups"`
 	WsFedRealm         string                `yaml:"wsfed_realm" json:"wsfed_realm"`
@@ -180,6 +188,11 @@ func (m Manifest) Validate() error {
 		if resource.Demo != nil {
 			if strings.TrimSpace(resource.Demo.ClientID) == "" || len(resource.Demo.Users) == 0 {
 				return fmt.Errorf("development_demo requires client_id and users")
+			}
+			for _, client := range resource.Demo.Clients {
+				if strings.TrimSpace(client.ID) == "" || strings.TrimSpace(client.Name) == "" || len(client.RedirectURIs) == 0 {
+					return fmt.Errorf("demo client id, name, and redirect_uris are required")
+				}
 			}
 			for _, application := range resource.Demo.Applications {
 				if application.BindingType != "oidc" && application.BindingType != "wsfed" {

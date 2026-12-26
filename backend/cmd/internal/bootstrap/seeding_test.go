@@ -34,8 +34,8 @@ func TestSeedUsesOwnerCommandsAndAuditsOnlyNewResources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if usage.Users != 2 || usage.Groups != 2 || usage.OAuth2Clients != 3 || usage.Applications != 4 {
-		t.Fatalf("seed usage = %+v, want users=2 groups=2 clients=3 applications=4", usage)
+	if usage.Users != 2 || usage.Groups != 2 || usage.OAuth2Clients != 4 || usage.Applications != 5 {
+		t.Fatalf("seed usage = %+v, want users=2 groups=2 clients=4 applications=5", usage)
 	}
 	query := auditports.AuditEventQuery{TenantID: tenancydomain.DefaultTenantID, Limit: 100}
 	events, err := deps.Audit.AuditEventRepo.List(ctx, query)
@@ -46,7 +46,7 @@ func TestSeedUsesOwnerCommandsAndAuditsOnlyNewResources(t *testing.T) {
 	for _, event := range events {
 		counts[event.Type]++
 	}
-	for eventType, want := range map[string]int{"UserCreated": 2, "GroupCreated": 2, "AdminOAuth2ClientCreated": 3, "ApplicationCreated": 4, "ApplicationAssigned": 4} {
+	for eventType, want := range map[string]int{"UserCreated": 2, "GroupCreated": 2, "AdminOAuth2ClientCreated": 4, "ApplicationCreated": 5, "ApplicationAssigned": 5} {
 		if counts[eventType] != want {
 			t.Errorf("%s count = %d, want %d", eventType, counts[eventType], want)
 		}
@@ -149,6 +149,16 @@ func TestSeedDryRunDoesNotMutateAndRepeatedApplyConverges(t *testing.T) {
 	}
 	if demoClient.ClientName == nil || *demoClient.ClientName != "Demo Client" {
 		t.Fatalf("demo client name = %#v, want Demo Client", demoClient.ClientName)
+	}
+	const gatewayClientID = "00000000-0000-4000-8000-000000000024"
+	gateway, err := deps.OAuth2.ClientRepo.FindByID(ctx, tenancydomain.DefaultTenantID, gatewayClientID)
+	if err != nil || gateway == nil || gateway.ClientName == nil || *gateway.ClientName != "MCP Gateway" {
+		t.Fatalf("gateway client = %#v, %v; want its own MCP Gateway client", gateway, err)
+	}
+	for _, redirectURI := range gateway.RedirectURIs {
+		if slices.Contains(demoClient.RedirectURIs, redirectURI) {
+			t.Fatalf("demo client accepts the gateway callback %q", redirectURI)
+		}
 	}
 	aliceBefore, err := deps.IdManagement.UserRepo.FindBySub(ctx, seedUserAliceID)
 	if err != nil {

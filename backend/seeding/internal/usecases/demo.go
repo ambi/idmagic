@@ -62,14 +62,30 @@ func SeedDemoData(
 		Scope:                   "openid profile email offline_access", IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,
 	}
-	currentClient, err := clients.FindByID(ctx, demoClient.TenantID, demoClient.ClientID)
-	if err != nil {
-		return err
+	desiredClients := []*oauthdomain.OAuth2Client{demoClient}
+	for _, configured := range seed.Clients {
+		// 鍵は開発専用なので、デモのクライアントと同じものを使う。
+		desiredClients = append(desiredClients, &oauthdomain.OAuth2Client{
+			TenantID: tenancydomain.DefaultTenantID, ClientID: configured.ID, ClientName: &configured.Name,
+			ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
+			RedirectURIs:            configured.RedirectURIs,
+			GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantTokenExchange},
+			ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
+			TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
+			Scope:                   "openid profile", IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
+			FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,
+		})
 	}
-	if err := operations.ensure("oauth2-client:"+seed.ClientID, currentClient != nil, currentClient != nil && sameDemoClient(currentClient, demoClient, clientSecret), func() error {
-		return commands.CreateClient(ctx, demoClient)
-	}); err != nil {
-		return err
+	for _, desired := range desiredClients {
+		current, err := clients.FindByID(ctx, desired.TenantID, desired.ClientID)
+		if err != nil {
+			return err
+		}
+		if err := operations.ensure("oauth2-client:"+desired.ClientID, current != nil, current != nil && sameDemoClient(current, desired, clientSecret), func() error {
+			return commands.CreateClient(ctx, desired)
+		}); err != nil {
+			return err
+		}
 	}
 	if result := passworddomain.ValidatePassword(password); !result.OK {
 		return errors.New("seed user password violates password policy")

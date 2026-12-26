@@ -32,7 +32,7 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     await setInputValue(view, '#scopes', 'docs.read docs.write')
     // 登録に続けて割当の画面が開く。
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForPage(view, 'admin-mcp-resource-server-detail')
+    await waitForPage(view, 'admin-mcp-resource-server-assignments')
     const serverPath = await connectionPath(view, connection)
     const serverID = decodeURIComponent(serverPath.split('/').at(-1) ?? '')
 
@@ -78,17 +78,17 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     await waitForPage(view, 'admin-agent-detail')
     await waitForText(view, agentAccessDictionary.en.help)
     await waitForText(view, agentAccessDictionary.en.noDelegations)
-    const assignedRow = await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.textContent`,
-    )
-    expect(String(assignedRow)).toContain('docs.read docs.write')
-    expect(String(assignedRow)).not.toContain(agentAccessDictionary.en.unassigned)
+    // サーバーの節は、割り当てたスコープを示す。
+    const sectionText = () =>
+      view.evaluate<string | null>(
+        `[...document.querySelectorAll('section h4')].find(heading=>heading.textContent.includes(${JSON.stringify(connection)}))?.closest('section').textContent ?? null`,
+      )
+    expect(await sectionText()).toContain('docs.read docs.write')
     expect(await view.evaluate(`document.querySelector('form')===null`)).toBe(true)
 
     await view.navigate(`${uiOrigin}${detailPath}/resources`)
     await waitForPage(view, 'admin-agent-resources')
     await waitForText(view, connection)
-    await waitForText(view, mcpAssignmentsDictionary.en.rangeAll)
     await view.evaluate(
       `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(mcpAssignmentsDictionary.en.revoke)}) button.click() })`,
     )
@@ -100,19 +100,15 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     await view.navigate(`${uiOrigin}${detailPath}`)
     await waitForPage(view, 'admin-agent-detail')
     await waitForText(view, agentAccessDictionary.en.help)
-    const removedRow = await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.textContent`,
-    )
-    expect(String(removedRow)).toContain(agentAccessDictionary.en.unassigned)
+    // 割当をなくしたサーバーは、不足とせず一覧から外す。
+    await waitForText(view, agentAccessDictionary.en.assign)
+    expect(await sectionText()).toBeNull()
 
     await view.navigate(`${uiOrigin}${serverPath}/edit`)
     await waitForPage(view, 'admin-mcp-resource-server-edit')
     await setInputValue(view, '#name', `${connection} reviewed`)
     await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
-    await waitForPage(view, 'admin-mcp-resource-servers')
-    await view.navigate(`${uiOrigin}${detailPath}`)
-    await waitForPage(view, 'admin-agent-detail')
-    await waitForText(view, agentAccessDictionary.en.help)
+    await waitForPage(view, 'admin-mcp-resource-server-detail')
     await waitForText(view, `${connection} reviewed`)
   } finally {
     view.close()

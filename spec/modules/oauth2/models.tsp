@@ -272,18 +272,12 @@ model AuthorizationDetail {
 }
 
 
-@doc("権限が起こす変更。`none` は変更しない、`reversible` は取り消せる変更、`irreversible` は取り消せない変更である。")
-union PermissionChanges {
-  "none",
-  "reversible",
-  "irreversible",
-}
-
-
-@doc("登録者が申告した権限の影響度。省略と personal_data=false を区別する。")
-model PermissionImpact {
-  changes: "none" | "reversible" | "irreversible";
-  personal_data: boolean;
+@doc("同意の画面に示すスコープの説明。`ja` と `en` の少なくとも一方を持つ（REQ-OAUTH2-145）。")
+model ScopeDescription {
+  @maxLength(200)
+  ja?: string;
+  @maxLength(200)
+  en?: string;
 }
 
 @doc("McpResourceServer の運用上の状態。リソースインジケーターの検査を通るのは `active` だけで、`disabled` は新たな発行を拒否し、発行済みのトークンは期限が切れるまで有効なままである。")
@@ -308,7 +302,8 @@ model McpResourceServer {
   name: string;
   @doc("このリソースのスコープ。空でもよい。割当、ツールの規則、`resource` とともに求めるスコープは、この一覧から選ぶ。")
   scopes: string[];
-  scope_hints?: Record<PermissionImpact>;
+  @doc("スコープの名前に対応する、同意の画面の説明（REQ-OAUTH2-145）。")
+  scope_descriptions?: Record<ScopeDescription>;
   @doc("接続先宛てのアクセストークンの有効期間の上限（秒）。")
   @minValue(60)
   @maxValue(600)
@@ -354,8 +349,8 @@ model McpResourceServerRequest {
   name: string;
   @doc("MCP サーバー自身が検査するスコープ。作成で省くと空になり、更新で省くと変えない。")
   scopes?: string[];
-  @doc("省略は維持、空のオブジェクトは解除。登録したスコープだけを指定できる。")
-  scope_hints?: Record<PermissionImpact>;
+  @doc("同意の画面の説明。省略は残ったスコープの説明の維持、空のオブジェクトは解除。登録したスコープだけを指定できる（REQ-OAUTH2-145）。")
+  scope_descriptions?: Record<ScopeDescription>;
   @doc("アクセストークンの有効期間の上限（秒）。作成で省くと 600、更新で省くと維持する。")
   @minValue(60)
   @maxValue(600)
@@ -377,7 +372,7 @@ model McpResourceServerResponse {
   resource: url;
   name: string;
   scopes: string[];
-  scope_hints?: Record<PermissionImpact>;
+  scope_descriptions?: Record<ScopeDescription>;
   @minValue(60)
   @maxValue(600)
   access_token_ttl_seconds: int32;
@@ -388,6 +383,21 @@ model McpResourceServerResponse {
   created_at: utcDateTime;
   updated_at: utcDateTime;
 }
+
+
+@doc("MCP サーバーの保護リソースのメタデータ（RFC 9728）を読み込む入力（REQ-OAUTH2-144）。")
+model McpServerMetadataRequest {
+  resource: url;
+}
+
+@doc("メタデータから読んだ入力の候補。登録は変えない（REQ-OAUTH2-144）。")
+model McpServerMetadataResponse {
+  @doc("`scopes_supported` のうち、割当に使えるスコープ。宣言がなければ空である。")
+  scopes: string[];
+}
+
+@doc("MCP サーバーのメタデータを読めないか、メタデータの `resource` が指定した値と一致しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:mcp_server_metadata_invalid` である。")
+model McpServerMetadataInvalidError is ProblemDetails;
 
 
 @doc("接続先のクライアントが交換で得るトークンの宛先（REQ-OAUTH2-143）。交換で発行するトークンの `aud` とスコープになる。")
@@ -1024,7 +1034,6 @@ model AccountAgentDelegationResponse {
 @doc("本人の `Granted` の代行の付与の一覧。")
 model AccountAgentDelegationListResponse {
   delegations: AccountAgentDelegationResponse[];
-  scope_hints: Record<PermissionImpact>;
 }
 
 
@@ -1293,8 +1302,6 @@ model BackchannelAuthenticationResponse {
 
 @doc("エンドユーザーのアカウントポータルが返す、保留中の承認のリクエストの一つ（セルフサービス）。呼び出し元宛てのリクエストに固定されるので、`user_id` は現れない。`binding_message` を内容の代わりにはせず、誰が何を求めたかを並べて返す。")
 model AccountApprovalRequest {
-  scope_hints?: Record<PermissionImpact>;
-  detail_impacts?: Record<PermissionImpact>;
   tool_name?: string;
   id: string;
   client_id: string;
@@ -1372,7 +1379,8 @@ model BrowserDeviceRequest {
 
 @doc("SPA が現在のブラウザーの認可のトランザクションを描画するのに使う、no-store の JSON。")
 model BrowserTransactionResponse {
-  scope_hints?: Record<PermissionImpact>;
+  @doc("要求の `resource` の接続先に登録した、要求されたスコープの説明（REQ-OAUTH2-145）。")
+  scope_descriptions?: Record<ScopeDescription>;
   authorization_details?: ConsentDetailView[];
   @doc("描画する画面。login、totp、consent、device で、要素が加わればさらに増える。")
   kind: string;
@@ -1391,20 +1399,7 @@ model ConsentDetailView {
   description?: string;
   summary: string;
   lines?: string[];
-  impact?: PermissionImpact;
 }
-
-@doc("登録者の申告した影響度が変更された。before と after はスコープ名、ツール名、種類名に対応する変更前後の値である。")
-model PermissionImpactChanged {
-  occurredAt: utcDateTime;
-  tenantId: string;
-  actorUserId: string;
-  targetKind: string;
-  targetId: string;
-  before: Record<PermissionImpact>;
-  after: Record<PermissionImpact>;
-}
-
 
 @doc("SPA がデバイスの `user_code` の画面を描画するのに使う、no-store の JSON。")
 model BrowserDeviceContextResponse {

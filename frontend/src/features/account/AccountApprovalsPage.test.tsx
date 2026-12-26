@@ -32,40 +32,17 @@ const baseProps = {
 }
 
 describe('AccountApprovalsPresentation', () => {
-  //spec:covers REQ-OAUTH2-098: スコープと種類の影響度と、対象のツールの名前を、本人が承認する前に示す。
-  it('shows scope and detail impacts and the tool before deciding', async () => {
-    const request: AccountApprovalRequest = {
-      ...approvalRequest,
-      scopes: ['read'],
-      scope_hints: { read: { changes: 'none', personal_data: false } },
-      authorization_details: [
-        { type: 'payment_initiation' },
-        { type: 'idmagic_approved_operation', identifier: 'pay' },
-      ],
-      detail_impacts: { payment_initiation: { changes: 'reversible', personal_data: true } },
-      tool_name: 'pay',
-    }
+  //spec:covers REQ-OAUTH2-043: 対象のツールの名前を、本人が承認する前に示す。
+  it('shows the tool before deciding', async () => {
     await renderWithRouter(
-      <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
+      <AccountApprovalsPresentation
+        {...baseProps}
+        approvalRequests={[{ ...approvalRequest, tool_name: 'pay' }]}
+      />,
     )
-    expect(screen.getByText('変更なし')).toBeInTheDocument()
-    expect(screen.getByText('個人データを扱わない')).toBeInTheDocument()
-    expect(screen.getByText('取り消せる変更')).toBeInTheDocument()
-    expect(screen.getByText('個人データの扱いは不明')).toBeInTheDocument()
     expect(screen.getByText('pay')).toBeInTheDocument()
   })
 
-  //spec:covers REQ-OAUTH2-098: 承認の操作は影響度未登録として示す。
-  it('shows an approved operation as unregistered', async () => {
-    const request: AccountApprovalRequest = {
-      ...approvalRequest,
-      authorization_details: [{ type: 'idmagic_approved_operation', identifier: 'pay' }],
-    }
-    await renderWithRouter(
-      <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
-    )
-    expect(screen.getAllByText('影響度未登録').length).toBeGreaterThan(0)
-  })
   //spec:covers CIBA-CORE-BINDING-MESSAGE: binding_message を承認画面が実際に描き、クライアント、
   // 要求スコープ、authorization_details と併せて示すことを固定する。API が 4 つを
   // 返すことは backend/shared/http/server_http/non_interactive_grant_standards_test.go が

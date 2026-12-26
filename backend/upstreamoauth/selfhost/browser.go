@@ -173,7 +173,7 @@ func (b *Browser) session(w http.ResponseWriter, r *http.Request) (Session, bool
 	return state, true
 }
 
-var connectionPage = template.Must(template.New("connections").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Upstream OAuth connections</title></head><body><main><h1>Upstream OAuth connections</h1>{{if .Result}}<p role="status">{{.Result}}</p>{{end}}<ul>{{range .Items}}<li><h2>{{.Connector.Name}}</h2>{{if .Connection}}<p>{{.Connection.Status}}</p>{{else}}<p>Not connected</p>{{end}}<form method="post" action="{{$.BasePath}}/{{.Connector.ID}}/authorize"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Connect</button></form>{{if .Connection}}<form method="post" action="{{$.BasePath}}/{{.Connector.ID}}/unlink"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Disconnect</button></form>{{end}}</li>{{end}}</ul></main></body></html>`))
+var connectionPage = template.Must(template.New("connections").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Connected accounts</title></head><body><main><h1>Connected accounts</h1>{{if .Result}}<p role="status">{{.Result}}</p>{{end}}<ul>{{range .Items}}<li><h2>{{.Connector.Name}}</h2>{{if .Connection}}<p>{{.Connection.Status}}</p>{{else}}<p>Not connected</p>{{end}}<form method="post" action="{{$.BasePath}}/{{.Connector.ID}}/authorize"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Connect</button></form>{{if .Connection}}<form method="post" action="{{$.BasePath}}/{{.Connector.ID}}/unlink"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Disconnect</button></form>{{end}}</li>{{end}}</ul></main></body></html>`))
 
 func (b *Browser) list(w http.ResponseWriter, r *http.Request) {
 	state, ok := b.session(w, r)

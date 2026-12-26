@@ -72,9 +72,13 @@ func (d Deps) handleTransaction(c *echo.Context) error {
 	if req.Resource != nil {
 		resource = *req.Resource
 	}
+	descriptions, err := d.scopeDescriptions(c, resource, strings.Fields(req.Scope))
+	if err != nil {
+		return err
+	}
 	return support.NoStoreJSON(c, http.StatusOK, transactionResponse{
-		Kind: "consent", CSRFToken: csrf, ClientName: name, Scopes: strings.Fields(req.Scope),
-		ScopeHints:           d.scopeHints(c, resource),
+		ScopeDescriptions: descriptions,
+		Kind:              "consent", CSRFToken: csrf, ClientName: name, Scopes: strings.Fields(req.Scope),
 		AuthorizationDetails: d.renderConsentDetails(c, req.AuthorizationDetails),
 	})
 }

@@ -53,6 +53,11 @@ func TestManagementConfig(t *testing.T) {
 	if m := config.Management; m.MaxConcurrentRequests != 64 || m.Tenants[0].MaxConcurrentRequests != 8 || m.Tenants[0].MaxRequestsPerMinute != 60 {
 		t.Fatalf("流量の制限 = %+v", m)
 	}
+	local := strings.Replace(managementConfig, "https://gateway.example", "http://localhost:8090", 1)
+	local = strings.Replace(local, `identity_provider: {issuer: "https://idp.example"}`, `idmagic: {realm_url: "http://localhost:5173/realms/default"}`, 1)
+	if config, err := loadManagementConfig(t, local); err != nil || config.Management.PublicURL.Scheme != "http" || config.Management.Tenants[0].RealmURL != "http://localhost:5173/realms/default" {
+		t.Fatalf("ループバックの HTTP の構成 = %+v, err = %v", config.Management, err)
+	}
 	_, tenant, _ := strings.Cut(managementConfig, "  tenants:\n")
 	for name, tc := range map[string]struct{ from, to, reason string }{
 		"上流との併用":       {"management:", "upstreams: []\nmanagement:", "cannot be combined"},
@@ -61,6 +66,8 @@ func TestManagementConfig(t *testing.T) {
 		"経路のある公開 URL":  {"https://gateway.example", "https://gateway.example/x", "without a path"},
 		"末尾の /":        {"https://gateway.example", "https://gateway.example/", "without a path"},
 		"平文の公開 URL":    {"https://gateway.example", "http://gateway.example", "must use https"},
+		"平文の realm":    {`identity_provider: {issuer: "https://idp.example"}`, `idmagic: {realm_url: "http://idp.example/realms/a"}`, "must use https"},
+		"別の IdP の平文":   {"https://idp.example", "http://localhost:5173", "identity_provider.issuer must use https"},
 		"鍵の提供元なし":      {"  keyset_file: keyset\n", "", "exactly one of keyset_file or openbao"},
 		"テナントなし":       {tenant, "    []\n", "1 to 100 entries"},
 		"テナントの重複":      {tenant, tenant + tenant, "already used"},

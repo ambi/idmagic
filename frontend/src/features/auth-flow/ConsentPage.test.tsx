@@ -3,40 +3,28 @@ import { screen } from '@testing-library/react'
 import { ConsentPage } from './ConsentPage'
 import { renderWithRouter } from '../../test/renderWithRouter'
 
-//spec:covers REQ-OAUTH2-098: 未登録のスコープについても許可する前に影響度と個人データの不明を注意表示する。
-test('consent shows unknown permission impact before allowing', async () => {
-  await renderWithRouter(
-    <ConsentPage csrfToken="csrf" clientName="Agent" scopes={['unknown:scope']} />,
-  )
-  expect(screen.getByText('Impact not registered')).toBeTruthy()
-  expect(screen.getByText('Personal data handling unknown')).toBeTruthy()
-  expect(screen.getByText('Review as an irreversible change.')).toBeTruthy()
-  expect(
-    screen.getByText(
-      'These are claims made by the registrant. IdMagic does not verify their business effects.',
-    ),
-  ).toBeTruthy()
-})
-
-//spec:covers REQ-OAUTH2-098: 登録したスコープと認可詳細の三値と個人データの扱いをそれぞれ示す。
-test('consent shows registered scope and detail impacts', async () => {
+//spec:covers REQ-OAUTH2-008: 登録したスコープの説明を画面の言語で示し、なければもう一方の言語で示し、スコープの名前も残す。
+test('consent shows registered scope descriptions with the scope names', async () => {
   await renderWithRouter(
     <ConsentPage
       csrfToken="csrf"
       clientName="Agent"
-      scopes={['read']}
-      scopeHints={{ read: { changes: 'none', personal_data: false } }}
-      authorizationDetails={[
-        {
-          type: 'payment',
-          summary: 'Pay',
-          impact: { changes: 'irreversible', personal_data: true },
-        },
-      ]}
+      scopes={['docs.read', 'docs.write', 'docs.delete']}
+      scopeDescriptions={{
+        'docs.read': { ja: '文書を読む', en: 'Read documents' },
+        'docs.write': { ja: '文書を変更する' },
+      }}
     />,
   )
-  expect(screen.getByText('No changes')).toBeTruthy()
-  expect(screen.getByText('Does not handle personal data')).toBeTruthy()
-  expect(screen.getByText('Irreversible changes')).toBeTruthy()
-  expect(screen.getByText('Handles personal data')).toBeTruthy()
+  for (const text of [
+    'Read documents',
+    'docs.read',
+    '文書を変更する',
+    'docs.write',
+    'docs.delete',
+  ]) {
+    expect(screen.getByText(text)).toBeTruthy()
+  }
+  expect(screen.queryByText('文書を読む')).toBeNull()
+  expect(screen.getAllByText('Additional permission requested by this application')).toHaveLength(1)
 })

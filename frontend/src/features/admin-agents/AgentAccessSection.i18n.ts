@@ -22,19 +22,15 @@ export const agentAccessDictionary = defineDictionary(
     expired: '期限切れ',
     revoked: '撤回済み',
     expires: '期限',
-    rules: 'MCP サーバー',
-    noRules: 'MCP サーバーはまだありません。',
-    toolsHelp: 'ツールと、その条件と上限は、ゲートウェイか MCP サーバーが決めます。',
-    assignment: '割り当て',
-    server: 'MCP サーバーと資源',
-    assigned: '割り当て済み',
-    unassigned: '割り当てが足りない',
-    rangeUnknown: '割り当てを確かめられない',
-    resource: '資源',
+    mcpServers: 'MCP サーバー',
+    mcpServersHelp:
+      'このエージェントを割り当てた MCP サーバーです。IdMagic が保存している設定だけを確かめ、MCP サーバーへは接続しません。',
+    noMcpServers: 'MCP サーバーはまだありません。',
+    unassigned: 'ほかの {count} 件の MCP サーバーには割り当てていません。',
+    assign: 'MCP サーバーの割り当て',
     guardrails: '発行時のガードレール',
     agentPolicy: 'エージェントの設定',
     tenantPolicy: 'テナントのデフォルト',
-    noPolicy: '設定なし',
     allowed_resources: '許可する資源',
     allowed_authorization_detail_types: '許可する認可詳細の型',
     issuance_rate: '発行の上限',
@@ -49,12 +45,8 @@ export const agentAccessDictionary = defineDictionary(
     deny: '拒否',
     require_approval_action: '承認を要求',
     issuanceRate: '{seconds} 秒間で {count} 回',
-    connectionCheck: '接続確認',
-    connectionCheckHelp:
-      'IdMagic が保存している設定だけで判定しています。MCP サーバーへの接続と業務ツールの実行は行いません。',
     checkOk: '問題なし',
     checkGap: '不足あり',
-    noConnections: '確認する MCP サーバーはありません。',
     itemRegistration: '登録',
     itemAssignment: '割り当て',
     itemTokenLimits: 'トークンの上限',
@@ -64,20 +56,14 @@ export const agentAccessDictionary = defineDictionary(
       'エージェントが停止中のためトークンを発行できません。エージェントを有効にしてください。',
     gapAssignmentNoCredentials:
       '認証用クライアントがありません。クレデンシャルの画面で追加してください。',
-    gapAssignmentUnassigned:
-      'エージェントにこの MCP サーバーを割り当てていません。「MCP サーバーの割り当て」で割り当ててください。',
     gapAssignmentUnknown:
       '判定を求められなかったため、割り当ての有無を確かめられません。MCP サーバーの画面で確認してください。',
     gapAgentGuardrailResource:
-      'エージェントのガードレールがこの MCP サーバーへの発行を拒否します。ガードレールの編集画面で許可する資源を見直してください。',
-    gapAgentGuardrailDetailType:
-      'エージェントのガードレールが認可詳細の種類を許可していません。ガードレールの編集画面で許可する種類を見直してください。',
+      'エージェントのガードレールがこの MCP サーバーへの発行を拒否します。管理 API の PUT /api/admin/v1/agents/{agent_id}/guardrail-policy で許可する資源を見直してください。',
     gapAgentGuardrailExpired:
-      'エージェントのガードレールの期限を過ぎています。ガードレールの編集画面で期限を見直してください。',
+      'エージェントのガードレールの期限を過ぎています。管理 API の PUT /api/admin/v1/agents/{agent_id}/guardrail-policy で期限を見直してください。',
     gapTenantGuardrailResource:
       'テナントのデフォルトのガードレールがこの MCP サーバーへの発行を拒否します。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する資源を見直してください。',
-    gapTenantGuardrailDetailType:
-      'テナントのデフォルトのガードレールが認可詳細の種類を許可していません。管理 API の PUT /api/admin/v1/agent-guardrail-default で許可する種類を見直してください。',
     gapTenantGuardrailExpired:
       'テナントのデフォルトのガードレールの期限を過ぎています。管理 API の PUT /api/admin/v1/agent-guardrail-default で期限を見直してください。',
   },
@@ -102,20 +88,15 @@ export const agentAccessDictionary = defineDictionary(
     expired: 'Expired',
     revoked: 'Revoked',
     expires: 'Expires',
-    rules: 'MCP servers',
-    noRules: 'No MCP servers yet.',
-    toolsHelp:
-      'The gateway or the MCP server decides the tools, their conditions, and their limits.',
-    assignment: 'Assignment',
-    server: 'MCP server and resource',
-    assigned: 'Assigned',
-    unassigned: 'Not assigned',
-    rangeUnknown: "Couldn't check the assignment",
-    resource: 'Resource',
+    mcpServers: 'MCP servers',
+    mcpServersHelp:
+      'The MCP servers this agent is assigned to. Only settings stored in IdMagic are checked; it does not connect to the MCP servers.',
+    noMcpServers: 'No MCP servers yet.',
+    unassigned: 'MCP servers this agent is not assigned to: {count}.',
+    assign: 'MCP server assignments',
     guardrails: 'Issuance guardrails',
     agentPolicy: 'Agent policy',
     tenantPolicy: 'Tenant default',
-    noPolicy: 'Not configured',
     allowed_resources: 'Allowed resources',
     allowed_authorization_detail_types: 'Allowed authorization detail types',
     issuance_rate: 'Issuance limit',
@@ -130,12 +111,8 @@ export const agentAccessDictionary = defineDictionary(
     deny: 'Deny',
     require_approval_action: 'Require approval',
     issuanceRate: '{count} issuances per {seconds} seconds',
-    connectionCheck: 'Connection check',
-    connectionCheckHelp:
-      'Judged only from settings IdMagic stores. It does not connect to MCP servers or run business tools.',
     checkOk: 'No issues',
     checkGap: 'Missing settings',
-    noConnections: 'No MCP servers to check.',
     itemRegistration: 'Registration',
     itemAssignment: 'Assignment',
     itemTokenLimits: 'Token limits',
@@ -145,20 +122,14 @@ export const agentAccessDictionary = defineDictionary(
       'The agent is not active, so tokens cannot be issued. Enable the agent.',
     gapAssignmentNoCredentials:
       'There is no authentication client. Add one on the credentials page.',
-    gapAssignmentUnassigned:
-      'This MCP server is not assigned to the agent. Assign it under MCP server assignments.',
     gapAssignmentUnknown:
       "Couldn't get a decision, so assignments couldn't be checked. Check them on the MCP server page.",
     gapAgentGuardrailResource:
-      'The agent guardrail denies issuance for this MCP server. Review allowed resources on the guardrail edit page.',
-    gapAgentGuardrailDetailType:
-      'The agent guardrail does not allow the authorization detail types. Review allowed types on the guardrail edit page.',
+      'The agent guardrail denies issuance for this MCP server. Review allowed resources with PUT /api/admin/v1/agents/{agent_id}/guardrail-policy.',
     gapAgentGuardrailExpired:
-      'The agent guardrail has expired. Review its expiry on the guardrail edit page.',
+      'The agent guardrail has expired. Review its expiry with PUT /api/admin/v1/agents/{agent_id}/guardrail-policy.',
     gapTenantGuardrailResource:
       'The tenant default guardrail denies issuance for this MCP server. Review allowed resources with PUT /api/admin/v1/agent-guardrail-default.',
-    gapTenantGuardrailDetailType:
-      'The tenant default guardrail does not allow the authorization detail types. Review allowed types with PUT /api/admin/v1/agent-guardrail-default.',
     gapTenantGuardrailExpired:
       'The tenant default guardrail has expired. Review its expiry with PUT /api/admin/v1/agent-guardrail-default.',
   },

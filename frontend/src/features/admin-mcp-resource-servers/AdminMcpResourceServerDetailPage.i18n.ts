@@ -3,18 +3,23 @@ import { defineDictionary } from '../../lib/i18n'
 export const adminMcpResourceServerDetailDictionary = defineDictionary(
   {
     pageDescription:
-      'この MCP サーバーを使えるユーザーとエージェントを決めます。ユーザーがエージェントを通して使うには、両方の割り当てが要ります。',
+      'ユーザーがエージェントを通してこの MCP サーバーを使うには、ユーザーとエージェントの両方の割り当てが要ります。',
+    assignmentsTitle: '使えるユーザーとエージェント',
+    backToDetail: 'MCP サーバーの詳細',
+    changeAssignments: '割り当てを変更',
+    registrationHeading: '登録',
+    scopesNone: 'なし',
+    listTruncated: '割り当ての取得上限に達したため、ほかの割り当てが存在し得ます。',
+    wagNamesUnavailable: 'WAG の発行ポリシーを取得できなかったため、その名前を示せません。',
     backToList: '一覧へ戻る',
-    edit: '登録を編集',
-    connectionURL: 'URL',
+    edit: '編集',
     copyConnectionURL: 'URL をコピー',
     disabledNotice:
       'この MCP サーバーは無効です。トークンは発行されず、新しい割り当ても追加できません。',
 
-    claudeCodeHeading: 'Claude Code から使う',
-    claudeCodeHelp:
-      'Claude Code をエージェントとして登録し、「使えるエージェント」に割り当てた後、ユーザーがこのコマンドを実行します。初回の接続でサインインと同意の画面が開きます。',
-    copyCommand: 'コマンドをコピー',
+    connectHeading: '接続の手順',
+    connectHelp:
+      '使う製品をエージェントとして登録し、「使えるエージェント」に割り当てた後、ユーザーが次のコマンドを実行します。サインインと同意の画面が開きます。ほかの製品には、上の URL を MCP サーバーとして追加します。',
 
     usersHeading: '使えるユーザー',
     usersHelp:
@@ -39,18 +44,23 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
   },
   {
     pageDescription:
-      'Decide which users and agents can use this MCP server. A user going through an agent needs assignments for both.',
+      'A user can use this MCP server through an agent only when both the user and the agent are assigned.',
+    assignmentsTitle: 'Users and agents with access',
+    backToDetail: 'MCP server details',
+    changeAssignments: 'Change assignments',
+    registrationHeading: 'Registration',
+    scopesNone: 'None',
+    listTruncated: 'The retrieval limit was reached, so other assignments may exist.',
+    wagNamesUnavailable: "Couldn't load WAG issuance policies, so their names aren't shown.",
     backToList: 'Back to list',
-    edit: 'Edit registration',
-    connectionURL: 'URL',
+    edit: 'Edit',
     copyConnectionURL: 'Copy the URL',
     disabledNotice:
       'This MCP server is disabled. No tokens are issued and new assignments cannot be added.',
 
-    claudeCodeHeading: 'Use it from Claude Code',
-    claudeCodeHelp:
-      'Register Claude Code as an agent and assign it under "Agents with access". Each user then runs this command. The first connection opens the sign-in and consent screens.',
-    copyCommand: 'Copy the command',
+    connectHeading: 'How to connect',
+    connectHelp:
+      'Register the product as an agent and assign it under "Agents with access". Each user then runs these commands, which open the sign-in and consent screens. For other products, add the URL above as an MCP server.',
 
     usersHeading: 'Users with access',
     usersHelp:

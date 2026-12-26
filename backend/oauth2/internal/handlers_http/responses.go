@@ -6,31 +6,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 )
 
-// permissionImpactResponse は権限の影響の外部形である。personal_data は不明を null で返す。
-type permissionImpactResponse struct {
-	Changes      string `json:"changes"`
-	PersonalData *bool  `json:"personal_data"`
-}
-
-func toPermissionImpactResponse(p *oauthdomain.PermissionImpact) *permissionImpactResponse {
-	if p == nil {
-		return nil
-	}
-	return &permissionImpactResponse{Changes: p.Changes, PersonalData: p.PersonalData}
-}
-
-// toPermissionImpactResponses はキーごとの影響を写す。nil と空の区別を保つ。
-func toPermissionImpactResponses(in map[string]*oauthdomain.PermissionImpact) map[string]*permissionImpactResponse {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]*permissionImpactResponse, len(in))
-	for key, impact := range in {
-		out[key] = toPermissionImpactResponse(impact)
-	}
-	return out
-}
-
 // agentGuardrailLimitsResponse はエージェントの guardrail の上限の外部形である。
 type agentGuardrailLimitsResponse struct {
 	AllowedResources                []string                            `json:"allowed_resources,omitzero"`

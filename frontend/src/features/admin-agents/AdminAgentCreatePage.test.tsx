@@ -31,8 +31,6 @@ const agent: AdminAgent = {
 const flow = agentCreateFlowDictionary.en
 const wi = workloadIdentityFieldsDictionary.en
 
-const metadataURL = 'https://claude.ai/oauth/claude-code-client-metadata'
-
 const server: McpResourceServer = {
   tenant_id: 'tenant-1',
   id: 'server-1',
@@ -161,15 +159,22 @@ describe('AdminAgentCreatePage', () => {
     expect(window.location.assign).not.toHaveBeenCalled()
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105: Claude Code を選ぶと、Agent、メタデータ文書の URL のクライアント、束縛を一つの送信で作り、環境に設定する値がないことと割当の画面への導線を示す。
-  it('registers Claude Code by its client metadata document and links to the assignments', async () => {
+  //spec:covers REQ-IDMANAGEMENT-105: 公開元が示す URL をボタンで入れると、Agent、メタデータ文書の URL のクライアント、束縛を一つの送信で作り、環境に設定する値がないことと割当の画面への導線を示す。
+  it.each([
+    ['Claude Code', 'https://claude.ai/oauth/claude-code-client-metadata'],
+    ['Codex', 'https://chatgpt.com/oauth/codex/client.json'],
+  ])('registers %s by its client metadata document', async (client, metadataURL) => {
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     expect(screen.getByLabelText(flow.authMetadata)).toBeChecked()
     expect(screen.getByText(flow.metadataDescription)).toBeInTheDocument()
     expect(screen.queryByLabelText(t.approvalLabel)).toBeNull()
-    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'Claude Code' } })
+    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: client } })
+    fireEvent.click(
+      screen.getByRole('button', { name: flow.metadataFill.replace('{client}', client) }),
+    )
+    expect(screen.getByLabelText(flow.metadataUrlLabel)).toHaveValue(metadataURL)
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
     expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
@@ -178,7 +183,7 @@ describe('AdminAgentCreatePage', () => {
       '/api/admin/v1/clients',
       '/api/admin/v1/agents/agent-2/credentials',
     ])
-    expect(calls[0]?.body).toEqual({ name: 'Claude Code', kind: 'autonomous' })
+    expect(calls[0]?.body).toEqual({ name: client, kind: 'autonomous' })
     expect(calls[1]?.body).toEqual({
       client_id_metadata_document: metadataURL,
       scope: 'openid profile offline_access mcp',
@@ -195,7 +200,6 @@ describe('AdminAgentCreatePage', () => {
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'Other agent' } })
-    fireEvent.click(screen.getByLabelText(flow.metadataOther))
     const url = screen.getByLabelText(flow.metadataUrlLabel)
     const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
     expect(submit.disabled).toBe(true)
@@ -208,6 +212,17 @@ describe('AdminAgentCreatePage', () => {
     expect(calls[1]?.body).toMatchObject({
       client_id_metadata_document: 'https://agent.example/client.json',
     })
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-105: 選んだ方法の入力だけを、その選択肢の直下に示す。
+  it('shows the fields of the chosen method inside its option', async () => {
+    routedFetch()
+    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+    const option = (label: string) => screen.getByLabelText(label).closest('label')!.parentElement!
+    expect(option(flow.authMetadata)).toContainElement(screen.getByLabelText(flow.metadataUrlLabel))
+    fireEvent.click(screen.getByLabelText(flow.authKey))
+    expect(screen.queryByLabelText(flow.metadataUrlLabel)).toBeNull()
+    expect(option(flow.authKey)).toContainElement(screen.getByLabelText(flow.publicKeyLabel))
   })
 
   //spec:covers REQ-IDMANAGEMENT-105: 所有者に Group を選ぶと owner_group_id だけを送り、エージェントのグループは候補に出さない。
@@ -492,6 +507,58 @@ describe('AdminAgentCreatePage', () => {
     expect(submit.disabled).toBe(false)
     change('githubRepositoryID', '0')
     expect(submit.disabled).toBe(true)
+    change('githubRepositoryID', '456789')
+    expect(submit.disabled).toBe(false)
+    // リポジトリを変えたら、前の ID を残さない。
+    change('githubRepository', 'octo-repo')
+    expect(submit.disabled).toBe(true)
+    expect(document.querySelector('#agent-subject-githubOwnerID')).toHaveValue('')
+    expect(document.querySelector('#agent-subject-githubRepositoryID')).toHaveValue('')
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-119: リポジトリの名前から、GitHub の表記の名前と二つの ID を入れる。
+  it('fills in the GitHub IDs from the repository name', async () => {
+    const calls = workloadFetch([githubBundle({})], {
+      repository: 'Octo-Org/octo-repo',
+      repository_id: 456789,
+      owner_id: 123456,
+    })
+    await startWorkload('deploy-bot')
+    const find = await screen.findByRole('button', { name: wi.githubFindIDs })
+    expect(find).toBeDisabled()
+    fireEvent.change(document.querySelector('#agent-subject-githubRepository')!, {
+      target: { value: 'octo-org/octo-repo' },
+    })
+    fireEvent.click(find)
+    expect(await screen.findByText(wi.githubIDsFound)).toBeInTheDocument()
+    expect(document.querySelector('#agent-subject')).toHaveTextContent(
+      'repo:Octo-Org@123456/octo-repo@456789:ref:refs/heads/main',
+    )
+    expect(calls.at(-1)?.body).toEqual({ repository: 'octo-org/octo-repo' })
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-119: 取得できなければ、調べ方を示して手で入力させる。
+  it('explains how to look up the IDs when GitHub cannot be read', async () => {
+    workloadFetch([githubBundle({})])
+    await startWorkload('deploy-bot')
+    const find = await screen.findByRole('button', { name: wi.githubFindIDs })
+    expect(screen.queryByText(/gh api repos/)).toBeNull()
+    fireEvent.change(document.querySelector('#agent-subject-githubRepository')!, {
+      target: { value: 'octo-org/private' },
+    })
+    fireEvent.click(find)
+    expect(await screen.findByText(wi.githubIDsUnavailable)).toBeInTheDocument()
+    expect(screen.getByText(/gh api repos\/octo-org\/private /)).toBeInTheDocument()
+    expect(document.querySelector('#agent-subject-githubOwnerID')).toBeEnabled()
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-119: 発行者が github.com でなければ、ID の取得を示さない。
+  it('does not offer to read IDs for another GitHub server', async () => {
+    workloadFetch([githubBundle({ issuer: 'https://github.example/_services/token' })])
+    await startWorkload('deploy-bot')
+    fireEvent.click(await screen.findByLabelText('GitHub Actions'))
+    expect(screen.queryByRole('button', { name: wi.githubFindIDs })).toBeNull()
+    expect(screen.getByText(/gh api repos/)).toBeInTheDocument()
   })
 })
 
@@ -529,9 +596,8 @@ function githubBundle(patch: Partial<WorkloadTrustBundle>): WorkloadTrustBundle 
 
 function fillGitHub() {
   for (const [id, value] of [
-    ['githubOwner', 'octo-org'],
+    ['githubRepository', 'octo-org/octo-repo'],
     ['githubOwnerID', '123456'],
-    ['githubRepository', 'octo-repo'],
     ['githubRepositoryID', '456789'],
   ] as const) {
     fireEvent.change(document.querySelector(`#agent-subject-${id}`)!, { target: { value } })
@@ -539,7 +605,11 @@ function fillGitHub() {
 }
 
 // workloadFetch は登録の各段階に応答し、呼び出しを記録する。bundles は一覧が返す信頼設定である。
-function workloadFetch(bundles: WorkloadTrustBundle[] | (() => WorkloadTrustBundle[])) {
+// github を省くと、GitHub のリポジトリの取得を失敗させる。
+function workloadFetch(
+  bundles: WorkloadTrustBundle[] | (() => WorkloadTrustBundle[]),
+  github?: Record<string, unknown>,
+) {
   const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []
   stubGlobal(
     'fetch',
@@ -550,6 +620,8 @@ function workloadFetch(bundles: WorkloadTrustBundle[] | (() => WorkloadTrustBund
         return Promise.resolve(
           response(200, { trust_bundles: typeof bundles === 'function' ? bundles() : bundles }),
         )
+      if (url.endsWith('/workload-identity/github-repository'))
+        return Promise.resolve(github ? response(200, github) : response(400, {}))
       if (url.endsWith('/bindings'))
         return Promise.resolve(response(201, { id: 'binding-1', agent_id: 'agent-2' }))
       if (url.endsWith('/api/admin/v1/agents'))

@@ -18,7 +18,6 @@ const editAgentSchema = formSchema({
   description: text(LENGTH.description),
 })
 import type { AdminAgent } from '../../types'
-import { AgentGuardrailFields, useAgentGuardrailDraft } from './AgentGuardrailPanel'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import {
   type AgentOwner,
@@ -29,6 +28,7 @@ import {
 } from './AdminAgentsShared'
 import { returnToAgent } from './agentNavigation'
 
+// AdminAgentEditPage は基本情報だけを更新する。ガードレールは管理 API で設定する (REQ-IDMANAGEMENT-110)。
 export function AdminAgentEditPage({
   csrfToken,
   actorUsername,
@@ -46,20 +46,16 @@ export function AdminAgentEditPage({
   const [description, setDescription] = useState(agent.description ?? '')
   const [kind, setKind] = useState<AdminAgent['kind']>(agent.kind)
   const [owner, setOwner] = useState<AgentOwner>(agentOwner(agent))
-  const [savedProfile, setSavedProfile] = useState(agent)
-  const [partialSave, setPartialSave] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminAgentsDictionary)
-  const guardrails = useAgentGuardrailDraft(agent.id, csrfToken)
 
   const form = useFormValidation(editAgentSchema, { name, description })
   const data = form.data
-  const nameChanged = data !== undefined && data.name !== savedProfile.name
-  const descriptionChanged =
-    data !== undefined && data.description !== (savedProfile.description ?? '')
-  const kindChanged = kind !== savedProfile.kind
-  const savedOwner = agentOwner(savedProfile)
+  const nameChanged = data !== undefined && data.name !== agent.name
+  const descriptionChanged = data !== undefined && data.description !== (agent.description ?? '')
+  const kindChanged = kind !== agent.kind
+  const savedOwner = agentOwner(agent)
   const ownerChanged = owner.type !== savedOwner.type || owner.id !== savedOwner.id
   // 種類だけを変えて対象を選んでいない間は、所有者のいない更新を送らない。
   const ownerMissing = ownerChanged && !owner.id
@@ -69,30 +65,21 @@ export function AdminAgentEditPage({
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (!data || !guardrails.valid) {
+    if (!data) {
       form.revealAll()
-      guardrails.checks.revealAll()
       return
     }
-    if (disabled || ownerMissing || (!profileChanged && !guardrails.changed)) return
+    if (disabled || ownerMissing || !profileChanged) return
     setSaving(true)
     setError('')
     try {
-      if (profileChanged) {
-        const updated = await updateAdminAgent(csrfToken, agent.id, {
-          name: nameChanged ? data.name : undefined,
-          description: descriptionChanged ? data.description : undefined,
-          kind: kindChanged ? kind : undefined,
-          ...(ownerChanged ? ownerInput(owner) : {}),
-        })
-        setSavedProfile(updated)
-        setName(updated.name)
-        setDescription(updated.description ?? '')
-        setKind(updated.kind)
-        setOwner(agentOwner(updated))
-      }
-      if (await guardrails.save()) returnToAgent(agent.id, t.agentUpdatedNotice)
-      else if (profileChanged) setPartialSave(true)
+      await updateAdminAgent(csrfToken, agent.id, {
+        name: nameChanged ? data.name : undefined,
+        description: descriptionChanged ? data.description : undefined,
+        kind: kindChanged ? kind : undefined,
+        ...(ownerChanged ? ownerInput(owner) : {}),
+      })
+      returnToAgent(agent.id, t.agentUpdatedNotice)
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.agentUpdateFailedError)
     } finally {
@@ -121,9 +108,6 @@ export function AdminAgentEditPage({
                 {t.basicInfoHeading}
               </h3>
               {error ? <Alert variant="destructive">{error}</Alert> : null}
-              {partialSave ? (
-                <Alert variant="destructive">{t.profileSavedGuardrailFailed}</Alert>
-              ) : null}
               <div className="grid gap-1.5">
                 <Label htmlFor="agent-editor-name" required>
                   {t.agentNameLabel}
@@ -165,26 +149,12 @@ export function AdminAgentEditPage({
                 disabled={disabled}
               />
             </section>
-            <AgentGuardrailFields
-              draft={guardrails}
-              agentName={savedProfile.name}
-              disabled={disabled}
-            />
           </div>
           <div className="flex justify-end gap-2 border-t border-slate-200 bg-slate-50 px-6 py-4">
             <Button variant="outline" nativeButton={false} render={<a href={detailPath} />}>
               {t.cancel}
             </Button>
-            <Button
-              type="submit"
-              disabled={
-                disabled ||
-                ownerMissing ||
-                !data ||
-                !guardrails.valid ||
-                (!profileChanged && !guardrails.changed)
-              }
-            >
+            <Button type="submit" disabled={disabled || ownerMissing || !data || !profileChanged}>
               {saving ? t.saving : t.save}
             </Button>
           </div>

@@ -6,9 +6,9 @@ export type SubjectFormat = 'github' | 'gitlab' | 'kubernetes' | 'spiffe' | 'cus
 
 // SubjectValues は形式ごとの入力欄の値である。選んでいない形式の欄は使わない。
 export type SubjectValues = {
-  githubOwner: string
-  githubOwnerID: string
+  // githubRepository は "<所有者>/<リポジトリ>" である。
   githubRepository: string
+  githubOwnerID: string
   githubRepositoryID: string
   githubCondition: 'branch' | 'environment'
   githubBranch: string
@@ -22,9 +22,8 @@ export type SubjectValues = {
 }
 
 export const emptySubjectValues: SubjectValues = {
-  githubOwner: '',
-  githubOwnerID: '',
   githubRepository: '',
+  githubOwnerID: '',
   githubRepositoryID: '',
   githubCondition: 'branch',
   githubBranch: 'main',
@@ -37,11 +36,17 @@ export const emptySubjectValues: SubjectValues = {
   custom: '',
 }
 
+// isGitHubCom は、発行元が github.com の GitHub Actions かを返す。GitHub Enterprise Server の ID は
+// GitHub の公開 API では分からない (REQ-IDMANAGEMENT-119)。
+export function isGitHubCom(bundle: WorkloadTrustBundle): boolean {
+  return bundle.issuer === 'https://token.actions.githubusercontent.com'
+}
+
 // defaultSubjectFormat は信頼設定から形式の初期値を決める。Kubernetes の発行者はクラスターごとに
 // 異なり URL から見分けられないので、管理者に選ばせる。
 export function defaultSubjectFormat(bundle: WorkloadTrustBundle): SubjectFormat {
   if (bundle.profile === 'spiffe') return 'spiffe'
-  if (bundle.issuer === 'https://token.actions.githubusercontent.com') return 'github'
+  if (isGitHubCom(bundle)) return 'github'
   if (bundle.issuer === 'https://gitlab.com') return 'gitlab'
   return 'custom'
 }
@@ -60,14 +65,15 @@ export function positiveID(value: string): boolean {
   return /^[1-9][0-9]*$/.test(value.trim())
 }
 
-// githubName は GitHub の所有者名またはリポジトリ名として受け付けるかを返す。
-export function githubName(value: string): boolean {
-  return /^[A-Za-z0-9._-]+$/.test(value.trim())
+// githubRepository は "<所有者>/<リポジトリ>" として受け付けるかを返す。
+export function githubRepository(value: string): boolean {
+  return /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(value.trim())
 }
 
 // githubSubject は ID を含む不変の形式の GitHub Actions の主体を返す。名前だけの形式は作らない。
 export function githubSubject(values: SubjectValues): string {
-  const repository = `repo:${values.githubOwner.trim()}@${values.githubOwnerID.trim()}/${values.githubRepository.trim()}@${values.githubRepositoryID.trim()}`
+  const [owner, name] = values.githubRepository.trim().split('/')
+  const repository = `repo:${owner}@${values.githubOwnerID.trim()}/${name}@${values.githubRepositoryID.trim()}`
   return values.githubCondition === 'environment'
     ? `${repository}:environment:${values.githubEnvironment.trim()}`
     : `${repository}:ref:refs/heads/${values.githubBranch.trim()}`

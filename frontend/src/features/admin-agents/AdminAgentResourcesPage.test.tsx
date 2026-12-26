@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, mock, test } from 'bun:test'
 import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
-import { CLAUDE_CODE_METADATA_URL } from '../../lib/claudeCode'
+import { MCP_CLIENTS } from '../../lib/mcpClients'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminAgent, McpResourceServer } from '../../types'
@@ -72,11 +72,10 @@ const renderPage = (tuples: ReturnType<typeof assignment>[], patch: Partial<Admi
     />,
   )
 
-//spec:covers REQ-IDMANAGEMENT-120: Agent に直接付けた割当だけを、範囲とともに示し、両方の割当が要ることを示す
-test('shows the direct assignment and its range per MCP server', async () => {
+//spec:covers REQ-IDMANAGEMENT-120: Agent に直接付けた割当だけを、許すスコープとともに示し、両方の割当が要ることを示す
+test('shows the direct assignment and its scopes per MCP server', async () => {
   await renderPage([assignment('a1', ['read']), assignment('other-agent')])
   const row = screen.getByRole('row', { name: /Documents/ })
-  expect(row.textContent).toContain(labels.rangeSelected)
   expect(within(row).getByRole('checkbox', { name: 'read' })).toBeChecked()
   expect(within(row).getByRole('checkbox', { name: 'write' })).not.toBeChecked()
   expect(within(row).getByRole('link', { name: 'Documents' }).getAttribute('href')).toEndWith(
@@ -85,7 +84,7 @@ test('shows the direct assignment and its range per MCP server', async () => {
   expect(screen.getByText(t.help)).toBeInTheDocument()
 })
 
-//spec:covers REQ-IDMANAGEMENT-120: 候補は active で未割当の MCP サーバーだけで、追加は選んだ範囲を書く
+//spec:covers REQ-IDMANAGEMENT-120: 候補は active で未割当の MCP サーバーだけで、追加は選んだスコープを書く
 test('assigns an active MCP server that is not assigned yet', async () => {
   const bodies = captureWrites()
   await renderPage([assignment()])
@@ -95,9 +94,15 @@ test('assigns an active MCP server that is not assigned yet', async () => {
     'Calendar',
   ])
   fireEvent.click(screen.getByRole('option', { name: 'Calendar' }))
+  expect(screen.getByRole('button', { name: labels.add })).toBeDisabled()
+  fireEvent.click(
+    within(screen.getByRole('group', { name: labels.scopes })).getByRole('checkbox', {
+      name: 'read',
+    }),
+  )
   fireEvent.click(screen.getByRole('button', { name: labels.add }))
   expect(await screen.findByRole('row', { name: /Calendar/ })).toBeInTheDocument()
-  expect(bodies).toEqual([{ writes: [{ ...assignment(), resource_id: 's2' }] }])
+  expect(bodies).toEqual([{ writes: [{ ...assignment('a1', ['read']), resource_id: 's2' }] }])
 })
 
 //spec:covers REQ-IDMANAGEMENT-120: 取り消しは確認の後で割当を消し、失敗したら割当を残して失敗を示す
@@ -118,7 +123,7 @@ test.each([200, 500])('revokes an assignment with status %d', async (status) => 
   expect(bodies).toEqual([{ deletes: [assignment()] }])
 })
 
-//spec:covers REQ-IDMANAGEMENT-120: 取得上限に達した一覧では、ほかの割当が存在し得ることを示し、範囲の変更と取り消しを確定させない
+//spec:covers REQ-IDMANAGEMENT-120: 取得上限に達した一覧では、ほかの割当が存在し得ることを示し、スコープの変更と取り消しを確定させない
 test('blocks changes when the assignment list is truncated', async () => {
   await renderPage(
     Array.from({ length: RELATION_TUPLE_LIST_LIMIT }, (_, index) =>
@@ -130,12 +135,18 @@ test('blocks changes when the assignment list is truncated', async () => {
   expect(screen.getByRole('button', { name: labels.change })).toBeDisabled()
 })
 
-//spec:covers REQ-IDMANAGEMENT-120: Claude Code のエージェントだけに、割り当てた MCP サーバーへ接続する手順を示す
-test('shows the Claude Code command only for the Claude Code agent', async () => {
-  const command = 'claude mcp add --transport http documents https://docs.example'
+//spec:covers REQ-IDMANAGEMENT-120: メタデータ文書の URL から分かる製品のエージェントにだけ、その製品の接続の手順を示す
+test('shows only the commands of the product that the agent is', async () => {
+  const commands = () =>
+    MCP_CLIENTS.filter((client) =>
+      document.body.textContent?.includes(client.commands(server)[0]!),
+    ).map((client) => client.name)
   const { unmount } = await renderPage([assignment()])
-  expect(screen.queryByText(command)).toBeNull()
+  expect(commands()).toEqual([])
   unmount()
-  await renderPage([assignment()], { client_ids: [CLAUDE_CODE_METADATA_URL] })
-  expect(screen.getByText(command)).toBeInTheDocument()
+  for (const client of MCP_CLIENTS) {
+    const page = await renderPage([assignment()], { client_ids: [client.metadataURL] })
+    expect(commands()).toEqual([client.name])
+    page.unmount()
+  }
 })

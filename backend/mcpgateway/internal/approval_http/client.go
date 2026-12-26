@@ -42,7 +42,7 @@ type Request struct {
 type ApprovalRequest struct {
 	ID        string
 	ExpiresAt time.Time
-	// URI は利用者に開かせるアカウントポータルの URL で、https:// の絶対 URL だけを受ける。
+	// URI は利用者に開かせるアカウントポータルの URL で、https:// か、ループバック宛ての http:// の絶対 URL だけを受ける。
 	URI string
 }
 
@@ -167,7 +167,7 @@ func (c Client) Approve(ctx context.Context, in Request) (Result, error) {
 	}
 	if started := body.ApprovalRequest; started != nil {
 		uri, err := url.Parse(started.ApprovalURI)
-		if *body.Decision || started.ID == "" || started.ExpiresAt.IsZero() || err != nil || uri.Scheme != "https" || uri.Host == "" {
+		if *body.Decision || started.ID == "" || started.ExpiresAt.IsZero() || err != nil || !mcpgatewaydomain.ProtectedTransport(uri) {
 			return result, fmt.Errorf("evaluation response has an invalid approval_request")
 		}
 		result.ApprovalRequest = &ApprovalRequest{ID: started.ID, ExpiresAt: started.ExpiresAt, URI: started.ApprovalURI}

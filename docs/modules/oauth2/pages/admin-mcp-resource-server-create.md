@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-server-create`　`/admin/mcp-resource-servers/new`
 
-名前と URL だけで MCP サーバーを登録する
+名前と URL で MCP サーバーを登録する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | MCP サーバーの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 名前、URL とスコープ、詳細設定の、承認と交換を行うクライアントと交換先 |
+| 表示内容 | 名前、URL とスコープ、MCP サーバーのメタデータからのスコープの取得 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 登録 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | 割当を決める画面を開く | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
+| discover | ready | スコープを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpServerMetadata | MCP サーバーが公開するスコープを欄に加えるか、取得できない理由を示す | [MCP サーバーの登録](admin-mcp-resource-server-create.md) / ready | 対象の識別子と操作の入力値 |
+| save | ready | 登録 | 登録が成功 | IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer | 割当を決める画面を開く | [MCP サーバーの割り当て](admin-mcp-resource-server-assignments.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
 
 ## 表示状態

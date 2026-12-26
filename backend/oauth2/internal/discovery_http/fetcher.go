@@ -3,8 +3,12 @@
 package discovery_http
 
 import (
+	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/netip"
+	"syscall"
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -23,6 +27,31 @@ var _ oauthports.McpServerFetcher = (*Fetcher)(nil)
 // Fetcher は一つの要求を送り、状態コードと上限までの本文を返す。
 type Fetcher struct {
 	client *http.Client
+	// loopback は手元の開発でだけ持つ、ループバック宛ての HTTP のクライアントである。
+	loopback *http.Client
+}
+
+var (
+	errPlainHTTP   = errors.New("plain HTTP is not allowed")
+	errNotLoopback = errors.New("address is not loopback")
+)
+
+// AllowLoopbackHTTP は、ループバック宛ての HTTP の要求も送る写しを返す (REQ-OAUTH2-137)。
+func (f *Fetcher) AllowLoopbackHTTP() *Fetcher {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		// 名前解決の後のアドレスを検査する。
+		target, err := netip.ParseAddrPort(address)
+		if err != nil || !target.Addr().Unmap().IsLoopback() {
+			return errNotLoopback
+		}
+		return nil
+	}}
+	allowed := *f
+	allowed.loopback = &http.Client{
+		Timeout: RequestTimeout, Transport: &http.Transport{DialContext: dialer.DialContext},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	return &allowed
 }
 
 // NewFetcher は client を複製し、リダイレクトを追わず、要求ごとの期限を付ける。nil なら本番の
@@ -42,7 +71,13 @@ func NewFetcher(client *http.Client) *Fetcher {
 
 // Do は要求を送り、limit バイトを超える本文を ErrResponseTooLarge にする。接続の失敗はそのまま返す。
 func (f *Fetcher) Do(request *http.Request, limit int64) (int, []byte, error) {
-	response, err := f.client.Do(request)
+	client := f.client
+	if request.URL.Scheme != "https" {
+		if client = f.loopback; client == nil {
+			return 0, nil, errPlainHTTP
+		}
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return 0, nil, err
 	}

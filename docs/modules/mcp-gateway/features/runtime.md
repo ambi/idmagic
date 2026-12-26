@@ -32,7 +32,7 @@ IdMagic または設定した IdP の公開鍵、使用済みの DPoP の証明�
 | `management` | 上流と規則を自身の DB で管理する構成の設定。[起動時の設定](management.md#起動時の設定)に従い、`upstreams`、`idmagic`、`identity_provider`、`upstream_oauth` と併せて書けない | なし |
 | `upstreams` | 上流の一覧。1〜50 件で、各項目は次の表の項目を持つ | `management` がなければ必須 |
 | `idmagic` | IdMagic とつなぐ構成の設定。`identity_provider` とはどちらか一方だけを書く | なし |
-| `idmagic.realm_url` | テナントの realm の `https://` の URL | `idmagic` では必須 |
+| `idmagic.realm_url` | テナントの realm の URL。`https://` か、ループバックのホストへの `http://` | `idmagic` では必須 |
 | `idmagic.ca_file` | IdMagic のサーバーの証明書を検証する CA の PEM。省くと OS の信頼する CA を使う | なし |
 | `idmagic.client_id` | 登録に束縛した機密クライアントの ID | 承認または上流交換を使う場合は必須 |
 | `idmagic.client_secret_file` | クライアントシークレットを置いたファイル。末尾の改行を除いて使う | 承認または上流交換を使う場合は必須 |
@@ -184,7 +184,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 #### REQ-MCPGATEWAY-001 設定の誤りでは起動せず、シークレットをログへ出さない
 
 - 必須の項目がないか、未知のキーがあるか、上流の `resource`、`upstream`、`realm_url` の URL が不正な場合、McpGateway は、起動せず、標準エラーへ理由を出して 0 以外で終了する。
-- `realm_url` か上流の `resource` が `https://` でない場合、McpGateway は、起動しない。
+- `realm_url` か上流の `resource` が、`https://` でも、ループバックのホスト（`localhost`、`127.0.0.0/8`、`::1`）への `http://` でもない場合、McpGateway は、起動しない。
 - `upstreams` が空か 51 件以上であるか、二つの上流の `resource` の経路が同じであるか、一方の経路がもう一方の経路の `/` 区切りの前方にある場合、McpGateway は、起動しない。
 - `mode` が `proxy` と `envoy_ext_authz` のどちらでもないか、`mode` が `envoy_ext_authz` で `upstream` を持つ場合、McpGateway は、起動しない。
 - `downstream.resource` が `https://` の URL でないか、`downstream.dpop_key_file` を P-256 の秘密鍵として読めないか、`mode` が `envoy_ext_authz` で `downstream` を持つ場合、McpGateway は、起動しない。
@@ -193,6 +193,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - 上流の `scopes` を省いたか、`scopes` が重複か RFC 6749 のスコープの文字以外を含む場合、McpGateway は、起動しない。
 - ログと指標を書くとき、McpGateway は、提示されたトークン、DPoP の証明、クライアントシークレット、ツールの引数を含めない。
 - **判断**：`resource` にも `https://` を求める。トークンの宛先と DPoP の `htu` になる値であり、TLS を前段で終端しても利用者から見える URL は `https://` である。
+- **判断**：ループバックのホストへの HTTP は認める。通信が端末の外へ出ないので、手元の開発で証明書を用意させない。宛先だけで決め、緩める設定は持たないので、本番の構成で誤って有効になることがない。
 
 #### REQ-MCPGATEWAY-022 ゲートウェイは要求の経路から上流を決め、どの上流にも当たらない要求を評価しない
 
