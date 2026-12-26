@@ -2,6 +2,7 @@ const ciJobs = {
   go: ['go-lint', 'go-test', 'go-directory'],
   ui: ['ui'],
   browser: ['ui-e2e'],
+  gateway: ['gateway-ui'],
   schema: ['schema-convergence'],
 } as const
 
@@ -14,6 +15,7 @@ export function planCI(paths: string[] | null): CIPlan {
     go: { selected: false, reasons: [] },
     ui: { selected: false, reasons: [] },
     browser: { selected: false, reasons: [] },
+    gateway: { selected: false, reasons: [] },
     schema: { selected: false, reasons: [] },
   }
   const all = Object.keys(groups) as Group[]
@@ -27,7 +29,7 @@ export function planCI(paths: string[] | null): CIPlan {
     }
     if (path?.startsWith('frontend/')) selected = ['ui', 'browser']
     // Gateway は IdMagic の画面、API、DB に含まれない。
-    else if (path?.startsWith('mcpgateway/')) selected = ['go']
+    else if (path?.startsWith('mcpgateway/')) selected = ['go', 'gateway']
     else if (
       path?.startsWith('backend/') &&
       !path.startsWith('backend/shared/') &&

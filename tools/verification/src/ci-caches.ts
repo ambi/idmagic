@@ -6,7 +6,7 @@ export type CacheEntry = { id: number; key: string; createdAt: string }
  * ツールは [tools] か期間が変わったときだけ保存し、古い世代を復元する鍵はないので最新だけを残す。
  */
 const families = [
-  { pattern: /^((?:go|ui)-[a-z0-9-]+)-Linux-[0-9a-f]{16}-\d+-\d+$/, keep: 2 },
+  { pattern: /^((?:go|ui|gateway)-[a-z0-9-]+)-Linux-[0-9a-f]{16}-\d+-\d+$/, keep: 2 },
   { pattern: /^(tools-[a-z]+)-.+-p\d+-[0-9a-f]{16}$/, keep: 1 },
 ]
 

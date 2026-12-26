@@ -39,6 +39,7 @@ describe('CI の全体結果', () => {
   it('計画と全検査を待ち、先行する失敗があっても集約する', () => {
     const gate = workflow.jobs.verify!
     expect(gate.needs?.toSorted()).toEqual([
+      'gateway-ui',
       'go-directory',
       'go-lint',
       'go-test',
@@ -85,6 +86,7 @@ describe('CI の全体結果', () => {
       ['docs/development/a.md'],
       ['frontend/src/app.tsx'],
       ['backend/tenancy/user.go'],
+      ['mcpgateway/frontend/src/app.tsx'],
       ['spec/main.tsp'],
     ]) {
       const plan = planCI(paths)
@@ -98,6 +100,7 @@ describe('CI の全体結果', () => {
         'go-directory',
         'ui',
         'ui-e2e',
+        'gateway-ui',
         'schema-convergence',
       ]) {
         const config = workflow.jobs[job]!
@@ -108,6 +111,7 @@ describe('CI の全体結果', () => {
           'go-directory': 'go',
           ui: 'ui',
           'ui-e2e': 'browser',
+          'gateway-ui': 'gateway',
           'schema-convergence': 'schema',
         }[job]!
         expect(config.if).toBe(`\${{ needs.plan.outputs.${group} == 'true' }}`)
@@ -138,7 +142,7 @@ describe('CI の全体結果', () => {
     expect(step.env?.CI_HEAD).toContain('github.sha')
     expect(step.run).toBe('mise run plan-ci -- "$CI_BASE" "$CI_HEAD"')
     expect(planner.steps?.some((step) => step.with?.['fetch-depth'] === 0)).toBe(true)
-    for (const group of ['plan', 'go', 'ui', 'browser', 'schema']) {
+    for (const group of ['plan', 'go', 'ui', 'browser', 'gateway', 'schema']) {
       expect(planner.outputs?.[group]).toBe(`\${{ steps.selection.outputs.${group} }}`)
     }
     expect(workflow.jobs.spec!.if).toBeUndefined()
@@ -162,7 +166,7 @@ describe('CI の全体結果', () => {
   })
 
   it('Go のビルドキャッシュは main への push でだけ保存し、PR は復元だけにする', () => {
-    for (const job of ['go-test', 'go-lint', 'go-directory', 'ui-e2e']) {
+    for (const job of ['go-test', 'go-lint', 'go-directory', 'ui-e2e', 'gateway-ui']) {
       const steps = workflow.jobs[job]!.steps ?? []
       const restore = steps.find((step) => step.uses?.endsWith('/restore-go-caches'))
       expect(restore, job).toBeDefined()
@@ -191,7 +195,7 @@ describe('CI の全体結果', () => {
       .flatMap((job) => job.steps ?? [])
       .filter((step) => step.uses?.endsWith('/restore-go-caches'))
       .map((step) => String(step.with?.name).replace('${{ matrix.shard }}', '1'))
-    expect(names).toHaveLength(4)
+    expect(names).toHaveLength(5)
     for (const [keys, keep] of [
       ...names.map((name) => [(run: number) => `${name}-Linux-${hash}-${run}-1`, 2] as const),
       [(run: number) => `tools-all-linux-x64-ubuntu26-2026.12.15-p${run}-${hash}`, 1] as const,
@@ -213,7 +217,13 @@ describe('CI の全体結果', () => {
     const job = writers[0]![1]
     expect(job.if).toContain("github.event_name == 'push'")
     expect(job.if).toContain("github.ref == 'refs/heads/main'")
-    expect(job.needs?.toSorted()).toEqual(['go-directory', 'go-lint', 'go-test', 'ui-e2e'])
+    expect(job.needs?.toSorted()).toEqual([
+      'gateway-ui',
+      'go-directory',
+      'go-lint',
+      'go-test',
+      'ui-e2e',
+    ])
     expect(workflow.jobs.verify!.needs).not.toContain('prune-caches')
   })
 

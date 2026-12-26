@@ -13,6 +13,7 @@ const selected = (plan: ReturnType<typeof planChange>) => ({
   check: plan.check.selected,
   go: plan.go.packages,
   ui: plan.ui.selected,
+  gatewayUI: plan.gatewayUI.selected,
   tools: plan.tools.selected,
 })
 
@@ -22,11 +23,19 @@ describe('planChange', () => {
       check: true,
       go: ['app/jobs'],
       ui: false,
+      gatewayUI: false,
       tools: false,
     })
     expect(
       selected(planChange(['frontend/src/App.tsx', 'tools/check/src/x.ts'], PACKAGES)),
-    ).toEqual({ check: true, go: [], ui: true, tools: true })
+    ).toEqual({ check: true, go: [], ui: true, gatewayUI: false, tools: true })
+    expect(selected(planChange(['mcpgateway/frontend/src/app.tsx'], PACKAGES))).toEqual({
+      check: true,
+      go: [],
+      ui: false,
+      gatewayUI: true,
+      tools: false,
+    })
   })
 
   it('checks repository-root documents like docs/ instead of every layer', () => {
@@ -35,6 +44,7 @@ describe('planChange', () => {
         check: true,
         go: [],
         ui: false,
+        gatewayUI: false,
         tools: false,
       })
     }
@@ -48,6 +58,7 @@ describe('planChange', () => {
       check: true,
       go: ['app/domain', 'app/handlers', 'app/jobs'],
       ui: true,
+      gatewayUI: true,
       tools: true,
     })
     expect(plan.ui.reasons).toEqual(['mise.toml is outside every layer'])
@@ -58,6 +69,7 @@ describe('planChange', () => {
       check: false,
       go: [],
       ui: false,
+      gatewayUI: false,
       tools: false,
     })
   })
@@ -70,6 +82,7 @@ describe('planChange', () => {
       check: true,
       go: [],
       ui: false,
+      gatewayUI: false,
       tools: false,
     })
     expect(
@@ -80,6 +93,7 @@ describe('planChange', () => {
       check: true,
       go: ['app/jobs'],
       ui: true,
+      gatewayUI: false,
       tools: false,
     })
   })
@@ -92,6 +106,7 @@ describe('planChange', () => {
       check: true,
       go: ['app/domain', 'app/handlers', 'app/jobs'],
       ui: false,
+      gatewayUI: false,
       tools: false,
     })
   })
@@ -102,6 +117,7 @@ describe('planChange', () => {
       check: true,
       go: ['app/domain', 'app/handlers', 'app/jobs'],
       ui: true,
+      gatewayUI: true,
       tools: true,
     })
   })
@@ -122,6 +138,7 @@ describe('intersectPlans', () => {
       check: true,
       go: ['app/handlers'],
       ui: false,
+      gatewayUI: false,
       tools: false,
     })
   })
@@ -139,6 +156,7 @@ describe('intersectPlans', () => {
       check: true,
       go: [],
       ui: false,
+      gatewayUI: false,
       tools: false,
     })
   })
