@@ -41,12 +41,10 @@ type consentDetailView struct {
 	Lines       []string `json:"lines,omitempty"`
 }
 
-// authorizationNext は認可の続きの行き先である。どれか一つだけを持つ。
+// authorizationNext は認可の続きの行き先である。どちらか一つだけを持つ。
 type authorizationNext struct {
 	// Path は IdMagic の画面への遷移で、トランザクションを続ける。
 	Path string
-	// RedirectTo は IdMagic の画面への遷移で、呼び出し元はトランザクションの Cookie を消す。
-	RedirectTo string
 	// Response はクライアントへの応答で、トランザクションを終える。
 	Response *authorizationResponse
 }
@@ -56,15 +54,12 @@ func respondNext(r authorizationResponse) authorizationNext {
 }
 
 // ends は、この行き先でトランザクションを終えるかを返す。
-func (n authorizationNext) ends() bool { return n.RedirectTo != "" || n.Response != nil }
+func (n authorizationNext) ends() bool { return n.Response != nil }
 
 // redirectAuthorizationNext はブラウザーの遷移として行き先を書く。
 func redirectAuthorizationNext(c *echo.Context, next authorizationNext) error {
-	switch {
-	case next.Response != nil:
+	if next.Response != nil {
 		return writeAuthorizationResponse(c, *next.Response, http.StatusFound)
-	case next.RedirectTo != "":
-		return c.Redirect(http.StatusFound, next.RedirectTo)
 	}
 	return c.Redirect(http.StatusSeeOther, next.Path)
 }
@@ -72,12 +67,8 @@ func redirectAuthorizationNext(c *echo.Context, next authorizationNext) error {
 // writeAuthorizationNext は JSON の API の続きとして行き先を書き、行き先がトランザクションを
 // 終えるならトランザクションの Cookie を扱う。
 func (d Deps) writeAuthorizationNext(c *echo.Context, requestID string, next authorizationNext) error {
-	switch {
-	case next.Response != nil:
+	if next.Response != nil {
 		return d.writeBrowserAuthorizationResponse(c, requestID, *next.Response)
-	case next.RedirectTo != "":
-		d.clearTransactionCookie(c)
-		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: next.RedirectTo})
 	}
 	return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: next.Path})
 }
