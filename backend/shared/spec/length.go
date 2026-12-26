@@ -1,7 +1,6 @@
 package spec
 
 import (
-	"fmt"
 	"unicode"
 	"unicode/utf8"
 )
@@ -50,7 +49,7 @@ const (
 
 // 索引の鍵の成分になる文字列の、契約の上限 (コードポイント)。資源の上限 (バイト) が
 // 対になっており、両方を課す。数の根拠は docs/design/application/api-guidelines.md の
-// 「文字列長の上限」にある。
+// 「文字列長の上限」にある。プロトコルメッセージの ID の上限は textlimit が持つ。
 const (
 	// LengthSamlEntityID は SAML SP の entityID。saml-schema-metadata-2.0.xsd の
 	// entityIDType は 1024 文字を定めるが、それを超える非準拠 SP を拒否しないため
@@ -59,10 +58,6 @@ const (
 	// LengthWtrealm は WS-Federation の relying party 識別子。標準は URI としか
 	// 定めないので URI 区分に従う。
 	LengthWtrealm = LengthURI
-	// LengthProtocolMessageID は相手のプロトコルメッセージが名乗る ID。SAML の
-	// AuthnRequest / Response の ID、DPoP proof と client assertion の jti。
-	// いずれの標準も長さを定めていない。
-	LengthProtocolMessageID = LengthExternalID
 	// LengthFederatedSubject は外部 IdP が名乗る subject。OpenID Connect Core 1.0
 	// の sub は 255 ASCII 文字以下だが、SAML の NameID には規定がないので広く取る。
 	LengthFederatedSubject = 512
@@ -84,7 +79,6 @@ const (
 const (
 	BytesSamlEntityID          = 2048
 	BytesWtrealm               = 2048
-	BytesProtocolMessageID     = 256
 	BytesFederatedSubject      = 1024
 	BytesWebAuthnCredentialID  = 2048
 	BytesGeneratedKeyComponent = LengthHandle
@@ -97,50 +91,6 @@ const BtreeIndexRowLimitBytes = 2704
 // KeyByteBudget は索引の鍵 1 件あたりに使ってよいバイト数。btree の上限との差が、
 // 索引タプル自身が使う領域と、将来列を足すための余白になる。
 const KeyByteBudget = 2400
-
-// LengthError は文字列フィールドが長さの制約に違反したことを表す。解析はできた
-// 内容が業務規則に違反する場合なので、HTTP 層はこれを 422 に写像する。長さ以外の
-// 検証失敗は素の error のままにして、保存済みデータの破損がサーバの不具合として
-// 扱われる余地を残す。
-type LengthError struct{ message string }
-
-func (e *LengthError) Error() string { return e.message }
-
-// IsFieldLengthViolation は support_http の構造的インターフェースが照合する目印。
-// import の向きを spec → http に作らないためのもので、値そのものに意味はない。
-func (e *LengthError) IsFieldLengthViolation() bool { return true }
-
-// CheckMaxChars は Rule を経由しない検査から同じ上限を課す。field には
-// 公開契約の wire 名を渡す。上限内なら nil を返す。
-func CheckMaxChars(field, value string, maximum int) error {
-	actual := utf8.RuneCountInString(value)
-	if actual <= maximum {
-		return nil
-	}
-	return &LengthError{
-		message: fmt.Sprintf("%s: must be at most %d characters, got %d", field, maximum, actual),
-	}
-}
-
-// CheckMaxBytes は資源の上限を Rule を経由しない検査から課す。field には
-// 公開契約の wire 名を渡す。上限内なら nil を返す。
-func CheckMaxBytes(field, value string, maximum int) error {
-	actual := len(value)
-	if actual <= maximum {
-		return nil
-	}
-	return &LengthError{
-		message: fmt.Sprintf("%s: must be at most %d bytes, got %d", field, maximum, actual),
-	}
-}
-
-// CheckKeyString は索引の鍵の成分に契約の上限と資源の上限の両方を課す。
-func CheckKeyString(field, value string, maxChars, maxBytes int) error {
-	if err := CheckMaxChars(field, value, maxChars); err != nil {
-		return err
-	}
-	return CheckMaxBytes(field, value, maxBytes)
-}
 
 // TruncateChars は値をコードポイント単位で切り詰める。利用者の入力ではなく、
 // 連携先が返した診断用の文字列にだけ使う。入力を黙って短くしてよい場面は他にない。

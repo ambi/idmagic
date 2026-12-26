@@ -35,7 +35,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | 責務 | モジュールが担う状態と操作 |
 
 公開方式と公開パッケージの判定、組み立て地点と共有ライブラリの扱いは[バックエンド設計](../design/application/backend.md#モジュール間の依存規則)が定める。
-モジュールは、扱う対象の性質で次の五つの区分に分けて並べる。
+モジュールは、扱う対象の性質で次の六つの区分に分けて並べる。
 
 ### 基盤
 
@@ -43,7 +43,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [System](system/README.md) | `backend/cmd`, `backend/shared/http/server_http`, `backend/shared/http/testing_stack`, `backend/shared/testing/fixtures_postgres` | 起動、機能選択、経路の組み立て、テスト前提の組み立て、健全性と共通の HTTP 境界 |
+| [System](system/README.md) | `backend/cmd`, `mcpgateway/cmd`, `backend/shared/http/server_http`, `backend/shared/http/testing_stack`, `backend/shared/testing/fixtures_postgres` | 起動、機能選択、経路の組み立て、テスト前提の組み立て、健全性と共通の HTTP 境界 |
 | [Tenancy](tenancy/README.md) | `backend/tenancy` | Tenant と realm、テナント設定、制御面の管理 |
 | [Jobs](jobs/README.md) | `backend/jobs` | テナント境界を保つ非同期ジョブ基盤 |
 | [Seeding](seeding/README.md) | `backend/seeding` | 環境構成のプレビュー、計画、初期データ適用 |
@@ -96,8 +96,17 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | [Saml](saml/README.md) | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
 | [WsFederation](ws-federation/README.md) | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
 | [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効。`testing_push` は手元の受信側へ送るテスト専用 |
-| [UpstreamOAuth](upstream-oauth/README.md) | `backend/upstreamoauth` | McpGateway だけが使う部品。外部サービスのコネクタと本人の接続、上流トークンの保管と更新 |
-| [McpGateway](mcp-gateway/README.md) | `backend/mcpgateway` | 既存の MCP サーバーの手前に置き、トークンと規則が許す要求だけを転送する別配布の実行単位。マネージド型とセルフホスト型で同じものを使う |
+
+### MCP Gateway
+
+IdMagic とは別に配布する製品である。
+コードを `mcpgateway/` に置き、IdMagic のモジュールとは公開契約だけで結ぶ。
+両方の製品が使う共有ライブラリは[バックエンド設計](../design/application/backend.md#mcp-gateway-との共有)が列挙する。
+
+| モジュール | 実装パス | 責務 |
+| --- | --- | --- |
+| [McpGateway](mcp-gateway/README.md) | `mcpgateway` | 既存の MCP サーバーの手前に置き、トークンと規則が許す要求だけを転送する別配布の実行単位。マネージド型とセルフホスト型で同じものを使う |
+| [UpstreamOAuth](upstream-oauth/README.md) | `mcpgateway/internal/upstreamoauth` | McpGateway だけが使う部品。外部サービスのコネクタと本人の接続、上流トークンの保管と更新 |
 
 ### モジュールの間の依存
 

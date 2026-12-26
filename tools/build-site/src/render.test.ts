@@ -666,7 +666,7 @@ describe('renderDocumentationSite', () => {
   })
 
   /** モジュールの並びは、文書を読む順序として責務表が宣言した行の順である。 */
-  it('lists modules in the order of the responsibility table', () => {
+  it('lists modules under their divisions in the order of the responsibility table', () => {
     const module = (directory: string, title: string) => ({
       path: `docs/modules/${directory}/README.md`,
       source: `# ${title}\n\n${title} を扱う。\n`,
@@ -708,6 +708,13 @@ describe('renderDocumentationSite', () => {
     const labels = [...page.matchAll(/class="nav-link"[^>]*>([^<]+)</g)].map((match) => match[1])
 
     expect(labels.slice(0, 3)).toEqual(['Tenancy', 'Authentication', 'Application'])
+    const divisions = page.split('<li class="nav-division">').slice(1)
+    expect(divisions).toHaveLength(2)
+    expect(divisions[0]).toContain('>基盤</span>')
+    expect(divisions[0]).toContain('>Tenancy</a>')
+    expect(divisions[0]).not.toContain('>Authentication</a>')
+    expect(divisions[1]).toContain('>認証</span>')
+    expect(divisions[1]).toContain('>Application</a>')
   })
 
   it('renders a module in the feature layout with generated rule indexes', () => {
@@ -890,8 +897,7 @@ describe('renderDocumentationSite', () => {
 
     expect(labels(requirements)).toEqual(['プロダクト概要', '品質要求', '全体の標準仕様'])
     expect(labels(design)).toEqual(['コード構成'])
-    expect(labels(modules).slice(0, 2)).toEqual(['共通用語集', 'Demo'])
-    expect(labels(modules).at(-1)).toBe('横断シナリオ')
+    expect(labels(modules).slice(0, 3)).toEqual(['共通用語集', '横断シナリオ', 'Demo'])
   })
 
   /**

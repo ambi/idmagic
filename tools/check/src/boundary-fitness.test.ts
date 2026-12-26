@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   findBoundaryViolations,
+  gatewaySharedPackages,
   goImportPaths,
   parseLogicalArchitecture,
   responsibilityCategories,
@@ -160,7 +161,7 @@ describe('parseLogicalArchitecture', () => {
     ],
     [
       frontendRow.replace('`frontend/`', '`backend/frontend`'),
-      'Frontend: HTTP modules must not declare backend implementation paths',
+      'Frontend: HTTP modules must not declare Go implementation paths',
     ],
     [
       frontendRow.replace('| なし |', '| `backend/supplier/ports` |'),
@@ -168,7 +169,7 @@ describe('parseLogicalArchitecture', () => {
     ],
     [
       frontendRow.replace('`HTTP`', '`internal`'),
-      'Frontend: internal modules must declare only backend implementation paths',
+      'Frontend: internal modules must declare only Go implementation paths',
     ],
   ])('不正な HTTP モジュールの宣言を拒否する: %s', (row, diagnostic) => {
     expect(() => parseLogicalArchitecture(implementationTable([...ROWS, row]))).toThrow(diagnostic)
@@ -180,7 +181,7 @@ describe('parseLogicalArchitecture', () => {
       '`backend/cmd`, `frontend`',
     )
     expect(() => parseLogicalArchitecture(table)).toThrow(
-      'System: composition points must declare only backend implementation paths',
+      'System: composition points must declare only Go implementation paths',
     )
   })
 
@@ -234,7 +235,7 @@ describe('parseLogicalArchitecture', () => {
           INTERNAL_SUPPLIER_ROW.replace('| `backend/supplier` |', '| backend/supplier |'),
         ]),
       ),
-    ).toThrow('Supplier: the responsibility table must declare a backend package')
+    ).toThrow('Supplier: the responsibility table must declare a Go package')
   })
 
   it('fails when two rows claim the same package prefix', () => {
@@ -367,6 +368,35 @@ describe('findBoundaryViolations dependency rules', () => {
     ).toEqual(['private-import:System:backend/cmd/idmagic->backend/supplier/internal/store'])
   })
 
+  it('別の製品の internal/ に置いたモジュールを、その実装パスからの相対で公開範囲を判定する', () => {
+    const rows = [
+      ...ROWS,
+      '| [Gateway](gateway.md) | `internal` | なし | `mcpgateway` | Relays |',
+      '| [Vault](vault.md) | `internal` | `mcpgateway/internal/vault/api` | `mcpgateway/internal/vault` | Keeps credentials |',
+    ]
+    const shared = goFile('mcpgateway/internal/shared/mcp/mcp.go')
+    const vault = [
+      goFile('mcpgateway/internal/vault/api/api.go', 'mcpgateway/internal/shared/mcp'),
+      goFile('mcpgateway/internal/vault/internal/store/store.go'),
+    ]
+    const accepted = analyze(
+      [shared, ...vault, goFile('mcpgateway/internal/cli/cli.go', 'mcpgateway/internal/vault/api')],
+      rows,
+    )
+    expect(accepted.violations).toEqual([])
+    expect(accepted.diagnostics.filter((line) => line.startsWith('mcpgateway'))).toEqual([])
+    expect(
+      kinds(
+        [
+          ...vault,
+          goFile('mcpgateway/internal/cli/cli.go', 'mcpgateway/internal/vault/internal/store'),
+          goFile('mcpgateway/internal/shared/mcp/mcp.go', 'mcpgateway/internal/vault/api'),
+        ],
+        rows,
+      ),
+    ).toEqual(['private-import', 'shared-dependency'])
+  })
+
   it('counts a shared library importing a module once, whatever reaches it', () => {
     expect(
       analyze([
@@ -381,6 +411,18 @@ describe('findBoundaryViolations dependency rules', () => {
     expect(analyze([goFile('backend/orphan/a.go')], [PRIVATE_CUSTOMER_ROW]).diagnostics).toEqual([
       'backend/orphan: production package belongs to no module, composition point, or shared library',
     ])
+  })
+})
+
+describe('gatewaySharedPackages', () => {
+  it('表に列挙したパッケージだけを返し、表がなければ何も許さない', () => {
+    const table = [
+      '| MCP Gateway も使う共有ライブラリ | 用途 |',
+      '| --- | --- |',
+      '| `backend/shared/jose` | `backend/other` の検証 |',
+    ].join('\n')
+    expect(gatewaySharedPackages(table)).toEqual(['backend/shared/jose'])
+    expect(gatewaySharedPackages('# 設計')).toEqual([])
   })
 })
 

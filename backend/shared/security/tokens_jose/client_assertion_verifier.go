@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 const (
@@ -122,7 +122,7 @@ func VerifyClientAssertion(
 	}
 	// jti は replay 表の主キーの成分になる。応答形は OAuth 2.0 が決めるので、
 	// 型付きの LengthError は返さない。
-	if err := spec.CheckKeyString("jti", jti, spec.LengthProtocolMessageID, spec.BytesProtocolMessageID); err != nil {
+	if err := textlimit.CheckKeyString("jti", jti, textlimit.LengthProtocolMessageID, textlimit.BytesProtocolMessageID); err != nil {
 		return nil, fmt.Errorf("client_assertion: %s", err.Error())
 	}
 

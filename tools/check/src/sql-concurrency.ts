@@ -8,6 +8,8 @@
 // 関数の中だけを見るテキストの照合であり、呼び出し元のロックは直前の行の
 // `//sql:concurrency-ok <理由>` で宣言する。
 
+import { inGoTree } from '../../workspace/src/go-trees.ts'
+
 export type SqlKind = 'select' | 'insert' | 'update'
 
 export type SqlQuery = {
@@ -42,11 +44,11 @@ const MARKER = /^\s*\/\/sql:concurrency-ok(?:\s+(\S.*))?$/
 const FUNCTION_NAME = /^func (?:\([^)]*\) )?(\w+)/
 
 export function isConcurrencyGoTarget(path: string): boolean {
-  return path.startsWith('backend/') && path.endsWith('.go') && !path.endsWith('_test.go')
+  return inGoTree(path) && path.endsWith('.go') && !path.endsWith('_test.go')
 }
 
 export function isConcurrencySqlTarget(path: string): boolean {
-  return path.startsWith('backend/') && path.endsWith('.sql')
+  return inGoTree(path) && path.endsWith('.sql')
 }
 
 function updateIsGuarded(body: string): boolean {

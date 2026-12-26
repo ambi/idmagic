@@ -1,3 +1,4 @@
+import { goTreeFiles } from '../../workspace/src/go-trees.ts'
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { isRawSqlTarget, rawSqlCalls } from './raw-sql.ts'
 import type { CheckOutcome } from './runner.ts'
@@ -9,7 +10,7 @@ const MESSAGES = {
 } as const
 
 export async function checkRawSql(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
-  const files = (await snapshot.files('backend', ['node_modules', 'vendor'])).filter(isRawSqlTarget)
+  const files = (await goTreeFiles(snapshot, ['node_modules', 'vendor'])).filter(isRawSqlTarget)
   const lines: string[] = []
   let exceptions = 0
   for (const path of files) {

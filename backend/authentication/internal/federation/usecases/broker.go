@@ -16,6 +16,7 @@ import (
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 var (
@@ -66,7 +67,7 @@ func CompleteIdentity(
 	// external_subject は federated_identities の主キーの成分になる。上限を超える
 	// subject は連携を拒否する。ここは外部 IdP との接点なので、長さ違反も他の
 	// 拒否と同じ ErrLinkingDenied として扱う。
-	if spec.CheckKeyString("sub", claims.Subject, spec.LengthFederatedSubject, spec.BytesFederatedSubject) != nil {
+	if textlimit.CheckKeyString("sub", claims.Subject, spec.LengthFederatedSubject, spec.BytesFederatedSubject) != nil {
 		return nil, ErrLinkingDenied
 	}
 	now = normalizedNow(now)

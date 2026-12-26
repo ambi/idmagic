@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleDetection": "force",
+    "types": [],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    // 引数の型は宣言していない。DOM の扱い、未定義の名前、部品の呼び方の誤りを検出する。
+    "strict": false
+  },
+  "include": ["*.js"]
+}

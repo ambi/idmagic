@@ -8,7 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
+	"github.com/ambi/idmagic/backend/shared/protocol/resourcemetadata"
 )
 
 // メタデータの取得の上限は REQ-OAUTH2-137 が定める。
@@ -48,7 +48,7 @@ func readMcpServerMetadata(ctx context.Context, fetcher oauthports.McpServerFetc
 	if fetcher == nil || oauthdomain.ValidateMcpUpstreamURL(resource) != nil && !oauthdomain.IsLoopbackHTTPURL(resource) {
 		return nil, ErrMcpServerMetadataInvalid
 	}
-	urls, err := mcp.ProtectedResourceMetadataURLs(resource)
+	urls, err := resourcemetadata.URLs(resource)
 	if err != nil {
 		return nil, ErrMcpServerMetadataInvalid
 	}

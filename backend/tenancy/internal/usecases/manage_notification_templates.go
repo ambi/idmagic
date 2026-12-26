@@ -13,6 +13,7 @@ import (
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/notification/template"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
@@ -21,7 +22,7 @@ import (
 // へ包むと「3 点セットと差し込み変数」の汎用メッセージに潰れ、どのフィールドを何文字
 // 短くすればよいかが利用者に伝わらない。
 func wrapTemplateValidation(err error) error {
-	if _, ok := errors.AsType[*spec.LengthError](err); ok {
+	if _, ok := errors.AsType[*textlimit.LengthError](err); ok {
 		return err
 	}
 	return errors.Join(ErrInvalidNotificationTemplate, err)

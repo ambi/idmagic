@@ -105,13 +105,13 @@ backend/<module>/
 
 ### パッケージの三種類
 
-`backend/` の本番パッケージは、次の三種類のどれかに属する。
+`backend/` と `mcpgateway/` の本番パッケージは、次の三種類のどれかに属する。
 
 | 種類 | 範囲 | 依存の扱い |
 | --- | --- | --- |
 | モジュール | 責務表に宣言した実装範囲 | [モジュール間の依存規則](#モジュール間の依存規則)に従う |
-| 組み立て地点 | 責務表の System 行が列挙するパッケージ接頭辞。`backend/cmd`、`backend/shared/http/server_http`、`backend/shared/http/testing_stack`、`backend/shared/testing/fixtures_postgres` | 結線に必要な依存を持てる。モジュール間の循環の集計に含めず、公開範囲は公開方式に従う |
-| 共有ライブラリ | `backend/shared` のうち組み立て地点を除いたもの | どのモジュールにも依存しない |
+| 組み立て地点 | 責務表の System 行が列挙するパッケージ接頭辞。`backend/cmd`、`mcpgateway/cmd`、`backend/shared/http/server_http`、`backend/shared/http/testing_stack`、`backend/shared/testing/fixtures_postgres` | 結線に必要な依存を持てる。モジュール間の循環の集計に含めず、公開範囲は公開方式に従う |
+| 共有ライブラリ | `backend/shared` のうち組み立て地点を除いたものと、MCP Gateway のモジュールだけが使う `mcpgateway/internal/shared` | どのモジュールにも依存しない |
 
 接頭辞はディレクトリ区画で照合し、同名で始まる別のディレクトリを含めない。
 `testing_stack` を組み立て地点に含めるのは、テスト用の HTTP スタック全体を `_test.go` ではないファイルで組み立てており、実態が `server_http` と同じ結線だからである。
@@ -128,6 +128,35 @@ backend/<module>/
 
 組み立て地点へ追加するパッケージには、結線する対象と、業務判断を含まない根拠が必要である。
 業務処理を組み立て地点へ移しても依存規則の違反は解消しない。
+
+### MCP Gateway との共有
+
+IdMagic のコードは `backend/`、別に配布する MCP Gateway のコードは `mcpgateway/` に置く。
+どちらの製品のものかを、置き場所だけで分かるようにするためである。
+Go モジュール（`go.mod`）は一つにし、公開契約と、二つをつなぐ結合テストを同じ変更で直せるようにする。
+別々に版を付けて公開する必要が生じたら、Go モジュールの分割を見直す。
+
+Gateway が使える `backend/shared` のパッケージは、次の表に列挙したものだけである。
+表は境界検査の入力であり、Gateway の実行ファイルが間接にでも表にないパッケージへ届くと、検査が失敗する。
+
+| MCP Gateway も使う共有ライブラリ | 用途 |
+| --- | --- |
+| `backend/shared/protocol/jsonobject` | 意味が一つに定まる JSON の読み取りとダイジェスト |
+| `backend/shared/protocol/resourcemetadata` | 保護リソースのメタデータの場所 |
+| `backend/shared/resilience` | 外部への呼び出しの再試行と遮断 |
+| `backend/shared/security/envelope_cleartext` | 手元の鍵セットによる暗号化 |
+| `backend/shared/security/envelope_crypto` | 暗号化した値の共通の形 |
+| `backend/shared/security/envelope_openbao` | OpenBao Transit による暗号化 |
+| `backend/shared/security/safehttp` | 接続先のアドレスを検査する HTTP クライアント |
+| `backend/shared/security/tokens_jose` | JWT、JWKS、DPoP の検証と署名 |
+| `backend/shared/storage/db_postgres` | PostgreSQL への接続 |
+| `backend/shared/textlimit` | 文字列の長さの上限の検査 |
+
+表へ足すのは、IdMagic の語彙を持たない技術的な能力に限る。
+片方の製品の語彙や規則を持つものは、使う側の製品に置く。
+
+`mcpgateway/internal/` への import は Go のコンパイラーも拒否するので、IdMagic の本番コードから Gateway の部品は使えない。
+両方を import してよいのは、二つをつないで確かめる結合テストだけである。
 
 ### モジュール間の依存規則
 
@@ -205,7 +234,7 @@ Go のツールチェーンは `internal/` の親ディレクトリの外から�
 
 外側の本番パッケージは、ルートか、下の表に完全なパスを列挙した公開パッケージに限る。
 組み立て地点も、ほかのモジュールのルートパッケージと公開パッケージだけを import できる。
-存在しないパッケージと `internal/` 配下の公開宣言は拒否する。
+存在しないパッケージと、モジュールの実装パスより下の `internal/` 配下の公開宣言は拒否する。
 
 組み立て地点が使う永続化アダプターや HTTP のアダプターは、ルートパッケージの操作（永続層ごとのモジュールの生成、経路の登録）にする。
 ルートパッケージが返すモジュールの値は `internal/` の型をフィールドに持ってよい。組み立て地点は型を名指さずに値を受け渡せる。
@@ -246,13 +275,13 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | Saml | `internal` | `backend/saml/domain`, `backend/saml/ports` |
 | WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
 | SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports`, `backend/sharedsignals/testing_push` |
-| UpstreamOAuth | `internal` | `backend/upstreamoauth/selfhost` |
-| McpGateway | `internal` | なし |
+| UpstreamOAuth | `internal` | `mcpgateway/internal/upstreamoauth/selfhost` |
+| McpGateway | `internal` | `mcpgateway/ui` |
 
 ### 依存規則の検査
 
 これらの規則は `mise run check-boundaries` が検査する。
-MCP Gateway の実行ファイルには、間接の依存も含めて、McpGateway、UpstreamOAuth、共有ライブラリだけを含めることと、IdMagic のスキーマへ問い合わせないことも検査する。
+MCP Gateway の実行ファイルには、間接の依存も含めて、McpGateway、UpstreamOAuth、[両方の製品が使う共有ライブラリ](#mcp-gateway-との共有)だけを含めることと、IdMagic のスキーマへ問い合わせないことも検査する。
 逆に、IdMagic の API、Worker、Batch、Seed の実行ファイルに McpGateway と UpstreamOAuth を含めないことも検査する。
 宣言の欠落、重複、未知の参照、解析できない SQL は入力の診断として拒否する。
 違反を免除する台帳は持たず、観測した違反はすべて拒否する。

@@ -9,7 +9,7 @@ import { ruleBodies, type RuleBody } from './gherkin-scenarios.ts'
 
 export type Finding = { path: string; line: number; message: string }
 
-/** `backend/` の Go で宣言された名前。`qualified` は `型.メソッド` と `パッケージ名.名前`。 */
+/** `backend/` と `mcpgateway/` の Go で宣言された名前。`qualified` は `型.メソッド` と `パッケージ名.名前`。 */
 export type GoDeclarations = { names: Set<string>; qualified: Set<string> }
 
 /** 機能スライスのコードのディレクトリ。`backend/<module>/<name>/` の直下に層のディレクトリを持つ。 */
@@ -103,7 +103,7 @@ export function verifyRuleFields(
         findings.push({
           path,
           line,
-          message: `${body.id} guarantee \`${symbol}\` is not declared in backend/`,
+          message: `${body.id} guarantee \`${symbol}\` is not declared in backend/ or mcpgateway/`,
         })
       }
     }

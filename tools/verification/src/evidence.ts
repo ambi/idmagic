@@ -191,7 +191,7 @@ export function moduleDependencies(
 ): Map<string, Set<string>> {
   const dependencies = new Map<string, Set<string>>()
   for (const file of files) {
-    if (file.path.endsWith('_test.go')) continue
+    if (!file.path.startsWith('backend/') || file.path.endsWith('_test.go')) continue
     const module = file.path.split('/')[1]!
     const imports = dependencies.get(module) ?? new Set<string>()
     for (const occurrence of file.source.split(`"${modulePath}/backend/`).slice(1)) {

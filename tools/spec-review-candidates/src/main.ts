@@ -16,6 +16,7 @@ import { join, resolve } from 'node:path'
 import { isProductionCode, productionCodeExclusions } from '../../check/src/production-code.ts'
 import { readWorkingTree } from '../../check/src/spec-diff.ts'
 import { validateDocument } from '../../check/src/specification-doc.ts'
+import { GO_TREES, goTreeFiles, inGoTree } from '../../workspace/src/go-trees.ts'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import {
   type CoverBlock,
@@ -59,7 +60,7 @@ async function declaredNormativeIds(): Promise<string[]> {
 async function goPackageImports(): Promise<PackageImports[]> {
   const format =
     '{{.ImportPath}}\t{{join .Imports ","}}\t{{join .TestImports ","}},{{join .XTestImports ","}}'
-  const proc = Bun.spawn(['go', 'list', '-f', format, './backend/...'], {
+  const proc = Bun.spawn(['go', 'list', '-f', format, ...GO_TREES.map((tree) => `./${tree}/...`)], {
     cwd: ROOT,
     stdout: 'pipe',
     stderr: 'pipe',
@@ -106,9 +107,9 @@ const target = argument.replace(/^\.\//, '').replace(/\/+$/, '')
 const targetIsDirectory = await stat(resolve(ROOT, target))
   .then((entry) => entry.isDirectory())
   .catch(() => false)
-if (!target.startsWith('backend/') || !targetIsDirectory) {
+if (!inGoTree(target) || !targetIsDirectory) {
   fail(
-    `${argument} is not a package directory under backend/; name the directory, not an import path`,
+    `${argument} is not a package directory under ${GO_TREES.join('/ or ')}/; name the directory, not an import path`,
   )
 }
 
@@ -119,7 +120,7 @@ if (!modulePath) fail('go.mod declares no module path')
 
 const declared = await declaredNormativeIds()
 const sources = new Map<string, string>()
-for (const path of await snapshot.files('backend', EXCLUDED_DIRECTORIES)) {
+for (const path of await goTreeFiles(snapshot, EXCLUDED_DIRECTORIES)) {
   if (path.endsWith('.go')) sources.set(path, await snapshot.read(path))
 }
 const citing = new Map<string, string[]>()

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	samldomain "github.com/ambi/idmagic/backend/saml/domain"
-	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 func authnRequestWithID(id string) string {
@@ -15,14 +15,14 @@ func authnRequestWithID(id string) string {
 // AuthnRequest の ID は replay 表の主キーの成分になる。上限が無いと、相手が
 // 決めた長さのまま btree の索引行上限で落ちる。
 func TestParseAuthnRequestRejectsOversizedID(t *testing.T) {
-	id := "_" + strings.Repeat("a", spec.LengthProtocolMessageID)
+	id := "_" + strings.Repeat("a", textlimit.LengthProtocolMessageID)
 	if _, err := samldomain.ParseAuthnRequest([]byte(authnRequestWithID(id))); err == nil {
 		t.Fatalf("AuthnRequest ID of %d characters must be rejected", len(id))
 	}
 }
 
 func TestParseAuthnRequestAcceptsIDAtTheCeiling(t *testing.T) {
-	id := "_" + strings.Repeat("a", spec.LengthProtocolMessageID-1)
+	id := "_" + strings.Repeat("a", textlimit.LengthProtocolMessageID-1)
 	if _, err := samldomain.ParseAuthnRequest([]byte(authnRequestWithID(id))); err != nil {
 		t.Fatalf("AuthnRequest ID at the ceiling rejected: %v", err)
 	}
@@ -32,7 +32,7 @@ func TestParseAuthnRequestAcceptsIDAtTheCeiling(t *testing.T) {
 // 型付きの LengthError のまま返すと、大域のエラー写像が 422 の Problem Details を
 // 作ってしまう。
 func TestParseAuthnRequestLengthErrorIsNotAFieldLengthViolation(t *testing.T) {
-	id := "_" + strings.Repeat("a", spec.LengthProtocolMessageID)
+	id := "_" + strings.Repeat("a", textlimit.LengthProtocolMessageID)
 	_, err := samldomain.ParseAuthnRequest([]byte(authnRequestWithID(id)))
 	if err == nil {
 		t.Fatal("expected an error")

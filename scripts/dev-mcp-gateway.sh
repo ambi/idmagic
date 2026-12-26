@@ -35,11 +35,11 @@ curl --fail --silent --output /dev/null "$REALM_URL/.well-known/openid-configura
 
 cd "$ROOT_DIR"
 echo "Building local development binaries..."
-go build -o "$RUN_DIR/" ./backend/cmd/idmagic-dev-infra ./backend/cmd/idmagic-mcp-gateway
+go build -o "$RUN_DIR/" ./backend/cmd/idmagic-dev-infra ./mcpgateway/cmd/idmagic-mcp-gateway
 
 # ゲートウェイは IdMagic と DB を共有しない。
-cat backend/upstreamoauth/selfhost/schema.sql backend/upstreamoauth/selfhost/connectors.sql \
-  backend/mcpgateway/schema.sql >"$RUN_DIR/schema.sql"
+cat mcpgateway/internal/upstreamoauth/selfhost/schema.sql mcpgateway/internal/upstreamoauth/selfhost/connectors.sql \
+  mcpgateway/schema.sql >"$RUN_DIR/schema.sql"
 "$RUN_DIR/idmagic-dev-infra" --postgres-port 0 --schema "$RUN_DIR/schema.sql" --ready-file "$RUN_DIR/ready.json" &
 INFRA_PID=$!
 for _ in $(seq 300); do

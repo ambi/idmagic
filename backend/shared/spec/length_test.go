@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 type lengthSubject struct {
@@ -94,9 +96,9 @@ func TestCharsRejectsEmptyWhenAMinimumIsSet(t *testing.T) {
 
 func TestLengthViolationIsTyped(t *testing.T) {
 	err := validateLength(lengthSubject{Name: strings.Repeat("a", LengthName+1)})
-	var lengthErr *LengthError
+	var lengthErr *textlimit.LengthError
 	if !errors.As(err, &lengthErr) {
-		t.Fatalf("length violation is not a *LengthError: %T %v", err, err)
+		t.Fatalf("length violation is not a *textlimit.LengthError: %T %v", err, err)
 	}
 	if !lengthErr.IsFieldLengthViolation() {
 		t.Fatal("IsFieldLengthViolation returned false")
@@ -107,7 +109,7 @@ func TestLengthViolationIsTyped(t *testing.T) {
 // なく利用者入力の誤りに見えてしまう。型を分けたままにする。
 func TestNonLengthViolationIsNotTyped(t *testing.T) {
 	err := All(Required("Name", "other", OneOf("allowed")))
-	var lengthErr *LengthError
+	var lengthErr *textlimit.LengthError
 	if err == nil || errors.As(err, &lengthErr) {
 		t.Fatalf("expected a plain error, got %T %v", err, err)
 	}

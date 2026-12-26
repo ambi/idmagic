@@ -66,19 +66,19 @@ describe('verifyRuleFields', () => {
 
   it('rejects a guarantee that names no declaration in the code', () => {
     expect(messages(scenario('- 規則文。', '- 担保手段：`TrustedDevice.Expired`'))).toEqual([
-      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in backend/',
+      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in backend/ or mcpgateway/',
     ])
   })
 
   it('reads a field label written in bold like the design documents', () => {
     expect(messages(scenario('- 規則文。', '- **担保手段**：`TrustedDevice.Expired`'))).toEqual([
-      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in backend/',
+      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in backend/ or mcpgateway/',
     ])
   })
 
   it('rejects a guarantee that names a method on the wrong type', () => {
     expect(messages(scenario('- 規則文。', '- 担保手段：`LoginSession.Active`'))).toEqual([
-      'REQ-DEMO-001 guarantee `LoginSession.Active` is not declared in backend/',
+      'REQ-DEMO-001 guarantee `LoginSession.Active` is not declared in backend/ or mcpgateway/',
     ])
   })
 

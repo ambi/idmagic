@@ -17,8 +17,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ambi/idmagic/backend/mcpgateway"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
+	"github.com/ambi/idmagic/mcpgateway"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

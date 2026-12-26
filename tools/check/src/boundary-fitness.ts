@@ -6,6 +6,7 @@
  * `docs/design/application/backend.md` が定める。
  */
 
+import { GO_TREES } from '../../workspace/src/go-trees.ts'
 import { tableRowCells } from './markdown-table.ts'
 
 export type ModuleDefinition = {
@@ -57,10 +58,12 @@ export const COMPOSITION_NAME = 'System'
 /** 共有ライブラリの名前。テーブルの所有者「共通基盤」とは別に、import の出所として表示する。 */
 export const SHARED_LIBRARY_NAME = 'shared'
 
-const SHARED_PREFIX = 'backend/shared'
+/** 製品ごとの共有ライブラリ。Gateway の側は、Gateway のモジュールだけが使う。 */
+const SHARED_PREFIXES = ['backend/shared', 'mcpgateway/internal/shared']
 
 export const RESPONSIBILITY_HEADER = '| モジュール | 実装パス | 責務 |'
 const PUBLICATION_HEADER = '| モジュール | 公開方式 | 公開パッケージ |'
+const GATEWAY_SHARED_HEADER = '| MCP Gateway も使う共有ライブラリ | 用途 |'
 const COMBINED_RESPONSIBILITY_HEADER =
   '| モジュール | 公開方式 | 公開パッケージ | 実装パス | 責務 |'
 
@@ -104,7 +107,27 @@ function tableRows(markdown: string, isHeader: (line: string) => boolean): strin
  * データベース設計はテーブル一覧をこの区分で分ける。
  */
 export function responsibilityCategories(markdown: string): Map<string, string> {
-  const categories = new Map<string, string>()
+  return new Map(
+    responsibilityEntries(markdown).flatMap(({ name, category }) =>
+      category ? [[name, category]] : [],
+    ),
+  )
+}
+
+export type ResponsibilityEntry = {
+  name: string
+  /** モジュール設計文書のディレクトリ。行が入口を張っていなければ空。 */
+  directory: string
+  /** 表を収める見出し。区分に分けていない表では空。 */
+  category: string
+}
+
+/**
+ * 責務表の行を、表の順に返す。
+ * 表の順は区分ごとに読む順序でもあるので、生成サイトはこの順と区分でモジュールを並べる。
+ */
+export function responsibilityEntries(markdown: string): ResponsibilityEntry[] {
+  const entries: ResponsibilityEntry[] = []
   let category = ''
   let inTable = false
   for (const line of markdown.split(/\r?\n/)) {
@@ -118,25 +141,12 @@ export function responsibilityCategories(markdown: string): Map<string, string> 
       inTable = false
       continue
     }
-    const name = inTable
-      ? tableRowCells(line)[0]
-          ?.match(/^\[([^\]]+)\]/)?.[1]
-          ?.trim()
-      : undefined
-    if (name && category) categories.set(name, category)
+    const cell = inTable ? (tableRowCells(line)[0] ?? '') : ''
+    const name = cell.match(/^\[([^\]]+)\]/)?.[1]?.trim()
+    const directory = cell.match(/^\[[^\]]+\]\(([^)/]+)\/README\.md\)/)?.[1] ?? ''
+    if (name) entries.push({ name, directory, category })
   }
-  return categories
-}
-
-/**
- * 責務表の行が入口として張ったモジュール設計文書のディレクトリを、表の順に返す。
- * 表の順は区分ごとに読む順序でもあるので、生成サイトはこの順にモジュールを並べる。
- */
-export function responsibilityTableDirectories(markdown: string): string[] {
-  return (tableRows(markdown, isResponsibilityHeader) ?? []).flatMap((line) => {
-    const directory = tableRowCells(line)[0]?.match(/^\[[^\]]+\]\(([^)/]+)\/README\.md\)/)?.[1]
-    return directory ? [directory] : []
-  })
+  return entries
 }
 
 /**
@@ -172,12 +182,10 @@ export function parseLogicalArchitecture(markdown: string, backend = ''): Archit
     if (!name) continue
     const packages = repositoryPaths(row[separate ? 1 : 3] ?? '')
     if (name === COMPOSITION_NAME) {
-      if (hasImplementationPaths && packages.some((path) => !within(path, 'backend'))) {
-        throw new Error(
-          `${name}: composition points must declare only backend implementation paths`,
-        )
+      if (hasImplementationPaths && packages.some((path) => !isGoPath(path))) {
+        throw new Error(`${name}: composition points must declare only Go implementation paths`)
       }
-      compositionPrefixes = packages.filter((path) => within(path, 'backend'))
+      compositionPrefixes = packages.filter(isGoPath)
       continue
     }
     const publication = separate ? publications.get(name) : row.slice(1, 3)
@@ -189,8 +197,8 @@ export function parseLogicalArchitecture(markdown: string, backend = ''): Archit
       if (packages.length === 0) {
         throw new Error(`${name}: the responsibility table must declare an implementation path`)
       }
-      if (packages.some((path) => within(path, 'backend'))) {
-        throw new Error(`${name}: HTTP modules must not declare backend implementation paths`)
+      if (packages.some(isGoPath)) {
+        throw new Error(`${name}: HTTP modules must not declare Go implementation paths`)
       }
       if (publicPackages.length > 0) {
         throw new Error(`${name}: HTTP modules must not declare public Go packages`)
@@ -199,20 +207,19 @@ export function parseLogicalArchitecture(markdown: string, backend = ''): Archit
       continue
     }
     if (packages.length === 0) {
-      throw new Error(`${name}: the responsibility table must declare a backend package`)
+      throw new Error(`${name}: the responsibility table must declare a Go package`)
     }
     if (mode !== 'internal') {
       throw new Error(`${name}: publication mode must be internal`)
     }
-    if (packages.some((path) => !within(path, 'backend'))) {
-      throw new Error(`${name}: internal modules must declare only backend implementation paths`)
+    if (packages.some((path) => !isGoPath(path))) {
+      throw new Error(`${name}: internal modules must declare only Go implementation paths`)
     }
     for (const declared of publicPackages) {
-      if (declared.split('/').includes('internal')) {
+      const prefix = packages.find((candidate) => within(declared, candidate))
+      if (!prefix) throw new Error(`${name}: public package ${declared} is outside the module`)
+      if (declared.slice(prefix.length).split('/').includes('internal')) {
         throw new Error(`${name}: ${declared} is below internal/ and cannot be public`)
-      }
-      if (!packages.some((prefix) => within(declared, prefix))) {
-        throw new Error(`${name}: public package ${declared} is outside the module`)
       }
     }
     modules.push({ name, packagePrefixes: packages, publicPackages })
@@ -227,6 +234,12 @@ export function parseLogicalArchitecture(markdown: string, backend = ''): Archit
   validateAssignments(modules, compositionPrefixes)
   modules.sort((left, right) => left.name.localeCompare(right.name))
   return { modules, compositionPrefixes: [...compositionPrefixes].sort() }
+}
+
+/** MCP Gateway が使ってよい共有ライブラリを、バックエンド設計の表から読む。表がなければ空を返す。 */
+export function gatewaySharedPackages(backend: string): string[] {
+  const rows = tableRows(backend, (line) => line.trim() === GATEWAY_SHARED_HEADER) ?? []
+  return rows.flatMap((row) => repositoryPaths(tableRowCells(row)[0] ?? ''))
 }
 
 /** 本番の Go ソースから依存規則の違反と、分類できない入力を求める。 */
@@ -297,13 +310,12 @@ export function ownerOf(path: string, architecture: ArchitectureModel): PackageO
   if (architecture.compositionPrefixes.some((prefix) => within(path, prefix))) {
     return { kind: 'composition' }
   }
+  if (isShared(path)) return { kind: 'shared' }
   const match = architecture.modules
     .flatMap((module) => module.packagePrefixes.map((prefix) => ({ module, prefix })))
     .filter(({ prefix }) => within(path, prefix))
     .sort((left, right) => right.prefix.length - left.prefix.length)[0]
-  if (match) return { kind: 'module', ...match }
-  if (within(path, SHARED_PREFIX)) return { kind: 'shared' }
-  return undefined
+  return match && { kind: 'module', ...match }
 }
 
 export function compareById(left: { id: string }, right: { id: string }): number {
@@ -313,6 +325,14 @@ export function compareById(left: { id: string }, right: { id: string }): number
 /** ディレクトリ区画で照合する。`backend/cmd` は `backend/cmdx` を含めない。 */
 function within(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
+}
+
+function isShared(path: string): boolean {
+  return SHARED_PREFIXES.some((prefix) => within(path, prefix))
+}
+
+function isGoPath(path: string): boolean {
+  return GO_TREES.some((tree) => within(path, tree))
 }
 
 function repositoryPaths(cell: string): string[] {
@@ -346,7 +366,7 @@ function validateAssignments(
   }
   for (const module of modules) {
     for (const prefix of module.packagePrefixes) {
-      if (within(prefix, SHARED_PREFIX) || compositionPrefixes.some((c) => within(prefix, c))) {
+      if (isShared(prefix) || compositionPrefixes.some((c) => within(prefix, c))) {
         throw new Error(
           `${module.name}: ${prefix} belongs to a shared library or composition point`,
         )

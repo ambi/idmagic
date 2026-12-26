@@ -1,3 +1,5 @@
+import { inGoTree } from '../../workspace/src/go-trees.ts'
+
 // SQL 文字列をデータベースへ直接渡す呼び出しを見つける。
 // 静的な文は sqlc の入力にする。sqlc で表せない呼び出し（構造が実行時まで決まる文、
 // DDL の適用、sqlc の生成コードから受け取った SQL の中継、接続の設定）だけが、
@@ -18,7 +20,7 @@ const GENERATED_HEADER = /^\/\/ Code generated .* DO NOT EDIT\.$/m
 const MARKER = /^\s*\/\/sql:raw(?:\s+(\S.*))?$/
 
 export function isRawSqlTarget(path: string): boolean {
-  return path.startsWith('backend/') && path.endsWith('.go') && !path.endsWith('_test.go')
+  return inGoTree(path) && path.endsWith('.go') && !path.endsWith('_test.go')
 }
 
 export function rawSqlCalls(source: string): RawSqlCall[] {

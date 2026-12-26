@@ -5,6 +5,8 @@
  * 宣言を求めるコードと候補として報告するコードがずれる。
  */
 
+import { GO_TREES, inGoTree } from '../../workspace/src/go-trees.ts'
+
 export type ProductionCodeExclusions = {
   /** 本番のエントリーポイントから import されない Go パッケージのディレクトリ。 */
   testSupportPackages: ReadonlySet<string>
@@ -13,7 +15,7 @@ export type ProductionCodeExclusions = {
 }
 
 const GENERATED_HEADER = /^\/\/ Code generated .* DO NOT EDIT\.$/m
-const ENTRY_POINT_TREE = 'backend/cmd/'
+const ENTRY_POINT_TREES = GO_TREES.map((tree) => `${tree}/cmd/`)
 
 function directory(path: string): string {
   return path.slice(0, Math.max(0, path.lastIndexOf('/')))
@@ -26,14 +28,17 @@ function escapeForPattern(value: string): string {
 /**
  * 作業ツリーの Go ソースから、本番コードに数えないパッケージとファイルを求める。
  *
- * `sources` は `backend/` 配下の `.go` のパスから本文への対応とする。テストファイルの import は
+ * `sources` は Go のコードを置くディレクトリの下の `.go` のパスから本文への対応とする。テストファイルの import は
  * たどらない。テストだけが使うパッケージを本番コードにしないためである。
  */
 export function productionCodeExclusions(
   modulePath: string,
   sources: ReadonlyMap<string, string>,
 ): ProductionCodeExclusions {
-  const imported = new RegExp(`"${escapeForPattern(modulePath)}/(backend/[^"]+)"`, 'g')
+  const imported = new RegExp(
+    `"${escapeForPattern(modulePath)}/((?:${GO_TREES.join('|')})(?:/[^"]+)?)"`,
+    'g',
+  )
   const imports = new Map<string, Set<string>>()
   const entryPoints = new Set<string>()
   const generatedFiles = new Set<string>()
@@ -44,7 +49,10 @@ export function productionCodeExclusions(
     const targets = imports.get(packageDirectory) ?? new Set<string>()
     for (const match of source.matchAll(imported)) if (match[1]) targets.add(match[1])
     imports.set(packageDirectory, targets)
-    if (path.startsWith(ENTRY_POINT_TREE) && /^package main\b/m.test(source)) {
+    if (
+      ENTRY_POINT_TREES.some((tree) => path.startsWith(tree)) &&
+      /^package main\b/m.test(source)
+    ) {
       entryPoints.add(packageDirectory)
     }
   }
@@ -63,7 +71,7 @@ export function productionCodeExclusions(
   }
 }
 
-function isBackendProductionCode(path: string, exclusions: ProductionCodeExclusions): boolean {
+function isGoProductionCode(path: string, exclusions: ProductionCodeExclusions): boolean {
   if (!path.endsWith('.go') || path.endsWith('_test.go')) return false
   if (path.split('/').includes('testdata')) return false
   if (exclusions.generatedFiles.has(path)) return false
@@ -76,7 +84,7 @@ function isFrontendProductionCode(path: string): boolean {
 }
 
 export function isProductionCode(path: string, exclusions: ProductionCodeExclusions): boolean {
-  if (path.startsWith('backend/')) return isBackendProductionCode(path, exclusions)
+  if (inGoTree(path)) return isGoProductionCode(path, exclusions)
   if (path.startsWith('frontend/src/')) return isFrontendProductionCode(path)
   return false
 }

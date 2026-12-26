@@ -10,6 +10,7 @@ import (
 
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 // placeholderPattern は「差し込み変数のように見えるもの」を広く拾う。`{{Password}}` の
@@ -103,7 +104,7 @@ func ValidateDefinition(key notificationports.TemplateKey, def Definition) error
 		{"body_html", def.BodyHTML, spec.LengthRichBody},
 		{"from_display_name", def.FromDisplayName, spec.LengthChromeLabel},
 	} {
-		if err := spec.CheckMaxChars(field.name, field.value, field.limit); err != nil {
+		if err := textlimit.CheckMaxChars(field.name, field.value, field.limit); err != nil {
 			return err
 		}
 	}

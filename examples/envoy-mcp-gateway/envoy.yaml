@@ -1,4 +1,4 @@
-# REQ-MCPGATEWAY-007 の設定例である。backend/mcpgateway/envoy_e2e_test.go がこのファイルを読み込んで試験する。
+# REQ-MCPGATEWAY-007 の設定例である。mcpgateway/envoy_e2e_test.go がこのファイルを読み込んで試験する。
 # 利用者が変えるのは、公開の経路 /mcp、max_request_bytes、mcp_gateway と mcp_server の接続先、TLS である。
 # failure_mode_allow と allow_partial_message を true にすると、失敗した要求か読んでいない本文が上流へ届く。
 static_resources:

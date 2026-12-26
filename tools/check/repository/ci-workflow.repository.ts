@@ -169,9 +169,7 @@ describe('CI の全体結果', () => {
       const save = steps.find((step) => step.uses?.endsWith('/save-go-caches'))
       expect(save, job).toBeDefined()
       // 一致した鍵で保存を省くと中身が古くなるので、main への push では毎回保存する。
-      expect(save!.if).toBe(
-        "\${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}",
-      )
+      expect(save!.if).toBe("${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}")
       expect(steps.some((step) => step.uses?.startsWith('actions/cache'))).toBe(false)
     }
   })
@@ -187,7 +185,7 @@ describe('CI の全体結果', () => {
     }
     const hash = '0123456789abcdef'
     expect(go).toContain('prefix=$NAME-$RUNNER_OS-$hash-')
-    expect(tools).toContain("cache_key: tools-\${{ inputs.tools || 'all' }}-")
+    expect(tools).toContain("cache_key: tools-${{ inputs.tools || 'all' }}-")
     expect(tools).toContain('-p{{cache_period}}-${{ steps.tools.outputs.hash }}')
     const names = Object.values(workflow.jobs)
       .flatMap((job) => job.steps ?? [])
@@ -232,7 +230,7 @@ describe('CI の全体結果', () => {
     expect(gate.indexOf(download)).toBeLessThan(gate.indexOf(merge))
     expect(download.with?.pattern).toBe('verification-evidence-*')
     // 分割が失敗か欠落なら check-ci-results が拒否するので、照合は両方が成功したときだけでよい。
-    expect(merge.if).toBe("\${{ needs.go-test.result == 'success' }}")
+    expect(merge.if).toBe("${{ needs.go-test.result == 'success' }}")
   })
 
   it('画面シナリオとブラウザー E2E を、分割しない一つのジョブで一度ずつ実行する', () => {

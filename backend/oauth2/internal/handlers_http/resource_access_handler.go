@@ -13,7 +13,6 @@ import (
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/logging"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -108,7 +107,7 @@ func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 			support.OAuthErrorBody("invalid_request", "approval requests do not accept rule results or exchange resources"))
 	}
 	in.RequiredScopes = strings.Fields(form("required_scopes"))
-	if len(in.RequiredScopes) > rules.MaxScopes {
+	if len(in.RequiredScopes) > tokenusecases.MaxRequiredScopes {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "required_scopes has too many scopes"))
 	}

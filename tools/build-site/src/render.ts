@@ -11,7 +11,7 @@ import MarkdownIt, { type MarkdownIt as MarkdownItInstance, type Token } from 'm
 import { specificationRules } from '../../check/src/feature-specification.ts'
 import { ruleBodies } from '../../check/src/gherkin-scenarios.ts'
 import { documentKind } from '../../check/src/specification-doc.ts'
-import { responsibilityTableDirectories } from '../../check/src/boundary-fitness.ts'
+import { responsibilityEntries } from '../../check/src/boundary-fitness.ts'
 import { markdownHeadingTargets } from '../../check/src/markdown-links.ts'
 import {
   featureDocument as featurePart,
@@ -57,6 +57,8 @@ type RenderedDocument = SourceDocument & {
   order: number
   /** For a module document and its children, the module slug they belong to. */
   module?: string
+  /** 責務表がモジュールを収める区分。 */
+  division?: string
   /** 機能スライスの文書だけが持つ、所属する機能スライスのディレクトリ名。 */
   feature?: string
 }
@@ -960,25 +962,36 @@ function navigation(page: string, documents: RenderedDocument[]): string {
       : []
   }
   const commonModules = inGroup(documents, 'modules-child')
+  const moduleBranch = (entry: RenderedDocument) =>
+    directory({
+      name: entry.title,
+      document: entry,
+      documents: [
+        ...inGroup(documents, 'module-child'),
+        ...inGroup(documents, 'module-examples'),
+      ].filter((document) => document.module === entry.module),
+      directories: [
+        ...inGroup(documents, 'feature')
+          .filter((feature) => feature.module === entry.module)
+          .map(node),
+        ...pagesDirectory(entry.module),
+      ],
+    })
+  // 区分は畳まずに見出しとして示す。モジュールの置き場所に階層がなくても、所属を目次で読める。
+  const moduleDivisions = [...new Set(modules.map((entry) => entry.division))].map((name) => {
+    const body = modules
+      .filter((entry) => entry.division === name)
+      .map(moduleBranch)
+      .join('')
+    return name
+      ? `<li class="nav-division"><span class="nav-division-label">${escapeHtml(name)}</span><ul>${body}</ul></li>`
+      : body
+  })
   const modulesBody = [
+    // 区分の後ろに置くと最後の区分に属して見えるので、共通の文書は先頭に並べる。
     ...commonModules.filter((document) => document.path !== SHARED_SCENARIOS).map(leaf),
-    ...modules.map((entry) =>
-      directory({
-        name: entry.title,
-        document: entry,
-        documents: [
-          ...inGroup(documents, 'module-child'),
-          ...inGroup(documents, 'module-examples'),
-        ].filter((document) => document.module === entry.module),
-        directories: [
-          ...inGroup(documents, 'feature')
-            .filter((feature) => feature.module === entry.module)
-            .map(node),
-          ...pagesDirectory(entry.module),
-        ],
-      }),
-    ),
     ...commonModules.filter((document) => document.path === SHARED_SCENARIOS).map(leaf),
+    ...moduleDivisions,
   ].join('')
   const operationsBody = [
     ...inGroup(documents, 'operations-child').map(leaf),
@@ -1795,6 +1808,7 @@ ${uiFlowStyles}
 .sidebar{position:fixed;inset:0 auto 0 0;width:var(--sidebar);overflow:auto;padding:26px 14px 64px;border-right:1px solid var(--line);background:var(--bg-soft)}.site-title{margin:0 10px 22px;font-size:16px;font-weight:700;letter-spacing:-.01em}.site-title a{color:inherit;text-decoration:none}
 .nav-section{margin:0 0 4px}.nav-section>summary{padding:7px 10px;color:var(--muted);font-size:12px;font-weight:700;letter-spacing:.08em;cursor:pointer;list-style:none}.nav-section>summary::-webkit-details-marker{display:none}.nav-section>summary::before{content:"▸";display:inline-block;width:14px;color:var(--line-strong)}.nav-section[open]>summary::before{content:"▾"}.nav-section-link{color:inherit;text-decoration:none}.nav-section-link:hover,.nav-section-link[aria-current=page]{color:var(--accent)}
 .nav-tree{margin:0 0 10px;padding:0;list-style:none}.nav-tree ul{margin:0;padding:0 0 0 18px;list-style:none}.nav-item,.nav-branch{margin:0}.nav-link,.nav-label{display:block;padding:4px 10px;border-left:2px solid transparent;color:var(--text);font-size:13.5px;line-height:1.5;text-decoration:none}.nav-label{cursor:pointer}.nav-link:hover{background:var(--accent-soft)}.nav-link[aria-current=page]{border-left-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:700}
+.nav-tree .nav-division>ul{padding:0}.nav-division-label{display:block;padding:10px 10px 2px;color:var(--muted);font-size:12px;font-weight:700}
 .nav-directory>summary{display:flex;align-items:flex-start;cursor:pointer;list-style:none}.nav-directory>summary::-webkit-details-marker{display:none}.nav-directory>summary::before{content:"▸";flex:none;width:16px;padding:4px 0;color:var(--line-strong);font-size:10px;line-height:1.9;text-align:center}.nav-directory[open]>summary::before{content:"▾"}.nav-directory>summary>.nav-link,.nav-directory>summary>.nav-label{flex:1;min-width:0}.nav-item>.nav-link{padding-left:26px}
 main{margin-left:var(--sidebar);padding:34px 40px 140px}main:has(.swagger-shell){max-width:none;padding-inline:26px}.breadcrumbs{display:flex;gap:8px;align-items:center;margin:0 0 26px;color:var(--muted);font-size:13px}.mobile-header{display:none}
 .page{display:grid;grid-template-columns:minmax(0,var(--wide)) minmax(0,var(--toc));gap:56px;align-items:start}.document>:is(p,ul,ol,blockquote,dl,h1,h2,h3,h4){max-width:var(--measure)}.landing{max-width:880px}
@@ -1984,17 +1998,21 @@ window.addEventListener('DOMContentLoaded',function(){
 `
 
 /**
- * モジュールを責務表の行の順に並べる。責務表にないモジュールは、表の後ろにファイルの順で置く。
+ * モジュールを責務表の行の順に並べ、表の区分を付ける。
+ * 責務表にないモジュールは、区分を付けずに表の後ろにファイルの順で置く。
  * 責務表がなければ、ファイルの順のままにする。
  */
 function inResponsibilityOrder(documents: RenderedDocument[]): RenderedDocument[] {
   const index = documents.find((document) => document.category === 'modules')
-  const directories = index ? responsibilityTableDirectories(index.source) : []
-  if (directories.length === 0) return documents
+  const entries = index
+    ? responsibilityEntries(index.source).filter((entry) => entry.directory)
+    : []
+  if (entries.length === 0) return documents
   return documents.map((document) => {
     if (document.category !== 'module' || !document.module) return document
-    const rank = directories.indexOf(document.module)
-    return { ...document, order: rank >= 0 ? rank : directories.length + document.order }
+    const rank = entries.findIndex((entry) => entry.directory === document.module)
+    if (rank < 0) return { ...document, order: entries.length + document.order }
+    return { ...document, order: rank, division: entries[rank]?.category }
   })
 }
 

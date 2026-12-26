@@ -26,6 +26,8 @@ export function planCI(paths: string[] | null): CIPlan {
       continue
     }
     if (path?.startsWith('frontend/')) selected = ['ui', 'browser']
+    // Gateway は IdMagic の画面、API、DB に含まれない。
+    else if (path?.startsWith('mcpgateway/')) selected = ['go']
     else if (
       path?.startsWith('backend/') &&
       !path.startsWith('backend/shared/') &&

@@ -1,4 +1,5 @@
 import { dirname } from 'node:path'
+import { goTreeFiles } from '../../workspace/src/go-trees.ts'
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import {
   type ConcurrencyFinding,
@@ -25,7 +26,7 @@ function message(finding: ConcurrencyFinding): string {
 }
 
 export async function checkSqlConcurrency(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
-  const files = await snapshot.files('backend', ['node_modules', 'vendor'])
+  const files = await goTreeFiles(snapshot, ['node_modules', 'vendor'])
   const byDirectory = new Map<string, SqlQueries>()
   for (const path of files.filter(isConcurrencySqlTarget)) {
     const directory = dirname(path)

@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/mcpgateway"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	"github.com/ambi/idmagic/mcpgateway"
 )
 
 // exchangeGatewayFixture は、自身で提示トークンを評価する下流の手前に置いたゲートウェイである。
