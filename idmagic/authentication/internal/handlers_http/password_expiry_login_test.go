@@ -126,7 +126,9 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 		t.Fatal(err)
 	}
 	client := &http.Client{
-		Jar:           jar,
+		Jar: jar,
+		// http.DefaultTransport は、並行するほかのテストの httptest.Server.Close が接続を閉じる。
+		Transport:     server.Client().Transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return &passwordExpiryServer{url: server.URL, client: client, users: users, events: events}

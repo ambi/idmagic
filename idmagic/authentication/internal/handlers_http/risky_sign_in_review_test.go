@@ -85,7 +85,7 @@ func (s *riskServer) withToken(t *testing.T, method, path, token string) (int, s
 		t.Fatal(err)
 	}
 	request.Header.Set("Authorization", "Bearer "+token)
-	response, err := http.DefaultClient.Do(request)
+	response, err := (&http.Client{Transport: s.transport}).Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
