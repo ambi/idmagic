@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { tenantURL } from '../../api'
+import { type ReactNode, useState } from 'react'
+import { findGitHubRepository, tenantURL } from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -22,7 +22,8 @@ import { workloadIdentityFieldsDictionary } from './workloadIdentityFields.i18n'
 import {
   defaultSubjectFormat,
   emptySubjectValues,
-  githubName,
+  githubRepository,
+  isGitHubCom,
   positiveID,
   type SubjectFormat,
   type SubjectValues,
@@ -49,17 +50,16 @@ export function useWorkloadIdentityForm(trustBundles: WorkloadTrustBundles) {
         ? undefined
         : message(allowSlash ? t.partInvalid : t.partWithoutSlashInvalid),
     )
-  const name = rule(requiredText(), (value) =>
-    githubName(value) ? undefined : message(t.githubNameInvalid),
+  const repository = rule(requiredText(), (value) =>
+    githubRepository(value) ? undefined : message(t.githubRepositoryInvalid),
   )
   const id = rule(requiredText(), (value) => (positiveID(value) ? undefined : message(t.idInvalid)))
   const github = format === 'github'
   const form = useFormValidation(
     formSchema({
       trustBundleID: rule(requiredText(), () => (bundle ? undefined : message(t.providerRequired))),
-      githubOwner: when(github, name),
       githubOwnerID: when(github, id),
-      githubRepository: when(github, name),
+      githubRepository: when(github, repository),
       githubRepositoryID: when(github, id),
       githubBranch: when(github && values.githubCondition === 'branch', part(true)),
       githubEnvironment: when(github && values.githubCondition === 'environment', part(true)),
@@ -113,11 +113,13 @@ export function useWorkloadIdentityForm(trustBundles: WorkloadTrustBundles) {
 // WorkloadIdentityFields は、ワークロード ID 発行元の選択と、発行元の形式に合わせた主体の入力である。
 // 発行元はほかのエージェントと共有するので、この画面では作らず、「ワークロード ID 発行元」のタブで登録する。
 export function WorkloadIdentityFields({
+  csrfToken,
   workload,
   trustBundles,
   disabled,
   locked,
 }: {
+  csrfToken: string
   workload: ReturnType<typeof useWorkloadIdentityForm>
   trustBundles: WorkloadTrustBundles
   disabled: boolean
@@ -183,7 +185,13 @@ export function WorkloadIdentityFields({
         value={values[key]}
         disabled={disabled}
         placeholder={placeholder}
-        onChange={(event) => set({ [key]: event.target.value })}
+        onChange={(event) =>
+          set({
+            [key]: event.target.value,
+            // 前のリポジトリの ID を残すと、発行されない主体になる。
+            ...(key === 'githubRepository' ? { githubOwnerID: '', githubRepositoryID: '' } : {}),
+          })
+        }
         {...form.fieldProps(key)}
       />
       <FieldError form={form} name={key} />
@@ -245,13 +253,23 @@ export function WorkloadIdentityFields({
       ) : null}
       {format === 'github' ? (
         <>
-          <div className="grid items-start gap-3 md:grid-cols-2">
-            {field('githubOwner', t.githubOwnerLabel, undefined, 'octo-org')}
-            {field('githubOwnerID', t.githubOwnerIDLabel, undefined, '123456')}
-            {field('githubRepository', t.githubRepositoryLabel, undefined, 'octo-repo')}
-            {field('githubRepositoryID', t.githubRepositoryIDLabel, undefined, '456789')}
-          </div>
-          <p className="text-xs text-slate-500">{t.githubIDHelp}</p>
+          <GitHubRepositoryFields
+            csrfToken={csrfToken}
+            workload={workload}
+            disabled={disabled}
+            repositoryField={field(
+              'githubRepository',
+              t.githubRepositoryLabel,
+              undefined,
+              'octo-org/octo-repo',
+            )}
+            idFields={
+              <div className="grid items-start gap-3 md:grid-cols-2">
+                {field('githubOwnerID', t.githubOwnerIDLabel, undefined, '123456')}
+                {field('githubRepositoryID', t.githubRepositoryIDLabel, undefined, '456789')}
+              </div>
+            }
+          />
           <p className="text-xs text-slate-500">{t.githubSubjectFormatHelp}</p>
           <fieldset className="grid gap-1.5">
             <legend className="text-sm font-medium">{t.githubConditionLabel}</legend>
@@ -313,5 +331,85 @@ export function WorkloadIdentityFields({
         </div>
       ) : null}
     </div>
+  )
+}
+
+// GitHubRepositoryFields は、リポジトリと、その所有者 ID とリポジトリ ID を入力させる。github.com の発行元では、
+// 公開リポジトリの ID を GitHub から読んで入れる (REQ-IDMANAGEMENT-119)。
+function GitHubRepositoryFields({
+  csrfToken,
+  workload,
+  disabled,
+  repositoryField,
+  idFields,
+}: {
+  csrfToken: string
+  workload: ReturnType<typeof useWorkloadIdentityForm>
+  disabled: boolean
+  repositoryField: ReactNode
+  idFields: ReactNode
+}) {
+  const t = useDictionary(workloadIdentityFieldsDictionary)
+  const [busy, setBusy] = useState(false)
+  const [result, setResult] = useState<{ repository: string; found: boolean }>()
+  const repository = workload.values.githubRepository.trim()
+  const readable = workload.bundle !== undefined && isGitHubCom(workload.bundle)
+  const current = result?.repository === repository ? result : undefined
+
+  async function findIDs() {
+    setBusy(true)
+    setResult(undefined)
+    try {
+      const found = await findGitHubRepository(csrfToken, repository)
+      // 取得の間にリポジトリを変えていたら、その ID を入れない。
+      workload.setValues((values) =>
+        values.githubRepository.trim() === repository
+          ? {
+              ...values,
+              githubRepository: found.repository,
+              githubOwnerID: String(found.owner_id),
+              githubRepositoryID: String(found.repository_id),
+            }
+          : values,
+      )
+      setResult({ repository: found.repository, found: true })
+    } catch {
+      setResult({ repository, found: false })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <>
+      {repositoryField}
+      {readable ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={disabled || busy || !githubRepository(repository)}
+            onClick={() => void findIDs()}
+          >
+            {busy ? t.githubFindingIDs : t.githubFindIDs}
+          </Button>
+          {current ? (
+            <p role="status" className="text-xs text-slate-700">
+              {current.found ? t.githubIDsFound : t.githubIDsUnavailable}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+      {idFields}
+      {!readable || current?.found === false ? (
+        <p className="text-xs text-slate-500">
+          {t.githubIDHelp.replace(
+            '{repository}',
+            githubRepository(repository) ? repository : 'octo-org/octo-repo',
+          )}
+        </p>
+      ) : null}
+    </>
   )
 }

@@ -3,8 +3,6 @@ import type {
   AdminOAuth2Client,
   AgentAccessSummary,
   AdminAgent,
-  AgentGuardrailLimits,
-  AgentGuardrailPolicy,
   AgentGuardrailPolicySet,
   AgentInventory,
   AgentInventoryFinding,
@@ -624,6 +622,19 @@ export async function getMcpResourceServer(resourceServerID: string): Promise<Mc
   return request(`/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`)
 }
 
+// discoverMcpServerScopes は、MCP サーバーが公開するスコープを読む。登録は変えない (REQ-OAUTH2-144)。
+export async function discoverMcpServerScopes(
+  csrfToken: string,
+  resource: string,
+): Promise<string[]> {
+  return (
+    await request<{ scopes: string[] }>(
+      '/api/admin/v1/mcp-resource-servers/metadata',
+      adminRequest(csrfToken, 'POST', { resource }),
+    )
+  ).scopes
+}
+
 export async function updateMcpResourceServer(
   csrfToken: string,
   resourceServerID: string,
@@ -687,6 +698,17 @@ export async function discoverWorkloadIssuerMetadata(
   return request(
     '/api/admin/v1/workload-identity/issuer-metadata',
     adminRequest(csrfToken, 'POST', { issuer }),
+  )
+}
+
+// findGitHubRepository は、公開リポジトリの ID を GitHub の表記の名前とともに返す (REQ-WORKLOADIDENTITY-027)。
+export async function findGitHubRepository(
+  csrfToken: string,
+  repository: string,
+): Promise<{ repository: string; repository_id: number; owner_id: number }> {
+  return request(
+    '/api/admin/v1/workload-identity/github-repository',
+    adminRequest(csrfToken, 'POST', { repository }),
   )
 }
 
@@ -2978,28 +3000,6 @@ export async function listAllAdminApplications(): Promise<AdminApplication[]> {
 export async function getAgentAccessSummary(agentID: string): Promise<AgentAccessSummary> {
   return request<AgentAccessSummary>(
     `/api/admin/v1/agents/${encodeURIComponent(agentID)}/access-summary`,
-  )
-}
-
-export async function putAgentGuardrailPolicy(
-  csrfToken: string,
-  agentID: string,
-  limits: AgentGuardrailLimits,
-  expectedVersion: string,
-): Promise<AgentGuardrailPolicy> {
-  return request(
-    `/api/admin/v1/agents/${encodeURIComponent(agentID)}/guardrail-policy`,
-    adminRequest(csrfToken, 'PUT', { ...limits, expected_version: expectedVersion }),
-  )
-}
-
-export async function deleteAgentGuardrailPolicy(
-  csrfToken: string,
-  agentID: string,
-): Promise<void> {
-  await request(
-    `/api/admin/v1/agents/${encodeURIComponent(agentID)}/guardrail-policy`,
-    adminRequest(csrfToken, 'DELETE'),
   )
 }
 

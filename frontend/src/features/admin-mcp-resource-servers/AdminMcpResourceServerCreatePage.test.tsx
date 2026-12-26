@@ -16,7 +16,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     fireEvent.change(screen.getByLabelText(t.resourceLabel), { target: { value: resource } })
   }
 
-  //spec:covers REQ-OAUTH2-052, REQ-OAUTH2-143, REQ-OAUTH2-133, REQ-OAUTH2-137: 名前、URL、スコープと、閉じた詳細設定の承認と交換の欄を示し、入力しない項目を送らずに登録し、ユーザーとエージェントの割当を決める画面を開く。
+  //spec:covers REQ-OAUTH2-052, REQ-OAUTH2-143, REQ-OAUTH2-133, REQ-OAUTH2-137: 名前、URL、スコープだけを示して登録し、ユーザーとエージェントの割当を決める画面を開く。
   it('registers a server from a name, a URL and optional scopes', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const calls: unknown[] = []
@@ -33,11 +33,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
       'name',
       'resource',
       'scopes',
-      'client_id',
-      'downstream_resource',
-      'downstream_scopes',
     ])
-    expect(form.querySelector('details')).not.toHaveAttribute('open')
     fill()
     fireEvent.change(screen.getByLabelText(t.scopesLabel), {
       target: { value: 'docs.read docs.write' },
@@ -45,7 +41,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     fireEvent.click(screen.getByRole('button', { name: t.register }))
     await waitFor(() =>
       expect(window.location.assign).toHaveBeenCalledWith(
-        '/admin/mcp-resource-servers/resource-server-1',
+        '/admin/mcp-resource-servers/resource-server-1/assignments',
       ),
     )
     expect(calls).toEqual([
@@ -57,39 +53,39 @@ describe('AdminMcpResourceServerCreatePage', () => {
     ])
   })
 
-  //spec:covers REQ-OAUTH2-143: 交換先はクライアントとスコープがそろうまで登録させず、そろえば三つの値を送る。
-  it('requires the client and the scopes of an exchange destination', async () => {
-    stubGlobal('location', { ...originalLocation, assign: mock() })
-    const calls: unknown[] = []
+  //spec:covers REQ-OAUTH2-144: 取得したスコープを入力済みの欄に加え、公開されていなければ手入力を案内し、失敗しても入力を保つ。
+  it.each([
+    [{ scopes: ['docs.read', 'docs.write'] }, 200, 'docs.read docs.write', t.scopesDiscovered],
+    [{ scopes: [] }, 200, 'docs.read', t.scopesNotDeclared],
+    [
+      { type: 'urn:idmagic:error:mcp_server_metadata_invalid' },
+      400,
+      'docs.read',
+      t.scopesDiscoveryFailed,
+    ],
+  ])('reads the scopes that the server publishes: %j', async (body, status, scopes, message) => {
+    const calls: { url: string; body: unknown }[] = []
     stubGlobal(
       'fetch',
-      mock((_url: string, init?: RequestInit) => {
-        calls.push(JSON.parse(String(init?.body)))
-        return Promise.resolve(Response.json({ id: 'resource-server-1' }, { status: 201 }))
+      mock((url: string, init?: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init?.body)) })
+        return Promise.resolve(Response.json(body, { status }))
       }),
     )
     await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
+    const discover = screen.getByRole('button', { name: t.discoverScopes })
+    expect(discover).toBeDisabled()
     fill()
-    const register = screen.getByRole('button', { name: t.register })
-    const enter = (label: string, value: string) =>
-      fireEvent.change(screen.getByLabelText(label), { target: { value } })
-    enter(t.downstreamResourceLabel, 'https://upstream.example/mcp')
-    expect(register).toBeDisabled()
-    enter(t.exchangeClientLabel, 'gateway')
-    expect(register).toBeDisabled()
-    enter(t.downstreamScopesLabel, 'mcp')
-    fireEvent.click(register)
-    await waitFor(() =>
-      expect(calls).toEqual([
-        {
-          name: 'Example MCP',
-          resource: 'https://mcp.example.com',
-          scopes: [],
-          client_id: 'gateway',
-          downstream: { resource: 'https://upstream.example/mcp', scopes: ['mcp'] },
-        },
-      ]),
-    )
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'docs.read' } })
+    fireEvent.click(discover)
+    expect(await screen.findByText(message)).toBeInTheDocument()
+    expect(screen.getByLabelText(t.scopesLabel)).toHaveValue(scopes)
+    expect(calls).toEqual([
+      {
+        url: expect.stringMatching(/\/api\/admin\/v1\/mcp-resource-servers\/metadata$/),
+        body: { resource: 'https://mcp.example.com' },
+      },
+    ])
   })
 
   //spec:covers WCAG22-LABELS-ERRORS: 入力された URL の問題を欄に示す。

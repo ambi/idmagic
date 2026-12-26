@@ -14,7 +14,8 @@ IdMagic は SPIRE のサーバーやエージェントを同梱、運用せず�
 [IdManagement](../identity-management/README.md) が Agent とクライアントの束縛を管理し、[OAuth2](../oauth2/README.md) が検証結果を使って発行と再送検知を行う。
 
 信頼設定の入力支援では、外部発行者の Discovery 文書を読み、検証した JWKS URI を候補として返す。
-候補の取得は信頼設定の登録と分け、接続先の保護は JWKS の取得と共通にする。
+GitHub Actions の主体を組み立てる入力支援では、公開リポジトリの ID を GitHub の公開 API から読む。
+候補の取得は設定の登録と分け、接続先の保護は JWKS の取得と共通にする。
 
 WAG では、専用の信頼登録を使って外部ワークロードを検証する。
 登録と発行ポリシーの管理、および再生記録の確定は WorkloadIdentity が担い、OAuth2 は検証済みの主体とポリシーに基づいて発行を判断する。

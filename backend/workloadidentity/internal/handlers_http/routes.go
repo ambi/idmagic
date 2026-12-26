@@ -28,8 +28,16 @@ type Deps struct {
 	// FetchJWKS performs the live JWKS lookup for RefreshWorkloadTrustBundleJWKS
 	// and is also the source for WorkloadVerifier's own cache (composition root
 	// wires the same adapter to both).
-	FetchJWKS      func(ctx context.Context, bundle *workloaddomain.WorkloadTrustBundle) ([]map[string]any, error)
-	discoverIssuer func(context.Context, string) (string, error)
+	FetchJWKS func(ctx context.Context, bundle *workloaddomain.WorkloadTrustBundle) ([]map[string]any, error)
+	lookup    Lookups
+}
+
+// Lookups は、入力の候補を外部から読む取得である。結果は保存しない。
+type Lookups struct {
+	// Issuer は発行者の Discovery 文書を検証し、JWKS URI を返す (REQ-WORKLOADIDENTITY-015)。
+	Issuer func(ctx context.Context, issuer string) (jwksURI string, err error)
+	// GitHubRepository は公開リポジトリの ID を返す (REQ-WORKLOADIDENTITY-027)。
+	GitHubRepository func(ctx context.Context, repository string) (workloaddomain.GitHubRepository, error)
 }
 
 func (d Deps) adminDeps() workloadusecases.AdminWorkloadIdentityDeps {
@@ -44,10 +52,11 @@ func (d Deps) adminBindingDeps() workloadusecases.AdminAgentWorkloadBindingDeps 
 }
 
 // RegisterRoutes はテナント解決済みグループに WorkloadIdentity 管理 API を登録する。
-func RegisterRoutes(g *echo.Group, d Deps, discoverIssuer func(context.Context, string) (string, error)) {
-	d.discoverIssuer = discoverIssuer
+func RegisterRoutes(g *echo.Group, d Deps, lookup Lookups) {
+	d.lookup = lookup
 	registerWAGRoutes(g, d)
 	g.POST("/api/admin/v1/workload-identity/issuer-metadata", d.handleDiscoverIssuerMetadata)
+	g.POST("/api/admin/v1/workload-identity/github-repository", d.handleFindGitHubRepository)
 	g.POST("/api/admin/v1/workload-identity/trust-bundles/:trust_bundle_id/bindings/preview", d.handlePreviewBindings)
 	g.PATCH("/api/admin/v1/workload-identity/bindings/:binding_id", d.handleUpdateBinding)
 	g.GET("/api/admin/v1/workload-identity/trust-bundles", d.handleListTrustBundles)

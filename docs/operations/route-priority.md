@@ -129,7 +129,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：234
+経路の数：236
 
 | 経路 | メソッド |
 | --- | --- |
@@ -276,6 +276,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/mcp-assignments` | GET, POST |
 | `/api/admin/v1/mcp-assignments/check` | POST |
 | `/api/admin/v1/mcp-resource-servers` | GET, POST |
+| `/api/admin/v1/mcp-resource-servers/metadata` | POST |
 | `/api/admin/v1/mcp-resource-servers/{id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/policy/roles` | GET |
 | `/api/admin/v1/provisioning/connections` | GET |
@@ -330,6 +331,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/workload-identity/bindings/{binding_id}` | DELETE, PATCH |
 | `/api/admin/v1/workload-identity/bindings/{binding_id}/disable` | POST |
 | `/api/admin/v1/workload-identity/bindings/{binding_id}/enable` | POST |
+| `/api/admin/v1/workload-identity/github-repository` | POST |
 | `/api/admin/v1/workload-identity/issuer-metadata` | POST |
 | `/api/admin/v1/workload-identity/trust-bundles` | GET, POST |
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}` | DELETE, GET, PATCH |

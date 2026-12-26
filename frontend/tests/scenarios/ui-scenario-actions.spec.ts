@@ -238,10 +238,10 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/new$/)
     await setInputValue(view, '#resource', resource)
     await setInputValue(view, '#name', 'MCP E2E')
-    // 登録は名前と URL だけで、登録後に一覧へ戻る。
+    // 登録に続けて割当の画面が開く。
     // 送信のボタンは文言でなく形で選ぶ。
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
-    await waitForPage(view, 'admin-mcp-resource-server-detail')
+    await waitForPage(view, 'admin-mcp-resource-server-assignments')
     await view.navigate(view.url.replace(/\/admin\/.*$/, '/admin/mcp-resource-servers'))
     await waitForUrl(view, /\/admin\/mcp-resource-servers$/)
     await waitForText(view, resource)
@@ -249,8 +249,9 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     // 他の spec も同じテナントへ接続先を登録するので、操作と確認は自分の行に限る。
     // 一覧は既定で先頭の行を選び、編集と削除は選択中の行の詳細の欄にだけ出る。
     // 実行順によって先頭は別の接続先になるので、URI が一致する行を選んでから操作する。
-    // 削除ボタンの aria-label が URI を含み、その二つ上の要素が名前と状態を持つ。
-    const deleteButton = `document.querySelector(${JSON.stringify(`[aria-label="Delete: ${resource}"]`)})`
+    // 詳細の欄は、URI を値に持つ定義リストを含む要素である。
+    const pane = `[...document.querySelectorAll('dd')].find((item) => item.textContent === ${JSON.stringify(resource)})?.closest('dl').parentElement`
+    const deleteButton = `([...(${pane}?.querySelectorAll('button') ?? [])].find((item) => item.textContent.trim() === ${JSON.stringify(adminMcpResourceServersDictionary.en.delete)}) ?? null)`
     await selectMcpResourceServerRow(view, resource, deleteButton)
     await view.evaluate(`${deleteButton}.parentElement.querySelector('a[href$="/edit"]').click()`)
     await waitForUrl(view, /\/admin\/mcp-resource-servers\/[^/]+\/edit$/)
@@ -258,17 +259,18 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
     await setInputValue(view, '#scopes', 'files:read')
     await setSelectValue(view, '#state', 'disabled')
     await clickButtonByText(view, adminMcpResourceServersDictionary.en.update)
-    // 'Disabled' is also literal <option> text in the still-current edit form, so wait
-    // for the post-save redirect back to the list before asserting the committed state.
+    // 保存すると詳細へ戻る。
+    await waitForPage(view, 'admin-mcp-resource-server-detail')
+    await view.navigate(view.url.replace(/\/admin\/.*$/, '/admin/mcp-resource-servers'))
     await waitForUrl(view, /\/admin\/mcp-resource-servers$/)
     await waitForText(view, 'MCP E2E updated')
     // 一覧へ戻ると選択も先頭へ戻るので、もう一度自分の行を選ぶ。
     await selectMcpResourceServerRow(view, resource, deleteButton)
-    expect(
-      await view.evaluate(`${deleteButton}.parentElement.parentElement.textContent`),
-    ).toContain(adminMcpResourceServersDictionary.en.statusDisabled)
+    expect(await view.evaluate(`${pane}.textContent`)).toContain(
+      adminMcpResourceServersDictionary.en.statusDisabled,
+    )
 
-    await clickElementByAriaLabel(view, `Delete: ${resource}`)
+    await view.evaluate(`${deleteButton}.click()`)
     await view.click('[role="dialog"] button:last-child')
     // 削除の通知は URI ではなく表示名で示す。
     await waitForText(

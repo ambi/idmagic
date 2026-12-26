@@ -10,10 +10,8 @@ export const agentResourcesDictionary = defineDictionary(
     back: 'エージェントの詳細',
     setup: 'MCP サーバーの一覧',
     disabled: '無効',
-    claudeCodeHeading: 'Claude Code に追加する',
-    claudeCodeHelp:
-      'ユーザーが次のコマンドを実行します。初回の接続でサインインと同意の画面が開きます。',
-    copyCommand: '{name} のコマンドをコピー',
+    connectHeading: '{client} に追加する',
+    connectHelp: 'ユーザーが次のコマンドを実行します。サインインと同意の画面が開きます。',
     ceiling:
       'スコープは認証上限です。ここで業務権限を付与する必要はありません。使える MCP サーバーは「MCP サーバーの割り当て」で決めます。',
     ceilingAdvanced: '認証上限を個別に制限する',
@@ -27,10 +25,8 @@ export const agentResourcesDictionary = defineDictionary(
     back: 'Agent details',
     setup: 'MCP servers',
     disabled: 'Disabled',
-    claudeCodeHeading: 'Add to Claude Code',
-    claudeCodeHelp:
-      'Each user runs this command. The first connection opens the sign-in and consent screens.',
-    copyCommand: 'Copy the command for {name}',
+    connectHeading: 'Add to {client}',
+    connectHelp: 'Each user runs these commands, which open the sign-in and consent screens.',
     ceiling:
       'Scopes are an authentication ceiling. You do not grant business permissions here. Decide the MCP servers it can use under MCP server assignments.',
     ceilingAdvanced: 'Restrict the authentication ceiling',

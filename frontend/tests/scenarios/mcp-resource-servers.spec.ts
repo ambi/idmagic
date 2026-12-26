@@ -24,7 +24,7 @@ async function openServerForm(view: Page, name: string) {
   await setInputValue(view, '#resource', `https://${name}.example/mcp`)
 }
 
-//spec:covers REQ-OAUTH2-143: 承認と交換を行うクライアントと交換先を登録画面の詳細設定で保存し、編集画面で読み戻して解除できる。
+//spec:covers REQ-OAUTH2-143: 承認と交換を行うクライアントと交換先を編集画面で保存し、読み戻して解除できる。
 test('administrator sets and clears the exchange client and destination of a server', async () => {
   const view = await openPage()
   try {
@@ -49,12 +49,9 @@ test('administrator sets and clears the exchange client and destination of a ser
     })()`)
     const name = `exchange-${Date.now()}`
     await openServerForm(view, name)
-    expect(await view.evaluate(`document.querySelector('details[open]') === null`)).toBe(true)
-    await setInputValue(view, '#client_id', clientID)
-    await setInputValue(view, '#downstream_resource', 'https://upstream.example/mcp')
-    await setInputValue(view, '#downstream_scopes', 'mcp')
+    expect(await view.evaluate(`document.querySelector('details') === null`)).toBe(true)
     await clickButtonByText(view, t.register)
-    await waitForPage(view, 'admin-mcp-resource-server-detail')
+    await waitForPage(view, 'admin-mcp-resource-server-assignments')
 
     const edit = `${uiOrigin}${await connectionPath(view, name)}/edit`
     const fields = ['client_id', 'downstream_resource', 'downstream_scopes']
@@ -65,11 +62,21 @@ test('administrator sets and clears the exchange client and destination of a ser
         `${JSON.stringify(fields)}.map((id) => document.getElementById(id).value)`,
       )
     }
-    expect(await read()).toEqual([clientID, 'https://upstream.example/mcp', 'mcp'])
-    for (const field of fields) await setInputValue(view, `#${field}`, '')
-    await clickButtonByText(view, t.update)
-    await waitForPage(view, 'admin-mcp-resource-servers')
+    const opened = () => view.evaluate(`document.querySelector('details').open`)
     expect(await read()).toEqual(['', '', ''])
+    expect(await opened()).toBe(false)
+    for (const values of [
+      [clientID, 'https://upstream.example/mcp', 'mcp'],
+      ['', '', ''],
+    ]) {
+      for (const [index, field] of fields.entries()) {
+        await setInputValue(view, `#${field}`, values[index]!)
+      }
+      await clickButtonByText(view, t.update)
+      await waitForPage(view, 'admin-mcp-resource-server-detail')
+      expect(await read()).toEqual(values)
+      expect(await opened()).toBe(values[0] !== '')
+    }
   } finally {
     await view.close()
   }
@@ -89,7 +96,7 @@ test('administrator assigns two servers separately', async () => {
     for (const name of names) {
       await openServerForm(view, name)
       await clickButtonByText(view, t.register)
-      await waitForPage(view, 'admin-mcp-resource-server-detail')
+      await waitForPage(view, 'admin-mcp-resource-server-assignments')
     }
     const [first, second] = [
       await connectionPath(view, names[0]!),
@@ -97,8 +104,8 @@ test('administrator assigns two servers separately', async () => {
     ]
     await assignServer(view, first, 'user', demo.username)
     await assignServer(view, second, 'user', demo.username)
-    await view.navigate(`${uiOrigin}${first}`)
-    await waitForPage(view, 'admin-mcp-resource-server-detail')
+    await view.navigate(`${uiOrigin}${first}/assignments`)
+    await waitForPage(view, 'admin-mcp-resource-server-assignments')
     await view.evaluate(
       `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(mcpAssignmentsDictionary.en.revoke)}) button.click() })`,
     )

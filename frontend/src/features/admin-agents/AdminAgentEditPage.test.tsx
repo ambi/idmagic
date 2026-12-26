@@ -34,6 +34,7 @@ afterEach(() => {
 })
 
 describe('AdminAgentEditPage', () => {
+  //spec:covers REQ-IDMANAGEMENT-110: 基本情報だけを示し、変えた項目だけを一度の要求で送って詳細へ戻る。
   it('updates the agent and redirects to its detail page', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     stubGlobal(
@@ -54,6 +55,8 @@ describe('AdminAgentEditPage', () => {
       expect.stringContaining('/api/admin/v1/agents/agent-1'),
       expect.objectContaining({ body: JSON.stringify({ name: 'renamed-bot' }) }),
     )
+    expect(fetch).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText(/guardrail/i)).toBeNull()
   })
 
   //spec:covers REQ-IDMANAGEMENT-105: 承認の要否はオンとオフで示し、オンを supervised として保存する。

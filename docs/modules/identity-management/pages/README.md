@@ -69,7 +69,7 @@ flowchart LR
 | [Agent の棚卸し](admin-agent-inventory.md) | `/admin/agents/inventory` | 責任者、資格情報、利用状態の問題を見つける |
 | [Agent の登録](admin-agent-create.md) | `/admin/agents/new` | 責任者と認証の方法を指定する |
 | [Agent 詳細](admin-agent-detail.md) | `/admin/agents/$agentId` | Agent の責任者、状態と利用を管理する |
-| [Agent の編集](admin-agent-edit.md) | `/admin/agents/$agentId/edit` | 基本情報とガードレールを一度に保存する |
+| [Agent の編集](admin-agent-edit.md) | `/admin/agents/$agentId/edit` | 基本情報を変更する |
 | [Agent の資格情報](admin-agent-credentials.md) | `/admin/agents/$agentId/credentials` | 認証に使う資格情報を作成または関連付ける |
 | [Agent への MCP サーバーの割り当て](admin-agent-resources.md) | `/admin/agents/$agentId/resources` | Agent が使える MCP サーバーを割り当てる |
 

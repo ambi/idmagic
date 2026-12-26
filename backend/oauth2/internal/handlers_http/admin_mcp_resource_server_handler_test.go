@@ -215,6 +215,77 @@ func TestAdminMcpResourceServerFollowsTheDeclaredDPoPRequirement(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-144: 宣言されたスコープのうち割当に使えるものを宣言の順に返し、読めないか別の resource のメタデータを拒否し、登録を作らない。
+func TestAdminDiscoversMcpServerScopes(t *testing.T) {
+	const resource = "https://mcp.example.com/tools/github"
+	const metadata = "https://mcp.example.com/.well-known/oauth-protected-resource/tools/github"
+	document := func(scopes string) string {
+		return `{"resource":"` + resource + `","scopes_supported":` + scopes + `}`
+	}
+	for name, tc := range map[string]struct {
+		body     string
+		response int
+		request  map[string]any
+		status   int
+		want     []any
+		code     string
+	}{
+		"usable scopes only": {
+			body: document(`["docs.write","openid","docs.read","docs.write","offline_access","a b",""]`), response: http.StatusOK,
+			request: map[string]any{"resource": resource}, status: http.StatusOK, want: []any{"docs.write", "docs.read"},
+		},
+		"no declaration": {
+			body: `{"resource":"` + resource + `"}`, response: http.StatusOK,
+			request: map[string]any{"resource": resource}, status: http.StatusOK, want: []any{},
+		},
+		"another resource": {
+			body: `{"resource":"https://other.example/","scopes_supported":["docs.read"]}`, response: http.StatusOK,
+			request: map[string]any{"resource": resource}, status: http.StatusBadRequest, code: "mcp_server_metadata_invalid",
+		},
+		"failing server": {
+			body: document(`["docs.read"]`), response: http.StatusInternalServerError,
+			request: map[string]any{"resource": resource}, status: http.StatusBadRequest, code: "mcp_server_metadata_invalid",
+		},
+		"plain HTTP is not contacted": {
+			body: document(`["docs.read"]`), response: http.StatusOK,
+			request: map[string]any{"resource": "http://mcp.example.com/tools/github"}, status: http.StatusBadRequest, code: "mcp_server_metadata_invalid",
+		},
+		"missing resource": {request: map[string]any{}, status: http.StatusBadRequest, code: "invalid_request"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &http.Client{Transport: mcpServerTransport(func(r *http.Request) (*http.Response, error) {
+				if r.URL.String() != metadata || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+					t.Errorf("unexpected request %s %v", r.URL, r.Header)
+				}
+				recorder := httptest.NewRecorder()
+				recorder.WriteHeader(tc.response)
+				_, _ = recorder.WriteString(tc.body)
+				return recorder.Result(), nil
+			})}
+			e := newAdminMcpResourceServerHandlerReading(client, oauth2.NewMemoryModule().ClientRepo)
+			csrf, cookie := adminCSRF(t, e)
+			answer := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers/metadata", csrf, cookie, tc.request)
+			var body map[string]any
+			if err := json.Unmarshal(answer.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if answer.Code != tc.status {
+				t.Fatalf("status=%d body=%v, want %d", answer.Code, body, tc.status)
+			}
+			if tc.code != "" {
+				if problem, _ := body["type"].(string); !strings.HasSuffix(problem, ":"+tc.code) {
+					t.Fatalf("body=%v, want %s", body, tc.code)
+				}
+			} else if !reflect.DeepEqual(body["scopes"], tc.want) {
+				t.Fatalf("scopes=%v, want %v", body["scopes"], tc.want)
+			}
+			if servers := listMcpResourceServers(t, e); len(servers) != 0 {
+				t.Fatalf("discovery saved %v", servers)
+			}
+		})
+	}
+}
+
 //spec:covers REQ-OAUTH2-137: 明示した値はメタデータを読まずに保存し、更新での省略は維持し、属性のない既存の登録は必須として扱う。
 func TestAdminMcpResourceServerKeepsTheDPoPRequirement(t *testing.T) {
 	reads := 0

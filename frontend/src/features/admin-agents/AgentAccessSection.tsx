@@ -11,7 +11,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { allowedRange } from './agentScopes'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type { McpAssignmentRange } from '../../lib/mcpAccess'
 import type {
   AgentAccessSummary,
   AdminAgent,
@@ -19,6 +18,7 @@ import type {
   AgentGuardrailPolicySet,
   McpResourceServer,
 } from '../../types'
+import { registeredScopes } from '../mcp-assignments/McpAssignmentRangeField'
 import { agentAccessDictionary } from './AgentAccessSection.i18n'
 import {
   CONNECTION_CHECK_ITEMS,
@@ -209,76 +209,32 @@ export function AgentAccessMaterials({
           </table>
         )}
       </Card>
-      <Card className="space-y-3 overflow-x-auto p-6">
-        <h3 className="font-semibold">{t.rules}</h3>
-        <p className="text-sm">{t.toolsHelp}</p>
-        {resourceServers.length === 0 ? (
-          <p>{t.noRules}</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr>
-                {[t.server, t.assignment, t.scopes].map((label) => (
-                  <th key={label} className="p-2">
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {resourceServers.map((server) => {
-                const range = server.id in ranges ? ranges[server.id] : 'unknown'
-                return (
-                  <tr key={server.id} className="border-t align-top">
-                    <td className="p-2">
-                      <a
-                        className="underline"
-                        href={tenantURL(
-                          `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}/edit`,
-                        )}
-                      >
-                        {server.name}
-                      </a>
-                      <p>{server.resource}</p>
-                      <p>{server.state}</p>
-                    </td>
-                    <td className="p-2">
-                      {range === 'unknown' ? t.rangeUnknown : range ? t.assigned : t.unassigned}
-                    </td>
-                    <td className="p-2 font-mono">{rangeText(range, server)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        )}
-      </Card>
-      <McpConnectionCheckCard agent={agent} checks={checks} />
-      <Card className="space-y-4 p-6">
-        <h3 className="font-semibold">{t.guardrails}</h3>
-        <GuardrailPolicy title={t.agentPolicy} policy={guardrails.agent} />
-        <GuardrailPolicy title={t.tenantPolicy} policy={guardrails.tenant_default} />
-      </Card>
+      <McpServersCard agent={agent} checks={checks} total={resourceServers.length} />
+      {guardrails.agent || guardrails.tenant_default ? (
+        <Card className="space-y-4 p-6">
+          <h3 className="font-semibold">{t.guardrails}</h3>
+          {guardrails.agent ? (
+            <GuardrailPolicy title={t.agentPolicy} policy={guardrails.agent} />
+          ) : null}
+          {guardrails.tenant_default ? (
+            <GuardrailPolicy title={t.tenantPolicy} policy={guardrails.tenant_default} />
+          ) : null}
+        </Card>
+      ) : null}
     </div>
   )
 }
-// rangeText は、範囲のうち登録にあるスコープを示す。登録にないスコープはトークンに載らない。
-function rangeText(range: AgentRangeResult, server: McpResourceServer): string {
-  if (range === null || range === 'unknown') return '—'
-  return scopesIn(range, server).join(' ') || '—'
-}
 
-const scopesIn = (range: McpAssignmentRange, server: McpResourceServer) =>
-  range === 'all' ? server.scopes : range
-
-// McpConnectionCheckCard は接続先ごとの確認項目と不足の案内を示す (REQ-OAUTH2-094)。
-// 判定は mcpConnectionCheck が保存値から行い、ここは結果の表示だけを担う。
-function McpConnectionCheckCard({
+// McpServersCard は、エージェントが割当を持つ MCP サーバーごとに、使えるスコープと、登録、割当、トークンの上限の
+// 確認の結果を示す (REQ-OAUTH2-094)。判定は mcpConnectionCheck が保存値から行い、ここは結果の表示だけを担う。
+function McpServersCard({
   agent,
   checks,
+  total,
 }: {
   agent: AdminAgent
   checks: McpConnectionCheck[]
+  total: number
 }) {
   const t = useDictionary(agentAccessDictionary)
   const itemLabels: Record<ConnectionCheckItem, string> = {
@@ -290,150 +246,142 @@ function McpConnectionCheckCard({
   // 不足ごとの案内と修正先。修正先の画面がない不足は href を持たない。
   const gapGuide = (
     gap: ConnectionCheckGap,
-    serverEdit: string,
-    connectionPage: string,
+    serverPage: string,
   ): { text: string; href?: string } => {
     switch (gap) {
       case 'registration_inactive':
-        return { text: t.gapRegistrationInactive, href: serverEdit }
+        return { text: t.gapRegistrationInactive, href: `${serverPage}/edit` }
       case 'assignment_agent_inactive':
         return { text: t.gapAssignmentAgentInactive, href: agentPage('/edit') }
       case 'assignment_no_credentials':
         return { text: t.gapAssignmentNoCredentials, href: agentPage('/credentials') }
-      case 'assignment_unassigned':
-        return { text: t.gapAssignmentUnassigned, href: agentPage('/resources') }
       case 'assignment_unknown':
-        return { text: t.gapAssignmentUnknown, href: connectionPage }
+        return { text: t.gapAssignmentUnknown, href: serverPage }
       case 'agent_guardrail_resource':
-        return { text: t.gapAgentGuardrailResource, href: agentPage('/edit#agent-guardrails') }
+        return { text: t.gapAgentGuardrailResource.replace('{agent_id}', agent.id) }
       case 'agent_guardrail_expired':
-        return { text: t.gapAgentGuardrailExpired, href: agentPage('/edit#agent-guardrails') }
+        return { text: t.gapAgentGuardrailExpired.replace('{agent_id}', agent.id) }
       case 'tenant_guardrail_resource':
         return { text: t.gapTenantGuardrailResource }
       case 'tenant_guardrail_expired':
         return { text: t.gapTenantGuardrailExpired }
     }
   }
+  const unassigned = total - checks.length
   return (
     <Card className="space-y-3 p-6">
-      <h3 className="font-semibold">{t.connectionCheck}</h3>
-      <p className="text-sm text-slate-600">{t.connectionCheckHelp}</p>
-      {checks.length === 0 ? (
-        <p>{t.noConnections}</p>
-      ) : (
-        checks.map(({ server, range, items }) => {
-          const serverEdit = `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}/edit`
-          return (
-            <section
-              key={server.id}
-              className="space-y-2 border-t pt-3 first:border-t-0 first:pt-0"
-            >
-              <h4 className="font-semibold">
-                <a className="underline" href={tenantURL(serverEdit)}>
-                  {server.name}
-                </a>
-              </h4>
-              <ul className="space-y-2">
-                {CONNECTION_CHECK_ITEMS.map((item) => {
-                  const gaps = items[item]
-                  return (
-                    <li key={item} className="text-sm">
-                      <p>
-                        <span className="font-medium">{itemLabels[item]}</span>{' '}
-                        {gaps.length === 0 ? t.checkOk : t.checkGap}
-                      </p>
-                      {item === 'assignment' && rangeText(range, server) !== '—' ? (
-                        <p>
-                          {t.allowedScopes} <code>{rangeText(range, server)}</code>
+      <h3 className="font-semibold">{t.mcpServers}</h3>
+      <p className="text-sm text-slate-600">{t.mcpServersHelp}</p>
+      {checks.map(({ server, range, items }) => {
+        const serverPage = `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`
+        const scopes = range === 'unknown' ? [] : registeredScopes(range, server.scopes)
+        return (
+          <section key={server.id} className="space-y-2 border-t pt-3">
+            <h4 className="font-semibold">
+              <a className="underline" href={tenantURL(serverPage)}>
+                {server.name}
+              </a>
+            </h4>
+            <p className="break-all text-sm text-slate-600">{server.resource}</p>
+            {scopes.length > 0 ? (
+              <p className="text-sm">
+                {t.allowedScopes} <code>{scopes.join(' ')}</code>
+              </p>
+            ) : null}
+            <ul className="space-y-1">
+              {CONNECTION_CHECK_ITEMS.map((item) => {
+                const gaps = items[item]
+                return (
+                  <li key={item} className="text-sm">
+                    <span className="font-medium">{itemLabels[item]}</span>{' '}
+                    {gaps.length === 0 ? t.checkOk : t.checkGap}
+                    {gaps.map((gap) => {
+                      const { text, href } = gapGuide(gap, serverPage)
+                      return (
+                        <p key={gap}>
+                          {href ? (
+                            <a className="underline" href={tenantURL(href)}>
+                              {text}
+                            </a>
+                          ) : (
+                            text
+                          )}
                         </p>
-                      ) : null}
-                      {gaps.map((gap) => {
-                        const { text, href } = gapGuide(
-                          gap,
-                          serverEdit,
-                          `/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`,
-                        )
-                        return (
-                          <p key={gap}>
-                            {href ? (
-                              <a className="underline" href={tenantURL(href)}>
-                                {text}
-                              </a>
-                            ) : (
-                              text
-                            )}
-                          </p>
-                        )
-                      })}
-                    </li>
-                  )
-                })}
-              </ul>
-            </section>
-          )
-        })
-      )}
+                      )
+                    })}
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )
+      })}
+      {total === 0 ? (
+        <p className="text-sm">{t.noMcpServers}</p>
+      ) : unassigned > 0 ? (
+        <p className="border-t pt-3 text-sm">
+          {t.unassigned.replace('{count}', String(unassigned))}{' '}
+          <a className="underline" href={tenantURL(agentPage('/resources'))}>
+            {t.assign}
+          </a>
+        </p>
+      ) : null}
     </Card>
   )
 }
 
-function GuardrailPolicy({ title, policy }: { title: string; policy?: AgentGuardrailPolicy }) {
+function GuardrailPolicy({ title, policy }: { title: string; policy: AgentGuardrailPolicy }) {
   const t = useDictionary(agentAccessDictionary)
   const { locale } = useLocale()
   return (
     <section className="space-y-2">
       <h4 className="font-semibold">{title}</h4>
-      {!policy ? (
-        <p>{t.noPolicy}</p>
-      ) : (
-        <dl className="grid gap-2 sm:grid-cols-2">
-          {(['allowed_resources', 'allowed_authorization_detail_types'] as const).map((key) =>
-            policy[key] === undefined ? null : (
-              <div key={key}>
-                <dt>{t[key]}</dt>
-                <dd>{policy[key]!.join(', ') || t.noValues}</dd>
-              </div>
-            ),
-          )}
-          {(['max_token_ttl_seconds', 'max_delegation_depth'] as const).map((key) =>
-            policy[key] === undefined ? null : (
-              <div key={key}>
-                <dt>{t[key]}</dt>
-                <dd>{policy[key]}</dd>
-              </div>
-            ),
-          )}
-          {policy.issuance_rate ? (
-            <div>
-              <dt>{t.issuance_rate}</dt>
-              <dd>
-                {t.issuanceRate
-                  .replace('{count}', String(policy.issuance_rate.max_issuances))
-                  .replace('{seconds}', String(policy.issuance_rate.window_seconds))}
-              </dd>
-            </div>
-          ) : null}
-          {policy.expires_at ? (
-            <div>
-              <dt>{t.expires_at}</dt>
-              <dd>{new Date(policy.expires_at).toLocaleString(locale)}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>{t.require_approval}</dt>
-            <dd>{policy.require_approval ? t.yes : t.no}</dd>
-          </div>
-          {Object.entries(policy.on_violation ?? {}).map(([key, value]) => (
+      <dl className="grid gap-2 sm:grid-cols-2">
+        {(['allowed_resources', 'allowed_authorization_detail_types'] as const).map((key) =>
+          policy[key] === undefined ? null : (
             <div key={key}>
-              <dt>
-                {t.on_violation}:{' '}
-                {t[key as keyof NonNullable<AgentGuardrailPolicy['on_violation']>]}
-              </dt>
-              <dd>{value === 'deny' ? t.deny : t.require_approval_action}</dd>
+              <dt>{t[key]}</dt>
+              <dd>{policy[key]!.join(', ') || t.noValues}</dd>
             </div>
-          ))}
-        </dl>
-      )}
+          ),
+        )}
+        {(['max_token_ttl_seconds', 'max_delegation_depth'] as const).map((key) =>
+          policy[key] === undefined ? null : (
+            <div key={key}>
+              <dt>{t[key]}</dt>
+              <dd>{policy[key]}</dd>
+            </div>
+          ),
+        )}
+        {policy.issuance_rate ? (
+          <div>
+            <dt>{t.issuance_rate}</dt>
+            <dd>
+              {t.issuanceRate
+                .replace('{count}', String(policy.issuance_rate.max_issuances))
+                .replace('{seconds}', String(policy.issuance_rate.window_seconds))}
+            </dd>
+          </div>
+        ) : null}
+        {policy.expires_at ? (
+          <div>
+            <dt>{t.expires_at}</dt>
+            <dd>{new Date(policy.expires_at).toLocaleString(locale)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{t.require_approval}</dt>
+          <dd>{policy.require_approval ? t.yes : t.no}</dd>
+        </div>
+        {Object.entries(policy.on_violation ?? {}).map(([key, value]) => (
+          <div key={key}>
+            <dt>
+              {t.on_violation}: {t[key as keyof NonNullable<AgentGuardrailPolicy['on_violation']>]}
+            </dt>
+            <dd>{value === 'deny' ? t.deny : t.require_approval_action}</dd>
+          </div>
+        ))}
+      </dl>
     </section>
   )
 }

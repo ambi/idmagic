@@ -13,6 +13,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
 
+	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
 
@@ -155,6 +156,34 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", m.ID, nil, resourceImpact(m))
 	return support.NoStoreJSON(c, http.StatusCreated, toMcpResourceServerResponse(m))
+}
+
+type mcpServerMetadataRequest struct {
+	Resource string `json:"resource"`
+}
+
+type mcpServerMetadataResponse struct {
+	Scopes []string `json:"scopes"`
+}
+
+// handleDiscoverAdminMcpServerMetadata は、MCP サーバーが公開するスコープを入力の候補として返す (REQ-OAUTH2-144)。
+func (d Deps) handleDiscoverAdminMcpServerMetadata(c *echo.Context) error {
+	r := contract.DiscoverAdminMcpServerMetadata{}
+	if err := d.VerifyBrowserRequest(c); err != nil {
+		return err
+	}
+	if _, err := d.RequireAdmin(c); err != nil {
+		return d.WriteAdminAccessError(c, err)
+	}
+	var req mcpServerMetadataRequest
+	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil || strings.TrimSpace(req.Resource) == "" {
+		return r.Status400(c, contract.Problem("invalid_request", "resource is required."))
+	}
+	scopes, err := tokenusecases.DiscoverMcpServerScopes(c.Request().Context(), d.McpMetadataFetcher, strings.TrimSpace(req.Resource))
+	if err != nil {
+		return r.Status400(c, contract.Problem("mcp_server_metadata_invalid", "Could not read valid metadata from the MCP server."))
+	}
+	return r.Status200(c, contract.JSON(mcpServerMetadataResponse{Scopes: scopes}))
 }
 
 func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {

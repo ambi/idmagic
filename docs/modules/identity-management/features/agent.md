@@ -86,7 +86,7 @@
 - 管理者が一覧を再取得したとき、IdManagement は、付与と束縛先の現在の保存値を読み直す。
 - 管理者が別テナントか存在しない Agent を要求した場合、IdManagement は、404 と `agent_not_found` で拒否する。
 - 材料の読み取りに失敗した場合、IdManagement は、不完全な材料を成功の応答として返さない。
-- 管理者が Agent の詳細を開いたとき、IdManagement は、「アクセス」の節に、代行付与、束縛先のスコープ、最終発行、Agent へ直接付けた接続先ごとの割当の範囲、Agent とテナントのデフォルトのガードレールを読み取り専用で示す。
+- 管理者が Agent の詳細を開いたとき、IdManagement は、「アクセス」の節に、代行付与、束縛先のスコープ、最終発行、Agent が割当を持つ MCP サーバーと使えるスコープ、設定のある層のガードレールを読み取り専用で示す。
 - 管理画面が材料の一部を読み取れなかった場合、IdManagement は、「アクセス」の節に失敗と再試行を示し、読めた材料だけを示さず、詳細のほかの操作を使えるままにする。
 - 管理画面が一覧を表示するとき、IdManagement は、条件式と関係を評価しておらず現在の許可を保証しないことを明示する。
 - 関係一覧が取得上限に達した場合、IdManagement は、不完全な一覧であることを管理画面で明示する。
@@ -96,11 +96,11 @@
 
 #### REQ-IDMANAGEMENT-120 管理者は Agent の画面で、その Agent への MCP サーバーの割当を追加、変更、取り消しする
 
-- 管理者が Agent の「MCP サーバー」の画面を開いたとき、IdManagement は、その Agent に直接付けた割当を、MCP サーバーの名前と範囲（「すべて」か選んだスコープ）とともに示す。
+- 管理者が Agent の「MCP サーバー」の画面を開いたとき、IdManagement は、その Agent に直接付けた割当を、MCP サーバーの名前と許すスコープとともに示す。
 - 管理者が追加するとき、IdManagement は、`active` の MCP サーバーのうち、その Agent にまだ割り当てていないものだけを候補に示す。
 - 管理者が追加、範囲の変更、取り消しを確定したとき、IdManagement は、[REQ-OAUTH2-119](../../oauth2/features/admin-access.md) と同じ規則で、一つの差分として書く。
 - IdManagement は、その画面に、ユーザーの代理で使うには、使うユーザーにも同じ MCP サーバーの割当が要ることと、エージェントの Group を通した割当は MCP サーバーの画面で確かめることを示す。
-- 管理者が割当を持つ MCP サーバーを表示したとき、IdManagement は、Claude Code を `client_id` に持つ Agent では接続の手順（`claude mcp add --transport http <名前> <URL>`）を示す。
+- 管理者が割当を持つ MCP サーバーを表示したとき、IdManagement は、Claude Code か Codex のメタデータ文書の URL を `client_id` に持つ Agent では、その製品の接続の手順（[REQ-OAUTH2-119](../../oauth2/features/admin-access.md)）を示す。
 - 割当の一覧が取得上限に達した場合、IdManagement は、ほかの割当が存在し得ることを示し、取り消しと範囲の変更を確定させない。
 - 操作が失敗した場合、IdManagement は、失敗を表示し、選択を保持する。
 
@@ -147,17 +147,13 @@
 
 ### 管理画面での編集
 
-#### REQ-IDMANAGEMENT-110 管理者は Agent の基本情報とガードレールを一度の保存で更新できる
+#### REQ-IDMANAGEMENT-110 管理者は Agent の編集画面で基本情報だけを更新する
 
-- 管理者が Agent の編集画面を開いたとき、IdManagement は、基本情報と Agent 固有のガードレールの編集を一つのフォームに示し、継承するテナントの設定も確認できるようにする。
-- 管理者がガードレールを編集するとき、IdManagement は、許可する資源、所有者の承認の要否、ポリシーの有効期限を最初に示し、そのほかの制限を詳細設定にまとめる。
-- 詳細設定の制限が保存されているか、詳細設定の入力に誤りがある間、IdManagement は、詳細設定を開いて示す。
-- 制限の値が空の間、IdManagement は、その制限の超過に対する扱いの選択を示さない。
-- 管理者が保存を選んだとき、IdManagement は、変更した箇所だけを保存する。
-- 管理者が両方を変更して保存を選んだとき、IdManagement は、基本情報を保存してからガードレールの更新または削除を要求する。
-- 基本情報の保存が失敗した場合、IdManagement は、ガードレールの保存を要求せず、両方の入力を保持する。
-- 基本情報の保存後にガードレールの保存が失敗した場合、IdManagement は、保存済みの箇所と失敗を示し、ガードレールの入力を保持する。
-- 管理者が部分失敗の後で再試行したとき、IdManagement は、未保存の変更だけを要求する。
+- 管理者が Agent の編集画面を開いたとき、IdManagement は、名前、説明、トークンの発行に人の承認を求めるか、所有者の編集を一つのフォームに示す。
+- 管理者が保存を選んだとき、IdManagement は、変更した項目だけを要求し、成功したら Agent の詳細へ戻って更新したことを一度示す。
+- 保存が失敗した場合、IdManagement は、失敗を示し、入力を保持する。
+- IdManagement は、編集画面にガードレールを示さない。
+- **判断**：ガードレールは、割当とスコープで足りない構成でだけ使う発行の制限である。編集のたびに示すと、設定が必要だと誤解されるので、画面から外して管理 API（[REQ-OAUTH2-077](../../oauth2/features/guardrail.md)）に残し、設定した内容は Agent の詳細（REQ-IDMANAGEMENT-106）で示す。
 
 ### 資格情報の束縛と解除
 
@@ -313,9 +309,10 @@
 - 管理者がエージェントの登録で公開鍵を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じ三つの渡し方を示し、エージェントの登録、認証用クライアントの作成、紐付けを同じ送信で行う。
 - 管理者がエージェントの登録で鍵を生成するとき、IdManagement は、REQ-IDMANAGEMENT-103 と同じ生成と保存の手順を使う。
 - 管理者がエージェントの登録で認証の方法を選ぶとき、IdManagement は、クライアント ID メタデータ文書の URL、ワークロード ID、公開鍵、後で設定する、を同列の選択肢として示す。
-- 管理者がクライアント ID メタデータ文書の URL を使うとき、IdManagement は、実機で接続を確かめたエージェントの候補（Claude Code）と URL の直接入力を示し、エージェント、その URL を `client_id` とするクライアント（[REQ-OAUTH2-118](../../oauth2/features/client.md)）、紐付けを、この順に同じ送信で作る。
+- 管理者がクライアント ID メタデータ文書の URL を使うとき、IdManagement は、URL の欄と、Claude Code と Codex の公開元が示す URL をその欄に入れるボタンを示し、エージェント、その URL を `client_id` とするクライアント（[REQ-OAUTH2-118](../../oauth2/features/client.md)）、紐付けを、この順に同じ送信で作る。
 - 管理者がクライアント ID メタデータ文書の URL を選んでいる間、IdManagement は、エージェントがサインインしたユーザーの代理でだけ動き、自分の ID ではトークンを得られないことを示す。
 - https でない URL を入力した場合、IdManagement は、送信を受け付けない。
+- 管理者が認証の方法を選んでいる間、IdManagement は、その方法の入力だけを、選んだ選択肢の直下に示す。
 - 管理者がエージェントの登録でワークロード ID を使うとき、IdManagement は、`enabled` の信頼設定を一つ選ばせ、REQ-IDMANAGEMENT-119 のとおりに主体のパターンを決め、エージェント、クライアント（`spiffe` の信頼設定では `spiffe_jwt`、`oidc` では `federated_jwt`）、紐付け、選んだ信頼設定への関連付けを、この順に同じ送信で作る。
 - エージェントの登録では、IdManagement は、信頼設定を作らず、変更しない。
 - `enabled` の信頼設定がテナントにない間、IdManagement は、信頼設定の登録の画面への案内を示し、ワークロード ID での登録を受け付けない。
@@ -347,8 +344,8 @@
 
 | 形式 | 入力 | 主体のパターン |
 | --- | --- | --- |
-| GitHub Actions、ブランチ | 所有者、所有者 ID、リポジトリ、リポジトリ ID、ブランチ | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:ref:refs/heads/<ブランチ>` |
-| GitHub Actions、environment | 所有者、所有者 ID、リポジトリ、リポジトリ ID、environment | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:environment:<environment>` |
+| GitHub Actions、ブランチ | リポジトリ（`<所有者>/<リポジトリ>`）、所有者 ID、リポジトリ ID、ブランチ | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:ref:refs/heads/<ブランチ>` |
+| GitHub Actions、environment | リポジトリ（`<所有者>/<リポジトリ>`）、所有者 ID、リポジトリ ID、environment | `repo:<所有者>@<所有者 ID>/<リポジトリ>@<リポジトリ ID>:environment:<environment>` |
 | GitLab CI | プロジェクトのパス、ブランチ | `project_path:<プロジェクトのパス>:ref_type:branch:ref:<ブランチ>` |
 | Kubernetes | 名前空間、サービスアカウント | `system:serviceaccount:<名前空間>:<サービスアカウント>` |
 | 直接入力 | 主体のパターン | 入力のとおり |
@@ -357,11 +354,15 @@
 - 信頼設定の発行者が `https://token.actions.githubusercontent.com` か `https://gitlab.com` であるとき、IdManagement は、GitHub Actions か GitLab CI の形式を初期値にする。
 - 信頼設定の発行者がそのほかであるとき、IdManagement は、直接入力を初期値にする。
 - SPIFFE ID のトラストドメインが選んだ信頼設定と一致しない場合、IdManagement は、送信を受け付けない。
+- 管理者が GitHub Actions の形式で ID の取得を選んだとき、IdManagement は、入力したリポジトリの名前、所有者 ID、リポジトリ ID を [REQ-WORKLOADIDENTITY-027](../../workloadidentity/features/trust-configuration.md) の結果で埋める。
+- 信頼設定の発行者が `https://token.actions.githubusercontent.com` でないとき、IdManagement は、ID の取得を示さず、二つの ID を入力させる。
+- ID を取得できない場合、IdManagement は、非公開のリポジトリでは取得できないことと ID を得る手順を示し、二つの ID を入力させる。
+- 管理者がリポジトリを変えたとき、IdManagement は、所有者 ID とリポジトリ ID を空に戻す。
 - 所有者 ID とリポジトリ ID が正の整数でない場合、IdManagement は、送信を受け付けない。
 - GitHub Actions、GitLab CI、Kubernetes の形式で、主体のパターンを組み立てる入力が空か、`*`、`?`、`[`、`\`、`:`、空白を含む場合、IdManagement は、送信を受け付けない。
 - **判断**：組み立てる主体はワイルドカードを含まない完全一致にする。`:` は主体の区切りであり、ほかの部分の条件を書き換えられるためである。ブランチとプロジェクトのパスの `/` は受け付ける。
 - 管理者が形式ごとの入力を終えたとき、IdManagement は、組み立てた主体のパターンを示す。
-- 管理者が GitHub Actions の形式を選んでいる間、IdManagement は、ID を含む主体の形式が 2026-07-15 以降に作られたリポジトリのデフォルトであり、それより前のリポジトリでは `use_immutable_subject` の opt-in が要ること、ID を得る手順、environment を参照する job はブランチの条件に一致しないことを示す。
+- 管理者が GitHub Actions の形式を選んでいる間、IdManagement は、ID を含む主体の形式が 2026-07-15 以降に作られたリポジトリのデフォルトであり、それより前のリポジトリでは `use_immutable_subject` の opt-in が要ること、environment を参照する job はブランチの条件に一致しないことを示す。
 - 管理者が GitLab CI の形式を選んでいる間、IdManagement は、ID トークンの有効期間が job のタイムアウトであり、信頼設定の最大有効期間を超えるトークンは拒否されることを示す。
 - 直接入力以外の形式で登録が完了したとき、IdManagement は、環境に設定する値に加え、GitHub Actions では workflow、GitLab CI では `.gitlab-ci.yml`、Kubernetes では投影ボリューム、SPIFFE では JWT-SVID の audience の、`aud` をテナントの発行者識別子にしてトークンを得て `client_credentials` で要求する例を示す。
 - **判断**：GitHub Actions の主体は ID を含む形式だけを組み立てる。名前だけの形式は、同じ名前で作り直したリポジトリや改名後の別のリポジトリに一致し、名前の部分のワイルドカードは別の所有者にも一致するためである。

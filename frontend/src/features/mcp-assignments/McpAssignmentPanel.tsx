@@ -2,11 +2,14 @@ import { type FormEvent, type ReactNode, useState } from 'react'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
-import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
 import { type McpAssignmentRange, sameRange } from '../../lib/mcpAccess'
-import { McpAssignmentRangeField } from './McpAssignmentRangeField'
+import {
+  McpAssignmentRangeField,
+  McpAssignmentRangeNotes,
+  registeredScopes,
+} from './McpAssignmentRangeField'
 import { mcpAssignmentsDictionary } from './mcpAssignments.i18n'
 
 // McpAssignmentRow は一つの割当である。leading は範囲の前に示す列の中身で、scopes は MCP サーバーの登録の
@@ -19,7 +22,7 @@ export type McpAssignmentRow = {
   leading: ReactNode[]
 }
 
-// McpAssignmentPanel は、割当の一覧、範囲の変更、取消、追加を一つの部品にする。何を割り当てるか
+// McpAssignmentPanel は、割当の一覧、スコープの変更、取消、追加を一つの部品にする。何を割り当てるか
 // （主体か MCP サーバーか）は呼び出し元が決める。onApply は next が null なら割当を取り消し、
 // 書けなければ false を返す。失敗しても、選んだ範囲と追加の対象は残す。
 export function McpAssignmentPanel({
@@ -51,26 +54,27 @@ export function McpAssignmentPanel({
   onAdded: () => void
 }) {
   const t = useDictionary(mcpAssignmentsDictionary)
-  const [pendingRanges, setPendingRanges] = useState<Map<string, McpAssignmentRange>>(new Map())
-  const [newRange, setNewRange] = useState<McpAssignmentRange>('all')
+  const [pendingRanges, setPendingRanges] = useState<Map<string, string[]>>(new Map())
+  const [newScopes, setNewScopes] = useState<string[]>([])
   const [revoking, setRevoking] = useState<McpAssignmentRow>()
   const [revokeError, setRevokeError] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  // 追加の対象を変えても選んだ範囲を保つ。黙って「すべて」へ戻すと、意図より広く割り当てるためである。
-  const addRange =
-    newRange === 'all' || !addTarget?.scopes.length
-      ? 'all'
-      : newRange.filter((scope) => addTarget.scopes.includes(scope))
-  const canAdd = addTarget !== undefined && !addDisabled && !busy && addRange.length > 0
+  // 追加の対象を変えても、選んだスコープを保つ。
+  const addScopes = newScopes.filter((scope) => addTarget?.scopes.includes(scope))
+  const canAdd =
+    addTarget !== undefined &&
+    !addDisabled &&
+    !busy &&
+    (addTarget.scopes.length === 0 || addScopes.length > 0)
 
   async function add(event: FormEvent) {
     event.preventDefault()
     if (!addTarget || !canAdd) return
     setError('')
-    if (await onApply(addTarget.key, addRange)) {
+    if (await onApply(addTarget.key, addTarget.scopes.length === 0 ? 'all' : addScopes)) {
       setNotice(t.assigned.replace('{name}', addTarget.name))
-      setNewRange('all')
+      setNewScopes([])
       onAdded()
     } else {
       setError(t.assignFailed)
@@ -85,7 +89,7 @@ export function McpAssignmentPanel({
     })
   }
 
-  async function changeRange(row: McpAssignmentRow, next: McpAssignmentRange) {
+  async function changeRange(row: McpAssignmentRow, next: string[]) {
     setError('')
     if (await onApply(row.key, next)) {
       setNotice(t.changed.replace('{name}', row.name))
@@ -118,7 +122,7 @@ export function McpAssignmentPanel({
           <table className="w-full text-left text-sm">
             <thead>
               <tr>
-                {[...leadingColumns, t.range].map((label) => (
+                {[...leadingColumns, t.scopes].map((label) => (
                   <th key={label} className="p-2">
                     {label}
                   </th>
@@ -128,15 +132,11 @@ export function McpAssignmentPanel({
             </thead>
             <tbody>
               {rows.map((row) => {
-                const registered =
-                  row.range === 'all'
-                    ? row.range
-                    : row.range.filter((scope) => row.scopes.includes(scope))
-                const pending = pendingRanges.get(row.key) ?? registered
-                const unregistered =
-                  row.range === 'all'
-                    ? []
-                    : row.range.filter((scope) => !row.scopes.includes(scope))
+                const edited = pendingRanges.get(row.key)
+                const pending = edited ?? registeredScopes(row.range, row.scopes)
+                // 範囲が「すべて」の割当は、同じスコープを選び直しても、登録済みのスコープだけに狭まる。
+                const unchanged =
+                  row.range === 'all' ? edited === undefined : sameRange(pending, row.range)
                 return (
                   <tr key={row.key} className="border-t">
                     {row.leading.map((cell, index) => (
@@ -148,7 +148,7 @@ export function McpAssignmentPanel({
                       {row.scopes.length > 0 ? (
                         <McpAssignmentRangeField
                           id={`${id}-range-${row.key}`}
-                          label={`${t.range}: ${row.name}`}
+                          label={`${t.scopes}: ${row.name}`}
                           scopes={row.scopes}
                           value={pending}
                           disabled={truncated || busy}
@@ -156,26 +156,15 @@ export function McpAssignmentPanel({
                             setPendingRanges((current) => new Map(current).set(row.key, next))
                           }
                         />
-                      ) : row.range === 'all' ? (
-                        t.rangeAll
                       ) : null}
-                      {unregistered.length > 0 ? (
-                        <p className="mt-1 text-xs text-amber-800">
-                          {t.unregistered.replace('{scopes}', unregistered.join(' '))}
-                        </p>
-                      ) : null}
+                      <McpAssignmentRangeNotes range={row.range} scopes={row.scopes} />
                     </td>
                     <td className="space-x-2 p-2 text-right whitespace-nowrap">
                       {row.scopes.length > 0 ? (
                         <Button
                           type="button"
                           variant="outline"
-                          disabled={
-                            truncated ||
-                            busy ||
-                            pending.length === 0 ||
-                            sameRange(pending, row.range)
-                          }
+                          disabled={truncated || busy || pending.length === 0 || unchanged}
                           onClick={() => void changeRange(row, pending)}
                         >
                           {t.change}
@@ -212,14 +201,14 @@ export function McpAssignmentPanel({
           {addFields}
           {addTarget && addTarget.scopes.length > 0 ? (
             <div className="space-y-1">
-              <Label htmlFor={`${id}-range`}>{t.range}</Label>
+              <span className="text-sm font-medium">{t.scopes}</span>
               <McpAssignmentRangeField
                 id={`${id}-range`}
-                label={t.range}
+                label={t.scopes}
                 scopes={addTarget.scopes}
-                value={addRange}
+                value={addScopes}
                 disabled={busy}
-                onChange={setNewRange}
+                onChange={setNewScopes}
               />
             </div>
           ) : null}

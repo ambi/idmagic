@@ -16,11 +16,11 @@ import { parseScopes } from '../../lib/mcpAccess'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import {
+  detailURL,
   ExchangeFields,
   exchangeInput,
   exchangeSchemas,
   exchangeValues,
-  listURL,
   ScopesField,
 } from './AdminMcpResourceServersShared'
 
@@ -46,6 +46,7 @@ export function AdminMcpResourceServerEditPage({
     ...exchangeValues(resourceServer),
   })
   const [state, setState] = useState(resourceServer.state)
+  const detail = detailURL(resourceServer.id)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const validation = useFormValidation(formSchema({ ...fields, ...exchangeSchemas(form) }), form)
@@ -66,7 +67,7 @@ export function AdminMcpResourceServerEditPage({
         ...scopesInput(resourceServer, data.scopes),
         ...exchangeInput(data, resourceServer),
       })
-      window.location.assign(listURL())
+      window.location.assign(detail)
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
       setSaving(false)
@@ -80,9 +81,9 @@ export function AdminMcpResourceServerEditPage({
       title={t.editResource.replace('{resource}', resourceServer.name)}
       description={t.pageDescription}
       actions={
-        <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
+        <Button variant="outline" nativeButton={false} render={<a href={detail} />}>
           <IconArrowLeft size={16} aria-hidden="true" />
-          {t.backToList}
+          {t.backToDetail}
         </Button>
       }
     >
@@ -118,7 +119,14 @@ export function AdminMcpResourceServerEditPage({
               ]}
             />
           </div>
-          <ScopesField value={form.scopes} onChange={(scopes) => setForm({ ...form, scopes })} />
+          <ScopesField
+            csrfToken={csrfToken}
+            resource={resourceServer.resource}
+            value={form.scopes}
+            onChange={(update) =>
+              setForm((current) => ({ ...current, scopes: update(current.scopes) }))
+            }
+          />
           <ExchangeFields
             values={form}
             validation={validation}
@@ -128,7 +136,7 @@ export function AdminMcpResourceServerEditPage({
             <Button type="submit" disabled={saving || !validation.data}>
               {t.update}
             </Button>
-            <Button variant="outline" nativeButton={false} render={<a href={listURL()} />}>
+            <Button variant="outline" nativeButton={false} render={<a href={detail} />}>
               {t.cancel}
             </Button>
           </div>

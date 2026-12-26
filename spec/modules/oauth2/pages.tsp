@@ -28,29 +28,36 @@ model CrossAppAccessPages {
 }
 
 model McpResourceServerPages {
-  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP サーバー", entry: "管理メニュー", purpose: "ユーザーとエージェントが使う MCP サーバーを管理する", content: #["名前、URL と状態", "選択した対象の使い始めるまでの手順、編集と削除の確認"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-servers", name: "MCP サーバー", entry: "管理メニュー", purpose: "ユーザーとエージェントが使う MCP サーバーを管理する", content: #["名前、URL と状態", "選択した対象の詳細、編集と削除の確認"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "再取得または削除を確認", result: "MCP サーバーの一覧を更新する"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.ListAdminMcpResourceServers, IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer) refresh: unknown;
     @transition(#{event: "登録"}, McpResourceServerPages.create) create: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
-    @transition(#{event: "MCP サーバーを開く"}, McpResourceServerPages.detail) detail: unknown;
+    @transition(#{event: "詳細"}, McpResourceServerPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP サーバーの登録", entry: "MCP サーバーの一覧", purpose: "名前と URL だけで MCP サーバーを登録する", content: #["名前、URL とスコープ", "詳細設定の、承認と交換を行うクライアントと交換先"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-create", name: "MCP サーバーの登録", entry: "MCP サーバーの一覧", purpose: "名前と URL で MCP サーバーを登録する", content: #["名前、URL とスコープ", "MCP サーバーのメタデータからのスコープの取得"]}) @category(Category.agents)
   create: PageData<{
-    @transition(#{event: "登録", condition: "登録が成功", result: "割当を決める画面を開く"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
+    @transition(#{...update, event: "スコープを取得", result: "MCP サーバーが公開するスコープを欄に加えるか、取得できない理由を示す"}, McpResourceServerPages.create) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpServerMetadata) discover: unknown;
+    @transition(#{event: "登録", condition: "登録が成功", result: "割当を決める画面を開く"}, McpResourceServerPages.assignments) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP サーバーの編集", entry: "MCP サーバーの一覧", purpose: "MCP サーバーの名前と状態を更新する", content: #["名前、URL、状態とスコープ", "詳細設定の、承認と交換を行うクライアントと交換先"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-edit", name: "MCP サーバーの編集", entry: "MCP サーバーの一覧または詳細", purpose: "MCP サーバーの登録を更新する", content: #["名前、URL、状態とスコープ", "MCP サーバーのメタデータからのスコープの取得", "MCP Gateway との連携の、承認と交換を行うクライアントと交換先"]}) @category(Category.agents)
   edit: PageData<{
-    @transition(#{event: "保存", condition: "更新が成功", result: "一覧へ戻る"}, McpResourceServerPages.list) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
-    @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
+    @transition(#{...update, event: "スコープを取得", result: "MCP サーバーが公開するスコープを欄に加えるか、取得できない理由を示す"}, McpResourceServerPages.edit) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpServerMetadata) discover: unknown;
+    @transition(#{event: "保存", condition: "更新が成功", result: "詳細へ戻る"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
+    @transition(#{event: "キャンセル"}, McpResourceServerPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーを使えるユーザーとエージェントを一か所で決める", content: #["MCP サーバーの URL、登録したスコープ", "使えるユーザー（ユーザーと人の Group）と、許すスコープの範囲と、検索による追加", "使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）と、許すスコープの範囲と、検索による追加", "代理で使うにはユーザーとエージェントの両方の割当が要ることの説明", "割り当てた Claude Code の接続の手順"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーの登録と、使えるユーザーとエージェントを確かめる", content: #["MCP サーバーの URL、状態、登録したスコープと、MCP Gateway との連携", "使えるユーザー（ユーザーと人の Group）と、許すスコープ", "使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）と、許すスコープ", "Claude Code と Codex の接続の手順"]}) @category(Category.agents)
   detail: PageData<{
-    @transition(#{...update, event: "主体とスコープの範囲を選んで割当を確定", result: "その主体の割当を置き換えて一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
-    @transition(#{...update, event: "割当の取消を確定", result: "その主体の割当を削除して一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) revoke: unknown;
+    @transition(#{event: "割り当てを変更"}, McpResourceServerPages.assignments) assignments: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "戻る"}, McpResourceServerPages.list) back: unknown;
+  }, ReadStates>;
+  @page(#{...adminContext, id: "admin-mcp-resource-server-assignments", name: "MCP サーバーの割り当て", entry: "MCP サーバーの詳細または登録の完了", purpose: "MCP サーバーを使えるユーザーとエージェントを決める", content: #["使えるユーザーと許すスコープの変更、取り消しと、検索による追加", "使えるエージェントと許すスコープの変更、取り消しと、検索による追加", "代理で使うにはユーザーとエージェントの両方の割当が要ることの説明"]}) @category(Category.agents)
+  assignments: PageData<{
+    @transition(#{...update, event: "主体とスコープを選んで割当を確定", result: "その主体の割当を置き換えて一覧を更新する"}, McpResourceServerPages.assignments) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
+    @transition(#{...update, event: "割当の取消を確定", result: "その主体の割当を削除して一覧を更新する"}, McpResourceServerPages.assignments) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) revoke: unknown;
+    @transition(#{event: "MCP サーバーの詳細"}, McpResourceServerPages.detail) back: unknown;
   }, ReadStates>;
 }
 

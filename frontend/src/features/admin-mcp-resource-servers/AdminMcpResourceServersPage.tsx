@@ -1,6 +1,7 @@
 import { IconPlus, IconServer2, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, deleteMcpResourceServer, listMcpResourceServers } from '../../api'
+import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
@@ -17,7 +18,6 @@ import {
   McpResourceServerStatus,
   newURL,
 } from './AdminMcpResourceServersShared'
-import { McpConnectionGuide } from './McpConnectionGuide'
 
 // AdminMcpResourceServersPage は MCP サーバーの参照専用一覧。作成と編集は専用の画面で行う。
 export function AdminMcpResourceServersPage({
@@ -128,37 +128,37 @@ export function AdminMcpResourceServersPage({
                 <h2 className="break-all text-base font-semibold">{selected.name}</h2>
                 <McpResourceServerStatus state={selected.state} />
               </div>
-              <div className="mt-4">
-                <McpConnectionGuide server={selected} />
-              </div>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<a href={detailURL(selected.id)} />}
-                >
-                  {dict.accessTitle}
-                </Button>
-                <Button
-                  variant="outline"
-                  nativeButton={false}
-                  render={<a href={editURL(selected.id)} />}
-                >
-                  {dict.edit}
-                </Button>
-                <Button
-                  type="button"
-                  variant="destructive"
-                  disabled={busy}
-                  aria-label={`${dict.delete}: ${selected.resource}`}
-                  onClick={() => {
-                    setError('')
-                    setTarget(selected)
-                  }}
-                >
-                  <IconTrash size={16} aria-hidden="true" />
-                  {dict.delete}
-                </Button>
+              <dl className="mt-4 space-y-3 text-sm">
+                <div>
+                  <dt className="font-medium">{dict.resourceLabel}</dt>
+                  <dd className="mt-1 break-all font-mono text-xs">{selected.resource}</dd>
+                </div>
+                {selected.scopes.length > 0 ? (
+                  <div>
+                    <dt className="font-medium">{dict.scopesLabel}</dt>
+                    <dd className="mt-1 break-all font-mono text-xs">
+                      {selected.scopes.join(' ')}
+                    </dd>
+                  </div>
+                ) : null}
+              </dl>
+              <div className="mt-5">
+                <AdminPaneActions
+                  detailHref={detailURL(selected.id)}
+                  editHref={editURL(selected.id)}
+                  busy={busy}
+                  actions={[
+                    {
+                      label: dict.delete,
+                      icon: IconTrash,
+                      tone: 'danger',
+                      onClick: () => {
+                        setError('')
+                        setTarget(selected)
+                      },
+                    },
+                  ]}
+                />
               </div>
             </>
           ) : (

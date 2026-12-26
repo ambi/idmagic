@@ -18,12 +18,10 @@ export const agentCreateFlowDictionary = defineDictionary(
     jwksUriLabel: 'JWKS の URL',
     jwksUriHelp:
       'エージェントが公開鍵を公開している https の URL です。鍵を更新しても、管理画面の操作は要りません。',
-    authMetadata: 'ユーザーがサインインして使う（Claude Code など）',
+    authMetadata: 'ユーザーがサインインして使う',
     metadataDescription:
       'エージェントは、サインインしたユーザーの代理でだけ動きます。自分の ID ではトークンを得られません。エージェントの公開元が公開するクライアント ID メタデータ文書の URL で見分けます。鍵の準備は要りません。',
-    metadataAgentLabel: 'エージェント',
-    metadataClaudeCode: 'Claude Code',
-    metadataOther: 'URL を入力する',
+    metadataFill: '{client} の URL を入れる',
     metadataUrlLabel: 'クライアント ID メタデータ文書の URL',
     metadataUrlHelp: 'エージェントの公開元が示す https の URL です。',
     summary: '「{name}」を登録し、{auth}。',
@@ -58,12 +56,10 @@ export const agentCreateFlowDictionary = defineDictionary(
     jwksUriLabel: 'JWKS URL',
     jwksUriHelp:
       'The https URL where the agent publishes its public keys. Rotating keys needs no change in the console.',
-    authMetadata: 'Users sign in to it (such as Claude Code)',
+    authMetadata: 'Users sign in to it',
     metadataDescription:
       'The agent only acts for the user who signed in. It cannot get tokens as itself. It is identified by the URL of the client ID metadata document that its publisher hosts, so no keys are needed.',
-    metadataAgentLabel: 'Agent',
-    metadataClaudeCode: 'Claude Code',
-    metadataOther: 'Enter a URL',
+    metadataFill: 'Use the URL of {client}',
     metadataUrlLabel: 'Client ID metadata document URL',
     metadataUrlHelp: 'The https URL given by the publisher of the agent.',
     summary: 'Register "{name}", {auth}.',

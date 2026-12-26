@@ -390,6 +390,21 @@ model McpResourceServerResponse {
 }
 
 
+@doc("MCP サーバーの保護リソースのメタデータ（RFC 9728）を読み込む入力（REQ-OAUTH2-144）。")
+model McpServerMetadataRequest {
+  resource: url;
+}
+
+@doc("メタデータから読んだ入力の候補。登録は変えない（REQ-OAUTH2-144）。")
+model McpServerMetadataResponse {
+  @doc("`scopes_supported` のうち、割当に使えるスコープ。宣言がなければ空である。")
+  scopes: string[];
+}
+
+@doc("MCP サーバーのメタデータを読めないか、メタデータの `resource` が指定した値と一致しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:mcp_server_metadata_invalid` である。")
+model McpServerMetadataInvalidError is ProblemDetails;
+
+
 @doc("接続先のクライアントが交換で得るトークンの宛先（REQ-OAUTH2-143）。交換で発行するトークンの `aud` とスコープになる。")
 model McpDownstreamDestination {
   @doc("交換の要求の `resource` と同じ値。`https` の絶対 URL で、接続先の `resource` と異なる。")

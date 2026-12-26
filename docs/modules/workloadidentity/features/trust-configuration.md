@@ -167,6 +167,19 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - 取得が 3 秒以内に完了しないか、リダイレクトが 3 回以上か、応答が 200 以外か、本文が 1 MiB を超えるか、不正な JSON か、issuer が一致しないか、jwks_uri が欠落または不正な場合、WorkloadIdentity は、400 と `workload_issuer_metadata_invalid` で拒否し、設定を保存しない。
 - 発行者情報の読み込みでは、WorkloadIdentity は、信頼設定を保存せず、イベントを発行しない。
 
+### 管理者による GitHub のリポジトリの ID の読み込み
+
+#### REQ-WORKLOADIDENTITY-027 GitHub Actions の主体に使う ID は GitHub の公開 API から読む
+
+- 管理者が `<所有者>/<リポジトリ>` を指定して ID を要求したとき、WorkloadIdentity は、`https://api.github.com/repos/<所有者>/<リポジトリ>` を資格情報を送らずに GET し、GitHub の表記の名前、所有者 ID、リポジトリ ID を 200 で返す。
+- 接続先の保護では、WorkloadIdentity は、[REQ-WORKLOADIDENTITY-015](#req-workloadidentity-015-発行者情報は公開-https-の取得先から検証して返す) と同じ規則に従い、リダイレクトを追わない。
+- `repository` がないか、JSON として読めない要求を受けた場合、WorkloadIdentity は、400 と `invalid_request` で拒否する。
+- 指定が `<所有者>/<リポジトリ>` の形式でない場合、WorkloadIdentity は、400 と `github_repository_unavailable` で拒否し、GitHub へ要求を送らない。
+- 取得が 3 秒以内に完了しないか、応答が 200 以外か、本文が 1 MiB を超えるか、ID が欠けるか、応答の名前が指定と大文字と小文字の違いを除いて一致しない場合、WorkloadIdentity は、400 と `github_repository_unavailable` で拒否する。
+- ID の読み込みでは、WorkloadIdentity は、設定を保存せず、イベントを発行しない。
+- **判断**：改名したリポジトリの転送先を使わない。前の名前と ID を組み合わせると、発行されない主体になるためである。
+- **判断**：非公開のリポジトリを読むための GitHub の資格情報を持たない。ID を調べるためだけに、テナントのリポジトリを読める資格情報を預かることになる。
+
 ### 管理画面での設定支援
 
 #### REQ-WORKLOADIDENTITY-016 管理画面は設定を保存する前に試行と警告を表示する

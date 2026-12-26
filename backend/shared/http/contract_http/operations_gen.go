@@ -2352,6 +2352,25 @@ func (DiscardDirectoryIngestionRun) Status409(c *echo.Context, body Body) error 
 	return body.writeWith(c, 409)
 }
 
+// DiscoverAdminMcpServerMetadata は操作 DiscoverAdminMcpServerMetadata が宣言した状態コードの応答だけを書く。
+type DiscoverAdminMcpServerMetadata struct{}
+
+func (DiscoverAdminMcpServerMetadata) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (DiscoverAdminMcpServerMetadata) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (DiscoverAdminMcpServerMetadata) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DiscoverAdminMcpServerMetadata) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // DiscoverIdentityProviders は操作 DiscoverIdentityProviders が宣言した状態コードの応答だけを書く。
 type DiscoverIdentityProviders struct{}
 
@@ -2939,6 +2958,25 @@ func (ExportSystemAuditEvents) Status429(c *echo.Context, body Body) error {
 
 func (ExportSystemAuditEvents) Status500(c *echo.Context, body Body) error {
 	return body.writeWith(c, 500)
+}
+
+// FindGitHubRepository は操作 FindGitHubRepository が宣言した状態コードの応答だけを書く。
+type FindGitHubRepository struct{}
+
+func (FindGitHubRepository) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (FindGitHubRepository) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (FindGitHubRepository) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (FindGitHubRepository) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
 }
 
 // FinishWebAuthnRegistration は操作 FinishWebAuthnRegistration が宣言した状態コードの応答だけを書く。

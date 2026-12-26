@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-server-detail`　`/admin/mcp-resource-servers/$resourceServerId`
 
-MCP サーバーを使えるユーザーとエージェントを一か所で決める
+MCP サーバーの登録と、使えるユーザーとエージェントを確かめる
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ MCP サーバーを使えるユーザーとエージェントを一か所で決�
 | 利用者 | テナント管理者 |
 | 入口 | MCP サーバーの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | MCP サーバーの URL、登録したスコープ、使えるユーザー（ユーザーと人の Group）と、許すスコープの範囲と、検索による追加、使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）と、許すスコープの範囲と、検索による追加、代理で使うにはユーザーとエージェントの両方の割当が要ることの説明、割り当てた Claude Code の接続の手順 |
+| 表示内容 | MCP サーバーの URL、状態、登録したスコープと、MCP Gateway との連携、使えるユーザー（ユーザーと人の Group）と、許すスコープ、使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）と、許すスコープ、Claude Code と Codex の接続の手順 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,7 @@ MCP サーバーを使えるユーザーとエージェントを一か所で決�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| assign | ready | 主体とスコープの範囲を選んで割当を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の割当を置き換えて一覧を更新する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
-| revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の割当を削除して一覧を更新する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
+| assignments | ready | 割り当てを変更 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの割り当て](admin-mcp-resource-server-assignments.md) / ready | なし |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
 

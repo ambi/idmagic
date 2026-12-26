@@ -2,6 +2,7 @@ package handlers_http_test
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -17,12 +18,14 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 	"github.com/ambi/idmagic/backend/workloadidentity"
+	workloaddomain "github.com/ambi/idmagic/backend/workloadidentity/domain"
 	workloadhttp "github.com/ambi/idmagic/backend/workloadidentity/internal/handlers_http"
 	"github.com/labstack/echo/v5"
 )
 
-//spec:covers REQ-WORKLOADIDENTITY-010, REQ-WORKLOADIDENTITY-015: 候補の返送と、非管理者や不正なブラウザー要求による外部取得の拒否を独立に観測する。
+//spec:covers REQ-WORKLOADIDENTITY-010, REQ-WORKLOADIDENTITY-015, REQ-WORKLOADIDENTITY-027: 候補の返送と、非管理者や不正なブラウザー要求による外部取得の拒否を独立に観測する。
 //verify:operation DiscoverWorkloadIssuerMetadata: 発行者を取得ポートへ渡し、検証済みの issuer と jwks_uri を 200 本文で返す。
+//verify:operation FindGitHubRepository: リポジトリを取得ポートへ渡し、GitHub の表記の名前と ID を 200 本文で返す。
 func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 	idm := idmanagement.NewMemoryModule()
 	now := time.Now().UTC()
@@ -37,14 +40,34 @@ func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 	}
 	module := workloadidentity.NewMemoryModule()
 	e := echo.New()
-	calls := []string{}
+	calls, repositories := []string{}, []string{}
 	workloadhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), workloadhttp.Deps{
 		Issuer: "https://idp.test", Authenticator: &support.Authenticator{Principals: idm.Principals(), Sessions: authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}.SessionAuthentications()},
 		TrustBundleRepo: module.TrustBundleRepo, BindingRepo: module.BindingRepo, Emit: func(spec.DomainEvent) { t.Fatal("metadata emitted an event") },
-	}, func(_ context.Context, issuer string) (string, error) {
-		calls = append(calls, issuer)
-		return "https://keys.example/jwks", nil
+	}, workloadhttp.Lookups{
+		Issuer: func(_ context.Context, issuer string) (string, error) {
+			calls = append(calls, issuer)
+			return "https://keys.example/jwks", nil
+		},
+		GitHubRepository: func(_ context.Context, repository string) (workloaddomain.GitHubRepository, error) {
+			repositories = append(repositories, repository)
+			if repository != "octo-org/octo-repo" {
+				return workloaddomain.GitHubRepository{}, errors.New("not found")
+			}
+			return workloaddomain.GitHubRepository{FullName: "Octo-Org/octo-repo", ID: 456789, OwnerID: 123456}, nil
+		},
 	})
+	send := func(path, sub, origin, csrf, body string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/v1/workload-identity/"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-Demo-Sub", sub)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("X-Csrf-Token", csrf)
+		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+		response := httptest.NewRecorder()
+		e.ServeHTTP(response, req)
+		return response
+	}
 	for _, tc := range []struct {
 		sub, origin, csrf, body string
 		status, calls           int
@@ -55,15 +78,7 @@ func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 		{"admin", "https://idp.test", "wrong", `{"issuer":"https://issuer.example"}`, 403, 1},
 		{"admin", "https://idp.test", "csrf", `{`, 400, 1},
 	} {
-		req := httptest.NewRequest(http.MethodPost, "/api/admin/v1/workload-identity/issuer-metadata", strings.NewReader(tc.body))
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Demo-Sub", tc.sub)
-		req.Header.Set("Origin", tc.origin)
-		req.Header.Set("X-Csrf-Token", tc.csrf)
-		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
-		response := httptest.NewRecorder()
-		e.ServeHTTP(response, req)
-		body := workloadContractJSON(t, response, tc.status)
+		body := workloadContractJSON(t, send("issuer-metadata", tc.sub, tc.origin, tc.csrf, tc.body), tc.status)
 		if tc.status == 200 && !reflect.DeepEqual(body, map[string]any{"issuer": "https://issuer.example", "jwks_uri": "https://keys.example/jwks"}) {
 			t.Fatalf("metadata=%v", body)
 		}
@@ -73,6 +88,27 @@ func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 	}
 	if calls[0] != "https://issuer.example" {
 		t.Fatalf("issuer=%s", calls[0])
+	}
+	for _, tc := range []struct {
+		sub, origin, csrf, body, code string
+		status, calls                 int
+	}{
+		{"admin", "https://idp.test", "csrf", `{"repository":"octo-org/octo-repo"}`, "", 200, 1},
+		{"member", "https://idp.test", "csrf", `{"repository":"octo-org/octo-repo"}`, "access_denied", 403, 1},
+		{"admin", "https://idp.test", "wrong", `{"repository":"octo-org/octo-repo"}`, "", 403, 1},
+		{"admin", "https://idp.test", "csrf", `{}`, "invalid_request", 400, 1},
+		{"admin", "https://idp.test", "csrf", `{"repository":"octo-org/private"}`, "github_repository_unavailable", 400, 2},
+	} {
+		body := workloadContractJSON(t, send("github-repository", tc.sub, tc.origin, tc.csrf, tc.body), tc.status)
+		if tc.status == 200 && !reflect.DeepEqual(body, map[string]any{"repository": "Octo-Org/octo-repo", "repository_id": float64(456789), "owner_id": float64(123456)}) {
+			t.Fatalf("repository=%v", body)
+		}
+		if tc.code != "" && body["type"] != "urn:idmagic:error:"+tc.code {
+			t.Fatalf("problem=%v, want %s", body, tc.code)
+		}
+		if len(repositories) != tc.calls {
+			t.Fatalf("GitHub requests=%v, want %d", repositories, tc.calls)
+		}
 	}
 	bundles, err := module.TrustBundleRepo.ListAll(t.Context(), tenancydomain.DefaultTenantID)
 	if err != nil || len(bundles) != 0 {

@@ -103,7 +103,7 @@ type Deps struct {
 	Authorizer          accessports.Authorizer
 	// RelationChecker は承認の API とスコープの発行で、現在の割当を確かめる。
 	RelationChecker accessports.RelationChecker
-	// McpMetadataFetcher は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。
+	// McpMetadataFetcher は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137, REQ-OAUTH2-144)。
 	McpMetadataFetcher oauthports.McpServerFetcher
 	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients (client
 	// registration) and consents. nil skips enforcement.
@@ -230,6 +230,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.GET("/api/admin/v1/mcp-resource-servers", d.handleListAdminMcpResourceServers)
 	g.GET("/api/admin/v1/mcp-resource-servers/:id", d.handleGetAdminMcpResourceServer)
 	g.POST("/api/admin/v1/mcp-resource-servers", d.handleCreateAdminMcpResourceServer)
+	g.POST("/api/admin/v1/mcp-resource-servers/metadata", d.handleDiscoverAdminMcpServerMetadata)
 	g.PATCH("/api/admin/v1/mcp-resource-servers/:id", d.handleUpdateAdminMcpResourceServer)
 	g.DELETE("/api/admin/v1/mcp-resource-servers/:id", d.handleDeleteAdminMcpResourceServer)
 	g.GET("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handleGetAdminAgentGuardrailPolicy)

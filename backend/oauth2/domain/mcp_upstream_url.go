@@ -6,6 +6,7 @@ import (
 	"net/netip"
 	"net/url"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -45,4 +46,32 @@ func DeclaresDPoPRequired(raw []byte, resource string) bool {
 	var required bool
 	return json.Unmarshal(document["resource"], &declared) == nil && declared == resource &&
 		json.Unmarshal(document["dpop_bound_access_tokens_required"], &required) == nil && required
+}
+
+// DeclaredMcpScopes は、保護リソースのメタデータの本文が登録の resource のものであるときに、scopes_supported の
+// うち割当に使えるスコープを宣言の順に返す (REQ-OAUTH2-144)。本文が別の resource のものか、読めなければ偽を返す。
+func DeclaredMcpScopes(raw []byte, resource string) ([]string, bool) {
+	var document struct {
+		Resource string   `json:"resource"`
+		Scopes   []string `json:"scopes_supported"`
+	}
+	if json.Unmarshal(raw, &document) != nil || document.Resource != resource {
+		return nil, false
+	}
+	scopes := []string{}
+	for _, scope := range document.Scopes {
+		// openid と offline_access は認可サーバーの動作を決めるスコープで、MCP サーバーの権限ではない。
+		if scope == "openid" || scope == "offline_access" || !isScopeToken(scope) || slices.Contains(scopes, scope) {
+			continue
+		}
+		scopes = append(scopes, scope)
+	}
+	return scopes, true
+}
+
+// isScopeToken は RFC 6749 §3.3 の scope-token の文字だけからなるかを返す。
+func isScopeToken(scope string) bool {
+	return scope != "" && !strings.ContainsFunc(scope, func(r rune) bool {
+		return r < 0x21 || r > 0x7e || r == '"' || r == '\\'
+	})
 }

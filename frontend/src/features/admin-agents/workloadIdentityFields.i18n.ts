@@ -3,7 +3,7 @@ import { defineDictionary } from '../../lib/i18n'
 // workloadIdentityFieldsDictionary はエージェントの登録でワークロード ID を使う文言（REQ-IDMANAGEMENT-119）。
 export const workloadIdentityFieldsDictionary = defineDictionary(
   {
-    methodLabel: 'ワークロード ID を使う（鍵の配布は不要）',
+    methodLabel: 'ワークロード ID を使う',
     description:
       '実行環境が発行した JWT で認証します。鍵もシークレットも配りません。登録済みの発行元を選び、このエージェントとして認証させるワークロードを指定します。',
     providerLabel: '発行元',
@@ -20,12 +20,16 @@ export const workloadIdentityFieldsDictionary = defineDictionary(
     spiffeIdHelp: '発行元のトラストドメインに属する SPIFFE ID です。',
     spiffeDomainMismatch: 'トラストドメイン {trustDomain} の SPIFFE ID を入力してください。',
     summaryAuth: 'ワークロード ID で認証できるようにします',
-    githubOwnerLabel: '所有者',
     githubOwnerIDLabel: '所有者 ID',
     githubRepositoryLabel: 'リポジトリ',
     githubRepositoryIDLabel: 'リポジトリ ID',
+    githubFindIDs: 'GitHub から ID を取得',
+    githubFindingIDs: '取得中…',
+    githubIDsFound: '所有者 ID とリポジトリ ID を入れました。',
+    githubIDsUnavailable:
+      'GitHub から ID を取得できませんでした。リポジトリの名前を確かめてください。非公開のリポジトリの ID は取得できないので、次の手順で調べて入力してください。',
     githubIDHelp:
-      'ID は gh api repos/<所有者>/<リポジトリ> --jq "{id, owner_id: .owner.id}" で確かめられます。',
+      'ID は、リポジトリを読める人が gh api repos/{repository} --jq "{id, owner_id: .owner.id}" で調べられます。',
     githubSubjectFormatHelp:
       '主体は所有者 ID とリポジトリ ID を含む形式で照合します。2026-07-15 以降に作ったリポジトリはこの形式がデフォルトです。それより前のリポジトリは、OIDC の設定（REST API の use_immutable_subject）でこの形式を有効にしてください。',
     githubConditionLabel: '条件',
@@ -46,7 +50,7 @@ export const workloadIdentityFieldsDictionary = defineDictionary(
     subjectTooLong: '主体が {max} 文字を超えています。',
     partInvalid: '空白、:、*、?、[、\\ を含めずに入力してください。',
     partWithoutSlashInvalid: '空白、/、:、*、?、[、\\ を含めずに入力してください。',
-    githubNameInvalid: '英数字、.、_、- だけで入力してください。',
+    githubRepositoryInvalid: '「所有者/リポジトリ」の形で入力してください。',
     idInvalid: '正の整数を入力してください。',
     subjectLabel: '照合する主体（sub）',
     providersLoading: 'ワークロード ID 発行元を読み込んでいます…',
@@ -55,7 +59,7 @@ export const workloadIdentityFieldsDictionary = defineDictionary(
     resultExample: 'トークンを得る設定の例',
   },
   {
-    methodLabel: 'Use a workload ID (no keys to distribute)',
+    methodLabel: 'Use a workload ID',
     description:
       'Authenticates with a JWT issued by the environment the agent runs in. No key or secret is handed out. Choose a registered issuer and say which workload signs in as this agent.',
     providerLabel: 'Issuer',
@@ -72,12 +76,16 @@ export const workloadIdentityFieldsDictionary = defineDictionary(
     spiffeIdHelp: 'A SPIFFE ID in the trust domain of the issuer.',
     spiffeDomainMismatch: 'Enter a SPIFFE ID in trust domain {trustDomain}.',
     summaryAuth: 'and let it authenticate with a workload ID',
-    githubOwnerLabel: 'Owner',
     githubOwnerIDLabel: 'Owner ID',
     githubRepositoryLabel: 'Repository',
     githubRepositoryIDLabel: 'Repository ID',
+    githubFindIDs: 'Get the IDs from GitHub',
+    githubFindingIDs: 'Getting…',
+    githubIDsFound: 'Filled in the owner ID and repository ID.',
+    githubIDsUnavailable:
+      "Couldn't get the IDs from GitHub. Check the repository name. The IDs of private repositories can't be read, so look them up as follows and enter them.",
     githubIDHelp:
-      'Find the IDs with gh api repos/<owner>/<repository> --jq "{id, owner_id: .owner.id}".',
+      'Anyone who can read the repository can look up the IDs with gh api repos/{repository} --jq "{id, owner_id: .owner.id}".',
     githubSubjectFormatHelp:
       'The subject is matched in the format that includes the owner ID and repository ID. Repositories created on or after 2026-07-15 use it by default. For older repositories, turn it on in the OIDC settings (use_immutable_subject in the REST API).',
     githubConditionLabel: 'Condition',
@@ -98,7 +106,7 @@ export const workloadIdentityFieldsDictionary = defineDictionary(
     subjectTooLong: 'The subject is longer than {max} characters.',
     partInvalid: 'Enter a value without spaces, :, *, ?, [, or \\.',
     partWithoutSlashInvalid: 'Enter a value without spaces, /, :, *, ?, [, or \\.',
-    githubNameInvalid: 'Use only letters, digits, ., _, and -.',
+    githubRepositoryInvalid: 'Enter it as owner/repository.',
     idInvalid: 'Enter a positive integer.',
     subjectLabel: 'Subject to match (sub)',
     providersLoading: 'Loading workload ID issuers…',

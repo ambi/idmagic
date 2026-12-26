@@ -1282,6 +1282,26 @@ op CreateAdminMcpResourceServer(
   @body body: IdMagic.Contract.ProblemDetails;
 };
 
+model DiscoverAdminMcpServerMetadataSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.McpServerMetadataResponse;
+}
+
+model DiscoverAdminMcpServerMetadataError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRequestError | IdMagic.Contract.McpServerMetadataInvalidError;
+}
+
+@doc("管理者が、MCP サーバーの保護リソースのメタデータを読み、登録に使うスコープの候補を得る。登録は変えない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
+@TypeSpec.OpenAPI.operationId("DiscoverAdminMcpServerMetadata")
+@route("/api/admin/v1/mcp-resource-servers/metadata")
+@post
+op DiscoverAdminMcpServerMetadata(
+  @body body: IdMagic.Contract.McpServerMetadataRequest
+): DiscoverAdminMcpServerMetadataSuccess_200 | DiscoverAdminMcpServerMetadataError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminMcpResourceServerError403;
+
 model UpdateAdminMcpResourceServerSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.McpResourceServerResponse;
