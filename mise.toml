@@ -302,6 +302,18 @@ description = "Check the operator configuration reference"
 depends = ["check-startup"]
 run = "go run ./backend/cmd/idmagic-config-reference --check --output docs/operations/configuration.md"
 
+[tasks.check-gateway-ui]
+# context: targets=mcpgateway/ui
+description = "Check formatting, lint, and types of the MCP Gateway console"
+depends = ["setup-tools"]
+dir = "tools"
+run = '''
+#!/usr/bin/env sh
+set -eu
+bunx --no-install biome check --config-path=. ../mcpgateway/ui
+bunx --no-install tsc -p ../mcpgateway/ui
+'''
+
 [tasks.check-gateway-routes]
 description = "Check the frontend gateway route allowlists against the assembled router"
 run = "go run ./backend/cmd/idmagic-gateway-routes"
@@ -397,6 +409,7 @@ mise run -c --skip-deps \
   check-config-reference ::: \
   check-route-reference ::: \
   check-gateway-routes ::: \
+  check-gateway-ui ::: \
   check-ui-pages ::: \
   check-repository-tests ::: \
   check-generated-infra
@@ -630,6 +643,12 @@ dir = "tools"
 run = "bun run build-site/src/serve.ts"
 
 # ---- リポジトリツール（tools） ----
+
+[tasks.format-gateway-ui]
+description = "Format the MCP Gateway console"
+depends = ["setup-tools"]
+dir = "tools"
+run = "bunx --no-install biome format --write --config-path=. ../mcpgateway/ui"
 
 [tasks.format-tools]
 description = "Format embedded repository tooling"
