@@ -14,6 +14,7 @@ import (
 	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
+	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
 	clientpostgres "github.com/ambi/idmagic/backend/oauth2/internal/client/db_postgres"
 	consentpostgres "github.com/ambi/idmagic/backend/oauth2/internal/consent/db_postgres"
@@ -185,11 +186,16 @@ func (m Module) WithMcpMetadataHTTPClient(client *http.Client) Module {
 	return m
 }
 
-func (m Module) mcpMetadataFetcher() oauthports.McpServerFetcher {
-	if m.mcpMetadata == nil {
-		return discovery_http.NewFetcher(nil)
+// mcpMetadataFetcher は、発行者がループバックの HTTP である手元の開発でだけ、同じ端末の MCP サーバーも読む。
+func (m Module) mcpMetadataFetcher(issuer string) oauthports.McpServerFetcher {
+	fetcher := m.mcpMetadata
+	if fetcher == nil {
+		fetcher = discovery_http.NewFetcher(nil)
 	}
-	return m.mcpMetadata
+	if oauthdomain.IsLoopbackHTTPURL(issuer) {
+		return fetcher.AllowLoopbackHTTP()
+	}
+	return fetcher
 }
 
 // RegisteredClientScopes は、登録済みのクライアントにいま許可しているスコープを返す。クライアントがなければ
@@ -274,7 +280,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		AgentSignInPolicyRepo:      d.AgentSignInPolicyRepo,
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
-		McpMetadataFetcher:         m.mcpMetadataFetcher(),
+		McpMetadataFetcher:         m.mcpMetadataFetcher(d.Issuer),
 		AgentGuardrailPolicies:     m.AgentGuardrailPolicies,
 		CrossAppAccessPolicies:     m.CrossAppAccessPolicies,
 		IDJAGTrust:                 d.IDJAGTrust,

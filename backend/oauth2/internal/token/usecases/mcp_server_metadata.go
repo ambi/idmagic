@@ -44,7 +44,8 @@ func DiscoverMcpServerScopes(ctx context.Context, fetcher oauthports.McpServerFe
 // readMcpServerMetadata は、資格情報を送らずにメタデータの本文を読む。path を継いだ URL から順に GET し、
 // 404 のときだけ次の URL を試す。
 func readMcpServerMetadata(ctx context.Context, fetcher oauthports.McpServerFetcher, resource string) ([]byte, error) {
-	if fetcher == nil || oauthdomain.ValidateMcpUpstreamURL(resource) != nil {
+	// ループバックの HTTP を実際に読むかは、発行者に応じて fetcher が決める。
+	if fetcher == nil || oauthdomain.ValidateMcpUpstreamURL(resource) != nil && !oauthdomain.IsLoopbackHTTPURL(resource) {
 		return nil, ErrMcpServerMetadataInvalid
 	}
 	urls, err := mcp.ProtectedResourceMetadataURLs(resource)

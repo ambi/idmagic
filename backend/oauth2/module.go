@@ -20,6 +20,7 @@ import (
 	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
 	clientusecases "github.com/ambi/idmagic/backend/oauth2/internal/client/usecases"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
+	"github.com/ambi/idmagic/backend/oauth2/internal/discovery_http"
 	logoutdomain "github.com/ambi/idmagic/backend/oauth2/internal/logout/domain"
 	logoutusecases "github.com/ambi/idmagic/backend/oauth2/internal/logout/usecases"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
@@ -48,7 +49,7 @@ type Module struct {
 	metadataClients *cimdhttp.ClientRepositoryWithCIMD
 	// mcpMetadata は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。nil なら本番の
 	// safehttp のクライアントを使う。
-	mcpMetadata oauthports.McpServerFetcher
+	mcpMetadata *discovery_http.Fetcher
 	// clientDeletion は単独のクライアントの削除の参加者である。組み立て地点が WithPostgresClientDeletion か
 	// WithMemoryClientDeletion で設定し、設定がなければ管理 API の削除は失敗する。
 	clientDeletion clientDeletionWiring

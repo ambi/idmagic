@@ -134,12 +134,14 @@
 - メタデータを読むとき、OAuth2 は、`resource` の origin の `/.well-known/oauth-protected-resource` に `resource` の path を継いだ URL を、資格情報を送らずに GET する。
 - path を継いだ URL が 404 を返し、`resource` の path が空でない場合、OAuth2 は、続けて path を継がない URL を GET する。
 - メタデータを読むとき、OAuth2 は、HTTPS の URL だけへ、名前解決したすべてのアドレスを接続時に検査して接続し、非公開アドレスへは接続せず、リダイレクトを追わない。
+- IdMagic の発行者がループバックのホスト（`localhost`、`127.0.0.0/8`、`::1`）への `http://` であるとき、OAuth2 は、ループバックのホストへの `http://` の URL も、接続時のアドレスがループバックであることを検査し、転送プロキシを使わずに読む。
 - 転送プロキシの設定があるとき、OAuth2 は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
 - メタデータの本文が 64 KiB を超えるか、取得が 5 秒で終わらない場合、OAuth2 は、取得を打ち切り、不要として保存する。
 - 属性を持たない既存の登録では、OAuth2 は、DPoP の束縛を必須として扱う。
 - 更新で省略したとき、OAuth2 は、保存済みの値を維持する。
 - 接続先の保護リソースのメタデータを返すとき、OAuth2 は、同じ値を `dpop_bound_access_tokens_required` に含める。
 - **判断**：必須のデフォルトでは、DPoP を使わない AI クライアントや Gateway が、名前と URL だけの登録ではつながらない。MCP サーバーの宣言に従えば、管理者に DPoP を判断させずに済む。Bearer のトークンが盗まれたときのリスクは[脅威モデル](../../../design/security/threat-model.md)に記す。
+- **判断**：ループバックへの接続は、発行者で手元の開発と分かるときだけ認める。公開した IdMagic で認めると、テナントの管理者が、同じ端末で動く非公開のサービスへ要求を送らせることができる。
 
 #### REQ-OAUTH2-117 セルフホスト型の Gateway の上流は、交換で得るトークンの宛先を持てる (superseded by REQ-OAUTH2-143)
 

@@ -13,15 +13,35 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/safehttp"
 )
 
+var errMcpUpstreamURL = errors.New("upstream_url must be an HTTPS URL without credentials, query, or fragment")
+
 // ValidateMcpUpstreamURL は DNS に触れず、解釈が一意な HTTPS 宛先だけを許す。
 // ホスト名の全アドレスは、HTTP クライアントが接続する時点で別に検査する。
 func ValidateMcpUpstreamURL(raw string) error {
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(u.Hostname(), "%\\") {
-		return errors.New("upstream_url must be an HTTPS URL without credentials, query, or fragment")
+	if err != nil || u.Scheme != "https" {
+		return errMcpUpstreamURL
 	}
 	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !safehttp.IsPublicIP(ip.AsSlice()) {
 		return errors.New("upstream_url must not use a non-public IP address")
+	}
+	return validateUnambiguousURL(u)
+}
+
+// IsLoopbackHTTPURL は、解釈が一意で、この端末の外へ出ないループバック宛ての HTTP の URL かを返す。
+// 発行者がこの形なら、手元の開発環境である (REQ-OAUTH2-137)。
+func IsLoopbackHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "http" || validateUnambiguousURL(u) != nil {
+		return false
+	}
+	ip, err := netip.ParseAddr(u.Hostname())
+	return u.Hostname() == "localhost" || err == nil && ip.Unmap().IsLoopback()
+}
+
+func validateUnambiguousURL(u *url.URL) error {
+	if u.Hostname() == "" || u.User != nil || u.Opaque != "" || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.ContainsAny(u.Hostname(), "%\\") {
+		return errMcpUpstreamURL
 	}
 	if port := u.Port(); port != "" {
 		n, err := strconv.Atoi(port)

@@ -41,6 +41,10 @@ func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientReposit
 
 // newAdminMcpResourceServerHandlerReading は、登録する MCP サーバーのメタデータを mcpServers から読む。
 func newAdminMcpResourceServerHandlerReading(mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
+	return newAdminMcpResourceServerHandlerAt("http://idp.test", mcpServers, clients, supplied...)
+}
+
+func newAdminMcpResourceServerHandlerAt(issuer string, mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
 	users := idmanagement.NewMemoryModule().UserRepo
 	var servers oauthports.McpResourceServerRepository = oauth2memory.NewMcpResourceServerRepository()
 	if len(supplied) > 0 {
@@ -57,7 +61,7 @@ func newAdminMcpResourceServerHandlerReading(mcpServers *http.Client, clients oa
 	})
 	e := echo.New()
 	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://idp.test",
+		Issuer: issuer,
 		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, ClientRepo: clients}.WithMcpMetadataHTTPClient(mcpServers),
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
@@ -212,6 +216,34 @@ func TestAdminMcpResourceServerFollowsTheDeclaredDPoPRequirement(t *testing.T) {
 				t.Fatalf("status=%d body=%v, want required=%v", created.Code, body, tc.want)
 			}
 		})
+	}
+}
+
+//spec:covers REQ-OAUTH2-144, REQ-OAUTH2-137: 発行者がループバックの HTTP のときだけ、同じ端末の MCP サーバーのスコープを HTTP で読む。
+func TestAdminDiscoversLoopbackMcpServerScopesOnlyInDevelopment(t *testing.T) {
+	var origin string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"resource":"` + origin + `/mcp","scopes_supported":["docs.read"]}`))
+	}))
+	defer server.Close()
+	origin = server.URL
+	for issuer, want := range map[string]int{
+		"http://localhost:5173": http.StatusOK,
+		"https://idp.example":   http.StatusBadRequest,
+	} {
+		e := newAdminMcpResourceServerHandlerAt(issuer, nil, oauth2.NewMemoryModule().ClientRepo)
+		csrf, cookie := adminCSRF(t, e)
+		request := httptest.NewRequest(http.MethodPost, "/realms/default/api/admin/v1/mcp-resource-servers/metadata", strings.NewReader(`{"resource":"`+origin+`/mcp"}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", issuer)
+		request.Header.Set("X-Csrf-Token", csrf)
+		request.Header.Set("X-Demo-Sub", "admin")
+		request.AddCookie(cookie)
+		answer := httptest.NewRecorder()
+		e.ServeHTTP(answer, request)
+		if answer.Code != want || want != http.StatusOK && !strings.Contains(answer.Body.String(), "mcp_server_metadata_invalid") {
+			t.Fatalf("issuer=%s status=%d body=%s, want %d", issuer, answer.Code, answer.Body, want)
+		}
 	}
 }
 

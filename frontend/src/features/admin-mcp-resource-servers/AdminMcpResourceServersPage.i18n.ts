@@ -14,7 +14,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resourceLabel: 'URL',
     resourcePlaceholder: 'https://mcp.example.com',
     resourceHelp:
-      'エージェントが接続する URL です。MCP Gateway を通す場合は、MCP Gateway の公開 URL を入力します。登録した後は変えられません。',
+      'エージェントが接続する URL です。MCP Gateway を通す場合は、MCP Gateway の管理画面で、MCP サーバーの詳細に示される URL を入力します。登録した後は変えられません。',
     stateLabel: '状態',
     statusActive: '有効',
     statusDisabled: '無効',
@@ -26,7 +26,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesDiscovered: 'MCP サーバーが公開しているスコープを加えました。',
     scopesNotDeclared: 'MCP サーバーはスコープを公開していません。必要なら手で入力してください。',
     scopesDiscoveryFailed:
-      'MCP サーバーのメタデータを読めませんでした。公開された https の URL でないと取得できません。スコープを手で入力してください。',
+      'MCP サーバーのメタデータを読めませんでした。URL が正しいことと、IdMagic から届くサーバーが動いていることを確かめるか、スコープを手で入力してください。',
     exchangeSettings: 'MCP Gateway との連携',
     exchangeHelp:
       'MCP Gateway は、MCP サーバーの手前でツールの呼び出しを判定する中継です。その MCP Gateway が、呼び出しごとの人の承認か、中継先に渡すトークンへの交換を行うときだけ入力します。',
@@ -61,7 +61,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resourceLabel: 'URL',
     resourcePlaceholder: 'https://mcp.example.com',
     resourceHelp:
-      'The URL that agents connect to. If calls go through an MCP Gateway, enter its public URL. It cannot change after registration.',
+      'The URL that agents connect to. If calls go through an MCP Gateway, enter the MCP server URL shown for the MCP server on its administration screen. It cannot change after registration.',
     stateLabel: 'Status',
     statusActive: 'Active',
     statusDisabled: 'Disabled',
@@ -73,7 +73,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesDiscovered: 'Added the scopes that the MCP server publishes.',
     scopesNotDeclared: 'The MCP server does not publish any scopes. Enter them if you need them.',
     scopesDiscoveryFailed:
-      "Couldn't read the metadata of the MCP server. Only public https URLs can be read. Enter the scopes yourself.",
+      "Couldn't read the metadata of the MCP server. Check that the URL is correct and that the server is running where IdMagic can reach it, or enter the scopes yourself.",
     exchangeSettings: 'MCP Gateway integration',
     exchangeHelp:
       'An MCP Gateway sits in front of an MCP server and decides on each tool call. Fill these in only when your gateway asks a person to approve calls or exchanges tokens for the server behind it.',
