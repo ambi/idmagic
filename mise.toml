@@ -1141,6 +1141,12 @@ export VERIFICATION_RUN_ID
 bun run tools/verification/src/main.ts --report .verification/test-envoy-mcp-gateway.json -- ./backend/mcpgateway -run '^TestEnvoy'
 '''
 
+[tasks.test-directories]
+description = "Run the OpenLDAP, Directory Connector, Samba AD, and Kerberos tests two at a time (requires Docker)"
+# 待ち時間の多くはコンテナの起動で、試験ごとに別のコンテナを使う。最も長い Samba AD を先に始め、
+# 残りをもう一方の枠で順に動かす。三つ以上を重ねると、CI の 4 コアでは Samba の起動と Go のリンクが競合する。
+run = "mise run -c --jobs=2 test-go-sambaad ::: test-go-openldap-integration ::: test-go-openldap-e2e ::: test-kerberos-ad"
+
 [tasks.test-go-openldap]
 description = "Lint and run OpenLDAP adapter integration and connector E2E tests (requires Docker)"
 run = "mise run -c lint-go-openldap ::: test-go-openldap-integration ::: test-go-openldap-e2e"

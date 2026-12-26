@@ -53,6 +53,8 @@ push と Pull Request の CI のジョブは次のとおりである。
   全パッケージがちょうど一度実行されたことと、変更操作の証拠は、`verify` が両方の結果を合わせて確かめる。
   手元では `mise run test-go-shard -- 1/2`、`mise run test-go-shard -- 2/2`、`mise run merge-go-verification` の順で同じ照合ができる。
 - OpenLDAP と Samba AD を Docker で起動する専用試験は、`go-test` と並行する `go-directory` で動かす。
+  四つの試験は `mise run test-directories` が二つずつ並行に動かす。
+  待ち時間の多くはコンテナの起動なので、直列にすると、`go-test` を分けた後はこのジョブが完了時刻を決める。
 - `server_http` のテストは、PostgreSQL のプールを共有するものを除いて `t.Parallel()` で並行に動かす。
 - 画面シナリオとブラウザー E2E は、一つのジョブで続けて実行する。
   テスト本体が短く、分割すると API のビルドとツールの準備を繰り返す時間のほうが長くなる。
@@ -85,7 +87,7 @@ Go テストが作ったビルド結果を利用し、仕様ジョブでバッ�
 手元の `check` は引き続き両方の検査を含む。
 
 push と Pull Request の Go 全体テストは `mise run test-go` と同じ通常構成を分割して実行し、race 検出器を使わない。
-OpenLDAP の結合試験、Connector の E2E、Samba AD、Kerberos は、同じ選択で並行に動く `go-directory` でそれぞれ専用タスクとして実行する。
+OpenLDAP の結合試験、Connector の E2E、Samba AD、Kerberos は、同じ選択で並行に動く `go-directory` で、`mise run test-directories` からそれぞれの専用タスクとして実行する。
 タグ付きコードの静的検査も Go の lint に加える。
 Docker を使う経路を通常試験から分離し、選択した専用試験では Docker の不在を失敗として扱う。
 実行区分と前提環境は[OpenLDAP 試験の実行区分](testing.md#openldap-試験の実行区分)に従う。

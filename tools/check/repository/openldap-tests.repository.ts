@@ -45,9 +45,21 @@ it('通常検証では Docker を要求せず、全体検証と CI が専用試�
     expect(normal.has(task)).toBe(false)
     expect(full.has(task)).toBe(true)
     const job = task.startsWith('lint') ? 'go-lint' : 'go-directory'
-    const step = workflow.jobs[job]!.steps.find((step) => step.run === `mise run ${task}`)
+    const step = workflow.jobs[job]!.steps.find((step) => {
+      const entry = /^mise run (\S+)$/.exec(step.run ?? '')?.[1]
+      return entry !== undefined && entry in tasks && taskClosure(tasks, entry).has(task)
+    })
     expect(step).toBeDefined()
     expect(step?.if).toBeUndefined()
     expect(tasks[task]?.run).toContain('-tags=openldap')
   }
+  // Docker を使う四つの試験を並行に動かす入口から、どれも落とさない。
+  expect([...taskClosure(tasks, 'test-directories')]).toEqual(
+    expect.arrayContaining([
+      'test-go-openldap-integration',
+      'test-go-openldap-e2e',
+      'test-go-sambaad',
+      'test-kerberos-ad',
+    ]),
+  )
 })
