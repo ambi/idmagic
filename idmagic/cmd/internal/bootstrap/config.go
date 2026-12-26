@@ -212,17 +212,6 @@ func (l *ConfigLoader) String(key, fallback string) string {
 	return fallback
 }
 
-// RequiredString returns the trimmed value of key, recording a ConfigError
-// when it is unset.
-func (l *ConfigLoader) RequiredString(key string) string {
-	l.record(ConfigField{Key: key, Type: fieldTypeString, Required: true})
-	v, ok := l.raw(key)
-	if !ok {
-		l.fail(key, "is required")
-	}
-	return v
-}
-
 // StringList returns key split on commas with each element trimmed, or
 // fallback when unset.
 func (l *ConfigLoader) StringList(key string, fallback []string) []string {
@@ -415,20 +404,6 @@ func (l *ConfigLoader) PositiveDuration(key string, fallback time.Duration) time
 // the non-empty value does not parse as an absolute URL.
 func (l *ConfigLoader) URL(key, fallback string) string {
 	v := l.String(key, fallback)
-	l.retype(key, fieldTypeURL)
-	if v == "" {
-		return v
-	}
-	parsed, err := url.Parse(v)
-	if err != nil || !parsed.IsAbs() {
-		l.fail(key, fmt.Sprintf("must be an absolute URL, got %q", v))
-	}
-	return v
-}
-
-// RequiredURL is URL plus a required-value check.
-func (l *ConfigLoader) RequiredURL(key string) string {
-	v := l.RequiredString(key)
 	l.retype(key, fieldTypeURL)
 	if v == "" {
 		return v

@@ -26,7 +26,7 @@ import (
 // newAdminAgentPaginationHandler は idmanagement/handlers_http_test の既存 helper
 // (newIdentityTestHandler) と異なり PaginationCodec を設定し、Agent repo を直接返す。
 // 既存 helper は cursor pagination のテストには使えない (Deps.PaginationCodec が nil のまま
-// だと SetNextLink/DecodeForQuery が nil pointer dereference するため)。
+// だと SetPageLinks/DecodeForQuery が nil pointer dereference するため)。
 func newAdminAgentPaginationHandler(t *testing.T) (*echo.Echo, *agentmemory.AgentRepository) {
 	t.Helper()
 	users := usermemory.NewUserRepository()

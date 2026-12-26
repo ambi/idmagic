@@ -175,7 +175,6 @@ func Default() Logger { return defaultLogger }
 
 // Package-level convenience wrappers over the default Logger, for adapters that
 // are not (yet) constructed with an injected Logger.
-func Debug(ctx context.Context, msg string, args ...any) { defaultLogger.Debug(ctx, msg, args...) }
 func Info(ctx context.Context, msg string, args ...any)  { defaultLogger.Info(ctx, msg, args...) }
 func Warn(ctx context.Context, msg string, args ...any)  { defaultLogger.Warn(ctx, msg, args...) }
 func Error(ctx context.Context, msg string, args ...any) { defaultLogger.Error(ctx, msg, args...) }

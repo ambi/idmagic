@@ -61,12 +61,6 @@ func NewGroupMembershipCSVSchema() GroupMembershipCSVSchema {
 	return GroupMembershipCSVSchema{ordered: slices.Clone(groupMembershipCSVColumns), byKey: byKey}
 }
 
-func (s GroupMembershipCSVSchema) Columns() []GroupMembershipCSVColumn {
-	return slices.Clone(s.ordered)
-}
-
-func (s GroupMembershipCSVSchema) Column(key string) GroupMembershipCSVColumn { return s.byKey[key] }
-
 // Accepts は共有解析器へ渡す、この方言が受理する機械キーの判定である。
 func (s GroupMembershipCSVSchema) Accepts(key string) bool {
 	_, ok := s.byKey[key]
@@ -80,20 +74,6 @@ func (s GroupMembershipCSVSchema) ColumnKeys() []string {
 		keys = append(keys, column.Key)
 	}
 	return keys
-}
-
-// MissingRequiredColumn は、ヘッダーに欠けている必須列を返す。必須なのは意図を
-// 表す列だけである。他の列を欠いたファイルは「その項目について何も言っていない」
-// と読めるが、意図の列を欠いたファイルは何ひとつ言えていない。それを変更 0 件の
-// プレビューとして受理すると、管理者は編集が読まれたうえで差分が無かったと
-// 受け取ってしまう。
-func (s GroupMembershipCSVSchema) MissingRequiredColumn(header []string) string {
-	for _, key := range s.RequiredColumnKeys() {
-		if !slices.Contains(header, key) {
-			return key
-		}
-	}
-	return ""
 }
 
 // RequiredColumnKeys は、投入と計画器が共有する必須列を返す。

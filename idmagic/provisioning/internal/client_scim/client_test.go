@@ -3,6 +3,7 @@ package client_scim
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -180,7 +181,7 @@ func TestClient_RetryAfter_ParsedFrom429(t *testing.T) {
 	})
 	_, _, err := client.CreateUser(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("userName", "username")}, map[string]any{"username": "alice"})
 	var retryable *provisioningports.RetryableError
-	if !provisioningports.AsRetryableError(err, &retryable) {
+	if !errors.As(err, &retryable) {
 		t.Fatalf("CreateUser() error = %v, want *ports.RetryableError", err)
 	}
 	if retryable.RetryAfter != 30*time.Second {
@@ -200,7 +201,7 @@ func TestClient_RetryAfter_ParsedFrom5xx(t *testing.T) {
 		})
 		_, _, err := client.CreateUser(context.Background(), []provisioningdomain.AttributeMappingRule{simpleRule("userName", "username")}, map[string]any{"username": "alice"})
 		var retryable *provisioningports.RetryableError
-		if !provisioningports.AsRetryableError(err, &retryable) {
+		if !errors.As(err, &retryable) {
 			t.Fatalf("%d: CreateUser() error = %v, want *ports.RetryableError", status, err)
 		}
 		if retryable.RetryAfter != 45*time.Second {

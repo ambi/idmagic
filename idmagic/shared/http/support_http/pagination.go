@@ -75,12 +75,6 @@ func BuildPaginationLinks(c *echo.Context, issuerFallback string, first bool, pr
 	return strings.Join(links, ", ")
 }
 
-// BuildNextLink is retained for forward-only callers during the bidirectional
-// migration. New handlers should use BuildPageLinks.
-func BuildNextLink(c *echo.Context, issuerFallback, nextCursor string) string {
-	return BuildPageLinks(c, issuerFallback, "", nextCursor)
-}
-
 func buildPageLink(c *echo.Context, issuerFallback, cursor, rel string) string {
 	q := url.Values{}
 	for k, vs := range c.Request().URL.Query() {

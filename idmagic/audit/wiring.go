@@ -36,13 +36,11 @@ func NewPostgresModule(pool postgres.DB) Module {
 	return withExportMetrics(Module{AuditEventRepo: events, eventPurger: events, TenantSaltStore: salts_postgres.NewTenantSaltStore(pool), ExportArtifacts: &db_postgres.ExportArtifactStore{Pool: pool}, ExportPolicy: auditdomain.DefaultExportPolicy(), ExportCodec: support.NewCursorCodec([]byte(rand.Text()))})
 }
 
-// RecordWriterInTx は同じ Tx へ監査を追記し、検索の対象を明示できる書き込み操作を返す。
-func RecordWriterInTx(tx pgx.Tx) auditports.AuditEventWriter { return db_postgres.RecordWriterInTx(tx) }
-
 // CaptureInTx は監査の記録と同時に確定する作用である。失敗は追記を巻き戻す。
 type CaptureInTx = db_postgres.CaptureInTx
 
-// RecordWriterInTxCapturing は RecordWriterInTx に、記録と同時に確定する作用を加える。
+// RecordWriterInTxCapturing は、同じ Tx へ監査を追記し、検索の対象を明示できる書き込み操作を返す。
+// capture は記録と同時に確定する作用で、nil なら作用を加えない。
 func RecordWriterInTxCapturing(capture CaptureInTx) func(pgx.Tx) auditports.AuditEventWriter {
 	return func(tx pgx.Tx) auditports.AuditEventWriter { return db_postgres.RecordWriterInTxCapturing(tx, capture) }
 }

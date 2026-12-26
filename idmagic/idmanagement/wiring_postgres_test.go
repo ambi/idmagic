@@ -58,7 +58,7 @@ func TestPostgresGroupImportHandlerWiresTransactionalReconciliation(t *testing.T
 	ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
 	idm := idmanagement.NewPostgresModule(db).WithPostgresImports(db, idmanagement.PostgresImportDeps{
 		QuotasInTx:  tenancy.QuotaRepositoryInTx,
-		AuditInTx:   audit.RecordWriterInTx,
+		AuditInTx:   audit.RecordWriterInTxCapturing(nil),
 		HistoryInTx: authentication.PasswordHistoryWriterInTx,
 	})
 	actorID, err := spec.NewUUIDv4()

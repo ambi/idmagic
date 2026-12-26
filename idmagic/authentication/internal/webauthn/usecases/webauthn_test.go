@@ -76,21 +76,6 @@ func TestWebAuthnUseCasesRequireConfiguration(t *testing.T) {
 	}
 }
 
-func TestListWebAuthnCredentials(t *testing.T) {
-	ctx := testing_tenant.Default(context.Background())
-	deps, _, _ := newWebAuthnDeps(t, nil)
-	seedCredential(t, deps, "cred-1")
-	seedCredential(t, deps, "cred-2")
-
-	creds, err := webauthnusecases.ListWebAuthnCredentials(ctx, deps, "user-alice")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(creds) != 2 {
-		t.Fatalf("credential count=%d, want 2", len(creds))
-	}
-}
-
 func TestRemoveWebAuthnCredentialKeepsMfaWhenTotpRemains(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, userRepo, events := newWebAuthnDeps(t, nil)
@@ -139,7 +124,7 @@ func TestRemoveUnknownWebAuthnCredential(t *testing.T) {
 	if !errors.Is(err, webauthnusecases.ErrWebAuthnCredentialNotFound) {
 		t.Fatalf("err=%v, want ErrWebAuthnCredentialNotFound", err)
 	}
-	remaining, err := webauthnusecases.ListWebAuthnCredentials(ctx, deps, "user-alice")
+	remaining, err := deps.CredentialRepo.ListBySub(ctx, "user-alice")
 	if err != nil {
 		t.Fatal(err)
 	}

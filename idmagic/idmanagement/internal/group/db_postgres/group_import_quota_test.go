@@ -43,7 +43,7 @@ func TestApplyGroupImportEmitsOneQuotaExceededPerRefusedRowInPostgres(t *testing
 	plan := groupusecases.GroupImportPlanDeps{GroupRepo: &GroupRepository{Pool: db}, OwnershipGuard: unmanagedImportGroups{}}
 	deps := groupusecases.GroupImportApplyDeps{
 		Plan:      plan,
-		Committer: NewGroupImportCommitter(db, tenancy.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, emit, audit.RecordWriterInTx),
+		Committer: NewGroupImportCommitter(db, tenancy.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, emit, audit.RecordWriterInTxCapturing(nil)),
 		Emit:      func(event spec.DomainEvent) error { emit(event); return nil },
 	}
 	csv := "name,membership_type,dynamic_rule_expression,dynamic_rule_enabled\n" +

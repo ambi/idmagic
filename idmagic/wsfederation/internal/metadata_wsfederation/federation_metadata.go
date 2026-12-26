@@ -39,11 +39,6 @@ type EndpointSet struct {
 	FederationMetaURL string
 }
 
-// BuildFederationMetadata は realm 単位の federationmetadata.xml を生成する。
-func BuildFederationMetadata(entityID string, cert *x509.Certificate, endpoints EndpointSet, now time.Time) ([]byte, error) {
-	return BuildFederationMetadataWithCertificates(entityID, []*x509.Certificate{cert}, endpoints, now)
-}
-
 func BuildFederationMetadataWithCertificates(entityID string, certs []*x509.Certificate, endpoints EndpointSet, now time.Time) ([]byte, error) {
 	if strings.TrimSpace(entityID) == "" {
 		return nil, fmt.Errorf("metadata: entityID is required")

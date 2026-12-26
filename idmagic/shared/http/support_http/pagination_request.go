@@ -233,11 +233,6 @@ func TrimEndPage[T any](items []T, totalItems int64, limit int) []T {
 	return items
 }
 
-// SetNextLink is retained for forward-only handlers during migration.
-func SetNextLink(c *echo.Context, codec *CursorCodec, issuerFallback, tenantID, queryHash, lastPrimary, lastID string, hasMore bool) error {
-	return SetPageLinks(c, codec, issuerFallback, tenantID, queryHash, "", "", lastPrimary, lastID, false, hasMore)
-}
-
 // joinKeyset/splitKeyset encode a (primary, id) keyset into Cursor.After as
 // one opaque string. primary is base64url-encoded so it can contain the "."
 // separator safely (raw url base64 never produces "."), whatever characters

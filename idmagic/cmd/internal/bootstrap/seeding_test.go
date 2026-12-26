@@ -221,7 +221,7 @@ func TestSeedRejectsManualDriftWithoutOverwritingIt(t *testing.T) {
 }
 
 func TestSameClientIgnoresApplicationCatalogOwnership(t *testing.T) {
-	desired := firstPartyClients([]seedingdomain.FirstPartyClientSeed{{
+	desired := seedingdomain.FirstPartyClients([]seedingdomain.FirstPartyClientSeed{{
 		ID:    "00000000-0000-4000-8000-000000000022",
 		Name:  "Admin Console",
 		Scope: "openid",
@@ -229,7 +229,7 @@ func TestSameClientIgnoresApplicationCatalogOwnership(t *testing.T) {
 	actual := *desired
 	actual.ApplicationID = "00000000-0000-4000-8000-000000000032"
 
-	if !sameClient(&actual, desired) {
+	if !seedingdomain.SameFirstPartyClient(&actual, desired) {
 		t.Fatal("application catalog ownership must not be treated as OAuth2 client seed drift")
 	}
 }

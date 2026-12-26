@@ -83,20 +83,6 @@ func TestAdvanceRevocationEpoch_AlreadyRevokedIsIdempotent(t *testing.T) {
 	}
 }
 
-func TestCheckRevocationEpoch_UnknownAgentReturnsNil(t *testing.T) {
-	ctx := context.Background()
-	repo := dbmemory.NewAgentRevocationEpochRepository()
-	deps := ssusecases.RevocationDeps{EpochRepo: repo}
-
-	got, err := ssusecases.CheckRevocationEpoch(ctx, deps, "tenant-a", "no-such-agent")
-	if err != nil {
-		t.Fatalf("CheckRevocationEpoch: %v", err)
-	}
-	if got != nil {
-		t.Fatalf("expected nil for a never-revoked agent, got %+v", got)
-	}
-}
-
 func seedAgent(ctx context.Context, t *testing.T, repo agentports.AgentRepository, id, tenantID, ownerUserID string) {
 	t.Helper()
 	agent := &agentdomain.Agent{

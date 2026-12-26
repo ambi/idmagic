@@ -100,7 +100,7 @@ func TestPlanUserImportCreateUpdateUnchangedAndFieldPresence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.CreatedRows() != 1 || plan.UpdatedRows() != 1 || plan.UnchangedRows() != 1 || plan.RejectedRows() != 0 {
+	if countImportRows(plan, userdomain.UserImportCreate) != 1 || countImportRows(plan, userdomain.UserImportUpdate) != 1 || countImportRows(plan, userdomain.UserImportUnchanged) != 1 || countImportRows(plan, userdomain.UserImportRejected) != 0 {
 		t.Fatalf("unexpected plan counts: %+v", plan)
 	}
 	updated := plan.Rows[0].User
@@ -183,7 +183,7 @@ func TestPlanUserImportRejectsIdentifierMismatchInvalidTypesAndMissingIdentifier
 		t.Fatal(err)
 	}
 	want := []idmdomain.CSVErrorCode{"identifier_mismatch", "invalid_boolean", "missing_identifier"}
-	if plan.RejectedRows() != len(want) {
+	if countImportRows(plan, userdomain.UserImportRejected) != len(want) {
 		t.Fatalf("plan=%+v", plan)
 	}
 	for i, code := range want {
@@ -214,7 +214,7 @@ func TestPlanUserImportFailsClosedForSourceManagedUsers(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if plan.RejectedRows() != 1 || plan.Rows[0].Error == nil || plan.Rows[0].Error.Code != "source_managed" {
+			if countImportRows(plan, userdomain.UserImportRejected) != 1 || plan.Rows[0].Error == nil || plan.Rows[0].Error.Code != "source_managed" {
 				t.Fatalf("plan=%+v", plan)
 			}
 			// 具体例は「`User` は変更されない」まで言う。計画は保存層を動かさない。
@@ -241,7 +241,7 @@ func TestPlanUserImportReplansAgainstCurrentRepositoryState(t *testing.T) {
 	csv := "id,email\nuser-alice,new@example.com\n"
 
 	preview, err := planUserImportForTest(importPlannerContext(), deps, csv)
-	if err != nil || preview.UpdatedRows() != 1 {
+	if err != nil || countImportRows(preview, userdomain.UserImportUpdate) != 1 {
 		t.Fatalf("preview=%+v error=%v", preview, err)
 	}
 	newEmail := "new@example.com"
@@ -249,7 +249,7 @@ func TestPlanUserImportReplansAgainstCurrentRepositoryState(t *testing.T) {
 	repo.Seed(alice)
 
 	replanned, err := planUserImportForTest(importPlannerContext(), deps, csv)
-	if err != nil || replanned.UnchangedRows() != 1 {
+	if err != nil || countImportRows(replanned, userdomain.UserImportUnchanged) != 1 {
 		t.Fatalf("replanned=%+v error=%v", replanned, err)
 	}
 }
@@ -281,7 +281,7 @@ func TestPlanUserImportRefusesTheReservedRoleButKeepsAStoredOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.RejectedRows() != 1 || plan.UnchangedRows() != 1 {
+	if countImportRows(plan, userdomain.UserImportRejected) != 1 || countImportRows(plan, userdomain.UserImportUnchanged) != 1 {
 		t.Fatalf("plan=%+v", plan)
 	}
 	refused := plan.Rows[0]
@@ -309,4 +309,14 @@ func TestPlanUserImportRefusesTheReservedRoleButKeepsAStoredOne(t *testing.T) {
 	if !slices.Contains(kept.User.Roles, "system_admin") {
 		t.Fatalf("row[1] の roles=%v が system_admin を失っている", kept.User.Roles)
 	}
+}
+
+func countImportRows(plan userdomain.UserImportPlan, action userdomain.UserImportAction) int {
+	count := 0
+	for _, row := range plan.Rows {
+		if row.Action == action {
+			count++
+		}
+	}
+	return count
 }

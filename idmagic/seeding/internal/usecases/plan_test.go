@@ -131,13 +131,6 @@ func TestRunCanBeRetriedAfterApplyFailure(t *testing.T) {
 	}
 }
 
-func TestPlanValidatesBeforeProducingPlan(t *testing.T) {
-	_, err := Plan(seedingdomain.Request{Environment: seedingdomain.EnvironmentProduction, Profile: seedingdomain.ProfileTest, Mode: seedingdomain.ModeApply})
-	if err == nil {
-		t.Fatal("Plan() error = nil, want production policy rejection")
-	}
-}
-
 func TestRunDryRunDoesNotApply(t *testing.T) {
 	contributor := &testContributor{plan: seedingdomain.Plan{Operations: []seedingdomain.Operation{{LogicalKey: "test", Kind: seedingdomain.OperationCreate}}}}
 	_, err := Run(context.Background(), seedingdomain.Request{Environment: seedingdomain.EnvironmentDevelopment, Profile: seedingdomain.ProfileBootstrap, Mode: seedingdomain.ModeDryRun}, contributor)

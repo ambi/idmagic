@@ -224,14 +224,6 @@ func publicKeyFromJWK(jwk map[string]any) (crypto.PublicKey, error) {
 	return nil, fmt.Errorf("unsupported kty %q", kty)
 }
 
-func rsaPublicJWK(pub *rsa.PublicKey) map[string]any {
-	return map[string]any{
-		"kty": "RSA",
-		"n":   base64.RawURLEncoding.EncodeToString(pub.N.Bytes()),
-		"e":   base64.RawURLEncoding.EncodeToString(new(big.Int).SetInt64(int64(pub.E)).Bytes()),
-	}
-}
-
 // jwkThumbprint は RFC 7638 の JWK Thumbprint (cnf.jkt に載る値) を計算する。
 // 正規メンバー集合は RFC 7638 §3.2 が鍵種別ごとに定めるので、`kty` で分岐する。
 // `encoding/json` は map のキーをコードポイント順に出力するため、集合さえ正しければ

@@ -154,35 +154,10 @@ func TestTransitionDeviceCodeFlow(t *testing.T) {
 	}
 }
 
-func TestIsDeviceCodeFlowTerminal(t *testing.T) {
-	terminal := []DeviceCodeFlowState{DeviceFlowDenied, DeviceFlowExchanged, DeviceFlowExpired}
-	for _, s := range terminal {
-		if !IsDeviceCodeFlowTerminal(s) {
-			t.Fatalf("%q must be terminal", s)
-		}
-	}
-	nonTerminal := []DeviceCodeFlowState{DeviceFlowIssued, DeviceFlowUserCodeEntered, DeviceFlowApproved}
-	for _, s := range nonTerminal {
-		if IsDeviceCodeFlowTerminal(s) {
-			t.Fatalf("%q must not be terminal", s)
-		}
-	}
-}
-
 func TestDefaultDeviceCodePolling(t *testing.T) {
 	p := DefaultDeviceCodePolling()
 	if p.DefaultIntervalSeconds != 5 || p.SlowDownIncrementSeconds != 5 {
 		t.Fatalf("unexpected default polling: %+v", p)
-	}
-}
-
-func TestIsAuthorizationCodeRecordTerminal(t *testing.T) {
-	if !IsAuthorizationCodeRecordTerminal(AuthCodeRecordRedeemed) ||
-		!IsAuthorizationCodeRecordTerminal(AuthCodeRecordExpired) {
-		t.Fatal("redeemed/expired must be terminal")
-	}
-	if IsAuthorizationCodeRecordTerminal(AuthCodeRecordIssued) {
-		t.Fatal("issued must not be terminal")
 	}
 }
 
@@ -191,31 +166,13 @@ func TestIsAuthorizationCodeRecordTerminal(t *testing.T) {
 // ---------------------------------------------------------------
 
 func TestGrantMatrix(t *testing.T) {
-	if _, ok := GetGrantSpec(GrantAuthorizationCode); !ok {
-		t.Fatal("authorization_code must be in grant spec")
-	}
-	if _, ok := GetGrantSpec(GrantTokenExchange); ok {
-		t.Fatal("token-exchange is not in the grant matrix")
-	}
 	if !GrantAllowsClientType(GrantClientCredentials, ClientConfidential) {
 		t.Fatal("client_credentials must allow confidential clients")
 	}
 	if GrantAllowsClientType(GrantClientCredentials, ClientPublic) {
 		t.Fatal("client_credentials must not allow public clients")
 	}
-	if GrantRequiresPKCE(GrantAuthorizationCode) {
-		t.Fatal("authorization_code PKCE requirement must depend on the client")
-	}
-	if GrantRequiresPKCE(GrantRefreshToken) {
-		t.Fatal("refresh_token must not require PKCE")
-	}
-	if !GrantIssues(GrantAuthorizationCode, "id_token") {
-		t.Fatal("authorization_code must issue id_token")
-	}
-	if GrantIssues(GrantClientCredentials, "id_token") {
-		t.Fatal("client_credentials must not issue id_token")
-	}
-	if GrantIssues(GrantType("bogus"), "access_token") {
-		t.Fatal("unknown grant issues nothing")
+	if GrantAllowsClientType(GrantTokenExchange, ClientConfidential) {
+		t.Fatal("token-exchange is not in the grant matrix")
 	}
 }

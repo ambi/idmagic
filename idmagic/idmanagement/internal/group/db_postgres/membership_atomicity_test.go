@@ -17,7 +17,7 @@ func TestMembershipImportRollsBackWhenAuditFails(t *testing.T) {
 	tenant := seedTenant(t, db)
 	user := seedUser(t, db, tenant.ID)
 	group := seedGroup(t, db, tenant.ID)
-	err := NewGroupMembershipImportRowCommitter(db, audit.RecordWriterInTx).CommitGroupMembershipImportRow(ctx, groupports.GroupMembershipImportRowMutation{
+	err := NewGroupMembershipImportRowCommitter(db, audit.RecordWriterInTxCapturing(nil)).CommitGroupMembershipImportRow(ctx, groupports.GroupMembershipImportRowMutation{
 		TenantID: tenant.ID, GroupID: group.ID, UserID: user.ID,
 		Member:      &groupdomain.GroupMember{GroupID: group.ID, UserID: user.ID, CreatedAt: testClock()},
 		ActorUserID: "invalid-uuid", AuditEventType: "group.membership_imported", Now: testClock(),
@@ -37,7 +37,7 @@ func TestMembershipImportRollsBackWhenAuditFails(t *testing.T) {
 func TestMembershipImportRequiresTransactionalDependencies(t *testing.T) {
 	db := pgtest.Require(t)
 	for name, construct := range map[string]func(){
-		"database": func() { NewGroupMembershipImportRowCommitter(nil, audit.RecordWriterInTx) },
+		"database": func() { NewGroupMembershipImportRowCommitter(nil, audit.RecordWriterInTxCapturing(nil)) },
 		"audit":    func() { NewGroupMembershipImportRowCommitter(db, nil) },
 	} {
 		t.Run(name, func(t *testing.T) {

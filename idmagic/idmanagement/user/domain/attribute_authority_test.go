@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"slices"
 	"testing"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -14,10 +13,12 @@ func TestAttributeWriteAuthorityWithoutUserValues(t *testing.T) {
 		{Key: "legacy"},
 		{Key: "unrecognized", WriteAuthority: "invalid"},
 	}
-	keys := []string{"approval", "legacy", "unrecognized", "missing", "name"}
-	want := []string{"legacy", "unrecognized", "missing", "name"}
-	if got := UpstreamWritableAttributes(keys, defs); !slices.Equal(got, want) {
-		t.Fatalf("upstream=%v, want %v", got, want)
+	text := AttributeValue{Type: idmdomain.AttributeTypeString, String: new("value")}
+	for key, writable := range map[string]bool{"approval": false, "legacy": true, "unrecognized": true, "missing": true} {
+		err := ValidateUpstreamAttributeChanges(nil, map[string]AttributeValue{key: text}, defs)
+		if (err == nil) != writable {
+			t.Fatalf("upstream write to %q: err=%v, want writable=%v", key, err, writable)
+		}
 	}
 	def := UserAttributeDef{Key: "approval", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable, WriteAuthority: "invalid"}
 	if err := def.Validate(); err == nil {

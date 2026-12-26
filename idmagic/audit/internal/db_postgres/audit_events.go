@@ -87,16 +87,12 @@ func (r *AuditEventRepository) Append(ctx context.Context, rec *auditports.Audit
 	return tx.Commit(ctx)
 }
 
-// RecordWriterInTx は検索の対象を明示して、監査を呼び出し側と同時に確定する。
+// RecordWriterInTxCapturing は検索の対象を明示して、監査を呼び出し側と同時に確定する。
 // 通常の Append が持つ payload.userId の解釈を CSV の監査へ適用しない。
-func RecordWriterInTx(tx pgx.Tx) auditports.AuditEventWriter {
-	return RecordWriterInTxCapturing(tx, nil)
-}
-
-// RecordWriterInTxCapturing は RecordWriterInTx に、記録と同時に確定する作用を加える。
+// capture は記録と同時に確定する作用で、nil なら作用を加えない。
 func RecordWriterInTxCapturing(tx pgx.Tx, capture CaptureInTx) auditports.AuditEventWriter {
 	if tx == nil {
-		panic("audit: RecordWriterInTx requires a transaction")
+		panic("audit: RecordWriterInTxCapturing requires a transaction")
 	}
 	return recordWriter{tx: tx, capture: capture}
 }

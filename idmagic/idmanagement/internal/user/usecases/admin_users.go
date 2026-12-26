@@ -87,8 +87,8 @@ type AdminUserDeps struct {
 // notifyProvisioning is a best-effort call to deps.ProvisioningNotifier: a nil
 // notifier or a notification error must not fail the admin operation that
 // already committed. This is
-// decision 4's scoped simplification; see idmagic/provisioning/ports.
-// ProvisioningCapture doc for the residual reliability gap it accepts.
+// decision 4's scoped simplification: the incremental sync recovers a lost
+// notification.
 func notifyProvisioning(ctx context.Context, deps AdminUserDeps, tenantID, userID string, trigger userports.ProvisioningTrigger, now time.Time) {
 	if deps.ProvisioningNotifier == nil {
 		return

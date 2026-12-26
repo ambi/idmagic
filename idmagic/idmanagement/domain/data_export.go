@@ -1,8 +1,6 @@
 package domain
 
 import (
-	"bytes"
-	"encoding/csv"
 	"errors"
 	"fmt"
 )
@@ -132,69 +130,4 @@ func ValidateExportColumns(kind DataExportTargetKind, keys []string) error {
 		seen[k] = struct{}{}
 	}
 	return nil
-}
-
-// LabelsForColumns returns the display labels for keys (assumed already
-// validated against kind).
-func LabelsForColumns(kind DataExportTargetKind, keys []string) []string {
-	labels := make([]string, 0, len(keys))
-	byKey := map[string]string{}
-	if cols, ok := ColumnsForTarget(kind); ok {
-		for _, c := range cols {
-			byKey[c.Key] = c.Label
-		}
-	}
-	for _, k := range keys {
-		if label, ok := byKey[k]; ok {
-			labels = append(labels, label)
-		} else {
-			labels = append(labels, k)
-		}
-	}
-	return labels
-}
-
-// EscapeCSVField neutralizes CSV formula injection: spreadsheet software
-// (Excel / Sheets) interprets a cell as a formula when it begins with '=', '+',
-// '-', '@', or a leading TAB / CR / LF. Such values are prefixed with a single
-// quote so they render as text. Safety is prioritized over display fidelity.
-// RFC 4180 quoting itself is applied separately by EncodeCSVRecords.
-func EscapeCSVField(s string) string {
-	if s == "" {
-		return s
-	}
-	switch s[0] {
-	case '=', '+', '-', '@', '\t', '\r', '\n':
-		return "'" + s
-	}
-	return s
-}
-
-// EncodeCSVRecords writes header followed by rows as an RFC 4180 CSV, applying
-// EscapeCSVField to every cell (header included) first. The Go encoding/csv
-// Writer supplies RFC 4180 quoting for commas, quotes, and embedded newlines.
-func EncodeCSVRecords(header []string, rows [][]string) ([]byte, error) {
-	var buf bytes.Buffer
-	w := csv.NewWriter(&buf)
-	if err := w.Write(escapeRecord(header)); err != nil {
-		return nil, err
-	}
-	for _, row := range rows {
-		if err := w.Write(escapeRecord(row)); err != nil {
-			return nil, err
-		}
-	}
-	w.Flush()
-	if err := w.Error(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func escapeRecord(record []string) []string {
-	out := make([]string, len(record))
-	for i, cell := range record {
-		out[i] = EscapeCSVField(cell)
-	}
-	return out
 }

@@ -85,7 +85,7 @@ func TestKerberosAuthenticationContextInBothSignedVersions(t *testing.T) {
 	} {
 		input := sampleInput()
 		input.Version, input.AuthnContext = tc.version, AuthnContextKerberos
-		signed, _, err := IssueSignedAssertion(input, signer)
+		signed, _, err := signedAssertionXML(input, signer)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,14 +112,14 @@ func TestKerberosAuthenticationContextInBothSignedVersions(t *testing.T) {
 	}
 }
 
-func TestIssueSignedAssertion_RoundTrip(t *testing.T) {
+func TestBuildSignedAssertion_RoundTrip(t *testing.T) {
 	cert, key := selfSignedCert(t)
 	signer, err := NewSigner(cert, key)
 	if err != nil {
 		t.Fatalf("new signer: %v", err)
 	}
 
-	signedXML, id, err := IssueSignedAssertion(sampleInput(), signer)
+	signedXML, id, err := signedAssertionXML(sampleInput(), signer)
 	if err != nil {
 		t.Fatalf("issue signed assertion: %v", err)
 	}
@@ -160,7 +160,7 @@ func TestSignedAssertion_TamperDetected(t *testing.T) {
 	if err != nil {
 		t.Fatalf("new signer: %v", err)
 	}
-	signedXML, _, err := IssueSignedAssertion(sampleInput(), signer)
+	signedXML, _, err := signedAssertionXML(sampleInput(), signer)
 	if err != nil {
 		t.Fatalf("issue signed assertion: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestSignedAssertion_TamperDetected(t *testing.T) {
 	}
 }
 
-func TestIssueSignedAssertion_SAML11RoundTrip(t *testing.T) {
+func TestBuildSignedAssertion_SAML11RoundTrip(t *testing.T) {
 	cert, key := selfSignedCert(t)
 	signer, err := NewSigner(cert, key)
 	if err != nil {
@@ -190,7 +190,7 @@ func TestIssueSignedAssertion_SAML11RoundTrip(t *testing.T) {
 	in := sampleInput()
 	in.Version = SAML11
 	in.AuthnContext = AuthnContextPassword
-	signedXML, id, err := IssueSignedAssertion(in, signer)
+	signedXML, id, err := signedAssertionXML(in, signer)
 	if err != nil {
 		t.Fatalf("issue signed assertion: %v", err)
 	}
@@ -329,4 +329,16 @@ func TestBuildAssertion_InputValidation(t *testing.T) {
 			}
 		})
 	}
+}
+
+// signedAssertionXML は署名済みの要素を直列化し、受信者と同じく XML から読み直せるようにする。
+func signedAssertionXML(in AssertionInput, s *Signer) ([]byte, string, error) {
+	signed, id, err := BuildSignedAssertion(in, s)
+	if err != nil {
+		return nil, "", err
+	}
+	doc := etree.NewDocument()
+	doc.SetRoot(signed)
+	out, err := doc.WriteToBytes()
+	return out, id, err
 }

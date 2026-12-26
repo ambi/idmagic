@@ -123,37 +123,6 @@ func UserCSVIdentifierOf(row idmdomain.CSVRow) (UserCSVIdentifier, idmdomain.CSV
 	return id, ""
 }
 
-// ValidateUserCSVTargets はリポジトリを引かずに判定できる衝突を検出する。
-// リポジトリを要する ID と username の食い違いは計画器の責務である。
-func ValidateUserCSVTargets(rows []idmdomain.CSVRow) []idmdomain.CSVError {
-	seenIDs := map[string]struct{}{}
-	seenUsernames := map[string]struct{}{}
-	var out []idmdomain.CSVError
-	for _, row := range rows {
-		identifier, code := UserCSVIdentifierOf(row)
-		if code != "" {
-			out = append(out, idmdomain.CSVError{Row: row.Number, Code: code})
-			continue
-		}
-		if identifier.ID != "" {
-			if _, duplicate := seenIDs[identifier.ID]; duplicate {
-				out = append(out, idmdomain.CSVError{Row: row.Number, Column: "id", Code: "duplicate_target"})
-				continue
-			}
-			seenIDs[identifier.ID] = struct{}{}
-		}
-		if identifier.PreferredUsername != "" {
-			key := idmdomain.NameKey(identifier.PreferredUsername)
-			if _, duplicate := seenUsernames[key]; duplicate {
-				out = append(out, idmdomain.CSVError{Row: row.Number, Column: "preferred_username", Code: "duplicate_username"})
-				continue
-			}
-			seenUsernames[key] = struct{}{}
-		}
-	}
-	return out
-}
-
 // ParseUserCSVAttributeCell / FormatUserCSVAttributeCell は User 方言の入口であり、
 // 字句形そのものは attribute_cell.go の共有実装が持つ。属性値の正規表記は
 // 属性の型が決めるものであって、CSV の種別が決めるものではない。
@@ -211,19 +180,3 @@ func (s *UserImportPlanSummary) Observe(row UserImportRowPlan) {
 		s.RejectedRows++
 	}
 }
-
-func (p UserImportPlan) count(action UserImportAction) int {
-	count := 0
-	for _, row := range p.Rows {
-		if row.Action == action {
-			count++
-		}
-	}
-	return count
-}
-
-func (p UserImportPlan) TotalRows() int     { return len(p.Rows) }
-func (p UserImportPlan) CreatedRows() int   { return p.count(UserImportCreate) }
-func (p UserImportPlan) UpdatedRows() int   { return p.count(UserImportUpdate) }
-func (p UserImportPlan) UnchangedRows() int { return p.count(UserImportUnchanged) }
-func (p UserImportPlan) RejectedRows() int  { return p.count(UserImportRejected) }

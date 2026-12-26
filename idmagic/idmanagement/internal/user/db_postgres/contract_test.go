@@ -25,7 +25,7 @@ func newContractFixture(t *testing.T) testing_contract.Fixture {
 		Users:       &UserRepository{Pool: db},
 		EmailTokens: &EmailChangeTokenStore{Pool: db},
 		Schemas:     &TenantUserAttributeSchemaRepository{Pool: db},
-		ImportRows:  NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTx, authentication.PasswordHistoryWriterInTx),
+		ImportRows:  NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx),
 		TenantA:     tenantA.ID, TenantB: tenantB.ID, EmailUser: emailUser,
 		ActorUserID: actor.ID, Now: pgtest.Now(),
 		AssertImported: func(t *testing.T, mutation userports.UserImportRowMutation) {

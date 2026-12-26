@@ -27,7 +27,7 @@ func TestConfigLoaderAggregatesEveryError(t *testing.T) {
 	l.Duration("A_DURATION", time.Second)
 	l.URL("A_URL", "")
 	l.Enum("AN_ENUM", "default", "a", "b")
-	l.RequiredString("UNSET_FIELD")
+	l.RequiredEnumFold("UNSET_FIELD", "a", "b")
 
 	err := l.Err()
 	if err == nil {

@@ -182,18 +182,3 @@ func ListMyApplications(ctx context.Context, deps AssignmentDeps, subjects []app
 	slices.SortFunc(out, func(a, b *appdomain.Application) int { return strings.Compare(a.Name, b.Name) })
 	return out, nil
 }
-
-// IsSubjectAssigned は subjects のいずれかが当該 Application に割当済みかを返す。
-// フェデレーション開始経路の fail-closed 割当ゲートに用いる (AssignmentGatesProtocol)。
-func IsSubjectAssigned(ctx context.Context, repo appports.AssignmentRepository, tenantID, applicationID string, subjects []appports.SubjectRef) (bool, error) {
-	assignments, err := repo.ListBySubjects(ctx, tenantID, subjects)
-	if err != nil {
-		return false, err
-	}
-	for _, assignment := range assignments {
-		if assignment.ApplicationID == applicationID {
-			return true, nil
-		}
-	}
-	return false, nil
-}

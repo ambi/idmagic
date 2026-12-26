@@ -42,7 +42,7 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 
 	userSubjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}}
 
-	// 未割当はポータルに出ず、割当ゲートも閉じる。
+	// 未割当はポータルに出ない。
 	mine, err := appusecases.ListMyApplications(ctx, assignDeps, userSubjects)
 	if err != nil {
 		t.Fatalf("list mine (unassigned): %v", err)
@@ -50,12 +50,8 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 	if len(mine) != 0 {
 		t.Fatalf("unassigned user should see no apps, got %d", len(mine))
 	}
-	assigned, err := appusecases.IsSubjectAssigned(ctx, assignDeps.AssignmentRepo, "acme", app.ID, userSubjects)
-	if err != nil || assigned {
-		t.Fatalf("unassigned subject must fail the gate: assigned=%v err=%v", assigned, err)
-	}
 
-	// 割当後はポータルに出て、ゲートが開く。
+	// 割当後はポータルに出る。
 	if _, err := appusecases.AssignApplication(ctx, assignDeps, appusecases.AssignApplicationInput{
 		ActorUserID: "admin", ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice",
 	}); err != nil {
@@ -65,12 +61,8 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 	if err != nil || len(mine) != 1 {
 		t.Fatalf("assigned user should see 1 app, got %d err=%v", len(mine), err)
 	}
-	assigned, err = appusecases.IsSubjectAssigned(ctx, assignDeps.AssignmentRepo, "acme", app.ID, userSubjects)
-	if err != nil || !assigned {
-		t.Fatalf("assigned subject must pass the gate: assigned=%v err=%v", assigned, err)
-	}
 
-	// hidden 割当はポータルから消えるが、ゲートは開いたまま。
+	// hidden 割当はポータルから消える。
 	if _, err := appusecases.AssignApplication(ctx, assignDeps, appusecases.AssignApplicationInput{
 		ActorUserID: "admin", ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice",
 		Visibility: appdomain.AssignmentHidden,
@@ -80,10 +72,6 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 	mine, err = appusecases.ListMyApplications(ctx, assignDeps, userSubjects)
 	if err != nil || len(mine) != 0 {
 		t.Fatalf("hidden assignment should hide app from portal, got %d err=%v", len(mine), err)
-	}
-	assigned, err = appusecases.IsSubjectAssigned(ctx, assignDeps.AssignmentRepo, "acme", app.ID, userSubjects)
-	if err != nil || !assigned {
-		t.Fatalf("hidden assignment must still pass the gate: assigned=%v err=%v", assigned, err)
 	}
 }
 

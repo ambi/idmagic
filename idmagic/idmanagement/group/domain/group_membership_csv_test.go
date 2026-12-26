@@ -50,7 +50,7 @@ func TestGroupMembershipCSVSchemaIsAClosedMachineKeyVocabulary(t *testing.T) {
 		{"source", GroupMembershipCSVReadOnly},
 		{"created_at", GroupMembershipCSVReadOnly},
 	}
-	got := schema.Columns()
+	got := schema.ordered
 	if len(got) != len(want) {
 		t.Fatalf("the schema declares %d columns, want %d: %+v", len(got), len(want), got)
 	}
@@ -81,24 +81,6 @@ func TestGroupMembershipCSVSchemaIsAClosedMachineKeyVocabulary(t *testing.T) {
 	}
 	if _, present := rows[0].Cell("group_name"); present {
 		t.Fatal("a column the file omitted is reported as present")
-	}
-}
-
-// 他の列と違い、この列が無いファイルは意図をひとつも表せない。
-//
-//spec:covers EX-IDMANAGEMENT-029-04: `membership_state` を欠いたファイルは受理しない。
-func TestGroupMembershipCSVSchemaRequiresTheIntentColumn(t *testing.T) {
-	schema := NewGroupMembershipCSVSchema()
-	if missing := schema.MissingRequiredColumn([]string{"user_id", "preferred_username", "source"}); missing != "membership_state" {
-		t.Fatalf("a header without the intent column reported %q as missing, want %q", missing, "membership_state")
-	}
-	if missing := schema.MissingRequiredColumn([]string{"user_id", "membership_state"}); missing != "" {
-		t.Fatalf("a header carrying the intent column reported %q as missing", missing)
-	}
-	// 識別子の列は必須ではない。行ごとに `user_id` か `preferred_username` の
-	// どちらかがあればよく、それは行の判定であってヘッダーの判定ではない。
-	if missing := schema.MissingRequiredColumn([]string{"membership_state"}); missing != "" {
-		t.Fatalf("a header carrying only the intent column reported %q as missing", missing)
 	}
 }
 

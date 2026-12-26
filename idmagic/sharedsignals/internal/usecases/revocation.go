@@ -1,5 +1,5 @@
-// Package usecases owns the SharedSignals-internal interfaces
-// CheckRevocationEpoch / AdvanceRevocationEpoch and the AgentRevocationReactor
+// Package usecases owns the SharedSignals-internal interface
+// AdvanceRevocationEpoch and the AgentRevocationReactor
 // that reacts to IdManagement DomainEvents already flowing through the
 // composition root's Emit pipeline.
 package usecases
@@ -17,7 +17,7 @@ import (
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 )
 
-// RevocationDeps holds what AdvanceRevocationEpoch / CheckRevocationEpoch need.
+// RevocationDeps holds what AdvanceRevocationEpoch needs.
 type RevocationDeps struct {
 	EpochRepo ssports.AgentRevocationEpochRepository
 	Emit      func(spec.DomainEvent) error
@@ -61,13 +61,6 @@ func AdvanceRevocationEpoch(ctx context.Context, deps RevocationDeps, tenantID s
 		}
 	}
 	return nil
-}
-
-// CheckRevocationEpoch implements the SCL internal interface
-// CheckRevocationEpoch: it returns the agent's current revocation epoch, or
-// nil if the agent has never been revoked.
-func CheckRevocationEpoch(ctx context.Context, deps RevocationDeps, tenantID, agentID string) (*ssdomain.AgentRevocationEpoch, error) {
-	return deps.EpochRepo.FindByAgent(ctx, tenantID, agentID)
 }
 
 // AdvanceUserRevocationEpoch は User の失効エポックを進め、UserAccessRevoked を発行する

@@ -22,7 +22,6 @@ import (
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
 	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -49,16 +48,6 @@ var (
 	// ErrStepUpUnsupportedMethod は未対応 / 未登録の method を要求したことを表す。
 	ErrStepUpUnsupportedMethod = errors.New("step-up method unsupported")
 )
-
-// AvailableStepUpMethods は user が step-up に使える method を返す。password は常に利用可能、
-// totp は enrolled の場合のみ。
-func AvailableStepUpMethods(user *userdomain.User) []StepUpMethod {
-	methods := []StepUpMethod{StepUpMethodPassword}
-	if user != nil && user.MfaEnrolled {
-		methods = append(methods, StepUpMethodTOTP)
-	}
-	return methods
-}
 
 // StepUpDeps は CompleteStepUp の依存。SessionManager は step_up_at の刻印に使う。
 // WebAuthn / RecoveryCodeRepo は passkey / recovery code による step-up に使い、

@@ -19,15 +19,12 @@ func mustUUID(t *testing.T) string {
 	return id
 }
 
-func TestLoginSessionAndRequestValidateHappyAndFailure(t *testing.T) {
+func TestLoginSessionValidate(t *testing.T) {
 	now := time.Now().UTC()
 
 	validSession := sessiondomain.LoginSession{ID: mustUUID(t), UserID: "user_1", AMR: []string{"pwd"}, ACR: "1", ExpiresAt: now}
 	badSession := validSession
 	badSession.AMR = nil
-
-	validLoginReq := sessiondomain.LoginRequest{RequestID: mustUUID(t), Username: "alice", Password: "pw"}
-	badLoginReq := sessiondomain.LoginRequest{RequestID: "not-a-uuid", Username: "alice", Password: "pw"}
 
 	cases := []struct {
 		name    string
@@ -36,8 +33,6 @@ func TestLoginSessionAndRequestValidateHappyAndFailure(t *testing.T) {
 	}{
 		{"session ok", validSession, false},
 		{"session bad", badSession, true},
-		{"login req ok", validLoginReq, false},
-		{"login req bad", badLoginReq, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

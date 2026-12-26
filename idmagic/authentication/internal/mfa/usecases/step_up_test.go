@@ -23,17 +23,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-func TestAvailableStepUpMethods(t *testing.T) {
-	t.Parallel()
-	if got := AvailableStepUpMethods(&userdomain.User{}); len(got) != 1 || got[0] != StepUpMethodPassword {
-		t.Fatalf("no MFA: got %v", got)
-	}
-	got := AvailableStepUpMethods(&userdomain.User{MfaEnrolled: true})
-	if len(got) != 2 || got[1] != StepUpMethodTOTP {
-		t.Fatalf("MFA enrolled: got %v", got)
-	}
-}
-
 func newStepUpFixture(t *testing.T, now time.Time) (StepUpDeps, *sessionusecases.SessionManager, *[]spec.DomainEvent) {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())

@@ -53,7 +53,7 @@ func TestGroupImportReconciliationEmitsAfterCommitAndDeduplicates(t *testing.T) 
 			t.Fatalf("event=%+v job=%+v params=%+v", enqueued, stored, params)
 		}
 		events = append(events, event)
-	}, audit.RecordWriterInTx)
+	}, audit.RecordWriterInTxCapturing(nil))
 	if err := committer.CommitGroupImportRow(ctx, mutation); err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +77,7 @@ func TestGroupImportReconciliationRollsBackOnCommitFailure(t *testing.T) {
 	var events []spec.DomainEvent
 	committer := NewGroupImportCommitter(commitFailureDB{DB: db}, tenancy.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, func(event spec.DomainEvent) {
 		events = append(events, event)
-	}, audit.RecordWriterInTx)
+	}, audit.RecordWriterInTxCapturing(nil))
 	err := committer.CommitGroupImportRow(ctx, mutation)
 	if !errors.Is(err, errReconcileCommit) {
 		t.Fatalf("error=%v, want injected commit failure", err)
@@ -142,7 +142,7 @@ func TestGroupImportCommitterRejectsMissingDependencies(t *testing.T) {
 			quotas := tenancy.QuotaRepositoryInTx
 			enqueuers := jobs.NewEnqueuerInTx
 			emit := func(spec.DomainEvent) {}
-			auditInTx := audit.RecordWriterInTx
+			auditInTx := audit.RecordWriterInTxCapturing(nil)
 			switch missing {
 			case "database":
 				pool = nil

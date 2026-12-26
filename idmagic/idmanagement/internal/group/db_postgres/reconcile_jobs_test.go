@@ -39,7 +39,7 @@ func TestGroupImportReconciliationRejectsAnActiveJobQuota(t *testing.T) {
 	err := NewGroupImportCommitter(db, tenancy.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, func(event spec.DomainEvent) {
 		assertGroupUsage(ctx, t, quotas, tenant.ID, 0)
 		events = append(events, event)
-	}, audit.RecordWriterInTx).CommitGroupImportRow(ctx, mutation)
+	}, audit.RecordWriterInTxCapturing(nil)).CommitGroupImportRow(ctx, mutation)
 	var exceeded *tenancydomain.QuotaExceededError
 	if !errors.As(err, &exceeded) || exceeded.Resource != tenancydomain.ResourceActiveJobs {
 		t.Fatalf("CommitGroupImportRow error = %v, want active_jobs quota refusal", err)

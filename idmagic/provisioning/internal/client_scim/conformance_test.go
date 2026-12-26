@@ -3,6 +3,7 @@ package client_scim
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -241,8 +242,7 @@ func TestClient_UnknownErrorStatusIsNotRetryable(t *testing.T) {
 	if err == nil {
 		t.Fatal("CreateUser() on 400 should fail")
 	}
-	var retryable *provisioningports.RetryableError
-	if provisioningports.AsRetryableError(err, &retryable) {
+	if _, ok := errors.AsType[*provisioningports.RetryableError](err); ok {
 		t.Errorf("CreateUser() on 400 error = %v, 再試行可能として扱ってはならない", err)
 	}
 	var conflict *provisioningports.ConflictError

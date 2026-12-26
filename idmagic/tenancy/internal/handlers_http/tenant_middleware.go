@@ -46,19 +46,6 @@ func (d TenantResolver) ResolvePathTenant(next echo.HandlerFunc) echo.HandlerFun
 	}
 }
 
-// ResolveDefaultRealmTenant は path から realm を読まず、固定で default realm の
-// テナントを resolve する。URL prefix は /realms/default になり、cookie path が
-// そのまま control-plane endpoint を覆う (cross-tenant cookie 漏れを避けるための
-// §1 の選択)。テナント横断操作である /realms/default/admin/tenants 等で使う。
-func (d TenantResolver) ResolveDefaultRealmTenant(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c *echo.Context) error {
-		if _, ok := d.hostRealm(c.Request().Host); ok {
-			return tenantNotFound(c)
-		}
-		return d.resolveTenant(c, next, tenancydomain.DefaultRealm, tenancydomain.TenantEndpointStylePath)
-	}
-}
-
 // hostRealm は Host から subdomain style の realm ラベルを取り出す。
 // TenantBaseDomain が未設定なら常に不一致 — host 解決を丸ごと無効化する。
 func (d TenantResolver) hostRealm(host string) (string, bool) {

@@ -57,14 +57,6 @@ func TransitionAuthorizationCodeFlow(from AuthorizationCodeFlowState, event Auth
 	return "", fmt.Errorf("no transition from %q on event %q", from, event)
 }
 
-func IsAuthorizationCodeFlowTerminal(s AuthorizationCodeFlowState) bool {
-	switch s {
-	case AuthFlowExchanged, AuthFlowRejected, AuthFlowExpired:
-		return true
-	}
-	return false
-}
-
 // ===============================================================
 // AuthorizationCodeRecordLifecycle 状態機械
 //
@@ -96,12 +88,4 @@ func TransitionAuthorizationCodeRecord(from AuthorizationCodeRecordState, event 
 		}
 	}
 	return "", fmt.Errorf("no transition from %q on event %q", from, event)
-}
-
-func IsAuthorizationCodeRecordTerminal(s AuthorizationCodeRecordState) bool {
-	switch s {
-	case AuthCodeRecordRedeemed, AuthCodeRecordExpired:
-		return true
-	}
-	return false
 }

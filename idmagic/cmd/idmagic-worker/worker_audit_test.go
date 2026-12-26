@@ -56,7 +56,7 @@ func TestDataExportRecordsSucceededAuditEvent(t *testing.T) {
 	}
 	idmModule := idmanagement.NewPostgresModule(db).WithPostgresImports(db, idmanagement.PostgresImportDeps{
 		QuotasInTx:  tenancypostgres.QuotaRepositoryInTx,
-		AuditInTx:   audit.RecordWriterInTx,
+		AuditInTx:   audit.RecordWriterInTxCapturing(nil),
 		HistoryInTx: authentication.PasswordHistoryWriterInTx,
 	})
 	userID, _ := spec.NewUUIDv4()

@@ -31,7 +31,7 @@ func TestUserImportRollsBackWhenHistoryOrAuditFails(t *testing.T) {
 				ID: newUUID(t), TenantID: tenant.ID, PreferredUsername: uniqueID("atomic-row"),
 				PasswordHash: "encoded", Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 			}
-			committer := NewUserImportCommitter(failImportDB{DB: db, table: table}, tenancy.QuotaRepositoryInTx, audit.RecordWriterInTx, authentication.PasswordHistoryWriterInTx)
+			committer := NewUserImportCommitter(failImportDB{DB: db, table: table}, tenancy.QuotaRepositoryInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx)
 			err := committer.CommitUserImportRow(ctx, userports.UserImportRowMutation{
 				After: user, ActorUserID: actor.ID, AuditEventType: "UserCreated", Changed: []string{"password"},
 				ConsumesUserQuota: true, PasswordHistoryHash: "encoded", Now: now,
@@ -65,7 +65,7 @@ func TestUserImportRequiresTransactionalDependencies(t *testing.T) {
 		t.Run(missing, func(t *testing.T) {
 			var pool sharedpg.DB = db
 			quotas := tenancy.QuotaRepositoryInTx
-			audits := audit.RecordWriterInTx
+			audits := audit.RecordWriterInTxCapturing(nil)
 			history := authentication.PasswordHistoryWriterInTx
 			switch missing {
 			case "database":

@@ -76,6 +76,6 @@
 
 ## セキュリティ上の考慮
 
-失効エポックの前進（`AdvanceRevocationEpoch`）と参照（`CheckRevocationEpoch`）は HTTP に公開せず、ドメインイベントと `OAuth2` の `Introspect` からの内部の呼び出しに限る。
+失効エポックの前進（`AdvanceRevocationEpoch`）と参照は HTTP に公開せず、ドメインイベントと `OAuth2` の `Introspect` からの内部の呼び出しに限る。
 エポックを巻き戻す操作は、どの権限にも存在しない。
 失効エポックを判定できない場合は、トークンを無効とみなす。

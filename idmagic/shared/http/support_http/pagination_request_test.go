@@ -75,11 +75,11 @@ func TestParsePageRequestRejectsInvalidCursor(t *testing.T) {
 	}
 }
 
-func TestParsePageRequestRoundTripsWithSetNextLink(t *testing.T) {
+func TestParsePageRequestRoundTripsWithSetPageLinks(t *testing.T) {
 	codec := NewCursorCodec([]byte("secret"))
 	c := newPageCtx(t, "limit=2")
-	if err := SetNextLink(c, codec, "http://idp.test", "tenant-1", "ListThings", "bravo", "id-2", true); err != nil {
-		t.Fatalf("SetNextLink failed: %v", err)
+	if err := SetPageLinks(c, codec, "http://idp.test", "tenant-1", "ListThings", "", "", "bravo", "id-2", false, true); err != nil {
+		t.Fatalf("SetPageLinks failed: %v", err)
 	}
 	link := c.Response().Header().Get("Link")
 	if link == "" {
@@ -114,22 +114,22 @@ func TestParsePageRequestRejectsCursorFromDifferentQuery(t *testing.T) {
 	}
 }
 
-func TestSetNextLinkNoopWithoutMore(t *testing.T) {
+func TestSetPageLinksNoopWithoutMore(t *testing.T) {
 	codec := NewCursorCodec([]byte("secret"))
 	c := newPageCtx(t, "limit=2")
-	if err := SetNextLink(c, codec, "http://idp.test", "tenant-1", "ListThings", "bravo", "id-2", false); err != nil {
-		t.Fatalf("SetNextLink failed: %v", err)
+	if err := SetPageLinks(c, codec, "http://idp.test", "tenant-1", "ListThings", "", "", "bravo", "id-2", false, false); err != nil {
+		t.Fatalf("SetPageLinks failed: %v", err)
 	}
 	if link := c.Response().Header().Get("Link"); link != "" {
 		t.Fatalf("expected no Link header, got %q", link)
 	}
 }
 
-func TestSetNextLinkIssuesVersionThreeForwardCursorWithoutExpiry(t *testing.T) {
+func TestSetPageLinksIssuesVersionThreeForwardCursorWithoutExpiry(t *testing.T) {
 	codec := NewCursorCodec([]byte("secret"))
 	c := newPageCtx(t, "limit=2")
-	if err := SetNextLink(c, codec, "http://idp.test", "tenant-1", "ListThings", "bravo", "id-2", true); err != nil {
-		t.Fatalf("SetNextLink failed: %v", err)
+	if err := SetPageLinks(c, codec, "http://idp.test", "tenant-1", "ListThings", "", "", "bravo", "id-2", false, true); err != nil {
+		t.Fatalf("SetPageLinks failed: %v", err)
 	}
 
 	link := c.Response().Header().Get("Link")
