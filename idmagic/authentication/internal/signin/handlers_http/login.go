@@ -115,65 +115,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 		}
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: input.ReturnTo})
 	}
-	decision, err := authorization.Requirement(c, authn)
-	if err != nil {
-		return err
-	}
-	if !decision.TenantDefault {
-		if decision.StepUpRequired {
-			// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる。成立すると
-			// authn は tdev 込みへ昇格するので、そのまま通常の完了経路へ落ちる。
-			// 再認証を伴う MFA の要求では記憶済みの端末を照合しない (REQ-AUTHENTICATION-027)。
-			// 照合すると Cookie を回転させるだけで、充足には数えない。
-			trustedAllowed := decision.TrustedDeviceAllowed && !decision.Requested.ExcludesTrustedDevice()
-			trusted, err := d.trustedDeviceSatisfiesSecondFactor(c, trustedAllowed, authn)
-			if err != nil {
-				return err
-			}
-			if trusted {
-				// 第二要素の不足がこの decision の唯一の拒否理由だったので、昇格した
-				// 時点で下の !decision.Allowed による拒否も当たらない。
-				decision.Allowed = true
-			} else {
-				if len(d.secondFactorMethods(c, authn.UserID)) == 0 {
-					// リスクの規則の追加認証では、パスワードを持つ攻撃者に第二要素を登録させない (REQ-APPLICATION-016)。
-					if !decision.EnrollmentAllowed {
-						return writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
-					}
-					enrollment, policyErr := authorization.EnrollmentPolicy(c, decision.ApplicationID)
-					if policyErr != nil {
-						return policyErr
-					}
-					if begun, err := d.beginMfaEnrollment(c, authn, enrollment); err != nil {
-						return err
-					} else if begun {
-						return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: support.TenantRoute(c, "/mfa-enrollment")})
-					}
-					return writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
-				}
-				pending, err := d.requireSecondFactor(c.Request().Context(), c, authn.SessionID)
-				if err != nil {
-					return err
-				}
-				if pending == nil {
-					return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The session has expired.")
-				}
-				d.setSessionCookie(c, pending.SessionID)
-				return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
-			}
-		}
-		if !decision.Allowed {
-			return writeDeniedAuthorization(c, authorization, "access_denied", "The user is not allowed to access this application.")
-		}
-	}
-	if decision.TenantDefault {
-		if redirected, err := d.enforceDefaultSignInPolicy(c, authn, true); err != nil {
-			return err
-		} else if redirected {
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
-		}
-	}
-	if handled, err := d.enforceRequestedAssurance(c, authorization, decision.Requested, authn); err != nil || handled {
+	if handled, err := d.satisfySignInRequirement(c, authorization, authn); err != nil || handled {
 		return err
 	}
 	d.emitAuthenticationSuccess(c, authTime, user, authn, authorization.ClientID())
@@ -186,6 +128,72 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
 	}
 	return authorization.ContinueAfterPassword(c, authn)
+}
+
+// satisfySignInRequirement は、認可要求の続きが求めるサインインポリシーと認証の水準を、authn に
+// 満たさせる。拒否か追加の認証への遷移の応答を書いたときは handled=true を返す。
+func (d Deps) satisfySignInRequirement(
+	c *echo.Context, authorization signinports.Authorization, authn *authdomain.AuthenticationContext,
+) (handled bool, err error) {
+	decision, err := authorization.Requirement(c, authn)
+	if err != nil {
+		return true, err
+	}
+	if !decision.TenantDefault {
+		if decision.StepUpRequired {
+			// 記憶済みの信頼済みデバイスは第二要素の提示を省略できる。成立すると
+			// authn は tdev 込みへ昇格するので、そのまま通常の完了経路へ落ちる。
+			// 再認証を伴う MFA の要求では記憶済みの端末を照合しない (REQ-AUTHENTICATION-027)。
+			// 照合すると Cookie を回転させるだけで、充足には数えない。
+			trustedAllowed := decision.TrustedDeviceAllowed && !decision.Requested.ExcludesTrustedDevice()
+			trusted, err := d.trustedDeviceSatisfiesSecondFactor(c, trustedAllowed, authn)
+			if err != nil {
+				return true, err
+			}
+			if trusted {
+				// 第二要素の不足がこの decision の唯一の拒否理由だったので、昇格した
+				// 時点で下の !decision.Allowed による拒否も当たらない。
+				decision.Allowed = true
+			} else {
+				if len(d.secondFactorMethods(c, authn.UserID)) == 0 {
+					// リスクの規則の追加認証では、パスワードを持つ攻撃者に第二要素を登録させない (REQ-APPLICATION-016)。
+					if !decision.EnrollmentAllowed {
+						return true, writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
+					}
+					enrollment, policyErr := authorization.EnrollmentPolicy(c, decision.ApplicationID)
+					if policyErr != nil {
+						return true, policyErr
+					}
+					if begun, err := d.beginMfaEnrollment(c, authn, enrollment); err != nil {
+						return true, err
+					} else if begun {
+						return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: support.TenantRoute(c, "/mfa-enrollment")})
+					}
+					return true, writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
+				}
+				pending, err := d.requireSecondFactor(c.Request().Context(), c, authn.SessionID)
+				if err != nil {
+					return true, err
+				}
+				if pending == nil {
+					return true, support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The session has expired.")
+				}
+				d.setSessionCookie(c, pending.SessionID)
+				return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
+			}
+		}
+		if !decision.Allowed {
+			return true, writeDeniedAuthorization(c, authorization, "access_denied", "The user is not allowed to access this application.")
+		}
+	}
+	if decision.TenantDefault {
+		if redirected, err := d.enforceDefaultSignInPolicy(c, authn, true); err != nil {
+			return true, err
+		} else if redirected {
+			return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
+		}
+	}
+	return d.enforceRequestedAssurance(c, authorization, decision.Requested, authn)
 }
 
 func (d Deps) enforceDefaultSignInPolicy(

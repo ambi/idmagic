@@ -44,9 +44,17 @@ func HandleChangePasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The current and new passwords are required.")
 	}
 
+	if err := ApplyChange(d, c, authn.UserID, input.CurrentPassword, input.NewPassword); err != nil {
+		return WriteChangeRefused(c, err)
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.NoContent(http.StatusNoContent)
+}
+
+// ApplyChange は、要求のテナントのポリシーで userID のパスワードを変える (REQ-AUTHENTICATION-010)。
+func ApplyChange(d httpdeps.Deps, c *echo.Context, userID, current, replacement string) error {
 	ctx := c.Request().Context()
-	snap := passwordusecases.ResolveTenantPolicy(ctx)
-	_, err = passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
+	_, err := passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
 		UserRepo:                d.UserRepo,
 		PasswordDelegation:      d.PasswordDelegation,
 		PasswordHasher:          d.PasswordHasher,
@@ -54,19 +62,23 @@ func HandleChangePasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 		BreachedPasswordChecker: d.BreachedPasswordChecker,
 		TrustedDevices:          d.TrustedDeviceRevoker(),
 		Emit:                    d.LegacyEmit(),
-		Policy:                  snap,
+		Policy:                  passwordusecases.ResolveTenantPolicy(ctx),
 	}, passwordusecases.ChangePasswordInput{
-		Sub:             authn.UserID,
-		CurrentPassword: input.CurrentPassword,
-		NewPassword:     input.NewPassword,
+		Sub:             userID,
+		CurrentPassword: current,
+		NewPassword:     replacement,
 		Now:             time.Now().UTC(),
 	})
+	return err
+}
+
+// WriteChangeRefused は、ApplyChange が返した失敗を応答へ写す。
+//
+//status:follow
+func WriteChangeRefused(c *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, passwordports.ErrPasswordDelegated):
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Change the password in the source directory.")
-	case err == nil:
-		c.Response().Header().Set("Cache-Control", "no-store")
-		return c.NoContent(http.StatusNoContent)
 	case errors.Is(err, passwordusecases.ErrUserNotFound):
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The authenticated session is invalid.")
 	case errors.Is(err, passwordusecases.ErrCurrentPasswordMismatch):
