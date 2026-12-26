@@ -5,6 +5,7 @@ import (
 	"uuid"
 
 	upstreamoauthdomain "github.com/ambi/idmagic/backend/upstreamoauth/internal/domain"
+	upstreamoauthports "github.com/ambi/idmagic/backend/upstreamoauth/internal/ports"
 )
 
 // CreateConnector はコネクタを作る (REQ-UPSTREAMOAUTH-001)。
@@ -37,6 +38,8 @@ type ConnectorChanges struct {
 	Status                                                                                 *upstreamoauthdomain.ConnectorStatus
 	TokenEndpointAuthMethod                                                                *upstreamoauthdomain.TokenEndpointAuthMethod
 	AllowedScopes                                                                          *[]string
+	// ExpectedVersion は呼び出し元が読んだ版で、保存の値と異なれば ErrConnectorConflict で拒む。nil なら照合しない。
+	ExpectedVersion *int64
 }
 
 func (c ConnectorChanges) apply(connector *upstreamoauthdomain.Connector) {
@@ -62,6 +65,9 @@ func UpdateConnector(ctx context.Context, deps Deps, tenantID, id string, change
 	connector, err := GetConnector(ctx, deps, tenantID, id)
 	if err != nil {
 		return nil, err
+	}
+	if changes.ExpectedVersion != nil && *changes.ExpectedVersion != connector.Version {
+		return nil, upstreamoauthports.ErrConnectorConflict
 	}
 	stored := *connector
 	changes.apply(connector)

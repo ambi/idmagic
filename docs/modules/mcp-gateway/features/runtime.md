@@ -10,7 +10,10 @@
 | 行為者 | ゲートウェイを配置する運用者、MCP クライアント、McpGateway |
 | 扱わないもの | トークンの発行、割当、主体の判定と、承認の起票と使用は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
 
-ゲートウェイは単体のバイナリで、永続の状態を持たない。
+ゲートウェイは単体のバイナリである。
+上流と規則は設定ファイルから読むか、[管理の構成](management.md)で自身の DB から読む。
+この文書の要求の解釈、判定、転送は、どちらの構成にも適用する。
+永続の状態は、管理の構成と上流 OAuth を使う構成だけが、ゲートウェイ専用の DB に持つ。
 IdMagic または設定した IdP の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数だけをプロセスのメモリーに持つ。
 対象は [MCP の 2026-07-28 バージョン](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
 配置、IdMagic 側の準備、障害時の運用の手順は [MCP ゲートウェイの導入と運用](../../../runbooks/mcp-gateway.md)が扱う。
@@ -26,7 +29,8 @@ IdMagic または設定した IdP の公開鍵、使用済みの DPoP の証明�
 | `mode` | `proxy` は自分で上流へ転送する。`envoy_ext_authz` は Envoy の判定の入口になり、転送しない | `proxy` |
 | `listen` | MCP クライアントか Envoy を受ける待ち受けのアドレス | 必須 |
 | `metrics_listen` | 指標を公開する待ち受けのアドレス | なし（公開しない） |
-| `upstreams` | 上流の一覧。1〜50 件で、各項目は次の表の項目を持つ | 必須 |
+| `management` | 上流と規則を自身の DB で管理する構成の設定。[起動時の設定](management.md#起動時の設定)に従い、`upstreams`、`idmagic`、`identity_provider`、`upstream_oauth` と併せて書けない | なし |
+| `upstreams` | 上流の一覧。1〜50 件で、各項目は次の表の項目を持つ | `management` がなければ必須 |
 | `idmagic` | IdMagic とつなぐ構成の設定。`identity_provider` とはどちらか一方だけを書く | なし |
 | `idmagic.realm_url` | テナントの realm の `https://` の URL | `idmagic` では必須 |
 | `idmagic.ca_file` | IdMagic のサーバーの証明書を検証する CA の PEM。省くと OS の信頼する CA を使う | なし |
@@ -464,9 +468,10 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### REQ-MCPGATEWAY-026 別の IdP の構成は、IdMagic の拡張を要する設定を起動時に拒否する
 
-- `idmagic` と `identity_provider` の両方があるか、どちらもない場合、McpGateway は、起動しない。
+- `management` を書かず、`idmagic` と `identity_provider` の両方があるか、どちらもない場合、McpGateway は、起動しない。
 - `identity_provider` の `issuer` が `https://` の URL でないか、`token_types`、`signing_algorithms`、`scope_claim` が定めた値以外を含むか、`token_types` か `signing_algorithms` が空の一覧である場合、McpGateway は、起動しない。
 - `identity_provider` の構成が[使えない設定](#別の-idp-のトークン)を持つ場合、McpGateway は、設定の項目と、IdMagic を要することを理由に示し、起動しない。
+- `management` を書かず、`identity_provider` が `subject_claim` を持つ場合、McpGateway は、起動しない。
 - 二つの上流の `audience` が同じ場合、McpGateway は、起動しない。
 - `idmagic` の構成が `audience` を持つ場合、McpGateway は、起動しない。
 - **判断**：使えない設定を無視しない。承認や上限が効いていると、運用者に思わせないためである。

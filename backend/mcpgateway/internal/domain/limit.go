@@ -21,6 +21,8 @@ type Principal struct {
 	Type       string
 	AgentID    string
 	AgentChain []string
+	// ConnectionSubject は外部サービスの接続の本人を表すクレームの値で、クレームがなければ空である (REQ-MCPGATEWAY-036)。
+	ConnectionSubject string
 }
 
 // LimitSubject は上限の単位の値を、回数の上限の表に従って導く (REQ-MCPGATEWAY-021)。

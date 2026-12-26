@@ -92,6 +92,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | 下流の外部受信者 | 配信先が正しいこと。受信側が署名を検証すること |
 | マネージド型 MCP Gateway と上流 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。呼び出し元が送った資格情報と本人の識別情報 |
 | セルフホスト型 Gateway の REST 上流 | 配置先の運用者が選んだ固定の HTTPS 宛先。閉域の宛先も許すため、到達範囲は運用者が管理する。呼び出し元の引数では操作と宛先を増やさず、上流のヘッダーとリダイレクトをクライアントへ渡さない |
+| 管理の構成のセルフホスト型 Gateway | テナントの管理者が登録した上流の URL と DNS の応答。経路のテナントと、セッション、トークンの発行者、宛先の一致。同じオリジンを共有するほかのテナントの画面 |
 | 公開された MCP サーバーからの取得 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。PRM が宣言する認可サーバーとスコープ、`tools/list` の名前と説明。MCP サーバーへ渡した一覧取得用のトークンの使われ方 |
 | SSF の受信側のクライアント | 指定した配送先と `events_requested`。発行済みのトークンが今の許可を表すこと。自身のストリームだけを操作すること |
 | 永続化と非同期実行 | ジョブの `params` と `result` の中身。ハンドラーが 1 回だけ動くこと |
@@ -300,6 +301,11 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-131 | Elevation of privilege | セルフホスト型 Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
 | THREAT-138 | Spoofing | DPoP の必須を宣言しない MCP サーバー宛ての Bearer トークンが盗まれ、期限までほかの提示者に使われる | OAuth2 | REQ-OAUTH2-137、REQ-OAUTH2-133: 宣言した MCP サーバーでは束縛を必須とし、宣言がなければ有効期間を最長 600 秒に限る。提示者は区別できない | `accepted` |
 | THREAT-142 | Spoofing | 別の IdP とつなぐセルフホスト型 Gateway に、同じ IdP の ID トークンか別の宛先のアクセストークンを提示し、ツールを呼び出す | McpGateway | REQ-MCPGATEWAY-025、REQ-MCPGATEWAY-026: 発行者、宛先、署名の方式と `typ` の検証、`at+jwt` 以外でのスコープのクレームの必須、上流の間での宛先の重複の拒否 | `covered` |
+| THREAT-143 | Elevation of privilege | 管理の構成の Gateway で、あるテナントのセッション、トークン、コネクタの識別子を使い、別のテナントの設定、資格情報、接続を読み書きする | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-029: 経路によるテナントの決定、テナントと画面に束縛した cookie、テナントの発行者と公開 URL の検証、テナントに限った保存先 | `covered` |
+| THREAT-144 | Information disclosure | テナントの管理者が上流に内部のアドレスを登録し、別のテナントの内部網やクラウドのメタデータを読む | McpGateway | REQ-MCPGATEWAY-033: 接続時のアドレスの検査と、運用者が明示した範囲だけの許可 | `covered` |
+| THREAT-145 | Tampering | 管理者のブラウザーに別のサイトから変更の要求を送らせるか、設定の値にスクリプトを含めて管理画面で動かす | McpGateway | REQ-MCPGATEWAY-029: `Origin` と CSRF の値の検証。画面は値を文字として描き、Content Security Policy で自身のスクリプトだけを許す | `covered` |
+| THREAT-146 | Elevation of privilege | 規則を厳しくした後も、設定を読めない台が古い規則で許可し続ける | McpGateway | REQ-MCPGATEWAY-031: 1 秒ごとの版の確認と、確認できないときの拒否 | `covered` |
+| THREAT-147 | Elevation of privilege | 別の IdP で無効にした本人の接続が残り、発行済みのトークンで使われる | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-037: 管理者による接続の削除。発行済みのトークンの期限までの利用は、削除するまで防がない | `accepted` |
 | THREAT-132 | Information disclosure | ログイン連携型 Gateway が未選択の接続先や別テナントの割当を ID トークンから読む | Application, OAuth2 | REQ-APPLICATION-023、REQ-OAUTH2-138 | `covered` |
 | THREAT-133 | Elevation of privilege | Gateway のセッションに残った古い段階のクレームで、割当を縮小した後も上位のツールを呼び出す | OAuth2, Provisioning | REQ-OAUTH2-138: ID トークン発行時の再評価。Gateway のセッションの短縮と SCIM による停止を運用で設定する | `accepted` |
 

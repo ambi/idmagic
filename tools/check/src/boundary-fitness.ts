@@ -27,7 +27,12 @@ export type GoSource = {
 }
 
 export type BoundaryViolationKind =
-  'private-import' | 'module-cycle' | 'shared-dependency' | 'composition-import' | 'table-write'
+  | 'private-import'
+  | 'module-cycle'
+  | 'shared-dependency'
+  | 'composition-import'
+  | 'table-write'
+  | 'standalone-gateway'
 
 export type BoundaryViolation = {
   id: string

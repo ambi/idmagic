@@ -115,6 +115,7 @@
 - 連携の開始と解除を受けたとき、UpstreamOAuth は、セッションと CSRF を検証する。
 - 接続と更新のリースを保存するとき、UpstreamOAuth は、同じ配置の PostgreSQL を使い、暗号化の鍵に配置先の鍵セットまたは OpenBao Transit を使う。
 - 利用者のライフサイクルの SET を受けたとき、UpstreamOAuth は、署名、発行者、宛先、主体を照合し、RISC の無効化、再有効化、永久削除を反映する。
+- Gateway の[管理の構成](../../mcp-gateway/features/management.md#req-mcpgateway-036-本人はテナントの-idp-でログインし外部サービスの接続と解除をゲートウェイの画面で行う)では、UpstreamOAuth は、テナントの接続画面の経路でテナントの IdP による本人認証を行い、コネクタの定義を同じ PostgreSQL に保存する。
 
 ## 実現方式
 

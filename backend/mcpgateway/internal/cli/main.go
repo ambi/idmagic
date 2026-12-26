@@ -11,9 +11,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/approval_http"
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/proxy_http"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -37,94 +35,57 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 	if err != nil {
 		return nil, err
 	}
-	var evaluationTransport http.RoundTripper = &http.Transport{TLSClientConfig: config.TLS, ForceAttemptHTTP2: true}
-	if idmagic != nil {
-		evaluationTransport = idmagic
-	}
-	var upstreamTransport http.RoundTripper = &http.Transport{ForceAttemptHTTP2: true}
-	if len(upstreamOverride) != 0 && upstreamOverride[0] != nil {
+	var upstreamTransport http.RoundTripper
+	if len(upstreamOverride) != 0 {
 		upstreamTransport = upstreamOverride[0]
 	}
 	metrics := proxy_http.NewMetrics()
-	backchannel := &http.Client{
-		Transport: evaluationTransport, Timeout: config.Timeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	var evaluator proxy_http.Approver
-	if config.ClientID != "" && config.ClientSecret != "" {
-		evaluator = approval_http.Client{
-			ApprovalURL: config.RealmURL + "/resource-access/approval",
-			ClientID:    config.ClientID, ClientSecret: config.ClientSecret,
-			HTTPClient: backchannel,
-		}
-	}
 	logger := slog.New(slog.NewJSONHandler(audit, nil))
-	var connections selfhost.Module
-	var browser http.Handler
-	var tenant string
-	closeConnections := func() {}
-	emit := func(event spec.DomainEvent) {
-		if raw, err := spec.MarshalDomainEvent(event); err == nil {
-			logger.Info("upstream OAuth event", "event", event.EventType(), "payload", json.RawMessage(raw))
+	if config.Management != nil {
+		handler, closeManagement, err := loadManagement(ctx, config, logger, metrics, idmagic, upstreamTransport)
+		if err != nil {
+			return nil, err
 		}
+		return &Gateway{Config: config, Handler: handler, Metrics: metrics.Handler(), Close: closeManagement}, nil
 	}
+	backchannel := newBackchannel(config.Identity, idmagic)
+	shared := assembly{
+		identity: config.Identity, envoyExtAuthz: config.EnvoyExtAuthz, allowedOrigins: config.AllowedOrigins, maxBodyBytes: config.MaxBodyBytes,
+		backchannel: backchannel, transport: upstreamTransport, logger: logger, metrics: metrics,
+	}
+	if shared.transport == nil {
+		shared.transport = &http.Transport{ForceAttemptHTTP2: true}
+	}
+	var browser http.Handler
+	closeConnections := func() {}
 	if config.UpstreamOAuth != nil {
-		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
-		module, cipher, namespace, closeDB, err := selfhost.Open(ctx, *config.UpstreamOAuth, config.RealmURL)
+		ctx, cancel := context.WithTimeout(ctx, startupTimeout)
+		module, cipher, tenant, closeDB, err := selfhost.Open(ctx, *config.UpstreamOAuth, config.RealmURL)
 		cancel()
 		if err != nil {
 			return nil, err
 		}
-		connections, tenant, closeConnections = module, namespace, closeDB
-		if len(upstreamOverride) != 0 && upstreamOverride[0] != nil {
-			connections = connections.WithUpstreamHTTPClient(&http.Client{Transport: upstreamOverride[0]})
+		closeConnections = closeDB
+		if upstreamTransport != nil {
+			module = module.WithUpstreamHTTPClient(&http.Client{Transport: upstreamTransport})
 		}
+		emit := eventLogger(logger)
 		verifier := &verification_http.Verifier{RealmURL: config.RealmURL, Client: backchannel}
-		ui, err := selfhost.NewBrowser(*config.UpstreamOAuth, config.RealmURL, tenant, connections, cipher, backchannel, verifier.VerifyIDToken, verifier.VerifySecurityEvent, emit)
+		ui, err := selfhost.NewBrowser(*config.UpstreamOAuth, config.RealmURL, tenant, module, cipher, backchannel, verifier.VerifyIDToken, verifier.VerifySecurityEvent, emit)
 		if err != nil {
 			closeConnections()
 			return nil, err
 		}
 		browser = ui.Handler()
+		shared.connections = connectionForwarder{module: module, tenant: tenant, url: config.UpstreamOAuth.PublicURL + selfhost.Path, caller: directCaller, emit: emit}
 	}
 	// 上流ごとに手元の検証、規則、上限の回数、下流の交換を分け、要求の経路で選ぶ (REQ-MCPGATEWAY-022)。
 	handlers := make([]*proxy_http.Handler, 0, len(config.Upstreams))
 	for _, upstream := range config.Upstreams {
-		var downstream proxy_http.Exchanger
-		var restExchange func(context.Context, string, string, string, string) (exchange_http.Credential, error)
-		if upstream.DownstreamResource != "" {
-			client := exchange_http.Client{
-				TokenURL: config.RealmURL + "/token", ClientID: config.ClientID, ClientSecret: config.ClientSecret,
-				Resource: upstream.DownstreamResource, Key: upstream.DownstreamKey, HTTPClient: backchannel,
-			}
-			downstream, restExchange = client, client.ExchangeFor
-		}
-		options := proxy_http.Options{
-			Resource: upstream.Resource, Scopes: upstream.Scopes, Upstream: upstream.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, AuthorizationServer: config.AuthorizationServer,
-			AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: upstream.Rules, Limits: &mcpgatewaydomain.LimitCounter{},
-			Tokens: &verification_http.Verifier{
-				RealmURL: config.AuthorizationServer, Resource: upstream.Resource.String(), Client: backchannel, External: upstream.TokenConditions,
-			},
-			Approver:        evaluator,
-			Downstream:      downstream,
-			REST:            upstream.REST,
-			RESTExchange:    restExchange,
-			RequestStateKey: mcpgatewaydomain.RequestStateKey(config.ClientSecret),
-			Audit:           logger,
-			Metrics:         metrics,
-			Transport:       upstreamTransport,
-		}
-		if upstream.ConnectorID != "" {
-			options.ConnectorID = upstream.ConnectorID
-			options.ConnectionURL = config.UpstreamOAuth.PublicURL + selfhost.Path
-			options.UpstreamOAuth = func(ctx context.Context, caller selfhost.Caller, request *http.Request) (*http.Response, error) {
-				defer func() { _ = request.Body.Close() }()
-				body, err := io.ReadAll(request.Body)
-				if err != nil {
-					return nil, err
-				}
-				return connections.ForwardMCP(ctx, selfhost.ForwardRequest{TenantID: tenant, ConnectorID: upstream.ConnectorID, URL: request.URL.String(), Method: request.Method, Caller: caller, Headers: request.Header, Body: body}, emit)
-			}
+		options := shared.options(upstream)
+		options.Limits = &mcpgatewaydomain.LimitCounter{}
+		options.Tokens = &verification_http.Verifier{
+			RealmURL: config.AuthorizationServer, Resource: upstream.Resource.String(), Client: backchannel, External: upstream.TokenConditions,
 		}
 		handler, err := proxy_http.NewHandler(options)
 		if err != nil {
@@ -142,6 +103,12 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 		handler = mux
 	}
 	return &Gateway{Config: config, Handler: handler, Metrics: metrics.Handler(), Close: closeConnections}, nil
+}
+
+func logEvent(logger *slog.Logger, event spec.DomainEvent) {
+	if raw, err := spec.MarshalDomainEvent(event); err == nil {
+		logger.Info("upstream OAuth event", "event", event.EventType(), "payload", json.RawMessage(raw))
+	}
 }
 
 // Main は引数の設定で待ち受け、ctx の終了で止まる。

@@ -23,6 +23,7 @@ type Querier interface {
 	FindConnector(ctx context.Context, arg FindConnectorParams) (*UpstreamOauthConnector, error)
 	FindSubjectStatus(ctx context.Context, arg FindSubjectStatusParams) (string, error)
 	InsertConnector(ctx context.Context, arg InsertConnectorParams) (int64, error)
+	ListConnectionUsagesByTenant(ctx context.Context, tenantID string) ([]*ListConnectionUsagesByTenantRow, error)
 	ListConnectionsByUser(ctx context.Context, arg ListConnectionsByUserParams) ([]*UpstreamOauthConnection, error)
 	ListConnectionsPendingReencryption(ctx context.Context, arg ListConnectionsPendingReencryptionParams) ([]*UpstreamOauthConnection, error)
 	ListConnectors(ctx context.Context, tenantID string) ([]*UpstreamOauthConnector, error)

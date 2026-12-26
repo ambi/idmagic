@@ -31,6 +31,9 @@ ER 図はテーブルの存在と外部キーだけを示し、カラムを描�
 役割は検査の対象外なので、スキーマを変えるときに同じ変更の中で見直す。
 所有モジュールは、`mise run check-boundaries` がクエリの書き込み先と照合する宣言である。
 
+利用者が配置する MCP Gateway は、IdMagic とは別の専用の PostgreSQL を使う。
+そのスキーマは [`backend/mcpgateway/schema.sql`](../../../backend/mcpgateway/schema.sql) と、UpstreamOAuth がセルフホスト型のために持つ [`schema.sql`](../../../backend/upstreamoauth/selfhost/schema.sql)、[`connectors.sql`](../../../backend/upstreamoauth/selfhost/connectors.sql) であり、本節の一覧と ER 図に含めない。
+
 ### 基盤
 
 ```mermaid
@@ -618,6 +621,7 @@ erDiagram
 
 各モジュールは、永続化ポートを通じて自身が所有するテーブルを読み書きする。
 `mise run check-boundaries` の `table-write` は、`sqlc.yaml` が宣言するすべてのクエリ入力について、SQL が明示的に書き込むテーブルと上の一覧の所有モジュールを照合する。
+IdMagic の DB にないテーブルは、そのスキーマのファイルを置いたモジュールが所有する。
 クエリ入力の配置は、[バックエンド設計](../application/backend.md#パッケージの三種類)の三種類で分類する。
 
 | 書き込む側 | 書き込めるテーブル |

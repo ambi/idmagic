@@ -36,3 +36,8 @@ func (r *Router) route(path, escaped string) *Handler {
 	}
 	return nil
 }
+
+// WriteUnavailable は、設定を確かめられず要求を解釈していないときの応答を書く (REQ-MCPGATEWAY-031)。
+func WriteUnavailable(w http.ResponseWriter) {
+	writeError(w, http.StatusServiceUnavailable, nil, codeUnavailable, "gateway settings are unavailable", nil)
+}

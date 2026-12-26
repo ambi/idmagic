@@ -21,6 +21,8 @@ type TokenConditions struct {
 	TokenTypes []string
 	Algorithms []string
 	ScopeClaim string
+	// SubjectClaim は外部サービスの接続の本人を表すクレームで、空なら sub である (REQ-MCPGATEWAY-036)。
+	SubjectClaim string
 }
 
 // tokenType は JOSE ヘッダーの種類を返す。知らない種類は空にする。
@@ -58,7 +60,11 @@ func (c *TokenConditions) accept(typ string, claims map[string]any) (Verified, b
 	if subject == "" {
 		return Verified{}, false
 	}
-	return Verified{Scopes: scopes, Principal: mcpgatewaydomain.Principal{Subject: subject}}, true
+	connectionSubject := subject
+	if c.SubjectClaim != "" {
+		connectionSubject, _ = claims[c.SubjectClaim].(string)
+	}
+	return Verified{Scopes: scopes, Principal: mcpgatewaydomain.Principal{Subject: subject, ConnectionSubject: connectionSubject}}, true
 }
 
 func (c *TokenConditions) acceptsType(typ string) bool {
