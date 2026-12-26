@@ -100,8 +100,8 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 
 func (f *resourceAccessFixture) resourceToken(t *testing.T, clientID string, mutate func(*http.Request)) string {
 	t.Helper()
-	// 段階のスコープは発行時に主体の現在の割当へ絞られる (REQ-OAUTH2-124)。割当のない主体には tools:read だけが残る。
-	values := url.Values{"grant_type": {"client_credentials"}, "scope": {"tools:read mcp.read mcp.write mcp.destructive"}, "resource": {agentRevocationResource}}
+	// スコープは発行時に主体の現在の割当へ絞られる (REQ-OAUTH2-124)。割当のない主体は発行を拒否される。
+	values := url.Values{"grant_type": {"client_credentials"}, "scope": {"tools:read tools:write"}, "resource": {agentRevocationResource}}
 	endpoint := stack.Issuer + "/realms/default/token"
 	form := f.credentials[clientID].AuthenticateForm(t, values, endpoint)
 	request := httptest.NewRequest(http.MethodPost, endpoint, strings.NewReader(form.Encode()))

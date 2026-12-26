@@ -2585,6 +2585,11 @@
           "default": "''::text"
         },
         {
+          "name": "scopes",
+          "type": "text[]",
+          "nullable": true
+        },
+        {
           "name": "created_at",
           "type": "timestamp with time zone",
           "nullable": false,
@@ -2664,6 +2669,16 @@
           "referenced_table": "",
           "columns": [
             "resource_type"
+          ]
+        },
+        {
+          "name": "authorization_relation_tuples_scopes_check",
+          "type": "CHECK",
+          "def": "CHECK (((cardinality(scopes) >= 1) AND (cardinality(scopes) <= 100)))",
+          "table": "public.authorization_relation_tuples",
+          "referenced_table": "",
+          "columns": [
+            "scopes"
           ]
         },
         {

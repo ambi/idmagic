@@ -16,8 +16,8 @@ describe('AdminMcpResourceServerCreatePage', () => {
     fireEvent.change(screen.getByLabelText(t.resourceLabel), { target: { value: resource } })
   }
 
-  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-133, REQ-OAUTH2-137: 名前と URL だけを入力させ、ほかの項目を送らずに登録し、ユーザーとエージェントの割当を決める画面を開く。
-  it('registers a server from a name and a URL only', async () => {
+  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-133, REQ-OAUTH2-137: 名前、URL、スコープだけを入力させ、ほかの項目を送らずに登録し、ユーザーとエージェントの割当を決める画面を開く。
+  it('registers a server from a name, a URL and optional scopes', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const calls: unknown[] = []
     stubGlobal(
@@ -33,9 +33,13 @@ describe('AdminMcpResourceServerCreatePage', () => {
     expect([...form.querySelectorAll('input, select, textarea')].map((item) => item.id)).toEqual([
       'name',
       'resource',
+      'scopes',
     ])
     expect(form.querySelector('details')).toBeNull()
     fill()
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), {
+      target: { value: 'docs.read docs.write' },
+    })
     fireEvent.click(screen.getByRole('button', { name: t.register }))
     await waitFor(() =>
       expect(window.location.assign).toHaveBeenCalledWith(
@@ -43,7 +47,11 @@ describe('AdminMcpResourceServerCreatePage', () => {
       ),
     )
     expect(calls).toEqual([
-      { name: 'Example MCP', resource: 'https://mcp.example.com', scopes: [] },
+      {
+        name: 'Example MCP',
+        resource: 'https://mcp.example.com',
+        scopes: ['docs.read', 'docs.write'],
+      },
     ])
   })
 

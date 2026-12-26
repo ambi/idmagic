@@ -339,7 +339,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		// User の失効と同じ秒の発行を次の秒へずらし、失効の前のトークンと見分けられるようにする
 		// (REQ-SHAREDSIGNALS-012)。トークンエンドポイントのすべてのグラントがこの発行器を通る。
 		TokenIssuer: tokenusecases.IssuerAfterUserRevocation(
-			oauthusecases.IssuerWithMcpEntitlements(m.TokenIssuer, oauthusecases.TierScopeNarrower{Servers: m.McpResourceServerRepo, Relations: d.RelationChecker}),
+			oauthusecases.IssuerWithMcpEntitlements(m.TokenIssuer, oauthusecases.ScopeNarrower{Servers: m.McpResourceServerRepo, Relations: d.RelationChecker}),
 			d.UserRevocationEpochRepo, tokenusecases.SystemIssuanceClock(),
 		),
 		AgentRepo:                   d.AgentRepo,

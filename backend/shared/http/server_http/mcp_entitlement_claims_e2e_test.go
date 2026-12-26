@@ -37,7 +37,7 @@ func (f *userApplicationPath) authorize(t *testing.T, username string, extra map
 	return authorizeWithConsent(t, f.publicSetupPath, username, overrides)
 }
 
-//spec:covers REQ-APPLICATION-023, REQ-OAUTH2-138: 接続先の選択と現在の利用者の割当を、ID トークンの段階のクレームに反映する。
+//spec:covers REQ-APPLICATION-023, REQ-OAUTH2-138: 接続先の選択と現在の利用者の割当を、ID トークンのスコープのクレームに反映する。
 func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 	t.Parallel()
 	f := newUserApplicationPath(t)
@@ -60,16 +60,18 @@ func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 		}
 		return unverifiedClaims(t, token)
 	}
-	tuple := func(serverID, relation string) map[string]any {
-		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": serverID, "relation": relation, "subject_type": "user", "subject_id": userID}
+	tuple := func(serverID string) map[string]any {
+		return map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": serverID, "relation": "use", "subject_type": "user", "subject_id": userID}
 	}
+	readOnly := tuple(f.serverID)
+	readOnly["scopes"] = []string{"read"}
 	const otherResource = "https://other-documents.example/mcp"
 	other := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Other documents", "resource": otherResource, "scopes": []string{"read"},
 	}, f.admin, http.StatusCreated)
 	otherID := setupString(t, other, "id")
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{
-		"writes": []any{tuple(f.serverID, "use_all"), tuple(otherID, "use_all")},
+		"writes": []any{tuple(f.serverID), tuple(otherID)},
 	}, f.admin, http.StatusOK)
 	// 別テナントの登録を作る。通常の管理 API からは自テナントの接続先だけを指定できる。
 	server, err := f.s.McpResourceServers.FindByID(t.Context(), f.s.TenantID(t, "default"), otherID)
@@ -106,7 +108,7 @@ func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 		checkConfig([]any{f.serverID})
 	}
 	f.request(t, http.MethodPatch, config, map[string]any{"rules": []any{map[string]any{
-		"claim_type": claim, "source": "fixed", "fixed_value": otherResource + "#mcp.destructive",
+		"claim_type": claim, "source": "fixed", "fixed_value": otherResource + "#read",
 	}}}, f.admin, http.StatusBadRequest)
 	check := func(want []any) {
 		t.Helper()
@@ -115,7 +117,7 @@ func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 			t.Fatalf("entitlements = %v (%v), want %v", got, ok, want)
 		}
 	}
-	check([]any{setupResource + "#mcp.read", setupResource + "#mcp.write", setupResource + "#mcp.destructive"})
+	check([]any{setupResource + "#read", setupResource + "#write"})
 	plain := f.request(t, http.MethodPost, "/api/admin/v1/applications", map[string]any{
 		"name": "Unconfigured gateway", "type": "oidc", "redirect_uris": []string{setupRedirect}, "scope": "openid",
 	}, f.admin, http.StatusCreated)
@@ -127,23 +129,23 @@ func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 		t.Fatal("another application received entitlements")
 	}
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{
-		"deletes": []any{tuple(f.serverID, "use_all")}, "writes": []any{tuple(f.serverID, "use_read")},
+		"writes": []any{readOnly},
 	}, f.admin, http.StatusOK)
-	check([]any{setupResource + "#mcp.read"})
+	check([]any{setupResource + "#read"})
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{
-		"deletes": []any{tuple(f.serverID, "use_read")},
+		"deletes": []any{readOnly},
 	}, f.admin, http.StatusOK)
 	check([]any{})
 	groupID := setupString(t, f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Gateway readers"}, f.admin, http.StatusCreated), "id")
 	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+groupID+"/members/"+userID, nil, f.admin, http.StatusNoContent)
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.serverID, "relation": "use_read", "subject_type": "group", "subject_id": groupID, "subject_relation": "member",
+		"resource_type": "idmagic_mcp_operation", "resource_id": f.serverID, "relation": "use", "scopes": []string{"read"}, "subject_type": "group", "subject_id": groupID, "subject_relation": "member",
 	}}}, f.admin, http.StatusOK)
-	check([]any{setupResource + "#mcp.read"})
+	check([]any{setupResource + "#read"})
 	f.request(t, http.MethodDelete, "/api/admin/v1/groups/"+groupID+"/members/"+userID, nil, f.admin, http.StatusNoContent)
 	check([]any{})
 	f.request(t, http.MethodPatch, config, map[string]any{"mcp_entitlement_resource_ids": []string{f.serverID, otherID}}, f.admin, http.StatusNoContent)
-	check([]any{otherResource + "#mcp.read", otherResource + "#mcp.write", otherResource + "#mcp.destructive"})
+	check([]any{otherResource + "#read"})
 	f.request(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+otherID, map[string]any{"state": "disabled"}, f.admin, http.StatusOK)
 	check([]any{})
 	f.request(t, http.MethodDelete, "/api/admin/v1/mcp-resource-servers/"+otherID, nil, f.admin, http.StatusNoContent)

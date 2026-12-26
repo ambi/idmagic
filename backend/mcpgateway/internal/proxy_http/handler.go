@@ -27,7 +27,6 @@ import (
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
 )
 
@@ -95,6 +94,9 @@ type Recorder interface {
 // Options はハンドラーの依存である。
 type Options struct {
 	Resource *url.URL
+	// Scopes は MCP サーバーの登録のスコープである。必要なスコープを書いていないツールは、そのすべてを求める
+	// (REQ-MCPGATEWAY-019)。
+	Scopes   []string
 	Upstream *url.URL
 	// EnvoyExtAuthz なら Upstream を持たず、許可を Envoy への応答で伝える。
 	EnvoyExtAuthz  bool
@@ -151,6 +153,7 @@ func NewHandler(options Options) (*Handler, error) {
 	}
 	metadata, err := json.Marshal(map[string]any{
 		"resource": options.Resource.String(), "authorization_servers": []string{options.RealmURL},
+		"scopes_supported": append([]string{}, options.Scopes...),
 	})
 	if err != nil {
 		return nil, err
@@ -175,7 +178,7 @@ func NewHandler(options Options) (*Handler, error) {
 }
 
 type requestRecord struct {
-	// filterTools は tools/list の応答を usableScopes の段階で絞ることを表す (REQ-MCPGATEWAY-015)。
+	// filterTools は tools/list の応答を usableScopes で呼び出せるものに絞ることを表す (REQ-MCPGATEWAY-015)。
 	filterTools                                         bool
 	usableScopes                                        []string
 	correlationID, method, methodLabel, tool, toolLabel string
@@ -312,14 +315,14 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	if len(h.options.REST) != 0 && !h.prepareREST(w, record, message) {
 		return
 	}
-	// ツールは変更度が求める段階のスコープを、ほかの方法はどれかの段階のスコープを求める (REQ-MCPGATEWAY-019)。
-	held := slices.ContainsFunc(verified.Scopes, spec.IsMcpTierScope)
+	// ツールは規則の決めるスコープのすべてを、ほかの方法は登録のスコープのどれかを求める (REQ-MCPGATEWAY-019)。
+	held := len(h.options.Scopes) == 0 || slices.ContainsFunc(h.options.Scopes, func(scope string) bool { return slices.Contains(verified.Scopes, scope) })
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
-		held = h.options.Rules.Permits(message.ToolName, verified.Scopes)
+		held = h.options.Rules.Permits(message.ToolName, h.options.Scopes, verified.Scopes)
 	}
 	if !held {
 		record.outcome, record.reasons = outcomeDenied, []string{"insufficient_scope"}
-		h.insufficientScope(w, message, h.requiredTierScope(message))
+		h.insufficientScope(w, message, h.requiredScopes(message))
 		return
 	}
 	started := time.Now()
@@ -348,7 +351,7 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		in.OperationParameters = string(parameters)
 		// 規則は Gateway が現在時刻と操作の引数で判定する (REQ-MCPGATEWAY-017)。
 		ruleOutcome = h.options.Rules.Evaluate(message.ToolName, in.OperationParameters, time.Now()).Outcome
-		in.ToolImpact = h.options.Rules.Impact(message.ToolName)
+		in.RequiredScopes = h.requiredScopes(message)
 	}
 	if len(proof) == 1 {
 		in.DPoPProof = proof[0]
@@ -420,7 +423,7 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		}
 		record.outcome = outcomeDenied
 		if slices.Contains(result.Reasons, "insufficient_scope") {
-			h.insufficientScope(w, message, h.requiredTierScope(message))
+			h.insufficientScope(w, message, h.requiredScopes(message))
 			return
 		}
 		if result.Remediation != nil {
@@ -568,7 +571,7 @@ func (h *Handler) modifyResponse(response *http.Response) error {
 	if record, ok := response.Request.Context().Value(recordKey{}).(*requestRecord); ok {
 		response.Header.Set("X-Request-ID", record.correlationID)
 		if record.filterTools {
-			keep := func(name string) bool { return h.options.Rules.Permits(name, record.usableScopes) }
+			keep := func(name string) bool { return h.options.Rules.Permits(name, h.options.Scopes, record.usableScopes) }
 			return mcp.FilterToolsListResponse(response, record.rpcID, keep)
 		}
 	}
@@ -637,18 +640,19 @@ func (h *Handler) connectionFailure(w http.ResponseWriter, record *requestRecord
 	return true
 }
 
-// insufficientScope は、求める段階のスコープだけを scope に載せた 403 を返す (REQ-MCPGATEWAY-019)。
-func (h *Handler) insufficientScope(w http.ResponseWriter, message mcpgatewaydomain.Message, required string) {
-	w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=\"insufficient_scope\", scope=%q, resource_metadata=%q", required, h.metadataURL))
+// insufficientScope は、求めるスコープを scope に載せた 403 を返す (REQ-MCPGATEWAY-019)。
+func (h *Handler) insufficientScope(w http.ResponseWriter, message mcpgatewaydomain.Message, required []string) {
+	w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=\"insufficient_scope\", scope=%q, resource_metadata=%q", strings.Join(required, " "), h.metadataURL))
 	writeError(w, http.StatusForbidden, message.ID, codeForbidden, "insufficient_scope", nil)
 }
 
-// requiredTierScope は要求が求める段階のスコープである。ツールは変更度で決まり、ほかの方法は最下位の段階で足りる。
-func (h *Handler) requiredTierScope(message mcpgatewaydomain.Message) string {
+// requiredScopes は要求が求めるスコープである。ツールは規則で決まり、ほかの方法は登録のどのスコープでもよいので、
+// 登録のすべてを示してクライアントに選ばせる。
+func (h *Handler) requiredScopes(message mcpgatewaydomain.Message) []string {
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
-		return h.options.Rules.RequiredScope(message.ToolName)
+		return h.options.Rules.RequiredScopes(message.ToolName, h.options.Scopes)
 	}
-	return spec.ScopeMcpRead
+	return h.options.Scopes
 }
 
 func (h *Handler) challenge(w http.ResponseWriter, id json.RawMessage, parameter string) {

@@ -32,8 +32,8 @@ const baseProps = {
 }
 
 describe('AccountApprovalsPresentation', () => {
-  //spec:covers REQ-OAUTH2-098: スコープ、種類、Gateway が申告した対象ツールの変更度を、出所と不明な個人データの扱いとともに本人が承認する前に示す。
-  it('shows scope, detail and declared tool impact before deciding', async () => {
+  //spec:covers REQ-OAUTH2-098: スコープと種類の影響度と、対象のツールの名前を、本人が承認する前に示す。
+  it('shows scope and detail impacts and the tool before deciding', async () => {
     const request: AccountApprovalRequest = {
       ...approvalRequest,
       scopes: ['read'],
@@ -44,7 +44,6 @@ describe('AccountApprovalsPresentation', () => {
       ],
       detail_impacts: { payment_initiation: { changes: 'reversible', personal_data: true } },
       tool_name: 'pay',
-      declared_tool_changes: 'irreversible',
     }
     await renderWithRouter(
       <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
@@ -52,14 +51,12 @@ describe('AccountApprovalsPresentation', () => {
     expect(screen.getByText('変更なし')).toBeInTheDocument()
     expect(screen.getByText('個人データを扱わない')).toBeInTheDocument()
     expect(screen.getByText('取り消せる変更')).toBeInTheDocument()
-    expect(screen.getByText('取り消せない変更')).toBeInTheDocument()
-    expect(screen.getByText(/ゲートウェイの申告です/)).toBeInTheDocument()
     expect(screen.getByText('個人データの扱いは不明')).toBeInTheDocument()
     expect(screen.getByText('pay')).toBeInTheDocument()
   })
 
-  //spec:covers REQ-OAUTH2-098: 申告のない承認の操作は影響度未登録として示す。
-  it('shows an undeclared approved operation as unregistered', async () => {
+  //spec:covers REQ-OAUTH2-098: 承認の操作は影響度未登録として示す。
+  it('shows an approved operation as unregistered', async () => {
     const request: AccountApprovalRequest = {
       ...approvalRequest,
       authorization_details: [{ type: 'idmagic_approved_operation', identifier: 'pay' }],
@@ -67,7 +64,6 @@ describe('AccountApprovalsPresentation', () => {
     await renderWithRouter(
       <AccountApprovalsPresentation {...baseProps} approvalRequests={[request]} />,
     )
-    expect(screen.queryByText(/ゲートウェイの申告です/)).not.toBeInTheDocument()
     expect(screen.getAllByText('影響度未登録').length).toBeGreaterThan(0)
   })
   //spec:covers CIBA-CORE-BINDING-MESSAGE: binding_message を承認画面が実際に描き、クライアント、

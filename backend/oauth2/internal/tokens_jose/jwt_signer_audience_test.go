@@ -41,7 +41,7 @@ func TestAccessTokenWithoutResourceInfersAudienceFromScope(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			token, _, err := signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 				Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, Sub: "user-1",
-				Scopes: tc.scopes, Audiences: tc.audiences,
+				Scopes: tc.scopes, Audiences: tc.audiences, ScopesNarrowed: true,
 			})
 			if err != nil {
 				t.Fatal(err)

@@ -36,8 +36,7 @@ func (d Deps) emitPermissionImpact(c *echo.Context, actor, kind, id string, befo
 	d.Emit(&oauthdomain.PermissionImpactChanged{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), ActorUserID: actor, TargetKind: kind, TargetID: id, Before: before, After: after})
 }
 
-// scopeHints はスコープごとの権限の影響を同意や承認の画面へ返す外部形で得る。段階のスコープは登録を読まず、
-// 段階が許す変更度と、個人データの扱いが不明であること（personal_data が null）を返す (REQ-OAUTH2-098)。
+// scopeHints はスコープごとの権限の影響を同意や承認の画面へ返す外部形で、接続先の登録から得る (REQ-OAUTH2-098)。
 func (d Deps) scopeHints(c *echo.Context, resource string) map[string]*permissionImpactResponse {
 	out := map[string]*permissionImpactResponse{}
 	if d.McpResourceServerRepo != nil {
@@ -45,16 +44,12 @@ func (d Deps) scopeHints(c *echo.Context, resource string) map[string]*permissio
 			out = toPermissionImpactResponses(oauthdomain.ScopeHints(servers, resource))
 		}
 	}
-	for _, tier := range spec.McpTierScopes {
-		out[tier] = &permissionImpactResponse{Changes: spec.McpTierChanges(tier)}
-	}
 	return out
 }
 
 // detailImpacts は authorization_details の型ごとの権限の影響を外部形で得る。
 func (d Deps) detailImpacts(c *echo.Context, details []spec.AuthorizationDetail) map[string]*permissionImpactResponse {
-	// 組み込みの承認の明細の種類は影響度を持たない。承認の対象のツールの変更度は Gateway の申告として別に返す
-	// (REQ-OAUTH2-098)。
+	// 組み込みの承認の明細の種類は影響度を持たない (REQ-OAUTH2-098)。
 	out := map[string]*permissionImpactResponse{}
 	if d.AuthzDetailTypeRepo == nil {
 		return out

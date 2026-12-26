@@ -42,13 +42,14 @@ func TestAgentgatewayEnforcesIdMagicAssignments(t *testing.T) {
 		}, f.admin, http.StatusCreated)
 	}
 	server := register(resource)
-	register(otherResource)
-	assign := func(relation string) {
+	other := register(otherResource)
+	assign := func(server map[string]any, scopes ...string) {
 		f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
-			"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": relation, "subject_type": "agent", "subject_id": agent,
+			"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use", "scopes": scopes, "subject_type": "agent", "subject_id": agent,
 		}}}, f.admin, http.StatusOK)
 	}
-	assign("use_read")
+	assign(server, "read")
+	assign(other, "read")
 	proofKey, proofJWK, _ := tpDPoPKey(t)
 	issue := func(target string) string {
 		proof := tpDPoPProof(t, proofKey, proofJWK, tpDPoPProofInput{
@@ -133,12 +134,12 @@ func TestAgentgatewayEnforcesIdMagicAssignments(t *testing.T) {
             url: %s/jwks
           resourceMetadata:
             resource: %s
-            scopesSupported: [mcp.read, mcp.write]
+            scopesSupported: [read, write]
             bearerMethodsSupported: [header]
         mcpAuthorization:
           rules:
-          - 'mcp.tool.name == "read_document" && has(jwt.scope) && "mcp.read" in jwt.scope.split(" ")'
-          - 'mcp.tool.name == "write_document" && has(jwt.scope) && "mcp.write" in jwt.scope.split(" ")'
+          - 'mcp.tool.name == "read_document" && has(jwt.scope) && "read" in jwt.scope.split(" ")'
+          - 'mcp.tool.name == "write_document" && has(jwt.scope) && "write" in jwt.scope.split(" ")'
       backends:
       - mcp:
           targets:
@@ -206,7 +207,7 @@ func TestAgentgatewayEnforcesIdMagicAssignments(t *testing.T) {
 		_ = other.Close()
 		t.Fatal("another audience was accepted")
 	}
-	assign("use_reversible")
+	assign(server, "read", "write")
 	writer, err := connect(issue(resource))
 	if err != nil {
 		t.Fatal(err)

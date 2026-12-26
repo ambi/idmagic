@@ -52,7 +52,7 @@ func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepositor
 				},
 				GatewayRules: map[string]rules.ToolRule{
 					"pay": {
-						Impact:   rules.ImpactIrreversible,
+						Scopes:   []string{"docs.pay"},
 						DenyWhen: "arguments.blocked == true", RequireApprovalWhen: "arguments.amount > 100",
 						Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByAgent}, MaxRequests: 3, WindowSeconds: 60}},
 					},
@@ -66,7 +66,7 @@ func RunMcpGatewayContract(t *testing.T, gateways oauthports.McpGatewayRepositor
 					Tools:   []mcp.RESTSelection{{OperationID: "send", Name: "send", Description: "Send mail"}},
 				},
 				GatewayRules: map[string]rules.ToolRule{"send": {
-					Impact: rules.ImpactReversible, DenyWhen: "arguments.to == \"\"", RequireApprovalWhen: "arguments.external == true",
+					Scopes: []string{"mail.send"}, DenyWhen: "arguments.to == \"\"", RequireApprovalWhen: "arguments.external == true",
 					Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 10, WindowSeconds: 3600}},
 				}},
 			},

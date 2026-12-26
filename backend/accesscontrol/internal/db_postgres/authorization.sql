@@ -2,12 +2,13 @@
 SELECT subject_type,subject_id,subject_relation
 FROM authorization_relation_tuples
 WHERE tenant_id=$1 AND resource_type=$2 AND resource_id=$3 AND relation=$4
+  AND (scopes IS NULL OR sqlc.arg(scope)::text = ANY(scopes))
 ORDER BY subject_type,subject_id,subject_relation;
 
 -- name: ListRelationTuples :many
 -- 一覧の並びは主キーと同じ構成要素順。基準点の 6 項目が揃っているときだけ、
 -- その行より後ろのページを読む (基準点のない要求は先頭から)。
-SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation,scopes
 FROM authorization_relation_tuples
 WHERE tenant_id=$1
   AND ($2 = '' OR resource_type=$2)
@@ -25,7 +26,7 @@ LIMIT $7;
 
 -- name: ListRelationTuplesBefore :many
 -- 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
-SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation,scopes
 FROM authorization_relation_tuples
 WHERE tenant_id=$1
   AND ($2 = '' OR resource_type=$2)
@@ -41,11 +42,13 @@ WHERE tenant_id=$1
 ORDER BY resource_type DESC,resource_id DESC,relation DESC,subject_type DESC,subject_id DESC,subject_relation DESC
 LIMIT $7;
 
--- name: InsertRelationTuple :execrows
+-- name: UpsertRelationTuple :execrows
 INSERT INTO authorization_relation_tuples
- (tenant_id,resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
-VALUES ($1,$2,$3,$4,$5,$6,$7)
-ON CONFLICT DO NOTHING;
+ (tenant_id,resource_type,resource_id,relation,subject_type,subject_id,subject_relation,scopes)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+ON CONFLICT ON CONSTRAINT authorization_relation_tuples_pkey DO UPDATE
+ SET scopes=EXCLUDED.scopes
+ WHERE authorization_relation_tuples.scopes IS DISTINCT FROM EXCLUDED.scopes;
 
 -- name: DeleteRelationTuple :execrows
 DELETE FROM authorization_relation_tuples

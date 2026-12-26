@@ -28,7 +28,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/accesscontrol"
 	"github.com/ambi/idmagic/backend/authentication"
 	authorizationlocal "github.com/ambi/idmagic/backend/shared/policy/authorization_local"
 
@@ -223,10 +222,9 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
 			Authorizer:                 authorizationlocal.Local{},
 		},
-		// 接続先を指す発行は段階のスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
-		RelationChecker: accesscontrol.NewMemoryModule().RelationChecker(accesscontrol.RelationCheckerDeps{
-			Users: users, Authorizer: authorizationlocal.Local{}, Emit: events.record,
-		}),
+		// 接続先を指す発行はスコープを割当に絞る (REQ-OAUTH2-124)。割当の規則はここの関心ではないので、すべてを許す。
+		RelationChecker:   permittedRelations{},
+		IdManagement:      idmanagement.Module{AgentRepo: boundAgent(t, users, tiAssertionClient)},
 		UserRepo:          users,
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
@@ -615,9 +613,15 @@ func TestAccessTokenAudienceIsBoundToTheRequestedResource(t *testing.T) {
 	})
 
 	t.Run("client_credentials", func(t *testing.T) {
-		issued := fixture.mustToken(t, url.Values{
-			"grant_type": {"client_credentials"}, "scope": {"read"}, "resource": {tiResource},
-		})
+		status, body := fixture.postToken(t, url.Values{
+			"grant_type": {"client_credentials"}, "scope": {"read"}, "resource": {tiResource}, "client_id": {tiAssertionClient},
+			"client_assertion_type": {"urn:ietf:params:oauth:client-assertion-type:jwt-bearer"},
+			"client_assertion":      {signAssertion(t, fixture.assertionKey, fixture.assertionClaims(t))},
+		}, func(*http.Request) {})
+		var issued tiTokenResponse
+		if err := json.Unmarshal([]byte(body), &issued); err != nil || status != http.StatusOK {
+			t.Fatalf("/token status=%d body=%s", status, body)
+		}
 		if got := audienceOf(t, issued.AccessToken); len(got) != 1 || got[0] != tiResource {
 			t.Fatalf("aud=%v, want [%q]", got, tiResource)
 		}

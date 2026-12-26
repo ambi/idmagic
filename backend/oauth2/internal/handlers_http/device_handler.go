@@ -40,6 +40,7 @@ func (d Deps) handleDeviceAuthorization(c *echo.Context) error {
 	res, err := deviceusecases.RequestDeviceAuthorization(c.Request().Context(), deviceusecases.DeviceAuthorizationDeps{
 		ClientRepo: d.ClientRepo, DeviceCodeStore: d.DeviceCodeStore,
 		BaseVerification: support.RequestIssuer(c, d.Issuer) + "/device", Emit: d.Emit,
+		McpResourceServerRepo: d.McpResourceServerRepo,
 	}, in, time.Now().UTC())
 	if err != nil {
 		return writeOAuthError(c, err)

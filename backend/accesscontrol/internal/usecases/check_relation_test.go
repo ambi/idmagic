@@ -20,7 +20,7 @@ func (p principalsByID) IsPrincipalActive(_ context.Context, _, principalType, p
 
 func relationCheck() accessports.RelationCheck {
 	return accessports.RelationCheck{
-		TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use_all",
+		TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use",
 		Subject:       accessports.PrincipalRef{Type: "user", ID: "alice"},
 		Actors:        []accessports.PrincipalRef{{Type: "agent", ID: "researcher"}},
 		GrantedScopes: []string{"docs:read"}, RequiredScopes: []string{"docs:read"},
@@ -32,8 +32,8 @@ func relationHarness(t *testing.T) *harness {
 	h := newBareHarness()
 	h.deps.Principals = principalsByID{"user:alice": true, "agent:researcher": true}
 	_, err := accesscontrolusecases.WriteRelationTuples(t.Context(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{
-		{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: "user", ID: "alice"}},
-		{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: "agent", ID: "researcher"}},
+		{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: "user", ID: "alice"}},
+		{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: "agent", ID: "researcher"}},
 	}}, now)
 	if err != nil {
 		t.Fatal(err)

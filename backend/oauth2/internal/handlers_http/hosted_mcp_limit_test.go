@@ -20,7 +20,6 @@ func limitedHosting(maxRequests int) map[string]any {
 	return map[string]any{
 		"upstream_url": "https://upstream.example/mcp", "authentication": "token_exchange",
 		"gateway_rules": map[string]any{"tools": map[string]any{"read_document": map[string]any{
-			"impact": "none",
 			"limits": []any{map[string]any{"by": []string{"agent"}, "max_requests": maxRequests, "window_seconds": 3600}},
 		}}},
 	}

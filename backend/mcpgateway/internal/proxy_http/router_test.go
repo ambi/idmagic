@@ -30,7 +30,7 @@ func newRoutedGateway(t *testing.T, resources ...string) *routedGateway {
 		evaluator: &stubApprover{result: approval_http.Result{Available: true, Permitted: true, RequestID: "eval-1"}},
 		reached:   map[string]*atomic.Int32{},
 	}
-	tokens := &stubVerifier{scopes: []string{"mcp.read", "mcp.write", "mcp.destructive"}}
+	tokens := &stubVerifier{scopes: []string{"docs.read", "docs.write"}}
 	handlers := make([]*Handler, 0, len(resources))
 	for _, raw := range resources {
 		destination := raw + "/downstream"

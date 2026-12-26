@@ -153,7 +153,7 @@ func testDiscoveredUpstream(t *testing.T, method string) {
 	created := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Notes", "dpop_bound_access_tokens_required": false,
 		"relay": map[string]any{
-			"path": "notes", "upstream_url": discoveredResource, "authentication": "upstream_oauth", "gateway_rules": readOnlyGatewayRules,
+			"path": "notes", "upstream_url": discoveredResource, "authentication": "upstream_oauth", "gateway_rules": map[string]any{},
 			"discovered_connector": map[string]any{"name": "Notes", "issuer": server["issuer"], "allowed_scopes": server["scopes"]},
 		},
 	}, f.admin, 201)
@@ -166,10 +166,10 @@ func testDiscoveredUpstream(t *testing.T, method string) {
 		t.Fatalf("connector: %v", connector)
 	}
 	alice := f.user(t, "notes-alice")
-	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": created["id"], "relation": "use_all", "subject_type": "user", "subject_id": alice}}}, f.admin, 200)
+	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": created["id"], "relation": "use", "subject_type": "user", "subject_id": alice}}}, f.admin, 200)
 	resource := setupString(t, created, "resource")
-	client, key := f.keyClient(t, "mcp.read", "authorization_code")
-	code, cookie := f.login(t, "notes-alice", client, "mcp.read", map[string]string{"resource": resource})
+	client, key := f.keyClient(t, "openid", "authorization_code")
+	code, cookie := f.login(t, "notes-alice", client, "", map[string]string{"resource": resource})
 	issued := f.signedForm(t, key, client, "/token", url.Values{"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {setupRedirect}, "code_verifier": {setupVerifier}, "resource": {resource}}, 200)
 	token := setupString(t, issued, "access_token")
 	managedMcpCall(t, f, resource, token, "read_document", http.StatusForbidden)

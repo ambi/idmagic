@@ -427,7 +427,7 @@ erDiagram
 | `authentication_event_buckets` | Authentication | 複合主キーの一部 | 同じ鍵から続く認証失敗を 5 分の時間枠で数える集計。攻撃による急増で監査イベントのレコードを増やさない |
 | `webauthn_sessions` | Authentication | 複合主キーの一部 | WebAuthn の登録と認証で発行したチャレンジ |
 | `login_throttle_counters` | Authentication | 複合主キーの一部 | サインイン失敗の回数とロックアウトの期限 |
-| `authorization_relation_tuples` | AccessControl | 複合主キーの一部 | 接続先の利用段階の割当（組み込みの `idmagic_mcp_operation` だけ） |
+| `authorization_relation_tuples` | AccessControl | 複合主キーの一部 | 接続先の利用割当と、許すスコープの範囲（組み込みの `idmagic_mcp_operation` だけ） |
 | `authorization_write_versions` | AccessControl | 単独主キー | 関係を書き込むたびに進む、テナント単位のバージョン番号 |
 | `applications` | Application | 非キーカラム | アプリケーションの Aggregate。ポータルに並ぶ単位で、プロトコルごとの設定を束ねる |
 | `application_icons` | Application | なし | アプリケーションのアイコン画像本体 |

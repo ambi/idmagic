@@ -28,7 +28,7 @@ func nonEmpty(values []string) []string {
 //   - resources が複数、または tenant 内に登録された Active な McpResourceServer が
 //
 // 見つからない場合は fail-closed で invalid_target を返す。
-//   - requestedScopes が resource の許可 scope (allowlist) と段階のスコープの部分集合でない場合は
+//   - requestedScopes が resource の許可 scope (allowlist) の部分集合でない場合は
 //     invalid_scope を返す。offline_access はリソースへの権限ではないので比べない。
 func ResolveResourceIndicator(
 	ctx context.Context,

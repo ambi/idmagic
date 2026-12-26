@@ -128,12 +128,10 @@ func authorizeForKnownRedirectURI(
 	if !slices.Contains(client.GrantTypes, spec.GrantAuthorizationCode) {
 		return nil, NewOAuthError("unauthorized_client", "authorization_code grant is not declared")
 	}
-	allowedScopes := strings.Fields(client.Scope)
-	for _, scope := range requestedScopes {
-		// 段階のスコープはクライアントの登録の外でも要求でき、接続先の割当で絞る (REQ-OAUTH2-124)。
-		if !slices.Contains(allowedScopes, scope) && !spec.IsMcpTierScope(scope) {
-			return nil, NewOAuthError("invalid_scope", "contains undeclared scope")
-		}
+	// 接続先のスコープはクライアントの登録の外でも要求でき、接続先の割当で絞る (REQ-OAUTH2-124)。登録の外の
+	// スコープを接続先が持つかは、resource を解決した後の照合で確かめる。
+	if ExceedsClientScopes(client, len(nonEmptyResources(in.Resource)) > 0, requestedScopes) {
+		return nil, NewOAuthError("invalid_scope", "contains undeclared scope")
 	}
 	if client.MustUsePushedAuthorizationRequests() && !in.ParUsed {
 		return nil, NewOAuthError("invalid_request", "this client requires PAR")
@@ -159,9 +157,6 @@ func authorizeForKnownRedirectURI(
 	if err != nil {
 		emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: time.Now().UTC(), TenantID: tenantID, ClientID: in.ClientID, Reason: errorCode(err)})
 		return nil, err
-	}
-	if mcp == nil && slices.ContainsFunc(requestedScopes, spec.IsMcpTierScope) {
-		return nil, NewOAuthError("invalid_scope", "tier scopes require a resource")
 	}
 	var resource *string
 	if mcp != nil {
@@ -216,7 +211,7 @@ func requestedScopesOf(
 	if scopes := strings.Fields(in.Scope); len(scopes) > 0 {
 		return scopes, nil
 	}
-	resources := slices.DeleteFunc(slices.Clone(in.Resource), func(value string) bool { return value == "" })
+	resources := nonEmptyResources(in.Resource)
 	if len(resources) == 0 {
 		return []string{"openid"}, nil
 	}
@@ -228,6 +223,10 @@ func requestedScopesOf(
 		return nil, err
 	}
 	return mcp.DefaultScopesFor(*client), nil
+}
+
+func nonEmptyResources(resources []string) []string {
+	return slices.DeleteFunc(slices.Clone(resources), func(value string) bool { return value == "" })
 }
 
 func optional(s string) *string {

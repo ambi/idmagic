@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"regexp"
 	"slices"
 	"time"
 	"unicode/utf8"
@@ -19,7 +20,6 @@ import (
 	"cel.dev/cel-go/common/types"
 
 	"github.com/ambi/idmagic/backend/shared/protocol/jsonobject"
-	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 // Outcome は規則の結果である。
@@ -32,20 +32,6 @@ const (
 	Indeterminate   Outcome = "indeterminate"
 )
 
-// Impact はツールの変更度である。語彙は権限の影響度の changes と同じである (REQ-OAUTH2-097)。
-type Impact string
-
-const (
-	ImpactNone         Impact = "none"
-	ImpactReversible   Impact = "reversible"
-	ImpactIrreversible Impact = "irreversible"
-)
-
-// Valid は値が三つの変更度のどれかかを返す。
-func (i Impact) Valid() bool {
-	return i == ImpactNone || i == ImpactReversible || i == ImpactIrreversible
-}
-
 // LimitUnit は上限の回数を分ける単位である。
 type LimitUnit string
 
@@ -55,6 +41,8 @@ const (
 )
 
 const (
+	// MaxScopes は一つのツールが求められるスコープの数である。
+	MaxScopes = 100
 	// MaxLimits は一つのツールが持てる上限の数である。
 	MaxLimits = 8
 	// MaxToolNameChars はツール名のコードポイント数の上限である。
@@ -65,6 +53,9 @@ const (
 	MaxExpressionChars = 1024
 )
 
+// scopeToken は RFC 6749 の scope-token である。
+var scopeToken = regexp.MustCompile(`^[\x21\x23-\x5B\x5D-\x7E]{1,256}$`)
+
 // Limit は許可する回数の固定窓の上限である。By が空ならツールの全体で一つの回数を持つ。
 type Limit struct {
 	By            []LimitUnit `json:"by,omitempty" yaml:"by,omitempty"`
@@ -74,13 +65,13 @@ type Limit struct {
 
 // ToolRule は一つのツールの規則である。
 type ToolRule struct {
-	// Impact はツールの変更度で、none、reversible、irreversible のどれかである。省くと変更度のないツールとして
-	// 扱い、最も広い段階のスコープを求める (REQ-MCPGATEWAY-019)。
-	Impact              Impact  `json:"impact,omitempty" yaml:"impact,omitempty"`
-	DenyWhen            string  `json:"deny_when,omitempty" yaml:"deny_when,omitempty"`
-	RequireApprovalWhen string  `json:"require_approval_when,omitempty" yaml:"require_approval_when,omitempty"`
-	RequireApproval     bool    `json:"require_approval,omitempty" yaml:"require_approval,omitempty"`
-	Limits              []Limit `json:"limits,omitempty" yaml:"limits,omitempty"`
+	// Scopes はツールの呼び出しに求める接続先のスコープで、すべてを求める。省くと、接続先に登録したすべての
+	// スコープを求める (REQ-MCPGATEWAY-019)。
+	Scopes              []string `json:"scopes,omitempty" yaml:"scopes,omitempty"`
+	DenyWhen            string   `json:"deny_when,omitempty" yaml:"deny_when,omitempty"`
+	RequireApprovalWhen string   `json:"require_approval_when,omitempty" yaml:"require_approval_when,omitempty"`
+	RequireApproval     bool     `json:"require_approval,omitempty" yaml:"require_approval,omitempty"`
+	Limits              []Limit  `json:"limits,omitempty" yaml:"limits,omitempty"`
 }
 
 // Result は一つの呼び出しの規則の結果である。JSON の形は評価 API の gateway_rule であり、上限を含めない。
@@ -157,23 +148,41 @@ func (s *Set) Has(tool string) bool {
 	return ok
 }
 
-// Impact はツールの変更度を返す。規則にないツールと impact を省いたツールは空を返す (REQ-MCPGATEWAY-019)。
-func (s *Set) Impact(tool string) Impact {
+// DeclaredScopes は規則がツールに書いた必要なスコープを返す。書いていなければ nil を返す。
+func (s *Set) DeclaredScopes(tool string) []string {
 	if s == nil {
-		return ""
+		return nil
 	}
-	return s.tools[tool].rule.Impact
+	return slices.Clone(s.tools[tool].rule.Scopes)
 }
 
-// RequiredScope はツールの呼び出しに求める段階のスコープを返す (REQ-MCPGATEWAY-019)。規則にないツールと
-// impact を省いたツールは mcp.destructive を求める。
-func (s *Set) RequiredScope(tool string) string {
-	return spec.McpRequiredScope(string(s.Impact(tool)))
+// RequiredScopes はツールの呼び出しに求めるスコープを返す (REQ-MCPGATEWAY-019)。registered は接続先に登録した
+// スコープで、必要なスコープを書いていないツールはそのすべてを求める。
+func (s *Set) RequiredScopes(tool string, registered []string) []string {
+	if declared := s.DeclaredScopes(tool); len(declared) > 0 {
+		return declared
+	}
+	return slices.Clone(registered)
 }
 
-// Permits は、scopes の段階のスコープがツールの変更度の求める段階を満たすかを返す (REQ-MCPGATEWAY-019)。
-func (s *Set) Permits(tool string, scopes []string) bool {
-	return spec.McpScopeHolds(scopes, s.RequiredScope(tool))
+// Permits は、granted がツールの求めるスコープをすべて含むかを返す (REQ-MCPGATEWAY-019)。
+func (s *Set) Permits(tool string, registered, granted []string) bool {
+	return !slices.ContainsFunc(s.RequiredScopes(tool, registered), func(scope string) bool { return !slices.Contains(granted, scope) })
+}
+
+// CheckScopes は、規則が registered にないスコープを求めていれば、ツール名とスコープを名指す誤りを返す。
+func (s *Set) CheckScopes(registered []string) error {
+	if s == nil {
+		return nil
+	}
+	for _, name := range slices.Sorted(maps.Keys(s.tools)) {
+		for _, scope := range s.tools[name].rule.Scopes {
+			if !slices.Contains(registered, scope) {
+				return fmt.Errorf("rules tools %q: scope %q is not a scope of the MCP server", name, scope)
+			}
+		}
+	}
+	return nil
 }
 
 // Evaluate はツールの呼び出しに規則を適用する (REQ-MCPGATEWAY-017)。arguments は params.arguments の
@@ -238,11 +247,11 @@ func compileRule(name string, rule ToolRule) (compiledRule, error) {
 	if name == "" || utf8.RuneCountInString(name) > MaxToolNameChars {
 		return compiledRule{}, fmt.Errorf("rules tools %q: tool name must have 1 to %d characters", name, MaxToolNameChars)
 	}
-	if rule.Impact == "" && rule.DenyWhen == "" && rule.RequireApprovalWhen == "" && !rule.RequireApproval && len(rule.Limits) == 0 {
-		return compiledRule{}, fmt.Errorf("rules tools %q: rule must set impact, deny_when, require_approval_when, require_approval or limits", name)
+	if rule.Scopes == nil && rule.DenyWhen == "" && rule.RequireApprovalWhen == "" && !rule.RequireApproval && len(rule.Limits) == 0 {
+		return compiledRule{}, fmt.Errorf("rules tools %q: rule must set scopes, deny_when, require_approval_when, require_approval or limits", name)
 	}
-	if rule.Impact != "" && !rule.Impact.Valid() {
-		return compiledRule{}, fmt.Errorf("rules tools %q: impact must be none, reversible or irreversible", name)
+	if err := validateScopes(rule.Scopes); err != nil {
+		return compiledRule{}, fmt.Errorf("rules tools %q: %w", name, err)
 	}
 	if rule.RequireApproval && rule.RequireApprovalWhen != "" {
 		return compiledRule{}, fmt.Errorf("rules tools %q: require_approval must not be combined with require_approval_when", name)
@@ -276,6 +285,32 @@ func compileExpression(expression string) (cel.Program, error) {
 		return nil, fmt.Errorf("expression must not exceed %d characters", MaxExpressionChars)
 	}
 	return compile(expression)
+}
+
+// validateScopes は必要なスコープの宣言を検証する。空の一覧は、何も求めないのか書き忘れかを区別できないので拒否する。
+func validateScopes(scopes []string) error {
+	if scopes != nil && len(scopes) == 0 {
+		return errors.New("scopes must not be empty; omit it to require every scope of the MCP server")
+	}
+	return ValidateRegisteredScopes(scopes)
+}
+
+// ValidateRegisteredScopes は MCP サーバーの登録のスコープの一覧を検証する。空の一覧はスコープがないことを表す。
+func ValidateRegisteredScopes(scopes []string) error {
+	if len(scopes) > MaxScopes {
+		return fmt.Errorf("scopes must not exceed %d entries", MaxScopes)
+	}
+	seen := make(map[string]struct{}, len(scopes))
+	for _, scope := range scopes {
+		if !scopeToken.MatchString(scope) {
+			return fmt.Errorf("scope %q is not a valid scope", scope)
+		}
+		if _, duplicate := seen[scope]; duplicate {
+			return fmt.Errorf("scopes must not repeat %q", scope)
+		}
+		seen[scope] = struct{}{}
+	}
+	return nil
 }
 
 // ValidateLimits は上限の宣言を検証する。
@@ -323,8 +358,13 @@ func sortedUnits(units []LimitUnit) []LimitUnit {
 	return slices.Sorted(slices.Values(units))
 }
 
-// canonicalRule は省略と空の一覧を同じものにし、上限を書き方によらない順に並べる。
+// canonicalRule は省略と空の一覧を同じものにし、スコープと上限を書き方によらない順に並べる。
 func canonicalRule(rule ToolRule) ToolRule {
+	if len(rule.Scopes) == 0 {
+		rule.Scopes = nil
+	} else {
+		rule.Scopes = slices.Sorted(slices.Values(rule.Scopes))
+	}
 	limits := make([]Limit, 0, len(rule.Limits))
 	for _, limit := range rule.Limits {
 		limits = append(limits, CanonicalLimit(limit))

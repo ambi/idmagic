@@ -40,13 +40,13 @@ func NewRelationTupleRepository(store *Store) *RelationTupleRepository {
 	return &RelationTupleRepository{store: store}
 }
 
-func (r *RelationTupleRepository) ListSubjects(_ context.Context, tenantID string, resource accessdomain.ObjectRef, relation string) ([]accessdomain.SubjectRef, error) {
+func (r *RelationTupleRepository) ListSubjects(_ context.Context, tenantID string, resource accessdomain.ObjectRef, relation, scope string) ([]accessdomain.SubjectRef, error) {
 	s := r.store
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	out := make([]accessdomain.SubjectRef, 0)
 	for _, t := range s.tuples[tenantID] {
-		if t.Resource == resource && t.Relation == relation {
+		if t.Resource == resource && t.Relation == relation && t.Allows(scope) {
 			out = append(out, t.Subject)
 		}
 	}
@@ -119,7 +119,7 @@ func (r *RelationTupleRepository) Write(_ context.Context, tenantID string, writ
 	}
 	written := 0
 	for _, t := range write.Writes {
-		if _, exists := tenant[t.Key()]; !exists {
+		if current, exists := tenant[t.Key()]; !exists || (current.Scopes == nil) != (t.Scopes == nil) || !slices.Equal(current.Scopes, t.Scopes) {
 			written++
 		}
 		tenant[t.Key()] = t

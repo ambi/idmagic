@@ -36,7 +36,7 @@ func TestSignAccessTokenUsesEarlierOfResourceAndAbsoluteExpiry(t *testing.T) {
 		deadline := time.Now().Unix() + absoluteSeconds
 		token, _, err := signer.SignAccessToken(testing_tenant.Default(t.Context()), oauthports.AccessTokenInput{
 			Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, Sub: "user-1",
-			Audiences: []string{"https://mcp.example"}, MaxLifetimeSeconds: 60, ExpiresAt: deadline,
+			Audiences: []string{"https://mcp.example"}, MaxLifetimeSeconds: 60, ExpiresAt: deadline, ScopesNarrowed: true,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -103,7 +103,7 @@ func TestSignAccessTokenMultiAudienceAndCnf(t *testing.T) {
 	signer := NewJWTSigner("https://idp.test", ks)
 	token, _, err := signer.SignAccessToken(testing_tenant.Default(context.Background()), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: "c1"}, Sub: "user-1", Scopes: []string{"account:read"},
-		Audiences:        []string{"https://rs1.example", "https://rs2.example"},
+		Audiences: []string{"https://rs1.example", "https://rs2.example"}, ScopesNarrowed: true,
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: oauthdomain.SenderConstraintDPoP, JKT: "jkt-1"},
 	})
 	if err != nil {

@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -16,6 +17,9 @@ const Wildcard = "*"
 // 型名・関係名は小文字の識別子に限る。永続化の CHECK 制約と同じ書式であり、
 // 表示名や自由記述をここへ入れさせない。
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// scopeRe は RFC 6749 の scope-token である。
+var scopeRe = regexp.MustCompile(`^[\x21\x23-\x5B\x5D-\x7E]+$`)
 
 // ObjectRef は `type:id` 形式のオブジェクト参照。
 type ObjectRef struct {
@@ -56,12 +60,22 @@ func (s SubjectRef) form() string {
 	}
 }
 
+// maxTupleScopes は一つの割当が持てるスコープの数である。
+const maxTupleScopes = 100
+
 // RelationTuple は (resource, relation, subject) の関係事実。テナント内で
-// この組が一意であり、同じ組の再書き込みは冪等である。
+// この組が一意であり、同じ組の再書き込みは Scopes を置き換える。
 type RelationTuple struct {
 	Resource ObjectRef
 	Relation string
 	Subject  SubjectRef
+	// Scopes は割当が許すスコープである。nil は「すべて」を表し、空の一覧は書けない。
+	Scopes []string
+}
+
+// Allows は割当が scope を許すかを返す。空の scope は「すべて」の割当だけが許す (REQ-AUTHORIZATION-016)。
+func (t RelationTuple) Allows(scope string) bool {
+	return t.Scopes == nil || (scope != "" && slices.Contains(t.Scopes, scope))
 }
 
 func (t RelationTuple) String() string {
@@ -119,6 +133,28 @@ func (t RelationTuple) Validate() error {
 	}
 	if t.Resource.ID == Wildcard {
 		return fmt.Errorf("%w: resource id must not be a wildcard", ErrTupleInvalid)
+	}
+	return validateScopes(t.Scopes)
+}
+
+// validateScopes は nil を「すべて」として通し、空の一覧を拒否する。空を「すべて」と読むと、最後のスコープを
+// 外した操作が権限を広げるためである。
+func validateScopes(scopes []string) error {
+	if scopes == nil {
+		return nil
+	}
+	if len(scopes) == 0 || len(scopes) > maxTupleScopes {
+		return fmt.Errorf("%w: scopes must have 1 to %d entries when present", ErrTupleInvalid, maxTupleScopes)
+	}
+	seen := make(map[string]struct{}, len(scopes))
+	for _, scope := range scopes {
+		if !scopeRe.MatchString(scope) || len(scope) > spec.LengthExternalID {
+			return fmt.Errorf("%w: scope %q", ErrTupleInvalid, scope)
+		}
+		if _, duplicate := seen[scope]; duplicate {
+			return fmt.Errorf("%w: scope %q is repeated", ErrTupleInvalid, scope)
+		}
+		seen[scope] = struct{}{}
 	}
 	return nil
 }

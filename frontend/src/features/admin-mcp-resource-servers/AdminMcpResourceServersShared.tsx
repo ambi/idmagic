@@ -1,4 +1,6 @@
 import { tenantURL } from '../../api'
+import { Input } from '../../components/ui/input'
+import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
@@ -32,5 +34,30 @@ export function McpResourceServerStatus({ state }: { state: McpResourceServer['s
     >
       {state === 'active' ? t.statusActive : t.statusDisabled}
     </span>
+  )
+}
+
+// ScopesField は登録のスコープの欄である。割当とゲートウェイの規則はこのスコープから選ぶ (REQ-OAUTH2-064)。
+export function ScopesField({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (next: string) => void
+}) {
+  const t = useDictionary(adminMcpResourceServersDictionary)
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor="scopes" optional>
+        {t.scopesLabel}
+      </Label>
+      <Input
+        id="scopes"
+        value={value}
+        placeholder="docs.read docs.write"
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <p className="text-xs leading-5 text-slate-500">{t.scopesHelp}</p>
+    </div>
   )
 }

@@ -108,10 +108,10 @@ func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 			support.OAuthErrorBody("invalid_request", "approval requests do not accept rule results or exchange resources"))
 	}
 	in.ApprovalRequired = true
-	in.ToolImpact = rules.Impact(form("tool_impact"))
-	if _, present := c.Request().PostForm["tool_impact"]; present && !in.ToolImpact.Valid() {
+	in.RequiredScopes = strings.Fields(form("required_scopes"))
+	if len(in.RequiredScopes) > rules.MaxScopes {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
-			support.OAuthErrorBody("invalid_request", "tool_impact is not acceptable"))
+			support.OAuthErrorBody("invalid_request", "required_scopes has too many scopes"))
 	}
 	if in.Token == "" || in.ResourceType != spec.ResourceTypeMcpOperation || in.ResourceID == "" || in.Relation != spec.RelationMcpInvoke {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
@@ -137,10 +137,6 @@ func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 		Recipients: d.UserRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
 	}, in, time.Now().UTC())
-	if errors.Is(err, tokenusecases.ErrInvalidToolImpact) {
-		return support.NoStoreJSON(c, http.StatusBadRequest,
-			support.OAuthErrorBody("invalid_request", "tool_impact is not acceptable"))
-	}
 	if errors.Is(err, tokenusecases.ErrOperationKeyRequired) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "operation_key is required for this operation"))

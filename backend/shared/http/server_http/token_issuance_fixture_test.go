@@ -221,7 +221,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
 			Authorizer:                 authorizationlocal.Local{},
 		},
-		// 接続先を指す発行は段階のスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
+		// 接続先を指す発行はスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
 		AccessControl:     accesscontrol.NewMemoryModule(),
 		UserRepo:          users,
 		Authentication:    authentication.Module{TrustedDeviceRepo: authentication.NewMemoryModule(nil).TrustedDeviceRepo},

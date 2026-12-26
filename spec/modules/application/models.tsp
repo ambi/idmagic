@@ -459,7 +459,7 @@ model ApplicationOidcConfig {
   sub_source_attribute?: string;
   @doc("このアプリケーションのクレームの開示の上書き。スコープから決まる標準のクレーム（profile、email など）が開示するものとは独立に、開示するものを絞り込むか対応付け直す。公開範囲が `private` の属性と予約済みのクレームの種類は、下限によって拒否する。")
   rules: ClaimMappingRule[];
-  @doc("ID トークンに段階のクレームを公開する接続先の ID の一覧（REQ-APPLICATION-023）。")
+  @doc("ID トークンに割当のクレームを公開する接続先の ID の一覧（REQ-APPLICATION-023）。")
   mcp_entitlement_resource_ids: string[];
 }
 

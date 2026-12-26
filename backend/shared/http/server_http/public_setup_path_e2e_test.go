@@ -211,11 +211,11 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 	return code, &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
 }
 
-// resource は接続先を登録する。ツールは登録しない（ツールの変更度は Gateway が申告する）。
+// resource は接続先を登録する。ツールは登録しない（ツールに必要なスコープは Gateway の規則が決める）。
 func (f *publicSetupPath) resource(t *testing.T, gatewayClient string) {
 	t.Helper()
 	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"dpop_bound_access_tokens_required": false, "name": "Public documents", "resource": setupResource, "scopes": []string{"read"},
+		"dpop_bound_access_tokens_required": false, "name": "Public documents", "resource": setupResource, "scopes": []string{"read", "write"},
 	}, f.admin, http.StatusCreated)
 	f.mcpServerID = setupString(t, result, "id")
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public documents", "hosting": "self_hosted", "client_id": gatewayClient, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": f.mcpServerID}}}, f.admin, http.StatusCreated)
@@ -224,7 +224,7 @@ func (f *publicSetupPath) resource(t *testing.T, gatewayClient string) {
 func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subjectID string) {
 	t.Helper()
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{operation: []map[string]any{{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use_all",
+		"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use",
 		"subject_type": subjectType, "subject_id": subjectID,
 	}}}, f.admin, http.StatusOK)
 }
@@ -274,14 +274,14 @@ func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
 	f.resource(t, gatewayClient)
 	f.relation(t, "writes", "agent", agentID)
 	issued := f.signedForm(t, key, clientID, "/token", url.Values{
-		"grant_type": {"client_credentials"}, "scope": {"read mcp.read"}, "resource": {setupResource},
+		"grant_type": {"client_credentials"}, "scope": {"read"}, "resource": {setupResource},
 	}, http.StatusOK)
 	token := setupString(t, issued, "access_token")
-	if issued["scope"] != "read mcp.read" {
+	if issued["scope"] != "read" {
 		t.Fatalf("issued scopes: %v", issued)
 	}
 	f.relation(t, "deletes", "agent", agentID)
-	denied := f.signedForm(t, key, clientID, "/token", url.Values{"grant_type": {"client_credentials"}, "scope": {"mcp.read"}, "resource": {setupResource}}, http.StatusBadRequest)
+	denied := f.signedForm(t, key, clientID, "/token", url.Values{"grant_type": {"client_credentials"}, "scope": {"read"}, "resource": {setupResource}}, http.StatusBadRequest)
 	if denied["error"] != "invalid_scope" {
 		t.Fatalf("scope after withdrawal: %v", denied)
 	}
@@ -304,8 +304,8 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	f.relation(t, "writes", "user", userID)
 	f.relation(t, "writes", "agent", agentID)
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")
-	// 段階のスコープは宛先の接続先に結び付くので、本人のトークンを接続先宛てに取り、代行の付与にも含める。
-	code, cookie := f.login(t, "public-delegator", browserClient, "read mcp.read", map[string]string{"resource": setupResource})
+	// 接続先のスコープは宛先に結び付くので、本人のトークンを接続先宛てに取り、代行の付与にも含める。
+	code, cookie := f.login(t, "public-delegator", browserClient, "read", map[string]string{"resource": setupResource})
 	subject := f.signedForm(t, browserKey, browserClient, "/token", url.Values{
 		"grant_type": {"authorization_code"}, "code": {code}, "redirect_uri": {setupRedirect},
 		"code_verifier": {setupVerifier}, "resource": {setupResource},
@@ -314,7 +314,7 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 		return f.signedForm(t, key, clientID, "/token", url.Values{
 			"grant_type":         {"urn:ietf:params:oauth:grant-type:token-exchange"},
 			"subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"},
-			"subject_token":      {setupString(t, subject, "access_token")}, "scope": {"read mcp.read"}, "resource": {setupResource},
+			"subject_token":      {setupString(t, subject, "access_token")}, "scope": {"read"}, "resource": {setupResource},
 		}, want)
 	}
 	denied := exchange(http.StatusBadRequest)
@@ -322,18 +322,19 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 		t.Fatalf("exchange without a delegation=%v", denied)
 	}
 	f.request(t, http.MethodPost, "/api/account/v1/agent-delegations",
-		map[string]any{"agent_id": agentID, "scopes": []string{"read", "mcp.read"}}, cookie, http.StatusCreated)
+		map[string]any{"agent_id": agentID, "scopes": []string{"read"}}, cookie, http.StatusCreated)
 	issued := exchange(http.StatusOK)
 	token := setupString(t, issued, "access_token")
 	claims := unverifiedClaims(t, token)
 	actor, ok := claims["act"].(map[string]any)
-	if !ok || claims["sub"] != userID || actor["sub"] != clientID || claims["scope"] != "read mcp.read" {
+	if !ok || claims["sub"] != userID || actor["sub"] != clientID || claims["scope"] != "read" {
 		t.Fatalf("delegated identity=%v, want user=%s actor=%s and read", claims, userID, clientID)
 	}
 	f.relation(t, "deletes", "user", userID)
-	if narrowed := exchange(http.StatusOK); narrowed["scope"] != "read" {
-		t.Fatalf("exchange after removing the user assignment: %v", narrowed)
+	if refused := exchange(http.StatusBadRequest); refused["access_token"] != nil {
+		t.Fatalf("exchange after removing the user assignment: %v", refused)
 	}
+	f.relation(t, "writes", "user", userID)
 	f.request(t, http.MethodPost, "/api/account/v1/agent-delegations/"+agentID+"/revoke", nil, cookie, http.StatusNoContent)
 	denied = exchange(http.StatusBadRequest)
 	if denied["error"] != "invalid_grant" || denied["access_token"] != nil {
@@ -350,6 +351,7 @@ func TestRegisteredWorkloadTrustControlsTokenExchange(t *testing.T) {
 	agentID := f.agent(t, owner, clientID, "autonomous")
 	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
 	f.resource(t, gatewayClient)
+	f.relation(t, "writes", "agent", agentID)
 	externalKey, externalJWK, _ := tpDPoPKey(t)
 	externalJWK["kid"] = "setup-key"
 	now := time.Now().UTC()
@@ -410,6 +412,7 @@ func TestWorkloadTokenExchangeRequiresTheBoundClient(t *testing.T) {
 	otherClient, otherKey := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
 	f.resource(t, gatewayClient)
+	f.relation(t, "writes", "agent", agentID)
 	externalKey, externalJWK, _ := tpDPoPKey(t)
 	externalJWK["kid"] = "setup-key"
 	bundle := f.request(t, http.MethodPost, "/api/admin/v1/workload-identity/trust-bundles", map[string]any{
@@ -455,6 +458,7 @@ func TestSPIFFEBundleVerifiesWithJWTSVIDKeysOnly(t *testing.T) {
 	agentID := f.agent(t, owner, clientID, "autonomous")
 	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
 	f.resource(t, gatewayClient)
+	f.relation(t, "writes", "agent", agentID)
 	x509Key, x509JWK, _ := tpDPoPKey(t)
 	x509JWK["kid"], x509JWK["use"] = "setup-key", "x509-svid"
 	jwtKey, jwtJWK, _ := tpDPoPKey(t)

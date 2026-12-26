@@ -9,7 +9,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectServer: '{name} の詳細を表示',
     selectServerNotice: '一覧から MCP サーバーを選んでください。',
     emptyNotice: 'MCP サーバーはまだありません。',
-    emptyHelp: '「MCP サーバーを登録」から、名前と URL だけで登録できます。',
+    emptyHelp: '「MCP サーバーを登録」から登録できます。',
     gatewayConsoleHelp:
       'IdMagic に MCP サーバーへの呼び出しを中継させる場合だけ使います。ほかのゲートウェイ製品を使う場合は不要です。',
     gatewayConsoleLink: 'ゲートウェイ コンソールを開く',
@@ -21,11 +21,9 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     stateLabel: '状態',
     statusActive: '有効',
     statusDisabled: '無効',
-    advancedSettings: '詳細設定',
-    scopesLabel: 'MCP サーバー自身が検査するスコープ',
-    scopesHelp: 'MCP サーバーが独自のスコープをトークンに求める場合だけ、空白区切りで入力します。',
-    scopesTierReserved:
-      'mcp.read、mcp.write、mcp.destructive は割り当てから自動で付くため、入力できません。',
+    scopesLabel: 'スコープ',
+    scopesHelp:
+      'MCP サーバーの権限の名前を空白で区切って入力します。ユーザーとエージェントへの割り当てと、ゲートウェイの規則は、ここから選びます。使わなければ空のままにします。',
     relayedEditHelp:
       'この MCP サーバーは IdMagic が中継しています。名前と中継の設定は、ゲートウェイ コンソールで変えます。',
     register: '登録',
@@ -46,7 +44,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionPublish: '使えるユーザーとエージェントを割り当てます：',
     connectionAggregation:
       'この集約と、集約に含めた MCP サーバーの両方に、使えるユーザーとエージェントを割り当てます：',
-    connectionTools: 'ゲートウェイの規則に、公開するツールと変更度を書きます。',
+    connectionTools: 'ゲートウェイの規則に、公開するツールと必要なスコープを書きます。',
     connectionVault: 'ユーザー本人が、外部サービスのアカウントを連携します：',
     connectionServices: '外部サービスとの接続',
     connectionAuthorize: 'ユーザーがエージェントにこの URL を追加し、サインインして許可します。',
@@ -70,7 +68,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectServer: 'Show details for {name}',
     selectServerNotice: 'Select an MCP server from the list.',
     emptyNotice: 'No MCP servers yet.',
-    emptyHelp: 'Choose Register MCP server. You only need a name and a URL.',
+    emptyHelp: 'Choose Register MCP server.',
     gatewayConsoleHelp:
       'Use it only when IdMagic relays calls to your MCP servers. You do not need it with another gateway product.',
     gatewayConsoleLink: 'Open the gateway console',
@@ -82,12 +80,9 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     stateLabel: 'Status',
     statusActive: 'Active',
     statusDisabled: 'Disabled',
-    advancedSettings: 'Advanced settings',
-    scopesLabel: 'Scopes that the MCP server checks itself',
+    scopesLabel: 'Scopes',
     scopesHelp:
-      'Enter space-separated scopes only if the MCP server requires its own scopes in tokens.',
-    scopesTierReserved:
-      'mcp.read, mcp.write, and mcp.destructive are added from assignments and cannot be entered.',
+      'Names of the permissions of the MCP server, separated by spaces. Assignments to users and agents and the gateway rules choose from these. Leave it empty if the server has none.',
     relayedEditHelp:
       'IdMagic relays this MCP server. Change its name and relay settings in the gateway console.',
     register: 'Register',
@@ -108,7 +103,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     connectionPublish: 'Assign the users and agents that can use this server:',
     connectionAggregation:
       'Assign the users and agents that can use it, both for this aggregation and for each MCP server in it:',
-    connectionTools: 'List the tools to publish and their change levels in the gateway rules.',
+    connectionTools: 'List the tools to publish and the scopes they need in the gateway rules.',
     connectionVault: 'Each user links their own account at the external service:',
     connectionServices: 'External service connections',
     connectionAuthorize: 'Users add this URL to their agent, sign in, and allow access.',

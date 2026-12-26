@@ -33,7 +33,6 @@ import (
 
 	"github.com/ambi/idmagic/backend/mcpgateway"
 	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
-	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
 const (
@@ -44,14 +43,14 @@ const (
 	sendPaymentMemo       = "memo-not-for-evaluation"
 )
 
-// localDecisionRules は、ツールの変更度と引数の条件と上限を宣言する。
+// localDecisionRules は、ツールの求めるスコープと引数の条件と上限を宣言する。
 const localDecisionRules = `
       tools:
         read_document:
-          impact: none
+          scopes: [docs.read]
           deny_when: 'arguments.document_id != "d1"'
         send_payment:
-          impact: irreversible
+          scopes: [payments.send]
           deny_when: 'arguments.amount > 100.0'
           limits:
             - {by: [agent], max_requests: 2, window_seconds: 3600}
@@ -161,6 +160,7 @@ func newLocalDecisionFixture(t *testing.T) *localDecisionFixture {
 upstreams:
   - resource: %s
     upstream: %s/
+    scopes: [docs.read, payments.send]
     rules:%sidmagic:
   realm_url: %s
   ca_file: %s
@@ -188,13 +188,13 @@ func (f *localDecisionFixture) startGateway(t *testing.T, audit io.Writer) *http
 	return server
 }
 
-// token はすべての段階のスコープを持つ Agent のアクセストークンに署名する。
+// token は登録のすべてのスコープを持つ Agent のアクセストークンに署名する。
 func (f *localDecisionFixture) token(t *testing.T, changes map[string]any) string {
 	t.Helper()
 	claims := map[string]any{
 		"iss": f.issuer(), "aud": localDecisionResource, "sub": "agent-client-a1", "client_id": "agent-client-a1",
 		"principal_type": "agent", "agent_id": localDecisionAgent,
-		"scope": strings.Join([]string{spec.ScopeMcpRead, spec.ScopeMcpWrite, spec.ScopeMcpDestructive}, " "),
+		"scope": "docs.read payments.send",
 		"iat":   time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 	}
 	maps.Copy(claims, changes)

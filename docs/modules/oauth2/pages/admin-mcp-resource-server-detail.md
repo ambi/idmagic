@@ -18,7 +18,7 @@ MCP サーバーを使えるユーザーとエージェントを一か所で決�
 | 利用者 | テナント管理者 |
 | 入口 | MCP サーバーの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | MCP サーバーの URL、段階ごとの段階のスコープと変更度、Gateway の上流の規則による段階ごとのツール、MCP サーバーを中継する Gateway の画面へのリンク、使えるユーザー（ユーザーと人の Group）への段階の割当と、検索による追加、使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）への段階の割当と、検索による追加、代理で使うにはユーザーとエージェントの両方の割当が要ることの説明、割り当てた Claude Code の接続の手順 |
+| 表示内容 | MCP サーバーの URL、登録したスコープ、MCP サーバーを中継する Gateway の画面へのリンク、使えるユーザー（ユーザーと人の Group）と、許すスコープの範囲と、検索による追加、使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）と、許すスコープの範囲と、検索による追加、代理で使うにはユーザーとエージェントの両方の割当が要ることの説明、割り当てた Claude Code の接続の手順 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,8 @@ MCP サーバーを使えるユーザーとエージェントを一か所で決�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| assign | ready | 主体と段階を選んで割当を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の段階を置き換えて一覧を更新する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
-| revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の段階の割当を削除して一覧を更新する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
+| assign | ready | 主体とスコープの範囲を選んで割当を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の割当を置き換えて一覧を更新する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
+| revoke | ready | 割当の取消を確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その主体の割当を削除して一覧を更新する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | 対象の識別子と操作の入力値 |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
 

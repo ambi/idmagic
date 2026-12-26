@@ -47,8 +47,6 @@ jobs:
           version: 2026.12.15
       - name: Reproduce the MCP walkthrough
         run: mise run test-mcp-client-walkthrough
-      - name: Reproduce WAG exchange and MCP access
-        run: mise run demo-wag
 
   # 計装すると通常の Go テストの完了が遅れるので、カバレッジは push と PR の CI では計測しない。
   # 閾値は置かない。値は、テストの薄い領域を探すときの手がかりに使う。

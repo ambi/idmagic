@@ -182,6 +182,7 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
+		RelationChecker:   permittedRelations{},
 		AuthnResolver:     sessionManager,
 	})
 	server := httptest.NewServer(e)

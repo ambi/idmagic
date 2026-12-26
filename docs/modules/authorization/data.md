@@ -6,7 +6,7 @@
 
 | Aggregate | 境界の内側にあるもの | 他の Aggregate との関係 |
 | --- | --- | --- |
-| `RelationTuple` | `(idmagic_mcp_operation:登録 ID, 段階, subject)` の接続先の利用割当 | `Tenant` を `tenant_id` で参照する。型と関係は組み込みの定義が宣言したものに限る |
+| `RelationTuple` | `(idmagic_mcp_operation:登録 ID, use, subject)` の接続先の利用割当と、許すスコープの範囲 | `Tenant` を `tenant_id` で参照する。型と関係は組み込みの定義が宣言したものに限る |
 
 組み込みの定義（`ResourceTypeDefinition`、`RelationDefinition`、`RelationRewrite`）はコードに置き、保存しない。
 テナントごとに単調に増える書き込みのバージョンを持ち、書き込みは整合トークンを返す。

@@ -63,6 +63,7 @@ export function GatewayServerPage({
     connector: savedConnector ? connectorForm(savedConnector) : emptyConnector,
     rest: upstream.rest,
     rules: upstream.gateway_rules?.tools ?? {},
+    serverScopes: server.scopes.join(' '),
   }))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

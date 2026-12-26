@@ -16,7 +16,7 @@ type entitlementServerReader struct {
 }
 
 func (r entitlementServerReader) FindByID(context.Context, string, string) (*oauthdomain.McpResourceServer, error) {
-	return tierServer(), r.err
+	return docsServer("docs.read"), r.err
 }
 
 type entitlementSigningRecorder struct {
@@ -32,17 +32,17 @@ func (s *entitlementSigningRecorder) SignIDToken(context.Context, oauthports.IDT
 //spec:covers REQ-OAUTH2-138: 接続先か割当を読み取れない場合には ID トークンを署名しない。
 func TestMCPEntitlementIssuerRefusesUnavailableAssignments(t *testing.T) {
 	failure := errors.New("storage unavailable")
-	for _, narrower := range []TierScopeNarrower{
-		{Servers: entitlementServerReader{err: failure}, Relations: &stageRelations{}},
-		{Servers: entitlementServerReader{}, Relations: &stageRelations{err: failure}},
+	for _, narrower := range []ScopeNarrower{
+		{Servers: entitlementServerReader{err: failure}, Relations: &assignedRelations{}},
+		{Servers: entitlementServerReader{}, Relations: &assignedRelations{err: failure}},
 	} {
 		signer := &entitlementSigningRecorder{}
 		issuer := IssuerWithMcpEntitlements(signer, narrower)
-		_, err := issuer.SignIDToken(tierContext(), oauthports.IDTokenInput{
+		_, err := issuer.SignIDToken(narrowContext(), oauthports.IDTokenInput{
 			Client: &oauthdomain.OAuth2Client{TenantID: "t1", McpEntitlementResourceIDs: []string{"srv"}},
 			User:   &userdomain.User{TenantID: "t1", ID: "u1"},
 		})
-		if !errors.Is(err, ErrTierScopesUnavailable) || signer.called {
+		if !errors.Is(err, ErrAssignmentsUnavailable) || signer.called {
 			t.Fatalf("error=%v, signed=%v", err, signer.called)
 		}
 	}

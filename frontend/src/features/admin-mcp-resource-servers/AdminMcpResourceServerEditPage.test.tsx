@@ -88,7 +88,7 @@ describe('AdminMcpResourceServerEditPage', () => {
     )
   })
 
-  //spec:covers REQ-OAUTH2-140: IdMagic が中継する MCP サーバーでは名前と URL を変えさせず、ゲートウェイ コンソールへ案内する。
+  //spec:covers REQ-OAUTH2-140: IdMagic が中継する MCP サーバーでは名前と URL を変えさせず、ゲートウェイ コンソールへ案内し、状態とスコープだけを変えられる。
   it('sends relayed servers to the gateway console', async () => {
     const saved = recordUpdates()
     await renderWithRouter(
@@ -99,29 +99,19 @@ describe('AdminMcpResourceServerEditPage', () => {
     )
     expect(screen.getByLabelText(t.nameLabel)).toBeDisabled()
     expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
-    expect(screen.queryByLabelText(t.scopesLabel)).toBeNull()
     expect(screen.getByRole('link', { name: t.openInGateway })).toHaveAttribute(
       'href',
       '/gateway/servers/resource-server-1',
     )
     await chooseSelectValue(screen.getByLabelText(t.stateLabel), 'disabled')
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
     fireEvent.click(screen.getByRole('button', { name: t.update }))
-    await waitFor(() => expect(saved).toEqual([{ state: 'disabled' }]))
-  })
-
-  //spec:covers REQ-OAUTH2-064: 段階のスコープを登録のスコープに入れさせない。
-  it('refuses tier scopes in the registered scopes', async () => {
-    const fetchMock = mock(() => Promise.resolve(Response.json(resourceServer)))
-    stubGlobal('fetch', fetchMock)
-    await renderWithRouter(
-      <AdminMcpResourceServerEditPage csrfToken="csrf" resourceServer={resourceServer} />,
+    await waitFor(() =>
+      expect(saved).toEqual([
+        expect.objectContaining({ state: 'disabled', scopes: ['files:read'] }),
+      ]),
     )
-    fireEvent.change(screen.getByLabelText(t.scopesLabel), {
-      target: { value: 'files:read mcp.write' },
-    })
-    expect(await screen.findByText(t.scopesTierReserved)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: t.update })).toBeDisabled()
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(saved[0]).not.toHaveProperty('name')
   })
 
   it('shows an error and keeps the form when updating fails', async () => {

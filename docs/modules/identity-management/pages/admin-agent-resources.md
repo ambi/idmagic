@@ -18,7 +18,7 @@ Agent が使える MCP サーバーを割り当てる
 | 利用者 | テナント管理者 |
 | 入口 | Agent 詳細または登録の完了 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | MCP サーバーごとの段階と含むツール、未割当の MCP サーバーの追加、段階の変更と取り消し、ユーザーの代理で使うにはユーザーの割当も要ることの説明、Claude Code に追加するコマンド |
+| 表示内容 | MCP サーバーごとのスコープの範囲、未割当の MCP サーバーの追加、範囲の変更と取り消し、ユーザーの代理で使うにはユーザーの割当も要ることの説明、Claude Code に追加するコマンド |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ Agent が使える MCP サーバーを割り当てる
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| assign | ready | 割り当て、段階の変更または取り消しを確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その MCP サーバーの段階を置き換えて一覧を更新する | [Agent への MCP サーバーの割り当て](admin-agent-resources.md) / ready | 対象の識別子と操作の入力値 |
+| assign | ready | 割り当て、範囲の変更または取り消しを確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その MCP サーバーの割当を置き換えて一覧を更新する | [Agent への MCP サーバーの割り当て](admin-agent-resources.md) / ready | 対象の識別子と操作の入力値 |
 | server | ready | MCP サーバーの画面を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | MCP サーバーの ID |
 | resourceServers | ready | MCP サーバーの一覧 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |

@@ -189,7 +189,7 @@ func (f *resourceAccessFixture) post(t *testing.T, path, clientID string, values
 func (f *resourceAccessFixture) resourceToken(t *testing.T, resource string, mutate ...func(*http.Request)) string {
 	t.Helper()
 	status, body := f.post(t, "token", resourceAccessClientID, url.Values{
-		"grant_type": {"client_credentials"}, "scope": {"tools:read mcp.read mcp.write mcp.destructive"}, "resource": {resource},
+		"grant_type": {"client_credentials"}, "scope": {"tools:read"}, "resource": {resource},
 	}, mutate...)
 	token, _ := body["access_token"].(string)
 	if status != http.StatusOK || token == "" {

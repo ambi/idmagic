@@ -128,6 +128,11 @@ func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 				assertRefreshRefusal(ctx, t, f, first.RefreshToken, extra, "invalid_target")
 				extra = nil
 			}
+			if tc.changeState != "" || tc.remove {
+				// 割当は接続先の登録に付くので、使えない接続先へは resource を省いた更新でも発行しない (REQ-OAUTH2-125)。
+				assertRefreshRefusal(ctx, t, f, first.RefreshToken, nil, "invalid_grant")
+				return
+			}
 			out := f.mustToken(t, refreshRequest(first.RefreshToken, extra))
 			assertRefreshClaims(t, out, "openid profile offline_access", wantAud)
 		})

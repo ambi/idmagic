@@ -18,7 +18,8 @@
 
   | example_id | condition | result |
   | --- | --- | --- |
-  | EX-AUTHORIZATION-002-02 | 組み込みの型でない型か、定義にない段階を含む | RelationTupleInvalidError で拒否し、1 件も適用しない |
+  | EX-AUTHORIZATION-002-02 | 組み込みの型でない型か、定義にない関係を含む | RelationTupleInvalidError で拒否し、1 件も適用しない |
+  | EX-AUTHORIZATION-002-05 | `scopes` が空の一覧である | RelationTupleInvalidError で拒否し、1 件も適用しない |
   | EX-AUTHORIZATION-002-04 | 同じ組が追加と削除の双方に現れる | RelationTupleInvalidError で拒否し、1 件も適用しない |
 
 ## Rule: REQ-AUTHORIZATION-020 接続先の利用割当の書き込み、一覧、確認は管理者に限られる

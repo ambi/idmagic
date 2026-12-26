@@ -19,7 +19,7 @@ const relayServersPath = "/api/admin/v1/mcp-resource-servers"
 func relayServer(name, path, upstreamURL string) map[string]any {
 	return map[string]any{"name": name, "relay": map[string]any{
 		"path": path, "upstream_url": upstreamURL, "authentication": "token_exchange",
-		"gateway_rules": map[string]any{"tools": map[string]any{"read_document": map[string]any{"impact": "none"}}},
+		"gateway_rules": map[string]any{"tools": map[string]any{"read_document": map[string]any{"deny_when": "false"}}},
 	}}
 }
 
@@ -52,7 +52,7 @@ func TestAdminMcpRelayRegistersServerAndUpstreamTogether(t *testing.T) {
 		t.Fatalf("gateways = %+v", gateways)
 	}
 	upstream := gateways[0].Upstreams[0]
-	if upstream.Path != "wiki" || upstream.ResourceServerID != body["id"] || upstream.UpstreamURL != "https://wiki.example/mcp" || upstream.GatewayRules["read_document"].Impact != "none" {
+	if upstream.Path != "wiki" || upstream.ResourceServerID != body["id"] || upstream.UpstreamURL != "https://wiki.example/mcp" || upstream.GatewayRules["read_document"].DenyWhen != "false" {
 		t.Fatalf("upstream = %+v", upstream)
 	}
 	client, err := f.clients.FindByID(context.Background(), tenancydomain.DefaultTenantID, gateways[0].ClientID)

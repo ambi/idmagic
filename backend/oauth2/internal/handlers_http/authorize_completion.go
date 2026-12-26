@@ -248,7 +248,7 @@ func (d Deps) issueCode(
 	return respondNext(authorizationCodeResponse(out.Request, iss, out.Code.Code)), nil
 }
 
-// narrowAuthorizationScopes は、接続先を指す認可の要求の段階のスコープを、認証した利用者と要求したクライアントの
+// narrowAuthorizationScopes は、接続先を指す認可の要求のスコープを、認証した利用者と要求したクライアントの
 // Agent の現在の割当に絞って要求に保存する (REQ-OAUTH2-124)。同意の画面と認可コードは絞った範囲を使う。
 // 何も残らなければ、割当のない Agent の代理には access_denied を (REQ-OAUTH2-122)、ほかには invalid_scope を
 // 返す。stop が true のときは、返した遷移で認可を終える。
@@ -265,16 +265,13 @@ func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.Au
 	if agent != nil {
 		requestingAgentID = agent.ID
 	}
-	narrower := oauthusecases.TierScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
+	narrower := oauthusecases.ScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
 	requested := strings.Fields(req.Scope)
-	narrowed, err := narrower.Narrow(ctx, []string{*req.Resource}, oauthusecases.TierPrincipal{Sub: userID, ClientID: req.ClientID}, requested)
-	if errors.Is(err, oauthusecases.ErrTierScopesUnavailable) {
+	narrowed, err := narrower.Narrow(ctx, []string{*req.Resource}, oauthusecases.ScopePrincipal{Sub: userID, ClientID: req.ClientID}, requested)
+	if errors.Is(err, oauthusecases.ErrAssignmentsUnavailable) {
 		return respondNext(authorizationErrorResponse(req, iss, "temporarily_unavailable", "The assignments of the resource are unavailable.")), true, nil
 	}
-	if err != nil {
-		return authorizationNext{}, false, err
-	}
-	if !oauthusecases.GrantsResourceAccess(narrowed) {
+	if errors.Is(err, oauthusecases.ErrNotAssigned) {
 		if agent != nil {
 			refusal, err := d.Delegation.CheckAssignments(ctx, agent, userID, *req.Resource)
 			if err != nil {
@@ -286,6 +283,9 @@ func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.Au
 			}
 		}
 		return respondNext(authorizationErrorResponse(req, iss, "invalid_scope", "The user is assigned none of the requested scopes of the resource.")), true, nil
+	}
+	if err != nil {
+		return authorizationNext{}, false, err
 	}
 	if len(narrowed) == len(requested) {
 		return authorizationNext{}, false, nil

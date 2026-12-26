@@ -18,7 +18,7 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl())
 	userID := f.user(t, "app-user")
-	const scope = "read mcp.read offline_access"
+	const scope = "read offline_access"
 	created := f.request(t, http.MethodPost, "/api/admin/v1/applications", map[string]any{
 		"name": "MCP client", "type": "oidc", "redirect_uris": []string{setupRedirect}, "scope": scope,
 	}, f.admin, http.StatusCreated)
@@ -54,7 +54,7 @@ func TestApplicationUseStopsIssuedTokens(t *testing.T) {
 		}
 		approval := f.signedForm(t, evaluatorKey, gatewayClient, "/resource-access/approval", url.Values{
 			"token": {access}, "resource": {setupResource}, "resource_type": {"idmagic_mcp_operation"}, "relation": {"invoke"},
-			"resource_id": {"read_document"}, "tool_impact": {"none"}, "operation_key": {"application-use"}, "approval_start": {"true"},
+			"resource_id": {"read_document"}, "required_scopes": {"read"}, "operation_key": {"application-use"}, "approval_start": {"true"},
 		}, http.StatusOK)
 		if want {
 			requireReason(t, approval, "approval_pending")

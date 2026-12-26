@@ -24,6 +24,7 @@ import {
   templateService,
 } from './relayForm'
 import { serviceTemplates } from './serviceTemplates'
+import { parseScopes } from '../../lib/mcpAccess'
 import { ToolRulesFields } from './ToolRulesFields'
 import { UpstreamDiscoveryStatus } from './UpstreamDiscoveryStatus'
 import type { UpstreamDiscovery } from './useUpstreamDiscovery'
@@ -146,8 +147,23 @@ export function RelayFields({
           <FieldError form={validation} name="rest" />
         </div>
       ) : null}
+      {editing ? null : (
+        <div className="flex flex-col gap-1.5 md:col-span-2">
+          <Label htmlFor="server-scopes" optional>
+            {t.serverScopes}
+          </Label>
+          <Input
+            id="server-scopes"
+            value={form.serverScopes}
+            placeholder="docs.read docs.write"
+            onChange={(event) => onChange({ ...form, serverScopes: event.target.value })}
+          />
+          <p className="text-xs leading-5 text-slate-500">{t.serverScopesHelp}</p>
+        </div>
+      )}
       <ToolRulesFields
         rules={form.rules}
+        scopes={parseScopes(form.serverScopes)}
         fixedNames={form.rest !== undefined}
         onChange={(rules) => onChange({ ...form, rules })}
         t={t}

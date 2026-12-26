@@ -58,26 +58,25 @@ func newStartFixture(t *testing.T) *startFixture {
 	return f
 }
 
-//spec:covers REQ-OAUTH2-093: 起票した承認リクエストに、ツールの名前と Gateway が申告した変更度を記録する。
-func TestStartedApprovalKeepsToolNameAndDeclaredImpact(t *testing.T) {
+//spec:covers REQ-OAUTH2-093: 起票した承認リクエストに、ツールの名前を記録する。
+func TestStartedApprovalKeepsToolName(t *testing.T) {
 	f := newStartFixture(t)
 	in := startRequest("tool-key", `{"amount":100}`)
 	in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, "delete"
-	in.ToolImpact = rules.ImpactIrreversible
 	decision := f.evaluate(startUserToken(), in)
 	requireReason(t, decision, oauthdomain.ReasonApprovalPending)
 	if decision.StartedApproval == nil {
 		t.Fatal("承認が起票されない")
 	}
 	rec := f.stored(decision.StartedApproval.ID)
-	if rec.ToolName != "delete" || rec.ToolImpact != "irreversible" {
-		t.Fatalf("対象ツール=%q %q", rec.ToolName, rec.ToolImpact)
+	if rec.ToolName != "delete" {
+		t.Fatalf("対象ツール=%q", rec.ToolName)
 	}
 }
 
 func startUserToken() *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-user", Sub: "alice", ClientID: "generic-client", Scope: "docs:read mcp.destructive", Aud: []string{evalResource},
+		Active: true, JTI: "jti-user", Sub: "alice", ClientID: "generic-client", Scope: "docs:read docs:write", Aud: []string{evalResource},
 	}
 }
 

@@ -5,7 +5,6 @@ package handlers_http
 import (
 	"encoding/json"
 	"errors"
-	"slices"
 	"time"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
@@ -50,12 +49,13 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 // ---- ワイヤ表現 ----
 
 type relationTupleWire struct {
-	ResourceType    string `json:"resource_type"`
-	ResourceID      string `json:"resource_id"`
-	Relation        string `json:"relation"`
-	SubjectType     string `json:"subject_type"`
-	SubjectID       string `json:"subject_id"`
-	SubjectRelation string `json:"subject_relation,omitempty"`
+	ResourceType    string   `json:"resource_type"`
+	ResourceID      string   `json:"resource_id"`
+	Relation        string   `json:"relation"`
+	SubjectType     string   `json:"subject_type"`
+	SubjectID       string   `json:"subject_id"`
+	SubjectRelation string   `json:"subject_relation,omitempty"`
+	Scopes          []string `json:"scopes,omitzero"`
 }
 
 type actorWire struct {
@@ -70,13 +70,14 @@ func toTuple(wire relationTupleWire) accessdomain.RelationTuple {
 		Subject: accessdomain.SubjectRef{
 			Type: wire.SubjectType, ID: wire.SubjectID, Relation: wire.SubjectRelation,
 		},
+		Scopes: wire.Scopes,
 	}
 }
 
 func toTupleWire(t accessdomain.RelationTuple) relationTupleWire {
 	return relationTupleWire{
 		ResourceType: t.Resource.Type, ResourceID: t.Resource.ID, Relation: t.Relation,
-		SubjectType: t.Subject.Type, SubjectID: t.Subject.ID, SubjectRelation: t.Subject.Relation,
+		SubjectType: t.Subject.Type, SubjectID: t.Subject.ID, SubjectRelation: t.Subject.Relation, Scopes: t.Scopes,
 	}
 }
 
@@ -139,8 +140,8 @@ func (d Deps) handleListMcpAssignments(c *echo.Context) error {
 	if kind := query.Get("resource_type"); kind != "" && kind != spec.ResourceTypeMcpOperation {
 		return r.Status400(c, contract.Problem("invalid_request", "The resource type must be idmagic_mcp_operation."))
 	}
-	if stage := query.Get("relation"); stage != "" && !slices.Contains(spec.McpStageRelations, stage) {
-		return r.Status400(c, contract.Problem("invalid_request", "The assignment stage is invalid."))
+	if relation := query.Get("relation"); relation != "" && relation != spec.RelationMcpUse {
+		return r.Status400(c, contract.Problem("invalid_request", "The relation must be use."))
 	}
 	tuplePage := accessinternalports.RelationTuplePage{
 		Backward: page.Direction == support.PageBackward,
@@ -207,7 +208,7 @@ func (d Deps) handleWriteMcpAssignments(c *echo.Context) error {
 	for _, assignments := range [][]relationTupleWire{req.Writes, req.Deletes} {
 		for _, assignment := range assignments {
 			if !isMcpAssignment(assignment.ResourceType, assignment.Relation) {
-				return r.Status422(c, contract.Problem("relation_tuple_invalid", "The operation must name an MCP assignment stage."))
+				return r.Status422(c, contract.Problem("relation_tuple_invalid", "The operation must name an MCP assignment."))
 			}
 		}
 	}
@@ -233,8 +234,8 @@ func (d Deps) handleWriteMcpAssignments(c *echo.Context) error {
 	}))
 }
 
-func isMcpAssignment(resourceType, stage string) bool {
-	return resourceType == spec.ResourceTypeMcpOperation && slices.Contains(spec.McpStageRelations, stage)
+func isMcpAssignment(resourceType, relation string) bool {
+	return resourceType == spec.ResourceTypeMcpOperation && relation == spec.RelationMcpUse
 }
 
 // ---- 割当の確認 ----
@@ -245,6 +246,7 @@ type checkAccessRequest struct {
 	Relation     string      `json:"relation"`
 	SubjectType  string      `json:"subject_type"`
 	SubjectID    string      `json:"subject_id"`
+	Scope        string      `json:"scope"`
 	ActorChain   []actorWire `json:"actor_chain"`
 }
 
@@ -261,7 +263,7 @@ func (d Deps) handleCheckMcpAssignment(c *echo.Context) error {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
 	if !isMcpAssignment(req.ResourceType, req.Relation) || req.ResourceID == "" || req.SubjectID == "" {
-		return r.Status400(c, contract.Problem("invalid_request", "The target, assignment stage and subject are required."))
+		return r.Status400(c, contract.Problem("invalid_request", "The target, relation and subject are required."))
 	}
 	if req.SubjectType != "agent" && req.SubjectType != "user" && req.SubjectType != accessdomain.WAGPolicySubjectType {
 		return r.Status400(c, contract.Problem("invalid_request", "The subject type is not supported for this check."))
@@ -276,7 +278,7 @@ func (d Deps) handleCheckMcpAssignment(c *echo.Context) error {
 	checker := accesscontrolusecases.RelationChecker{Deps: d.usecaseDeps()}
 	result, err := checker.CheckRelation(c.Request().Context(), accessports.RelationCheck{
 		TenantID: support.RequestTenantID(c), ResourceType: spec.ResourceTypeMcpOperation,
-		ResourceID: req.ResourceID, Relation: req.Relation, Actors: actors,
+		ResourceID: req.ResourceID, Relation: req.Relation, Scope: req.Scope, Actors: actors,
 		Subject: accessports.PrincipalRef{Type: req.SubjectType, ID: req.SubjectID},
 	})
 	if err != nil {

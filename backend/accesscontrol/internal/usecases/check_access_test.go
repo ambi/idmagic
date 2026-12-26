@@ -37,7 +37,7 @@ type failingTuples struct {
 
 var errStoreDown = errors.New("tuple store is down")
 
-func (f failingTuples) ListSubjects(context.Context, string, accessdomain.ObjectRef, string) ([]accessdomain.SubjectRef, error) {
+func (f failingTuples) ListSubjects(context.Context, string, accessdomain.ObjectRef, string, string) ([]accessdomain.SubjectRef, error) {
 	return nil, errStoreDown
 }
 

@@ -101,6 +101,7 @@ func newTokenServer(t *testing.T, options ...func(*serverDeps)) tokenFixture {
 		KeyStore:          keyStore,
 		TokenIssuer:       tokenIssuer,
 		TokenIntrospector: tokenIssuer,
+		RelationChecker:   permittedRelations{},
 	}
 	_ = deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
 		ID:     tenancydomain.DefaultTenantID,

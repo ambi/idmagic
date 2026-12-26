@@ -8,11 +8,12 @@ import (
 
 	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
-// reasonInsufficientScope は、トークンがツールの変更度の求める段階のスコープを持たないことを表す (REQ-OAUTH2-083)。
+// reasonInsufficientScope は、トークンがツールの求めるスコープを持たないことを表す (REQ-OAUTH2-083)。
 const reasonInsufficientScope = "insufficient_scope"
 
 // reasonOperationAssignmentRequired は、接続の準備に使える割当がないことを表す (REQ-OAUTH2-083)。
@@ -42,64 +43,43 @@ func resolveResourceOperation(in ResourceAccessRequest) resourceOperation {
 	return resourceOperation{}
 }
 
-func operationPermission(ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer, operation resourceOperation, in ResourceAccessRequest, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
-	if operation.Tool {
-		return checkToolStage(ctx, deps.Relations, server, string(in.ToolImpact), subject, actors, scopes)
+// checkToolScopes は、server に求めるスコープをトークンがすべて持つことと、その現在の割当を判定し、不許可の理由を
+// 返す。空文字列は許可を表す (REQ-OAUTH2-083)。required が空なら、ツールの必要なスコープが決まっていない。
+func checkToolScopes(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, required []string, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, granted []string) (string, error) {
+	if len(required) == 0 {
+		_, reason, err := preparationScopes(ctx, checker, server, subject, actors, granted)
+		return reason, err
 	}
-	return accessports.RelationDecision{Permitted: true}, nil
+	if !holdsAll(granted, required) {
+		return reasonInsufficientScope, nil
+	}
+	held, _, err := oauthusecases.AssignedScopes(ctx, checker, server, subject, actors, required)
+	if err != nil {
+		return "", err
+	}
+	if !holdsAll(held, required) {
+		return reasonOperationAssignmentRequired, nil
+	}
+	return "", nil
 }
 
-// checkToolStage は、ツールの変更度が求める段階のスコープをトークンが持つことと、その段階の現在の割当を判定する
-// (REQ-OAUTH2-083)。スコープがなければ割当を読まない。
-func checkToolStage(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, impact string, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
-	if !spec.McpScopeHolds(scopes, spec.McpRequiredScope(impact)) {
-		return accessports.RelationDecision{Reasons: []string{reasonInsufficientScope}}, nil
-	}
-	return checkStageRelation(ctx, checker, server, spec.McpStageRelationForImpact(impact), subject, actors, scopes)
+func holdsAll(granted, required []string) bool {
+	return !slices.ContainsFunc(required, func(scope string) bool { return !slices.Contains(granted, scope) })
 }
 
-func checkStageRelation(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, relation string, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (accessports.RelationDecision, error) {
-	if checker == nil {
-		return accessports.RelationDecision{}, ErrResourceAccessNotConfigured
-	}
-	return checker.CheckRelation(ctx, accessports.RelationCheck{
-		TenantID: server.TenantID, ResourceType: spec.ResourceTypeMcpOperation, ResourceID: server.ID, Relation: relation,
-		Subject: subject, Actors: actors, GrantedScopes: scopes,
-	})
-}
-
-// preparationScopes は、トークンの段階のスコープのうち現在の割当が満たすものを残したスコープを返す (REQ-OAUTH2-099)。
-// 段階のスコープがなければ insufficient_scope、どの段階の割当もなければ operation_assignment_required を返す。
-// 割当の確認を完了できなければ、部分的なスコープを返さず誤りを返す。
-func preparationScopes(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, scopes []string) (string, string, error) {
-	held := slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool { return !spec.IsMcpTierScope(scope) })
-	if len(held) == 0 {
+// preparationScopes は、トークンのスコープのうち server に登録され、現在の割当が許すものを返す (REQ-OAUTH2-099)。
+// トークンが登録のスコープを一つも持たなければ insufficient_scope、割当が一つも許さなければ
+// operation_assignment_required を返す。割当の確認を完了できなければ、部分的なスコープを返さず誤りを返す。
+func preparationScopes(ctx context.Context, checker accessports.RelationChecker, server *oauthdomain.McpResourceServer, subject accessports.PrincipalRef, actors []accessports.PrincipalRef, granted []string) (string, string, error) {
+	if !server.HoldsAnyScope(granted) {
 		return "", reasonInsufficientScope, nil
 	}
-	satisfied := map[string]bool{}
-	for i, tier := range spec.McpTierScopes {
-		if !slices.Contains(held, tier) {
-			continue
-		}
-		decision, err := checkStageRelation(ctx, checker, server, spec.McpStageRelations[i], subject, actors, scopes)
-		if err != nil {
-			return "", "", err
-		}
-		satisfied[tier] = decision.Permitted
+	held, assigned, err := oauthusecases.AssignedScopes(ctx, checker, server, subject, actors, granted)
+	if err != nil {
+		return "", "", err
 	}
-	out := make([]string, 0, len(scopes))
-	granted := false
-	for _, scope := range scopes {
-		if spec.IsMcpTierScope(scope) {
-			if !satisfied[scope] {
-				continue
-			}
-			granted = true
-		}
-		out = append(out, scope)
-	}
-	if !granted {
+	if !assigned {
 		return "", reasonOperationAssignmentRequired, nil
 	}
-	return strings.Join(out, " "), "", nil
+	return strings.Join(held, " "), "", nil
 }

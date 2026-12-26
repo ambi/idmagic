@@ -48,7 +48,7 @@ func newPublicAgentPath(t *testing.T) *publicAgentPath {
 	f.publicSetupPath = newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl(),
 		stack.WithClientMetadataDocuments(host.Client()), stack.WithManagedMcpHTTPClient(upstream))
 	f.request(t, http.MethodPost, "/api/admin/v1/clients", map[string]any{
-		"client_id_metadata_document": f.clientID, "scope": "read mcp.read offline_access",
+		"client_id_metadata_document": f.clientID, "scope": "read offline_access",
 	}, f.admin, http.StatusCreated)
 	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
 		"name": "Wiki", "scopes": []string{"read"}, "dpop_bound_access_tokens_required": false,
@@ -77,7 +77,7 @@ func (f *publicAgentPath) token(t *testing.T, form url.Values, want int) map[str
 
 func (f *publicAgentPath) authorization() map[string]string {
 	return map[string]string{
-		"client_id": f.clientID, "redirect_uri": publicAgentRedirect, "scope": "read mcp.read offline_access", "resource": f.resource,
+		"client_id": f.clientID, "redirect_uri": publicAgentRedirect, "scope": "read offline_access", "resource": f.resource,
 	}
 }
 
@@ -105,8 +105,8 @@ func TestPublicClientAgentActsOnlyForAssignedUsers(t *testing.T) {
 	group := setupString(t, f.request(t, http.MethodPost, "/api/admin/v1/groups", map[string]any{"name": "Developers"}, f.admin, http.StatusCreated), "id")
 	f.request(t, http.MethodPost, "/api/admin/v1/groups/"+group+"/members/"+member, nil, f.admin, http.StatusNoContent)
 	f.request(t, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{
-		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use_read", "subject_type": "group", "subject_id": group, "subject_relation": "member"},
-		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use_read", "subject_type": "agent", "subject_id": f.agentID},
+		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use", "scopes": []string{"read"}, "subject_type": "group", "subject_id": group, "subject_relation": "member"},
+		map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": f.mcpServerID, "relation": "use", "scopes": []string{"read"}, "subject_type": "agent", "subject_id": f.agentID},
 	}}, f.admin, http.StatusOK)
 
 	got := authorizeWithConsent(t, f.publicSetupPath, "group-member", f.authorization())

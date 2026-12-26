@@ -46,7 +46,7 @@ var envoySigningKey = sync.OnceValue(func() *rsa.PrivateKey {
 
 func envoyAccessToken(subject, jkt string) string {
 	claims := map[string]any{
-		"iss": envoyIssuer, "aud": envoyResource, "sub": subject, "scope": "mcp.read",
+		"iss": envoyIssuer, "aud": envoyResource, "sub": subject, "scope": "docs.read",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(time.Hour).Unix(),
 	}
 	if jkt != "" {
@@ -59,7 +59,7 @@ func envoyAccessToken(subject, jkt string) string {
 	return token
 }
 
-// envoyGoodToken は読み取りの段階のスコープを持つトークンである。
+// envoyGoodToken は読み取りのスコープだけを持つトークンである。
 var envoyGoodToken = sync.OnceValue(func() string { return envoyAccessToken("good", "") })
 
 func envoyDPoPCredential(t *testing.T) (string, string) {
@@ -217,10 +217,11 @@ idmagic:
 allowed_origins: [https://allowed.example]
 upstreams:
   - resource: %s
+    scopes: [docs.read, docs.delete]
     rules:
       tools:
         read_document:
-          impact: none
+          scopes: [docs.read]
           deny_when: 'arguments.document_id != "d1"'
           limits:
             - max_requests: 2
@@ -421,10 +422,10 @@ func TestEnvoyForwardsOnlyPermittedCalls(t *testing.T) {
 			status: http.StatusBadRequest, code: -32020, noEvaluations: true,
 		},
 		{
-			name:   "tool beyond the token's tier is refused before the evaluation",
+			name:   "tool beyond the token's scopes is refused before the evaluation",
 			send:   func() *http.Response { return toolCall(t, target, "delete_document", "d1", nil) },
 			status: http.StatusForbidden, code: -32000, header: "WWW-Authenticate", noEvaluations: true,
-			headerValue: `Bearer error="insufficient_scope", scope="mcp.destructive", resource_metadata="https://mcp.example/.well-known/oauth-protected-resource/mcp"`,
+			headerValue: `Bearer error="insufficient_scope", scope="docs.read docs.delete", resource_metadata="https://mcp.example/.well-known/oauth-protected-resource/mcp"`,
 		},
 		{
 			name: "bearer token with a proof is refused",

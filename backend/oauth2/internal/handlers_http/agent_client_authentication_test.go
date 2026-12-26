@@ -37,10 +37,10 @@ var agentClientGrants = []spec.GrantType{
 	spec.GrantAuthorizationCode, spec.GrantRefreshToken,
 }
 
-// seedActiveAgentBoundTo は Active な所有者と Autonomous な Agent を作り、clientID に束縛する。
+// seedActiveAgent は Active な所有者と Autonomous な Agent を作り、agentClientID に束縛する。
 // 所有者と区分の拒否 (REQ-OAUTH2-046、REQ-OAUTH2-050) に当たらない Agent にしておき、
 // 拒否が認証方式だけから来ることを保つ。
-func seedActiveAgentBoundTo(t *testing.T, f tokenFixture, clientID string) {
+func seedActiveAgent(t *testing.T, f tokenFixture) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -59,7 +59,7 @@ func seedActiveAgentBoundTo(t *testing.T, f tokenFixture, clientID string) {
 		t.Fatalf("seed agent: %v", err)
 	}
 	if _, err := f.agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
-		AgentID: "agent-1", ClientID: clientID, CreatedAt: now,
+		AgentID: "agent-1", ClientID: agentClientID, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed binding: %v", err)
 	}
@@ -142,7 +142,7 @@ func TestAgentBoundSharedSecretClientIsRefusedOnEveryGrant(t *testing.T) {
 	} {
 		f := newTokenServer(t)
 		seedSharedSecretAgentClient(f, method)
-		seedActiveAgentBoundTo(t, f, agentClientID)
+		seedActiveAgent(t, f)
 
 		for grant, form := range grantForms() {
 			t.Run(string(method)+"/"+grant, func(t *testing.T) {
@@ -168,7 +168,7 @@ func TestAgentBoundSharedSecretClientIsRefusedOnEveryGrant(t *testing.T) {
 func TestAgentClientSwitchedToSharedSecretAfterBindingIsRefused(t *testing.T) {
 	f := newTokenServer(t)
 	key := seedPrivateKeyJWTAgentClient(t, f)
-	seedActiveAgentBoundTo(t, f, agentClientID)
+	seedActiveAgent(t, f)
 
 	if rec, body := postAgentToken(t, f, agentClientCredentialsForm(t, key), false); rec.Code != http.StatusOK || body["access_token"] == nil {
 		t.Fatalf("前提が壊れている: 切り替え前の発行が status=%d body=%s", rec.Code, rec.Body.String())
@@ -189,7 +189,7 @@ func TestAgentClientSwitchedToSharedSecretAfterBindingIsRefused(t *testing.T) {
 func TestAgentBoundPrivateKeyJWTClientObtainsAnAgentToken(t *testing.T) {
 	f := newTokenServer(t)
 	key := seedPrivateKeyJWTAgentClient(t, f)
-	seedActiveAgentBoundTo(t, f, agentClientID)
+	seedActiveAgent(t, f)
 
 	rec, body := postAgentToken(t, f, agentClientCredentialsForm(t, key), false)
 	if rec.Code != http.StatusOK {

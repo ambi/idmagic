@@ -53,7 +53,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	// 管理画面と同じ管理 API の要求で、Gateway の上流に宛先を設定する。宛先は別に登録しない。
 	f.setDownstream(t, server.ID, map[string]any{"resource": exchangeDownstream, "scopes": []string{exchangeDownstreamScope}})
 	f.writeAssignments(t, map[string]any{"writes": []any{map[string]any{
-		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": server.ID, "relation": "use_read", "subject_type": "agent", "subject_id": "A1",
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": server.ID, "relation": "use", "scopes": []string{"tools:read"}, "subject_type": "agent", "subject_id": "A1",
 	}}})
 	// 宛先と別の登録済みのリソースは、許可の流用を試す相手である。
 	other := *server

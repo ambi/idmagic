@@ -12,6 +12,8 @@ import type { Dictionary } from './relayForm'
 export type RelayedServer = {
   id: string
   name: string
+  // scopes は接続先の登録のスコープである。
+  scopes: string[]
   gateway: McpGateway
   upstream: McpGateway['upstreams'][number]
   // aggregations は、この MCP サーバーを載せる集約の公開パスである。
@@ -22,11 +24,12 @@ export function relayedServers(
   gateways: McpGateway[],
   servers: McpResourceServer[],
 ): RelayedServer[] {
-  const names = new Map(servers.map((server) => [server.id, server.name]))
+  const registered = new Map(servers.map((server) => [server.id, server]))
   return managedGateways(gateways).flatMap((gateway) =>
     gateway.upstreams.map((upstream) => ({
       id: upstream.resource_server_id,
-      name: names.get(upstream.resource_server_id) ?? upstream.path,
+      name: registered.get(upstream.resource_server_id)?.name ?? upstream.path,
+      scopes: registered.get(upstream.resource_server_id)?.scopes ?? [],
       gateway,
       upstream,
       aggregations: gateway.aggregations

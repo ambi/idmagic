@@ -39,7 +39,7 @@ model ListMcpAssignmentsError403 {
   @body body: ListMcpAssignmentsError403Body;
 }
 
-@doc("管理者がテナント内の接続先の利用割当を、接続先、段階や主体で絞り込み、双方向のキーセットページングで一覧する。続きは Link ヘッダーから得る。")
+@doc("管理者がテナント内の接続先の利用割当を、接続先や主体で絞り込み、双方向のキーセットページングで一覧する。続きは Link ヘッダーから得る。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
 @TypeSpec.OpenAPI.operationId("ListMcpAssignments")
 @route("/api/admin/v1/mcp-assignments")
@@ -47,7 +47,7 @@ model ListMcpAssignmentsError403 {
 op ListMcpAssignments(
   @query resource_type?: "idmagic_mcp_operation",
   @query resource_id?: string,
-  @query relation?: IdMagic.Contract.McpAssignmentStage,
+  @query relation?: "use",
   @query subject_type?: IdMagic.Contract.McpAssignmentSubject,
   @query subject_id?: string,
   @query cursor?: string,
@@ -139,7 +139,7 @@ model CheckMcpAssignmentError403 {
   @body body: CheckMcpAssignmentError403Body;
 }
 
-@doc("接続先、主体、Agent の代行と利用段階を指定して、現在の割当がその段階を許すか確認する。許可と拒否はどちらも 200 で返す。")
+@doc("接続先、主体、Agent の代行とスコープを指定して、現在の割当が利用を許すか確認する。許可と拒否はどちらも 200 で返す。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
 @TypeSpec.OpenAPI.operationId("CheckMcpAssignment")
 @route("/api/admin/v1/mcp-assignments/check")

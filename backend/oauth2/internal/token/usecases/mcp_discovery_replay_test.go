@@ -14,7 +14,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	"github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	rlmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	"github.com/ambi/idmagic/backend/shared/testing_mcptwin"
 )
@@ -111,11 +110,10 @@ const (
 	recordedIssuer   = "https://as1.example.com"
 )
 
-// MCP 2026-07-28 の server/tools の例のツールを、取得の候補に読んだ値である。例は注釈を持たないので、
-// 変更度の提案は MCP のデフォルトから irreversible になる。
+// MCP 2026-07-28 の server/tools の例のツールを、取得の候補に読んだ値である。例は注釈を持たない。
 var recordedTools = []oauthdomain.DiscoveredTool{
-	{Name: "get_weather", Title: "Weather Information Provider", SuggestedImpact: rules.ImpactIrreversible},
-	{Name: "get_current_time", SuggestedImpact: rules.ImpactIrreversible},
+	{Name: "get_weather", Title: "Weather Information Provider"},
+	{Name: "get_current_time"},
 }
 
 func recordedDiscovery(t *testing.T, mcpExchanges ...string) *httptest.Server {

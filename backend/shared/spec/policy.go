@@ -385,11 +385,11 @@ var ruleEvaluators = map[string]ruleEvaluator{
 	"caller_owns_token":      func(r AuthZRequest) bool { return r.Subject.ID == r.Resource.Properties.IssuedToClientID },
 	"token_has_openid_scope": func(r AuthZRequest) bool { return slices.Contains(r.Resource.Properties.Scopes, "openid") },
 	"client_registered":      func(r AuthZRequest) bool { return r.Subject.Type == "Client" && r.Subject.ID != "" },
-	// 段階のスコープはクライアントの登録の外でも要求でき、上限は接続先の割当が決める (REQ-OAUTH2-124)。
+	// 接続先のスコープは、呼び出し側が登録したスコープに加えて渡す。上限は接続先の割当が決める (REQ-OAUTH2-124)。
 	"scope_subset_of_client_scope": func(r AuthZRequest) bool {
 		allowed := r.Subject.Properties.Scopes
 		for _, s := range r.Resource.Properties.Scopes {
-			if !slices.Contains(allowed, s) && !IsMcpTierScope(s) {
+			if !slices.Contains(allowed, s) {
 				return false
 			}
 		}

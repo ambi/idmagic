@@ -81,7 +81,7 @@ export function RestOperationsEditor({
       delete rules[selected.name]
       onChange({ ...rest, tools: rest.tools.filter((tool) => tool !== selected) }, rules)
     } else {
-      rules[operation.name] = { impact: 'irreversible' }
+      rules[operation.name] = {}
       onChange({ ...rest, tools: [...rest.tools, operation] }, rules)
     }
   }

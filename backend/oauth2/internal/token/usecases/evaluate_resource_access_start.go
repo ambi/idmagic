@@ -119,8 +119,8 @@ func startApproval(
 	details := approvalRemediation(server, in)
 	operationDigest := approvaldomain.OperationStartDigest(binding, digest)
 	rec := &approvaldomain.ApprovalRequest{
-		ToolName: toolName, ToolImpact: string(in.ToolImpact),
-		ID: id, TenantID: tenantports.TenantID(ctx), ClientID: token.ClientID, AgentID: optionalPointer(token.AgentID), UserID: token.Sub,
+		ToolName: toolName,
+		ID:       id, TenantID: tenantports.TenantID(ctx), ClientID: token.ClientID, AgentID: optionalPointer(token.AgentID), UserID: token.Sub,
 		AuthorizationDetails: details, State: spec.ApprovalPending,
 		Initiator: approvaldomain.InitiatedByResourceServer, ResourceServerID: &server.ID, OperationDigest: &operationDigest,
 		RequestedAt: now, ExpiresAt: now.Add(approvaldomain.ResourceServerApprovalTTL),

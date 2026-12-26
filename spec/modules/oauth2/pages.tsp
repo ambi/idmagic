@@ -47,10 +47,10 @@ model McpResourceServerPages {
     @transition(#{event: "ゲートウェイ コンソールで開く"}, GatewayServerPages.detail) gateway: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーを使えるユーザーとエージェントを一か所で決める", content: #["MCP サーバーの URL、段階ごとの段階のスコープと変更度、Gateway の上流の規則による段階ごとのツール", "MCP サーバーを中継する Gateway の画面へのリンク", "使えるユーザー（ユーザーと人の Group）への段階の割当と、検索による追加", "使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）への段階の割当と、検索による追加", "代理で使うにはユーザーとエージェントの両方の割当が要ることの説明", "割り当てた Claude Code の接続の手順"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーを使えるユーザーとエージェントを一か所で決める", content: #["MCP サーバーの URL、登録したスコープ", "MCP サーバーを中継する Gateway の画面へのリンク", "使えるユーザー（ユーザーと人の Group）と、許すスコープの範囲と、検索による追加", "使えるエージェント（Agent、エージェントの Group、WAG 発行ポリシー）と、許すスコープの範囲と、検索による追加", "代理で使うにはユーザーとエージェントの両方の割当が要ることの説明", "割り当てた Claude Code の接続の手順"]}) @category(Category.agents)
   detail: PageData<{
-    @transition(#{...update, event: "主体と段階を選んで割当を確定", result: "その主体の段階を置き換えて一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
-    @transition(#{...update, event: "割当の取消を確定", result: "その主体の段階の割当を削除して一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) revoke: unknown;
+    @transition(#{...update, event: "主体とスコープの範囲を選んで割当を確定", result: "その主体の割当を置き換えて一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
+    @transition(#{...update, event: "割当の取消を確定", result: "その主体の割当を削除して一覧を更新する"}, McpResourceServerPages.detail) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) revoke: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;
     @transition(#{event: "戻る"}, McpResourceServerPages.list) back: unknown;
   }, ReadStates>;
@@ -63,13 +63,13 @@ model GatewayServerPages {
     @transition(#{event: "追加"}, GatewayServerPages.create) create: unknown;
     @transition(#{event: "MCP サーバーを開く"}, GatewayServerPages.detail) detail: unknown;
   }, ListStates>;
-  @page(#{...gatewayContext, id: "gateway-server-create", name: "中継する MCP サーバーの追加", entry: "中継する MCP サーバーの一覧", purpose: "中継、ツールの規則と外部サービスを一度の保存で登録する", content: #["名前、公開パスと公開 URL、中継先の URL", "中継先の認証と、テンプレート、カスタム、登録済みから選ぶ外部サービス", "中継先の種類（MCP サーバー、REST API）", "公開するツールと変更度。条件、承認と上限は閉じておく"]}) @category(Category.agents)
+  @page(#{...gatewayContext, id: "gateway-server-create", name: "中継する MCP サーバーの追加", entry: "中継する MCP サーバーの一覧", purpose: "中継、ツールの規則と外部サービスを一度の保存で登録する", content: #["名前、公開パスと公開 URL、中継先の URL", "中継先の認証と、テンプレート、カスタム、登録済みから選ぶ外部サービス", "中継先の種類（MCP サーバー、REST API）", "公開するツールと必要なスコープ。条件、承認と上限は閉じておく"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{...update, event: "中継先の URL を入力", result: "検出した認証と認可サーバーか、検出できない理由を示す"}, GatewayServerPages.create) @uses(IdMagic.UpstreamOAuth.Operations.DiscoverUpstreamOAuth) detect: unknown;
     @transition(#{event: "追加", condition: "保存が成功", result: "割当の画面へのリンクとリダイレクト URL を示す"}, GatewayServerPages.detail) @uses(IdMagic.OAuth2.Operations.CreateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, GatewayServerPages.list) cancel: unknown;
   }>;
-  @page(#{...gatewayContext, id: "gateway-server-detail", name: "中継する MCP サーバーの設定", entry: "中継する MCP サーバーの一覧", purpose: "使い始めるまでの手順を確かめ、中継の設定を変える", content: #["公開 URL、割当の画面へのリンク、対応する機能と制限", "外部サービスに登録するリダイレクト URL と、停止中の外部サービスの再開", "名前、中継先の URL と認証、外部サービスのクライアント ID、シークレットとスコープ", "公開するツールと変更度。条件、承認と上限は閉じておく", "MCP サーバーからのツールの取得と、注釈から提案した変更度", "中継先が検査する Gateway の公開鍵"]}) @category(Category.agents)
+  @page(#{...gatewayContext, id: "gateway-server-detail", name: "中継する MCP サーバーの設定", entry: "中継する MCP サーバーの一覧", purpose: "使い始めるまでの手順を確かめ、中継の設定を変える", content: #["公開 URL、割当の画面へのリンク、対応する機能と制限", "外部サービスに登録するリダイレクト URL と、停止中の外部サービスの再開", "名前、中継先の URL と認証、外部サービスのクライアント ID、シークレットとスコープ", "公開するツールと必要なスコープ。条件、承認と上限は閉じておく", "MCP サーバーからのツールの取得と、上流の注釈", "中継先が検査する Gateway の公開鍵"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{...update, event: "保存", result: "外部サービス、上流、名前のうち変えたものを保存する"}, GatewayServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpGateway, IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer, IdMagic.UpstreamOAuth.Operations.UpdateUpstreamOAuthConnector) save: unknown;
     @transition(#{...update, event: "ツールを取得", result: "取得したツールを規則の候補として示す"}, GatewayServerPages.detail) @uses(IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools) discover: unknown;
@@ -123,7 +123,7 @@ model SelfHostedGatewayPages {
 
 model OAuthPages {
   // 経路は kind を認可トランザクションから決めるため、route を明示する。
-  @page(#{...browserContext, id: "consent", name: "アプリケーションへの同意", route: "/consent", entry: "認可トランザクション", purpose: "開示する情報と認可詳細を確認して許可または拒否する", content: #["要求元アプリケーション", "スコープごとの説明", "認可詳細", "集約では集約に載る MCP サーバー", "権限ごとの変更度と個人データの扱い、未登録の注意と申告の説明", "許可と拒否"]}) @category(Category.consent)
+  @page(#{...browserContext, id: "consent", name: "アプリケーションへの同意", route: "/consent", entry: "認可トランザクション", purpose: "開示する情報と認可詳細を確認して許可または拒否する", content: #["要求元アプリケーション", "スコープごとの説明", "認可詳細", "集約では集約に載る MCP サーバー", "権限ごとの影響度と個人データの扱い、未登録の注意と申告の説明", "許可と拒否"]}) @category(Category.consent)
   consent: PageData<{
     @transition(#{...update, event: "許可・拒否", condition: "判断の記録成功", result: "認可トランザクションの結果を呼び出し元へ返す", toState: "external"}, Destinations.client) @uses(IdMagic.OAuth2.Operations.SubmitBrowserConsent) decide: unknown;
     @transition(#{...update, event: "送信", condition: "拒否または通信失敗", result: "判断が完了していないことを表示し再試行できる", toState: "error"}, OAuthPages.consent) failure: unknown;
@@ -134,14 +134,14 @@ model OAuthPages {
     @transition(#{...navigation, event: "送信", condition: "authentication_required", result: "認証が必要なことを案内する"}, FrontendPages.status) expired: unknown;
     @transition(#{...update, event: "送信", condition: "コードまたは通信の問題", result: "コードを保持して問題を表示する", toState: "error"}, OAuthPages.device) failure: unknown;
   }>;
-  @page(#{...accountContext, id: "account-applications", name: "本人の同意と Agent への委任", entry: "本人のポータル", purpose: "アプリケーションへの同意を取り消し、Agent の委任を管理する", content: #["同意したアプリケーションとスコープ", "Agent ごとの委任・期限・利用履歴", "委任の追加と、確定前のスコープの変更度、個人データの扱い、未登録の注意と申告の説明"]}) @category(Category.consent)
+  @page(#{...accountContext, id: "account-applications", name: "本人の同意と Agent への委任", entry: "本人のポータル", purpose: "アプリケーションへの同意を取り消し、Agent の委任を管理する", content: #["同意したアプリケーションとスコープ", "Agent ごとの委任・期限・利用履歴", "委任の追加と、確定前のスコープの影響度、個人データの扱い、未登録の注意と申告の説明"]}) @category(Category.consent)
   applications: PageData<{
     @transition(#{...update, event: "同意を取り消す", condition: "取り消し成功", result: "アプリケーションを同意一覧から除く"}, OAuthPages.applications) @uses(IdMagic.OAuth2.Operations.RevokeMyConsent) revokeConsent: unknown;
     @transition(#{...update, event: "Agent に委任", condition: "付与成功", result: "委任を一覧へ反映し入力を消す"}, OAuthPages.applications) @uses(IdMagic.OAuth2.Operations.GrantMyAgentDelegation) grant: unknown;
     @transition(#{...update, event: "委任を取り消す", condition: "取り消し成功", result: "委任を一覧から除く"}, OAuthPages.applications) @uses(IdMagic.OAuth2.Operations.RevokeMyAgentDelegation) revokeDelegation: unknown;
     @transition(#{...update, event: "更新", condition: "API の拒否または通信失敗", result: "問題を表示して未確定の操作を残す", toState: "error"}, OAuthPages.applications) failure: unknown;
   }>;
-  @page(#{...accountContext, id: "account-approvals", name: "本人宛ての承認依頼", entry: "本人のポータル", purpose: "Agent の実行や認可の依頼を確認して承認または拒否する", content: #["要求元、対象、要求内容と期限", "権限と対象ツールの変更度、個人データの扱い、未登録の注意と申告の説明", "承認と拒否", "判断の完了通知"]}) @category(Category.consent)
+  @page(#{...accountContext, id: "account-approvals", name: "本人宛ての承認依頼", entry: "本人のポータル", purpose: "Agent の実行や認可の依頼を確認して承認または拒否する", content: #["要求元、対象、要求内容と期限", "権限の影響度、個人データの扱い、未登録の注意と申告の説明", "承認と拒否", "判断の完了通知"]}) @category(Category.consent)
   approvals: PageData<{
     @transition(#{...update, event: "承認・拒否", condition: "再認証と判断の記録成功", result: "対象を一覧から除き、判断を通知する"}, OAuthPages.approvals) @uses(IdMagic.OAuth2.Operations.DecideMyApprovalRequest) decide: unknown;
     @transition(#{...update, event: "判断", condition: "再認証の中止、期限切れまたは API の拒否", result: "判断を確定せず理由を表示する", toState: "error"}, OAuthPages.approvals) failure: unknown;

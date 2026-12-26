@@ -79,7 +79,7 @@ func TestAccountApiRefusesAccountScopedTokenForAnotherAudience(t *testing.T) {
 	sign := func(scope string, audiences ...string) string {
 		t.Helper()
 		token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-			Client: client, Sub: stackUserID, Scopes: strings.Fields(scope), Audiences: audiences,
+			Client: client, Sub: stackUserID, Scopes: strings.Fields(scope), Audiences: audiences, ScopesNarrowed: true,
 			AuthTime: time.Now().Unix(),
 		})
 		if err != nil {

@@ -1,6 +1,6 @@
 import { adminAgentsDictionary } from '../../src/features/admin-agents/AdminAgentsPage.i18n'
 import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-resource-servers/AdminMcpResourceServersPage.i18n'
-import { stageAssignmentsDictionary } from '../../src/features/mcp-assignments/stageAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../../src/features/mcp-assignments/mcpAssignments.i18n'
 import { agentAccessDictionary } from '../../src/features/admin-agents/AgentAccessSection.i18n'
 import { agentResourcesDictionary } from '../../src/features/admin-agents/agentResources.i18n'
 import { expect, test } from 'bun:test'
@@ -14,7 +14,7 @@ import {
   waitForPage,
   waitForText,
 } from './fixtures'
-import { assignStage, connectionPath } from './mcp-connection'
+import { assignServer, connectionPath } from './mcp-connection'
 
 //spec:covers REQ-OAUTH2-119, REQ-IDMANAGEMENT-106, REQ-IDMANAGEMENT-120: MCP サーバーの画面で割り当てた Agent とユーザーの組だけを評価 API が許可し、Agent の画面から同じ割当を取り消して、詳細で権限の材料を再取得する。
 test('administrator assigns an agent and a user and revokes from the agent page', async () => {
@@ -29,7 +29,8 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     )
     await setInputValue(view, '#resource', `https://catalog-${suffix}.example/mcp`)
     await setInputValue(view, '#name', connection)
-    // 登録は名前と URL だけで、続けて割当の画面が開く。
+    await setInputValue(view, '#scopes', 'docs.read docs.write')
+    // 登録に続けて割当の画面が開く。
     await view.evaluate(`document.querySelector('form button[type="submit"]').click()`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
     const serverPath = await connectionPath(view, connection)
@@ -47,17 +48,17 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     await waitForPage(view, 'admin-agent-detail')
     const detailPath = String(await view.evaluate('window.location.pathname'))
 
-    await assignStage(view, serverPath, 'agent', agentName, 'use_all')
+    await assignServer(view, serverPath, 'agent', agentName)
 
     // 評価 API に、本人だけ、Agent だけ、二者の組をそれぞれ問う。
-    const evaluate = (relation: string) =>
+    const evaluate = (scope: string) =>
       view.evaluate<{ pair: boolean; user: boolean; agent: boolean }>(`(async () => {
         const api = await import('/src/api.ts')
         const account = await api.request('/api/auth/account')
         const user = (await api.listAdminUsers()).find((candidate) => candidate.preferred_username === ${JSON.stringify(demo.username)})
         const agent = (await api.listAdminAgents()).find((candidate) => candidate.name === ${JSON.stringify(agentName)})
         const check = async (subject_type, subject_id, actor_chain) => (await api.checkAccess(account.csrf_token, {
-          resource_type: 'idmagic_mcp_operation', resource_id: ${JSON.stringify(serverID)}, relation: ${JSON.stringify(relation)},
+          resource_type: 'idmagic_mcp_operation', resource_id: ${JSON.stringify(serverID)}, relation: 'use', scope: ${JSON.stringify(scope)},
           subject_type, subject_id, ...(actor_chain ? { actor_chain } : {}),
         })).permitted
         return {
@@ -66,12 +67,12 @@ test('administrator assigns an agent and a user and revokes from the agent page'
           agent: await check('agent', agent.id),
         }
       })()`)
-    expect(await evaluate('use_all')).toEqual({ pair: false, user: false, agent: true })
+    expect(await evaluate('docs.read')).toEqual({ pair: false, user: false, agent: true })
 
-    // 本人にも「読み取りだけ」を割り当てると、その段階だけ組を許可する。
-    await assignStage(view, serverPath, 'user', demo.username, 'use_read')
-    expect(await evaluate('use_read')).toEqual({ pair: true, user: true, agent: true })
-    expect(await evaluate('use_reversible')).toEqual({ pair: false, user: false, agent: true })
+    // 本人には docs.read だけを割り当てると、組にもそのスコープだけを許可する。
+    await assignServer(view, serverPath, 'user', demo.username, ['docs.read'])
+    expect(await evaluate('docs.read')).toEqual({ pair: true, user: true, agent: true })
+    expect(await evaluate('docs.write')).toEqual({ pair: false, user: false, agent: true })
 
     await view.navigate(`${uiOrigin}${detailPath}`)
     await waitForPage(view, 'admin-agent-detail')
@@ -80,21 +81,21 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     const assignedRow = await view.evaluate(
       `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.textContent`,
     )
-    // セルフホスト型の行は、ツールの代わりに規則の所在と、割り当てた段階のスコープを示す。
+    // セルフホスト型の行は、ツールの代わりにその決まる場所と、割り当てたスコープを示す。
     expect(String(assignedRow)).toContain(agentAccessDictionary.en.selfHostedTools)
-    expect(String(assignedRow)).toContain('mcp.read mcp.write mcp.destructive')
+    expect(String(assignedRow)).toContain('docs.read docs.write')
     expect(String(assignedRow)).not.toContain(agentAccessDictionary.en.unassigned)
     expect(await view.evaluate(`document.querySelector('form')===null`)).toBe(true)
 
     await view.navigate(`${uiOrigin}${detailPath}/resources`)
     await waitForPage(view, 'admin-agent-resources')
     await waitForText(view, connection)
-    await waitForText(view, stageAssignmentsDictionary.en.stageUseAll)
+    await waitForText(view, mcpAssignmentsDictionary.en.rangeAll)
     await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(stageAssignmentsDictionary.en.revoke)}) button.click() })`,
+      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(mcpAssignmentsDictionary.en.revoke)}) button.click() })`,
     )
-    await clickButtonByText(view, stageAssignmentsDictionary.en.revokeConfirm)
-    await waitForText(view, stageAssignmentsDictionary.en.revoked.replace('{name}', connection))
+    await clickButtonByText(view, mcpAssignmentsDictionary.en.revokeConfirm)
+    await waitForText(view, mcpAssignmentsDictionary.en.revoked.replace('{name}', connection))
     await view.navigate(`${uiOrigin}${detailPath}/resources`)
     await waitForPage(view, 'admin-agent-resources')
     await waitForText(view, agentResourcesDictionary.en.noAccess)

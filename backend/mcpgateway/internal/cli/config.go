@@ -49,7 +49,9 @@ type fileConfig struct {
 
 // fileUpstream は upstreams の一つの項目である (REQ-MCPGATEWAY-022)。
 type fileUpstream struct {
-	Resource    string          `yaml:"resource"`
+	Resource string `yaml:"resource"`
+	// Scopes は MCP サーバーの登録のスコープである。省略を空の一覧と区別して拒否するためポインターで持つ。
+	Scopes      *[]string       `yaml:"scopes"`
 	Upstream    string          `yaml:"upstream"`
 	ConnectorID string          `yaml:"connector_id"`
 	REST        *mcp.RESTConfig `yaml:"rest"`
@@ -67,7 +69,9 @@ const maxUpstreams = 50
 
 // UpstreamConfig は検証済みの一つの上流である。
 type UpstreamConfig struct {
-	Resource    *url.URL
+	Resource *url.URL
+	// Scopes は MCP サーバーの登録のスコープで、スコープがなければ空である (REQ-MCPGATEWAY-019)。
+	Scopes      []string
 	Upstream    *url.URL
 	ConnectorID string
 	REST        []mcp.RESTTool
@@ -221,8 +225,18 @@ func loadUpstreams(files []fileUpstream, envoy bool) ([]UpstreamConfig, error) {
 				return nil, fmt.Errorf("%s.%w", name, err)
 			}
 		}
+		if file.Scopes == nil {
+			return nil, fmt.Errorf("%s.scopes is required; write [] when the MCP server registers no scopes", name)
+		}
+		if err := rules.ValidateRegisteredScopes(*file.Scopes); err != nil {
+			return nil, fmt.Errorf("%s.scopes: %w", name, err)
+		}
+		upstream.Scopes = *file.Scopes
 		if upstream.Rules, err = rules.New(file.Rules.Tools); err != nil {
 			return nil, fmt.Errorf("%s.rules: %w", name, err)
+		}
+		if err := upstream.Rules.CheckScopes(upstream.Scopes); err != nil {
+			return nil, fmt.Errorf("%s.%w", name, err)
 		}
 		if file.REST != nil {
 			if envoy || upstream.Upstream.Scheme != "https" || (upstream.ConnectorID == "") == (upstream.DownstreamResource == "") {
@@ -230,11 +244,6 @@ func loadUpstreams(files []fileUpstream, envoy bool) ([]UpstreamConfig, error) {
 			}
 			if upstream.REST, err = file.REST.Compile(); err != nil {
 				return nil, fmt.Errorf("%s.rest: %w", name, err)
-			}
-			for _, tool := range upstream.REST {
-				if !file.Rules.Tools[tool.Name].Impact.Valid() {
-					return nil, fmt.Errorf("%s.rest tool %q requires an impact", name, tool.Name)
-				}
 			}
 		}
 		for j, other := range upstreams {

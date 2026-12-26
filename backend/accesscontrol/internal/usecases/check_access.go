@@ -21,9 +21,11 @@ type Actor struct {
 
 // CheckAccessInput は 1 回の判定の入力。
 type CheckAccessInput struct {
-	TenantID   string
-	Resource   accessdomain.ObjectRef
-	Relation   string
+	TenantID string
+	Resource accessdomain.ObjectRef
+	Relation string
+	// Scope は割当が許すべきスコープ。空なら「すべて」の割当だけを根拠にする。
+	Scope      string
 	Subject    accessdomain.SubjectRef
 	ActorChain []Actor
 	// GrantedScopes は提示されたトークンのスコープ集合。
@@ -95,7 +97,7 @@ func (d Deps) relationshipFacts(
 	input CheckAccessInput,
 ) (spec.AuthZRelationshipFacts, []spec.AuthZActor, error) {
 	opts := accessdomain.CheckOptions{MaxDepth: d.MaxDepth}
-	subjectDecision, err := model.Check(ctx, d.readerFor(model, input.Subject), input.TenantID, input.Resource, input.Relation, input.Subject, opts)
+	subjectDecision, err := model.Check(ctx, d.readerFor(input.Scope, input.Subject), input.TenantID, input.Resource, input.Relation, input.Subject, opts)
 	if err != nil {
 		return spec.AuthZRelationshipFacts{}, nil, err
 	}
@@ -111,7 +113,7 @@ func (d Deps) relationshipFacts(
 	actors := make([]spec.AuthZActor, 0, len(input.ActorChain))
 	for _, actor := range input.ActorChain {
 		actorRef := accessdomain.SubjectRef{Type: actor.Type, ID: actor.ID}
-		decision, err := model.Check(ctx, d.readerFor(model, actorRef), input.TenantID, input.Resource, input.Relation, actorRef, opts)
+		decision, err := model.Check(ctx, d.readerFor(input.Scope, actorRef), input.TenantID, input.Resource, input.Relation, actorRef, opts)
 		if err != nil {
 			return spec.AuthZRelationshipFacts{}, nil, err
 		}

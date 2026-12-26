@@ -45,7 +45,7 @@ func (f *tiFixture) publicCodeExchange(t *testing.T, code string) tiTokenRespons
 	return out
 }
 
-//spec:covers REQ-OAUTH2-054, REQ-OAUTH2-005, REQ-OAUTH2-124: scope を省いて resource を指定した認可の要求が、割当に絞った段階のスコープ、リソースとクライアントに共通するスコープと、リフレッシュを許したクライアントの offline_access のトークンになり、resource もない要求は openid のままである
+//spec:covers REQ-OAUTH2-054, REQ-OAUTH2-005, REQ-OAUTH2-124: scope を省いて resource を指定した認可の要求が、割当に絞ったリソースのスコープと、リフレッシュを許したクライアントの offline_access のトークンになり、resource もない要求は openid のままである
 func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T) {
 	t.Parallel()
 	f := newTokenIssuanceFixture(t)
@@ -57,7 +57,7 @@ func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T)
 			t.Fatalf("認可コードが返らなかった: %s", redirect)
 		}
 		out := f.mustToken(t, f.codeExchangeForm(code, nil))
-		assertRefreshClaims(t, out, "read offline_access", tiMcpResource)
+		assertRefreshClaims(t, out, "read tools:call offline_access", tiMcpResource)
 	})
 
 	t.Run("リフレッシュを許していないクライアント", func(t *testing.T) {
@@ -67,8 +67,8 @@ func TestAuthorizationWithoutScopeDefaultsToTheScopesOfTheResource(t *testing.T)
 			t.Fatalf("認可コードが返らなかった: %s", redirect)
 		}
 		out := f.publicCodeExchange(t, code)
-		if out.Scope != "read" || out.RefreshToken != "" || out.IDToken != "" {
-			t.Fatalf("scope=%q refresh=%t id_token=%t, want read だけ", out.Scope, out.RefreshToken != "", out.IDToken != "")
+		if out.Scope != "read tools:call" || out.RefreshToken != "" || out.IDToken != "" {
+			t.Fatalf("scope=%q refresh=%t id_token=%t, want 接続先のスコープだけ", out.Scope, out.RefreshToken != "", out.IDToken != "")
 		}
 	})
 

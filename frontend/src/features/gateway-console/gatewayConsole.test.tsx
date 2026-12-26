@@ -35,7 +35,7 @@ const upstream: McpGateway['upstreams'][number] = {
   upstream_url: 'https://upstream.example/mcp',
   authentication: 'token_exchange',
   allowed_origins: ['https://agent.example'],
-  gateway_rules: { tools: { read_document: { impact: 'none' } }, version: 'a'.repeat(64) },
+  gateway_rules: { tools: { read_document: { scopes: ['docs.read'] } }, version: 'a'.repeat(64) },
 }
 const gateway: McpGateway = {
   id: 'gw',
@@ -128,7 +128,10 @@ describe('relayed servers', () => {
           },
           selfHosted,
         ]}
-        servers={[server, { ...server, id: 'wiki', name: 'Wiki' }]}
+        servers={[
+          { ...server, scopes: ['docs.read'] },
+          { ...server, id: 'wiki', name: 'Wiki', scopes: ['wiki.read'] },
+        ]}
         connectors={[connector]}
       />,
     )
@@ -182,7 +185,7 @@ describe('adding a relayed server', () => {
   const labels = (form: HTMLFormElement) =>
     [...form.querySelectorAll('label')].map((item) => item.getAttribute('for'))
 
-  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-123, REQ-OAUTH2-137: 名前、公開パス、中継先、認証、種類、ツールだけを入力させ、許可オリジン、有効期間、DPoP の欄を持たず、一つの要求で保存する。
+  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-123, REQ-OAUTH2-137: 名前、公開パス、中継先、認証、種類、スコープ、ツールだけを入力させ、許可オリジン、有効期間、DPoP の欄を持たず、一つの要求で保存する。
   it('saves everything with one request', async () => {
     const calls = record(() => Response.json({ id: 'new' }, { status: 201 }))
     await render()
@@ -193,6 +196,7 @@ describe('adding a relayed server', () => {
       'upstream-url',
       'upstream-authentication',
       'upstream-type',
+      'server-scopes',
       'gateway-tool-name',
     ])
     type(t.name, 'Wiki')
@@ -203,7 +207,10 @@ describe('adding a relayed server', () => {
     type(t.upstreamURL, 'https://wiki.example/mcp')
     type(t.toolName, 'read_page')
     fireEvent.click(screen.getByRole('button', { name: t.toolAdd }))
-    await chooseSelectValue(screen.getByLabelText(t.toolImpact), 'none')
+    expect(screen.queryByText(t.toolScopes)).toBeNull()
+    type(t.serverScopes, 'docs.read docs.write')
+    expect(screen.getByText(t.toolScopesUnsetHelp)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'docs.read' }))
     expect(form.querySelector('details[open]')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: t.add }))
     await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/gateway/servers/new'))
@@ -213,12 +220,12 @@ describe('adding a relayed server', () => {
         path: '/mcp-resource-servers',
         body: {
           name: 'Wiki',
-          scopes: [],
+          scopes: ['docs.read', 'docs.write'],
           relay: {
             path: 'wiki',
             upstream_url: 'https://wiki.example/mcp',
             authentication: 'token_exchange',
-            gateway_rules: { tools: { read_page: { impact: 'none' } } },
+            gateway_rules: { tools: { read_page: { scopes: ['docs.read'] } } },
           },
         },
       },
@@ -499,10 +506,7 @@ describe('a relayed server', () => {
           tools: {
             status: 'fetched',
             complete: true,
-            items: [
-              { name: 'read_document', suggested_impact: 'none' },
-              { name: 'write_document', suggested_impact: 'reversible' },
-            ],
+            items: [{ name: 'read_document', read_only_hint: true }, { name: 'write_document' }],
           },
         })
       }
@@ -531,8 +535,8 @@ describe('a relayed server', () => {
               allowed_origins: ['https://agent.example'],
               gateway_rules: {
                 tools: {
-                  read_document: { impact: 'none' },
-                  write_document: { impact: 'reversible' },
+                  read_document: { scopes: ['docs.read'] },
+                  write_document: {},
                 },
               },
             },
@@ -602,7 +606,7 @@ describe('a relayed server', () => {
 })
 
 describe('aggregations', () => {
-  //spec:covers REQ-OAUTH2-129: 載せた上流と選んだツールを保存し、Gateway の保存に失敗したら、作った接続先を残さない。
+  //spec:covers REQ-OAUTH2-129: 載せた上流と選んだツールを保存し、上流のスコープを集約の登録に入れ、Gateway の保存に失敗したら、作った接続先を残さない。
   it('creates an aggregation and cleans up after a failure', async () => {
     let fail = true
     const calls = record((call) => {
@@ -625,7 +629,10 @@ describe('aggregations', () => {
             upstreams: [{ ...upstream, path: 'wiki', resource_server_id: 'wiki' }],
           },
         ]}
-        servers={[server, { ...server, id: 'wiki', name: 'Wiki' }]}
+        servers={[
+          { ...server, scopes: ['docs.read'] },
+          { ...server, id: 'wiki', name: 'Wiki', scopes: ['wiki.read'] },
+        ]}
       />,
     )
     type(t.name, 'All')
@@ -636,6 +643,7 @@ describe('aggregations', () => {
     type(t.memberTools, 'read_document')
     fireEvent.click(screen.getByRole('button', { name: t.add }))
     expect(await screen.findByText('Try again')).toBeInTheDocument()
+    expect(calls[0]?.body).toMatchObject({ scopes: ['docs.read'] })
     expect(calls.at(-1)).toEqual({ method: 'DELETE', path: '/mcp-resource-servers/all' })
     fireEvent.click(screen.getByRole('button', { name: t.add }))
     await waitFor(() =>

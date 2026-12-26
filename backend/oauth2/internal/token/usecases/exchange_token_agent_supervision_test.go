@@ -128,7 +128,10 @@ func TestExchangeTokenRejectsSupervisedActingClient(t *testing.T) {
 func TestExchangeTokenAllowsAutonomousAgents(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "client", Scope: "read write", AgentID: "agent_1"},
+		"subj": {Active: true, Sub: "agent-bound-client", Scope: "read write", AgentID: "agent_1"},
+	})
+	deps.ClientRepo.(*oauth2memory.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
+		ClientID: "agent-bound-client", ClientType: spec.ClientConfidential, Scope: "read write", CreatedAt: time.Now().UTC(),
 	})
 	agentRepo := idmanagement.NewMemoryModule().AgentRepo
 	seedSupervisionAgent(t, agentRepo, "agent_1", "agent-bound-client", idmdomain.AgentKindAutonomous)

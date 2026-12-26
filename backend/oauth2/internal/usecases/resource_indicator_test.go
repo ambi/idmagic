@@ -3,6 +3,8 @@ package usecases
 import (
 	"context"
 	"errors"
+	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -24,7 +26,7 @@ func newFakeMcpResourceServerRepo(servers ...*oauthdomain.McpResourceServer) *fa
 }
 
 func (r *fakeMcpResourceServerRepo) ListAll(context.Context, string) ([]*oauthdomain.McpResourceServer, error) {
-	return nil, nil
+	return slices.Collect(maps.Values(r.byResource)), nil
 }
 
 func (r *fakeMcpResourceServerRepo) FindByID(context.Context, string, string) (*oauthdomain.McpResourceServer, error) {

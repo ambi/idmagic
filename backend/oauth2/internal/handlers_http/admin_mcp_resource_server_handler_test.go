@@ -404,7 +404,7 @@ func TestAdminMcpResourceServerRefusesRulesAndGatewayFields(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: スコープを省いた登録は空のスコープを持ち、明示したスコープはそのまま保ち、段階のスコープの名前は拒否する。
+//spec:covers REQ-OAUTH2-064: スコープを省いた登録は空のスコープを持ち、明示したスコープはそのまま保つ。
 func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)
@@ -427,11 +427,5 @@ func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 		if got := body["scopes"].([]any); !slices.Equal(got, tc.want) {
 			t.Fatalf("%s: scopes=%v, want %v", tc.name, got, tc.want)
 		}
-	}
-	payload := validMcpResourceServerPayload()
-	payload["resource"] = "https://tier-scope.example/mcp"
-	payload["scopes"] = []string{"mcp.read"}
-	if rec := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload); rec.Code != http.StatusBadRequest {
-		t.Fatalf("tier scope: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

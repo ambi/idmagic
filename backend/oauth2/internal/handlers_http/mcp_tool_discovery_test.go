@@ -101,7 +101,7 @@ func (r *discoveryReplay) RecordIfNew(_ context.Context, jti string, _ int, _ ti
 	return true, nil
 }
 
-//spec:covers REQ-OAUTH2-095, REQ-OAUTH2-096: PRM が IdMagic を宣言した公開の MCP サーバーへ、登録の資源だけを宛先とする DPoP のトークンで tools/list をたどり、一覧と注釈が示す変更度の候補を、登録を変えずに返す。
+//spec:covers REQ-OAUTH2-095, REQ-OAUTH2-096: PRM が IdMagic を宣言した公開の MCP サーバーへ、登録の資源だけを宛先とする DPoP のトークンで tools/list をたどり、一覧と注釈を、登録を変えずに返す。
 //verify:operation DiscoverAdminMcpGatewayUpstreamTools: 200 と no-store で、メタデータのスコープと認可サーバー、一覧の項目と complete、一覧取得用の client_id を返す。
 func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 	t.Parallel()
@@ -117,14 +117,14 @@ func TestMcpToolDiscoveryFetchesMetadataAndTools(t *testing.T) {
 		t.Fatalf("metadata=%v", metadata)
 	}
 	tools, _ := result["tools"].(map[string]any)
-	// 注釈の示唆は変更度の候補で、登録にもカタログにも保存しない。
+	// 注釈は候補を選ぶ参考として返し、登録にもカタログにも保存しない。
 	items, _ := tools["items"].([]any)
-	suggested := map[string]any{}
+	readOnly := map[string]any{}
 	for _, item := range items {
-		suggested[item.(map[string]any)["name"].(string)] = item.(map[string]any)["suggested_impact"]
+		readOnly[item.(map[string]any)["name"].(string)] = item.(map[string]any)["read_only_hint"]
 	}
 	if tools["status"] != "fetched" || tools["complete"] != true || len(items) != 2 ||
-		suggested["search"] != "none" || suggested["delete_file"] != "irreversible" {
+		readOnly["search"] != true || readOnly["delete_file"] == true {
 		t.Fatalf("tools=%v", tools)
 	}
 

@@ -40,6 +40,7 @@ func (c RelationChecker) CheckRelation(ctx context.Context, check accessports.Re
 		TenantID:       check.TenantID,
 		Resource:       accessdomain.ObjectRef{Type: check.ResourceType, ID: check.ResourceID},
 		Relation:       check.Relation,
+		Scope:          check.Scope,
 		Subject:        accessdomain.SubjectRef{Type: check.Subject.Type, ID: check.Subject.ID},
 		ActorChain:     actors,
 		GrantedScopes:  check.GrantedScopes,

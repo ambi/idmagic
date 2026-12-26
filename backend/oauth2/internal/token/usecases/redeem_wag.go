@@ -22,7 +22,7 @@ type RedeemWAGDeps struct {
 	Servers oauthports.McpResourceServerRepository
 	// Gateways は、マネージド型の Gateway が中継する接続先を外部ワークロードに使わせないために引く。
 	Gateways oauthports.McpGatewayRepository
-	// Relations は段階のスコープを発行ポリシーの割当で絞る (REQ-OAUTH2-124)。
+	// Relations はスコープを発行ポリシーの割当で絞る (REQ-OAUTH2-124)。
 	Relations accessports.RelationChecker
 	Issuer    oauthports.TokenIssuer
 	Emit      func(spec.DomainEvent)
@@ -120,8 +120,7 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	if in.Scope == "" {
 		requested = policy.DefaultScopes
 	}
-	// 段階のスコープはすべての接続先が持つ (REQ-OAUTH2-124)。上限は発行ポリシーと署名した scope が決める。
-	scopes, ok := allowedWAGScopes(requested, policy.Scopes, append(slices.Clone(server.Scopes), spec.McpTierScopes...), grant.Claims["scope"])
+	scopes, ok := allowedWAGScopes(requested, policy.Scopes, server.Scopes, grant.Claims["scope"])
 	if !ok {
 		return deny("forbidden_scope", "invalid_scope", invalidScope)
 	}
@@ -130,8 +129,8 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 		ExpiresAt: expiresAt.Unix(),
 		WAG:       &oauthdomain.WAGIssuance{ProviderID: grant.ProviderID, PolicyID: policy.ID, ProviderRevision: grant.ProviderRevision},
 	}
-	// 段階のスコープを発行ポリシーの割当に絞る (REQ-OAUTH2-124)。
-	narrower := TierScopeNarrower{Servers: deps.Servers, Relations: deps.Relations}
+	// 発行ポリシーの割当に絞る (REQ-OAUTH2-124)。
+	narrower := ScopeNarrower{Servers: deps.Servers, Relations: deps.Relations}
 	if err := narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 		if oe, isOAuth := errors.AsType[*OAuthError](err); isOAuth && oe.Code == "invalid_scope" {
 			return deny("forbidden_scope", "invalid_scope", invalidScope)

@@ -25,15 +25,11 @@ type wagGatewayFixture struct {
 
 func newWAGGatewayFixture(t *testing.T) *wagGatewayFixture {
 	t.Helper()
-	// 閲覧は読み取りの段階に、書き込みは取り消せる変更の段階に含め、削除は変更度を宣言せず「すべて」の段階にだけ含める。
-	gateway := newGatewayFixture(t, false, "rules:\n  tools:\n    read_document:\n      impact: none\n    write_document:\n      impact: reversible\n")
+	// 閲覧と書き込みは一つずつのスコープを求め、削除は必要なスコープを決めずにすべてのスコープを求める。
+	gateway := newGatewayFixture(t, false, "rules:\n  tools:\n    read_document:\n      scopes: [tools:read]\n    write_document:\n      scopes: [tools:write]\n")
 	server, err := gateway.s.McpResourceServers.FindByResource(context.Background(), tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
-	}
-	server.Scopes = []string{"tools:read", "tools:write"}
-	if err := gateway.s.McpResourceServers.Save(t.Context(), server); err != nil {
-		t.Fatal(err)
 	}
 	wag := &wagFixture{t: t, stack: gateway.s, key: newWAGKey(t), cookies: map[string]*http.Cookie{
 		wagRealm: gateway.cookie, stack.OtherRealm: gateway.s.AdminSessionCookie(t, stack.OtherRealm),
@@ -57,31 +53,31 @@ func wagGatewayProvider(f *wagFixture, realm string) map[string]any {
 		"issuer_partition": map[string]string{"name": "tenant", "value": realm}, "audience_tenant": "account-" + realm,
 		"jwks": wagPublicKeys(f.key),
 		"policies": []map[string]any{{
-			"resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write", "mcp.read", "mcp.write", "mcp.destructive"}, "default_scopes": []string{"tools:read"},
+			"resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write"}, "default_scopes": []string{"tools:read"},
 			"claims": []map[string]string{{"name": "workspace", "value": "engineering"}},
 		}},
 	}
 	return provider
 }
 
-// assign は接続先の「読み取り」の段階を発行ポリシーへ割り当て、取り消しに使う関係を返す。
+// assign は接続先の tools:read を発行ポリシーへ割り当て、取り消しに使う関係を返す。
 func (f *wagGatewayFixture) assign(t *testing.T) map[string]any {
 	t.Helper()
 	tuple := map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID, "relation": "use_read",
+		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID, "relation": "use", "scopes": []string{"tools:read"},
 		"subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
 	}
 	f.writeAssignments(t, map[string]any{"writes": []any{tuple}})
 	return tuple
 }
 
-// token は三つの段階のスコープを要求してアクセストークンを得る。段階は発行ポリシーの割当に絞られる。
+// token は二つのスコープを要求してアクセストークンを得る。スコープは発行ポリシーの割当に絞られる。
 func (f *wagGatewayFixture) token(t *testing.T, jti string) string {
 	t.Helper()
 	assertion := f.wag.assertion(wagRealm, f.wag.key, jti, func(_, claims map[string]any) {
-		claims["scope"] = "tools:read tools:write mcp.read mcp.write mcp.destructive"
+		claims["scope"] = "tools:read tools:write"
 	})
-	issued := requireWAGStatus(t, f.wag.exchange(wagRealm, assertion, agentRevocationResource, "tools:read mcp.read mcp.write mcp.destructive"), http.StatusOK)
+	issued := requireWAGStatus(t, f.wag.exchange(wagRealm, assertion, agentRevocationResource, "tools:read tools:write"), http.StatusOK)
 	return issued["access_token"].(string)
 }
 
@@ -91,7 +87,7 @@ func (f *wagGatewayFixture) callRead(t *testing.T, token string) int {
 	return response.StatusCode
 }
 
-//spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てた段階を超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
+//spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てたスコープを超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
 func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	t.Parallel()
 	f := newWAGGatewayFixture(t)
@@ -120,7 +116,7 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 		t.Fatalf("unassigned operation: status=%d", response.StatusCode)
 	}
 	if response, _ := f.post(t, "write_document", gatewayBearer(token)); response.StatusCode != http.StatusForbidden {
-		t.Fatalf("operation beyond the assigned stage: status=%d", response.StatusCode)
+		t.Fatalf("operation beyond the assigned scopes: status=%d", response.StatusCode)
 	}
 	if f.deleted.Load() != 0 {
 		t.Fatal("unassigned operation reached upstream")
@@ -128,8 +124,8 @@ func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 
 	form := approvedForm(token, "key", `{}`)
 	form.Set("resource_id", "read_document")
-	form.Set("tool_impact", "none")
 	form.Set("approval_start", "true")
+	form.Set("required_scopes", "tools:read")
 	_, decision := f.evaluate(t, form)
 	requireReason(t, decision, oauthdomain.ReasonApprovalRequired)
 }
@@ -182,11 +178,16 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	otherKey := newWAGKey(t)
 	other := &wagFixture{t: t, stack: f.s, key: otherKey, cookies: f.wag.cookies}
 	other.setEnabled(stack.OtherRealm, true)
-	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read"}}), http.StatusCreated)
+	otherServer := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write"}}), http.StatusCreated)
 	created := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, wagProvidersPath, wagGatewayProvider(other, stack.OtherRealm)), http.StatusCreated)
-	if created["policies"].([]any)[0].(map[string]any)["id"] == f.policy {
+	otherPolicy, _ := created["policies"].([]any)[0].(map[string]any)["id"].(string)
+	if otherPolicy == f.policy {
 		t.Fatal("policy id is shared across tenants")
 	}
+	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
+		"resource_type": "idmagic_mcp_operation", "resource_id": otherServer["id"],
+		"relation": "use", "subject_type": "wag_policy", "subject_id": created["id"].(string) + "/" + otherPolicy,
+	}}}), http.StatusOK)
 	assertion := other.assertion(stack.OtherRealm, otherKey, "other-tenant", nil)
 	issued := requireWAGStatus(t, other.exchange(stack.OtherRealm, assertion, agentRevocationResource, "tools:read"), http.StatusOK)
 	if status := f.callRead(t, issued["access_token"].(string)); status != http.StatusUnauthorized {
@@ -195,7 +196,7 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	// 他テナントで同じ主体の文字列へ割り当てても、このテナントの判定は変わらない。
 	otherAssignment := map[string]any{"writes": []any{map[string]any{
 		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID,
-		"relation": "use_all", "subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
+		"relation": "use", "subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
 	}}}
 	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", otherAssignment), http.StatusOK)
 	if response, _ := f.post(t, "delete_document", gatewayBearer(f.token(t, "cross-assignment"))); response.StatusCode != http.StatusForbidden {

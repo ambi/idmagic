@@ -42,11 +42,13 @@ type TupleWriteResult struct {
 // RelationTupleRepository はテナント境界を持つ関係タプルのストア。
 // 実装は memory と PostgreSQL の 2 つで、同じ契約テストを共有する。
 type RelationTupleRepository interface {
-	accessdomain.TupleReader
-
+	// ListSubjects は (resource, relation) に直接書かれ、scope を許す割当の主体を返す。空の scope は
+	// 「すべて」の割当だけに当たる。
+	ListSubjects(ctx context.Context, tenantID string, resource accessdomain.ObjectRef, relation, scope string) ([]accessdomain.SubjectRef, error)
 	// List は絞り込んだタプルをキーセットの窓で返す。
 	List(ctx context.Context, tenantID string, filter RelationTupleFilter, page RelationTuplePage) ([]accessdomain.RelationTuple, error)
-	// Write は差分を 1 トランザクションで適用し、書き込みバージョンを進める。
+	// Write は差分を 1 トランザクションで適用し、書き込みバージョンを進める。既にある組の Scopes は置き換え、
+	// 変わった組だけを WrittenCount に数える。
 	Write(ctx context.Context, tenantID string, write TupleWrite) (TupleWriteResult, error)
 	// Version はテナントの現在の書き込みバージョンを返す。書き込みのないテナントは 0。
 	Version(ctx context.Context, tenantID string) (int64, error)

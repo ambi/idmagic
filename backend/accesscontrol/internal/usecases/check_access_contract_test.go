@@ -27,7 +27,7 @@ func (r *recordingAuthorizer) Authorize(ctx context.Context, req spec.AuthZReque
 }
 
 func assignment(subjectType, subjectID string) accessdomain.RelationTuple {
-	return accessdomain.RelationTuple{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: subjectType, ID: subjectID}}
+	return accessdomain.RelationTuple{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: subjectType, ID: subjectID}}
 }
 
 func (h *harness) assign(t *testing.T, tenant string, tuples ...accessdomain.RelationTuple) string {
@@ -41,7 +41,7 @@ func (h *harness) assign(t *testing.T, tenant string, tuples ...accessdomain.Rel
 
 func checkInput(actors ...accesscontrolusecases.Actor) accesscontrolusecases.CheckAccessInput {
 	return accesscontrolusecases.CheckAccessInput{
-		TenantID: tenantID, Resource: connection, Relation: "use_read",
+		TenantID: tenantID, Resource: connection, Relation: "use",
 		Subject:    accessdomain.SubjectRef{Type: "user", ID: "alice"},
 		ActorChain: actors, GrantedScopes: []string{"docs:read"}, RequiredScopes: []string{"docs:read"},
 	}
@@ -49,9 +49,9 @@ func checkInput(actors ...accesscontrolusecases.Actor) accesscontrolusecases.Che
 
 //spec:covers REQ-AUTHORIZATION-004: 主体、代行者、有効性、スコープのすべてを満たしたときだけ許可する。
 //spec:covers EX-AUTHORIZATION-004-01: 割当、有効性、スコープをすべて立てた入力だけが許可になる。
-//spec:covers EX-AUTHORIZATION-004-02: 代行する Agent が段階を持たなければ、利用者が持っていても許可しない。
+//spec:covers EX-AUTHORIZATION-004-02: 代行する Agent が割当を持たなければ、利用者が持っていても許可しない。
 //spec:covers EX-AUTHORIZATION-004-03: 代行する Agent が無効か、状態を解決できなければ許可しない。
-//spec:covers EX-AUTHORIZATION-004-04: 段階に対応するスコープが提示トークンに含まれなければ許可しない。
+//spec:covers EX-AUTHORIZATION-004-04: 必要とするスコープが提示トークンに含まれなければ許可しない。
 func TestCheckAccessActorChainDecisionTable(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -87,8 +87,8 @@ func TestCheckAccessActorChainDecisionTable(t *testing.T) {
 	}
 }
 
-//spec:covers RFC8693-FGA-ACTOR-AND: sub の主体と act チェーン上のすべての actor が同じ段階を持つときだけ許可する。全 8 通りのうち許可は 3 主体とも持つ 1 通りだけである。
-func TestDelegatedAccessRequiresTheStageOnEveryActor(t *testing.T) {
+//spec:covers RFC8693-FGA-ACTOR-AND: sub の主体と act チェーン上のすべての actor が割当を持つときだけ許可する。全 8 通りのうち許可は 3 主体とも持つ 1 通りだけである。
+func TestDelegatedAccessRequiresTheAssignmentOnEveryActor(t *testing.T) {
 	subjects := []accessdomain.SubjectRef{{Type: "user", ID: "alice"}, {Type: "agent", ID: "first"}, {Type: "agent", ID: "second"}}
 	for mask := range 8 {
 		t.Run(fmt.Sprintf("holders=%03b", mask), func(t *testing.T) {
@@ -110,7 +110,7 @@ func TestDelegatedAccessRequiresTheStageOnEveryActor(t *testing.T) {
 	}
 }
 
-//spec:covers AUTHZEN-FGA-EVALUATION: 判定は {subject, action, resource, context} の評価に載り、段階の成否は context の事実として渡る。
+//spec:covers AUTHZEN-FGA-EVALUATION: 判定は {subject, action, resource, context} の評価に載り、割当の成否は context の事実として渡る。
 //spec:covers AUTHZEN-FGA-ACTOR-CHAIN: 代行チェーンは context に載り、各段の種別、識別子、有効性が分かれて表れる。
 func TestCheckAccessHandsTheFactsToTheEvaluator(t *testing.T) {
 	h := newBareHarness()
@@ -183,7 +183,7 @@ func TestCheckAccessFailsClosed(t *testing.T) {
 }
 
 //spec:covers REQ-AUTHORIZATION-006: 判定は呼び出し元のテナントの割当だけを読む。
-//spec:covers EX-AUTHORIZATION-006-01: 別テナントに同じ接続先、段階、主体の割当があっても、自テナントの判定は不許可になる。
+//spec:covers EX-AUTHORIZATION-006-01: 別テナントに同じ接続先、関係、主体の割当があっても、自テナントの判定は不許可になる。
 //spec:covers EX-AUTHORIZATION-006-02: 同じ識別子を渡しても、対象のテナントは呼び出し元で解決したものから変わらない。
 func TestCheckAccessReadsOnlyTheCallersTenant(t *testing.T) {
 	h := newBareHarness()
@@ -217,7 +217,7 @@ func TestCheckAccessAuditKeepsNoIdentifiers(t *testing.T) {
 	if evaluated == nil {
 		t.Fatal("CheckAccess must emit FgaCheckEvaluated")
 	}
-	if evaluated.ResourceType != connection.Type || evaluated.Relation != "use_read" || evaluated.Permitted ||
+	if evaluated.ResourceType != connection.Type || evaluated.Relation != "use" || evaluated.Permitted ||
 		evaluated.ActorChainDepth != 1 || evaluated.ModelVersion == 0 || len(evaluated.Reasons) == 0 || len(evaluated.ResourceIDDigest) != 16 {
 		t.Fatalf("unexpected audit summary: %+v", evaluated)
 	}
@@ -264,17 +264,28 @@ func TestWriteRelationTuplesAppliesTheDiffAtOnce(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-AUTHORIZATION-002: 組み込みの型でない組、定義にない段階、追加と削除に重なる組は差分ごと拒否する。
-//spec:covers EX-AUTHORIZATION-002-02: 組み込みの型でない型か定義にない段階を含む差分は、適合した組も含めて 1 件も適用しない。
+//spec:covers REQ-AUTHORIZATION-002: 組み込みの型でない組、定義にない関係、追加と削除に重なる組は差分ごと拒否する。
+//spec:covers EX-AUTHORIZATION-002-02: 組み込みの型でない型か定義にない関係を含む差分は、適合した組も含めて 1 件も適用しない。
+//spec:covers EX-AUTHORIZATION-002-05: 空の一覧のスコープを含む差分は、「すべて」とみなさずに拒否する。
 //spec:covers EX-AUTHORIZATION-002-04: 同じ組が追加と削除の双方に現れる差分は拒否し、保管庫へ効かない。
 func TestWriteRelationTuplesRejectsTheWholeDiff(t *testing.T) {
 	foreign := accessdomain.RelationTuple{Resource: accessdomain.ObjectRef{Type: "document", ID: "d1"}, Relation: "viewer", Subject: accessdomain.SubjectRef{Type: "user", ID: "alice"}}
-	unknownStage := assignment("user", "carol")
-	unknownStage.Relation = "invoke"
+	withScopes := func(id string, scopes ...string) accessdomain.RelationTuple {
+		tuple := assignment("user", id)
+		tuple.Scopes = scopes
+		return tuple
+	}
+	unknownRelation := assignment("user", "carol")
+	unknownRelation.Relation = "invoke"
 	for name, write := range map[string]accessinternalports.TupleWrite{
-		"組み込みでない型":  {Writes: []accessdomain.RelationTuple{assignment("user", "bob"), foreign}},
-		"定義にない段階":   {Writes: []accessdomain.RelationTuple{assignment("user", "bob"), unknownStage}},
-		"追加と削除の重なり": {Writes: []accessdomain.RelationTuple{assignment("user", "bob")}, Deletes: []accessdomain.RelationTuple{assignment("user", "bob")}},
+		"組み込みでない型":   {Writes: []accessdomain.RelationTuple{assignment("user", "bob"), foreign}},
+		"定義にない関係":    {Writes: []accessdomain.RelationTuple{assignment("user", "bob"), unknownRelation}},
+		"空のスコープ":     {Writes: []accessdomain.RelationTuple{assignment("user", "bob"), withScopes("carol", []string{}...)}},
+		"重複したスコープ":   {Writes: []accessdomain.RelationTuple{withScopes("carol", "docs.read", "docs.read")}},
+		"不正な文字のスコープ": {Writes: []accessdomain.RelationTuple{withScopes("carol", "docs read")}},
+		"多すぎるスコープ":   {Writes: []accessdomain.RelationTuple{withScopes("carol", manyScopes(101)...)}},
+		"二度の追加":      {Writes: []accessdomain.RelationTuple{assignment("user", "bob"), withScopes("bob", "docs.read")}},
+		"追加と削除の重なり":  {Writes: []accessdomain.RelationTuple{assignment("user", "bob")}, Deletes: []accessdomain.RelationTuple{assignment("user", "bob")}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newBareHarness()
@@ -287,4 +298,12 @@ func TestWriteRelationTuplesRejectsTheWholeDiff(t *testing.T) {
 			}
 		})
 	}
+}
+
+func manyScopes(count int) []string {
+	scopes := make([]string, count)
+	for i := range scopes {
+		scopes[i] = fmt.Sprintf("scope.%d", i)
+	}
+	return scopes
 }

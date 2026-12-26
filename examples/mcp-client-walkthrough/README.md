@@ -12,13 +12,13 @@ agentgateway と AgentCore Gateway で執行する場合は、[別製品の Gate
 | 段階 | 操作 | 結果 |
 | --- | --- | --- |
 | 接続 | クライアントが最初の要求を送る | ゲートウェイが 401 を返し、クライアントは保護リソースのメタデータ（RFC 9728）から IdMagic を見つけ、Agent の秘密鍵で署名したアサーション（RFC 7523）でゲートウェイ宛てのトークン（RFC 8707）を得る |
-| 許可 | 割り当てた `read_document` を呼ぶ | MCP サーバーで実行される |
-| 割当のない操作 | 割り当てていない `delete_document` を呼ぶ | 403。MCP サーバーへ届かない |
+| 許可 | 割り当てた `docs.read` で足りる `read_document` を呼ぶ | MCP サーバーで実行される |
+| 割当のない操作 | 割り当てていない `docs.delete` が要る `delete_document` を呼ぶ | 403。MCP サーバーへ届かない |
 | 条件の拒否 | 割り当てたが、条件が拒否する `write_document` を呼ぶ | 403。MCP サーバーへ届かない |
 | 承認が必要な操作 | 人の承認を求める `publish_document` を呼ぶ | 403。`WWW-Authenticate` の `insufficient_authorization` が取得すべき承認の明細を示し、MCP サーバーへ届かない |
 | 変更の許可 | 条件で拒否しない文書を更新する | MCP サーバーで実行される |
-| 割当の縮小 | 管理者が「閲覧だけ」へ変更し、既発行のトークンで更新する | 期限までは更新できる |
-| 縮小後の発行 | 新しいクライアントがトークンを取得する | `mcp.read` を持ち、`mcp.write` と `mcp.destructive` を持たない。閲覧は通り、更新は 403 で上流へ届かない |
+| 割当の縮小 | 管理者が `docs.read` だけへ変更し、既発行のトークンで更新する | 期限までは更新できる |
+| 縮小後の発行 | 新しいクライアントがトークンを取得する | `docs.read` だけを持つ。閲覧は通り、更新は 403 で上流へ届かない |
 | 全撤回後の発行 | 管理者が残る割当も取り消し、新しいクライアントが発行を要求する | IdMagic が 400 と `invalid_scope` で拒否する |
 | 停止前のトークン | 管理者が Agent を無効にし、既発行のトークンで閲覧する | 期限までは閲覧できる |
 | 停止後の発行 | 新しいクライアントが発行を要求する | IdMagic が発行を拒否し、MCP サーバーへ届かない |
@@ -28,7 +28,7 @@ agentgateway と AgentCore Gateway で執行する場合は、[別製品の Gate
 通常の操作は Gateway が手元で判定するので、変更の反映はトークンの有効期限まで遅れる。
 拒否した要求では、MCP サーバーの実行の記録が増えないことも確かめる。
 
-段階のスコープ不足には `insufficient_scope` を付ける。
+スコープ不足には `insufficient_scope` を付ける。
 SDK が要求するスコープを増やして取り直しても、IdMagic は現在の割当に絞る。
 条件による拒否では再認可を求めず、承認の不足には `insufficient_authorization` を付ける。
 
@@ -76,6 +76,7 @@ PORT=3001 bun run server.ts
 ### 2. 接続先を登録し、ゲートウェイを起動する
 
 管理画面の「ゲートウェイ」でセルフホスト型のゲートウェイを登録し、上流にゲートウェイの公開 URL をリソース URL とする接続先を加える。
+接続先のスコープには `docs.read`、`docs.write`、`docs.delete` を入れる。
 この手順は Bearer のトークンを使うため、接続先の DPoP の設定を明示的に不要にする。
 省略すると送信者の束縛が必要になり、このクライアントの発行要求は拒否される。
 ゲートウェイの資格情報を同時に作ると、クライアント ID とシークレットが一度だけ表示される。
@@ -84,24 +85,26 @@ PORT=3001 bun run server.ts
 ```yaml
 # gateway.yaml
 listen: 127.0.0.1:8090
-resource: https://mcp.example/mcp
-upstream: http://127.0.0.1:3001/
 idmagic:
   realm_url: https://idp.example/realms/default
   client_id: "<Gateway のクライアント ID>"
   client_secret_file: /etc/idmagic-mcp-gateway/secret
-rules:
-  tools:
-    read_document:
-      impact: none
-    write_document:
-      impact: reversible
-      deny_when: 'arguments.document_id == "handbook"'
-    publish_document:
-      impact: reversible
-      require_approval: true
-    delete_document:
-      impact: irreversible
+upstreams:
+  - resource: https://mcp.example/mcp
+    upstream: http://127.0.0.1:3001/
+    scopes: [docs.read, docs.write, docs.delete]
+    rules:
+      tools:
+        read_document:
+          scopes: [docs.read]
+        write_document:
+          scopes: [docs.write]
+          deny_when: 'arguments.document_id == "handbook"'
+        publish_document:
+          scopes: [docs.write]
+          require_approval: true
+        delete_document:
+          scopes: [docs.delete]
 ```
 
 ```sh
@@ -112,8 +115,7 @@ idmagic-mcp-gateway --config gateway.yaml
 `https://mcp.example/mcp` から `127.0.0.1:8090` への転送は、TLS を終端するリバースプロキシで行う。
 ゲートウェイは、IdMagic の Discovery が示す公開鍵でトークンを手元で検証し、ツールの一覧を IdMagic へ送らない。
 
-`rules` の `impact` は各ツールの変更度で、そのツールを含む割当の段階と、呼び出しに要る段階のスコープを決める。
-削除だけを「取り消せない変更」にする。
+各ツールの `scopes` は、呼び出しに必要なスコープである。
 `write_document` の `deny_when` は文書 `handbook` の更新を拒否し、`publish_document` は文書の公開に毎回人の承認を求める。
 規則の書き方は [Gateway の規則](../../docs/modules/mcp-gateway/features/runtime.md#gateway-の規則)が定める。
 
@@ -127,9 +129,8 @@ bun run keygen.ts agent-private.jwk.json > agent-public.jwk.json
 
 管理画面の「エージェント」で Agent を登録し、「公開鍵からクレデンシャルを作成」に `agent-public.jwk.json` の内容を貼り付ける。
 作成されたクライアント ID を控える。
-「利用する接続先」で、この接続先の「取り消せる変更まで」を割り当てる。
-閲覧、更新、公開はこの段階に含み、削除は含まない。
-発行されるトークンには、段階のスコープ `mcp.read` と `mcp.write` が載る。
+接続先の画面で、この Agent に `docs.read` と `docs.write` を割り当てる。
+閲覧、更新、公開はこのスコープで足り、削除には足りない。
 
 ### 4. クライアントで呼ぶ
 
@@ -141,18 +142,18 @@ export AGENT_PRIVATE_JWK=agent-private.jwk.json
 
 bun run agent.ts                                # ツールの一覧。削除は含まない
 bun run agent.ts read_document handbook         # 許可
-bun run agent.ts delete_document handbook       # 段階を超える操作。403 と insufficient_scope
+bun run agent.ts delete_document handbook       # スコープの不足。403 と insufficient_scope
 bun run agent.ts write_document handbook        # 条件の拒否。403
 bun run agent.ts publish_document handbook      # 承認が必要な操作。403
 ```
 
-削除の 403 は `scope="mcp.destructive"` を示す。
+削除の 403 は `scope="docs.delete"` を示す。
 SDK はそのスコープを足してトークンを取り直すが、IdMagic が割当に絞るので、取り直したトークンにも載らない。
 
 ### 5. 撤回と停止
 
-「利用する接続先」で段階を「閲覧だけ」に変え、`agent.ts` を実行し直す。
-新しいトークンでは `read_document` は通り、`write_document` は段階のスコープ不足で 403 になる。
+接続先の画面で割り当てを `docs.read` だけに変え、`agent.ts` を実行し直す。
+新しいトークンでは `read_document` は通り、`write_document` はスコープ不足で 403 になる。
 割当をすべて外すと、新しいクライアントの発行要求は `invalid_scope` で拒否される。
 割当を戻すと、新しいクライアントは再びトークンを取得して実行できる。
 
@@ -172,7 +173,7 @@ mise run test-mcp-client-walkthrough
 ```
 
 タスクは IdMagic とゲートウェイを現在のソースからビルドし、メモリの永続化と開発用のシードで IdMagic を起動する。
-管理者として認可コードフローでログインし、管理画面と同じ管理 API で手順 2 から 5 を行い、各段階の結果と MCP サーバーへの到達を確かめる。
+管理者として認可コードフローでログインし、管理画面と同じ管理 API で手順 2 から 5 を行い、各操作の結果と MCP サーバーへの到達を確かめる。
 接続先の公開設定でトークンの有効期間を 60 秒にし、発行された JWT の `exp` まで実際に待って期限切れを検査する。
 時計やトークンの署名は書き換えず、期限前に使えた同じトークンを Gateway へ直接再送する。
 Agent が有効なまま期限の前後を比較し、期限後も新しいトークンなら通ることを確かめてから、停止の検査を行う。

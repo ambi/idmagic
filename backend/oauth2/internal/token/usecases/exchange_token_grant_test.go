@@ -28,13 +28,13 @@ func newGrantCase(t *testing.T, subject *oauthports.IntrospectionResult) *grantC
 		subject.Exp = now.Add(time.Hour).Unix()
 	}
 	subject.Aud = []string{"https://api.example"}
-	subject.Scope = "read mcp.read"
+	subject.Scope = "read"
 	deps := newExchangeTokenDeps(t, &recordingIssuer{}, map[string]*oauthports.IntrospectionResult{"subj": subject})
 	servers := oauth2memory.NewMcpResourceServerRepository()
 	if err := servers.Save(context.Background(), &oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "rs-api-example", Resource: "https://api.example", Name: "API", State: oauthdomain.McpResourceServerActive, Scopes: []string{"read"}}); err != nil {
 		t.Fatal(err)
 	}
-	deps.McpResourceServerRepo = servers
+	deps.McpResourceServerRepo, deps.Narrower = servers, narrowerFor(servers)
 	gateways := oauth2memory.NewMcpGatewayRepository()
 	if err := gateways.Create(context.Background(), &oauthdomain.McpGateway{
 		TenantID: kernel.DefaultTenantID, ID: "gateway-1", Name: "gateway", ClientID: "client", Hosting: oauthdomain.McpGatewaySelfHosted,

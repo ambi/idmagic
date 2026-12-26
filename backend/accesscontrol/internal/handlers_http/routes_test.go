@@ -115,7 +115,7 @@ func TestMcpAssignmentAdminRoutes(t *testing.T) {
 	e := newServer(t, actor("admin", []string{"admin"}), activeAgent("reader"))
 	assignment := map[string]any{
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
-		"relation": spec.RelationMcpUseRead, "subject_type": "agent", "subject_id": "reader",
+		"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": "reader",
 	}
 	expect := func(rec *httptest.ResponseRecorder, status int) {
 		t.Helper()
@@ -146,6 +146,22 @@ func TestMcpAssignmentAdminRoutes(t *testing.T) {
 		}
 	}
 	check(true)
+	// スコープを選んだ割当は一覧に範囲を載せ、確認はそのスコープだけを許す。
+	assignment["scopes"] = []string{"docs.read"}
+	expect(post(t, e, assignmentsPath, map[string]any{"writes": []any{assignment}}), http.StatusOK)
+	if listed := get(t, e, assignmentsPath+"?resource_id=connection-1"); !strings.Contains(listed.Body.String(), `"scopes":["docs.read"]`) {
+		t.Fatalf("list=%s, want the selected scopes", listed.Body.String())
+	}
+	delete(assignment, "scopes")
+	check(false)
+	assignment["scope"] = "docs.read"
+	check(true)
+	assignment["scope"] = "docs.write"
+	check(false)
+	delete(assignment, "scope")
+	assignment["scopes"] = []string{}
+	expect(post(t, e, assignmentsPath, map[string]any{"writes": []any{assignment}}), http.StatusUnprocessableEntity)
+	delete(assignment, "scopes")
 	expect(post(t, e, assignmentsPath, map[string]any{"deletes": []any{assignment}}), http.StatusOK)
 	check(false)
 
@@ -164,7 +180,7 @@ func TestMcpAssignmentRoutesRequireAnAdministrator(t *testing.T) {
 	admin := newServerOn(t, store, actor("admin", []string{"admin"}), activeAgent("reader"))
 	assignment := map[string]any{
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
-		"relation": spec.RelationMcpUseRead, "subject_type": "agent", "subject_id": "reader",
+		"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": "reader",
 	}
 	for _, rec := range []*httptest.ResponseRecorder{
 		get(t, member, assignmentsPath),
@@ -223,7 +239,7 @@ func TestMcpAssignmentListPaginatesThroughLinkCursors(t *testing.T) {
 	for _, id := range []string{"a1", "a2", "a3"} {
 		writes = append(writes, map[string]any{
 			"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
-			"relation": spec.RelationMcpUseRead, "subject_type": "agent", "subject_id": id,
+			"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": id,
 		})
 	}
 	if rec := post(t, e, assignmentsPath, map[string]any{"writes": writes}); rec.Code != http.StatusOK {

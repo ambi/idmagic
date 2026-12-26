@@ -6,10 +6,10 @@ OAuth 2.0 と OIDC のプロトコル群の全責務を扱う。
 クライアントのメタデータと Dynamic Client Registration、認可の判断（認可、同意、認可コード、PAR、Device Authorization、RP-Initiated Logout）、トークンの発行とライフサイクル（アクセストークン、リフレッシュトークン、ID トークン、イントロスペクション、失効、UserInfo、Proof of Possession）、Discovery Metadata、Authorization Server Metadata、健全性の報告をこのモジュールに集約する。
 
 本人の確認とセッションは [Authentication](../authentication/README.md)、クライアントへのアクセスの関門は [Application](../application/README.md) が担当する。
-発行時の属性のクレームは [ClaimMapping](../claim-mapping/README.md) に、段階のクレームのための現在の割当は [AccessControl](../authorization/README.md) に、署名鍵は [SigningKeys](../signing-keys/README.md) に問い合わせる。
+発行時の属性のクレームは [ClaimMapping](../claim-mapping/README.md) に、割当のクレームのための現在の割当は [AccessControl](../authorization/README.md) に、署名鍵は [SigningKeys](../signing-keys/README.md) に問い合わせる。
 
 このモジュールが受け持つのは、それらの結果をプロトコルの語彙で組み立てて外部へ返す部分である。
-マネージド型 MCP Gateway は、Gateway の登録が所有する上流と集約の設定から、トークンの段階、規則、承認とトークン交換で要求を転送する。
+マネージド型 MCP Gateway は、Gateway の登録が所有する上流と集約の設定から、トークンのスコープ、規則、承認とトークン交換で要求を転送する。
 外部 OAuth の資格情報を使う転送は UpstreamOAuth に依頼し、本人の接続、更新、資格情報の保管をこのモジュールへ持ち込まない。
 ApplicationCatalog からのクライアント管理にも公開操作を提供し、保存、関連付け、クレームとシークレットの更新をこのモジュールが担当する。
 IdManagement からの完全削除では保存先ごとの本人の記録の削除、Agent の束縛では同じテナントのクライアントの存在照会だけを提供する。

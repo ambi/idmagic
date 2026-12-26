@@ -147,7 +147,7 @@ export const adminApplicationsDictionary = defineDictionary(
     claimMappingRulesFieldLabel: 'クレームマッピング',
     mcpEntitlementsHeading: 'ゲートウェイに公開する MCP サーバーの割り当て',
     mcpEntitlementsHelp:
-      '選んだ MCP サーバーの利用段階を ID トークンの idmagic_mcp_entitlements に載せます。',
+      '選んだ MCP サーバーで使えるスコープを ID トークンの idmagic_mcp_entitlements に載せます。',
     mcpEntitlementsDeletedConnection: '削除された MCP サーバー',
     mcpEntitlementsNoConnections: '先に MCP サーバーを登録してください。',
     nameIdOnlyNotice: 'NameID のみ',
@@ -486,7 +486,7 @@ export const adminApplicationsDictionary = defineDictionary(
     claimMappingRulesFieldLabel: 'Claim mapping rules',
     mcpEntitlementsHeading: 'MCP server assignments shared with the gateway',
     mcpEntitlementsHelp:
-      'Include the access stages of the selected MCP servers in the idmagic_mcp_entitlements ID token claim.',
+      'Include the scopes allowed on the selected MCP servers in the idmagic_mcp_entitlements ID token claim.',
     mcpEntitlementsDeletedConnection: 'Deleted MCP server',
     mcpEntitlementsNoConnections: 'Register an MCP server first.',
     subSourceAttributeFieldLabel: 'sub source attribute',

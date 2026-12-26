@@ -140,9 +140,9 @@ RFC 9470 で MFA を求めるリソースサーバーの再認可が往復しな
 
 ## その他の境界の規則
 
-- MCP の割当は接続先の登録 ID へ、累積の段階（`use_read`、`use_reversible`、`use_all`）で束縛し、ツールの変更度がそのツールを含む段階を決める。変更度を登録していないツールは最も広い段階にだけ含める。同名ツールと同名スコープが別の接続先にあっても割当を共有せず、削除後の同名再登録でも古い割当を使わない。組み込みの型のツールは対象を読まず、対象別の型を宣言したツールは接続先の割当を根拠にその対象別の検査を省略しない（[REQ-OAUTH2-083](../../modules/oauth2/features/resource-access.md)）
+- MCP の割当は接続先の登録 ID へ、使えるスコープの範囲とともに束縛し、Gateway の規則がツールに必要なスコープを決める。必要なスコープを決めていないツールには、登録のすべてのスコープを求める。同名ツールと同名スコープが別の接続先にあっても割当を共有せず、削除後の同名再登録でも古い割当を使わない。組み込みの型のツールは対象を読まず、対象別の型を宣言したツールは接続先の割当を根拠にその対象別の検査を省略しない（[REQ-OAUTH2-083](../../modules/oauth2/features/resource-access.md)）
 - Agent の判定では、エージェントの Group（`member_type=agent`）への割当だけを Group 経由の根拠にし、人の Group への割当を根拠にしない。エージェントの Group は手動の所属だけで、ロールと下流への通知を持たない（[REQ-AUTHORIZATION-016](../../modules/authorization/features/check.md)、[REQ-IDMANAGEMENT-117](../../modules/identity-management/features/group.md)）
-- Agent がユーザーの代理で得るトークンは、`resource` で指した有効な MCP サーバーに、ユーザーと Agent の両方が読み取り以上の段階を持つときだけ発行し、イントロスペクションとリフレッシュでも同じ確認を繰り返す。アプリケーションの割り当ては根拠にしない。鍵を持たない公開クライアントの Agent は、ユーザーの代理でだけ動ける。確認に必要な読み取りが失敗したら拒否する（[REQ-OAUTH2-122](../../modules/oauth2/features/authorization.md)、[REQ-OAUTH2-055](../../modules/oauth2/features/token.md)）
+- Agent がユーザーの代理で得るトークンは、`resource` で指した有効な MCP サーバーに、ユーザーと Agent の両方が割当を持つときだけ発行し、イントロスペクションとリフレッシュでも同じ確認を繰り返す。アプリケーションの割り当ては根拠にしない。鍵を持たない公開クライアントの Agent は、ユーザーの代理でだけ動ける。確認に必要な読み取りが失敗したら拒否する（[REQ-OAUTH2-122](../../modules/oauth2/features/authorization.md)、[REQ-OAUTH2-055](../../modules/oauth2/features/token.md)）
 - 外部ワークロードの MCP の操作割当は、個々のワークロードではなく、トークンに記録した発行ポリシー（`wag_policy:<発行元 ID>/<発行ポリシー ID>`）を主体に持つ。発行ポリシーは代行者のない主体として評価し、Group を経由しない。発行元とポリシーが現在も有効かは OAuth2 がトークンの検証で確かめ、AccessControl は IdManagement の主体の状態を確かめない（[REQ-OAUTH2-115](../../modules/oauth2/features/resource-access.md)、[REQ-OAUTH2-114](../../modules/oauth2/features/workload-authorization-grant.md)）
 - 判断に必要な情報が得られない場合は拒否する。判定を返せない場合、事実が欠けている場合、ストアへ到達できない場合のいずれも、許可へ退避しない
 - 権限の有無自体を漏らさない。権限のない対象と存在しない対象は同じレスポンスにする

@@ -5,18 +5,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { Client, createPrivateKeyJwtAuth, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
+import type { Client } from "@modelcontextprotocol/client";
 import { connectAgent } from "./agent.ts";
 import { generateAgentKey } from "./keygen.ts";
-import { claudeMetadataURL, configureLiveDemo, configureLiveStorage, prepareLiveWorkspace, storageFiles, storageResource, storageScope } from "./live-demo.ts";
 import { startDocumentServer } from "./server.ts";
-import { demonstrateWag } from "./wag.ts";
 
 const adminConsoleClientID = "00000000-0000-4000-8000-000000000022";
 const adminUser = "alice";
 const adminPassword = "demo-password-1234";
-const verifyCimd = process.argv.includes("--verify-cimd");
-const live = process.argv.includes("--live") || verifyCimd;
 
 type Check = { step: string; expected: string; observed: string; ok: boolean };
 const checks: Check[] = [];
@@ -91,7 +87,7 @@ function spawnLogged(name: string, command: string[], env: Record<string, string
 async function unexpectedExit({ child, logFile }: ReturnType<typeof spawnLogged>): Promise<never> {
   const status = await child.exited;
   const error = readFileSync(`${logFile}.err`, "utf8").trim();
-  throw new Error(`デモのプロセスが終了しました (status ${status}): ${logFile}\n${error}`);
+  throw new Error(`プロセスが終了しました (status ${status}): ${logFile}\n${error}`);
 }
 
 async function waitFor<T>(what: string, probe: () => Promise<T | undefined>, timeoutMs = 60_000): Promise<T> {
@@ -140,8 +136,8 @@ function storeCookies(jar: Jar, response: Response) {
 }
 const cookieHeader = (jar: Jar) => [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
 
-/** 認可コードフローで管理 API または MCP の接続先のトークンを得る。 */
-async function loginWithAuthorizationCode(realm: string, ca: string, resource?: string): Promise<string> {
+/** 認可コードフローで管理 API のトークンを得る。 */
+async function loginWithAuthorizationCode(realm: string, ca: string): Promise<string> {
   const jar: Jar = new Map();
   const call = async (url: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
@@ -150,8 +146,8 @@ async function loginWithAuthorizationCode(realm: string, ca: string, resource?: 
     storeCookies(jar, response);
     return response;
   };
-  const redirectURI = resource ? `http://localhost:${freePort()}/callback` : `${realm}/callback`;
-  const clientID = resource ? claudeMetadataURL : adminConsoleClientID;
+  const redirectURI = `${realm}/callback`;
+  const clientID = adminConsoleClientID;
   const verifier = randomBytes(32).toString("base64url");
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   const follow = async (start: string): Promise<string | undefined> => {
@@ -172,7 +168,7 @@ async function loginWithAuthorizationCode(realm: string, ca: string, resource?: 
   };
   const authorize = `${realm}/authorize?${new URLSearchParams({
     response_type: "code", client_id: clientID, redirect_uri: redirectURI,
-    ...(resource ? { resource } : { scope: "openid profile idmagic.admin" }),
+    scope: "openid profile idmagic.admin",
     state: randomBytes(16).toString("base64url"),
     code_challenge: challenge, code_challenge_method: "S256",
   })}`;
@@ -185,18 +181,7 @@ async function loginWithAuthorizationCode(realm: string, ca: string, resource?: 
   });
   if (login.status !== 200) throw new Error(`ログインできません: HTTP ${login.status} ${await login.text()}`);
   const { redirect_to } = (await login.json()) as { redirect_to: string };
-  let code = await follow(new URL(redirect_to, realm).toString());
-  if (!code && resource) {
-    const transaction = await (await call(`${realm}/api/auth/transaction`)).json() as { csrf_token: string };
-    const consent = await call(`${realm}/api/auth/consent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Origin: new URL(realm).origin, "X-Csrf-Token": transaction.csrf_token },
-      body: JSON.stringify({ action: "allow" }),
-    });
-    if (!consent.ok) throw new Error(`同意が失敗しました: HTTP ${consent.status} ${await consent.text()}`);
-    const result = await consent.json() as { redirect_to: string };
-    code = await follow(new URL(result.redirect_to, realm).toString());
-  }
+  const code = await follow(new URL(redirect_to, realm).toString());
   if (!code) throw new Error("認可コードを得られません。");
   const token = await call(`${realm}/token`, {
     method: "POST",
@@ -222,31 +207,16 @@ function adminAPI(realm: string, ca: string, token: string) {
   };
 }
 
-async function registerAgent(admin: ReturnType<typeof adminAPI>, scope: string) {
+async function registerAgent(admin: ReturnType<typeof adminAPI>) {
   const { privateJwk, publicJwk } = await generateAgentKey();
   const name = "文書アシスタント";
   const agent = await admin<{ id: string }>("POST", "/api/admin/v1/agents", { name, kind: "autonomous" });
   const { client } = await admin<{ client: { client_id: string } }>("POST", "/api/admin/v1/clients", {
     client_name: name, client_type: "confidential", redirect_uris: [], grant_types: ["client_credentials"],
-    token_endpoint_auth_method: "private_key_jwt", scope, jwks: { keys: [publicJwk] }, fapi_profile: "none",
+    token_endpoint_auth_method: "private_key_jwt", jwks: { keys: [publicJwk] }, fapi_profile: "none",
   });
   await admin("POST", `/api/admin/v1/agents/${agent.id}/credentials`, { client_id: client.client_id });
   return { agent, clientID: client.client_id, privateJwk };
-}
-
-async function directAgentToken(admin: ReturnType<typeof adminAPI>, realm: string, ca: string) {
-  await admin("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false,
-    resource: storageResource, name: "共有ストレージへの直接接続", scopes: [storageScope],
-  });
-  const { clientID, privateJwk } = await registerAgent(admin, storageScope);
-  const tokenURL = `${realm}/token`;
-  const body = new URLSearchParams({ grant_type: "client_credentials", resource: storageResource, scope: storageScope });
-  const headers = new Headers({ "Content-Type": "application/x-www-form-urlencoded" });
-  await createPrivateKeyJwtAuth({ issuer: clientID, subject: clientID, privateKey: privateJwk as Record<string, unknown>, alg: "PS256" })(headers, body, tokenURL);
-  const response = await fetch(tokenURL, { method: "POST", headers, body, tls: { ca } } as RequestInit);
-  const result = await response.json() as { access_token?: string; error?: string };
-  if (!response.ok || !result.access_token) throw new Error(`Agent のトークンを得られません: ${result.error ?? response.status}`);
-  return result.access_token;
 }
 
 // --- 試験の本体 ---------------------------------------------------------------
@@ -268,8 +238,7 @@ async function main() {
 
   // 1. IdMagic を https の発行者で起動する。
   const apiPort = freePort();
-  const uiPort = live && !verifyCimd ? freePort() : undefined;
-  const idmagicFront = tlsFront(tls, `http://127.0.0.1:${uiPort ?? apiPort}`);
+  const idmagicFront = tlsFront(tls, `http://127.0.0.1:${apiPort}`);
   const origin = `https://localhost:${idmagicFront.port}`;
   const realm = `${origin}/realms/default`;
   const idmagic = spawnLogged("idmagic", [idmagicBin], {
@@ -282,47 +251,32 @@ async function main() {
     DEMO_USER_PASSWORD: adminPassword, DEMO_CLIENT_SECRET: randomBytes(16).toString("hex"),
     WEBAUTHN_RP_ID: "localhost", WEBAUTHN_RP_ORIGINS: origin, WEBAUTHN_RP_DISPLAY_NAME: "IdMagic walkthrough",
   });
-  const ui = uiPort === undefined ? undefined : spawnLogged(
-    "ui",
-    ["bun", "./node_modules/vite/bin/vite.js", "--host", "127.0.0.1", "--bypass-lock"],
-    { VITE_DEV_PORT: String(uiPort), VITE_API_TARGET: `http://127.0.0.1:${apiPort}` },
-    resolve(import.meta.dir, "../../frontend"),
-  );
-  const idmagicExit = Promise.race([idmagic, ...(ui ? [ui] : [])].map(unexpectedExit));
   const ready = waitFor("IdMagic の起動", async () => {
     const response = await fetch(`${realm}/.well-known/openid-configuration`, { tls: { ca: tls.cert } } as RequestInit);
     return response.ok ? true : undefined;
   }, 120_000);
-  await Promise.race([ready, idmagicExit]);
+  await Promise.race([ready, unexpectedExit(idmagic)]);
 
   // 2. 管理者としてログインする。以降の設定は管理画面と同じ管理 API で行う。
   const admin = adminAPI(realm, tls.cert, await loginWithAuthorizationCode(realm, tls.cert));
-  if (process.argv.includes("--wag")) {
-    await demonstrateWag(realm, tls, admin, check);
-    return;
-  }
 
-  // 3. ライブデモでは共有ストレージが交換後のトークンと鍵の証明を検証する。
-  const storage = live ? await configureLiveStorage(workDir, realm, tls.cert) : undefined;
-  const upstream = storage
-    ? startDocumentServer(0, (line) => console.log(`storage: ${line}`), storageFiles, storage.authorize)
-    : startDocumentServer();
+  // 3. 改修していない MCP サーバーを起動する。
+  const upstream = startDocumentServer();
   cleanups.push(() => upstream.stop());
 
   // 4. 接続先を登録し、Gateway のクライアントでゲートウェイを起動する。
   const gatewayPort = freePort();
   const gatewayFront = tlsFront(tls, `http://127.0.0.1:${gatewayPort}`);
   const resource = `https://localhost:${gatewayFront.port}/mcp`;
-  const serverName = live ? "ファイルストレージ MCP" : "文書 MCP";
+  const serverName = "文書 MCP";
+  const scopes = ["docs.read", "docs.write", "docs.delete"];
   const gatewayClient = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false,
-    resource, name: serverName, ...(!live ? { access_token_ttl_seconds: 60 } : {}),
+    resource, name: serverName, scopes, access_token_ttl_seconds: 60,
   });
   await admin("POST", "/api/admin/v1/mcp-gateways", {
     name: serverName, hosting: "self_hosted", client_id: gatewayClient.client_id,
-    upstreams: [{ path: "mcp", resource_server_id: server.id,
-      ...(storage ? { downstream: { resource: storageResource, scopes: [storageScope] } } : {}),
-    }],
+    upstreams: [{ path: "mcp", resource_server_id: server.id }],
   });
   const secretFile = join(workDir, "gateway-secret");
   writeFileSync(secretFile, `${gatewayClient.client_secret}\n`, { mode: 0o600 });
@@ -332,21 +286,19 @@ async function main() {
     "upstreams:",
     `  - resource: ${resource}`,
     `    upstream: ${upstream.url}`,
-    ...(storage ? ["    downstream:", `      resource: ${storageResource}`, `      dpop_key_file: ${storage.keyFile}`] : []),
+    `    scopes: [${scopes.join(", ")}]`,
     "    rules:",
     "      tools:",
     "        read_document:",
-    "          impact: none",
-    ...(!live ? [
-      "        write_document:",
-      "          impact: reversible",
-      "          deny_when: 'arguments.document_id == \"handbook\"'",
-      "        publish_document:",
-      "          impact: reversible",
-      "          require_approval: true",
-      "        delete_document:",
-      "          impact: irreversible",
-    ] : []),
+    "          scopes: [docs.read]",
+    "        write_document:",
+    "          scopes: [docs.write]",
+    "          deny_when: 'arguments.document_id == \"handbook\"'",
+    "        publish_document:",
+    "          scopes: [docs.write]",
+    "          require_approval: true",
+    "        delete_document:",
+    "          scopes: [docs.delete]",
     "idmagic:",
     `  realm_url: ${realm}`,
     `  ca_file: ${tls.certFile}`,
@@ -356,68 +308,17 @@ async function main() {
   ].join("\n"), { mode: 0o600 });
   const gateway = spawnLogged("gateway", [gatewayBin, "--config", configFile], {});
 
-  // 5. Gateway の起動を待つ。ツールとその変更度は Gateway の規則が持ち、IdMagic へは送らない。
+  // 5. Gateway の起動を待つ。ツールに必要なスコープは Gateway の規則が持ち、IdMagic へは送らない。
   await waitFor("Gateway の起動", async () => {
     if (gateway.child.exitCode !== null) throw new Error(`ゲートウェイが終了しました（${gateway.logFile}.err）`);
     const response = await fetch(`${resource.replace(/\/mcp$/, "")}/.well-known/oauth-protected-resource/mcp`, { tls: { ca: tls.cert } } as RequestInit).catch(() => undefined);
     return response?.ok ? true : undefined;
   });
-  if (live) {
-    const { agentID, userAssignment, agentAssignment } = await configureLiveDemo(admin, server.id);
-    if (verifyCimd) {
-      const token = await loginWithAuthorizationCode(realm, tls.cert, resource);
-      const requests: Recorded[] = [];
-      const transport = new StreamableHTTPClientTransport(new URL(resource), {
-        requestInit: { headers: { Authorization: `Bearer ${token}` } },
-        fetch: recordingFetch(tls.cert, requests),
-      });
-      const client = new Client({ name: "CIMD walkthrough", version: "1" }, { versionNegotiation: { mode: { pin: "2026-07-28" } } });
-      await client.connect(transport);
-      cleanups.unshift(() => client.close());
-      const call = (document_id: string) => client.callTool({ name: "read_document", arguments: { document_id } });
-      const allowed = await outcome(() => call("project-plan"));
-      check("チーム内の文書", "交換した資格情報でストレージに届く", allowed, allowed === "ok" && upstream.calls.length === 1);
-      // ユーザーの割当があっても、エージェントに割り当てていなければトークンを得ない。
-      await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [agentAssignment] });
-      const unallowed = await outcome(() => loginWithAuthorizationCode(realm, tls.cert, resource));
-      check("割り当てていないエージェント", "認可で access_denied を返す", unallowed, unallowed.includes("access_denied"));
-      await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [agentAssignment] });
-      await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [userAssignment] });
-      const revoked = await outcome(() => call("project-plan"));
-      check("割当の取消", "同じトークンの次の呼び出しをゲートウェイで拒否する", revoked, revoked !== "ok" && upstream.calls.length === 1);
-      await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [userAssignment] });
-      const agentToken = await directAgentToken(admin, realm, tls.cert);
-      const direct = await fetch(upstream.url, {
-        method: "POST", headers: { Authorization: `Bearer ${agentToken}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "read_document", arguments: { document_id: "project-plan" } } }),
-      });
-      check("ストレージへの直接呼び出し", "401 を返す", `HTTP ${direct.status}`, direct.status === 401 && upstream.calls.length === 1);
-      await admin("POST", `/api/admin/v1/agents/${agentID}/disable`);
-      const disabled = await outcome(() => call("project-plan"));
-      check("エージェントの無効化", "同じトークンの次の呼び出しを拒否する", disabled, disabled !== "ok" && upstream.calls.length === 1);
-      return;
-    }
-    const workspace = prepareLiveWorkspace(workDir, tls.cert, resource, realm, agentID);
-    console.log("ライブデモを起動しました。デモの終了は Ctrl+C です。");
-    console.log(`  MCP サーバー: ${resource}`);
-    console.log(`  管理画面: ${realm}/admin`);
-    console.log(`  Claude Code のエージェント: ${realm}/admin/agents/${agentID}`);
-    console.log(`  監査イベント: ${realm}/admin/audit_events`);
-    console.log(`  デモ用のログイン: ${adminUser} / ${adminPassword}`);
-    console.log(`  別の端末で実行: cd ${workspace}`);
-    console.log("  ブラウザー: ./demo-browser");
-    console.log("  クライアント: ./demo-claude");
-    console.log("  ゲートウェイのログ: tail -f gateway.log gateway.log.err");
-    await Promise.race([idmagicExit, unexpectedExit(gateway)]);
-    return;
-  }
-
-
-  // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の「取り消せる変更まで」を割り当てる。
-  // 閲覧、更新、公開はこの段階に含み、元に戻せない削除は含まない。
-  const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin, "mcp");
-  const stage = { resource_type: "idmagic_mcp_operation", resource_id: server.id, relation: "use_reversible", subject_type: "agent", subject_id: agent.id };
-  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [stage] });
+  // 6. Agent を登録し、公開鍵で認証するクライアントを紐付け、接続先の閲覧と更新のスコープだけを割り当てる。
+  const { agent, clientID: agentClientID, privateJwk } = await registerAgent(admin);
+  const assignment = { resource_type: "idmagic_mcp_operation", resource_id: server.id, relation: "use", subject_type: "agent", subject_id: agent.id };
+  const readAndWrite = { ...assignment, scopes: ["docs.read", "docs.write"] };
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [readAndWrite] });
 
   // 7. 実在のクライアントで接続する。
   const exchanges: Recorded[] = [];
@@ -477,13 +378,13 @@ async function main() {
   };
 
   await callAndObserve("許可", "read_document", true, "割り当てた閲覧が上流で実行される");
-  const forbidden = await callAndObserve("割当の段階に含まれない操作", "delete_document", false, "割り当てた段階に含まれない削除は 403 で止まり、上流へ届かない", true);
-  // REQ-MCPGATEWAY-019：段階のスコープの不足は insufficient_scope の 403 になる。SDK は段階を足して取り直すが、
-  // IdMagic が割当に絞るので、取り直したトークンにも削除の段階は載らない。
+  const forbidden = await callAndObserve("割当に含まれない操作", "delete_document", false, "割り当てていないスコープが要る削除は 403 で止まり、上流へ届かない", true);
+  // REQ-MCPGATEWAY-019：スコープの不足は insufficient_scope の 403 になる。SDK はスコープを足して取り直すが、
+  // IdMagic が割当に絞るので、取り直したトークンにも削除のスコープは載らない。
   const scopeChallenge = forbidden?.wwwAuthenticate ?? "";
-  check("403 への応答", "insufficient_scope と必要な段階のスコープを示し、取り直しても段階は広がらない",
+  check("403 への応答", "insufficient_scope と必要なスコープを示し、取り直しても権限は広がらない",
     `HTTP ${forbidden?.status}; ${scopeChallenge}`,
-    forbidden?.status === 403 && scopeChallenge.includes('error="insufficient_scope"') && scopeChallenge.includes('scope="mcp.destructive"'));
+    forbidden?.status === 403 && scopeChallenge.includes('error="insufficient_scope"') && scopeChallenge.includes('scope="docs.delete"'));
   await callAndObserve("条件の拒否", "write_document", false, "割り当てていても、条件が真なら 403 で止まり、上流へ届かない");
   const approval = await callAndObserve("承認が必要な操作", "publish_document", false, "人の承認が必要な操作は安全側で止まり、上流へ届かない");
   // REQ-MCPGATEWAY-003：承認の不足は、取得すべき明細を示す insufficient_authorization の 403 になる。
@@ -494,22 +395,20 @@ async function main() {
     `HTTP ${approval?.status}; error=${challengeError}; authorization_remediation=${remediation}`,
     approval?.status === 403 && challengeError === "insufficient_authorization" && remediation);
 
-  // 8. 割当を縮小する。既発行のトークンは変わらず、新しいトークンから段階が絞られる。
+  // 8. 割当を縮小する。既発行のトークンは変わらず、新しいトークンからスコープが絞られる。
   await callAndObserve("変更の許可", "write_document", true, "条件で拒否していない文書の更新が上流で実行される", false, "project-plan");
-  const readStage = { ...stage, relation: "use_read" };
-  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [stage], writes: [readStage] });
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [{ ...assignment, scopes: ["docs.read"] }] });
   await callAndObserve("縮小前のトークン", "write_document", true, "既発行のトークンは期限まで変更のスコープを保つ", false, "project-plan");
   const issuedBefore = issuedTokens.length;
   client = await openAgent();
   const narrowed = issuedTokens.at(-1)!;
-  const narrowedScopes = new Set(narrowed.scope.split(" "));
-  check("縮小後の発行", "新しいトークンは閲覧だけの段階を持つ", `scope=${narrowed.scope}`,
-    issuedTokens.length === issuedBefore + 1 && narrowedScopes.has("mcp.read") && !narrowedScopes.has("mcp.write") && !narrowedScopes.has("mcp.destructive"));
+    check("縮小後の発行", "新しいトークンは閲覧のスコープだけを持つ", `scope=${narrowed.scope}`,
+    issuedTokens.length === issuedBefore + 1 && narrowed.scope === "docs.read");
   await callAndObserve("縮小後の閲覧", "read_document", true, "新しいトークンでも閲覧は実行される");
   const narrowedCall = await callAndObserve("縮小後の変更", "write_document", false, "新しいトークンの変更は 403 で止まり、上流へ届かない", true, "project-plan");
-  check("縮小後の拒否理由", "変更の段階のスコープ不足を示す", `HTTP ${narrowedCall?.status}; ${narrowedCall?.wwwAuthenticate}`,
-    narrowedCall?.status === 403 && (narrowedCall.wwwAuthenticate ?? "").includes('scope="mcp.write"'));
-  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [readStage] });
+  check("縮小後の拒否理由", "変更のスコープ不足を示す", `HTTP ${narrowedCall?.status}; ${narrowedCall?.wwwAuthenticate}`,
+    narrowedCall?.status === 403 && (narrowedCall.wwwAuthenticate ?? "").includes('scope="docs.write"'));
+  await admin("POST", "/api/admin/v1/mcp-assignments", { deletes: [assignment] });
   const refusedBefore = executed();
   const failuresBefore = tokenFailures.length;
   const issuedBeforeRevocation = issuedTokens.length;
@@ -518,7 +417,7 @@ async function main() {
   check("全撤回後の発行", "割当がなければトークンの発行を invalid_scope で拒否し、上流へ届かない",
     `${revoked.split("\n")[0]}; token HTTP ${revokedFailure?.status}; error=${revokedFailure?.error}`,
     revoked !== "ok" && tokenFailures.length > failuresBefore && revokedFailure?.status === 400 && revokedFailure.error === "invalid_scope" && issuedTokens.length === issuedBeforeRevocation && executed() === refusedBefore);
-  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [stage] });
+  await admin("POST", "/api/admin/v1/mcp-assignments", { writes: [readAndWrite] });
   client = await openAgent();
   await callAndObserve("割当の再付与", "read_document", true, "割当を戻して得た新しいトークンでは再び実行される");
 
@@ -557,29 +456,18 @@ async function main() {
 }
 
 let failed = false;
-let stop: (() => void) | undefined;
-const stopped = new Promise<void>((resolve) => { stop = resolve; });
-const interrupt = () => stop?.();
-if (live) {
-  process.on("SIGINT", interrupt);
-  process.on("SIGTERM", interrupt);
-}
 try {
-  await Promise.race([main(), stopped]);
+  await main();
 } catch (error) {
   failed = true;
   console.error(error);
-  if (!live) console.error(`ログ: ${workDir}`);
+  console.error(`ログ: ${workDir}`);
 } finally {
   for (const cleanup of cleanups.reverse()) {
     try {
       await cleanup();
     } catch {}
   }
-}
-if (live) {
-  rmSync(workDir, { recursive: true, force: true });
-  process.exit(failed ? 1 : 0);
 }
 const failures = checks.filter((c) => !c.ok);
 console.log(`\n${checks.length - failures.length}/${checks.length} checks passed`);

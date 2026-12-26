@@ -11,7 +11,7 @@ const resourceServer: McpResourceServer = {
   id: 'resource-server-1',
   resource: 'https://mcp.example.com',
   name: 'Example MCP',
-  scopes: ['mcp.read', 'mcp.write'],
+  scopes: ['docs.read', 'docs.write'],
   state: 'active',
   created_at: '2026-07-20T00:00:00Z',
   updated_at: '2026-07-20T00:00:00Z',
@@ -91,7 +91,7 @@ const servers: McpResourceServer[] = [
     hosting: {
       upstream_url: 'https://upstream.example/mcp',
       authentication: 'token_exchange',
-      gateway_rules: { tools: { read: { impact: 'none' } } },
+      gateway_rules: { tools: { read: { scopes: ['docs'] } } },
     },
   },
   {

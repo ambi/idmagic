@@ -4,10 +4,10 @@
 
 ### Scenario Outline: 主体、代行者、スコープ、テナント境界から許可を決める
 
-- Given 代行されるユーザーが接続先に対して段階を <subject_relation>
-- And エージェント自身が同じ段階を <actor_relation>
+- Given 代行されるユーザーが接続先と求めるスコープを含む割当を <subject_relation>
+- And エージェント自身が同じ条件を満たす割当を <actor_relation>
 - And 代行チェーン上の <chain_status>
-- And 要求した段階に対応するスコープが提示トークンのスコープ集合に <scope>
+- And 呼び出し元が必要とするスコープが提示トークンのスコープ集合に <scope>
 - And 主体と全 actor は同じ <tenant_boundary> に属する
 - When エージェントが自身を代行チェーンに載せて CheckAccess を呼ぶ
 - Then 主体・全 actor・スコープ・テナントのすべてを満たしたときにだけ <decision>
@@ -47,13 +47,13 @@
 
 ### Example: EX-AUTHORIZATION-006-01 通常経路
 
-- Given 別テナントに同じ接続先の識別子・段階・主体識別子の割当が登録されている
+- Given 別テナントに同じ接続先の識別子・関係・主体識別子の割当が登録されている
 - When 呼び出し元が自テナントで CheckAccess を呼ぶ
 - Then 別テナントの割当は読み出されず、判定は不許可になる
 
 ### Example: EX-AUTHORIZATION-006-02 本文が別テナントの識別子を含む
 
-- Given 別テナントに同じ接続先の識別子・段階・主体識別子の割当が登録されている
+- Given 別テナントに同じ接続先の識別子・関係・主体識別子の割当が登録されている
 - When 呼び出し元が自テナントで CheckAccess を呼ぶ
 - But リクエスト本体が別テナントの識別子を含む
 - Then 呼び出し元のテナントで解決した境界が優先され、対象テナントは変わらない

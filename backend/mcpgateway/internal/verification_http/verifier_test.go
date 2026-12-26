@@ -84,7 +84,7 @@ func (r *realm) token(t *testing.T, header, claims map[string]any) string {
 	h := map[string]any{"typ": "at+jwt", "kid": r.kid.Load()}
 	maps.Copy(h, header)
 	c := map[string]any{
-		"iss": r.issuer(), "aud": resource, "sub": "agent", "scope": "mcp.read mcp.write",
+		"iss": r.issuer(), "aud": resource, "sub": "agent", "scope": "docs.read docs.write",
 		"iat": time.Now().Unix(), "exp": time.Now().Add(5 * time.Minute).Unix(),
 	}
 	for name, value := range claims {
@@ -111,7 +111,7 @@ func TestVerifyChecksTheAccessToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(verified.Scopes) != 2 || verified.Scopes[0] != "mcp.read" || verified.Scopes[1] != "mcp.write" {
+	if len(verified.Scopes) != 2 || verified.Scopes[0] != "docs.read" || verified.Scopes[1] != "docs.write" {
 		t.Fatalf("scopes = %v", verified.Scopes)
 	}
 	other, err := rsa.GenerateKey(rand.Reader, 2048)

@@ -21,16 +21,13 @@ const server: McpResourceServer = {
   tenant_id: 't',
   name: 'Team Docs',
   resource: 'https://idmagic.example/realms/t/mcp/s1',
-  scopes: [],
+  scopes: ['docs.read', 'docs.write'],
   state: 'active',
   created_at: '',
   updated_at: '',
   hosting: {
     upstream_url: 'https://upstream.example/mcp',
     authentication: 'token_exchange',
-    gateway_rules: {
-      tools: { read_documents: { impact: 'none' }, purge_documents: { require_approval: true } },
-    },
   },
 }
 const users = [{ id: 'u1', preferred_username: 'alice', status: 'active' }] as AdminUser[]
@@ -38,11 +35,14 @@ const groups = [
   { id: 'g1', name: 'Bots', member_type: 'agent', roles: [], member_count: 0 },
   { id: 'g2', name: 'Editors', member_type: 'user', roles: [], member_count: 0 },
 ] as unknown as AdminGroup[]
-const agents = [{ id: 'a1', name: 'Writer', status: 'active' }] as AdminAgent[]
-const stage = (relation: string, subject: Partial<RelationTuple>): RelationTuple => ({
+const agents = [
+  { id: 'a1', name: 'Writer', status: 'active' },
+  { id: 'a2', name: 'Reviewer', status: 'active' },
+] as AdminAgent[]
+const assignment = (subject: Partial<RelationTuple> = {}): RelationTuple => ({
   resource_type: 'idmagic_mcp_operation',
   resource_id: 's1',
-  relation,
+  relation: 'use',
   subject_type: 'user',
   subject_id: 'u1',
   ...subject,
@@ -87,41 +87,15 @@ const usersSection = () => screen.getByRole('region', { name: '使えるユー�
 const agentsSection = () => screen.getByRole('region', { name: '使えるエージェント' })
 
 describe('AdminMcpResourceServerDetailPage', () => {
-  //spec:covers REQ-OAUTH2-119: 段階ごとに段階のスコープと変更度を示し、マネージド型では規則の変更度から含むツールを示し、変更度のないツールは「すべて」にだけ含める
-  it('lists the tier scopes and the tools of each cumulative stage', async () => {
-    await renderPage()
-    const read = screen.getByText('読み取りだけ', { selector: 'dt' }).parentElement!
-    expect(read.textContent).toContain('mcp.read')
-    expect(read.textContent).not.toContain('mcp.write')
-    expect(read.textContent).toContain('read_documents')
-    expect(read.textContent).not.toContain('purge_documents')
-    const all = screen.getByText('すべて', { selector: 'dt' }).parentElement!
-    expect(all.textContent).toContain('mcp.read mcp.write mcp.destructive')
-    expect(all.textContent).toContain('purge_documents （変更度が未登録）')
-  })
-
-  //spec:covers REQ-OAUTH2-119: セルフホスト型ではツール名を示さず、規則が Gateway の設定にあることを示す
-  it('shows no tool names for a self-hosted gateway', async () => {
-    await renderPage({ server: { ...server, hosting: undefined, gateway_hosting: 'self_hosted' } })
-    const read = screen.getByText('読み取りだけ', { selector: 'dt' }).parentElement!
-    expect(read.textContent).toContain('mcp.read')
-    expect(read.textContent).not.toContain('含むツールはありません')
-    expect(
-      screen.getByText(
-        /自分で運用するゲートウェイのツールと変更度はゲートウェイの設定の rules にあります/,
-      ),
-    ).toBeTruthy()
-  })
-
   //spec:covers REQ-OAUTH2-119: ユーザーと人の Group、Agent とエージェントの Group を二つの一覧に分け、両方の割当が要ることを示す
   it('splits assignments into users and agents and says both are needed', async () => {
     await renderPage({
       tuples: [
-        stage('use_read', {}),
-        stage('use_read', { subject_type: 'group', subject_id: 'g2', subject_relation: 'member' }),
-        stage('use_all', { subject_type: 'agent', subject_id: 'a1' }),
-        stage('use_all', { subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
-        stage('use_read', { subject_type: 'wag_policy', subject_id: 'w1/p1' }),
+        assignment(),
+        assignment({ subject_type: 'group', subject_id: 'g2', subject_relation: 'member' }),
+        assignment({ subject_type: 'agent', subject_id: 'a1' }),
+        assignment({ subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
+        assignment({ subject_type: 'wag_policy', subject_id: 'w1/p1' }),
       ],
     })
     const rows = (region: HTMLElement) =>
@@ -143,58 +117,96 @@ describe('AdminMcpResourceServerDetailPage', () => {
     ).toBeTruthy()
   })
 
-  //spec:covers REQ-OAUTH2-119: 段階の変更と取消をそれぞれ一つの差分で書く
-  it('changes and revokes the stage of an assigned subject in one change each', async () => {
+  //spec:covers REQ-OAUTH2-119: 範囲を「すべて」から選んだスコープへ変え、取り消しとともに、それぞれ一つの差分で書く
+  it('narrows and revokes the assignment of a subject in one change each', async () => {
     const calls = recordRequests()
-    await renderPage({
-      tuples: [
-        stage('use_read', {}),
-        stage('use_all', { subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
-      ],
-    })
-    await chooseSelectValue(screen.getByLabelText('段階: alice'), 'use_reversible')
-    fireEvent.click(
-      within(screen.getByRole('row', { name: /alice/ })).getByRole('button', { name: '変更' }),
-    )
+    const bots = { subject_type: 'group', subject_id: 'g1', subject_relation: 'member' } as const
+    await renderPage({ tuples: [assignment(), assignment(bots)] })
+    const row = within(screen.getByRole('row', { name: /alice/ }))
+    expect(row.getByRole('button', { name: '変更' })).toBeDisabled()
+    await chooseSelectValue(screen.getByLabelText('範囲: alice'), 'selected')
+    expect(row.getByText('スコープを一つ以上選んでください。')).toBeTruthy()
+    expect(row.getByRole('button', { name: '変更' })).toBeDisabled()
+    fireEvent.click(row.getByRole('checkbox', { name: 'docs.read' }))
+    fireEvent.click(row.getByRole('button', { name: '変更' }))
     await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]!.body).toEqual({
-      writes: [stage('use_reversible', {})],
-      deletes: [stage('use_read', {})],
-    })
+    expect(calls[0]!.body).toEqual({ writes: [assignment({ scopes: ['docs.read'] })] })
 
     fireEvent.click(
       within(screen.getByRole('row', { name: /Bots/ })).getByRole('button', { name: '取り消す' }),
     )
     fireEvent.click(await screen.findByRole('button', { name: '割り当てを取り消す' }))
     await waitFor(() => expect(calls).toHaveLength(2))
-    expect(calls[1]!.body).toEqual({
-      writes: [],
-      deletes: [
-        stage('use_all', { subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
-      ],
+    expect(calls[1]!.body).toEqual({ deletes: [assignment(bots)] })
+  })
+
+  //spec:covers REQ-OAUTH2-119: 登録から消えたスコープを示し、変更ではそのスコープを書かない
+  it('shows the assigned scopes that are no longer registered', async () => {
+    const calls = recordRequests()
+    await renderPage({ tuples: [assignment({ scopes: ['docs.read', 'docs.old'] })] })
+    expect(screen.getByText('登録にないスコープ（トークンに載りません）：docs.old')).toBeTruthy()
+    const row = within(screen.getByRole('row', { name: /alice/ }))
+    fireEvent.click(row.getByRole('checkbox', { name: 'docs.write' }))
+    fireEvent.click(row.getByRole('button', { name: '変更' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]!.body).toEqual({
+      writes: [assignment({ scopes: ['docs.read', 'docs.write'] })],
     })
+  })
+
+  //spec:covers REQ-OAUTH2-119: 登録にスコープがなければ範囲の欄を示さず、「すべて」で割り当てる
+  it('offers no range when the server has no scopes', async () => {
+    const calls = recordRequests()
+    await renderPage({ server: { ...server, scopes: [] }, tuples: [assignment()] })
+    expect(screen.queryByLabelText('範囲: alice')).toBeNull()
+    const section = within(agentsSection())
+    fireEvent.mouseDown(section.getByLabelText('名前'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Writer' }))
+    expect(section.queryByLabelText('範囲')).toBeNull()
+    fireEvent.click(section.getByRole('button', { name: '割り当てる' }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]!.body).toEqual({
+      writes: [assignment({ subject_type: 'agent', subject_id: 'a1' })],
+    })
+  })
+
+  //spec:covers REQ-OAUTH2-119: 書き込みに失敗したら、選んだ範囲を残して失敗を示す
+  it('keeps the chosen range when the change fails', async () => {
+    recordRequests(() => Response.json({}, { status: 500 }))
+    await renderPage({ tuples: [assignment()] })
+    await chooseSelectValue(screen.getByLabelText('範囲: alice'), 'selected')
+    const row = within(screen.getByRole('row', { name: /alice/ }))
+    fireEvent.click(row.getByRole('checkbox', { name: 'docs.write' }))
+    fireEvent.click(row.getByRole('button', { name: '変更' }))
+    expect(await screen.findByText(/割り当てられませんでした/)).toBeTruthy()
+    expect(row.getByRole('checkbox', { name: 'docs.write' })).toBeChecked()
   })
 
   //spec:covers REQ-OAUTH2-119: 取得上限に達したら、ほかの割り当てがあり得ることを示し、変更と取消をさせない
   it('disables changes when assignments may be incomplete', async () => {
-    await renderPage({ tuples: [stage('use_read', {})], truncated: true })
+    await renderPage({ tuples: [assignment()], truncated: true })
     expect(within(usersSection()).getByText(/ほかの割り当てが存在し得ます/)).toBeTruthy()
     expect(screen.getByRole('button', { name: '取り消す' })).toBeDisabled()
   })
 
-  //spec:covers REQ-OAUTH2-119: 「使えるエージェント」から Agent を追加し、選んだ段階を書く
-  it('adds an agent with the chosen stage', async () => {
+  //spec:covers REQ-OAUTH2-119: 「使えるエージェント」から Agent を追加し、選んだスコープを書く
+  it('adds an agent with the chosen scopes', async () => {
     const calls = recordRequests()
     await renderPage()
     const section = within(agentsSection())
     fireEvent.mouseDown(section.getByLabelText('名前'))
     fireEvent.click(await screen.findByRole('option', { name: 'Writer' }))
-    await chooseSelectValue(section.getByLabelText('段階'), 'use_all')
+    await chooseSelectValue(section.getByLabelText('範囲'), 'selected')
+    expect(section.getByRole('button', { name: '割り当てる' })).toBeDisabled()
+    fireEvent.click(section.getByRole('checkbox', { name: 'docs.write' }))
+    // 対象を選び直しても、選んだスコープを「すべて」へ戻さない。
+    fireEvent.mouseDown(section.getByLabelText('名前'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Reviewer' }))
+    expect(section.getByRole('checkbox', { name: 'docs.write' })).toBeChecked()
     fireEvent.click(section.getByRole('button', { name: '割り当てる' }))
     await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]!.body).toEqual({
-      writes: [stage('use_all', { subject_type: 'agent', subject_id: 'a1' })],
-      deletes: [],
+      writes: [assignment({ subject_type: 'agent', subject_id: 'a2', scopes: ['docs.write'] })],
     })
   })
 
@@ -208,9 +220,7 @@ describe('AdminMcpResourceServerDetailPage', () => {
         : undefined,
     )
     await renderPage({
-      tuples: [
-        stage('use_read', { subject_type: 'group', subject_id: 'g3', subject_relation: 'member' }),
-      ],
+      tuples: [assignment({ subject_type: 'group', subject_id: 'g3', subject_relation: 'member' })],
     })
     const section = within(usersSection())
     await chooseSelectValue(section.getByLabelText('種類'), 'group')

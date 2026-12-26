@@ -37,7 +37,7 @@ func TestToolDiscoveryTokenIsInactiveAtIdMagic(t *testing.T) {
 	}
 
 	ordinary, _, err := signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{ClientID: "client-1"}, Sub: "client-1", Audiences: []string{"https://mcp.example.com/mcp"},
+		Client: &oauthdomain.OAuth2Client{ClientID: "client-1"}, Sub: "client-1", Audiences: []string{"https://mcp.example.com/mcp"}, ScopesNarrowed: true,
 	})
 	if err != nil {
 		t.Fatal(err)
