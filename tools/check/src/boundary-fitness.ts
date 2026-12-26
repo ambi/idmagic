@@ -107,7 +107,27 @@ function tableRows(markdown: string, isHeader: (line: string) => boolean): strin
  * データベース設計はテーブル一覧をこの区分で分ける。
  */
 export function responsibilityCategories(markdown: string): Map<string, string> {
-  const categories = new Map<string, string>()
+  return new Map(
+    responsibilityEntries(markdown).flatMap(({ name, category }) =>
+      category ? [[name, category]] : [],
+    ),
+  )
+}
+
+export type ResponsibilityEntry = {
+  name: string
+  /** モジュール設計文書のディレクトリ。行が入口を張っていなければ空。 */
+  directory: string
+  /** 表を収める見出し。区分に分けていない表では空。 */
+  category: string
+}
+
+/**
+ * 責務表の行を、表の順に返す。
+ * 表の順は区分ごとに読む順序でもあるので、生成サイトはこの順と区分でモジュールを並べる。
+ */
+export function responsibilityEntries(markdown: string): ResponsibilityEntry[] {
+  const entries: ResponsibilityEntry[] = []
   let category = ''
   let inTable = false
   for (const line of markdown.split(/\r?\n/)) {
@@ -121,25 +141,12 @@ export function responsibilityCategories(markdown: string): Map<string, string> 
       inTable = false
       continue
     }
-    const name = inTable
-      ? tableRowCells(line)[0]
-          ?.match(/^\[([^\]]+)\]/)?.[1]
-          ?.trim()
-      : undefined
-    if (name && category) categories.set(name, category)
+    const cell = inTable ? (tableRowCells(line)[0] ?? '') : ''
+    const name = cell.match(/^\[([^\]]+)\]/)?.[1]?.trim()
+    const directory = cell.match(/^\[[^\]]+\]\(([^)/]+)\/README\.md\)/)?.[1] ?? ''
+    if (name) entries.push({ name, directory, category })
   }
-  return categories
-}
-
-/**
- * 責務表の行が入口として張ったモジュール設計文書のディレクトリを、表の順に返す。
- * 表の順は区分ごとに読む順序でもあるので、生成サイトはこの順にモジュールを並べる。
- */
-export function responsibilityTableDirectories(markdown: string): string[] {
-  return (tableRows(markdown, isResponsibilityHeader) ?? []).flatMap((line) => {
-    const directory = tableRowCells(line)[0]?.match(/^\[[^\]]+\]\(([^)/]+)\/README\.md\)/)?.[1]
-    return directory ? [directory] : []
-  })
+  return entries
 }
 
 /**
