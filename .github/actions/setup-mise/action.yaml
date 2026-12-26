@@ -1,0 +1,23 @@
+name: Set up mise
+description: Install the tools pinned in mise.toml, restoring them from a cache keyed by the tool versions only
+inputs:
+  tools:
+    description: Tool to install; empty installs every tool in mise.toml
+    default: ""
+runs:
+  using: composite
+  steps:
+    # mise-action の既定の鍵は mise.toml 全体から作るので、タスクを変えただけで全ツールを取り直す。
+    - name: Hash the tool versions
+      id: tools
+      shell: bash
+      run: |
+        hash=$(awk '/^\[/ { on = ($0 == "[tools]") } on' mise.toml | sha256sum | cut -c1-16)
+        echo "hash=$hash" >> "$GITHUB_OUTPUT"
+    - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      with:
+        version: 2026.12.15
+        install_args: ${{ inputs.tools }}
+        # 鍵の形を変えたら、古い世代を選ぶ tools/verification/src/ci-caches.ts も合わせる。
+        cache_key: tools-${{ inputs.tools || 'all' }}-{{platform}}-{{version}}-p{{cache_period}}-${{ steps.tools.outputs.hash }}
+        cache_save: ${{ github.ref == 'refs/heads/main' }}

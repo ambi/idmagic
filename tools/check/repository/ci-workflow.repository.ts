@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test'
 import { resolve } from 'node:path'
 import { selectChecks } from '../src/registry.ts'
 import { taskClosure } from '../src/verification-tasks.ts'
+import { staleCaches } from '../../verification/src/ci-caches.ts'
 import { planCI } from '../../verification/src/ci-plan.ts'
 
 const root = resolve(import.meta.dir, '../../..')
@@ -17,6 +18,7 @@ const workflow = Bun.YAML.parse(
     {
       needs?: string[]
       name?: string
+      permissions?: Record<string, string>
       outputs?: Record<string, string>
       if?: string
       env?: Record<string, string>
@@ -139,8 +141,8 @@ describe('CI の全体結果', () => {
   it('計画と集約は bun だけを準備し、mise run に残りのツールを入れさせない', () => {
     for (const job of ['plan', 'verify']) {
       const config = workflow.jobs[job]!
-      const setup = config.steps!.find((step) => step.with?.install_args !== undefined)!
-      expect(setup.with?.install_args).toBe('bun')
+      const setup = config.steps!.find((step) => step.uses?.endsWith('/setup-mise'))!
+      expect(setup.with?.tools).toBe('bun')
       expect(config.env?.MISE_TASK_RUN_AUTO_INSTALL).toBe('false')
     }
   })
@@ -148,31 +150,86 @@ describe('CI の全体結果', () => {
   it('Go のビルドキャッシュは main への push でだけ保存し、PR は復元だけにする', () => {
     for (const job of ['go-test', 'go-lint', 'go-directory', 'ui-e2e']) {
       const steps = workflow.jobs[job]!.steps ?? []
-      const restore = steps.find((step) => step.uses?.startsWith('actions/cache/restore@'))
+      const restore = steps.find((step) => step.uses?.endsWith('/restore-go-caches'))
       expect(restore, job).toBeDefined()
-      const save = steps.find((step) => step.uses?.startsWith('actions/cache/save@'))
+      const save = steps.find((step) => step.uses?.endsWith('/save-go-caches'))
       expect(save, job).toBeDefined()
-      expect(save!.if).toContain("github.event_name == 'push'")
-      expect(save!.if).toContain("github.ref == 'refs/heads/main'")
-      expect(steps.some((step) => step.uses?.startsWith('actions/cache@'))).toBe(false)
+      // 一致した鍵で保存を省くと中身が古くなるので、main への push では毎回保存する。
+      expect(save!.if).toBe(
+        "\${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}",
+      )
+      expect(steps.some((step) => step.uses?.startsWith('actions/cache'))).toBe(false)
     }
   })
 
-  it('ブラウザー E2E を所要時間で釣り合わせた分割で並行に実行する', () => {
-    const job = workflow.jobs['ui-e2e']!
-    const shards = job.strategy?.matrix?.shard ?? []
-    expect(shards.length).toBeGreaterThan(1)
-    expect(job.strategy?.['fail-fast']).toBe(false)
-    const step = job.steps!.find((step) => step.run?.includes('test-ui-e2e'))!
-    expect(step.run).toContain(`--shard=\${{ matrix.shard }}/${shards.length}`)
-    expect(step.run).toContain('--timings=')
+  it('キャッシュの鍵を mise.toml の全体から作らず、掃除する鍵の形と一致させる', async () => {
+    const action = async (name: string) =>
+      await Bun.file(resolve(root, '.github/actions', name, 'action.yaml')).text()
+    const go = await action('restore-go-caches')
+    const tools = await action('setup-mise')
+    for (const text of [go, tools]) {
+      expect(text).not.toContain('hashFiles(')
+      expect(text).not.toContain('file_hash')
+    }
+    const hash = '0123456789abcdef'
+    expect(go).toContain('prefix=$NAME-$RUNNER_OS-$hash-')
+    expect(tools).toContain("cache_key: tools-\${{ inputs.tools || 'all' }}-")
+    expect(tools).toContain('-p{{cache_period}}-${{ steps.tools.outputs.hash }}')
+    const names = Object.values(workflow.jobs)
+      .flatMap((job) => job.steps ?? [])
+      .filter((step) => step.uses?.endsWith('/restore-go-caches'))
+      .map((step) => String(step.with?.name).replace('${{ matrix.shard }}', '1'))
+    expect(names).toHaveLength(4)
+    for (const [keys, keep] of [
+      ...names.map((name) => [(run: number) => `${name}-Linux-${hash}-${run}-1`, 2] as const),
+      [(run: number) => `tools-all-linux-x64-ubuntu26-2026.12.15-p${run}-${hash}`, 1] as const,
+    ]) {
+      const caches = [1, 2, 3].map((run) => ({
+        id: run,
+        key: keys(run),
+        createdAt: `2026-12-0${run}T00:00:00Z`,
+      }))
+      expect(staleCaches(caches)).toHaveLength(3 - keep)
+    }
   })
 
-  it('画面シナリオをブラウザー E2E の分割の一つでだけ実行する', () => {
+  it('キャッシュを消す権限を、main への push で保存の後に動くジョブだけに与える', () => {
+    const writers = Object.entries(workflow.jobs).filter(
+      ([, job]) => job.permissions?.actions === 'write',
+    )
+    expect(writers.map(([name]) => name)).toEqual(['prune-caches'])
+    const job = writers[0]![1]
+    expect(job.if).toContain("github.event_name == 'push'")
+    expect(job.if).toContain("github.ref == 'refs/heads/main'")
+    expect(job.needs?.toSorted()).toEqual(['go-directory', 'go-lint', 'go-test', 'ui-e2e'])
+    expect(workflow.jobs.verify!.needs).not.toContain('prune-caches')
+  })
+
+  it('Go の全体テストの分割を漏れなく並べ、変更操作の証拠を全分割で照合する', () => {
+    const job = workflow.jobs['go-test']!
+    const shards = job.strategy?.matrix?.shard ?? []
+    expect(shards).toEqual(shards.map((_, position) => position + 1))
+    expect(job.strategy?.['fail-fast']).toBe(false)
+    const step = job.steps!.find((step) => step.run?.includes('test-go-shard'))!
+    expect(step.run).toBe(`mise run test-go-shard -- \${{ matrix.shard }}/${shards.length}`)
+    const gate = workflow.jobs.verify!.steps!
+    const merge = gate.find((step) => step.run?.includes('mise run merge-go-verification'))!
+    const download = gate.find((step) => step.uses?.startsWith('actions/download-artifact@'))!
+    expect(gate.indexOf(download)).toBeLessThan(gate.indexOf(merge))
+    expect(download.with?.pattern).toBe('verification-evidence-*')
+    // 分割が失敗か欠落なら check-ci-results が拒否するので、照合は両方が成功したときだけでよい。
+    expect(merge.if).toBe("\${{ needs.go-test.result == 'success' }}")
+  })
+
+  it('画面シナリオとブラウザー E2E を、分割しない一つのジョブで一度ずつ実行する', () => {
+    expect(workflow.jobs['ui-e2e']!.strategy).toBeUndefined()
     const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? [])
-    const scenarios = steps.filter((step) => step.run?.includes('test-ui-scenarios'))
-    expect(scenarios).toHaveLength(1)
-    expect(scenarios[0]!.if).toContain('matrix.shard == 1')
+    for (const task of ['test-ui-scenarios', 'test-ui-e2e']) {
+      const calls = steps.filter((step) => step.run === `mise run ${task}`)
+      expect(calls).toHaveLength(1)
+      expect(calls[0]!.if).toBeUndefined()
+      expect(workflow.jobs['ui-e2e']!.steps).toContain(calls[0]!)
+    }
   })
 
   it('公開 API の互換性は全体検査へ一度だけ接続する', () => {
@@ -196,7 +253,7 @@ describe('CI の全体結果', () => {
 
   it('Go の参照検査を通常テストの後に一度だけ実行する', () => {
     const steps = workflow.jobs['go-test']!.steps ?? []
-    const tests = steps.findIndex((step) => step.run === 'mise run test-go')
+    const tests = steps.findIndex((step) => step.run?.startsWith('mise run test-go-shard'))
     for (const task of [
       'check-config-reference',
       'check-route-reference',
@@ -217,15 +274,19 @@ describe('CI の全体結果', () => {
     expect(job.env?.VERIFICATION_BASE_REVISION).toContain('pull_request.base.sha')
     const steps = job.steps ?? []
     expect(steps.some((step) => step.with?.['fetch-depth'] === 0)).toBe(true)
-    expect(steps.some((step) => step.run === 'mise run test-go')).toBe(true)
+    expect(steps.some((step) => step.run?.startsWith('mise run test-go-shard'))).toBe(true)
     const calls = Object.values(workflow.jobs)
       .flatMap((group) => group.steps ?? [])
       .map((step) => step.run ?? '')
     expect(calls.some((run) => run.includes('test-go-race'))).toBe(false)
     const report = steps.find((step) => step.run?.includes('report-verification'))!
-    expect(report.run).toBe('mise run report-verification -- .verification/test-go.json')
+    expect(report.run).toBe(
+      'mise run report-verification -- .verification/test-go-${{ matrix.shard }}.json',
+    )
     expect(report.if).toContain('!cancelled()')
-    const artifact = steps.find((step) => step.with?.name === 'verification-evidence')!
+    const artifact = steps.find((step) =>
+      String(step.with?.name).startsWith('verification-evidence-'),
+    )!
     expect(artifact.if).toContain('!cancelled()')
     expect(artifact.with?.path).toBe('.verification/')
     expect(artifact.with?.['include-hidden-files']).toBe(true)

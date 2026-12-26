@@ -31,9 +31,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
+      - uses: $/.github/actions/setup-mise
       - name: Install dependencies
         run: mise run setup-tools
       - name: Test Go with the race detector

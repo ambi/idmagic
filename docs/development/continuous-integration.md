@@ -19,12 +19,13 @@ push と Pull Request の CI のジョブは次のとおりである。
 | `spec`（Verify specification and repository tools） | 毎回 | TypeSpec、生成物の照合、リポジトリ検査、`tools/` のテスト・型検査・lint、シェル、ワークフロー、シークレット | 失敗したステップのタスクを手元で実行する |
 | `dependency-audit` | 毎回 | Go と Bun の依存の既知の脆弱性。抑制の理由と期限は `spec` が検査する | 結果は code scanning にも SARIF で上がる |
 | `go-lint`（Lint Go） | 選択：Go | golangci-lint、OpenLDAP のタグ付きコード | ログの指摘 |
-| `go-test`（Test Go） | 選択：Go | Go の単体・統合テスト（PostgreSQL 必須）、設定・ルート優先度・ゲートウェイの参照 | job summary の要約と artifact `verification-evidence` |
-| `go-directory`（Test Go against real directories） | 選択：Go | 実 OpenLDAP の結合試験、Directory Connector E2E、Samba AD、Kerberos | job summary の要約と artifact `directory-verification-evidence` |
+| `go-test`（Test Go (n/2)） | 選択：Go | Go の単体・統合テスト（PostgreSQL 必須）をパッケージで 2 つに分割。設定・ルート優先度・ゲートウェイの参照は分割 1 だけ | 分割ごとの job summary の要約と artifact `verification-evidence-n`。全体の要約は `verify` に出る |
+| `go-directory`（Test LDAP and Active Directory in Docker） | 選択：Go | 実 OpenLDAP の結合試験、Directory Connector E2E、Samba AD、Kerberos | job summary の要約と artifact `directory-verification-evidence` |
 | `ui`（Verify UI） | 選択：UI | 依存、整形、lint、型検査、単体テスト、ビルド | artifact `frontend-coverage` に UI のカバレッジ |
-| `ui-e2e`（Run the browser end-to-end tests (n/4)） | 選択：ブラウザー | ブラウザー E2E を 4 つに分割して並行実行 | 分割ごとのログ。どれか一つの失敗で群が失敗する |
+| `ui-e2e`（Run UI scenarios and browser end-to-end tests） | 選択：ブラウザー | 画面シナリオとブラウザー E2E | ログ |
 | `schema-convergence` | 選択：スキーマ | 空のデータベースへの psqldef の適用と再適用の収束 | ログの差分 |
-| `verify`（Verify specification, backend, and UI） | 毎回、先行の失敗時も | 上記の結果の集約 | 必須チェック。群ごとの結果と選択理由を job summary に出す |
+| `verify`（Verify specification, backend, and UI） | 毎回、先行の失敗時も | 上記の結果の集約と、`go-test` の分割を合わせた証拠の照合 | 必須チェック。群ごとの結果と選択理由を job summary に出す |
+| `prune-caches`（Delete superseded CI caches） | `main` への push | 検査ではない。古い世代の Go とツールのキャッシュを消す | 消した鍵がログに出る |
 
 定期実行（`idmagic-race.yaml`、`idmagic-scheduled.yaml`）は、Go race、実 Envoy、公式 MCP SDK、CodeQL、Go のカバレッジを担う。
 内容は後の節で述べる。
@@ -37,16 +38,24 @@ push と Pull Request の CI のジョブは次のとおりである。
 
 - `plan` と `verify` は bun だけを準備し、`MISE_TASK_RUN_AUTO_INSTALL=false` で `mise run` に残りのツールを入れさせない。
   入れさせると、使わない sqlc のソースビルドなどで 1 ジョブにつき 90 秒ほど延びる。
-- Go を使うジョブは、ビルドとモジュールのキャッシュを `go.sum` と `mise.toml` の内容を鍵に復元する。
-  保存は `main` への push で鍵が一致しなかったときだけ行い、PR はキャッシュを増やさない。
+- ツールのキャッシュの鍵は、`mise.toml` の `[tools]` の節だけから作る。
+  Go を使うジョブのキャッシュの鍵は、ジョブ、OS、Go と golangci-lint のバージョン、`go.sum` から作る。
+  `mise.toml` 全体を鍵にすると、タスクを変えただけでキャッシュが空から始まる。
+- Go のキャッシュは `main` への push ごとに新しい世代として保存し、復元は同じ鍵の接頭辞の最新の世代から行う。
+  鍵が変わったときだけ保存すると、コミットが進むほど中身が古くなり、コンパイルし直す範囲が広がる。
+  保存の前に、その実行で使わなかった結果を捨てる。
+  PR は復元だけを行う。
   テスト結果は `GOFLAGS=-count=1` で再利用しない。
-- 実ディレクトリを使う専用試験は `go-test` と並行する `go-directory` で動かす。
+- `prune-caches` は、Go のキャッシュを直前の世代まで、ツールのキャッシュを最新だけ残して消す。
+  リポジトリのキャッシュには総量の上限があり、超えると GitHub が使用中の世代も消し得る。
+- `go-test` は、パッケージを名前順に交互に配って 2 つに分ける。
+  Go はテスト用バイナリーのリンクの結果をキャッシュしないので、キャッシュが新しくても一つのジョブでは短くならない。
+  全パッケージがちょうど一度実行されたことと、変更操作の証拠は、`verify` が両方の結果を合わせて確かめる。
+  手元では `mise run test-go-shard -- 1/2`、`mise run test-go-shard -- 2/2`、`mise run merge-go-verification` の順で同じ照合ができる。
+- OpenLDAP と Samba AD を Docker で起動する専用試験は、`go-test` と並行する `go-directory` で動かす。
 - `server_http` のテストは、PostgreSQL のプールを共有するものを除いて `t.Parallel()` で並行に動かす。
-- 画面シナリオは、同じ準備を使うブラウザー E2E の分割の一つで実行する。
-- ブラウザー E2E は `bun test --shard` で分割する。
-  分割はファイルごとの所要時間を記録した `frontend/tests/e2e/timings.json` で釣り合わせる。
-  ファイルの追加や所要時間の大きな変化で分割が偏ったら、`frontend/` で `bun test --config=tests/e2e/bunfig.toml tests/e2e/ --timings=tests/e2e/timings.json --update-timings` を実行して更新する。
-  記録にないファイルも実行されるので、更新を忘れても検査は欠けない。
+- 画面シナリオとブラウザー E2E は、一つのジョブで続けて実行する。
+  テスト本体が短く、分割すると API のビルドとツールの準備を繰り返す時間のほうが長くなる。
 
 仕様とリポジトリ検査はすべての変更で実行する。
 製品検査の選択は `mise run plan-ci -- <base> <head>` が一か所で判断し、workflow の各ジョブはその出力を参照する。
@@ -75,7 +84,7 @@ GitHub Actions の [依存ジョブと `always()` の仕様](https://docs.github
 Go テストが作ったビルド結果を利用し、仕様ジョブでバックエンドを別にコンパイルする費用を避ける。
 手元の `check` は引き続き両方の検査を含む。
 
-push と Pull Request の Go 全体テストは `mise run test-go` による通常構成とし、race 検出器を使わない。
+push と Pull Request の Go 全体テストは `mise run test-go` と同じ通常構成を分割して実行し、race 検出器を使わない。
 OpenLDAP の結合試験、Connector の E2E、Samba AD、Kerberos は、同じ選択で並行に動く `go-directory` でそれぞれ専用タスクとして実行する。
 タグ付きコードの静的検査も Go の lint に加える。
 Docker を使う経路を通常試験から分離し、選択した専用試験では Docker の不在を失敗として扱う。
@@ -118,7 +127,7 @@ Go の検証では DB を必須にし、起動失敗やスキップを成功に�
 変更基準には Pull Request の base SHA または push 前の SHA を渡す。
 判定と代替証拠の形式は[テスト方針](testing.md#検証結果の区分)が定める。
 実行結果の要約を job summary に表示し、失敗した場合も `.verification/` の構造化結果と生の Go イベントを artifact に保存する。
-CI の通常テストの報告には `.verification/test-go.json` を明示し、別の race 実行の結果を参照しない。
+CI の通常テストの報告には、分割ごとの `.verification/test-go-<n>.json` と、合わせた `.verification/test-go.json` を明示し、別の race 実行の結果を参照しない。
 OpenLDAP の結合試験と E2E はそれぞれ `.verification/test-go-openldap-integration.json` と `.verification/test-go-openldap-e2e.json` を報告する。
 テスト実行まで到達しなかった場合は結果の欠落として表示され、以前の実行を成功の証拠に使わない。
 
