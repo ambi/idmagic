@@ -192,14 +192,8 @@ jobs:
           name: go-directory
       - name: Install dependencies
         run: mise run setup-tools
-      - name: OpenLDAP adapter integration tests
-        run: mise run test-go-openldap-integration
-      - name: Directory Connector E2E
-        run: mise run test-go-openldap-e2e
-      - name: Active Directory dialect against Samba AD
-        run: mise run test-go-sambaad
-      - name: Kerberos tickets against Samba AD
-        run: mise run test-kerberos-ad
+      - name: Test OpenLDAP, Directory Connector, Samba AD, and Kerberos
+        run: mise run test-directories
       - name: Publish OpenLDAP integration results
         if: ${{ !cancelled() }}
         run: mise run report-verification -- .verification/test-go-openldap-integration.json

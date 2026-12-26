@@ -73,6 +73,7 @@ func readUsers(t *testing.T, directory *ldap_goldap.Directory, prev *directoryco
 //
 //spec:covers REQ-DIRECTORYCONNECTOR-004, REQ-DIRECTORYCONNECTOR-005, REQ-DIRECTORYCONNECTOR-006: 実物の AD の DC から objectGUID を不変 ID に、userPrincipalName を利用者名に、userAccountControl を有効の可否に写し、uSNChanged の差分の同期で無効化を同じ利用者へ反映すること
 func TestActiveDirectoryDialectReadsSambaAD(t *testing.T) {
+	t.Parallel()
 	server := testing_sambaad.Start(t)
 	directory := sambaDirectory(t, server)
 
@@ -113,6 +114,7 @@ func TestActiveDirectoryDialectReadsSambaAD(t *testing.T) {
 //
 //spec:covers REQ-DIRECTORYCONNECTOR-008: 実物の AD の DC で、objectGUID で利用者を解決して bind し、誤ったパスワード、無効な利用者、変更が要るパスワードを区別すること
 func TestDelegatedPasswordAgainstSambaAD(t *testing.T) {
+	t.Parallel()
 	server := testing_sambaad.Start(t)
 	directory := sambaDirectory(t, server)
 	_, users := readUsers(t, directory, nil)
@@ -190,6 +192,7 @@ func keys(items map[string]directoryconnectordomain.Item) []string {
 //
 //spec:covers REQ-DIRECTORYCONNECTOR-009: 実物の AD の DC で、objectGUID と cn でグループを写し、1,500 を超える member の値をすべて返し、member;range の続きの要求で残りの値を読むこと
 func TestActiveDirectoryGroupReadsEveryMember(t *testing.T) {
+	t.Parallel()
 	server := testing_sambaad.Start(t)
 	const memberCount = 1600
 	want := map[string]bool{}
