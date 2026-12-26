@@ -7,9 +7,6 @@ const ResourceTypeMcpOperation = "idmagic_mcp_operation"
 // McpEntitlementsClaim はログイン連携型 Gateway に公開する、割当のスコープのクレーム名である (REQ-OAUTH2-138)。
 const McpEntitlementsClaim = "idmagic_mcp_entitlements"
 
-// ResourceTypeMcpMethod は Gateway がツール以外の MCP の方法を評価させる組み込みの型である。
-const ResourceTypeMcpMethod = "idmagic_mcp_method"
-
 // RelationMcpInvoke は、Gateway が評価でツールの実行を求めるときの関係である。資源 ID はツール名で、
 // 割当の関係ではない (REQ-OAUTH2-083)。
 const RelationMcpInvoke = "invoke"

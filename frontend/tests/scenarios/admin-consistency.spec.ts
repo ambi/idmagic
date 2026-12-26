@@ -15,8 +15,7 @@ import {
 } from './fixtures'
 
 //spec:covers REQ-FRONTEND-001: 件数と更新の配置を正式なルートで観測する。
-//spec:covers REQ-FRONTEND-011: 管理コンソールのナビゲーションはゲートウェイの項目を持たず、ゲートウェイ コンソールは三つの項目と、管理コンソールへ戻るリンクを持つ。
-test('resource lists share counts and refresh and gateway settings live in their own console', async () => {
+test('resource lists share counts and refresh', async () => {
   const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/groups', 'admin-groups')
@@ -35,22 +34,6 @@ test('resource lists share counts and refresh and gateway settings live in their
       ).toBe(true)
       await clickButtonByText(view, commonDictionary.en.refresh)
       await waitForText(view, commonDictionary.en.refresh)
-    }
-    const links = (scope: string) =>
-      view.evaluate<string[]>(
-        `[...document.querySelectorAll(${JSON.stringify(scope)})].map((link) => new URL(link.href).pathname)`,
-      )
-    expect((await links('aside a')).filter((path) => path.includes('gateway'))).toEqual([])
-    await view.navigate(`${uiOrigin}/gateway`)
-    await waitForPage(view, 'gateway-servers')
-    const paths = await links('a')
-    for (const path of [
-      '/gateway/servers',
-      '/gateway/aggregations',
-      '/gateway/self-hosted',
-      '/admin',
-    ]) {
-      expect(paths).toContain(path)
     }
   } finally {
     view.close()

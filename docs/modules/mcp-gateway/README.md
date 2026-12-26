@@ -2,13 +2,13 @@
 
 ## 責務と境界
 
-利用者の環境で既存の MCP サーバーの手前に置く実行単位 `idmagic-mcp-gateway` として、MCP の要求を解釈し、IdMagic の評価が許可した要求だけを上流へ転送する。
-役割は Policy Enforcement Point であり、判断は IdMagic が行う。
+既存の MCP サーバーの手前に置く実行単位 `idmagic-mcp-gateway` として、MCP の要求を解釈し、許可した要求だけを上流へ転送する。
+割当は IdP がトークンの宛先とスコープで表し、ツールごとの規則はゲートウェイが持ち、判定はゲートウェイが手元で行う。
 IdMagic のサーバーとは別に配布され、別々にバージョンが進む。
 このモジュールとサーバーの間の契約は、RFC 9068 のアクセストークン、OpenID の Discovery と JWKS、`POST /resource-access/approval` と RFC 8693 のトークン交換である。
 IdMagic の代わりに別の OpenID の IdP のトークンを受け付ける構成では、JWT のアクセストークン、Discovery と JWKS だけを使い、割当はその IdP がスコープとして載せる。
-IdMagic 側で提供する[マネージド型 MCP Gateway](../oauth2/features/hosted-mcp.md) は OAuth2 が担当する。
-両者は MCP の構文検査、OpenAPI の選択した操作を MCP ツールへ変換する計算と、[UpstreamOAuth](../upstream-oauth/README.md) の接続、資格情報の保管、更新、転送の処理を共用する。
+利用者が配置するセルフホスト型と、IdMagic の運用者が複数テナントの構成で配置するマネージド型は、同じ実行単位である。
+外部サービスの接続、資格情報の保管、更新、転送は [UpstreamOAuth](../upstream-oauth/README.md) の部品を使う。
 上流と規則は、設定ファイルに書くか、ゲートウェイ自身の DB と管理画面で管理する。
 どちらの構成も IdMagic のモジュールの内部と DB に依存しない。
 REST API の上流は、配置先の設定で選んだ操作だけを既存の認可と上流の認証を通して実行する。

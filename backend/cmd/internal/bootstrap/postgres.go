@@ -26,7 +26,6 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	"github.com/ambi/idmagic/backend/provisioning"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/upstreamoauth"
 
 	"github.com/ambi/idmagic/backend/saml"
 	"github.com/ambi/idmagic/backend/seeding"
@@ -123,10 +122,6 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	})
 	assignmentRepo := applicationModule.AssignmentRepo
 	provisioningModule := provisioning.NewPostgresModule(resilientDB)
-	upstreamOAuthModule := upstreamoauth.NewPostgresModule(resilientDB, dataKeysModule.FieldCipher())
-	upstreamOAuthModule.RegisterFieldMigrators(func(name string, migrator upstreamoauth.FieldMigrator) {
-		dataKeysModule.Migrators.Register(name, migrator)
-	})
 	// CIMD の解決のイベントの発行先は NewEmitFunc の後で cmd/idmagic/server.go が結ぶ。
 	oauth2Module := oauth2.NewPostgresModule(resilientDB).WithClientMetadataDocuments(nil).
 		WithPostgresClientDeletion(resilientDB, oauth2.PostgresClientDeletionParticipants{
@@ -157,7 +152,6 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		Application:      applicationModule,
 		SignInPolicy:     signinpolicy.NewPostgresModule(resilientDB),
 		Provisioning:     provisioningModule,
-		UpstreamOAuth:    upstreamOAuthModule,
 		WorkloadIdentity: workloadidentity.NewPostgresModule(resilientDB),
 		SharedSignals:    sharedsignals.NewPostgresModule(resilientDB).WithDeliveryEndpointCheck(),
 		AccessControl:    accesscontrol.NewPostgresModule(resilientDB),

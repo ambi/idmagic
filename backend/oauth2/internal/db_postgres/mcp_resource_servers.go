@@ -9,9 +9,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
-
-	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // McpResourceServerRepository は MCP resource server 登録 を PostgreSQL に
@@ -30,6 +28,12 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 		UpdatedAt:             row.UpdatedAt,
 		AccessTokenTTLSeconds: row.AccessTokenTtlSeconds,
 		DPoPRequired:          &row.DpopBoundAccessTokensRequired,
+		ClientID:              row.ClientID.String,
+	}
+	if len(row.Downstream) > 0 {
+		if err := json.Unmarshal(row.Downstream, &m.Downstream); err != nil {
+			return nil, err
+		}
 	}
 	if len(row.Scopes) > 0 {
 		if err := json.Unmarshal(row.Scopes, &m.Scopes); err != nil {
@@ -49,6 +53,10 @@ func (r *McpResourceServerRepository) ListAll(ctx context.Context, tenantID stri
 	if err != nil {
 		return nil, err
 	}
+	return mcpResourceServersFromRows(rows)
+}
+
+func mcpResourceServersFromRows(rows []*McpResourceServer) ([]*oauthdomain.McpResourceServer, error) {
 	out := make([]*oauthdomain.McpResourceServer, 0, len(rows))
 	for _, row := range rows {
 		m, err := mcpResourceServerFromRow(row)
@@ -59,6 +67,26 @@ func (r *McpResourceServerRepository) ListAll(ctx context.Context, tenantID stri
 	}
 	return out, nil
 }
+
+func (r *McpResourceServerRepository) ListByClientID(ctx context.Context, tenantID, clientID string) ([]*oauthdomain.McpResourceServer, error) {
+	if clientID == "" {
+		return nil, nil
+	}
+	rows, err := New(r.Pool).ListMcpResourceServersByClient(ctx, ListMcpResourceServersByClientParams{TenantID: tenantID, ClientID: clientID})
+	if err != nil {
+		return nil, err
+	}
+	return mcpResourceServersFromRows(rows)
+}
+
+func marshalDownstream(downstream *oauthdomain.McpDownstream) ([]byte, error) {
+	if downstream == nil {
+		return nil, nil
+	}
+	return json.Marshal(downstream)
+}
+
+func nullableText(value string) pgtype.Text { return pgtype.Text{String: value, Valid: value != ""} }
 
 func (r *McpResourceServerRepository) FindByID(ctx context.Context, tenantID, resourceServerID string) (*oauthdomain.McpResourceServer, error) {
 	row, err := New(r.Pool).GetMcpResourceServer(ctx, GetMcpResourceServerParams{
@@ -91,12 +119,18 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 	if err != nil {
 		return err
 	}
+	downstream, err := marshalDownstream(m.Downstream)
+	if err != nil {
+		return err
+	}
 	scopes, err := json.Marshal(m.Scopes)
 	if err != nil {
 		return err
 	}
 	return New(r.Pool).UpsertMcpResourceServer(ctx, UpsertMcpResourceServerParams{
 		ScopeHints:                    hints,
+		ClientID:                      nullableText(m.ClientID),
+		Downstream:                    downstream,
 		TenantID:                      m.TenantID,
 		ID:                            m.ID,
 		Resource:                      m.Resource,
@@ -111,19 +145,17 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 }
 
 func (r *McpResourceServerRepository) Delete(ctx context.Context, tenantID, resourceServerID string) error {
-	err := New(r.Pool).DeleteMcpResourceServer(ctx, DeleteMcpResourceServerParams{
+	return New(r.Pool).DeleteMcpResourceServer(ctx, DeleteMcpResourceServerParams{
 		TenantID: tenantID, ID: resourceServerID,
 	})
-	// ON DELETE RESTRICT は 23001 (restrict_violation)、NO ACTION は 23503 で報告される。
-	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && (pgErr.Code == "23001" || pgErr.Code == "23503") && pgErr.ConstraintName == "mcp_gateway_routes_resource_server_id_fkey" {
-		return oauthports.ErrMcpResourceServerInUse
-	}
-	return err
 }
 
 func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt time.Time) (bool, error) {
 	hints, err := json.Marshal(m.ScopeHints)
+	if err != nil {
+		return false, err
+	}
+	downstream, err := marshalDownstream(m.Downstream)
 	if err != nil {
 		return false, err
 	}
@@ -134,6 +166,8 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 	rows, err := New(r.Pool).UpdateMcpResourceServerIfUnchanged(ctx, UpdateMcpResourceServerIfUnchangedParams{
 		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
 		ScopeHints:                    hints,
+		ClientID:                      nullableText(m.ClientID),
+		Downstream:                    downstream,
 		DpopBoundAccessTokensRequired: m.RequiresDPoP(),
 		TenantID:                      m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
 	})

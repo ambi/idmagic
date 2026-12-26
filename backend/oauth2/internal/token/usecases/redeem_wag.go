@@ -20,8 +20,6 @@ const wagAccessTokenTTL = 60 * time.Second
 type RedeemWAGDeps struct {
 	Trust   oauthports.WAGTrust
 	Servers oauthports.McpResourceServerRepository
-	// Gateways は、マネージド型の Gateway が中継する接続先を外部ワークロードに使わせないために引く。
-	Gateways oauthports.McpGatewayRepository
 	// Relations はスコープを発行ポリシーの割当で絞る (REQ-OAUTH2-124)。
 	Relations accessports.RelationChecker
 	Issuer    oauthports.TokenIssuer
@@ -71,7 +69,7 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	const invalidGrant = "The workload authorization grant was not accepted."
 	const invalidTarget = "The requested resource is not available for this workload authorization grant."
 	const invalidScope = "The requested scopes are not permitted for this workload authorization grant."
-	if deps.Trust == nil || deps.Servers == nil || deps.Gateways == nil || deps.Issuer == nil {
+	if deps.Trust == nil || deps.Servers == nil || deps.Issuer == nil {
 		return deny("wag_unavailable", "invalid_grant", invalidGrant)
 	}
 	grant, reason, err := deps.Trust.VerifyWAG(ctx, in.TenantID, in.Audience, in.Assertion, now)
@@ -100,14 +98,6 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	}
 	if server.RequiresDPoP() {
 		return deny("sender_constraint_required", "invalid_target", invalidTarget)
-	}
-	gateway, err := deps.Gateways.FindByResourceServer(ctx, in.TenantID, server.ID)
-	if err != nil {
-		event.Reason = "resource_lookup_failed"
-		return RedeemWAGOutput{}, err
-	}
-	if gateway != nil && gateway.IsManaged() {
-		return deny("unknown_resource", "invalid_target", invalidTarget)
 	}
 	policy, reason := selectWAGPolicy(grant, in.Resource)
 	if reason != "" {

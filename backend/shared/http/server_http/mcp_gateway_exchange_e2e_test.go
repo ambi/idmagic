@@ -149,7 +149,7 @@ func (f *exchangeGatewayFixture) call(t *testing.T) *http.Response {
 
 // 下流は自身宛のゲートウェイの鍵のトークンを通常の評価で受け、元のトークンを受け取らない。呼び出しごとに別のトークンになる。
 //
-//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-079, REQ-OAUTH2-117: 管理 API で宛先だけを設定したゲートウェイが、登録していない上流へ、宛先のスコープとゲートウェイの鍵のトークンを呼び出しごとに差し替えて送り、元のトークンを届けない
+//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-079, REQ-OAUTH2-143: 管理 API で宛先だけを設定したゲートウェイが、登録していない上流へ、宛先のスコープとゲートウェイの鍵のトークンを呼び出しごとに差し替えて送り、元のトークンを届けない
 func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
 	t.Parallel()
 	f := newExchangeGatewayFixture(t)
@@ -173,7 +173,7 @@ func TestMcpGatewayForwardsADownstreamToken(t *testing.T) {
 
 // 上流の宛先を外した登録では、許可にならず下流は呼ばれない。
 //
-//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-117: 交換の許可を得られない呼び出しは上流へ送らない。null の宛先は登録から宛先を除く
+//spec:covers REQ-MCPGATEWAY-008, REQ-OAUTH2-143: 交換の許可を得られない呼び出しは上流へ送らない。null の宛先は登録から宛先を除く
 func TestMcpGatewayDoesNotForwardWhenTheExchangeDestinationIsRemoved(t *testing.T) {
 	t.Parallel()
 	f := newExchangeGatewayFixture(t)
@@ -183,8 +183,8 @@ func TestMcpGatewayDoesNotForwardWhenTheExchangeDestinationIsRemoved(t *testing.
 		t.Fatalf("resource server: %v %v", server, err)
 	}
 	f.setDownstream(t, server.ID, nil)
-	if cleared, err := f.s.McpGateways.FindByID(ctx, tenancydomain.DefaultTenantID, evalGatewayID); err != nil || cleared.Upstreams[0].Downstream != nil {
-		t.Fatalf("downstream after replacing the upstreams: %+v %v", cleared, err)
+	if cleared, err := f.s.McpResourceServers.FindByID(ctx, tenancydomain.DefaultTenantID, server.ID); err != nil || cleared.Downstream != nil {
+		t.Fatalf("downstream after clearing it: %+v %v", cleared, err)
 	}
 	if response := f.call(t); response.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d", response.StatusCode)

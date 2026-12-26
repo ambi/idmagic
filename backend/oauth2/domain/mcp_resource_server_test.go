@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -179,6 +180,44 @@ func TestDefaultScopesForTakesTheResourceScopesAndOfflineAccessOfTheClient(t *te
 			got := strings.Join(server.DefaultScopesFor(OAuth2Client{Scope: tc.clientScope, GrantTypes: tc.grants}), " ")
 			if got != tc.want {
 				t.Fatalf("DefaultScopesFor = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+//spec:covers REQ-OAUTH2-143: 交換先は、クライアントを持つ登録だけが、https の宛先と 1 個以上 32 個以下の重複のないスコープで持てる
+func TestMcpResourceServerValidatesTheExchangeSettings(t *testing.T) {
+	scopes := make([]string, 33)
+	for i := range scopes {
+		scopes[i] = "scope" + strconv.Itoa(i)
+	}
+	valid := McpDownstream{Resource: "https://downstream.example/api", Scopes: []string{"files.read"}}
+	for name, tc := range map[string]struct {
+		clientID   string
+		downstream *McpDownstream
+		valid      bool
+	}{
+		"どちらもない":          {valid: true},
+		"クライアントだけ":        {clientID: "gateway", valid: true},
+		"両方":              {clientID: "gateway", downstream: &valid, valid: true},
+		"上限のスコープ":         {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource, Scopes: scopes[:32]}, valid: true},
+		"クライアントのない交換先":    {downstream: &valid},
+		"自身の resource":    {clientID: "gateway", downstream: &McpDownstream{Resource: validMcpResourceServer().Resource, Scopes: valid.Scopes}},
+		"http":            {clientID: "gateway", downstream: &McpDownstream{Resource: "http://downstream.example", Scopes: valid.Scopes}},
+		"フラグメント":          {clientID: "gateway", downstream: &McpDownstream{Resource: "https://downstream.example/#a", Scopes: valid.Scopes}},
+		"ホストがない":          {clientID: "gateway", downstream: &McpDownstream{Resource: "https:///api", Scopes: valid.Scopes}},
+		"スコープがない":         {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource}},
+		"スコープが多すぎる":       {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource, Scopes: scopes}},
+		"スコープの重複":         {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource, Scopes: []string{"a", "a"}}},
+		"空白を含むスコープ":       {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource, Scopes: []string{"a b"}}},
+		"offline_access":  {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource, Scopes: []string{"offline_access"}}},
+		"アカウント API のスコープ": {clientID: "gateway", downstream: &McpDownstream{Resource: valid.Resource, Scopes: []string{"account:read"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := validMcpResourceServer()
+			m.ClientID, m.Downstream = tc.clientID, tc.downstream
+			if err := m.Validate(); (err == nil) != tc.valid {
+				t.Fatalf("Validate() = %v, want valid = %v", err, tc.valid)
 			}
 		})
 	}

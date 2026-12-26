@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   getAgentAccessSummary,
   getAgentGuardrailPolicy,
-  listMcpResourceServersWithGateways,
+  listMcpResourceServers,
   tenantURL,
 } from '../../api'
 import { StepUpRequiredError, UnauthenticatedError } from '../../api/core'
@@ -11,9 +11,8 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { allowedRange } from './agentScopes'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import { type McpAssignmentRange, rangeCovers } from '../../lib/mcpAccess'
+import type { McpAssignmentRange } from '../../lib/mcpAccess'
 import type {
-  GatewayToolRule,
   AgentAccessSummary,
   AdminAgent,
   AgentGuardrailPolicy,
@@ -29,9 +28,6 @@ import {
   type ConnectionCheckItem,
   type McpConnectionCheck,
 } from './mcpConnectionCheck'
-
-// AccessRow は、マネージド型の規則のツールか、ツールを IdMagic が知らない接続先（tool がない）の行である。
-type AccessRow = { server: McpResourceServer; tool?: { name: string; rule: GatewayToolRule } }
 
 type AgentAccessData = {
   summary: AgentAccessSummary
@@ -66,7 +62,7 @@ async function loadAgentAccess(csrfToken: string, agentID: string): Promise<Agen
   const [summary, guardrails, resourceServers] = await Promise.all([
     getAgentAccessSummary(agentID),
     getAgentGuardrailPolicy(agentID),
-    listMcpResourceServersWithGateways(),
+    listMcpResourceServers(),
   ])
   const ranges = await loadAgentRanges(csrfToken, resourceServers, agentID)
   return { summary, guardrails, resourceServers, ranges }
@@ -127,13 +123,6 @@ export function AgentAccessMaterials({
   const t = useDictionary(agentAccessDictionary)
   const { locale } = useLocale()
   const date = (value: string) => new Date(value).toLocaleString(locale)
-  const rows: AccessRow[] = resourceServers.flatMap((server): AccessRow[] =>
-    server.hosting
-      ? Object.entries(server.hosting.gateway_rules?.tools ?? {})
-          .sort(([a], [b]) => a.localeCompare(b))
-          .map(([name, rule]) => ({ server, tool: { name, rule } }))
-      : [{ server }],
-  )
   const checks = checkMcpConnections({
     agent,
     summary,
@@ -222,13 +211,14 @@ export function AgentAccessMaterials({
       </Card>
       <Card className="space-y-3 overflow-x-auto p-6">
         <h3 className="font-semibold">{t.rules}</h3>
-        {rows.length === 0 ? (
+        <p className="text-sm">{t.toolsHelp}</p>
+        {resourceServers.length === 0 ? (
           <p>{t.noRules}</p>
         ) : (
           <table className="w-full text-left text-sm">
             <thead>
               <tr>
-                {[t.server, t.operation, t.scopes, t.conditions, t.limits].map((label) => (
+                {[t.server, t.assignment, t.scopes].map((label) => (
                   <th key={label} className="p-2">
                     {label}
                   </th>
@@ -236,14 +226,10 @@ export function AgentAccessMaterials({
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => {
-                const { server, tool } = row
+              {resourceServers.map((server) => {
                 const range = server.id in ranges ? ranges[server.id] : 'unknown'
-                const gatewayRule = tool?.rule
-                // 必要なスコープを書いていないツールは、登録のすべてのスコープが要る (REQ-OAUTH2-123)。
-                const required = gatewayRule?.scopes?.length ? gatewayRule.scopes : server.scopes
                 return (
-                  <tr key={`${server.id}/${tool?.name ?? ''}`} className="border-t align-top">
+                  <tr key={server.id} className="border-t align-top">
                     <td className="p-2">
                       <a
                         className="underline"
@@ -257,63 +243,9 @@ export function AgentAccessMaterials({
                       <p>{server.state}</p>
                     </td>
                     <td className="p-2">
-                      {tool ? <p className="font-mono">{tool.name}</p> : <p>{t.selfHostedTools}</p>}
-                      <p>
-                        {range === 'unknown'
-                          ? t.rangeUnknown
-                          : range && (!tool || rangeCovers(range, required))
-                            ? t.assigned
-                            : t.unassigned}
-                      </p>
+                      {range === 'unknown' ? t.rangeUnknown : range ? t.assigned : t.unassigned}
                     </td>
-                    <td className="p-2 font-mono">
-                      {tool ? required.join(' ') || '—' : rangeText(range, server)}
-                    </td>
-                    <td className="space-y-2 p-2">
-                      {gatewayRule?.deny_when ? (
-                        <div>
-                          {t.denyWhen}
-                          <code className="block whitespace-pre-wrap">{gatewayRule.deny_when}</code>
-                        </div>
-                      ) : null}
-                      {gatewayRule?.require_approval_when ? (
-                        <div>
-                          {t.approvalWhen}
-                          <code className="block whitespace-pre-wrap">
-                            {gatewayRule.require_approval_when}
-                          </code>
-                        </div>
-                      ) : null}
-                      {gatewayRule?.require_approval && <p>{t.approval}</p>}
-                      {!tool
-                        ? t.selfHostedRules
-                        : !gatewayRule?.deny_when &&
-                            !gatewayRule?.require_approval_when &&
-                            !gatewayRule?.require_approval
-                          ? t.noConditions
-                          : null}
-                    </td>
-                    <td className="p-2">
-                      {gatewayRule?.limits?.length
-                        ? gatewayRule.limits.map((limit) => (
-                            <p
-                              key={`${limit.window_seconds}/${[...(limit.by ?? [])].sort().join(',')}`}
-                            >
-                              {t.limit
-                                .replace(
-                                  '{by}',
-                                  (limit.by ?? [])
-                                    .map((by) => (by === 'agent' ? t.agent : t.user))
-                                    .join(', ') || t.global,
-                                )
-                                .replace('{seconds}', String(limit.window_seconds))
-                                .replace('{count}', String(limit.max_requests))}
-                            </p>
-                          ))
-                        : !tool
-                          ? t.selfHostedRules
-                          : t.noLimits}
-                    </td>
+                    <td className="p-2 font-mono">{rangeText(range, server)}</td>
                   </tr>
                 )
               })}

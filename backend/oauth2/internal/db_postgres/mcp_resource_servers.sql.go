@@ -8,6 +8,8 @@ package db_postgres
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const deleteMcpResourceServer = `-- name: DeleteMcpResourceServer :exec
@@ -25,7 +27,7 @@ func (q *Queries) DeleteMcpResourceServer(ctx context.Context, arg DeleteMcpReso
 }
 
 const getMcpResourceServer = `-- name: GetMcpResourceServer :one
-SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND id = $2
 `
@@ -50,12 +52,14 @@ func (q *Queries) GetMcpResourceServer(ctx context.Context, arg GetMcpResourceSe
 		&i.ScopeHints,
 		&i.AccessTokenTtlSeconds,
 		&i.DpopBoundAccessTokensRequired,
+		&i.ClientID,
+		&i.Downstream,
 	)
 	return &i, err
 }
 
 const getMcpResourceServerByResource = `-- name: GetMcpResourceServerByResource :one
-SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream
 FROM mcp_resource_servers
 WHERE tenant_id = $1 AND resource = $2
 `
@@ -80,12 +84,60 @@ func (q *Queries) GetMcpResourceServerByResource(ctx context.Context, arg GetMcp
 		&i.ScopeHints,
 		&i.AccessTokenTtlSeconds,
 		&i.DpopBoundAccessTokensRequired,
+		&i.ClientID,
+		&i.Downstream,
 	)
 	return &i, err
 }
 
+const listMcpResourceServersByClient = `-- name: ListMcpResourceServersByClient :many
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream
+FROM mcp_resource_servers
+WHERE tenant_id = $1 AND client_id = $2::text
+ORDER BY resource
+`
+
+type ListMcpResourceServersByClientParams struct {
+	TenantID string
+	ClientID string
+}
+
+func (q *Queries) ListMcpResourceServersByClient(ctx context.Context, arg ListMcpResourceServersByClientParams) ([]*McpResourceServer, error) {
+	rows, err := q.db.Query(ctx, listMcpResourceServersByClient, arg.TenantID, arg.ClientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*McpResourceServer
+	for rows.Next() {
+		var i McpResourceServer
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Resource,
+			&i.Name,
+			&i.Scopes,
+			&i.State,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.ScopeHints,
+			&i.AccessTokenTtlSeconds,
+			&i.DpopBoundAccessTokensRequired,
+			&i.ClientID,
+			&i.Downstream,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMcpResourceServersByTenant = `-- name: ListMcpResourceServersByTenant :many
-SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required
+SELECT tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream
 FROM mcp_resource_servers
 WHERE tenant_id = $1
 ORDER BY resource
@@ -112,6 +164,8 @@ func (q *Queries) ListMcpResourceServersByTenant(ctx context.Context, tenantID s
 			&i.ScopeHints,
 			&i.AccessTokenTtlSeconds,
 			&i.DpopBoundAccessTokensRequired,
+			&i.ClientID,
+			&i.Downstream,
 		); err != nil {
 			return nil, err
 		}
@@ -127,15 +181,18 @@ const updateMcpResourceServerIfUnchanged = `-- name: UpdateMcpResourceServerIfUn
 UPDATE mcp_resource_servers SET
   name = $1, scopes = $2,
   scope_hints = $3,
-  dpop_bound_access_tokens_required = $4,
-  access_token_ttl_seconds = $5, state = $6, updated_at = $7
-WHERE tenant_id = $8 AND id = $9 AND updated_at = $10
+  client_id = $4, downstream = $5,
+  dpop_bound_access_tokens_required = $6,
+  access_token_ttl_seconds = $7, state = $8, updated_at = $9
+WHERE tenant_id = $10 AND id = $11 AND updated_at = $12
 `
 
 type UpdateMcpResourceServerIfUnchangedParams struct {
 	Name                          string
 	Scopes                        []byte
 	ScopeHints                    []byte
+	ClientID                      pgtype.Text
+	Downstream                    []byte
 	DpopBoundAccessTokensRequired bool
 	AccessTokenTtlSeconds         int32
 	State                         string
@@ -150,6 +207,8 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 		arg.Name,
 		arg.Scopes,
 		arg.ScopeHints,
+		arg.ClientID,
+		arg.Downstream,
 		arg.DpopBoundAccessTokensRequired,
 		arg.AccessTokenTtlSeconds,
 		arg.State,
@@ -165,14 +224,16 @@ func (q *Queries) UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg Up
 }
 
 const upsertMcpResourceServer = `-- name: UpsertMcpResourceServer :exec
-INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+INSERT INTO mcp_resource_servers (tenant_id, id, resource, name, scopes, state, created_at, updated_at, scope_hints, access_token_ttl_seconds, dpop_bound_access_tokens_required, client_id, downstream)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
 ON CONFLICT (id) DO UPDATE SET
   name = EXCLUDED.name,
   scopes = EXCLUDED.scopes,
   scope_hints = EXCLUDED.scope_hints,
   access_token_ttl_seconds = EXCLUDED.access_token_ttl_seconds,
   dpop_bound_access_tokens_required = EXCLUDED.dpop_bound_access_tokens_required,
+  client_id = EXCLUDED.client_id,
+  downstream = EXCLUDED.downstream,
   state = EXCLUDED.state,
   updated_at = EXCLUDED.updated_at
 `
@@ -189,6 +250,8 @@ type UpsertMcpResourceServerParams struct {
 	ScopeHints                    []byte
 	AccessTokenTtlSeconds         int32
 	DpopBoundAccessTokensRequired bool
+	ClientID                      pgtype.Text
+	Downstream                    []byte
 }
 
 func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpResourceServerParams) error {
@@ -204,6 +267,8 @@ func (q *Queries) UpsertMcpResourceServer(ctx context.Context, arg UpsertMcpReso
 		arg.ScopeHints,
 		arg.AccessTokenTtlSeconds,
 		arg.DpopBoundAccessTokensRequired,
+		arg.ClientID,
+		arg.Downstream,
 	)
 	return err
 }

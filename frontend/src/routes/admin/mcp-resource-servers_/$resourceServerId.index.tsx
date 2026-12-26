@@ -2,8 +2,6 @@ import { createFileRoute } from '@tanstack/react-router'
 import {
   getAdminGroup,
   getMcpResourceServer,
-  listMcpGateways,
-  withMcpGateway,
   listAdminAgents,
   listAdminGroups,
   listAdminUsers,
@@ -19,7 +17,7 @@ import { PageMarker } from '../../-page'
 export const Route = createFileRoute('/admin/mcp-resource-servers_/$resourceServerId/')({
   loader: async ({ location, params }) => {
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
-    const [server, assignments, users, groups, agents, wagProviders, gateways] = await Promise.all([
+    const [server, assignments, users, groups, agents, wagProviders] = await Promise.all([
       getMcpResourceServer(params.resourceServerId),
       listRelationTuples({
         resource_type: MCP_OPERATION_TYPE,
@@ -30,7 +28,6 @@ export const Route = createFileRoute('/admin/mcp-resource-servers_/$resourceServ
       listAdminAgents(),
       // 発行ポリシーを取得できなくても、ほかの種類の割当は操作できるようにする (REQ-OAUTH2-119)。
       listWagProviders().catch(() => null),
-      listMcpGateways(),
     ])
     // Group の一覧は先頭のページだけなので、割り当て済みの Group は個別に読み、人かエージェントかを決める。
     const known = new Set(groups.map((group) => group.id))
@@ -51,7 +48,7 @@ export const Route = createFileRoute('/admin/mcp-resource-servers_/$resourceServ
     return {
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
-      server: withMcpGateway(server, gateways),
+      server,
       tuples: assignments.tuples,
       truncated: assignments.tuples.length >= RELATION_TUPLE_LIST_LIMIT,
       users,

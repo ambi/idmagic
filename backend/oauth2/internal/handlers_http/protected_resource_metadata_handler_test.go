@@ -32,7 +32,7 @@ func newProtectedResourceMetadataHandler(required ...bool) *echo.Echo {
 	registerOAuth2Server(e, serverDeps{
 		Issuer: "https://idp.example",
 		Emit:   func(spec.DomainEvent) {},
-		OAuth2: oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository()},
+		OAuth2: oauth2.Module{McpResourceServerRepo: servers},
 	})
 	return e
 }

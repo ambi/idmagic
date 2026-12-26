@@ -37,7 +37,7 @@ func restSelection() RESTConfig {
 	}}
 }
 
-//spec:covers REQ-OAUTH2-135: 文書内参照で宣言した引数と本文を解決し、公開する操作を選ぶ。
+//spec:covers REQ-MCPGATEWAY-023: 文書内参照で宣言した引数と本文を解決し、公開する操作を選ぶ。
 func TestRESTCompileResolvesDocumentReferences(t *testing.T) {
 	tools, err := restSelection().Compile()
 	if err != nil {
@@ -64,7 +64,7 @@ func TestRESTCompileResolvesDocumentReferences(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-135: 未定義、重複、外部参照、未対応の形式の選択を拒否する。
+//spec:covers REQ-MCPGATEWAY-023: 未定義、重複、外部参照、未対応の形式の選択を拒否する。
 func TestRESTCompileRejectsInvalidSelections(t *testing.T) {
 	documents := map[string]string{
 		"external reference": `{"openapi":"3.1.0","paths":{"/a":{"$ref":"https://example.com/x.yaml"}}}`,
@@ -97,7 +97,7 @@ func TestRESTCompileRejectsInvalidSelections(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-136: 引数をパスとクエリへ符号化し、登録した宛先だけへ要求を構成する。
+//spec:covers REQ-MCPGATEWAY-024: 引数をパスとクエリへ符号化し、登録した宛先だけへ要求を構成する。
 func TestRESTRequestEncodesArgumentsAndFixesTheDestination(t *testing.T) {
 	tools, err := restSelection().Compile()
 	if err != nil {
@@ -126,7 +126,7 @@ func TestRESTRequestEncodesArgumentsAndFixesTheDestination(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-136: 引数が宛先やパスの構造を変えないように拒否し、基底 URL は固定の HTTPS に限る。
+//spec:covers REQ-MCPGATEWAY-024: 引数が宛先やパスの構造を変えないように拒否し、基底 URL は固定の HTTPS に限る。
 func TestRESTRequestRejectsEscapesAndBadDestinations(t *testing.T) {
 	tools, err := restSelection().Compile()
 	if err != nil {

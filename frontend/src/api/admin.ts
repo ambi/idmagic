@@ -43,10 +43,6 @@ import type {
   CrossAppAccessIssuePolicy,
   CrossAppAccessRedeemPolicy,
   McpResourceServer,
-  McpGateway,
-  McpGatewayUpstream,
-  McpGatewayAggregation,
-  McpToolDiscoveryResult,
   TenantUserAttributeSchema,
   GroupAttributeDef,
   TenantGroupAttributeSchema,
@@ -97,11 +93,6 @@ import type {
   WorkloadTrustBundleProfile,
   WorkloadTrustBundleRefreshResult,
   AgentWorkloadBinding,
-  UpstreamOAuthConnector,
-  UpstreamOAuthConnectorCreateInput,
-  UpstreamOAuthConnectorStatus,
-  UpstreamOAuthDiscoveredConnectorInput,
-  UpstreamOAuthDiscovery,
   CheckAccessInput,
   FgaCheckResult,
   RelationTuple,
@@ -611,93 +602,15 @@ export type McpResourceServerInput = {
   name: string
   scopes: string[]
   state?: McpResourceServer['state']
-  // relay は接続先と同時に登録する中継で、作成の要求だけが受け付ける (REQ-OAUTH2-140)。
-  relay?: Omit<McpGatewayUpstream, 'resource_server_id' | 'downstream'> & {
-    // connector は中継と同時に登録する外部サービスで、connector_id とは排他である。
-    connector?: UpstreamOAuthConnectorCreateInput
-    // discovered_connector は検出した認可サーバーへの登録で、ほかの二つとは排他である。
-    discovered_connector?: UpstreamOAuthDiscoveredConnectorInput
-  }
-}
-
-export type McpGatewayInput = {
-  name?: string
-  hosting?: McpGateway['hosting']
+  // 更新では、空文字列と null が保存済みの値を解除する (REQ-OAUTH2-143)。
   client_id?: string
-  upstreams?: McpGatewayUpstream[]
-  aggregations?: McpGatewayAggregation[]
-}
-
-export async function listMcpGateways(): Promise<McpGateway[]> {
-  return (await request<{ gateways: McpGateway[] }>('/api/admin/v1/mcp-gateways')).gateways
-}
-
-export async function createMcpGateway(
-  csrfToken: string,
-  input: McpGatewayInput,
-): Promise<McpGateway> {
-  return request('/api/admin/v1/mcp-gateways', adminRequest(csrfToken, 'POST', input))
-}
-
-export async function updateMcpGateway(
-  csrfToken: string,
-  id: string,
-  input: McpGatewayInput,
-): Promise<McpGateway> {
-  return request(
-    `/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'PATCH', input),
-  )
-}
-
-export async function deleteMcpGateway(csrfToken: string, id: string): Promise<void> {
-  await request(
-    `/api/admin/v1/mcp-gateways/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'DELETE'),
-  )
+  downstream?: McpResourceServer['downstream'] | null
 }
 
 export async function listMcpResourceServers(): Promise<McpResourceServer[]> {
   return (
     await request<{ resource_servers: McpResourceServer[] }>('/api/admin/v1/mcp-resource-servers')
   ).resource_servers
-}
-
-// 接続先の画面で使う規則と Gateway へのリンクを、別の登録から解決する。
-export function withMcpGateway(
-  server: McpResourceServer,
-  gateways: McpGateway[],
-): McpResourceServer {
-  for (const gateway of gateways) {
-    const upstream = gateway.upstreams.find((item) => item.resource_server_id === server.id)
-    const aggregation = gateway.aggregations.find((item) => item.resource_server_id === server.id)
-    if (upstream || aggregation) {
-      return {
-        ...server,
-        gateway_id: gateway.id,
-        gateway_hosting: gateway.hosting,
-        gateway_path: upstream?.path ?? aggregation?.path,
-        ...(aggregation ? { gateway_aggregation: true } : {}),
-        ...(upstream?.upstream_url && upstream.authentication
-          ? {
-              hosting: {
-                upstream_url: upstream.upstream_url,
-                authentication: upstream.authentication,
-                connector_id: upstream.connector_id,
-                allowed_origins: upstream.allowed_origins,
-                gateway_rules: upstream.gateway_rules,
-              },
-            }
-          : {}),
-      }
-    }
-  }
-  return server
-}
-
-export async function listMcpResourceServersWithGateways(): Promise<McpResourceServer[]> {
-  const [servers, gateways] = await Promise.all([listMcpResourceServers(), listMcpGateways()])
-  return servers.map((server) => withMcpGateway(server, gateways))
 }
 
 export async function createMcpResourceServer(
@@ -711,22 +624,11 @@ export async function getMcpResourceServer(resourceServerID: string): Promise<Mc
   return request(`/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`)
 }
 
-export async function discoverMcpTools(
-  csrfToken: string,
-  gatewayID: string,
-  path: string,
-): Promise<McpToolDiscoveryResult> {
-  return request(
-    `/api/admin/v1/mcp-gateways/${encodeURIComponent(gatewayID)}/upstreams/${encodeURIComponent(path)}/tool-discovery`,
-    adminRequest(csrfToken, 'POST'),
-  )
-}
-
 export async function updateMcpResourceServer(
   csrfToken: string,
   resourceServerID: string,
   // 省いた項目は保存済みの値を保つ。
-  input: Partial<Omit<McpResourceServerInput, 'resource' | 'relay'>>,
+  input: Partial<Omit<McpResourceServerInput, 'resource'>>,
 ): Promise<McpResourceServer> {
   return request(
     `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`,
@@ -2812,42 +2714,6 @@ export async function listAdminTenantProvisioningConnections(): Promise<Provisio
       '/api/admin/v1/provisioning/connections',
     )
   ).connections
-}
-
-export async function listUpstreamOAuthConnectors(): Promise<UpstreamOAuthConnector[]> {
-  return (
-    await request<{ items: UpstreamOAuthConnector[] }>('/api/admin/v1/upstream-oauth/connectors')
-  ).items
-}
-
-// discoverUpstreamOAuth は中継先の URL から認証と認可サーバーを検出する。何も保存しない (REQ-UPSTREAMOAUTH-020)。
-export async function discoverUpstreamOAuth(
-  csrfToken: string,
-  url: string,
-): Promise<UpstreamOAuthDiscovery> {
-  return request(
-    '/api/admin/v1/upstream-oauth/discoveries',
-    adminRequest(csrfToken, 'POST', { url }),
-  )
-}
-
-// updateUpstreamOAuthConnector は渡した項目だけを変える。シークレットを省くと保存済みの値を保つ。
-export async function updateUpstreamOAuthConnector(
-  csrfToken: string,
-  id: string,
-  input: Partial<UpstreamOAuthConnectorCreateInput> & { status?: UpstreamOAuthConnectorStatus },
-): Promise<UpstreamOAuthConnector> {
-  return request(
-    `/api/admin/v1/upstream-oauth/connectors/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'PATCH', input),
-  )
-}
-
-export async function deleteUpstreamOAuthConnector(csrfToken: string, id: string): Promise<void> {
-  await request(
-    `/api/admin/v1/upstream-oauth/connectors/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'DELETE'),
-  )
 }
 
 // Cross App Access の許可 (REQ-OAUTH2-072) の管理 API クライアント。

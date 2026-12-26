@@ -42,14 +42,14 @@ IdMagic または設定した IdP の公開鍵、使用済みの DPoP の証明�
 | `max_body_bytes` | 要求の本文の上限 | `4194304` |
 
 `upstreams` の各項目は、一つの MCP サーバーとその接続先を表す。
-IdMagic の Gateway の登録の上流（[REQ-OAUTH2-127](../../oauth2/features/admin-access.md#req-oauth2-127-gateway-の登録は接続先と別に配置方法gateway-のクライアント上流の一覧を持って保存される)）と、`resource` で対応する。
+IdMagic の接続先の登録と、`resource` で対応する。
 
 | 項目 | 内容 | デフォルト値 |
 | --- | --- | --- |
 | `resource` | 上流の接続先の `resource` と同じ、この上流の公開 URL。経路がこの上流の MCP の入口になる | 必須 |
 | `upstream` | 保護する MCP サーバーの入口、または REST API の固定の HTTPS 基底 URL | `proxy` では必須。`envoy_ext_authz` では指定できない |
 | `rest` | OpenAPI の文書と公開する操作。[REST 操作の公開](#rest-操作の公開)に従う | なし（MCP 上流） |
-| `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic の Gateway の上流に登録した宛先。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
+| `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic の接続先に登録した交換先（[REQ-OAUTH2-143](../../oauth2/features/admin-access.md)）。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
 | `downstream.dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`downstream.resource` を指定すると必須 | なし |
 | `scopes` | 上流の接続先に登録したスコープの一覧。IdMagic の登録と同じ値を書き、登録にスコープがなければ `[]` と書く | 必須 |
 | `rules` | ツールごとに必要なスコープと規則。形は[Gateway の規則](#gateway-の規則)にある | なし（すべてのツールに `scopes` のすべてを求め、ほかの規則を適用しない） |
@@ -82,12 +82,11 @@ IdMagic の拡張とクレームを使う機能は、この構成では使えな
 ゲートウェイは、`tools/call` を `idmagic_mcp_operation`／`invoke`／ツール名の操作として評価する。
 `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` は、`idmagic_mcp_method`／`access`／方法名の操作として評価する。
 誰にどのスコープを許すかは、IdMagic の割当が決めてトークンに載せる（[REQ-OAUTH2-124](../../oauth2/features/token.md#req-oauth2-124-接続先宛てのトークンは要求したスコープを主体と行為者の現在の割当に絞って発行する)）。どのツールにどのスコープが必要かは、Gateway の規則が決める。
-マネージド型の Gateway（[REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する)）も同じ操作を評価する。
 
 ### Gateway の規則
 
 規則は、ツールごとに必要なスコープを決め、スコープを満たした呼び出しに、引数による拒否、人の承認、回数の上限を加える。
-セルフホスト型は設定ファイルの `rules` に、マネージド型は接続先のマネージド型の設定に置き、どちらも同じ形と同じ評価を使う。
+設定ファイルの `rules` か、管理の構成の上流の設定に置き、どちらも同じ形と同じ評価を使う。
 
 ```yaml
 rules:
@@ -170,7 +169,6 @@ rules:
 回数は配置ごとに持つ。
 セルフホスト型はプロセスのメモリーで数え、再起動で回数を失い、複数台の間で共有しない。
 複数台で動かす運用者は、上限を台数で割って設定する。
-マネージド型は IdMagic の DB で接続先ごとに数え（[REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する)）、同じ接続先のセルフホスト型とは共有しない。
 共有しないのは最初の実装の範囲を絞るためであり（[ADR-ARCH-008](../../../design/architecture/decisions.md#adr-arch-008)）、Envoy の Rate Limit サービスなどの共有の保存先を後から任意の設定として足せる。
 
 ### 公開 URL と登録の関係
@@ -283,7 +281,6 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - 上流が二つ以上ある間、`/.well-known/oauth-protected-resource` への `GET` を受けたとき、McpGateway は、404 を返す。
 - **判断**：`scopes_supported` に登録のすべてのスコープを載せる理由は [REQ-OAUTH2-126](../../oauth2/features/token.md#req-oauth2-126-接続先の保護リソースのメタデータは登録のスコープを広告する) にある。
 - **判断**：改修しないサーバーはゲートウェイの `resource` を知らないので、RFC 9728 の文書はゲートウェイが返す。MCP クライアントはこの文書から認可サーバーを見つける。
-- **上位の要件**：マネージド型のメタデータは [REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する) が定める。
 
 #### REQ-MCPGATEWAY-006 要求ごとに監査ログと指標を残し、IdMagic の記録と相関できるようにする
 
@@ -331,10 +328,19 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 #### REQ-MCPGATEWAY-023 REST の設定は起動時に検証し、公開する操作を明示する
 
 - `upstreams` の項目が `rest` を持つとき、McpGateway は、`rest.openapi` の OpenAPI 3.0 または 3.1 の JSON／YAML と、`rest.tools` の `operation_id`、`name`、`description` から公開する操作を選ぶ。
-- 文書の大きさ、操作数、文書内参照、対応するパラメーターと JSON 本文、名前と説明の検証では、McpGateway は、[REQ-OAUTH2-135](../../oauth2/features/hosted-mcp.md#req-oauth2-135-管理者が選んだ-rest-api-の操作を-gateway-のツールとして登録できる) と同じ制約を適用する。
+- 文書の大きさ、操作数、文書内参照、対応するパラメーターと JSON 本文、名前と説明の検証では、McpGateway は、次の表の制約を適用する。
 - `rest` が不正な場合、McpGateway は、起動しない。
 - `rest` があり、`mode` が `proxy` でないか、`upstream` が固定の HTTPS URL でないか、`connector_id` と `downstream` のどちらもないか両方ある場合、McpGateway は、起動しない。
 - `rest` を省いた場合、McpGateway は、従来の MCP 上流として処理する。
+
+| 対象 | 制約 |
+| --- | --- |
+| OpenAPI 文書の大きさ | 256 KiB 以下。JSON に直した後は 1 MiB 以下 |
+| 公開する操作の数 | 1〜200 |
+| 文書内参照 | 文書の中だけを参照できる。入れ子は 64 段まで |
+| 引数 | パスとクエリの引数、JSON 本文 |
+| 選択した操作 | 操作 ID が文書に一つだけあり、公開するツール名が重複しない |
+| 名前と説明 | 名前は 128 文字以下。説明は空にできない |
 
 #### REQ-MCPGATEWAY-024 REST の上流には選んだ操作だけを既存の認可と認証を通して送る
 
@@ -514,7 +520,7 @@ REQ-MCPGATEWAY-011 と同じ理由でなくした。
 
 上流へゲートウェイを通らずに届く要求を上流が受け付けると、すべての執行を迂回できる。
 迂回は、次のどちらかの配置で防ぐ。
-運用場所の選び方は[設計判断](../decisions.md#運用場所を段階的に増やす)にある。
+運用場所の選び方は[設計判断](../decisions.md#同じ実行単位をどの運用場所でも使う)にある。
 
 | 配置 | 迂回を防ぐ条件 |
 | --- | --- |
@@ -536,7 +542,7 @@ REQ-OAUTH2-079 の交換が発行するトークンだけがゲートウェイ�
 指標の待ち受けは認証を持たないので、内部のネットワークにだけ公開する。
 
 下流の DPoP の鍵のファイルは、クライアントシークレットと同じく、ゲートウェイを動かすアカウントだけが読めるように置く。
-下流へ差し替えるとき、IdMagic の登録の上流の宛先（[REQ-OAUTH2-117](../../oauth2/features/admin-access.md#req-oauth2-117-セルフホスト型の-gateway-の上流は交換で得るトークンの宛先を持てる)）を `downstream.resource` と同じ値にする。Gateway のクライアントのグラントとスコープは、IdMagic が宛先から導く。
+下流へ差し替えるとき、IdMagic の接続先の交換先（[REQ-OAUTH2-143](../../oauth2/features/admin-access.md)）を `downstream.resource` と同じ値にする。接続先の `client_id` には Gateway のクライアントを指定する。
 
 `envoy_ext_authz` では、上流へ Envoy 以外から到達できず、Envoy のすべての経路が `ext_authz` を通ることが執行の前提になる。
 `allowed_headers` から `origin` を除くと `Origin` の検査だけが効かなくなり、ゲートウェイから検出できない。
@@ -575,7 +581,7 @@ IdMagic はトークンと割当を先に判定するので、規則を偽って
 トークンの検証は、時刻と公開鍵の集合と使用済みの `jti` を引数に取る計算として持ち、公開鍵の取得と `jti` の記憶を外の作用にする。
 評価の呼び出しと HTTP の転送は、この計算の外の作用として編成する。
 
-規則の解析、検証、版、評価は、作用のない共有のパッケージ `backend/shared/protocol/mcp/rules` が持ち、セルフホスト型とマネージド型が同じものを使う。
+規則の解析、検証、版、評価は、作用のない共有のパッケージ `backend/shared/protocol/mcp/rules` が持つ。
 式の解析には CEL の Pratt パーサーと標準マクロを使い、公開 API で AST を変換して、共通の CEL 環境の型検査と AST 検証器へ渡す。
 両パーサーで再帰の数え方が異なるため、再帰を生み得る構文文字が 249 個以上の式と、Pratt が構文を拒否した式は、従来のパーサーへ渡して受理範囲を維持する。
 式は規則の読み込みで一度だけコンパイルし、評価では最適化と評価費用の上限を維持し、評価に失敗した式を許可へ倒さない。

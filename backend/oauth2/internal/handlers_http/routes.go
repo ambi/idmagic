@@ -52,10 +52,6 @@ type Deps struct {
 
 	AuthzDetailTypeRepo   oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo oauthports.McpResourceServerRepository
-	// McpGatewayRepo は Gateway の登録である (REQ-OAUTH2-127)。
-	McpGatewayRepo oauthports.McpGatewayRepository
-	// McpRelayRepo は接続先と Gateway の上流を一体に保存する (REQ-OAUTH2-140)。
-	McpRelayRepo oauthports.McpRelayRepository
 	// AgentGuardrailPolicies は Agent の発行の上限である (REQ-OAUTH2-073)。
 	AgentGuardrailPolicies oauthports.AgentGuardrailPolicyRepository
 	// CrossAppAccessPolicies から IDJAGReplayStore までは ID-JAG の発行と償還の依存である。
@@ -105,13 +101,10 @@ type Deps struct {
 	BuiltinResource     tokenusecases.BuiltinResource
 	AttrSchemaRepo      userports.TenantUserAttributeSchemaRepository
 	Authorizer          accessports.Authorizer
-	// RelationChecker は承認と集約の上流の現在の割当を確かめる。
+	// RelationChecker は承認の API とスコープの発行で、現在の割当を確かめる。
 	RelationChecker accessports.RelationChecker
-	HostedMcp       *HostedMcpRuntime
-	McpForwarder    oauthports.McpForwarder
-	McpConnectors   oauthports.McpConnectorRegistrar
-	// McpToolDiscovery は公開された MCP サーバーへの取得の通信である (REQ-OAUTH2-095)。
-	McpToolDiscovery oauthports.McpServerFetcher
+	// McpMetadataFetcher は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。
+	McpMetadataFetcher oauthports.McpServerFetcher
 	// QuotaRepo enforces the tenant's Hard Quota on oauth2_clients (client
 	// registration) and consents. nil skips enforcement.
 	QuotaRepo tenantports.QuotaRepository
@@ -208,8 +201,6 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/revoke", d.handleRevoke, forbidCaching)
 	g.POST("/introspect", d.handleIntrospect, forbidCaching)
 	g.POST("/resource-access/approval", d.handleApproveResourceAccess)
-	g.POST("/mcp/:path", d.handleHostedMcp)
-	g.GET("/.well-known/oauth-protected-resource/mcp/:path", d.handleHostedMcpMetadata)
 	g.GET("/userinfo", d.handleUserInfo, forbidCaching)
 	g.POST("/userinfo", d.handleUserInfo, forbidCaching)
 	g.POST("/register", d.handleRegisterClient, forbidCaching)
@@ -241,12 +232,6 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/admin/v1/mcp-resource-servers", d.handleCreateAdminMcpResourceServer)
 	g.PATCH("/api/admin/v1/mcp-resource-servers/:id", d.handleUpdateAdminMcpResourceServer)
 	g.DELETE("/api/admin/v1/mcp-resource-servers/:id", d.handleDeleteAdminMcpResourceServer)
-	g.GET("/api/admin/v1/mcp-gateways", d.handleListAdminMcpGateways)
-	g.GET("/api/admin/v1/mcp-gateways/:id", d.handleGetAdminMcpGateway)
-	g.POST("/api/admin/v1/mcp-gateways", d.handleCreateAdminMcpGateway)
-	g.PATCH("/api/admin/v1/mcp-gateways/:id", d.handleUpdateAdminMcpGateway)
-	g.DELETE("/api/admin/v1/mcp-gateways/:id", d.handleDeleteAdminMcpGateway)
-	g.POST("/api/admin/v1/mcp-gateways/:id/upstreams/:path/tool-discovery", d.handleDiscoverAdminMcpTools)
 	g.GET("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handleGetAdminAgentGuardrailPolicy)
 	g.PUT("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handlePutAdminAgentGuardrailPolicy)
 	g.DELETE("/api/admin/v1/agents/:agent_id/guardrail-policy", d.handleDeleteAdminAgentGuardrailPolicy)

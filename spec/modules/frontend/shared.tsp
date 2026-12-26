@@ -11,7 +11,6 @@ model PageData<Actions, States = FormStates> {
 
 const accountContext = #{area: Area.account, actor: "認証済みの本人", context: "対象テナントの本人のセッションで参照する。CSRF と再認証は共通規則に従う。", references: #["[共通の UI 規則](user-interface.md)"]};
 const adminContext = #{area: Area.admin, actor: "テナント管理者", context: "対象テナントの管理権限で参照し、操作の認可は API が判断する。", references: #["[共通の UI 規則](user-interface.md)"]};
-const gatewayContext = #{area: Area.gateway, actor: "テナント管理者", context: "IdMagic の Gateway を使うときだけ開く。管理コンソールと同じ管理権限で参照する。", references: #["[共通の UI 規則](user-interface.md)"]};
 const systemContext = #{area: Area.system, actor: "システム管理者", context: "制御プレーンの管理権限と必要な認証保証で参照する。", references: #["[共通の UI 規則](user-interface.md)"]};
 const browserContext = #{area: Area.authentication, actor: "認可フローの利用者", context: "対象テナントのブラウザートランザクションを使う。CSRF は表示 API から得る。", references: #["[共通の UI 規則](user-interface.md)"]};
 const navigation = #{condition: "リンクを選択したとき", data: "対象の識別子とテナントの文脈"};

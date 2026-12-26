@@ -50,7 +50,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	// 管理画面と同じ管理 API の要求で、Gateway の上流に宛先を設定する。宛先は別に登録しない。
+	// 管理画面と同じ管理 API の要求で、MCP サーバーの登録に交換先を設定する。交換先は別に登録しない。
 	f.setDownstream(t, server.ID, map[string]any{"resource": exchangeDownstream, "scopes": []string{exchangeDownstreamScope}})
 	f.writeAssignments(t, map[string]any{"writes": []any{map[string]any{
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": server.ID, "relation": "use", "scopes": []string{"tools:read"}, "subject_type": "agent", "subject_id": "A1",
@@ -70,14 +70,10 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	return f
 }
 
-// setDownstream はGateway の上流を、宛先を持つか (downstream が nil なら持たない) 一つの上流で置き換える。
+// setDownstream は、MCP サーバーの登録の交換先を置き換える。downstream が nil なら交換先を外す。
 func (f *resourceAccessFixture) setDownstream(t *testing.T, resourceServerID string, downstream map[string]any) {
 	t.Helper()
-	upstream := map[string]any{"path": evalUpstreamPath, "resource_server_id": resourceServerID}
-	if downstream != nil {
-		upstream["downstream"] = downstream
-	}
-	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-gateways/"+evalGatewayID, map[string]any{"upstreams": []any{upstream}})
+	f.admin(t, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+resourceServerID, map[string]any{"downstream": downstream})
 }
 
 func (f *grantFixture) jti(prefix string) string {

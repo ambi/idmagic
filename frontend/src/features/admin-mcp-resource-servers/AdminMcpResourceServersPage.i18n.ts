@@ -10,9 +10,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectServerNotice: '一覧から MCP サーバーを選んでください。',
     emptyNotice: 'MCP サーバーはまだありません。',
     emptyHelp: '「MCP サーバーを登録」から登録できます。',
-    gatewayConsoleHelp:
-      'IdMagic に MCP サーバーへの呼び出しを中継させる場合だけ使います。ほかのゲートウェイ製品を使う場合は不要です。',
-    gatewayConsoleLink: 'ゲートウェイ コンソールを開く',
     nameLabel: '名前',
     resourceLabel: 'URL',
     resourcePlaceholder: 'https://mcp.example.com',
@@ -24,8 +21,16 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesLabel: 'スコープ',
     scopesHelp:
       'MCP サーバーの権限の名前を空白で区切って入力します。ユーザーとエージェントへの割り当てと、ゲートウェイの規則は、ここから選びます。使わなければ空のままにします。',
-    relayedEditHelp:
-      'この MCP サーバーは IdMagic が中継しています。名前と中継の設定は、ゲートウェイ コンソールで変えます。',
+    exchangeSettings: '詳細設定：人の承認とトークンの交換',
+    exchangeHelp:
+      'ゲートウェイが、人の承認か、ほかの宛先へのトークンの交換を IdMagic に求めるときだけ入力します。',
+    exchangeClientLabel: 'ゲートウェイのクライアント ID',
+    exchangeClientHelp:
+      '承認と交換を求めてよい、シークレットなどで認証するクライアントです。複数の MCP サーバーで共有できます。',
+    downstreamResourceLabel: '交換先の URL',
+    downstreamScopesLabel: '交換先のスコープ',
+    downstreamHelp:
+      '交換で得るトークンの宛先と、載せるスコープです。スコープは空白で区切ります。交換を使わなければ、両方を空のままにします。',
     register: '登録',
     update: '更新',
     cancel: 'キャンセル',
@@ -36,29 +41,12 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     deletedNotice: '{resource} を削除しました。',
     saveFailedError: '保存できませんでした。',
     deleteFailedError: '削除できませんでした。',
-    gatewayInUse: 'ゲートウェイで使っているため、先にゲートウェイ コンソールで外してください。',
     accessTitle: '使えるユーザーとエージェント',
     copy: 'コピー：{label}',
     connectionGuide: '使い始めるまで',
     publicURL: 'エージェントが接続する URL',
     connectionPublish: '使えるユーザーとエージェントを割り当てます：',
-    connectionAggregation:
-      'この集約と、集約に含めた MCP サーバーの両方に、使えるユーザーとエージェントを割り当てます：',
-    connectionTools: 'ゲートウェイの規則に、公開するツールと必要なスコープを書きます。',
-    connectionVault: 'ユーザー本人が、外部サービスのアカウントを連携します：',
-    connectionServices: '外部サービスとの接続',
     connectionAuthorize: 'ユーザーがエージェントにこの URL を追加し、サインインして許可します。',
-    connectionConditions: '対応する機能と制限',
-    connectorLabel: '外部サービスの ID',
-    connectionProtocol:
-      'MCP 2026-07-28 の stateless HTTP に対応した エージェントで使えます。提供する操作は tools/list と tools/call です。',
-    connectionUnsupported:
-      '2025 版の MCP、legacy SSE、prompts、resources、MCP Apps には対応していません。',
-    connectionCredentials: 'ゲートウェイの資格情報は エージェントへ配らないでください。',
-    selfHostedConnectionURL: 'ゲートウェイをこの URL で公開します。',
-    selfHostedConnectionModes:
-      'MCP 2026-07-28 の stateless HTTP に対応した エージェントで使えます。使えるツールだけを一覧に出すことと、人の承認の画面へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
-    openInGateway: 'ゲートウェイ コンソールで開く',
   },
   {
     pageTitle: 'MCP servers',
@@ -69,9 +57,6 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     selectServerNotice: 'Select an MCP server from the list.',
     emptyNotice: 'No MCP servers yet.',
     emptyHelp: 'Choose Register MCP server.',
-    gatewayConsoleHelp:
-      'Use it only when IdMagic relays calls to your MCP servers. You do not need it with another gateway product.',
-    gatewayConsoleLink: 'Open the gateway console',
     nameLabel: 'Name',
     resourceLabel: 'URL',
     resourcePlaceholder: 'https://mcp.example.com',
@@ -83,8 +68,16 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesLabel: 'Scopes',
     scopesHelp:
       'Names of the permissions of the MCP server, separated by spaces. Assignments to users and agents and the gateway rules choose from these. Leave it empty if the server has none.',
-    relayedEditHelp:
-      'IdMagic relays this MCP server. Change its name and relay settings in the gateway console.',
+    exchangeSettings: 'Advanced: human approval and token exchange',
+    exchangeHelp:
+      'Fill these in only when a gateway asks IdMagic for human approval or exchanges tokens for another destination.',
+    exchangeClientLabel: 'Gateway client ID',
+    exchangeClientHelp:
+      'The confidential client that may ask for approvals and exchanges. Several MCP servers can share it.',
+    downstreamResourceLabel: 'Exchange destination URL',
+    downstreamScopesLabel: 'Exchange destination scopes',
+    downstreamHelp:
+      'The destination and the scopes of exchanged tokens. Separate scopes with spaces. Leave both empty if you do not use token exchange.',
     register: 'Register',
     update: 'Update',
     cancel: 'Cancel',
@@ -95,28 +88,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     deletedNotice: '{resource} has been deleted.',
     saveFailedError: "Couldn't save.",
     deleteFailedError: "Couldn't delete.",
-    gatewayInUse: 'A gateway uses this server. Remove it in the gateway console first.',
     accessTitle: 'Users and agents with access',
     copy: 'Copy: {label}',
     connectionGuide: 'Getting started',
     publicURL: 'URL that agents connect to',
     connectionPublish: 'Assign the users and agents that can use this server:',
-    connectionAggregation:
-      'Assign the users and agents that can use it, both for this aggregation and for each MCP server in it:',
-    connectionTools: 'List the tools to publish and the scopes they need in the gateway rules.',
-    connectionVault: 'Each user links their own account at the external service:',
-    connectionServices: 'External service connections',
     connectionAuthorize: 'Users add this URL to their agent, sign in, and allow access.',
-    connectionConditions: 'Supported features and limits',
-    connectorLabel: 'External service ID',
-    connectionProtocol:
-      'Works with agents that support stateless HTTP of MCP 2026-07-28. It provides tools/list and tools/call.',
-    connectionUnsupported:
-      'MCP 2025 versions, legacy SSE, prompts, resources, and MCP Apps are not supported.',
-    connectionCredentials: 'Do not distribute the gateway credentials to agents.',
-    selfHostedConnectionURL: 'Publish the gateway at this URL.',
-    selfHostedConnectionModes:
-      'Works with agents that support stateless HTTP of MCP 2026-07-28. Listing only the tools a user can use and leading users to human approval work only in proxy mode, not in envoy_ext_authz mode.',
-    openInGateway: 'Open in the gateway console',
   },
 )

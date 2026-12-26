@@ -84,7 +84,7 @@ func (d Deps) tokenExchangeDeps(requestingAgentID string) tokenusecases.Exchange
 		Narrower:   d.scopeNarrower(requestingAgentID),
 		ClientRepo: d.ClientRepo, Introspector: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		TokenIssuer: d.TokenIssuer, Authorizer: d.Authorizer,
-		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo, McpGatewayRepo: d.McpGatewayRepo,
+		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo,
 		AgentRepo: d.AgentRepo, Consents: d.ConsentRepo, WorkloadVerifier: d.WorkloadVerifier, Emit: d.Emit,
 		DelegationPolicy: policytenancy.DelegationPolicyResolver{Tenants: d.TenantRepo},
 	}
@@ -125,8 +125,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		if c.Request().PostFormValue("token_exchange_grant") != "" {
 			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_request", "token_exchange_grant is no longer supported"))
 		}
-		// Gateway のクライアントは、上流の宛先への許可を伴う交換に限り、グラントを宣言したものとして扱う。
-		client, err = tokenusecases.GatewayExchangeClient(c.Request().Context(), d.McpGatewayRepo, d.McpResourceServerRepo, support.RequestTenantID(c),
+		// MCP サーバーに設定したクライアントは、その交換先への交換に限り、グラントを宣言したものとして扱う。
+		client, err = tokenusecases.McpExchangeClient(c.Request().Context(), d.McpResourceServerRepo, support.RequestTenantID(c),
 			client, c.Request().PostForm["resource"])
 		if err != nil {
 			return writeOAuthError(c, err)

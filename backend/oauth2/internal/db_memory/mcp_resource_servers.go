@@ -39,6 +39,9 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	cloned.DPoPRequired = &required
 	cloned.ScopeHints = oauthdomain.CloneScopeHints(m.ScopeHints)
 	cloned.Scopes = slices.Clone(m.Scopes)
+	if m.Downstream != nil {
+		cloned.Downstream = &oauthdomain.McpDownstream{Resource: m.Downstream.Resource, Scopes: slices.Clone(m.Downstream.Scopes)}
+	}
 	return &cloned
 }
 
@@ -53,6 +56,14 @@ func (r *McpResourceServerRepository) ListAll(_ context.Context, tenantID string
 	}
 	slices.SortFunc(out, func(a, b *oauthdomain.McpResourceServer) int { return strings.Compare(a.Resource, b.Resource) })
 	return out, nil
+}
+
+func (r *McpResourceServerRepository) ListByClientID(ctx context.Context, tenantID, clientID string) ([]*oauthdomain.McpResourceServer, error) {
+	if clientID == "" {
+		return nil, nil
+	}
+	servers, err := r.ListAll(ctx, tenantID)
+	return slices.DeleteFunc(servers, func(m *oauthdomain.McpResourceServer) bool { return m.ClientID != clientID }), err
 }
 
 func (r *McpResourceServerRepository) FindByID(_ context.Context, tenantID, resourceServerID string) (*oauthdomain.McpResourceServer, error) {

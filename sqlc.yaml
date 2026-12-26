@@ -671,7 +671,9 @@ sql:
             go_type: "time.Time"
             nullable: false
   - engine: "postgresql"
-    schema: "infra/schema/postgres.sql"
+    schema:
+      - "backend/upstreamoauth/selfhost/schema.sql"
+      - "backend/upstreamoauth/selfhost/connectors.sql"
     queries: "backend/upstreamoauth/internal/db_postgres"
     gen:
       go:

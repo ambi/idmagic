@@ -33,18 +33,6 @@ type CrossAppAccessRedeemPolicy struct {
 	CreatedAt  time.Time
 }
 
-type McpGateway struct {
-	TenantID     string
-	ID           string
-	Name         string
-	Hosting      string
-	ClientID     string
-	Upstreams    []byte
-	Aggregations []byte
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
-}
-
 type McpResourceServer struct {
 	TenantID                      string
 	ID                            string
@@ -57,6 +45,8 @@ type McpResourceServer struct {
 	ScopeHints                    []byte
 	AccessTokenTtlSeconds         int32
 	DpopBoundAccessTokensRequired bool
+	ClientID                      pgtype.Text
+	Downstream                    []byte
 }
 
 type Oauth2Client struct {

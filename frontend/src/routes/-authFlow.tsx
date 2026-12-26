@@ -13,7 +13,6 @@ type TransactionResponse = {
   scopes?: string[]
   scope_hints?: ScopeHints
   authorization_details?: ConsentDetailView[]
-  aggregation_resource_names?: string[]
   second_factor_methods?: string[]
   can_remember_device?: boolean
 }
@@ -38,7 +37,6 @@ export type BrowserFlowPage =
       scopes: string[]
       scopeHints: ScopeHints
       authorizationDetails: ConsentDetailView[]
-      aggregationResourceNames: string[]
     }
   | {
       kind: 'mfa_enrollment'
@@ -67,7 +65,6 @@ export async function loadBrowserFlowData(path: string, search: string): Promise
       clientName: data.client_name ?? '',
       scopes: data.scopes ?? [],
       authorizationDetails: data.authorization_details ?? [],
-      aggregationResourceNames: data.aggregation_resource_names ?? [],
       scopeHints: data.scope_hints ?? {},
     }
   }

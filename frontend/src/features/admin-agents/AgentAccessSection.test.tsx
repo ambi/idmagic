@@ -18,7 +18,7 @@ const agent: AdminAgent = {
 
 afterEach(() => mock.restore())
 
-//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、割当と必要なスコープ、規則の条件と上限、セルフホスト型の規則の所在、関係の規則、二層のガードレールを許可判定と区別する。
+//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、割当のスコープ、ツールの条件を決める場所、二層のガードレールを許可判定と区別する。
 it('shows access materials without claiming an execution decision', async () => {
   await renderWithRouter(
     <AgentAccessMaterials
@@ -59,21 +59,6 @@ it('shows access materials without claiming an execution decision', async () => 
           state: 'active',
           created_at: '',
           updated_at: '',
-          hosting: {
-            upstream_url: 'https://upstream.example/mcp',
-            authentication: 'token_exchange',
-            gateway_rules: {
-              tools: {
-                read: {
-                  scopes: ['read'],
-                  deny_when: 'request.hour > 20',
-                  require_approval_when: 'request.risky',
-                  limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
-                },
-                purge: {},
-              },
-            },
-          },
         },
         {
           id: 'self',
@@ -93,20 +78,16 @@ it('shows access materials without claiming an execution decision', async () => 
     'Authentication client is missing',
     'Expired',
     'Revoked',
-    'Tools are set by the gateway or the MCP server',
-    'request.hour > 20',
-    'request.risky',
-    '10 requests per 60 seconds by Agent',
+    'The gateway or the MCP server decides the tools, their conditions, and their limits.',
     'None allowed',
     '60',
   ]) {
     expect(screen.getByText(value)).toBeTruthy()
   }
-  // read を求めるツールだけを使え、必要なスコープを書いていないツールは登録のすべてのスコープが要る。
-  expect(screen.getByText('read', { selector: 'p' }).closest('tr')?.textContent).toMatch(/Assigned/)
-  const purge = screen.getByText('purge').closest('tr')?.textContent
-  expect(purge).toContain('Not assigned')
-  expect(purge).toContain('read write')
+  // 登録の二つのスコープのうち、割り当てた一つだけを示す。
+  expect(screen.getAllByRole('link', { name: 'Documents' })[0]!.closest('tr')?.textContent).toMatch(
+    /Assignedread$/,
+  )
   expect(screen.getByText(/does not guarantee permission/)).toBeTruthy()
   expect(document.querySelector('form')).toBeNull()
 })
@@ -202,7 +183,7 @@ it('shows a failure instead of partial materials and reloads on retry', async ()
     .mockRejectedValueOnce(new Error('unavailable'))
     .mockResolvedValue({ as_of: '2026-11-13T00:00:00Z', clients: [], delegations: [] })
   spyOn(api, 'getAgentGuardrailPolicy').mockResolvedValue({})
-  spyOn(api, 'listMcpResourceServersWithGateways').mockResolvedValue([])
+  spyOn(api, 'listMcpResourceServers').mockResolvedValue([])
   await renderWithRouter(<AgentAccessSection agent={agent} csrfToken="csrf" />)
   expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load access information.")
   expect(screen.queryByText('Not configured')).toBeNull()

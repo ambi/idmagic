@@ -277,29 +277,6 @@ func (Authorize) Status429(c *echo.Context, body Body) error {
 	return body.writeWith(c, 429)
 }
 
-// AuthorizeMyUpstreamOAuthConnection は操作 AuthorizeMyUpstreamOAuthConnection が宣言した状態コードの応答だけを書く。
-type AuthorizeMyUpstreamOAuthConnection struct{}
-
-func (AuthorizeMyUpstreamOAuthConnection) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (AuthorizeMyUpstreamOAuthConnection) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (AuthorizeMyUpstreamOAuthConnection) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (AuthorizeMyUpstreamOAuthConnection) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (AuthorizeMyUpstreamOAuthConnection) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
 // BackchannelAuthenticate は操作 BackchannelAuthenticate が宣言した状態コードの応答だけを書く。
 type BackchannelAuthenticate struct{}
 
@@ -734,13 +711,6 @@ func (CompleteStepUpAuthentication) Status503(c *echo.Context, body Body) error 
 	return body.writeWith(c, 503)
 }
 
-// CompleteUpstreamOAuthConnection は操作 CompleteUpstreamOAuthConnection が宣言した状態コードの応答だけを書く。
-type CompleteUpstreamOAuthConnection struct{}
-
-func (CompleteUpstreamOAuthConnection) Status302(c *echo.Context, body Body) error {
-	return body.writeWith(c, 302)
-}
-
 // ConfigureDirectoryDelegation は操作 ConfigureDirectoryDelegation が宣言した状態コードの応答だけを書く。
 type ConfigureDirectoryDelegation struct{}
 
@@ -987,33 +957,6 @@ func (CreateAdminCrossAppAccessRedeemPolicy) Status409(c *echo.Context, body Bod
 	return body.writeWith(c, 409)
 }
 
-// CreateAdminMcpGateway は操作 CreateAdminMcpGateway が宣言した状態コードの応答だけを書く。
-type CreateAdminMcpGateway struct{}
-
-func (CreateAdminMcpGateway) Status201(c *echo.Context, body Body) error {
-	return body.writeWith(c, 201)
-}
-
-func (CreateAdminMcpGateway) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (CreateAdminMcpGateway) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (CreateAdminMcpGateway) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (CreateAdminMcpGateway) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
-}
-
-func (CreateAdminMcpGateway) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
-}
-
 // CreateAdminMcpResourceServer は操作 CreateAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type CreateAdminMcpResourceServer struct{}
 
@@ -1039,10 +982,6 @@ func (CreateAdminMcpResourceServer) Status409(c *echo.Context, body Body) error 
 
 func (CreateAdminMcpResourceServer) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
-}
-
-func (CreateAdminMcpResourceServer) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // CreateAdminOAuth2Client は操作 CreateAdminOAuth2Client が宣言した状態コードの応答だけを書く。
@@ -1454,29 +1393,6 @@ func (CreateTenant) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
-// CreateUpstreamOAuthConnector は操作 CreateUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
-type CreateUpstreamOAuthConnector struct{}
-
-func (CreateUpstreamOAuthConnector) Status201(c *echo.Context, body Body) error {
-	return body.writeWith(c, 201)
-}
-
-func (CreateUpstreamOAuthConnector) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (CreateUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (CreateUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (CreateUpstreamOAuthConnector) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
 // CreateWagProvider は操作 CreateWagProvider が宣言した状態コードの応答だけを書く。
 type CreateWagProvider struct{}
 
@@ -1660,21 +1576,6 @@ func (DeleteAdminCrossAppAccessRedeemPolicy) Status404(c *echo.Context, body Bod
 	return body.writeWith(c, 404)
 }
 
-// DeleteAdminMcpGateway は操作 DeleteAdminMcpGateway が宣言した状態コードの応答だけを書く。
-type DeleteAdminMcpGateway struct{}
-
-func (DeleteAdminMcpGateway) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (DeleteAdminMcpGateway) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DeleteAdminMcpGateway) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // DeleteAdminMcpResourceServer は操作 DeleteAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type DeleteAdminMcpResourceServer struct{}
 
@@ -1688,10 +1589,6 @@ func (DeleteAdminMcpResourceServer) Status401(c *echo.Context, body Body) error 
 
 func (DeleteAdminMcpResourceServer) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
-}
-
-func (DeleteAdminMcpResourceServer) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
 }
 
 // DeleteAdminOAuth2Client は操作 DeleteAdminOAuth2Client が宣言した状態コードの応答だけを書く。
@@ -2096,25 +1993,6 @@ func (DeleteTenantBrandingAsset) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// DeleteUpstreamOAuthConnector は操作 DeleteUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
-type DeleteUpstreamOAuthConnector struct{}
-
-func (DeleteUpstreamOAuthConnector) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (DeleteUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DeleteUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DeleteUpstreamOAuthConnector) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
 // DeleteWorkloadTrustBundle は操作 DeleteWorkloadTrustBundle が宣言した状態コードの応答だけを書く。
 type DeleteWorkloadTrustBundle struct{}
 
@@ -2474,65 +2352,11 @@ func (DiscardDirectoryIngestionRun) Status409(c *echo.Context, body Body) error 
 	return body.writeWith(c, 409)
 }
 
-// DiscoverAdminMcpGatewayUpstreamTools は操作 DiscoverAdminMcpGatewayUpstreamTools が宣言した状態コードの応答だけを書く。
-type DiscoverAdminMcpGatewayUpstreamTools struct{}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status429(c *echo.Context, body Body) error {
-	return body.writeWith(c, 429)
-}
-
-func (DiscoverAdminMcpGatewayUpstreamTools) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
-}
-
 // DiscoverIdentityProviders は操作 DiscoverIdentityProviders が宣言した状態コードの応答だけを書く。
 type DiscoverIdentityProviders struct{}
 
 func (DiscoverIdentityProviders) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
-}
-
-// DiscoverUpstreamOAuth は操作 DiscoverUpstreamOAuth が宣言した状態コードの応答だけを書く。
-type DiscoverUpstreamOAuth struct{}
-
-func (DiscoverUpstreamOAuth) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (DiscoverUpstreamOAuth) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DiscoverUpstreamOAuth) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DiscoverUpstreamOAuth) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DiscoverUpstreamOAuth) Status429(c *echo.Context, body Body) error {
-	return body.writeWith(c, 429)
 }
 
 // DiscoverWorkloadIssuerMetadata は操作 DiscoverWorkloadIssuerMetadata が宣言した状態コードの応答だけを書く。
@@ -3456,29 +3280,6 @@ func (GetAdminKey) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
-// GetAdminMcpGateway は操作 GetAdminMcpGateway が宣言した状態コードの応答だけを書く。
-type GetAdminMcpGateway struct{}
-
-func (GetAdminMcpGateway) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetAdminMcpGateway) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetAdminMcpGateway) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (GetAdminMcpGateway) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (GetAdminMcpGateway) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
-}
-
 // GetAdminMcpResourceServer は操作 GetAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
 type GetAdminMcpResourceServer struct{}
 
@@ -4266,36 +4067,6 @@ func (GetTenantUserAttributeSchema) Status403(c *echo.Context, body Body) error 
 	return body.writeWith(c, 403)
 }
 
-// GetUpstreamOAuthClientMetadataDocument は操作 GetUpstreamOAuthClientMetadataDocument が宣言した状態コードの応答だけを書く。
-type GetUpstreamOAuthClientMetadataDocument struct{}
-
-func (GetUpstreamOAuthClientMetadataDocument) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetUpstreamOAuthClientMetadataDocument) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-// GetUpstreamOAuthConnector は操作 GetUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
-type GetUpstreamOAuthConnector struct{}
-
-func (GetUpstreamOAuthConnector) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (GetUpstreamOAuthConnector) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
 // GetUserExport は操作 GetUserExport が宣言した状態コードの応答だけを書く。
 type GetUserExport struct{}
 
@@ -4427,83 +4198,6 @@ type Health struct{}
 
 func (Health) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
-}
-
-// HostedMcpMetadata は操作 HostedMcpMetadata が宣言した状態コードの応答だけを書く。
-type HostedMcpMetadata struct{}
-
-func (HostedMcpMetadata) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (HostedMcpMetadata) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (HostedMcpMetadata) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
-}
-
-// HostedMcpPathMetadata は操作 HostedMcpPathMetadata が宣言した状態コードの応答だけを書く。
-type HostedMcpPathMetadata struct{}
-
-func (HostedMcpPathMetadata) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (HostedMcpPathMetadata) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (HostedMcpPathMetadata) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
-}
-
-// HostedMcpRequest は操作 HostedMcpRequest が宣言した状態コードの応答だけを書く。
-type HostedMcpRequest struct{}
-
-func (HostedMcpRequest) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (HostedMcpRequest) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (HostedMcpRequest) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (HostedMcpRequest) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (HostedMcpRequest) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (HostedMcpRequest) Status405(c *echo.Context, body Body) error {
-	return body.writeWith(c, 405)
-}
-
-func (HostedMcpRequest) Status413(c *echo.Context, body Body) error {
-	return body.writeWith(c, 413)
-}
-
-func (HostedMcpRequest) Status415(c *echo.Context, body Body) error {
-	return body.writeWith(c, 415)
-}
-
-func (HostedMcpRequest) Status429(c *echo.Context, body Body) error {
-	return body.writeWith(c, 429)
-}
-
-func (HostedMcpRequest) Status502(c *echo.Context, body Body) error {
-	return body.writeWith(c, 502)
-}
-
-func (HostedMcpRequest) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // ImportAdminGroupMembers は操作 ImportAdminGroupMembers が宣言した状態コードの応答だけを書く。
@@ -4985,21 +4679,6 @@ func (ListAdminKeys) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListAdminKeys) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListAdminMcpGateways は操作 ListAdminMcpGateways が宣言した状態コードの応答だけを書く。
-type ListAdminMcpGateways struct{}
-
-func (ListAdminMcpGateways) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListAdminMcpGateways) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListAdminMcpGateways) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -5612,21 +5291,6 @@ func (ListMyTrustedDevices) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// ListMyUpstreamOAuthConnections は操作 ListMyUpstreamOAuthConnections が宣言した状態コードの応答だけを書く。
-type ListMyUpstreamOAuthConnections struct{}
-
-func (ListMyUpstreamOAuthConnections) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListMyUpstreamOAuthConnections) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListMyUpstreamOAuthConnections) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // ListNotificationTemplates は操作 ListNotificationTemplates が宣言した状態コードの応答だけを書く。
 type ListNotificationTemplates struct{}
 
@@ -5941,21 +5605,6 @@ func (ListTenants) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListTenants) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListUpstreamOAuthConnectors は操作 ListUpstreamOAuthConnectors が宣言した状態コードの応答だけを書く。
-type ListUpstreamOAuthConnectors struct{}
-
-func (ListUpstreamOAuthConnectors) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListUpstreamOAuthConnectors) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListUpstreamOAuthConnectors) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -8630,25 +8279,6 @@ func (UnlinkExternalIdentity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// UnlinkMyUpstreamOAuthConnection は操作 UnlinkMyUpstreamOAuthConnection が宣言した状態コードの応答だけを書く。
-type UnlinkMyUpstreamOAuthConnection struct{}
-
-func (UnlinkMyUpstreamOAuthConnection) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (UnlinkMyUpstreamOAuthConnection) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (UnlinkMyUpstreamOAuthConnection) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (UnlinkMyUpstreamOAuthConnection) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
 // UnlinkScimDirectoryUser は操作 UnlinkScimDirectoryUser が宣言した状態コードの応答だけを書く。
 type UnlinkScimDirectoryUser struct{}
 
@@ -8747,41 +8377,6 @@ func (UpdateAdminApplication) Status404(c *echo.Context, body Body) error {
 
 func (UpdateAdminApplication) Status412(c *echo.Context, body Body) error {
 	return body.writeWith(c, 412)
-}
-
-// UpdateAdminMcpGateway は操作 UpdateAdminMcpGateway が宣言した状態コードの応答だけを書く。
-type UpdateAdminMcpGateway struct{}
-
-func (UpdateAdminMcpGateway) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (UpdateAdminMcpGateway) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (UpdateAdminMcpGateway) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (UpdateAdminMcpGateway) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (UpdateAdminMcpGateway) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (UpdateAdminMcpGateway) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
-func (UpdateAdminMcpGateway) Status422(c *echo.Context, body Body) error {
-	return body.writeWith(c, 422)
-}
-
-func (UpdateAdminMcpGateway) Status503(c *echo.Context, body Body) error {
-	return body.writeWith(c, 503)
 }
 
 // UpdateAdminMcpResourceServer は操作 UpdateAdminMcpResourceServer が宣言した状態コードの応答だけを書く。
@@ -9634,33 +9229,6 @@ func (UpdateTenantUserAttributeSchema) Status412(c *echo.Context, body Body) err
 
 func (UpdateTenantUserAttributeSchema) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
-}
-
-// UpdateUpstreamOAuthConnector は操作 UpdateUpstreamOAuthConnector が宣言した状態コードの応答だけを書く。
-type UpdateUpstreamOAuthConnector struct{}
-
-func (UpdateUpstreamOAuthConnector) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (UpdateUpstreamOAuthConnector) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (UpdateUpstreamOAuthConnector) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (UpdateUpstreamOAuthConnector) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (UpdateUpstreamOAuthConnector) Status404(c *echo.Context, body Body) error {
-	return body.writeWith(c, 404)
-}
-
-func (UpdateUpstreamOAuthConnector) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
 }
 
 // UpdateUserProfile は操作 UpdateUserProfile が宣言した状態コードの応答だけを書く。

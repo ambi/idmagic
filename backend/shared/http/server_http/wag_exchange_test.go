@@ -241,8 +241,7 @@ func (f *wagFixture) setEnabled(realm string, enabled bool) {
 
 func (f *wagFixture) registerResource(realm string) string {
 	f.t.Helper()
-	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}}), http.StatusCreated)
-	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "WAG test gateway", "hosting": "self_hosted", "client_id": stack.ResourceServerClientID, "upstreams": []any{map[string]any{"path": "wag", "resource_server_id": server["id"]}}}), http.StatusCreated)
+	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}, "client_id": stack.ResourceServerClientID}), http.StatusCreated)
 	f.servers[realm] = setupString(f.t, server, "id")
 	f.assignPolicies(realm)
 	return f.servers[realm]

@@ -60,8 +60,6 @@ type serverDeps struct {
 	// モジュールが持つので、置いたトークンをそのまま受けるダブルを渡す。nil なら、Bearer は OAuth2 の
 	// アクセストークンとして読み、API アクセストークンは受けない。
 	ApiTokens *testing_http.Identities
-	// McpConnectors は中継の登録と同時にコネクタを作る UpstreamOAuth の代役である。
-	McpConnectors oauthports.McpConnectorRegistrar
 }
 
 // unreachableMcpServers は、接続先の登録がメタデータを読みに行く通信をすべて失敗させる。テストを外へ出さない。
@@ -139,7 +137,6 @@ func registerOAuth2Server(e *echo.Echo, d serverDeps) {
 		ApplicationGate:           gate,
 		ClientDisplayNameResolver: clientNames{module: module},
 		KeyStore:                  d.KeyStore,
-		McpConnectors:             d.McpConnectors,
 		TenantRepo:                d.TenantRepo,
 		UserRepo:                  idm.UserRepo,
 		AgentRepo:                 idm.AgentRepo,
@@ -161,9 +158,7 @@ func registerOAuth2Server(e *echo.Echo, d serverDeps) {
 
 	support.ConfigureServer(e, support.ServerConfig{Contract: d.Contract})
 	hostTenant, pathTenant := tenancy.Module{TenantRepo: d.TenantRepo}.HTTPMiddleware(d.Issuer, d.TenantBaseDomain)
-	module = module.WithManagedMcpRuntime()
 	support.RegisterTenantRoutes(e, hostTenant, pathTenant, func(g *echo.Group) { module.RegisterRoutes(g, routes) })
-	module.RegisterMcpPathMetadata(e.Group("/.well-known/oauth-protected-resource/realms/:tenant_id", pathTenant), d.Deps)
 }
 
 // fixedApplicationGate は、Application のアクセスの判定として決まった判断を返す。

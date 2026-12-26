@@ -20,11 +20,9 @@ const PORTALS: readonly Portal[] = ['admin', 'account', 'system']
 
 // currentPortal は現在のパスが管理コンソール、アカウントポータル、システムコンソールの
 // どれの配下かを返す。それ以外は認証フローの画面である。
-// ゲートウェイ コンソールは管理コンソールと同じ権限で使うので、管理コンソールとして扱う (REQ-FRONTEND-011)。
 function currentPortal(): Portal | null {
   const local = tenantLocalPath()
   const under = (root: string) => local === `/${root}` || local.startsWith(`/${root}/`)
-  if (under('gateway')) return 'admin'
   return PORTALS.find(under) ?? null
 }
 

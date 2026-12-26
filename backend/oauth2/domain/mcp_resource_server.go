@@ -38,9 +38,13 @@ type McpResourceServer struct {
 	Scopes                []string                     `json:"scopes"`
 	AccessTokenTTLSeconds int32                        `json:"access_token_ttl_seconds"`
 	DPoPRequired          *bool                        `json:"dpop_bound_access_tokens_required,omitempty"`
-	State                 McpResourceServerState       `json:"state"`
-	CreatedAt             time.Time                    `json:"created_at"`
-	UpdatedAt             time.Time                    `json:"updated_at"`
+	// ClientID は、この MCP サーバーの承認とトークン交換を要求するクライアントである (REQ-OAUTH2-143)。空なら両方を受けない。
+	ClientID string `json:"client_id,omitempty"`
+	// Downstream は、ClientID のクライアントが subject_token を交換できる宛先である。
+	Downstream *McpDownstream         `json:"downstream,omitempty"`
+	State      McpResourceServerState `json:"state"`
+	CreatedAt  time.Time              `json:"created_at"`
+	UpdatedAt  time.Time              `json:"updated_at"`
 }
 
 func (m McpResourceServer) IsActive() bool { return m.State == McpResourceServerActive }
@@ -114,11 +118,32 @@ func isAbsoluteURIWithoutFragment(value string) bool {
 	return parsed.IsAbs() && parsed.Fragment == ""
 }
 
+// AcceptsClient は、clientID がこの MCP サーバーの承認とトークン交換を要求できるかを返す (REQ-OAUTH2-143)。
+func (m McpResourceServer) AcceptsClient(clientID string) bool {
+	return clientID != "" && m.IsActive() && m.ClientID == clientID
+}
+
+func (m McpResourceServer) validateDownstream() error {
+	if m.Downstream == nil {
+		return nil
+	}
+	if m.ClientID == "" {
+		return errors.New("downstream requires client_id")
+	}
+	if m.Downstream.Resource == m.Resource {
+		return errors.New("downstream resource must differ from resource")
+	}
+	return m.Downstream.validate()
+}
+
 func (m McpResourceServer) Validate() error {
 	if !ValidMcpAccessTokenTTLSeconds(m.TokenLifetimeSeconds()) {
 		return errors.New("access_token_ttl_seconds must be between 60 and 600")
 	}
 	if err := m.validateScopeHints(); err != nil {
+		return err
+	}
+	if err := m.validateDownstream(); err != nil {
 		return err
 	}
 	return spec.All(

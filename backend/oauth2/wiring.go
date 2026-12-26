@@ -52,14 +52,11 @@ func NewJWTSigner(issuer string, ks signingports.KeyStore) *JWTSigner {
 // NewMemoryModule は OAuth2 が所有する保存先をメモリで作る。トークンの発行器、検証器、
 // イベントの出力先は組み立て地点が設定する。
 func NewMemoryModule() Module {
-	servers, gateways := db_memory.NewMcpResourceServerRepository(), db_memory.NewMcpGatewayRepository()
 	return Module{
 		ClientRepo:                 db_memory.NewClientRepository(),
 		ConsentRepo:                db_memory.NewConsentRepository(),
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
-		McpResourceServerRepo:      servers,
-		McpGatewayRepo:             gateways,
-		McpRelayRepo:               db_memory.NewMcpRelayRepository(servers, gateways),
+		McpResourceServerRepo:      db_memory.NewMcpResourceServerRepository(),
 		AgentGuardrailPolicies:     db_memory.NewAgentGuardrailPolicyRepository(),
 		CrossAppAccessPolicies:     db_memory.NewCrossAppAccessPolicyRepository(),
 		IDJAGReplayStore:           db_memory.NewClientAssertionReplayStore(),
@@ -86,8 +83,6 @@ func NewPostgresModule(pool postgres.DB) Module {
 		ConsentRepo:                &consentpostgres.ConsentRepository{Pool: pool},
 		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
 		McpResourceServerRepo:      &db_postgres.McpResourceServerRepository{Pool: pool},
-		McpGatewayRepo:             &db_postgres.McpGatewayRepository{Pool: pool},
-		McpRelayRepo:               &db_postgres.McpRelayRepository{Pool: pool},
 		AgentGuardrailPolicies:     &db_postgres.AgentGuardrailPolicyRepository{Pool: pool},
 		CrossAppAccessPolicies:     &db_postgres.CrossAppAccessPolicyRepository{Pool: pool},
 		IDJAGReplayStore:           &db_postgres.ReplayStore{Pool: pool, Kind: "id_jag"},
@@ -138,12 +133,9 @@ type BuiltinResource = tokenusecases.BuiltinResource
 
 // RouteDeps は OAuth2 の経路が共通基盤とほかのモジュールから受け取る依存である。
 type RouteDeps struct {
-	McpForwarder oauthports.McpForwarder
-	// McpConnectors は中継の登録と同時にコネクタを作る。UpstreamOAuth が実装する (REQ-OAUTH2-140)。
-	McpConnectors oauthports.McpConnectorRegistrar
 	support.Deps
 	*support.Authenticator
-	// RelationChecker は承認と集約の上流の現在の割当を確かめる。AccessControl が実装する。
+	// RelationChecker は承認の API とスコープの発行で、現在の割当を確かめる。AccessControl が実装する。
 	RelationChecker accessports.RelationChecker
 	ApplicationGate oauth2http.ApplicationGate
 	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
@@ -183,41 +175,21 @@ type RouteDeps struct {
 // RegisterRoutes は OAuth 2.0 と OIDC のプロトコル、認可トランザクションの画面、
 // クライアントと同意の管理 API の経路を登録する。
 func (m Module) RegisterRoutes(g *echo.Group, d RouteDeps) {
-	m = m.WithManagedMcpRuntime()
 	oauth2http.RegisterRoutes(g, m.httpDeps(d))
 }
 
-// WithManagedMcpRuntime は二つのテナントの入口へ登録する前に、プロセス共通の予算を作る。
-func (m Module) WithManagedMcpRuntime() Module {
-	if m.hostedMcp == nil {
-		m.hostedMcp = oauth2http.NewHostedMcpRuntime(nil)
-	}
-	return m
-}
-
-// WithManagedMcpHTTPClient は上流だけの通信を差し替える。テストも同じ実行予算を使う。
-func (m Module) WithManagedMcpHTTPClient(client *http.Client) Module {
-	m.hostedMcp = oauth2http.NewHostedMcpRuntime(client)
-	return m
-}
-
-// WithMcpToolDiscoveryHTTPClient は公開された MCP サーバーへの取得の通信だけを差し替える。
+// WithMcpMetadataHTTPClient は公開された MCP サーバーのメタデータの取得の通信だけを差し替える。
 // リダイレクトを追わないことと期限は本番と同じ部品が付ける。
-func (m Module) WithMcpToolDiscoveryHTTPClient(client *http.Client) Module {
-	m.mcpDiscovery = discovery_http.NewFetcher(client)
+func (m Module) WithMcpMetadataHTTPClient(client *http.Client) Module {
+	m.mcpMetadata = discovery_http.NewFetcher(client)
 	return m
 }
 
-func (m Module) mcpToolDiscoveryFetcher() oauthports.McpServerFetcher {
-	if m.mcpDiscovery == nil {
+func (m Module) mcpMetadataFetcher() oauthports.McpServerFetcher {
+	if m.mcpMetadata == nil {
 		return discovery_http.NewFetcher(nil)
 	}
-	return m.mcpDiscovery
-}
-
-// RegisterMcpPathMetadata は経路形式の resource の RFC 9728 メタデータを公開する。
-func (m Module) RegisterMcpPathMetadata(g *echo.Group, deps support.Deps) {
-	oauth2http.RegisterHostedMcpPathMetadata(g, oauth2http.Deps{Deps: deps, McpResourceServerRepo: m.McpResourceServerRepo, McpGatewayRepo: m.McpGatewayRepo})
+	return m.mcpMetadata
 }
 
 // RegisteredClientScopes は、登録済みのクライアントにいま許可しているスコープを返す。クライアントがなければ
@@ -302,12 +274,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		AgentSignInPolicyRepo:      d.AgentSignInPolicyRepo,
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
-		McpGatewayRepo:             m.McpGatewayRepo,
-		McpRelayRepo:               m.McpRelayRepo,
-		HostedMcp:                  m.hostedMcp,
-		McpToolDiscovery:           m.mcpToolDiscoveryFetcher(),
-		McpForwarder:               d.McpForwarder,
-		McpConnectors:              d.McpConnectors,
+		McpMetadataFetcher:         m.mcpMetadataFetcher(),
 		AgentGuardrailPolicies:     m.AgentGuardrailPolicies,
 		CrossAppAccessPolicies:     m.CrossAppAccessPolicies,
 		IDJAGTrust:                 d.IDJAGTrust,

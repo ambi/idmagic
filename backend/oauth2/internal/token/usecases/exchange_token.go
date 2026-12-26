@@ -91,8 +91,6 @@ type ExchangeTokenDeps struct {
 	Authorizer            accessports.Authorizer
 	AuthzDetailTypeRepo   oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo oauthports.McpResourceServerRepository
-	// McpGatewayRepo は許可を伴う交換の上流の宛先を引く (REQ-OAUTH2-079)。
-	McpGatewayRepo oauthports.McpGatewayRepository
 	// AgentRepo は交換に関与する Agent の自律性区分を引く (REQ-OAUTH2-050)。nil の
 	// 配線ではこのゲートを行わない。Agent を持たない構成の軽量な配線に合わせた、
 	// 本コードベース共通の nil-skips-enforcement に倣う。
@@ -131,9 +129,9 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	if len(nonEmpty(in.Resource)) == 0 {
 		return reject("", NewOAuthError("invalid_request", "resource parameter is required"))
 	}
-	// 許可を伴う交換は、要求したクライアントの登録の上流の宛先を名指せる (REQ-OAUTH2-079)。
-	// 宛先は登録済みのリソースではないので、宛先のスコープを対象のスコープにする。
-	downstream, _, err := gatewayDownstream(ctx, deps.McpGatewayRepo, deps.McpResourceServerRepo, tenantID, in, nil, "")
+	// MCP サーバーに設定したクライアントは、その登録の交換先を名指せる (REQ-OAUTH2-079)。
+	// 交換先は登録済みのリソースではないので、交換先のスコープを対象のスコープにする。
+	downstream, rebinding, err := boundDownstream(ctx, deps.McpResourceServerRepo, tenantID, in.ClientID, in.Resource, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -141,16 +139,16 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	var resourceScopes []string
 	var maxLifetimeSeconds int32
 	var resourceServer *oauthdomain.McpResourceServer
-	if downstream != nil {
+	if rebinding {
 		resource, resourceScopes = downstream.Resource, downstream.Scopes
 	} else {
-		if deps.McpGatewayRepo != nil {
-			gateway, err := deps.McpGatewayRepo.FindByClientID(ctx, tenantID, in.ClientID)
+		if deps.McpResourceServerRepo != nil {
+			bound, err := deps.McpResourceServerRepo.ListByClientID(ctx, tenantID, in.ClientID)
 			if err != nil {
 				return nil, err
 			}
-			if gateway != nil {
-				return reject("", NewOAuthError("invalid_target", "The resource is not a registered gateway exchange destination."))
+			if len(bound) > 0 {
+				return reject("", NewOAuthError("invalid_target", "The resource is not an exchange destination registered for the client."))
 			}
 		}
 		mcpResourceServer, err := ResolveResourceIndicator(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, nil)
@@ -169,9 +167,8 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	}
 
 	// 行為者の出所を増やすと、許可が根拠にした連鎖と発行する連鎖が食い違う。
-	rebinding := downstream != nil
 	if rebinding && (in.ActorToken != "" || in.SubjectTokenType == tokenTypeJWTURN) {
-		return reject("", NewOAuthError("invalid_request", "gateway exchange cannot be combined with actor_token or a workload subject_token"))
+		return reject("", NewOAuthError("invalid_request", "this exchange cannot be combined with actor_token or a workload subject_token"))
 	}
 
 	// --- subject_token (必須) ---
@@ -192,15 +189,12 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 			return reject("", NewOAuthError("invalid_grant", "The subject_token is invalid or expired."))
 		}
 		if rebinding {
-			if subject.Exp <= now.Unix() || len(subject.Aud) != 1 {
-				return reject("", NewOAuthError("invalid_grant", "subject_token is not addressed to the gateway resource for this exchange"))
-			}
-			matched, allowed, err := gatewayDownstream(ctx, deps.McpGatewayRepo, deps.McpResourceServerRepo, tenantID, in, subject.Aud, subject.Scope)
+			matched, addressed, err := boundDownstream(ctx, deps.McpResourceServerRepo, tenantID, in.ClientID, in.Resource, subject)
 			if err != nil {
 				return nil, err
 			}
-			if !allowed {
-				return reject("", NewOAuthError("invalid_grant", "subject_token is not addressed to the gateway resource for this exchange"))
+			if !addressed || subject.Exp <= now.Unix() {
+				return reject("", NewOAuthError("invalid_grant", "subject_token is not addressed to the MCP server for this exchange"))
 			}
 			downstream, resourceScopes = matched, matched.Scopes
 		}
@@ -292,7 +286,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	subjectScopes := strings.Fields(subject.Scope)
 	grantedScopes := subjectScopes
 	delegatedScopes := subjectScopes
-	if downstream != nil {
+	if rebinding {
 		grantedScopes = downstream.Scopes
 		if requested := strings.Fields(in.Scope); len(requested) > 0 {
 			if slices.ContainsFunc(requested, func(s string) bool { return !slices.Contains(downstream.Scopes, s) }) {
@@ -349,11 +343,11 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	if client == nil {
 		return reject(currentActorSub, NewOAuthError("invalid_client", "unknown client_id"))
 	}
-	if downstream != nil {
+	if rebinding {
 		if client.ClientType != spec.ClientConfidential {
-			return reject(currentActorSub, NewOAuthError("invalid_client", "gateway exchange requires a confidential client"))
+			return reject(currentActorSub, NewOAuthError("invalid_client", "this exchange requires a confidential client"))
 		}
-		client = gatewayExchangeClient(client, downstream.Scopes)
+		client = mcpExchangeClient(client, downstream.Scopes)
 	}
 	policyClient := client
 	if resourceServer != nil {
@@ -438,7 +432,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	}
 	// 接続先のスコープを主体と行為者の割当に絞る (REQ-OAUTH2-124)。
 	// 上流の宛先のスコープは、管理者が登録した宛先が決めるので絞らない。
-	if downstream == nil {
+	if !rebinding {
 		if err := deps.Narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 			return nil, err
 		}
@@ -680,80 +674,43 @@ func rejectSupervisedAgents(
 	return actingAgentID, check(acting, in.ClientID)
 }
 
-// gatewayDownstream は、許可を伴う交換の resource が、要求したクライアントに束縛した Gateway の、接続先が
-// 有効な上流の宛先であれば、その宛先と真を返す。許可のない交換と、ほかの resource には偽を返す (REQ-OAUTH2-079)。
-func gatewayDownstream(ctx context.Context, gateways oauthports.McpGatewayRepository, servers oauthports.McpResourceServerRepository, tenantID string, in ExchangeTokenInput, audiences []string, subjectScope string) (*oauthdomain.McpDownstream, bool, error) {
-	resources := nonEmpty(in.Resource)
-	if len(resources) != 1 || gateways == nil || servers == nil {
-		return nil, false, nil
+// boundDownstream は、resource が、要求したクライアントを client_id に持つ有効な MCP サーバーの交換先であれば、その
+// 交換先を返す。二つ目の値は、交換先があったかを示す (REQ-OAUTH2-079)。
+func boundDownstream(ctx context.Context, servers oauthports.McpResourceServerRepository, tenantID, clientID string, resources []string, subject *oauthports.IntrospectionResult) (oauthdomain.McpDownstream, bool, error) {
+	resources = nonEmpty(resources)
+	if len(resources) != 1 || servers == nil {
+		return oauthdomain.McpDownstream{}, false, nil
 	}
-	gateway, err := gateways.FindByClientID(ctx, tenantID, in.ClientID)
-	if err != nil || gateway == nil {
-		return nil, false, err
+	bound, err := servers.ListByClientID(ctx, tenantID, clientID)
+	if err != nil {
+		return oauthdomain.McpDownstream{}, false, err
 	}
-	var presented *oauthdomain.McpResourceServer
-	if audiences != nil {
-		if len(audiences) != 1 {
-			return nil, false, nil
-		}
-		presented, err = servers.FindByResource(ctx, tenantID, audiences[0])
-		if err != nil || presented == nil || !presented.IsActive() {
-			return nil, false, err
-		}
-		if !presented.HoldsAnyScope(strings.Fields(subjectScope)) {
-			return nil, false, nil
-		}
-	}
-	for _, upstream := range gateway.Upstreams {
-		if upstream.TokenExchangeResource() != resources[0] {
+	for _, server := range bound {
+		if !server.AcceptsClient(clientID) || server.Downstream == nil || server.Downstream.Resource != resources[0] {
 			continue
 		}
-		server, err := servers.FindByID(ctx, tenantID, upstream.ResourceServerID)
-		if err != nil {
-			return nil, false, err
-		}
-		if server == nil || !server.IsActive() || (presented != nil && !gatewayPresentsUpstream(gateway, presented.ID, upstream)) {
+		// subject_token は、その交換先を持つ MCP サーバーだけに宛てられ、そのスコープを持つ。
+		if subject != nil && (len(subject.Aud) != 1 || subject.Aud[0] != server.Resource || !server.HoldsAnyScope(strings.Fields(subject.Scope))) {
 			continue
 		}
-		if upstream.Downstream != nil {
-			return upstream.Downstream, true, nil
-		}
-		destination, err := servers.FindByResource(ctx, tenantID, resources[0])
-		if err != nil || destination == nil || !destination.IsActive() {
-			return nil, false, err
-		}
-		return &oauthdomain.McpDownstream{Resource: destination.Resource, Scopes: destination.Scopes}, true, nil
+		return *server.Downstream, true, nil
 	}
-	return nil, false, nil
+	return oauthdomain.McpDownstream{}, false, nil
 }
 
-// gatewayPresentsUpstream は接続先が上流自身か、その上流を含む集約かを判定する。
-func gatewayPresentsUpstream(gateway *oauthdomain.McpGateway, presentedID string, upstream oauthdomain.McpGatewayUpstream) bool {
-	if upstream.ResourceServerID == presentedID {
-		return true
-	}
-	for _, aggregate := range gateway.Aggregations {
-		if aggregate.ResourceServerID == presentedID {
-			_, ok := aggregate.Member(upstream.Path)
-			return ok
-		}
-	}
-	return false
-}
-
-// GatewayExchangeClient は、上流の宛先への許可を伴う交換なら、グラントの宣言を確かめる前の client に
-// Token Exchange のグラントと宛先のスコープを導く。ほかの要求には client をそのまま返す (REQ-OAUTH2-079)。
-func GatewayExchangeClient(ctx context.Context, gateways oauthports.McpGatewayRepository, servers oauthports.McpResourceServerRepository, tenantID string, client *oauthdomain.OAuth2Client, resources []string) (*oauthdomain.OAuth2Client, error) {
-	downstream, found, err := gatewayDownstream(ctx, gateways, servers, tenantID, ExchangeTokenInput{ClientID: client.ClientID, Resource: resources}, nil, "")
-	if err != nil || !found {
+// McpExchangeClient は、MCP サーバーの登録の交換先への交換なら、グラントの宣言を確かめる前の client に
+// Token Exchange のグラントと交換先のスコープを導く。ほかの要求には client をそのまま返す (REQ-OAUTH2-079)。
+func McpExchangeClient(ctx context.Context, servers oauthports.McpResourceServerRepository, tenantID string, client *oauthdomain.OAuth2Client, resources []string) (*oauthdomain.OAuth2Client, error) {
+	downstream, bound, err := boundDownstream(ctx, servers, tenantID, client.ClientID, resources, nil)
+	if err != nil || !bound {
 		return client, err
 	}
-	return gatewayExchangeClient(client, downstream.Scopes), nil
+	return mcpExchangeClient(client, downstream.Scopes), nil
 }
 
-// gatewayExchangeClient は、上流の宛先への交換の発行条件を判定するために、ゲートウェイのクライアントへ
-// Token Exchange のグラントと宛先のスコープを導いた写しを返す。保存したクライアントは変えない。
-func gatewayExchangeClient(client *oauthdomain.OAuth2Client, scopes []string) *oauthdomain.OAuth2Client {
+// mcpExchangeClient は、交換先への交換の発行条件を判定するために、MCP サーバーのクライアントへ
+// Token Exchange のグラントと交換先のスコープを導いた写しを返す。保存したクライアントは変えない。
+func mcpExchangeClient(client *oauthdomain.OAuth2Client, scopes []string) *oauthdomain.OAuth2Client {
 	derived := *client
 	derived.GrantTypes = slices.Clone(client.GrantTypes)
 	if !slices.Contains(derived.GrantTypes, spec.GrantTokenExchange) {

@@ -124,7 +124,7 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, ConsentRepo: consents, RefreshStore: oauth2memory.NewRefreshTokenStore(),
-			AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(), McpResourceServerRepo: resources, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(),
+			AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(), McpResourceServerRepo: resources,
 			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
 		},
 		// 代行のトークンの使用は MCP サーバーの割当も確かめる (REQ-OAUTH2-116)。ここでは割当を持つ状態にする。

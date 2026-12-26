@@ -73,7 +73,7 @@ func (c *LimitCounter) Exceeded(tool string, limits []rules.Limit, subject rules
 }
 
 // count は回数を一つ増やし、max_requests 以内なら真を返す。窓を過ぎた組は新しい窓の一回目にする。
-// マネージド型の共有のカウンターと同じく、超えた呼び出しも回数に含める。
+// 超えた呼び出しも回数に含める。
 func (c *LimitCounter) count(limit rules.CountedLimit, now time.Time) bool {
 	if c.windows == nil {
 		c.windows = map[string]limitWindow{}

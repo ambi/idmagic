@@ -75,20 +75,6 @@ describe('ErrorScreen', () => {
     expectNoSignIn()
   })
 
-  it('refuses the gateway console like the admin console', async () => {
-    //spec:covers REQ-FRONTEND-011: admin のロールを持たない利用者には、ゲートウェイ コンソールでも権限の不足を示す。未認証なら管理コンソールと同じく再ログインへ導く。
-    openPath('/realms/acme/gateway/servers')
-    respondWith(403, { type: 'urn:idmagic:error:forbidden', title: 'Forbidden' })
-    const forbidden = render(<ErrorScreen error={await loaderError()} />)
-    expect(screen.getByText(t.forbiddenTitle)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: t.openAdmin })).toBeInTheDocument()
-    expectNoSignIn()
-    forbidden.unmount()
-
-    render(<ErrorScreen error={new UnauthenticatedError('expired', 'unauthenticated')} />)
-    expect(screen.getByRole('button', { name: t.signInAgain })).toBeInTheDocument()
-  })
-
   it('does not show a step-up request as missing permission', async () => {
     openPath('/realms/acme/admin/users')
     respondWith(403, { type: 'urn:idmagic:error:step_up_required' })

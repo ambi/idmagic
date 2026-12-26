@@ -31,18 +31,10 @@ func newGrantCase(t *testing.T, subject *oauthports.IntrospectionResult) *grantC
 	subject.Scope = "read"
 	deps := newExchangeTokenDeps(t, &recordingIssuer{}, map[string]*oauthports.IntrospectionResult{"subj": subject})
 	servers := oauth2memory.NewMcpResourceServerRepository()
-	if err := servers.Save(context.Background(), &oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "rs-api-example", Resource: "https://api.example", Name: "API", State: oauthdomain.McpResourceServerActive, Scopes: []string{"read"}}); err != nil {
+	if err := servers.Save(context.Background(), &oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "rs-api-example", Resource: "https://api.example", Name: "API", State: oauthdomain.McpResourceServerActive, Scopes: []string{"read"}, ClientID: "client", Downstream: &oauthdomain.McpDownstream{Resource: "https://downstream.example", Scopes: []string{"read"}}}); err != nil {
 		t.Fatal(err)
 	}
 	deps.McpResourceServerRepo, deps.Narrower = servers, narrowerFor(servers)
-	gateways := oauth2memory.NewMcpGatewayRepository()
-	if err := gateways.Create(context.Background(), &oauthdomain.McpGateway{
-		TenantID: kernel.DefaultTenantID, ID: "gateway-1", Name: "gateway", ClientID: "client", Hosting: oauthdomain.McpGatewaySelfHosted,
-		Upstreams: []oauthdomain.McpGatewayUpstream{{Path: "docs", ResourceServerID: "rs-api-example", Downstream: &oauthdomain.McpDownstream{Resource: "https://downstream.example", Scopes: []string{"read"}}}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	deps.McpGatewayRepo = gateways
 	c := &grantCase{deps: deps, now: now, input: ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://downstream.example"}, ProofJKT: "gateway-key",
 	}}
@@ -109,7 +101,7 @@ func TestGatewayExchangeRequiresMatchingAudience(t *testing.T) {
 	requireOAuthCode(t, err, "invalid_grant")
 }
 
-//spec:covers REQ-OAUTH2-079: Gateway が一般の交換グラントを宣言していても登録外の宛先に交換できない。
+//spec:covers REQ-OAUTH2-079: 登録に結んだクライアントは、一般の交換グラントを宣言していても登録した交換先以外へ交換できない。
 func TestGatewayExchangeRejectsOtherRegisteredDestinations(t *testing.T) {
 	c := newGrantCase(t, dpopSubject())
 	c.input.Resource = []string{"https://api.example"}

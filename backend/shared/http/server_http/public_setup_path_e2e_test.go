@@ -211,14 +211,13 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 	return code, &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
 }
 
-// resource は接続先を登録する。ツールは登録しない（ツールに必要なスコープは Gateway の規則が決める）。
+// resource は、承認と交換に gatewayClient を使う接続先を登録する。ツールは登録しない（ツールに必要なスコープは Gateway の規則が決める）。
 func (f *publicSetupPath) resource(t *testing.T, gatewayClient string) {
 	t.Helper()
 	result := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"dpop_bound_access_tokens_required": false, "name": "Public documents", "resource": setupResource, "scopes": []string{"read", "write"},
+		"dpop_bound_access_tokens_required": false, "name": "Public documents", "resource": setupResource, "scopes": []string{"read", "write"}, "client_id": gatewayClient,
 	}, f.admin, http.StatusCreated)
 	f.mcpServerID = setupString(t, result, "id")
-	f.request(t, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "Public documents", "hosting": "self_hosted", "client_id": gatewayClient, "upstreams": []any{map[string]any{"path": "documents", "resource_server_id": f.mcpServerID}}}, f.admin, http.StatusCreated)
 }
 
 func (f *publicSetupPath) relation(t *testing.T, operation, subjectType, subjectID string) {

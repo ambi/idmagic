@@ -81,8 +81,6 @@ test('administrator assigns an agent and a user and revokes from the agent page'
     const assignedRow = await view.evaluate(
       `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(connection)}))?.textContent`,
     )
-    // セルフホスト型の行は、ツールの代わりにその決まる場所と、割り当てたスコープを示す。
-    expect(String(assignedRow)).toContain(agentAccessDictionary.en.selfHostedTools)
     expect(String(assignedRow)).toContain('docs.read docs.write')
     expect(String(assignedRow)).not.toContain(agentAccessDictionary.en.unassigned)
     expect(await view.evaluate(`document.querySelector('form')===null`)).toBe(true)

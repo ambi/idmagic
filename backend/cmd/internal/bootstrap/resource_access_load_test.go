@@ -137,13 +137,13 @@ type resourceLoadFixture struct {
 	adminCookie                                                 *http.Cookie
 }
 
-// resourceLoadGatewayRule は Gateway の規則の結果の JSON である。
+// resourceLoadGatewayRule は、廃止した規則の結果の JSON である。
 func resourceLoadGatewayRule(outcome string) string {
 	return `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"` + outcome + `"}`
 }
 
-//spec:covers REQ-OAUTH2-062: 両保存構成で Gateway の規則の結果が HTTP の評価へ届き、拒否と評価不能の理由を返し、形の不正を 400 で拒否する。
-//verify:operation ApproveResourceAccess: gateway_rule の結果ごとの許可、拒否と理由、不正な gateway_rule の 400
+//spec:covers REQ-OAUTH2-062: 両保存構成で、廃止した gateway_rule を持つ要求を 400 で拒否する。
+//verify:operation ApproveResourceAccess: gateway_rule を持つ要求の 400
 func TestApprovalEndpointRejectsRuleResultsInBothStorageModes(t *testing.T) {
 	for _, storage := range []string{"memory", "postgres"} {
 		t.Run(storage, func(t *testing.T) {
@@ -289,14 +289,7 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 	if err := deps.OAuth2.McpResourceServerRepo.Save(ctx, &oauthdomain.McpResourceServer{
 		ID: serverID, TenantID: tenant.ID,
 		Resource: f.resource, Name: f.evaluator, State: oauthdomain.McpResourceServerActive,
-		Scopes:    []string{"tools:read"},
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		tb.Fatal(err)
-	}
-	if err := deps.OAuth2.McpGatewayRepo.Create(ctx, &oauthdomain.McpGateway{
-		ID: pgfixtures.NewUUID(tb), TenantID: tenant.ID, Name: f.evaluator, Hosting: oauthdomain.McpGatewaySelfHosted, ClientID: f.evaluator,
-		Upstreams: []oauthdomain.McpGatewayUpstream{{Path: "load", ResourceServerID: serverID}},
+		Scopes: []string{"tools:read"}, ClientID: f.evaluator,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		tb.Fatal(err)

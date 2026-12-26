@@ -20,7 +20,7 @@
 | DomainModel | 業務上の概念とその関係、操作と守る規則を表したもの。例えば、注文と明細の関係と「確定後は明細を変更できない」という規則を含む。 | ドメインモデル |
 | EndUser | 認証済み、または認証を試みる一般の利用者。 | なし |
 | InterfaceStability | インターフェースの外部契約としての安定性の区分。`stable` は互換性を保証する外部契約、`beta` は保証の対象になる前の外部契約、`internal` はブラウザーセッション専用またはドメイン内部で外部契約に含めないインターフェースを表す。規則は [API ガイドライン](../design/application/api-guidelines.md) で定める。 | 安定性区分 |
-| ManagedMcpGateway | IdMagic の機能として提供され、利用者が Gateway を別途配置せずに使う MCP Gateway。IdMagic 自体を自社設置する場合も含む。 | マネージド型 Gateway |
+| ManagedMcpGateway | IdMagic の運用者が、複数テナントの構成で配置してテナントへ提供する MCP Gateway。IdMagic の API とは別のプロセスと DB で動く。IdMagic 自体を自社設置する場合も含む。 | マネージド型 Gateway |
 | Module | 変わりうる設計判断を隠す実装と責務の単位。[責務表](README.md#モジュール)が実装、文書、TypeSpec の対応を定め、[バックエンド設計](../design/application/backend.md#モジュール間の依存規則)が公開範囲と依存を定める。`go.mod` が定める Go モジュールとは区別する。 | モジュール |
 | Operator | IdMagic をデプロイし、起動時設定を与える運用者。権限ではなく実行環境そのものが境界になる操作を持つ。 | なし |
 | PersistedStateModel | `created_at` を持ち、作成後に現在状態を更新する場合は `updated_at` も持つ永続状態モデルの規約。作成後は不変で、消費または削除だけを行う記録モデルは `updated_at` を持たない。`issued_at`、`granted_at`、`occurred_at`、`expires_at`、`revoked_at` などのドメイン時刻は `created_at` を置き換えない。 | なし |

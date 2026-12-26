@@ -22,13 +22,9 @@ const (
 	ReasonApprovalPending              = "approval_pending"
 	ReasonApprovalDenied               = "approval_denied"
 	ReasonApprovalRequestLimitExceeded = "approval_request_limit_exceeded"
-	ReasonConditionDenied              = "condition_denied"
-	ReasonConditionIndeterminate       = "condition_indeterminate"
-	ReasonLimitExceeded                = "limit_exceeded"
-	ReasonTokenExchangeNotPermitted    = "token_exchange_not_permitted"
 )
 
-// ApprovedOperationDetailType は、Gateway の規則が承認を求めた操作の承認の明細の組み込みの種類である (REQ-OAUTH2-065)。
+// ApprovedOperationDetailType は、承認を求めた操作の承認の明細の組み込みの種類である (REQ-OAUTH2-065)。
 const ApprovedOperationDetailType = spec.ApprovedOperationDetailType
 
 // HoldsApprovedOperationDetail は、操作と一致する承認の明細をトークンが持つかを判定する。

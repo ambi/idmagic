@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 | --- | --- |
 | 責務 | コネクタの作成、参照、更新、無効化、削除 |
-| 行為者 | テナント管理者、管理 API のクライアント |
+| 行為者 | テナント管理者 |
 | 扱わないもの | 本人の連携は[接続](connection.md)が、実行の評価は[代理実行](execution.md)が扱う |
 
 ## 操作
@@ -27,7 +27,6 @@
 - 同じ名前のコネクタがテナントにある場合、UpstreamOAuth は、409 と `connector_conflict` で拒否する。
 - 別のテナントか存在しないコネクタを指定された場合、UpstreamOAuth は、404 と `connector_not_found` で拒否する。
 - `admin` のロールを持たない利用者が要求した場合、UpstreamOAuth は、403 と `access_denied` で拒否する。
-- `connectors:write` を持たない API アクセストークンで変更を要求された場合、UpstreamOAuth は、403 と `insufficient_scope` で拒否する。
 
 #### REQ-UPSTREAMOAUTH-019 管理者は、検出、サービスのテンプレート、カスタムのどれかでコネクタを登録できる
 

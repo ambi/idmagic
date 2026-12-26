@@ -7,13 +7,13 @@ import (
 
 	auditusecases "github.com/ambi/idmagic/backend/audit"
 	auditports "github.com/ambi/idmagic/backend/audit/ports"
+	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	"github.com/ambi/idmagic/backend/shared/logging"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/backend/sharedsignals/domain"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
-	upstreamoauthmanaged "github.com/ambi/idmagic/backend/upstreamoauth/managed"
 )
 
 // AuditFailureMetrics は本文や識別子を指標へ渡さず、失敗した段階だけを記録する。
@@ -40,7 +40,7 @@ func (d *Dependencies) NewEmitFunc(logger logging.Logger) func(spec.DomainEvent)
 		if err := d.OAuth2.EventSink.Emit(eventCtx, event); err != nil {
 			logger.Error(eventCtx, "event sink emit failed", "error", err)
 		}
-		d.observeUpstreamOAuthLifecycle(eventCtx, logger, event)
+		d.projectAccountLifecycle(eventCtx, logger, event)
 		// アカウントのセキュリティ通知は同じ配信点から購読する。監査への
 		// 書き込みと同じワイヤ表現を見るので、通知の対象は emit 済みの事実に一致する。
 		// 送信自体は切り離して走るため、この呼び出しは SMTP を待たない。
@@ -76,25 +76,29 @@ func (d *Dependencies) NewEmitFunc(logger logging.Logger) func(spec.DomainEvent)
 	return emit
 }
 
-func (d *Dependencies) observeUpstreamOAuthLifecycle(ctx context.Context, logger logging.Logger, event spec.DomainEvent) {
-	change, ok := upstreamoauthmanaged.IdentityChange(event)
-	if !ok {
-		return
-	}
-	if err := upstreamoauthmanaged.ApplyUserChange(ctx, d.UpstreamOAuth, change); err != nil {
-		logger.Error(ctx, "upstream OAuth lifecycle failed", "error", err)
-	}
+// projectAccountLifecycle は、利用者の無効化、有効化、削除を RISC のイベントとして購読者へ送る。MCP Gateway は
+// このイベントで外部サービスの接続を止める。
+func (d *Dependencies) projectAccountLifecycle(ctx context.Context, logger logging.Logger, event spec.DomainEvent) {
 	if d.SharedSignals.StreamRepo == nil {
 		return
 	}
-	kind := ssdomain.RiscEventTypeAccountDisabled
-	switch change.Status {
-	case "active":
-		kind = ssdomain.RiscEventTypeAccountEnabled
-	case "purged":
-		kind = ssdomain.RiscEventTypeAccountPurged
+	var tenantID, userID string
+	var kind ssdomain.CaepEventType
+	switch e := event.(type) {
+	case *idmdomain.UserDisabled:
+		tenantID, userID, kind = e.TenantID, e.TargetUserID, ssdomain.RiscEventTypeAccountDisabled
+	case *idmdomain.UserSoftDeleted:
+		tenantID, userID, kind = e.TenantID, e.TargetUserID, ssdomain.RiscEventTypeAccountDisabled
+	case *idmdomain.UserEnabled:
+		tenantID, userID, kind = e.TenantID, e.TargetUserID, ssdomain.RiscEventTypeAccountEnabled
+	case *idmdomain.UserRestored:
+		tenantID, userID, kind = e.TenantID, e.TargetUserID, ssdomain.RiscEventTypeAccountEnabled
+	case *idmdomain.UserDeleted:
+		tenantID, userID, kind = e.TenantID, e.TargetUserID, ssdomain.RiscEventTypeAccountPurged
+	default:
+		return
 	}
-	if err := d.SharedSignals.ProjectAccountLifecycle(ctx, change.TenantID, change.UserID, kind, change.At); err != nil {
+	if err := d.SharedSignals.ProjectAccountLifecycle(ctx, tenantID, userID, kind, event.OccurredAt()); err != nil {
 		logger.Error(ctx, "RISC event projection failed", "error", err)
 	}
 }

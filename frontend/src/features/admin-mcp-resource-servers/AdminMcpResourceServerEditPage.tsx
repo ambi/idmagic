@@ -10,21 +10,26 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { formSchema, optionalList, requiredText, useFormValidation } from '../../lib/form'
-import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { listURL, ScopesField } from './AdminMcpResourceServersShared'
+import {
+  ExchangeFields,
+  exchangeInput,
+  exchangeSchemas,
+  exchangeValues,
+  listURL,
+  ScopesField,
+} from './AdminMcpResourceServersShared'
 
-const schema = formSchema({
+const fields = {
   name: requiredText(LENGTH.displayName),
   scopes: optionalList(parseScopes),
-})
+}
 
-// AdminMcpResourceServerEditPage は名前、状態、スコープを編集する。IdMagic が中継する
-// MCP サーバーの名前と URL はゲートウェイ コンソールが持つ (REQ-OAUTH2-140)。
+// AdminMcpResourceServerEditPage は名前、状態、スコープと、承認と交換の設定を編集する (REQ-OAUTH2-143)。
 export function AdminMcpResourceServerEditPage({
   csrfToken,
   actorUsername,
@@ -32,19 +37,18 @@ export function AdminMcpResourceServerEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  // resourceServer は Gateway の情報を加えた接続先である。
   resourceServer: McpResourceServer
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
-  const relayed = resourceServer.gateway_hosting === 'managed'
   const [form, setForm] = useState({
     name: resourceServer.name,
     scopes: resourceServer.scopes.join(' '),
+    ...exchangeValues(resourceServer),
   })
   const [state, setState] = useState(resourceServer.state)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const validation = useFormValidation(schema, form)
+  const validation = useFormValidation(formSchema({ ...fields, ...exchangeSchemas(form) }), form)
 
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -56,13 +60,12 @@ export function AdminMcpResourceServerEditPage({
     setError('')
     setSaving(true)
     try {
-      await updateMcpResourceServer(
-        csrfToken,
-        resourceServer.id,
-        relayed
-          ? { state, ...scopesInput(resourceServer, data.scopes) }
-          : { name: data.name, state, ...scopesInput(resourceServer, data.scopes) },
-      )
+      await updateMcpResourceServer(csrfToken, resourceServer.id, {
+        name: data.name,
+        state,
+        ...scopesInput(resourceServer, data.scopes),
+        ...exchangeInput(data, resourceServer),
+      })
       window.location.assign(listURL())
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
@@ -86,23 +89,14 @@ export function AdminMcpResourceServerEditPage({
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Card className="w-full admin-form p-4">
         <form className="grid items-start gap-4" onSubmit={submit}>
-          {relayed ? (
-            <p className="text-sm text-slate-600">
-              {t.relayedEditHelp}{' '}
-              <a className="underline" href={gatewayURLOf(resourceServer)}>
-                {t.openInGateway}
-              </a>
-            </p>
-          ) : null}
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="name" required={!relayed}>
+            <Label htmlFor="name" required>
               {t.nameLabel}
             </Label>
             <Input
               id="name"
               value={form.name}
               required
-              disabled={relayed}
               onChange={(event) => setForm({ ...form, name: event.target.value })}
               {...validation.fieldProps('name')}
             />
@@ -125,6 +119,11 @@ export function AdminMcpResourceServerEditPage({
             />
           </div>
           <ScopesField value={form.scopes} onChange={(scopes) => setForm({ ...form, scopes })} />
+          <ExchangeFields
+            values={form}
+            validation={validation}
+            onChange={(next) => setForm({ ...form, ...next })}
+          />
           <div className="flex gap-2.5">
             <Button type="submit" disabled={saving || !validation.data}>
               {t.update}

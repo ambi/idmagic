@@ -417,49 +417,15 @@ func (l *resourceAccessClock) AllowWithin(ctx context.Context, policy, key strin
 	return l.Allow(ctx, policy, key, now)
 }
 
-// routeLimitsOpen は経路ごとの予算を通し、規則の上限だけを実物のカウンターで数える。
+// routeLimitsOpen は経路ごとの予算を通し、要求ごとの上限だけを実物のカウンターで数える。
 type routeLimitsOpen struct{ *ratememory.RateLimiter }
 
 func (routeLimitsOpen) Allow(context.Context, string, string, time.Time) (rlports.RateLimitResult, error) {
 	return rlports.RateLimitResult{Allowed: true}, nil
 }
 
-// failingLimitCounter は経路ごとの予算を通し、規則の上限の計数だけを失敗させる。
-type failingLimitCounter struct{ routeLimitsOpen }
-
-func (failingLimitCounter) AllowWithin(context.Context, string, string, rlports.RateLimitPolicyConfig, time.Time) (rlports.RateLimitResult, error) {
-	return rlports.RateLimitResult{}, errors.New("counter unavailable")
-}
-
-//spec:covers REQ-OAUTH2-062: 評価の入口は上限を添えた gateway_rule を 400 で拒否すること
-func TestEvaluateRejectsGatewayRuleWithLimits(t *testing.T) {
-	t.Parallel()
-	f := newResourceAccessFixture(t, routeLimitsOpen{ratememory.NewRateLimiter(nil)})
-	token := f.resourceToken(t, resourceAccessURI)
-	form := approvedForm(token, "key")
-	form.Set("gateway_rule", `{"version":"`+strings.Repeat("a", 64)+`","outcome":"allow","limits":[{"max_requests":1,"window_seconds":60}]}`)
-	response, body := f.evaluate(t, evaluatorClientID, evaluatorClientSecret, form)
-	if response.Code != http.StatusBadRequest || body["error"] != "invalid_request" {
-		t.Fatalf("status=%d body=%v", response.Code, body)
-	}
-}
-
-// 計数を読めば失敗するカウンターでも許可が続くので、評価の入口は上限の回数を読み書きしない。
-//
-//spec:covers REQ-OAUTH2-062: 評価の入口で評価するとき、上限の回数を読み書きしないこと
-func TestEvaluateNeverCountsGatewayLimits(t *testing.T) {
-	t.Parallel()
-	f := newResourceAccessFixture(t, failingLimitCounter{})
-	token := f.approvedToken(t)
-	for i := range 3 {
-		if _, body := f.evaluate(t, evaluatorClientID, evaluatorClientSecret, approvedForm(token, "key")); body["decision"] != true {
-			t.Fatalf("%d 回目: %v", i+1, body)
-		}
-	}
-}
-
-//spec:covers REQ-OAUTH2-062: Gateway の拒否と評価不能を記録し、申告の不正な形は 400 で拒否する。
-func TestApprovalEndpointRejectsGatewayRuleResults(t *testing.T) {
+//spec:covers REQ-OAUTH2-062: 廃止した gateway_rule は、値の形によらず 400 で拒否する。
+func TestApprovalEndpointRejectsRemovedRuleResults(t *testing.T) {
 	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token := f.resourceToken(t, resourceAccessURI)

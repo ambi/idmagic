@@ -597,66 +597,9 @@ export type ProvisioningTestConnectionResult = {
   error?: string
 }
 
-// GatewayToolRule はマネージド型の Gateway の規則のツールごとの項目である。scopes は呼び出しに要るスコープで、
-// 空なら登録のすべてのスコープが要る (REQ-OAUTH2-123)。
-export type GatewayToolRule = {
-  scopes?: string[]
-  deny_when?: string
-  require_approval_when?: string
-  require_approval?: boolean
-  limits?: ResourceAccessLimit[]
-}
-
-export type ResourceAccessLimit = {
-  by?: Array<'agent' | 'user'>
-  max_requests: number
-  window_seconds: number
-}
-
-export type HostedMcpConfiguration = {
-  upstream_url: string
-  authentication: 'token_exchange' | 'upstream_oauth'
-  connector_id?: string
-  allowed_origins?: string[]
-  gateway_rules?: { tools?: Record<string, GatewayToolRule>; version?: string }
-}
-
 export type McpDownstreamDestination = {
   resource: string
   scopes: string[]
-}
-
-export type McpGatewayUpstream = {
-  path: string
-  resource_server_id: string
-  upstream_url?: string
-  authentication?: 'token_exchange' | 'upstream_oauth'
-  connector_id?: string
-  rest?: {
-    openapi: string
-    tools: { operation_id: string; name: string; description: string }[]
-  }
-  allowed_origins?: string[]
-  gateway_rules?: HostedMcpConfiguration['gateway_rules']
-  downstream?: McpDownstreamDestination
-}
-
-export type McpGatewayAggregation = {
-  path: string
-  resource_server_id: string
-  members: { upstream_path: string; tools?: string[] }[]
-}
-
-export type McpGateway = {
-  id: string
-  name: string
-  hosting: 'managed' | 'self_hosted'
-  client_id: string
-  upstreams: (McpGatewayUpstream & { resource: string })[]
-  aggregations: (McpGatewayAggregation & { resource: string })[]
-  gateway_dpop_jwk?: Record<string, unknown>
-  created_at: string
-  updated_at: string
 }
 
 export type McpResourceServer = {
@@ -668,52 +611,12 @@ export type McpResourceServer = {
   resource: string
   name: string
   scopes: string[]
-  // 管理画面の表示用に、Gateway の別の登録から解決する値。
-  gateway_id?: string
-  gateway_path?: string
-  gateway_hosting?: McpGateway['hosting']
-  // gateway_aggregation は、接続先が上流ではなく集約に対応することを表す。
-  gateway_aggregation?: boolean
+  // client_id は承認と交換でこの MCP サーバーを扱うクライアント、downstream は交換先である (REQ-OAUTH2-143)。
   client_id?: string
-  hosting?: HostedMcpConfiguration
-  gateway_dpop_jwk?: Record<string, unknown>
-  // downstream はセルフホスト型のゲートウェイが交換で得るトークンの宛先である (REQ-OAUTH2-117)。
   downstream?: McpDownstreamDestination
   state: 'active' | 'disabled'
   created_at: string
   updated_at: string
-}
-
-// DiscoveredTool は取得したツールと注釈である。注釈は上流の自己申告であり、
-// IdMagic は保存しない。Gateway の規則へ加える候補にだけ使う (REQ-OAUTH2-095、REQ-OAUTH2-123)。
-export type DiscoveredTool = {
-  name: string
-  title?: string
-  read_only_hint?: boolean
-  destructive_hint?: boolean
-}
-
-// McpToolDiscoveryResult は公開された MCP サーバーからの取得の結果 (REQ-OAUTH2-095)。
-export type McpToolDiscoveryResult = {
-  client_id: string
-  metadata: {
-    status: 'found' | 'not_found' | 'invalid' | 'resource_mismatch' | 'unreachable'
-    url?: string
-    authorization_servers?: string[]
-    scopes_supported?: string[]
-    issuer_trusted?: boolean
-  }
-  tools: {
-    status:
-      | 'fetched'
-      | 'skipped'
-      | 'unauthorized'
-      | 'forbidden'
-      | 'unreachable'
-      | 'invalid_response'
-    complete?: boolean
-    items?: DiscoveredTool[]
-  }
 }
 
 // WorkloadTrustBundleProfile は信頼設定が掛ける検証の種別。登録の後は変わらない。
@@ -1488,8 +1391,6 @@ export type ApiTokenScope =
   | 'wsfed:write'
   | 'provisioning:read'
   | 'provisioning:write'
-  | 'connectors:read'
-  | 'connectors:write'
   | 'scim:users:read'
   | 'scim:users:write'
   | 'scim:groups:read'
@@ -1542,89 +1443,6 @@ export type AdminAgentDelegation = {
   granted_at: string
   expires_at: string
   revoked_at?: string
-  last_used_at?: string
-}
-
-export type UpstreamOAuthConnectorStatus = 'active' | 'disabled'
-export type UpstreamOAuthConnectionStatus = 'active' | 'reauthorization_required'
-
-export type UpstreamOAuthConnector = {
-  id: string
-  tenant_id: string
-  name: string
-  status: UpstreamOAuthConnectorStatus
-  authorization_endpoint: string
-  token_endpoint: string
-  revocation_endpoint?: string
-  client_id: string
-  // none は自動で登録した公開クライアントだけが持つ。
-  token_endpoint_auth_method: 'client_secret_basic' | 'client_secret_post' | 'none'
-  client_secret_configured: boolean
-  registration_method: UpstreamOAuthRegistrationMethod
-  // issuer と resource は、検出で登録した外部サービスだけが持つ。
-  issuer?: string
-  resource?: string
-  allowed_scopes: string[]
-  created_at: string
-  updated_at: string
-}
-
-export type UpstreamOAuthRegistrationMethod = 'manual' | 'client_id_metadata_document' | 'dynamic'
-
-// UpstreamOAuthDiscoveredServer は、中継先の URL から検出した認可サーバーである (REQ-UPSTREAMOAUTH-020)。
-export type UpstreamOAuthDiscoveredServer = {
-  issuer: string
-  resource: string
-  authorization_endpoint: string
-  token_endpoint: string
-  revocation_endpoint?: string
-  scopes: string[]
-  registration_method: UpstreamOAuthRegistrationMethod
-}
-
-export type UpstreamOAuthDiscoveryFailure =
-  | 'authentication_not_required'
-  | 'metadata_not_found'
-  | 'metadata_invalid'
-  | 'resource_mismatch'
-  | 'authorization_server_metadata_not_found'
-  | 'authorization_server_metadata_invalid'
-  | 'issuer_mismatch'
-  | 'pkce_not_supported'
-  | 'unreachable'
-
-export type UpstreamOAuthDiscovery = {
-  authentication: 'idmagic_token' | 'upstream_oauth' | 'unknown'
-  authorization_server?: UpstreamOAuthDiscoveredServer
-  failure?: UpstreamOAuthDiscoveryFailure
-}
-
-// UpstreamOAuthDiscoveredConnectorInput は、検出した認可サーバーへの登録である。資格情報を省くと自動で登録する。
-export type UpstreamOAuthDiscoveredConnectorInput = {
-  name: string
-  issuer: string
-  allowed_scopes: string[]
-  client_id?: string
-  client_secret?: string
-}
-
-export type UpstreamOAuthConnectorCreateInput = {
-  name: string
-  authorization_endpoint: string
-  token_endpoint: string
-  revocation_endpoint?: string
-  client_id: string
-  token_endpoint_auth_method?: UpstreamOAuthConnector['token_endpoint_auth_method']
-  client_secret: string
-  allowed_scopes: string[]
-}
-
-export type UpstreamOAuthMyConnection = {
-  connector_id: string
-  connector_name: string
-  connector_status: UpstreamOAuthConnectorStatus
-  status?: UpstreamOAuthConnectionStatus
-  granted_scopes: string[]
   last_used_at?: string
 }
 

@@ -32,8 +32,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | `/admin/groups_/$groupId` | layout | グループの詳細と編集を束ねる Outlet。 |
 | `/admin/applications_/$applicationId` | layout | アプリケーションの詳細、編集と同期管理を束ねる Outlet。 |
 | `/admin/access-reviews_/$planId` | layout | レビュー計画の詳細と編集を束ねる Outlet。 |
-| `/gateway` | layout | ゲートウェイ コンソールにテナントのテーマを適用する Outlet。 |
-| `/gateway/` | redirect | 中継する MCP サーバーの一覧へ転送する。 |
 | `__root__` | layout | エラー境界と Outlet を提供するルートで、独立したページではない。 |
 | `/account` | layout | 本人向けの子ページを収める Outlet。概要ページは /account/ が描画する。 |
 | `/admin` | layout | 管理コンソールの子ページを収める Outlet。概要ページは /admin/ が描画する。 |

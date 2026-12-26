@@ -1,5 +1,5 @@
 // Package discovery_http は、管理者の操作で公開された MCP サーバーへ接続する外向きの HTTP を持つ
-// (REQ-OAUTH2-095)。宛先の制限は safehttp に任せ、リダイレクトを追わず、本文の量を限る。
+// (REQ-OAUTH2-137)。宛先の制限は safehttp に任せ、リダイレクトを追わず、本文の量を限る。
 package discovery_http
 
 import (

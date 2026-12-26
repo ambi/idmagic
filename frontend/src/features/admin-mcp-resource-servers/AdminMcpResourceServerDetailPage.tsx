@@ -5,7 +5,6 @@ import { CopyableValue } from '../../components/CopyableValue'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import { claudeCodeCommand } from '../../lib/claudeCode'
 import type {
@@ -43,7 +42,6 @@ export function AdminMcpResourceServerDetailPage({
   wagProviders?: WagProvider[] | null
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)
-  const gateway = gatewayURLOf(server)
 
   return (
     <AdminShell
@@ -80,17 +78,11 @@ export function AdminMcpResourceServerDetailPage({
         {server.state !== 'active' ? <Alert variant="destructive">{t.disabledNotice}</Alert> : null}
         <Card className="space-y-2 p-6">
           <h2 className="text-lg font-semibold">{t.connectionURL}</h2>
-          {/* マネージド型の resource は公開 URL、セルフホスト型の resource は Gateway を公開する URL である。 */}
           <CopyableValue
             id="connection-url"
             value={server.resource}
             copyLabel={t.copyConnectionURL}
           />
-          {gateway ? (
-            <a className="text-sm underline" href={gateway}>
-              {t.openInGateway}
-            </a>
-          ) : null}
         </Card>
         <Card className="p-6">
           <McpServerAssignments

@@ -43,7 +43,7 @@ function answersFromAPI(url: URL): boolean {
 // ポータルのアクセストークンはモジュールの変数にあり、ブラウザーでは読み込みのたびに消える。ここでは
 // モジュールが残るので、トークンを持たずに始まるポータルの外の画面では、前の画面の値を使わせない。
 function forgetBearerOutsidePortals(url: URL): void {
-  const portal = /^(\/realms\/[^/]+)?\/(admin|account|system|gateway)(\/|$)/.test(url.pathname)
+  const portal = /^(\/realms\/[^/]+)?\/(admin|account|system)(\/|$)/.test(url.pathname)
   setBearerTokenProvider(portal ? currentBearer : () => null)
 }
 

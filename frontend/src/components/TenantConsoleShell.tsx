@@ -31,7 +31,7 @@ export type TenantConsolePageProps = {
 type TenantConsoleShellProps = TenantConsolePageProps & {
   consoleName: string
   // home はブランドとパンくずの起点が移る画面で、atHome はその画面自身を表す。
-  home: '/admin' | '/gateway/servers'
+  home: '/admin'
   atHome?: boolean
   // section はパンくずに示す現在のメニューの項目名である。
   section?: string
@@ -39,7 +39,7 @@ type TenantConsoleShellProps = TenantConsolePageProps & {
   mobileNavigation: ReactNode
 }
 
-// TenantConsoleShell は、テナントの管理者が使うコンソール（管理コンソールとゲートウェイ コンソール）の共通の枠である。
+// TenantConsoleShell は、テナントの管理者が使うコンソールの枠である。
 export function TenantConsoleShell({
   consoleName,
   home,

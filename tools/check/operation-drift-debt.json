@@ -1,9 +1,6 @@
 {
   "status": {
-    "gaps": [
-      "HostedMcpRequest unread writer streamHostedMcp",
-      "MetricsExposition unread writer ServeHTTP"
-    ]
+    "gaps": ["MetricsExposition unread writer ServeHTTP"]
   },
   "contract": {
     "gaps": [

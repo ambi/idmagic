@@ -3,7 +3,8 @@
 package handlers_http
 
 import (
-	"errors"
+	"bytes"
+	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
@@ -11,7 +12,6 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
-	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -27,8 +27,10 @@ type mcpResourceServerRequest struct {
 	State                 oauthdomain.McpResourceServerState       `json:"state"`
 	AccessTokenTTLSeconds *int32                                   `json:"access_token_ttl_seconds"`
 	DPoPRequired          *bool                                    `json:"dpop_bound_access_tokens_required"`
-	// Relay は IdMagic 経由で中継する上流で、作成でだけ受け付ける (REQ-OAUTH2-140)。
-	Relay *mcpRelayRequest `json:"relay"`
+	// ClientID と Downstream は承認とトークン交換の設定である (REQ-OAUTH2-143)。更新では、省略した項目を保ち、
+	// client_id の空文字列と downstream の null で外す。
+	ClientID   *string         `json:"client_id"`
+	Downstream json.RawMessage `json:"downstream"`
 }
 
 func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]any {
@@ -43,6 +45,12 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 		"state":                             m.State,
 		"created_at":                        m.CreatedAt,
 		"updated_at":                        m.UpdatedAt,
+	}
+	if m.ClientID != "" {
+		response["client_id"] = m.ClientID
+	}
+	if m.Downstream != nil {
+		response["downstream"] = m.Downstream
 	}
 	if len(m.ScopeHints) > 0 {
 		response["scope_hints"] = toPermissionImpactResponses(m.ScopeHints)
@@ -84,7 +92,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	actor, requireScope, err := d.RequireAdminWithScopeCheck(c)
+	actor, err := d.RequireAdmin(c)
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
@@ -92,22 +100,6 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	var req mcpResourceServerRequest
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
-	}
-	if req.Relay != nil {
-		if err := requireConnectorScope(requireScope, req.Relay.Authentication); err != nil {
-			return d.WriteAdminAccessError(c, err)
-		}
-		if problem := req.Relay.connectorProblem(); problem != "" {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", problem)
-		}
-		if req.Resource != "" {
-			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource cannot be combined with relay. The public URL is derived from relay.path.")
-		}
-		// 公開パスの誤りを、公開パスから作った resource の誤りとして示さない。
-		if !oauthdomain.ValidMcpGatewayPath(req.Relay.Path) {
-			return writeInvalidMcpGateway(c, "relay.path must be 1 to 63 lowercase letters, digits, or inner hyphens.")
-		}
-		req.Resource = oauthdomain.McpGatewayPublicURL(support.RequestIssuer(c, d.Issuer), req.Relay.Path)
 	}
 	if strings.TrimSpace(req.Resource) == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "resource is required.")
@@ -148,20 +140,17 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		}
 		m.AccessTokenTTLSeconds = *req.AccessTokenTTLSeconds
 	}
+	if err := d.applyMcpExchangeSettings(c, m, req); err != nil {
+		return err
+	}
 	if err := d.validateMcpResourceServer(c, m); err != nil {
 		return err
 	}
 	if m.DPoPRequired == nil {
-		// 中継の公開 URL は IdMagic 自身なので、宣言を読みに行かない (REQ-OAUTH2-137)。
-		required := req.Relay == nil && tokenusecases.McpServerRequiresDPoP(c.Request().Context(), d.McpToolDiscovery, m.Resource)
+		required := tokenusecases.McpServerRequiresDPoP(c.Request().Context(), d.McpMetadataFetcher, m.Resource)
 		m.DPoPRequired = &required
 	}
-	if req.Relay != nil {
-		err = d.saveMcpRelay(c, actor.ID, m, *req.Relay)
-	} else {
-		err = d.McpResourceServerRepo.Save(c.Request().Context(), m)
-	}
-	if err != nil {
+	if err := d.McpResourceServerRepo.Save(c.Request().Context(), m); err != nil {
 		return err
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", m.ID, nil, resourceImpact(m))
@@ -189,9 +178,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
-	if req.Relay != nil {
-		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "relay can only be set when the resource server is created. Edit the gateway instead.")
-	}
 	before := resourceImpact(existing)
 	if req.ScopeHints != nil {
 		existing.ScopeHints = req.ScopeHints
@@ -215,6 +201,9 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.DPoPRequired != nil {
 		existing.DPoPRequired = req.DPoPRequired
+	}
+	if err := d.applyMcpExchangeSettings(c, existing, req); err != nil {
+		return err
 	}
 	existing.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {
@@ -248,24 +237,47 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	// Gateway の上流か集約が参照する接続先は消さない。PostgreSQL では参照の制約が同時の変更も拒む (REQ-OAUTH2-128)。
-	inUse, err := d.McpGatewayRepo.FindByResourceServer(ctx, tenantID, c.Param("id"))
-	if err != nil {
-		return err
-	}
-	err = nil
-	if inUse == nil {
-		err = d.McpResourceServerRepo.Delete(ctx, tenantID, c.Param("id"))
-	}
-	if inUse != nil || errors.Is(err, oauthports.ErrMcpResourceServerInUse) {
-		return support.WriteProblem(c, http.StatusConflict, "resource_server_in_use", "A gateway upstream or aggregation uses the resource server. Remove it from the gateway first.")
-	}
-	if err != nil {
+	if err := d.McpResourceServerRepo.Delete(ctx, tenantID, c.Param("id")); err != nil {
 		return err
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", c.Param("id"), resourceImpact(existing), nil)
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
+}
+
+// applyMcpExchangeSettings は、承認とトークン交換の設定を登録へ写す (REQ-OAUTH2-143)。クライアントは変えたときだけ、
+// 同じテナントの機密クライアントであることを確かめる。応答を書いたときは support.ErrResponseWritten を返す。
+//
+//status:follow
+func (d Deps) applyMcpExchangeSettings(c *echo.Context, m *oauthdomain.McpResourceServer, req mcpResourceServerRequest) error {
+	invalid := func(detail string) error {
+		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", detail)
+		return support.ErrResponseWritten
+	}
+	if len(req.Downstream) > 0 {
+		var downstream *oauthdomain.McpDownstream
+		decoder := json.NewDecoder(bytes.NewReader(req.Downstream))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&downstream); err != nil {
+			return invalid("downstream must be an object with resource and scopes")
+		}
+		m.Downstream = downstream
+	}
+	if req.ClientID == nil || *req.ClientID == m.ClientID {
+		return nil
+	}
+	m.ClientID = *req.ClientID
+	if m.ClientID == "" {
+		return nil
+	}
+	client, err := d.AdminClientRepo.FindByID(c.Request().Context(), m.TenantID, m.ClientID)
+	if err != nil {
+		return err
+	}
+	if client == nil || client.ClientType != spec.ClientConfidential {
+		return invalid("client_id must name a confidential client of the tenant")
+	}
+	return nil
 }
 
 // validateMcpResourceServer は保存の前に登録を検証する。応答を書いたときは support.ErrResponseWritten を返す。

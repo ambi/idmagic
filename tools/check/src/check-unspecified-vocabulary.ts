@@ -74,7 +74,9 @@ export async function checkUnspecifiedVocabulary(
   let terms = 0
   for (const { module, backend } of MODULES) {
     const errors = new Map<string, string[]>()
-    for (const path of await snapshot.files(`spec/modules/${module}`, [])) {
+    // UpstreamOAuth は公開契約を持たず、イベントだけを照合する。
+    const contract = `spec/modules/${module}`
+    for (const path of snapshot.exists(contract) ? await snapshot.files(contract, []) : []) {
       if (!path.endsWith('.tsp')) continue
       for (const [code, models] of collectErrorCodes(await snapshot.read(path))) {
         errors.set(code, [...(errors.get(code) ?? []), ...models])

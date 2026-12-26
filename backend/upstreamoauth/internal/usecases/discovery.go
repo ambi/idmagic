@@ -17,7 +17,7 @@ import (
 const discoveryTimeout = 15 * time.Second
 
 // clientName は、認可サーバーが同意画面で示すクライアントの名前である。
-const clientName = "IdMagic"
+const clientName = "MCP Gateway"
 
 var (
 	// ErrInvalidDiscoveryTarget は、中継先が HTTPS の公開 URL でないことを表す。外へは接続していない。
