@@ -1,6 +1,6 @@
 {
   "$schema": "https://unpkg.com/knip@6.58.0/schema.json",
-  // frontend/knip.jsonc と同じく、依存宣言の過不足だけを検査する。
+  // idmagic/frontend/knip.jsonc と同じく、依存宣言の過不足だけを検査する。
   "include": [
     "dependencies",
     "devDependencies",

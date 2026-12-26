@@ -11,10 +11,10 @@ const GATEWAY = 'mcpgateway'
 const ENTRY = `${GATEWAY}/cmd/idmagic-mcp-gateway`
 /** IdMagic の実行ファイルの入口。中継と外部サービスの資格情報の部品へ届いてはならない。 */
 const IDMAGIC_ENTRIES = [
-  'backend/cmd/idmagic',
-  'backend/cmd/idmagic-worker',
-  'backend/cmd/idmagic-batch',
-  'backend/cmd/idmagic-seed',
+  'idmagic/cmd/idmagic',
+  'idmagic/cmd/idmagic-worker',
+  'idmagic/cmd/idmagic-batch',
+  'idmagic/cmd/idmagic-seed',
 ]
 const IDMAGIC_SCHEMA = 'infra/schema/postgres.sql'
 

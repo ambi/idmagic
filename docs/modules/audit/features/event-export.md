@@ -28,7 +28,7 @@
 
 ### ExportLifecycle
 
-<!-- spec:state-machine backend/audit/testdata/ExportLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/audit/testdata/ExportLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

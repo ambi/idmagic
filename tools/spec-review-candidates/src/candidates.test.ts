@@ -84,28 +84,28 @@ describe('specCitingTests', () => {
 
 describe('packagesReaching', () => {
   const graph = [
-    { importPath: 'm/backend/demo/domain', imports: [], testImports: [] },
-    { importPath: 'm/backend/demo/usecases', imports: ['m/backend/demo/domain'], testImports: [] },
-    { importPath: 'm/backend/http', imports: ['m/backend/demo/usecases'], testImports: [] },
+    { importPath: 'm/idmagic/demo/domain', imports: [], testImports: [] },
+    { importPath: 'm/idmagic/demo/usecases', imports: ['m/idmagic/demo/domain'], testImports: [] },
+    { importPath: 'm/idmagic/http', imports: ['m/idmagic/demo/usecases'], testImports: [] },
     // テストだけが対象を import するパッケージも、対象のコードを実行する。
-    { importPath: 'm/backend/e2e', imports: [], testImports: ['m/backend/http'] },
-    { importPath: 'm/backend/other', imports: [], testImports: ['m/backend/other/support'] },
-    { importPath: 'm/backend/other/support', imports: [], testImports: [] },
+    { importPath: 'm/idmagic/e2e', imports: [], testImports: ['m/idmagic/http'] },
+    { importPath: 'm/idmagic/other', imports: [], testImports: ['m/idmagic/other/support'] },
+    { importPath: 'm/idmagic/other/support', imports: [], testImports: [] },
   ]
 
   it('対象のパッケージと、テストを含めて対象へ到達するパッケージを返す', () => {
-    expect(packagesReaching('m/backend/demo', graph)).toEqual([
-      'm/backend/demo/domain',
-      'm/backend/demo/usecases',
-      'm/backend/e2e',
-      'm/backend/http',
+    expect(packagesReaching('m/idmagic/demo', graph)).toEqual([
+      'm/idmagic/demo/domain',
+      'm/idmagic/demo/usecases',
+      'm/idmagic/e2e',
+      'm/idmagic/http',
     ])
   })
 
   it('名前が前方一致するだけの別のパッケージを対象に含めない', () => {
     expect(
-      packagesReaching('m/backend/demo', [
-        { importPath: 'm/backend/demonstration', imports: [], testImports: [] },
+      packagesReaching('m/idmagic/demo', [
+        { importPath: 'm/idmagic/demonstration', imports: [], testImports: [] },
       ]),
     ).toEqual([])
   })
@@ -114,13 +114,13 @@ describe('packagesReaching', () => {
 describe('goTestArguments', () => {
   it('名指したテストだけを、対象の全パッケージの被覆つきで実行する', () => {
     expect(
-      goTestArguments('backend/http', ['TestStart', 'TestTable'], 'backend/demo', '/tmp/0.out'),
+      goTestArguments('idmagic/http', ['TestStart', 'TestTable'], 'idmagic/demo', '/tmp/0.out'),
     ).toEqual([
       'test',
       '-run=^(TestStart|TestTable)$',
-      '-coverpkg=./backend/demo/...',
+      '-coverpkg=./idmagic/demo/...',
       '-coverprofile=/tmp/0.out',
-      './backend/http',
+      './idmagic/http',
     ])
   })
 })
@@ -130,22 +130,22 @@ describe('unexecutedRanges', () => {
     const first = parseCoverProfile(
       [
         'mode: atomic',
-        'm/backend/demo/a.go:10.2,12.3 2 1',
-        'm/backend/demo/a.go:14.2,16.3 2 0',
-        'm/backend/demo/a.go:17.2,18.3 1 0',
-        'm/backend/demo/a.go:30.2,31.3 1 0',
-        'm/backend/demo/b.go:5.2,6.3 1 0',
+        'm/idmagic/demo/a.go:10.2,12.3 2 1',
+        'm/idmagic/demo/a.go:14.2,16.3 2 0',
+        'm/idmagic/demo/a.go:17.2,18.3 1 0',
+        'm/idmagic/demo/a.go:30.2,31.3 1 0',
+        'm/idmagic/demo/b.go:5.2,6.3 1 0',
       ].join('\n'),
     )
     const second = parseCoverProfile(
-      ['mode: atomic', 'm/backend/demo/a.go:10.2,12.3 2 0', 'm/backend/demo/b.go:5.2,6.3 1 3'].join(
+      ['mode: atomic', 'm/idmagic/demo/a.go:10.2,12.3 2 0', 'm/idmagic/demo/b.go:5.2,6.3 1 3'].join(
         '\n',
       ),
     )
     expect(unexecutedRanges([...first, ...second])).toEqual(
       new Map([
         [
-          'm/backend/demo/a.go',
+          'm/idmagic/demo/a.go',
           [
             { start: 14, end: 18 },
             { start: 30, end: 31 },
@@ -158,12 +158,12 @@ describe('unexecutedRanges', () => {
 
 describe('formatReport', () => {
   const report = formatReport({
-    target: 'backend/demo',
-    tests: new Map([['backend/demo', ['TestStart', 'TestTable']]]),
-    failedPackages: ['backend/http'],
+    target: 'idmagic/demo',
+    tests: new Map([['idmagic/demo', ['TestStart', 'TestTable']]]),
+    failedPackages: ['idmagic/http'],
     ranges: new Map([
-      ['backend/demo/a.go', [{ start: 14, end: 18 }]],
-      ['backend/demo/store/b.go', [{ start: 5, end: 5 }]],
+      ['idmagic/demo/a.go', [{ start: 14, end: 18 }]],
+      ['idmagic/demo/store/b.go', [{ start: 5, end: 5 }]],
     ]),
   })
 
@@ -174,11 +174,11 @@ describe('formatReport', () => {
   })
 
   it('位置、パッケージごとの件数、対象にしたテスト、失敗したパッケージを含める', () => {
-    expect(report).toContain('backend/demo/a.go:14-18')
-    expect(report).toContain('backend/demo/store/b.go:5')
-    expect(report).toMatch(/backend\/demo\s+1\n/)
-    expect(report).toMatch(/backend\/demo\/store\s+1\n/)
-    expect(report).toContain('backend/demo TestStart')
-    expect(report).toContain('backend/http')
+    expect(report).toContain('idmagic/demo/a.go:14-18')
+    expect(report).toContain('idmagic/demo/store/b.go:5')
+    expect(report).toMatch(/idmagic\/demo\s+1\n/)
+    expect(report).toMatch(/idmagic\/demo\/store\s+1\n/)
+    expect(report).toContain('idmagic/demo TestStart')
+    expect(report).toContain('idmagic/http')
   })
 })

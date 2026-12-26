@@ -14,14 +14,14 @@ import { declaredEventModels } from './typespec-vocabulary.ts'
 
 const DECLARATION = 'spec/modules/system/models.tsp'
 const CONSUMERS = [
-  'backend/audit/internal/usecases/audit_search_extractor.go',
-  'backend/authentication/internal/securitynotification/domain/catalog.go',
-  'backend/authentication/internal/securitynotification/usecases/dispatch.go',
+  'idmagic/audit/internal/usecases/audit_search_extractor.go',
+  'idmagic/authentication/internal/securitynotification/domain/catalog.go',
+  'idmagic/authentication/internal/securitynotification/usecases/dispatch.go',
 ]
 
 /** 発行経路を持たないイベントの導入時点の一覧。減る方向にしか動かさない。 */
 const EMISSION_DEBT = 'tools/check/event-emission-debt.json'
-const AUDIT_EVENT_NAMES = 'frontend/src/features/admin-audit-events/eventNames.json'
+const AUDIT_EVENT_NAMES = 'idmagic/frontend/src/features/admin-audit-events/eventNames.json'
 
 export async function checkEventContract(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const declared = collectDeclaredEventFields(await snapshot.read(DECLARATION))
@@ -56,7 +56,7 @@ export async function checkEventContract(snapshot: WorkspaceSnapshot): Promise<C
 
 /**
  * 本番の Go コードがイベント型の値を一度も作らないとき、そのイベントは宣言だけがあって
- * 発行されない。MCP Gateway のイベントは IdMagic の監査へ届かず公開契約を持たないので、`backend/` だけを見る。
+ * 発行されない。MCP Gateway のイベントは IdMagic の監査へ届かず公開契約を持たないので、`idmagic/` だけを見る。
  *負債に載っていないものと、もう発行されるのに負債に残っているものを落とす。
  */
 async function checkEmission(
@@ -64,7 +64,7 @@ async function checkEmission(
 ): Promise<{ lines: string[]; events: number }> {
   const declared: DeclaredEvent[] = []
   const constructed = new Set<string>()
-  for (const path of await snapshot.files('backend', ['vendor'])) {
+  for (const path of await snapshot.files('idmagic', ['vendor', 'node_modules'])) {
     if (!path.endsWith('.go') || path.endsWith('_test.go')) continue
     const source = await snapshot.read(path)
     declared.push(...collectDeclaredEvents(source))
@@ -98,7 +98,7 @@ async function checkEmission(
       ...unemitted
         .filter((event) => !debt.includes(event))
         .map(
-          (event) => `fail  backend: event ${event} is declared but no production code emits it`,
+          (event) => `fail  idmagic: event ${event} is declared but no production code emits it`,
         ),
       ...debt
         .filter((event) => !unemitted.includes(event))
@@ -106,7 +106,7 @@ async function checkEmission(
           (event) =>
             `fail  ${EMISSION_DEBT}: ${event} now has an emission path or is gone; remove it from the debt`,
         ),
-      ...withoutModel.map((event) => `fail  backend: event ${event} has no TypeSpec event model`),
+      ...withoutModel.map((event) => `fail  idmagic: event ${event} has no TypeSpec event model`),
     ],
   }
 }

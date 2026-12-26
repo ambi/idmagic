@@ -1,4 +1,4 @@
-import { extname } from 'node:path'
+import { extname, posix } from 'node:path'
 import { goTreeFiles, inGoTree } from '../../workspace/src/go-trees.ts'
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import {
@@ -41,8 +41,8 @@ const EXCLUDED_DIRECTORIES = [
 
 export async function checkBoundaries(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const lines = await layerFindings(snapshot)
-  // `backend/` を持たない作業ツリーには、モジュールの宣言を求めない。
-  if (!snapshot.exists('backend')) {
+  // `idmagic/` を持たない作業ツリーには、モジュールの宣言を求めない。
+  if (!snapshot.exists('idmagic')) {
     return { ok: lines.length === 0, lines: lines.length > 0 ? lines : ['ok  module boundaries'] }
   }
   const analysis = await analyzeModuleBoundaries(snapshot)
@@ -187,9 +187,12 @@ async function layerFindings(snapshot: WorkspaceSnapshot): Promise<string[]> {
         }
       }
     }
-    if (['.ts', '.tsx'].includes(extension) && rel.startsWith('frontend/src/')) {
+    if (['.ts', '.tsx'].includes(extension) && rel.startsWith('idmagic/frontend/src/')) {
       const source = await snapshot.read(rel)
-      if (/from\s+['"](?:\.\.\/)+(?:backend|mcpgateway|tools)\//.test(source)) {
+      const imported = [...source.matchAll(/from\s+['"](\.\.\/[^'"]+)['"]/g)].map((match) =>
+        posix.join(posix.dirname(rel), match[1] ?? ''),
+      )
+      if (imported.some((path) => inGoTree(path) || /^(?:mcpgateway|tools)\//.test(path))) {
         lines.push(`${rel}: frontend source must not import Go trees or repository tooling`)
       }
     }

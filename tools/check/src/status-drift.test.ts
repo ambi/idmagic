@@ -701,17 +701,17 @@ describe('same-named guards in different packages', () => {
 }`
   const twoPackages = (tokensHandler: string, federationHandler: string) => [
     {
-      path: 'backend/apitokens/routes.go',
+      path: 'idmagic/apitokens/routes.go',
       source: 'g.GET("/api/admin/v1/tokens", d.handleTokens)',
     },
-    { path: 'backend/apitokens/guard.go', source: tokensGuard },
-    { path: 'backend/apitokens/handler.go', source: tokensHandler },
+    { path: 'idmagic/apitokens/guard.go', source: tokensGuard },
+    { path: 'idmagic/apitokens/handler.go', source: tokensHandler },
     {
-      path: 'backend/federation/routes.go',
+      path: 'idmagic/federation/routes.go',
       source: 'g.GET("/api/admin/v1/federation", d.handleFederation)',
     },
-    { path: 'backend/federation/guard.go', source: federationGuard },
-    { path: 'backend/federation/handler.go', source: federationHandler },
+    { path: 'idmagic/federation/guard.go', source: federationGuard },
+    { path: 'idmagic/federation/handler.go', source: federationHandler },
   ]
   const contract: OpenAPIDocument = {
     paths: {
@@ -790,8 +790,8 @@ describe('same-named guards in different packages', () => {
 	return c.JSON(http.StatusOK, res)
 }`,
       ).map((file) =>
-        file.path === 'backend/federation/guard.go'
-          ? { ...file, path: 'backend/shared/guard.go' }
+        file.path === 'idmagic/federation/guard.go'
+          ? { ...file, path: 'idmagic/shared/guard.go' }
           : file,
       ),
     )
@@ -801,16 +801,16 @@ describe('same-named guards in different packages', () => {
     ])
     expect(result.findings[1]?.message).toBe(
       'A1 GetFederation: handleFederation calls requireAdmin, which is defined at ' +
-        'backend/apitokens/guard.go, backend/shared/guard.go; the reader cannot tell which one runs',
+        'idmagic/apitokens/guard.go, idmagic/shared/guard.go; the reader cannot tell which one runs',
     )
   })
 
   it('reads the one definition a qualified call can reach', () => {
     // 候補が 1 つしかなければ、受け手の型を決められなくても読み違えない。
     const found = collectResponders([
-      { path: 'backend/shared/guard.go', source: federationGuard },
+      { path: 'idmagic/shared/guard.go', source: federationGuard },
       {
-        path: 'backend/federation/handler.go',
+        path: 'idmagic/federation/handler.go',
         source: `func (d Deps) handleFederation(c *echo.Context) error {
 	if err := d.Auth.requireAdmin(d, c); err != nil {
 		return err
@@ -829,10 +829,10 @@ describe('same-named guards in different packages', () => {
 	return WriteProblem(c, http.StatusConflict, "${code}", "x")
 }`
     const found = collectResponders([
-      { path: 'backend/a/errors.go', source: mapper('a_conflict') },
-      { path: 'backend/b/errors.go', source: mapper('b_conflict') },
+      { path: 'idmagic/a/errors.go', source: mapper('a_conflict') },
+      { path: 'idmagic/b/errors.go', source: mapper('b_conflict') },
       {
-        path: 'backend/c/handler.go',
+        path: 'idmagic/c/handler.go',
         source: `func (d Deps) handleThings(c *echo.Context) error {
 	return d.Errors.writeError(c, err)
 }`,
@@ -851,11 +851,11 @@ describe('an ambiguous call behind a guard', () => {
 	return WriteProblem(c, http.StatusForbidden, "${code}", "x")
 }`
     const result = diffStatusCodes(document('ListThings', [200, 400]), [
-      { path: 'backend/things/routes.go', source: 'g.GET("/api/admin/v1/things", d.handleThings)' },
-      { path: 'backend/session/a/check.go', source: check('access_denied') },
-      { path: 'backend/session/b/check.go', source: check('insufficient_scope') },
+      { path: 'idmagic/things/routes.go', source: 'g.GET("/api/admin/v1/things", d.handleThings)' },
+      { path: 'idmagic/session/a/check.go', source: check('access_denied') },
+      { path: 'idmagic/session/b/check.go', source: check('insufficient_scope') },
       {
-        path: 'backend/things/handler.go',
+        path: 'idmagic/things/handler.go',
         source: `func (d Deps) requireAdmin(c *echo.Context) error {
 	return d.Session.checkAdmin(c)
 }
@@ -870,7 +870,7 @@ func (d Deps) handleThings(c *echo.Context) error {
     ])
     expect(result.findings.map((finding) => finding.key)).toEqual(['A1 ListThings'])
     expect(result.findings[0]?.message).toContain(
-      'checkAdmin, which is defined at backend/session/a/check.go, backend/session/b/check.go',
+      'checkAdmin, which is defined at idmagic/session/a/check.go, idmagic/session/b/check.go',
     )
   })
 })
@@ -879,7 +879,7 @@ describe('typed responses', () => {
   // contract_http の生成した型は、宣言した状態コードの Status<NNN> だけを持つ。
   // 本文は状態コードを受け取って書くので、その定義を読むとすべての操作が部分解析になる。
   const runtime = {
-    path: 'backend/shared/http/contract_http/body.go',
+    path: 'idmagic/shared/http/contract_http/body.go',
     source: `func Problem(code, detail string) Body {
 	return Body{write: func(c *echo.Context, status int) error {
 		return support.WriteProblem(c, status, code, detail)
@@ -906,7 +906,7 @@ func RefuseStepUp(c *echo.Context, r Refusals) error {
     diffStatusCodes(doc, [
       { path: 'routes.go', source: 'g.POST("/api/account/v1/totp", d.handleStart)' },
       runtime,
-      { path: 'backend/authentication/h.go', source },
+      { path: 'idmagic/authentication/h.go', source },
     ])
   const typedDocument = (statuses: number[], codes403: string[] = []): OpenAPIDocument => {
     const doc = document('StartTotpEnrollment', statuses, '/api/account/v1/totp', 'post')

@@ -9,7 +9,7 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ambi/idmagic/backend/shared/protocol/resourcemetadata"
+	"github.com/ambi/idmagic/idmagic/shared/protocol/resourcemetadata"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"
 )

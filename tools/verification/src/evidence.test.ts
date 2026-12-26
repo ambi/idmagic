@@ -14,9 +14,9 @@ import {
 } from './evidence.ts'
 
 const reference: TestReference = {
-  package: 'example/backend/demo/handlers_http',
+  package: 'example/idmagic/demo/handlers_http',
   name: 'TestContract',
-  path: 'backend/demo/handlers_http/contract_test.go',
+  path: 'idmagic/demo/handlers_http/contract_test.go',
   operationIds: ['Create'],
 }
 const operations = [{ operationId: 'Create', state: 'unverified' as const, reasons: ['dynamic'] }]
@@ -285,11 +285,11 @@ test('変更モジュールと shared を保守的に選び、未解決経路を
     { operationId: 'Read', module: 'other' },
     { operationId: 'Unknown' },
   ]
-  expect([...changedOperations(['backend/demo/domain/value.go'], owners)]).toEqual([
+  expect([...changedOperations(['idmagic/demo/domain/value.go'], owners)]).toEqual([
     'Create',
     'Unknown',
   ])
-  expect([...changedOperations(['backend/shared/http/writer.go'], owners)]).toEqual([
+  expect([...changedOperations(['idmagic/shared/http/writer.go'], owners)]).toEqual([
     'Create',
     'Read',
     'Unknown',
@@ -301,7 +301,7 @@ test('変更モジュールと shared を保守的に選び、未解決経路を
   ])
   expect([
     ...changedOperations(
-      ['backend/demo/domain/value_test.go', 'docs/development/testing.md'],
+      ['idmagic/demo/domain/value_test.go', 'docs/development/testing.md'],
       owners,
     ),
   ]).toEqual([])
@@ -310,15 +310,15 @@ test('変更モジュールと shared を保守的に選び、未解決経路を
 test('別モジュールの変更を、そのモジュールを使う操作まで推移的に伝える', () => {
   const dependencies = moduleDependencies(
     [
-      { path: 'backend/other/service.go', source: 'import alias "example/backend/demo/domain"' },
-      { path: 'backend/third/service.go', source: 'import "example/backend/other/ports"' },
-      { path: 'backend/unrelated/service_test.go', source: 'import "example/backend/demo/domain"' },
+      { path: 'idmagic/other/service.go', source: 'import alias "example/idmagic/demo/domain"' },
+      { path: 'idmagic/third/service.go', source: 'import "example/idmagic/other/ports"' },
+      { path: 'idmagic/unrelated/service_test.go', source: 'import "example/idmagic/demo/domain"' },
     ],
     'example',
   )
   expect([
     ...changedOperations(
-      ['backend/demo/domain/value.go'],
+      ['idmagic/demo/domain/value.go'],
       [
         { operationId: 'Caller', module: 'other' },
         { operationId: 'Indirect', module: 'third' },

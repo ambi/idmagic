@@ -8,16 +8,16 @@ const runner = resolve(import.meta.dir, 'main.ts')
 test('変更操作だけに同一実行の契約テストを要求し、子のスキップと実行中の編集を拒否する', async () => {
   const root = await mkdtemp(join(tmpdir(), 'idmagic-contract-verification-'))
   try {
-    for (const directory of ['bin', 'docs', 'spec/generated/openapi', 'backend/demo/handlers_http'])
+    for (const directory of ['bin', 'docs', 'spec/generated/openapi', 'idmagic/demo/handlers_http'])
       await mkdir(join(root, directory), { recursive: true })
     await writeFile(join(root, 'go.mod'), 'module example\n')
     await writeFile(join(root, '.gitignore'), '.verification/\nbin/\nspec/generated/\n')
-    await mkdir(join(root, 'backend/demo/testdata/unavailable'), { recursive: true })
+    await mkdir(join(root, 'idmagic/demo/testdata/unavailable'), { recursive: true })
     await writeFile(
-      join(root, 'backend/demo/testdata/unavailable/fixture_test.go'),
-      'package fixture\nimport _ "example/backend/shared/storage/testing_postgres"\n',
+      join(root, 'idmagic/demo/testdata/unavailable/fixture_test.go'),
+      'package fixture\nimport _ "example/idmagic/shared/storage/testing_postgres"\n',
     )
-    const handlerPath = join(root, 'backend/demo/handlers_http/handler.go')
+    const handlerPath = join(root, 'idmagic/demo/handlers_http/handler.go')
     const handler = `package demo
 func Register(g *echo.Group, d Deps) {
   g.POST("/demo", d.handleCreate)
@@ -71,7 +71,7 @@ func (d Deps) handleCreate(c *echo.Context) error {
     for (const scenario of ['unchanged', 'missing', 'passed', 'skipped', 'edited']) {
       await writeFile(handlerPath, scenario === 'unchanged' ? handler : `${handler}// changed\n`)
       await writeFile(
-        join(root, 'backend/demo/handlers_http/contract_test.go'),
+        join(root, 'idmagic/demo/handlers_http/contract_test.go'),
         `package demo
 ${['passed', 'skipped', 'edited'].includes(scenario) ? '//verify:operation Create: 本文と状態コード\n' : ''}func TestContract(t *testing.T) {
   t.Log("contract")
@@ -79,21 +79,21 @@ ${['passed', 'skipped', 'edited'].includes(scenario) ? '//verify:operation Creat
 `,
       )
       const events = [
-        { Action: 'pass', Package: 'example/backend/demo/handlers_http', Test: 'TestContract' },
+        { Action: 'pass', Package: 'example/idmagic/demo/handlers_http', Test: 'TestContract' },
         ...(scenario === 'skipped'
           ? [
               {
                 Action: 'skip',
-                Package: 'example/backend/demo/handlers_http',
+                Package: 'example/idmagic/demo/handlers_http',
                 Test: 'TestContract/response',
               },
             ]
           : []),
-        { Action: 'pass', Package: 'example/backend/demo/handlers_http' },
+        { Action: 'pass', Package: 'example/idmagic/demo/handlers_http' },
       ]
       await writeFile(
         join(root, 'bin/go'),
-        `#!/bin/sh\n${scenario === 'edited' ? "printf '// during execution\\n' >> backend/demo/handlers_http/handler.go\n" : ''}printf '%s\\n' '${events.map((event) => JSON.stringify(event)).join('\n')}'\n`,
+        `#!/bin/sh\n${scenario === 'edited' ? "printf '// during execution\\n' >> idmagic/demo/handlers_http/handler.go\n" : ''}printf '%s\\n' '${events.map((event) => JSON.stringify(event)).join('\n')}'\n`,
         { mode: 0o755 },
       )
       const child = Bun.spawn([process.execPath, runner, '--full', '--', './...'], {
@@ -133,13 +133,13 @@ test('DB スキップは既定で失敗し、明示の許可時だけ未検証�
     await mkdir(join(root, 'bin'))
     await mkdir(join(root, 'docs'))
     await mkdir(join(root, 'spec'))
-    await mkdir(join(root, 'backend/demo/db_postgres'), { recursive: true })
+    await mkdir(join(root, 'idmagic/demo/db_postgres'), { recursive: true })
     await writeFile(join(root, 'go.mod'), 'module example\n')
     await writeFile(join(root, '.gitignore'), '.verification/\nbin/\n')
     await writeFile(
-      join(root, 'backend/demo/db_postgres/store_test.go'),
+      join(root, 'idmagic/demo/db_postgres/store_test.go'),
       `package demo
-import pgtest "example/backend/shared/storage/testing_postgres"
+import pgtest "example/idmagic/shared/storage/testing_postgres"
 //spec:covers REQ-DEMO-001: 保存の往復
 func TestStore(t *testing.T) {
   pgtest.Require(t)
@@ -149,11 +149,11 @@ func TestStore(t *testing.T) {
     const events = [
       {
         Action: 'output',
-        Package: 'example/backend/demo/db_postgres',
+        Package: 'example/idmagic/demo/db_postgres',
         Output: 'pgtest: unavailable; skipping DB tests\n',
       },
-      { Action: 'skip', Package: 'example/backend/demo/db_postgres', Test: 'TestStore' },
-      { Action: 'pass', Package: 'example/backend/demo/db_postgres' },
+      { Action: 'skip', Package: 'example/idmagic/demo/db_postgres', Test: 'TestStore' },
+      { Action: 'pass', Package: 'example/idmagic/demo/db_postgres' },
     ]
     await writeFile(
       join(root, 'bin/go'),
@@ -185,7 +185,7 @@ func TestStore(t *testing.T) {
     ]) {
       const report = `.verification/${scenario.name}.json`
       const child = Bun.spawn(
-        [process.execPath, runner, '--report', report, '--', './backend/demo/db_postgres'],
+        [process.execPath, runner, '--report', report, '--', './idmagic/demo/db_postgres'],
         {
           cwd: root,
           env: {
@@ -224,21 +224,21 @@ func TestStore(t *testing.T) {
 test('結果キャッシュから再生したパッケージを報告に分けて残し、実行ごとの識別子を渡す', async () => {
   const root = await mkdtemp(join(tmpdir(), 'idmagic-verification-cache-'))
   try {
-    for (const directory of ['bin', 'docs', 'spec', 'backend/demo/db_postgres'])
+    for (const directory of ['bin', 'docs', 'spec', 'idmagic/demo/db_postgres'])
       await mkdir(join(root, directory), { recursive: true })
     await writeFile(join(root, 'go.mod'), 'module example\n')
     await writeFile(join(root, '.gitignore'), '.verification/\nbin/\n')
     await writeFile(
-      join(root, 'backend/demo/db_postgres/store_test.go'),
+      join(root, 'idmagic/demo/db_postgres/store_test.go'),
       `package demo
-import pgtest "example/backend/shared/storage/testing_postgres"
+import pgtest "example/idmagic/shared/storage/testing_postgres"
 func TestStore(t *testing.T) {
   pgtest.Require(t)
 }
 `,
     )
-    const pkg = 'example/backend/demo/db_postgres'
-    const plain = 'example/backend/demo/plain'
+    const pkg = 'example/idmagic/demo/db_postgres'
+    const plain = 'example/idmagic/demo/plain'
     const events = [
       { Action: 'run', Package: pkg, Test: 'TestStore' },
       { Action: 'pass', Package: pkg, Test: 'TestStore' },
@@ -271,7 +271,7 @@ func TestStore(t *testing.T) {
     const calls = join(root, 'bin/go-calls.txt')
     const run = async (options: string[]) => {
       const child = Bun.spawn(
-        [process.execPath, runner, ...options, '--', './backend/demo/db_postgres'],
+        [process.execPath, runner, ...options, '--', './idmagic/demo/db_postgres'],
         {
           cwd: root,
           env: {
@@ -329,12 +329,12 @@ func TestStore(t *testing.T) {
 test('一致必須の指定ではテストイベントがない成功を拒否し、実行済みなら結果を残す', async () => {
   const root = await mkdtemp(join(tmpdir(), 'idmagic-verification-required-test-'))
   try {
-    for (const directory of ['bin', 'docs', 'spec', 'backend/demo'])
+    for (const directory of ['bin', 'docs', 'spec', 'idmagic/demo'])
       await mkdir(join(root, directory), { recursive: true })
     await writeFile(join(root, 'go.mod'), 'module example\n')
     await writeFile(join(root, '.gitignore'), '.verification/\nbin/\n')
     await writeFile(
-      join(root, 'backend/demo/demo_test.go'),
+      join(root, 'idmagic/demo/demo_test.go'),
       'package demo\nfunc TestExisting(t *testing.T) {}\n',
     )
     for (const args of [
@@ -352,7 +352,7 @@ test('一致必須の指定ではテストイベントがない成功を拒否�
     ])
       expect(Bun.spawnSync(['git', ...args], { cwd: root }).exitCode).toBe(0)
 
-    const pkg = 'example/backend/demo'
+    const pkg = 'example/idmagic/demo'
     for (const scenario of [
       {
         name: 'missing',
@@ -394,7 +394,7 @@ test('一致必須の指定ではテストイベントがない成功を拒否�
           '--report',
           report,
           '--',
-          './backend/demo',
+          './idmagic/demo',
         ],
         {
           cwd: root,

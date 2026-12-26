@@ -13,7 +13,7 @@ import {
 // reaches the set through `NoStoreJSON` down to `c.JSON`, the same way any
 // helper someone writes tomorrow will.
 const supportWriters = {
-  path: 'backend/shared/http/support_http/problem.go',
+  path: 'idmagic/shared/http/support_http/problem.go',
   source: [
     'func WriteProblem(c *echo.Context, status int, code, detail string) error {',
     '\treturn NoStoreJSON(c, status, Problem{Type: code})',
@@ -28,7 +28,7 @@ const supportWriters = {
 // The shape of the defect this check exists for: the guard writes its refusal
 // and hands the caller a nil, so the caller runs on.
 const fallThroughGuard = {
-  path: 'backend/shared/http/support_http/csrf.go',
+  path: 'idmagic/shared/http/support_http/csrf.go',
   source: [
     'func (d Deps) VerifyBrowserRequest(c *echo.Context) error {',
     '\tif origin != issuer {',
@@ -40,7 +40,7 @@ const fallThroughGuard = {
 }
 
 const guardCaller = {
-  path: 'backend/jobs/handlers_http/admin_job_handler.go',
+  path: 'idmagic/jobs/handlers_http/admin_job_handler.go',
   source: [
     'func (d Deps) handleCancelJob(c *echo.Context) error {',
     '\tif err := d.VerifyBrowserRequest(c); err != nil {',
@@ -79,7 +79,7 @@ describe('checkSecurityGuards', () => {
   // guard when a caller decides whether to continue from what it returns.
   it('leaves a handler that writes and returns alone', () => {
     const handler = {
-      path: 'backend/audit/handlers_http/admin_audit_event_handler.go',
+      path: 'idmagic/audit/handlers_http/admin_audit_event_handler.go',
       source: [
         'func (d Deps) handleGetAdminAuditEvent(c *echo.Context) error {',
         '\tif missing {',
@@ -96,7 +96,7 @@ describe('checkSecurityGuards', () => {
   // That says nothing about how the product uses it.
   it('does not take a guard position from a test file', () => {
     const test = {
-      path: 'backend/shared/http/support_http/auth_admin_test.go',
+      path: 'idmagic/shared/http/support_http/auth_admin_test.go',
       source: [
         'func TestWriteAdminAccessError(t *testing.T) {',
         '\tif err := a.WriteAdminAccessError(c, other); err != nil {',
@@ -106,7 +106,7 @@ describe('checkSecurityGuards', () => {
       ].join('\n'),
     }
     const writer = {
-      path: 'backend/shared/http/support_http/auth.go',
+      path: 'idmagic/shared/http/support_http/auth.go',
       source: [
         'func (a *Authenticator) WriteAdminAccessError(c *echo.Context, err error) error {',
         '\treturn WriteProblem(c, http.StatusForbidden, "access_denied", "no")',
@@ -118,7 +118,7 @@ describe('checkSecurityGuards', () => {
 
   it('rejects discarding the result of something used as a guard elsewhere', () => {
     const discarding = {
-      path: 'backend/other/handlers_http/routes.go',
+      path: 'idmagic/other/handlers_http/routes.go',
       source: [
         'func (d Deps) handleSomething(c *echo.Context) error {',
         '\t_ = d.VerifyBrowserRequest(c)',
@@ -129,7 +129,7 @@ describe('checkSecurityGuards', () => {
     // The guard has to be defined for R2 to recognise the name: matching on the
     // name alone would flag every discarded Save and Revoke in the repository.
     const guard = {
-      path: 'backend/shared/http/support_http/csrf.go',
+      path: 'idmagic/shared/http/support_http/csrf.go',
       source: [
         'func (d Deps) VerifyBrowserRequest(c *echo.Context) error {',
         '\t_ = WriteProblem(c, http.StatusForbidden, "invalid_origin", "no")',
@@ -143,11 +143,11 @@ describe('checkSecurityGuards', () => {
 
   it('does not flag a discarded call that merely shares a name with a guard', () => {
     const repository = {
-      path: 'backend/saml/db_memory/saml_service_providers.go',
+      path: 'idmagic/saml/db_memory/saml_service_providers.go',
       source: ['func (r *Repo) prune() {', '\t_ = r.Save(ctx, sp)', '}'].join('\n'),
     }
     const guarded = {
-      path: 'backend/saml/handlers_http/admin_service_provider_handler.go',
+      path: 'idmagic/saml/handlers_http/admin_service_provider_handler.go',
       source: [
         'func (d Deps) handleUpsert(c *echo.Context) error {',
         '\tif err := d.Save(c.Request().Context(), sp); err != nil {',
@@ -165,7 +165,7 @@ describe('checkSecurityGuards', () => {
   // what writing the response returned. Two non-administrators reached a model
   // version and a workflow listing through this, each reading its own 403.
   const adminAccessWriter = {
-    path: 'backend/shared/http/support_http/auth.go',
+    path: 'idmagic/shared/http/support_http/auth.go',
     source: [
       'func (a *Authenticator) WriteAdminAccessError(c *echo.Context, err error) error {',
       '\tif errors.Is(err, ErrAdminAccessDenied) {',
@@ -177,7 +177,7 @@ describe('checkSecurityGuards', () => {
   }
 
   const indirectGuard = {
-    path: 'backend/authorization/handlers_http/routes.go',
+    path: 'idmagic/authorization/handlers_http/routes.go',
     source: [
       'func (d Deps) requireAuthorizationAdmin(c *echo.Context) error {',
       '\tif _, err := d.RequireAdmin(c); err != nil {',
@@ -210,7 +210,7 @@ describe('checkSecurityGuards', () => {
   // obvious next step, and it must not buy an exemption.
   it('rejects a guard that returns a writer two calls away', () => {
     const contextWriter = {
-      path: 'backend/idgovernance/handlers_http/errors.go',
+      path: 'idmagic/idgovernance/handlers_http/errors.go',
       source: [
         'func (d Deps) writeWorkflowAccessError(c *echo.Context, err error) error {',
         '\treturn d.WriteAdminAccessError(c, err)',
@@ -218,7 +218,7 @@ describe('checkSecurityGuards', () => {
       ].join('\n'),
     }
     const guard = {
-      path: 'backend/idgovernance/handlers_http/admin_lifecycle_workflow_handler.go',
+      path: 'idmagic/idgovernance/handlers_http/admin_lifecycle_workflow_handler.go',
       source: [
         'func (d Deps) requireWorkflowAdmin(c *echo.Context) error {',
         '\tif _, err := d.RequireAdmin(c); err != nil {',
@@ -271,7 +271,7 @@ describe('checkSecurityGuards', () => {
   // helpers and writes the refusal itself is judged the same way.
   it('rejects a guard that returns an echo write directly', () => {
     const guard = {
-      path: 'backend/shared/http/support_http/csrf.go',
+      path: 'idmagic/shared/http/support_http/csrf.go',
       source: [
         'func (d Deps) VerifyBrowserRequest(c *echo.Context) error {',
         '\tif origin != issuer {',
@@ -290,7 +290,7 @@ describe('checkSecurityGuards', () => {
   // fixture, a DTO -- not a response going out.
   it('does not treat a writer-shaped method on another receiver as a write', () => {
     const guard = {
-      path: 'backend/shared/http/support_http/csrf.go',
+      path: 'idmagic/shared/http/support_http/csrf.go',
       source: [
         'func (d Deps) VerifyBrowserRequest(c *echo.Context) error {',
         '\tif origin != issuer {',

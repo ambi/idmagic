@@ -15,10 +15,10 @@ const MARKER_LOOKBACK_LINES = 6
 
 export function isPortalApiCallTarget(path: string): boolean {
   return (
-    path.startsWith('frontend/src/') &&
+    path.startsWith('idmagic/frontend/src/') &&
     /\.(ts|tsx)$/.test(path) &&
     !/\.test\.(ts|tsx)$/.test(path) &&
-    path !== 'frontend/src/api/core.ts'
+    path !== 'idmagic/frontend/src/api/core.ts'
   )
 }
 

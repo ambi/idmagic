@@ -66,7 +66,7 @@ IdManagement のコードは、当初 `domain`、`ports`、`usecases`、アダ�
 
 ### 決定
 
-`User`、`Group`、`Agent` のそれぞれを、`domain`、`ports`、`usecases`、アダプターの層をそろえた機能スライス（`backend/idmanagement/<feature>/`）として構成する。
+`User`、`Group`、`Agent` のそれぞれを、`domain`、`ports`、`usecases`、アダプターの層をそろえた機能スライス（`idmagic/idmanagement/<feature>/`）として構成する。
 スライスが共有する CSV の仕組み、データエクスポート、ロールの割り当ての判定は、モジュールのルートの層に置く。
 
 ### 検討した代替案

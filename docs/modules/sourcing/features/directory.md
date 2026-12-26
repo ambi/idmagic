@@ -70,7 +70,7 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 再発行は登録済みの公開鍵を破棄して登録待ちへ戻す。
 無効化は終端であり、置き換えるときは新しい Connector を作る。
 
-<!-- spec:state-machine backend/sourcing/testdata/DirectoryConnectorLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/sourcing/testdata/DirectoryConnectorLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |
@@ -100,7 +100,7 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 完全再同期の無効化がしきい値を超えると `awaiting_approval` になり、承認後は `applying` を経て `completed` になる。
 同じ Connector の新しい実行は、`running` と `awaiting_approval` を `superseded` にする。
 
-<!-- spec:state-machine backend/sourcing/testdata/IngestionRunLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/sourcing/testdata/IngestionRunLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

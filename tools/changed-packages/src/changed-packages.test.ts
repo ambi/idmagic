@@ -2,17 +2,17 @@ import { describe, expect, it } from 'bun:test'
 import { changedGoPackages, goImpact, parseGoList, type GoPackage } from './changed-packages.ts'
 
 const PACKAGES: GoPackage[] = [
-  { importPath: 'app/domain', dir: 'backend/domain', deps: [] },
-  { importPath: 'app/usecases', dir: 'backend/usecases', deps: ['app/domain'] },
-  { importPath: 'app/handlers', dir: 'backend/handlers', deps: ['app/usecases', 'app/domain'] },
-  { importPath: 'app/handlers/inner', dir: 'backend/handlers/inner', deps: [] },
-  { importPath: 'app/unrelated', dir: 'backend/unrelated', deps: [] },
+  { importPath: 'app/domain', dir: 'idmagic/domain', deps: [] },
+  { importPath: 'app/usecases', dir: 'idmagic/usecases', deps: ['app/domain'] },
+  { importPath: 'app/handlers', dir: 'idmagic/handlers', deps: ['app/usecases', 'app/domain'] },
+  { importPath: 'app/handlers/inner', dir: 'idmagic/handlers/inner', deps: [] },
+  { importPath: 'app/unrelated', dir: 'idmagic/unrelated', deps: [] },
 ]
 const ALL = PACKAGES.map((one) => one.importPath).sort()
 
 describe('changedGoPackages', () => {
   it('selects the package a changed file belongs to', () => {
-    expect(changedGoPackages(['backend/usecases/start.go'], PACKAGES)).toContain('app/usecases')
+    expect(changedGoPackages(['idmagic/usecases/start.go'], PACKAGES)).toContain('app/usecases')
   })
 
   /**
@@ -21,7 +21,7 @@ describe('changedGoPackages', () => {
    * changed code in.
    */
   it('selects every package that depends on a changed one, directly or not', () => {
-    expect(changedGoPackages(['backend/domain/user.go'], PACKAGES)).toEqual([
+    expect(changedGoPackages(['idmagic/domain/user.go'], PACKAGES)).toEqual([
       'app/domain',
       'app/handlers',
       'app/usecases',
@@ -29,24 +29,24 @@ describe('changedGoPackages', () => {
   })
 
   it('leaves out packages the change cannot reach', () => {
-    expect(changedGoPackages(['backend/domain/user.go'], PACKAGES)).not.toContain('app/unrelated')
+    expect(changedGoPackages(['idmagic/domain/user.go'], PACKAGES)).not.toContain('app/unrelated')
   })
 
   /** testdata and go:embed files are inputs of the nearest package above them. */
   it('gives a non-Go file to the deepest package directory that contains it', () => {
-    expect(changedGoPackages(['backend/domain/testdata/case.json'], PACKAGES)).toEqual([
+    expect(changedGoPackages(['idmagic/domain/testdata/case.json'], PACKAGES)).toEqual([
       'app/domain',
       'app/handlers',
       'app/usecases',
     ])
-    expect(changedGoPackages(['backend/handlers/inner/defaults/a.yaml'], PACKAGES)).toEqual([
+    expect(changedGoPackages(['idmagic/handlers/inner/defaults/a.yaml'], PACKAGES)).toEqual([
       'app/handlers/inner',
     ])
   })
 
   /** A deleted package's importers change in the same diff, so its files add nothing. */
-  it('ignores a backend file no package claims', () => {
-    expect(changedGoPackages(['backend/gone/user.go'], PACKAGES)).toEqual([])
+  it('ignores a Go tree file no package claims', () => {
+    expect(changedGoPackages(['idmagic/gone/user.go'], PACKAGES)).toEqual([])
   })
 
   it('ignores paths that no Go test reads', () => {
@@ -56,8 +56,8 @@ describe('changedGoPackages', () => {
           'docs/modules/demo/features/run.md',
           'tools/check/src/x.ts',
           '.agents/skills/a/SKILL.md',
-          'frontend/src/App.tsx',
-          'frontend/tests/e2e/a.spec.ts',
+          'idmagic/frontend/src/App.tsx',
+          'idmagic/frontend/tests/e2e/a.spec.ts',
         ],
         PACKAGES,
       ),
@@ -74,7 +74,8 @@ describe('changedGoPackages', () => {
       'go.mod',
       'mise.toml',
       'infra/schema/postgres.sql',
-      'frontend/Caddyfile',
+      'idmagic/frontend/Caddyfile',
+      'idmagic/seed/manifests/test.yaml',
       'spec/modules/demo/main.tsp',
     ]) {
       expect(changedGoPackages([path], PACKAGES)).toEqual(ALL)
@@ -104,18 +105,18 @@ describe('parseGoList', () => {
    */
   it('merges the test variants into one package with every test dependency', () => {
     const output = [
-      'app/domain\t/repo/backend/domain\tfmt',
-      'app/usecases\t/repo/backend/usecases\tapp/domain',
-      'app/usecases.test\t/repo/backend/usecases\tapp/domain,app/fixtures,app/fixtures/deep',
-      'app/usecases [app/usecases.test]\t/repo/backend/usecases\tapp/domain,testing',
-      'app/usecases_test [app/usecases.test]\t/repo/backend/usecases\tapp/usecases [app/usecases.test]',
+      'app/domain\t/repo/idmagic/domain\tfmt',
+      'app/usecases\t/repo/idmagic/usecases\tapp/domain',
+      'app/usecases.test\t/repo/idmagic/usecases\tapp/domain,app/fixtures,app/fixtures/deep',
+      'app/usecases [app/usecases.test]\t/repo/idmagic/usecases\tapp/domain,testing',
+      'app/usecases_test [app/usecases.test]\t/repo/idmagic/usecases\tapp/usecases [app/usecases.test]',
       '',
     ].join('\n')
     expect(parseGoList(output, '/repo')).toEqual([
-      { importPath: 'app/domain', dir: 'backend/domain', deps: ['fmt'] },
+      { importPath: 'app/domain', dir: 'idmagic/domain', deps: ['fmt'] },
       {
         importPath: 'app/usecases',
-        dir: 'backend/usecases',
+        dir: 'idmagic/usecases',
         deps: ['app/domain', 'app/fixtures', 'app/fixtures/deep', 'app/usecases', 'testing'],
       },
     ])

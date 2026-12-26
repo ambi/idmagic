@@ -5,8 +5,8 @@ import { planChange } from './plan.ts'
 import { miseChange } from './mise-change.ts'
 
 const PACKAGES: GoPackage[] = [
-  { importPath: 'app/domain', dir: 'backend/domain', deps: [] },
-  { importPath: 'app/jobs', dir: 'backend/jobs', deps: [] },
+  { importPath: 'app/domain', dir: 'idmagic/domain', deps: [] },
+  { importPath: 'app/jobs', dir: 'idmagic/jobs', deps: [] },
 ]
 
 describe('gatesFor', () => {
@@ -24,8 +24,8 @@ describe('gatesFor', () => {
     const inputs = [
       'go.mod',
       'go.sum',
-      'frontend/package.json',
-      'frontend/bun.lock',
+      'idmagic/frontend/package.json',
+      'idmagic/frontend/bun.lock',
       'mcpgateway/frontend/package.json',
       'mcpgateway/frontend/bun.lock',
       'tools/package.json',
@@ -39,8 +39,8 @@ describe('gatesFor', () => {
       )
     }
     for (const path of [
-      'backend/jobs/run.go',
-      'frontend/src/App.tsx',
+      'idmagic/jobs/run.go',
+      'idmagic/frontend/src/App.tsx',
       'docs/development/testing.md',
     ]) {
       const gates = gatesFor(planChange([path], PACKAGES), PACKAGES)
@@ -55,10 +55,10 @@ describe('gatesFor', () => {
    * ordinary build, which is faster and shares the ordinary build cache.
    */
   it('lints and tests only the selected packages without the race detector', () => {
-    expect(gatesFor(planChange(['backend/jobs/run.go'], PACKAGES), PACKAGES)).toEqual([
+    expect(gatesFor(planChange(['idmagic/jobs/run.go'], PACKAGES), PACKAGES)).toEqual([
       { layer: 'check', command: ['mise', 'run', 'check'] },
       { layer: 'check', command: ['mise', 'run', 'lint-repo'] },
-      { layer: 'go', command: ['golangci-lint', 'run', './backend/jobs'] },
+      { layer: 'go', command: ['golangci-lint', 'run', './idmagic/jobs'] },
       {
         layer: 'go',
         command: [

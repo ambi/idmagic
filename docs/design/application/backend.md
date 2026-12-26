@@ -1,7 +1,7 @@
 # バックエンド設計
 
 この文書は、IdMagic のバックエンドの設計を定める。
-バックエンドは `backend/` の Go のコードであり、モジュール、共有ライブラリ、実行単位の入口（`backend/cmd/`）からなる。
+バックエンドは `idmagic/` の Go のコードであり、モジュール、共有ライブラリ、実行単位の入口（`idmagic/cmd/`）からなる。
 この文書が定めるのは、モジュール内部の層、パッケージの種類、モジュール間の依存規則と公開範囲、モジュール間イベント、HTTP ルーティング、起動時の組み立てである。
 
 関連する内容は次の文書が定める。
@@ -19,14 +19,14 @@
 
 モジュールは、[モジュール設計文書の責務表](../../modules/README.md#モジュール)に宣言した責務と、その実装、仕様の文書、TypeSpec の対応を一つの単位として呼ぶ名前である。
 実装の範囲は、責務表の実装パスの列が宣言する。
-バックエンドのモジュールには、`backend/` 直下の `cmd` と `shared` を除いたディレクトリを一つずつ割り当てている。
+バックエンドのモジュールには、`idmagic/` 直下の `cmd` と `shared` を除いたディレクトリを一つずつ割り当てている。
 Go パッケージを持たない Frontend は公開 HTTP 契約で接続し、この文書の Go の公開範囲と組み立て地点には含めない。
 この割り当ては既存の構成を検査するための初期値であり、ディレクトリがあることは境界が妥当であることを示さない。
 
 モジュールは通常、次の 4 層で構成する。
 
 ```text
-backend/<module>/
+idmagic/<module>/
   domain/            # エンティティ、値オブジェクト、状態遷移、純粋な検証
   usecases/          # 仕様で定めた操作を行うアプリケーションロジック
   ports/             # Repository、ストア、外部サービスの抽象
@@ -71,14 +71,14 @@ HTTP の優先度クラスと経路の分類規則は、経路の組み立てを
 生成器だけが二つの宣言を読み、経路の上限キーが設定の宣言にあるかを検査するため、分類器から共通の起動処理への実行時の依存は増やさない。
 利用者の閉域で動く Directory Connector は IdMagic の構成を持たないので、共通の起動処理を使わず、自分の設定ファイルだけを読み、環境変数を読まない（[Directory Connector の実行環境](../../modules/directory-connector/features/runtime.md#設定)）。
 
-具象のドメインイベントの構造体は、それが属するモジュールの `domain` パッケージに置く。共有ライブラリ `backend/shared/spec` にはイベントのエンベロープとなるインターフェースと、そのワイヤ表現への変換だけを置く。イベントがモジュールの境界を越えるときに何が契約になるかは [モジュール間イベント](#モジュール間イベント) で定める。
+具象のドメインイベントの構造体は、それが属するモジュールの `domain` パッケージに置く。共有ライブラリ `idmagic/shared/spec` にはイベントのエンベロープとなるインターフェースと、そのワイヤ表現への変換だけを置く。イベントがモジュールの境界を越えるときに何が契約になるかは [モジュール間イベント](#モジュール間イベント) で定める。
 
-2 つ以上の独立した機能を持つモジュールは、4 層の構成に機能ごとの垂直分割を追加してよい：`backend/<module>/<feature>/{domain,ports,usecases,<role>_<technology>}/`。
+2 つ以上の独立した機能を持つモジュールは、4 層の構成に機能ごとの垂直分割を追加してよい：`idmagic/<module>/<feature>/{domain,ports,usecases,<role>_<technology>}/`。
 機能ごとの垂直分割はモジュールの内部構造であり、別のモジュールではない。
 機能が 1 つしかないモジュールは分割しない。
 
 ```text
-backend/<module>/
+idmagic/<module>/
   *.go                      # ルートパッケージ：モジュールごとに 1 つの組み立て
   domain/                   # 機能間で共有する型と計算だけ
   ports/                    # 機能間で共有するポートだけ
@@ -105,13 +105,13 @@ backend/<module>/
 
 ### パッケージの三種類
 
-`backend/` と `mcpgateway/` の本番パッケージは、次の三種類のどれかに属する。
+`idmagic/` と `mcpgateway/` の本番パッケージは、次の三種類のどれかに属する。
 
 | 種類 | 範囲 | 依存の扱い |
 | --- | --- | --- |
 | モジュール | 責務表に宣言した実装範囲 | [モジュール間の依存規則](#モジュール間の依存規則)に従う |
-| 組み立て地点 | 責務表の System 行が列挙するパッケージ接頭辞。`backend/cmd`、`mcpgateway/cmd`、`backend/shared/http/server_http`、`backend/shared/http/testing_stack`、`backend/shared/testing/fixtures_postgres` | 結線に必要な依存を持てる。モジュール間の循環の集計に含めず、公開範囲は公開方式に従う |
-| 共有ライブラリ | `backend/shared` のうち組み立て地点を除いたものと、MCP Gateway のモジュールだけが使う `mcpgateway/internal/shared` | どのモジュールにも依存しない |
+| 組み立て地点 | 責務表の System 行が列挙するパッケージ接頭辞。`idmagic/cmd`、`mcpgateway/cmd`、`idmagic/shared/http/server_http`、`idmagic/shared/http/testing_stack`、`idmagic/shared/testing/fixtures_postgres` | 結線に必要な依存を持てる。モジュール間の循環の集計に含めず、公開範囲は公開方式に従う |
+| 共有ライブラリ | `idmagic/shared` のうち組み立て地点を除いたものと、MCP Gateway のモジュールだけが使う `mcpgateway/internal/shared` | どのモジュールにも依存しない |
 
 接頭辞はディレクトリ区画で照合し、同名で始まる別のディレクトリを含めない。
 `testing_stack` を組み立て地点に含めるのは、テスト用の HTTP スタック全体を `_test.go` ではないファイルで組み立てており、実態が `server_http` と同じ結線だからである。
@@ -122,7 +122,7 @@ backend/<module>/
 モジュールのテストがそのモジュールの経路だけを組み立てる部品は、`internal/testing_server` に置く。
 `_test.go` ではないためモジュール間の依存の集計に入るので、ほかのモジュールの非公開パッケージは import せず、テナントの解決や主体の引き当てのような相手の部品は欄で受け取り、各テストパッケージが渡す。
 
-`backend/shared` は、複数のモジュールが実際に共有する技術的な能力のための場所である。
+`idmagic/shared` は、複数のモジュールが実際に共有する技術的な能力のための場所である。
 モジュールの型も業務上の意味も必要としない規則だけを置き、モジュール間の依存規則を迂回する中継点にはしない。
 型名を文字列へ変えて依存を消しても、業務上の意味を共有しているなら共有ライブラリの条件は満たさない。
 
@@ -131,26 +131,26 @@ backend/<module>/
 
 ### MCP Gateway との共有
 
-IdMagic のコードは `backend/`、別に配布する MCP Gateway のコードは `mcpgateway/` に置く。
+IdMagic のコードは `idmagic/`、別に配布する MCP Gateway のコードは `mcpgateway/` に置く。
 どちらの製品のものかを、置き場所だけで分かるようにするためである。
 Go モジュール（`go.mod`）は一つにし、公開契約と、二つをつなぐ結合テストを同じ変更で直せるようにする。
 別々に版を付けて公開する必要が生じたら、Go モジュールの分割を見直す。
 
-Gateway が使える `backend/shared` のパッケージは、次の表に列挙したものだけである。
+Gateway が使える `idmagic/shared` のパッケージは、次の表に列挙したものだけである。
 表は境界検査の入力であり、Gateway の実行ファイルが間接にでも表にないパッケージへ届くと、検査が失敗する。
 
 | MCP Gateway も使う共有ライブラリ | 用途 |
 | --- | --- |
-| `backend/shared/protocol/jsonobject` | 意味が一つに定まる JSON の読み取りとダイジェスト |
-| `backend/shared/protocol/resourcemetadata` | 保護リソースのメタデータの場所 |
-| `backend/shared/resilience` | 外部への呼び出しの再試行と遮断 |
-| `backend/shared/security/envelope_cleartext` | 手元の鍵セットによる暗号化 |
-| `backend/shared/security/envelope_crypto` | 暗号化した値の共通の形 |
-| `backend/shared/security/envelope_openbao` | OpenBao Transit による暗号化 |
-| `backend/shared/security/safehttp` | 接続先のアドレスを検査する HTTP クライアント |
-| `backend/shared/security/tokens_jose` | JWT、JWKS、DPoP の検証と署名 |
-| `backend/shared/storage/db_postgres` | PostgreSQL への接続 |
-| `backend/shared/textlimit` | 文字列の長さの上限の検査 |
+| `idmagic/shared/protocol/jsonobject` | 意味が一つに定まる JSON の読み取りとダイジェスト |
+| `idmagic/shared/protocol/resourcemetadata` | 保護リソースのメタデータの場所 |
+| `idmagic/shared/resilience` | 外部への呼び出しの再試行と遮断 |
+| `idmagic/shared/security/envelope_cleartext` | 手元の鍵セットによる暗号化 |
+| `idmagic/shared/security/envelope_crypto` | 暗号化した値の共通の形 |
+| `idmagic/shared/security/envelope_openbao` | OpenBao Transit による暗号化 |
+| `idmagic/shared/security/safehttp` | 接続先のアドレスを検査する HTTP クライアント |
+| `idmagic/shared/security/tokens_jose` | JWT、JWKS、DPoP の検証と署名 |
+| `idmagic/shared/storage/db_postgres` | PostgreSQL への接続 |
+| `idmagic/shared/textlimit` | 文字列の長さの上限の検査 |
 
 表へ足すのは、IdMagic の語彙を持たない技術的な能力に限る。
 片方の製品の語彙や規則を持つものは、使う側の製品に置く。
@@ -226,9 +226,9 @@ Go のツールチェーンは `internal/` の親ディレクトリの外から�
 
 | 配置 | 置くもの | 利用できる側 |
 | --- | --- | --- |
-| `backend/<module>/` | ルートパッケージ。モジュールの組み立てと HTTP ルートの登録 | 組み立て地点だけ |
+| `idmagic/<module>/` | ルートパッケージ。モジュールの組み立てと HTTP ルートの登録 | 組み立て地点だけ |
 | 公開パッケージ | ほかのモジュールが使う型と操作、ほかのモジュールが実装するポート。`internal/` の外に置き、公開パッケージの列へ完全なパスを列挙する | ほかのモジュールと組み立て地点 |
-| `backend/<module>/internal/` | ユースケース、アダプター、内部の型など、それ以外のすべて | 同じモジュールの内側だけ |
+| `idmagic/<module>/internal/` | ユースケース、アダプター、内部の型など、それ以外のすべて | 同じモジュールの内側だけ |
 
 `internal/` はモジュールの配下全体から見えるので、機能スライスどうしの分離は保証しない。
 
@@ -239,7 +239,7 @@ Go のツールチェーンは `internal/` の親ディレクトリの外から�
 組み立て地点が使う永続化アダプターや HTTP のアダプターは、ルートパッケージの操作（永続層ごとのモジュールの生成、経路の登録）にする。
 ルートパッケージが返すモジュールの値は `internal/` の型をフィールドに持ってよい。組み立て地点は型を名指さずに値を受け渡せる。
 組み立て地点が型を名指す必要があるときは、ルートパッケージに型の別名を置く。ルートパッケージは組み立て地点だけが import できるので、ほかのモジュールの本番コードへの公開は増えない。
-機能スライスは `backend/<module>/internal/<name>/` に置き、検査は `internal` の区画を飛ばして `<name>` を機能スライスの名前として読む。
+機能スライスは `idmagic/<module>/internal/<name>/` に置き、検査は `internal` の区画を飛ばして `<name>` を機能スライスの名前として読む。
 禁止された `internal/` への import は製品のビルドとテストのコンパイルで拒否される。
 公開目的と宣言の整合は、リポジトリ検査で確かめる。
 
@@ -251,30 +251,30 @@ System の実装パスは責務表で組み立て地点として宣言する。
 
 | モジュール | 公開方式 | 公開パッケージ |
 | --- | --- | --- |
-| Tenancy | `internal` | `backend/tenancy/domain`, `backend/tenancy/ports`, `backend/tenancy/testing_tenant` |
-| Jobs | `internal` | `backend/jobs/domain`, `backend/jobs/ports` |
-| Seeding | `internal` | `backend/seeding/domain` |
-| SigningKeys | `internal` | `backend/signingkeys/domain`, `backend/signingkeys/ports`, `backend/signingkeys/testing_keys` |
+| Tenancy | `internal` | `idmagic/tenancy/domain`, `idmagic/tenancy/ports`, `idmagic/tenancy/testing_tenant` |
+| Jobs | `internal` | `idmagic/jobs/domain`, `idmagic/jobs/ports` |
+| Seeding | `internal` | `idmagic/seeding/domain` |
+| SigningKeys | `internal` | `idmagic/signingkeys/domain`, `idmagic/signingkeys/ports`, `idmagic/signingkeys/testing_keys` |
 | DataKeys | `internal` | なし |
-| ApiTokens | `internal` | `backend/apitoken/domain`, `backend/apitoken/ports` |
-| Audit | `internal` | `backend/audit/ports`, `backend/audit/domain` |
+| ApiTokens | `internal` | `idmagic/apitoken/domain`, `idmagic/apitoken/ports` |
+| Audit | `internal` | `idmagic/audit/ports`, `idmagic/audit/domain` |
 | Frontend | `HTTP` | なし |
-| IdManagement | `internal` | `backend/idmanagement/domain`, `backend/idmanagement/user/domain`, `backend/idmanagement/user/ports`, `backend/idmanagement/group/domain`, `backend/idmanagement/group/ports`, `backend/idmanagement/agent/domain`, `backend/idmanagement/agent/ports`, `backend/idmanagement/agent/usecases` |
+| IdManagement | `internal` | `idmagic/idmanagement/domain`, `idmagic/idmanagement/user/domain`, `idmagic/idmanagement/user/ports`, `idmagic/idmanagement/group/domain`, `idmagic/idmanagement/group/ports`, `idmagic/idmanagement/agent/domain`, `idmagic/idmanagement/agent/ports`, `idmagic/idmanagement/agent/usecases` |
 | IdGovernance | `internal` | なし |
-| Sourcing | `internal` | `backend/sourcing/scim/ports`, `backend/sourcing/directory/ports` |
-| DirectoryConnector | `internal` | `backend/directoryconnector/testing_connector`, `backend/directoryconnector/testing_openldap`, `backend/directoryconnector/testing_sambaad` |
-| Provisioning | `internal` | `backend/provisioning/testing_scim` |
-| WorkloadIdentity | `internal` | `backend/workloadidentity/domain` |
-| Authentication | `internal` | `backend/authentication/domain`, `backend/authentication/mfa/domain`, `backend/authentication/password/domain`, `backend/authentication/password/ports`, `backend/authentication/recovery/domain`, `backend/authentication/recovery/ports`, `backend/authentication/session/domain`, `backend/authentication/session/ports`, `backend/authentication/signin/ports`, `backend/authentication/testing_federation`, `backend/authentication/testing_kerberos`, `backend/authentication/totp/domain`, `backend/authentication/totp/ports`, `backend/authentication/trusteddevice/domain`, `backend/authentication/trusteddevice/ports`, `backend/authentication/webauthn/domain`, `backend/authentication/webauthn/ports` |
-| AccessControl | `internal` | `backend/accesscontrol/ports` |
-| Application | `internal` | `backend/application/domain`, `backend/application/ports`, `backend/application/usecases` |
-| SignInPolicy | `internal` | `backend/signinpolicy/domain`, `backend/signinpolicy/ports`, `backend/signinpolicy/usecases` |
+| Sourcing | `internal` | `idmagic/sourcing/scim/ports`, `idmagic/sourcing/directory/ports` |
+| DirectoryConnector | `internal` | `idmagic/directoryconnector/testing_connector`, `idmagic/directoryconnector/testing_openldap`, `idmagic/directoryconnector/testing_sambaad` |
+| Provisioning | `internal` | `idmagic/provisioning/testing_scim` |
+| WorkloadIdentity | `internal` | `idmagic/workloadidentity/domain` |
+| Authentication | `internal` | `idmagic/authentication/domain`, `idmagic/authentication/mfa/domain`, `idmagic/authentication/password/domain`, `idmagic/authentication/password/ports`, `idmagic/authentication/recovery/domain`, `idmagic/authentication/recovery/ports`, `idmagic/authentication/session/domain`, `idmagic/authentication/session/ports`, `idmagic/authentication/signin/ports`, `idmagic/authentication/testing_federation`, `idmagic/authentication/testing_kerberos`, `idmagic/authentication/totp/domain`, `idmagic/authentication/totp/ports`, `idmagic/authentication/trusteddevice/domain`, `idmagic/authentication/trusteddevice/ports`, `idmagic/authentication/webauthn/domain`, `idmagic/authentication/webauthn/ports` |
+| AccessControl | `internal` | `idmagic/accesscontrol/ports` |
+| Application | `internal` | `idmagic/application/domain`, `idmagic/application/ports`, `idmagic/application/usecases` |
+| SignInPolicy | `internal` | `idmagic/signinpolicy/domain`, `idmagic/signinpolicy/ports`, `idmagic/signinpolicy/usecases` |
 | ApplicationCatalog | `internal` | なし |
-| ClaimMapping | `internal` | `backend/claimmapping/domain`, `backend/claimmapping/ports` |
-| OAuth2 | `internal` | `backend/oauth2/domain`, `backend/oauth2/ports`, `backend/oauth2/client/ports`, `backend/oauth2/consent/ports`, `backend/oauth2/logout/ports`, `backend/oauth2/testing_clientauth` |
-| Saml | `internal` | `backend/saml/domain`, `backend/saml/ports` |
-| WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
-| SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports`, `backend/sharedsignals/testing_push` |
+| ClaimMapping | `internal` | `idmagic/claimmapping/domain`, `idmagic/claimmapping/ports` |
+| OAuth2 | `internal` | `idmagic/oauth2/domain`, `idmagic/oauth2/ports`, `idmagic/oauth2/client/ports`, `idmagic/oauth2/consent/ports`, `idmagic/oauth2/logout/ports`, `idmagic/oauth2/testing_clientauth` |
+| Saml | `internal` | `idmagic/saml/domain`, `idmagic/saml/ports` |
+| WsFederation | `internal` | `idmagic/wsfederation/domain`, `idmagic/wsfederation/ports` |
+| SharedSignals | `internal` | `idmagic/sharedsignals/domain`, `idmagic/sharedsignals/ports`, `idmagic/sharedsignals/testing_push` |
 | UpstreamOAuth | `internal` | `mcpgateway/internal/upstreamoauth/selfhost` |
 | McpGateway | `internal` | `mcpgateway/frontend` |
 

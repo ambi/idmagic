@@ -79,12 +79,12 @@ function isGoProductionCode(path: string, exclusions: ProductionCodeExclusions):
 }
 
 function isFrontendProductionCode(path: string): boolean {
-  if (path.startsWith('frontend/src/test/')) return false
+  if (path.startsWith('idmagic/frontend/src/test/')) return false
   return !/(?:\.(?:test|spec)\.tsx?|\.gen\.ts|\.d\.ts)$/.test(path)
 }
 
 export function isProductionCode(path: string, exclusions: ProductionCodeExclusions): boolean {
   if (inGoTree(path)) return isGoProductionCode(path, exclusions)
-  if (path.startsWith('frontend/src/')) return isFrontendProductionCode(path)
+  if (path.startsWith('idmagic/frontend/src/')) return isFrontendProductionCode(path)
   return false
 }

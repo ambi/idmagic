@@ -10,13 +10,13 @@ afterEach(async () => {
   for (const root of cleanup.splice(0)) await rm(root, { recursive: true, force: true })
 })
 
-const source = 'backend/demo/demo.go'
+const source = 'idmagic/demo/demo.go'
 
 /** Go のファイルを一つ持つ、コミット済みの作業ツリーを作る。 */
 async function repository(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'verification-input-test-'))
   cleanup.push(root)
-  await mkdir(join(root, 'backend/demo'), { recursive: true })
+  await mkdir(join(root, 'idmagic/demo'), { recursive: true })
   await writeFile(join(root, source), 'package demo\n')
   git(root, 'init', '-q')
   commit(root, 'initial')
@@ -49,7 +49,7 @@ describe('検証の入力の同一性', () => {
     const edited = await fingerprint(root, 'test-execution')
     expect(edited).not.toBe(before)
 
-    await writeFile(join(root, 'backend/demo/extra.go'), 'package demo\n')
+    await writeFile(join(root, 'idmagic/demo/extra.go'), 'package demo\n')
     const added = await fingerprint(root, 'test-execution')
     expect(added).not.toBe(edited)
 

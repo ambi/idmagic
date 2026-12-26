@@ -84,8 +84,8 @@ describe('CI の全体結果', () => {
     }
     for (const paths of [
       ['docs/development/a.md'],
-      ['frontend/src/app.tsx'],
-      ['backend/tenancy/user.go'],
+      ['idmagic/frontend/src/app.tsx'],
+      ['idmagic/tenancy/user.go'],
       ['mcpgateway/frontend/src/app.tsx'],
       ['spec/main.tsp'],
     ]) {

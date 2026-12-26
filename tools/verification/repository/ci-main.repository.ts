@@ -57,8 +57,8 @@ it('CLI が二つの revision を比較し、移動元と移動先、削除、�
   const docs = git(root, 'rev-parse', 'HEAD')
   const plan = await run(root, 'plan', base, docs)
   expect(Object.values(plan.groups).every((group) => !group.selected)).toBe(true)
-  await mkdir(join(root, 'backend'))
-  git(root, 'mv', 'docs/development/old.md', 'backend/example.md')
+  await mkdir(join(root, 'idmagic'))
+  git(root, 'mv', 'docs/development/old.md', 'idmagic/example.md')
   git(root, 'commit', '-qm', 'move to backend')
   const backend = git(root, 'rev-parse', 'HEAD')
   const moved = await run(root, 'plan', docs, backend)
@@ -66,7 +66,7 @@ it('CLI が二つの revision を比較し、移動元と移動先、削除、�
   expect(moved.groups.browser.selected).toBe(true)
   expect(moved.groups.ui.selected).toBe(false)
   expect((await run(root, 'plan', backend, docs)).groups.go.selected).toBe(true)
-  git(root, 'rm', 'backend/example.md')
+  git(root, 'rm', 'idmagic/example.md')
   git(root, 'commit', '-qm', 'delete')
   expect((await run(root, 'plan', backend, 'HEAD')).groups.go.selected).toBe(true)
   // HEAD 以外の指定した head を守り、作業ツリーの入力を混ぜない。
@@ -92,8 +92,8 @@ it('mise の計画入口が GitHub 出力と summary を作り、全群と対象
   const summary = join(root, 'summary')
   for (const [path, expected] of [
     ['docs/development/old.md', [false, false, false, false]],
-    ['frontend/app.tsx', [false, true, true, false]],
-    ['backend/tenancy/user.go', [true, false, true, false]],
+    ['idmagic/frontend/app.tsx', [false, true, true, false]],
+    ['idmagic/tenancy/user.go', [true, false, true, false]],
     ['infra/schema/postgres.sql', [true, true, true, true]],
     ['spec/main.tsp', [true, true, true, true]],
   ] as [string, boolean[]][]) {

@@ -27,7 +27,7 @@ mkdir -p "$work_dir/bin" "$results_dir"
 
 echo '==> build the IdMagic API and worker for the container'
 arch=$(docker version --format '{{.Server.Arch}}')
-GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$work_dir/bin/" "$repo_root/backend/cmd/idmagic" "$repo_root/backend/cmd/idmagic-worker"
+GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath -o "$work_dir/bin/" "$repo_root/idmagic/cmd/idmagic" "$repo_root/idmagic/cmd/idmagic-worker"
 
 echo '==> build the UI'
 mise run build-ui
@@ -44,7 +44,7 @@ fi
 CONFORMANCE_SUITE_TAG=$suite_tag
 CONFORMANCE_SUITE_DIR=$suite_dir
 CONFORMANCE_BIN_DIR=$work_dir/bin
-CONFORMANCE_UI_DIR=$repo_root/frontend/dist
+CONFORMANCE_UI_DIR=$repo_root/idmagic/frontend/dist
 CONFORMANCE_RESULTS_DIR=$results_dir
 # 使い捨てのスタックだけで使う値なので、実行ごとに作り、残さない。
 CONFORMANCE_CLIENT_SECRET=$(openssl rand -hex 24)

@@ -46,7 +46,7 @@ prelease、撤回版、保守終了、アーカイブ済みのプロジェクト
 
 1. Bootstrap、ランタイム、パッケージマネージャを更新し、同じ版を表す宣言を同期する。
 2. `mise run update-go-dependencies` など、リポジトリが持つ backend 更新タスクを実行する。
-3. `mise run update-ui-dependencies` と `mise run update-gateway-ui-dependencies` で、`frontend/` と `mcpgateway/frontend/` の manifest と lockfile を更新する。両方が使う依存は同じ版にそろえる。
+3. `mise run update-ui-dependencies` と `mise run update-gateway-ui-dependencies` で、`idmagic/frontend/` と `mcpgateway/frontend/` の manifest と lockfile を更新する。両方が使う依存は同じ版にそろえる。
 4. `mise run update-tools-dependencies` など、組み込み tools の manifest と lockfile を更新するタスクを実行する。
 5. 独立 CLI、CI Action、base image、第三者の実行イメージを更新する。
 6. 生成物の更新が必要なら、対応する `mise` タスクだけを実行する。

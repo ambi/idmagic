@@ -22,7 +22,7 @@
 
 登録時に `enabled` として作成する。無効化すると `disabled` に遷移し、それ以降は配送も受信も行わず、その間のイベントは後からも届かない。送信側のストリームは、受信側の要求か連続の配送の失敗で `paused` になり、その間の配送を保持する。どちらも再有効化すれば `enabled` に戻せる。削除はレコードと付随する送信側設定と受信側設定を取り除く終端の操作であり、以後の操作は存在しないストリームとして拒否する。
 
-<!-- spec:state-machine backend/sharedsignals/testdata/SsfStreamLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/sharedsignals/testdata/SsfStreamLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

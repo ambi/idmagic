@@ -6,7 +6,7 @@
  * `docs/design/application/backend.md` が定める。
  */
 
-import { GO_TREES } from '../../workspace/src/go-trees.ts'
+import { GO_TREES, inGoTree } from '../../workspace/src/go-trees.ts'
 import { tableRowCells } from './markdown-table.ts'
 
 export type ModuleDefinition = {
@@ -59,7 +59,7 @@ export const COMPOSITION_NAME = 'System'
 export const SHARED_LIBRARY_NAME = 'shared'
 
 /** 製品ごとの共有ライブラリ。Gateway の側は、Gateway のモジュールだけが使う。 */
-const SHARED_PREFIXES = ['backend/shared', 'mcpgateway/internal/shared']
+const SHARED_PREFIXES = ['idmagic/shared', 'mcpgateway/internal/shared']
 
 export const RESPONSIBILITY_HEADER = '| モジュール | 実装パス | 責務 |'
 const PUBLICATION_HEADER = '| モジュール | 公開方式 | 公開パッケージ |'
@@ -322,7 +322,7 @@ export function compareById(left: { id: string }, right: { id: string }): number
   return left.id.localeCompare(right.id)
 }
 
-/** ディレクトリ区画で照合する。`backend/cmd` は `backend/cmdx` を含めない。 */
+/** ディレクトリ区画で照合する。`idmagic/cmd` は `idmagic/cmdx` を含めない。 */
 function within(path: string, prefix: string): boolean {
   return path === prefix || path.startsWith(`${prefix}/`)
 }
@@ -332,7 +332,7 @@ function isShared(path: string): boolean {
 }
 
 function isGoPath(path: string): boolean {
-  return GO_TREES.some((tree) => within(path, tree))
+  return inGoTree(path) || GO_TREES.some((tree) => path === tree)
 }
 
 function repositoryPaths(cell: string): string[] {

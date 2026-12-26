@@ -24,4 +24,4 @@ docker exec "$container_id" test -s /shared/http.keytab
 docker cp "$container_id:/shared/http.keytab" "$fixture_dir/http.keytab" >/dev/null
 KERBEROS_KDC_ADDR=$(docker port "$container_id" 88/tcp)
 export KERBEROS_KDC_ADDR CHROME_BINARY="$chrome" KERBEROS_KEYTAB_FILE="$fixture_dir/http.keytab"
-go test -tags kerberosrecord -count=1 -run '^TestRecordChromeNegotiate$' -v ./backend/authentication/internal/negotiate/protocol_kerberos
+go test -tags kerberosrecord -count=1 -run '^TestRecordChromeNegotiate$' -v ./idmagic/authentication/internal/negotiate/protocol_kerberos

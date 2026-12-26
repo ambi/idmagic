@@ -4,7 +4,7 @@
 
 ブラウザーの画面と、それを配信して公開 API へ中継するゲートウェイを扱う。
 表示言語、認可トランザクションの表示、管理コンソールとアカウントポータルの OIDC RP、入力とエラーの表示を担当する。
-実装は `frontend/` にあり、サーバーとは公開 HTTP 契約で接続する。
+実装は `idmagic/frontend/` にあり、サーバーとは公開 HTTP 契約で接続する。
 業務状態を保存する Go パッケージとデータベースを共有しない。
 
 [System](../system/README.md) がサーバーの組み立てと[認可トランザクション](../system/features/api-boundary.md#認可トランザクション)を担当する。
@@ -21,7 +21,7 @@ SPA とゲートウェイはサーバーと同じリリースで提供する。
 | [ホステッド UI とポータル](features/hosted-ui.md) | デモの入口、失効セッションからの復帰、認可トランザクションの表示と OIDC RP |
 | [管理コンソールのリソース操作](features/admin-console.md) | 一覧の件数と更新、専用の作成画面と資格情報の入力、システムコンソールのテナントの詳細、変更画面、確認 |
 
-画面は `frontend/src/features/`、HTTP の変換は `frontend/src/api/`、辞書とロケールの解決は `frontend/src/lib/`、中継設定は `frontend/Caddyfile` と `frontend/vite.config.ts` にある。
+画面は `idmagic/frontend/src/features/`、HTTP の変換は `idmagic/frontend/src/api/`、辞書とロケールの解決は `idmagic/frontend/src/lib/`、中継設定は `idmagic/frontend/Caddyfile` と `idmagic/frontend/vite.config.ts` にある。
 System から配置を移した要件と例は、既存の `REQ-SYSTEM-*` と `EX-SYSTEM-*` を維持する。
 混在する画面と API の経路の保証、および中継の照合は、System の [API の境界](../system/features/api-boundary.md)を一次情報とする。
 

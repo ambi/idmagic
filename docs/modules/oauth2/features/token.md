@@ -30,7 +30,7 @@
 
 RefreshToken のライフサイクル。Rotate で子トークンに引き継がれ、Revoke で失効、Expire で期限切れ。Rotated 後も家族失効により Revoked へ遷移しうる（RFC 9700 §4.14）。
 
-<!-- spec:state-machine backend/oauth2/testdata/RefreshTokenLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/RefreshTokenLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

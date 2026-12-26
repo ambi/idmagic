@@ -11,7 +11,7 @@ import (
 	"net/url"
 	"time"
 
-	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/mcpgateway/internal/shared/events"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth"
 	upstreamoauthusecases "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/usecases"

@@ -41,7 +41,7 @@ it('rejects Problem Details written by a route or its mapper when only another C
         },
       },
     }),
-    'backend/jobs/routes.go': `package jobs
+    'idmagic/jobs/routes.go': `package jobs
 var jobErrorCodes = map[error]string{ErrBusy: "job_busy"}
 func register(g *echo.Group) { g.GET("/jobs", handleJobs) }
 func handleJobs(c *echo.Context) error {

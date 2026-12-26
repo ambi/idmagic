@@ -136,7 +136,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 仕様を変えたら、`mise run check-spec` を通してから派生物を再生成する。
 
 - `mise run build-site` で、OpenAPI のモジュールごとのタグと `site/index.html` ができることを確かめる。
-- TypeSpec の操作を追加、削除、変更したら `mise run generate-contract` を実行し、書き換わった `backend/shared/spec/operations_gen.go` を変更と一緒にコミットする。
+- TypeSpec の操作を追加、削除、変更したら `mise run generate-contract` を実行し、書き換わった `idmagic/shared/spec/operations_gen.go` を変更と一緒にコミットする。
 - `mise run check-rule -- published-api-compat` で、公開状態に応じた互換性を検査する。
   ベースラインは、リリースの手順の `mise run update-api-baseline` でだけ更新する。
 - `spec/generated/` と `site/` は追跡しない派生ビューであり、コミットしない。
@@ -292,7 +292,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 ### 仕様影響の宣言
 
 本番コードを変更するときは、その変更が仕様を変えるかを必ず判断し、宣言として残す。
-本番コードとは、`backend/` 配下の `.go` と `frontend/src/` 配下のソースであり、テストファイル、生成コード、本番のエントリーポイントから import されないテスト専用の支援パッケージは含めない。
+本番コードとは、`idmagic/` 配下の `.go` と `idmagic/frontend/src/` 配下のソースであり、テストファイル、生成コード、本番のエントリーポイントから import されないテスト専用の支援パッケージは含めない。
 何を仕様として書くかは、[仕様フォーマット](../formats/specification-format.md#仕様として書く実装上の細部)が定める。
 
 宣言は Pull Request の説明（Pull Request なしで取り込むときはマージコミットの本文）の `## 仕様影響` に書く。

@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ambi/idmagic/backend/shared/testing_httprecord"
+	"github.com/ambi/idmagic/idmagic/shared/testing_httprecord"
 )
 
 var (

@@ -61,7 +61,7 @@ fi
 # 判定と印の扱いは setup-tools と同じである。
 [tasks.install-ui]
 description = "Install UI dependencies"
-dir = "frontend"
+dir = "idmagic/frontend"
 run = '''
 #!/usr/bin/env sh
 set -eu
@@ -92,7 +92,7 @@ run = "mise outdated --bump --local"
 description = "Install repository dependencies"
 depends = ["setup-tools", "install-ui", "install-gateway-ui"]
 
-# tools の TypeScript を実行するタスクはこのタスクに、frontend で bun を実行するタスクは install-ui に、
+# tools の TypeScript を実行するタスクはこのタスクに、idmagic/frontend で bun を実行するタスクは install-ui に、
 # mcpgateway/frontend で bun を実行するタスクは install-gateway-ui に依存させる。
 # 印が package.json と bun.lock より新しければ何もしないので、前提に置いても費用はほぼない。
 # bun は導入済みの印を作らないので、導入の後に印を置く。
@@ -325,11 +325,11 @@ run = "bun run generate-startup/main.ts --check"
 [tasks.check-config-reference]
 description = "Check the operator configuration reference"
 depends = ["check-startup"]
-run = "go run ./backend/cmd/idmagic-config-reference --check --output docs/operations/configuration.md"
+run = "go run ./idmagic/cmd/idmagic-config-reference --check --output docs/operations/configuration.md"
 
 [tasks.check-gateway-routes]
 description = "Check the frontend gateway route allowlists against the assembled router"
-run = "go run ./backend/cmd/idmagic-gateway-routes"
+run = "go run ./idmagic/cmd/idmagic-gateway-routes"
 
 [tasks.check-generated-contract]
 description = "Compile TypeSpec, then check runtime route metadata against it"
@@ -340,7 +340,7 @@ run = "bun run generate-contract/src/main.ts --check"
 [tasks.check-route-reference]
 description = "Check the route priority reference"
 depends = ["check-startup"]
-run = "go run ./backend/cmd/idmagic-route-reference --check --output docs/operations/route-priority.md"
+run = "go run ./idmagic/cmd/idmagic-route-reference --check --output docs/operations/route-priority.md"
 
 # UI ページ宣言の参照、実装の経路とページマーカー、生成文書の古さを検査する。
 # 実装のすべての経路は、ページか描画しない経路の説明として宣言されている必要がある。
@@ -370,11 +370,11 @@ run = "bunx tsp compile ../spec/modules/frontend --no-emit"
 [tasks.generate-config-reference]
 description = "Generate the operator configuration reference"
 depends = ["generate-startup"]
-run = "go run ./backend/cmd/idmagic-config-reference --output docs/operations/configuration.md"
+run = "go run ./idmagic/cmd/idmagic-config-reference --output docs/operations/configuration.md"
 
 [tasks.generate-data-master-keyset]
 description = "Print a new master keyset for DATA_KEY_PROVIDER=static to stdout"
-run = "go run ./backend/cmd/idmagic-batch generate-data-master-keyset"
+run = "go run ./idmagic/cmd/idmagic-batch generate-data-master-keyset"
 
 [tasks.generate-contract]
 description = "Compile TypeSpec, then generate runtime route metadata from the OpenAPI"
@@ -385,7 +385,7 @@ run = "bun run generate-contract/src/main.ts"
 [tasks.generate-route-reference]
 description = "Generate the route priority reference"
 depends = ["generate-startup"]
-run = "go run ./backend/cmd/idmagic-route-reference --output docs/operations/route-priority.md"
+run = "go run ./idmagic/cmd/idmagic-route-reference --output docs/operations/route-priority.md"
 
 [tasks.generate-spec-from-testdata]
 description = "Regenerate documented examples and state machines from their testdata"
@@ -437,7 +437,7 @@ dir = "tools"
 run = "bun run check/src/runner.ts boundary"
 
 [tasks.check-code]
-# context: targets=backend,mcpgateway,frontend/src
+# context: targets=idmagic,mcpgateway
 description = "Reject raw SQL, database-clock reads, unguarded concurrent writes, and portal calls that skip the bearer token"
 depends = ["setup-tools"]
 dir = "tools"
@@ -565,7 +565,7 @@ exec osv-scanner scan source \
   --call-analysis=go \
   --all-vulns \
   --lockfile=go.mod \
-  --lockfile=frontend/bun.lock \
+  --lockfile=idmagic/frontend/bun.lock \
   --lockfile=mcpgateway/frontend/bun.lock \
   --lockfile=tools/bun.lock \
   --lockfile=examples/mcp-client-walkthrough/bun.lock \
@@ -715,7 +715,7 @@ set -eu
 git_commit=$(git rev-parse HEAD 2>/dev/null || echo unknown)
 build_date=$(date -u +'%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || echo unknown)
 version=${VERSION:-0.0.0-dev}
-go build -ldflags "-X github.com/ambi/idmagic/backend/shared/version.Version=$version -X github.com/ambi/idmagic/backend/shared/version.GitCommit=$git_commit -X github.com/ambi/idmagic/backend/shared/version.BuildDate=$build_date" ./...
+go build -ldflags "-X github.com/ambi/idmagic/idmagic/shared/version.Version=$version -X github.com/ambi/idmagic/idmagic/shared/version.GitCommit=$git_commit -X github.com/ambi/idmagic/idmagic/shared/version.BuildDate=$build_date" ./...
 '''
 
 [tasks.build-mcp-gateway]
@@ -748,7 +748,7 @@ description = "Regenerate sqlc PostgreSQL query code"
 run = "sqlc generate"
 
 [tasks.lint-go]
-# context: targets=backend,mcpgateway
+# context: targets=idmagic,mcpgateway
 description = "Run Go lint"
 # samlconsumers の tag は mise run test-saml-consumers だけが使うテストのファイルを、既定の lint に含める。
 run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers ./..."
@@ -820,7 +820,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -le 1 || { echo "usage: mise run report-uncovered-postgres-adapters -- [package-pattern]" >&2; exit 2; }
-adapters=$(go list ./backend/... ./mcpgateway/... | rg '/db_postgres$' | paste -sd, -)
+adapters=$(go list ./idmagic/... ./mcpgateway/... | rg '/db_postgres$' | paste -sd, -)
 profile=.verification/postgres-adapters.coverprofile
 bun run tools/verification/src/main.ts --report .verification/report-uncovered-postgres-adapters.json -- -coverpkg="$adapters" -coverprofile="$profile" "${1:-./...}"
 coverage=$(go tool cover -func="$profile")
@@ -828,7 +828,7 @@ printf '%s\n' "$coverage" | rg -v '\.sql\.go:|/(db|models)\.go:|^total:' | rg '\
 '''
 
 [tasks.test-go-one]
-# context: targets=backend,mcpgateway
+# context: targets=idmagic,mcpgateway
 description = "Run one Go test by exact name in one package; fail when the name matches no test"
 depends = ["setup-tools"]
 run = '''
@@ -928,7 +928,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 mkdir -p .verification
-go test ./backend/cmd/internal/bootstrap -run '^TestResourceAccessConfiguredBudgetReachesHTTP$' -bench '^BenchmarkResourceAccessLoad$' -benchtime=1x -count=1 -json "$@" > .verification/resource-access-load.jsonl
+go test ./idmagic/cmd/internal/bootstrap -run '^TestResourceAccessConfiguredBudgetReachesHTTP$' -bench '^BenchmarkResourceAccessLoad$' -benchtime=1x -count=1 -json "$@" > .verification/resource-access-load.jsonl
 jq -r 'select(.Action == "output") | .Output // empty' .verification/resource-access-load.jsonl
 '''
 
@@ -1047,7 +1047,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -eq 1 || { echo "usage: mise run check-kerberos-config -- <configuration.json>" >&2; exit 2; }
-go run ./backend/cmd/idmagic-kerberos --check-file "$1"
+go run ./idmagic/cmd/idmagic-kerberos --check-file "$1"
 '''
 
 [tasks.check-kerberos-setup]
@@ -1061,7 +1061,7 @@ run = [
 
 [tasks.lint-go-openldap]
 description = "Lint Directory Connector and its composition-root tests with the OpenLDAP and Samba AD tags"
-run = "golangci-lint run --allow-serial-runners --build-tags=openldap,sambaad ./backend/directoryconnector/... ./backend/shared/http/server_http"
+run = "golangci-lint run --allow-serial-runners --build-tags=openldap,sambaad ./idmagic/directoryconnector/... ./idmagic/shared/http/server_http"
 
 [tasks.list-outdated-example-dependencies]
 description = "List MCP walkthrough dependencies that have a newer release"
@@ -1075,7 +1075,7 @@ description = "Record upstream SAML responses from a local Keycloak dev server i
 run = '''
 #!/usr/bin/env sh
 set -eu
-go run ./backend/authentication/internal/federation/testing_samlrecord -image quay.io/keycloak/keycloak:26.8.4 "$@"
+go run ./idmagic/authentication/internal/federation/testing_samlrecord -image quay.io/keycloak/keycloak:26.8.4 "$@"
 '''
 
 [tasks.record-webauthn]
@@ -1083,7 +1083,7 @@ description = "Record the WebAuthn registration and sign-in bodies the UI sends,
 # 記録は手元の意図的な作業であり、CI のゲートには入れない。E2E と同じスタックと Chrome を起動するので、
 # サンドボックスの外で実行する。Chrome を上げたら記録を取り直して差分を読む。
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun run tests/record/webauthn.ts"
 
 [tasks.record-msal]
@@ -1092,7 +1092,7 @@ description = "Record the MEX fetch and WS-Trust RST that MSAL.NET sends for a f
 # testdata/record/msal/msal.csproj で固定し、上げたら記録を取り直して差分を読む。docker と待受けを使うので、
 # サンドボックスの外で実行する。
 env = { MSAL_RECORD_IMAGE = "mcr.microsoft.com/dotnet/sdk:8.0" }
-run = "go test -tags msalrecord -count=1 -run '^TestRecordMSALWsTrust$' -v ./backend/wsfederation/internal/handlers_http"
+run = "go test -tags msalrecord -count=1 -run '^TestRecordMSALWsTrust$' -v ./idmagic/wsfederation/internal/handlers_http"
 
 [tasks.record-negotiate]
 description = "Record the SPNEGO token local Chrome sends to a Negotiate challenge, using an isolated Samba AD KDC"
@@ -1114,7 +1114,7 @@ case "$product" in
   openbao) server="openbao@2.7.4" ;;
   *) echo "unknown product: $product; want vault or openbao" >&2; exit 2 ;;
 esac
-mise exec "$server" -- go run ./backend/shared/testing_transitrecord -product "$product" "$@"
+mise exec "$server" -- go run ./idmagic/shared/testing_transitrecord -product "$product" "$@"
 '''
 
 [tasks.setup-kerberos]
@@ -1152,8 +1152,8 @@ run = '''
 set -eu
 VERIFICATION_RUN_ID=$(date +%s)
 export VERIFICATION_RUN_ID
-golangci-lint run --allow-serial-runners --build-tags=agentgateway ./backend/shared/http/server_http
-bun run tools/verification/src/main.ts --require-test TestAgentgatewayEnforcesIdMagicAssignments --report .verification/test-agentgateway.json -- -tags=agentgateway ./backend/shared/http/server_http -run '^TestAgentgatewayEnforcesIdMagicAssignments$'
+golangci-lint run --allow-serial-runners --build-tags=agentgateway ./idmagic/shared/http/server_http
+bun run tools/verification/src/main.ts --require-test TestAgentgatewayEnforcesIdMagicAssignments --report .verification/test-agentgateway.json -- -tags=agentgateway ./idmagic/shared/http/server_http -run '^TestAgentgatewayEnforcesIdMagicAssignments$'
 '''
 
 [tasks.test-envoy-mcp-gateway]
@@ -1192,17 +1192,17 @@ run = "mise run -c lint-go-openldap ::: test-go-openldap-integration ::: test-go
 [tasks.test-go-openldap-e2e]
 description = "Run Directory Connector E2E against real OpenLDAP (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-e2e.json -- -count=1 -tags=openldap ./backend/shared/http/server_http -run '^TestDirectory(ConnectorSyncsOpenLDAPUsers|DelegationAuthenticatesThroughTheProductionRouter)$'"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-e2e.json -- -count=1 -tags=openldap ./idmagic/shared/http/server_http -run '^TestDirectory(ConnectorSyncsOpenLDAPUsers|DelegationAuthenticatesThroughTheProductionRouter)$'"
 
 [tasks.test-go-openldap-integration]
 description = "Run LDAP adapter integration tests against real OpenLDAP (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-integration.json -- -count=1 -tags=openldap ./backend/directoryconnector/internal/ldap_goldap ./backend/directoryconnector/testing_openldap"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-integration.json -- -count=1 -tags=openldap ./idmagic/directoryconnector/internal/ldap_goldap ./idmagic/directoryconnector/testing_openldap"
 
 [tasks.test-go-sambaad]
 description = "Run the Active Directory LDAP adapter and SCIM password delegation against an isolated Samba AD domain controller (requires Docker)"
 depends = ["setup-tools"]
-run = "bun run tools/verification/src/main.ts --report .verification/test-go-sambaad.json -- -count=1 -tags=sambaad ./backend/directoryconnector/internal/ldap_goldap ./backend/shared/http/server_http -run '^TestActiveDirectory|SambaAD$'"
+run = "bun run tools/verification/src/main.ts --report .verification/test-go-sambaad.json -- -count=1 -tags=sambaad ./idmagic/directoryconnector/internal/ldap_goldap ./idmagic/shared/http/server_http -run '^TestActiveDirectory|SambaAD$'"
 
 [tasks.test-kerberos-ad]
 description = "Verify Kerberos tickets against an isolated Samba AD domain controller"
@@ -1215,7 +1215,7 @@ run = '''
 set -eu
 bin=$(mktemp -d "${TMPDIR:-/tmp}/idmagic-walkthrough-bin.XXXXXX")
 trap 'rm -rf "$bin"' EXIT
-go build -o "$bin/" ./backend/cmd/idmagic ./mcpgateway/cmd/idmagic-mcp-gateway
+go build -o "$bin/" ./idmagic/cmd/idmagic ./mcpgateway/cmd/idmagic-mcp-gateway
 cd examples/mcp-client-walkthrough
 bun install --frozen-lockfile
 IDMAGIC_BIN="$bin/idmagic" MCP_GATEWAY_BIN="$bin/idmagic-mcp-gateway" bun run walkthrough.ts "$@"
@@ -1231,7 +1231,7 @@ run = "bun update --latest"
 [tasks.add-ui-component]
 description = "Add shadcn components with the version pinned in devDependencies"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = '''
 #!/usr/bin/env sh
 set -eu
@@ -1241,63 +1241,63 @@ bun run add:component "$@"
 
 [tasks.build-ui]
 description = "Build UI"
-dir = "frontend"
+dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run build"
 
 [tasks.check-ui-dependencies]
 description = "Check UI dependency declarations against actual usage"
-dir = "frontend"
+dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run check:deps"
 
 [tasks.format-check-ui]
 description = "Check UI formatting"
-dir = "frontend"
+dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run format:check"
 
 [tasks.format-ui]
 description = "Format UI"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun run format"
 
 [tasks.generate-routes]
 description = "Regenerate the TanStack route tree"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun run generate:routes"
 
 [tasks.lint-ui]
 description = "Lint UI"
-dir = "frontend"
+dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run lint"
 
 [tasks.list-outdated-ui-dependencies]
 description = "List UI dependencies that have a newer release"
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun outdated"
 
 [tasks.test-ui-cover]
 description = "Run UI unit tests with coverage"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun run test:unit:coverage"
 
 [tasks.test-ui-e2e]
 # 画面のコードと E2E の変更はブラウザーに届くので、HTTP の契約を変えなくても候補にする。
-# context: targets=frontend/src,frontend/tests/e2e
+# context: targets=idmagic/frontend/src,idmagic/frontend/tests/e2e
 description = "Run UI end-to-end tests"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun run test:e2e"
 
 [tasks.test-ui-e2e-file]
 description = "Run one UI end-to-end spec file"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 # --config は test:e2e と同じものを渡す。既定の bunfig は単体テスト用の DOM 登録を
 # preload するだけで、スタックを起動する tests/e2e/setup.ts を読まない。渡し忘れると
 # 全テストが待ち続けてタイムアウトし、失敗はスタックの不在ではなく被験コードのせいに見える。
@@ -1314,16 +1314,16 @@ fi
 
 [tasks.test-ui-scenarios]
 # 画面のコードを実際の API につなぐ検査なので、HTTP の契約を変えなくても候補にする。
-# context: targets=frontend/src,frontend/tests/scenarios,frontend/tests/support
+# context: targets=idmagic/frontend/src,idmagic/frontend/tests/scenarios,idmagic/frontend/tests/support
 description = "Run UI scenarios against the real API without a browser"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun run test:scenarios"
 
 [tasks.test-ui-scenarios-file]
 description = "Run one UI scenario file"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 # --config を渡す理由は test-ui-e2e-file と同じである。
 run = '''
 #!/usr/bin/env sh
@@ -1338,15 +1338,15 @@ fi
 
 [tasks.test-ui-unit]
 description = "Run UI unit tests"
-dir = "frontend"
+dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run test:unit"
 
 [tasks.test-ui-unit-file]
-# context: targets=frontend
+# context: targets=idmagic/frontend
 description = "Run one UI unit-test file"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 run = '''
 #!/usr/bin/env sh
 set -eu
@@ -1355,15 +1355,15 @@ bun test "$1"
 '''
 
 [tasks.typecheck-ui]
-# context: targets=frontend
+# context: targets=idmagic/frontend
 description = "Type-check UI"
-dir = "frontend"
+dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run typecheck"
 
 [tasks.update-ui-dependencies]
 description = "Update UI dependency declarations to the latest releases"
-dir = "frontend"
+dir = "idmagic/frontend"
 run = "bun update --latest"
 
 [tasks.verify-ui]
@@ -1467,7 +1467,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -ge 1 || { echo "usage: mise run batch -- <task> [args...]" >&2; exit 2; }
-go run ./backend/cmd/idmagic-batch "$@"
+go run ./idmagic/cmd/idmagic-batch "$@"
 '''
 
 [tasks.demo]
@@ -1491,7 +1491,7 @@ run = "./dev.sh"
 description = "Start the Go API for local UI development"
 raw = true
 run = '''
-DATA_KEY_PROVIDER="${DATA_KEY_PROVIDER:-static}" DATA_MASTER_KEYSET_FILE="${DATA_MASTER_KEYSET_FILE:-infra/docker/data-master-keyset.dev.json}" ADDR=:8081 ISSUER=http://localhost:5173 WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID:-localhost}" WEBAUTHN_RP_ORIGINS="${WEBAUTHN_RP_ORIGINS:-http://localhost:5173}" WEBAUTHN_RP_DISPLAY_NAME="${WEBAUTHN_RP_DISPLAY_NAME:-IdMagic Local}" go run ./backend/cmd/idmagic
+DATA_KEY_PROVIDER="${DATA_KEY_PROVIDER:-static}" DATA_MASTER_KEYSET_FILE="${DATA_MASTER_KEYSET_FILE:-infra/docker/data-master-keyset.dev.json}" ADDR=:8081 ISSUER=http://localhost:5173 WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID:-localhost}" WEBAUTHN_RP_ORIGINS="${WEBAUTHN_RP_ORIGINS:-http://localhost:5173}" WEBAUTHN_RP_DISPLAY_NAME="${WEBAUTHN_RP_DISPLAY_NAME:-IdMagic Local}" go run ./idmagic/cmd/idmagic
 '''
 
 [tasks.dev-mcp-gateway]
@@ -1508,7 +1508,7 @@ run = "./dev.sh memory"
 [tasks.dev-ui]
 description = "Start the React UI development server"
 depends = ["install-ui"]
-dir = "frontend"
+dir = "idmagic/frontend"
 raw = true
 run = "bun run dev"
 
@@ -1518,7 +1518,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -ge 2 || { echo "usage: mise run seed -- <environment> <profile> [mode] [manifest] [count]" >&2; exit 2; }
-go run ./backend/cmd/idmagic-seed --environment "$1" --profile "$2" --mode "${3:-dry_run}" --manifest "${4:-}" --count "${5:-0}"
+go run ./idmagic/cmd/idmagic-seed --environment "$1" --profile "$2" --mode "${3:-dry_run}" --manifest "${4:-}" --count "${5:-0}"
 '''
 
 [tasks.seed-configuration]
@@ -1527,7 +1527,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -ge 3 || { echo "usage: mise run seed-configuration -- <environment> <tenant-realm> <manifest> [mode]" >&2; exit 2; }
-go run ./backend/cmd/idmagic-seed --environment "$1" --profile configuration --tenant "$2" --manifest "$3" --mode "${4:-dry_run}"
+go run ./idmagic/cmd/idmagic-seed --environment "$1" --profile configuration --tenant "$2" --manifest "$3" --mode "${4:-dry_run}"
 '''
 
 [tasks.seed-export]
@@ -1536,7 +1536,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -ge 1 || { echo "usage: mise run seed-export -- <tenant-realm> [output]" >&2; exit 2; }
-go run ./backend/cmd/idmagic-seed export --tenant "$1" --output "${2:-}"
+go run ./idmagic/cmd/idmagic-seed export --tenant "$1" --output "${2:-}"
 '''
 
 [tasks.seed-throughput]
@@ -1544,7 +1544,7 @@ description = "Measure seeding throughput; writes real data"
 run = '''
 #!/usr/bin/env sh
 set -eu
-go run ./backend/cmd/idmagic-seed --environment "${1:-development}" --profile performance --mode apply --count "${2:-10000}" --batch-size "${3:-250}"
+go run ./idmagic/cmd/idmagic-seed --environment "${1:-development}" --profile performance --mode apply --count "${2:-10000}" --batch-size "${3:-250}"
 '''
 
 # ---- コンテナ、データベース、配備、監視、負荷試験 ----
@@ -1606,7 +1606,7 @@ run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=bac
 description = "Build backend and frontend container images for linux/amd64"
 run = [
   "docker build --platform linux/amd64 -f infra/docker/Dockerfile -t idmagic:local .",
-  "docker build --platform linux/amd64 -t idmagic-frontend:local frontend",
+  "docker build --platform linux/amd64 -t idmagic-frontend:local idmagic/frontend",
 ]
 
 [tasks.check-compose]
@@ -1740,7 +1740,7 @@ docker compose -f infra/deploy/single-host/compose.yaml --profile tools --profil
     and (.services["restore-postgres"] | (.ports == null and .volumes == null and .tmpfs == ["/var/lib/postgresql"] and (.networks | keys) == ["restore"]))
     and (.services["restore-check"] | ((.networks | keys) == ["restore"] and (.depends_on | keys) == ["restore-postgres"]))' >/dev/null
 docker run --rm -e SITE_ADDRESS=validation.example.com -e BACKEND_ADDRESS=http://api:8081 \
-  -v "$PWD/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9-alpine \
+  -v "$PWD/idmagic/frontend/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.11.9-alpine \
   caddy adapt --config /etc/caddy/Caddyfile --validate >/dev/null
 ''',
   "tofu -chdir=infra/deploy/single-host/tofu fmt -check",

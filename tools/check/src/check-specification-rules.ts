@@ -1,4 +1,5 @@
 import { posix } from 'node:path'
+import { inGoTree } from '../../workspace/src/go-trees.ts'
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { markdownAnchors } from './markdown-links.ts'
 import { repositoryGoFiles } from './repository-inputs.ts'
@@ -94,9 +95,11 @@ export async function checkSpecificationRules(snapshot: WorkspaceSnapshot): Prom
     }
   }
 
-  const backendDirectories = (await snapshot.files('backend', ['vendor', 'dist', 'build'])).map(
-    (path) => posix.dirname(path),
+  const backendDirectories = (
+    await snapshot.files('idmagic', ['vendor', 'dist', 'build', 'node_modules'])
   )
+    .filter(inGoTree)
+    .map((path) => posix.dirname(path))
   const specifications = new Set(
     domainFiles.flatMap((path) => {
       const feature = featureDocument(path)

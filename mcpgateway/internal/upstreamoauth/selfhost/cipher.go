@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
-	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
 )
 
 // fieldCipher は配置先のマスター鍵でフィールドごとの DEK をラップする。

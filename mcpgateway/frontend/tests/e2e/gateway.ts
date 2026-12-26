@@ -37,7 +37,7 @@ export async function startGateway(): Promise<Gateway> {
         'build',
         '-o',
         `${dir}/`,
-        './backend/cmd/idmagic-dev-infra',
+        './idmagic/cmd/idmagic-dev-infra',
         './mcpgateway/cmd/idmagic-mcp-gateway',
       ],
       { cwd: root },

@@ -1,0 +1,32 @@
+package ports
+
+import (
+	"context"
+	"time"
+)
+
+// ProvisioningTrigger is the User lifecycle trigger IdManagement reports to
+// outbound Provisioning after committing a mutation
+// (docs/modules/provisioning/ §deprovision セマンティクス trigger 列). This is
+// an IdManagement-owned vocabulary (mirrors idmports.UserMutationCommitter):
+// IdManagement must not import idmagic/provisioning (Provisioning already
+// imports IdManagement, and module dependencies must stay acyclic).
+// idmagic/provisioning/usecases implements ProvisioningNotifier and translates
+// these values to its own ports.ProvisioningTrigger.
+type ProvisioningTrigger string
+
+const (
+	ProvisioningUserCreated           ProvisioningTrigger = "user_created"
+	ProvisioningUserAttributesChanged ProvisioningTrigger = "user_attributes_changed"
+	ProvisioningUserDisabled          ProvisioningTrigger = "user_disabled"
+	ProvisioningUserEnabled           ProvisioningTrigger = "user_enabled"
+	ProvisioningUserDeleted           ProvisioningTrigger = "user_deleted"
+)
+
+// ProvisioningNotifier is the boundary port IdManagement calls after committing
+// a User mutation. nil (unwired) means outbound provisioning is not configured;
+// callers must nil-check before invoking, mirroring other optional deps in this
+// package (e.g. GroupRepo).
+type ProvisioningNotifier interface {
+	NotifyUserMutation(ctx context.Context, tenantID, userID string, trigger ProvisioningTrigger, now time.Time) error
+}

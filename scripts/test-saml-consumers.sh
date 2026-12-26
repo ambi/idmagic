@@ -11,7 +11,7 @@ mkdir -p "$out_dir"
 
 echo "==> write the SAML outputs to $out_dir"
 if ! SAML_CONSUMERS_OUT="$out_dir" go test -count=1 -tags=samlconsumers \
-  -run '^TestExportOutputsForSAMLConsumers$' ./backend/saml/internal/handlers_http; then
+  -run '^TestExportOutputsForSAMLConsumers$' ./idmagic/saml/internal/handlers_http; then
   echo 'failed to write the SAML outputs' >&2
   exit 3
 fi

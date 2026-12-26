@@ -167,7 +167,7 @@ describe('reportSecurityTestGaps', () => {
   test('does not treat an HTTP test server response as a state change', () => {
     const report = reportSecurityTestGaps([
       {
-        path: 'backend/example/client_test.go',
+        path: 'idmagic/example/client_test.go',
         name: 'TestClientError',
         body: `
           server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -183,7 +183,7 @@ describe('reportSecurityTestGaps', () => {
   test('excludes refusals returned by a remote SCIM server from local effect gaps', () => {
     const report = reportSecurityTestGaps([
       {
-        path: 'backend/provisioning/internal/client_scim/client_test.go',
+        path: 'idmagic/provisioning/internal/client_scim/client_test.go',
         name: 'TestClientConflict',
         body: `
           _, _, err := client.CreateUser(ctx, rules, attributes)
@@ -199,7 +199,7 @@ describe('reportSecurityTestGaps', () => {
   test('excludes token-client authentication probes that cannot mutate state', () => {
     const report = reportSecurityTestGaps([
       {
-        path: 'backend/oauth2/internal/handlers_http/client_auth_test.go',
+        path: 'idmagic/oauth2/internal/handlers_http/client_auth_test.go',
         name: 'TestClientAuthenticationFailuresAreUniform',
         body: `
           req := httptest.NewRequest(http.MethodPost, "/test", http.NoBody)
@@ -215,7 +215,7 @@ describe('reportSecurityTestGaps', () => {
   test('excludes a refused read whose setup creates the resource', () => {
     const report = reportSecurityTestGaps([
       {
-        path: 'backend/sourcing/internal/scim/handlers_http/scim_test.go',
+        path: 'idmagic/sourcing/internal/scim/handlers_http/scim_test.go',
         name: 'TestScimListUsersDateTimeFilterAndURNPrefix',
         body: `
           _, err := usecasesInst.CreateUser(ctx, tenantID, attributes)

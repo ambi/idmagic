@@ -16,7 +16,7 @@
 
 RFC 8628 デバイス認可グラントのライフサイクル。device_code と user_code がペアで進む。承認と拒否の要求は、`Issued` の記録をまずユーザーコードの入力として `UserCodeEntered` へ進め、同じ要求の中で続けて `Approved` か `Denied` へ進める。`Expired` は、記録の状態にかかわらず `expires_at` を過ぎたことの判定でもある。
 
-<!-- spec:state-machine backend/oauth2/testdata/DeviceCodeFlow.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/DeviceCodeFlow.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

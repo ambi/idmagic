@@ -30,7 +30,7 @@ describe('task-specific context', () => {
   it('offers real module entries as opt-in neighbors and does not read their bodies', async () => {
     const snapshot = workspace()
     const plan = await deriveContext(
-      { kind: 'feature', targets: ['backend/idmanagement/user'], concerns: [] },
+      { kind: 'feature', targets: ['idmagic/idmanagement/user'], concerns: [] },
       snapshot,
     )
     const neighbors = await neighborCandidates(plan, {
@@ -83,7 +83,7 @@ describe('task-specific context', () => {
 
   it('uses the responsibility table for aliased modules and keeps neighbors unopened', async () => {
     const plan = await deriveContext(
-      { kind: 'feature', targets: ['backend/idmanagement/user'], concerns: [] },
+      { kind: 'feature', targets: ['idmagic/idmanagement/user'], concerns: [] },
       workspace(),
     )
     const locations = plan.reading.map((one) => one.location)
@@ -101,7 +101,7 @@ describe('task-specific context', () => {
 
   it('adds boundary selection and known risks only for an explicit boundary concern', async () => {
     const plan = await deriveContext(
-      { kind: 'refactor', targets: ['backend/idmanagement/user'], concerns: ['boundary'] },
+      { kind: 'refactor', targets: ['idmagic/idmanagement/user'], concerns: ['boundary'] },
       workspace(),
     )
     const locations = plan.reading.map((one) => one.location)
@@ -114,7 +114,7 @@ describe('task-specific context', () => {
 
   it('follows the effect index to the owner of commit and notification semantics', async () => {
     const plan = await deriveContext(
-      { kind: 'refactor', targets: ['backend/idmanagement/user'], concerns: ['effects'] },
+      { kind: 'refactor', targets: ['idmagic/idmanagement/user'], concerns: ['effects'] },
       workspace(),
     )
     expect(plan.reading.map((one) => one.location)).toContain(
@@ -144,7 +144,7 @@ describe('task-specific context', () => {
     const snapshot = workspace()
     const index = 'docs/modules/identity-management/README.md'
     const plan = await deriveContext(
-      { kind: 'refactor', targets: ['backend/idmanagement/user'], concerns: ['effects'] },
+      { kind: 'refactor', targets: ['idmagic/idmanagement/user'], concerns: ['effects'] },
       {
         ...snapshot,
         read: (path) =>
@@ -187,7 +187,7 @@ describe('reading size', () => {
   it('measures the lead of a section and lists its children with their sizes', async () => {
     const snapshot = workspace()
     const plan = await deriveContext(
-      { kind: 'refactor', targets: ['backend/authentication'], concerns: [] },
+      { kind: 'refactor', targets: ['idmagic/authentication'], concerns: [] },
       snapshot,
     )
     const sizes = await measureCandidates(plan, snapshot)
@@ -209,7 +209,7 @@ describe('reading size', () => {
 
   it('leaves TypeSpec out when the change declares no specification impact', async () => {
     const withoutImpact = await deriveContext(
-      { kind: 'refactor', targets: ['backend/authentication'], concerns: [], specification: false },
+      { kind: 'refactor', targets: ['idmagic/authentication'], concerns: [], specification: false },
       workspace(),
     )
     expect(withoutImpact.reading.some((one) => one.location.startsWith('spec/'))).toBe(false)
@@ -220,7 +220,7 @@ describe('reading size', () => {
     const contract = await deriveContext(
       {
         kind: 'refactor',
-        targets: ['backend/authentication'],
+        targets: ['idmagic/authentication'],
         concerns: ['contract'],
         specification: false,
       },

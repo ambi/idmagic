@@ -8,8 +8,8 @@ import {
 } from './generator.ts'
 
 const root = resolve(import.meta.dir, '../..')
-const configurationPath = resolve(root, 'backend/cmd/internal/bootstrap/startup-configuration.yaml')
-const prioritiesPath = resolve(root, 'backend/shared/http/server_http/route-priority.yaml')
+const configurationPath = resolve(root, 'idmagic/cmd/internal/bootstrap/startup-configuration.yaml')
+const prioritiesPath = resolve(root, 'idmagic/shared/http/server_http/route-priority.yaml')
 const configuration = parseConfiguration(Bun.YAML.parse(await readFile(configurationPath, 'utf8')))
 const priorities = parsePriorities(
   Bun.YAML.parse(await readFile(prioritiesPath, 'utf8')),
@@ -17,10 +17,10 @@ const priorities = parsePriorities(
 )
 const outputs = [
   [
-    'backend/cmd/internal/bootstrap/startup_configuration_gen.go',
+    'idmagic/cmd/internal/bootstrap/startup_configuration_gen.go',
     renderConfiguration(configuration, priorities),
   ],
-  ['backend/shared/http/server_http/route_priority_gen.go', renderPriorities(priorities)],
+  ['idmagic/shared/http/server_http/route_priority_gen.go', renderPriorities(priorities)],
 ] as const
 let stale = false
 for (const [path, source] of outputs) {
@@ -39,7 +39,7 @@ for (const [path, source] of outputs) {
 }
 if (stale) process.exit(1)
 const validation = Bun.spawnSync(
-  ['go', 'run', './backend/cmd/idmagic-config-reference', '--validate'],
+  ['go', 'run', './idmagic/cmd/idmagic-config-reference', '--validate'],
   {
     cwd: root,
     stdout: 'inherit',

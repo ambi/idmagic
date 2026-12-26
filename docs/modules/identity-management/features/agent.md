@@ -8,7 +8,7 @@
 | --- | --- |
 | 責務 | `Agent` の登録、所有者、`OAuth2Client` への資格情報の束縛、更新、無効化と再有効化、停止（キル）、削除 |
 | 行為者 | 管理者 |
-| コードの機能スライス | `backend/idmanagement/agent` |
+| コードの機能スライス | `idmagic/idmanagement/agent` |
 | 扱わないもの | Agent がトークン交換の actor として振る舞う委譲と、Agent のトークンの発行の可否は `OAuth2` が扱う。資格情報そのもの（クライアントの秘密情報と鍵）は `OAuth2Client` が持つ |
 
 ## モデル
@@ -37,7 +37,7 @@
 `Active` 以外の Agent には、新しいトークンを発行しない。
 `Deleted` は記録を消した後の状態であり、以後の操作は存在しない Agent と同じに扱う。
 
-<!-- spec:state-machine backend/idmanagement/testdata/AgentLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/idmanagement/testdata/AgentLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

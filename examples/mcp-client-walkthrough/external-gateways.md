@@ -94,7 +94,7 @@ Docker からホストへの HTTP 転送はテスト用であり、SDK の local
 | `docs.write` を足した割当 | 新しいトークンでは両方が一覧に出て、更新の実行回数が増える |
 | IdMagic との通信 | JWKS 以外の IdMagic 向け HTTP 要求を使わず、独自の評価 API を呼ばない |
 
-検査の本体は `backend/shared/http/server_http/agentgateway_e2e_test.go` にある。
+検査の本体は `idmagic/shared/http/server_http/agentgateway_e2e_test.go` にある。
 結果は `.verification/test-agentgateway.json` に出る。
 
 ## AgentCore Gateway

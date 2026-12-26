@@ -10,19 +10,20 @@ function selected(paths: string[] | null) {
 describe('CI の検査計画', () => {
   it.each([
     [['docs/development/README.md', 'docs/development/testing.md'], []],
-    [['frontend/src/app.tsx'], ['ui', 'browser']],
-    [['frontend/bun.lock'], ['ui', 'browser']],
-    [['backend/tenancy/user.go'], ['go', 'browser']],
+    [['idmagic/frontend/src/app.tsx'], ['ui', 'browser']],
+    [['idmagic/frontend/bun.lock'], ['ui', 'browser']],
+    [['idmagic/tenancy/user.go'], ['go', 'browser']],
+    [['idmagic/seed/manifests/test.yaml'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['mcpgateway/internal/domain/limit.go'], ['go', 'gateway']],
     [['mcpgateway/frontend/src/app.tsx'], ['go', 'gateway']],
     [['go.mod'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['go.sum'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [
-      ['backend/shared/storage/db_postgres/schema_test.go'],
+      ['idmagic/shared/storage/db_postgres/schema_test.go'],
       ['go', 'ui', 'browser', 'gateway', 'schema'],
     ],
     [['infra/schema/postgres.sql'], ['go', 'ui', 'browser', 'gateway', 'schema']],
-    [['backend/cmd/idmagic-dev-infra/main.go'], ['go', 'ui', 'browser', 'gateway', 'schema']],
+    [['idmagic/cmd/idmagic-dev-infra/main.go'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['spec/main.tsp'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['docs/modules/tenancy/features/user.md'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['docs/development/example.json'], ['go', 'ui', 'browser', 'gateway', 'schema']],
@@ -31,7 +32,7 @@ describe('CI の検査計画', () => {
     [['.github/workflows/idmagic-ci.yaml'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['unknown/file.md'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [
-      ['frontend/src/app.tsx', 'backend/main.go'],
+      ['idmagic/frontend/src/app.tsx', 'idmagic/main.go'],
       ['go', 'ui', 'browser'],
     ],
     [[], ['go', 'ui', 'browser', 'gateway', 'schema']],
@@ -44,7 +45,7 @@ describe('CI の検査計画', () => {
   })
 
   it('入力順序と重複に依存せず、混在時に選択を減らさない', () => {
-    const paths = ['frontend/a.ts', 'backend/a.go', 'docs/development/a.md']
+    const paths = ['idmagic/frontend/a.ts', 'idmagic/a.go', 'docs/development/a.md']
     expect(planCI(paths)).toEqual(planCI([...paths.toReversed(), ...paths]))
     for (const path of paths) {
       for (const group of selected([path])) expect(selected(paths)).toContain(group)

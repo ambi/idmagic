@@ -52,7 +52,7 @@ SAML 専用プロファイルのスコープでは、即時のローテーショ
 管理者が検証用または準備済みの鍵を無効化すると、その鍵は直ちに `Archived` になり、`SigningKeyDisabled` を発行する。
 遷移の表の `SigningKeyRetired` は時刻による判定の名前であり、ドメインイベントとしては発行しない。
 
-<!-- spec:state-machine backend/signingkeys/domain/testdata/SigningKeyLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/signingkeys/domain/testdata/SigningKeyLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

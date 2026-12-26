@@ -5,7 +5,7 @@
  * `standards.md` says of its own rows that each one has a corresponding test,
  * and `scenarios.feature.md` gives every behavior an id so a test can point at it. Both
  * claims were unchecked: `WCAG22-KEYBOARD`, `GDPR-ERASURE`, and
- * `GDPR-CONSENT-WITHDRAWAL` appeared nowhere in `backend/` or `frontend/`, and
+ * `GDPR-CONSENT-WITHDRAWAL` appeared nowhere in `idmagic/`, and
  * 191 of 306 live scenarios were named by no test at all.
  *
  * Declared ids against the ids a test names, and nothing else. There is no

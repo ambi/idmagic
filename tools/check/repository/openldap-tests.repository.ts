@@ -16,13 +16,13 @@ async function buildConstraint(path: string): Promise<string | undefined> {
 
 it('通常の Go 試験から OpenLDAP の結合試験と E2E を除き、タグで明示的に選べる', async () => {
   for (const file of [
-    'backend/shared/http/server_http/directory_connector_openldap_test.go',
-    'backend/directoryconnector/internal/ldap_goldap/directory_integration_test.go',
-    'backend/directoryconnector/testing_openldap/server_test.go',
+    'idmagic/shared/http/server_http/directory_connector_openldap_test.go',
+    'idmagic/directoryconnector/internal/ldap_goldap/directory_integration_test.go',
+    'idmagic/directoryconnector/testing_openldap/server_test.go',
   ])
     expect(await buildConstraint(file), file).toBe('openldap')
   expect(
-    await buildConstraint('backend/directoryconnector/internal/ldap_goldap/directory_test.go'),
+    await buildConstraint('idmagic/directoryconnector/internal/ldap_goldap/directory_test.go'),
   ).toBeUndefined()
 })
 

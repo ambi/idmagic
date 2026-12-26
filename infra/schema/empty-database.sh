@@ -25,7 +25,7 @@ trap stop_empty_database EXIT
 
 start_empty_database() {
   local ready_file="$WORK_DIR/ready.json" ready_wait=0
-  go build -o "$WORK_DIR/" ./backend/cmd/idmagic-dev-infra
+  go build -o "$WORK_DIR/" ./idmagic/cmd/idmagic-dev-infra
   "$WORK_DIR/idmagic-dev-infra" --empty --postgres-port 0 --ready-file "$ready_file" \
     --schema "$SCHEMA" >/dev/null &
   INFRA_PID=$!

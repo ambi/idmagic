@@ -66,7 +66,7 @@
 
 ### アーキテクチャ
 
-起動時設定の宣言は `backend/cmd/internal/bootstrap/startup-configuration.yaml` が持つ。
+起動時設定の宣言は `idmagic/cmd/internal/bootstrap/startup-configuration.yaml` が持つ。
 各項目は型別のパーサー、デフォルト値、許可値、制約、必須条件、説明を持ち、節が読むプロセスを定める。
 条件付き必須は、別のキーの等値か非空の判定を論理積で組み合わせ、読み込みと文書の両方へ生成する。
 レーンごとの上書きは `defaultFrom`、同時実行数の順序は `atMost` で宣言する。

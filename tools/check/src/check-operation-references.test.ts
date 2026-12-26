@@ -15,7 +15,7 @@ test('registry の検査は不正な操作宣言の場所と理由を報告し�
       'spec/generated/openapi/api.json': JSON.stringify({
         paths: { '/demo': { post: { operationId: 'Create' } } },
       }),
-      'backend/demo/contract_test.go': `package demo
+      'idmagic/demo/contract_test.go': `package demo
 //verify:operation Create
 func TestMissingColon(t *testing.T) {}
 //verify:operation Create: \t
@@ -36,15 +36,15 @@ func TestContract(t *testing.T) {}
     const [result] = await runChecks(check, createWorkspaceSnapshot(root))
     expect(result?.ok).toBe(false)
     expect(result?.lines).toEqual([
-      'fail  backend/demo/contract_test.go:2: missing colon after operation ID',
-      'fail  backend/demo/contract_test.go:4: missing contract observation after colon',
-      'fail  backend/demo/contract_test.go:6: unknown operation ID: Unknown',
-      'fail  backend/demo/contract_test.go:8: directive is not directly above a Go test',
+      'fail  idmagic/demo/contract_test.go:2: missing colon after operation ID',
+      'fail  idmagic/demo/contract_test.go:4: missing contract observation after colon',
+      'fail  idmagic/demo/contract_test.go:6: unknown operation ID: Unknown',
+      'fail  idmagic/demo/contract_test.go:8: directive is not directly above a Go test',
       'operation references: 1 accepted; test execution is separate evidence',
     ])
     // 同じ snapshot のキャッシュを使わず、修正した入力で過剰拒否も検出する。
     await writeFile(
-      join(root, 'backend/demo/contract_test.go'),
+      join(root, 'idmagic/demo/contract_test.go'),
       '//verify:operation Create: 本文と状態コード\nfunc TestContract(t *testing.T) {}\n',
     )
     const [valid] = await runChecks(check, createWorkspaceSnapshot(root))

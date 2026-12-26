@@ -32,7 +32,7 @@ CIBA の配信のモードは `poll` だけを実装する。
 
 人間の承認を待つ ApprovalRequest のライフサイクル。Pending から Approved / Denied / Expired へ一方向に進み、Consumed へ到達できるのは Approved からだけである。Consume は保存層の CAS でちょうど一度だけ成立し、並行するポーリングが二重にトークンを得ることはない。
 
-<!-- spec:state-machine backend/oauth2/testdata/ApprovalRequestLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/ApprovalRequestLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

@@ -70,7 +70,7 @@ groups:
   # 優先度クラス management)。
   #
   # 分類の実体はこの 6 本の正規表現である。ここから漏れた経路は集計から消えるだけで、
-  # 系列も警告も出ない。backend/shared/http/server_http/request_family_test.go が、
+  # 系列も警告も出ない。idmagic/shared/http/server_http/request_family_test.go が、
   # 組み立て済みの経路がちょうど 1 つの種別に当たること、同じ種別の 3 本が同じ正規表現を
   # 使うこと、この節と infra/k8s/monitoring/prometheus-rule.yaml が一致することを見る。
   #

@@ -18,7 +18,7 @@ const markdown = new MarkdownIt({ html: true })
 const START = /^<!-- spec:state-machine (.+) -->$/
 const END = '<!-- /spec:state-machine -->'
 const SOURCE_PATH =
-  /^(?:backend|mcpgateway)\/[A-Za-z0-9_./-]+\/testdata\/[A-Za-z0-9]+\.statemachine\.json$/
+  /^(?:idmagic|mcpgateway)\/[A-Za-z0-9_./-]+\/testdata\/[A-Za-z0-9]+\.statemachine\.json$/
 const REGENERATE = 'run mise run generate-spec-from-testdata'
 
 function object(value: unknown): value is Record<string, unknown> {

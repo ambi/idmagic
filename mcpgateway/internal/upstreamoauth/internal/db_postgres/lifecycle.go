@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
 )
 

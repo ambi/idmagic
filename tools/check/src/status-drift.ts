@@ -158,10 +158,10 @@ const RESPONSE_WITHOUT_WRITE = /\bMaxBytesReader\(c\.Response\(\)/
 const HANDS_RESPONSE = /(^|,)\s*c\.Response\(\)\s*(,|$)/
 
 /**
- * 操作ごとに生成した型付きの応答（backend/shared/http/contract_http）。
+ * 操作ごとに生成した型付きの応答（idmagic/shared/http/contract_http）。
  * その型は宣言した状態コードごとに Status<NNN> のメソッドを持つので、メソッド名が状態コードを決める。
  */
-const TYPED_RUNTIME = 'backend/shared/http/contract_http/'
+const TYPED_RUNTIME = 'idmagic/shared/http/contract_http/'
 const TYPED_STATUS = /^Status([1-5][0-9]{2})$/
 
 const typedStatus = (name: string): number | undefined => {

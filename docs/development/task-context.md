@@ -8,8 +8,8 @@
 
 ```console
 mise run brief -- --kind tooling --target tools/brief
-mise run brief -- --kind refactor --target backend/idmanagement/user --concern effects
-mise run brief -- --kind bugfix --target backend/tenancy --requirement REQ-TENANCY-018
+mise run brief -- --kind refactor --target idmagic/idmanagement/user --concern effects
+mise run brief -- --kind bugfix --target idmagic/tenancy --requirement REQ-TENANCY-018
 ```
 
 `--kind` は作業種別（issue の `kind:*` ラベルの値）で、省くと `feature` として扱う。
@@ -43,7 +43,7 @@ mise run brief -- --kind bugfix --target backend/tenancy --requirement REQ-TENAN
 条件は次の形の HTML コメントで書く。
 
 ```text
-<!-- context: kinds=feature,bugfix targets=backend,frontend/src -->
+<!-- context: kinds=feature,bugfix targets=idmagic -->
 <!-- context: concerns=effects -->
 ```
 
@@ -84,9 +84,9 @@ TypeSpec は、`--requirement` か `--symbol` を指定するか、`--concern co
 着手時に読む節の本体を変える変更では、変更の前後で次の 4 作業の `brief` を実行し、`Lead sections total` を比べる。
 
 ```console
-mise run brief -- --kind feature --target backend/idgovernance
-mise run brief -- --kind bugfix --target backend/cmd/idmagic-worker
-mise run brief -- --kind feature --target frontend/src
+mise run brief -- --kind feature --target idmagic/idgovernance
+mise run brief -- --kind bugfix --target idmagic/cmd/idmagic-worker
+mise run brief -- --kind feature --target idmagic/frontend/src
 mise run brief -- --kind tooling --target tools/brief
 ```
 
@@ -99,6 +99,6 @@ mise run brief -- --kind tooling --target tools/brief
 共有ポート、横断設計、外側の配線テストは所有箇所に残し、機能ごとに複製しない。
 
 必要な情報の所在は、ファイル全体ではなく該当箇所を返す `mise run spec-where <requirement-id-or-term>` で探す。
-機能仕様に対応するコードは、`features/<feature>.md` と `backend/<module>/<feature>/` の名前の対応と、要件の ID を `//spec:covers` で名指すテストからたどる。
+機能仕様に対応するコードは、`features/<feature>.md` と `idmagic/<module>/<feature>/` の名前の対応と、要件の ID を `//spec:covers` で名指すテストからたどる。
 名前の対応から外れる機能は、モジュールの `README.md` の機能一覧が置き場所を示す。
 例を直すときは一次情報のデータと実行するテストを、内部の判断を変えるときは設計を追加で読み、共有機構は所有文書へたどる。

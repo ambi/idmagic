@@ -268,7 +268,7 @@ function parserCall(field: Field, defaultValue = fallback(field)): string {
 export function renderConfiguration(schema: Configuration, priorities?: Priorities): string {
   const imports = new Set<string>()
   if (priorities)
-    imports.add('httpsupport "github.com/ambi/idmagic/backend/shared/http/support_http"')
+    imports.add('httpsupport "github.com/ambi/idmagic/idmagic/shared/http/support_http"')
   if (
     schema.sections.some((section) =>
       section.fields.some((field) => field.parser === 'PositiveDuration'),
@@ -466,7 +466,7 @@ export function parsePriorities(input: unknown, configuration: Configuration): P
 export function renderPriorities(schema: Priorities): string {
   const out = [
     'package server_http',
-    'import support "github.com/ambi/idmagic/backend/shared/http/support_http"',
+    'import support "github.com/ambi/idmagic/idmagic/shared/http/support_http"',
     'var declaredRouteClassRules = []routeClassRule{',
   ]
   for (const rule of schema.rules)

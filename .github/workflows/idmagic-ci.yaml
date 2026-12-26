@@ -244,7 +244,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: frontend-coverage
-          path: frontend/coverage/
+          path: idmagic/frontend/coverage/
 
   # ブラウザー E2E はローカルの標準ゲートから外してある。スタック起動を要求するのは
   # このテストだけであり、静的検査と単体テストのたびに毎回払う費用ではない。後退検出はここが持つ。

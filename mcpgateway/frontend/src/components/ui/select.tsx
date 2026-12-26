@@ -3,7 +3,7 @@ import { IconCheck, IconSelector } from '@tabler/icons-react'
 
 export type SelectOption = { value: string; label: string }
 
-// frontend/src/components/ui/select.tsx を写し、一つを選ぶ使い方だけを残した。
+// idmagic/frontend/src/components/ui/select.tsx を写し、一つを選ぶ使い方だけを残した。
 export function Select({
   options,
   value,

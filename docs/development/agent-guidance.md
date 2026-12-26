@@ -110,7 +110,7 @@ Go の `pkg.Func($A)` と `$P.Func($A)` は型変換（`type_conversion_expressi
 パターンを関数の本体に置き、`--selector call_expression` で呼び出しの部分を取り出す。
 
 ```sh
-ast-grep run -l go -p 'func t() { $P.Func($A) }' --selector call_expression -r '$P.Func(id, $A)' -U backend/...
+ast-grep run -l go -p 'func t() { $P.Func($A) }' --selector call_expression -r '$P.Func(id, $A)' -U idmagic/...
 ```
 
 `$A` は一つのノードにだけ一致し、二つ以上の引数には `$$$A` を使う。

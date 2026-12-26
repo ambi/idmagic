@@ -29,7 +29,7 @@ RECEIVER
 chmod +x "$receiver"
 
 cd "$repo_root"
-golangci-lint run --allow-serial-runners --build-tags=easyssf ./backend/shared/http/server_http
+golangci-lint run --allow-serial-runners --build-tags=easyssf ./idmagic/shared/http/server_http
 VERIFICATION_RUN_ID=$(date +%s) EASYSSF_RECEIVER="$receiver" bun run tools/verification/src/main.ts \
   --require-test TestEasyssfConnectsToIdMagic --report .verification/test-easyssf.json -- \
-  -tags=easyssf ./backend/shared/http/server_http -run '^TestEasyssfConnectsToIdMagic$'
+  -tags=easyssf ./idmagic/shared/http/server_http -run '^TestEasyssfConnectsToIdMagic$'

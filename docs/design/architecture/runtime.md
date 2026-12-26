@@ -8,12 +8,12 @@
 
 | 実行単位 | 入口 | 責務 | 状態 |
 | --- | --- | --- | --- |
-| API | `backend/cmd/idmagic` | OAuth2/OIDC、管理、アカウント、SCIM、Shared Signals などの HTTP リクエストを処理する | 正となる業務状態をプロセス内に保持しない |
-| Worker | `backend/cmd/idmagic-worker` | キューに記録された遅延・再試行可能なジョブを処理する | PostgreSQL のジョブ状態を取得して確定する |
-| Batch | `backend/cmd/idmagic-batch` | 保持期限に基づく削除など、横断的な保守処理を実行する | PostgreSQL の対象状態を更新する |
-| Seed | `backend/cmd/idmagic-seed` | 初期データを投入する一回限りの管理実行単位 | PostgreSQL に結果を確定する |
+| API | `idmagic/cmd/idmagic` | OAuth2/OIDC、管理、アカウント、SCIM、Shared Signals などの HTTP リクエストを処理する | 正となる業務状態をプロセス内に保持しない |
+| Worker | `idmagic/cmd/idmagic-worker` | キューに記録された遅延・再試行可能なジョブを処理する | PostgreSQL のジョブ状態を取得して確定する |
+| Batch | `idmagic/cmd/idmagic-batch` | 保持期限に基づく削除など、横断的な保守処理を実行する | PostgreSQL の対象状態を更新する |
+| Seed | `idmagic/cmd/idmagic-seed` | 初期データを投入する一回限りの管理実行単位 | PostgreSQL に結果を確定する |
 | フロントエンドゲートウェイ | `frontend` | ブラウザー向け画面と同一オリジンの API 中継を提供する | ブラウザーセッション以外の正となる業務状態を保存しない |
-| Directory Connector | `backend/cmd/idmagic-directory-connector` | 利用者の閉域で AD または OpenLDAP を読み、差分を Connector API へ送る | 秘密鍵、登録の情報、差分の位置を手元の状態のディレクトリに置く。IdMagic のデータベースに接続しない |
+| Directory Connector | `idmagic/cmd/idmagic-directory-connector` | 利用者の閉域で AD または OpenLDAP を読み、差分を Connector API へ送る | 秘密鍵、登録の情報、差分の位置を手元の状態のディレクトリに置く。IdMagic のデータベースに接続しない |
 | MCP Gateway | `mcpgateway/cmd/idmagic-mcp-gateway` | 既存の MCP サーバーの手前で要求を解釈し、トークンと規則が許す要求だけを転送する | 設定ファイルの構成は永続の状態を持たない。管理の構成と上流 OAuth の構成は、ゲートウェイ専用の PostgreSQL に設定と暗号化した資格情報を置く。IdMagic のデータベースに接続しない |
 
 API は複数のモジュールを一つのプロセスに組み立てる。
@@ -85,7 +85,7 @@ Seed は、環境ごとの初期データを宣言したマニフェストを読
 `--mode dry_run` は計画だけを返し、`--mode apply` は各モジュールが公開するコマンドを呼んで適用する。
 開発環境では `mise run seed -- <環境> <プロファイル>` で、Kubernetes では Job として起動する。
 
-投入する初期データは、プロファイルごとに `seed/manifests/<プロファイル>.yaml` のマニフェストが宣言する。
+投入する初期データは、プロファイルごとに `idmagic/seed/manifests/<プロファイル>.yaml` のマニフェストが宣言する。
 
 | プロファイル | 投入する初期データ | 許される環境 |
 | --- | --- | --- |

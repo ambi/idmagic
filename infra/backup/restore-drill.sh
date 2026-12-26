@@ -50,7 +50,7 @@ DATABASE_URL="postgres://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/${PGDATABAS
   DATA_MASTER_KEYSET_FILE="$PWD/infra/docker/data-master-keyset.dev.json" \
   DEMO_CLIENT_SECRET=demo-client-secret \
   DEMO_USER_PASSWORD=demo-password-1234 \
-  go run ./backend/cmd/idmagic-seed --environment development --profile development --mode apply
+  go run ./idmagic/cmd/idmagic-seed --environment development --profile development --mode apply
 
 # The development seed manifest provisions tenants/users/clients but does
 # not issue a token, so no signing key exists yet (SigningKeys bootstraps
