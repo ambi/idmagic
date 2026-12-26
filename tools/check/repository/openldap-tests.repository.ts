@@ -5,34 +5,25 @@ import { parseMiseTasks, taskClosure } from '../src/verification-tasks.ts'
 const root = resolve(import.meta.dir, '../../..')
 const tasks = parseMiseTasks(await Bun.file(resolve(root, 'mise.toml')).text())
 
-function testFiles(pkg: string, tags?: string): string[] {
-  const child = Bun.spawnSync(
-    [
-      'go',
-      'list',
-      '-f',
-      '{{join .TestGoFiles " "}} {{join .XTestGoFiles " "}}',
-      ...(tags ? [`-tags=${tags}`] : []),
-      pkg,
-    ],
-    { cwd: root },
-  )
-  expect(child.exitCode, child.stderr.toString()).toBe(0)
-  return child.stdout.toString().trim().split(' ')
+/**
+ * go list は依存モジュールを取得するので、キャッシュのない CI ではテストの制限時間を超える。
+ * 制約がタグ一つなら、go がファイルを選ぶ条件はこの行だけで決まる。
+ */
+async function buildConstraint(path: string): Promise<string | undefined> {
+  const source = await Bun.file(resolve(root, path)).text()
+  return /^\/\/go:build (.+)$/m.exec(source.split(/^package /m)[0]!)?.[1]
 }
 
-it('通常の Go 試験から OpenLDAP の結合試験と E2E を除き、タグで明示的に選べる', () => {
-  for (const [pkg, file] of [
-    ['./backend/shared/http/server_http', 'directory_connector_openldap_test.go'],
-    ['./backend/directoryconnector/internal/ldap_goldap', 'directory_integration_test.go'],
-    ['./backend/directoryconnector/testing_openldap', 'server_test.go'],
-  ] as const) {
-    expect(testFiles(pkg)).not.toContain(file)
-    expect(testFiles(pkg, 'openldap')).toContain(file)
-  }
-  expect(testFiles('./backend/directoryconnector/internal/ldap_goldap')).toContain(
-    'directory_test.go',
-  )
+it('通常の Go 試験から OpenLDAP の結合試験と E2E を除き、タグで明示的に選べる', async () => {
+  for (const file of [
+    'backend/shared/http/server_http/directory_connector_openldap_test.go',
+    'backend/directoryconnector/internal/ldap_goldap/directory_integration_test.go',
+    'backend/directoryconnector/testing_openldap/server_test.go',
+  ])
+    expect(await buildConstraint(file), file).toBe('openldap')
+  expect(
+    await buildConstraint('backend/directoryconnector/internal/ldap_goldap/directory_test.go'),
+  ).toBeUndefined()
 })
 
 it('通常検証では Docker を要求せず、全体検証と CI が専用試験とタグ付き lint を実行する', async () => {
