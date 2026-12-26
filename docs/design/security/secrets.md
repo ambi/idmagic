@@ -139,8 +139,8 @@ UpstreamOAuth のコネクタのクライアントシークレットと接続の
 | --- | --- | --- | --- | --- |
 | ローカル Docker Compose | Compose の構成ファイルに書いた開発専用の平文の値 | `environment` で環境変数に置く | なし。値は Git に入っているため、この構成を開発者の手元の外へ出さない | 構成ファイルあり |
 | 汎用 Kubernetes | プラットフォームが先に作成した Kubernetes の Secret | `envFrom` の `secretRef` で環境変数へ展開する | Kubernetes の Secret。保存時に暗号化するかはクラスターの設定で決まり、マニフェストは指定しない | 構成ファイルあり |
-| Cloud Run | Secret Manager | 接続 URL と DDL パスワードはバージョン指定の環境変数参照、マスター鍵セットはファイル | Secret Manager に保管し、実行主体には必要なシークレットだけを許可する | 構成ファイルあり |
-| GKE | Secret Manager | Workload Identity と GKE の同期機能で Kubernetes Secret へ同期する。接続 URL は環境変数、マスター鍵セットはファイル | Secret Manager と Kubernetes Secret に保管する。実行用と DDL 用で同期主体を分ける | 構成ファイルあり |
+| Cloud Run | Secret Manager | 接続 URL と DDL パスワードはバージョン指定の環境変数参照、マスター鍵セットはファイル | Secret Manager に保管し、実行主体には必要なシークレットだけを許可する | 設計上の想定 |
+| GKE | Secret Manager | Workload Identity と GKE の同期機能で Kubernetes Secret へ同期する。接続 URL は環境変数、マスター鍵セットはファイル | Secret Manager と Kubernetes Secret に保管する。実行用と DDL 用で同期主体を分ける | 設計上の想定 |
 
 各プロファイルの設定には次の判断を適用する。
 
