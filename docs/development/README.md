@@ -7,7 +7,7 @@ Pull Request の手順は[貢献の手引き](../../CONTRIBUTING.md)を参照す
 
 - [ローカル開発](local-development.md)で、開発環境の準備、起動、ビルド、生成の手順を確認する。
 - [リポジトリ構成](repository-layout.md)で、ディレクトリごとの役割を調べる。
-- [AI エージェントのガイド](ai-agents/README.md)で、ID 管理、認可、外部接続をデモで試す。
+- [AI エージェントのガイド](ai-agents/README.md)で、エージェントと MCP サーバーの設定、確認、停止の手順を調べる。
 
 ## 変更の進め方
 
