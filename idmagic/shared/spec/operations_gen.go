@@ -24,6 +24,7 @@ var generatedOperations = map[string]Operation{
 	"CancelSystemJob": {Method: "POST", Path: "/api/admin/v1/system/jobs/{job_id}/cancel", Deprecated: false, ApiTokenScopes: []string{"jobs:cancel"}},
 	"CancelUserExport": {Method: "POST", Path: "/api/admin/v1/users/exports/{export_id}/cancel", Deprecated: false, ApiTokenScopes: []string{"users:read"}},
 	"ChangePassword": {Method: "POST", Path: "/api/auth/change-password", Deprecated: false, ApiTokenScopes: nil},
+	"ChangeRequiredPassword": {Method: "POST", Path: "/api/auth/required-password-change", Deprecated: false, ApiTokenScopes: nil},
 	"CheckMcpAssignment": {Method: "POST", Path: "/api/admin/v1/mcp-assignments/check", Deprecated: false, ApiTokenScopes: []string{"interactive_session"}},
 	"CheckSessionIframe": {Method: "GET", Path: "/session/check", Deprecated: false, ApiTokenScopes: nil},
 	"ClearUserRequiredAction": {Method: "DELETE", Path: "/api/admin/v1/users/{user_id}/required-actions/{action}", Deprecated: false, ApiTokenScopes: []string{"users:write"}},

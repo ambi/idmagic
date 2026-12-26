@@ -61,11 +61,14 @@ func (d Deps) recoveryCodesDeps() recoveryusecases.RecoveryCodesDeps {
 	}
 }
 
-// pendingStep は保留中のセッションが進む画面の種類 (mfa_enrollment か totp) と、第二要素の
-// 画面に出す選択肢と、「このデバイスを記憶する」の導線を出すかを返す。
+// pendingStep は保留中のセッションが進む画面の種類 (mfa_enrollment、password_change、login、totp) と、
+// 第二要素の画面に出す選択肢と、「このデバイスを記憶する」の導線を出すかを返す。
 func (d Deps) pendingStep(c *echo.Context, authn *authdomain.AuthenticationContext) (string, []string, bool) {
 	if authn.PendingPurpose == authdomain.LoginPendingEnrollment {
 		return "mfa_enrollment", nil, false
+	}
+	if awaitsPasswordChange(authn) {
+		return d.passwordChangeStep(c, authn), nil, false
 	}
 	return "totp", d.secondFactorMethods(c, authn.UserID), d.trustedDeviceMaxAge(c) > 0
 }
@@ -160,7 +163,7 @@ func (d Deps) handleWebAuthnChallengeAPI(c *echo.Context) error {
 		return err
 	}
 	authn, _ := d.ResolveAuthentication(c)
-	if authn == nil || authn.SessionID == "" {
+	if authn == nil || authn.SessionID == "" || awaitsPasswordChange(authn) {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The authentication session does not exist.")
 	}
 	if !authn.AuthenticationPending {
@@ -185,7 +188,7 @@ func (d Deps) handleWebAuthnAPI(c *echo.Context) error {
 		return err
 	}
 	authn, _ := d.ResolveAuthentication(c)
-	if authn == nil || authn.SessionID == "" {
+	if authn == nil || authn.SessionID == "" || awaitsPasswordChange(authn) {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The authentication session does not exist.")
 	}
 	if !authn.AuthenticationPending {
@@ -218,7 +221,7 @@ func (d Deps) handleRecoveryCodeAPI(c *echo.Context) error {
 		return err
 	}
 	authn, _ := d.ResolveAuthentication(c)
-	if authn == nil || authn.SessionID == "" {
+	if authn == nil || authn.SessionID == "" || awaitsPasswordChange(authn) {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The authentication session does not exist.")
 	}
 	if !authn.AuthenticationPending {
@@ -255,7 +258,7 @@ func (d Deps) handleTOTPAPI(c *echo.Context) error {
 		return err
 	}
 	authn, _ := d.ResolveAuthentication(c)
-	if authn == nil || authn.SessionID == "" {
+	if authn == nil || authn.SessionID == "" || awaitsPasswordChange(authn) {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The TOTP verification session does not exist.")
 	}
 	if slices.Contains(authn.AMR, "otp") && !authn.AuthenticationPending {
@@ -329,11 +332,14 @@ func (d Deps) finishSecondFactor(
 	d.emitAuthenticationSuccess(c, time.Now().UTC(), user, completed, clientID)
 	// full authentication 完了 (pwd + 第二要素)。last_login_at 記録 + required action gate。
 	if user != nil {
-		gateNext, err := d.recordLoginAndRequiredAction(c, user, time.Now().UTC())
+		gateNext, err := d.recordLoginAndRequiredAction(c, user, completed, time.Now().UTC())
 		if err != nil {
 			return err
 		}
 		if gateNext != "" {
+			if directAdminLogin {
+				gateNext = withReturnTo(gateNext, returnTo)
+			}
 			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
 		}
 	}

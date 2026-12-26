@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [Authentication](../README.md) |
 | 利用者 | 認証済みの本人 |
-| 入口 | 本人のセキュリティ設定、認可フローの必須アクション |
+| 入口 | 本人のセキュリティ設定 |
 | 利用条件 | 対象テナントの本人のセッションで参照する。CSRF と再認証は共通規則に従う。 |
 | 表示内容 | 現在と新しいパスワード、パスワードの表示切り替え、ポリシー違反と変更結果 |
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| save | ready | 変更 | 更新が成功 | IdMagic.Authentication.Operations.ChangePassword | 必須アクションなら認可フローを継続し、それ以外は完了を表示する | [パスワード変更](change-password.md) / ready | 対象の識別子と操作の入力値 |
+| save | ready | 変更 | 更新が成功 | IdMagic.Authentication.Operations.ChangePassword | 完了を表示する | [パスワード変更](change-password.md) / ready | 対象の識別子と操作の入力値 |
 | failure | ready | 変更 | 現在のパスワードが違う、ポリシー違反または更新失敗 | UI 内の操作 | 変更せず理由を表示する | [パスワード変更](change-password.md) / error | 対象の識別子と操作の入力値 |
 | backAdmin | ready | 戻る | 管理者 | UI 内の操作 | 移動先を表示する | [管理ダッシュボード](../../frontend/pages/admin-dashboard.md) / ready | なし |
 | back | ready | 戻る | 管理者以外 | UI 内の操作 | 移動先を表示する | [本人のプロフィール](../../identity-management/pages/account-profile.md) / ready | なし |

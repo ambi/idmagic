@@ -113,7 +113,7 @@ func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
 
 	// return_to へは完了させず、change-password 画面へ進ませる。
 	flow := server.login(t, server.browser(t), tdPassword)
-	if flow.RedirectTo != "" || !strings.HasSuffix(flow.Next, "/change_password") {
+	if flow.RedirectTo != "" || !strings.Contains(flow.Next, "/change_password?return_to=") {
 		t.Fatalf("flow=%+v, want the change-password step without completion", flow)
 	}
 

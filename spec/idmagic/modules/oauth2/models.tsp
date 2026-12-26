@@ -1382,7 +1382,7 @@ model BrowserTransactionResponse {
   @doc("要求の `resource` の接続先に登録した、要求されたスコープの説明（REQ-OAUTH2-145）。")
   scope_descriptions?: Record<ScopeDescription>;
   authorization_details?: ConsentDetailView[];
-  @doc("描画する画面。login、totp、consent、device で、要素が加わればさらに増える。")
+  @doc("描画する画面。login、totp、mfa_enrollment、password_change、consent、device で、要素が加わればさらに増える。")
   kind: string;
   csrf_token: string;
   @doc("第二要素を待つ間に使用できる方法。")

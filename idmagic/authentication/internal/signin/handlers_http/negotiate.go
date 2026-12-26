@@ -152,18 +152,14 @@ func (d Deps) negotiate(c *echo.Context, returnTo string) (string, bool, error) 
 	}
 	d.setSessionCookie(c, authn.SessionID)
 	if pending {
-		path := d.pendingAuthPath(c, authn)
-		if returnTo != "" {
-			path += "?return_to=" + url.QueryEscape(returnTo)
-		}
-		return path, false, nil
+		return withReturnTo(d.pendingAuthPath(c, authn), returnTo), false, nil
 	}
 	gate, err := (Steps{Deps: d}).CompleteSignIn(c, user, authn, "", now)
 	if err != nil {
 		return "", true, err
 	}
 	if gate != "" {
-		return gate, false, nil
+		return withReturnTo(gate, returnTo), false, nil
 	}
 	if returnTo != "" {
 		return returnTo, false, nil

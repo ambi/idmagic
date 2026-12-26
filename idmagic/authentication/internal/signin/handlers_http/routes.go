@@ -35,6 +35,7 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/auth/recovery-code", d.handleRecoveryCodeAPI)
 	g.POST("/api/auth/mfa/enrollment/totp/start", d.handleStartMfaEnrollmentAPI)
 	g.POST("/api/auth/mfa/enrollment/totp/confirm", d.handleConfirmMfaEnrollmentAPI)
+	g.POST("/api/auth/required-password-change", d.handleRequiredPasswordChangeAPI)
 }
 
 type browserFlowResponse struct {
@@ -122,5 +123,5 @@ func (s Steps) CompleteSignIn(
 	c *echo.Context, user *userdomain.User, authn *authdomain.AuthenticationContext, clientID string, at time.Time,
 ) (string, error) {
 	s.emitAuthenticationSuccess(c, at, user, authn, clientID)
-	return s.recordLoginAndRequiredAction(c, user, at)
+	return s.recordLoginAndRequiredAction(c, user, authn, at)
 }

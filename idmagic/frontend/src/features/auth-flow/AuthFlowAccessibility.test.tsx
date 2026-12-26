@@ -8,6 +8,7 @@ import { EmailVerifyPage } from './EmailVerifyPage'
 import { ForgotPasswordPage } from './ForgotPasswordPage'
 import { LoginPage } from './LoginPage'
 import { MfaEnrollmentPage } from './MfaEnrollmentPage'
+import { RequiredPasswordChangePage } from './RequiredPasswordChangePage'
 import { ResetPasswordPage } from './ResetPasswordPage'
 import { TotpPage } from './TotpPage'
 import { loginPageDictionary } from './LoginPage.i18n'
@@ -123,6 +124,11 @@ const authenticationScreens: { name: string; inputs: string[]; render: () => voi
     name: 'mfa-enrollment',
     inputs: ['enrollment-code'],
     render: () => render(<MfaEnrollmentPage csrfToken="csrf" />),
+  },
+  {
+    name: 'required-password-change',
+    inputs: ['current_password', 'new_password'],
+    render: () => render(<RequiredPasswordChangePage csrfToken="csrf" />),
   },
   {
     name: 'device',

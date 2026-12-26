@@ -3,8 +3,6 @@ package handlers_http
 import (
 	"fmt"
 	"net/http"
-	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -102,22 +100,42 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 			return err
 		} else if redirected {
 			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-				Next: d.pendingAuthPath(c, authn) + "?return_to=" + url.QueryEscape(input.ReturnTo),
+				Next: withReturnTo(d.pendingAuthPath(c, authn), input.ReturnTo),
 			})
 		}
 		d.emitAuthenticationSuccess(c, authTime, user, authn, "")
-		gateNext, err := d.recordLoginAndRequiredAction(c, user, authTime)
+		gateNext, err := d.recordLoginAndRequiredAction(c, user, authn, authTime)
 		if err != nil {
 			return err
 		}
 		if gateNext != "" {
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
+			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: withReturnTo(gateNext, input.ReturnTo)})
 		}
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: input.ReturnTo})
 	}
-	decision, err := authorization.Requirement(c, authn)
+	if handled, err := d.satisfySignInRequirement(c, authorization, authn); err != nil || handled {
+		return err
+	}
+	d.emitAuthenticationSuccess(c, authTime, user, authn, authorization.ClientID())
+	// full authentication 完了。last_login_at 記録 + required action gate。
+	gateNext, err := d.recordLoginAndRequiredAction(c, user, authn, authTime)
 	if err != nil {
 		return err
+	}
+	if gateNext != "" {
+		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
+	}
+	return authorization.ContinueAfterPassword(c, authn)
+}
+
+// satisfySignInRequirement は、認可要求の続きが求めるサインインポリシーと認証の水準を、authn に
+// 満たさせる。拒否か追加の認証への遷移の応答を書いたときは handled=true を返す。
+func (d Deps) satisfySignInRequirement(
+	c *echo.Context, authorization signinports.Authorization, authn *authdomain.AuthenticationContext,
+) (handled bool, err error) {
+	decision, err := authorization.Requirement(c, authn)
+	if err != nil {
+		return true, err
 	}
 	if !decision.TenantDefault {
 		if decision.StepUpRequired {
@@ -128,7 +146,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 			trustedAllowed := decision.TrustedDeviceAllowed && !decision.Requested.ExcludesTrustedDevice()
 			trusted, err := d.trustedDeviceSatisfiesSecondFactor(c, trustedAllowed, authn)
 			if err != nil {
-				return err
+				return true, err
 			}
 			if trusted {
 				// 第二要素の不足がこの decision の唯一の拒否理由だったので、昇格した
@@ -138,54 +156,42 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 				if len(d.secondFactorMethods(c, authn.UserID)) == 0 {
 					// リスクの規則の追加認証では、パスワードを持つ攻撃者に第二要素を登録させない (REQ-APPLICATION-016)。
 					if !decision.EnrollmentAllowed {
-						return writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
+						return true, writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
 					}
 					enrollment, policyErr := authorization.EnrollmentPolicy(c, decision.ApplicationID)
 					if policyErr != nil {
-						return policyErr
+						return true, policyErr
 					}
 					if begun, err := d.beginMfaEnrollment(c, authn, enrollment); err != nil {
-						return err
+						return true, err
 					} else if begun {
-						return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: support.TenantRoute(c, "/mfa-enrollment")})
+						return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: support.TenantRoute(c, "/mfa-enrollment")})
 					}
-					return writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
+					return true, writeDeniedAuthorization(c, authorization, "access_denied", "The application's sign-in policy requirements were not met.")
 				}
 				pending, err := d.requireSecondFactor(c.Request().Context(), c, authn.SessionID)
 				if err != nil {
-					return err
+					return true, err
 				}
 				if pending == nil {
-					return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The session has expired.")
+					return true, support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The session has expired.")
 				}
 				d.setSessionCookie(c, pending.SessionID)
-				return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
+				return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
 			}
 		}
 		if !decision.Allowed {
-			return writeDeniedAuthorization(c, authorization, "access_denied", "The user is not allowed to access this application.")
+			return true, writeDeniedAuthorization(c, authorization, "access_denied", "The user is not allowed to access this application.")
 		}
 	}
 	if decision.TenantDefault {
 		if redirected, err := d.enforceDefaultSignInPolicy(c, authn, true); err != nil {
-			return err
+			return true, err
 		} else if redirected {
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
+			return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
 		}
 	}
-	if handled, err := d.enforceRequestedAssurance(c, authorization, decision.Requested, authn); err != nil || handled {
-		return err
-	}
-	d.emitAuthenticationSuccess(c, authTime, user, authn, authorization.ClientID())
-	// full authentication 完了。last_login_at 記録 + required action gate。
-	gateNext, err := d.recordLoginAndRequiredAction(c, user, authTime)
-	if err != nil {
-		return err
-	}
-	if gateNext != "" {
-		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
-	}
-	return authorization.ContinueAfterPassword(c, authn)
+	return d.enforceRequestedAssurance(c, authorization, decision.Requested, authn)
 }
 
 func (d Deps) enforceDefaultSignInPolicy(
@@ -304,14 +310,15 @@ func (d Deps) recordLoginOutcome(outcome, reasonClass, method string) {
 
 // recordLoginAndRequiredAction records last_login_at once full authentication
 // completes and returns where an unmet required action forces the user next. A
-// non-empty gateNext means the OAuth flow does not complete and the user is sent
-// to that screen instead. Only update_password gates today, because it is the
-// action with a screen of its own.
+// non-empty gateNext means the sign-in does not complete: the session is held
+// pending and the user is sent to that screen instead (REQ-AUTHENTICATION-051).
+// Only update_password gates today, because it is the action with a screen of its
+// own. A user without a password credential cannot satisfy it and is let through.
 //
 // An expired password is evaluated here too (REQ-AUTHENTICATION-024): the login
 // itself already succeeded, and the expiry only adds the required action, which
 // the same gate below then routes to change-password.
-func (d Deps) recordLoginAndRequiredAction(c *echo.Context, user *userdomain.User, now time.Time) (string, error) {
+func (d Deps) recordLoginAndRequiredAction(c *echo.Context, user *userdomain.User, authn *authdomain.AuthenticationContext, now time.Time) (string, error) {
 	ctx := c.Request().Context()
 	// 先に読んだ User を保存すると、照合の後に行われた無効化や編集を書き戻すので、
 	// 行を固定して読み直した最新の User に当てる。
@@ -336,8 +343,16 @@ func (d Deps) recordLoginAndRequiredAction(c *echo.Context, user *userdomain.Use
 			Action: string(idmdomain.RequiredActionUpdatePassword),
 		})
 	}
-	if slices.Contains(updated.Lifecycle.RequiredActions, idmdomain.RequiredActionUpdatePassword) {
-		return support.TenantRoute(c, "/change_password"), nil
+	if !passwordChangeRequired(updated) {
+		return "", nil
 	}
-	return "", nil
+	pending, err := d.SessionManager.RequirePasswordChange(ctx, authn.SessionID)
+	if err != nil {
+		return "", err
+	}
+	// セッションが失効していても認可は続けない。進んだ先の画面がログインからやり直させる。
+	if pending != nil {
+		*authn = *pending
+	}
+	return support.TenantRoute(c, changePasswordPath), nil
 }

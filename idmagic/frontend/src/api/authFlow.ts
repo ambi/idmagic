@@ -195,12 +195,35 @@ export async function changePassword(
       }),
     )
   } catch (cause) {
-    if (cause instanceof AuthenticationAPIError && cause.code === 'password_policy') {
-      const violations = (cause.body as (APIError & { violations?: string[] }) | undefined)
-        ?.violations
-      throw new PasswordPolicyError(cause.message, violations ?? [])
-    }
-    throw cause
+    throw asPasswordPolicyError(cause)
+  }
+}
+
+function asPasswordPolicyError(cause: unknown): unknown {
+  if (!(cause instanceof AuthenticationAPIError) || cause.code !== 'password_policy') return cause
+  const violations = (cause.body as (APIError & { violations?: string[] }) | undefined)?.violations
+  return new PasswordPolicyError(cause.message, violations ?? [])
+}
+
+// changeRequiredPassword は、変更を待つサインインのパスワードを変え、次に進む先を受け取る。
+export async function changeRequiredPassword(
+  csrfToken: string,
+  currentPassword: string,
+  newPassword: string,
+  returnTo?: string,
+): Promise<BrowserFlowResponse> {
+  try {
+    return await request('/api/auth/required-password-change', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+        return_to: returnTo,
+      }),
+    })
+  } catch (cause) {
+    throw asPasswordPolicyError(cause)
   }
 }
 

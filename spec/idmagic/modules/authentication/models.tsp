@@ -293,11 +293,12 @@ model MfaFactor {
 }
 
 
-@doc("LoginSession がまだ完了していない理由。`none` は通常の認証済みのセッション、`challenge` は登録済みの要素の検証待ち、`enrollment` は新しい要素の、管理者の承認による登録待ちである。")
+@doc("LoginSession がまだ完了していない理由。`none` は通常の認証済みのセッション、`challenge` は登録済みの要素の検証待ち、`enrollment` は新しい要素の、管理者の承認による登録待ち、`password_change` は必須のパスワードの変更待ちである。")
 enum LoginPendingPurpose {
   None: "None",
   Challenge: "Challenge",
   Enrollment: "Enrollment",
+  PasswordChange: "PasswordChange",
 }
 
 
@@ -337,7 +338,7 @@ model AuthenticatorResetResponse {
 }
 
 
-@doc("ブラウザーのログインセッション。PostgreSQL が唯一の情報源なので、プロセスを再起動してもセッションは有効なままである。Cookie は不透明なセッションの id だけを運び、`sub` と `auth_time` はサーバー側のストアにある。amr と acr もここに残り、後の `/authorize` でステップアップを決める。`authentication_pending=true` は、サインインのポリシーまたはステップアップが別の要素を求めるときにだけ、同じ LoginSession が移る中間の状態である。MFA の要素を登録しているだけでは保留にならない。別の要素の待ちへ移るときに、完了した別の `pwd` のセッションを残してはならない。`/authorize` の完了の経路は、保留中のセッションを未認証として扱い、対応する要素のチャレンジへ向かわせる。Cookie は `http_only` と `same_site=Lax` で発行する。`tenant_id` は常に認証の解決のクエリの一部なので、セッションの id が推測されたりテナントをまたいで再送されたりしても、データベースの層は他のテナントの行を返さない。隔離はフェイルクローズである。失効は `revoked_at` と `revoke_reason` を墓標として設定し、行を削除しないので、再度の失効は冪等に成功する。認証の解決が有効とみなすのは `revoked_at IS NULL AND expires_at > now` の行だけである。")
+@doc("ブラウザーのログインセッション。PostgreSQL が唯一の情報源なので、プロセスを再起動してもセッションは有効なままである。Cookie は不透明なセッションの id だけを運び、`sub` と `auth_time` はサーバー側のストアにある。amr と acr もここに残り、後の `/authorize` でステップアップを決める。`authentication_pending=true` は、サインインのポリシーまたはステップアップが別の要素を求めるときと、必須のパスワードの変更が残るときにだけ、同じ LoginSession が移る中間の状態である。MFA の要素を登録しているだけでは保留にならない。別の要素の待ちへ移るときに、完了した別の `pwd` のセッションを残してはならない。`/authorize` の完了の経路は、保留中のセッションを未認証として扱い、対応する要素のチャレンジか、パスワードの変更へ向かわせる。Cookie は `http_only` と `same_site=Lax` で発行する。`tenant_id` は常に認証の解決のクエリの一部なので、セッションの id が推測されたりテナントをまたいで再送されたりしても、データベースの層は他のテナントの行を返さない。隔離はフェイルクローズである。失効は `revoked_at` と `revoke_reason` を墓標として設定し、行を削除しないので、再度の失効は冪等に成功する。認証の解決が有効とみなすのは `revoked_at IS NULL AND expires_at > now` の行だけである。")
 model LoginSession {
   id: string;
   tenant_id: string;
@@ -348,9 +349,9 @@ model LoginSession {
   amr: string[];
   @doc("認証コンテキストのクラスの参照の URN。amr が otp、webauthn、hwk、swk、rc、tdev のいずれかを含むときは `urn:idmagic:acr:mfa`、それ以外は `urn:idmagic:acr:pwd` である。フェデレーションによるサインインは、上流の IdP が実際に何を検証したかをブローカーが判別できないので、pwd のままにする（OpenID Connect Core の 2 節と RFC 8176）。")
   acr: string;
-  @doc("別の要素の検証を待つ中間の状態かどうか。完了すると false になる。")
+  @doc("別の要素の検証か、必須のパスワードの変更を待つ中間の状態かどうか。完了すると false になる。")
   authentication_pending: boolean = false;
-  @doc("`authentication_pending` の目的。`enrollment` の間、セッションはアカウント、管理、アプリケーションのどのリソースにも届かず、登録の API だけを許す。")
+  @doc("`authentication_pending` の目的。`enrollment` の間、セッションはアカウント、管理、アプリケーションのどのリソースにも届かず、登録の API だけを許す。`password_change` の間は、必須のパスワードの変更の API だけを許す。")
   pending_purpose: LoginPendingPurpose = LoginPendingPurpose.None;
   @doc("`pending_purpose=enrollment` を完了する期限。これを過ぎてからの登録の確定は拒否し、セッションを認証済みへ引き上げない。")
   enrollment_deadline?: utcDateTime;
@@ -799,6 +800,14 @@ model BrowserChangePasswordRequest {
   @minLength(12)
   @maxLength(128)
   new_password: string;
+}
+
+
+@doc("必須のパスワードの変更を終えて、中断したサインインを続ける入力。")
+model BrowserRequiredPasswordChangeRequest {
+  ...BrowserChangePasswordRequest;
+  @doc("認可トランザクションを持たない直接のログインで、完了の後に戻る先。")
+  return_to?: string;
 }
 
 

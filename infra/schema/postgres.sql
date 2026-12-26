@@ -497,7 +497,7 @@ CREATE TABLE authentication_sessions (
     acr TEXT NOT NULL,
     authentication_pending BOOLEAN NOT NULL DEFAULT FALSE,
     pending_purpose TEXT NOT NULL DEFAULT 'None'
-        CHECK (pending_purpose IN ('None', 'Challenge', 'Enrollment')),
+        CHECK (pending_purpose IN ('None', 'Challenge', 'Enrollment', 'PasswordChange')),
     enrollment_deadline TIMESTAMPTZ,
     enrollment_bypass_id UUID,
     step_up_at BIGINT NOT NULL DEFAULT 0,

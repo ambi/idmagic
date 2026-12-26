@@ -33,6 +33,9 @@ func (d Deps) pendingAuthPath(c *echo.Context, authn *authdomain.AuthenticationC
 	if authn != nil && authn.PendingPurpose == authdomain.LoginPendingEnrollment {
 		return support.TenantRoute(c, "/mfa-enrollment")
 	}
+	if authn != nil && authn.PendingPurpose == authdomain.LoginPendingPasswordChange {
+		return support.TenantRoute(c, changePasswordPath)
+	}
 	return support.TenantRoute(c, "/totp")
 }
 

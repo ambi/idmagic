@@ -469,6 +469,43 @@ op ChangePassword(
   @body body: IdMagic.Contract.BrowserChangePasswordRequest
 ): ChangePasswordSuccess_204 | ChangePasswordError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ChangePasswordError403 | ChangePasswordError422;
 
+model ChangeRequiredPasswordSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.BrowserFlowResponse;
+}
+
+union ChangeRequiredPasswordError400Body {
+  IdMagic.Contract.InvalidRequestError,
+  IdMagic.Contract.InvalidTransactionError,
+}
+
+model ChangeRequiredPasswordError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: ChangeRequiredPasswordError400Body;
+}
+
+union ChangeRequiredPasswordError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InvalidOriginError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model ChangeRequiredPasswordError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: ChangeRequiredPasswordError403Body;
+}
+
+@doc("必須のパスワードの変更を終え、中断したサインインを続ける。使えるのは `pending_purpose=PasswordChange` の LoginSession だけで、対象のユーザーをその Cookie で解決するので、認証は不要である。`current_password` と `new_password` の検証は ChangePassword と同じである。成功すると LoginSession を完了させ、サインインのポリシーを評価し直し、次に進む画面か戻り先を返す（REQ-AUTHENTICATION-051）。")
+@useAuth(NoAuth)
+@TypeSpec.OpenAPI.operationId("ChangeRequiredPassword")
+@route("/api/auth/required-password-change")
+@post
+op ChangeRequiredPassword(
+  @body body: IdMagic.Contract.BrowserRequiredPasswordChangeRequest
+): ChangeRequiredPasswordSuccess_200 | ChangeRequiredPasswordError400 | IdMagic.Contract.AuthenticationRequiredResponse | ChangeRequiredPasswordError403 | ChangePasswordError422 | IdMagic.Contract.TransactionUnavailableResponse;
+
 model GetAccountSecuritySuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.AccountSecurityResponse;

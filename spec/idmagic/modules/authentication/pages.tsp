@@ -104,10 +104,10 @@ model RecoverPasswordFlow {
 }
 
 model AccountAuthenticationPages {
-  @page(#{...accountContext, id: "change-password", name: "パスワード変更", entry: "本人のセキュリティ設定、認可フローの必須アクション", purpose: "現在のパスワードを確認して新しいパスワードへ変更する", content: #["現在と新しいパスワード", "パスワードの表示切り替え", "ポリシー違反と変更結果"]})
+  @page(#{...accountContext, id: "change-password", name: "パスワード変更", entry: "本人のセキュリティ設定", purpose: "現在のパスワードを確認して新しいパスワードへ変更する", content: #["現在と新しいパスワード", "パスワードの表示切り替え", "ポリシー違反と変更結果"]})
   @category(Category.security)
   password: PageData<{
-    @transition(#{...update, event: "変更", condition: "更新が成功", result: "必須アクションなら認可フローを継続し、それ以外は完了を表示する"}, AccountAuthenticationPages.password) @uses(IdMagic.Authentication.Operations.ChangePassword) save: unknown;
+    @transition(#{...update, event: "変更", condition: "更新が成功", result: "完了を表示する"}, AccountAuthenticationPages.password) @uses(IdMagic.Authentication.Operations.ChangePassword) save: unknown;
     @transition(#{...update, event: "変更", condition: "現在のパスワードが違う、ポリシー違反または更新失敗", result: "変更せず理由を表示する", toState: "error"}, AccountAuthenticationPages.password) failure: unknown;
     @transition(#{event: "戻る", condition: "管理者"}, FrontendPages.admin) backAdmin: unknown;
     @transition(#{event: "戻る", condition: "管理者以外"}, AccountProfilePages.profile) back: unknown;
@@ -145,5 +145,14 @@ model AccountAuthenticationPages {
     @transition(#{...update, event: "登録を開始", condition: "開始要求が成功", result: "QR と設定キーを表示する"}, AccountAuthenticationPages.enrollment) @uses(IdMagic.Authentication.Operations.StartBrowserMfaEnrollment) start: unknown;
     @transition(#{...update, event: "登録を完了", condition: "コードの確認成功", result: "認可トランザクションの次の表示へ進む", toState: "external"}, Destinations.client) @uses(IdMagic.Authentication.Operations.ConfirmBrowserMfaEnrollment) confirm: unknown;
     @transition(#{...update, event: "確認", condition: "コードや登録要求の拒否", result: "登録せずエラーを表示する", toState: "error"}, AccountAuthenticationPages.enrollment) failure: unknown;
+  }>;
+
+  // 経路は kind を認可トランザクションから決めるため、route を明示する。
+  @page(#{...browserContext, id: "required-password-change", name: "認可フロー内のパスワードの変更", route: "/change_password", entry: "必須操作 update_password を持つ利用者のログイン", purpose: "ログインを継続する前にパスワードを変更する", content: #["現在と新しいパスワード", "パスワードの表示切り替え", "ポリシー違反"]})
+  @category(Category.signIn)
+  requiredPasswordChange: PageData<{
+    @transition(#{...update, event: "変更して続ける", condition: "更新が成功", result: "中断した認可か元の画面へ進む", toState: "external"}, Destinations.client) @uses(IdMagic.Authentication.Operations.ChangeRequiredPassword) save: unknown;
+    @transition(#{...update, event: "変更して続ける", condition: "現在のパスワードが違う、ポリシー違反または更新失敗", result: "変更せず理由を表示する", toState: "error"}, AccountAuthenticationPages.requiredPasswordChange) failure: unknown;
+    @transition(#{event: "現在のパスワードがわからない"}, AuthenticationPages.forgotPassword) forgot: unknown;
   }>;
 }

@@ -30,6 +30,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/signinpolicy"
+	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 	"github.com/labstack/echo/v5"
@@ -69,6 +71,8 @@ type transactionErrorFixture struct {
 	codes    *transactionCodeStore
 	user     *userdomain.User
 	users    func() (*userdomain.User, error)
+	saveUser func(*userdomain.User) error
+	policies policyports.DefaultSignInPolicyRepository
 	events   *[]spec.DomainEvent
 	cookie   string
 	logs     bytes.Buffer
@@ -120,8 +124,9 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	f := &transactionErrorFixture{
 		requests: &transactionFailureStore{AuthorizationRequestStore: oauth2.NewMemoryModule().RequestStore}, auth: auth,
 		codes: &transactionCodeStore{AuthorizationCodeStore: oauth2.NewMemoryModule().CodeStore}, user: user,
-		cookie: authentication.SessionCookie + "=" + session.SessionID,
-		users:  func() (*userdomain.User, error) { return users.FindBySub(ctx, user.ID) },
+		cookie:   authentication.SessionCookie + "=" + session.SessionID,
+		users:    func() (*userdomain.User, error) { return users.FindBySub(ctx, user.ID) },
+		saveUser: func(user *userdomain.User) error { return users.Save(ctx, user) },
 	}
 	f.request = &oauthdomain.AuthorizationRequest{
 		ID: "transaction-1", TenantID: user.TenantID, ClientID: authClientID,
@@ -130,7 +135,9 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	if err := f.requests.Save(ctx, f.request); err != nil {
 		t.Fatal(err)
 	}
+	f.policies = signinpolicy.NewMemoryModule().DefaultRepo
 	f.e, f.events = newAuthorizeTestServer(t, nil, nil, func(d *httpadapter.Deps) {
+		d.SignInPolicy.DefaultRepo = f.policies
 		d.UserRepo, d.Authentication, d.SessionManager = users, auth, manager
 		d.OAuth2.RequestStore, d.OAuth2.CodeStore = f.requests, f.codes
 	})

@@ -551,6 +551,29 @@ func (ChangePassword) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
+// ChangeRequiredPassword は操作 ChangeRequiredPassword が宣言した状態コードの応答だけを書く。
+type ChangeRequiredPassword struct{}
+
+func (ChangeRequiredPassword) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ChangeRequiredPassword) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (ChangeRequiredPassword) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ChangeRequiredPassword) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ChangeRequiredPassword) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
 // CheckMcpAssignment は操作 CheckMcpAssignment が宣言した状態コードの応答だけを書く。
 type CheckMcpAssignment struct{}
 

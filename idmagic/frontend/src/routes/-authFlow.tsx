@@ -5,9 +5,10 @@ import { ConsentPage as ConsentPageComponent } from '../features/auth-flow/Conse
 import { LoginPage as LoginPageComponent } from '../features/auth-flow/LoginPage'
 import { TotpPage as TotpPageComponent } from '../features/auth-flow/TotpPage'
 import { MfaEnrollmentPage as MfaEnrollmentPageComponent } from '../features/auth-flow/MfaEnrollmentPage'
+import { RequiredPasswordChangePage as RequiredPasswordChangePageComponent } from '../features/auth-flow/RequiredPasswordChangePage'
 
 type TransactionResponse = {
-  kind: 'login' | 'totp' | 'mfa_enrollment' | 'consent'
+  kind: 'login' | 'totp' | 'mfa_enrollment' | 'password_change' | 'consent'
   csrf_token: string
   client_name?: string
   scopes?: string[]
@@ -40,6 +41,11 @@ export type BrowserFlowPage =
     }
   | {
       kind: 'mfa_enrollment'
+      csrfToken: string
+      returnTo?: string
+    }
+  | {
+      kind: 'password_change'
       csrfToken: string
       returnTo?: string
     }
@@ -86,6 +92,12 @@ export async function loadBrowserFlowData(path: string, search: string): Promise
     }
     return { kind: 'mfa_enrollment', csrfToken: data.csrf_token, returnTo }
   }
+  if (data.kind === 'password_change') {
+    if (path !== '/change_password') {
+      window.history.replaceState(null, '', tenantURL('/change_password'))
+    }
+    return { kind: 'password_change', csrfToken: data.csrf_token, returnTo }
+  }
   if (path !== '/login') {
     window.history.replaceState(null, '', tenantURL('/login'))
   }
@@ -99,6 +111,8 @@ export function BrowserFlowRoute({ data }: { data: BrowserFlowPage }) {
         <ConsentPageComponent {...data} />
       ) : data.kind === 'mfa_enrollment' ? (
         <MfaEnrollmentPageComponent {...data} />
+      ) : data.kind === 'password_change' ? (
+        <RequiredPasswordChangePageComponent {...data} />
       ) : data.kind === 'totp' ? (
         <TotpPageComponent {...data} />
       ) : (

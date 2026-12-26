@@ -14,9 +14,10 @@ import (
 type LoginPendingPurpose = authdomain.LoginPendingPurpose
 
 const (
-	LoginPendingNone       = authdomain.LoginPendingNone
-	LoginPendingChallenge  = authdomain.LoginPendingChallenge
-	LoginPendingEnrollment = authdomain.LoginPendingEnrollment
+	LoginPendingNone           = authdomain.LoginPendingNone
+	LoginPendingChallenge      = authdomain.LoginPendingChallenge
+	LoginPendingEnrollment     = authdomain.LoginPendingEnrollment
+	LoginPendingPasswordChange = authdomain.LoginPendingPasswordChange
 )
 
 type LoginSession struct {
