@@ -75,7 +75,7 @@ export async function checkUnspecifiedVocabulary(
   for (const { module, backend } of MODULES) {
     const errors = new Map<string, string[]>()
     // UpstreamOAuth は公開契約を持たず、イベントだけを照合する。
-    const contract = `spec/modules/${module}`
+    const contract = `spec/idmagic/modules/${module}`
     for (const path of snapshot.exists(contract) ? await snapshot.files(contract, []) : []) {
       if (!path.endsWith('.tsp')) continue
       for (const [code, models] of collectErrorCodes(await snapshot.read(path))) {
@@ -128,9 +128,9 @@ async function checkReturnedProblems(snapshot: WorkspaceSnapshot): Promise<Check
   const returned = collectReturnedProblemCodes(document, await repositoryGoFiles(snapshot))
   const moduleByOperation = new Map<string, string>()
   const declared = new Map<string, Set<string>>()
-  for (const path of await snapshot.files('spec/modules')) {
+  for (const path of await snapshot.files('spec/idmagic/modules')) {
     if (!path.endsWith('.tsp')) continue
-    const module = path.split('/')[2]
+    const module = path.split('/')[3]
     if (!module) continue
     const source = await snapshot.read(path)
     for (const id of declaredOperationIds(source)) {

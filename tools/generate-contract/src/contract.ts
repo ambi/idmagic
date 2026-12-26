@@ -94,7 +94,7 @@ export function renderContract(operations: ContractOperation[]): string {
         `\t${quote(operation.name)}: {Since: ${quote(operation.deprecatedSince!)}, Sunset: ${quote(operation.sunsetAt ?? '')}},`,
     )
     .join('\n')
-  return `// Code generated from spec/main.tsp by mise run generate-contract; DO NOT EDIT.\n\npackage spec\n\nvar generatedOperations = map[string]Operation{\n${entries}\n}\n\nvar generatedDeprecations = map[string]Deprecation{\n${deprecations}\n}\n`
+  return `// Code generated from spec/idmagic/main.tsp by mise run generate-contract; DO NOT EDIT.\n\npackage spec\n\nvar generatedOperations = map[string]Operation{\n${entries}\n}\n\nvar generatedDeprecations = map[string]Deprecation{\n${deprecations}\n}\n`
 }
 
 /**
@@ -113,5 +113,5 @@ export function renderResponses(operations: ContractOperation[]): string {
       return `// ${name} は操作 ${name} が宣言した状態コードの応答だけを書く。\ntype ${name} struct{}\n${methods ? `\n${methods}` : ''}`
     })
     .join('\n')
-  return `// Code generated from spec/main.tsp by mise run generate-contract; DO NOT EDIT.\n\npackage contract_http\n\nimport "github.com/labstack/echo/v5"\n\n${types}`
+  return `// Code generated from spec/idmagic/main.tsp by mise run generate-contract; DO NOT EDIT.\n\npackage contract_http\n\nimport "github.com/labstack/echo/v5"\n\n${types}`
 }

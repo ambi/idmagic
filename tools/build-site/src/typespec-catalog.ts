@@ -74,7 +74,7 @@ function declaringModule(
   const node = type.node
   if (!node) return undefined
   const path = relative(repositoryRoot, getSourceLocation(node).file.path).replaceAll('\\', '/')
-  return path.match(/^spec\/modules\/([^/]+)\//)?.[1]
+  return path.match(/^spec\/idmagic\/modules\/([^/]+)\//)?.[1]
 }
 
 function namespaceName(namespace: Namespace | undefined): string {

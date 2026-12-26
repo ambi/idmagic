@@ -1,11 +1,6 @@
 package management_http
 
 import (
-	"context"
-	"net/http"
-	"strconv"
-	"time"
-
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/selfhost"
 )
 
@@ -44,56 +39,15 @@ type ListedTool struct {
 	DestructiveHint *bool  `json:"destructive_hint,omitempty"`
 }
 
-// lookup は、外へ接続する操作の回数を管理者ごとに制限する。
-func (h handler) lookup(next func(http.ResponseWriter, *http.Request, selfhost.Session)) func(http.ResponseWriter, *http.Request, selfhost.Session) {
-	return func(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-		if retryAfter, allowed := h.lookups.Allow(session.Subject, time.Now()); !allowed {
-			w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
-			writeError(w, http.StatusTooManyRequests, "too_many_requests", "wait a minute before you try again")
-			return
-		}
-		next(w, r, session)
-	}
+type discoveryRequest struct {
+	URL string `json:"url"`
 }
 
-func (h handler) discover(w http.ResponseWriter, r *http.Request, _ selfhost.Session) {
-	var in struct {
-		URL string `json:"url"`
-	}
-	if !decode(w, r, maxConnectorBytes, &in) {
-		return
-	}
-	respond(w, r, h, func(ctx context.Context) (selfhost.Discovery, error) { return h.Management.Discover(ctx, in.URL) })
+func (h handler) discover(c call, in discoveryRequest) (selfhost.Discovery, error) {
+	return h.Management.Discover(c.Context(), in.URL)
 }
 
-func (h handler) listTools(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	var in ToolListingRequest
-	if !decode(w, r, maxConnectorBytes, &in) {
-		return
-	}
-	in.OwnerClaim = session.Claim
-	respond(w, r, h, func(ctx context.Context) (ToolListing, error) { return h.ListTools(ctx, in) })
-}
-
-func respond[T any](w http.ResponseWriter, r *http.Request, h handler, act func(context.Context) (T, error)) {
-	result, err := act(r.Context())
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, result)
-}
-
-func (h handler) createDiscoveredConnector(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	var in selfhost.DiscoveredConnector
-	if !decode(w, r, maxConnectorBytes, &in) {
-		return
-	}
-	created, err := h.Management.CreateDiscoveredConnector(r.Context(), in)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	h.connectorChanged(session, created.ID, "created")
-	writeJSON(w, http.StatusCreated, created)
+func (h handler) listTools(c call, in ToolListingRequest) (ToolListing, error) {
+	in.OwnerClaim = c.session.Claim
+	return h.ListTools(c.Context(), in)
 }

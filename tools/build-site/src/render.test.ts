@@ -1263,9 +1263,12 @@ describe('renderDocumentationSite', () => {
       documents: [
         {
           path: 'docs/README.md',
-          source: '# システム文書\n\n[リファレンス](../spec/main.tsp)を読む。\n',
+          source: '# システム文書\n\n[リファレンス](../spec/idmagic/main.tsp)を読む。\n',
         },
-        { path: 'docs/requirements/README.md', source: '# 要件\n\n[API](../../spec/main.tsp)\n' },
+        {
+          path: 'docs/requirements/README.md',
+          source: '# 要件\n\n[API](../../spec/idmagic/main.tsp)\n',
+        },
       ],
       repositoryRoot: '/repo',
       outputDirectory: '/repo/site',

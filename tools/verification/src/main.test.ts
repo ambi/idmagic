@@ -8,10 +8,15 @@ const runner = resolve(import.meta.dir, 'main.ts')
 test('変更操作だけに同一実行の契約テストを要求し、子のスキップと実行中の編集を拒否する', async () => {
   const root = await mkdtemp(join(tmpdir(), 'idmagic-contract-verification-'))
   try {
-    for (const directory of ['bin', 'docs', 'spec/generated/openapi', 'idmagic/demo/handlers_http'])
+    for (const directory of [
+      'bin',
+      'docs',
+      'spec/idmagic/generated/openapi',
+      'idmagic/demo/handlers_http',
+    ])
       await mkdir(join(root, directory), { recursive: true })
     await writeFile(join(root, 'go.mod'), 'module example\n')
-    await writeFile(join(root, '.gitignore'), '.verification/\nbin/\nspec/generated/\n')
+    await writeFile(join(root, '.gitignore'), '.verification/\nbin/\nspec/idmagic/generated/\n')
     await mkdir(join(root, 'idmagic/demo/testdata/unavailable'), { recursive: true })
     await writeFile(
       join(root, 'idmagic/demo/testdata/unavailable/fixture_test.go'),
@@ -34,7 +39,7 @@ func (d Deps) handleCreate(c *echo.Context) error {
       JSON.stringify({ contract: { gaps: ['Create response-not-a-literal'] } }),
     )
     await writeFile(
-      join(root, 'spec/generated/openapi/api.json'),
+      join(root, 'spec/idmagic/generated/openapi/api.json'),
       JSON.stringify({
         paths: {
           '/demo': {

@@ -15,15 +15,18 @@ afterEach(async () => {
 async function workspace(phase: unknown = 'unpublished') {
   const root = await mkdtemp(join(tmpdir(), 'idmagic-publication-'))
   roots.push(root)
-  await mkdir(join(root, 'spec', 'generated', 'openapi'), { recursive: true })
+  await mkdir(join(root, 'spec', 'idmagic', 'generated', 'openapi'), { recursive: true })
   if (phase !== undefined) {
-    await writeFile(join(root, 'spec', 'release-state.json'), JSON.stringify({ phase }))
+    await writeFile(join(root, 'spec', 'idmagic', 'release-state.json'), JSON.stringify({ phase }))
   }
   await writeFile(
-    join(root, 'spec', 'idmagic.openapi.baseline.json'),
+    join(root, 'spec', 'idmagic', 'idmagic.openapi.baseline.json'),
     JSON.stringify({ paths: { '/widgets': { get: { responses: { '200': {} } } } } }),
   )
-  await writeFile(join(root, 'spec', 'generated', 'openapi', 'current.json'), '{"paths":{}}')
+  await writeFile(
+    join(root, 'spec', 'idmagic', 'generated', 'openapi', 'current.json'),
+    '{"paths":{}}',
+  )
   return createWorkspaceSnapshot(root)
 }
 
@@ -56,7 +59,7 @@ describe('公開状態と API 互換性ゲート', () => {
       expect(results[0]?.lines.join('\n')).toContain('release-state.json')
     }
     const snapshot = await workspace()
-    await rm(snapshot.path('spec/release-state.json'))
+    await rm(snapshot.path('spec/idmagic/release-state.json'))
     const results = await runChecks(compatibilityGates(), snapshot)
     expect(results[0]?.ok).toBe(false)
     expect(results[0]?.lines.join('\n')).toContain('release-state.json')
@@ -64,7 +67,7 @@ describe('公開状態と API 互換性ゲート', () => {
 
   it('壊れた状態 JSON はファイル名を示して拒否する', async () => {
     const snapshot = await workspace()
-    await writeFile(snapshot.path('spec/release-state.json'), '{')
+    await writeFile(snapshot.path('spec/idmagic/release-state.json'), '{')
     const results = await runChecks(compatibilityGates(), snapshot)
     expect(results[0]?.ok).toBe(false)
     expect(results[0]?.lines.join('\n')).toContain('release-state.json: invalid JSON')
@@ -73,8 +76,8 @@ describe('公開状態と API 互換性ゲート', () => {
   it('公開後も互換な API は集約ゲートを通る', async () => {
     const snapshot = await workspace('published')
     await writeFile(
-      snapshot.path('spec/generated/openapi/current.json'),
-      await snapshot.read('spec/idmagic.openapi.baseline.json'),
+      snapshot.path('spec/idmagic/generated/openapi/current.json'),
+      await snapshot.read('spec/idmagic/idmagic.openapi.baseline.json'),
     )
     const results = await runChecks(compatibilityGates(), snapshot)
     expect(results[0]?.ok).toBe(true)

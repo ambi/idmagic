@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/ambi/idmagic/mcpgateway/frontend"
@@ -17,9 +18,9 @@ import (
 )
 
 const (
-	maxSettingsBytes  = 8 << 20
-	maxConnectorBytes = 64 << 10
-	lookupsPerMinute  = 20
+	maxSettingsBytes = 8 << 20
+	maxRequestBytes  = 64 << 10
+	lookupsPerMinute = 20
 	// 画面は自身が配るスクリプトだけを動かし、ほかの画面へ埋め込ませない。
 	contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
@@ -70,22 +71,9 @@ func New(options Options) http.Handler {
 		mux.HandleFunc("GET "+h.BasePath+"/"+screen+"/{view...}", h.page)
 	}
 	mux.HandleFunc("GET "+h.BasePath+"/assets/{name}", assets(frontend.Files))
-	api := func(method, path string, handle func(http.ResponseWriter, *http.Request, selfhost.Session)) {
-		mux.HandleFunc(method+" "+h.BasePath+"/api/"+path, h.authenticated(handle))
+	for _, o := range operations() {
+		mux.HandleFunc(o.method+" "+h.BasePath+"/api/"+o.path, h.endpoint(o))
 	}
-	api(http.MethodGet, "session", h.session)
-	api(http.MethodPost, "logout", h.logout)
-	api(http.MethodGet, "settings", h.settings)
-	api(http.MethodPut, "settings", h.saveSettings)
-	api(http.MethodGet, "connectors", h.connectors)
-	api(http.MethodPost, "connectors", h.createConnector)
-	api(http.MethodPost, "connectors/discovered", h.createDiscoveredConnector)
-	api(http.MethodPut, "connectors/{id}", h.updateConnector)
-	api(http.MethodDelete, "connectors/{id}", h.deleteConnector)
-	api(http.MethodPost, "discoveries", h.lookup(h.discover))
-	api(http.MethodPost, "tool-listings", h.lookup(h.listTools))
-	api(http.MethodGet, "connections", h.connections)
-	api(http.MethodDelete, "connections/{user}", h.deleteConnections)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -103,32 +91,24 @@ func (h handler) page(w http.ResponseWriter, r *http.Request) {
 	servePage(w, frontend.Files, h.BasePath)
 }
 
-// authenticated は経路のテナントのセッションを求め、変更の要求には Origin と CSRF の値も求める (REQ-MCPGATEWAY-029)。
-func (h handler) authenticated(next func(http.ResponseWriter, *http.Request, selfhost.Session)) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		session, err := h.Login.Session(r)
-		if err != nil {
-			writeError(w, http.StatusUnauthorized, "login_required", "log in to the gateway administration")
-			return
-		}
-		if r.Method != http.MethodGet && (r.Header.Get("Origin") != h.PublicURL || !session.AcceptsCSRF(r.Header.Get("X-Csrf-Token"))) {
-			writeError(w, http.StatusForbidden, "forbidden", "the request did not come from the administration screen")
-			return
-		}
-		next(w, r, session)
-	}
+type sessionDocument struct {
+	Tenant         string   `json:"tenant"`
+	CSRF           string   `json:"csrf"`
+	Features       Features `json:"features"`
+	MCPBaseURL     string   `json:"mcp_base_url"`
+	ConnectionsURL string   `json:"connections_url"`
 }
 
-func (h handler) session(w http.ResponseWriter, _ *http.Request, session selfhost.Session) {
-	writeJSON(w, http.StatusOK, map[string]any{
-		"tenant": h.Tenant, "csrf": session.CSRF, "features": h.Features,
-		"mcp_base_url": h.PublicURL + "/t/" + h.Tenant + "/mcp/", "connections_url": h.PublicURL + "/t/" + h.Tenant + selfhost.Path,
-	})
+func (h handler) session(c call, _ none) (sessionDocument, error) {
+	return sessionDocument{
+		Tenant: h.Tenant, CSRF: c.session.CSRF, Features: h.Features,
+		MCPBaseURL: h.PublicURL + "/t/" + h.Tenant + "/mcp/", ConnectionsURL: h.PublicURL + "/t/" + h.Tenant + selfhost.Path,
+	}, nil
 }
 
-func (h handler) logout(w http.ResponseWriter, _ *http.Request, _ selfhost.Session) {
-	h.Login.End(w)
-	w.WriteHeader(http.StatusNoContent)
+func (h handler) logout(c call, _ none) (none, error) {
+	h.Login.End(c.w)
+	return none{}, nil
 }
 
 type settingsDocument struct {
@@ -136,100 +116,82 @@ type settingsDocument struct {
 	Settings mcpgatewaydomain.Settings `json:"settings"`
 }
 
-func (h handler) settings(w http.ResponseWriter, r *http.Request, _ selfhost.Session) {
-	settings, version, err := h.Store.Find(r.Context())
-	if err != nil {
-		h.unavailable(w, r, err)
-		return
-	}
-	writeSettings(w, settings, version)
+func (h handler) settings(c call, _ none) (settingsDocument, error) {
+	settings, version, err := h.Store.Find(c.Context())
+	return newSettingsDocument(settings, version), err
 }
 
-func writeSettings(w http.ResponseWriter, settings mcpgatewaydomain.Settings, version int64) {
+func newSettingsDocument(settings mcpgatewaydomain.Settings, version int64) settingsDocument {
 	if settings.Upstreams == nil {
 		settings.Upstreams = []mcpgatewaydomain.UpstreamSettings{}
 	}
 	if settings.Aggregations == nil {
 		settings.Aggregations = []mcpgatewaydomain.AggregationSettings{}
 	}
-	writeJSON(w, http.StatusOK, settingsDocument{Version: version, Settings: settings})
+	return settingsDocument{Version: version, Settings: settings}
 }
 
-func (h handler) saveSettings(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	var in settingsDocument
-	if !decode(w, r, maxSettingsBytes, &in) {
-		return
-	}
-	version, err := h.Save(r.Context(), in.Settings, in.Version, session.Subject)
+func (h handler) saveSettings(c call, in settingsDocument) (settingsDocument, error) {
+	version, err := h.Save(c.Context(), in.Settings, in.Version, c.session.Subject)
 	if err != nil {
-		h.fail(w, r, err)
-		return
+		return settingsDocument{}, err
 	}
-	h.Log.Info("gateway settings saved", "event", "mcp_gateway_settings_saved", "tenant", h.Tenant, "actor", session.Subject, "version", version)
-	writeSettings(w, in.Settings, version)
+	h.Log.Info("gateway settings saved", "event", "mcp_gateway_settings_saved", "tenant", h.Tenant, "actor", c.session.Subject, "version", version)
+	return newSettingsDocument(in.Settings, version), nil
 }
 
-func (h handler) connectors(w http.ResponseWriter, r *http.Request, _ selfhost.Session) {
-	connectors, err := h.Management.Connectors(r.Context())
-	if err != nil {
-		h.unavailable(w, r, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"connectors": connectors})
+type connectorsDocument struct {
+	Connectors []selfhost.ConnectorView `json:"connectors"`
 }
 
-func (h handler) createConnector(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	var in selfhost.ConnectorDefinition
-	if !decode(w, r, maxConnectorBytes, &in) {
-		return
-	}
-	created, err := h.Management.CreateConnector(r.Context(), in)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	h.connectorChanged(session, created.ID, "created")
-	writeJSON(w, http.StatusCreated, created)
+func (h handler) connectors(c call, _ none) (connectorsDocument, error) {
+	connectors, err := h.Management.Connectors(c.Context())
+	return connectorsDocument{Connectors: connectors}, err
 }
 
-func (h handler) updateConnector(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	var in struct {
-		Version int64 `json:"version"`
-		selfhost.ConnectorDefinition
-	}
-	if !decode(w, r, maxConnectorBytes, &in) {
-		return
-	}
-	updated, err := h.Management.UpdateConnector(r.Context(), r.PathValue("id"), in.Version, in.ConnectorDefinition)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	h.connectorChanged(session, updated.ID, "updated")
-	writeJSON(w, http.StatusOK, updated)
+func (h handler) createConnector(c call, in selfhost.ConnectorDefinition) (selfhost.ConnectorView, error) {
+	return h.connectorChanged(c, "created")(h.Management.CreateConnector(c.Context(), in))
 }
 
-func (h handler) deleteConnector(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	id := r.PathValue("id")
-	settings, _, err := h.Store.Find(r.Context())
+func (h handler) createDiscoveredConnector(c call, in selfhost.DiscoveredConnector) (selfhost.ConnectorView, error) {
+	return h.connectorChanged(c, "created")(h.Management.CreateDiscoveredConnector(c.Context(), in))
+}
+
+type connectorUpdate struct {
+	Version int64 `json:"version"`
+	selfhost.ConnectorDefinition
+}
+
+func (h handler) updateConnector(c call, in connectorUpdate) (selfhost.ConnectorView, error) {
+	return h.connectorChanged(c, "updated")(h.Management.UpdateConnector(c.Context(), c.PathValue("id"), in.Version, in.ConnectorDefinition))
+}
+
+// connectorInUseError は、保存済みの設定の上流がコネクタを使っていることを表す (REQ-MCPGATEWAY-035)。
+type connectorInUseError struct{ paths []string }
+
+func (connectorInUseError) Error() string { return "upstreams use this connector" }
+
+func (h handler) deleteConnector(c call, _ none) (none, error) {
+	id := c.PathValue("id")
+	settings, _, err := h.Store.Find(c.Context())
 	if err != nil {
-		h.unavailable(w, r, err)
-		return
+		return none{}, err
 	}
 	if paths := settings.ConnectorPaths(id); len(paths) != 0 {
-		writeJSON(w, http.StatusConflict, map[string]any{"error": errorBody{Code: "connector_in_use", Message: "upstreams use this connector", Paths: paths}})
-		return
+		return none{}, connectorInUseError{paths: paths}
 	}
-	if err := h.Management.DeleteConnector(r.Context(), id); err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	h.connectorChanged(session, id, "deleted")
-	w.WriteHeader(http.StatusNoContent)
+	_, err = h.connectorChanged(c, "deleted")(selfhost.ConnectorView{ID: id}, h.Management.DeleteConnector(c.Context(), id))
+	return none{}, err
 }
 
-func (h handler) connectorChanged(session selfhost.Session, id, operation string) {
-	h.Log.Info("gateway connector changed", "event", "mcp_gateway_connector_changed", "tenant", h.Tenant, "actor", session.Subject, "connector_id", id, "operation", operation)
+// connectorChanged は、成功したコネクタの変更をログへ書く。
+func (h handler) connectorChanged(c call, operation string) func(selfhost.ConnectorView, error) (selfhost.ConnectorView, error) {
+	return func(connector selfhost.ConnectorView, err error) (selfhost.ConnectorView, error) {
+		if err == nil {
+			h.Log.Info("gateway connector changed", "event", "mcp_gateway_connector_changed", "tenant", h.Tenant, "actor", c.session.Subject, "connector_id", connector.ID, "operation", operation)
+		}
+		return connector, err
+	}
 }
 
 type connectionOwner struct {
@@ -240,13 +202,16 @@ type connectionOwner struct {
 	LastUsedAt *time.Time `json:"last_used_at"`
 }
 
-func (h handler) connections(w http.ResponseWriter, r *http.Request, _ selfhost.Session) {
-	usages, usageErr := h.Management.Connections(r.Context())
-	subjects, subjectErr := h.Store.Subjects(r.Context())
-	connectors, connectorErr := h.Management.Connectors(r.Context())
+type connectionsDocument struct {
+	Connections []connectionOwner `json:"connections"`
+}
+
+func (h handler) connections(c call, _ none) (connectionsDocument, error) {
+	usages, usageErr := h.Management.Connections(c.Context())
+	subjects, subjectErr := h.Store.Subjects(c.Context())
+	connectors, connectorErr := h.Management.Connectors(c.Context())
 	if err := errors.Join(usageErr, subjectErr, connectorErr); err != nil {
-		h.unavailable(w, r, err)
-		return
+		return connectionsDocument{}, err
 	}
 	names := map[string]string{}
 	for _, connector := range connectors {
@@ -264,26 +229,29 @@ func (h handler) connections(w http.ResponseWriter, r *http.Request, _ selfhost.
 			owner.LastUsedAt = usage.LastUsedAt
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"connections": owners})
+	return connectionsDocument{Connections: owners}, nil
 }
 
-func (h handler) deleteConnections(w http.ResponseWriter, r *http.Request, session selfhost.Session) {
-	userID := r.PathValue("user")
-	deleted, err := h.Management.DeleteConnections(r.Context(), userID)
+// errNoConnections は、指定された本人が接続を持たないことを表す。
+var errNoConnections = errors.New("the user has no connections")
+
+func (h handler) deleteConnections(c call, _ none) (none, error) {
+	userID := c.PathValue("user")
+	deleted, err := h.Management.DeleteConnections(c.Context(), userID)
 	if err == nil && deleted != 0 {
-		err = h.Store.DeleteSubject(r.Context(), userID)
+		err = h.Store.DeleteSubject(c.Context(), userID)
 	}
 	if deleted != 0 {
-		h.Log.Info("gateway connections deleted", "event", "mcp_gateway_connections_deleted", "tenant", h.Tenant, "actor", session.Subject, "user_id", userID, "count", deleted)
+		h.Log.Info("gateway connections deleted", "event", "mcp_gateway_connections_deleted", "tenant", h.Tenant, "actor", c.session.Subject, "user_id", userID, "count", deleted)
 	}
-	switch {
-	case err != nil:
-		h.unavailable(w, r, err)
-	case deleted == 0:
-		writeError(w, http.StatusNotFound, "not_found", "the user has no connections")
-	default:
-		w.WriteHeader(http.StatusNoContent)
+	if err == nil && deleted == 0 {
+		err = errNoConnections
 	}
+	return none{}, err
+}
+
+type errorDocument struct {
+	Error errorBody `json:"error"`
 }
 
 type errorBody struct {
@@ -293,31 +261,43 @@ type errorBody struct {
 	Paths []string `json:"paths,omitempty"`
 }
 
-func (h handler) fail(w http.ResponseWriter, r *http.Request, err error) {
-	invalid, isInvalid := errors.AsType[mcpgatewaydomain.InvalidSettingsError](err)
-	switch {
-	case isInvalid:
-		writeError(w, http.StatusBadRequest, "invalid_settings", invalid.Error())
-	case errors.Is(err, selfhost.ErrInvalidConnector):
-		writeError(w, http.StatusBadRequest, "invalid_connector", err.Error())
-	case errors.Is(err, selfhost.ErrInvalidDiscoveryTarget):
-		writeError(w, http.StatusBadRequest, "invalid_request", "the URL must be a public HTTPS URL")
-	case errors.Is(err, selfhost.ErrAuthorizationServerChanged):
-		writeError(w, http.StatusConflict, "authorization_server_changed", "the authorization server is no longer the one you confirmed; discover it again")
-	case errors.Is(err, selfhost.ErrClientRegistrationFailed):
-		writeError(w, http.StatusConflict, "client_registration_failed", "the authorization server did not register the client; enter a client ID and secret")
-	case errors.Is(err, mcpgatewaydomain.ErrSettingsConflict), errors.Is(err, selfhost.ErrConnectorConflict):
-		writeError(w, http.StatusConflict, "conflict", "another change was saved first or the name is already used; reload and try again")
-	case errors.Is(err, selfhost.ErrConnectorNotFound):
-		writeError(w, http.StatusNotFound, "not_found", "the connector does not exist")
-	default:
-		h.unavailable(w, r, err)
+// fail は処理の失敗を応答にする。操作が宣言していない状態コードになる失敗は、想定していないものとして 503 にする。
+func (h handler) fail(c call, err error) {
+	status, body := failure(err)
+	if status == http.StatusServiceUnavailable || !slices.Contains(c.operation.statuses(), status) {
+		h.Log.ErrorContext(c.Context(), "gateway administration failed", "tenant", h.Tenant, "error", err.Error())
+		status, body = http.StatusServiceUnavailable, unavailable
 	}
+	writeJSON(c.w, status, errorDocument{Error: body})
 }
 
-func (h handler) unavailable(w http.ResponseWriter, r *http.Request, err error) {
-	h.Log.ErrorContext(r.Context(), "gateway administration failed", "tenant", h.Tenant, "error", err.Error())
-	writeError(w, http.StatusServiceUnavailable, "unavailable", "the operation could not be completed")
+var unavailable = errorBody{Code: "unavailable", Message: "the operation could not be completed"}
+
+func failure(err error) (int, errorBody) {
+	if invalid, ok := errors.AsType[mcpgatewaydomain.InvalidSettingsError](err); ok {
+		return http.StatusBadRequest, errorBody{Code: "invalid_settings", Message: invalid.Error()}
+	}
+	if used, ok := errors.AsType[connectorInUseError](err); ok {
+		return http.StatusConflict, errorBody{Code: "connector_in_use", Message: used.Error(), Paths: used.paths}
+	}
+	switch {
+	case errors.Is(err, selfhost.ErrInvalidConnector):
+		return http.StatusBadRequest, errorBody{Code: "invalid_connector", Message: err.Error()}
+	case errors.Is(err, selfhost.ErrInvalidDiscoveryTarget):
+		return http.StatusBadRequest, errorBody{Code: "invalid_request", Message: "the URL must be a public HTTPS URL"}
+	case errors.Is(err, selfhost.ErrAuthorizationServerChanged):
+		return http.StatusConflict, errorBody{Code: "authorization_server_changed", Message: "the authorization server is no longer the one you confirmed; discover it again"}
+	case errors.Is(err, selfhost.ErrClientRegistrationFailed):
+		return http.StatusConflict, errorBody{Code: "client_registration_failed", Message: "the authorization server did not register the client; enter a client ID and secret"}
+	case errors.Is(err, mcpgatewaydomain.ErrSettingsConflict), errors.Is(err, selfhost.ErrConnectorConflict):
+		return http.StatusConflict, errorBody{Code: "conflict", Message: "another change was saved first or the name is already used; reload and try again"}
+	case errors.Is(err, selfhost.ErrConnectorNotFound):
+		return http.StatusNotFound, errorBody{Code: "not_found", Message: "the connector does not exist"}
+	case errors.Is(err, errNoConnections):
+		return http.StatusNotFound, errorBody{Code: "not_found", Message: err.Error()}
+	default:
+		return http.StatusServiceUnavailable, unavailable
+	}
 }
 
 // decode は一つの JSON を読む。未知のキーを、保存されたと誤解させないために拒否する。
@@ -342,7 +322,7 @@ func decode(w http.ResponseWriter, r *http.Request, limit int64, into any) bool 
 }
 
 func writeError(w http.ResponseWriter, status int, code, message string) {
-	writeJSON(w, status, map[string]any{"error": errorBody{Code: code, Message: message}})
+	writeJSON(w, status, errorDocument{Error: errorBody{Code: code, Message: message}})
 }
 
 func writeJSON(w http.ResponseWriter, status int, value any) {

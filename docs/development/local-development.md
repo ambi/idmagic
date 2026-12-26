@@ -163,8 +163,9 @@ issue 着手時の読む節と検証候補は、[作業文脈の導出](task-con
 
 ```mermaid
 flowchart LR
-  TypeSpec[spec/**/*.tsp] --> OpenAPI[spec/generated/openapi]
-  TypeSpec --> Contract[生成された経路メタデータ]
+  TypeSpec[spec/**/*.tsp] --> OpenAPI[製品ごとの OpenAPI]
+  OpenAPI --> Contract[生成された経路メタデータ]
+  OpenAPI --> GatewayTypes[MCP Gateway の画面の型]
   Canonical[docs/**/*.md] --> Site[site/]
   Config[起動時設定の宣言] --> ConfigReference[設定リファレンス]
   SQL[SQL クエリとスキーマ] --> SQLC[sqlc 生成コード]
@@ -178,7 +179,7 @@ flowchart LR
 | SQL または sqlc のクエリ | `mise run generate-sqlc` |
 | フロントエンドの経路 | `mise run generate-routes` |
 
-生成結果を含むかどうかは各タスクの所有規則に従う。`spec/generated/` と `site/` は追跡しない派生表示であり、リリース用の OpenAPI 互換性ベースラインは [リリース](release.md) でだけ更新する。
+生成結果を含むかどうかは各タスクの所有規則に従う。`spec/*/generated/` と `site/` は追跡しない派生表示であり、リリース用の OpenAPI 互換性ベースラインは [リリース](release.md) でだけ更新する。
 
 ## 外部サービスのローカル代替
 

@@ -14,10 +14,10 @@ it('rejects Problem Details written by a route or its mapper when only another C
   const root = await mkdtemp(join(tmpdir(), 'idmagic-vocabulary-'))
   roots.push(root)
   const files = {
-    'spec/modules/jobs/main.tsp': '@operationId("ListJobs") op listJobs(): void;',
-    'spec/modules/system/main.tsp':
+    'spec/idmagic/modules/jobs/main.tsp': '@operationId("ListJobs") op listJobs(): void;',
+    'spec/idmagic/modules/system/main.tsp':
       '@TypeSpec.OpenAPI.operationId("ReadSystem") op readSystem(): void;',
-    'spec/generated/openapi/test.json': JSON.stringify({
+    'spec/idmagic/generated/openapi/test.json': JSON.stringify({
       paths: {
         '/jobs': {
           get: {
@@ -78,7 +78,7 @@ func writeJobError(c *echo.Context, err error) error {
   expect(outcome.lines.join('\n')).not.toMatch(/comment_only|not_problem_details/)
 
   await Bun.write(
-    join(root, 'spec/generated/openapi/test.json'),
+    join(root, 'spec/idmagic/generated/openapi/test.json'),
     JSON.stringify({
       paths: {
         '/jobs': {

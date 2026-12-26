@@ -16,7 +16,7 @@ matchesAny(trimPrefix(attributes["path"] ?? "", "./"), [
 
   // 追跡しない派生表示。入力側を走査すれば足りる。
   `(^|/)node_modules/`,
-  `^spec/generated/`,
+  `^spec/[^/]+/generated/`,
   `^idmagic/frontend/dist/`,
   `^idmagic/frontend/coverage/`,
   `^site/`,
@@ -77,7 +77,7 @@ matchesAny(trimPrefix(attributes["path"] ?? "", "./"), [
   `^infra/docker/data-master-keyset\.dev\.json$`,
 
   // TypeSpec と設定の宣言から作る生成物。operationId と環境変数の説明文が「パスワード」を含むだけである。
-  `^spec/idmagic\.openapi\.baseline\.json$`,
+  `^spec/idmagic/idmagic\.openapi\.baseline\.json$`,
   `^idmagic/cmd/internal/bootstrap/startup_configuration_gen\.go$`,
 
   // 「パスワード」という語を含むだけの文字列。UI の文言辞書、テストの固定値、TypeSpec のフィールド名、ロックファイル、文書の例示であり、値そのものが資格情報ではない。

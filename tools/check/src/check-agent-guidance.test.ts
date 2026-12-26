@@ -14,7 +14,7 @@ const guidance = [
   '',
   '- docs/development/coding-style.md、docs/development/task-context.md、docs/README.md',
   '- docs/design/application/backend.md、docs/modules/<module>/README.md',
-  '- spec/modules/<module>/{models,main}.tsp、docs/modules/<module>/features/<feature>.md、<feature>.feature.md',
+  '- spec/idmagic/modules/<module>/{models,main}.tsp、docs/modules/<module>/features/<feature>.md、<feature>.feature.md',
   '- fault_model',
   '',
 ].join('\n')

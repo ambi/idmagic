@@ -12,7 +12,7 @@ import {
 import type { CheckOutcome } from './runner.ts'
 import { declaredEventModels } from './typespec-vocabulary.ts'
 
-const DECLARATION = 'spec/modules/system/models.tsp'
+const DECLARATION = 'spec/idmagic/modules/system/models.tsp'
 const CONSUMERS = [
   'idmagic/audit/internal/usecases/audit_search_extractor.go',
   'idmagic/authentication/internal/securitynotification/domain/catalog.go',
@@ -75,7 +75,7 @@ async function checkEmission(
     : []
   const unemitted = findEventsWithoutEmission(declared, constructed)
   const models = new Set<string>()
-  for (const path of await snapshot.files('spec/modules')) {
+  for (const path of await snapshot.files('spec/idmagic/modules')) {
     if (!path.endsWith('.tsp')) continue
     for (const event of declaredEventModels(await snapshot.read(path))) models.add(event)
   }

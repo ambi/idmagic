@@ -19,7 +19,7 @@ import {
 export async function checkSecurityControls(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const findings: Finding[] = [...checkSecurityGuards(await repositoryGoFiles(snapshot, true))]
   const modulesDirectory = 'docs/modules'
-  const contractDirectory = 'spec/modules'
+  const contractDirectory = 'spec/idmagic/modules'
   const platformRefusals = browserRefusalTypesNamedByPlatformScenario(
     await snapshot.read(SHARED_SCENARIOS),
   )

@@ -1,6 +1,6 @@
 import { defineDictionary } from '../../lib/i18n'
 
-// runStatus* と itemError* の鍵は spec/modules/sourcing/models.tsp の IngestionRunStatus と
+// runStatus* と itemError* の鍵は spec/idmagic/modules/sourcing/models.tsp の IngestionRunStatus と
 // DirectoryItemError に対応する。仕様が値を増やしたらここも増やす。
 export const adminDirectoryConnectorsDictionary = defineDictionary(
   {

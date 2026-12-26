@@ -46,7 +46,7 @@ Entra のテナントに対応する Microsoft Entra ID のアプリを登録す
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/ws-federation/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/ws-federation/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - [共通の UI 規則](../../../design/application/user-interface.md)
 

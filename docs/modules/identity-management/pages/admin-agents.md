@@ -54,7 +54,7 @@ Agent を選び、状態と責任者を確認する
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/identity-management/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/identity-management/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - [共通の UI 規則](../../../design/application/user-interface.md)
 

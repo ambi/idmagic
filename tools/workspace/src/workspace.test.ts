@@ -18,23 +18,26 @@ afterAll(async () => {
 describe('OpenAPI artifact discovery', () => {
   it('discovers product-neutral filenames from the standard directories', async () => {
     const root = await workspace()
-    await mkdir(join(root, 'spec', 'generated', 'openapi'), { recursive: true })
-    await writeFile(join(root, 'spec', 'sample.openapi.baseline.json'), '{}\n')
-    await writeFile(join(root, 'spec', 'generated', 'openapi', 'sample.openapi.json'), '{}\n')
+    await mkdir(join(root, 'spec', 'idmagic', 'generated', 'openapi'), { recursive: true })
+    await writeFile(join(root, 'spec', 'idmagic', 'sample.openapi.baseline.json'), '{}\n')
+    await writeFile(
+      join(root, 'spec', 'idmagic', 'generated', 'openapi', 'sample.openapi.json'),
+      '{}\n',
+    )
 
     expect(await discoverOpenApiBaseline(root)).toBe(
-      join(root, 'spec', 'sample.openapi.baseline.json'),
+      join(root, 'spec', 'idmagic', 'sample.openapi.baseline.json'),
     )
     expect(await discoverGeneratedOpenApi(root)).toBe(
-      join(root, 'spec', 'generated', 'openapi', 'sample.openapi.json'),
+      join(root, 'spec', 'idmagic', 'generated', 'openapi', 'sample.openapi.json'),
     )
   })
 
   it('rejects ambiguous generated OpenAPI documents', async () => {
     const root = await workspace()
-    await mkdir(join(root, 'spec', 'generated', 'openapi'), { recursive: true })
-    await writeFile(join(root, 'spec', 'generated', 'openapi', 'one.json'), '{}\n')
-    await writeFile(join(root, 'spec', 'generated', 'openapi', 'two.json'), '{}\n')
+    await mkdir(join(root, 'spec', 'idmagic', 'generated', 'openapi'), { recursive: true })
+    await writeFile(join(root, 'spec', 'idmagic', 'generated', 'openapi', 'one.json'), '{}\n')
+    await writeFile(join(root, 'spec', 'idmagic', 'generated', 'openapi', 'two.json'), '{}\n')
 
     await expect(discoverGeneratedOpenApi(root)).rejects.toThrow('found 2')
   })
@@ -59,11 +62,11 @@ describe('createWorkspaceSnapshot', () => {
 async function workspace(): Promise<string> {
   const root = await mkdtemp(join(tmpdir(), 'spec-workspace-test-'))
   cleanup.push(root)
-  await mkdir(join(root, 'spec', 'domain', 'demo'), { recursive: true })
+  await mkdir(join(root, 'spec', 'idmagic', 'domain', 'demo'), { recursive: true })
   await mkdir(join(root, 'docs', 'modules', 'demo'), { recursive: true })
   await mkdir(join(root, 'docs', 'requirements'), { recursive: true })
   await mkdir(join(root, 'docs', 'design', 'security'), { recursive: true })
-  await writeFile(join(root, 'spec', 'main.tsp'), 'namespace Demo;\n')
+  await writeFile(join(root, 'spec', 'idmagic', 'main.tsp'), 'namespace Demo;\n')
   await writeFile(join(root, 'docs', 'README.md'), '# Specification\n')
   await writeFile(join(root, 'docs', 'requirements', 'README.md'), '# Requirements\n')
   await writeFile(join(root, 'docs', 'requirements', 'quality.md'), '# Quality Requirements\n')
@@ -78,7 +81,7 @@ describe('discoverWorkspaceConfig', () => {
   it('discovers the standard layout without a registry file', async () => {
     const root = await workspace()
     const config = await discoverWorkspaceConfig(root)
-    expect(config.specification).toBe('spec/main.tsp')
+    expect(config.specification).toBe('spec/idmagic/main.tsp')
     expect(config.documents).toEqual([
       'docs/README.md',
       'docs/design/security/README.md',

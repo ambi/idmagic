@@ -49,7 +49,7 @@ Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/workloadidentity/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/workloadidentity/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - [共通の UI 規則](../../../design/application/user-interface.md)
 

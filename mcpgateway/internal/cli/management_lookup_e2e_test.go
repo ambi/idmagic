@@ -254,6 +254,7 @@ func TestManagedToolListing(t *testing.T) {
 	}
 	sent := f.sentCount()
 	limited := serve(f.first, admin.request(http.MethodPost, "tool-listings", `{"upstream":"https://docs.example/mcp"}`))
+	requireContract(t, http.MethodPost, "tool-listings", limited)
 	want(t, "回数の超過", limited, http.StatusTooManyRequests, "too_many_requests")
 	if limited.Header().Get("Retry-After") == "" || f.sentCount() != sent {
 		t.Fatalf("回数の超過: %v", limited.Header())

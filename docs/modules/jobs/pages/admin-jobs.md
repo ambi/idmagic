@@ -48,7 +48,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/jobs/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/jobs/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - [共通の UI 規則](../../../design/application/user-interface.md)
 

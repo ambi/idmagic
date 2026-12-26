@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import type { Connection, Connector, Session, SettingsDocument } from './api'
+import type { Connection, Connector, Discovery, Session, SettingsDocument } from './api'
 import { App } from './app'
 import { LocaleProvider } from './lib/i18n'
 
@@ -45,7 +45,7 @@ beforeEach(() => {
     settings: {
       upstreams: [
         { path: 'docs', upstream: 'https://docs.example.com/mcp', scopes: ['docs.read'] },
-        { path: 'mail', upstream: 'https://mail.example.com/mcp', scopes: null },
+        { path: 'mail', upstream: 'https://mail.example.com/mcp', scopes: [] },
       ],
       aggregations: [],
     },
@@ -171,15 +171,16 @@ test('検出した認可サーバーを確かめてから登録する', async ()
   await open('oauth-clients/-new', 'Add an OAuth client')
   replies['POST discoveries'] = () => ({
     body: {
-      authentication: 'oauth',
+      authentication: 'upstream_oauth',
       authorization_server: {
         issuer: 'https://as.example.com',
+        resource: 'https://mcp.example.com/mcp',
         authorization_endpoint: 'https://as.example.com/authorize',
         token_endpoint: 'https://as.example.com/token',
         scopes: ['read'],
         registration_method: 'dynamic',
       },
-    },
+    } satisfies Discovery,
   })
   replies['POST connectors/discovered'] = () => ({ status: 201, body: connector })
   change('MCP server URL of the external service', 'https://mcp.example.com/mcp')

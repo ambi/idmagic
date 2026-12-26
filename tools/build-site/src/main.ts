@@ -21,7 +21,7 @@ import { extractTypeSpecCatalog } from './typespec-catalog.ts'
 
 const root = resolve(import.meta.dir, '../../..')
 const outputDirectory = resolve(root, 'site')
-const typespecPath = resolve(root, 'spec/main.tsp')
+const typespecPath = resolve(root, 'spec/idmagic/main.tsp')
 const checkOnly = process.argv.includes('--check')
 const openapiPath = await discoverGeneratedOpenApi(root)
 

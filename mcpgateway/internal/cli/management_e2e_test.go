@@ -340,6 +340,7 @@ func (a *administrator) request(method, path string, body any) *http.Request {
 func (a *administrator) call(method, path string, body any, status int) []byte {
 	a.f.t.Helper()
 	w := serve(a.f.first, a.request(method, path, body))
+	requireContract(a.f.t, method, path, w)
 	if w.Code != status {
 		a.f.t.Fatalf("%s %s: status=%d want=%d body=%s", method, path, w.Code, status, w.Body)
 	}

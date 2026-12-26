@@ -85,7 +85,7 @@ export type UiRoute = { id: string; path: string; markers: string[] }
 
 /** UI の宣言は HTTP のコンパイルへ混ぜず、型の参照だけを共有する。 */
 export async function loadUiCatalog(root: string): Promise<UiCatalog> {
-  const entrypoint = resolve(root, 'spec/modules/frontend/main.tsp')
+  const entrypoint = resolve(root, 'spec/idmagic/modules/frontend/main.tsp')
   const [options, diagnostics] = await resolveCompilerOptions(NodeHost, {
     entrypoint,
     cwd: root,
@@ -132,7 +132,7 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
   const pages = pageTargets.map((target): UiPage => {
     const info = metadata<PageInfo>('page', target)!
     const source = relative(root, getSourceLocation(target).file.path).replaceAll('\\', '/')
-    const module = source.match(/^spec\/modules\/([^/]+)\/[^/]+\.tsp$/)?.[1]
+    const module = source.match(/^spec\/idmagic\/modules\/([^/]+)\/[^/]+\.tsp$/)?.[1]
     if (!module) throw new Error(`${info.id}: ページの主担当を宣言元の配置から解決できない`)
     const category = getAutoDecoratorValue(program, 'IdMagicUi.category', target)?.category as
       | EnumValue
@@ -197,7 +197,7 @@ export function extractUiCatalog(program: Program, root: string): UiCatalog {
       target,
     )!
     const source = relative(root, getSourceLocation(target).file.path).replaceAll('\\', '/')
-    const module = source.match(/^spec\/modules\/([^/]+)\//)?.[1]
+    const module = source.match(/^spec\/idmagic\/modules\/([^/]+)\//)?.[1]
     if (!module) throw new Error(`${info.id}: 利用手順の主担当がない`)
     const views: UiCatalog['flows'][number]['views'] = []
     const links: UiCatalog['flows'][number]['links'] = []

@@ -53,7 +53,7 @@ const snapshot = (
   new Map([
     [SCENARIOS, scenarios],
     [FEATURE, feature],
-    ['spec/modules/demo/main.tsp', tsp],
+    ['spec/idmagic/modules/demo/main.tsp', tsp],
   ])
 
 describe('diffSpecifications', () => {
@@ -433,8 +433,8 @@ describe('diffSpecifications', () => {
       'op StartTask(): void;',
     )
     const diff = diffSpecifications(base, head)
-    expect(diff.addedDeclarations).toEqual(['spec/modules/demo/main.tsp:StartTask'])
-    expect(diff.removedDeclarations).toEqual(['spec/modules/demo/main.tsp:Task'])
+    expect(diff.addedDeclarations).toEqual(['spec/idmagic/modules/demo/main.tsp:StartTask'])
+    expect(diff.removedDeclarations).toEqual(['spec/idmagic/modules/demo/main.tsp:Task'])
   })
 
   it('tracks TypeSpec deprecations independently from declaration existence', () => {
@@ -445,10 +445,10 @@ describe('diffSpecifications', () => {
     )
     const diff = diffSpecifications(base, head)
     expect(diff.addedDeclarations).toEqual([])
-    expect(diff.addedDeprecations).toEqual(['spec/modules/demo/main.tsp:LegacyDemo'])
+    expect(diff.addedDeprecations).toEqual(['spec/idmagic/modules/demo/main.tsp:LegacyDemo'])
     expect(diff.removedDeprecations).toEqual([])
     expect(formatSpecificationDiff(diff, 'main')).toContain(
-      'added TypeSpec deprecations:\n  spec/modules/demo/main.tsp:LegacyDemo',
+      'added TypeSpec deprecations:\n  spec/idmagic/modules/demo/main.tsp:LegacyDemo',
     )
   })
 
@@ -552,7 +552,7 @@ describe('diffSpecifications', () => {
       ].join('\n'),
     )
     expect(diffSpecifications(base, head).addedDeclarations).toEqual([
-      'spec/modules/demo/main.tsp:StartTask',
+      'spec/idmagic/modules/demo/main.tsp:StartTask',
     ])
   })
 
@@ -566,7 +566,7 @@ describe('diffSpecifications', () => {
       ].join('\n'),
     )
     expect(diffSpecifications(base, head).addedDeclarations).toEqual([
-      'spec/modules/demo/main.tsp:Task',
+      'spec/idmagic/modules/demo/main.tsp:Task',
     ])
   })
 
@@ -594,10 +594,10 @@ describe('diffSpecifications', () => {
       'model Task {\n  id: string;\n  name: string;\n}\n\nop StartTask():   Task;',
     )
     const diff = diffSpecifications(base, head)
-    expect(diff.changedDeclarations).toEqual(['spec/modules/demo/main.tsp:Task'])
+    expect(diff.changedDeclarations).toEqual(['spec/idmagic/modules/demo/main.tsp:Task'])
     expect(diff.addedDeclarations).toEqual([])
     expect(formatSpecificationDiff(diff, 'main')).toContain(
-      'changed TypeSpec declarations:\n  spec/modules/demo/main.tsp:Task',
+      'changed TypeSpec declarations:\n  spec/idmagic/modules/demo/main.tsp:Task',
     )
   })
 
@@ -610,7 +610,7 @@ describe('diffSpecifications', () => {
       operation('Invalid,\nConflict,'),
     )
     expect(diffSpecifications(base, head).changedDeclarations).toEqual([
-      'spec/modules/demo/main.tsp:StartTask',
+      'spec/idmagic/modules/demo/main.tsp:StartTask',
     ])
   })
 })

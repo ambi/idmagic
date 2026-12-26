@@ -3,7 +3,7 @@ import type { ListedTool, ToolListing, Upstream } from '../api'
 import type { Console } from '../console'
 import type { Translate } from './i18n'
 
-type FetchedTools = Extract<ToolListing, { status: 'fetched' }>
+type FetchedTools = { tools: ListedTool[]; complete: boolean }
 
 export async function fetchTools(
   { api, session, t }: Console,
@@ -15,7 +15,8 @@ export async function fetchTools(
       t('Enter the destination URL first.', '先に、接続先の URL を入力してください。'),
     )
   const listed = await api.listTools(upstream, connectorID)
-  if (listed.status === 'fetched') return listed
+  // ツールのない上流では、応答は tools を省く。
+  if (listed.status === 'fetched') return { tools: listed.tools ?? [], complete: listed.complete }
   throw new Error(failure(listed.status, session.connections_url, t))
 }
 

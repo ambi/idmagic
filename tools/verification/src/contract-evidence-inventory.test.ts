@@ -68,7 +68,11 @@ test('逆依存と不明な所有元を残し、無関係な操作とテスト�
   expect(selected(['idmagic/provider/domain/value.go'])).toEqual(['ReadDemo', 'Missing'])
   expect(selected(['idmagic/demo/handlers_http/read_test.go'])).toEqual([])
   expect(selected(['docs/development/testing.md'])).toEqual([])
-  expect(selected(['spec/modules/demo/main.tsp'])).toEqual(['ReadDemo', 'ReadOther', 'Missing'])
+  expect(selected(['spec/idmagic/modules/demo/main.tsp'])).toEqual([
+    'ReadDemo',
+    'ReadOther',
+    'Missing',
+  ])
 })
 
 test('受理した宣言を参照へ結び、静的に成功した操作を不足へ足さず、実行成功を推定しない', () => {

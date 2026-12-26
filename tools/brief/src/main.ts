@@ -205,7 +205,7 @@ for (const id of requirements) {
 const tspFiles = symbols.length > 0 ? await typespecFiles('spec') : []
 for (const symbol of symbols) {
   const declaration = await declarationOf(symbol, tspFiles)
-  modules.add(declaration?.match(/^spec\/modules\/([^/]+)\//)?.[1] ?? '')
+  modules.add(declaration?.match(/^spec\/idmagic\/modules\/([^/]+)\//)?.[1] ?? '')
   // 完全修飾名は Go にも TypeScript にも現れないので、宣言された名前で問う。
   // `declarationOf` が宣言を探すときと同じ名前であり、答えの主語が揃う。
   const name = symbol.split('.').at(-1) ?? symbol

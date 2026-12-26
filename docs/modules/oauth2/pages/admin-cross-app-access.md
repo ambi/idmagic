@@ -48,7 +48,7 @@ Cross App Access の発行と受け入れの許可を管理する
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/oauth2/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/oauth2/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - [共通の UI 規則](../../../design/application/user-interface.md)
 

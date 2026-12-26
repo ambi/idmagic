@@ -4,7 +4,7 @@ export type ReleasePhase = 'unpublished' | 'published'
 
 /** 状態を推測すると公開後の検査を免除できるため、明示した二値だけを受け付ける。 */
 export async function readReleasePhase(snapshot: WorkspaceSnapshot): Promise<ReleasePhase> {
-  const path = 'spec/release-state.json'
+  const path = 'spec/idmagic/release-state.json'
   const source = await snapshot.read(path)
   let state: unknown
   try {

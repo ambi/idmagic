@@ -87,7 +87,7 @@ describe('CI の全体結果', () => {
       ['idmagic/frontend/src/app.tsx'],
       ['idmagic/tenancy/user.go'],
       ['mcpgateway/frontend/src/app.tsx'],
-      ['spec/main.tsp'],
+      ['spec/idmagic/main.tsp'],
     ]) {
       const plan = planCI(paths)
       const needs: Record<string, unknown> = {
