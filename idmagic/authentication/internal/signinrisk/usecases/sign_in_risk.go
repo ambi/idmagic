@@ -51,12 +51,12 @@ func (d Deps) Enabled() bool { return d.Repo != nil }
 // Assess は見慣れた性質を照合し、リスクを算出する。照合かソルトの読み出しに失敗したらエラーを返し、
 // 呼び出し元はログインを拒否する。
 func (d Deps) Assess(ctx context.Context, attempt Attempt, now time.Time) (authdomain.SignInRisk, error) {
-	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	hashes, err := d.hashes(ctx, attempt)
 	if err != nil {
 		return authdomain.SignInRisk{}, err
 	}
 	familiarity, err := d.Repo.Familiarity(
-		ctx, attempt.TenantID, attempt.UserID, deviceHash, networkHash, now.Add(-FamiliarPropertyRetention),
+		ctx, attempt.TenantID, attempt.UserID, hashes, now.Add(-FamiliarPropertyRetention),
 	)
 	if err != nil {
 		return authdomain.SignInRisk{}, err
@@ -97,7 +97,7 @@ func (d Deps) record(ctx context.Context, attempt Attempt, sessionID string, ris
 	if err != nil {
 		return err
 	}
-	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	hashes, err := d.hashes(ctx, attempt)
 	if err != nil {
 		return err
 	}
@@ -106,8 +106,8 @@ func (d Deps) record(ctx context.Context, attempt Attempt, sessionID string, ris
 		RiskLevel: string(risk.Level), RiskSignals: risk.Signals, IP: attempt.ClientIP,
 		// PostgreSQL は不正な UTF-8 を拒否する。User-Agent は要求の送り主が選ぶので、そのまま渡すと、
 		// 不正なバイトを送るだけで一覧に載らずに済んでしまう。
-		UserAgent:  strings.ToValidUTF8(attempt.UserAgent, "\uFFFD"),
-		DeviceHash: deviceHash, NetworkHash: networkHash, State: signinriskports.Unreviewed,
+		UserAgent: strings.ToValidUTF8(attempt.UserAgent, "\uFFFD"),
+		Hashes:    hashes, State: signinriskports.Unreviewed,
 	})
 }
 
@@ -118,10 +118,10 @@ func (d Deps) RememberCompletion(ctx context.Context, attempt Attempt, now time.
 	if !d.Enabled() {
 		return
 	}
-	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	hashes, err := d.hashes(ctx, attempt)
 	if err == nil {
 		err = d.Repo.Remember(ctx, attempt.TenantID, attempt.UserID,
-			signinriskports.Properties(deviceHash, networkHash), now, FamiliarPropertyLimit)
+			hashes.Properties(), now, FamiliarPropertyLimit)
 	}
 	if err != nil {
 		logging.Error(ctx, "familiar sign-in properties were not recorded", "user_id", attempt.UserID, "error", err)
@@ -130,12 +130,12 @@ func (d Deps) RememberCompletion(ctx context.Context, attempt Attempt, now time.
 
 // hashes は端末の識別子とネットワークの接頭辞をテナントのソルト付きでハッシュにする。
 // 識別子がないか IP を読めなければ、その性質は空にする。
-func (d Deps) hashes(ctx context.Context, attempt Attempt) (string, string, error) {
+func (d Deps) hashes(ctx context.Context, attempt Attempt) (signinriskports.PropertyHashes, error) {
 	var salt []byte
 	if d.SaltStore != nil {
 		var err error
 		if salt, err = d.SaltStore.GetSalt(ctx); err != nil {
-			return "", "", err
+			return signinriskports.PropertyHashes{}, err
 		}
 	}
 	hash := func(kind, value string) string {
@@ -149,5 +149,5 @@ func (d Deps) hashes(ctx context.Context, attempt Attempt) (string, string, erro
 		return hex.EncodeToString(sum[:])
 	}
 	network, _ := authdomain.NetworkPrefix(attempt.ClientIP)
-	return hash("device", attempt.DeviceID), hash("network", network), nil
+	return signinriskports.PropertyHashes{Device: hash("device", attempt.DeviceID), Network: hash("network", network)}, nil
 }

@@ -51,7 +51,8 @@ func remember(t *testing.T, f Fixture, userID string, at time.Time, properties .
 
 func familiarity(t *testing.T, f Fixture, tenantID, userID, device, network string, since time.Time) signinriskports.Familiarity {
 	t.Helper()
-	got, err := f.Repository.Familiarity(context.Background(), tenantID, userID, device, network, since)
+	got, err := f.Repository.Familiarity(context.Background(), tenantID, userID,
+		signinriskports.PropertyHashes{Device: device, Network: network}, since)
 	if err != nil {
 		t.Fatalf("Familiarity: %v", err)
 	}

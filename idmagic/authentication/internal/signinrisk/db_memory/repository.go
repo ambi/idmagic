@@ -29,7 +29,7 @@ func NewRepository() *Repository {
 }
 
 func (r *Repository) Familiarity(
-	_ context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time,
+	_ context.Context, tenantID, userID string, hashes signinriskports.PropertyHashes, since time.Time,
 ) (signinriskports.Familiarity, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -40,9 +40,9 @@ func (r *Repository) Familiarity(
 		}
 		out.HasHistory = true
 		switch {
-		case key.kind == signinriskports.PropertyDevice && deviceHash != "" && key.valueHash == deviceHash:
+		case key.kind == signinriskports.PropertyDevice && hashes.Device != "" && key.valueHash == hashes.Device:
 			out.DeviceFamiliar = true
-		case key.kind == signinriskports.PropertyNetwork && networkHash != "" && key.valueHash == networkHash:
+		case key.kind == signinriskports.PropertyNetwork && hashes.Network != "" && key.valueHash == hashes.Network:
 			out.NetworkFamiliar = true
 		}
 	}

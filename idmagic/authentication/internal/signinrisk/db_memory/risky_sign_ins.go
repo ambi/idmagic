@@ -101,9 +101,9 @@ func (r *Repository) Review(
 	r.signIns[signIn.ID] = clone(*signIn)
 	switch review.State {
 	case signinriskports.ConfirmedSafe:
-		r.remember(signIn.TenantID, signIn.UserID, signIn.Properties(), review.At, review.PropertyLimit)
+		r.remember(signIn.TenantID, signIn.UserID, signIn.Hashes.Properties(), review.At, review.PropertyLimit)
 	case signinriskports.ConfirmedCompromised:
-		for _, property := range signIn.Properties() {
+		for _, property := range signIn.Hashes.Properties() {
 			delete(r.lastSeen, propertyKey{
 				tenantID: signIn.TenantID, userID: signIn.UserID, kind: property.Kind, valueHash: property.ValueHash,
 			})

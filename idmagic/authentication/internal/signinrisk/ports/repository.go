@@ -21,6 +21,26 @@ type FamiliarProperty struct {
 	ValueHash string
 }
 
+// PropertyHashes は、一回のサインインの性質のハッシュである。得られなかった性質は空にする。
+type PropertyHashes struct {
+	Device  string
+	Network string
+}
+
+// Properties は、空でないハッシュを見慣れた性質にする。
+func (h PropertyHashes) Properties() []FamiliarProperty {
+	properties := make([]FamiliarProperty, 0, 2)
+	for _, property := range []FamiliarProperty{
+		{Kind: PropertyDevice, ValueHash: h.Device},
+		{Kind: PropertyNetwork, ValueHash: h.Network},
+	} {
+		if property.ValueHash != "" {
+			properties = append(properties, property)
+		}
+	}
+	return properties
+}
+
 // Familiarity は一次認証の時点の照合の結果である。
 type Familiarity struct {
 	// HasHistory は since 以降に使われた性質を User が一件でも持つか。
@@ -33,7 +53,7 @@ type Familiarity struct {
 type FamiliarPropertyRepository interface {
 	// Familiarity は since 以降に使われた性質だけを見慣れたものとして照合する。空のハッシュは
 	// 見慣れないものとして扱う。
-	Familiarity(ctx context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time) (Familiarity, error)
+	Familiarity(ctx context.Context, tenantID, userID string, hashes PropertyHashes, since time.Time) (Familiarity, error)
 	// Remember は性質を seenAt で記録し、既にあれば最後の利用の時刻だけを進める。種類ごとに
 	// 最後の利用の新しい limit 件を残し、それより古いものを消す。
 	Remember(ctx context.Context, tenantID, userID string, properties []FamiliarProperty, seenAt time.Time, limit int) error

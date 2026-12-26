@@ -15,10 +15,10 @@ type Repository struct{ Pool sharedpg.DB }
 func (r *Repository) queries() *Queries { return New(r.Pool) }
 
 func (r *Repository) Familiarity(
-	ctx context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time,
+	ctx context.Context, tenantID, userID string, hashes signinriskports.PropertyHashes, since time.Time,
 ) (signinriskports.Familiarity, error) {
 	row, err := r.queries().FindFamiliarity(ctx, FindFamiliarityParams{
-		TenantID: tenantID, UserID: userID, Since: since, DeviceHash: deviceHash, NetworkHash: networkHash,
+		TenantID: tenantID, UserID: userID, Since: since, DeviceHash: hashes.Device, NetworkHash: hashes.Network,
 	})
 	if err != nil {
 		return signinriskports.Familiarity{}, err
@@ -26,8 +26,8 @@ func (r *Repository) Familiarity(
 	// 空のハッシュ (Cookie のない要求) は、値を持たない行と一致しても見慣れたものにしない。
 	return signinriskports.Familiarity{
 		HasHistory:      row.HasHistory,
-		DeviceFamiliar:  deviceHash != "" && row.DeviceFamiliar,
-		NetworkFamiliar: networkHash != "" && row.NetworkFamiliar,
+		DeviceFamiliar:  hashes.Device != "" && row.DeviceFamiliar,
+		NetworkFamiliar: hashes.Network != "" && row.NetworkFamiliar,
 	}, nil
 }
 

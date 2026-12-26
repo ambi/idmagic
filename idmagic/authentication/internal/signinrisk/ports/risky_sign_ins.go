@@ -26,30 +26,12 @@ type RiskySignIn struct {
 	RiskSignals []string
 	IP          string
 	UserAgent   string
-	// DeviceHash と NetworkHash は見慣れた性質の ValueHash と同じ計算の値。得られなければ空である。
-	DeviceHash  string
-	NetworkHash string
-	State       ReviewState
+	// Hashes は見慣れた性質の ValueHash と同じ計算の値である。
+	Hashes PropertyHashes
+	State  ReviewState
 	// 確認していなければ ReviewedByUserID は空、ReviewedAt は nil である。
 	ReviewedByUserID string
 	ReviewedAt       *time.Time
-}
-
-// Properties は、このサインインの端末とネットワークを見慣れた性質の形で返す。得られなかった値は含めない。
-func (r RiskySignIn) Properties() []FamiliarProperty {
-	return Properties(r.DeviceHash, r.NetworkHash)
-}
-
-// Properties は、空でないハッシュを見慣れた性質にする。
-func Properties(deviceHash, networkHash string) []FamiliarProperty {
-	properties := make([]FamiliarProperty, 0, 2)
-	if deviceHash != "" {
-		properties = append(properties, FamiliarProperty{Kind: PropertyDevice, ValueHash: deviceHash})
-	}
-	if networkHash != "" {
-		properties = append(properties, FamiliarProperty{Kind: PropertyNetwork, ValueHash: networkHash})
-	}
-	return properties
 }
 
 // RiskySignInFilter は一覧の範囲である。State が空なら状態で絞り込まない。

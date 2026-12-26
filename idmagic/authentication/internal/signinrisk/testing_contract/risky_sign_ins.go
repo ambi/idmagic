@@ -24,7 +24,8 @@ func record(t *testing.T, f Fixture, userID string, at time.Time, device, networ
 	signIn := signinriskports.RiskySignIn{
 		ID: newID(t), TenantID: f.TenantID, UserID: userID, SessionID: newID(t), DetectedAt: at,
 		RiskLevel: "medium", RiskSignals: []string{"unfamiliar_device", "unfamiliar_network"},
-		IP: "198.51.100.7", UserAgent: "UA", DeviceHash: device, NetworkHash: network, State: signinriskports.Unreviewed,
+		IP: "198.51.100.7", UserAgent: "UA",
+		Hashes: signinriskports.PropertyHashes{Device: device, Network: network}, State: signinriskports.Unreviewed,
 	}
 	if err := f.Repository.Record(context.Background(), signIn); err != nil {
 		t.Fatalf("Record: %v", err)
@@ -69,7 +70,7 @@ func runRecordsRiskySignIn(t *testing.T, f Fixture) {
 		t.Fatalf("found = %+v, want %+v", got, want)
 	}
 	if got.UserID != want.UserID || got.SessionID != want.SessionID || got.RiskLevel != want.RiskLevel || got.IP != want.IP ||
-		got.UserAgent != want.UserAgent || got.DeviceHash != "d1" || got.NetworkHash != "" ||
+		got.UserAgent != want.UserAgent || got.Hashes != want.Hashes ||
 		got.State != signinriskports.Unreviewed || got.ReviewedByUserID != "" || got.ReviewedAt != nil {
 		t.Fatalf("found = %+v, want %+v", got, want)
 	}
