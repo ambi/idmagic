@@ -42,6 +42,7 @@ push と Pull Request の CI のジョブは次のとおりである。
   テスト結果は `GOFLAGS=-count=1` で再利用しない。
 - 実ディレクトリを使う専用試験は `go-test` と並行する `go-directory` で動かす。
 - `server_http` のテストは、PostgreSQL のプールを共有するものを除いて `t.Parallel()` で並行に動かす。
+- 画面シナリオは、同じ準備を使うブラウザー E2E の分割の一つで実行する。
 - ブラウザー E2E は `bun test --shard` で分割する。
   分割はファイルごとの所要時間を記録した `frontend/tests/e2e/timings.json` で釣り合わせる。
   ファイルの追加や所要時間の大きな変化で分割が偏ったら、`frontend/` で `bun test --config=tests/e2e/bunfig.toml tests/e2e/ --timings=tests/e2e/timings.json --update-timings` を実行して更新する。

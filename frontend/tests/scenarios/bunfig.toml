@@ -1,0 +1,3 @@
+# ブラウザーなしのシナリオの設定。DOM の登録は、画面のコードを読み込むほかのモジュールより先に評価する。
+[test]
+preload = ["./tests/scenarios/register-dom.ts", "./tests/scenarios/setup.ts"]

@@ -4,7 +4,7 @@ import { loginPageDictionary } from '../../src/features/auth-flow/LoginPage.i18n
 import { test } from 'bun:test'
 
 import {
-  openWebView,
+  openPage,
   selectDisplayLanguage,
   loginFromCurrentPage,
   uiOrigin,
@@ -15,7 +15,7 @@ import {
 //spec:covers REQ-SYSTEM-010: 一つの言語選択が認証、アカウント、管理の実画面へ継続して反映される。
 //spec:covers EX-SYSTEM-010-02: ja を選んだあと、ログイン・アカウント・管理の実画面が ja 辞書の文言で描画されること。
 test('selected locale renders authentication account and admin surfaces', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   try {
     await view.navigate(`${uiOrigin}/account`)
     await waitForPage(view, 'login')

@@ -7,7 +7,7 @@ import {
   clickLinkByHrefSuffix,
   clickLinkByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   removeEntraFederationInPage,
   setInputValue,
   uiOrigin,
@@ -21,7 +21,7 @@ const tenantID = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'
 //spec:covers REQ-FRONTEND-006: 作成の画面の入口から割り当てなしで登録でき、割り当てのない間はアプリとドメインの詳細で適用の危険を警告し、ドメインの作成と再訪で未確認の状態を見せ、適用用のスクリプトと照合の操作を案内すること。
 //spec:covers REQ-WSFEDERATION-001: Microsoft Entra ID のアプリを登録してアプリの詳細へ移り、そこから追加したドメインの詳細で、再読み込みしても未確認の状態と手順を示し、アプリの詳細も未確認と示し、拒否された観測文書を入力に残すこと。
 test('administrator registers Microsoft Entra ID, adds a domain and revisits its unverified guidance', async () => {
-  const view = await openWebView({ width: 1280, height: 1400 })
+  const view = await openPage()
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications/new', 'admin-application-create')

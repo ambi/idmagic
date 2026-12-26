@@ -2,7 +2,7 @@ import { adminDirectoryConnectorsDictionary } from '../../src/features/admin-dir
 import { adminEntraFederationDictionary } from '../../src/features/admin-entra-federation/AdminEntraFederationPage.i18n'
 import { expect, test } from 'bun:test'
 import {
-  openWebView,
+  openPage,
   navigateAndLogin,
   waitForPage,
   clickButtonByText,
@@ -12,6 +12,7 @@ import {
   setInputValue,
   waitForText,
   uiOrigin,
+  type Page,
 } from './fixtures'
 
 // sourceAnchorField は、ImmutableID の保存先の入力欄の値と、読み取り専用かどうかを返す。
@@ -24,7 +25,7 @@ const entraTenantID = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e'
 
 // registerApplication は、ページの中で Microsoft Entra ID のアプリを登録し、その ID を返す。Entra の連携は
 // アプリが所有するので、ドメインの追加の画面はアプリの下にある。
-async function registerApplication(view: Bun.WebView): Promise<string> {
+async function registerApplication(view: Page): Promise<string> {
   return (await view.evaluate(`(async () => {
     const api = await import('/src/api.ts')
     const account = await api.request('/api/auth/account')
@@ -33,7 +34,7 @@ async function registerApplication(view: Bun.WebView): Promise<string> {
 }
 
 // openAddPage は、ログインして Microsoft Entra ID のアプリを登録し、そのアプリのドメインの追加の画面を開く。
-async function openAddPage(view: Bun.WebView): Promise<string> {
+async function openAddPage(view: Page): Promise<string> {
   await navigateAndLogin(view, '/admin/applications', 'admin-applications')
   await selectDisplayLanguage(view, 'ja')
   const applicationID = await registerApplication(view)
@@ -43,7 +44,7 @@ async function openAddPage(view: Bun.WebView): Promise<string> {
 }
 
 // cleanUpEntra は、spec が登録した Microsoft Entra ID のアプリを、構成したドメインとともに外す。
-async function cleanUpEntra(view: Bun.WebView): Promise<void> {
+async function cleanUpEntra(view: Page): Promise<void> {
   await view.evaluate(`(async () => {
     const api = await import('/src/api.ts')
     const account = await api.request('/api/auth/account')
@@ -53,7 +54,7 @@ async function cleanUpEntra(view: Bun.WebView): Promise<void> {
 
 //spec:covers REQ-WSFEDERATION-001: 正式な追加と編集の経路で、内部キーの入力なしに保存し、既存の独自属性を保持すること。
 test('Entra の通常設定と既存の独自属性を保持する', async () => {
-  const view = await openWebView({ width: 1280, height: 1400 })
+  const view = await openPage()
   let originalAttributes: string | undefined
   try {
     const applicationID = await openAddPage(view)
@@ -143,7 +144,7 @@ test('Entra の通常設定と既存の独自属性を保持する', async () =>
 
 //spec:covers REQ-WSFEDERATION-001: 実際の利用者の欠損と不正値による拒否で、件数、対象ユーザー、保存先と修復手順を示し、入力を保つこと。
 test('ImmutableID の欠損と不正値を対象ユーザーから修復できるように案内する', async () => {
-  const view = await openWebView({ width: 1280, height: 1400 })
+  const view = await openPage()
   let userID: string | undefined
   try {
     const applicationID = await openAddPage(view)
@@ -211,7 +212,7 @@ test('ImmutableID の欠損と不正値を対象ユーザーから修復でき�
 //spec:covers REQ-SYSTEM-011: 正式な Entra の追加画面から送った構成の拒否を、日本語の辞書で表示すること。
 //spec:covers REQ-WSFEDERATION-001: 定義のない sourceAnchor 属性の構成を拒否し、属性の設定を直す案内を表示すること。
 test('Entra configuration displays a localized sourceAnchor refusal', async () => {
-  const view = await openWebView({ width: 1280, height: 1200 })
+  const view = await openPage()
   try {
     await openAddPage(view)
     await setInputValue(view, '#entra_domain', 'contoso.com')
@@ -233,7 +234,7 @@ test('Entra configuration displays a localized sourceAnchor refusal', async () =
 
 //spec:covers REQ-WSFEDERATION-001: 正式な追加画面が構成 API と署名器につながり、保存後のドメインの詳細が、実際の署名証明書で作成と更新を行う設定用スクリプトと制限の日本語を表示すること。
 test('Entra configuration displays Graph commands with the real signing certificate', async () => {
-  const view = await openWebView({ width: 1280, height: 1200 })
+  const view = await openPage()
   let originalAttributes: string | undefined
   try {
     const applicationID = await openAddPage(view)

@@ -1,6 +1,6 @@
 import { act, cleanup } from '@testing-library/react'
 import { expect, it } from 'bun:test'
-import { adminNavigationPages, clickAdminNavigation } from '../../tests/e2e/admin-navigation'
+import { adminNavigationPages, clickAdminNavigation } from '../../tests/support/admin-navigation'
 import { renderWithRouter } from '../test/renderWithRouter'
 import { AdminNavigation } from './AdminNavigation'
 

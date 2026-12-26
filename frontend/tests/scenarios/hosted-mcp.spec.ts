@@ -8,19 +8,21 @@ import {
   clickSelector,
   demo,
   navigateAndLogin,
-  openWebView,
+  openPage,
+  POLL_INTERVAL_MS,
   setInputValue,
   setSelectValue,
   uiOrigin,
   waitForPage,
   waitForText,
+  type Page,
 } from './fixtures'
 
 const t = gatewayConsoleDictionary.en
 const submit = 'form button[type="submit"]'
 
 // openServerForm はゲートウェイ コンソールの追加画面を開き、名前、公開パス、中継先の URL を入れる。
-async function openServerForm(view: Bun.WebView, path: string) {
+async function openServerForm(view: Page, path: string) {
   await view.navigate(`${uiOrigin}/realms/default/gateway/servers/new`)
   await waitForPage(view, 'gateway-server-create')
   await setInputValue(view, '#name', path)
@@ -29,9 +31,18 @@ async function openServerForm(view: Bun.WebView, path: string) {
   await waitForText(view, `/mcp/${path}`)
 }
 
+async function waitForEnabled(view: Page, selector: string) {
+  const enabled = `document.querySelector(${JSON.stringify(`${selector}:not(:disabled)`)}) !== null`
+  const deadline = Date.now() + 10_000
+  while (!(await view.evaluate<boolean>(enabled))) {
+    if (Date.now() > deadline) throw new Error(`still disabled: ${selector}`)
+    await Bun.sleep(POLL_INTERVAL_MS)
+  }
+}
+
 //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-091, REQ-OAUTH2-123: 一度の保存で中継とツールの規則を登録し、公開 URL と割当の画面へのリンクを得る。式の文字数と承認の併用は送信前に示し、保存した規則を読み戻せる。
 test('administrator adds a relayed MCP server with its tool rules in one step', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/realms/default/gateway/servers', 'gateway-servers')
     const path = `relay-${Date.now()}`
@@ -47,6 +58,8 @@ test('administrator adds a relayed MCP server with its tool rules in one step', 
     await clickSelector(view, 'form details summary')
 
     const disabled = () => view.evaluate(`document.querySelector('${submit}').disabled`)
+    // 中継先の検出の間もボタンは無効になる。検出を終えてから、入力の検証だけを見る。
+    await waitForEnabled(view, submit)
     const expression = `arguments.name == '${'𠮷'.repeat(1024 - "arguments.name == ''".length)}'`
     for (const selector of ['#rule-deny-when-0', '#rule-require-approval-when-0']) {
       await setInputValue(view, selector, `${expression} `)
@@ -59,7 +72,7 @@ test('administrator adds a relayed MCP server with its tool rules in one step', 
     await waitForText(view, t.approvalConditionConflict)
     expect(await disabled()).toBe(true)
     await setInputValue(view, '#rule-require-approval-when-0', '')
-    expect(await disabled()).toBe(false)
+    await waitForEnabled(view, submit)
 
     await clickSelector(view, submit)
     await waitForPage(view, 'gateway-server-detail')
@@ -83,7 +96,7 @@ test('administrator adds a relayed MCP server with its tool rules in one step', 
 
 //spec:covers REQ-UPSTREAMOAUTH-019, REQ-OAUTH2-140: 外部サービスをテンプレートで同時に登録してリダイレクト URL を得て、MCP サーバーの削除で外部サービスも消える。
 test('administrator registers and removes an external service with its server', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/realms/default/gateway/servers', 'gateway-servers')
     const path = `box-${Date.now()}`
@@ -119,7 +132,7 @@ test('administrator registers and removes an external service with its server', 
 
 //spec:covers REQ-OAUTH2-091, REQ-OAUTH2-100, REQ-OAUTH2-129, REQ-OAUTH2-119: 二つの中継と集約の公開 URL、MCP サーバーごとの割当と取消を画面で観測する。
 test('administrator combines two relayed servers and assigns them separately', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/realms/default/gateway/servers', 'gateway-servers')
     const suffix = String(Date.now())

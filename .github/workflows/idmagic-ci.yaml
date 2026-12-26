@@ -292,6 +292,10 @@ jobs:
           key: ui-e2e-${{ runner.os }}-${{ hashFiles('go.sum', 'mise.toml') }}
       - name: Install dependencies
         run: mise run setup
+      # 画面シナリオも Go の API を起動する。準備をもう一度払わないよう、分割の一つに載せる。
+      - name: Test UI scenarios (without a browser)
+        if: ${{ matrix.shard == 1 }}
+        run: mise run test-ui-scenarios
       - name: Test UI (End-to-end)
         run: mise run test-ui-e2e -- --shard=${{ matrix.shard }}/4 --timings=tests/e2e/timings.json
       - name: Save Go caches

@@ -5,12 +5,13 @@ import {
   selectDisplayLanguage,
   clickEnabledButtonByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   registerMicrosoft365InPage,
   removeEntraFederationInPage,
   uiOrigin,
   waitForPage,
   waitForText,
+  type Page,
 } from './fixtures'
 
 const removed = 'entra-removal-a.example.test'
@@ -18,7 +19,7 @@ const kept = 'entra-removal-b.example.test'
 const entraTenantID = '3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f'
 
 // 確認の画面の確定のボタンは、解除の項目のボタンと同じ文言なので、ダイアログの中から押す。
-async function confirmInDialog(view: Bun.WebView, text: string): Promise<void> {
+async function confirmInDialog(view: Page, text: string): Promise<void> {
   const deadline = Date.now() + 10_000
   while (Date.now() < deadline) {
     const clicked = await view.evaluate(`(() => {
@@ -35,7 +36,7 @@ async function confirmInDialog(view: Bun.WebView, text: string): Promise<void> {
   throw new Error(`dialog button not found: ${text}`)
 }
 
-async function removeFromDetail(view: Bun.WebView, applicationID: string): Promise<void> {
+async function removeFromDetail(view: Page, applicationID: string): Promise<void> {
   await view.navigate(`${uiOrigin}/admin/applications/${applicationID}/entra/${removed}`)
   await waitForPage(view, 'admin-entra-federation-domain')
   await clickEnabledButtonByText(view, adminEntraFederationDictionary.ja.removalOpen)
@@ -45,7 +46,7 @@ async function removeFromDetail(view: Bun.WebView, applicationID: string): Promi
 
 //spec:covers REQ-WSFEDERATION-001: 画面の解除が、レルム探索がまだ IdMagic を指すと答える間は拒否されて設定を残し、探索が Managed と答えるようになった後の再実行で対象のドメインだけを外して Microsoft Entra ID のアプリの詳細へ移ること。
 test('administrator removes one domain only after Entra stops sending it to IdMagic', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, '/admin/applications', 'admin-applications')

@@ -4,7 +4,7 @@ import {
   clickEnabledButtonByText,
   clickLinkByText,
   navigateAndLoginAsSystemAdmin,
-  openWebView,
+  openPage,
   setInputValue,
   waitForLocationPath,
   waitForPage,
@@ -13,7 +13,7 @@ import {
 
 //spec:covers REQ-FRONTEND-003, REQ-TENANCY-046, REQ-TENANCY-012: 一覧から作成画面でテナントを作り、詳細から上限の変更画面で保存すると、詳細へ戻って再取得した上限が表示される。
 test('system console saves tenant quotas by realm', async () => {
-  const view = await openWebView({ width: 1440, height: 2400 })
+  const view = await openPage()
   try {
     await navigateAndLoginAsSystemAdmin(view, '/system/tenants', 'system-tenants')
     const realm = `quota-${Date.now()}`

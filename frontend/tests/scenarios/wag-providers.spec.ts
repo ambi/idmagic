@@ -4,7 +4,7 @@ import {
   clickButtonByText,
   clickLinkByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   setInputValue,
   setSelectValue,
   uiOrigin,
@@ -16,7 +16,7 @@ const t = wagDictionary.en
 
 //spec:covers REQ-WORKLOADIDENTITY-024: 正式な画面入口で登録、更新と無効化を行い、API に保存した設定を再表示する。
 test('WAG providers are registered, edited and disabled through the management routes', async () => {
-  const view = await openWebView({ width: 1440, height: 1600 })
+  const view = await openPage()
   try {
     const name = `WAG ${Date.now()}`
     const keys = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, [

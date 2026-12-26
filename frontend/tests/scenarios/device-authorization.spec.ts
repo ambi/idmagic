@@ -5,14 +5,16 @@ import {
   clickButtonByAnyText,
   demo,
   navigateAndLogin,
-  openWebView,
+  openPage,
   uiOrigin,
   waitForPage,
   waitForText,
+  fetchFromOutside,
+  type Page,
 } from './fixtures'
 
 async function deviceAdminRequest<T = void>(
-  view: Bun.WebView,
+  view: Page,
   method: string,
   path: string,
   body?: unknown,
@@ -26,7 +28,7 @@ async function deviceAdminRequest<T = void>(
 
 //spec:covers REQ-APPLICATION-011, REQ-OAUTH2-027: 関門の拒否を承認画面に表示し、割り当て後の再承認からトークンを取得できる。
 test('device approval shows access denial and succeeds after assignment', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/applications', 'admin-applications')
     const users = await deviceAdminRequest<{
@@ -50,14 +52,17 @@ test('device approval shows access denial and succeeds after assignment', async 
     await deviceAdminRequest(view, 'PATCH', `${appPath}/oidc`, {
       grant_types: ['urn:ietf:params:oauth:grant-type:device_code'],
     })
-    const authorization = await fetch(`${uiOrigin}/realms/default/device_authorization`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/x-www-form-urlencoded',
-        Authorization: `Basic ${btoa(`${created.client_id}:${created.client_secret}`)}`,
+    const authorization = await fetchFromOutside(
+      `${uiOrigin}/realms/default/device_authorization`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          Authorization: `Basic ${btoa(`${created.client_id}:${created.client_secret}`)}`,
+        },
+        body: new URLSearchParams({ scope: 'openid' }),
       },
-      body: new URLSearchParams({ scope: 'openid' }),
-    })
+    )
     expect(authorization.status).toBe(200)
     const issued = await authorization.json()
     await view.navigate(`${uiOrigin}/realms/default/device?user_code=${issued.user_code}`)
@@ -82,7 +87,7 @@ test('device approval shows access denial and succeeds after assignment', async 
     expect(await view.evaluate('new URLSearchParams(location.search).get("state")')).toBe(
       'approved',
     )
-    const exchanged = await fetch(`${uiOrigin}/realms/default/token`, {
+    const exchanged = await fetchFromOutside(`${uiOrigin}/realms/default/token`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',

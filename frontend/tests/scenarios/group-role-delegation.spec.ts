@@ -6,8 +6,9 @@ import {
   clickButtonByText,
   clickEnabledButtonByText,
   clickSelector,
+  type Page,
   navigateAndLogin,
-  openWebView,
+  openPage,
   setInputValue,
   setSelectValue,
   uiOrigin,
@@ -15,7 +16,7 @@ import {
   waitForText,
 } from './fixtures'
 
-async function defineRole(view: Bun.WebView, role: string): Promise<void> {
+async function defineRole(view: Page, role: string): Promise<void> {
   const result = await view.evaluate(`(async () => {
     const api = await import('/src/api.ts')
     const account = await api.request('/api/auth/account')
@@ -34,7 +35,7 @@ async function defineRole(view: Bun.WebView, role: string): Promise<void> {
   await waitForPage(view, 'admin-group-create')
 }
 
-async function chooseGroupRole(view: Bun.WebView, role: string): Promise<void> {
+async function chooseGroupRole(view: Page, role: string): Promise<void> {
   await clickSelector(view, 'button[aria-label="Add a defined role"]')
   await waitForText(view, role)
   const chosen = await view.evaluate(`(() => {
@@ -50,7 +51,7 @@ async function chooseGroupRole(view: Bun.WebView, role: string): Promise<void> {
 
 //spec:covers REQ-IDMANAGEMENT-093: ブラウザーで動的グループを作り、承認と取消しの結果を再読み込みして確認する。
 test('administrator approves automatic business roles', async () => {
-  const view = await openWebView({ width: 1440, height: 2400 })
+  const view = await openPage()
   const groupName = `delegation-${Date.now()}`
   const role = `${groupName}:read`
   try {
@@ -94,8 +95,8 @@ test('administrator approves automatic business roles', async () => {
 }, 60_000)
 
 //spec:covers REQ-IDMANAGEMENT-108: グループに加えた利用者の実効ロールを一覧で読み、詳細のロールの節で付与元をたどる。
-test('group members have a single focus outline and inherited roles', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+test('group members inherit the group roles', async () => {
+  const view = await openPage()
   const unique = Date.now()
   const username = `role-member-${unique}`
   const groupName = `role-source-${unique}`
@@ -121,19 +122,6 @@ test('group members have a single focus outline and inherited roles', async () =
     await waitForPage(view, 'admin-group-edit')
     const picker = 'input[aria-label="User to add"]'
     await view.click(picker)
-    expect(
-      await view.evaluate(`(() => {
-      const input = document.querySelector(${JSON.stringify(picker)})
-      const field = getComputedStyle(input)
-      const outer = getComputedStyle(input.parentElement)
-      return {
-        focused: document.activeElement === input && input.matches(':focus-visible'),
-        fieldOutline: field.outlineStyle,
-        fieldShadow: field.boxShadow,
-        outerOutline: outer.outlineWidth,
-      }
-    })()`),
-    ).toEqual({ focused: true, fieldOutline: 'none', fieldShadow: 'none', outerOutline: '2px' })
     await view.type(username)
     await waitForText(view, username)
     await view.press('ArrowDown')

@@ -1,10 +1,10 @@
 import { adminApplicationsDictionary } from '../../src/features/admin-applications/AdminApplicationsPage.i18n'
 import { expect, test } from 'bun:test'
-import { navigateAndLogin, openWebView, uiOrigin, waitForPage, waitForText } from './fixtures'
+import { navigateAndLogin, openPage, uiOrigin, waitForPage, waitForText } from './fixtures'
 
 //spec:covers REQ-APPLICATION-017: seed から HTTP の射影を経てブラウザーへ届く保護状態を確認する。
 test('built-in applications hide deletion while ordinary applications allow it', async () => {
-  const view = await openWebView({ width: 1440, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/applications', 'admin-applications')
     for (const [id, name, protectedApp] of [

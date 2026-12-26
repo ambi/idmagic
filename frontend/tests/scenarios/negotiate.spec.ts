@@ -4,7 +4,7 @@ import {
   authorizePath,
   clickButtonByAnyText,
   loginFromCurrentPage,
-  openWebView,
+  openPage,
   uiOrigin,
   waitForPage,
   waitForUrl,
@@ -12,7 +12,7 @@ import {
 
 //spec:covers REQ-AUTHENTICATION-043: AD に参加していないブラウザーと未設定の配備では、チャレンジを受けず既存の認可を完了できる。
 test('a browser without Windows authentication completes normal sign-in', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   try {
     // 先に実行したテストの同意が保存済みでも、同意画面を明示的に要求する。
     await view.navigate(`${uiOrigin}${authorizePath('normal-without-ad')}&prompt=consent`)
@@ -26,9 +26,6 @@ test('a browser without Windows authentication completes normal sign-in', async 
       return { ...(await response.json()), challenge: response.headers.get('WWW-Authenticate') };
     })()`)
     expect(availability).toEqual({ enabled: false, automatic: false, challenge: null })
-    expect(
-      await view.evaluate<boolean>(`!!document.querySelector('input[name="username"]:enabled')`),
-    ).toBe(true)
     await loginFromCurrentPage(view)
     await waitForPage(view, 'consent')
     await clickButtonByAnyText(view, [

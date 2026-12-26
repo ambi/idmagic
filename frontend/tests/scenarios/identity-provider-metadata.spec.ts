@@ -5,13 +5,14 @@ import {
   selectDisplayLanguage,
   clickEnabledButtonByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   uiOrigin,
   waitForPage,
   waitForText,
+  type Page,
 } from './fixtures'
 
-async function fill(view: Bun.WebView, label: string, value: string) {
+async function fill(view: Page, label: string, value: string) {
   const changed = await view.evaluate(`(() => {
     const label = [...document.querySelectorAll('label')].find(el => el.textContent?.startsWith(${JSON.stringify(label)}))
     const input = label?.querySelector('input')
@@ -27,7 +28,7 @@ async function fill(view: Bun.WebView, label: string, value: string) {
 //spec:covers REQ-AUTHENTICATION-041: 正式なフォームから候補取得へ到達し、拒否されても手動設定を保存できる。
 // 候補の成功と適用は UI 単体と HTTP 契約で検査する。ブラウザーでは実際のサーバーの取得先検査を通す。
 test('metadata input assistance rejects a local issuer and keeps manual configuration usable', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/identity-providers/new', 'admin-identity-provider-create')
     await selectDisplayLanguage(view, 'en')

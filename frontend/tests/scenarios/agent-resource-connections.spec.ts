@@ -8,7 +8,7 @@ import {
   clickButtonByText,
   demo,
   navigateAndLogin,
-  openWebView,
+  openPage,
   setInputValue,
   uiOrigin,
   waitForPage,
@@ -18,7 +18,7 @@ import { assignServer, connectionPath } from './mcp-connection'
 
 //spec:covers REQ-OAUTH2-119, REQ-IDMANAGEMENT-106, REQ-IDMANAGEMENT-120: MCP サーバーの画面で割り当てた Agent とユーザーの組だけを評価 API が許可し、Agent の画面から同じ割当を取り消して、詳細で権限の材料を再取得する。
 test('administrator assigns an agent and a user and revokes from the agent page', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     const suffix = String(Date.now())
     const connection = `Documents-${suffix}`

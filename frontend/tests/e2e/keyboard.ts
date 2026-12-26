@@ -56,13 +56,14 @@ export async function waitForCondition(
 }
 
 /**
- * 有限の CSS 遷移とアニメーションが終わるまで待つ。無限に繰り返すもの (読み込み中の表示など)
- * は終わらないので含めない。フォーカスリングの遷移の途中を読まないために使う。
- * ページで評価する async 関数の本体に埋め込む式である。
+ * 有限の CSS 遷移とアニメーションを、終わりの状態まで進める。無限に繰り返すもの (読み込み中の
+ * 表示など) は終わりがないので含めない。フォーカスリングの遷移の途中を読まないために使う。
+ * 待たずに進めるので、要素の数が増えても計測の時間は伸びにくい。getAnimations は保留中のスタイルを
+ * 先に反映するため、直前の focus() が起こした遷移も含む。
+ * ページで評価する関数の本体に埋め込む式である。
  */
-export const SETTLE_ANIMATIONS = `async (elements) => {
-  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-  const running = elements.flatMap((el) => el.getAnimations())
-    .filter((animation) => animation.effect?.getComputedTiming().endTime !== Infinity)
-  await Promise.all(running.map((animation) => animation.finished.catch(() => undefined)))
+export const FINISH_ANIMATIONS = `(elements) => {
+  for (const animation of elements.flatMap((el) => el.getAnimations())) {
+    if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish()
+  }
 }`

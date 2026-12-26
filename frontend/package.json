@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.check.json",
     "check:deps": "knip",
     "test:e2e": "bun test --config=tests/e2e/bunfig.toml tests/e2e/",
+    "test:scenarios": "bun test --config=tests/scenarios/bunfig.toml tests/scenarios/",
     "test:unit": "bun test src/",
     "test:unit:coverage": "bun test --coverage src/",
     "generate:routes": "bun run scripts/generate-routes.ts",

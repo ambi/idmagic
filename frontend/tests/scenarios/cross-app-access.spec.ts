@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 import { adminCrossAppAccessDictionary } from '../../src/features/admin-cross-app-access/AdminCrossAppAccessPage.i18n'
-import { clickLinkByText, navigateAndLogin, openWebView, uiOrigin, waitForPage } from './fixtures'
+import { clickLinkByText, navigateAndLogin, openPage, uiOrigin, waitForPage } from './fixtures'
 
 const t = adminCrossAppAccessDictionary.en
 
 //spec:covers REQ-OAUTH2-139: 一覧から二つの追加画面を開くと、実際の API から取得した登録で選ぶ欄を示す。
 test('both cross app access policy forms open from the list', async () => {
-  const view = await openWebView({ width: 1280, height: 900 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/cross-app-access', 'admin-cross-app-access')
     for (const [link, marker, title] of [

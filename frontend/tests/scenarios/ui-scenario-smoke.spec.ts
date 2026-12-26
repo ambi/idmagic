@@ -3,16 +3,16 @@ import { passwordRecoveryDictionary } from '../../src/features/auth-flow/Passwor
 import { shellDictionary } from '../../src/components/shell.i18n'
 import { systemTenantsDictionary } from '../../src/features/system-tenants/SystemTenantsPage.i18n'
 // SCL に追加済みの UI シナリオを、まず画面到達性と主要導線の
-// ブラウザ E2E として固定する。低レベル usecase の重複検査ではなく、
+// 画面シナリオとして固定する。低レベル usecase の重複検査ではなく、
 // SPA route loader、OIDC RP ログイン、サイドバー遷移、フォーム送信の接続を検証する。
 import { test } from 'bun:test'
 import {
   adminNavigationPages,
   clickAdminNavigation,
   waitForPageNamedAfter,
-} from './admin-navigation'
+} from '../support/admin-navigation'
 import {
-  openWebView,
+  openPage,
   clickNavLinkByAnyText,
   demo,
   hasText,
@@ -25,7 +25,7 @@ import {
 } from './fixtures'
 
 test('login assistance pages render and forgot password has enumeration-safe success copy', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   try {
     await view.navigate(`${uiOrigin}/forgot_password`)
     await waitForPage(view, 'forgot-password')
@@ -51,7 +51,7 @@ test('login assistance pages render and forgot password has enumeration-safe suc
 }, 60_000)
 
 test('account portal scenarios are reachable after account-audience login', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/account', 'account-home')
 
@@ -105,7 +105,7 @@ test('account portal scenarios are reachable after account-audience login', asyn
 
 //spec:covers REQ-FRONTEND-010: メニューの各項目から移った画面は、項目名を見出しとタブの題名に示す。
 test('admin console scenarios are reachable after admin-audience login', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin', 'admin-dashboard')
 
@@ -124,7 +124,7 @@ test('admin console scenarios are reachable after admin-audience login', async (
 // あり、テナント管理コンソールには横断への入口が無い (REQ-SYSTEM-020)。経路も配線も本物を
 // 通すので、画面の分離と API の分離がどちらも成立していないと通らない。
 test('system console cross-tenant surfaces are reachable and the admin console has no cross-tenant toggle', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLoginAsSystemAdmin(view, '/system/tenants', 'system-tenants')
 

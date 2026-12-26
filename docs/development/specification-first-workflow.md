@@ -487,9 +487,9 @@ Go の lint は一つの振る舞いが GREEN になってから実行し、RED 
 
 集約ゲートである `check`、`verify-spec`、`verify` は、最初の失敗で止まらず、失敗した構成要素をすべて報告する。
 一度の実行で一覧全体が返るため、一つ直してから次の失敗を見つける往復は発生しない。
-`verify` はブラウザ用のスタックを起動しない。
-`test-ui-e2e` は `mise run verify-full` と独立した CI ジョブで実行する。
-このテストには Go のビルド、API サーバー、開発サーバー、スイート内のほかの検査では使わないシードデータが必要になる。
+`verify` は画面のテストのための API を起動しない。
+`test-ui-scenarios` と `test-ui-e2e` は `mise run verify-full` と独立した CI ジョブで実行する。
+どちらも Go のビルド、API サーバー、スイート内のほかの検査では使わないシードデータを必要とし、`test-ui-e2e` は開発サーバーとブラウザーも必要とする。
 OpenLDAP を使う結合試験と Connector の E2E も、Docker を必要とするため `verify` から分離する。
 `mise run test-go-openldap`、`verify-full` と CI から明示的に実行する。
 
@@ -521,10 +521,10 @@ OpenLDAP を使う結合試験と Connector の E2E も、Docker を必要とす
   選ばなかった層は理由とともに `.verification/verify-selection.json` に残る。
   直下の Markdown（`AGENTS.md`、`README.md` など）は `docs/` と同じく `check` だけを選ぶ。
   各層の出力は `.verification/verify-changed/` に層ごとのファイルとして残り、失敗した層は要約にそのパスが出る。失敗の原因は、実行し直す前にこのファイルで読む。
-- ブラウザーに届く変更は、対象の `test-ui-e2e-file` または `test-ui-e2e` を加える。
-  `verify-changed` はブラウザー E2E を選ばない。
-  辞書（`*.i18n.ts`）の値だけの変更は、E2E が辞書の値を参照するので省ける。
-  それ以外の `frontend/src` の変更は、作業の最後に触れた画面の `test-ui-e2e-file` を一度実行する。
+- 画面に届く変更は、作業の最後に `test-ui-scenarios` を一度実行する。
+  キーボード操作、フォーカス、描画、配信の経路に触れたら、対象の `test-ui-e2e-file` または `test-ui-e2e` も加える。
+  `verify-changed` はどちらも選ばない。
+  辞書（`*.i18n.ts`）の値だけの変更は、どちらも辞書の値を参照するので省ける。
 - 全体のゲート（`verify`、`verify-full`）は、リリースの準備や、利用者が全体の検証を求めたときに使う。
   差分の届かない層の検査も実行し、その層の依存の欠落など変更と無関係な失敗を結果に混ぜるので、念のためには選ばない。
 
