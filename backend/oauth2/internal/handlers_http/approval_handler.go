@@ -59,13 +59,11 @@ func (d Deps) handleBackchannelAuthenticate(c *echo.Context) error {
 }
 
 type accountApprovalResponse struct {
-	ScopeHints    map[string]*permissionImpactResponse `json:"scope_hints,omitempty"`
-	DetailImpacts map[string]*permissionImpactResponse `json:"detail_impacts,omitempty"`
-	ToolName      string                               `json:"tool_name,omitempty"`
-	ID            string                               `json:"id"`
-	ClientID      string                               `json:"client_id"`
-	ClientName    string                               `json:"client_name"`
-	AgentName     string                               `json:"agent_name,omitempty"`
+	ToolName   string `json:"tool_name,omitempty"`
+	ID         string `json:"id"`
+	ClientID   string `json:"client_id"`
+	ClientName string `json:"client_name"`
+	AgentName  string `json:"agent_name,omitempty"`
 	// ResourceServerName は評価で起票した登録の表示名である (REQ-OAUTH2-043)。
 	ResourceServerName   string                     `json:"resource_server_name,omitempty"`
 	Scopes               []string                   `json:"scopes"`
@@ -96,7 +94,6 @@ func (d Deps) handleListMyApprovalRequests(c *echo.Context) error {
 		names = d.ClientDisplayNameResolver.ResolveAll(c.Request().Context(), support.RequestTenantID(c), clientIDs)
 	}
 	response := make([]accountApprovalResponse, 0, len(records))
-	scopeHints := d.scopeHints(c, "")
 	for _, rec := range records {
 		clientName := names[rec.ClientID]
 		if clientName == "" {
@@ -121,8 +118,8 @@ func (d Deps) handleListMyApprovalRequests(c *echo.Context) error {
 			}
 		}
 		response = append(response, accountApprovalResponse{
-			ScopeHints: scopeHints, DetailImpacts: d.detailImpacts(c, rec.AuthorizationDetails), ToolName: rec.ToolName,
-			ID: rec.ID, ClientID: rec.ClientID, ClientName: clientName, AgentName: agentName, ResourceServerName: resourceServerName,
+			ToolName: rec.ToolName,
+			ID:       rec.ID, ClientID: rec.ClientID, ClientName: clientName, AgentName: agentName, ResourceServerName: resourceServerName,
 			Scopes: append([]string{}, rec.Scopes...), AuthorizationDetails: append([]spec.AuthorizationDetail(nil), rec.AuthorizationDetails...),
 			BindingMessage: rec.BindingMessage, RequestedAt: rec.RequestedAt, ExpiresAt: rec.ExpiresAt,
 		})

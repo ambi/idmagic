@@ -595,7 +595,7 @@ export async function retryLifecycleWorkflowRun(
 export type McpResourceServerInput = {
   dpop_bound_access_tokens_required?: boolean
   access_token_ttl_seconds?: number
-  scope_hints?: McpResourceServer['scope_hints']
+  scope_descriptions?: McpResourceServer['scope_descriptions']
   resource?: string
   name: string
   scopes: string[]

@@ -2,6 +2,7 @@ package db_memory
 
 import (
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -37,7 +38,7 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	cloned := *m
 	required := m.RequiresDPoP()
 	cloned.DPoPRequired = &required
-	cloned.ScopeHints = oauthdomain.CloneScopeHints(m.ScopeHints)
+	cloned.ScopeDescriptions = maps.Clone(m.ScopeDescriptions)
 	cloned.Scopes = slices.Clone(m.Scopes)
 	if m.Downstream != nil {
 		cloned.Downstream = &oauthdomain.McpDownstream{Resource: m.Downstream.Resource, Scopes: slices.Clone(m.Downstream.Scopes)}

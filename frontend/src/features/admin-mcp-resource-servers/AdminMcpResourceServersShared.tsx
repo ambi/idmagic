@@ -17,7 +17,7 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
-import type { McpResourceServer } from '../../types'
+import type { McpResourceServer, ScopeDescriptions } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 
 export function listURL(): string {
@@ -128,6 +128,61 @@ export function ScopesField({
       ) : null}
       <p className="text-xs leading-5 text-slate-500">{t.scopesHelp}</p>
     </div>
+  )
+}
+
+// ScopeDescriptionFields は、入力したスコープごとに、同意の画面に示す日本語と英語の説明を受け取る (REQ-OAUTH2-145)。
+export function ScopeDescriptionFields({
+  scopes,
+  value,
+  onChange,
+}: {
+  scopes: string[]
+  value: ScopeDescriptions
+  onChange: (next: ScopeDescriptions) => void
+}) {
+  const t = useDictionary(adminMcpResourceServersDictionary)
+  if (scopes.length === 0) return null
+  const languages = [
+    { key: 'ja', label: t.scopeDescriptionJa },
+    { key: 'en', label: t.scopeDescriptionEn },
+  ] as const
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="text-sm font-medium">{t.scopeDescriptions}</legend>
+      <p className="text-xs leading-5 text-slate-500">{t.scopeDescriptionsHelp}</p>
+      {scopes.map((scope) => (
+        <div key={scope} className="grid gap-2 sm:grid-cols-[12rem_1fr_1fr] sm:items-center">
+          <code className="break-all text-sm">{scope}</code>
+          {languages.map(({ key, label }) => (
+            <Input
+              key={key}
+              aria-label={`${scope}: ${label}`}
+              placeholder={label}
+              maxLength={LENGTH.displayName}
+              value={value[scope]?.[key] ?? ''}
+              onChange={(event) =>
+                onChange({ ...value, [scope]: { ...value[scope], [key]: event.target.value } })
+              }
+            />
+          ))}
+        </div>
+      ))}
+    </fieldset>
+  )
+}
+
+// scopeDescriptionsInput は、登録するスコープの、空でない説明だけを返す。
+export function scopeDescriptionsInput(
+  scopes: string[],
+  value: ScopeDescriptions,
+): ScopeDescriptions {
+  return Object.fromEntries(
+    scopes.flatMap((scope) => {
+      const ja = value[scope]?.ja?.trim()
+      const en = value[scope]?.en?.trim()
+      return ja || en ? [[scope, { ...(ja ? { ja } : {}), ...(en ? { en } : {}) }]] : []
+    }),
   )
 }
 

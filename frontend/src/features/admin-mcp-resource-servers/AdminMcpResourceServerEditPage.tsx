@@ -21,6 +21,8 @@ import {
   exchangeInput,
   exchangeSchemas,
   exchangeValues,
+  ScopeDescriptionFields,
+  scopeDescriptionsInput,
   ScopesField,
 } from './AdminMcpResourceServersShared'
 
@@ -45,6 +47,7 @@ export function AdminMcpResourceServerEditPage({
     scopes: resourceServer.scopes.join(' '),
     ...exchangeValues(resourceServer),
   })
+  const [descriptions, setDescriptions] = useState(resourceServer.scope_descriptions ?? {})
   const [state, setState] = useState(resourceServer.state)
   const detail = detailURL(resourceServer.id)
   const [error, setError] = useState('')
@@ -65,6 +68,10 @@ export function AdminMcpResourceServerEditPage({
         name: data.name,
         state,
         ...scopesInput(resourceServer, data.scopes),
+        ...(descriptions === resourceServer.scope_descriptions ||
+        (resourceServer.scope_descriptions === undefined && Object.keys(descriptions).length === 0)
+          ? {}
+          : { scope_descriptions: scopeDescriptionsInput(data.scopes, descriptions) }),
         ...exchangeInput(data, resourceServer),
       })
       window.location.assign(detail)
@@ -127,6 +134,11 @@ export function AdminMcpResourceServerEditPage({
               setForm((current) => ({ ...current, scopes: update(current.scopes) }))
             }
           />
+          <ScopeDescriptionFields
+            scopes={[...new Set(parseScopes(form.scopes))]}
+            value={descriptions}
+            onChange={setDescriptions}
+          />
           <ExchangeFields
             values={form}
             validation={validation}
@@ -146,18 +158,7 @@ export function AdminMcpResourceServerEditPage({
   )
 }
 
-// scopesInput は、スコープを変えたときだけ送る。API で登録した権限の影響は、残したスコープの分だけを引き継ぐ。
+// scopesInput は、スコープを変えたときだけ送る。
 function scopesInput(server: McpResourceServer, scopes: string[]) {
-  if (scopes.join(' ') === server.scopes.join(' ')) return {}
-  const hints = server.scope_hints ?? {}
-  return {
-    scopes,
-    ...(Object.keys(hints).length > 0
-      ? {
-          scope_hints: Object.fromEntries(
-            Object.entries(hints).filter(([scope]) => scopes.includes(scope)),
-          ),
-        }
-      : {}),
-  }
+  return scopes.join(' ') === server.scopes.join(' ') ? {} : { scopes }
 }

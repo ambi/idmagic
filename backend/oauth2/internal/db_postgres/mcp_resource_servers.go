@@ -40,8 +40,8 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 			return nil, err
 		}
 	}
-	if len(row.ScopeHints) > 0 {
-		if err := json.Unmarshal(row.ScopeHints, &m.ScopeHints); err != nil {
+	if len(row.ScopeDescriptions) > 0 {
+		if err := json.Unmarshal(row.ScopeDescriptions, &m.ScopeDescriptions); err != nil {
 			return nil, err
 		}
 	}
@@ -115,7 +115,7 @@ func (r *McpResourceServerRepository) FindByResource(ctx context.Context, tenant
 }
 
 func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.McpResourceServer) error {
-	hints, err := json.Marshal(m.ScopeHints)
+	descriptions, err := json.Marshal(m.ScopeDescriptions)
 	if err != nil {
 		return err
 	}
@@ -128,7 +128,7 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 		return err
 	}
 	return New(r.Pool).UpsertMcpResourceServer(ctx, UpsertMcpResourceServerParams{
-		ScopeHints:                    hints,
+		ScopeDescriptions:             descriptions,
 		ClientID:                      nullableText(m.ClientID),
 		Downstream:                    downstream,
 		TenantID:                      m.TenantID,
@@ -151,7 +151,7 @@ func (r *McpResourceServerRepository) Delete(ctx context.Context, tenantID, reso
 }
 
 func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt time.Time) (bool, error) {
-	hints, err := json.Marshal(m.ScopeHints)
+	descriptions, err := json.Marshal(m.ScopeDescriptions)
 	if err != nil {
 		return false, err
 	}
@@ -165,7 +165,7 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 	}
 	rows, err := New(r.Pool).UpdateMcpResourceServerIfUnchanged(ctx, UpdateMcpResourceServerIfUnchangedParams{
 		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
-		ScopeHints:                    hints,
+		ScopeDescriptions:             descriptions,
 		ClientID:                      nullableText(m.ClientID),
 		Downstream:                    downstream,
 		DpopBoundAccessTokensRequired: m.RequiresDPoP(),

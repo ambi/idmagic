@@ -53,6 +53,31 @@ describe('AdminMcpResourceServerCreatePage', () => {
     ])
   })
 
+  //spec:covers REQ-OAUTH2-145: 入力したスコープごとに説明の欄を示し、書いた説明だけを送る。
+  it('registers the descriptions shown on the consent screen', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const calls: unknown[] = []
+    stubGlobal(
+      'fetch',
+      mock((_url: string, init?: RequestInit) => {
+        calls.push(JSON.parse(String(init?.body)))
+        return Promise.resolve(Response.json({ id: 'resource-server-1' }, { status: 201 }))
+      }),
+    )
+    await renderWithRouter(<AdminMcpResourceServerCreatePage csrfToken="csrf" />)
+    fill()
+    fireEvent.change(screen.getByLabelText(t.scopesLabel), {
+      target: { value: 'docs.read docs.write' },
+    })
+    fireEvent.change(screen.getByLabelText(`docs.read: ${t.scopeDescriptionJa}`), {
+      target: { value: '文書を読む' },
+    })
+    expect(screen.getByLabelText(`docs.write: ${t.scopeDescriptionEn}`)).toHaveValue('')
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+    await waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toMatchObject({ scope_descriptions: { 'docs.read': { ja: '文書を読む' } } })
+  })
+
   //spec:covers REQ-OAUTH2-144: 取得したスコープを入力済みの欄に加え、公開されていなければ手入力を案内し、失敗しても入力を保つ。
   it.each([
     [{ scopes: ['docs.read', 'docs.write'] }, 200, 'docs.read docs.write', t.scopesDiscovered],

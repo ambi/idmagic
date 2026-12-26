@@ -120,7 +120,7 @@ func (d Deps) handleListMyAgentDelegations(c *echo.Context) error {
 			return err
 		}
 	}
-	return r.Status200(c, contract.JSON(map[string]any{"delegations": response, "scope_hints": d.scopeHints(c, "")}))
+	return r.Status200(c, contract.JSON(map[string]any{"delegations": response}))
 }
 
 func (d Deps) handleGrantMyAgentDelegation(c *echo.Context) error {

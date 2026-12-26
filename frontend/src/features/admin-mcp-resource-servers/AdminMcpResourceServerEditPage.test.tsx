@@ -63,23 +63,22 @@ describe('AdminMcpResourceServerEditPage', () => {
     expect(form.querySelector('details')).not.toHaveAttribute('open')
   })
 
-  //spec:covers REQ-OAUTH2-097: スコープを減らしたときは、API で登録した影響度を残したスコープの分だけ引き継ぐ。
-  it('keeps the hints of the remaining scopes', async () => {
+  //spec:covers REQ-OAUTH2-145: スコープと説明を変えたときは、残したスコープの説明だけを送る。
+  it('sends the descriptions of the remaining scopes', async () => {
     const saved = recordUpdates()
-    const read = { changes: 'none' as const, personal_data: false }
     await renderWithRouter(
       <AdminMcpResourceServerEditPage
         csrfToken="csrf"
         resourceServer={{
           ...resourceServer,
-          scope_hints: {
-            'files:read': read,
-            'files:write': { changes: 'reversible', personal_data: false },
-          },
+          scope_descriptions: { 'files:read': { ja: '読む' }, 'files:write': { ja: '書く' } },
         }}
       />,
     )
     fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
+    fireEvent.change(screen.getByLabelText(`files:read: ${t.scopeDescriptionEn}`), {
+      target: { value: 'Read' },
+    })
     fireEvent.click(screen.getByRole('button', { name: t.update }))
     await waitFor(() =>
       expect(saved).toEqual([
@@ -87,7 +86,7 @@ describe('AdminMcpResourceServerEditPage', () => {
           name: 'Example MCP',
           state: 'active',
           scopes: ['files:read'],
-          scope_hints: { 'files:read': read },
+          scope_descriptions: { 'files:read': { ja: '読む', en: 'Read' } },
         },
       ]),
     )

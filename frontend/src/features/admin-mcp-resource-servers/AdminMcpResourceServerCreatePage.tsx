@@ -18,8 +18,15 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
+import type { ScopeDescriptions } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { assignmentsURL, listURL, ScopesField } from './AdminMcpResourceServersShared'
+import {
+  assignmentsURL,
+  listURL,
+  ScopeDescriptionFields,
+  scopeDescriptionsInput,
+  ScopesField,
+} from './AdminMcpResourceServersShared'
 
 // resource は RFC 8707 のリソース指示子（フラグメントのない絶対 URI）である。
 const schema = formSchema({
@@ -39,6 +46,7 @@ export function AdminMcpResourceServerCreatePage({
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const [form, setForm] = useState({ name: '', resource: '', scopes: '' })
+  const [descriptions, setDescriptions] = useState<ScopeDescriptions>({})
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const validation = useFormValidation(schema, form)
@@ -52,11 +60,15 @@ export function AdminMcpResourceServerCreatePage({
     }
     setError('')
     setSaving(true)
+    const scopeDescriptions = scopeDescriptionsInput(data.scopes, descriptions)
     try {
       const server = await createMcpResourceServer(csrfToken, {
         name: data.name,
         resource: data.resource,
         scopes: data.scopes,
+        ...(Object.keys(scopeDescriptions).length > 0
+          ? { scope_descriptions: scopeDescriptions }
+          : {}),
       })
       window.location.assign(assignmentsURL(server.id))
     } catch (cause) {
@@ -122,6 +134,11 @@ export function AdminMcpResourceServerCreatePage({
             onChange={(update) =>
               setForm((current) => ({ ...current, scopes: update(current.scopes) }))
             }
+          />
+          <ScopeDescriptionFields
+            scopes={[...new Set(parseScopes(form.scopes))]}
+            value={descriptions}
+            onChange={setDescriptions}
           />
           <div className="flex gap-2.5">
             <Button type="submit" disabled={saving || !validation.data}>

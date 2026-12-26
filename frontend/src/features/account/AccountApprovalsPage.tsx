@@ -6,7 +6,6 @@ import {
   type AccountApprovalRequest,
 } from '../../api'
 import { AccountShell } from '../../components/AccountShell'
-import { ImpactDisclaimer, PermissionImpact } from '../../components/PermissionImpact'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -176,7 +175,6 @@ export function AccountApprovalsPresentation({
                         className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-700"
                       >
                         {scope}
-                        <PermissionImpact impact={request.scope_hints?.[scope]} />
                       </div>
                     ))}
                   </div>
@@ -191,7 +189,6 @@ export function AccountApprovalsPresentation({
                   ).map((type) => (
                     <div key={type}>
                       <p>{type}</p>
-                      <PermissionImpact impact={request.detail_impacts?.[type]} />
                     </div>
                   ))}
                   <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-slate-950 p-3 text-xs text-slate-100">
@@ -206,7 +203,6 @@ export function AccountApprovalsPresentation({
                   <p className="font-mono text-xs">{request.tool_name}</p>
                 </div>
               ) : null}
-              <ImpactDisclaimer />
               <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
                 <Button
                   type="button"

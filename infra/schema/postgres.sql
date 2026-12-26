@@ -786,11 +786,11 @@ CREATE TABLE mcp_resource_servers (
         CHECK (state IN ('active', 'disabled')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    scope_hints JSONB,
     access_token_ttl_seconds INTEGER NOT NULL DEFAULT 600 CHECK (access_token_ttl_seconds BETWEEN 60 AND 600),
     dpop_bound_access_tokens_required BOOLEAN NOT NULL DEFAULT true,
     client_id TEXT,
     downstream JSONB,
+    scope_descriptions JSONB,
     CONSTRAINT mcp_resource_servers_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT mcp_resource_servers_tenant_resource_unique

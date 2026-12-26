@@ -21,13 +21,13 @@ import (
 )
 
 type mcpResourceServerRequest struct {
-	ScopeHints            map[string]*oauthdomain.PermissionImpact `json:"scope_hints"`
-	Resource              string                                   `json:"resource"`
-	Name                  string                                   `json:"name"`
-	Scopes                []string                                 `json:"scopes"`
-	State                 oauthdomain.McpResourceServerState       `json:"state"`
-	AccessTokenTTLSeconds *int32                                   `json:"access_token_ttl_seconds"`
-	DPoPRequired          *bool                                    `json:"dpop_bound_access_tokens_required"`
+	ScopeDescriptions     map[string]oauthdomain.ScopeDescription `json:"scope_descriptions"`
+	Resource              string                                  `json:"resource"`
+	Name                  string                                  `json:"name"`
+	Scopes                []string                                `json:"scopes"`
+	State                 oauthdomain.McpResourceServerState      `json:"state"`
+	AccessTokenTTLSeconds *int32                                  `json:"access_token_ttl_seconds"`
+	DPoPRequired          *bool                                   `json:"dpop_bound_access_tokens_required"`
 	// ClientID と Downstream は承認とトークン交換の設定である (REQ-OAUTH2-143)。更新では、省略した項目を保ち、
 	// client_id の空文字列と downstream の null で外す。
 	ClientID   *string         `json:"client_id"`
@@ -53,8 +53,8 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 	if m.Downstream != nil {
 		response["downstream"] = m.Downstream
 	}
-	if len(m.ScopeHints) > 0 {
-		response["scope_hints"] = toPermissionImpactResponses(m.ScopeHints)
+	if len(m.ScopeDescriptions) > 0 {
+		response["scope_descriptions"] = m.ScopeDescriptions
 	}
 	return response
 }
@@ -93,8 +93,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	actor, err := d.RequireAdmin(c)
-	if err != nil {
+	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 
@@ -128,8 +127,8 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		scopes = []string{}
 	}
 	m := &oauthdomain.McpResourceServer{
-		ScopeHints: req.ScopeHints,
-		TenantID:   tenantID, ID: id, Resource: req.Resource,
+		ScopeDescriptions: req.ScopeDescriptions,
+		TenantID:          tenantID, ID: id, Resource: req.Resource,
 		Name: req.Name, Scopes: scopes, State: state,
 		CreatedAt: now, UpdatedAt: now,
 		AccessTokenTTLSeconds: oauthdomain.DefaultMcpAccessTokenTTLSeconds,
@@ -154,7 +153,6 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.McpResourceServerRepo.Save(c.Request().Context(), m); err != nil {
 		return err
 	}
-	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", m.ID, nil, resourceImpact(m))
 	return support.NoStoreJSON(c, http.StatusCreated, toMcpResourceServerResponse(m))
 }
 
@@ -190,8 +188,7 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	actor, err := d.RequireAdmin(c)
-	if err != nil {
+	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 
@@ -207,10 +204,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if err := support.DecodeStrictJSON(c.Request(), &req); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The JSON request body is invalid.")
 	}
-	before := resourceImpact(existing)
-	if req.ScopeHints != nil {
-		existing.ScopeHints = req.ScopeHints
-	}
 	// resource (canonical URI) は不変 — 発行済みトークンの aud 意味が変わるため更新不可。
 	expectedUpdatedAt := existing.UpdatedAt
 	if req.Name != "" {
@@ -218,6 +211,11 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.Scopes != nil {
 		existing.Scopes = req.Scopes
+	}
+	if req.ScopeDescriptions != nil {
+		existing.ScopeDescriptions = req.ScopeDescriptions
+	} else {
+		existing.ScopeDescriptions = existing.ScopeDescriptionsFor(existing.Scopes)
 	}
 	if req.State != "" {
 		existing.State = req.State
@@ -248,7 +246,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if !saved {
 		return support.WriteProblem(c, http.StatusConflict, "resource_server_conflict", "The resource server changed. Reload and retry.")
 	}
-	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", existing.ID, before, resourceImpact(existing))
 	return support.NoStoreJSON(c, http.StatusOK, toMcpResourceServerResponse(existing))
 }
 
@@ -256,20 +253,14 @@ func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	actor, err := d.RequireAdmin(c)
-	if err != nil {
+	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
 
 	ctx, tenantID := c.Request().Context(), support.RequestTenantID(c)
-	existing, err := d.McpResourceServerRepo.FindByID(ctx, tenantID, c.Param("id"))
-	if err != nil {
-		return err
-	}
 	if err := d.McpResourceServerRepo.Delete(ctx, tenantID, c.Param("id")); err != nil {
 		return err
 	}
-	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", c.Param("id"), resourceImpact(existing), nil)
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
 }

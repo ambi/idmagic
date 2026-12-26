@@ -1,17 +1,9 @@
 import type { DomainLabelsDictionary } from './lib/i18n/domainLabels.i18n'
 
-// PermissionChanges は権限が業務の状態を変えるかの度合いである。
-export type PermissionChanges = 'none' | 'reversible' | 'irreversible'
-
-export type PermissionImpact = {
-  changes: PermissionChanges
-  personal_data: boolean
-}
-
-export type ScopeHints = Record<string, PermissionImpact>
+// ScopeDescriptions は、同意の画面に示すスコープの説明である (REQ-OAUTH2-145)。
+export type ScopeDescriptions = Record<string, { ja?: string; en?: string }>
 
 export type ConsentDetailView = {
-  impact?: PermissionImpact
   type: string
   description?: string
   summary: string
@@ -605,7 +597,7 @@ export type McpDownstreamDestination = {
 export type McpResourceServer = {
   dpop_bound_access_tokens_required?: boolean
   access_token_ttl_seconds?: number
-  scope_hints?: ScopeHints
+  scope_descriptions?: ScopeDescriptions
   tenant_id: string
   id: string
   resource: string

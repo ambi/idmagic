@@ -27,6 +27,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesNotDeclared: 'MCP サーバーはスコープを公開していません。必要なら手で入力してください。',
     scopesDiscoveryFailed:
       'MCP サーバーのメタデータを読めませんでした。URL が正しいことと、IdMagic から届くサーバーが動いていることを確かめるか、スコープを手で入力してください。',
+    scopeDescriptions: 'スコープの説明',
+    scopeDescriptionsHelp:
+      'ユーザーがエージェントのアクセスを許可する画面に出ます。何ができるようになるかを書きます。空なら、スコープの名前だけが出ます。',
+    scopeDescriptionJa: '日本語の説明',
+    scopeDescriptionEn: '英語の説明',
     exchangeSettings: 'MCP Gateway との連携',
     exchangeHelp:
       'MCP Gateway は、MCP サーバーの手前でツールの呼び出しを判定する中継です。その MCP Gateway が、呼び出しごとの人の承認か、中継先に渡すトークンへの交換を行うときだけ入力します。',
@@ -74,6 +79,11 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     scopesNotDeclared: 'The MCP server does not publish any scopes. Enter them if you need them.',
     scopesDiscoveryFailed:
       "Couldn't read the metadata of the MCP server. Check that the URL is correct and that the server is running where IdMagic can reach it, or enter the scopes yourself.",
+    scopeDescriptions: 'Scope descriptions',
+    scopeDescriptionsHelp:
+      'Shown when a user is asked to allow an agent. Say what the scope lets the agent do. If empty, only the scope name is shown.',
+    scopeDescriptionJa: 'Japanese description',
+    scopeDescriptionEn: 'English description',
     exchangeSettings: 'MCP Gateway integration',
     exchangeHelp:
       'An MCP Gateway sits in front of an MCP server and decides on each tool call. Fill these in only when your gateway asks a person to approve calls or exchanges tokens for the server behind it.',

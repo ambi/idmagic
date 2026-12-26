@@ -21,7 +21,6 @@ export const Route = createFileRoute('/account/applications')({
       username: account.preferred_username ?? 'account',
       consents,
       delegations: delegations.delegations,
-      scopeHints: delegations.scope_hints,
       delegableAgents,
       isAdmin: hasAdminRole(account.roles),
     }

@@ -85,7 +85,24 @@ export function AdminMcpResourceServerDetailPage({
             <div>
               <dt className="font-medium">{fields.scopesLabel}</dt>
               <dd className="mt-1">
-                {server.scopes.length > 0 ? <code>{server.scopes.join(' ')}</code> : t.scopesNone}
+                {server.scopes.length === 0 ? t.scopesNone : null}
+                <ul className="space-y-1">
+                  {server.scopes.map((scope) => (
+                    <li key={scope}>
+                      <code>{scope}</code>
+                      {[
+                        server.scope_descriptions?.[scope]?.ja,
+                        server.scope_descriptions?.[scope]?.en,
+                      ]
+                        .filter(Boolean)
+                        .map((text) => (
+                          <span key={text} className="block text-xs text-slate-600">
+                            {text}
+                          </span>
+                        ))}
+                    </li>
+                  ))}
+                </ul>
               </dd>
             </div>
             {server.client_id ? (
