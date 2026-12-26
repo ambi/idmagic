@@ -1,10 +1,17 @@
 import { mcpAssignmentsDictionary } from '../../src/features/mcp-assignments/mcpAssignments.i18n'
-import { chooseSearchOption, setSelectValue, uiOrigin, waitForPage, waitForText } from './fixtures'
+import {
+  chooseSearchOption,
+  setSelectValue,
+  uiOrigin,
+  waitForPage,
+  waitForText,
+  type Page,
+} from './fixtures'
 
 const labels = mcpAssignmentsDictionary.en
 
 // connectionPath は、表示名で登録した接続先の画面のパスを管理 API から求める。
-export async function connectionPath(view: Bun.WebView, name: string): Promise<string> {
+export async function connectionPath(view: Page, name: string): Promise<string> {
   const id = await view.evaluate<string>(`(async () => {
     const api = await import('/src/api.ts')
     const servers = await api.listMcpResourceServers()
@@ -15,7 +22,7 @@ export async function connectionPath(view: Bun.WebView, name: string): Promise<s
 
 // assignServer は、接続先の画面で未割当の主体に割り当てる。scopes を省くと「すべて」のままにする。
 export async function assignServer(
-  view: Bun.WebView,
+  view: Page,
   path: string,
   kind: 'user' | 'group' | 'agent',
   name: string,

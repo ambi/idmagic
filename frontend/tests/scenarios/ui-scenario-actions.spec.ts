@@ -12,7 +12,6 @@ import { adminMcpResourceServersDictionary } from '../../src/features/admin-mcp-
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
 import { adminTenantAttributesDictionary } from '../../src/features/admin-tenants/AdminTenantAttributesPage.i18n'
 import { adminUsersDictionary } from '../../src/features/admin-users/AdminUsersPage.i18n'
-import { brandingTabDictionary } from '../../src/features/admin-settings/BrandingTab.i18n'
 import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import { consentPageDictionary } from '../../src/features/auth-flow/ConsentPage.i18n'
 import { credentialFlowDictionary } from '../../src/features/admin-agents/credentialFlow.i18n'
@@ -23,7 +22,7 @@ import { passwordRecoveryDictionary } from '../../src/features/auth-flow/Passwor
 // 主要ユースケース追跡: REQ-AUTHENTICATION-013。
 import { expect, test } from 'bun:test'
 import {
-  openWebView,
+  openPage,
   authorizePath,
   clickButtonByAnyText,
   clickEnabledButtonByText,
@@ -48,13 +47,13 @@ import {
   waitForPage,
   waitForUrl,
   waitForEmailURL,
-  waitForInputValue,
   waitForText,
   totpCode,
+  type Page,
 } from './fixtures'
 
 async function waitForPaginationPage(
-  view: Bun.WebView,
+  view: Page,
   expected: number,
   timeoutMs = 15_000,
 ): Promise<number> {
@@ -73,7 +72,7 @@ async function waitForPaginationPage(
 }
 
 test('account profile can be updated from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/account/profile', 'account-profile')
 
@@ -94,7 +93,7 @@ test('account profile can be updated from the browser', async () => {
 }, 60_000)
 
 test('account data export is triggered from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/account/data', 'account-data')
     await view.evaluate(`(() => {
@@ -122,7 +121,7 @@ test('account data export is triggered from the browser', async () => {
 }, 60_000)
 
 test('admin general settings can be updated from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/settings', 'admin-settings')
 
@@ -138,60 +137,8 @@ test('admin general settings can be updated from the browser', async () => {
   }
 }, 60_000)
 
-// 1x1 の PNG。サーバーは形式を検証するので、署名だけでなく画像として完結したものを送る。
-const logoPNGBase64 =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
-
-//spec:covers REQ-TENANCY-004, EX-TENANCY-004-03: 管理画面からアップロードしたロゴの realm 配下の logo_url が、開発用ゲートウェイ越しに同じ PNG を返す。
-test('admin logo upload is served back through the gateway under the realm', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
-  const logoPreview = `document.querySelector('img[src*="/tenant-branding-assets/logo/"]')?.getAttribute('src') ?? ''`
-  try {
-    await navigateAndLogin(view, '/admin/settings', 'admin-settings')
-    await clickButtonByText(view, adminSettingsDictionary.en.tabBrandingLabel)
-    await waitForText(view, brandingTabDictionary.en.logoHint)
-
-    // 非表示の file input へ File を渡し、Upload ボタンから選んだときと同じ change を起こす。
-    await view.evaluate(`(() => {
-      const bytes = Uint8Array.from(atob(${JSON.stringify(logoPNGBase64)}), (c) => c.charCodeAt(0))
-      const input = document.querySelector('input[type="file"]')
-      const transfer = new DataTransfer()
-      transfer.items.add(new File([bytes], 'logo.png', { type: 'image/png' }))
-      input.files = transfer.files
-      input.dispatchEvent(new Event('change', { bubbles: true }))
-    })()`)
-
-    let logoURL = ''
-    const deadline = Date.now() + 15_000
-    while (logoURL === '' && Date.now() < deadline) {
-      logoURL = String(await view.evaluate(logoPreview))
-      if (logoURL === '') await Bun.sleep(POLL_INTERVAL_MS)
-    }
-    expect(logoURL).toMatch(/^\/realms\/default\/tenant-branding-assets\/logo\/[^/]+$/)
-
-    // ゲートウェイが転送しなければ SPA の index.html が 200 で返るので、状態番号ではなく
-    // Content-Type と本文のバイト列で backend まで届いたことを確かめる。
-    const response = await fetch(`${uiOrigin}${logoURL}`)
-    expect(response.status).toBe(200)
-    expect(response.headers.get('content-type')).toBe('image/png')
-    expect(
-      Buffer.from(await response.arrayBuffer()).equals(Buffer.from(logoPNGBase64, 'base64')),
-    ).toBe(true)
-  } finally {
-    // default テナントの branding を後続のテストへ残さない。
-    if (String(await view.evaluate(logoPreview)) !== '') {
-      await clickButtonByText(view, brandingTabDictionary.en.remove)
-      const deadline = Date.now() + 15_000
-      while (String(await view.evaluate(logoPreview)) !== '' && Date.now() < deadline) {
-        await Bun.sleep(POLL_INTERVAL_MS)
-      }
-    }
-    view.close()
-  }
-}, 60_000)
-
 test('admin can create a shared SAML identity provider profile', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLogin(
       view,
@@ -203,7 +150,9 @@ test('admin can create a shared SAML identity provider profile', async () => {
     await setInputValue(view, '#saml-profile-name', profileName)
     await clickEnabledButtonByText(view, adminUsersDictionary.en.add)
 
-    await waitForInputValue(view, profileName)
+    // 入力した名前は作成画面にも残るので、保存後の画面へ移ったことを先に確かめる。
+    await waitForPage(view, 'admin-saml-idp-profile-detail')
+    await waitForText(view, profileName)
     await waitForText(view, adminSettingsDictionary.en.samlProfileSharedLabel)
   } finally {
     view.close()
@@ -211,7 +160,7 @@ test('admin can create a shared SAML identity provider profile', async () => {
 }, 60_000)
 
 test('admin API access token lifecycle works with selected SCIM scopes', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/api-tokens', 'admin-api-tokens')
     await waitForText(view, adminSettingsDictionary.en.connectionInfoHeading)
@@ -256,7 +205,7 @@ test('admin API access token lifecycle works with selected SCIM scopes', async (
 // selectMcpResourceServerRow は、URI が一致する行を選び、その行の削除ボタンが詳細の欄に
 // 現れるまで待つ。表示名は前の実行の残りと重なりうるので、行は URI で特定する。
 async function selectMcpResourceServerRow(
-  view: Bun.WebView,
+  view: Page,
   resource: string,
   deleteButton: string,
   timeoutMs = 10_000,
@@ -277,7 +226,7 @@ async function selectMcpResourceServerRow(
 }
 
 test('admin MCP resource server lifecycle works from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/mcp-resource-servers', 'admin-mcp-resource-servers')
 
@@ -333,7 +282,7 @@ test('admin MCP resource server lifecycle works from the browser', async () => {
 }, 60_000)
 
 test('admin signing key rotation action is available to tenant admins', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/keys', 'admin-keys')
     await waitForText(view, adminKeysDictionary.en.pageTitle)
@@ -347,9 +296,9 @@ test('admin signing key rotation action is available to tenant admins', async ()
 }, 60_000)
 
 test('account connected application consent can be revoked from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
-    // 先に account audience でログインして browser session を確立する。新規 WebView
+    // 先に account audience でログインして browser session を確立する。新規の画面
     // から直接 /authorize を開くとログインコンテキストが作られる前に SPA route を読むため、
     // consent の受理経路を安定して観測できない。
     await navigateAndLogin(view, '/account/applications', 'account-applications')
@@ -398,7 +347,7 @@ test('account connected application consent can be revoked from the browser', as
 }, 60_000)
 
 test('account TOTP enrollment and removal step-up work from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/account/security', 'account-security')
 
@@ -422,16 +371,16 @@ test('account TOTP enrollment and removal step-up work from the browser', async 
 }, 60_000)
 
 test('account session list can revoke a different browser session', async () => {
-  const otherSession = await openWebView({ width: 1280, height: 1200 })
+  const otherSession = await openPage()
   try {
     await navigateAndLogin(otherSession, '/account', 'account-home')
   } finally {
     otherSession.close()
   }
 
-  // Chrome backend は 1 プロセス内の WebView で Cookie を共有する。先の WebView を閉じて
-  // プロセスを替えてから current session を作れば、サーバー上には独立した 2 session が残る。
-  const currentSession = await openWebView({ width: 1280, height: 1800 })
+  // 画面は開くたびに空の Cookie から始まる。先の画面を閉じてから current session を作れば、
+  // サーバー上には独立した 2 session が残る。
+  const currentSession = await openPage()
   try {
     await navigateAndLogin(currentSession, '/account', 'account-home')
     await currentSession.navigate(`${uiOrigin}/account/activity`)
@@ -478,7 +427,7 @@ test('account session list can revoke a different browser session', async () => 
 const USER_AUTHENTICATED_LABEL = 'User authentication succeeded'
 
 test('admin audit log can be filtered and export can be triggered', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/audit_events', 'admin-audit-events')
     await view.evaluate(`(() => {
@@ -532,7 +481,7 @@ test('admin audit log can be filtered and export can be triggered', async () => 
 }, 60_000)
 
 test('system audit export can be requested and canceled', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLoginAsSystemAdmin(view, '/system/audit-events', 'system-audit-events')
     await clickButtonByText(view, adminAuditEventsDictionary.en.exportAction)
@@ -548,7 +497,7 @@ test('system audit export can be requested and canceled', async () => {
 }, 60_000)
 
 test('admin audit pagination preserves addressable history and supports both ends', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/audit_events?limit=1', 'admin-audit-events')
     const totalPages = await waitForPaginationPage(view, 1)
@@ -586,7 +535,7 @@ test('admin audit pagination preserves addressable history and supports both end
 }, 90_000)
 
 test('admin user attribute schema can add and delete a custom attribute', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/tenant/attributes', 'admin-tenant-attributes')
 
@@ -618,10 +567,10 @@ test('admin user attribute schema can add and delete a custom attribute', async 
 }, 60_000)
 
 // REQ-IDMANAGEMENT-017 / EX-IDMANAGEMENT-017-01, EX-IDMANAGEMENT-017-02, EX-IDMANAGEMENT-017-03.
-// 実際のブラウザーが行うリンクの GET が確定を起こさないこと、確定が一度きりであることを、
+// 画面のリンクを開く GET が確定を起こさないこと、確定が一度きりであることを、
 // 配線されたルートと SMTP 受信先を通して確かめる。
 test('account email change confirms through the local SMTP sink', async () => {
-  const view = await openWebView({ width: 1280, height: 2000 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/account/emails', 'account-emails')
 
@@ -652,10 +601,10 @@ test('account email change confirms through the local SMTP sink', async () => {
 }, 60_000)
 
 // REQ-AUTHENTICATION-016 / EX-AUTHENTICATION-016-01, EX-AUTHENTICATION-016-03, EX-AUTHENTICATION-016-04。
-// 実際のブラウザーが行うリンクの GET が消費を起こさないこと、確定が一度きりであることを、
+// 画面のリンクを開く GET が消費を起こさないこと、確定が一度きりであることを、
 // 配線されたルートと SMTP 受信先を通して確かめる。
 test('password reset succeeds through the local SMTP sink without external mail', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
+  const view = await openPage()
   try {
     const suffix = Date.now()
     const username = `reset-e2e-${suffix}`
@@ -703,7 +652,7 @@ test('password reset succeeds through the local SMTP sink without external mail'
 }, 60_000)
 
 test('admin application lifecycle and agent credential binding work from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 2400 })
+  const view = await openPage()
   try {
     const suffix = Date.now()
     const appName = `E2E OIDC App ${suffix}`
@@ -785,7 +734,7 @@ test('admin application lifecycle and agent credential binding work from the bro
 }, 90_000)
 
 test('admin user list opens a user detail page', async () => {
-  const view = await openWebView({ width: 1280, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/admin/users', 'admin-users')
     // 一覧で先頭ユーザーが選択され、右ペインの「詳細」から専用詳細画面へ遷移する。
@@ -805,7 +754,7 @@ test('admin user list opens a user detail page', async () => {
 // (Enrollment-required flow への実際の接続 = 次回ログインでの強制は、
 // backend/shared/http/server_http の Go E2E テストで固定済み。)
 test('admin can reset a user authenticator from the browser', async () => {
-  const view = await openWebView({ width: 1280, height: 2200 })
+  const view = await openPage()
   try {
     await navigateAndLogin(view, '/account/security', 'account-security')
     await clickButtonByText(view, accountSecurityDictionary.en.setUpTotp)

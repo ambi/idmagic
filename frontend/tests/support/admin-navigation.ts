@@ -1,4 +1,5 @@
 import { shellDictionary } from '../../src/components/shell.i18n'
+import type { Page } from './page'
 import { POLL_INTERVAL_MS } from './polling'
 
 // 製品のメニュー定義から生成せず、E2E がたどる表示名と遷移先を固定する。
@@ -71,7 +72,7 @@ export const adminNavigationPages = [
 type AdminNavigationPage = (typeof adminNavigationPages)[number]
 
 export async function clickAdminNavigation(
-  view: Pick<Bun.WebView, 'evaluate'>,
+  view: Pick<Page, 'evaluate'>,
   page: AdminNavigationPage,
 ): Promise<void> {
   const state = await view.evaluate(`(() => {
@@ -108,7 +109,7 @@ export async function clickAdminNavigation(
 // 項目名を、移った先の画面の見出しとタブの題名の先頭に見つけるまで待つ (REQ-FRONTEND-010)。
 // 表示言語は実行環境で決まるので、項目の日英どちらかの名前と一致すればよい。
 export async function waitForPageNamedAfter(
-  view: Bun.WebView,
+  view: Page,
   page: AdminNavigationPage,
   timeoutMs = 10_000,
 ): Promise<void> {

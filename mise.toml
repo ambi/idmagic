@@ -209,12 +209,12 @@ bun run tools/changed-packages/src/verify.ts changed "$@"
 '''
 
 [tasks.verify-full]
-description = "Run standard verification, OpenLDAP tests, and browser end-to-end tests"
+description = "Run standard verification, OpenLDAP tests, UI scenarios, and browser end-to-end tests"
 # ブラウザー統合だけが要求するスタック起動 (Go のビルド、API、Vite 開発サーバー、初期データ)
 # を、静的検査と単体テストのたびに毎回組み合わせる理由はない。通常のゲートからは外し、
 # ここと CI の独立した job が後退検出を持つ。
 # OpenLDAP の実物を使う結合試験と E2E も、Docker を必要とする専用タスクで実行する。
-run = "mise run -c verify ::: test-go-openldap ::: test-ui-e2e"
+run = "mise run -c verify ::: test-go-openldap ::: test-ui-scenarios ::: test-ui-e2e"
 
 # rebase 後の統合の検証。両側は各自のツリーで検証済みなので、両側の変更が届く層と
 # パッケージの共通部分だけを再実行する。引数は rebase 前に検証したソースのコミット。
@@ -1245,6 +1245,30 @@ if [ "$#" -ge 2 ]; then
   bun test --config=tests/e2e/bunfig.toml "$1" -t "$2"
 else
   bun test --config=tests/e2e/bunfig.toml "$1"
+fi
+'''
+
+[tasks.test-ui-scenarios]
+# 画面のコードを実際の API につなぐ検査なので、HTTP の契約を変えなくても候補にする。
+# context: targets=frontend/src,frontend/tests/scenarios,frontend/tests/support
+description = "Run UI scenarios against the real API without a browser"
+depends = ["install-ui"]
+dir = "frontend"
+run = "bun run test:scenarios"
+
+[tasks.test-ui-scenarios-file]
+description = "Run one UI scenario file"
+depends = ["install-ui"]
+dir = "frontend"
+# --config を渡す理由は test-ui-e2e-file と同じである。
+run = '''
+#!/usr/bin/env sh
+set -eu
+test "$#" -ge 1 || { echo "usage: mise run test-ui-scenarios-file -- <spec> [test name]" >&2; exit 2; }
+if [ "$#" -ge 2 ]; then
+  bun test --config=tests/scenarios/bunfig.toml "$1" -t "$2"
+else
+  bun test --config=tests/scenarios/bunfig.toml "$1"
 fi
 '''
 

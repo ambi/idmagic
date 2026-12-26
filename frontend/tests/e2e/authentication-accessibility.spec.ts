@@ -15,13 +15,13 @@ import { commonDictionary } from '../../src/lib/i18n/common.i18n'
 import {
   authorizePath,
   demo,
-  navigateAndLogin,
+  withSignedInView,
   openWebView,
   uiOrigin,
   waitForPage,
   waitForUrl,
 } from './fixtures'
-import { ACTIVATE, pressTab, SETTLE_ANIMATIONS, settleFrames, waitForCondition } from './keyboard'
+import { ACTIVATE, pressTab, FINISH_ANIMATIONS, settleFrames, waitForCondition } from './keyboard'
 
 type FocusReport = {
   label: string
@@ -64,8 +64,8 @@ async function tabUntil(view: Bun.WebView, match: string, limit = 24): Promise<v
  * 終わってから読む。途中で読むと、透明なリング (遷移の初期フレーム) を「表示が無い」と
  * 読み違える。
  */
-const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async () => {
-  const settle = ${SETTLE_ANIMATIONS}
+const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(() => {
+  const finish = ${FINISH_ANIMATIONS}
   const paint = (el) => {
     const style = getComputedStyle(el)
     return {
@@ -90,14 +90,14 @@ const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async 
 
   const elements = [...document.querySelectorAll(${JSON.stringify(selector)})].slice(${start}, ${end})
   document.activeElement?.blur?.()
-  await settle(elements)
+  finish(elements)
   const base = elements.map(paint)
 
   const report = []
   for (let index = 0; index < elements.length; index++) {
     const el = elements[index]
     el.focus()
-    await settle([el])
+    finish([el])
     const focusable = document.activeElement === el
     const focused = paint(el)
     const before = base[index]
@@ -112,7 +112,7 @@ const MEASURE_FOCUS = (selector: string, start: number, end: number) => `(async 
     const box = el.getBoundingClientRect()
     const topmost = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
     el.blur()
-    await settle([el])
+    finish([el])
     report.push({
       label: label(el), focusable, indicator,
       obscured: !(topmost === el || el.contains(topmost)),
@@ -210,118 +210,115 @@ test.each([
 ])(
   'account keyboard and focus: %s',
   async (path, marker) => {
-    const view = await openWebView({ width: 1280, height: 2000 })
-    try {
-      await navigateAndLogin(view, path, marker)
-      await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 40)
-      const report = await measureFocus(
-        view,
-        'nav a[aria-current="page"], main a[href], main button, main input, main select, main textarea',
-      )
-      expect(report.some((stop) => stop.focusable)).toBe(true)
-      expect(report.filter((stop) => stop.focusable && stop.indicator.length === 0)).toEqual([])
-      expect(report.filter((stop) => stop.focusable && stop.obscured)).toEqual([])
-      const destination = path === '/account' ? '/account/security' : '/account'
-      await tabUntil(
-        view,
-        `el.matches('nav a') && new URL(el.href).pathname.endsWith(${JSON.stringify(destination)})`,
-        60,
-      )
-      await view.press('\r')
-      await waitForPage(view, path === '/account' ? 'account-security' : 'account-home')
-    } finally {
-      view.close()
-    }
+    await withSignedInView(
+      { width: 1280, height: 2000, path: path, page: marker },
+      async (view) => {
+        await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 40)
+        const report = await measureFocus(
+          view,
+          'nav a[aria-current="page"], main a[href], main button, main input, main select, main textarea',
+        )
+        expect(report.some((stop) => stop.focusable)).toBe(true)
+        expect(report.filter((stop) => stop.focusable && stop.indicator.length === 0)).toEqual([])
+        expect(report.filter((stop) => stop.focusable && stop.obscured)).toEqual([])
+        const destination = path === '/account' ? '/account/security' : '/account'
+        await tabUntil(
+          view,
+          `el.matches('nav a') && new URL(el.href).pathname.endsWith(${JSON.stringify(destination)})`,
+          60,
+        )
+        await view.press('\r')
+        await waitForPage(view, path === '/account' ? 'account-security' : 'account-home')
+      },
+    )
   },
   90_000,
 )
 
 //spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: 管理者が表の利用者選択をキーボードで実行し、確認ダイアログ内で走査して取り消せること。
 test('admin user table and confirmation dialog can be operated with the keyboard', async () => {
-  const view = await openWebView({ width: 1600, height: 2000 })
-  try {
-    await navigateAndLogin(view, '/admin/users', 'admin-users')
-    await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 60)
-    await tabUntil(view, `el.matches('table button[aria-pressed="false"]')`, 60)
-    await view.press(ACTIVATE)
-    await waitForCondition(
-      view,
-      `document.activeElement?.getAttribute('aria-pressed') === 'true'`,
-      '焦点のある行の選択',
-    )
-    const report = await measureFocus(
-      view,
-      'table button[aria-pressed="true"], nav a[aria-current="page"]',
-    )
-    expect(report.filter((stop) => stop.focusable).length).toBeGreaterThanOrEqual(2)
-    expect(
-      report.filter((stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0)),
-    ).toEqual([])
-
-    // 最初の行を選び直して、確定の直前で取り消す。
-    await tabUntil(view, `el.matches('table tbody tr:first-child button')`, 80)
-    await view.press(ACTIVATE)
-    await tabUntil(
-      view,
-      buttonWithText([
-        adminUsersDictionary.en.disableAccount,
-        adminUsersDictionary.ja.disableAccount,
-      ]),
-      80,
-    )
-    await view.press(ACTIVATE)
-    await tabUntil(view, `el.closest('[role="dialog"]') && el.tagName === 'BUTTON'`, 10)
-    for (let index = 0; index < 4; index++) {
-      await pressTab(view)
+  await withSignedInView(
+    { width: 1600, height: 2000, path: '/admin/users', page: 'admin-users' },
+    async (view) => {
+      await tabUntil(view, `el.matches('nav a[aria-current="page"]')`, 60)
+      await tabUntil(view, `el.matches('table button[aria-pressed="false"]')`, 60)
+      await view.press(ACTIVATE)
+      await waitForCondition(
+        view,
+        `document.activeElement?.getAttribute('aria-pressed') === 'true'`,
+        '焦点のある行の選択',
+      )
+      const report = await measureFocus(
+        view,
+        'table button[aria-pressed="true"], nav a[aria-current="page"]',
+      )
+      expect(report.filter((stop) => stop.focusable).length).toBeGreaterThanOrEqual(2)
       expect(
-        await view.evaluate(`Boolean(document.activeElement?.closest('[role="dialog"]'))`),
-      ).toBe(true)
-    }
-    const dialogFocus = await measureFocus(view, '[role="dialog"] button')
-    expect(dialogFocus.filter((stop) => stop.focusable).length).toBeGreaterThanOrEqual(2)
-    expect(
-      dialogFocus.filter(
-        (stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0),
-      ),
-    ).toEqual([])
-    await tabUntil(
-      view,
-      buttonWithText([commonDictionary.en.cancel, commonDictionary.ja.cancel]),
-      4,
-    )
-    await view.press(ACTIVATE)
-    // 閉じる遷移が終わってダイアログが外れ、焦点が開いたボタンへ戻るのを待つ。
-    await waitForCondition(
-      view,
-      `document.querySelector('[role="dialog"]') === null`,
-      '取り消したダイアログの消去',
-    )
-    await waitForCondition(
-      view,
-      `document.activeElement?.textContent.trim() === ${JSON.stringify(adminUsersDictionary.en.disableAccount)}`,
-      '開いたボタンへの焦点の復帰',
-    )
-  } finally {
-    view.close()
-  }
+        report.filter((stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0)),
+      ).toEqual([])
+
+      // 最初の行を選び直して、確定の直前で取り消す。
+      await tabUntil(view, `el.matches('table tbody tr:first-child button')`, 80)
+      await view.press(ACTIVATE)
+      await tabUntil(
+        view,
+        buttonWithText([
+          adminUsersDictionary.en.disableAccount,
+          adminUsersDictionary.ja.disableAccount,
+        ]),
+        80,
+      )
+      await view.press(ACTIVATE)
+      await tabUntil(view, `el.closest('[role="dialog"]') && el.tagName === 'BUTTON'`, 10)
+      for (let index = 0; index < 4; index++) {
+        await pressTab(view)
+        expect(
+          await view.evaluate(`Boolean(document.activeElement?.closest('[role="dialog"]'))`),
+        ).toBe(true)
+      }
+      const dialogFocus = await measureFocus(view, '[role="dialog"] button')
+      expect(dialogFocus.filter((stop) => stop.focusable).length).toBeGreaterThanOrEqual(2)
+      expect(
+        dialogFocus.filter(
+          (stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0),
+        ),
+      ).toEqual([])
+      await tabUntil(
+        view,
+        buttonWithText([commonDictionary.en.cancel, commonDictionary.ja.cancel]),
+        4,
+      )
+      await view.press(ACTIVATE)
+      // 閉じる遷移が終わってダイアログが外れ、焦点が開いたボタンへ戻るのを待つ。
+      await waitForCondition(
+        view,
+        `document.querySelector('[role="dialog"]') === null`,
+        '取り消したダイアログの消去',
+      )
+      await waitForCondition(
+        view,
+        `document.activeElement?.textContent.trim() === ${JSON.stringify(adminUsersDictionary.en.disableAccount)}`,
+        '開いたボタンへの焦点の復帰',
+      )
+    },
+  )
 }, 90_000)
 
 //spec:covers WCAG22-KEYBOARD, WCAG22-FOCUS: 管理者の共通フォームの入力欄に実キーで到達し、フォーカスした欄へ入力できること。
 test('admin creation form is reachable and usable with the keyboard', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
-  try {
-    await navigateAndLogin(view, '/admin/users/new', 'admin-user-create')
-    await tabUntil(view, `el.matches('#preferred_username')`, 60)
-    await view.type('wcag-keyboard')
-    expect(await view.evaluate(`document.activeElement.value`)).toBe('wcag-keyboard')
-    const report = await measureFocus(view, '#preferred_username, #password')
-    expect(report.filter((stop) => stop.focusable)).toHaveLength(2)
-    expect(
-      report.filter((stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0)),
-    ).toEqual([])
-  } finally {
-    view.close()
-  }
+  await withSignedInView(
+    { width: 1280, height: 1600, path: '/admin/users/new', page: 'admin-user-create' },
+    async (view) => {
+      await tabUntil(view, `el.matches('#preferred_username')`, 60)
+      await view.type('wcag-keyboard')
+      expect(await view.evaluate(`document.activeElement.value`)).toBe('wcag-keyboard')
+      const report = await measureFocus(view, '#preferred_username, #password')
+      expect(report.filter((stop) => stop.focusable)).toHaveLength(2)
+      expect(
+        report.filter((stop) => stop.focusable && (stop.obscured || stop.indicator.length === 0)),
+      ).toEqual([])
+    },
+  )
 }, 90_000)
 
 //spec:covers WCAG22-FOCUS: 走査で止まる要素はどれも、視認できるフォーカス表示を持ち、他の要素に

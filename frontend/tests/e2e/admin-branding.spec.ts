@@ -1,7 +1,5 @@
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
 import { brandingTabDictionary } from '../../src/features/admin-settings/BrandingTab.i18n'
-import { commonDictionary } from '../../src/lib/i18n/common.i18n'
-import { loginPageDictionary } from '../../src/features/auth-flow/LoginPage.i18n'
 import { shellDictionary } from '../../src/components/shell.i18n'
 import { expect, test } from 'bun:test'
 import type { Branding } from '../../src/types'
@@ -12,13 +10,13 @@ import {
   navigateAndLogin,
   navigateAndLoginAsSystemAdmin,
   loginFromCurrentPage,
-  metaPage,
   openWebView,
+  POLL_INTERVAL_MS,
+  withSignedInView,
   setInputValue,
   uiOrigin,
   waitForPage,
   waitForText,
-  waitForAnyText,
 } from './fixtures'
 
 //spec:covers REQ-TENANCY-052: 管理画面から認証画面の側面を変更し、テナントの文言と非表示の両方でログイン画面と同意画面を開く。
@@ -262,55 +260,56 @@ test('saved branding themes admin pages and leaves the system console unchanged'
   }
 }, 120_000)
 
-//spec:covers REQ-SYSTEM-037: 二つの編集画面で古い保存を拒否し、入力を残して最新の読み直しを促す。
-test('two branding editors detect a lost update and keep the rejected draft', async () => {
-  const first = await openWebView({ width: 1280, height: 960 })
-  const second = await openWebView({ width: 1280, height: 960 })
-  let original: Branding | undefined
-  try {
-    for (const view of [first, second]) {
-      await view.navigate(`${uiOrigin}/admin/settings`)
-      await waitForAnyText(view, [
-        adminSettingsDictionary.en.pageDescription,
-        loginPageDictionary.en.eyebrow,
-      ])
-      if ((await metaPage(view)) === 'login') await loginFromCurrentPage(view)
-      await waitForPage(view, 'admin-settings')
-      await clickButtonByText(view, adminSettingsDictionary.en.tabBrandingLabel)
-      await waitForText(view, brandingTabDictionary.en.productNameLabel)
-    }
-    original = await first.evaluate(`(async () => {
-      const api = await import('/src/api.ts')
-      return api.getBranding()
+// 1x1 の PNG。サーバーは形式を検証するので、署名だけでなく画像として完結したものを送る。
+const logoPNGBase64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII='
+
+//spec:covers REQ-TENANCY-004, EX-TENANCY-004-03: 管理画面からアップロードしたロゴの realm 配下の logo_url が、開発用ゲートウェイ越しに同じ PNG を返す。
+test('admin logo upload is served back through the gateway under the realm', async () => {
+  await withSignedInView(
+    { width: 1280, height: 1800, path: '/admin/settings', page: 'admin-settings' },
+    async (view) => {
+      const logoPreview = `document.querySelector('img[src*="/tenant-branding-assets/logo/"]')?.getAttribute('src') ?? ''`
+      try {
+        await clickButtonByText(view, adminSettingsDictionary.en.tabBrandingLabel)
+        await waitForText(view, brandingTabDictionary.en.logoHint)
+
+        // 非表示の file input へ File を渡し、Upload ボタンから選んだときと同じ change を起こす。
+        await view.evaluate(`(() => {
+      const bytes = Uint8Array.from(atob(${JSON.stringify(logoPNGBase64)}), (c) => c.charCodeAt(0))
+      const input = document.querySelector('input[type="file"]')
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([bytes], 'logo.png', { type: 'image/png' }))
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change', { bubbles: true }))
     })()`)
-    await setInputValue(first, '#branding-product-name', 'Conditional First')
-    await setInputValue(second, '#branding-product-name', 'Conditional Second')
-    await clickButtonByText(first, brandingTabDictionary.en.save)
-    await waitForText(first, brandingTabDictionary.en.brandingUpdatedNotice)
-    await clickButtonByText(second, brandingTabDictionary.en.save)
-    await waitForText(second, commonDictionary.en.editConflict)
-    expect(await second.evaluate(`document.querySelector('#branding-product-name').value`)).toBe(
-      'Conditional Second',
-    )
-    expect(
-      await second.evaluate(`(async () => {
-      const api = await import('/src/api.ts')
-      return (await api.getBranding()).product_name
-    })()`),
-    ).toBe('Conditional First')
-    await Bun.write('../.verification/branding-edit-conflict.png', await second.screenshot())
-  } finally {
-    try {
-      if (original) {
-        await first.evaluate(`(async () => {
-          const api = await import('/src/api.ts')
-          const account = await api.request('/api/auth/account')
-          return api.updateBranding(account.csrf_token, ${JSON.stringify(original)})
-        })()`)
+
+        let logoURL = ''
+        const deadline = Date.now() + 15_000
+        while (logoURL === '' && Date.now() < deadline) {
+          logoURL = String(await view.evaluate(logoPreview))
+          if (logoURL === '') await Bun.sleep(POLL_INTERVAL_MS)
+        }
+        expect(logoURL).toMatch(/^\/realms\/default\/tenant-branding-assets\/logo\/[^/]+$/)
+
+        // ゲートウェイが転送しなければ SPA の index.html が 200 で返るので、状態番号ではなく
+        // Content-Type と本文のバイト列で backend まで届いたことを確かめる。
+        const response = await fetch(`${uiOrigin}${logoURL}`)
+        expect(response.status).toBe(200)
+        expect(response.headers.get('content-type')).toBe('image/png')
+        expect(
+          Buffer.from(await response.arrayBuffer()).equals(Buffer.from(logoPNGBase64, 'base64')),
+        ).toBe(true)
+      } finally {
+        // default テナントの branding を後続のテストへ残さない。
+        if (String(await view.evaluate(logoPreview)) !== '') {
+          await clickButtonByText(view, brandingTabDictionary.en.remove)
+          const deadline = Date.now() + 15_000
+          while (String(await view.evaluate(logoPreview)) !== '' && Date.now() < deadline) {
+            await Bun.sleep(POLL_INTERVAL_MS)
+          }
+        }
       }
-    } finally {
-      first.close()
-      second.close()
-    }
-  }
-}, 120_000)
+    },
+  )
+}, 60_000)

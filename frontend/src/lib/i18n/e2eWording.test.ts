@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { loadDictionaries } from '../../test/dictionaries'
 import { SUPPORTED_LOCALES } from './locale'
 
-const e2eRoot = resolve(import.meta.dirname, '../../../tests/e2e')
+const testsRoot = resolve(import.meta.dirname, '../../../tests')
 
 // pattern は値の正規表現を一度だけ作って持つ。リテラルごとに全項目の正規表現を作り直すと、
 // 並列で動く検査の中でテストが制限時間を超える。
@@ -70,7 +70,7 @@ function findWording(text: string, line: string, entries: Entry[]): Entry | unde
   )
 }
 
-describe('browser E2E specs', () => {
+describe('screen specs', () => {
   // E2E が画面の文言を直書きすると、辞書の文言を変えるたびに E2E だけが壊れ、全件を
   // ブラウザーで流すまで見つからない。辞書の値と同じ文字列は辞書から参照させる。
   it('take screen wording from the dictionaries instead of string literals', async () => {
@@ -86,14 +86,15 @@ describe('browser E2E specs', () => {
           })),
       ),
     )
-    const files = await Array.fromAsync(new Bun.Glob('*.ts').scan({ cwd: e2eRoot }))
+    const files = await Array.fromAsync(
+      new Bun.Glob('{e2e,scenarios,support}/**/*.ts').scan({ cwd: testsRoot }),
+    )
     const violations: string[] = []
     for (const file of files.sort()) {
-      const source = await Bun.file(resolve(e2eRoot, file)).text()
+      const source = await Bun.file(resolve(testsRoot, file)).text()
       for (const { line, content, text } of literals(source)) {
         const entry = findWording(text, content, entries)
-        if (entry)
-          violations.push(`tests/e2e/${file}:${line}: ${JSON.stringify(text)} = ${entry.ref}`)
+        if (entry) violations.push(`tests/${file}:${line}: ${JSON.stringify(text)} = ${entry.ref}`)
       }
     }
 

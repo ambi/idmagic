@@ -5,13 +5,14 @@ import {
   clickButtonByText,
   selectDisplayLanguage,
   navigateAndLogin,
-  openWebView,
+  openPage,
   registerMicrosoft365InPage,
   removeEntraFederationInPage,
   setInputValue,
   uiOrigin,
   waitForPage,
   waitForText,
+  type Page,
 } from './fixtures'
 
 const domain = 'xml-rollover.example.test'
@@ -26,7 +27,7 @@ type ListedKey = {
   certificate_fingerprint_sha256?: string
 }
 
-async function xmlKeys(view: Bun.WebView): Promise<ListedKey[]> {
+async function xmlKeys(view: Page): Promise<ListedKey[]> {
   return JSON.parse(
     (await view.evaluate(`(async () => {
       const api = await import('/src/api.ts')
@@ -37,7 +38,7 @@ async function xmlKeys(view: Bun.WebView): Promise<ListedKey[]> {
 
 // readBackObservation は、Graph の読み戻しが書き出す観測文書を、ドメインの詳細が示す期待値から作る。
 // 実テナントの代わりに、管理者が更新のコマンドを Entra に適用した結果を表す。
-async function readBackObservation(view: Bun.WebView, applicationID: string): Promise<string> {
+async function readBackObservation(view: Page, applicationID: string): Promise<string> {
   return (await view.evaluate(`(async () => {
     const api = await import('/src/api.ts')
     const detail = await api.getEntraFederationDomain(${JSON.stringify(applicationID)}, ${JSON.stringify(domain)})
@@ -60,7 +61,7 @@ async function readBackObservation(view: Bun.WebView, applicationID: string): Pr
   })()`)) as string
 }
 
-async function activateDisabled(view: Bun.WebView): Promise<boolean> {
+async function activateDisabled(view: Page): Promise<boolean> {
   return (await view.evaluate(`(() => {
     const button = [...document.querySelectorAll('[data-testid="xml-key-activate"] button')]
       .find((b) => (b.textContent ?? '').includes(${JSON.stringify(xmlFederationKeyDictionary.ja.activate)}))
@@ -70,7 +71,7 @@ async function activateDisabled(view: Bun.WebView): Promise<boolean> {
 
 //spec:covers REQ-SIGNINGKEYS-006: 画面で準備した鍵は再訪問でも同じ kid のまま署名に使われず、Entra の照合と全信頼先の確認の後の切り替えでだけ有効になり、旧鍵は期限付きで残ること。
 test('administrator prepares the shared XML key and activates it after every trust is confirmed', async () => {
-  const view = await openWebView({ width: 1280, height: 1600 })
+  const view = await openPage()
   let originalAttributes: string | undefined
   try {
     await navigateAndLogin(view, rolloverPath, 'admin-xml-federation-key')

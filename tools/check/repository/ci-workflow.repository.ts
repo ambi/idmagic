@@ -168,6 +168,13 @@ describe('CI の全体結果', () => {
     expect(step.run).toContain('--timings=')
   })
 
+  it('画面シナリオをブラウザー E2E の分割の一つでだけ実行する', () => {
+    const steps = Object.values(workflow.jobs).flatMap((job) => job.steps ?? [])
+    const scenarios = steps.filter((step) => step.run?.includes('test-ui-scenarios'))
+    expect(scenarios).toHaveLength(1)
+    expect(scenarios[0]!.if).toContain('matrix.shard == 1')
+  })
+
   it('公開 API の互換性は全体検査へ一度だけ接続する', () => {
     expect(
       selectChecks(['all']).filter((check) => check.name === 'published-api-compat'),

@@ -316,11 +316,28 @@ Vite のプラグインがビルド時と開発時に経路のツリーを生成
 | ビュー、表示用コンポーネント、補助関数の単体テスト | 対象と同じディレクトリの `*.test.ts`、`*.test.tsx` | `mise run test-ui-unit` |
 | 経路の検索パラメーターの検証とガードの単体テスト | `frontend/src/routes/` の `-*.test.ts` | `mise run test-ui-unit` |
 | 単体テストが共有する DOM の登録、後片付け、ルーター付きの描画補助 | `frontend/src/test/` | なし |
+| ブラウザーを使わず、画面を実際の API につなぐ画面シナリオ | `frontend/tests/scenarios/` | `mise run test-ui-scenarios` |
 | ブラウザーから API までを通す E2E テスト | `frontend/tests/e2e/` | `mise run test-ui-e2e` |
+| 画面シナリオと E2E が共有する API の起動と画面操作 | `frontend/tests/support/` | なし |
 
 - 単体テストは、Happy DOM を DOM として登録し、Testing Library で描画する。
 - アカウント、管理、認証の画面の外枠を含むコンポーネントは、ルーターの `Link` を使うため、描画にルーターのコンテキストが必要である。これらのテストは、ルーターのコンテキストを用意する共通のテスト補助で描画する。
 - テストのロケールの扱いは[ユーザーインターフェース設計](user-interface.md#国際化)が、テストダブルの選び方は[テスト方針](../../development/testing.md#テストダブル)が定める。
+
+### 画面シナリオ
+
+画面シナリオは、製品の経路定義を使って画面を Happy DOM に描き、通信を実際の Go の API へ送る。
+ブラウザーに代わってテストの土台が行うのは、画面の読み込み、リダイレクトの追跡、Cookie の保管である。
+API は空いているポートで起動するので、開発サーバーや E2E と並べて実行できる。
+
+次の三つは再現しない。
+
+- `SameSite`、`Secure`、Content Security Policy のように、ブラウザー自身の判断が結果を決めるもの
+- 配置、重なり、算出後のスタイル
+- ゲートウェイと開発サーバーの中継
+
+これらを確かめるテストは E2E に置く。
+使い分けは[画面のテストの選び方](../../development/testing.md#画面のテストの選び方)が定める。
 
 ### E2E テスト
 

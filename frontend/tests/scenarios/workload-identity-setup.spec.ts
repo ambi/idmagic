@@ -7,7 +7,7 @@ import {
   clickButtonByText,
   clickLinkByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   setInputValue,
   setSelectValue,
   uiOrigin,
@@ -17,7 +17,7 @@ import {
 
 //spec:covers REQ-WORKLOADIDENTITY-014, REQ-WORKLOADIDENTITY-016: ブラウザーから設定を作り、試行と編集の結果を実 API で読み戻す。
 test('workload identity setup previews and edits bindings', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     const suffix = String(Date.now())
     await navigateAndLogin(view, '/realms/default/admin/agents/new', 'admin-agent-create')
@@ -83,7 +83,7 @@ test('workload identity setup previews and edits bindings', async () => {
 
 //spec:covers REQ-IDMANAGEMENT-104: SPIFFE のワークロード ID 連携先を登録してから、Agent の資格情報の画面で SPIFFE ID を入力し、spiffe_jwt のクライアントと関連付けまでを実 API で作る。
 test('SPIFFE ID credential is created from the agent credentials page', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     const suffix = String(Date.now())
     const trustDomain = `td-${suffix}.example`
@@ -137,7 +137,7 @@ test('SPIFFE ID credential is created from the agent credentials page', async ()
 
 //spec:covers REQ-IDMANAGEMENT-104: OIDC のワークロード ID 連携先を登録してから、Agent の資格情報の画面で連携先と主体のパターンを選び、federated_jwt のクライアントと関連付けまでを実 API で作る。
 test('OIDC workload identity credential is created from the agent credentials page', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     const suffix = String(Date.now())
     const subject = `system:serviceaccount:ns-${suffix}:agent`

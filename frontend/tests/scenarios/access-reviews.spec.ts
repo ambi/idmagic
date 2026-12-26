@@ -6,7 +6,7 @@ import {
   clickButtonByText,
   clickEnabledButtonByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   setInputValue,
   setSelectValue,
   uiOrigin,
@@ -16,7 +16,7 @@ import {
 
 //spec:covers REQ-IDGOVERNANCE-026: ブラウザーから対象を準備し、計画の作成と確認、再読み込み、編集と次回の停止を行う。
 test('administrator creates and manages an access review plan', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     const name = `access-check-${Date.now()}`
     const groupName = `${name}-team`

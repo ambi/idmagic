@@ -7,21 +7,22 @@ import {
   clickEnabledButtonByText,
   clickLinkByText,
   navigateAndLogin,
-  openWebView,
+  openPage,
   setInputValue,
   waitForPage,
   waitForText,
+  type Page,
 } from './fixtures'
 
-const shownToken = (view: Bun.WebView) =>
+const shownToken = (view: Page) =>
   view.evaluate(`document.querySelector('code')?.textContent ?? ''`) as Promise<string>
 
-const bodyText = (view: Bun.WebView) => view.evaluate(`document.body.innerText`) as Promise<string>
+const bodyText = (view: Page) => view.evaluate(`document.body.innerText`) as Promise<string>
 
 //spec:covers REQ-SOURCING-023: 正式な画面が作成と再発行の登録トークンを一度だけ表示し、再読み込みと URL と保存領域に残さず、無効化で操作を消すこと。
 //spec:covers REQ-SOURCING-028: 詳細から委譲認証の管理へ進み、暗号化能力が未登録であることと実行できない試験を示す。
 test('Directory connector creation shows the enrollment token once', async () => {
-  const view = await openWebView({ width: 1280, height: 1200 })
+  const view = await openPage()
   const displayName = `e2e-connector-${Date.now()}`
   try {
     await navigateAndLogin(

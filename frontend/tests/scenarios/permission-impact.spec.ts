@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import {
   authorizePath,
   navigateAndLogin,
-  openWebView,
+  openPage,
   uiOrigin,
   waitForPage,
   waitForText,
@@ -11,7 +11,7 @@ import {
 
 //spec:covers REQ-OAUTH2-097, REQ-OAUTH2-098: 管理 API で保存した申告を再取得し、本人が許可する前に登録値と未登録の注意を読める。
 test('permission impact is saved and shown before consent', async () => {
-  const view = await openWebView({ width: 1440, height: 1800 })
+  const view = await openPage()
   try {
     await navigateAndLogin(
       view,
