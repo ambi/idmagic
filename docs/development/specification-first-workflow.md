@@ -469,7 +469,7 @@ IDだけでは何を観測したか分からず、検査対象を増やさずに
 3. 振る舞いの実装前に、指定した受け入れ検査を実行し、要求する振る舞いがないため失敗することを観測する。
 4. 一つの振る舞いを実装している間に選択した境界で RED を確認し、GREEN にして、GREEN のままリファクタリングする。
    その後、変更箇所を被覆する最小のパッケージ別またはファイル別テストを実行する。
-   Go は[通常テストと race 検査](testing.md#go-の通常テストと-race-検査)、UI は `mise run test-ui-unit-file -- <file>` を使い、その他は `mise tasks` が示すタスクから選ぶ。
+   Go は[通常テストと race 検査](testing.md#go-の通常テストと-race-検査)、UI は `mise run test-ui-unit -- <file>` を使い、その他は `mise tasks` が示すタスクから選ぶ。
 5. 振る舞いが GREEN になったら、変更した層を担当する検査を実行する。
    Go では `mise run lint-go`、仕様を再生成した管理 API または DTO では `mise run check-rule -- contract-drift` と `mise run check-rule -- published-api-compat` を使う。
 6. 変更したパッケージと、それを使う側への影響を確認してテストの対象を広げる。
@@ -477,14 +477,14 @@ IDだけでは何を観測したか分からず、検査対象を増やさずに
 7. 追加検査の要否は [追加検査の費用対効果](testing.md#追加検査の費用対効果)に従って判断し、選んだ検査を行う。
 8. 作業を完了する前に、[最終検査の選択](#最終検査の選択)に従って必要な検査の成功を確認する。
 
-RED、GREEN、故障注入の反復には、Go は `mise run test-go-one -- <package> <test>`、UI は `mise run test-ui-unit-file -- <file>` を使う。
+RED、GREEN、故障注入の反復には、Go は `mise run test-go-one -- <package> <test>`、UI は `mise run test-ui-unit -- <file>` を使う。
 複数の独立したパッケージ検査が必要なら、`mise run -c test-go-package <package> ::: test-go-package <package>` で並列に実行する。
 この形では `--` を入れない。`mise run <task> -- <args> ::: ...` は `:::` 以降のタスクを実行しないためである。
 `-c` は一つが失敗しても各タスクの結果を報告する。
 Go の lint は一つの振る舞いが GREEN になってから実行し、RED の途中へ lint の修正を混ぜない。
 成功、スキップ、解析対象外の区分は[検証結果の区分](testing.md#検証結果の区分)に従う。
 
-集約ゲートである `check`、`verify-spec`、`verify` は、最初の失敗で止まらず、失敗した構成要素をすべて報告する。
+集約ゲートである `check` と `verify` は、最初の失敗で止まらず、失敗した構成要素をすべて報告する。
 一度の実行で一覧全体が返るため、一つ直してから次の失敗を見つける往復は発生しない。
 `verify` は画面のテストのための API を起動しない。
 `test-ui-scenarios` と `test-ui-e2e` は `mise run verify-full` と独立した CI ジョブで実行する。
@@ -520,7 +520,7 @@ OpenLDAP を使う結合試験と Connector の E2E も、Docker を必要とす
   直下の Markdown（`AGENTS.md`、`README.md` など）は `docs/` と同じく `check` だけを選ぶ。
   各層の出力は `.verification/verify-changed/` に層ごとのファイルとして残り、失敗した層は要約にそのパスが出る。失敗の原因は、実行し直す前にこのファイルで読む。
 - 画面に届く変更は、作業の最後に `test-ui-scenarios` を一度実行する。
-  キーボード操作、フォーカス、描画、配信の経路に触れたら、対象の `test-ui-e2e-file` または `test-ui-e2e` も加える。
+  キーボード操作、フォーカス、描画、配信の経路に触れたら、対象のファイルに絞った `test-ui-e2e -- <file>`、または全体の `test-ui-e2e` も加える。
   `verify-changed` はどちらも選ばない。
   辞書（`*.i18n.ts`）の値だけの変更は、どちらも辞書の値を参照するので省ける。
 - 全体のゲート（`verify`、`verify-full`）は、リリースの準備や、利用者が全体の検証を求めたときに使う。

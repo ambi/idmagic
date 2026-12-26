@@ -39,11 +39,11 @@ embedded-postgres v2 がバイナリキャッシュの展開をプロセス間�
 
 ```bash
 mise run dev-memory
-mise run dev-compose
+mise run compose -- up
 mise run demo-ciba
 ```
 
-`dev-memory` は永続ジョブとワーカーを使わない最小構成である。`dev-compose` は PostgreSQL、OpenTelemetry Collector、Prometheus、API、フロントエンドゲートウェイを <http://localhost:8080/> で起動する。
+`dev-memory` は永続ジョブとワーカーを使わない最小構成である。`compose -- up` は PostgreSQL、OpenTelemetry Collector、Prometheus、API、フロントエンドゲートウェイを <http://localhost:8080/> で起動する。
 
 ### MCP Gateway
 
@@ -147,7 +147,7 @@ Go のバージョン情報は `VERSION`、`GIT_COMMIT`、`BUILD_DATE` から埋
 最終検査とブラウザー E2E の範囲は[最終検査の選択](specification-first-workflow.md#最終検査の選択)、Go の `-race` の有無は[通常テストと race 検査](testing.md#go-の通常テストと-race-検査)で判断する。
 
 lint のアナライザー別のログが必要なら、`GL_DEBUG=goanalysis/analyze mise run lint-go` を実行する。
-コールド実行を測る場合は、先に `mise run clean-lint-cache` を実行する。
+コールド実行を測る場合は、先に `golangci-lint cache clean` を直接実行する。
 
 ## 生成の関係
 

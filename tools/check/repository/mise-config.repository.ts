@@ -71,12 +71,9 @@ describe('mise dependency audit boundary', () => {
 
   /**
    * 走査は OSV への問い合わせを伴う。オフラインで verify が落ちる形にはしない。
-   * verify と verify-serial は同じ一式を別の書き方で持つので、両方を見る。
    */
-  it('keeps the network-dependent scans out of both offline verification suites', () => {
-    for (const suite of ['verify', 'verify-serial']) {
-      expect(members(suite)).not.toContain('audit-dependencies')
-    }
+  it('keeps the network-dependent scans out of the offline verification suite', () => {
+    expect(members('verify')).not.toContain('audit-dependencies')
   })
 })
 
@@ -107,7 +104,7 @@ describe('mise UI verification boundary', () => {
    * `verify-ui` は UI だけを触るときの入口で、`verify` はリポジトリ全体の入口である。
    * 片方にしか無い検査は、その入口を使った人にだけ通ったように見える。
    */
-  const verifySuite = [...members('verify'), ...members('verify-serial')]
+  const verifySuite = members('verify')
 
   it('checks dependency declarations and types from the UI entry point', () => {
     expect(config.tasks?.['check-ui-dependencies']?.run).toBeDefined()
@@ -115,15 +112,14 @@ describe('mise UI verification boundary', () => {
     expect(config.tasks?.['verify-ui']?.depends).toContain('typecheck-ui')
   })
 
-  it('runs every UI check of verify-ui from both repository-wide suites', () => {
+  it('runs every UI check of verify-ui from the repository-wide suite', () => {
     for (const task of config.tasks?.['verify-ui']?.depends ?? []) {
       expect(verifySuite).toContain(task)
     }
   })
 
-  it('verifies the MCP Gateway console from both suites and builds it into the binary', () => {
+  it('verifies the MCP Gateway console from the repository-wide suite and builds it into the binary', () => {
     expect(members('verify')).toContain('verify-gateway-ui')
-    expect(members('verify-serial')).toContain('verify-gateway-ui')
     for (const task of ['build-mcp-gateway', 'dev-mcp-gateway', 'test-gateway-ui-e2e'])
       expect(config.tasks?.[task]?.depends).toContain('build-gateway-ui')
   })
@@ -136,22 +132,14 @@ describe('mise aggregate gate reporting', () => {
    * their members with `mise run -c`, which reports every member that failed.
    */
   it('runs every aggregate gate with continue-on-error', () => {
-    for (const name of ['check', 'verify', 'verify-spec', 'verify-gateway-ui']) {
+    for (const name of ['check', 'verify']) {
       expect(String(config.tasks?.[name]?.run ?? '')).toContain('mise run -c')
     }
   })
 
   /** 検査構成は check の内側にだけ置き、広い suite はその公開入口を一度だけ呼ぶ。 */
-  it('reuses the check aggregate from the wider suites', () => {
-    for (const suite of ['verify', 'verify-spec']) {
-      expect(members(suite).filter((task) => task === 'check')).toEqual(['check'])
-    }
-  })
-
-  it('runs the same set of gates in the parallel and serial suites', () => {
-    const parallel = members('verify')
-    const serial = members('verify-serial')
-    expect([...new Set(parallel)].sort()).toEqual([...new Set(serial)].sort())
+  it('reuses the check aggregate from the wider suite', () => {
+    expect(members('verify').filter((task) => task === 'check')).toEqual(['check'])
   })
 })
 
@@ -166,7 +154,7 @@ describe('mise mutation testing boundary', () => {
    * 集合が変わるうえ、実行時間が対象パッケージではなくリポジトリ全体の大きさに比例する。
    */
   it('keeps mutation testing out of the standard gates', () => {
-    for (const suite of ['check', 'verify', 'verify-serial', 'verify-full']) {
+    for (const suite of ['check', 'verify', 'verify-full']) {
       expect(members(suite)).not.toContain('test-go-mutation')
       expect(members(suite)).not.toContain('test-go-mutation-mutant')
       expect(members(suite)).not.toContain('check-go-mutation-tool')

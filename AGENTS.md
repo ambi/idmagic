@@ -36,12 +36,13 @@
 `mise.toml` は、ツールのバージョン、環境、リポジトリコマンドを集約する唯一の場所である。検証、ビルド、テスト、静的検査、整形、開発サーバー、デモ、コード生成などの基本操作は、下位のツールを直接呼ばず `mise run <task>` で実行する。
 
 実行前に `mise tasks` で該当タスクを探す。一般的な操作にタスクがなければ `mise.toml` へ追加する。
+対象、ファイル、操作の種類だけが違うものは、新しいタスクにせず既存のタスクの引数にする。CI やほかのタスクだけが呼ぶ部品には `hide = true` を付ける。
 
 一度だけの調査または移行に使い、反復利用しないコマンドは `mise` タスクにせず直接実行する。
 
 `go test`、`go vet`、`gofmt`、`golangci-lint`、`bun test` のような下位ツールは、1 パッケージだけの確認であっても直接呼ばない。その用途には `mise run test-go-package -- <package>`、`test-go-one`、`format-go`、`lint-go` を使う。
 
-`mise run test-ui-e2e`、`test-ui-e2e-file`、`test-gateway-ui-e2e`、`verify-full` と Chrome／Bun.WebView の起動確認は、localhost の待受けとブラウザーの起動を必要とするため、初回からサンドボックスの外で実行する。
+`mise run test-ui-e2e`、`test-gateway-ui-e2e`、`verify-full` と Chrome／Bun.WebView の起動確認は、localhost の待受けとブラウザーの起動を必要とするため、初回からサンドボックスの外で実行する。
 `mise run verify`、`check-schema`、`test-mcp-client-walkthrough`、Go の HTTP 統合テストと DB を使うテストも localhost の待受けを使うため、同じ実行方法に従う。
 `git worktree add` と `remove`、`git branch -d` と `-m`、上流の設定（`git push -u`、`git branch --set-upstream-to`）も、`.git/worktrees` または `.git/config` へ書き込むため、同じ実行方法に従う。
 `git branch -d` は、ブランチ名の `branch.<name>.*` の設定があれば、エディターなどのほかの道具が書いたものでも消す。

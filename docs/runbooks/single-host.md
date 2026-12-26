@@ -27,12 +27,12 @@ mise run gcp -- auth application-default login
 bootstrap の plan で新しい専用プロジェクトと非公開の状態保存用バケットだけが作られ、既存のプロジェクトを変更しないことを確認する。
 
 ```bash
-mise run init-single-host-bootstrap
-mise run plan-single-host-bootstrap -- -var-file=environment.tfvars -out=bootstrap.tfplan
+mise run single-host-tofu -- bootstrap init
+mise run single-host-tofu -- bootstrap plan -var-file=environment.tfvars -out=bootstrap.tfplan
 # レビューと main への取り込みを済ませてから実行する。
-mise run apply-single-host-bootstrap -- bootstrap.tfplan
-mise run migrate-single-host-bootstrap-state -- <出力された状態保存用バケット名>
-mise run init-single-host -- <出力された状態保存用バケット名>
+mise run single-host-tofu -- bootstrap apply bootstrap.tfplan
+mise run single-host-tofu -- bootstrap migrate-state <出力された状態保存用バケット名>
+mise run single-host-tofu -- environment init <出力された状態保存用バケット名>
 ```
 
 バケットを作る最初の適用だけは bootstrap の状態をローカルに置く。
@@ -46,7 +46,7 @@ mise run init-single-host -- <出力された状態保存用バケット名>
 
 ```bash
 mise run check-single-host
-mise run plan-single-host -- -var-file=environment.tfvars -out=environment.tfplan
+mise run single-host-tofu -- environment plan -var-file=environment.tfvars -out=environment.tfplan
 ```
 
 plan でネットワーク、二つの受信ルール、VM と保持するディスク、静的 IP、レジストリ、OIDC 連携、二つのサービスアカウント、バックアップ専用バケットだけが新設されることを確認する。
@@ -56,8 +56,8 @@ plan でネットワーク、二つの受信ルール、VM と保持するディ
 ## 基盤の適用
 
 ```bash
-mise run apply-single-host -- environment.tfplan
-mise run plan-single-host -- -var-file=environment.tfvars -detailed-exitcode
+mise run single-host-tofu -- environment apply environment.tfplan
+mise run single-host-tofu -- environment plan -var-file=environment.tfvars -detailed-exitcode
 ```
 
 二度目の plan が終了コード 0 で変更なしになることを確認する。
@@ -89,7 +89,7 @@ GitHub の repository variables に `GCP_PROJECT_ID`、`GCP_WORKLOAD_IDENTITY_PR
 初回接続時には信頼できる経路から得た SSH ホスト鍵の指紋を照合する。
 
 ```bash
-mise run install-single-host-ansible
+mise run single-host -- install
 mise run gcp -- auth login
 mise run gcp -- compute ssh idmagic-single-host --project "$GCP_PROJECT_ID" \
   --zone asia-northeast1-b --tunnel-through-iap --ssh-key-expire-after=30m \
@@ -117,9 +117,9 @@ Host idmagic-validation
 SSH 鍵が期限切れなら、接続確認のコマンドで登録し直す。
 
 ```bash
-mise run configure-single-host -- -i "$INVENTORY" --check --diff
-mise run configure-single-host -- -i "$INVENTORY"
-mise run configure-single-host -- -i "$INVENTORY"
+mise run single-host -- configure -i "$INVENTORY" --check --diff
+mise run single-host -- configure -i "$INVENTORY"
+mise run single-host -- configure -i "$INVENTORY"
 ```
 
 初回の事前差分からパッケージ、ディレクトリ、unit と実行ファイルを確認する。
@@ -136,7 +136,7 @@ VM 上のファイルは Ansible が所定の所有者と権限で配置する�
 パスワード変更と鍵の更新は、DB の資格情報と鍵の復旧手順に合わせて計画する。
 
 ```bash
-mise run provision-single-host-secrets -- -i "$INVENTORY" \
+mise run single-host -- provision-secrets -i "$INVENTORY" \
   -e "single_host_runtime_file=$SECRET_DIR/runtime.env" \
   -e "single_host_master_key_file=$SECRET_DIR/data-master-keyset.json"
 ```
@@ -153,7 +153,7 @@ single_host_psqldef_image: "psqldef のダイジェスト付き参照"
 ```
 
 ```bash
-mise run deploy-single-host -- -i "$INVENTORY" -e "@$RELEASE_VARS"
+mise run single-host -- deploy -i "$INVENTORY" -e "@$RELEASE_VARS"
 ```
 
 Ansible は指定コミットの Compose、スキーマとバックアップ実行ファイルを VM のリリースディレクトリに配置する。
@@ -182,7 +182,7 @@ single_host_seed_args:
 ```
 
 ```bash
-mise run seed-single-host -- -i "$INVENTORY" -e "@$SEED_VARS"
+mise run single-host -- seed -i "$INVENTORY" -e "@$SEED_VARS"
 ```
 
 この操作でファーストパーティークライアントを作る。
@@ -217,7 +217,7 @@ Caddy の永続ボリュームの証明書の指紋と発行時刻が同じで�
 失敗時は空きディスク、GCS、DB の疎通を調べ、手動で再実行する。
 
 ```bash
-mise run backup-single-host -- -i "$INVENTORY"
+mise run single-host -- backup -i "$INVENTORY"
 ```
 
 GCS は非公開で、保存時に暗号化される。
@@ -226,7 +226,7 @@ GCS は非公開で、保存時に暗号化される。
 
 ```bash
 mise run gcp -- storage cp "$BACKUP_OBJECT" "$LOCAL_ARCHIVE"
-mise run restore-single-host -- -i "$INVENTORY" -e "single_host_restore_archive=$LOCAL_ARCHIVE"
+mise run single-host -- restore -i "$INVENTORY" -e "single_host_restore_archive=$LOCAL_ARCHIVE"
 ```
 
 復元は信頼できる自環境のアーカイブを使う。
@@ -244,7 +244,7 @@ mise run restore-single-host -- -i "$INVENTORY" -e "single_host_restore_archive=
 旧イメージとの互換性を確かめてから戻す。
 
 ```bash
-mise run rollback-single-host -- -i "$INVENTORY"
+mise run single-host -- rollback -i "$INVENTORY"
 ```
 
 更新の途中で失敗した場合、この操作は最後に疎通を確認したリリースへ戻す。
