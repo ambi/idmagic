@@ -1,8 +1,9 @@
 import { describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent } from '@testing-library/react'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
-import { ChangePasswordPresentation, passwordViolationMessage } from './ChangePasswordPage'
-import { changePasswordDictionary } from './ChangePasswordPage.i18n'
+import { passwordViolationMessage } from '../../components/PasswordChangeForm'
+import { passwordChangeFormDictionary } from '../../components/PasswordChangeForm.i18n'
+import { ChangePasswordPresentation } from './ChangePasswordPage'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui, { locale: 'ja' })
@@ -78,7 +79,7 @@ describe('ChangePasswordPresentation', () => {
   it('disables the submit button while submitting', async () => {
     await renderWithRouter(<ChangePasswordPresentation {...baseProps} submitting />)
     expect(
-      screen.getByRole('button', { name: changePasswordDictionary.ja.submitting }),
+      screen.getByRole('button', { name: passwordChangeFormDictionary.ja.submitting }),
     ).toBeDisabled()
   })
 })

@@ -1,0 +1,36 @@
+import { defineDictionary } from '../lib/i18n'
+
+export const passwordChangeFormDictionary = defineDictionary(
+  {
+    tooShort: 'パスワードが短すぎます。',
+    tooLong: 'パスワードが長すぎます。',
+    policy: 'パスワードがセキュリティ要件を満たしていません。',
+    currentMismatch: '現在のパスワードが一致しません。',
+    reuse: '新しいパスワードは最近使用したものを再利用できません。',
+    sessionExpired: '認証セッションが切れています。ログインし直してください。',
+    unavailable: '認証サービスに接続できませんでした。',
+    current: '現在のパスワード',
+    currentPlaceholder: '現在のパスワードを入力',
+    new: '新しいパスワード',
+    newPlaceholder: '12 文字以上',
+    hide: 'パスワードを隠す',
+    show: 'パスワードを表示',
+    submitting: '変更中…',
+  },
+  {
+    tooShort: 'The password is too short.',
+    tooLong: 'The password is too long.',
+    policy: 'The password does not meet the security requirements.',
+    currentMismatch: 'The current password does not match.',
+    reuse: 'You cannot reuse a recently used password.',
+    sessionExpired: 'Your authentication session has expired. Sign in again.',
+    unavailable: "Couldn't connect to the authentication service.",
+    current: 'Current password',
+    currentPlaceholder: 'Enter current password',
+    new: 'New password',
+    newPlaceholder: 'At least 12 characters',
+    hide: 'Hide password',
+    show: 'Show password',
+    submitting: 'Changing…',
+  },
+)

@@ -1,37 +1,18 @@
 import {
   IconAlertCircle,
   IconArrowLeft,
-  IconArrowRight,
   IconCircleCheck,
-  IconEye,
-  IconEyeOff,
-  IconLock,
   IconShieldLock,
 } from '@tabler/icons-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
-import { AuthenticationAPIError, changePassword, PasswordPolicyError, tenantURL } from '../../api'
+import { changePassword, tenantURL } from '../../api'
 import { AuthShell } from '../../components/AuthShell'
+import { PasswordChangeForm, passwordChangeErrorMessage } from '../../components/PasswordChangeForm'
+import { passwordChangeFormDictionary } from '../../components/PasswordChangeForm.i18n'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'
-import { Button } from '../../components/ui/button'
-import { Input } from '../../components/ui/input'
-import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { changePasswordDictionary } from './ChangePasswordPage.i18n'
-
-export function passwordViolationMessage(
-  violation: string,
-  t = changePasswordDictionary.ja,
-): string {
-  switch (violation) {
-    case 'too_short':
-      return t.tooShort
-    case 'too_long':
-      return t.tooLong
-    default:
-      return t.policy
-  }
-}
 
 export function ChangePasswordPage({
   csrfToken,
@@ -43,6 +24,7 @@ export function ChangePasswordPage({
   isAdmin: boolean
 }) {
   const t = useDictionary(changePasswordDictionary)
+  const formText = useDictionary(passwordChangeFormDictionary)
   const backHref = isAdmin ? tenantURL('/admin') : tenantURL('/account/profile')
   const backLabel = isAdmin ? t.backAdmin : t.backProfile
   const [showCurrent, setShowCurrent] = useState(false)
@@ -67,28 +49,7 @@ export function ChangePasswordPage({
       formEl.reset()
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      if (cause instanceof PasswordPolicyError) {
-        setError(
-          cause.violations.map((violation) => passwordViolationMessage(violation, t)).join(' ') ||
-            cause.message,
-        )
-      } else if (cause instanceof AuthenticationAPIError) {
-        switch (cause.code) {
-          case 'access_denied':
-            setError(t.currentMismatch)
-            break
-          case 'password_reuse':
-            setError(t.reuse)
-            break
-          case 'authentication_required':
-            setError(t.sessionExpired)
-            break
-          default:
-            setError(cause.message)
-        }
-      } else {
-        setError(t.unavailable)
-      }
+      setError(passwordChangeErrorMessage(cause, formText))
     } finally {
       setSubmitting(false)
     }
@@ -199,84 +160,15 @@ export function ChangePasswordPresentation({
           </Alert>
         ) : null}
 
-        <form onSubmit={onSubmit}>
-          <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="current_password">{t.current}</Label>
-              <div className="relative">
-                <IconLock
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                  size={18}
-                />
-                <Input
-                  id="current_password"
-                  type={showCurrent ? 'text' : 'password'}
-                  name="current_password"
-                  placeholder={t.currentPlaceholder}
-                  className="px-10"
-                  autoComplete="current-password"
-                  required
-                  autoFocus
-                  disabled={submitting}
-                />
-                <button
-                  type="button"
-                  onClick={onToggleShowCurrent}
-                  className="absolute right-2.5 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
-                  aria-label={showCurrent ? t.hide : t.show}
-                  aria-pressed={showCurrent}
-                >
-                  {showCurrent ? (
-                    <IconEyeOff size={18} aria-hidden="true" />
-                  ) : (
-                    <IconEye size={18} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="new_password">{t.new}</Label>
-              <div className="relative">
-                <IconLock
-                  aria-hidden="true"
-                  className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
-                  size={18}
-                />
-                <Input
-                  id="new_password"
-                  type={showNew ? 'text' : 'password'}
-                  name="new_password"
-                  placeholder={t.newPlaceholder}
-                  className="px-10"
-                  autoComplete="new-password"
-                  minLength={12}
-                  required
-                  disabled={submitting}
-                />
-                <button
-                  type="button"
-                  onClick={onToggleShowNew}
-                  className="absolute right-2.5 top-1/2 flex size-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600/30"
-                  aria-label={showNew ? t.hide : t.show}
-                  aria-pressed={showNew}
-                >
-                  {showNew ? (
-                    <IconEyeOff size={18} aria-hidden="true" />
-                  ) : (
-                    <IconEye size={18} aria-hidden="true" />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <Button type="submit" size="lg" className="mt-1 w-full" disabled={submitting}>
-              {submitting ? t.submitting : t.submit}
-              <IconArrowRight size={18} aria-hidden="true" />
-            </Button>
-          </div>
-        </form>
+        <PasswordChangeForm
+          showCurrent={showCurrent}
+          showNew={showNew}
+          submitting={submitting}
+          submitLabel={t.submit}
+          onToggleShowCurrent={onToggleShowCurrent}
+          onToggleShowNew={onToggleShowNew}
+          onSubmit={onSubmit}
+        />
 
         <div className="flex items-start gap-3 rounded-xl bg-slate-50 p-3.5 text-xs leading-5 text-slate-600">
           <IconShieldLock className="mt-0.5 shrink-0 text-slate-500" size={17} aria-hidden="true" />
