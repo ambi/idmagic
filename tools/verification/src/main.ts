@@ -63,7 +63,6 @@ const requireDB =
 const goArguments = args.slice(separator + 1)
 const command = ['go', 'test', '-json', ...goArguments]
 const allPackages = shard ? listPackages(goArguments) : []
-const selectedPackages = shard ? shardPackages(allPackages, shard) : []
 const input = await verificationInput(snapshot, full ? baseRevision : undefined, 'test-execution')
 const files = await repositoryGoFiles(snapshot, true)
 const modulePath = (await snapshot.read('go.mod'))
@@ -72,6 +71,15 @@ const modulePath = (await snapshot.read('go.mod'))
   ?.slice(7)
   .trim()
 if (!modulePath) throw new Error('go.mod declares no module path')
+const testSizes = new Map<string, number>()
+for (const file of files) {
+  if (!file.path.endsWith('_test.go')) continue
+  const name = `${modulePath}/${dirname(file.path)}`
+  testSizes.set(name, (testSizes.get(name) ?? 0) + file.source.length)
+}
+const selectedPackages = shard
+  ? shardPackages(allPackages, shard, (name) => testSizes.get(name) ?? 0)
+  : []
 let ids: string[] = []
 let changed = new Set<string>()
 const checks = full

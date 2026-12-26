@@ -1142,10 +1142,21 @@ bun run tools/verification/src/main.ts --report .verification/test-envoy-mcp-gat
 '''
 
 [tasks.test-directories]
-description = "Run the OpenLDAP, Directory Connector, Samba AD, and Kerberos tests two at a time (requires Docker)"
-# 待ち時間の多くはコンテナの起動で、試験ごとに別のコンテナを使う。最も長い Samba AD を先に始め、
-# 残りをもう一方の枠で順に動かす。三つ以上を重ねると、CI の 4 コアでは Samba の起動と Go のリンクが競合する。
-run = "mise run -c --jobs=2 test-go-sambaad ::: test-go-openldap-integration ::: test-go-openldap-e2e ::: test-kerberos-ad"
+description = "Run the Samba AD tests alongside the OpenLDAP, Directory Connector, and Kerberos tests (requires Docker)"
+# 待ち時間の多くはコンテナの準備で、試験ごとに別のコンテナを使う。Kerberos は Samba AD と同じイメージを使うので、
+# イメージができる最後に置く。mise run の ::: は並べた順に始めるとは限らないので、順序をここで決める。
+run = '''
+#!/usr/bin/env sh
+set -u
+status=0
+mise run test-go-sambaad &
+samba=$!
+mise run test-go-openldap-integration || status=1
+mise run test-go-openldap-e2e || status=1
+mise run test-kerberos-ad || status=1
+wait "$samba" || status=1
+exit "$status"
+'''
 
 [tasks.test-go-openldap]
 description = "Lint and run OpenLDAP adapter integration and connector E2E tests (requires Docker)"

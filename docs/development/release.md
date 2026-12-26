@@ -25,7 +25,7 @@ API、各実行レーンのワーカー、バッチ、UI は、同じ Git コミ
 main の push では[イメージ公開の CI](../../.github/workflows/idmagic-images.yaml)が二つのイメージを Artifact Registry へ公開する。
 PR ではビルドだけを行う。
 タグにはコミット SHA を使い、公開ジョブ実行時にリリースバージョンが付いていればそれも使う。
-main の push より後に Git タグを付ける場合は、対象コミットの `Publish digest-pinned images` ジョブを再実行する。
+main の push より後に Git タグを付ける場合は、対象コミットの `Publish images` ジョブを再実行する。
 再実行は元と同じコミットから正式バージョンをビルドし、コミット SHA とバージョンのタグを公開する。
 以前のビルドを使う環境は、そのビルドのダイジェストを指定する。
 再実行できる期間は元の実行から 30 日間である。[GitHub の再実行の仕様](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs)

@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   go-race:
-    name: Test Go with the race detector
+    name: Test Go with race detector
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:

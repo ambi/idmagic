@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   envoy:
-    name: Test the MCP gateway behind a real Envoy
+    name: Test MCP gateway behind Envoy
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -33,7 +33,7 @@ jobs:
         run: mise run test-envoy-mcp-gateway
 
   mcp-client:
-    name: Reproduce the MCP walkthrough with the official TypeScript SDK client
+    name: Test MCP walkthrough with the TypeScript SDK
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -47,7 +47,7 @@ jobs:
   # 計装すると通常の Go テストの完了が遅れるので、カバレッジは push と PR の CI では計測しない。
   # 閾値は置かない。値は、テストの薄い領域を探すときの手がかりに使う。
   go-coverage:
-    name: Measure Go test coverage
+    name: Measure Go coverage
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -75,7 +75,7 @@ jobs:
           if-no-files-found: error
 
   sast:
-    name: CodeQL
+    name: Analyze code with CodeQL
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:

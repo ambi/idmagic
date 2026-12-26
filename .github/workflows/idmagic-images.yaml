@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build images for review
+    name: Build images
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
@@ -31,7 +31,7 @@ jobs:
           push: false
 
   publish:
-    name: Publish digest-pinned images
+    name: Publish images
     # 初回の取り込み後に基盤を作り、三つの変数を設定してから公開する。
     if: >-
       github.event_name == 'push' &&
