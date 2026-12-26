@@ -9,6 +9,7 @@ import {
   renderResponses,
   type OpenAPIDocument,
 } from './contract.ts'
+import { renderTypes, type TypedOpenAPIDocument } from './typescript.ts'
 
 const root = resolve(import.meta.dir, '../../..')
 const valueAfter = (flag: string): string | undefined => {
@@ -20,13 +21,18 @@ const output = valueAfter('--output') ?? resolve(root, 'idmagic/shared/spec/oper
 const responsesOutput =
   valueAfter('--responses-output') ??
   resolve(root, 'idmagic/shared/http/contract_http/operations_gen.go')
+const gatewayInput = resolve(root, 'spec/mcpgateway/generated/openapi/mcpgateway.openapi.json')
+const gatewayTypes =
+  valueAfter('--gateway-types-output') ?? resolve(root, 'mcpgateway/frontend/src/contract.gen.ts')
 const check = process.argv.includes('--check')
 
 const document = JSON.parse(await readFile(input, 'utf8')) as OpenAPIDocument
 const operations = collectOperations(document)
+const gateway = JSON.parse(await readFile(gatewayInput, 'utf8')) as TypedOpenAPIDocument
 const outputs: Array<[string, string]> = [
   [output, renderContract(operations)],
   [responsesOutput, renderResponses(operations)],
+  [gatewayTypes, renderTypes(gateway, '/t/{tenant}/admin/api/')],
 ]
 
 if (check) {

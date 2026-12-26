@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!node_modules", "!dist", "!bun.lock"]
+    "includes": ["**", "!node_modules", "!dist", "!bun.lock", "!src/contract.gen.ts"]
   },
   "formatter": {
     "enabled": true,

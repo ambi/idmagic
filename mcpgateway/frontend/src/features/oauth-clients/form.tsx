@@ -1,5 +1,5 @@
 import { type ComponentProps, useState } from 'react'
-import type { Connector, ConnectorStatus } from '../../api'
+import type { Connector, ConnectorStatus, TokenEndpointAuthMethod } from '../../api'
 import { Field, Form, FormSection, ScopesInput } from '../../components/form'
 import { type Crumb, Muted, NotFound, Page } from '../../components/page'
 import { Input } from '../../components/ui/input'
@@ -97,7 +97,7 @@ export function OAuthClientEditor({
   )
   const trail: Crumb[] = [oauthClientsCrumb(t)]
   if (current) trail.push([current.name, `oauth-clients/${current.id}`])
-  const methods = ['client_secret_basic', 'client_secret_post']
+  const methods: TokenEndpointAuthMethod[] = ['client_secret_basic', 'client_secret_post']
   if (initial.token_endpoint_auth_method === 'none') methods.push('none')
   return (
     <Page

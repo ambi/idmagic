@@ -108,9 +108,7 @@ export function ServerList() {
   )
 }
 
-export const Scopes = ({ scopes }: { scopes: string[] | null }) => (
-  <Mono>{(scopes ?? []).join(' ')}</Mono>
-)
+export const Scopes = ({ scopes }: { scopes: string[] }) => <Mono>{scopes.join(' ')}</Mono>
 
 export function ServerDetail({ path }: { path: string }) {
   const { t, settings, session, connectors, navigate } = useConsole()

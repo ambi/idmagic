@@ -47,7 +47,7 @@
 
 `docs/` と `spec/` の配置と、名前を固定した文書の一覧は次の配置図が定める。
 リポジトリの検査が、この配置図を `tools/workspace/src/document-layout.ts` と照合する。
-モジュール名は `docs/modules/<module>/` と `spec/idmagic/modules/<module>/` で一致させる。
+モジュール名は `docs/modules/<module>/` と `spec/<product>/modules/<module>/` で一致させる。
 
 ```text
 docs/
@@ -277,7 +277,7 @@ X のライフサイクルと付随するメタデータを扱う。
 ### 生成物
 
 - 生成された OpenAPI、HTML、設定リファレンス、データベースの一覧は、一次情報源から導いた表示であり、手で書き換えない。一次情報として扱わない。
-- 生成した OpenAPI は `spec/idmagic/generated/`、文書サイトは `site/` に置き、Git で追跡しない。`docs/` には置かない。
+- 生成した OpenAPI は `spec/<product>/generated/`、文書サイトは `site/` に置き、Git で追跡しない。`docs/` には置かない。
 - リポジトリから直接読む生成文書は Git で追跡する。`docs/operations/` の[設定リファレンス](../operations/configuration.md)と[経路の優先度リファレンス](../operations/route-priority.md)、`docs/modules/<module>/pages/` のページ設計、`docs/reference/ui-pages/` の索引が該当する。一次情報の変更後に再生成し、ドリフト検査で一致を確かめる。
 - UI のページ設計は、利用者の目的から主担当の機能モジュールを一つ決め、そのモジュールの TypeSpec と `pages/` に置く。複数モジュールの API を使うだけでは主担当を分けず、横断的なページと共有の表示は Frontend が担当する。主担当は API の呼び出し先の数で決めない。
 - ページの詳細は一か所に置き、利用者の領域と作業カテゴリの索引は詳細への参照から生成する。利用手順の図はモジュールのページ一覧に置き、一つの目的を達成する手順を示す。個別ページには表示内容、状態と操作を置き、ページごとの図を必須にしない。入力項目は実装の画面が持ち、共通の UI 規則はシステムのアプリケーション設計に置く。

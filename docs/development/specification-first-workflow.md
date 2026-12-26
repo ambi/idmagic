@@ -125,7 +125,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 
 | 対象 | 置き場所と手順 |
 | --- | --- |
-| 公開契約 | モデル、操作、HTTP のバインディング、要求と応答の形、ステータス、エラーの union、非推奨、認証方式は `spec/idmagic/modules/<module>/{models,main}.tsp` に置く |
+| 公開契約 | モデル、操作、HTTP のバインディング、要求と応答の形、ステータス、エラーの union、非推奨、認証方式は `spec/<product>/modules/<module>/{models,main}.tsp` に置く |
 | 機能の振る舞い | 機能仕様 `docs/modules/<module>/features/<feature>.md` の `## 操作` の下に、操作ごとの H3 と要件を置く。例は `<feature>.feature.md` に置き、`testdata/*.examples.json` から生成するほうを選ぶ |
 | 状態機械 | `testdata/<Machine>.statemachine.json` で編集し、`mise run generate-spec-from-testdata` で機能仕様へ反映する |
 | モジュールの境界と共有の値 | `docs/modules/<module>/README.md`、値オブジェクトは `data.md`、語彙は `glossary.md`、採用したプロトコルの規則は `standards.md` |
@@ -139,7 +139,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 - TypeSpec の操作を追加、削除、変更したら `mise run generate-contract` を実行し、書き換わった `idmagic/shared/spec/operations_gen.go` を変更と一緒にコミットする。
 - `mise run check-rule -- published-api-compat` で、公開状態に応じた互換性を検査する。
   ベースラインは、リリースの手順の `mise run update-api-baseline` でだけ更新する。
-- `spec/idmagic/generated/` と `site/` は追跡しない派生ビューであり、コミットしない。
+- `spec/*/generated/` と `site/` は追跡しない派生ビューであり、コミットしない。
 
 構造を変えたら、`mise run check-spec` と `mise run check-boundaries` を通す。
 
