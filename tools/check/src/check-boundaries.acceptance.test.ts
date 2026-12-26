@@ -34,6 +34,22 @@ async function failureFor(files: Record<string, string>): Promise<string> {
 }
 
 describe('checkBoundaries module rules', () => {
+  it('モジュールの中のスキーマのテーブルは、そのモジュールだけが書き込める', async () => {
+    const own = {
+      'backend/customer/schema.sql': 'CREATE TABLE carts (id uuid PRIMARY KEY);\n',
+      'backend/customer/carts/db_postgres/carts.sql':
+        '-- name: AddCart :exec\nINSERT INTO carts (id) VALUES ($1);\n',
+      'sqlc.yaml': `${BOUNDARY_FIXTURE['sqlc.yaml']}  - engine: "postgresql"\n    schema: "backend/customer/schema.sql"\n    queries: "backend/customer/carts/db_postgres"\n`,
+    }
+    expect((await outcomeFor(own)).ok).toBe(true)
+    const failure = await failureFor({
+      ...own,
+      'backend/shared/counter/db_postgres/counters.sql':
+        '-- name: DropCart :exec\nDELETE FROM carts WHERE id = $1;\n',
+    })
+    expect(failure).toContain('shared deletes carts owned by Customer')
+  })
+
   it('サイトの生成図は本番 import と関係の表を合わせ、テストの import を除く', async () => {
     const root = await boundaryWorkspace({
       'docs/modules/README.md':

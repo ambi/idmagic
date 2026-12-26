@@ -11,6 +11,7 @@ import {
 } from './boundary-fitness.ts'
 import type { CheckOutcome } from './runner.ts'
 import { describedTables, tableOwners } from './schema-tables.ts'
+import { standaloneGatewayViolations } from './standalone-gateway.ts'
 import { SQLC_CONFIG_PATH, sqlcQueryInputs } from './sqlc-inputs.ts'
 import {
   extractTableWrites,
@@ -110,13 +111,26 @@ export async function analyzeModuleBoundaries(
   diagnostics.push(
     ...ownership.diagnostics.map((diagnostic) => `${DATABASE_DESIGN_PATH} ${diagnostic}`),
   )
+  // モジュールの中に置いたスキーマのテーブルは、IdMagic の DB にはなく、そのモジュールが所有する。
+  for (const path of schemaFiles) {
+    const owner = ownerOf(path, architecture)
+    if (owner?.kind !== 'module') continue
+    for (const table of schemaColumns(parsed.get(path) ?? []).keys()) {
+      if (ownership.owners.has(table)) {
+        diagnostics.push(`${path}: ${table} is also described in ${DATABASE_DESIGN_PATH}`)
+      }
+      ownership.owners.set(table, owner.module.name)
+    }
+  }
   const writes = tableWriteViolations(inputs, ownership.owners)
   diagnostics.push(...writes.diagnostics)
 
   return {
-    violations: [...imports.violations, ...writes.violations].sort((left, right) =>
-      left.id.localeCompare(right.id),
-    ),
+    violations: [
+      ...imports.violations,
+      ...writes.violations,
+      ...standaloneGatewayViolations(modulePath, sources, queryConfig),
+    ].sort((left, right) => left.id.localeCompare(right.id)),
     diagnostics: [...imports.diagnostics, ...diagnostics],
     dependencies: imports.dependencies,
   }
