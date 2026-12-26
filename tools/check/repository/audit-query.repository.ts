@@ -23,7 +23,10 @@ type Operation = {
 //spec:covers REQ-AUDIT-001: 実装と同じ個別の条件と繰り返しの文字列フィルターを生成クライアントへ公開する。
 it('監査の6操作は個別のクエリと繰り返しの文字列フィルターを宣言する', () => {
   const document = JSON.parse(
-    readFileSync(resolve(repositoryRoot, 'spec/generated/openapi/idmagic.openapi.json'), 'utf8'),
+    readFileSync(
+      resolve(repositoryRoot, 'spec/idmagic/generated/openapi/idmagic.openapi.json'),
+      'utf8',
+    ),
   ) as {
     paths: Record<string, Record<string, Operation>>
     components: { parameters: Record<string, Parameter> }

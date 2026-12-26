@@ -12,9 +12,9 @@ import { renderUiDocuments } from './ui-page-documents.ts'
 import { renderDocumentationSite } from './render.ts'
 import { Window } from 'happy-dom'
 
-// test-input: spec/modules/frontend/models.tsp
+// test-input: spec/idmagic/modules/frontend/models.tsp
 const definitions = await Bun.file(
-  new URL('../../../spec/modules/frontend/models.tsp', import.meta.url),
+  new URL('../../../spec/idmagic/modules/frontend/models.tsp', import.meta.url),
 ).text()
 
 async function catalog(source: string) {
@@ -24,10 +24,13 @@ async function catalog(source: string) {
     '/test/tspconfig.yaml',
     'kind: project\nentrypoint: ./main.tsp\nfeatures:\n  - auto-decorators\n',
   )
-  host.addTypeSpecFile('spec/modules/identity-management/pages.tsp', `using IdMagicUi;\n${source}`)
+  host.addTypeSpecFile(
+    'spec/idmagic/modules/identity-management/pages.tsp',
+    `using IdMagicUi;\n${source}`,
+  )
   host.addTypeSpecFile(
     'main.tsp',
-    'import "./models.tsp";\nimport "./spec/modules/identity-management/pages.tsp";',
+    'import "./models.tsp";\nimport "./spec/idmagic/modules/identity-management/pages.tsp";',
   )
   const [options] = await resolveCompilerOptions(host.compilerHost, {
     entrypoint: '/test/main.tsp',

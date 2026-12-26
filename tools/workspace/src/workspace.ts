@@ -112,15 +112,16 @@ export function createWorkspaceSnapshot(root = WORKSPACE_ROOT): WorkspaceSnapsho
       }
       return value.then((paths) => [...paths])
     },
-    generatedOpenApi: () => discoverJson('spec/generated/openapi', 'generated OpenAPI JSON file'),
+    generatedOpenApi: () =>
+      discoverJson('spec/idmagic/generated/openapi', 'generated OpenAPI JSON file'),
     openApiBaseline: async () => {
-      const matches = (await list('spec'))
+      const matches = (await list('spec/idmagic'))
         .filter((entry) => entry.isFile() && entry.name.endsWith('.openapi.baseline.json'))
-        .map((entry) => `spec/${entry.name}`)
+        .map((entry) => `spec/idmagic/${entry.name}`)
         .sort()
       if (matches.length !== 1) {
         throw new Error(
-          `expected exactly one OpenAPI baseline JSON file in ${path('spec')}, found ${matches.length}`,
+          `expected exactly one OpenAPI baseline JSON file in ${path('spec/idmagic')}, found ${matches.length}`,
         )
       }
       return matches[0]!
@@ -145,7 +146,7 @@ async function discoverSingleFile(
 
 export async function discoverGeneratedOpenApi(root = WORKSPACE_ROOT): Promise<string> {
   return discoverSingleFile(
-    resolve(root, 'spec/generated/openapi'),
+    resolve(root, 'spec/idmagic/generated/openapi'),
     (name) => name.endsWith('.json'),
     'generated OpenAPI JSON file',
   )
@@ -153,7 +154,7 @@ export async function discoverGeneratedOpenApi(root = WORKSPACE_ROOT): Promise<s
 
 export async function discoverOpenApiBaseline(root = WORKSPACE_ROOT): Promise<string> {
   return discoverSingleFile(
-    resolve(root, 'spec'),
+    resolve(root, 'spec/idmagic'),
     (name) => name.endsWith('.openapi.baseline.json'),
     'OpenAPI baseline JSON file',
   )
@@ -244,7 +245,9 @@ async function discoverSpecificationDocuments(root: string): Promise<string[]> {
 }
 
 export async function discoverWorkspaceConfig(root = WORKSPACE_ROOT): Promise<WorkspaceConfig> {
-  const specification = existsSync(resolve(root, 'spec/main.tsp')) ? 'spec/main.tsp' : undefined
+  const specification = existsSync(resolve(root, 'spec/idmagic/main.tsp'))
+    ? 'spec/idmagic/main.tsp'
+    : undefined
   const documents = await discoverSpecificationDocuments(root)
   const legacyDocuments = (
     await scanNamed(root, new Set(['ARCHITECTURE.md', 'requirements.md', 'SPECIFICATION.md']))

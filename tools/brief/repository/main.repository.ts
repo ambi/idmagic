@@ -17,14 +17,14 @@ describe('brief CLI', () => {
   it('retains direct normative declarations and TypeSpec symbols without claiming verification', () => {
     const fixture = mkdtempSync(resolve(tmpdir(), 'idmagic-brief-'))
     try {
-      for (const path of ['docs/modules/demo', 'spec/modules/demo', 'idmagic/demo'])
+      for (const path of ['docs/modules/demo', 'spec/idmagic/modules/demo', 'idmagic/demo'])
         mkdirSync(resolve(fixture, path), { recursive: true })
       writeFileSync(
         resolve(fixture, 'docs/modules/demo/README.md'),
         '# デモ\n\n## REQ-DEMO-001 開始する\n\n- 開始すると保存する。\n',
       )
       writeFileSync(
-        resolve(fixture, 'spec/modules/demo/models.tsp'),
+        resolve(fixture, 'spec/idmagic/modules/demo/models.tsp'),
         'namespace Demo;\nmodel Task {}\n',
       )
       writeFileSync(
@@ -49,7 +49,7 @@ describe('brief CLI', () => {
       const output = result.stdout.toString()
       expect(result.exitCode).toBe(0)
       expect(output).toContain('## REQ-DEMO-001 開始する')
-      expect(output).toContain('spec/modules/demo/models.tsp:2')
+      expect(output).toContain('spec/idmagic/modules/demo/models.tsp:2')
       expect(output).toContain('Named by tests: idmagic/demo/start_test.go')
       expect(output).toContain('not proof that the behavior is reachable')
       expect(output).not.toContain('## Recent history')

@@ -32,7 +32,7 @@ describe('CI の検査計画', () => {
     ],
     [['infra/schema/postgres.sql'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['idmagic/cmd/idmagic-dev-infra/main.go'], ['go', 'ui', 'browser', 'gateway', 'schema']],
-    [['spec/main.tsp'], ['go', 'ui', 'browser', 'gateway', 'schema']],
+    [['spec/idmagic/main.tsp'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['docs/modules/tenancy/features/user.md'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['docs/development/example.json'], ['go', 'ui', 'browser', 'gateway', 'schema']],
     [['tools/verification/src/main.ts'], ['go', 'ui', 'browser', 'gateway', 'schema']],

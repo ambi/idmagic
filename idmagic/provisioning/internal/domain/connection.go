@@ -98,7 +98,7 @@ func (s ProvisioningGroupSelection) Valid() bool {
 }
 
 // ProvisioningGroupDisplayNameSource is which IdMagic Group attribute becomes the
-// downstream `displayName` (spec/modules/provisioning/models.tsp
+// downstream `displayName` (spec/idmagic/modules/provisioning/models.tsp
 // models.ProvisioningGroupDisplayNameSource). The set is closed because these are
 // the attributes an IdMagic Group has; an open string would let a typo save,
 // succeed, and change nothing downstream.

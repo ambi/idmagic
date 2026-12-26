@@ -53,7 +53,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/identity-management/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/identity-management/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - REQ-FRONTEND-002
 - [ナビゲーション](../../../design/application/user-interface.md#ナビゲーション)

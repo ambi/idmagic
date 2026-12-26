@@ -294,7 +294,7 @@ test('変更モジュールと shared を保守的に選び、未解決経路を
     'Read',
     'Unknown',
   ])
-  expect([...changedOperations(['spec/modules/demo/main.tsp'], owners)]).toEqual([
+  expect([...changedOperations(['spec/idmagic/modules/demo/main.tsp'], owners)]).toEqual([
     'Create',
     'Read',
     'Unknown',

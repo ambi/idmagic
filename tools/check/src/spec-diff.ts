@@ -423,7 +423,7 @@ function comparedDocumentKind(path: string): DocumentKind | undefined {
 }
 
 export function isSpecificationSource(path: string): boolean {
-  if (path.startsWith('spec/generated/')) return false
+  if (/^spec\/[^/]+\/generated\//.test(path)) return false
   return path.endsWith('.tsp') || comparedDocumentKind(path) !== undefined
 }
 

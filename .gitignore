@@ -51,7 +51,7 @@ gha-creds-*.json
 *.swp
 
 # Generated specification artifacts
-spec/generated/
+spec/*/generated/
 site/
 spec/idmagic.full.html
 

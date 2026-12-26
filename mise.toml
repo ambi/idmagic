@@ -357,15 +357,15 @@ dir = "tools"
 # 入力が出力より新しいときだけコンパイルする。手元で test-go などを繰り返すたびに、
 # 変わっていない仕様を作り直さない。CI は毎回新しい checkout なので常に実行される。
 # コンパイラーとエミッターの版は bun.lock が決めるので、入力に含める。
-sources = ["../spec/**/*.tsp", "../spec/tspconfig.yaml", "package.json", "bun.lock"]
-outputs = ["../spec/generated/openapi/idmagic.openapi.json"]
-run = "bunx tsp compile ../spec/main.tsp --config ../spec/tspconfig.yaml"
+sources = ["../spec/**/*.tsp", "../spec/idmagic/tspconfig.yaml", "package.json", "bun.lock"]
+outputs = ["../spec/idmagic/generated/openapi/idmagic.openapi.json"]
+run = "bunx tsp compile ../spec/idmagic/main.tsp --config ../spec/idmagic/tspconfig.yaml"
 
 [tasks.compile-ui-spec]
 description = "Compile the UI design declarations separately from the public HTTP contract"
 depends = ["setup-tools"]
 dir = "tools"
-run = "bunx tsp compile ../spec/modules/frontend --no-emit"
+run = "bunx tsp compile ../spec/idmagic/modules/frontend --no-emit"
 
 [tasks.generate-config-reference]
 description = "Generate the operator configuration reference"
@@ -403,7 +403,7 @@ run = "bun run build-site/src/write-ui-pages.ts \"$@\""
 [tasks.update-api-baseline]
 description = "Compile TypeSpec, then freeze the generated OpenAPI as the release baseline"
 depends = ["compile-spec"]
-run = "cp spec/generated/openapi/idmagic.openapi.json spec/idmagic.openapi.baseline.json"
+run = "cp spec/idmagic/generated/openapi/idmagic.openapi.json spec/idmagic/idmagic.openapi.baseline.json"
 
 # ---- リポジトリ検査 ----
 

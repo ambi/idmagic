@@ -12,7 +12,7 @@ test('registry の検査は不正な操作宣言の場所と理由を報告し�
     for (const [path, source] of Object.entries({
       'go.mod': 'module example\n',
       'docs/README.md': '# 文書\n',
-      'spec/generated/openapi/api.json': JSON.stringify({
+      'spec/idmagic/generated/openapi/api.json': JSON.stringify({
         paths: { '/demo': { post: { operationId: 'Create' } } },
       }),
       'idmagic/demo/contract_test.go': `package demo

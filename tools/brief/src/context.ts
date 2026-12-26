@@ -98,7 +98,7 @@ export async function deriveContext(
     const entry = link ? localLink(architecture, link) : undefined
     if (!entry || !MODULE_ENTRY.test(entry)) continue
     const moduleDirectory = posix.dirname(entry)
-    const specification = `spec/modules/${posix.basename(moduleDirectory)}`
+    const specification = `spec/idmagic/modules/${posix.basename(moduleDirectory)}`
     const implementation = row.cells[row.cells.length === 3 ? 1 : 3]
     const prefixes = implementation?.text.split(',').map((one) => one.trim()) ?? []
     if (

@@ -225,6 +225,6 @@ IdMagic とは別に配布する製品である。
 複数の機能が共有する仕組みは、それを担う機能の「実現方式」（CSV の転送など）か、最も関係の深い設計領域の文書に書く。
 関係の深い機能は、`README.md` の機能の表で機能群として並べ、機能群のためのディレクトリは置かない。
 
-モデル、API、認証機構の契約は `spec/modules/<module>/` の TypeSpec が定める。
+モデル、API、認証機構の契約は `spec/idmagic/modules/<module>/` の TypeSpec が定める。
 散文の側に同じ契約を書かない。
 仕様の記述規則は[仕様フォーマット](../formats/specification-format.md)、設計の記述規則は[設計フォーマット](../formats/design-format.md)、配置は[文書ガイド](../formats/documentation-guide.md#配置)が定める。

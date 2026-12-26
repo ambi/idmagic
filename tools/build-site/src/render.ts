@@ -465,7 +465,7 @@ export function addDerivedStateDiagrams(source: string): string {
  * リポジトリで読む人は TypeSpec へ、サイトで読む人はそこから作ったリファレンスへ着く。
  */
 const GENERATED_VIEWS = new Map([
-  ['spec/main.tsp', 'reference/index.html'],
+  ['spec/idmagic/main.tsp', 'reference/index.html'],
   ['infra/schema/schema.json', 'schema/index.html'],
 ])
 

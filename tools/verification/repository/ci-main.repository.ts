@@ -95,7 +95,7 @@ it('mise の計画入口が GitHub 出力と summary を作り、全群と対象
     ['idmagic/frontend/app.tsx', [false, true, true, false]],
     ['idmagic/tenancy/user.go', [true, false, true, false]],
     ['infra/schema/postgres.sql', [true, true, true, true]],
-    ['spec/main.tsp', [true, true, true, true]],
+    ['spec/idmagic/main.tsp', [true, true, true, true]],
   ] as [string, boolean[]][]) {
     await mkdir(resolve(root, path, '..'), { recursive: true })
     await writeFile(join(root, path), '# 変更\n')

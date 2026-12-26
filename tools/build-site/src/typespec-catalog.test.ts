@@ -61,14 +61,14 @@ namespace Operations {
   it('reads the owning module and its API tag from the declaring directory', async () => {
     const host = await createTestHost()
     host.addTypeSpecFile(
-      'spec/modules/demo/models.tsp',
+      'spec/idmagic/modules/demo/models.tsp',
       `namespace Example.Contract {
   model DemoRecord { id: string; }
 }
 `,
     )
     host.addTypeSpecFile(
-      'spec/modules/demo/main.tsp',
+      'spec/idmagic/modules/demo/main.tsp',
       `import "./models.tsp";
 
 @tag("Demo")
@@ -76,7 +76,7 @@ namespace Example.Demo {
 }
 `,
     )
-    host.addTypeSpecFile('main.tsp', 'import "./spec/modules/demo/main.tsp";\n')
+    host.addTypeSpecFile('main.tsp', 'import "./spec/idmagic/modules/demo/main.tsp";\n')
     await host.compile('main.tsp')
 
     const catalog = extractTypeSpecCatalog(host.program, new Set(), '/test')

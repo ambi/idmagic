@@ -8,8 +8,7 @@ function excluded(path: string): boolean {
   return (
     segments.includes('.git') ||
     segments.includes('node_modules') ||
-    path === 'spec/generated' ||
-    path.startsWith('spec/generated/')
+    /^spec\/[^/]+\/generated(?:\/|$)/.test(path)
   )
 }
 

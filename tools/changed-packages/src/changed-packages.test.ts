@@ -76,7 +76,7 @@ describe('changedGoPackages', () => {
       'infra/schema/postgres.sql',
       'idmagic/frontend/Caddyfile',
       'idmagic/seed/manifests/test.yaml',
-      'spec/modules/demo/main.tsp',
+      'spec/idmagic/modules/demo/main.tsp',
     ]) {
       expect(changedGoPackages([path], PACKAGES)).toEqual(ALL)
     }

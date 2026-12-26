@@ -16,7 +16,7 @@ describe('task-specific context', () => {
     const plan = await deriveContext(
       {
         kind: 'feature',
-        targets: ['spec/modules/identity-management/models.tsp'],
+        targets: ['spec/idmagic/modules/identity-management/models.tsp'],
         concerns: ['contract'],
       },
       workspace(),
@@ -92,7 +92,9 @@ describe('task-specific context', () => {
     expect(locations).toContain('docs/development/specification-first-workflow.md#仕様影響の宣言')
     expect(locations).toContain('docs/development/testing.md#主要ユースケース')
     expect(locations).toContain('docs/modules/identity-management/README.md#文書')
-    expect(locations.some((one) => one.startsWith('spec/modules/identity-management/'))).toBe(true)
+    expect(
+      locations.some((one) => one.startsWith('spec/idmagic/modules/identity-management/')),
+    ).toBe(true)
     expect(locations.some((one) => one.includes('docs/modules/oauth2/'))).toBe(false)
     expect(locations.some((one) => one.includes('identity-management/observability.md'))).toBe(
       false,

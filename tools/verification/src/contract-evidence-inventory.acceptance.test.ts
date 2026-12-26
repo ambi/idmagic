@@ -9,9 +9,9 @@ test('CLI は予定するファイルと Git 差分から参照不足を保存�
   try {
     for (const [path, source] of Object.entries({
       'go.mod': 'module example\n',
-      '.gitignore': '.verification/\nspec/generated/\n',
+      '.gitignore': '.verification/\nspec/idmagic/generated/\n',
       'docs/README.md': '# 文書\n',
-      'spec/generated/openapi/api.json': JSON.stringify({
+      'spec/idmagic/generated/openapi/api.json': JSON.stringify({
         paths: {
           '/demo': {
             get: {

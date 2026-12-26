@@ -17,5 +17,5 @@ MCP Gateway のモジュールは、モジュール設計文書の[MCP Gateway �
 | [モジュール設計文書](modules/README.md) | モジュールの一覧と依存の図、読み始める順序、共通の用語集と横断シナリオ、モジュールごとの責務、公開契約、機能仕様、設計 |
 | [開発文書](development/README.md) | 開発環境、テスト、CI、リリース、仕様先行の進め方 |
 | [運用文書](operations/README.md) | サービス管理、保守、運用手順 |
-| [リファレンス](../spec/main.tsp) | 生成サイトで読める API、モデル、物理スキーマと [UI ページ](reference/ui-pages/README.md) |
+| [リファレンス](../spec/idmagic/main.tsp) | 生成サイトで読める API、モデル、物理スキーマと [UI ページ](reference/ui-pages/README.md) |
 | [フォーマット](formats/README.md) | 文書の配置、仕様と設計の記述規約 |

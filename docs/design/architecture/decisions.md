@@ -671,7 +671,8 @@ import のパスは `github.com/ambi/idmagic/idmagic/oauth2` のように、`idm
 コンテナイメージの中では `/app/idmagic` が実行ファイルなので、初期データは `/app/seed` に置く。
 
 製品が増えて最上位が見渡せなくなったら、`apps/` の案を見直す。
-`spec/` か `infra/` に MCP Gateway のものを足すときは、その中で製品を分ける形を決める。
+`spec/` は、別々に配布する二つの契約が混ざらないよう、`spec/idmagic/` と `spec/mcpgateway/` に分ける。
+`infra/` に MCP Gateway のものを足すときも、その中で製品を分ける形を決める。
 
 ### 関連する要件
 

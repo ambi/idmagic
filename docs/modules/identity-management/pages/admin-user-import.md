@@ -53,7 +53,7 @@ CSV をプレビューしてから確認を経て適用し、行ごとの結果�
 
 ## 関連する設計
 
-- [TypeSpec の定義](../../../../spec/modules/identity-management/pages.tsp)
+- [TypeSpec の定義](../../../../spec/idmagic/modules/identity-management/pages.tsp)
 - [共通の UI 設計](../../../design/application/user-interface.md)
 - REQ-FRONTEND-002
 - [ナビゲーション](../../../design/application/user-interface.md#ナビゲーション)
