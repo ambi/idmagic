@@ -2342,6 +2342,7 @@ CREATE TABLE authorization_relation_tuples (
         CHECK (char_length(subject_id) BETWEEN 1 AND 256),
     subject_relation TEXT NOT NULL DEFAULT ''
         CHECK (subject_relation = '' OR (subject_relation ~ '^[a-z][a-z0-9_]*$' AND char_length(subject_relation) <= 64)),
+    scopes TEXT[] CHECK (cardinality(scopes) BETWEEN 1 AND 100),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT authorization_relation_tuples_pkey
         PRIMARY KEY (tenant_id, resource_type, resource_id, relation, subject_type, subject_id, subject_relation),

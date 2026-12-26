@@ -58,7 +58,7 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 		deps: RefreshDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo,
 			RefreshStore: refreshStore, TokenIssuer: issuer,
-			McpResourceServerRepo: servers,
+			McpResourceServerRepo: servers, Narrower: narrowerFor(servers),
 		},
 		token:  gen.Token,
 		record: gen.Record,

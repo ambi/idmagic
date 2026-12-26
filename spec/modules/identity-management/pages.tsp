@@ -29,7 +29,7 @@ model AdminAgentPages {
     @transition(#{event: "ワークロード ID 発行元を追加"}, WorkloadIdentityPages.create) registerProvider: unknown;
     @transition(#{event: "キャンセルまたは戻る"}, AdminAgentPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-detail", name: "Agent 詳細", entry: "一覧または棚卸し", purpose: "Agent の責任者、状態と利用を管理する", content: #["基本情報と責任者", "エージェントを動かす環境に設定する値", "無効化、有効化、緊急停止と削除の確認", "適用されるサインインポリシーと、テナントのデフォルトの上書き", "アクセスの節（本人からの委任、MCP サーバーの規則と段階、接続確認、ガードレール）", "MCP サーバーの割り当てと資格情報の入口"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-detail", name: "Agent 詳細", entry: "一覧または棚卸し", purpose: "Agent の責任者、状態と利用を管理する", content: #["基本情報と責任者", "エージェントを動かす環境に設定する値", "無効化、有効化、緊急停止と削除の確認", "適用されるサインインポリシーと、テナントのデフォルトの上書き", "アクセスの節（本人からの委任、MCP サーバーの割当、接続確認、ガードレール）", "MCP サーバーの割り当てと資格情報の入口"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{event: "編集"}, AdminAgentPages.edit) edit: unknown;
     @transition(#{...update, event: "有効化または無効化・緊急停止を確認", result: "状態を変更して詳細を再取得する"}, AdminAgentPages.detail) @uses(IdMagic.IdManagement.Operations.EnableAgent, IdMagic.IdManagement.Operations.DisableAgent, IdMagic.IdManagement.Operations.KillAgent) status: unknown;
@@ -60,9 +60,9 @@ model AdminAgentPages {
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent への MCP サーバーの割り当て", entry: "Agent 詳細または登録の完了", purpose: "Agent が使える MCP サーバーを割り当てる", content: #["MCP サーバーごとの段階と含むツール", "未割当の MCP サーバーの追加、段階の変更と取り消し", "ユーザーの代理で使うにはユーザーの割当も要ることの説明", "Claude Code に追加するコマンド"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent への MCP サーバーの割り当て", entry: "Agent 詳細または登録の完了", purpose: "Agent が使える MCP サーバーを割り当てる", content: #["MCP サーバーごとのスコープの範囲", "未割当の MCP サーバーの追加、範囲の変更と取り消し", "ユーザーの代理で使うにはユーザーの割当も要ることの説明", "Claude Code に追加するコマンド"]}) @category(Category.agents)
   resources: PageData<{
-    @transition(#{...update, event: "割り当て、段階の変更または取り消しを確定", result: "その MCP サーバーの段階を置き換えて一覧を更新する"}, AdminAgentPages.resources) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
+    @transition(#{...update, event: "割り当て、範囲の変更または取り消しを確定", result: "その MCP サーバーの割当を置き換えて一覧を更新する"}, AdminAgentPages.resources) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
     @transition(#{event: "MCP サーバーの画面を開く", data: "MCP サーバーの ID"}, McpResourceServerPages.detail) server: unknown;
     @transition(#{event: "MCP サーバーの一覧"}, McpResourceServerPages.list) resourceServers: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;

@@ -53,7 +53,7 @@ func evalServer(t *testing.T) oauthports.McpResourceServerRepository {
 	t.Helper()
 	repo := db_memory.NewMcpResourceServerRepository()
 	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read"},
+		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read", "docs:write"},
 		State: oauthdomain.McpResourceServerActive,
 	}); err != nil {
 		t.Fatal(err)
@@ -88,7 +88,7 @@ func evalRequest() ResourceAccessRequest {
 
 func evalAgentToken() *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti", Sub: "agent-client", ClientID: "agent-client", Scope: "docs:read mcp.destructive",
+		Active: true, JTI: "jti", Sub: "agent-client", ClientID: "agent-client", Scope: "docs:read docs:write",
 		Aud: []string{evalResource}, PrincipalType: oauthdomain.PrincipalTypeAgent, AgentID: "A1",
 	}
 }
@@ -147,7 +147,7 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 主体と行為者をトークンから導き、ツールの段階の割当を判定すること
+//spec:covers REQ-OAUTH2-062: 主体と行為者をトークンから導き、接続先の利用割当を判定すること
 func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 	token := evalAgentToken()
 	token.PrincipalType, token.AgentID, token.Sub = "", "A1", "alice"
@@ -172,7 +172,7 @@ func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 	if got.Subject != (accessports.PrincipalRef{Type: "user", ID: "alice"}) || !slices.Equal(got.Actors, want) {
 		t.Fatalf("subject=%+v actors=%+v", got.Subject, got.Actors)
 	}
-	if got.TenantID != evalTenant || got.Relation != spec.RelationMcpUseAll || len(got.RequiredScopes) != 0 || !slices.Equal(got.GrantedScopes, []string{"docs:read", "mcp.destructive"}) {
+	if got.TenantID != evalTenant || got.Relation != spec.RelationMcpUse || got.ResourceID != "rs-1" {
 		t.Fatalf("check=%+v", got)
 	}
 	event, ok := events[0].(*oauthdomain.ResourceAccessEvaluated)
@@ -274,7 +274,7 @@ func TestApprovedOperationDenialsDoNotClaim(t *testing.T) {
 	}{
 		{name: "引数の不一致", token: approvedToken(), relation: allow, in: approvedRequest("k", `{"amount":1}`), reason: oauthdomain.ReasonApprovedOperationMismatch},
 		{name: "比較できない引数", token: approvedToken(), relation: allow, in: approvedRequest("k", `[]`), reason: oauthdomain.ReasonApprovedOperationMismatch},
-		{name: "関係の不許可", token: approvedToken(), relation: accessports.RelationDecision{Reasons: []string{"denied"}}, in: approvedRequest("k", `{"amount":100}`), reason: "denied"},
+		{name: "関係の不許可", token: approvedToken(), relation: accessports.RelationDecision{Reasons: []string{reasonOperationAssignmentRequired}}, in: approvedRequest("k", `{"amount":100}`), reason: reasonOperationAssignmentRequired},
 		{name: "承認の識別子がない", token: func() *oauthports.IntrospectionResult {
 			token := approvedToken()
 			token.ApprovalRequestID = ""
@@ -502,9 +502,9 @@ func TestEvaluateResourceAccessAppliesTheGatewayRule(t *testing.T) {
 	if decision, event := run(t, permit(), &oauthports.IntrospectionResult{Active: false}, gatewayRule(rules.Deny)); !slices.Equal(decision.Reasons, []string{oauthdomain.ReasonTokenRejected}) || event.GatewayRuleOutcome != "" {
 		t.Fatalf("無効なトークン: %+v %+v", decision, event)
 	}
-	denied := &evalRelations{decision: accessports.RelationDecision{Reasons: []string{"no_relation"}}}
+	denied := &evalRelations{decision: accessports.RelationDecision{Reasons: []string{reasonOperationAssignmentRequired}}}
 	for _, outcome := range []rules.Outcome{rules.Allow, rules.RequireApproval} {
-		if decision, event := run(t, denied, evalAgentToken(), gatewayRule(outcome)); !slices.Equal(decision.Reasons, []string{"no_relation"}) || event.GatewayRuleVersion != "" || decision.Remediation != nil {
+		if decision, event := run(t, denied, evalAgentToken(), gatewayRule(outcome)); !slices.Equal(decision.Reasons, []string{reasonOperationAssignmentRequired}) || event.GatewayRuleVersion != "" || decision.Remediation != nil {
 			t.Fatalf("割当の不許可で %s: %+v %+v", outcome, decision, event)
 		}
 	}
@@ -640,8 +640,8 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 		},
 		{
 			name: "関係の不許可", token: plainToken(),
-			relation: accessports.RelationDecision{Reasons: []string{"no_relation"}},
-			in:       approvedRequest("k", `{"amount":100}`), reason: "no_relation",
+			relation: accessports.RelationDecision{Reasons: []string{reasonOperationAssignmentRequired}},
+			in:       approvedRequest("k", `{"amount":100}`), reason: reasonOperationAssignmentRequired,
 		},
 		{
 			name: "オブジェクトでない引数", token: approvedToken(), relation: allow,

@@ -1,4 +1,4 @@
-import type { McpStage } from '../../lib/mcpAccess'
+import type { McpAssignmentRange } from '../../lib/mcpAccess'
 import type {
   AgentAccessSummary,
   AdminAgent,
@@ -8,7 +8,7 @@ import type {
 } from '../../types'
 
 // MCP 接続の確認項目 (REQ-OAUTH2-094)。IdMagic が保存値と割当の判定だけで求める三項目で、
-// MCP サーバーへの到達を要する確認と、ツールの単位の確認（変更度は Gateway の規則にある）は含まない。
+// MCP サーバーへの到達を要する確認と、ツールの単位の確認（ツールは Gateway の規則にある）は含まない。
 export type ConnectionCheckItem = 'registration' | 'assignment' | 'tokenLimits'
 
 export const CONNECTION_CHECK_ITEMS: ConnectionCheckItem[] = [
@@ -30,15 +30,15 @@ export type ConnectionCheckGap =
   | 'tenant_guardrail_resource'
   | 'tenant_guardrail_expired'
 
-// AgentStageResult は判定で Agent が持つ最も広い段階である。null は割当がなく、
+// AgentRangeResult は判定で Agent が持つ範囲である。null は割当がなく、
 // 'unknown' は判定を求められなかったことを表す。
-export type AgentStageResult = McpStage | null | 'unknown'
+export type AgentRangeResult = McpAssignmentRange | null | 'unknown'
 
 // McpConnectionCheck は一つの接続先の確認結果である。不足のない項目は空の配列を持つ。
-// stage は判定で Agent が持つ最も広い段階で、割当の項目にその段階のスコープを示すのに使う。
+// range は判定で Agent が持つ範囲で、割当の項目に許されたスコープを示すのに使う。
 export type McpConnectionCheck = {
   server: McpResourceServer
-  stage: AgentStageResult
+  range: AgentRangeResult
   items: Record<ConnectionCheckItem, ConnectionCheckGap[]>
 }
 
@@ -85,20 +85,20 @@ function guardrailDeniedGaps(
 }
 
 // checkMcpConnections は、接続先ごとに三項目の状態を保存値と割当の判定から求める (REQ-OAUTH2-094)。
-// stages は接続先ごとに判定で Agent が持つ最も広い段階である。
+// ranges は接続先ごとに判定で Agent が持つ範囲である。
 export function checkMcpConnections({
   agent,
   summary,
   guardrails,
   resourceServers,
-  stages,
+  ranges,
   now = new Date(),
 }: {
   agent: AdminAgent
   summary: AgentAccessSummary
   guardrails: AgentGuardrailPolicySet
   resourceServers: McpResourceServer[]
-  stages: Record<string, AgentStageResult>
+  ranges: Record<string, AgentRangeResult>
   now?: Date
 }): McpConnectionCheck[] {
   const boundClients = summary.clients.filter((client) => !client.missing)
@@ -106,20 +106,20 @@ export function checkMcpConnections({
     const registration: ConnectionCheckGap[] = []
     if (server.state !== 'active') registration.push('registration_inactive')
 
-    const stage = server.id in stages ? stages[server.id] : 'unknown'
+    const range = server.id in ranges ? ranges[server.id] : 'unknown'
     const assignment: ConnectionCheckGap[] = []
     if (agent.status !== 'active') assignment.push('assignment_agent_inactive')
     if (boundClients.length === 0) assignment.push('assignment_no_credentials')
     // 判定を求められなければ、割当がないとは示さず、確かめられないことを示す。
-    if (stage === 'unknown') assignment.push('assignment_unknown')
-    else if (stage === null) assignment.push('assignment_unassigned')
+    if (range === 'unknown') assignment.push('assignment_unknown')
+    else if (range === null) assignment.push('assignment_unassigned')
 
-    // 段階のスコープはクライアントの登録の外でも発行されるので (REQ-OAUTH2-124)、束縛先のスコープは不足に数えない。
+    // 接続先のスコープはクライアントの登録の外でも発行されるので (REQ-OAUTH2-124)、束縛先のスコープは不足に数えない。
     const tokenLimits: ConnectionCheckGap[] = [
       ...guardrailDeniedGaps('agent', guardrails.agent, server, now),
       ...guardrailDeniedGaps('tenant', guardrails.tenant_default, server, now),
     ]
 
-    return { server, stage, items: { registration, assignment, tokenLimits } }
+    return { server, range, items: { registration, assignment, tokenLimits } }
   })
 }

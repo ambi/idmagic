@@ -43,7 +43,7 @@ func (s *stubApprover) Approve(_ context.Context, in approval_http.Request) (app
 	return s.result, s.err
 }
 
-// stubVerifier は手元の検証の代役で、既定ではすべての段階のスコープを持つトークンとして通す。
+// stubVerifier は手元の検証の代役で、既定ではすべてのスコープを持つトークンとして通す。
 type stubVerifier struct {
 	scopes    []string
 	principal mcpgatewaydomain.Principal
@@ -80,7 +80,7 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 	t.Helper()
 	h := &harness{
 		evaluator: &stubApprover{result: approval_http.Result{Available: true, Permitted: true, RequestID: "eval-1", ApprovedOperation: &approval_http.ApprovedOperationUse{ApprovalRequestID: "a1", OperationDigest: strings.Repeat("a", 64)}}},
-		tokens:    &stubVerifier{scopes: []string{"mcp.read", "mcp.write", "mcp.destructive"}},
+		tokens:    &stubVerifier{scopes: []string{"docs.read", "docs.write"}},
 		calls:     &atomic.Int32{}, received: &atomic.Value{}, audit: &bytes.Buffer{}, metrics: NewMetrics(),
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

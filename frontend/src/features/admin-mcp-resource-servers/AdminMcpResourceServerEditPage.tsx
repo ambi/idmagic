@@ -1,5 +1,5 @@
 import { IconArrowLeft } from '@tabler/icons-react'
-import { type FormEvent, useMemo, useState } from 'react'
+import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateMcpResourceServer } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
@@ -9,16 +9,21 @@ import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
-import { formSchema, optionalList, requiredText, rule, useFormValidation } from '../../lib/form'
+import { formSchema, optionalList, requiredText, useFormValidation } from '../../lib/form'
 import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import { isTierScope, parseScopes } from '../../lib/mcpAccess'
+import { parseScopes } from '../../lib/mcpAccess'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { listURL } from './AdminMcpResourceServersShared'
+import { listURL, ScopesField } from './AdminMcpResourceServersShared'
 
-// AdminMcpResourceServerEditPage は名前、状態と、MCP サーバー自身が検査するスコープを編集する。IdMagic が中継する
+const schema = formSchema({
+  name: requiredText(LENGTH.displayName),
+  scopes: optionalList(parseScopes),
+})
+
+// AdminMcpResourceServerEditPage は名前、状態、スコープを編集する。IdMagic が中継する
 // MCP サーバーの名前と URL はゲートウェイ コンソールが持つ (REQ-OAUTH2-140)。
 export function AdminMcpResourceServerEditPage({
   csrfToken,
@@ -39,16 +44,6 @@ export function AdminMcpResourceServerEditPage({
   const [state, setState] = useState(resourceServer.state)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
-  const schema = useMemo(
-    () =>
-      formSchema({
-        name: requiredText(LENGTH.displayName),
-        scopes: rule(optionalList(parseScopes), (scopes) =>
-          scopes.some(isTierScope) ? { kind: 'message', text: t.scopesTierReserved } : undefined,
-        ),
-      }),
-    [t],
-  )
   const validation = useFormValidation(schema, form)
 
   async function submit(event: FormEvent) {
@@ -65,7 +60,7 @@ export function AdminMcpResourceServerEditPage({
         csrfToken,
         resourceServer.id,
         relayed
-          ? { state }
+          ? { state, ...scopesInput(resourceServer, data.scopes) }
           : { name: data.name, state, ...scopesInput(resourceServer, data.scopes) },
       )
       window.location.assign(listURL())
@@ -129,22 +124,7 @@ export function AdminMcpResourceServerEditPage({
               ]}
             />
           </div>
-          {relayed ? null : (
-            <details className="text-sm">
-              <summary className="cursor-pointer text-slate-600">{t.advancedSettings}</summary>
-              <div className="mt-3 flex flex-col gap-1.5">
-                <Label htmlFor="scopes">{t.scopesLabel}</Label>
-                <Input
-                  id="scopes"
-                  value={form.scopes}
-                  onChange={(event) => setForm({ ...form, scopes: event.target.value })}
-                  {...validation.fieldProps('scopes')}
-                />
-                <FieldError form={validation} name="scopes" />
-                <p className="text-xs leading-5 text-slate-500">{t.scopesHelp}</p>
-              </div>
-            </details>
-          )}
+          <ScopesField value={form.scopes} onChange={(scopes) => setForm({ ...form, scopes })} />
           <div className="flex gap-2.5">
             <Button type="submit" disabled={saving || !validation.data}>
               {t.update}

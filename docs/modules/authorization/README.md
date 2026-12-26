@@ -5,7 +5,7 @@
 資源へのアクセスと管理権限の認可を扱う。
 旧称は Authorization であり、既存の規範 ID、TypeSpec の名前空間、HTTP パスと参照先の互換性のため、仕様文書と TypeSpec の `authorization` の配置および識別子は維持する。
 プロトコルに依存しない認可の要求契約と、管理ロール、権限、対応する HTTP 操作の表示を担当する。
-接続先の利用割当を関係タプル（`resource ⇄ subject` の事実）として持ち、組み込みの型 `idmagic_mcp_operation` の定義をたどって「この主体はこの接続先の段階を持つか」を判定する。
+接続先の利用割当を関係タプル（`resource ⇄ subject` の事実）として持ち、組み込みの型 `idmagic_mcp_operation` の定義をたどって「この主体はこの接続先と、そのスコープを使えるか」を判定する。
 割当は登録 ID へ束縛した、利用者、Agent、WAG 発行ポリシーへの直接付与と、Group の成員（`group#member`）への付与だけを許す。
 Group の成員は関係タプルを読まず、判定のたびに IdManagement の現在の所属から解決する。
 テナントの認可モデルと独自の型は持たず、ツールごとの条件、承認、上限は MCP Gateway の規則が扱う（[AI エージェントの統制を二層に分ける判断](../../design/architecture/decisions.md#adr-arch-008)）。

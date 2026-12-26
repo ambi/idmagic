@@ -1,6 +1,7 @@
 upstreams:
   - resource: https://mcp.example.com/mcp/documents
     upstream: https://api.example.com/v1
+    scopes: [documents.read]
     downstream:
       resource: https://api.example.com/v1
       dpop_key_file: /etc/idmagic-mcp-gateway/downstream-key.pem
@@ -23,4 +24,4 @@ upstreams:
     rules:
       tools:
         read_document:
-          impact: none
+          scopes: [documents.read]

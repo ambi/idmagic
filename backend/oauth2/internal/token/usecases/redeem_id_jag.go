@@ -32,9 +32,9 @@ type RedeemIDJAGDeps struct {
 	TokenIssuer         oauthports.TokenIssuer
 	AgentRepo           agentports.AgentRepository
 	Consents            oauthports.ConsentRepository
-	// TierScopes は段階のスコープを利用者の割当に絞る (REQ-OAUTH2-124)。
-	TierScopes TierScopeNarrower
-	Emit       func(spec.DomainEvent)
+	// Narrower は接続先のスコープを利用者の割当に絞る (REQ-OAUTH2-124)。
+	Narrower ScopeNarrower
+	Emit     func(spec.DomainEvent)
 }
 
 type RedeemIDJAGInput struct {
@@ -153,8 +153,8 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 	if user == nil || user.TenantID != tenantID || !user.IsActive() {
 		return nil, denied()
 	}
-	scopes := idJagAccessTokenScopes(strings.Fields(claims.Scope), policy.Scopes, strings.Fields(client.Scope), resourceScopes)
-	if len(scopes) == 0 {
+	scopes := idJagAccessTokenScopes(strings.Fields(claims.Scope), policy.Scopes, resourceScopes)
+	if len(scopes) == 0 && len(resourceScopes) > 0 {
 		return nil, denied()
 	}
 
@@ -172,9 +172,9 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 		return nil, err
 	}
 
-	// 段階のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
+	// 接続先のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
 	narrowed := oauthports.AccessTokenInput{Client: client, Sub: userID, Scopes: scopes, Audiences: claims.Resources}
-	if err := deps.TierScopes.NarrowIssuance(ctx, &narrowed, "invalid_scope"); err != nil {
+	if err := deps.Narrower.NarrowIssuance(ctx, &narrowed, "invalid_scope"); err != nil {
 		if oe, ok := errors.AsType[*OAuthError](err); ok {
 			return nil, reject(oe.Code, oe.Description)
 		}
@@ -200,7 +200,7 @@ func RedeemIDJAG(ctx context.Context, deps RedeemIDJAGDeps, in RedeemIDJAGInput,
 	input := oauthports.AccessTokenInput{
 		Client: client, Sub: userID, Scopes: scopes, SenderConstraint: sc, AuthTime: authTime,
 		AMR: claims.AMR, ACR: claims.ACR, Audiences: claims.Resources, AuthorizationDetails: details,
-		TierScopesNarrowed: true,
+		ScopesNarrowed:     true,
 		MaxLifetimeSeconds: maxLifetimeSeconds,
 	}
 	token, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
@@ -254,14 +254,12 @@ func decideIDJAGBinding(cnf *tokens_jose.IDJAGConfirmation, grant spec.GrantType
 	return nil, refused
 }
 
-// idJagAccessTokenScopes は ID-JAG のスコープのうち、すべての許可に含まれるものを返す (REQ-OAUTH2-070)。
-func idJagAccessTokenScopes(requested, policy, client, resources []string) []string {
+// idJagAccessTokenScopes は ID-JAG のスコープのうち、信頼のポリシーと接続先の登録の両方に含まれるものを返す
+// (REQ-OAUTH2-070)。クライアントの登録は比べず、発行で割当に絞る (REQ-OAUTH2-124)。
+func idJagAccessTokenScopes(requested, policy, resources []string) []string {
 	var out []string
 	for _, scope := range requested {
-		// 段階のスコープはすべての接続先が持ち、クライアントの登録の外でも要求できる (REQ-OAUTH2-124)。上限は
-		// 信頼のポリシーと割当が決める。
-		tier := spec.IsMcpTierScope(scope)
-		if slices.Contains(policy, scope) && (tier || slices.Contains(client, scope) && slices.Contains(resources, scope)) && !slices.Contains(out, scope) {
+		if slices.Contains(policy, scope) && slices.Contains(resources, scope) && !slices.Contains(out, scope) {
 			out = append(out, scope)
 		}
 	}

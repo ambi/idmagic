@@ -118,6 +118,7 @@ func newIDJAGRedeemFixture(t *testing.T, dpop ...bool) *idJagRedeemFixture {
 		Replay: oauth2memory.NewClientAssertionReplayStore(), TokenIssuer: f.issuer,
 		Emit: func(event spec.DomainEvent) { f.events = append(f.events, event) },
 	}
+	f.deps.Narrower = narrowerFor(f.deps.ResourceServers)
 	f.in = RedeemIDJAGInput{
 		ClientID: redeemClient, GrantType: spec.GrantJWTBearer, SelfIssuer: redeemSelf,
 		Assertion: signRedeem(t, redeemKey, redeemClaims(now)),
@@ -154,7 +155,7 @@ func TestRedeemIDJAG_REQ_OAUTH2_069(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-070: スコープはポリシー、クライアント、リソースのすべてに含まれるものに限ること
+//spec:covers REQ-OAUTH2-070: スコープは信頼のポリシーとリソースの両方に含まれるものに限ること
 func TestRedeemIDJAGNarrowsScopes_REQ_OAUTH2_070(t *testing.T) {
 	f := newIDJAGRedeemFixture(t)
 	claims := redeemClaims(f.now)

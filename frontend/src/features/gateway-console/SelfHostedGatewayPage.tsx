@@ -167,7 +167,7 @@ export function SelfHostedGatewayPage({
             id="gateway-config"
             multiline
             copyLabel={t.config}
-            value={exampleConfiguration(gateway)}
+            value={exampleConfiguration(gateway, servers)}
           />
         </Card>
       </div>
@@ -187,7 +187,9 @@ export function SelfHostedGatewayPage({
   )
 }
 
-function exampleConfiguration(gateway: McpGateway): string {
+// exampleConfiguration は設定の例である。規則は最初のスコープを求める読み取りのツールを一つだけ示す。
+function exampleConfiguration(gateway: McpGateway, servers: McpResourceServer[]): string {
+  const scopesOf = (id: string) => servers.find((server) => server.id === id)?.scopes ?? []
   return [
     'listen: 127.0.0.1:8080',
     'idmagic:',
@@ -198,6 +200,7 @@ function exampleConfiguration(gateway: McpGateway): string {
     ...gateway.upstreams.flatMap((upstream) => [
       `  - resource: ${JSON.stringify(upstream.resource)}`,
       `    upstream: http://127.0.0.1:3000/${upstream.path}`,
+      `    scopes: ${JSON.stringify(scopesOf(upstream.resource_server_id))}`,
       ...(upstream.downstream
         ? [
             '    downstream:',
@@ -207,8 +210,7 @@ function exampleConfiguration(gateway: McpGateway): string {
         : []),
       '    rules:',
       '      tools:',
-      '        read_document:',
-      '          impact: none',
+      `        read_document: { scopes: ${JSON.stringify(scopesOf(upstream.resource_server_id).slice(0, 1))} }`,
     ]),
   ].join('\n')
 }

@@ -12,7 +12,7 @@ import (
 
 func externalWorkloadToken(sub string) *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-" + sub, Sub: sub, ClientID: sub, Scope: "docs:read mcp.destructive", Aud: []string{evalResource},
+		Active: true, JTI: "jti-" + sub, Sub: sub, ClientID: sub, Scope: "docs:read docs:write", Aud: []string{evalResource},
 		PrincipalType: oauthdomain.PrincipalTypeExternalWorkload,
 		WAG:           &oauthdomain.WAGIssuance{ProviderID: "p1", PolicyID: "pol1", ProviderRevision: 1},
 	}

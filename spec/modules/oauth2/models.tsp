@@ -272,8 +272,8 @@ model AuthorizationDetail {
 }
 
 
-@doc("ツールの変更度。`none` は変更しない、`reversible` は取り消せる変更、`irreversible` は取り消せない変更である。ツールが求める段階のスコープを決める（REQ-OAUTH2-083）。")
-union ToolChanges {
+@doc("権限が起こす変更。`none` は変更しない、`reversible` は取り消せる変更、`irreversible` は取り消せない変更である。")
+union PermissionChanges {
   "none",
   "reversible",
   "irreversible",
@@ -306,7 +306,7 @@ model McpResourceServer {
   @minLength(1)
   @maxLength(200)
   name: string;
-  @doc("このリソースにアクセスするときに許す、段階のスコープ以外のスコープの許可リスト。空でもよい。`resource` とともに求めるスコープは、これと段階のスコープ（`mcp.read`、`mcp.write`、`mcp.destructive`）の部分集合でなければならない。段階のスコープの名前は含められない。")
+  @doc("このリソースのスコープ。空でもよい。割当、ツールの規則、`resource` とともに求めるスコープは、この一覧から選ぶ。")
   scopes: string[];
   scope_hints?: Record<PermissionImpact>;
   @doc("接続先宛てのアクセストークンの有効期間の上限（秒）。")
@@ -333,7 +333,7 @@ model ProtectedResourceMetadata {
   resource: url;
   @doc("このリソースを守る認可サーバー、すなわち IdMagic の発行者。")
   authorization_servers: url[];
-  @doc("外部のリソースでは、段階のスコープと登録のスコープ（REQ-OAUTH2-126）。")
+  @doc("外部のリソースでは、登録のスコープ（REQ-OAUTH2-126）。")
   scopes_supported: string[];
   bearer_methods_supported: string[] = #["header"];
   dpop_signing_alg_values_supported?: string[];
@@ -724,14 +724,12 @@ model DeviceAuthorization {
 @doc("人が確定するまでクライアントのリクエストを保留する承認のリクエスト。判断の状態と内容は CIBA のトランスポートの管理情報とは分けて保持するが、競合する判断と問い合わせが一つのストアの境界の中で直列化するように、同じ記録に置く。`id` は UUID で、`auth_req_id` は SHA-256 のハッシュだけを索引として保存する。")
 model ApprovalRequest {
   tool_name?: string;
-  @doc("承認を求めた Gateway が申告したツールの変更度（REQ-OAUTH2-093）。Gateway の申告であり、IdMagic は確かめない。")
-  tool_impact?: ToolChanges;
   id: string;
   @doc("属するテナント。")
   tenant_id: string = "default";
   @doc("承認のリクエストを起こしたクライアント。")
   client_id: string;
-  @doc("クライアントに結び付いた Agent があれば、その Agent。承認の画面と、発行するトークンの `agent_id` のクレームに使う。")
+  @doc("クライアントに結び付いた Agent があれば、その Agent。承認の画面と、発行するトークンの `agent_chain` のクレームに使う。")
   agent_id?: string;
   @doc("判断する User の `sub`。`login_hint` または `id_token_hint` から解決し、以降はその User だけが判断できる。")
   user_id: string;
@@ -1310,8 +1308,8 @@ model ResourceAccessApprovalRequest {
   operation_key: string;
   @doc("実行しようとする引数の JSON オブジェクトを表す文字列。承認した明細の `fields` と比べる。")
   operation_parameters?: string;
-  @doc("Gateway の規則が宣言したツールの変更度（REQ-OAUTH2-083）。`idmagic_mcp_operation` の `invoke` にだけ添える。省くと `irreversible` として扱う。Gateway の申告である。")
-  tool_impact?: ToolChanges;
+  @doc("ツールに必要なスコープを空白で区切った値（REQ-OAUTH2-083）。100 個まで。省くと、トークンが接続先のスコープを一つ以上持つことだけを確かめる。")
+  required_scopes?: string;
   @doc("承認が必要で承認がないとき、IdMagic に承認リクエストを起票させる。`true` か `false`。主体が利用者のトークンだけで起票する。")
   approval_start?: boolean;
   @doc("この入口の起票で作られた承認リクエストの UUID。トークンを差し替えずに、その承認で評価する。")
@@ -1372,8 +1370,10 @@ union GatewayRuleOutcome {
 
 @doc("一つのツールの Gateway の規則。式は Unicode のコードポイント数で 1024 文字以下とし、`tool`、`arguments`、`now` を読み、真偽値を返す。")
 model GatewayToolRule {
-  @doc("ツールの変更度。ツールが求める段階のスコープを決める。省くと `irreversible` と同じく `mcp.destructive` を求める。")
-  impact?: ToolChanges;
+  @doc("ツールの呼び出しに必要なスコープ。接続先に登録したスコープから選ぶ。省くと登録のすべてのスコープを求める（REQ-MCPGATEWAY-019）。")
+  @minItems(1)
+  @maxItems(100)
+  scopes?: string[];
   @doc("真なら拒否する。`require_approval_when` より優先する。")
   @maxLength(1024)
   deny_when?: string;
@@ -1497,8 +1497,6 @@ model AccountApprovalRequest {
   scope_hints?: Record<PermissionImpact>;
   detail_impacts?: Record<PermissionImpact>;
   tool_name?: string;
-  @doc("承認を求めた Gateway が申告したツールの変更度。Gateway の申告であり、IdMagic は確かめない。")
-  declared_tool_changes?: ToolChanges;
   id: string;
   client_id: string;
   @doc("client_id から解決した表示名。`OAuth2Client.client_name`、Application のカタログの名前の順に解決し、どちらもなければ client_id そのものを使う。")
@@ -2763,7 +2761,7 @@ model McpToolDiscoveryTools {
 }
 
 
-@doc("MCP サーバーの `tools/list` で取得したツール。注釈は上流の自己申告であり、変更度の提案にだけ使う。")
+@doc("MCP サーバーの `tools/list` で取得したツール。注釈は上流の自己申告であり、参考として示す。")
 model DiscoveredTool {
   @minLength(1)
   @maxLength(128)
@@ -2774,8 +2772,6 @@ model DiscoveredTool {
   read_only_hint?: boolean;
   @doc("MCP の注釈の `destructiveHint`。省略は上流が示さなかったことを表す。")
   destructive_hint?: boolean;
-  @doc("注釈から求めた変更度の提案（REQ-OAUTH2-095）。管理者が確かめて規則に書く。")
-  suggested_impact: ToolChanges;
 }
 
 

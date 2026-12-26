@@ -53,30 +53,30 @@ type readDocumentOutput struct {
 	Title string `json:"title"`
 }
 
-// gatewayRules は既定の Gateway の規則で、ツールの変更度と引数の条件と上限を宣言する。delete_document は変更度を
-// 持たず、最上位の段階を求める。
+// gatewayRules は既定の Gateway の規則で、ツールに必要なスコープと引数の条件と上限を宣言する。delete_document は
+// 必要なスコープを持たず、接続先のすべてのスコープを求める。
 const gatewayRules = `rules:
   tools:
     read_document:
-      impact: none
+      scopes: [tools:read]
       deny_when: 'arguments.document_id != "d1"'
     send_payment:
-      impact: irreversible
+      scopes: [tools:write]
       deny_when: 'arguments.amount > 100.0'
       limits:
         - {by: [agent], max_requests: 2, window_seconds: 3600}
 `
 
-// newMcpGatewayFixture は A1 にすべての段階を割り当て、既定の規則で Gateway を組む。
+// newMcpGatewayFixture は A1 に接続先の「すべて」を割り当て、既定の規則で Gateway を組む。
 func newMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
 	t.Helper()
 	return newGatewayFixture(t, true, gatewayRules)
 }
 
-// newStagedMcpGatewayFixture は段階を割り当てず、変更度だけを宣言した規則で Gateway を組む。段階はテストが割り当てる。
-func newStagedMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
+// newUnassignedMcpGatewayFixture は割り当てず、必要なスコープだけを宣言した規則で Gateway を組む。スコープはテストが割り当てる。
+func newUnassignedMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
 	t.Helper()
-	return newGatewayFixture(t, false, "rules:\n  tools:\n    read_document:\n      impact: none\n")
+	return newGatewayFixture(t, false, "rules:\n  tools:\n    read_document:\n      scopes: [tools:read]\n")
 }
 
 func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFixture {
@@ -91,7 +91,7 @@ func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFix
 	}
 	f.serverID = serverRegistration.ID
 	if grant {
-		f.grantGatewayStage(t, serverRegistration.ID, "agent", "A1")
+		f.assignEverything(t, serverRegistration.ID, "agent", "A1")
 	}
 	// 本番の cmd/idmagic と同じく要求 ID を入口で付ける。受信した値は信頼しない。
 	f.s.Echo.Use(support.RequestIDMiddleware(false))
@@ -127,6 +127,7 @@ func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFix
 upstreams:
   - resource: %s
     upstream: %s/
+    scopes: [tools:read, tools:write]
 %s
 idmagic:
   realm_url: %s/realms/default
@@ -146,11 +147,29 @@ idmagic:
 	return f
 }
 
-// grantGatewayStage は主体に接続先のすべての段階（use_all）を割り当てる。
-func (f *resourceAccessFixture) grantGatewayStage(t *testing.T, serverID, subjectType, subjectID string) {
+// assignEverything は主体に接続先の「すべて」を割り当てる。
+func (f *resourceAccessFixture) assignEverything(t *testing.T, serverID, subjectType, subjectID string) {
 	t.Helper()
 	f.writeAssignments(t, map[string]any{"writes": []map[string]any{{
-		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUseAll,
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUse,
+		"subject_type": subjectType, "subject_id": subjectID,
+	}}})
+}
+
+// assignScopes は主体の割当を、選んだスコープだけに置き換える。
+func (f *resourceAccessFixture) assignScopes(t *testing.T, serverID, subjectType, subjectID string, scopes ...string) {
+	t.Helper()
+	f.writeAssignments(t, map[string]any{"writes": []map[string]any{{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUse,
+		"subject_type": subjectType, "subject_id": subjectID, "scopes": scopes,
+	}}})
+}
+
+// unassign は主体の割当を取り消す。
+func (f *resourceAccessFixture) unassign(t *testing.T, serverID, subjectType, subjectID string) {
+	t.Helper()
+	f.writeAssignments(t, map[string]any{"deletes": []map[string]any{{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUse,
 		"subject_type": subjectType, "subject_id": subjectID,
 	}}})
 }
@@ -251,15 +270,12 @@ func gatewayBearer(token string) func(*http.Request) {
 
 // 無改修のサーバーのツールは、Gateway の手元の判定を通った呼び出しでだけ実行される。
 //
-//spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, REQ-MCPGATEWAY-019, EX-MCPGATEWAY-003-01: SDK の実クライアントと実サーバーの間で、手元の許可と拒否、段階を超えるツールの拒否、IdMagic の接続断後の通常の転送と資格情報の除去を観測する。
+//spec:covers REQ-MCPGATEWAY-003, REQ-MCPGATEWAY-004, REQ-MCPGATEWAY-019, EX-MCPGATEWAY-003-01: SDK の実クライアントと実サーバーの間で、手元の許可と拒否、割り当てたスコープを超えるツールの拒否、IdMagic の接続断後の通常の転送と資格情報の除去を観測する。
 func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 	t.Parallel()
 	f := newMcpGatewayFixture(t)
-	// 読み取りの段階だけを割り当て、変更度のない delete_document を段階の外に置く。
-	stage := func(relation string) map[string]any {
-		return map[string]any{"resource_type": spec.ResourceTypeMcpOperation, "resource_id": f.serverID, "relation": relation, "subject_type": "agent", "subject_id": "A1"}
-	}
-	f.writeAssignments(t, map[string]any{"deletes": []any{stage(spec.RelationMcpUseAll)}, "writes": []any{stage(spec.RelationMcpUseRead)}})
+	// tools:read だけへ狭め、必要なスコープを決めていない delete_document を範囲の外に置く。
+	f.assignScopes(t, f.serverID, "agent", "A1", "tools:read")
 	token := f.resourceToken(t, agentClientID("A1"), nil)
 	session := f.connect(t, token)
 
@@ -280,10 +296,10 @@ func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 	}
 
 	if _, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "delete_document", Arguments: readDocumentInput{DocumentID: "d1"}}); err == nil {
-		t.Fatal("段階を超えるツールが成功した")
+		t.Fatal("割り当てを超えるツールが成功した")
 	}
 	if got := f.deleted.Load(); got != 0 {
-		t.Fatalf("段階を超えるツールが実行された: %d", got)
+		t.Fatalf("割り当てを超えるツールが実行された: %d", got)
 	}
 
 	f.idmagic.Close()

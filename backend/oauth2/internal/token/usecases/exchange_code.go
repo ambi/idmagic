@@ -12,6 +12,7 @@ import (
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	logoutdomain "github.com/ambi/idmagic/backend/oauth2/internal/logout/domain"
+	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	logoutports "github.com/ambi/idmagic/backend/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -112,7 +113,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if client == nil {
 		return nil, NewOAuthError("invalid_client", "unknown client_id")
 	}
-	if err := checkCIMDScopeCeiling(client, rec.Scopes); err != nil {
+	if err := checkCIMDScopeCeiling(client, rec.Resource, rec.Scopes); err != nil {
 		return nil, err
 	}
 	user, err := deps.UserRepo.FindBySub(ctx, rec.UserID)
@@ -175,8 +176,8 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 		AuthorizationDetails: rec.AuthorizationDetails,
 		Audiences:            audiences,
 		MaxLifetimeSeconds:   resourceServer.TokenLifetimeSeconds(),
-		// 認可コードの段階のスコープは、認証の後、同意の前に割当へ絞ってある (REQ-OAUTH2-124)。
-		TierScopesNarrowed: true,
+		// 認可コードのスコープは、認証の後、同意の前に割当へ絞ってある (REQ-OAUTH2-124)。
+		ScopesNarrowed: true,
 	}
 	access, jti, err := deps.TokenIssuer.SignAccessToken(ctx, input)
 	if err != nil {
@@ -254,16 +255,11 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	}, nil
 }
 
-func checkCIMDScopeCeiling(client *oauthdomain.OAuth2Client, scopes []string) error {
-	if !client.MetadataDocument {
-		return nil
-	}
-	allowed := strings.Fields(client.Scope)
-	for _, scope := range scopes {
-		// 段階のスコープは登録の外でも要求でき、割当が上限を決める (REQ-OAUTH2-124)。
-		if !slices.Contains(allowed, scope) && !spec.IsMcpTierScope(scope) {
-			return NewOAuthError("invalid_scope", "The requested scope exceeds the client scope allowance.")
-		}
+// checkCIMDScopeCeiling は、CIMD のクライアントの現在の文書が、要求のスコープを今も登録しているかを確かめる。
+// resource を持つ付与のスコープは接続先のもので、割当が上限を決めるので比べない (REQ-OAUTH2-124)。
+func checkCIMDScopeCeiling(client *oauthdomain.OAuth2Client, resource *string, scopes []string) error {
+	if client.MetadataDocument && oauthusecases.ExceedsClientScopes(client, resource != nil, scopes) {
+		return NewOAuthError("invalid_scope", "The requested scope exceeds the client scope allowance.")
 	}
 	return nil
 }

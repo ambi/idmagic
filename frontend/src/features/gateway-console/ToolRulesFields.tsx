@@ -2,20 +2,22 @@ import { useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { Select } from '../../components/ui/select'
-import type { GatewayToolRule, ToolChanges } from '../../types'
+import type { GatewayToolRule } from '../../types'
 import { AccessRuleConstraints } from './AccessRuleConstraints'
 import type { Dictionary, ToolRules } from './relayForm'
 
-// ToolRulesFields は公開するツールを、名前と変更度だけの行で編集する (REQ-OAUTH2-123)。
-// ツールの集合と変更度の正本はこの規則であり、IdMagic はほかにツールを持たない。
+// ToolRulesFields は公開するツールを、名前と必要なスコープだけの行で編集する (REQ-OAUTH2-123)。
+// ツールの集合と必要なスコープの正本はこの規則であり、IdMagic はほかにツールを持たない。
 export function ToolRulesFields({
   rules,
+  scopes,
   fixedNames,
   onChange,
   t,
 }: {
   rules: ToolRules
+  // scopes は MCP サーバーの登録のスコープである。
+  scopes: string[]
   // fixedNames は、ツールの集合を REST の操作の選択が決めることを表す。
   fixedNames: boolean
   onChange: (next: ToolRules) => void
@@ -48,10 +50,11 @@ export function ToolRulesFields({
         <div key={name} className="flex flex-col gap-2 rounded-md border p-3">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <p className="min-w-0 flex-1 self-center break-all font-mono text-sm">{name}</p>
-            <ToolImpactField
-              id={`tool-impact-${index}`}
-              value={rules[name]?.impact}
-              onChange={(impact) => update(name, { impact })}
+            <ToolScopesField
+              name={name}
+              scopes={scopes}
+              value={rules[name]?.scopes ?? []}
+              onChange={(next) => update(name, { scopes: next.length > 0 ? next : undefined })}
               t={t}
             />
             {fixedNames ? null : (
@@ -99,33 +102,47 @@ export function ToolRulesFields({
   )
 }
 
-// ToolImpactField はツールの変更度を選ぶ。空は変更度がなく、「すべて」の段階にだけ含まれることを示す (REQ-OAUTH2-123)。
-function ToolImpactField({
-  id,
+// ToolScopesField はツールに必要なスコープを登録のスコープから選ぶ。選ばなければ、登録のすべてのスコープが
+// 要ることを示す (REQ-OAUTH2-123)。登録から消えたスコープは、外せるように選択肢に残す。
+function ToolScopesField({
+  name,
+  scopes,
   value,
   onChange,
   t,
 }: {
-  id: string
-  value: ToolChanges | undefined
-  onChange: (impact: ToolChanges | undefined) => void
+  name: string
+  scopes: string[]
+  value: string[]
+  onChange: (next: string[]) => void
   t: Dictionary
 }) {
+  const options = [...scopes, ...value.filter((scope) => !scopes.includes(scope))]
+  if (options.length === 0) return null
   return (
-    <div className="flex flex-col gap-1">
-      <Label htmlFor={id}>{t.toolImpact}</Label>
-      <Select
-        id={id}
-        value={value ?? ''}
-        onValueChange={(next) => onChange(next ? (next as ToolChanges) : undefined)}
-        options={[
-          { value: 'none', label: t.toolImpactNone },
-          { value: 'reversible', label: t.toolImpactReversible },
-          { value: 'irreversible', label: t.toolImpactIrreversible },
-          { value: '', label: t.toolImpactUnset },
-        ]}
-      />
-      {value ? null : <p className="text-xs text-slate-600">{t.toolImpactUnsetHelp}</p>}
-    </div>
+    <fieldset className="flex flex-col gap-1" aria-label={`${t.toolScopes}: ${name}`}>
+      <span className="text-sm font-medium">{t.toolScopes}</span>
+      <div className="flex flex-wrap gap-3">
+        {options.map((scope) => (
+          <label key={scope} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={value.includes(scope)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...value, scope]
+                    : value.filter((current) => current !== scope),
+                )
+              }
+            />
+            <code>{scope}</code>
+          </label>
+        ))}
+      </div>
+      {value.length === 0 ? (
+        <p className="text-xs text-slate-600">{t.toolScopesUnsetHelp}</p>
+      ) : null}
+    </fieldset>
   )
 }

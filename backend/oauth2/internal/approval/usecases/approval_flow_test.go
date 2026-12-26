@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -195,7 +196,7 @@ func TestApprovalFlowPollingDecisionAndReplay(t *testing.T) {
 	if result.AccessToken == "" || result.IDToken == "" || result.Scope != "openid payments.write" {
 		t.Fatalf("unexpected token response: %+v", result)
 	}
-	if f.issuer.accessInput.Sub != "alice-id" || f.issuer.accessInput.AgentID != "agent-1" || len(f.issuer.accessInput.AuthorizationDetails) != 1 {
+	if f.issuer.accessInput.Sub != "alice-id" || f.issuer.accessInput.AgentID != "" || !slices.Equal(f.issuer.accessInput.AgentChain, []string{"agent-1"}) || len(f.issuer.accessInput.AuthorizationDetails) != 1 {
 		t.Fatalf("unexpected access token input: %+v", f.issuer.accessInput)
 	}
 	if _, err := approvalusecases.ExchangeApproval(f.ctx, f.exchangeDeps, exchange, t0.Add(12*time.Second)); approvalOAuthErrorCode(err) != "invalid_grant" {

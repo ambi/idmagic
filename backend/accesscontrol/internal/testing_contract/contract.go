@@ -6,6 +6,7 @@ package testing_contract
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
@@ -71,7 +72,7 @@ func RunRelationTupleRepositoryContract(t *testing.T, newFixture NewFixture) {
 			t.Fatalf("Version must advance on every write: %d -> %d", first.Version, second.Version)
 		}
 
-		subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer")
+		subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer", "")
 		if err != nil {
 			t.Fatalf("ListSubjects returned error: %v", err)
 		}
@@ -100,13 +101,61 @@ func RunRelationTupleRepositoryContract(t *testing.T, newFixture NewFixture) {
 		if result.DeletedCount != 1 {
 			t.Fatalf("DeletedCount = %d, want 1", result.DeletedCount)
 		}
-		subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer")
+		subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer", "")
 		if err != nil {
 			t.Fatalf("ListSubjects returned error: %v", err)
 		}
 		if len(subjects) != 1 || subjects[0].ID != "bob" {
 			t.Fatalf("remaining subjects = %v, want only bob", subjects)
 		}
+	})
+
+	t.Run("scopes are replaced on rewrite and select the subjects", func(t *testing.T) {
+		f := newFixture(t, "tenant-a")
+		ctx := context.Background()
+		tenantA := f.Tenant("tenant-a")
+		scoped := func(subjectID string, scopes ...string) accessdomain.RelationTuple {
+			assigned := tuple("d1", "viewer", subjectID)
+			assigned.Scopes = scopes
+			return assigned
+		}
+		write := func(want int, tuples ...accessdomain.RelationTuple) {
+			t.Helper()
+			result, err := f.Tuples.Write(ctx, tenantA, accessinternalports.TupleWrite{Writes: tuples})
+			if err != nil || result.WrittenCount != want {
+				t.Fatalf("Write = %+v, %v, want %d changed tuples", result, err, want)
+			}
+		}
+		expect := func(scope string, want ...string) {
+			t.Helper()
+			subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer", scope)
+			if err != nil {
+				t.Fatalf("ListSubjects returned error: %v", err)
+			}
+			got := make([]string, 0, len(subjects))
+			for _, subject := range subjects {
+				got = append(got, subject.ID)
+			}
+			if !slices.Equal(got, want) {
+				t.Fatalf("subjects allowed %q = %v, want %v", scope, got, want)
+			}
+		}
+		write(2, scoped("alice"), scoped("bob", "docs.read"))
+		expect("docs.read", "alice", "bob")
+		expect("docs.write", "alice")
+		expect("", "alice")
+		write(1, scoped("alice", "docs.write"), scoped("bob", "docs.read"))
+		expect("docs.read", "bob")
+		expect("docs.write", "alice")
+		if subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer", ""); err != nil || len(subjects) != 0 {
+			t.Fatalf("subjects allowed everything = %v, %v, want none", subjects, err)
+		}
+		listed, err := f.Tuples.List(ctx, tenantA, accessinternalports.RelationTupleFilter{SubjectID: "bob"}, accessinternalports.RelationTuplePage{})
+		if err != nil || len(listed) != 1 || !slices.Equal(listed[0].Scopes, []string{"docs.read"}) {
+			t.Fatalf("List = %+v, %v, want the scopes of bob", listed, err)
+		}
+		write(1, scoped("bob"))
+		expect("", "bob")
 	})
 
 	// REQ-AUTHORIZATION-006: テナントをまたいでタプルが見えてはならない。
@@ -119,7 +168,7 @@ func RunRelationTupleRepositoryContract(t *testing.T, newFixture NewFixture) {
 		}); err != nil {
 			t.Fatalf("Write returned error: %v", err)
 		}
-		subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer")
+		subjects, err := f.Tuples.ListSubjects(ctx, tenantA, accessdomain.ObjectRef{Type: "document", ID: "d1"}, "viewer", "")
 		if err != nil {
 			t.Fatalf("ListSubjects returned error: %v", err)
 		}

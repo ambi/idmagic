@@ -21,6 +21,7 @@ var (
 	ParseAuthorizationDetails    = oauthusecases.ParseAuthorizationDetails
 	ValidateAuthorizationDetails = oauthusecases.ValidateAuthorizationDetails
 	ResolveResourceIndicator     = oauthusecases.ResolveResourceIndicator
+	ExceedsClientScopes          = oauthusecases.ExceedsClientScopes
 )
 
 // detailsRequest は、登録済みのクライアントが送った authorization_details である。

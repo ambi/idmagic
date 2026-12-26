@@ -13,12 +13,11 @@ export const gatewayConsoleDictionary = defineDictionary(
     downstreamScopesReserved: 'offline_access と account:* のスコープは指定できません。',
     toolName: 'ツール名',
     toolNameDuplicate: '同じ名前のツールがあります。',
-    toolImpact: '変更度',
-    toolImpactNone: '変更しない（読み取りだけ）',
-    toolImpactReversible: '取り消せる変更',
-    toolImpactIrreversible: '取り消せない変更',
-    toolImpactUnset: '未設定',
-    toolImpactUnsetHelp: '「すべて」の段階にだけ含まれます。',
+    serverScopes: 'スコープ',
+    serverScopesHelp:
+      'MCP サーバーの権限の名前を空白で区切って入力します。ユーザーとエージェントへの割り当てと、ツールに必要なスコープは、ここから選びます。使わなければ空のままにします。',
+    toolScopes: '必要なスコープ',
+    toolScopesUnsetHelp: '選ばなければ、すべてのスコープが必要です。',
     ruleApproval: '実行のたびに人の承認を求める',
     ruleCondition: '条件（CEL の式）',
     ruleConditionHelp:
@@ -45,7 +44,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     publicPathHelp: 'エージェントが接続する URL：',
     publicPathInvalid:
       '英小文字、数字、「-」の 63 文字以内で入力してください。先頭と末尾に「-」は使えません。',
-    restIncomplete: '公開する操作を一つ以上選び、ツール名、説明、変更度を入力してください。',
+    restIncomplete: '公開する操作を一つ以上選び、ツール名と説明を入力してください。',
     resultSecret: 'クライアントシークレット',
     discoverHeading: 'MCP サーバーからの取得',
     discoverHelp:
@@ -67,11 +66,10 @@ export const gatewayConsoleDictionary = defineDictionary(
     discoverToolsFetched: '{count} 件のツールを取得しました。',
     discoverToolsIncomplete:
       '一覧は一部です。上限で打ち切ったか、途中のページを取得できませんでした。',
-    discoverToolsManagedHelp:
-      '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。規則へ加えてから確かめ、保存します。',
-    discoverToolsSelfHostedHelp:
-      '変更度の候補は MCP サーバーの注釈から提案したもので、サーバーの自己申告です。確かめてゲートウェイの設定の rules に書きます。',
-    discoverSuggestedImpact: '変更度の候補：{impact}',
+    discoverToolsManagedHelp: '規則へ加え、必要なスコープを選んでから保存します。',
+    discoverToolsSelfHostedHelp: 'ゲートウェイの設定の rules に、必要なスコープとともに書きます。',
+    discoverReadOnly: 'サーバーの申告：読み取りだけ',
+    discoverDestructive: 'サーバーの申告：元に戻せない変更',
     discoverToolInRules: '規則にあります',
     discoverAddTool: '規則に加える',
     discoverToolsSkipped: 'ツールの一覧は取得していません。',
@@ -162,7 +160,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     templateBox: 'Box の開発者コンソールで、OAuth 2.0 のユーザー認証を使うアプリを作成します。',
     tools: '公開するツール',
     toolsHelp:
-      'ここにないツールは実行されません。変更度は、ツールを使える割り当ての段階を決めます。',
+      'ここにないツールは実行されません。必要なスコープは MCP サーバーの登録から選びます。',
     toolsEmpty: 'ツールはまだありません。',
     toolAdd: 'ツールを追加',
     toolRemove: '除く',
@@ -243,12 +241,11 @@ export const gatewayConsoleDictionary = defineDictionary(
     downstreamScopesReserved: 'offline_access and scopes starting with account: are not allowed.',
     toolName: 'Tool name',
     toolNameDuplicate: 'A tool with this name is already listed.',
-    toolImpact: 'Change level',
-    toolImpactNone: 'No changes (read only)',
-    toolImpactReversible: 'Reversible changes',
-    toolImpactIrreversible: 'Irreversible changes',
-    toolImpactUnset: 'Not set',
-    toolImpactUnsetHelp: 'Only in the "All" stage.',
+    serverScopes: 'Scopes',
+    serverScopesHelp:
+      'Names of the permissions of the MCP server, separated by spaces. Assignments and the scopes a tool needs choose from these. Leave it empty if the server has none.',
+    toolScopes: 'Required scopes',
+    toolScopesUnsetHelp: 'Requires every scope unless you select some.',
     ruleApproval: 'Require human approval for each call',
     ruleCondition: 'Condition (CEL expressions)',
     ruleConditionHelp:
@@ -275,8 +272,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     publicPathHelp: 'URL that agents connect to:',
     publicPathInvalid:
       'Use up to 63 lowercase letters, digits, and hyphens. It cannot start or end with a hyphen.',
-    restIncomplete:
-      'Select at least one operation and enter a tool name, description, and change level for each.',
+    restIncomplete: 'Select at least one operation and enter a tool name and description for each.',
     resultSecret: 'Client secret',
     discoverHeading: 'Fetch from the MCP server',
     discoverHelp:
@@ -297,11 +293,11 @@ export const gatewayConsoleDictionary = defineDictionary(
     discoverAuthorizationServers: 'Declared authorization servers: {servers}',
     discoverToolsFetched: '{count} tools have been fetched.',
     discoverToolsIncomplete: 'The list is partial: it reached the limit or a later page failed.',
-    discoverToolsManagedHelp:
-      "Suggested change levels come from the MCP server's annotations, which the server declares itself. Add a tool to the rules, check it, then save.",
+    discoverToolsManagedHelp: 'Add a tool to the rules, select the scopes it needs, then save.',
     discoverToolsSelfHostedHelp:
-      "Suggested change levels come from the MCP server's annotations, which the server declares itself. Check them and write them in the rules of the gateway configuration.",
-    discoverSuggestedImpact: 'Suggested change level: {impact}',
+      'Write them in the rules of the gateway configuration with the scopes they need.',
+    discoverReadOnly: 'Declared by the server: read only',
+    discoverDestructive: 'Declared by the server: irreversible changes',
     discoverToolInRules: 'In the rules',
     discoverAddTool: 'Add to rules',
     discoverToolsSkipped: 'The tool list was not fetched.',
@@ -396,7 +392,7 @@ export const gatewayConsoleDictionary = defineDictionary(
     templateBox: 'Create an app with OAuth 2.0 user authentication in the Box developer console.',
     tools: 'Published tools',
     toolsHelp:
-      'Tools that are not listed never run. The change level decides which assigned stages can use the tool.',
+      'Tools that are not listed never run. Required scopes come from the registration of the MCP server.',
     toolsEmpty: 'No tools yet.',
     toolAdd: 'Add tool',
     toolRemove: 'Remove',

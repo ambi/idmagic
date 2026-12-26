@@ -18,10 +18,8 @@ const exampleDocuments = new Map([
 export function startDocumentServer(
   port = 0,
   log: (line: string) => void = () => {},
-  initialDocuments: ReadonlyMap<string, string> = exampleDocuments,
-  authorizeToolCall?: (request: Request) => boolean,
 ): DocumentServer {
-  const documents = new Map(initialDocuments);
+  const documents = new Map(exampleDocuments);
   const calls: string[] = [];
   const record = (line: string) => {
     calls.push(line);
@@ -35,7 +33,6 @@ export function startDocumentServer(
         record(`read_document ${document_id}`);
         return { content: [{ type: "text", text: documents.get(document_id) ?? "文書がありません。" }] };
       });
-      if (authorizeToolCall) return server;
       server.registerTool(
         "write_document",
         { title: "文書の更新", inputSchema: z.object({ document_id: z.string(), body: z.string() }) },
@@ -60,16 +57,7 @@ export function startDocumentServer(
   );
   const server = Bun.serve({
     hostname: "127.0.0.1", port, idleTimeout: 0,
-    async fetch(request) {
-      if (authorizeToolCall && request.method === "POST") {
-        const message = await request.clone().json().catch(() => undefined) as { method?: string } | undefined;
-        if (message?.method === "tools/call" && !authorizeToolCall(request)) {
-          log("共有ストレージが資格情報を拒否しました。");
-          return new Response("invalid_token", { status: 401 });
-        }
-      }
-      return handler.fetch(request);
-    },
+    fetch: (request) => handler.fetch(request),
   });
   return {
     url: `http://127.0.0.1:${server.port}/`,

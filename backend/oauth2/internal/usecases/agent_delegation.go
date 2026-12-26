@@ -13,7 +13,6 @@ import (
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/backend/signinpolicy/ports"
 )
@@ -48,8 +47,7 @@ func (d AgentDelegation) Agent(ctx context.Context, tenantID, clientID string) (
 }
 
 // CheckAssignments は、resource が Active な MCP サーバーを指し、ユーザーと Agent の両方がその MCP サーバーに
-// 割当を持つかを確かめ、拒否する OAuth のエラーを返す。空文字列は通過を表す。段階は累積なので、use_read の
-// 判定はどの段階の割当も含む。読み取りの失敗は error として返し、許可へ倒さない。
+// 共通して許すスコープを持つかを確かめ、拒否する OAuth のエラーを返す。空文字列は通過を表す。読み取りの失敗は error として返し、許可へ倒さない。
 func (d AgentDelegation) CheckAssignments(ctx context.Context, agent *agentdomain.Agent, sub, resource string) (string, error) {
 	if resource == "" {
 		return "invalid_target", nil
@@ -68,18 +66,12 @@ func (d AgentDelegation) checkServer(ctx context.Context, agent *agentdomain.Age
 	if server == nil || !server.IsActive() {
 		return "access_denied", nil
 	}
-	if d.Relations == nil {
-		return "", errAgentDelegationUnavailable
-	}
-	decision, err := d.Relations.CheckRelation(ctx, accessports.RelationCheck{
-		TenantID: agent.TenantID, ResourceType: spec.ResourceTypeMcpOperation, ResourceID: server.ID, Relation: spec.RelationMcpUseRead,
-		Subject: accessports.PrincipalRef{Type: "user", ID: sub},
-		Actors:  []accessports.PrincipalRef{{Type: oauthdomain.PrincipalTypeAgent, ID: agent.ID}},
-	})
+	_, assigned, err := AssignedScopes(ctx, d.Relations, server, accessports.PrincipalRef{Type: "user", ID: sub},
+		[]accessports.PrincipalRef{{Type: oauthdomain.PrincipalTypeAgent, ID: agent.ID}}, server.Scopes)
 	if err != nil {
 		return "", err
 	}
-	if !decision.Permitted {
+	if !assigned {
 		return "access_denied", nil
 	}
 	return "", nil

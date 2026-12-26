@@ -182,13 +182,16 @@ type wagFixture struct {
 	stack   *stack.Stack
 	key     *ecdsa.PrivateKey
 	cookies map[string]*http.Cookie
+	// servers と policies は realm ごとの登録で、割当を持つ発行ポリシーだけが接続先のトークンを得る。
+	servers  map[string]string
+	policies map[string][]string
 }
 
 func newWAGFixture(t *testing.T, options ...stack.Option) *wagFixture {
 	t.Helper()
-	defaults := []stack.Option{stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAgentRevocation(), stack.WithAudit()}
+	defaults := []stack.Option{stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAgentRevocation(), stack.WithAudit(), stack.WithAccessControl()}
 	s := stack.New(t, append(defaults, options...)...)
-	return &wagFixture{t: t, stack: s, key: newWAGKey(t), cookies: map[string]*http.Cookie{
+	return &wagFixture{t: t, stack: s, key: newWAGKey(t), servers: map[string]string{}, policies: map[string][]string{}, cookies: map[string]*http.Cookie{
 		wagRealm: s.AdminSessionCookie(t, wagRealm), stack.OtherRealm: s.AdminSessionCookie(t, stack.OtherRealm),
 	}}
 }
@@ -240,7 +243,33 @@ func (f *wagFixture) registerResource(realm string) string {
 	f.t.Helper()
 	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}}), http.StatusCreated)
 	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-gateways", map[string]any{"name": "WAG test gateway", "hosting": "self_hosted", "client_id": stack.ResourceServerClientID, "upstreams": []any{map[string]any{"path": "wag", "resource_server_id": server["id"]}}}), http.StatusCreated)
-	return setupString(f.t, server, "id")
+	f.servers[realm] = setupString(f.t, server, "id")
+	f.assignPolicies(realm)
+	return f.servers[realm]
+}
+
+// assignPolicies は登録済みの発行ポリシーへ接続先の「すべて」を割り当てる。どちらかがまだなければ何もしない。
+func (f *wagFixture) assignPolicies(realm string) {
+	f.t.Helper()
+	if f.servers[realm] == "" || len(f.policies[realm]) == 0 {
+		return
+	}
+	writes := []any{}
+	for _, policy := range f.policies[realm] {
+		writes = append(writes, map[string]any{
+			"resource_type": "idmagic_mcp_operation", "resource_id": f.servers[realm], "relation": "use", "subject_type": "wag_policy", "subject_id": policy,
+		})
+	}
+	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": writes}), http.StatusOK)
+}
+
+// addPolicies は作成した発行元の発行ポリシーを割当の対象に加える。
+func (f *wagFixture) addPolicies(realm string, provider map[string]any) {
+	f.t.Helper()
+	for _, policy := range provider["policies"].([]any) {
+		f.policies[realm] = append(f.policies[realm], provider["id"].(string)+"/"+policy.(map[string]any)["id"].(string))
+	}
+	f.assignPolicies(realm)
 }
 
 func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) string {
@@ -255,6 +284,7 @@ func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) strin
 		}},
 	}
 	provider := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, wagProvidersPath, value), http.StatusCreated)
+	f.addPolicies(realm, provider)
 	return provider["id"].(string)
 }
 

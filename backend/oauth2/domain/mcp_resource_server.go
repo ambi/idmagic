@@ -71,27 +71,26 @@ func (m *McpResourceServer) TokenLifetimeSeconds() int32 {
 // リソースサーバーのスコープとの照合から除く (REQ-OAUTH2-054)。
 const OfflineAccessScope = "offline_access"
 
-// SupportedScopes は保護リソースのメタデータの scopes_supported に載せるスコープで、すべての接続先が持つ段階の
-// スコープを登録のスコープの前に並べる (REQ-OAUTH2-126)。登録は段階のスコープの名前を持てないので重複しない。
+// SupportedScopes は保護リソースのメタデータの scopes_supported に載せるスコープである (REQ-OAUTH2-126)。
 func (m McpResourceServer) SupportedScopes() []string {
-	return append(slices.Clone(spec.McpTierScopes), m.Scopes...)
+	return append([]string{}, m.Scopes...)
 }
 
-// AllowsScope は、このリソースを指す要求が scope を求めてよいかを返す (REQ-OAUTH2-054)。段階のスコープは
-// すべての接続先が持ち (REQ-OAUTH2-124)、offline_access はリソースへの権限ではないので比べない。
+// AllowsScope は、このリソースを指す要求が scope を求めてよいかを返す (REQ-OAUTH2-054)。offline_access は
+// リソースへの権限ではないので比べない。
 func (m McpResourceServer) AllowsScope(scope string) bool {
-	return scope == OfflineAccessScope || spec.IsMcpTierScope(scope) || slices.Contains(m.Scopes, scope)
+	return scope == OfflineAccessScope || slices.Contains(m.Scopes, scope)
 }
 
 // DefaultScopesFor は、scope を省いてこのリソースを指した認可要求で、client が要求したものとして扱う
-// スコープを返す (REQ-OAUTH2-054、REQ-OAUTH2-124)。三つの段階のスコープと、リソースのスコープのうち client が
-// 登録したものに、client が offline_access を登録しリフレッシュを許されていれば offline_access を加える。
-// 段階のスコープはクライアントの登録によらず含め、発行で割当に絞る。
+// スコープを返す (REQ-OAUTH2-054、REQ-OAUTH2-124)。リソースのすべてのスコープに、client が offline_access を
+// 登録しリフレッシュを許されていれば offline_access を加える。リソースのスコープはクライアントの登録によらず
+// 含め、発行で割当に絞る。
 func (m McpResourceServer) DefaultScopesFor(client OAuth2Client) []string {
 	registered := strings.Fields(client.Scope)
-	scopes := slices.Clone(spec.McpTierScopes)
+	scopes := []string{}
 	for _, scope := range m.Scopes {
-		if scope != OfflineAccessScope && slices.Contains(registered, scope) && !slices.Contains(scopes, scope) {
+		if scope != OfflineAccessScope && !slices.Contains(scopes, scope) {
 			scopes = append(scopes, scope)
 		}
 	}
@@ -99,6 +98,12 @@ func (m McpResourceServer) DefaultScopesFor(client OAuth2Client) []string {
 		scopes = append(scopes, OfflineAccessScope)
 	}
 	return scopes
+}
+
+// HoldsAnyScope は、トークンのスコープがこの接続先のスコープを一つ以上持つかを返す。スコープを登録していない
+// 接続先では、発行の時点で割当を確かめているので真を返す (REQ-OAUTH2-124)。
+func (m McpResourceServer) HoldsAnyScope(granted []string) bool {
+	return len(m.Scopes) == 0 || slices.ContainsFunc(m.Scopes, func(scope string) bool { return slices.Contains(granted, scope) })
 }
 
 func isAbsoluteURIWithoutFragment(value string) bool {
@@ -115,9 +120,6 @@ func (m McpResourceServer) Validate() error {
 	}
 	if err := m.validateScopeHints(); err != nil {
 		return err
-	}
-	if slices.ContainsFunc(m.Scopes, spec.IsMcpTierScope) {
-		return errors.New("scopes must not include the tier scopes")
 	}
 	return spec.All(
 		spec.Required("ID", m.ID),

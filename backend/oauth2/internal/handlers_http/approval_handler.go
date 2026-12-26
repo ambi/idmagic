@@ -45,7 +45,7 @@ func (d Deps) handleBackchannelAuthenticate(c *echo.Context) error {
 		Store: d.ApprovalRequestStore, HintVerifier: d.IDTokenHintVerifier,
 		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
-		Emit:        d.Emit,
+		Emit:        d.Emit, ResourceServers: d.McpResourceServerRepo,
 	}, approvalusecases.StartApprovalInput{
 		ClientID: authed.ID, LoginHint: c.Request().PostFormValue("login_hint"),
 		IDTokenHint: c.Request().PostFormValue("id_token_hint"), Scope: c.Request().PostFormValue("scope"),
@@ -62,12 +62,10 @@ type accountApprovalResponse struct {
 	ScopeHints    map[string]*permissionImpactResponse `json:"scope_hints,omitempty"`
 	DetailImpacts map[string]*permissionImpactResponse `json:"detail_impacts,omitempty"`
 	ToolName      string                               `json:"tool_name,omitempty"`
-	// DeclaredToolChanges は承認を求めた Gateway が申告したツールの変更度で、IdMagic は確かめない (REQ-OAUTH2-098)。
-	DeclaredToolChanges string `json:"declared_tool_changes,omitempty"`
-	ID                  string `json:"id"`
-	ClientID            string `json:"client_id"`
-	ClientName          string `json:"client_name"`
-	AgentName           string `json:"agent_name,omitempty"`
+	ID            string                               `json:"id"`
+	ClientID      string                               `json:"client_id"`
+	ClientName    string                               `json:"client_name"`
+	AgentName     string                               `json:"agent_name,omitempty"`
 	// ResourceServerName は評価で起票した登録の表示名である (REQ-OAUTH2-043)。
 	ResourceServerName   string                     `json:"resource_server_name,omitempty"`
 	Scopes               []string                   `json:"scopes"`
@@ -123,7 +121,7 @@ func (d Deps) handleListMyApprovalRequests(c *echo.Context) error {
 			}
 		}
 		response = append(response, accountApprovalResponse{
-			ScopeHints: scopeHints, DetailImpacts: d.detailImpacts(c, rec.AuthorizationDetails), ToolName: rec.ToolName, DeclaredToolChanges: rec.ToolImpact,
+			ScopeHints: scopeHints, DetailImpacts: d.detailImpacts(c, rec.AuthorizationDetails), ToolName: rec.ToolName,
 			ID: rec.ID, ClientID: rec.ClientID, ClientName: clientName, AgentName: agentName, ResourceServerName: resourceServerName,
 			Scopes: append([]string{}, rec.Scopes...), AuthorizationDetails: append([]spec.AuthorizationDetail(nil), rec.AuthorizationDetails...),
 			BindingMessage: rec.BindingMessage, RequestedAt: rec.RequestedAt, ExpiresAt: rec.ExpiresAt,

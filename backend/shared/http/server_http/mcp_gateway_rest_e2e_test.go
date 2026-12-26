@@ -36,7 +36,7 @@ func TestSelfHostedRESTTokenExchange(t *testing.T) {
 	}, f.admin, 201)
 	clientID := setupString(t, registered["client"].(map[string]any), "client_id")
 	secret := setupString(t, registered, "client_secret")
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "REST documents", "resource": resource, "scopes": []string{"read"}}, f.admin, 201)
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "REST documents", "resource": resource, "scopes": []string{"read", "write"}}, f.admin, 201)
 	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{
 		"name": "Self-hosted REST", "hosting": "self_hosted", "client_id": clientID,
 		"upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "downstream": map[string]any{"resource": target, "scopes": []string{"read"}}}},
@@ -46,8 +46,13 @@ func TestSelfHostedRESTTokenExchange(t *testing.T) {
 		issued := f.signedForm(t, agentKey, agentClient, "/token", url.Values{"grant_type": {"client_credentials"}, "resource": {resource}}, 200)
 		return setupString(t, issued, "access_token")
 	}
-	unassigned := issue()
-	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use_read", "subject_type": "agent", "subject_id": agent}}}, f.admin, 200)
+	assign := func(scope string) {
+		t.Helper()
+		f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use", "scopes": []string{scope}, "subject_type": "agent", "subject_id": agent}}}, f.admin, 200)
+	}
+	assign("write")
+	writeOnly := issue()
+	assign("read")
 	token := issue()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -73,6 +78,7 @@ idmagic:
   client_secret_file: %s
 upstreams:
   - resource: %s
+    scopes: [read, write]
     upstream: %s
     downstream:
       resource: %s
@@ -84,8 +90,8 @@ upstreams:
         - {operation_id: delete, name: delete_document, description: 文書を削除する}
     rules:
       tools:
-        read_document: {impact: none}
-        delete_document: {impact: irreversible}
+        read_document: {scopes: [read]}
+        delete_document: {scopes: [write]}
 `, stack.Issuer, clientID, write("secret", []byte(secret)), resource, target, target, write("key.pem", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))))
 	calls, exchanges := 0, 0
 	upstreamStatus := 200
@@ -147,7 +153,7 @@ upstreams:
 			t.Fatalf("REST list = %s", result.Body.String())
 		}
 	}
-	invoke("tools/call", "read_document", `{"id":"a b","verbose":true}`, unassigned, 403)
+	invoke("tools/call", "read_document", `{"id":"a b","verbose":true}`, writeOnly, 403)
 	invoke("tools/call", "delete_document", `{"id":"a b"}`, token, 403)
 	for _, invalid := range []struct{ name, arguments string }{{"unpublished", `{}`}, {"read_document", `{}`}} {
 		response := invoke("tools/call", invalid.name, invalid.arguments, token, 200)

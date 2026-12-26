@@ -10,6 +10,7 @@ import { Label } from '../../components/ui/label'
 import { useFormValidation } from '../../lib/form'
 import { gatewayURL, issuerURL } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
+import { parseScopes } from '../../lib/mcpAccess'
 import type { UpstreamOAuthConnector } from '../../types'
 import { gatewayConsoleDictionary } from './gatewayConsole.i18n'
 import { serverErrorMessage } from './gatewayServers'
@@ -57,7 +58,7 @@ export function GatewayServerCreatePage({
       const discovered = discoveredConnectorInput(form)
       const server = await createMcpResourceServer(csrfToken, {
         name: form.name.trim(),
-        scopes: [],
+        scopes: parseScopes(form.serverScopes),
         relay: {
           ...upstreamInput(form),
           ...(connector ? { connector } : {}),

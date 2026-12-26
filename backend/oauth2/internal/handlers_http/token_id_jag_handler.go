@@ -77,7 +77,7 @@ func (d Deps) redeemIDJAG(c *echo.Context, client authedClient, grant, dpopJKT, 
 		ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, Policies: d.CrossAppAccessPolicies, Trust: d.IDJAGTrust,
 		ResourceServers: d.McpResourceServerRepo, AuthzDetailTypeRepo: d.AuthzDetailTypeRepo,
 		Replay: d.IDJAGReplayStore, TokenIssuer: d.TokenIssuer, AgentRepo: d.AgentRepo, Consents: d.ConsentRepo, Emit: d.Emit,
-		TierScopes: d.tierScopes(requestingAgentID),
+		Narrower: d.scopeNarrower(requestingAgentID),
 	}, tokenusecases.RedeemIDJAGInput{
 		ClientID: client.ID, GrantType: spec.GrantType(grant), Assertion: c.Request().PostFormValue("assertion"),
 		SelfIssuer: support.RequestIssuer(c, d.Issuer), ProofJKT: dpopJKT, ProofX5TS256: client.MTLSThumbprintS256,

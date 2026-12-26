@@ -19,6 +19,8 @@ import (
 //spec:covers REQ-OAUTH2-134: 接続先ごとの期限が JWT と expires_in に反映される。
 func TestClientCredentialsResourceTokenLifetime(t *testing.T) {
 	f := newTokenServer(t)
+	seedActiveAgent(t, f)
+	credential := seedPrivateKeyJWTAgentClient(t, f)
 	for _, tc := range []struct {
 		resource   string
 		configured int32
@@ -27,7 +29,7 @@ func TestClientCredentialsResourceTokenLifetime(t *testing.T) {
 		if tc.resource != "" {
 			f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{DPoPRequired: new(false), ID: tc.resource, Resource: tc.resource, Name: tc.resource, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}, AccessTokenTTLSeconds: tc.configured})
 		}
-		form := url.Values{"client_id": {"client-conf"}, "client_secret": {"secret-conf"}, "grant_type": {"client_credentials"}, "scope": {"openid"}}
+		form := agentClientCredentialsForm(t, credential)
 		if tc.resource != "" {
 			form.Set("resource", tc.resource)
 		}
@@ -85,6 +87,8 @@ func TestTokenClientCredentials_unregisteredResource_rejectedAsInvalidTarget(t *
 
 func TestTokenClientCredentials_registeredResource_boundAudience(t *testing.T) {
 	f := newTokenServer(t)
+	seedActiveAgent(t, f)
+	credential := seedPrivateKeyJWTAgentClient(t, f)
 	f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{
 		DPoPRequired: new(false), ID: "rs-1",
 		Resource: "https://mcp.example.com/tools",
@@ -92,13 +96,8 @@ func TestTokenClientCredentials_registeredResource_boundAudience(t *testing.T) {
 		Scopes:   []string{"openid", "profile"},
 		State:    oauthdomain.McpResourceServerActive,
 	})
-	form := url.Values{
-		"client_id":     {"client-conf"},
-		"client_secret": {"secret-conf"},
-		"grant_type":    {"client_credentials"},
-		"scope":         {"openid"},
-		"resource":      {"https://mcp.example.com/tools"},
-	}
+	form := agentClientCredentialsForm(t, credential)
+	form.Set("resource", "https://mcp.example.com/tools")
 	req := httptest.NewRequest(http.MethodPost, "/realms/default/token", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	rec := httptest.NewRecorder()
@@ -178,5 +177,28 @@ func TestTokenClientCredentials_noResource_unaffected(t *testing.T) {
 	_ = json.Unmarshal(introRec.Body.Bytes(), &introResp)
 	if !audienceContains(introResp["aud"], "client-conf") {
 		t.Fatalf("expected aud to remain client_id when resource unspecified, got %v", introResp["aud"])
+	}
+}
+
+//spec:covers REQ-OAUTH2-124: Agent でも利用者でもないクライアントは割当を持てないので、接続先宛てのトークンを得られない。
+func TestTokenClientCredentials_plainClientCannotTargetARegisteredResource(t *testing.T) {
+	f := newTokenServer(t)
+	for _, scopes := range [][]string{{"openid"}, {}} {
+		f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{
+			DPoPRequired: new(false), ID: "rs-1", Resource: "https://mcp.example.com/tools", Name: "Tools",
+			Scopes: scopes, State: oauthdomain.McpResourceServerActive,
+		})
+		form := url.Values{
+			"client_id": {"client-conf"}, "client_secret": {"secret-conf"}, "grant_type": {"client_credentials"},
+			"scope": scopes, "resource": {"https://mcp.example.com/tools"},
+		}
+		req := httptest.NewRequest(http.MethodPost, "/realms/default/token", strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		f.e.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_scope") {
+			t.Fatalf("scopes=%v status=%d body=%s", scopes, rec.Code, rec.Body.String())
+		}
+		assertNoAccessToken(t, rec)
 	}
 }

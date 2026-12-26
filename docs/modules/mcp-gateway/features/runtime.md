@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | 2026-07-28 バージョンの MCP の要求の解釈、トークンと DPoP の証明の手元の検証、ツールの変更度と段階のスコープによる判定、評価する操作の選択、[Gateway の規則](#gateway-の規則)の評価と上限の数え上げ、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
+| 責務 | 2026-07-28 バージョンの MCP の要求の解釈、トークンと DPoP の証明の手元の検証、ツールに必要なスコープによる判定、評価する操作の選択、[Gateway の規則](#gateway-の規則)の評価と上限の数え上げ、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
 | 行為者 | ゲートウェイを配置する運用者、MCP クライアント、McpGateway |
 | 扱わないもの | トークンの発行、割当、主体の判定と、承認の起票と使用は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
 
@@ -45,40 +45,41 @@ IdMagic の Gateway の登録の上流（[REQ-OAUTH2-127](../../oauth2/features/
 | `rest` | OpenAPI の文書と公開する操作。[REST 操作の公開](#rest-操作の公開)に従う | なし（MCP 上流） |
 | `downstream.resource` | 下流へ渡すトークンの宛先で、IdMagic の Gateway の上流に登録した宛先。指定すると転送ごとにトークンを差し替える | なし（資格情報を除いて転送する） |
 | `downstream.dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`downstream.resource` を指定すると必須 | なし |
-| `rules` | ツールごとの変更度と規則。形は[Gateway の規則](#gateway-の規則)にある | なし（すべてのツールを変更度のないツールとして扱い、規則を適用しない） |
+| `scopes` | 上流の接続先に登録したスコープの一覧。IdMagic の登録と同じ値を書き、登録にスコープがなければ `[]` と書く | 必須 |
+| `rules` | ツールごとに必要なスコープと規則。形は[Gateway の規則](#gateway-の規則)にある | なし（すべてのツールに `scopes` のすべてを求め、ほかの規則を適用しない） |
 
 ### 評価する操作
 
 ゲートウェイは、`tools/call` を `idmagic_mcp_operation`／`invoke`／ツール名の操作として評価する。
 `server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` は、`idmagic_mcp_method`／`access`／方法名の操作として評価する。
-誰がどの段階まで使えるかは、IdMagic の割当が段階のスコープとしてトークンに載せ（[REQ-OAUTH2-124](../../oauth2/features/token.md#req-oauth2-124-接続先宛てのトークンは要求した段階のスコープを主体の現在の割当に絞って発行する)）、どのツールがどの段階に入るかは、Gateway の規則の変更度が決める。
+誰にどのスコープを許すかは、IdMagic の割当が決めてトークンに載せる（[REQ-OAUTH2-124](../../oauth2/features/token.md#req-oauth2-124-接続先宛てのトークンは要求したスコープを主体と行為者の現在の割当に絞って発行する)）。どのツールにどのスコープが必要かは、Gateway の規則が決める。
 マネージド型の Gateway（[REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する)）も同じ操作を評価する。
 
 ### Gateway の規則
 
-規則は、ツールごとの変更度を宣言し、段階のスコープが許したツールの呼び出しに、引数による拒否、人の承認、回数の上限を加える。
+規則は、ツールごとに必要なスコープを決め、スコープを満たした呼び出しに、引数による拒否、人の承認、回数の上限を加える。
 セルフホスト型は設定ファイルの `rules` に、マネージド型は接続先のマネージド型の設定に置き、どちらも同じ形と同じ評価を使う。
 
 ```yaml
 rules:
   tools:
     search_payments:
-      impact: none
+      scopes: [payments.read]
     send_payment:
-      impact: irreversible
+      scopes: [payments.write]
       deny_when: 'arguments.amount > 100000.0'
       require_approval_when: 'arguments.amount > 10000.0'
       limits:
         - { by: [user], max_requests: 10, window_seconds: 3600 }
     delete_repository:
-      impact: irreversible
+      scopes: [repositories.delete]
       require_approval: true
 ```
 
 | 項目 | 内容 |
 | --- | --- |
 | `tools` | ツール名から、そのツールの規則への対応。ツール名は 1 文字以上 128 文字以下 |
-| `impact` | ツールの変更度。`none`（変更しない）、`reversible`（取り消せる変更）、`irreversible`（取り消せない変更）のどれか。省くと変更度のないツールとして扱う |
+| `scopes` | ツールの呼び出しに必要なスコープ。1〜100 個で、上流の `scopes` に含まれるものだけを書ける。省くと、上流の `scopes` のすべてを求める |
 | `deny_when` | 真なら拒否する [CEL](https://cel.dev/) の式。`require_approval_when` より優先する |
 | `require_approval_when` | 真なら人の承認を求める CEL の式 |
 | `require_approval` | `true` なら常に人の承認を求める。`require_approval_when` と併用できない |
@@ -101,14 +102,14 @@ rules:
 | 偽か省略 | 偽か省略 | 評価不能 | 評価不能 |
 | 偽か省略 | 偽か省略 | 偽か省略 | 許可 |
 
-ツールの変更度は、そのツールの呼び出しに求める段階のスコープを決める。
-規則にないツールと、`impact` を省いたツールは、変更度のないツールである。
+ツールの呼び出しには、必要なスコープのすべてを求める。
+規則にないツールと、`scopes` を省いたツールは、必要なスコープが決まっていないツールである。
 
-| ツールの変更度 | 求める段階のスコープ | 段階のスコープを持つとみなすトークンのスコープ |
+| 上流の `scopes` | ツールの `scopes` | 呼び出しに求めるスコープ |
 | --- | --- | --- |
-| `none` | `mcp.read` | `mcp.read`、`mcp.write`、`mcp.destructive` のどれか |
-| `reversible` | `mcp.write` | `mcp.write`、`mcp.destructive` のどれか |
-| `irreversible`、変更度のないツール | `mcp.destructive` | `mcp.destructive` |
+| `docs.read`、`docs.write` | `docs.read` | `docs.read` |
+| `docs.read`、`docs.write` | 省略 | `docs.read` と `docs.write` の両方 |
+| `[]` | 省略 | なし（有効なトークンだけを求める） |
 
 規則の版は、規則全体を正規化した JSON の SHA-256 の 16 進表現である。
 同じ内容は同じ版になるので、IdMagic の判定の記録を規則の変更と突き合わせられる。
@@ -162,6 +163,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - `downstream.resource` が `https://` の URL でないか、`downstream.dpop_key_file` を P-256 の秘密鍵として読めないか、`mode` が `envoy_ext_authz` で `downstream` を持つ場合、McpGateway は、起動しない。
 - 上流の `rules` が [REQ-MCPGATEWAY-016](#req-mcpgateway-016-規則は検証を通ったものだけを使い版は内容から決まる) の検証を通らない場合、McpGateway は、起動しない。
 - 承認の規則か `downstream` があり、`idmagic.client_id` か `idmagic.client_secret_file` がない場合、McpGateway は、起動しない。
+- 上流の `scopes` を省いたか、`scopes` が重複か RFC 6749 のスコープの文字以外を含む場合、McpGateway は、起動しない。
 - ログと指標を書くとき、McpGateway は、提示されたトークン、DPoP の証明、クライアントシークレット、ツールの引数を含めない。
 - **判断**：`resource` にも `https://` を求める。トークンの宛先と DPoP の `htu` になる値であり、TLS を前段で終端しても利用者から見える URL は `https://` である。
 
@@ -193,7 +195,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### REQ-MCPGATEWAY-003 ゲートウェイが許可した要求だけを上流へ送る
 
-- REQ-MCPGATEWAY-018 のトークンと提示の証明の検証、REQ-MCPGATEWAY-019 の段階の判定、REQ-MCPGATEWAY-017 の規則の判定を通った操作では、McpGateway は、REQ-MCPGATEWAY-021 の上限を超えなければ上流へ一回だけ転送する。
+- REQ-MCPGATEWAY-018 のトークンと提示の証明の検証、REQ-MCPGATEWAY-019 のスコープの判定、REQ-MCPGATEWAY-017 の規則の判定を通った操作では、McpGateway は、REQ-MCPGATEWAY-021 の上限を超えなければ上流へ一回だけ転送する。
 - 規則が人の承認を求める場合、McpGateway は、提示されたトークンと操作を `POST /resource-access/approval` に一回送る。承認の使用を確定した応答を受けた場合だけ、REQ-MCPGATEWAY-013 と REQ-MCPGATEWAY-014 に従って転送する。
 - 承認が保留中の場合、McpGateway は、REQ-MCPGATEWAY-014 に従って利用者を承認へ導く。
 - 承認の応答が不許可の場合、McpGateway は、上流へ送らない。トークンか証明の拒否では 401、スコープの不足では 403 と `insufficient_scope`、承認の不足では 403 と承認に求める明細、それ以外では 403 と JSON-RPC の `-32000` を返す。
@@ -247,10 +249,10 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### REQ-MCPGATEWAY-005 保護リソースのメタデータを公開する
 
-- `/.well-known/oauth-protected-resource` の後に上流の `resource` の経路を続けた位置への `GET` を受けたとき、McpGateway は、評価を呼ばず、その上流の `resource`、`authorization_servers` に `idmagic.realm_url`、`scopes_supported` に三つの段階のスコープを持つ JSON を 200 で返す。
+- `/.well-known/oauth-protected-resource` の後に上流の `resource` の経路を続けた位置への `GET` を受けたとき、McpGateway は、評価を呼ばず、その上流の `resource`、`authorization_servers` に `idmagic.realm_url`、`scopes_supported` に上流の `scopes` を持つ JSON を 200 で返す。
 - 上流が一つだけの間、`/.well-known/oauth-protected-resource` への `GET` を受けたとき、McpGateway は、その上流のメタデータを 200 で返す。
 - 上流が二つ以上ある間、`/.well-known/oauth-protected-resource` への `GET` を受けたとき、McpGateway は、404 を返す。
-- **判断**：`scopes_supported` に三つとも載せる理由は [REQ-OAUTH2-126](../../oauth2/features/token.md#req-oauth2-126-接続先の保護リソースのメタデータは段階のスコープを広告する) にある。
+- **判断**：`scopes_supported` に登録のすべてのスコープを載せる理由は [REQ-OAUTH2-126](../../oauth2/features/token.md#req-oauth2-126-接続先の保護リソースのメタデータは登録のスコープを広告する) にある。
 - **判断**：改修しないサーバーはゲートウェイの `resource` を知らないので、RFC 9728 の文書はゲートウェイが返す。MCP クライアントはこの文書から認可サーバーを見つける。
 - **上位の要件**：マネージド型のメタデータは [REQ-OAUTH2-092](../../oauth2/features/hosted-mcp.md#req-oauth2-092-マネージド型は毎回の評価と外向きの防御を通った要求だけを転送する) が定める。
 
@@ -301,15 +303,15 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 - `upstreams` の項目が `rest` を持つとき、McpGateway は、`rest.openapi` の OpenAPI 3.0 または 3.1 の JSON／YAML と、`rest.tools` の `operation_id`、`name`、`description` から公開する操作を選ぶ。
 - 文書の大きさ、操作数、文書内参照、対応するパラメーターと JSON 本文、名前と説明の検証では、McpGateway は、[REQ-OAUTH2-135](../../oauth2/features/hosted-mcp.md#req-oauth2-135-管理者が選んだ-rest-api-の操作を-gateway-のツールとして登録できる) と同じ制約を適用する。
-- `rest` が不正か、選択したツールの `rules.tools` に有効な `impact` がない場合、McpGateway は、起動しない。
+- `rest` が不正な場合、McpGateway は、起動しない。
 - `rest` があり、`mode` が `proxy` でないか、`upstream` が固定の HTTPS URL でないか、`connector_id` と `downstream` のどちらもないか両方ある場合、McpGateway は、起動しない。
 - `rest` を省いた場合、McpGateway は、従来の MCP 上流として処理する。
 
 #### REQ-MCPGATEWAY-024 REST の上流には選んだ操作だけを既存の認可と認証を通して送る
 
-- REST の上流への要求を受けたとき、McpGateway は、既存のトークン検証、段階のスコープ、Gateway の規則、承認と回数の上限を適用する。
+- REST の上流への要求を受けたとき、McpGateway は、既存のトークン検証、必要なスコープ、Gateway の規則、承認と回数の上限を適用する。
 - 準備操作を許可したとき、McpGateway は、`server/discover` と `initialize` にツールだけの能力と `2026-07-28` のバージョンを返し、`notifications/initialized` と `ping` に空の結果を返し、上流もトークン交換も呼ばない。
-- `tools/list` を許可したとき、McpGateway は、選択した操作のうちトークンの段階が含むものだけを `tools` に、`ttlMs: 0` と `cacheScope: private` を添えて返し、上流もトークン交換も呼ばない。
+- `tools/list` を許可したとき、McpGateway は、選択した操作のうち必要なスコープをトークンが持つものだけを `tools` に、`ttlMs: 0` と `cacheScope: private` を添えて返し、上流もトークン交換も呼ばない。
 - `tools/list` がカーソルを持つか、`tools/call` が未公開のツールまたはスキーマに合わない引数を指定した場合、McpGateway は、200 と JSON-RPC の `-32602` を返し、上流へ送らない。
 - 有効な `tools/call` を許可したとき、McpGateway は、登録した操作のメソッド、パス、クエリ、JSON 本文から要求を作り、固定の `upstream` へ一回だけ送る。
 - 上流 OAuth を使うとき、McpGateway は、既存の本人とテナント、Agent の代行の規則、コネクタの送信規則と本人の接続を満たす場合だけ、その接続の資格情報で送る。
@@ -329,9 +331,9 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### EX-MCPGATEWAY-003-01 許可されたツールの呼び出しだけが上流で実行される
 
-- **前提**：規則が `read_document` を `impact: none` にし、`delete_document` に変更度を書かない。Agent には接続先の「読み取りだけ」の段階が割り当てられ、トークンには `mcp.read` だけが載る。
+- **前提**：上流の `scopes` が `docs.read` と `docs.write` で、規則が `read_document` に `docs.read` を求め、`delete_document` を書かない。トークンには `docs.read` だけが載る。
 - **操作**：`read_document`、`delete_document` の順に呼ぶ。
-- **結果**：`read_document` は上流のツールを一回実行し、`delete_document` は 403 と `scope="mcp.destructive"` の `insufficient_scope` になり実行しない。
+- **結果**：`read_document` は上流のツールを一回実行し、`delete_document` は 403 と `scope="docs.read docs.write"` の `insufficient_scope` になり実行しない。
 
 #### EX-MCPGATEWAY-003-02 承認の API が応答できないときは上流へ届かない
 
@@ -341,13 +343,13 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### EX-MCPGATEWAY-007-01 Envoy の背後でも不許可の呼び出しは上流へ届かない
 
-- **前提**：設定例の Envoy が `envoy_ext_authz` のゲートウェイを判定に使い、規則が `read_document` だけを `impact: none` にし、トークンには `mcp.read` だけが載る。
+- **前提**：設定例の Envoy が `envoy_ext_authz` のゲートウェイを判定に使い、規則が `read_document` だけに `docs.read` を求め、トークンには `docs.read` だけが載る。
 - **操作**：`read_document`、`delete_document` の順に Envoy へ送る。
 - **結果**：`read_document` は資格情報のない要求として上流へ一回届き、`delete_document` はゲートウェイの 403 と `-32000` になり上流へ届かない。
 
 #### EX-MCPGATEWAY-017-01 規則の引数の条件が金額の閾値を判定する
 
-- **前提**：`send_payment` を含む段階が割り当てられ、規則が `deny_when: 'arguments.amount > 100.0'` を持つ。
+- **前提**：トークンが `send_payment` に必要なスコープを持ち、規則が `deny_when: 'arguments.amount > 100.0'` を持つ。
 - **操作**：`send_payment` を `amount` が 80 と 150 で呼ぶ。
 - **結果**：80 は上流のツールを一回実行し、150 は 403 になり実行しない。Gateway の監査ログには拒否の理由が残る。
 
@@ -361,9 +363,9 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### REQ-MCPGATEWAY-016 規則は検証を通ったものだけを使い、版は内容から決まる
 
-- 規則が、未知のキー、空のツール名か 129 文字以上のツール名、`impact` も規則も一つも持たないツール、`none`、`reversible`、`irreversible` のどれでもない `impact`、コンパイルできない式、真偽値を返さない式、入れ子の内包、1024 文字を超える式、`require_approval` と `require_approval_when` の併用を含む場合、McpGateway は、その規則を使わない。
+- 規則が、未知のキー、空のツール名か 129 文字以上のツール名、必要なスコープも規則も一つも持たないツール、上流の `scopes` にないか重複した `scopes`、コンパイルできない式、真偽値を返さない式、入れ子の内包、1024 文字を超える式、`require_approval` と `require_approval_when` の併用を含む場合、McpGateway は、その規則を使わない。
 - 上限が 9 個以上あるか、`by` に `agent` と `user` 以外の値か重複した値を含むか、`max_requests` か `window_seconds` が範囲の外か、同じ `by` の集合と `window_seconds` の組を二つ以上含む場合、McpGateway は、その規則を使わない。
-- 規則の版を求めるとき、McpGateway は、ツール名の順、`by` の値の順に正規化し、省略と `false` と空の一覧を同じものとして符号化し、`impact` を含めた JSON の SHA-256 を 16 進で表す。
+- 規則の版を求めるとき、McpGateway は、ツール名の順、`by` の値の順に正規化し、省略と `false` と空の一覧を同じものとして符号化し、`scopes` を含めた JSON の SHA-256 を 16 進で表す。
 - **判断**：数の正規化と省略の同一視で、書き方だけが違う規則に同じ版を与える。版を変えずに意味を変える書き換えはできない。
 - **判断**：式は IdMagic の検証を受けない。規則を持つのは Gateway であり、IdMagic は Gateway の結果だけを受け取る。
 
@@ -404,14 +406,16 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - **判断**：通常の判定では Gateway が手元で検証し、承認が必要な操作では IdMagic も提示の証明を確かめる。
 - **判断**：`jti` をプロセスのメモリーで覚える。複数のプロセスで動かすと、別のプロセスへの再送を止められない。DPoP の証明は `ath` と `htu` でこのトークンとゲートウェイに束縛され、再送できるのは同じ要求の写しに限られる。承認の API は `jti` を共有の保存先で確かめる。
 
-#### REQ-MCPGATEWAY-019 ゲートウェイはツールの変更度と段階のスコープでツールを判定する
+#### REQ-MCPGATEWAY-019 ゲートウェイはツールに必要なスコープをトークンがすべて持つかを判定する
 
-- `tools/call` を受けたとき、McpGateway は、そのツールの変更度が求める段階のスコープを、トークンの `scope` が[Gateway の規則](#gateway-の規則)の表に従って持つかを判定する。
-- 段階のスコープを持たない場合、McpGateway は、403、`error="insufficient_scope"`、求める段階のスコープだけを値にした `scope`、`resource_metadata` を持つ `WWW-Authenticate`、JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
-- `tools/call` 以外の評価する操作を受けたとき、McpGateway は、トークンの `scope` が段階のスコープを一つ以上持つかを判定し、持たなければ `scope` を `mcp.read` にした同じ 403 を返す。
-- 段階のスコープを持つとき、McpGateway は、REQ-MCPGATEWAY-003 に従って処理する。
-- **判断**：`scope` に求める段階のスコープだけを載せる。MCP の認可は、現在の操作に要るスコープを載せることを求め、前に与えたスコープを含める必要はないとする。
-- **判断**：上位の段階のスコープだけを持つトークンでも下位の段階を許す。IdMagic は累積して発行するが、MCP の認可は広いスコープが狭いスコープを含む階層を考慮するよう求める。
+- `tools/call` を受けたとき、McpGateway は、[Gateway の規則](#gateway-の規則)の表に従って、そのツールに必要なスコープのすべてをトークンの `scope` が持つかを判定する。
+- 必要なスコープを一つでも持たない場合、McpGateway は、403、`error="insufficient_scope"`、必要なスコープのすべてを値にした `scope`、`resource_metadata` を持つ `WWW-Authenticate`、JSON-RPC の `-32000` を返し、評価を呼ばず、上流へ送らない。
+- `tools/call` 以外の評価する操作を受けたとき、McpGateway は、トークンの `scope` が上流の `scopes` を一つ以上持つかを判定し、持たなければ `scope` を上流の `scopes` のすべてにした同じ 403 を返す。
+- 上流の `scopes` が空のとき、McpGateway は、スコープを理由に要求を拒否しない。
+- 必要なスコープを持つとき、McpGateway は、REQ-MCPGATEWAY-003 に従って処理する。
+- **判断**：`scope` に必要なスコープだけを載せる。MCP の認可は、現在の操作に要るスコープを載せることを求め、前に与えたスコープを含める必要はないとする。
+- **判断**：必要なスコープを決めていないツールに、登録のすべてのスコープを求める。上流が後から足したツールを、狭いスコープのトークンへ開かないためである。
+- **判断**：上流の `scopes` を設定ファイルに必ず書かせ、起動時に IdMagic から読まない。ほかの MCP Gateway も必要なスコープを自分の設定に持ち、起動が認可サーバーの状態に左右されない。省略を空とみなすと、書き忘れがすべてのツールを開く。
 
 #### REQ-MCPGATEWAY-020 通常の操作は手元で判定する
 
@@ -421,10 +425,9 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 ### 呼び出し元に提示するツール一覧の絞り込み
 
-#### REQ-MCPGATEWAY-015 ゲートウェイは段階のスコープが含むツール定義だけを返す
+#### REQ-MCPGATEWAY-015 ゲートウェイはトークンのスコープで呼び出せるツール定義だけを返す
 
-- `proxy` で `tools/list` を許可したとき、McpGateway は、使える段階のスコープが求める段階を満たす変更度のツールの定義だけを、上流の一覧の各ページに残す。
-- 使える段階のスコープは、トークンの `scope` に含まれる段階のスコープとする。
+- `proxy` で `tools/list` を許可したとき、McpGateway は、必要なスコープのすべてをトークンの `scope` が持つツールの定義だけを、上流の一覧の各ページに残す。
 - 絞り込むとき、McpGateway は、残す定義と順序と `nextCursor` を保ち、そのページのツールがなくてもカーソルを保つ。
 - 一覧の応答を返すとき、McpGateway は、`ttlMs` を `0`、`cacheScope` を `private`、HTTP の `Cache-Control` を `no-store` にして JSON で返す。
 - 一覧を上流から受けるとき、McpGateway は、200 の非圧縮 JSON または SSE の本文を 30 秒と 4 MiB の上限で読み、要求の `id` に対応する一つの JSON-RPC 結果を検査する。
@@ -441,7 +444,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 
 #### REQ-MCPGATEWAY-011 カタログを参照する構成は、起動後に上流のツールカタログを IdMagic へ送る (superseded by REQ-MCPGATEWAY-019)
 
-ツールの集合と変更度を Gateway の規則に置き、IdMagic へカタログを送らないようにした（ADR-ARCH-008）。設定の `catalog` をなくした。
+ツールの集合とツールに必要なスコープを Gateway の規則に置き、IdMagic へカタログを送らないようにした（ADR-ARCH-008）。設定の `catalog` をなくした。
 
 #### REQ-MCPGATEWAY-012 カタログを参照する構成は、上流の変更通知を受けてツールカタログを再送する (superseded by REQ-MCPGATEWAY-019)
 

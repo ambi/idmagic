@@ -69,43 +69,11 @@ func (q *Queries) GetAuthorizationWriteVersion(ctx context.Context, tenantID str
 	return version, err
 }
 
-const insertRelationTuple = `-- name: InsertRelationTuple :execrows
-INSERT INTO authorization_relation_tuples
- (tenant_id,resource_type,resource_id,relation,subject_type,subject_id,subject_relation)
-VALUES ($1,$2,$3,$4,$5,$6,$7)
-ON CONFLICT DO NOTHING
-`
-
-type InsertRelationTupleParams struct {
-	TenantID        string
-	ResourceType    string
-	ResourceID      string
-	Relation        string
-	SubjectType     string
-	SubjectID       string
-	SubjectRelation string
-}
-
-func (q *Queries) InsertRelationTuple(ctx context.Context, arg InsertRelationTupleParams) (int64, error) {
-	result, err := q.db.Exec(ctx, insertRelationTuple,
-		arg.TenantID,
-		arg.ResourceType,
-		arg.ResourceID,
-		arg.Relation,
-		arg.SubjectType,
-		arg.SubjectID,
-		arg.SubjectRelation,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const listRelationTupleSubjects = `-- name: ListRelationTupleSubjects :many
 SELECT subject_type,subject_id,subject_relation
 FROM authorization_relation_tuples
 WHERE tenant_id=$1 AND resource_type=$2 AND resource_id=$3 AND relation=$4
+  AND (scopes IS NULL OR $5::text = ANY(scopes))
 ORDER BY subject_type,subject_id,subject_relation
 `
 
@@ -114,6 +82,7 @@ type ListRelationTupleSubjectsParams struct {
 	ResourceType string
 	ResourceID   string
 	Relation     string
+	Scope        string
 }
 
 type ListRelationTupleSubjectsRow struct {
@@ -128,6 +97,7 @@ func (q *Queries) ListRelationTupleSubjects(ctx context.Context, arg ListRelatio
 		arg.ResourceType,
 		arg.ResourceID,
 		arg.Relation,
+		arg.Scope,
 	)
 	if err != nil {
 		return nil, err
@@ -148,7 +118,7 @@ func (q *Queries) ListRelationTupleSubjects(ctx context.Context, arg ListRelatio
 }
 
 const listRelationTuples = `-- name: ListRelationTuples :many
-SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation,scopes
 FROM authorization_relation_tuples
 WHERE tenant_id=$1
   AND ($2 = '' OR resource_type=$2)
@@ -188,6 +158,7 @@ type ListRelationTuplesRow struct {
 	SubjectType     string
 	SubjectID       string
 	SubjectRelation string
+	Scopes          []string
 }
 
 // 一覧の並びは主キーと同じ構成要素順。基準点の 6 項目が揃っているときだけ、
@@ -222,6 +193,7 @@ func (q *Queries) ListRelationTuples(ctx context.Context, arg ListRelationTuples
 			&i.SubjectType,
 			&i.SubjectID,
 			&i.SubjectRelation,
+			&i.Scopes,
 		); err != nil {
 			return nil, err
 		}
@@ -234,7 +206,7 @@ func (q *Queries) ListRelationTuples(ctx context.Context, arg ListRelationTuples
 }
 
 const listRelationTuplesBefore = `-- name: ListRelationTuplesBefore :many
-SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation
+SELECT resource_type,resource_id,relation,subject_type,subject_id,subject_relation,scopes
 FROM authorization_relation_tuples
 WHERE tenant_id=$1
   AND ($2 = '' OR resource_type=$2)
@@ -274,6 +246,7 @@ type ListRelationTuplesBeforeRow struct {
 	SubjectType     string
 	SubjectID       string
 	SubjectRelation string
+	Scopes          []string
 }
 
 // 前のページは基準点より小さい側を降順で先読みし、呼び出し側が昇順へ戻す。
@@ -307,6 +280,7 @@ func (q *Queries) ListRelationTuplesBefore(ctx context.Context, arg ListRelation
 			&i.SubjectType,
 			&i.SubjectID,
 			&i.SubjectRelation,
+			&i.Scopes,
 		); err != nil {
 			return nil, err
 		}
@@ -316,4 +290,41 @@ func (q *Queries) ListRelationTuplesBefore(ctx context.Context, arg ListRelation
 		return nil, err
 	}
 	return items, nil
+}
+
+const upsertRelationTuple = `-- name: UpsertRelationTuple :execrows
+INSERT INTO authorization_relation_tuples
+ (tenant_id,resource_type,resource_id,relation,subject_type,subject_id,subject_relation,scopes)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+ON CONFLICT ON CONSTRAINT authorization_relation_tuples_pkey DO UPDATE
+ SET scopes=EXCLUDED.scopes
+ WHERE authorization_relation_tuples.scopes IS DISTINCT FROM EXCLUDED.scopes
+`
+
+type UpsertRelationTupleParams struct {
+	TenantID        string
+	ResourceType    string
+	ResourceID      string
+	Relation        string
+	SubjectType     string
+	SubjectID       string
+	SubjectRelation string
+	Scopes          []string
+}
+
+func (q *Queries) UpsertRelationTuple(ctx context.Context, arg UpsertRelationTupleParams) (int64, error) {
+	result, err := q.db.Exec(ctx, upsertRelationTuple,
+		arg.TenantID,
+		arg.ResourceType,
+		arg.ResourceID,
+		arg.Relation,
+		arg.SubjectType,
+		arg.SubjectID,
+		arg.SubjectRelation,
+		arg.Scopes,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

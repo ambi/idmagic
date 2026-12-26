@@ -1,11 +1,5 @@
 namespace IdMagic.Contract {
 
-union McpAssignmentStage {
-  "use_read",
-  "use_reversible",
-  "use_all",
-}
-
 union McpAssignmentSubject {
   "agent",
   "user",
@@ -13,39 +7,45 @@ union McpAssignmentSubject {
   "wag_policy",
 }
 
-@doc("接続先の利用段階を利用者、Group、Agent または WAG 発行ポリシーに割り当てる。")
+@doc("接続先の利用を利用者、Group、Agent または WAG 発行ポリシーに割り当てる。")
 model McpAssignment {
   resource_type: "idmagic_mcp_operation";
   @minLength(1)
   @maxLength(256)
   resource_id: string;
-  relation: McpAssignmentStage;
+  relation: "use";
   subject_type: McpAssignmentSubject;
   @minLength(1)
   @maxLength(256)
   subject_id: string;
   @doc("Group への割当では member を指定する。")
   subject_relation?: "member";
+  @doc("許すスコープ。省くと、接続先の「すべて」のスコープを許す。空の一覧は受け付けない。")
+  @minItems(1)
+  @maxItems(100)
+  scopes?: string[];
 }
 
-@doc("接続先の利用割当の追加と取消。同じ割当を両方に含む変更は拒否する。")
+@doc("接続先の利用割当の追加と取消。追加は、同じ主体の既存の割当のスコープを置き換える。同じ割当を両方に含む変更は拒否する。")
 model McpAssignmentWriteRequest {
   writes?: McpAssignment[];
   deletes?: McpAssignment[];
 }
 
-@doc("利用者か Agent の現在の割当が接続先の利用段階を満たすか確かめる。")
+@doc("利用者か Agent の現在の割当が接続先の利用を許すか確かめる。")
 model McpAssignmentCheckRequest {
   resource_type: "idmagic_mcp_operation";
   @minLength(1)
   @maxLength(256)
   resource_id: string;
-  relation: McpAssignmentStage;
+  relation: "use";
   subject_type: "agent" | "user" | "wag_policy";
   @minLength(1)
   @maxLength(256)
   subject_id: string;
   actor_chain?: McpAssignmentActor[];
+  @doc("確かめるスコープ。省くと、「すべて」のスコープを許す割当があるかを確かめる。")
+  scope?: string;
 }
 
 model McpAssignmentActor {

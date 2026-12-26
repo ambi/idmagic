@@ -421,7 +421,7 @@ func portalAccessToken(t *testing.T, s *exampleStack) string {
 		Client:    &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, realm), ClientID: "admin-portal"},
 		Sub:       exampleAdminID,
 		Scopes:    []string{"openid", "idmagic.admin"},
-		Audiences: []string{realmAudience},
+		Audiences: []string{realmAudience}, ScopesNarrowed: true,
 	})
 	if err != nil {
 		t.Fatalf("sign portal token: %v", err)

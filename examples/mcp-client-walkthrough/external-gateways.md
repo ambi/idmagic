@@ -6,9 +6,9 @@ Gateway から要求ごとに IdMagic 固有の評価 API を呼ぶ必要はな�
 
 ## 接続先とトークンの設定
 
-1. 管理コンソールの「MCP サーバー」で、名前と Gateway の公開 MCP URL を登録する。ゲートウェイ コンソールは使わない。
+1. 管理コンソールの「MCP サーバー」で、名前、Gateway の公開 MCP URL とスコープを登録する。ゲートウェイ コンソールは使わない。
 2. 登録では DPoP を設定しない。IdMagic は、公開 URL のメタデータ（RFC 9728）が DPoP の必須を宣言した場合だけ、トークンの束縛を求める。
-3. Agent とクライアントの資格情報を登録し、その接続先の段階を割り当てる。
+3. Agent とクライアントの資格情報を登録し、接続先の画面で割り当てる。
 4. クライアントは IdMagic の token エンドポイントに同じ `resource` を指定する。
 5. Gateway には IdMagic の発行者、JWKS と同じ audience を設定する。
 
@@ -16,16 +16,9 @@ Gateway や経路ごとの audience は、その接続先の URL だけに限定
 同じ発行者と JWKS を使っていても、別の接続先の URL を `audiences` や `allowedAudience` の共通の一覧に足さない。
 そうすると、別の接続先のトークンを受け入れてしまうためである。
 
-段階と発行されるスコープは次のように対応する。
-
-| IdMagic の割当 | 発行できる段階のスコープ |
-| --- | --- |
-| 閲覧だけ（`use_read`） | `mcp.read` |
-| 取り消せる変更まで（`use_reversible`） | `mcp.read`、`mcp.write` |
-| すべて（`use_all`） | `mcp.read`、`mcp.write`、`mcp.destructive` |
-
-Gateway はツールをこの段階に分類し、必要なスコープを空白で区切った値として照合する。
-`mcp.write` を文字列の部分一致で調べず、未知のツールは許可しない。
+この文書の例では、接続先に `docs.read` と `docs.write` を登録し、読み取りのツールに前者、更新のツールに後者を求める。
+Gateway は必要なスコープを空白で区切った値として照合する。
+`docs.write` を文字列の部分一致で調べず、未知のツールは許可しない。
 
 属性を持たない既存の登録では、送信者の束縛が必要になる。
 DPoP の証明も mTLS の束縛もない要求はトークンを得られない。
@@ -60,12 +53,12 @@ binds:
             url: https://idp.example/realms/default/jwks
           resourceMetadata:
             resource: https://agentgateway.example/mcp
-            scopesSupported: [mcp.read, mcp.write]
+            scopesSupported: [docs.read, docs.write]
             bearerMethodsSupported: [header]
         mcpAuthorization:
           rules:
-          - 'mcp.tool.name == "read_document" && has(jwt.scope) && "mcp.read" in jwt.scope.split(" ")'
-          - 'mcp.tool.name == "write_document" && has(jwt.scope) && "mcp.write" in jwt.scope.split(" ")'
+          - 'mcp.tool.name == "read_document" && has(jwt.scope) && "docs.read" in jwt.scope.split(" ")'
+          - 'mcp.tool.name == "write_document" && has(jwt.scope) && "docs.write" in jwt.scope.split(" ")'
       backends:
       - mcp:
           targets:
@@ -95,10 +88,10 @@ Docker からホストへの HTTP 転送はテスト用であり、SDK の local
 | 検査 | 観測する結果 |
 | --- | --- |
 | DPoP 証明を付けた発行 | DPoP 不要の接続先には、`cnf.jkt` のない Bearer トークンを返す |
-| 閲覧の割当だけ | 一覧は `read_document` だけになり、読み取りの実行回数が増える |
+| `docs.read` だけの割当 | 一覧は `read_document` だけになり、読み取りの実行回数が増える |
 | 同じトークンで更新 | `write_document` の呼び出しを拒否し、上流の更新回数が増えない |
 | 別の接続先のトークン | audience の不一致で接続を拒否する |
-| 取り消せる変更までの割当 | 新しいトークンでは両方が一覧に出て、更新の実行回数が増える |
+| `docs.write` を足した割当 | 新しいトークンでは両方が一覧に出て、更新の実行回数が増える |
 | IdMagic との通信 | JWKS 以外の IdMagic 向け HTTP 要求を使わず、独自の評価 API を呼ばない |
 
 検査の本体は `backend/shared/http/server_http/agentgateway_e2e_test.go` にある。
@@ -113,7 +106,7 @@ Docker からホストへの HTTP 転送はテスト用であり、SDK の local
 IdMagic には AgentCore Gateway の公開 MCP URL を登録する。
 Gateway の authorizer は `CUSTOM_JWT` とし、Discovery は IdMagic のテナントの `/.well-known/openid-configuration` を指定する。
 `allowedAudience` は接続先の `resource` と同じ URL に限定する。
-`allowedScopes` に `mcp.read` を設定しても、ツール単位の段階は判定できないので、インターセプターでも検査する。
+`allowedScopes` に `docs.read` を設定しても、ツールごとの必要なスコープは判定できないので、インターセプターでも検査する。
 
 次は Gateway の作成または更新に渡す設定の抜粋である。
 Lambda の ARN と audience は実際の値に置き換える。
@@ -125,7 +118,7 @@ Lambda の ARN と audience は実際の値に置き換える。
     "customJWTAuthorizer": {
       "discoveryUrl": "https://idp.example/realms/default/.well-known/openid-configuration",
       "allowedAudience": ["https://agentcore-gateway.example/mcp"],
-      "allowedScopes": ["mcp.read"]
+      "allowedScopes": ["docs.read"]
     }
   },
   "interceptorConfigurations": [{
@@ -140,7 +133,7 @@ Lambda の ARN と audience は実際の値に置き換える。
 
 REQUEST は未許可の呼び出しを上流へ送らず、RESPONSE は一覧から未許可のツールを除く。
 Lambda の環境変数 `TOOL_SCOPES` に、実際の一覧に出る完全なツール名と必要なスコープの JSON オブジェクトを入れる。
-たとえば読み取りの名前には `mcp.read`、更新には `mcp.write` を対応させる。
+たとえば読み取りの名前には `docs.read`、更新には `docs.write` を対応させる。
 未登録の名前は拒否する。
 
 次の例の JWT のデコードは署名検証ではない。

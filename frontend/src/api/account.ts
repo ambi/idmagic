@@ -10,7 +10,6 @@ import type {
   MyApplication,
   PortalCategory,
   ScopeHints,
-  ToolChanges,
   UpstreamOAuthMyConnection,
   TotpEnrollmentStart,
 } from '../types'
@@ -58,8 +57,6 @@ export type AccountApprovalRequest = {
   scope_hints?: ScopeHints
   detail_impacts?: ScopeHints
   tool_name?: string
-  // declared_tool_changes は承認を求めた Gateway が申告したツールの変更度で、IdMagic は確かめない (REQ-OAUTH2-098)。
-  declared_tool_changes?: ToolChanges
   id: string
   client_id: string
   client_name: string

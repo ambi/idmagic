@@ -18,7 +18,7 @@ const agent: AdminAgent = {
 
 afterEach(() => mock.restore())
 
-//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、段階と段階のスコープ、規則の条件と上限、セルフホスト型の規則の所在、関係の規則、二層のガードレールを許可判定と区別する。
+//spec:covers REQ-IDMANAGEMENT-106, REQ-OAUTH2-094: 期限切れと撤回、欠落、割当と必要なスコープ、規則の条件と上限、セルフホスト型の規則の所在、関係の規則、二層のガードレールを許可判定と区別する。
 it('shows access materials without claiming an execution decision', async () => {
   await renderWithRouter(
     <AgentAccessMaterials
@@ -55,7 +55,7 @@ it('shows access materials without claiming an execution decision', async () => 
           tenant_id: 't',
           name: 'Documents',
           resource: 'https://docs.example',
-          scopes: ['read'],
+          scopes: ['read', 'write'],
           state: 'active',
           created_at: '',
           updated_at: '',
@@ -65,11 +65,12 @@ it('shows access materials without claiming an execution decision', async () => 
             gateway_rules: {
               tools: {
                 read: {
-                  impact: 'none',
+                  scopes: ['read'],
                   deny_when: 'request.hour > 20',
                   require_approval_when: 'request.risky',
                   limits: [{ by: ['agent'], max_requests: 10, window_seconds: 60 }],
                 },
+                purge: {},
               },
             },
           },
@@ -85,17 +86,14 @@ it('shows access materials without claiming an execution decision', async () => 
           updated_at: '',
         },
       ]}
-      stages={{ s: 'use_read', self: 'use_reversible' }}
+      ranges={{ s: ['read'], self: 'all' }}
     />,
   )
   for (const value of [
     'Authentication client is missing',
     'Expired',
     'Revoked',
-    'Read only',
-    "Included in the agent's stage",
-    'Tools and change levels are in the Gateway configuration rules',
-    'Up to reversible changes',
+    'Tools are set by the gateway or the MCP server',
     'request.hour > 20',
     'request.risky',
     '10 requests per 60 seconds by Agent',
@@ -104,9 +102,11 @@ it('shows access materials without claiming an execution decision', async () => 
   ]) {
     expect(screen.getByText(value)).toBeTruthy()
   }
-  // 規則の表と接続確認の割当の項目が、段階のスコープをそれぞれ示す。
-  expect(screen.getAllByText('mcp.read')).toHaveLength(2)
-  expect(screen.getAllByText('mcp.read mcp.write')).toHaveLength(2)
+  // read を求めるツールだけを使え、必要なスコープを書いていないツールは登録のすべてのスコープが要る。
+  expect(screen.getByText('read', { selector: 'p' }).closest('tr')?.textContent).toMatch(/Assigned/)
+  const purge = screen.getByText('purge').closest('tr')?.textContent
+  expect(purge).toContain('Not assigned')
+  expect(purge).toContain('read write')
   expect(screen.getByText(/does not guarantee permission/)).toBeTruthy()
   expect(document.querySelector('form')).toBeNull()
 })
@@ -119,12 +119,12 @@ it('explains empty materials', async () => {
       summary={{ as_of: '2026-11-13T00:00:00Z', clients: [], delegations: [] }}
       guardrails={{}}
       resourceServers={[]}
-      stages={{}}
+      ranges={{}}
     />,
   )
   expect(screen.getByText('No authentication clients yet.')).toBeTruthy()
   expect(screen.getByText('No delegation grants.')).toBeTruthy()
-  expect(screen.getByText('No MCP server rules are registered.')).toBeTruthy()
+  expect(screen.getByText('No MCP servers yet.')).toBeTruthy()
   expect(screen.getAllByText('Not configured')).toHaveLength(2)
 })
 
@@ -173,7 +173,7 @@ it('shows per-server check states with guidance linking to where each gap is fix
           updated_at: '',
         },
       ]}
-      stages={{ 'srv-ok': 'use_read', 'srv-gap': null }}
+      ranges={{ 'srv-ok': 'all', 'srv-gap': null }}
     />,
   )
   expect(screen.getAllByText('No issues')).toHaveLength(3)

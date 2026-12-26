@@ -66,19 +66,21 @@ func newExchangeTokenDeps(t *testing.T, issuer *recordingIssuer, results map[str
 		Scope:      "read write",
 		CreatedAt:  time.Now().UTC(),
 	})
+	servers := newFakeMcpResourceServerRepo(&oauthdomain.McpResourceServer{
+		TenantID:     kernel.DefaultTenantID,
+		ID:           "rs-api-example",
+		Resource:     "https://api.example",
+		Name:         "API Example",
+		DPoPRequired: new(false),
+		Scopes:       []string{"read", "write"},
+		State:        oauthdomain.McpResourceServerActive,
+	})
 	return ExchangeTokenDeps{
-		ClientRepo:   clientRepo,
-		Introspector: tokenIntrospector{results: results},
-		TokenIssuer:  issuer,
-		McpResourceServerRepo: newFakeMcpResourceServerRepo(&oauthdomain.McpResourceServer{
-			TenantID:     kernel.DefaultTenantID,
-			ID:           "rs-api-example",
-			Resource:     "https://api.example",
-			Name:         "API Example",
-			DPoPRequired: new(false),
-			Scopes:       []string{"read", "write"},
-			State:        oauthdomain.McpResourceServerActive,
-		}),
+		ClientRepo:            clientRepo,
+		Introspector:          tokenIntrospector{results: results},
+		TokenIssuer:           issuer,
+		McpResourceServerRepo: servers,
+		Narrower:              narrowerFor(servers),
 	}
 }
 

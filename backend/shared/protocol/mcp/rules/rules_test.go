@@ -160,24 +160,62 @@ func TestValidateLimitsIsTheSameCheck(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-016: impact だけの規則を受け付け、三値でない impact を拒否し、impact を版に含める。
-func TestImpactIsValidatedAndVersioned(t *testing.T) {
-	onlyImpact := mustSet(t, map[string]ToolRule{"read_document": {Impact: ImpactNone}})
-	if onlyImpact.Impact("read_document") != ImpactNone || onlyImpact.Impact("missing") != "" {
-		t.Fatalf("Impact = %q, %q", onlyImpact.Impact("read_document"), onlyImpact.Impact("missing"))
-	}
-	if _, err := New(map[string]ToolRule{"t": {Impact: "destructive"}}); err == nil {
-		t.Fatal("an unknown impact was accepted")
-	}
+//spec:covers REQ-MCPGATEWAY-016: 何も設定しない規則を拒否し、必要なスコープを版に含める。
+func TestScopesAreVersionedAndEmptyRulesRejected(t *testing.T) {
 	if _, err := New(map[string]ToolRule{"t": {}}); err == nil {
-		t.Fatal("a rule without impact or conditions was accepted")
+		t.Fatal("a rule that sets nothing was accepted")
 	}
-	changed := mustSet(t, map[string]ToolRule{"read_document": {Impact: ImpactReversible}})
-	if onlyImpact.Version() == changed.Version() {
-		t.Fatal("the version did not change with the impact")
+	read := mustSet(t, map[string]ToolRule{"document": {Scopes: []string{"read"}}})
+	write := mustSet(t, map[string]ToolRule{"document": {Scopes: []string{"write"}}})
+	if read.Version() == write.Version() {
+		t.Fatal("the version did not change with the required scopes")
 	}
-	var empty *Set
-	if empty.Impact("t") != "" {
-		t.Fatal("a nil set reported an impact")
+}
+
+//spec:covers REQ-MCPGATEWAY-019: ツールは規則のスコープのすべてを求め、書いていないツールは登録のすべてのスコープを求める。
+func TestToolsRequireDeclaredOrEveryRegisteredScope(t *testing.T) {
+	registered := []string{"docs.read", "docs.write"}
+	set := mustSet(t, map[string]ToolRule{"read": {Scopes: []string{"docs.read"}}, "limited": {DenyWhen: "false"}})
+	for _, tc := range []struct {
+		tool    string
+		granted []string
+		want    bool
+	}{
+		{"read", []string{"docs.read"}, true},
+		{"read", []string{"docs.write"}, false},
+		{"limited", []string{"docs.read"}, false},
+		{"limited", registered, true},
+		{"missing", []string{"docs.write"}, false},
+		{"missing", registered, true},
+	} {
+		if got := set.Permits(tc.tool, registered, tc.granted); got != tc.want {
+			t.Errorf("Permits(%s, %v) = %v", tc.tool, tc.granted, got)
+		}
+	}
+	var none *Set
+	if none.Permits("missing", registered, nil) || !none.Permits("missing", nil, nil) {
+		t.Fatal("a server without rules must require its registered scopes, and nothing when it has none")
+	}
+}
+
+//spec:covers REQ-MCPGATEWAY-016: 必要なスコープの空の一覧、重複、不正な文字と、登録にないスコープを拒否し、並べる順によらず同じ版にする。
+func TestRequiredScopesAreValidatedAndVersioned(t *testing.T) {
+	for name, scopes := range map[string][]string{"empty": {}, "repeated": {"a", "a"}, "separator": {"a b"}, "blank": {""}} {
+		if _, err := New(map[string]ToolRule{"t": {Scopes: scopes}}); err == nil {
+			t.Errorf("%s scopes were accepted", name)
+		}
+	}
+	first := mustSet(t, map[string]ToolRule{"t": {Scopes: []string{"a", "b"}}})
+	if first.Version() != mustSet(t, map[string]ToolRule{"t": {Scopes: []string{"b", "a"}}}).Version() {
+		t.Fatal("the order of scopes changed the version")
+	}
+	if first.Version() == mustSet(t, map[string]ToolRule{"t": {Scopes: []string{"a"}}}).Version() {
+		t.Fatal("the version did not change with the scopes")
+	}
+	if err := first.CheckScopes([]string{"a", "b", "c"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.CheckScopes([]string{"a"}); err == nil {
+		t.Fatal("a scope the server does not register was accepted")
 	}
 }

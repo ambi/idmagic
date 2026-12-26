@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
-import { stageAssignmentsDictionary } from '../../src/features/mcp-assignments/stageAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../../src/features/mcp-assignments/mcpAssignments.i18n'
 import { gatewayConsoleDictionary } from '../../src/features/gateway-console/gatewayConsole.i18n'
-import { assignStage, connectionPath } from './mcp-connection'
+import { assignServer, connectionPath } from './mcp-connection'
 import {
   clickButtonByText,
   clickElementByAriaLabel,
@@ -9,7 +9,6 @@ import {
   demo,
   navigateAndLogin,
   openWebView,
-  selectedOptionLabel,
   setInputValue,
   setSelectValue,
   uiOrigin,
@@ -39,7 +38,10 @@ test('administrator adds a relayed MCP server with its tool rules in one step', 
     await openServerForm(view, path)
     await setInputValue(view, '#gateway-tool-name', 'delete_document')
     await clickButtonByText(view, t.toolAdd)
-    await setSelectValue(view, '#tool-impact-0', 'irreversible')
+    await setInputValue(view, '#server-scopes', 'docs.read docs.write')
+    const toolScope = (scope: string) =>
+      `[...document.querySelectorAll('fieldset[aria-label="${t.toolScopes}: delete_document"] label')].find((label) => label.textContent.trim() === '${scope}').querySelector('input')`
+    await view.evaluate(`${toolScope('docs.write')}.click()`)
     // 条件は閉じて始まる。
     expect(await view.evaluate(`document.querySelector('details[open]') === null`)).toBe(true)
     await clickSelector(view, 'form details summary')
@@ -62,7 +64,8 @@ test('administrator adds a relayed MCP server with its tool rules in one step', 
     await clickSelector(view, submit)
     await waitForPage(view, 'gateway-server-detail')
     await waitForText(view, `/mcp/${path}`)
-    expect(await selectedOptionLabel(view, '#tool-impact-0')).toBe(t.toolImpactIrreversible)
+    expect(await view.evaluate(`${toolScope('docs.write')}.checked`)).toBe(true)
+    expect(await view.evaluate(`${toolScope('docs.read')}.checked`)).toBe(false)
     expect(await view.evaluate(`document.querySelector('#rule-deny-when-0').value`)).toBe(
       expression,
     )
@@ -144,22 +147,22 @@ test('administrator combines two relayed servers and assigns them separately', a
       await connectionPath(view, names[0]!),
       await connectionPath(view, names[1]!),
     ]
-    await assignStage(view, first, 'user', demo.username, 'use_read')
-    await assignStage(view, second, 'user', demo.username, 'use_read')
+    await assignServer(view, first, 'user', demo.username)
+    await assignServer(view, second, 'user', demo.username)
     await view.navigate(`${uiOrigin}${first}`)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
     await view.evaluate(
-      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(stageAssignmentsDictionary.en.revoke)}) button.click() })`,
+      `[...document.querySelectorAll('tbody tr')].find(row=>row.textContent.includes(${JSON.stringify(demo.username)}))?.querySelectorAll('button').forEach(button=>{ if (button.textContent.trim()===${JSON.stringify(mcpAssignmentsDictionary.en.revoke)}) button.click() })`,
     )
-    await clickButtonByText(view, stageAssignmentsDictionary.en.revokeConfirm)
-    await waitForText(view, stageAssignmentsDictionary.en.revoked.replace('{name}', demo.username))
+    await clickButtonByText(view, mcpAssignmentsDictionary.en.revokeConfirm)
+    await waitForText(view, mcpAssignmentsDictionary.en.revoked.replace('{name}', demo.username))
     const permitted = await view.evaluate<boolean[]>(`(async () => {
       const api = await import('/src/api.ts')
       const account = await api.request('/api/auth/account')
       const user = (await api.listAdminUsers()).find(candidate => candidate.preferred_username === ${JSON.stringify(demo.username)})
       return Promise.all(${JSON.stringify([first, second].map((path) => decodeURIComponent(path.split('/').at(-1) ?? '')))}.map(async resource_id =>
         (await api.checkAccess(account.csrf_token, {
-          resource_type: 'idmagic_mcp_operation', resource_id, relation: 'use_read', subject_type: 'user', subject_id: user.id,
+          resource_type: 'idmagic_mcp_operation', resource_id, relation: 'use', subject_type: 'user', subject_id: user.id,
         })).permitted))
     })()`)
     expect(permitted).toEqual([false, true])

@@ -7,7 +7,7 @@ import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
 import {
-  type McpStage,
+  type McpAssignmentRange,
   type McpSubject,
   WAG_POLICY_SUBJECT_TYPE,
   subjectKey,
@@ -19,8 +19,8 @@ import type {
   McpResourceServer,
   RelationTuple,
 } from '../../types'
-import { StageAssignmentPanel } from '../mcp-assignments/StageAssignmentPanel'
-import { useStageAssignments } from '../mcp-assignments/useStageAssignments'
+import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
+import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
 
 // AssignmentAudience は一覧の区分である。users は「使えるユーザー」（ユーザーと人の Group）、
@@ -46,9 +46,9 @@ function wagPolicyOptions(
   )
 }
 
-// McpStageAssignments は、MCP サーバーの段階を一方の区分の主体へ割り当てる (REQ-OAUTH2-119)。
+// McpServerAssignments は、MCP サーバーを一方の区分の主体へ割り当てる (REQ-OAUTH2-119)。
 // wagProviders が null なら発行ポリシーを取得できなかった。
-export function McpStageAssignments({
+export function McpServerAssignments({
   audience,
   csrfToken,
   server,
@@ -71,7 +71,7 @@ export function McpStageAssignments({
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)
   const forAgents = audience === 'agents'
-  const { busy, apply, assignmentsOf } = useStageAssignments(csrfToken, tuples)
+  const { busy, apply, assignmentsOf } = useMcpAssignments(csrfToken, tuples)
   const [kind, setKind] = useState<McpSubject['type']>(forAgents ? 'agent' : 'user')
   const [chosen, setChosen] = useState<SearchSelectOption | null>(null)
   // 名前を引く一覧は先頭のページだけなので、この画面で割り当てた主体は選んだ名前で表示する。
@@ -139,7 +139,7 @@ export function McpStageAssignments({
     ? { type: kind, id: chosen.value }
     : undefined
 
-  async function applyByKey(key: string, next: McpStage | null) {
+  async function applyByKey(key: string, next: McpAssignmentRange | null) {
     const subject =
       subjects.get(key) ??
       (chosenSubject && subjectKey(chosenSubject) === key ? chosenSubject : undefined)
@@ -160,13 +160,14 @@ export function McpStageAssignments({
       {forAgents && wagProviders === null ? (
         <Alert variant="destructive">{t.wagUnavailable}</Alert>
       ) : null}
-      <StageAssignmentPanel
+      <McpAssignmentPanel
         id={audience}
         leadingColumns={[t.subjectKind, t.subjectName]}
-        rows={assignments.map(({ subject, stage }) => ({
+        rows={assignments.map(({ subject, range }) => ({
           key: subjectKey(subject),
           name: nameOf(subject),
-          stage,
+          range,
+          scopes: server.scopes,
           leading: [kindLabels[subject.type], nameOf(subject)],
         }))}
         emptyNotice={forAgents ? t.agentsEmpty : t.usersEmpty}
@@ -176,7 +177,7 @@ export function McpStageAssignments({
         addHeading={forAgents ? t.addAgentHeading : t.addUserHeading}
         addTarget={
           chosen && chosenSubject
-            ? { key: subjectKey(chosenSubject), name: chosen.label }
+            ? { key: subjectKey(chosenSubject), name: chosen.label, scopes: server.scopes }
             : undefined
         }
         addDisabled={server.state !== 'active'}

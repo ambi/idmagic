@@ -48,7 +48,7 @@ type xaaFixture struct {
 
 func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	t.Helper()
-	s := stack.New(t, append([]stack.Option{stack.WithCrossAppAccess()}, extra...)...)
+	s := stack.New(t, append([]stack.Option{stack.WithCrossAppAccess(), stack.WithAccessControl()}, extra...)...)
 	ctx := context.Background()
 	now := time.Now().UTC()
 	otherTenant := s.TenantID(t, stack.OtherRealm)
@@ -111,7 +111,14 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 		t.Fatalf("no id_token: %v", body)
 	}
 	accessToken, _ := body["access_token"].(string)
-	return &xaaFixture{s: s, idToken: idToken, access: accessToken, issuer: issuer, audience: s.Browser(t, stack.OtherRealm)}
+	f := &xaaFixture{s: s, idToken: idToken, access: accessToken, issuer: issuer, audience: s.Browser(t, stack.OtherRealm)}
+	// 償還したトークンの主体は連携先の利用者なので、その利用者に接続先を割り当てる。
+	if assigned := f.admin(t, stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
+		"resource_type": "idmagic_mcp_operation", "resource_id": "22222222-2222-4222-8222-222222222222", "relation": "use", "subject_type": "user", "subject_id": xaaLocalUser,
+	}}}); assigned.Code != http.StatusOK {
+		t.Fatalf("assign: %d %s", assigned.Code, assigned.Body)
+	}
+	return f
 }
 
 // 値は draft の 4.3.1 節の例の URN を写す。製品の定数から作らない。

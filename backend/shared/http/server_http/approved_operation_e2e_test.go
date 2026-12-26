@@ -56,8 +56,8 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	f.grantGatewayStage(t, server.ID, "agent", "A1")
-	f.grantGatewayStage(t, server.ID, "user", stack.UserID)
+	f.assignEverything(t, server.ID, "agent", "A1")
+	f.assignEverything(t, server.ID, "user", stack.UserID)
 	return f
 }
 
@@ -104,8 +104,12 @@ func (f *approvedOperationFixture) approve(t *testing.T, location string) (*oaut
 	if err != nil {
 		t.Fatal(err)
 	}
+	scope := "openid"
+	if location == agentRevocationResource {
+		scope += " tools:read tools:write"
+	}
 	status, body := f.post(t, "bc-authorize", f.clientID, url.Values{
-		"login_hint": {user.PreferredUsername}, "scope": {"openid tools:read mcp.read mcp.write mcp.destructive"}, "authorization_details": {string(details)},
+		"login_hint": {user.PreferredUsername}, "scope": {scope}, "authorization_details": {string(details)},
 	})
 	authReqID, _ := body["auth_req_id"].(string)
 	if status != http.StatusOK || authReqID == "" {
@@ -196,14 +200,14 @@ func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 	token := f.approvedToken(t)
 	now := time.Now().UTC()
 	if err := f.s.Consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: stack.UserID, AgentID: "A1", Scopes: []string{"tools:read", "mcp.read", "mcp.write", "mcp.destructive"},
+		UserID: stack.UserID, AgentID: "A1", Scopes: []string{"tools:read", "tools:write"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	status, exchanged := f.post(t, "token", f.clientID, url.Values{
 		"grant_type": {"urn:ietf:params:oauth:grant-type:token-exchange"}, "subject_token": {token},
-		"subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "resource": {agentRevocationResource}, "scope": {"tools:read mcp.read mcp.write mcp.destructive"},
+		"subject_token_type": {"urn:ietf:params:oauth:token-type:access_token"}, "resource": {agentRevocationResource}, "scope": {"tools:read tools:write"},
 	})
 	derived, _ := exchanged["access_token"].(string)
 	if status != http.StatusOK || derived == "" {

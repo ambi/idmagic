@@ -20,9 +20,9 @@ const defaultListLimit = 1000
 // RelationTupleRepository は関係タプルを PostgreSQL に永続化する。クエリは sqlc 生成。
 type RelationTupleRepository struct{ Pool sharedpg.DB }
 
-func (r *RelationTupleRepository) ListSubjects(ctx context.Context, tenantID string, resource accessdomain.ObjectRef, relation string) ([]accessdomain.SubjectRef, error) {
+func (r *RelationTupleRepository) ListSubjects(ctx context.Context, tenantID string, resource accessdomain.ObjectRef, relation, scope string) ([]accessdomain.SubjectRef, error) {
 	rows, err := New(r.Pool).ListRelationTupleSubjects(ctx, ListRelationTupleSubjectsParams{
-		TenantID: tenantID, ResourceType: resource.Type, ResourceID: resource.ID, Relation: relation,
+		TenantID: tenantID, ResourceType: resource.Type, ResourceID: resource.ID, Relation: relation, Scope: scope,
 	})
 	if err != nil {
 		return nil, err
@@ -62,7 +62,7 @@ func (r *RelationTupleRepository) List(ctx context.Context, tenantID string, fil
 		for _, row := range slices.Backward(before) {
 			rows = append(rows, &ListRelationTuplesRow{
 				ResourceType: row.ResourceType, ResourceID: row.ResourceID, Relation: row.Relation,
-				SubjectType: row.SubjectType, SubjectID: row.SubjectID, SubjectRelation: row.SubjectRelation,
+				SubjectType: row.SubjectType, SubjectID: row.SubjectID, SubjectRelation: row.SubjectRelation, Scopes: row.Scopes,
 			})
 		}
 	} else {
@@ -95,6 +95,7 @@ func (r *RelationTupleRepository) List(ctx context.Context, tenantID string, fil
 			Resource: accessdomain.ObjectRef{Type: row.ResourceType, ID: row.ResourceID},
 			Relation: row.Relation,
 			Subject:  accessdomain.SubjectRef{Type: row.SubjectType, ID: row.SubjectID, Relation: row.SubjectRelation},
+			Scopes:   row.Scopes,
 		})
 	}
 	return out, nil
@@ -127,9 +128,9 @@ func (r *RelationTupleRepository) Write(ctx context.Context, tenantID string, wr
 		result.DeletedCount += int(affected)
 	}
 	for _, t := range write.Writes {
-		affected, err := queries.InsertRelationTuple(ctx, InsertRelationTupleParams{
+		affected, err := queries.UpsertRelationTuple(ctx, UpsertRelationTupleParams{
 			TenantID: tenantID, ResourceType: t.Resource.Type, ResourceID: t.Resource.ID, Relation: t.Relation,
-			SubjectType: t.Subject.Type, SubjectID: t.Subject.ID, SubjectRelation: t.Subject.Relation,
+			SubjectType: t.Subject.Type, SubjectID: t.Subject.ID, SubjectRelation: t.Subject.Relation, Scopes: t.Scopes,
 		})
 		if err != nil {
 			return accessinternalports.TupleWriteResult{}, err

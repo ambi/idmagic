@@ -21,7 +21,7 @@ func aggregateRepos(t *testing.T, members ...oauthdomain.McpGatewayAggregationMe
 	t.Helper()
 	servers := evalServer(t)
 	if err := servers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: evalTenant, ID: "rs-all", Resource: aggregateResource, Name: "all", Scopes: []string{},
+		TenantID: evalTenant, ID: "rs-all", Resource: aggregateResource, Name: "all", Scopes: []string{"docs:read", "docs:write"},
 		State: oauthdomain.McpResourceServerActive,
 	}); err != nil {
 		t.Fatal(err)

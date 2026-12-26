@@ -227,9 +227,9 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - トークンの要求の `resource` が認可の要求で結び付けた `resource` と異なる場合、OAuth2 は、400 と `invalid_target` で拒否し、`ResourceAudienceRejected` を発行する。
 - リソースサーバーが許可するスコープを超える PAR かトークンの要求を受けた場合、OAuth2 は、400 と `invalid_scope` で拒否する。
 - リソースサーバーが許可するスコープを超える認可の要求を受けた場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_scope` を `redirect_uri` へ返す。
-- リソースサーバーが許可するスコープを超えるかを判定するとき、OAuth2 は、`offline_access` を判定から除き、登録のスコープと [段階のスコープ](token.md#クライアントによる接続先宛てのトークンの取得)を許可する。
-- 段階のスコープを要求したとき、OAuth2 は、許可するスコープを超えたとして拒否せず、[REQ-OAUTH2-124](token.md#req-oauth2-124-接続先宛てのトークンは要求した段階のスコープを主体の現在の割当に絞って発行する) で割当に絞る。
-- `scope` を省き、`Active` な MCP のリソースサーバーを `resource` に一つだけ指定した認可の要求を受けたとき、OAuth2 は、三つの段階のスコープと、リソースサーバーのスコープのうちクライアントに登録したものを要求したものとして扱う。
+- リソースサーバーが許可するスコープを超えるかを判定するとき、OAuth2 は、`offline_access` を判定から除き、登録のスコープを許可する。
+- 登録のスコープのうち割当が許さないものを要求したとき、OAuth2 は、許可するスコープを超えたとして拒否せず、[REQ-OAUTH2-124](token.md#req-oauth2-124-接続先宛てのトークンは要求したスコープを主体と行為者の現在の割当に絞って発行する) で割当に絞る。
+- `scope` を省き、`Active` な MCP のリソースサーバーを `resource` に一つだけ指定した認可の要求を受けたとき、OAuth2 は、リソースサーバーに登録したすべてのスコープを要求したものとして扱う。
 - `scope` を省いて `resource` を指定した認可の要求を、`offline_access` を登録し `refresh_token` のグラントを許可したクライアントから受けたとき、OAuth2 は、デフォルトのスコープに `offline_access` を加える。
 - `scope` を省き、`resource` が二つ以上か、登録していないか無効な認可の要求を受けた場合、OAuth2 は、スコープを補わずに、この要件の `invalid_target` を返す。
 - **判断**：RFC 6749 §3.3 は、`scope` を省いた要求の扱いを認可サーバーに任せる。[MCP の認可仕様](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)のクライアントは、ゲートウェイが `scopes_supported` を示さなければ `scope` を省き、`resource` は必ず送る。そのため、`resource` からデフォルトを決めれば、ゲートウェイがスコープを広告しなくても、MCP のクライアントは登録だけで認可を受けられる。クライアントに登録したスコープ全体をデフォルトにする案は、`openid` を登録した既存のクライアントで結果が変わるので採らない。
@@ -237,9 +237,9 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 
 #### REQ-OAUTH2-122 Agent がユーザーの代理で得るトークンは、ユーザーと Agent の両方に割当のある MCP サーバーにだけ発行する
 
-- Agent に束縛したクライアントの認可の要求を受けたとき、OAuth2 は、アプリケーションの割り当て（REQ-APPLICATION-011）の代わりに、`resource` が `Active` な MCP サーバーを一つだけ指し、ユーザーと Agent のそれぞれがその MCP サーバーに `use_read` の割当（REQ-AUTHORIZATION-016）を持つことを確かめ、サインインポリシーの評価（[REQ-OAUTH2-142](#req-oauth2-142-agent-を使うユーザーのサインインにはagent-の規則かテナントのデフォルトを適用する)）へ進む。
+- Agent に束縛したクライアントの認可の要求を受けたとき、OAuth2 は、アプリケーションの割り当て（REQ-APPLICATION-011）の代わりに、`resource` が `Active` な MCP サーバーを一つだけ指し、ユーザーと Agent のそれぞれがその MCP サーバーに割当（REQ-AUTHORIZATION-016）を持つことを確かめ、サインインポリシーの評価（[REQ-OAUTH2-142](#req-oauth2-142-agent-を使うユーザーのサインインにはagent-の規則かテナントのデフォルトを適用する)）へ進む。
 - Agent に束縛したクライアントの認可の要求が `resource` を持たない場合、OAuth2 は、`state` と発行者の識別子を含む `invalid_target` を `redirect_uri` へ返し、認可コードを発行しない。
-- ユーザーと Agent のどちらかが `resource` の MCP サーバーにどの段階の割当も持たない場合、OAuth2 は、`state` と発行者の識別子を含む `access_denied` を `redirect_uri` へ返し、認可コードを発行しない。
+- ユーザーと Agent のどちらかが `resource` の MCP サーバーに割当を持たない場合、OAuth2 は、`state` と発行者の識別子を含む `access_denied` を `redirect_uri` へ返し、認可コードを発行しない。
 - Agent が `Active` でないか、所有者が発行の条件（[REQ-OAUTH2-046](token.md#req-oauth2-046-停止した-agent-または所有者のクライアントはどのグラントでも新しいトークンを取得できない)）を満たさない場合、OAuth2 は、`state` と発行者の識別子を含む `access_denied` を `redirect_uri` へ返し、認可コードを発行しない。
 - Agent がユーザーの代理で動く認可を拒否するとき、OAuth2 は、Agent、クライアント、ユーザー、理由を載せた `AgentDelegationDenied` を発行する。
 - Agent に束縛したクライアントへアクセストークンを発行するとき、OAuth2 は、グラントの種類によらず、`AccessTokenIssued` にユーザーと Agent の両方を載せる。

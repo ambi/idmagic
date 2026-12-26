@@ -159,7 +159,7 @@ func TestResourceAccessLimitCountsOnlyOtherwisePermitted(t *testing.T) {
 		reason    string
 	}{
 		"トークン": {limitedRequest(limit), inactive, accessports.RelationDecision{Permitted: true}, oauthdomain.ReasonTokenRejected},
-		"割当":   {limitedRequest(limit), limitAgentToken("a1"), accessports.RelationDecision{Reasons: []string{"no_relation"}}, "no_relation"},
+		"割当":   {limitedRequest(limit), limitAgentToken("a1"), accessports.RelationDecision{Reasons: []string{reasonOperationAssignmentRequired}}, reasonOperationAssignmentRequired},
 		"規則":   {denied, limitAgentToken("a1"), accessports.RelationDecision{Permitted: true}, oauthdomain.ReasonConditionDenied},
 	} {
 		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{

@@ -23,12 +23,12 @@ func TestConsentToTheAgentClientPermitsOnlyThatAgentsDirectTokens(t *testing.T) 
 		anotherActing bool
 		allowed       bool
 	}{
-		"同意で直接得たトークン":         {client: agentClient, scopes: []string{"read", "mcp.read"}, allowed: true},
-		"ほかのクライアントで得たトークン":    {client: plainClient, scopes: []string{"read", "mcp.read"}},
-		"交換を経たトークン":           {client: agentClient, scopes: []string{"read", "mcp.read"}, exchanged: true},
-		"同意を超えるスコープ":          {client: agentClient, scopes: []string{"mcp.read"}},
-		"撤回した同意":              {client: agentClient, scopes: []string{"read", "mcp.read"}, revoked: true},
-		"ほかの Agent が交換するトークン": {client: agentClient, scopes: []string{"read", "mcp.read"}, anotherActing: true},
+		"同意で直接得たトークン":         {client: agentClient, scopes: []string{"read", "write"}, allowed: true},
+		"ほかのクライアントで得たトークン":    {client: plainClient, scopes: []string{"read", "write"}},
+		"交換を経たトークン":           {client: agentClient, scopes: []string{"read", "write"}, exchanged: true},
+		"同意を超えるスコープ":          {client: agentClient, scopes: []string{"write"}},
+		"撤回した同意":              {client: agentClient, scopes: []string{"read", "write"}, revoked: true},
+		"ほかの Agent が交換するトークン": {client: agentClient, scopes: []string{"read", "write"}, anotherActing: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			subject := dpopSubject()

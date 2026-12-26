@@ -152,10 +152,11 @@ idmagic:
 upstreams:
   - resource: %s
     upstream: %s/mcp
+    scopes: [docs.read, docs.delete]
     connector_id: %s
     rules:
       tools:
-        read_document: {impact: none}
+        read_document: {scopes: [docs.read]}
 upstream_oauth:
   public_url: %s
   database_url_file: %s
@@ -186,10 +187,10 @@ upstream_oauth:
         - {operation_id: read, name: limited_document, description: 回数を制限する操作}
 `
 		text := strings.Replace(string(content), "upstream_oauth:", settings+"upstream_oauth:", 1)
-		text = strings.Replace(text, "        read_document: {impact: none}", `        read_document: {impact: none}
-        delete_document: {impact: irreversible}
-        blocked_document: {impact: none, deny_when: 'true'}
-        limited_document: {impact: none, limits: [{max_requests: 1, window_seconds: 3600}]}`, 1)
+		text = strings.Replace(text, "        read_document: {scopes: [docs.read]}", `        read_document: {scopes: [docs.read]}
+        delete_document: {scopes: [docs.delete]}
+        blocked_document: {scopes: [docs.read], deny_when: 'true'}
+        limited_document: {scopes: [docs.read], limits: [{max_requests: 1, window_seconds: 3600}]}`, 1)
 		config = write("rest-gateway.yaml", []byte(text))
 	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -284,7 +285,7 @@ upstream_oauth:
 		t.Fatalf("connection screen: %d %s", page.Code, page.Body.String())
 	}
 	access := func(sub string) string {
-		return sign("PS256", "at+jwt", map[string]any{"iss": issuer, "aud": resource, "sub": sub, "client_id": "ai-app", "scope": "mcp.read", "exp": time.Now().Add(time.Minute).Unix()})
+		return sign("PS256", "at+jwt", map[string]any{"iss": issuer, "aud": resource, "sub": sub, "client_id": "ai-app", "scope": "docs.read", "exp": time.Now().Add(time.Minute).Unix()})
 	}
 	call := func(s *mcpgateway.Server, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("POST", resource, strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"read_document","arguments":{},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`))

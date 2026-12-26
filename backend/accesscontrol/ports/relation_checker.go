@@ -11,10 +11,12 @@ type PrincipalRef struct {
 // RelationCheck は検証済みの主体と行為者についての 1 回の判定である。主体と行為者は
 // 呼び出し側がトークンから導いたものだけを渡す。
 type RelationCheck struct {
-	TenantID       string
-	ResourceType   string
-	ResourceID     string
-	Relation       string
+	TenantID     string
+	ResourceType string
+	ResourceID   string
+	Relation     string
+	// Scope は割当が許すべきスコープである。空なら「すべて」のスコープを許す割当だけを根拠にする。
+	Scope          string
 	Subject        PrincipalRef
 	Actors         []PrincipalRef
 	GrantedScopes  []string

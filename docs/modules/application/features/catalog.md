@@ -173,7 +173,7 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 - `Private` の属性かテナントの属性定義にないキーを `source_key` に指定するか、予約したクレーム型を `claim_type` に指定した規則を保存しようとした場合、Application は、400 と `invalid_request` で拒否し、規則を変えない。
 - **例**：EX-APPLICATION-006-01、EX-APPLICATION-006-02、EX-APPLICATION-006-03
 
-#### REQ-APPLICATION-023 管理者は OIDC アプリケーションに段階を公開する接続先を選べる
+#### REQ-APPLICATION-023 管理者は OIDC アプリケーションに割当を公開する接続先を選べる
 
 - 管理者が OIDC アプリケーションの設定で `mcp_entitlement_resource_ids` を指定したとき、Application は、同じテナントの登録済みの接続先の ID の一覧を保存し、詳細で返す。
 - 存在しない接続先、別テナントの接続先、重複した ID を指定した場合、Application は、400 と `invalid_request` で拒否し、設定を変えない。

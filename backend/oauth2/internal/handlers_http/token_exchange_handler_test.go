@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +22,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 
+	"github.com/ambi/idmagic/backend/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/tenancy"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
@@ -30,22 +32,33 @@ import (
 )
 
 const (
-	exchClientID     = "exch-client"
-	exchClientSecret = "exch-client-secret"
+	exchClientID = "exch-client"
+	exchTokenURL = "http://test/realms/default/token"
 )
+
+var exchCredential struct {
+	sync.Once
+	key *testing_clientauth.PrivateKeyJWT
+}
+
+// exchKey は交換するクライアントの鍵である。Agent に束縛するクライアントは鍵の所有を証明して認証する。
+func exchKey(t *testing.T) *testing_clientauth.PrivateKeyJWT {
+	t.Helper()
+	exchCredential.Do(func() { exchCredential.key = testing_clientauth.NewPrivateKeyJWT(t, exchClientID) })
+	return exchCredential.key
+}
 
 // newTokenExchangeServer は client_credentials と token-exchange を許可した
 // confidential client を持つ最小サーバを返す。subject_token は client_credentials で発行する。
 func newTokenExchangeServer(t *testing.T, options ...func(*serverDeps)) string {
 	t.Helper()
 	clientRepo := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret(exchClientSecret)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		ClientID: exchClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
+		ClientID: exchClientID, JWKS: exchKey(t).JWKS(), ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{
 			spec.GrantClientCredentials, spec.GrantTokenExchange,
 		},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
+		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
 		Scope:                   "read write",
 		FapiProfile:             oauthdomain.FapiNone,
 		CreatedAt:               time.Now().UTC(),
@@ -68,15 +81,17 @@ func newTokenExchangeServer(t *testing.T, options ...func(*serverDeps)) string {
 		t.Fatalf("tenant repo: %v", err)
 	}
 	e := echo.New()
+	users := idmanagement.NewMemoryModule().UserRepo
 	deps := serverDeps{
 		Issuer: "http://test", TenantRepo: tenantRepo,
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, ConsentRepo: oauth2memory.NewConsentRepository(), RefreshStore: oauth2memory.NewRefreshTokenStore(),
-			McpResourceServerRepo: resourceServers,
-			McpGatewayRepo:        oauth2memory.NewMcpGatewayRepository(),
+			McpResourceServerRepo:      resourceServers,
+			McpGatewayRepo:             oauth2memory.NewMcpGatewayRepository(),
+			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
 		},
-		UserRepo: idmanagement.NewMemoryModule().UserRepo,
-		KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
+		UserRepo: users, IdManagement: idmanagement.Module{AgentRepo: boundAgent(t, users, exchClientID)},
+		KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer, RelationChecker: permittedRelations{},
 	}
 	for _, option := range options {
 		option(&deps)
@@ -100,7 +115,7 @@ func (v *recordingWorkloadVerifier) VerifyWorkloadToken(_ context.Context, tenan
 	if tenantID != tenancydomain.DefaultTenantID || clientID != exchClientID || subjectToken != "external-jwt-svid" {
 		return nil, fmt.Errorf("unexpected workload verification input: tenant=%q client=%q token=%q", tenantID, clientID, subjectToken)
 	}
-	return &workloaddomain.WorkloadIdentityGrant{AgentID: "checkout-bot", ClientID: exchClientID, TrustBundleID: "prod-cluster", BindingID: "checkout-binding"}, nil
+	return &workloaddomain.WorkloadIdentityGrant{AgentID: "agent-" + exchClientID, ClientID: exchClientID, TrustBundleID: "prod-cluster", BindingID: "checkout-binding"}, nil
 }
 
 func (v *recordingWorkloadVerifier) VerifyClientAssertion(context.Context, string, workloaddomain.WorkloadTrustBundleProfile, string, string, string, time.Time) (*workloaddomain.WorkloadClientAuthentication, error) {
@@ -142,9 +157,8 @@ func TestTokenExchangeIssuesWorkloadCredential(t *testing.T) {
 		t.Fatalf("expires_in = %v, want a positive value no larger than an hour (body=%v)", body["expires_in"], body)
 	}
 
-	request, _ := http.NewRequest(http.MethodPost, base+"/introspect", strings.NewReader(url.Values{"token": {issued}}.Encode()))
+	request, _ := http.NewRequest(http.MethodPost, base+"/introspect", strings.NewReader(exchKey(t).AuthenticateForm(t, url.Values{"token": {issued}}, exchTokenURL).Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(exchClientID, exchClientSecret)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -161,9 +175,8 @@ func TestTokenExchangeIssuesWorkloadCredential(t *testing.T) {
 
 func postToken(t *testing.T, base string, form url.Values) (int, map[string]any) {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, base+"/token", strings.NewReader(form.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, base+"/token", strings.NewReader(exchKey(t).AuthenticateForm(t, form, exchTokenURL).Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(exchClientID, exchClientSecret)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatalf("POST /token: %v", err)
@@ -215,9 +228,8 @@ func TestTokenExchangeIssuesDelegatedToken(t *testing.T) {
 
 	// 発行トークンを introspect して aud / act を検証する。
 	intReq, _ := http.NewRequest(http.MethodPost, base+"/introspect",
-		strings.NewReader(url.Values{"token": {issued}}.Encode()))
+		strings.NewReader(exchKey(t).AuthenticateForm(t, url.Values{"token": {issued}}, exchTokenURL).Encode()))
 	intReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	intReq.SetBasicAuth(exchClientID, exchClientSecret)
 	intResp, err := http.DefaultClient.Do(intReq)
 	if err != nil {
 		t.Fatalf("POST /introspect: %v", err)

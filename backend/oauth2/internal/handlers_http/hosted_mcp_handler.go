@@ -324,7 +324,7 @@ func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
 			}
 			tools := []map[string]any{}
 			for _, tool := range restTools {
-				if set.Permits(tool.Name, strings.Fields(decision.Scope)) {
+				if set.Permits(tool.Name, call.server.Scopes, strings.Fields(decision.Scope)) {
 					tools = append(tools, tool.Definition())
 				}
 			}
@@ -371,10 +371,9 @@ func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
 		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"jsonrpc": "2.0", "id": id, "result": result})
 	}
 	if call.message.Method == mcp.MethodToolsList {
-		// 評価が返した現在の割当の段階とトークンの段階の両方にある段階で絞る (REQ-MCPGATEWAY-015)。評価の scope は
-		// トークンの scope から割当の満たさない段階を除いたものなので、評価の scope だけで両方を表す。
+		// 評価が返したスコープで呼び出せるツールだけに絞る (REQ-MCPGATEWAY-015)。
 		usable := strings.Fields(decision.Scope)
-		keep := func(name string) bool { return set.Permits(name, usable) }
+		keep := func(name string) bool { return set.Permits(name, call.server.Scopes, usable) }
 		if err := mcp.FilterToolsListResponse(upstream, id, keep); err != nil {
 			return hostedMcpError(c, http.StatusBadGateway, id, "upstream tool list is not supported", nil)
 		}
@@ -395,7 +394,7 @@ func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenu
 	if call.presented.ID != call.server.ID {
 		in.AggregateResource, in.AggregateToolName = call.presented.Resource, call.presentedToolName
 	}
-	// 保存した規則をセルフホスト型と同じ計算で評価し、結果と変更度を評価に添える (REQ-MCPGATEWAY-017)。
+	// 保存した規則をセルフホスト型と同じ計算で評価し、結果と必要なスコープを評価に添える (REQ-MCPGATEWAY-017)。
 	set, err := d.HostedMcp.rules.Get(call.upstream.GatewayRules)
 	if err != nil {
 		// 保存時に検証した規則が読めないのは保存後の改変であり、許可へ倒さない。
@@ -404,7 +403,7 @@ func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenu
 	if message.Method == mcp.MethodToolsCall {
 		in.ResourceType, in.Relation, in.ResourceID = spec.ResourceTypeMcpOperation, spec.RelationMcpInvoke, message.ToolName
 		result := set.Evaluate(message.ToolName, call.parameters, time.Now().UTC())
-		in.GatewayRule, in.ToolImpact = &result, set.Impact(message.ToolName)
+		in.GatewayRule, in.RequiredScopes = &result, set.DeclaredScopes(message.ToolName)
 		// マネージド型の Gateway の上限は、評価の途中、承認の使用権の記録の前に数える (REQ-OAUTH2-092)。
 		in.Limits = set.Limits(message.ToolName)
 	} else {
@@ -435,9 +434,9 @@ func (d Deps) writeHostedMcpDenied(c *echo.Context, call hostedMcpCall, decision
 		return d.hostedMcpChallenge(c, call.presented, id)
 	}
 	if slices.Contains(decision.Reasons, "insufficient_scope") {
-		required := spec.ScopeMcpRead
-		if call.message.Method == mcp.MethodToolsCall && set != nil {
-			required = set.RequiredScope(call.message.ToolName)
+		required := call.presented.Scopes
+		if call.message.Method == mcp.MethodToolsCall {
+			required = set.RequiredScopes(call.message.ToolName, call.server.Scopes)
 		}
 		return d.hostedMcpInsufficientScope(c, call.presented, id, required)
 	}
@@ -496,11 +495,11 @@ func (d Deps) hostedMcpChallenge(c *echo.Context, server *oauthdomain.McpResourc
 	return hostedMcpError(c, http.StatusUnauthorized, id, "unauthorized", nil)
 }
 
-// hostedMcpInsufficientScope は REQ-MCPGATEWAY-019 と同じく、求める段階のスコープだけを scope に載せた 403 を返す。
-func (d Deps) hostedMcpInsufficientScope(c *echo.Context, server *oauthdomain.McpResourceServer, id json.RawMessage, required string) error {
+// hostedMcpInsufficientScope は REQ-MCPGATEWAY-019 と同じく、求めるスコープを scope に載せた 403 を返す。
+func (d Deps) hostedMcpInsufficientScope(c *echo.Context, server *oauthdomain.McpResourceServer, id json.RawMessage, required []string) error {
 	resource, _ := url.Parse(server.Resource)
 	metadata := resource.Scheme + "://" + resource.Host + "/.well-known/oauth-protected-resource" + resource.Path
-	c.Response().Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=\"insufficient_scope\", scope=%q, resource_metadata=%q", required, metadata))
+	c.Response().Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=\"insufficient_scope\", scope=%q, resource_metadata=%q", strings.Join(required, " "), metadata))
 	return hostedMcpError(c, http.StatusForbidden, id, "insufficient_scope", nil)
 }
 

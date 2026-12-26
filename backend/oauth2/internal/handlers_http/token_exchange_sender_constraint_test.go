@@ -100,9 +100,8 @@ func TestResourceDPoPPolicyAtTokenEndpoint(t *testing.T) {
 
 func postTokenWithDPoP(t *testing.T, base string, form url.Values, proof string) (int, map[string]any) {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, base+"/token", strings.NewReader(form.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, base+"/token", strings.NewReader(exchKey(t).AuthenticateForm(t, form, exchTokenURL).Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(exchClientID, exchClientSecret)
 	if proof != "" {
 		req.Header.Set("DPoP", proof)
 	}
@@ -141,9 +140,8 @@ func exchangeForm(subject string) url.Values {
 
 func introspectCnf(t *testing.T, base, token string) map[string]any {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, base+"/introspect", strings.NewReader(url.Values{"token": {token}}.Encode()))
+	req, _ := http.NewRequest(http.MethodPost, base+"/introspect", strings.NewReader(exchKey(t).AuthenticateForm(t, url.Values{"token": {token}}, exchTokenURL).Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	req.SetBasicAuth(exchClientID, exchClientSecret)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		t.Fatal(err)

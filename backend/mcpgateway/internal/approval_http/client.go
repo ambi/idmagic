@@ -15,7 +15,6 @@ import (
 	"time"
 
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 const maxResponseBytes = 1 << 20
@@ -29,8 +28,8 @@ type Request struct {
 	Operation           mcpgatewaydomain.Operation
 	OperationKey        string
 	OperationParameters string
-	// ToolImpact は規則が宣言したツールの変更度で、空なら送らない (REQ-MCPGATEWAY-017)。
-	ToolImpact rules.Impact
+	// RequiredScopes はツールの呼び出しに求めるスコープである (REQ-MCPGATEWAY-017)。
+	RequiredScopes []string
 	// DPoPProof があれば htm と htu を添える。
 	DPoPProof string
 	HTU       string
@@ -97,8 +96,8 @@ func (c Client) Approve(ctx context.Context, in Request) (Result, error) {
 	if in.OperationKey != "" {
 		form.Set("operation_key", in.OperationKey)
 	}
-	if in.ToolImpact != "" {
-		form.Set("tool_impact", string(in.ToolImpact))
+	if len(in.RequiredScopes) > 0 {
+		form.Set("required_scopes", strings.Join(in.RequiredScopes, " "))
 	}
 	if in.ApprovalStart {
 		form.Set("approval_start", "true")

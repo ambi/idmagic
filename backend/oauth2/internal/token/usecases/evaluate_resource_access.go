@@ -36,9 +36,6 @@ var ErrOperationKeyRequired = errors.New("operation_key is required")
 // ErrInvalidGatewayRule は、Gateway の規則の結果の形が不正であることを表す (REQ-OAUTH2-062)。
 var ErrInvalidGatewayRule = errors.New("gateway_rule is invalid")
 
-// ErrInvalidToolImpact は、tool_impact が三つの変更度のどれでもないか、ツールの呼び出し以外に添えられたことを表す。
-var ErrInvalidToolImpact = errors.New("tool_impact is invalid")
-
 // validateGatewayRule は Gateway の申告の形を確かめる。式は Gateway が評価済みであり、ここでは読まない。
 func validateGatewayRule(g rules.Result) error {
 	if len(g.Version) != sha256.Size*2 || strings.Trim(g.Version, "0123456789abcdef") != "" {
@@ -102,13 +99,13 @@ type ResourceAccessRequest struct {
 	GatewayRule *rules.Result
 	// ApprovalRequired は承認専用の HTTP 入口で設定する。
 	ApprovalRequired bool
-	// LocalGateway は通常の直接呼び出しをトークンの段階で判定する。
+	// RequiredScopes は Gateway の規則がツールに書いた必要なスコープである。空なら接続先に登録したすべての
+	// スコープを求める (REQ-OAUTH2-083)。
+	RequiredScopes []string
+	// LocalGateway は通常の直接呼び出しをトークンのスコープで判定する。
 	LocalGateway bool
 	// AggregateListCaller は集約の一覧要求で既に検証したトークンである。同じ証明を各上流で再消費しない。
 	AggregateListCaller *oauthports.IntrospectionResult
-	// ToolImpact は Gateway の規則が宣言したツールの変更度で、ツールの呼び出しでだけ持つ。空は申告がないことを表す
-	// (REQ-OAUTH2-083)。
-	ToolImpact rules.Impact
 	// Limits はマネージド型の Gateway が評価の途中で数える、そのツールの上限である (REQ-OAUTH2-092)。評価の入口は
 	// 上限を受け取らないので、HTTP の要求からは設定しない。
 	Limits []rules.Limit
@@ -289,9 +286,6 @@ func evaluateForServer(
 	if target.viaAggregate() && in.AggregateToolName != "" {
 		approvalIn.ResourceID = in.AggregateToolName
 	}
-	if in.ToolImpact != "" && (!in.ToolImpact.Valid() || in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke) {
-		return ResourceAccessDecision{}, evaluationAudit{}, ErrInvalidToolImpact
-	}
 	if in.GatewayRule != nil {
 		if in.ResourceType != spec.ResourceTypeMcpOperation || in.Relation != spec.RelationMcpInvoke {
 			return ResourceAccessDecision{}, evaluationAudit{}, ErrInvalidGatewayRule
@@ -355,7 +349,11 @@ func evaluateForServer(
 	if !resolved {
 		return denyResourceAccess(oauthdomain.ReasonPrincipalUnresolved), audit, nil
 	}
-	scope := token.Scope
+	scope, granted := token.Scope, strings.Fields(token.Scope)
+	required := in.RequiredScopes
+	if len(required) == 0 {
+		required = server.Scopes
+	}
 	// 集約を経た要求は、集約の接続先と上流の接続先の両方の割当を求める (REQ-OAUTH2-131)。
 	var assigned []*oauthdomain.McpResourceServer
 	if !in.LocalGateway || approvalRequired {
@@ -366,16 +364,12 @@ func evaluateForServer(
 	} else if target.viaAggregate() {
 		assigned = append(assigned, server)
 	}
-	if in.LocalGateway {
-		scopes := strings.Fields(scope)
-		if (operation.Tool && !spec.McpScopeHolds(scopes, spec.McpRequiredScope(string(in.ToolImpact)))) ||
-			(operation.Preparation && !slices.ContainsFunc(scopes, spec.IsMcpTierScope)) {
-			return denyResourceAccess(reasonInsufficientScope), audit, nil
-		}
+	if (operation.Tool && !holdsAll(granted, required)) || (operation.Preparation && !presented.HoldsAnyScope(granted)) {
+		return denyResourceAccess(reasonInsufficientScope), audit, nil
 	}
 	for _, checked := range assigned {
 		if operation.Preparation {
-			satisfied, reason, prepErr := preparationScopes(ctx, deps.Relations, checked, subject, actors, strings.Fields(scope))
+			satisfied, reason, prepErr := preparationScopes(ctx, deps.Relations, checked, subject, actors, granted)
 			if prepErr != nil {
 				return ResourceAccessDecision{}, audit, prepErr
 			}
@@ -385,12 +379,12 @@ func evaluateForServer(
 			scope = satisfied
 			continue
 		}
-		relation, err := operationPermission(ctx, deps, checked, operation, in, subject, actors, strings.Fields(token.Scope))
+		reason, err := checkToolScopes(ctx, deps.Relations, checked, required, subject, actors, granted)
 		if err != nil {
 			return ResourceAccessDecision{}, audit, err
 		}
-		if !relation.Permitted {
-			return ResourceAccessDecision{Reasons: relation.Reasons}, audit, nil
+		if reason != "" {
+			return denyResourceAccess(reason), audit, nil
 		}
 	}
 	// Gateway の規則の結果は、トークンと割当が許可した評価にだけ適用し、記録する (REQ-OAUTH2-062)。

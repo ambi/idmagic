@@ -6,7 +6,7 @@ import type {
   McpResourceServer,
 } from '../../types'
 import {
-  type AgentStageResult,
+  type AgentRangeResult,
   CONNECTION_CHECK_ITEMS,
   checkMcpConnections,
   type ConnectionCheckGap,
@@ -50,7 +50,7 @@ function check(overrides: {
   summary?: AgentAccessSummary
   guardrails?: AgentGuardrailPolicySet
   servers?: McpResourceServer[]
-  stage?: AgentStageResult
+  range?: AgentRangeResult
   now?: Date
 }) {
   const result = checkMcpConnections({
@@ -58,7 +58,7 @@ function check(overrides: {
     summary: overrides.summary ?? summary([boundClient]),
     guardrails: overrides.guardrails ?? {},
     resourceServers: overrides.servers ?? [server()],
-    stages: { 'srv-1': overrides.stage === undefined ? 'use_read' : overrides.stage },
+    ranges: { 'srv-1': overrides.range === undefined ? 'all' : overrides.range },
     now: overrides.now,
   })
   expect(result).toHaveLength(overrides.servers?.length ?? 1)
@@ -74,7 +74,7 @@ it('reports no gaps for a fully configured connection', () => {
   for (const item of CONNECTION_CHECK_ITEMS) {
     expect(gapsOf(result, item)).toEqual([])
   }
-  expect(result.stage).toBe('use_read')
+  expect(result.range).toBe('all')
 })
 
 //spec:covers REQ-OAUTH2-094: 登録の不足は接続先の状態で示す。
@@ -86,7 +86,7 @@ it('flags an inactive registration and accepts a direct connection', () => {
   expect(gapsOf(check({ servers: [server({ client_id: undefined })] }), 'registration')).toEqual([])
 })
 
-//spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、Agent の段階で示す。
+//spec:covers REQ-OAUTH2-094: 割当の不足は Agent の状態、資格情報、判定の結果で示す。
 it('flags each assignment gap independently', () => {
   const cases: Array<{
     name: string
@@ -104,8 +104,8 @@ it('flags each assignment gap independently', () => {
       expected: ['assignment_no_credentials'],
     },
     {
-      name: 'no stage',
-      overrides: { stage: null },
+      name: 'no assignment',
+      overrides: { range: null },
       expected: ['assignment_unassigned'],
     },
   ]
@@ -117,15 +117,15 @@ it('flags each assignment gap independently', () => {
   }
 })
 
-//spec:covers REQ-OAUTH2-094: 段階の判定を完了できなければ、割当がないと示さず確かめられないことを示す。
-it('does not claim missing assignments when the stage could not be decided', () => {
-  expect(gapsOf(check({ stage: 'unknown' }), 'assignment')).toEqual(['assignment_unknown'])
+//spec:covers REQ-OAUTH2-094: 判定を完了できなければ、割当がないと示さず確かめられないことを示す。
+it('does not claim missing assignments when the range could not be decided', () => {
+  expect(gapsOf(check({ range: 'unknown' }), 'assignment')).toEqual(['assignment_unknown'])
 })
 
-//spec:covers REQ-OAUTH2-124: 段階のスコープはクライアントの登録の外でも発行されるので、束縛先のスコープは不足に数えない。
+//spec:covers REQ-OAUTH2-124: 接続先のスコープはクライアントの登録の外でも発行されるので、束縛先のスコープは不足に数えない。
 it('does not count client scopes as token limit gaps', () => {
   const unscoped = summary([{ client_id: 'c1', scopes: [], missing: false }])
-  expect(gapsOf(check({ summary: unscoped, stage: 'use_all' }), 'tokenLimits')).toEqual([])
+  expect(gapsOf(check({ summary: unscoped }), 'tokenLimits')).toEqual([])
 })
 
 //spec:covers REQ-OAUTH2-094: require_approval への降格は発行の不足に数えない。

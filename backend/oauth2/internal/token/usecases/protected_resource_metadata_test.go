@@ -8,7 +8,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 )
 
-//spec:covers REQ-OAUTH2-126: scopes_supported は三つの段階のスコープと登録のスコープを重複なく返す。
+//spec:covers REQ-OAUTH2-126: scopes_supported は登録のスコープを返す。
 func TestBuildProtectedResourceMetadata_registeredActive(t *testing.T) {
 	rs := &oauthdomain.McpResourceServer{
 		TenantID: "tenant-1", ID: "rs-1",
@@ -26,7 +26,7 @@ func TestBuildProtectedResourceMetadata_registeredActive(t *testing.T) {
 	if len(meta.AuthorizationServers) != 1 || meta.AuthorizationServers[0] != "https://idp.example.com" {
 		t.Fatalf("unexpected authorization_servers: %v", meta.AuthorizationServers)
 	}
-	if want := []string{"mcp.read", "mcp.write", "mcp.destructive", "docs.read", "docs.write"}; !slices.Equal(meta.ScopesSupported, want) {
+	if want := []string{"docs.read", "docs.write"}; !slices.Equal(meta.ScopesSupported, want) {
 		t.Fatalf("scopes_supported = %v, want %v", meta.ScopesSupported, want)
 	}
 	if len(meta.BearerMethodsSupported) == 0 {

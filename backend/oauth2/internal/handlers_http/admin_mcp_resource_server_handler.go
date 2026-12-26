@@ -129,8 +129,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if state == "" {
 		state = oauthdomain.McpResourceServerActive
 	}
-	// スコープを省いた登録は空のスコープを持つ。Gateway が執行する構成でトークンが持つべきスコープは段階の
-	// スコープだけである (REQ-OAUTH2-064)。
+	// スコープを省いた登録は空のスコープを持ち、割当の「すべて」だけで使える (REQ-OAUTH2-064)。
 	scopes := req.Scopes
 	if scopes == nil {
 		scopes = []string{}

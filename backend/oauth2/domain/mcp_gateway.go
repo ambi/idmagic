@@ -308,14 +308,8 @@ func (u McpGatewayUpstream) validate(hosting McpGatewayHosting) error {
 		return fmt.Errorf("gateway_rules: %w", err)
 	}
 	if u.REST != nil {
-		tools, err := u.REST.Compile()
-		if err != nil {
+		if _, err := u.REST.Compile(); err != nil {
 			return fmt.Errorf("rest: %w", err)
-		}
-		for _, tool := range tools {
-			if !u.GatewayRules[tool.Name].Impact.Valid() {
-				return fmt.Errorf("rest tool %q requires an impact", tool.Name)
-			}
 		}
 	}
 	return nil
@@ -372,7 +366,7 @@ func (g McpGateway) validateAggregation(a McpGatewayAggregation) error {
 	return nil
 }
 
-// ValidateResourceServers は、上流と集約の接続先が条件を満たすかを確かめる。マネージド型では接続先の
+// ValidateResourceServers は、上流と集約の接続先が条件を満たすかを確かめる。規則の求めるスコープは接続先の登録にあり、マネージド型では接続先の
 // resource が issuer に /mcp/{公開パス} を継いだ URL と一致し、セルフホスト型の下流の宛先は接続先の resource
 // と異なる。resourceServers は ID から接続先への対応で、ないものは同じテナントにない。
 func (g McpGateway) ValidateResourceServers(issuer string, resourceServers map[string]*McpResourceServer) error {
@@ -394,10 +388,31 @@ func (g McpGateway) ValidateResourceServers(issuer string, resourceServers map[s
 		if upstream.Downstream != nil && upstream.Downstream.Resource == server.Resource {
 			return fmt.Errorf("upstream %q: downstream resource must differ from the resource server", upstream.Path)
 		}
+		set, err := upstream.Rules()
+		if err != nil {
+			return fmt.Errorf("upstream %q: gateway_rules: %w", upstream.Path, err)
+		}
+		if err := set.CheckScopes(server.Scopes); err != nil {
+			return fmt.Errorf("upstream %q: %w", upstream.Path, err)
+		}
 	}
 	for _, aggregation := range g.Aggregations {
-		if _, err := check(aggregation.Path, aggregation.ResourceServerID); err != nil {
+		aggregate, err := check(aggregation.Path, aggregation.ResourceServerID)
+		if err != nil {
 			return fmt.Errorf("aggregation %q: %w", aggregation.Path, err)
+		}
+		// 集約のトークンは集約の接続先のスコープしか持てない。上流のスコープが欠けると、そのスコープを求める
+		// ツールを集約から誰も呼び出せない (REQ-OAUTH2-129)。
+		for _, member := range aggregation.Members {
+			upstream, ok := g.Upstream(member.UpstreamPath)
+			if !ok || resourceServers[upstream.ResourceServerID] == nil {
+				continue
+			}
+			for _, scope := range resourceServers[upstream.ResourceServerID].Scopes {
+				if !slices.Contains(aggregate.Scopes, scope) {
+					return fmt.Errorf("aggregation %q: its resource server must register scope %q of upstream %q", aggregation.Path, scope, member.UpstreamPath)
+				}
+			}
 		}
 	}
 	return nil

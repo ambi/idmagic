@@ -47,7 +47,7 @@ func (h *Handler) serveRESTLocal(w http.ResponseWriter, record *requestRecord, m
 	case mcp.MethodToolsList:
 		tools := []map[string]any{}
 		for _, tool := range h.options.REST {
-			if h.options.Rules.Permits(tool.Name, scopes) {
+			if h.options.Rules.Permits(tool.Name, h.options.Scopes, scopes) {
 				tools = append(tools, tool.Definition())
 			}
 		}

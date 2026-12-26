@@ -41,7 +41,7 @@ func TestRESTRejectsCursorAndFailedExchange(t *testing.T) {
 	h := newHarness(t, accepted, func(options *Options) {
 		options.Upstream, _ = url.Parse("https://api.example/v1")
 		options.REST = tools
-		options.Rules, err = rules.New(map[string]rules.ToolRule{"read": {Impact: rules.ImpactNone}})
+		options.Rules, err = rules.New(map[string]rules.ToolRule{"read": {DenyWhen: "false"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,7 +92,7 @@ func TestRESTForwardBudgetsAndFailures(t *testing.T) {
 			h := newHarness(t, accepted, func(options *Options) {
 				options.Upstream, _ = url.Parse("https://api.example/v1")
 				options.REST = tools
-				options.Rules, err = rules.New(map[string]rules.ToolRule{"read": {Impact: rules.ImpactNone, RequireApproval: test.approved}})
+				options.Rules, err = rules.New(map[string]rules.ToolRule{"read": {DenyWhen: "false", RequireApproval: test.approved}})
 				if err != nil {
 					t.Fatal(err)
 				}

@@ -40,7 +40,7 @@ func (f *resourceAccessFixture) approvedToken(t *testing.T) string {
 		t.Fatal(err)
 	}
 	status, body := f.post(t, "bc-authorize", resourceAccessClientID, url.Values{
-		"login_hint": {"user"}, "scope": {"openid tools:read mcp.read mcp.write mcp.destructive"}, "authorization_details": {string(details)},
+		"login_hint": {"user"}, "scope": {"openid tools:read"}, "authorization_details": {string(details)},
 	})
 	authReqID, _ := body["auth_req_id"].(string)
 	if status != http.StatusOK || authReqID == "" {
@@ -63,7 +63,7 @@ func (f *resourceAccessFixture) approvedToken(t *testing.T) string {
 }
 
 // userToken は、subject が委任した利用者のトークンである。発行の経路はここで確かめる振る舞いと無関係なので、
-// 製品の署名器で直接発行し、発行の絞り込みを済ませたものとして段階のスコープを載せる。
+// 製品の署名器で直接発行し、発行の絞り込みを済ませたものとしてスコープを載せる。
 func (f *resourceAccessFixture) userToken(t *testing.T, subject string) string {
 	t.Helper()
 	ctx := f.RealmContext(t, "default")
@@ -72,8 +72,8 @@ func (f *resourceAccessFixture) userToken(t *testing.T, subject string) string {
 		t.Fatalf("client: %v %v", client, err)
 	}
 	token, _, err := f.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: client, Sub: subject, Scopes: []string{"tools:read", spec.ScopeMcpRead, spec.ScopeMcpWrite, spec.ScopeMcpDestructive},
-		Audiences: []string{resourceAccessURI}, TierScopesNarrowed: true,
+		Client: client, Sub: subject, Scopes: []string{"tools:read"},
+		Audiences: []string{resourceAccessURI}, ScopesNarrowed: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -277,7 +277,7 @@ func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token, _, err := f.Signer.SignAccessToken(f.RealmContext(t, stackOtherRealm), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: resourceAccessClientID}, Sub: resourceAccessClientID,
-		Scopes: []string{"tools:read"}, Audiences: []string{resourceAccessURI}, AgentID: resourceAccessAgentID,
+		Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{resourceAccessURI}, AgentID: resourceAccessAgentID,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +293,7 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token, _, err := f.Signer.SignAccessToken(f.RealmContext(t, "default"), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: resourceAccessClientID}, Sub: resourceAccessClientID,
-		Audiences: []string{resourceAccessURI}, AgentID: resourceAccessAgentID,
+		ScopesNarrowed: true, Audiences: []string{resourceAccessURI}, AgentID: resourceAccessAgentID,
 	})
 	if err != nil {
 		t.Fatal(err)

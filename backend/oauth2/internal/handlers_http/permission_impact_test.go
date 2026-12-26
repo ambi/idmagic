@@ -2,7 +2,6 @@ package handlers_http_test
 
 import (
 	"encoding/json"
-	"maps"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -123,18 +122,7 @@ func TestPermissionImpactRegistration(t *testing.T) {
 	}
 }
 
-// withTierHints は段階のスコープの固定の影響度を加える。個人データの扱いは不明（null）である。
-func withTierHints(hints map[string]any) map[string]any {
-	out := map[string]any{
-		"mcp.read":        map[string]any{"changes": "none", "personal_data": nil},
-		"mcp.write":       map[string]any{"changes": "reversible", "personal_data": nil},
-		"mcp.destructive": map[string]any{"changes": "irreversible", "personal_data": nil},
-	}
-	maps.Copy(out, hints)
-	return out
-}
-
-//spec:covers REQ-OAUTH2-098: 管理 API で登録したスコープの影響度と、登録によらない段階のスコープの影響度が本人の同意と付与前の応答へ届き、別テナントの申告が混ざらない。
+//spec:covers REQ-OAUTH2-098: 管理 API で登録したスコープの影響度が本人の同意と付与前の応答へ届き、別テナントの申告が混ざらない。
 func TestConsentPermissionImpact(t *testing.T) {
 	module := oauth2.NewMemoryModule()
 	admin, _ := impactAdmin(t, module)
@@ -166,7 +154,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, get)
 	body := impactBody(t, response, 200)
-	if !reflect.DeepEqual(body["scope_hints"], withTierHints(map[string]any{"openid": hint})) {
+	if !reflect.DeepEqual(body["scope_hints"], map[string]any{"openid": hint}) {
 		t.Fatalf("同意のヒント=%v", body)
 	}
 	views := body["authorization_details"].([]any)
@@ -174,7 +162,7 @@ func TestConsentPermissionImpact(t *testing.T) {
 		t.Fatalf("種類のヒント=%v", views)
 	}
 	delegation := impactGet(t, admin, "/api/account/v1/agent-delegations")
-	if !reflect.DeepEqual(delegation["scope_hints"], withTierHints(map[string]any{"openid": hint})) {
+	if !reflect.DeepEqual(delegation["scope_hints"], map[string]any{"openid": hint}) {
 		t.Fatalf("付与前のヒント=%v", delegation)
 	}
 	foreign := &oauthdomain.McpResourceServer{TenantID: "other", ID: "other", Resource: "https://other.example", State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}}
@@ -182,12 +170,12 @@ func TestConsentPermissionImpact(t *testing.T) {
 		t.Fatal(err)
 	}
 	delegation = impactGet(t, admin, "/api/account/v1/agent-delegations")
-	if !reflect.DeepEqual(delegation["scope_hints"], withTierHints(map[string]any{"openid": hint})) {
+	if !reflect.DeepEqual(delegation["scope_hints"], map[string]any{"openid": hint}) {
 		t.Fatalf("別テナントの申告が混在=%v", delegation)
 	}
 }
 
-//spec:covers REQ-OAUTH2-098: 本人の承認一覧へスコープの影響度と、Gateway が申告したツールの変更度を運ぶ。申告のない承認には変更度を示さない。
+//spec:covers REQ-OAUTH2-098: 本人の承認一覧へ、スコープの影響度と対象のツールの名前を運ぶ。
 func TestApprovalPermissionImpact(t *testing.T) {
 	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
 	module := oauth2.NewMemoryModule()
@@ -203,7 +191,7 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay", ToolImpact: "reversible"}
+	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)
 	}
@@ -212,14 +200,7 @@ func TestApprovalPermissionImpact(t *testing.T) {
 		return impactGet(t, e, "/api/account/v1/approval-requests")["approval_requests"].([]any)[0].(map[string]any)
 	}
 	body := list()
-	if body["declared_tool_changes"] != "reversible" || !reflect.DeepEqual(body["scope_hints"], withTierHints(map[string]any{"docs.read": hint})) || body["detail_impacts"] != nil {
+	if body["tool_name"] != "pay" || !reflect.DeepEqual(body["scope_hints"], map[string]any{"docs.read": hint}) || body["detail_impacts"] != nil {
 		t.Fatalf("承認の影響度=%v", body)
-	}
-	request.ToolImpact = ""
-	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
-		t.Fatal(err)
-	}
-	if body = list(); body["declared_tool_changes"] != nil {
-		t.Fatalf("申告のない承認に変更度を示した=%v", body)
 	}
 }

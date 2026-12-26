@@ -138,7 +138,7 @@ describe('admin API client', () => {
       id: 'resource/a b',
       resource: 'https://mcp.example.com',
       name: 'Example MCP',
-      scopes: ['mcp.read'],
+      scopes: ['docs.read'],
       state: 'active' as const,
       created_at: '2026-07-20T00:00:00Z',
       updated_at: '2026-07-20T00:00:00Z',
@@ -159,7 +159,7 @@ describe('admin API client', () => {
     })
     await adminAPI.updateMcpResourceServer('csrf', resourceServer.id, {
       name: 'Renamed MCP',
-      scopes: ['mcp.read', 'mcp.write'],
+      scopes: ['docs.read', 'docs.write'],
       state: 'disabled',
     })
     await adminAPI.deleteMcpResourceServer('csrf', resourceServer.id)
@@ -177,7 +177,7 @@ describe('admin API client', () => {
         method: 'PATCH',
         body: JSON.stringify({
           name: 'Renamed MCP',
-          scopes: ['mcp.read', 'mcp.write'],
+          scopes: ['docs.read', 'docs.write'],
           state: 'disabled',
         }),
       }),

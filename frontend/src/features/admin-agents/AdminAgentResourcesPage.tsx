@@ -9,10 +9,9 @@ import { SearchableSelect } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { CLAUDE_CODE_METADATA_URL, claudeCodeCommand } from '../../lib/claudeCode'
 import { useDictionary } from '../../lib/i18n'
-import { stageTools } from '../../lib/mcpAccess'
 import type { AdminAgent, McpResourceServer, RelationTuple } from '../../types'
-import { StageAssignmentPanel } from '../mcp-assignments/StageAssignmentPanel'
-import { useStageAssignments } from '../mcp-assignments/useStageAssignments'
+import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
+import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
 // AdminAgentResourcesPage は、Agent に直接付けた MCP サーバーの割当を示し、その場で追加、変更、
@@ -31,14 +30,14 @@ export function AdminAgentResourcesPage({
   tuples: RelationTuple[]
 }) {
   const t = useDictionary(agentResourcesDictionary)
-  const { busy, apply, assignmentsOf } = useStageAssignments(csrfToken, tuples)
+  const { busy, apply, assignmentsOf } = useMcpAssignments(csrfToken, tuples)
   const [serverID, setServerID] = useState('')
   const subject = { type: 'agent' as const, id: agent.id }
 
   const granted = resourceServers.flatMap((server) =>
     assignmentsOf(server.id)
       .filter((item) => item.subject.type === 'agent' && item.subject.id === agent.id)
-      .map((item) => ({ server, stage: item.stage })),
+      .map((item) => ({ server, range: item.range })),
   )
   const grantedIDs = new Set(granted.map(({ server }) => server.id))
   const candidates = resourceServers.filter(
@@ -65,14 +64,14 @@ export function AdminAgentResourcesPage({
     >
       <Card className="space-y-5 p-6">
         <p className="text-sm text-slate-600">{t.help}</p>
-        <StageAssignmentPanel
+        <McpAssignmentPanel
           id="agent-servers"
           leadingColumns={[t.server]}
-          trailingColumns={[t.tools]}
-          rows={granted.map(({ server, stage }) => ({
+          rows={granted.map(({ server, range }) => ({
             key: server.id,
             name: server.name,
-            stage,
+            range,
+            scopes: server.scopes,
             leading: [
               <>
                 <a
@@ -84,20 +83,15 @@ export function AdminAgentResourcesPage({
                 {server.state !== 'active' ? ` (${t.disabled})` : ''}
               </>,
             ],
-            trailing: [
-              server.hosting
-                ? stageTools(server, stage)
-                    .map((tool) => tool.name)
-                    .join(', ') || t.noTools
-                : t.toolsInGateway,
-            ],
           }))}
           emptyNotice={t.noAccess}
           truncated={tuples.length >= RELATION_TUPLE_LIST_LIMIT}
           busy={busy}
           onApply={(id, next) => apply(id, subject, next)}
           addHeading={t.addHeading}
-          addTarget={chosen ? { key: chosen.id, name: chosen.name } : undefined}
+          addTarget={
+            chosen ? { key: chosen.id, name: chosen.name, scopes: chosen.scopes } : undefined
+          }
           onAdded={() => setServerID('')}
           addFields={
             <div className="space-y-1 sm:col-span-2">

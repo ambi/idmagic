@@ -74,14 +74,14 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 	return d, agent, nil
 }
 
-// tierScopes は、要求したクライアントの Agent を行為者に含めて段階のスコープを絞る部品を返す (REQ-OAUTH2-124)。
-func (d Deps) tierScopes(requestingAgentID string) oauthusecases.TierScopeNarrower {
-	return oauthusecases.TierScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
+// scopeNarrower は、要求したクライアントの Agent を行為者に含めてスコープを割当に絞る部品を返す (REQ-OAUTH2-124)。
+func (d Deps) scopeNarrower(requestingAgentID string) oauthusecases.ScopeNarrower {
+	return oauthusecases.ScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
 }
 
 func (d Deps) tokenExchangeDeps(requestingAgentID string) tokenusecases.ExchangeTokenDeps {
 	return tokenusecases.ExchangeTokenDeps{
-		TierScopes: d.tierScopes(requestingAgentID),
+		Narrower:   d.scopeNarrower(requestingAgentID),
 		ClientRepo: d.ClientRepo, Introspector: tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		TokenIssuer: d.TokenIssuer, Authorizer: d.Authorizer,
 		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, McpResourceServerRepo: d.McpResourceServerRepo, McpGatewayRepo: d.McpGatewayRepo,
@@ -213,7 +213,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			RefreshStore: d.RefreshStore, UserEpochs: d.UserRevocationEpochRepo, TokenIssuer: d.TokenIssuer,
 			Applications: d.ApplicationUse, Delegation: d.Delegation,
 			Authorizer: d.Authorizer, Emit: d.Emit,
-			McpResourceServerRepo: d.McpResourceServerRepo, TierScopes: d.tierScopes(requestingAgentID),
+			McpResourceServerRepo: d.McpResourceServerRepo, Narrower: d.scopeNarrower(requestingAgentID),
 		}, tokenusecases.RefreshInput{
 			ClientID: clientStub.ID, RefreshToken: rt,
 			Scope: c.Request().PostFormValue("scope"), Resource: c.Request().PostForm["resource"],
@@ -244,15 +244,9 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 				scopes = mcpResourceServer.DefaultScopesFor(*client)
 			}
 		}
-		declared := map[string]bool{}
-		for s := range strings.FieldsSeq(client.Scope) {
-			declared[s] = true
-		}
-		for _, s := range scopes {
-			// 段階のスコープは登録の外でも要求でき、割当で絞る (REQ-OAUTH2-124)。
-			if !declared[s] && (mcpResourceServer == nil || !spec.IsMcpTierScope(s)) {
-				return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "The requested scope is not declared."))
-			}
+		// 接続先のスコープは登録の外でも要求でき、割当で絞る (REQ-OAUTH2-124)。
+		if oauthusecases.ExceedsClientScopes(client, mcpResourceServer != nil, scopes) {
+			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "The requested scope is not declared."))
 		}
 		var audiences []string
 		if mcpResourceServer != nil {
@@ -277,16 +271,13 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		if mcpResourceServer != nil && slices.ContainsFunc(scopes, func(value string) bool { return !mcpResourceServer.AllowsScope(value) }) {
 			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "request exceeds allowed scope of the resource"))
 		}
-		if mcpResourceServer == nil && slices.ContainsFunc(scopes, spec.IsMcpTierScope) {
-			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_scope", "tier scopes require a resource"))
-		}
 		input := oauthports.AccessTokenInput{
 			Client: client, Sub: client.ClientID, Scopes: scopes,
 			SenderConstraint: sc, AuthTime: now.Unix(), AgentID: requestingAgentID,
 			Audiences:          audiences,
 			MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 		}
-		if err := d.tierScopes(requestingAgentID).NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+		if err := d.scopeNarrower(requestingAgentID).NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 			return writeOAuthError(c, err)
 		}
 		scopes = input.Scopes
@@ -320,7 +311,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			DeviceCodeStore: d.DeviceCodeStore, RefreshStore: d.RefreshStore,
 			TokenIssuer:           d.TokenIssuer,
 			McpResourceServerRepo: d.McpResourceServerRepo, Delegation: d.Delegation,
-			TierScopes:           d.tierScopes(requestingAgentID),
+			Narrower:             d.scopeNarrower(requestingAgentID),
 			Emit:                 d.Emit,
 			ResolveAttributeDefs: d.effectiveUserAttributeDefs,
 		}, deviceusecases.ExchangeDeviceCodeInput{
@@ -348,7 +339,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, AgentRepo: d.AgentRepo,
 			Store: d.ApprovalRequestStore, TokenIssuer: d.TokenIssuer,
 			ResolveAttributeDefs: d.effectiveUserAttributeDefs, ResourceServers: d.McpResourceServerRepo, Emit: d.Emit,
-			TierScopes: d.tierScopes(requestingAgentID),
+			Narrower: d.scopeNarrower(requestingAgentID),
 		}, approvalusecases.ExchangeApprovalInput{
 			ClientID: clientStub.ID, AuthReqID: c.Request().PostFormValue("auth_req_id"),
 			ProofJKT: dpopJKT, ProofX5TS256: clientStub.MTLSThumbprintS256,

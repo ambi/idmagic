@@ -53,6 +53,8 @@ export type RelayForm = {
   discovered?: UpstreamOAuthDiscoveredServer
   rest?: NonNullable<McpGatewayUpstream['rest']>
   rules: ToolRules
+  // serverScopes は MCP サーバーの登録のスコープで、ツールに必要なスコープの選択肢になる。
+  serverScopes: string
 }
 
 export const CUSTOM_SERVICE = 'custom'
@@ -86,6 +88,7 @@ export const emptyRelayForm: RelayForm = {
   service: '',
   connector: emptyConnector,
   rules: {},
+  serverScopes: '',
 }
 
 // changeUpstreamURL は URL を変え、前の URL から検出した認可サーバーを捨てる。
@@ -199,12 +202,9 @@ export function relaySchema(t: Dictionary, form: RelayForm, connectorRequired: b
   })
 }
 
-function restComplete({ rest, rules }: RelayForm): boolean {
+function restComplete({ rest }: RelayForm): boolean {
   const tools = rest?.tools ?? []
-  return (
-    tools.length > 0 &&
-    tools.every((tool) => tool.name && tool.description && rules[tool.name]?.impact)
-  )
+  return tools.length > 0 && tools.every((tool) => tool.name && tool.description)
 }
 
 export type RelayValidation = FormValidation<ReturnType<typeof relaySchema>>

@@ -1,13 +1,11 @@
 import type { DomainLabelsDictionary } from './lib/i18n/domainLabels.i18n'
 
-// ToolChanges はツールや権限が業務の状態を変えるかの度合いである。
-export type ToolChanges = 'none' | 'reversible' | 'irreversible'
+// PermissionChanges は権限が業務の状態を変えるかの度合いである。
+export type PermissionChanges = 'none' | 'reversible' | 'irreversible'
 
-// PermissionImpact の personal_data が null なら、個人データの扱いは不明である。段階のスコープと
-// Gateway が申告したツールの変更度は、個人データの扱いを持たない (REQ-OAUTH2-098)。
 export type PermissionImpact = {
-  changes: ToolChanges
-  personal_data: boolean | null
+  changes: PermissionChanges
+  personal_data: boolean
 }
 
 export type ScopeHints = Record<string, PermissionImpact>
@@ -599,10 +597,10 @@ export type ProvisioningTestConnectionResult = {
   error?: string
 }
 
-// GatewayToolRule はマネージド型の Gateway の規則のツールごとの項目である。impact がツールを含む段階を決め、
-// 空なら「すべて」にだけ含む (REQ-OAUTH2-123)。
+// GatewayToolRule はマネージド型の Gateway の規則のツールごとの項目である。scopes は呼び出しに要るスコープで、
+// 空なら登録のすべてのスコープが要る (REQ-OAUTH2-123)。
 export type GatewayToolRule = {
-  impact?: ToolChanges
+  scopes?: string[]
   deny_when?: string
   require_approval_when?: string
   require_approval?: boolean
@@ -686,14 +684,13 @@ export type McpResourceServer = {
   updated_at: string
 }
 
-// DiscoveredTool は取得したツールと、注釈から提案した変更度である。注釈は上流の自己申告であり、
+// DiscoveredTool は取得したツールと注釈である。注釈は上流の自己申告であり、
 // IdMagic は保存しない。Gateway の規則へ加える候補にだけ使う (REQ-OAUTH2-095、REQ-OAUTH2-123)。
 export type DiscoveredTool = {
   name: string
   title?: string
   read_only_hint?: boolean
   destructive_hint?: boolean
-  suggested_impact: ToolChanges
 }
 
 // McpToolDiscoveryResult は公開された MCP サーバーからの取得の結果 (REQ-OAUTH2-095)。
@@ -1694,6 +1691,8 @@ export type RelationTuple = {
   subject_type: string
   subject_id: string
   subject_relation?: string
+  // scopes は許すスコープで、省くと「すべて」を表す (REQ-AUTHORIZATION-016)。
+  scopes?: string[]
 }
 
 export type RelationTupleFilters = {
@@ -1727,6 +1726,8 @@ export type CheckAccessInput = {
   subject_type: string
   subject_id: string
   actor_chain?: FgaActor[]
+  // scope を省くと、「すべて」を許す割当があるかを確かめる。
+  scope?: string
 }
 
 export type FgaCheckResult = {

@@ -97,18 +97,23 @@ export function GatewayAggregationPage({
   }
 
   async function save(gateway: McpGateway): Promise<string> {
+    // 集約のトークンは集約の登録のスコープしか持てないので、選んだ上流のスコープをすべて登録する (REQ-OAUTH2-129)。
+    const memberScopes = candidates
+      .filter((item) => item.gateway.id === gateway.id && chosen.includes(item.upstream.path))
+      .flatMap((item) => item.scopes)
     if (saved) {
-      await saveTo(gateway, saved.server.id)
-      if (name.trim() !== saved.server.name) {
-        await updateMcpResourceServer(csrfToken, saved.server.id, { name: name.trim() })
+      const scopes = [...new Set([...saved.server.scopes, ...memberScopes])]
+      if (name.trim() !== saved.server.name || scopes.length !== saved.server.scopes.length) {
+        await updateMcpResourceServer(csrfToken, saved.server.id, { name: name.trim(), scopes })
       }
+      await saveTo(gateway, saved.server.id)
       return saved.server.id
     }
     // 公開 URL は IdMagic 自身が検証するので、DPoP は中継と同じく求めない (REQ-OAUTH2-137)。
     const created = await createMcpResourceServer(csrfToken, {
       name: name.trim(),
       resource: `${issuerURL()}/mcp/${path.trim()}`,
-      scopes: [],
+      scopes: [...new Set(memberScopes)],
       dpop_bound_access_tokens_required: false,
     })
     try {

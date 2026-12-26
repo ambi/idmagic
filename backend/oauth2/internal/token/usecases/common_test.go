@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -83,4 +84,16 @@ func paymentDetail(amount float64, actions ...string) spec.AuthorizationDetail {
 		Type: "payment_initiation", Actions: actions,
 		Fields: map[string]any{"instructedAmount": amount},
 	}
+}
+
+// everyAssignment は、接続先のすべてのスコープをどの主体にも許す割当である。割当で絞る規則は ScopeNarrower の
+// テストが確かめるので、ここのテストは絞り込みに左右されない発行の規則だけを見る。
+type everyAssignment struct{}
+
+func (everyAssignment) CheckRelation(context.Context, accessports.RelationCheck) (accessports.RelationDecision, error) {
+	return accessports.RelationDecision{Permitted: true}, nil
+}
+
+func narrowerFor(servers oauthports.McpResourceServerRepository) ScopeNarrower {
+	return ScopeNarrower{Servers: servers, Relations: everyAssignment{}}
 }

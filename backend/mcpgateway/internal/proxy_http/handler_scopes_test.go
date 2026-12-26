@@ -11,12 +11,16 @@ import (
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
-// tierRules は変更度の異なる三つのツールの規則である。drop は変更度を持たず、最上位の段階を求める。
-func tierRules(t *testing.T) *rules.Set {
+// docsScopes は MCP サーバーの登録のスコープである。
+var docsScopes = []string{"docs.read", "docs.write"}
+
+// docsRules は求めるスコープの異なる三つのツールの規則である。drop は必要なスコープを決めておらず、登録の
+// すべてのスコープを求める。
+func docsRules(t *testing.T) *rules.Set {
 	t.Helper()
 	set, err := rules.New(map[string]rules.ToolRule{
-		"read":  {Impact: rules.ImpactNone, DenyWhen: `arguments.amount > 100.0`},
-		"write": {Impact: rules.ImpactReversible},
+		"read":  {Scopes: []string{"docs.read"}, DenyWhen: `arguments.amount > 100.0`},
+		"write": {Scopes: []string{"docs.write"}},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -100,11 +104,11 @@ func TestVerificationReceivesSchemeAndProof(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-019: ツールの変更度が求める段階のスコープがなければ、評価の前に 403 と求めるスコープで拒否する
-func TestToolCallsNeedTheirTierScope(t *testing.T) {
-	h := newHarness(t, accepted, func(options *Options) { options.Rules = tierRules(t) })
-	h.tokens.scopes = []string{"docs:read", "mcp.read"}
-	for tool, want := range map[string]string{"write": "mcp.write", "drop": "mcp.destructive"} {
+//spec:covers REQ-MCPGATEWAY-019: ツールの求めるスコープがなければ、評価の前に 403 と求めるスコープで拒否し、必要なスコープを決めていないツールは登録のすべてのスコープを求める
+func TestToolCallsNeedTheirScopes(t *testing.T) {
+	h := newHarness(t, accepted, func(options *Options) { options.Scopes, options.Rules = docsScopes, docsRules(t) })
+	h.tokens.scopes = []string{"docs.read", "openid"}
+	for tool, want := range map[string]string{"write": "docs.write", "drop": "docs.read docs.write"} {
 		response, body := do(t, toolRequest(t, h.gateway.URL, tool))
 		challenge := response.Header.Get("WWW-Authenticate")
 		if response.StatusCode != http.StatusForbidden || errorCode(body) != codeForbidden ||
@@ -118,35 +122,48 @@ func TestToolCallsNeedTheirTierScope(t *testing.T) {
 	if response, body := do(t, callRequest(t, h.gateway.URL, "read", `{"amount":1}`)); response.StatusCode != http.StatusOK || h.evaluator.calls.Load() != 0 {
 		t.Fatalf("read: status=%d body=%v evaluations=%d", response.StatusCode, body, h.evaluator.calls.Load())
 	}
+	h.tokens.scopes = docsScopes
+	if response, body := do(t, toolRequest(t, h.gateway.URL, "drop")); response.StatusCode != http.StatusOK {
+		t.Fatalf("drop with every scope: status=%d body=%v", response.StatusCode, body)
+	}
 }
 
-//spec:covers REQ-MCPGATEWAY-019: ツールの呼び出し以外の方法は、どれかの段階のスコープを求め、なければ mcp.read を示して拒否する
-func TestOtherMethodsNeedSomeTierScope(t *testing.T) {
-	h := newHarness(t, listedTools, nil)
-	h.tokens.scopes = []string{"docs:read"}
+//spec:covers REQ-MCPGATEWAY-019: スコープを登録していない MCP サーバーでは、検証したトークンでどのツールも呼び出せる
+func TestServersWithoutScopesAcceptVerifiedTokens(t *testing.T) {
+	h := newHarness(t, accepted, func(options *Options) { options.Scopes = nil })
+	h.tokens.scopes = nil
+	if response, body := do(t, toolRequest(t, h.gateway.URL, "read")); response.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%v", response.StatusCode, body)
+	}
+}
+
+//spec:covers REQ-MCPGATEWAY-019: ツールの呼び出し以外の方法は、登録のスコープのどれかを求め、なければ登録のスコープを示して拒否する
+func TestOtherMethodsNeedSomeRegisteredScope(t *testing.T) {
+	h := newHarness(t, listedTools, func(options *Options) { options.Scopes = docsScopes })
+	h.tokens.scopes = []string{"openid"}
 	response, _ := do(t, listRequest(t, h.gateway.URL))
-	if response.StatusCode != http.StatusForbidden || !strings.Contains(response.Header.Get("WWW-Authenticate"), `scope="mcp.read"`) || h.evaluator.calls.Load() != 0 {
+	if response.StatusCode != http.StatusForbidden || !strings.Contains(response.Header.Get("WWW-Authenticate"), `scope="docs.read docs.write"`) || h.evaluator.calls.Load() != 0 {
 		t.Fatalf("status=%d challenge=%q evaluations=%d", response.StatusCode, response.Header.Get("WWW-Authenticate"), h.evaluator.calls.Load())
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-015: 一覧は、評価の scope とトークンの scope の両方にある段階のスコープが求めるツールだけに絞る
-func TestToolListUsesTokenTiers(t *testing.T) {
-	h := newHarness(t, listedTools, func(options *Options) { options.Rules = tierRules(t) })
-	h.tokens.scopes = []string{"mcp.read", "mcp.write"}
+//spec:covers REQ-MCPGATEWAY-015: 一覧は、トークンのスコープで呼び出せるツールだけに絞る
+func TestToolListUsesTokenScopes(t *testing.T) {
+	h := newHarness(t, listedTools, func(options *Options) { options.Scopes, options.Rules = docsScopes, docsRules(t) })
+	h.tokens.scopes = []string{"docs.read"}
 	response, body := do(t, listRequest(t, h.gateway.URL))
-	if got := listedNames(t, body); response.StatusCode != http.StatusOK || !slices.Equal(got, []string{"read", "write"}) || h.evaluator.calls.Load() != 0 {
+	if got := listedNames(t, body); response.StatusCode != http.StatusOK || !slices.Equal(got, []string{"read"}) || h.evaluator.calls.Load() != 0 {
 		t.Fatalf("status=%d tools=%v", response.StatusCode, got)
 	}
 }
 
-//spec:covers REQ-MCPGATEWAY-020: 評価を呼ばない構成は、手元の判定と deny_when だけで転送し、一覧をトークンの段階で絞る
+//spec:covers REQ-MCPGATEWAY-020: 評価を呼ばない構成は、手元の判定と deny_when だけで転送し、一覧をトークンのスコープで絞る
 func TestWithoutEvaluationTheGatewayDecidesLocally(t *testing.T) {
 	h := newHarness(t, listedTools, func(options *Options) {
-		options.Rules = tierRules(t)
+		options.Scopes, options.Rules = docsScopes, docsRules(t)
 		options.Approver = nil
 	})
-	h.tokens.scopes = []string{"mcp.read", "mcp.write"}
+	h.tokens.scopes = []string{"docs.read"}
 	if response, body := do(t, callRequest(t, h.gateway.URL, "read", `{"amount":1}`)); response.StatusCode != http.StatusOK || h.calls.Load() != 1 {
 		t.Fatalf("permitted call: status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
 	}
@@ -154,10 +171,10 @@ func TestWithoutEvaluationTheGatewayDecidesLocally(t *testing.T) {
 		t.Fatalf("denied call: status=%d body=%v upstream=%d", response.StatusCode, body, h.calls.Load())
 	}
 	if response, _ := do(t, toolRequest(t, h.gateway.URL, "drop")); response.StatusCode != http.StatusForbidden || h.calls.Load() != 1 {
-		t.Fatalf("drop without mcp.destructive: status=%d upstream=%d", response.StatusCode, h.calls.Load())
+		t.Fatalf("drop without every scope: status=%d upstream=%d", response.StatusCode, h.calls.Load())
 	}
 	response, body := do(t, listRequest(t, h.gateway.URL))
-	if got := listedNames(t, body); response.StatusCode != http.StatusOK || !slices.Equal(got, []string{"read", "write"}) {
+	if got := listedNames(t, body); response.StatusCode != http.StatusOK || !slices.Equal(got, []string{"read"}) {
 		t.Fatalf("status=%d tools=%v", response.StatusCode, got)
 	}
 	if h.evaluator.calls.Load() != 0 {
@@ -166,19 +183,20 @@ func TestWithoutEvaluationTheGatewayDecidesLocally(t *testing.T) {
 }
 
 //spec:covers REQ-MCPGATEWAY-003: 評価が insufficient_scope で拒否したら、手元の判定と同じ 403 と求めるスコープを返す
-func TestEvaluatedInsufficientScopeNamesTheRequiredTier(t *testing.T) {
+func TestEvaluatedInsufficientScopeNamesTheRequiredScopes(t *testing.T) {
 	h := newHarness(t, accepted, func(options *Options) {
-		set, err := rules.New(map[string]rules.ToolRule{"write": {Impact: rules.ImpactReversible, RequireApproval: true}})
+		set, err := rules.New(map[string]rules.ToolRule{"write": {Scopes: []string{"docs.write"}, RequireApproval: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		options.Rules = set
+		options.Scopes, options.Rules = docsScopes, set
 	})
+	h.tokens.scopes = docsScopes
 	h.evaluator.result.Permitted, h.evaluator.result.Reasons = false, []string{"insufficient_scope"}
 	response, body := do(t, toolRequest(t, h.gateway.URL, "write"))
 	challenge := response.Header.Get("WWW-Authenticate")
 	if response.StatusCode != http.StatusForbidden || errorCode(body) != codeForbidden ||
-		!strings.Contains(challenge, `error="insufficient_scope"`) || !strings.Contains(challenge, `scope="mcp.write"`) || h.calls.Load() != 0 {
+		!strings.Contains(challenge, `error="insufficient_scope"`) || !strings.Contains(challenge, `scope="docs.write"`) || h.calls.Load() != 0 {
 		t.Fatalf("status=%d challenge=%q body=%v upstream=%d", response.StatusCode, challenge, body, h.calls.Load())
 	}
 }

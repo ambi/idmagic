@@ -58,7 +58,7 @@ export function AccessRuleConstraints({
   t: Dictionary
 }) {
   const problems = accessRuleProblems(rule)
-  const { impact: _impact, ...constraints } = rule
+  const { scopes: _scopes, ...constraints } = rule
   const configured = Object.values(constraints).some(Boolean)
   const limits = rule.limits ?? []
   const id = (name: string) => `rule-${name}-${index}`

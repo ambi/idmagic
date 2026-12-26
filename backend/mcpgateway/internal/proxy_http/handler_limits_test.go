@@ -15,7 +15,6 @@ import (
 func limitedRules(t *testing.T) *rules.Set {
 	t.Helper()
 	set, err := rules.New(map[string]rules.ToolRule{"send": {
-		Impact: rules.ImpactIrreversible,
 		Limits: []rules.Limit{{By: []rules.LimitUnit{rules.LimitByUser}, MaxRequests: 2, WindowSeconds: 3600}},
 	}})
 	if err != nil {

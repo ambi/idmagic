@@ -218,9 +218,9 @@ func lifecycleGroupNames(t *testing.T, s *stack.Stack) []string {
 func adminPortalToken(t *testing.T, s *stack.Stack) string {
 	t.Helper()
 	token, _, err := s.Signer.SignAccessToken(s.RealmContext(t, lifecycleRealm), oauthports.AccessTokenInput{
-		Client:    &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, lifecycleRealm), ClientID: "admin-portal"},
-		Sub:       stack.AdminUserID,
-		Scopes:    []string{"openid", "idmagic.admin"},
+		Client: &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, lifecycleRealm), ClientID: "admin-portal"},
+		Sub:    stack.AdminUserID,
+		Scopes: []string{"openid", "idmagic.admin"}, ScopesNarrowed: true,
 		Audiences: []string{lifecycleAudience},
 	})
 	if err != nil {

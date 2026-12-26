@@ -8,19 +8,27 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { formSchema, requiredText, requiredUrl, useFormValidation } from '../../lib/form'
+import {
+  formSchema,
+  optionalList,
+  requiredText,
+  requiredUrl,
+  useFormValidation,
+} from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
+import { parseScopes } from '../../lib/mcpAccess'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
-import { detailURL, listURL } from './AdminMcpResourceServersShared'
+import { detailURL, listURL, ScopesField } from './AdminMcpResourceServersShared'
 
 // resource は RFC 8707 のリソース指示子（フラグメントのない絶対 URI）である。
 const schema = formSchema({
   name: requiredText(LENGTH.displayName),
   resource: requiredUrl({ noFragment: true }),
+  scopes: optionalList(parseScopes),
 })
 
-// AdminMcpResourceServerCreatePage は名前と URL だけで MCP サーバーを登録し、続けてユーザーとエージェントの割当を決める画面を
+// AdminMcpResourceServerCreatePage は名前、URL、スコープで MCP サーバーを登録し、続けてユーザーとエージェントの割当を決める画面を
 // 開く。ほかの項目はサーバーが決める (REQ-OAUTH2-140)。
 export function AdminMcpResourceServerCreatePage({
   csrfToken,
@@ -30,7 +38,7 @@ export function AdminMcpResourceServerCreatePage({
   actorUsername?: string
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
-  const [form, setForm] = useState({ name: '', resource: '' })
+  const [form, setForm] = useState({ name: '', resource: '', scopes: '' })
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const validation = useFormValidation(schema, form)
@@ -44,7 +52,7 @@ export function AdminMcpResourceServerCreatePage({
     setError('')
     setSaving(true)
     try {
-      const server = await createMcpResourceServer(csrfToken, { ...validation.data, scopes: [] })
+      const server = await createMcpResourceServer(csrfToken, validation.data)
       window.location.assign(detailURL(server.id))
     } catch (cause) {
       setError(cause instanceof AuthenticationAPIError ? cause.message : t.saveFailedError)
@@ -102,6 +110,7 @@ export function AdminMcpResourceServerCreatePage({
             <FieldError form={validation} name="resource" />
             <p className="text-xs leading-5 text-slate-500">{t.resourceHelp}</p>
           </div>
+          <ScopesField value={form.scopes} onChange={(scopes) => setForm({ ...form, scopes })} />
           <div className="flex gap-2.5">
             <Button type="submit" disabled={saving || !validation.data}>
               {t.register}

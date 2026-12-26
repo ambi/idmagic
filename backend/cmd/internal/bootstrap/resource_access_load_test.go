@@ -65,7 +65,7 @@ func BenchmarkResourceAccessLoad(t *testing.B) {
 					client := &oauthdomain.OAuth2Client{ClientID: f.agentClient}
 					input := oauthports.AccessTokenInput{
 						Client: client, Sub: f.agentClient, AgentID: f.agentID,
-						Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{f.resource},
+						Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
 					}
 					if scenario.dpop {
 						input.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: thumbprint}
@@ -150,7 +150,7 @@ func TestApprovalEndpointRejectsRuleResultsInBothStorageModes(t *testing.T) {
 			f := newResourceLoadFixture(t, storage, nil)
 			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
 				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
-				Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{f.resource},
+				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -201,7 +201,7 @@ func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
 			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "2", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60", "TRUSTED_PROXY_CIDRS": "192.0.2.1/32, 10.0.0.1/32"})
 			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
 				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
-				Scopes: []string{"tools:read", spec.ScopeMcpDestructive}, TierScopesNarrowed: true, Audiences: []string{f.resource},
+				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -326,7 +326,7 @@ func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]s
 		}
 	}
 	admin("/api/admin/v1/mcp-assignments", map[string]any{"writes": []map[string]any{{
-		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUseAll, "subject_type": "agent", "subject_id": f.agentID,
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": f.agentID,
 	}}})
 	return f
 }

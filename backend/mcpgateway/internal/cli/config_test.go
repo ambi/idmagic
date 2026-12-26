@@ -24,6 +24,7 @@ idmagic:
 upstreams:
   - resource: https://mcp.example.test/mcp
     upstream: http://127.0.0.1:9000/mcp
+    scopes: [docs.read, docs.write]
     rules:
       tools:
         read:
@@ -87,7 +88,6 @@ func TestLoadConfigREST(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := strings.ReplaceAll(validConfig, "http://127.0.0.1:9000/mcp", "https://api.example.test/v1")
-	content = strings.ReplaceAll(content, "          deny_when:", "          impact: none\n          deny_when:")
 	rest := `    rest:
       openapi: '{"openapi":"3.1.0","paths":{"/document":{"get":{"operationId":"read"}}}}'
       tools:
@@ -109,8 +109,7 @@ func TestLoadConfigREST(t *testing.T) {
 	for name, invalid := range map[string]string{
 		"unknown key":                 strings.Replace(content, "operation_id: read", "operation: read", 1),
 		"unknown operation":           strings.Replace(content, "operation_id: read", "operation_id: missing", 1),
-		"missing impact":              strings.Replace(content, "          impact: none\n", "", 1),
-		"invalid impact":              strings.Replace(content, "impact: none", "impact: invalid", 1),
+		"removed impact":              strings.Replace(content, "          deny_when:", "          impact: none\n          deny_when:", 1),
 		"no authentication":           strings.Replace(content, downstreamOf("https://api.example.test/v1", keyFile), "", 1),
 		"both authentication methods": content + "    connector_id: connector\n",
 		"http upstream":               strings.Replace(content, "upstream: https:", "upstream: http:", 1),
@@ -164,6 +163,7 @@ func TestLoadConfigReadsTheDownstreamKey(t *testing.T) {
 }
 
 //spec:covers REQ-MCPGATEWAY-001: 未知のキー、不足、URL の誤り、平文の resource と realm では起動せず、理由にシークレットを含めない
+//spec:covers REQ-MCPGATEWAY-001: 上流のスコープの一覧を省くか、規則が一覧にないスコープを求める設定では起動しない
 //spec:covers REQ-MCPGATEWAY-016: 不正な式、未知の規則のキー、承認の指定の重複では起動しない
 func TestLoadConfigRejectsMistakes(t *testing.T) {
 	replace := func(from, to string) string {
@@ -186,6 +186,11 @@ func TestLoadConfigRejectsMistakes(t *testing.T) {
 		"no client":                         replace("  client_id: rs\n", ""),
 		"missing secret":                    replace("client_secret_file: SECRET", "client_secret_file: /no/such/file"),
 		"removed mapping":                   validConfig + "mapping: {}\n",
+		"scopes omitted":                    replace("    scopes: [docs.read, docs.write]\n", ""),
+		"scopes null":                       replace("scopes: [docs.read, docs.write]", "scopes:"),
+		"repeated scope":                    replace("[docs.read, docs.write]", "[docs.read, docs.read]"),
+		"rule with an unregistered scope":   replace("deny_when:", "scopes: [docs.delete]\n          deny_when:"),
+		"rule with no scopes":               replace("deny_when:", "scopes: []\n          deny_when:"),
 		"unknown rule key":                  replace("deny_when:", "unknown_when:"),
 		"invalid expression":                replace("arguments.amount > 100.0", "arguments.amount >"),
 		"conflicting approval rules":        replace("deny_when:", "require_approval: true\n      require_approval_when:"),
@@ -253,7 +258,7 @@ func TestLoadConfigWithoutEvaluation(t *testing.T) {
 
 // sibling は上流の一覧へ resource の上流を一つ足す設定の断片である。
 func sibling(resource string) string {
-	return "  - resource: " + resource + "\n    upstream: http://127.0.0.1:9001/mcp\n"
+	return "  - resource: " + resource + "\n    upstream: http://127.0.0.1:9001/mcp\n    scopes: []\n"
 }
 
 // manySiblings は経路の重ならない n 個の上流を足す。
@@ -284,7 +289,7 @@ func TestLoadConfigReadsSeveralUpstreams(t *testing.T) {
 		return path
 	}
 	config, err := LoadConfig(writeConfig(t, validConfig+downstreamOf("https://documents.example/mcp", keyFile())+
-		sibling("https://mcp.example.test/files")+"    rules:\n      tools:\n"+toolOf("upload", "impact: reversible")+
+		sibling("https://mcp.example.test/files")+"    rules:\n      tools:\n"+toolOf("upload", "require_approval: true")+
 		downstreamOf("https://files.example/mcp", keyFile())))
 	if err != nil {
 		t.Fatal(err)

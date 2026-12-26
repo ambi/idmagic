@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { AuthenticationAPIError, discoverMcpTools } from '../../api'
 import { Button } from '../../components/ui/button'
-import type { DiscoveredTool, McpToolDiscoveryResult, ToolChanges } from '../../types'
+import type { DiscoveredTool, McpToolDiscoveryResult } from '../../types'
 import type { Dictionary, ToolRules } from './relayForm'
 
 // ToolDiscoveryPanel は公開された MCP サーバーから PRM と一覧を取得する操作と結果を示す (REQ-OAUTH2-095)。
-// 取得したツールは、選ぶまで規則へ加えない。中継する MCP サーバーでは、ツールを注釈から
-// 提案した変更度とともに編集中の規則へ加えられる (REQ-OAUTH2-123)。保存するまで何も変えない。
+// 取得したツールは、選ぶまで規則へ加えない。中継する MCP サーバーでは、ツールを編集中の
+// 規則へ加えられる (REQ-OAUTH2-123)。保存するまで何も変えない。
 export function ToolDiscoveryPanel({
   csrfToken,
   gatewayID,
@@ -111,8 +111,8 @@ export function ToolDiscoveryPanel({
   )
 }
 
-// DiscoveredToolList は取得したツールと、注釈から提案した変更度を示す。注釈は MCP サーバーの自己申告なので、
-// 提案は規則の初期値にだけ使い、保存する前に管理者が確かめる (REQ-OAUTH2-095、REQ-OAUTH2-123)。
+// DiscoveredToolList は取得したツールと注釈を示す。注釈は MCP サーバーの自己申告なので参考にだけ示し、
+// 必要なスコープは規則へ加えた後に管理者が選ぶ (REQ-OAUTH2-095、REQ-OAUTH2-123)。
 function DiscoveredToolList({
   items,
   rules,
@@ -125,11 +125,6 @@ function DiscoveredToolList({
   onChange?: (next: ToolRules) => void
   t: Dictionary
 }) {
-  const impactLabel: Record<ToolChanges, string> = {
-    none: t.toolImpactNone,
-    reversible: t.toolImpactReversible,
-    irreversible: t.toolImpactIrreversible,
-  }
   return (
     <div className="flex flex-col gap-1">
       <p className="text-xs text-slate-600">
@@ -144,9 +139,11 @@ function DiscoveredToolList({
             <span className="flex flex-col">
               <span className="text-sm font-medium">{tool.title || tool.name}</span>
               <code className="text-xs text-slate-600">{tool.name}</code>
-              <span className="text-xs text-slate-600">
-                {t.discoverSuggestedImpact.replace('{impact}', impactLabel[tool.suggested_impact])}
-              </span>
+              {tool.read_only_hint || tool.destructive_hint ? (
+                <span className="text-xs text-slate-600">
+                  {tool.read_only_hint ? t.discoverReadOnly : t.discoverDestructive}
+                </span>
+              ) : null}
             </span>
             {rules ? (
               Object.hasOwn(rules, tool.name) ? (
@@ -156,9 +153,7 @@ function DiscoveredToolList({
                   type="button"
                   variant="outline"
                   aria-label={`${t.discoverAddTool} ${tool.name}`}
-                  onClick={() =>
-                    onChange?.({ ...rules, [tool.name]: { impact: tool.suggested_impact } })
-                  }
+                  onClick={() => onChange?.({ ...rules, [tool.name]: {} })}
                 >
                   {t.discoverAddTool}
                 </Button>

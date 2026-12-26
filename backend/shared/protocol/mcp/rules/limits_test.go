@@ -71,7 +71,7 @@ func TestCountedLimitsIgnoreDeclaration(t *testing.T) {
 
 func TestSetLimitsReturnsTheToolDeclaration(t *testing.T) {
 	limit := Limit{By: []LimitUnit{LimitByUser}, MaxRequests: 2, WindowSeconds: 60}
-	set, err := New(map[string]ToolRule{"send": {Impact: ImpactIrreversible, Limits: []Limit{limit}}})
+	set, err := New(map[string]ToolRule{"send": {Scopes: []string{"write"}, Limits: []Limit{limit}}})
 	if err != nil {
 		t.Fatal(err)
 	}

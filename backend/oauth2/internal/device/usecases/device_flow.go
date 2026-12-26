@@ -43,7 +43,9 @@ type DeviceAuthorizationDeps struct {
 	ClientRepo       oauthports.OAuth2ClientRepository
 	DeviceCodeStore  oauthports.DeviceCodeStore
 	BaseVerification string // e.g., "https://idp/device"
-	Emit             func(spec.DomainEvent)
+	// McpResourceServerRepo は、クライアントの登録の外で要求されたスコープを接続先の登録と照合する (REQ-OAUTH2-124)。
+	McpResourceServerRepo oauthports.McpResourceServerRepository
+	Emit                  func(spec.DomainEvent)
 }
 
 func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDeps, in DeviceAuthorizationInput, now time.Time) (*DeviceAuthorizationResponse, error) {
@@ -75,12 +77,13 @@ func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDep
 	if len(scopes) == 0 {
 		scopes = []string{"openid"}
 	}
-	allowedScopes := strings.Fields(client.Scope)
-	for _, scope := range scopes {
-		// 段階のスコープは登録の外でも要求でき、トークンの要求の resource の割当で絞る (REQ-OAUTH2-124)。
-		if !slices.Contains(allowedScopes, scope) && !spec.IsMcpTierScope(scope) {
-			return nil, NewOAuthError("invalid_scope", "contains undeclared scope")
-		}
+	// 宛先はトークンの要求の resource で決まるので、ここではどれかの接続先のスコープであることだけを確かめる。
+	requestable, err := RequestableScopes(ctx, deps.McpResourceServerRepo, client, scopes)
+	if err != nil {
+		return nil, err
+	}
+	if !requestable {
+		return nil, NewOAuthError("invalid_scope", "contains undeclared scope")
 	}
 	rec := &oauthdomain.DeviceAuthorization{
 		TenantID:        tenantID,
@@ -310,8 +313,8 @@ type ExchangeDeviceCodeDeps struct {
 	Emit                  func(spec.DomainEvent)
 	// Delegation は、Agent に束縛したクライアントのトークンを、要求の resource の MCP サーバーの割当で判定する (REQ-OAUTH2-122)。
 	Delegation AgentDelegation
-	// TierScopes は段階のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
-	TierScopes TierScopeNarrower
+	// Narrower は接続先のスコープを利用者と要求したクライアントの Agent の割当に絞る (REQ-OAUTH2-124)。
+	Narrower ScopeNarrower
 	// ResolveAttributeDefs は ID Token の属性 claim 生成用。nil 可。
 	ResolveAttributeDefs func(ctx context.Context, tenantID string) ([]userdomain.UserAttributeDef, error)
 }
@@ -422,8 +425,8 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		}
 	}
 
-	if mcpResourceServer == nil && slices.ContainsFunc(scopes, spec.IsMcpTierScope) {
-		return nil, NewOAuthError("invalid_scope", "tier scopes require a resource")
+	if ExceedsClientScopes(client, mcpResourceServer != nil, scopes) {
+		return nil, NewOAuthError("invalid_scope", "scopes of a resource require the resource parameter")
 	}
 	accessConstraint, bindingErr := ResourceAccessTokenConstraint(mcpResourceServer, client, sc)
 	if bindingErr != nil {
@@ -434,7 +437,7 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		Audiences:          audiences,
 		MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 	}
-	if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+	if err := deps.Narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 		return nil, err
 	}
 	scopes = input.Scopes

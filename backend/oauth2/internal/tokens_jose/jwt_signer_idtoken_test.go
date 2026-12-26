@@ -214,13 +214,13 @@ func TestSignIDTokenProtectsMCPEntitlementClaim(t *testing.T) {
 		t.Fatal("unconfigured client received a forged entitlement claim")
 	}
 	in.Client.McpEntitlementResourceIDs = []string{"srv"}
-	in.McpEntitlements = []string{"https://mcp.example/#mcp.read"}
+	in.McpEntitlements = []string{"https://mcp.example/#docs.read"}
 	token, err = signer.SignIDToken(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
 	claim, ok := idTokenClaims(t, token)[spec.McpEntitlementsClaim].([]any)
-	if !ok || !slices.Equal(claim, []any{"https://mcp.example/#mcp.read"}) {
+	if !ok || !slices.Equal(claim, []any{"https://mcp.example/#docs.read"}) {
 		t.Fatalf("entitlements=%v, want evaluated stage", claim)
 	}
 }

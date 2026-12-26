@@ -47,6 +47,7 @@ func TestWAGClaudeManagedAgentsExchangesAcrossKeyRotation(t *testing.T) {
 		"discover_jwks": true, "audience_tenant": "example-prod",
 		"policies": []map[string]any{{"resource": wagResource, "scopes": []string{wagScope}, "default_scopes": []string{wagScope}}},
 	}), http.StatusCreated)
+	f.addPolicies(wagRealm, provider)
 	if provider["jwks_uri"] != uri || !slices.Equal(discovery, []string{issuer}) {
 		t.Fatalf("discovered registration = %+v; issuer requests = %v", provider, discovery)
 	}

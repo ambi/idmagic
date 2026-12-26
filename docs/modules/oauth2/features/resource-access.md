@@ -2,7 +2,7 @@
 
 ## 概要
 
-登録した Gateway は、トークンの検証、段階のスコープ、Gateway の規則から操作の可否を決める。
+登録した Gateway は、トークンの検証、トークンのスコープ、Gateway の規則から操作の可否を決める。
 人の承認を求めた操作では、IdMagic の承認の API を呼ぶ。
 上流宛のトークンはトークンエンドポイントで交換する。
 
@@ -22,19 +22,14 @@
 
 ### リソースサーバーによる登録済みツールの評価
 
-#### REQ-OAUTH2-083 ツールの実行には、ツールの変更度が求める段階のスコープと、その段階の現在の割当を要求する
+#### REQ-OAUTH2-083 ツールの実行には、そのツールに必要なスコープと、そのスコープを許す現在の割当を要求する
 
-- 承認の API でツールの操作を受けたとき、OAuth2 は、Gateway が申告した `tool_impact` から次の表で段階を選び、トークンの段階のスコープと現在の割当の両方を確かめる。
-
-| 申告した変更度（`tool_impact`） | 求める段階のスコープ | 判定する関係 |
-| --- | --- | --- |
-| `none` | `mcp.read` | `use_read` |
-| `reversible` | `mcp.write` | `use_reversible` |
-| `irreversible`、または申告がない | `mcp.destructive` | `use_all` |
-
-- トークンが求める段階のスコープを持たない場合、OAuth2 は、200 と `decision=false`、理由 `insufficient_scope` を返す。
-- `tool_impact` が三つの値のどれでもない場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- 通常のマネージド型の操作では、OAuth2 は、トークンの段階のスコープで判定する。
+- 承認の API でツールの操作を受けたとき、OAuth2 は、Gateway が `required_scopes` で示した必要なスコープのすべてを、トークンと、主体と行為者の全員の現在の割当がともに許すことを確かめる。
+- `required_scopes` がない操作を受けたとき、OAuth2 は、トークンが接続先のスコープを一つ以上持つことと、主体と行為者の全員が現在の割当を持つことを確かめる。
+- トークンが必要なスコープを持たない場合、OAuth2 は、200 と `decision=false`、理由 `insufficient_scope` を返す。
+- 現在の割当が必要なスコープを許さない場合、OAuth2 は、200 と `decision=false`、理由 `operation_assignment_required` を返す。
+- `required_scopes` が 100 個を超える場合、OAuth2 は、400 と `invalid_request` で拒否する。
+- 通常のマネージド型の操作では、OAuth2 は、トークンのスコープで判定する。
 - マネージド型の集約の操作では、OAuth2 は、上流の現在の割当も確かめる（REQ-OAUTH2-131）。
 
 #### REQ-OAUTH2-115 外部ワークロードの評価は記録した発行ポリシーへの操作割当で判定する
@@ -44,16 +39,16 @@
 
 ### リソースサーバーによる表示可能なツールの取得
 
-#### REQ-OAUTH2-099 ツール一覧の評価は、現在の割当が満たす段階のスコープを返す
+#### REQ-OAUTH2-099 ツール一覧の評価は、現在の割当とトークンがともに許すスコープを返す
 
-- マネージド型の集約のツール一覧を作るとき、OAuth2 は、上流の現在の割当が満たす段階のスコープとトークンの段階のスコープの両方を満たすツールを含める（REQ-OAUTH2-130）。
-- マネージド型の直接の接続先のツール一覧を作るとき、OAuth2 は、トークンの段階のスコープで絞る（REQ-MCPGATEWAY-015）。
+- マネージド型の集約のツール一覧を作るとき、OAuth2 は、必要なスコープを上流の現在の割当とトークンがともに許すツールを含める（REQ-OAUTH2-130）。
+- マネージド型の直接の接続先のツール一覧を作るとき、OAuth2 は、トークンのスコープで絞る（REQ-MCPGATEWAY-015）。
 
 ### リソースサーバーによるツールカタログの送信
 
 #### REQ-OAUTH2-086 リソースサーバーはツールのカタログを送信でき、カタログは公開設定を変えない (superseded by REQ-OAUTH2-123)
 
-ツールの集合と変更度は Gateway の規則に置く。
+ツールの集合とツールに必要なスコープは Gateway の規則に置く。
 
 ### リソースサーバーによる操作の評価
 
@@ -66,7 +61,7 @@
 - OAuth2 は、主体と行為者をトークンから導く。
 - 要求の主体と行為者とテナントの申告を受けたとき、OAuth2 は、その値を使わない。
 - 主体か行為者をトークンから導けない場合、OAuth2 は、200 と `decision=false`、理由 `principal_unresolved` を返す。
-- トークンの段階のスコープと現在の割当が許可する場合、OAuth2 は、REQ-OAUTH2-065 と REQ-OAUTH2-093 に従って承認を起票、参照、消費する。
+- トークンのスコープと現在の割当が許可する場合、OAuth2 は、REQ-OAUTH2-065 と REQ-OAUTH2-093 に従って承認を起票、参照、消費する。
 - 承認の API の応答では、OAuth2 は、`Cache-Control: no-store` と承認の結果を返す。
 - `token`、`resource_type`、`resource_id`、`relation`、`operation_key` のどれかがない場合、OAuth2 は、400 と `invalid_request` で拒否する。
 - `gateway_rule` か `token_exchange_resource` を伴う要求を受けたとき、OAuth2 は、400 と `invalid_request` で拒否する。
@@ -97,7 +92,7 @@ Gateway の登録で定めた上流宛に RFC 8693 のトークン交換を行�
 | マネージド型で認証の方式が `token_exchange` | 上流の `upstream_url` |
 | それ以外 | なし |
 
-- 認証した機密クライアントに束縛された Gateway が、登録の上流の宛先を `resource` として交換するとき、OAuth2 は、元トークンの `aud` がその上流か上流を含む集約の有効な接続先に一致し、元トークンが段階のスコープを持つことを確かめる。
+- 認証した機密クライアントに束縛された Gateway が、登録の上流の宛先を `resource` として交換するとき、OAuth2 は、元トークンの `aud` がその上流か上流を含む集約の有効な接続先に一致し、元トークンが登録のスコープを一つ以上持つことを確かめる（スコープを登録していない接続先を除く）。
 - 登録済み Gateway の上流宛の交換では、OAuth2 は、Gateway が証明した DPoP か mTLS の鍵へ交換後のトークンを束縛する。
 - 登録済み Gateway の上流宛の交換では、OAuth2 は、トークンの失効、委任の付与、委任の深さの検査を適用する。
 - 登録済み Gateway の上流宛の交換では、OAuth2 は、発行するトークンの宛先を登録の交換先にし、スコープを登録の宛先のスコープか要求された部分集合に限る。
@@ -159,8 +154,6 @@ IdMagic は業務の実行結果を持たず、認可の使用記録だけで処
 - 承認が必要な操作で、`approval_start` が `true` の評価がほかの論理積を満たし、トークンの主体が利用者で、トークンが CIBA の承認から発行されたものでなく、`approval_request_id` を伴わないとき、OAuth2 は、明細を組み立てた `Pending` の承認リクエストを有効期間 600 秒で作り、本人のメールアドレスへ承認の依頼を通知し、200 と `decision=false`、理由 `approval_pending`、`approval_request` の `id`、`status`、`expires_at`、`approval_uri` を返す。
 - 承認リクエストを起票するとき、OAuth2 は、`type` が `idmagic_approved_operation`、`locations` が登録の `resource` だけ、`actions` が `relation` だけ、`identifier` が `resource_id`、`fields` が `operation_parameters` の明細を一つだけ置き、`operation_parameters` がない操作では `fields` を置かない。
 - 承認リクエストを起票するとき、OAuth2 は、トークンの `sub` を判断する利用者、トークンのクライアントと Agent を起票の相手、評価した登録を起票したリソースサーバーとして記録し、スコープと `binding_message` を記録しない。
-- `tool_impact` を伴う評価で承認リクエストを起票するとき、OAuth2 は、その値を Gateway が申告したツールの変更度として承認リクエストに記録する。
-- `tool_impact` を伴わない評価で承認リクエストを起票するとき、OAuth2 は、申告した変更度を記録しない。
 - `approval_uri` を返すとき、OAuth2 は、アカウントポータルの承認リクエストの画面の URL に承認リクエストの `id` だけを付ける。
 - テナント、利用者、クライアント、Agent、登録、承認の明細、正規化した引数が同じで期限内の `Pending` の承認リクエストがある場合、OAuth2 は、新たに起票せず、その承認リクエストを `approval_request` に返し、通知を送らない。
 - リソースサーバーが起票した期限内の `Pending` の承認リクエストを、同じ利用者が 10 件持つ場合、OAuth2 は、起票せず、200 と `decision=false`、理由 `approval_request_limit_exceeded` を返し、通知を送らない。

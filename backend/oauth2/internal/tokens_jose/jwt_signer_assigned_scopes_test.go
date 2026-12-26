@@ -6,13 +6,12 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/shared/spec"
 	"github.com/ambi/idmagic/backend/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
-//spec:covers REQ-OAUTH2-124: 割当に絞っていない段階のスコープを持つアクセストークンは署名しない。
-func TestSignAccessTokenRefusesTierScopesThatWereNotNarrowed(t *testing.T) {
+//spec:covers REQ-OAUTH2-124: 接続先宛てのアクセストークンは、スコープを割当に絞っていなければ署名しない。
+func TestSignAccessTokenRefusesResourceTokensThatWereNotNarrowed(t *testing.T) {
 	ks, err := testing_keys.NewDefaultTenantKeyStore()
 	if err != nil {
 		t.Fatal(err)
@@ -21,21 +20,26 @@ func TestSignAccessTokenRefusesTierScopesThatWereNotNarrowed(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	in := oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: "client-1"}, Sub: "user-1",
-		Scopes: []string{"files.read", spec.ScopeMcpWrite}, Audiences: []string{"https://mcp.example.com/mcp"},
+		Scopes: []string{"docs.read"}, Audiences: []string{"https://mcp.example.com/mcp"},
 	}
 	if _, _, err := signer.SignAccessToken(ctx, in); err == nil {
-		t.Fatal("signed tier scopes that were not narrowed")
+		t.Fatal("signed a resource token whose scopes were not narrowed")
 	}
-	in.TierScopesNarrowed = true
+	withoutScopes := in
+	withoutScopes.Scopes = nil
+	if _, _, err := signer.SignAccessToken(ctx, withoutScopes); err == nil {
+		t.Fatal("signed a resource token without checking the assignment")
+	}
+	in.ScopesNarrowed = true
 	token, _, err := signer.SignAccessToken(ctx, in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims := idTokenClaims(t, token); claims["scope"] != "files.read mcp.write" {
+	if claims := idTokenClaims(t, token); claims["scope"] != "docs.read" {
 		t.Fatalf("scope = %v", claims["scope"])
 	}
-	in.Scopes, in.TierScopesNarrowed = []string{"files.read"}, false
+	in.Audiences, in.ScopesNarrowed = nil, false
 	if _, _, err := signer.SignAccessToken(ctx, in); err != nil {
-		t.Fatalf("a token without tier scopes was refused: %v", err)
+		t.Fatalf("a token without a resource was refused: %v", err)
 	}
 }

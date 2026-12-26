@@ -14,7 +14,6 @@ export const accountApprovalsDictionary = defineDictionary(
     scopes: '要求された権限',
     details: '操作の詳細',
     tool: 'ツール',
-    declaredByGateway: 'ツールの変更度はゲートウェイの申告です。IdMagic は確かめていません。',
     bindingMessage: '確認メッセージ',
     expires: '有効期限：{date}',
     approve: '承認',
@@ -37,8 +36,6 @@ export const accountApprovalsDictionary = defineDictionary(
     scopes: 'Requested permissions',
     details: 'Action details',
     tool: 'Tool',
-    declaredByGateway:
-      'The gateway declared how this tool changes data. IdMagic has not verified it.',
     bindingMessage: 'Verification message',
     expires: 'Expires: {date}',
     approve: 'Approve',

@@ -340,7 +340,7 @@ func TestAdminMcpGatewayRejectsInvalidRegistrations(t *testing.T) {
 		"downstream not object":    {withDownstream("https://storage.example/mcp"), "invalid_request"},
 		"managed downstream":       {managedGateway("gateway-2", withField(vaultUpstream("docs", "rs-docs"), "downstream", map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}})), "invalid_mcp_gateway"},
 		"managed wrong resource":   {managedGateway("gateway-2", vaultUpstream("docs", "rs-files")), "invalid_mcp_gateway"},
-		"self-hosted rules":        {selfHostedGateway("gateway-2", withField(map[string]any{"path": "backup", "resource_server_id": "rs-backup"}, "gateway_rules", map[string]any{"tools": map[string]any{"restore": map[string]any{"impact": "irreversible"}}})), "invalid_mcp_gateway"},
+		"self-hosted rules":        {selfHostedGateway("gateway-2", withField(map[string]any{"path": "backup", "resource_server_id": "rs-backup"}, "gateway_rules", map[string]any{"tools": map[string]any{"restore": map[string]any{"deny_when": "false"}}})), "invalid_mcp_gateway"},
 		"exchange without grant":   {managedGateway("gateway-2", exchange), "invalid_mcp_gateway"},
 		"exchange to unknown":      {managedGateway("exchanging", withField(exchange, "upstream_url", "https://unknown.example/mcp")), "invalid_mcp_gateway"},
 	}

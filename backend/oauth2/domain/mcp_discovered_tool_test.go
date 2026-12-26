@@ -5,29 +5,7 @@ import (
 	"testing"
 
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
-
-//spec:covers REQ-OAUTH2-095: 変更度は注釈から提案し、省略は MCP のデフォルトで読む。
-func TestSuggestToolImpactFollowsTheAnnotationTable(t *testing.T) {
-	yes, no := true, false
-	for _, tc := range []struct {
-		name                  string
-		readOnly, destructive *bool
-		want                  rules.Impact
-	}{
-		{"読み取り", &yes, nil, rules.ImpactNone},
-		{"読み取りなら destructive を読まない", &yes, &yes, rules.ImpactNone},
-		{"取り消せる変更", &no, &no, rules.ImpactReversible},
-		{"readOnly の省略は偽", nil, &no, rules.ImpactReversible},
-		{"destructive の明示", &no, &yes, rules.ImpactIrreversible},
-		{"注釈なし", nil, nil, rules.ImpactIrreversible},
-	} {
-		if got := SuggestToolImpact(tc.readOnly, tc.destructive); got != tc.want {
-			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
-		}
-	}
-}
 
 //spec:covers REQ-OAUTH2-095: 100 件を超えた分を捨てて complete を偽にし、空、長すぎる、重複した名前は一覧全体を拒否する。
 func TestDiscoveredToolsFromListedAppliesLimits(t *testing.T) {
@@ -40,7 +18,7 @@ func TestDiscoveredToolsFromListedAppliesLimits(t *testing.T) {
 		t.Fatalf("title = %d runes, err=%v", len([]rune(titled[0].Title)), err)
 	}
 	tools, complete, err := DiscoveredToolsFromListed(many)
-	if err != nil || complete || len(tools) != 100 || tools[0].SuggestedImpact != rules.ImpactIrreversible {
+	if err != nil || complete || len(tools) != 100 {
 		t.Fatalf("tools=%d complete=%v err=%v", len(tools), complete, err)
 	}
 	for name, listed := range map[string][]mcp.ListedTool{

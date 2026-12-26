@@ -8,7 +8,6 @@ import { Card } from '../../components/ui/card'
 import { gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import { claudeCodeCommand } from '../../lib/claudeCode'
-import { MCP_STAGES, MCP_TIER_SCOPES, stageTools } from '../../lib/mcpAccess'
 import type {
   AdminAgent,
   AdminGroup,
@@ -17,9 +16,7 @@ import type {
   RelationTuple,
 } from '../../types'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
-import { McpStageAssignments } from './McpStageAssignments'
-import { stageLabel } from '../mcp-assignments/StageAssignmentPanel'
-import { stageAssignmentsDictionary } from '../mcp-assignments/stageAssignments.i18n'
+import { McpServerAssignments } from './McpServerAssignments'
 
 // AdminMcpResourceServerDetailPage は、MCP サーバーを使えるユーザーとエージェントの割当を分けて示し、
 // URL と接続の手順を同じ画面に置く (REQ-OAUTH2-119)。
@@ -46,12 +43,6 @@ export function AdminMcpResourceServerDetailPage({
   wagProviders?: WagProvider[] | null
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)
-  const stages = useDictionary(stageAssignmentsDictionary)
-  const stageChanges = {
-    use_read: t.stageChangesRead,
-    use_reversible: t.stageChangesReversible,
-    use_all: t.stageChangesAll,
-  }
   const gateway = gatewayURLOf(server)
 
   return (
@@ -102,7 +93,7 @@ export function AdminMcpResourceServerDetailPage({
           ) : null}
         </Card>
         <Card className="p-6">
-          <McpStageAssignments
+          <McpServerAssignments
             audience="users"
             csrfToken={csrfToken}
             server={server}
@@ -113,7 +104,7 @@ export function AdminMcpResourceServerDetailPage({
           />
         </Card>
         <Card className="p-6">
-          <McpStageAssignments
+          <McpServerAssignments
             audience="agents"
             csrfToken={csrfToken}
             server={server}
@@ -123,44 +114,6 @@ export function AdminMcpResourceServerDetailPage({
             agents={agents}
             wagProviders={wagProviders}
           />
-        </Card>
-        <Card className="space-y-3 p-6">
-          <h2 className="text-lg font-semibold">{t.stagesHeading}</h2>
-          <p className="text-sm text-slate-600">{t.stagesHelp}</p>
-          <dl className="grid gap-3 sm:grid-cols-3">
-            {MCP_STAGES.map((stage) => {
-              const tools = stageTools(server, stage)
-              return (
-                <div key={stage} className="flex flex-col gap-1 rounded-md border p-3 text-sm">
-                  <dt className="font-medium">{stageLabel(stages, stage)}</dt>
-                  <dd className="font-mono text-xs">{MCP_TIER_SCOPES[stage].join(' ')}</dd>
-                  <dd className="text-slate-600">{stageChanges[stage]}</dd>
-                  {/* ツール名はマネージド型の規則にだけある。セルフホスト型の規則は Gateway の設定にある (REQ-OAUTH2-119)。 */}
-                  {server.hosting ? (
-                    <dd>
-                      {tools.length === 0 ? (
-                        <span className="text-slate-600">{t.stageNoTools}</span>
-                      ) : (
-                        <ul className="list-disc pl-5">
-                          {tools.map((tool) => (
-                            <li key={tool.name}>
-                              <code>{tool.name}</code>
-                              {tool.impact ? null : ` ${t.stageUnclassified}`}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </dd>
-                  ) : null}
-                </div>
-              )
-            })}
-          </dl>
-          {server.hosting ? null : (
-            <p className="text-sm text-slate-600">
-              {server.gateway_hosting === 'self_hosted' ? t.stagesSelfHosted : t.stagesExternal}
-            </p>
-          )}
         </Card>
         <Card className="space-y-2 p-6">
           <h2 className="text-lg font-semibold">{t.claudeCodeHeading}</h2>

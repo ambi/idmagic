@@ -118,6 +118,7 @@ func newMcpApprovalFixture(t *testing.T, conditional ...bool) *mcpApprovalFixtur
 upstreams:
   - resource: %s
     upstream: %s/
+    scopes: [tools:read, tools:write]
     rules:
       tools:
         execute:
@@ -417,7 +418,7 @@ func TestMcpGatewayGuidesAnAgentFromRemediationToOneApprovedCall(t *testing.T) {
 		t.Fatalf("user: %v %v", user, err)
 	}
 	status, started := f.post(t, "bc-authorize", f.clientID, url.Values{
-		"login_hint": {user.PreferredUsername}, "scope": {"openid tools:read mcp.read mcp.write mcp.destructive"},
+		"login_hint": {user.PreferredUsername}, "scope": {"openid tools:read tools:write"},
 		"authorization_details": {string(remediation.AuthorizationDetails)},
 	})
 	authReqID, _ := started["auth_req_id"].(string)
@@ -464,9 +465,9 @@ func (f *mcpApprovalFixture) genericClientTokenFor(t *testing.T, subject string)
 		t.Fatalf("client: %v %v", client, err)
 	}
 	token, _, err := f.s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		// 署名器へ直に渡すので、発行の絞り込みを済ませたものとして段階のスコープを載せる。stack.UserID は「すべて」を持つ。
-		Client: client, Sub: subject, Scopes: []string{"tools:read", spec.ScopeMcpRead, spec.ScopeMcpWrite, spec.ScopeMcpDestructive},
-		Audiences: []string{agentRevocationResource}, TierScopesNarrowed: true,
+		// 署名器へ直に渡すので、発行の絞り込みを済ませたものとして接続先のスコープを載せる。stack.UserID は「すべて」を持つ。
+		Client: client, Sub: subject, Scopes: []string{"tools:read", "tools:write"},
+		Audiences: []string{agentRevocationResource}, ScopesNarrowed: true,
 	})
 	if err != nil {
 		t.Fatal(err)

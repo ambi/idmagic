@@ -75,6 +75,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo *oauth2memo
 			McpGatewayRepo:        oauth2memory.NewMcpGatewayRepository(),
 		},
 		UserRepo: userRepo, KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
+		RelationChecker: permittedRelations{},
 	}
 	if err := tenantRepo.Save(testing_tenant.Default(t.Context()), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive,

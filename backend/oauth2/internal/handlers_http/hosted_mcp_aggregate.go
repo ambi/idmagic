@@ -133,7 +133,7 @@ func (d Deps) memberToolsList(ctx context.Context, route *hostedMcpRoute, call h
 	}
 	usable := strings.Fields(decision.Scope)
 	keep := func(name string) bool {
-		return member.Includes(name) && set.Permits(name, usable) &&
+		return member.Includes(name) && set.Permits(name, server.Scopes, usable) &&
 			utf8.RuneCountInString(oauthdomain.McpGatewayToolName(member.UpstreamPath, name)) <= aggregatedToolNameChars
 	}
 	if upstream.REST != nil {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	accessports "github.com/ambi/idmagic/backend/accesscontrol/ports"
 	"github.com/ambi/idmagic/backend/application"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -16,12 +17,20 @@ import (
 	"github.com/ambi/idmagic/backend/tenancy/testing_tenant"
 )
 
+// everyAssignment は、接続先のすべてのスコープをどの主体にも許す割当である。
+type everyAssignment struct{}
+
+func (everyAssignment) CheckRelation(context.Context, accessports.RelationCheck) (accessports.RelationDecision, error) {
+	return accessports.RelationDecision{Permitted: true}, nil
+}
+
 // newApprovedDeviceFixture は device_flow_test.go の newDeviceFixture と同様の
 // client/user を持ち、offline_access を含めて user_code 承認済みの device_code をあらかじめ用意する。
 func newApprovedDeviceFixture(t *testing.T, mcpResourceServerRepo *oauth2memory.McpResourceServerRepository) (deviceFixture, string) {
 	t.Helper()
 	f := newDeviceFixture()
 	f.deps.McpResourceServerRepo = mcpResourceServerRepo
+	f.deps.Narrower = ScopeNarrower{Servers: mcpResourceServerRepo, Relations: everyAssignment{}}
 
 	now := time.Now().UTC()
 	out, err := RequestDeviceAuthorization(testing_tenant.Default(context.Background()), f.requestDeps, DeviceAuthorizationInput{

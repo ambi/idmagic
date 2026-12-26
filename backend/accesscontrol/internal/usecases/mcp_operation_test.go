@@ -3,6 +3,7 @@ package usecases_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
@@ -18,14 +19,14 @@ var connection = accessdomain.ObjectRef{Type: "idmagic_mcp_operation", ID: "serv
 func TestMcpOperationWithoutPublishedModel(t *testing.T) {
 	h := newBareHarness()
 	h.deps.Principals = principalsByID{"agent:reader": true, "agent:parent": true}
-	tuple := accessdomain.RelationTuple{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: "agent", ID: "reader"}}
+	tuple := accessdomain.RelationTuple{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: "agent", ID: "reader"}}
 	parent := tuple
 	parent.Subject.ID = "parent"
 	_, err := accesscontrolusecases.WriteRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{tuple, parent}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check := accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use_all", Subject: accessports.PrincipalRef{Type: "agent", ID: "reader"}, Actors: []accessports.PrincipalRef{{Type: "agent", ID: "parent"}}, GrantedScopes: []string{"docs:read"}, RequiredScopes: []string{"docs:read"}}
+	check := accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use", Subject: accessports.PrincipalRef{Type: "agent", ID: "reader"}, Actors: []accessports.PrincipalRef{{Type: "agent", ID: "parent"}}, GrantedScopes: []string{"docs:read"}, RequiredScopes: []string{"docs:read"}}
 	assertDecision := func(want bool) {
 		t.Helper()
 		got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(context.Background(), check)
@@ -50,50 +51,65 @@ func TestMcpOperationWithoutPublishedModel(t *testing.T) {
 	assertDecision(false)
 }
 
-//spec:covers REQ-AUTHORIZATION-016: 段階は上の段階の割当も根拠にし、下の段階の割当は上の段階を許さない。旧い関係は書けず、読まれない。
-func TestMcpOperationStagesAccumulate(t *testing.T) {
+//spec:covers REQ-AUTHORIZATION-016: 「すべて」の割当はどのスコープも許し、選んだスコープの割当はそのスコープだけを許す。スコープを指定しない判定は「すべて」だけを根拠にし、廃止した関係は書けず、読まれない。
+func TestMcpOperationScopesLimitTheAssignment(t *testing.T) {
 	h := newBareHarness()
-	h.deps.Principals = principalsByID{"agent:reader": true, "agent:writer": true, "agent:admin": true, "agent:legacy": true}
+	h.deps.Principals = principalsByID{"agent:reader": true, "agent:all": true, "agent:mixed": true, "agent:legacy": true}
+	h.deps.Groups = groupsByPrincipal{groups: map[string][]string{"agent:mixed": {"writers"}}}
 	ctx := context.Background()
-	assign := func(agentID, relation string) accessdomain.RelationTuple {
-		return accessdomain.RelationTuple{Resource: connection, Relation: relation, Subject: accessdomain.SubjectRef{Type: "agent", ID: agentID}}
+	assign := func(agentID, relation string, scopes ...string) accessdomain.RelationTuple {
+		return accessdomain.RelationTuple{Resource: connection, Relation: relation, Subject: accessdomain.SubjectRef{Type: "agent", ID: agentID}, Scopes: scopes}
 	}
+	writers := assign("writers", "use", "docs.write")
+	writers.Subject = accessdomain.SubjectRef{Type: "group", ID: "writers", Relation: "member"}
 	if _, err := accesscontrolusecases.WriteRelationTuples(ctx, h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{
-		assign("reader", "use_read"), assign("writer", "use_reversible"), assign("admin", "use_all"),
+		assign("reader", "use", "docs.read"), assign("all", "use"), assign("mixed", "use", "docs.read"), writers,
 	}}, now); err != nil {
 		t.Fatal(err)
 	}
-	decide := func(agentID, relation string) bool {
+	decide := func(agentID, scope string) bool {
 		t.Helper()
-		got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: relation, Subject: accessports.PrincipalRef{Type: "agent", ID: agentID}})
+		got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use", Scope: scope, Subject: accessports.PrincipalRef{Type: "agent", ID: agentID}})
 		if err != nil {
 			t.Fatal(err)
 		}
 		return got.Permitted
 	}
 	want := map[string]map[string]bool{
-		"reader": {"use_read": true, "use_reversible": false, "use_all": false},
-		"writer": {"use_read": true, "use_reversible": true, "use_all": false},
-		"admin":  {"use_read": true, "use_reversible": true, "use_all": true},
+		"reader": {"docs.read": true, "docs.write": false, "": false},
+		"all":    {"docs.read": true, "docs.write": true, "": true},
+		"mixed":  {"docs.read": true, "docs.write": true, "docs.delete": false, "": false},
 	}
-	for agentID, relations := range want {
-		for relation, permitted := range relations {
-			if got := decide(agentID, relation); got != permitted {
-				t.Errorf("%s %s = %v, want %v", agentID, relation, got, permitted)
+	for agentID, scopes := range want {
+		for scope, permitted := range scopes {
+			if got := decide(agentID, scope); got != permitted {
+				t.Errorf("%s %q = %v, want %v", agentID, scope, got, permitted)
 			}
 		}
 	}
-	for _, relation := range []string{"invoke", "invoke_any_target"} {
-		if _, err := accesscontrolusecases.WriteRelationTuples(ctx, h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{assign("legacy", relation)}}, now); err == nil {
-			t.Fatalf("the retired relation %s was accepted", relation)
-		}
+	if _, err := accesscontrolusecases.WriteRelationTuples(ctx, h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{assign("other", "invoke")}}, now); err == nil {
+		t.Fatal("a relation other than use was accepted")
 	}
-	// 移行しない旧い割当は、保存先に残っていても段階の根拠にならない。
-	if _, err := h.deps.Tuples.Write(ctx, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{assign("legacy", "invoke")}}); err != nil {
-		t.Fatal(err)
+}
+
+//spec:covers REQ-AUTHORIZATION-002: 既にある組の追加はスコープの範囲を置き換え、広げも狭めもその後の判定に効く。
+func TestRewritingAnAssignmentReplacesItsScopes(t *testing.T) {
+	h := newBareHarness()
+	h.assign(t, tenantID, assignment("user", "alice"))
+	narrowed := assignment("user", "alice")
+	narrowed.Scopes = []string{"docs.write", "docs.read"}
+	outcome, err := accesscontrolusecases.WriteRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{narrowed}}, now)
+	if err != nil || outcome.WrittenCount != 1 {
+		t.Fatalf("outcome=%+v err=%v, want the scope change counted", outcome, err)
 	}
-	if decide("legacy", "use_read") {
-		t.Fatal("a retired invoke assignment was counted")
+	listed, err := accesscontrolusecases.ListRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.RelationTupleFilter{}, accessinternalports.RelationTuplePage{Limit: 10})
+	if err != nil || len(listed.Tuples) != 1 || !slices.Equal(listed.Tuples[0].Scopes, []string{"docs.read", "docs.write"}) {
+		t.Fatalf("tuples=%+v err=%v, want one assignment with both scopes", listed.Tuples, err)
+	}
+	// 順序だけが違う再書き込みは変更ではない。
+	narrowed.Scopes = []string{"docs.read", "docs.write"}
+	if outcome, err := accesscontrolusecases.WriteRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{narrowed}}, now); err != nil || outcome.WrittenCount != 0 {
+		t.Fatalf("outcome=%+v err=%v, want no change", outcome, err)
 	}
 }
 
@@ -113,7 +129,7 @@ func TestMcpOperationGroupAssignmentUsesCurrentMembership(t *testing.T) {
 	h.deps.Principals = principalsByID{"user:alice": true, "agent:reader": true}
 	ctx := context.Background()
 	groupAssignment := func(groupID string) accessdomain.RelationTuple {
-		return accessdomain.RelationTuple{Resource: connection, Relation: "use_all", Subject: accessdomain.SubjectRef{Type: "group", ID: groupID, Relation: "member"}}
+		return accessdomain.RelationTuple{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: "group", ID: groupID, Relation: "member"}}
 	}
 	if _, err := accesscontrolusecases.WriteRelationTuples(ctx, h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{groupAssignment("eng"), groupAssignment("bots")}}, now); err != nil {
 		t.Fatalf("group#member was not accepted on the reserved type: %v", err)
@@ -129,7 +145,7 @@ func TestMcpOperationGroupAssignmentUsesCurrentMembership(t *testing.T) {
 	decide := func(subject accessports.PrincipalRef, groups groupsByPrincipal) (bool, error) {
 		t.Helper()
 		h.deps.Groups = groups
-		got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use_read", Subject: subject})
+		got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use", Subject: subject})
 		return got.Permitted, err
 	}
 	alice := accessports.PrincipalRef{Type: "user", ID: "alice"}
@@ -150,7 +166,7 @@ func TestMcpOperationGroupAssignmentUsesCurrentMembership(t *testing.T) {
 		t.Fatalf("an unresolved membership did not fail closed: permitted=%v err=%v", permitted, err)
 	}
 	h.deps.Groups = nil
-	if got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use_read", Subject: alice}); err == nil || got.Permitted {
+	if got, err := (accesscontrolusecases.RelationChecker{Deps: h.deps}).CheckRelation(ctx, accessports.RelationCheck{TenantID: tenantID, ResourceType: connection.Type, ResourceID: connection.ID, Relation: "use", Subject: alice}); err == nil || got.Permitted {
 		t.Fatalf("a missing membership resolver did not fail closed: %+v err=%v", got, err)
 	}
 }

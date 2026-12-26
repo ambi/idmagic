@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	accessdomain "github.com/ambi/idmagic/backend/accesscontrol/internal/domain"
@@ -28,10 +29,18 @@ func WriteRelationTuples(
 ) (TupleWriteOutcome, error) {
 	model := accessdomain.McpOperationModel(tenantID)
 	seen := map[string]struct{}{}
+	writes := make([]accessdomain.RelationTuple, 0, len(write.Writes))
 	for _, t := range write.Writes {
 		if err := model.ValidateTuple(t); err != nil {
 			return TupleWriteOutcome{}, err
 		}
+		if _, repeated := seen[t.Key()]; repeated {
+			return TupleWriteOutcome{}, fmt.Errorf("%w: %s appears twice in writes", accessdomain.ErrTupleInvalid, t)
+		}
+		// 順序は意味を持たないので、並べてから保存し、順序だけの違いを変更に数えない。
+		t.Scopes = slices.Clone(t.Scopes)
+		slices.Sort(t.Scopes)
+		writes = append(writes, t)
 		seen[t.Key()] = struct{}{}
 	}
 	for _, t := range write.Deletes {
@@ -44,6 +53,7 @@ func WriteRelationTuples(
 		}
 	}
 
+	write.Writes = writes
 	result, err := d.Tuples.Write(ctx, tenantID, write)
 	if err != nil {
 		return TupleWriteOutcome{}, err

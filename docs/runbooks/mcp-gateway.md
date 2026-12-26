@@ -57,32 +57,30 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 2. 登録の完了画面でクライアント ID と一度だけ表示するクライアントシークレットを控える（REQ-OAUTH2-088）。Gateway の詳細で守る MCP サーバーを追加し、設定の例を得る。
 3. Gateway のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 
-Agent と本人への利用割当は接続先の画面で段階（読み取りだけ、取り消せる変更まで、すべて）を選ぶ。どのツールがどの段階に含まれるかは、ゲートウェイの設定ファイルの `rules` の `impact` で決まる。
-
-既存の接続先の登録を保存して Gateway の登録へ移行する環境では、旧カラムを削除するスキーマ変更の前に [データ移行 SQL](../../infra/schema/data-migrations/20261220-mcp-gateway-upstreams.sql) を適用する。
-移行した Gateway の識別子は元の接続先の識別子と一致するため、マネージド型の公開 URL と専用鍵を引き継げる。
+Agent と本人への利用割当は、接続先の画面で「すべて」か選んだスコープを選ぶ。どのツールにどのスコープが必要かは、ゲートウェイの設定ファイルの `rules` で決める。
 
 ## 導入
 
 1. 実行ファイルを `/opt/idmagic-mcp-gateway/` へ置く。
 2. 設定のディレクトリ（例 `/etc/idmagic-mcp-gateway`）を作る。
 3. 控えたクライアントシークレットを 1 行でファイルに置き、実行のアカウントだけが読める権限（`0600`）にする。末尾の改行は除いて読まれる。
-4. 登録の完了画面の例を元に設定ファイルを作り、`listen`、`upstream`、`idmagic.client_secret_file` を環境に合わせる。
+4. 登録の完了画面の例を元に設定ファイルを作り、`listen`、`upstream`、`idmagic.client_secret_file` を環境に合わせる。上流の `scopes` には、接続先に登録したスコープをすべて書く（なければ `[]`）。
 
 ```yaml
 listen: 127.0.0.1:8090
 metrics_listen: 127.0.0.1:9090
 upstreams:
   - resource: https://mcp.example.com/mcp
+    scopes: [docs.read, docs.write, payments.send]
     upstream: http://127.0.0.1:3001/
     rules:
       tools:
         search_documents:
-          impact: none
+          scopes: [docs.read]
         update_document:
-          impact: reversible
+          scopes: [docs.write]
         send_payment:
-          impact: irreversible
+          scopes: [payments.send]
           require_approval_when: 'arguments.amount > 10000.0'
           limits:
             - { by: [user], max_requests: 10, window_seconds: 3600 }
@@ -104,16 +102,16 @@ MCP サーバーを持たない上流では、`proxy` の上流の項目に `res
 
 OpenAPI 文書は JSON または YAML を文字列として埋め込む。
 文書中の `servers` から宛先を取らず、固定の `upstream` を使う。
-公開する操作とツールの変更度を明示し、選ばなかった操作は公開しない。
+公開する操作を明示し、選ばなかった操作は公開しない。ツールに必要なスコープを `rules` に書かなければ、上流の `scopes` のすべてを求める。
 対応範囲と起動時の検証は [REST 操作の公開](../modules/mcp-gateway/features/runtime.md#rest-操作の公開)にある。
 
 上流が利用者ごとの OAuth を求めるなら、`downstream` を外し、代わりに[セルフホスト型の上流 OAuth](#セルフホスト型の上流-oauth)の `connector_id` と `upstream_oauth` を設定する。
 コネクタの送信規則は、変換後のメソッドとパス（この例では `GET /v1/documents/…`）を許可する必要がある。
 認証なしと、二つの認証方式の併用、`envoy_ext_authz` での REST 変換は提供しない。
 
-設定を置いて再起動した後、割当のあるトークンで公開 URL の `tools/list` を呼び、選択した操作のうち段階のスコープが含むものだけが出ることを確かめる。
+設定を置いて再起動した後、割当のあるトークンで公開 URL の `tools/list` を呼び、選択した操作のうちトークンのスコープで呼べるものだけが出ることを確かめる。
 続いて `tools/call` の `arguments` に `{"id":"7"}` を指定し、上流が `GET /v1/documents/7` を一回受けることを確かめる。
-本人の接続がないトークン、段階の足りないトークン、未公開のツールでは、上流の呼び出し回数が増えないことも確かめる。
+本人の接続がないトークン、スコープの足りないトークン、未公開のツールでは、上流の呼び出し回数が増えないことも確かめる。
 一覧と準備操作は上流へ送らない。
 
 REST の応答は HTTP のヘッダーを中継せず、本文を MCP のテキスト結果として返す。
@@ -139,11 +137,12 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 | --- | --- | --- |
 | 待ち受けている | `curl -s https://mcp.example.com/.well-known/oauth-protected-resource/mcp` | 200 と、`resource` が公開 URL、`authorization_servers` が realm の URL の JSON。評価を呼ばないので、生存の確認にも使える |
 | トークンがなければ通さない | `curl -i -X POST https://mcp.example.com/mcp -H 'Content-Type: application/json' -d '{}'` | 401 と、`resource_metadata` を持つ `WWW-Authenticate` |
-| 段階のスコープを確かめる | 段階を割り当てた Agent のトークンで `tools/list` を呼ぶ | 割り当てた段階が含む変更度のツールだけが並ぶ |
+| スコープを確かめる | 一部のスコープだけを割り当てた Agent のトークンで `tools/list` を呼ぶ | そのスコープで呼べるツールだけが並ぶ |
 
-ツールの変更度、引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
-`impact` を書かないツールは変更度のないツールとして扱い、「すべて」の段階（`mcp.destructive`）を持つトークンにだけ使わせる。
-変更度の候補は、ゲートウェイ コンソールで守る MCP サーバーの編集を開き、「MCP サーバーから取得」で上流の注釈から得られる（REQ-OAUTH2-095）。取得した結果は保存されないので、設定ファイルへ書き写す。
+ツールに必要なスコープ、引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
+`scopes` を書かないツールは、上流の `scopes` のすべてを持つトークンにだけ使わせる。
+接続先のスコープの登録を変えたら、上流の `scopes` も同じ値に直して再起動する。
+ツール名の候補は、ゲートウェイ コンソールで守る MCP サーバーの編集を開き、「MCP サーバーから取得」で得られる（REQ-OAUTH2-095）。取得した結果は保存されないので、設定ファイルへ書き写す。
 規則の書き方は [Gateway の規則](../modules/mcp-gateway/features/runtime.md#gateway-の規則)にある。
 同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。
 上限の回数は各ゲートウェイがプロセスのメモリーで数え、ゲートウェイの間で共有しない。
@@ -163,7 +162,7 @@ IdMagic の評価の記録は許可のままである。
 | MCP サーバーの近く | ゲートウェイの外のホストか Agent の動くネットワークから、`upstream` のホストとポートへ接続する | 接続できない。上流がループバックで待ち受けるなら、`ss -ltn`（Windows では `netstat -an`）で待ち受けのアドレスが `127.0.0.1` か `::1` だけであることも確かめる |
 | 専用ホスト | ゲートウェイを通さずに、Agent が自分で得た `downstream.resource` 宛てのトークンで上流を呼ぶ | 上流が拒否する |
 | どちらでも | 割り当てていないツールを、有効なトークンでゲートウェイ経由で呼ぶ | 403。MCP サーバーのログにその呼び出しが現れない |
-| どちらでも | 割り当てた段階のツールを、有効なトークンでゲートウェイ経由で呼ぶ | MCP サーバーで実行され、監査ログの結果が `forwarded` になる |
+| どちらでも | 割り当てた範囲のツールを、有効なトークンでゲートウェイ経由で呼ぶ | MCP サーバーで実行され、監査ログの結果が `forwarded` になる |
 
 有効なトークンを得て呼び出す手順は、[実在の MCP クライアントで確かめる手順](../../examples/mcp-client-walkthrough/README.md#4-クライアントで呼ぶ)の Agent のクライアントを使える。
 
@@ -187,7 +186,42 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 
 ## セルフホスト型の上流 OAuth
 
-[セルフホスト型の配置](../development/ai-agents/connections.md#セルフホスト型の配置)に従って、専用の PostgreSQL、暗号化の鍵、OIDC のクライアント、上流のコネクタを設定する。
+セルフホスト型で上流 OAuth を使う場合は、Gateway 専用の PostgreSQL に `backend/upstreamoauth/selfhost/schema.sql` を適用する。
+二台以上の Gateway は同じ DB と暗号化の鍵、コネクタの設定を使う。
+IdMagic に認可コードフローを使う機密クライアントを登録し、ID Token の署名方式を RS256、クライアント認証を `client_secret_basic` とする。
+リダイレクト先は Gateway の公開 HTTPS URL に `/connections/login/callback` を継いだ URL とする。
+外部サービスの OAuth クライアントには `/connections/{connector_id}/callback` を登録する。
+
+```yaml
+upstream_oauth:
+  public_url: https://gateway.example.com
+  database_url_file: /run/secrets/gateway-database-url
+  keyset_file: /run/secrets/gateway-keyset.json
+  login_client_id: gateway-login
+  login_client_secret_file: /run/secrets/gateway-login-secret
+  connectors:
+    - id: "33333333-3333-4333-8333-333333333333"
+      name: External MCP
+      authorization_endpoint: https://login.example.com/authorize
+      token_endpoint: https://login.example.com/token
+      client_id: gateway
+      client_secret_file: /run/secrets/external-client-secret
+      allowed_scopes: [read]
+upstreams:
+  - resource: https://gateway.example.com/mcp
+    upstream: https://api.example.com/mcp
+    connector_id: "33333333-3333-4333-8333-333333333333"
+    scopes: []
+    rules:
+      tools:
+        read_document: {}
+```
+
+鍵セットは `mise run generate-data-master-keyset` で生成できる。
+OpenBao Transit を使う場合は `keyset_file` の代わりに `openbao` の `address`、`token_file`、任意の `mount`、`key_prefix` を設定する。
+IdMagic の SSF 送信側ストリームを作り、`account-disabled`、`account-enabled`、`account-purged` を購読する。
+配送先と audience はどちらも `https://gateway.example.com/connections/security-events` を指定する。
+利用者は `https://gateway.example.com/connections` で本人のアカウントから接続し、エージェントを MCP の公開 URL に接続する。
 公開 URL の `/connections` と `/connections/security-events` を Gateway に届ける。
 RISC の送信側ストリームの配送が成功することを確認する。
 複数台の Gateway は同じ DB と鍵を使い、DB と鍵のバックアップは別々に保管する。
@@ -209,8 +243,8 @@ RISC の送信側ストリームの配送が成功することを確認する。
 鍵は `idmagic.realm_url` の Discovery の `jwks_uri` から取り、未知の鍵 ID を見たときに取り直す（30 秒に一回まで）。
 IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒待ってから呼び直させる。
 
-ツールの呼び出しは、`impact` が求める段階のスコープをトークンが持つかを手元で判定し、持たなければ評価を呼ばずに 403 と求めるスコープを返す（REQ-MCPGATEWAY-019）。
-割当の段階を広げても、発行済みのトークンの段階のスコープは広がらない。MCP クライアントにトークンを取り直させる。
+ツールの呼び出しは、必要なスコープをトークンがすべて持つかを手元で判定し、持たなければ評価を呼ばずに 403 と必要なスコープを返す（REQ-MCPGATEWAY-019）。
+割当の範囲を広げても、発行済みのトークンのスコープは広がらない。MCP クライアントにトークンを取り直させる。
 割当の縮小と取消は、通常の操作では接続先のトークンの有効期間まで遅れる。
 承認を求める操作では、IdMagic の承認の API が現在の割当と失効を確かめる。
 `require_approval`、`require_approval_when` または `downstream` を使う構成では、Gateway に束縛した機密クライアントの資格情報を設定する。
@@ -253,9 +287,9 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 | ブラウザーのクライアントだけ 403 になる | `Origin` が `allowed_origins` にない | 値を足して再起動する |
 | すべての呼び出しが 401 になる | トークンの宛先（`aud`）が `resource` と違う、IdMagic の発行者が Discovery の `issuer` と違う、DPoP の証明の `htu` が `resource` と違う | トークンの `aud` と `iss` を確かめ、MCP クライアントの接続 URL を `resource` に揃える |
 | すべての呼び出しが 503 になり、理由が `token_verification_unavailable` | Discovery か `jwks_uri` へ届かない、`jwks_uri` が `https` でない | 同じ相関 ID の `token verification unavailable` の行の `error` を確かめる。`jwks_uri` はループバック以外では `https` に限る |
-| ツールが 403 で、`WWW-Authenticate` に `insufficient_scope` がある | トークンが `impact` の求める段階のスコープを持たない | 割当の段階を確かめ、広げた後ならトークンを取り直させる。`impact` を書き忘れたツールは「すべて」を求める |
+| ツールが 403 で、`WWW-Authenticate` に `insufficient_scope` がある | トークンが必要なスコープを持たない | 応答の `scope` と割当の範囲を比べ、広げた後ならトークンを取り直させる。`rules` に `scopes` を書き忘れたツールは、上流の `scopes` のすべてを求める |
 | 承認の後の再送が拒否され、理由が `request_state_invalid` | クライアントシークレットを更新した、台ごとにシークレットが違う | 承認を待つ要求は最初から呼び直させる。複数台は同じシークレットで同時に再起動する |
-| 割り当てたツールが 403 になる | 割当の段階、条件 | `ResourceAccessEvaluated` の記録の理由を確かめる |
+| 割り当てたツールが 403 になる | 割当の範囲、条件 | `ResourceAccessEvaluated` の記録の理由を確かめる |
 
 クライアントシークレットを更新するときは、新しいシークレットのファイルを置いてから全台を再起動する。
 古いシークレットで動く台が残る間、その台の評価は `evaluation_failed` で 503 になる。

@@ -50,7 +50,7 @@ func newAgentRevocationFixtureWith(t *testing.T, extra []stack.Option, agentIDs 
 	now := time.Now().UTC()
 	if err := s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
 		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "mcp-agent-revocation", Resource: agentRevocationResource,
-		Name: "agent revocation", Scopes: []string{"tools:read"}, State: oauthdomain.McpResourceServerActive,
+		Name: "agent revocation", Scopes: []string{"tools:read", "tools:write"}, State: oauthdomain.McpResourceServerActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -276,13 +276,24 @@ func TestDeletingAgentRevokesIssuedToken(t *testing.T) {
 	f.requireInactive(t, "削除した A1 のトークン", token)
 }
 
+// newAssignedAgentsFixture は、すべての Agent に接続先を割り当てる。交換後のトークンは、主体と行為者の全員が使える
+// 接続先にだけ発行する (REQ-OAUTH2-124)。
+func newAssignedAgentsFixture(t *testing.T, agentIDs ...string) *resourceAccessFixture {
+	t.Helper()
+	f := newResourceAccessFixture(t, agentIDs...)
+	for _, agentID := range agentIDs {
+		f.assignEverything(t, "mcp-agent-revocation", "agent", agentID)
+	}
+	return f
+}
+
 // A のトークンを B が交換すると、交換後のトークンの client_id は B になる。A を止めたとき、
 // 現在の client_id の束縛だけを見ると B しか読まれない。
 //
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 委譲の subject の停止
 func TestStoppingSubjectAgentRevokesExchangedToken(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1", "B1")
+	f := newAssignedAgentsFixture(t, "A1", "B1")
 	subject := f.clientCredentials(t, agentClientID("A1"))
 	exchanged := f.mustExchange(t, agentClientID("B1"), subject)
 	f.requireActive(t, "B1 が交換したトークン", exchanged)
@@ -297,7 +308,7 @@ func TestStoppingSubjectAgentRevokesExchangedToken(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 委譲の中間の停止
 func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1", "B1", "C1")
+	f := newAssignedAgentsFixture(t, "A1", "B1", "C1")
 	subject := f.clientCredentials(t, agentClientID("A1"))
 	viaB := f.mustExchange(t, agentClientID("B1"), subject)
 	viaC := f.mustExchange(t, agentClientID("C1"), viaB)
@@ -314,7 +325,7 @@ func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
 //spec:covers RFC8693-SUBJECT-TOKEN: イントロスペクションの失効判定を通らない subject_token
 func TestTokenExchangeRejectsSubjectTokenOfAKilledAgent(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1", "B1")
+	f := newAssignedAgentsFixture(t, "A1", "B1")
 	subject := f.clientCredentials(t, agentClientID("A1"))
 	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
 

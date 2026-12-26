@@ -46,6 +46,8 @@ type StartApprovalDeps struct {
 	Notifier            notificationports.Notifier
 	ApprovalURL         string
 	Emit                func(spec.DomainEvent)
+	// ResourceServers は、クライアントの登録の外で要求されたスコープを接続先の登録と照合する (REQ-OAUTH2-124)。
+	ResourceServers oauthports.McpResourceServerRepository
 }
 
 type StartApprovalResult struct {
@@ -98,12 +100,13 @@ func StartApproval(ctx context.Context, deps StartApprovalDeps, in StartApproval
 		return nil, oauthusecases.NewOAuthError("unauthorized_client", "ciba grant is not allowed")
 	}
 	scopes := strings.Fields(in.Scope)
-	allowed := strings.Fields(client.Scope)
-	for _, scope := range scopes {
-		// 段階のスコープは登録の外でも要求でき、トークンの発行で割当に絞る (REQ-OAUTH2-124)。
-		if !slices.Contains(allowed, scope) && !spec.IsMcpTierScope(scope) {
-			return nil, oauthusecases.NewOAuthError("invalid_scope", "scope is not declared by the client")
-		}
+	// 宛先は承認した明細から決まるので、ここではどれかの接続先のスコープであることだけを確かめる。
+	requestable, err := oauthusecases.RequestableScopes(ctx, deps.ResourceServers, client, scopes)
+	if err != nil {
+		return nil, err
+	}
+	if !requestable {
+		return nil, oauthusecases.NewOAuthError("invalid_scope", "scope is not declared by the client")
 	}
 	details, err := oauthusecases.ParseAuthorizationDetails(in.AuthorizationDetailsRaw)
 	if err != nil {
@@ -210,9 +213,9 @@ type ExchangeApprovalDeps struct {
 	TokenIssuer          oauthports.TokenIssuer
 	ResolveAttributeDefs func(context.Context, string) ([]userdomain.UserAttributeDef, error)
 	ResourceServers      oauthports.McpResourceServerRepository
-	// TierScopes は段階のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
-	TierScopes oauthusecases.TierScopeNarrower
-	Emit       func(spec.DomainEvent)
+	// Narrower は接続先のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
+	Narrower oauthusecases.ScopeNarrower
+	Emit     func(spec.DomainEvent)
 }
 
 type ExchangeApprovalResult struct {
@@ -319,6 +322,9 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 	if err != nil {
 		return nil, err
 	}
+	if oauthusecases.ExceedsClientScopes(client, len(audiences) > 0, rec.Scopes) {
+		return nil, oauthusecases.NewOAuthError("invalid_scope", "scopes of a resource require the approved details to name it")
+	}
 	var proof *oauthdomain.SenderConstraint
 	if in.ProofJKT != "" {
 		proof = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: in.ProofJKT}
@@ -343,12 +349,13 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 	agentID := deref(consumed.AgentID)
 	input := oauthports.AccessTokenInput{
 		Client: client, Sub: user.ID, Scopes: consumed.Scopes, SenderConstraint: constraint,
-		AuthTime: authTime, AgentID: agentID, AuthorizationDetails: consumed.AuthorizationDetails,
+		// 主体は承認した利用者で、Agent は行為者である。AgentID に置くと Agent が主体と読まれ、利用者の割当を確かめない。
+		AuthTime: authTime, AgentChain: oauthdomain.MergeAgentChain([]string{agentID}), AuthorizationDetails: consumed.AuthorizationDetails,
 		Audiences: audiences, ApprovalRequestID: consumed.ID,
 		MaxLifetimeSeconds: maxLifetimeSeconds,
 	}
-	// 段階のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
-	if err := deps.TierScopes.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+	// 接続先のスコープを利用者と Agent の割当に絞る (REQ-OAUTH2-124)。
+	if err := deps.Narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 		return nil, err
 	}
 	scopes := input.Scopes

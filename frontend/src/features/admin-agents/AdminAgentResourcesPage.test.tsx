@@ -5,7 +5,7 @@ import { CLAUDE_CODE_METADATA_URL } from '../../lib/claudeCode'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import type { AdminAgent, McpResourceServer } from '../../types'
-import { stageAssignmentsDictionary } from '../mcp-assignments/stageAssignments.i18n'
+import { mcpAssignmentsDictionary } from '../mcp-assignments/mcpAssignments.i18n'
 import { AdminAgentResourcesPage } from './AdminAgentResourcesPage'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
@@ -31,23 +31,21 @@ const server: McpResourceServer = {
   hosting: {
     upstream_url: 'https://upstream.example/mcp',
     authentication: 'token_exchange',
-    gateway_rules: {
-      tools: { read_document: { impact: 'none' }, delete_document: { require_approval: true } },
-    },
   },
 }
-const stageTuple = (relation: string, subjectID = 'a1') => ({
+const assignment = (subjectID = 'a1', scopes?: string[]) => ({
   resource_type: 'idmagic_mcp_operation',
   resource_id: 's1',
-  relation,
+  relation: 'use',
   subject_type: 'agent',
   subject_id: subjectID,
+  ...(scopes ? { scopes } : {}),
 })
 
 const second: McpResourceServer = { ...server, id: 's2', name: 'Calendar', hosting: undefined }
 const disabled: McpResourceServer = { ...second, id: 's3', name: 'Archive', state: 'disabled' }
 const t = agentResourcesDictionary.en
-const stages = stageAssignmentsDictionary.en
+const labels = mcpAssignmentsDictionary.en
 
 afterEach(() => restoreGlobals())
 
@@ -68,7 +66,7 @@ function captureWrites(status = 200) {
   return bodies
 }
 
-const renderPage = (tuples: ReturnType<typeof stageTuple>[], patch: Partial<AdminAgent> = {}) =>
+const renderPage = (tuples: ReturnType<typeof assignment>[], patch: Partial<AdminAgent> = {}) =>
   renderWithRouter(
     <AdminAgentResourcesPage
       csrfToken="csrf"
@@ -78,75 +76,70 @@ const renderPage = (tuples: ReturnType<typeof stageTuple>[], patch: Partial<Admi
     />,
   )
 
-//spec:covers REQ-IDMANAGEMENT-120: Agent に直接付けた割当だけを、段階とその段階が含むツールとともに示し、両方の割当が要ることを示す
-test('shows the direct stage and its tools per MCP server', async () => {
-  await renderPage([stageTuple('use_read'), stageTuple('use_all', 'other-agent')])
+//spec:covers REQ-IDMANAGEMENT-120: Agent に直接付けた割当だけを、範囲とともに示し、両方の割当が要ることを示す
+test('shows the direct assignment and its range per MCP server', async () => {
+  await renderPage([assignment('a1', ['read']), assignment('other-agent')])
   const row = screen.getByRole('row', { name: /Documents/ })
-  expect(row.textContent).toContain('Read only')
-  expect(row.textContent).toContain('read_document')
-  // 変更度のないツールは「すべて」にだけ含まれるので、読み取りの段階には出ない。
-  expect(row.textContent).not.toContain('delete_document')
+  expect(row.textContent).toContain(labels.rangeSelected)
+  expect(within(row).getByRole('checkbox', { name: 'read' })).toBeChecked()
+  expect(within(row).getByRole('checkbox', { name: 'write' })).not.toBeChecked()
   expect(within(row).getByRole('link', { name: 'Documents' }).getAttribute('href')).toEndWith(
     '/admin/mcp-resource-servers/s1',
   )
   expect(screen.getByText(t.help)).toBeInTheDocument()
 })
 
-//spec:covers REQ-IDMANAGEMENT-120: 候補は active で未割当の MCP サーバーだけで、追加は選んだ段階を書く
+//spec:covers REQ-IDMANAGEMENT-120: 候補は active で未割当の MCP サーバーだけで、追加は選んだ範囲を書く
 test('assigns an active MCP server that is not assigned yet', async () => {
   const bodies = captureWrites()
-  await renderPage([stageTuple('use_read')])
+  await renderPage([assignment()])
   const input = screen.getByRole('combobox', { name: t.server })
   fireEvent.mouseDown(input)
   expect((await screen.findAllByRole('option')).map((option) => option.textContent)).toEqual([
     'Calendar',
   ])
   fireEvent.click(screen.getByRole('option', { name: 'Calendar' }))
-  fireEvent.click(screen.getByRole('button', { name: stages.add }))
+  fireEvent.click(screen.getByRole('button', { name: labels.add }))
   expect(await screen.findByRole('row', { name: /Calendar/ })).toBeInTheDocument()
-  expect(bodies).toEqual([
-    { writes: [{ ...stageTuple('use_read'), resource_id: 's2' }], deletes: [] },
-  ])
+  expect(bodies).toEqual([{ writes: [{ ...assignment(), resource_id: 's2' }] }])
 })
 
 //spec:covers REQ-IDMANAGEMENT-120: 取り消しは確認の後で割当を消し、失敗したら割当を残して失敗を示す
 test.each([200, 500])('revokes an assignment with status %d', async (status) => {
   const bodies = captureWrites(status)
-  await renderPage([stageTuple('use_read')])
-  fireEvent.click(screen.getByRole('button', { name: stages.revoke }))
+  await renderPage([assignment()])
+  fireEvent.click(screen.getByRole('button', { name: labels.revoke }))
   expect(bodies).toEqual([])
   fireEvent.click(
-    within(await screen.findByRole('dialog')).getByRole('button', { name: stages.revokeConfirm }),
+    within(await screen.findByRole('dialog')).getByRole('button', { name: labels.revokeConfirm }),
   )
   if (status === 200) {
     expect(await screen.findByText(t.noAccess)).toBeInTheDocument()
   } else {
-    expect(await screen.findByText(stages.revokeFailed)).toBeInTheDocument()
+    expect(await screen.findByText(labels.revokeFailed)).toBeInTheDocument()
     expect(screen.queryByText(t.noAccess)).toBeNull()
   }
-  expect(bodies).toEqual([{ writes: [], deletes: [stageTuple('use_read')] }])
+  expect(bodies).toEqual([{ deletes: [assignment()] }])
 })
 
-//spec:covers REQ-IDMANAGEMENT-120: 取得上限に達した一覧では、ほかの割当が存在し得ることを示し、段階の変更と取り消しを確定させない
+//spec:covers REQ-IDMANAGEMENT-120: 取得上限に達した一覧では、ほかの割当が存在し得ることを示し、範囲の変更と取り消しを確定させない
 test('blocks changes when the assignment list is truncated', async () => {
   await renderPage(
     Array.from({ length: RELATION_TUPLE_LIST_LIMIT }, (_, index) =>
-      index === 0
-        ? stageTuple('use_read')
-        : { ...stageTuple('use_read'), resource_id: `x${index}` },
+      index === 0 ? assignment() : { ...assignment(), resource_id: `x${index}` },
     ),
   )
-  expect(screen.getByText(stages.truncated)).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: stages.revoke })).toBeDisabled()
-  expect(screen.getByRole('button', { name: stages.change })).toBeDisabled()
+  expect(screen.getByText(labels.truncated)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: labels.revoke })).toBeDisabled()
+  expect(screen.getByRole('button', { name: labels.change })).toBeDisabled()
 })
 
 //spec:covers REQ-IDMANAGEMENT-120: Claude Code のエージェントだけに、割り当てた MCP サーバーへ接続する手順を示す
 test('shows the Claude Code command only for the Claude Code agent', async () => {
   const command = 'claude mcp add --transport http documents https://docs.example'
-  const { unmount } = await renderPage([stageTuple('use_read')])
+  const { unmount } = await renderPage([assignment()])
   expect(screen.queryByText(command)).toBeNull()
   unmount()
-  await renderPage([stageTuple('use_read')], { client_ids: [CLAUDE_CODE_METADATA_URL] })
+  await renderPage([assignment()], { client_ids: [CLAUDE_CODE_METADATA_URL] })
   expect(screen.getByText(command)).toBeInTheDocument()
 })
