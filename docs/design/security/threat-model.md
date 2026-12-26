@@ -299,6 +299,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-UPSTREAMOAUTH-016 | `covered` |
 | THREAT-131 | Elevation of privilege | セルフホスト型 Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
 | THREAT-138 | Spoofing | DPoP の必須を宣言しない MCP サーバー宛ての Bearer トークンが盗まれ、期限までほかの提示者に使われる | OAuth2 | REQ-OAUTH2-137、REQ-OAUTH2-133: 宣言した MCP サーバーでは束縛を必須とし、宣言がなければ有効期間を最長 600 秒に限る。提示者は区別できない | `accepted` |
+| THREAT-142 | Spoofing | 別の IdP とつなぐセルフホスト型 Gateway に、同じ IdP の ID トークンか別の宛先のアクセストークンを提示し、ツールを呼び出す | McpGateway | REQ-MCPGATEWAY-025、REQ-MCPGATEWAY-026: 発行者、宛先、署名の方式と `typ` の検証、`at+jwt` 以外でのスコープのクレームの必須、上流の間での宛先の重複の拒否 | `covered` |
 | THREAT-132 | Information disclosure | ログイン連携型 Gateway が未選択の接続先や別テナントの割当を ID トークンから読む | Application, OAuth2 | REQ-APPLICATION-023、REQ-OAUTH2-138 | `covered` |
 | THREAT-133 | Elevation of privilege | Gateway のセッションに残った古い段階のクレームで、割当を縮小した後も上位のツールを呼び出す | OAuth2, Provisioning | REQ-OAUTH2-138: ID トークン発行時の再評価。Gateway のセッションの短縮と SCIM による停止を運用で設定する | `accepted` |
 

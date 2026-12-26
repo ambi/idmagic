@@ -11,7 +11,7 @@
 | 扱わないもの | トークンの発行、割当、主体の判定と、承認の起票と使用は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
 
 ゲートウェイは単体のバイナリで、永続の状態を持たない。
-IdMagic の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数だけをプロセスのメモリーに持つ。
+IdMagic または設定した IdP の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数だけをプロセスのメモリーに持つ。
 対象は [MCP の 2026-07-28 バージョン](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
 配置、IdMagic 側の準備、障害時の運用の手順は [MCP ゲートウェイの導入と運用](../../../runbooks/mcp-gateway.md)が扱う。
 
@@ -27,11 +27,13 @@ IdMagic の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数
 | `listen` | MCP クライアントか Envoy を受ける待ち受けのアドレス | 必須 |
 | `metrics_listen` | 指標を公開する待ち受けのアドレス | なし（公開しない） |
 | `upstreams` | 上流の一覧。1〜50 件で、各項目は次の表の項目を持つ | 必須 |
-| `idmagic.realm_url` | テナントの realm の `https://` の URL | 必須 |
+| `idmagic` | IdMagic とつなぐ構成の設定。`identity_provider` とはどちらか一方だけを書く | なし |
+| `idmagic.realm_url` | テナントの realm の `https://` の URL | `idmagic` では必須 |
 | `idmagic.ca_file` | IdMagic のサーバーの証明書を検証する CA の PEM。省くと OS の信頼する CA を使う | なし |
 | `idmagic.client_id` | 登録に束縛した機密クライアントの ID | 承認または上流交換を使う場合は必須 |
 | `idmagic.client_secret_file` | クライアントシークレットを置いたファイル。末尾の改行を除いて使う | 承認または上流交換を使う場合は必須 |
 | `idmagic.timeout` | 承認の API、上流交換、公開鍵の取得の上限 | `5s` |
+| `identity_provider` | IdMagic 以外の IdP とつなぐ構成の設定。[別の IdP のトークン](#別の-idp-のトークン)に従う | なし |
 | `allowed_origins` | 受け入れる `Origin` の値の一覧 | なし |
 | `max_body_bytes` | 要求の本文の上限 | `4194304` |
 
@@ -47,6 +49,29 @@ IdMagic の Gateway の登録の上流（[REQ-OAUTH2-127](../../oauth2/features/
 | `downstream.dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`downstream.resource` を指定すると必須 | なし |
 | `scopes` | 上流の接続先に登録したスコープの一覧。IdMagic の登録と同じ値を書き、登録にスコープがなければ `[]` と書く | 必須 |
 | `rules` | ツールごとに必要なスコープと規則。形は[Gateway の規則](#gateway-の規則)にある | なし（すべてのツールに `scopes` のすべてを求め、ほかの規則を適用しない） |
+| `audience` | トークンの `aud` に求める値。`identity_provider` の構成でだけ書ける | `resource` |
+
+### 別の IdP のトークン
+
+`identity_provider` は、IdMagic 以外の OpenID の IdP が発行した JWT のアクセストークンを受け付ける条件を決める。
+署名、発行者、宛先、期限の検証は省けない。
+
+| 項目 | 内容 | デフォルト値 |
+| --- | --- | --- |
+| `issuer` | IdP の発行者の `https://` の URL。トークンの `iss` と Discovery の `issuer` に、末尾の `/` を含めて一致する値を書く | 必須 |
+| `ca_file` | IdP の証明書を検証する CA の PEM。省くと OS の信頼する CA を使う | なし |
+| `timeout` | Discovery と公開鍵の取得の上限 | `5s` |
+| `token_types` | 受け付ける JOSE ヘッダーの `typ` の一覧。`at+jwt`、`JWT`、`none`（`typ` を持たない）から選ぶ | `[at+jwt]` |
+| `signing_algorithms` | 受け付ける署名の方式の一覧。`RS256`、`PS256`、`ES256` から選ぶ | `[RS256]` |
+| `scope_claim` | スコープを読むクレーム。`scope` か `scp` | `scope` |
+
+IdMagic の拡張とクレームを使う機能は、この構成では使えない。
+
+| 使えない設定 | 理由 |
+| --- | --- |
+| `require_approval`、`require_approval_when` | 人の承認は IdMagic の承認の API が行う |
+| `by` に `agent` を含む `limits` | Agent を表す標準のクレームがない |
+| `downstream`、`upstream_oauth`、`connector_id`、`rest` | IdMagic のトークン交換か、IdMagic へのログインと失効の通知を使う |
 
 ### 評価する操作
 
@@ -422,6 +447,36 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - McpGateway は、REQ-MCPGATEWAY-018 と REQ-MCPGATEWAY-019、REQ-MCPGATEWAY-017 の判定を手元で行う。
 - 人の承認を求めない操作では、McpGateway は、承認の API を呼ばずに上流へ転送し、監査ログの承認の応答の要求 ID を空にする。
 - **判断**：割当の縮小と停止の反映は、接続先宛てトークンの有効期間まで遅れる。
+
+#### REQ-MCPGATEWAY-025 別の IdP のトークンは設定した条件で検証し、省けない検証を保つ
+
+- `identity_provider` の構成でトークンを検証するとき、McpGateway は、REQ-MCPGATEWAY-018 の `idmagic` に固有の値の代わりに[別の IdP のトークン](#別の-idp-のトークン)の設定を使い、ほかの検証と応答を同じにする。
+- トークンを検証するとき、McpGateway は、`typ` が `token_types`、署名の方式が `signing_algorithms` に含まれ、`iss` が `issuer` と一致し、`aud` が上流の `audience` を含み、`sub` が空でないことを確かめる。`typ` は大文字と小文字を区別せず、先頭の `application/` を除いて比べる。
+- Discovery の `issuer` が設定の `issuer` と一致しないか、`jwks_uri` が `https://` でない場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
+- スコープを読むとき、McpGateway は、`scope_claim` のクレームを、空白で区切った文字列か、文字列の配列として読む。
+- `typ` が `at+jwt` でないトークンが `scope_claim` のクレームを持たないか、そのクレームがどちらの形でもない場合、McpGateway は、無効なトークンとして扱う。
+- `cnf` が `jkt` を持たないトークンを受けた場合、McpGateway は、無効なトークンとして扱う。
+- 主体を読むとき、McpGateway は、`sub` だけを使い、`principal_type`、`agent_id`、`agent_chain` を読まない。
+- 保護リソースのメタデータを返すとき、McpGateway は、`authorization_servers` に設定の `issuer` を載せる。
+- **判断**：`at+jwt` 以外ではスコープのクレームを必須にする。ID トークンも同じ発行者の署名を持ち、IdP によっては API と同じ宛先を持つ。スコープの有無で区別する。
+- **判断**：`cnf` の未知の束縛を無視しない。束縛を確かめずに通すと、送信者制約のあるトークンを Bearer として受け付けてしまう。
+- **例**：EX-MCPGATEWAY-025-01
+
+#### REQ-MCPGATEWAY-026 別の IdP の構成は、IdMagic の拡張を要する設定を起動時に拒否する
+
+- `idmagic` と `identity_provider` の両方があるか、どちらもない場合、McpGateway は、起動しない。
+- `identity_provider` の `issuer` が `https://` の URL でないか、`token_types`、`signing_algorithms`、`scope_claim` が定めた値以外を含むか、`token_types` か `signing_algorithms` が空の一覧である場合、McpGateway は、起動しない。
+- `identity_provider` の構成が[使えない設定](#別の-idp-のトークン)を持つ場合、McpGateway は、設定の項目と、IdMagic を要することを理由に示し、起動しない。
+- 二つの上流の `audience` が同じ場合、McpGateway は、起動しない。
+- `idmagic` の構成が `audience` を持つ場合、McpGateway は、起動しない。
+- **判断**：使えない設定を無視しない。承認や上限が効いていると、運用者に思わせないためである。
+- **判断**：同じ `audience` を拒否する。一方の上流のトークンが、もう一方の上流でも通るためである。
+
+#### EX-MCPGATEWAY-025-01 スコープを持たない ID トークンは、宛先が同じでも通らない
+
+- **前提**：`token_types` が `[JWT]`、`scope_claim` が `scp`、`audience` が `api-client-id` である。
+- **操作**：`aud` が `api-client-id` で `scp` のない、IdP の署名した ID トークンで `tools/call` を呼ぶ。
+- **結果**：401 になり、上流へ届かない。
 
 ### 呼び出し元に提示するツール一覧の絞り込み
 

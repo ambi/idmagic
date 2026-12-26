@@ -1,5 +1,5 @@
-// Package verification_http は、提示されたアクセストークンと DPoP の証明を、IdMagic の Discovery と JWKS で
-// 手元で検証する (REQ-MCPGATEWAY-018)。公開鍵と使用済みの jti だけをプロセスのメモリーに持つ。
+// Package verification_http は、提示されたアクセストークンと DPoP の証明を、IdMagic か別の IdP の Discovery と JWKS で
+// 手元で検証する (REQ-MCPGATEWAY-018、REQ-MCPGATEWAY-025)。公開鍵と使用済みの jti だけをプロセスのメモリーに持つ。
 package verification_http
 
 import (
@@ -45,12 +45,18 @@ type Verified struct {
 	Principal mcpgatewaydomain.Principal
 }
 
-// Verifier は realm の Discovery と JWKS でトークンを検証する。
+// errDiscoveryRejected は、取得した Discovery の値を使えないことを表す。
+var errDiscoveryRejected = errors.New("discovery has no acceptable issuer or https jwks_uri")
+
+// Verifier は realm か別の IdP の Discovery と JWKS でトークンを検証する。
 type Verifier struct {
+	// RealmURL は IdMagic の realm の URL で、External があれば設定した発行者そのものである。
 	RealmURL string
 	Resource string
 	Client   *http.Client
 	Now      func() time.Time
+	// External があれば、IdMagic の条件の代わりに使う (REQ-MCPGATEWAY-025)。
+	External *TokenConditions
 
 	mu        sync.Mutex
 	issuer    string
@@ -67,9 +73,23 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 	if err != nil {
 		return Verified{}, err
 	}
+	audience, algorithms := v.Resource, []string{accessTokenAlgorithm}
+	if v.External != nil {
+		audience, algorithms = v.External.Audience, v.External.Algorithms
+	}
+	// 空の宛先は VerifyJWT が検査を省くので、設定の漏れを許可へ倒さない。
+	if audience == "" {
+		return Verified{}, ErrInvalidToken
+	}
 	var unavailable error
-	claims, err := tokens_jose.VerifyJWT(token, accessTokenAlgorithm, func(header map[string]any) (crypto.PublicKey, error) {
-		if typ, _ := header["typ"].(string); !strings.EqualFold(typ, "at+jwt") {
+	var typ string
+	keyFor := func(header map[string]any) (crypto.PublicKey, error) {
+		typ = tokenType(header)
+		if v.External != nil {
+			if !v.External.acceptsType(typ) {
+				return nil, errors.New("typ is not accepted")
+			}
+		} else if raw, _ := header["typ"].(string); !strings.EqualFold(raw, "at+jwt") {
 			return nil, errors.New("typ must be at+jwt")
 		}
 		kid, _ := header["kid"].(string)
@@ -78,12 +98,28 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 			unavailable = keyErr
 		}
 		return key, keyErr
-	}, tokens_jose.JWTExpectation{Issuer: issuer, Audience: v.Resource, RequireExpiration: true, Now: now})
+	}
+	var claims map[string]any
+	err = ErrInvalidToken
+	// VerifyJWT は alg の一致を鍵の選択より先に確かめるので、鍵を取得して署名を検証するのは多くて一回である。
+	for _, algorithm := range algorithms {
+		claims, err = tokens_jose.VerifyJWT(token, algorithm, keyFor, tokens_jose.JWTExpectation{Issuer: issuer, Audience: audience, RequireExpiration: true, Now: now})
+		if err == nil {
+			break
+		}
+	}
 	if unavailable != nil {
 		return Verified{}, unavailable
 	}
 	if err != nil {
 		return Verified{}, ErrInvalidToken
+	}
+	var external Verified
+	if v.External != nil {
+		var ok bool
+		if external, ok = v.External.accept(typ, claims); !ok {
+			return Verified{}, ErrInvalidToken
+		}
 	}
 	jkt := ""
 	if cnf, ok := claims["cnf"].(map[string]any); ok {
@@ -105,6 +141,9 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 		if err != nil || result == nil || result.JKT != jkt {
 			return Verified{}, ErrInvalidToken
 		}
+	}
+	if v.External != nil {
+		return external, nil
 	}
 	scope, _ := claims["scope"].(string)
 	principal := mcpgatewaydomain.Principal{}
@@ -189,8 +228,13 @@ func (v *Verifier) discover(ctx context.Context) (string, error) {
 	if err := v.getJSON(ctx, strings.TrimSuffix(v.RealmURL, "/")+"/.well-known/openid-configuration", &document); err != nil {
 		return "", err
 	}
-	if document.Issuer == "" || !acceptableJWKSURI(document.JWKSURI) {
-		return "", fmt.Errorf("%w: discovery has no issuer or https jwks_uri", ErrUnavailable)
+	acceptable := document.Issuer != "" && acceptableJWKSURI(document.JWKSURI)
+	if v.External != nil {
+		// 別の IdP には、手元で開発する IdMagic のためのループバックの例外を認めない。
+		acceptable = acceptable && document.Issuer == v.RealmURL && strings.HasPrefix(document.JWKSURI, "https://")
+	}
+	if !acceptable {
+		return "", fmt.Errorf("%w: %w", ErrUnavailable, errDiscoveryRejected)
 	}
 	v.mu.Lock()
 	defer v.mu.Unlock()

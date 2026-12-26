@@ -5,6 +5,7 @@
 | ID | 判断 |
 | --- | --- |
 | [ADR-MCP-GATEWAY-001](#adr-mcp-gateway-001) | 運用場所を段階的に増やす |
+| [ADR-MCP-GATEWAY-002](#adr-mcp-gateway-002) | IdMagic の付属部品として分離し、別の IdP とは標準だけでつなぐ |
 
 <a id="adr-mcp-gateway-001"></a>
 
@@ -55,3 +56,48 @@ IdMagic 側で変える Gateway の設定項目が増え、配置後の再設定
 ### 関連する要件
 
 REQ-MCPGATEWAY-004、REQ-MCPGATEWAY-008、REQ-OAUTH2-079
+
+<a id="adr-mcp-gateway-002"></a>
+
+## IdMagic の付属部品として分離し、別の IdP とは標準だけでつなぐ
+
+### 背景
+
+MCP Gateway は、SASE/SSE の製品にも、Okta や Ping Identity のような ID 製品にも載る。
+SASE/SSE は通信経路での検査と未承認のサーバーの遮断を、ID 製品は Agent と本人の ID による判定を強みとする。
+IdMagic の利用者には、別製品の Gateway に執行を任せる会社と、閉じたネットワークの上流や人の承認のために自前の Gateway を要する会社の両方がいる。
+
+IdP ごとにアクセストークンの形は異なる。
+Entra ID は `typ` が `JWT`、`aud` が API のクライアント ID のトークンを発行し、Okta のカスタム認可サーバーは `typ` を載せず、スコープを配列の `scp` に載せる。
+
+### 決定
+
+Gateway は IdMagic の付属部品として分離し、SASE/SSE と競う汎用の製品にはしない。
+通信内容の検査、未承認のサーバーの検出、特定の IdP に向けた独自の機能は持たない。
+別製品の Gateway に執行を任せる構成も選べるように保つ（[ADR-ARCH-008](../../design/architecture/decisions.md#adr-arch-008)）。
+
+別の IdP とは、Discovery、JWKS、JWT のアクセストークンだけでつなぐ。
+この構成が動くことで、IdMagic との境界が標準だけで成り立つことを確かめる。
+IdMagic の拡張を要する設定は、無視せずに起動時に拒否する。
+
+受け付ける `typ`、署名の方式、スコープのクレーム、宛先は運用者が明示して広げる。
+デフォルトは RFC 9068 の `at+jwt` だけを受け付ける。
+
+### 検討した代替案
+
+| 案 | 利点 | 欠点 | 採否 |
+| --- | --- | --- | --- |
+| `idmagic` の設定に検証の条件を足す | 設定の項目が一つで済む | 承認などの拡張を使えるかを、設定の形から判断できない | 不採用 |
+| `typ` を検査しない | IdP ごとの設定が要らない | 宛先が同じ ID トークンをアクセストークンとして通す | 不採用。緩めた構成ではスコープのクレームを必須にして区別する |
+| `scope` と `scp` を自動で選ぶ | 設定が減る | 両方を持つトークンで、どちらが効いたかを運用者が判断できない | 不採用 |
+
+IdP のトークンの形は、2026-12-26 に [Entra ID のクレームの参照](https://learn.microsoft.com/en-us/entra/identity-platform/access-token-claims-reference)、[Okta の API の参照](https://developer.okta.com/docs/api/resources/oidc)と [Okta の `typ` の説明](https://support.okta.com/help/s/article/the-typ-field-is-missing-from-the-access-token-header)の要約で確かめた。
+
+### 結果と再検討の条件
+
+別の IdP の構成では、割当の縮小と停止の反映は、その IdP が決めるトークンの有効期間まで遅れる。
+対象にする IdP が不透明なアクセストークンだけを発行する場合に、イントロスペクションを検討する。
+
+### 関連する要件
+
+REQ-MCPGATEWAY-025、REQ-MCPGATEWAY-026

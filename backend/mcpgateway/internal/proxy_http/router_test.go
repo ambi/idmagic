@@ -48,7 +48,7 @@ func newRoutedGateway(t *testing.T, resources ...string) *routedGateway {
 		upstreamURL, _ := url.Parse(upstream.URL + "/internal")
 		resource, _ := url.Parse(raw)
 		handler, err := NewHandler(Options{
-			Resource: resource, Upstream: upstreamURL, RealmURL: "https://id.example.test/realms/default",
+			Resource: resource, Upstream: upstreamURL, AuthorizationServer: "https://id.example.test/realms/default",
 			MaxBodyBytes: 4096, Rules: harnessRules(t), Limits: &mcpgatewaydomain.LimitCounter{},
 			Tokens: tokens, Approver: g.evaluator, Audit: slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)), Metrics: NewMetrics(),
 			Transport:  http.DefaultTransport,

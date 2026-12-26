@@ -99,10 +99,10 @@ type Options struct {
 	Scopes   []string
 	Upstream *url.URL
 	// EnvoyExtAuthz なら Upstream を持たず、許可を Envoy への応答で伝える。
-	EnvoyExtAuthz  bool
-	RealmURL       string
-	AllowedOrigins []string
-	MaxBodyBytes   int64
+	EnvoyExtAuthz       bool
+	AuthorizationServer string
+	AllowedOrigins      []string
+	MaxBodyBytes        int64
 	// Rules はツールごとの規則で、nil なら規則を持たない (REQ-MCPGATEWAY-017)。
 	Rules *rules.Set
 	// Limits は規則の上限を数える。規則が上限を持つなら必須である (REQ-MCPGATEWAY-021)。
@@ -152,7 +152,7 @@ func NewHandler(options Options) (*Handler, error) {
 		path = "/"
 	}
 	metadata, err := json.Marshal(map[string]any{
-		"resource": options.Resource.String(), "authorization_servers": []string{options.RealmURL},
+		"resource": options.Resource.String(), "authorization_servers": []string{options.AuthorizationServer},
 		"scopes_supported": append([]string{}, options.Scopes...),
 	})
 	if err != nil {
