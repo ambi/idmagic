@@ -199,6 +199,16 @@ func TestAgentSignInPolicyOverridesTenantDefault(t *testing.T) {
 		t.Fatalf("policy=%v", saved)
 	}
 
+	// 利用者のリスクも、アプリケーションの規則と同じく現在の水準で評価する。
+	userRisk := []map[string]any{{
+		"rule_id": "user-risk", "name": "risky user", "enabled": true, "required_authn": map[string]any{"strength": "password"},
+		"condition": map[string]any{"min_user_risk": "low"}, "block_access": true,
+	}}
+	f.request(t, http.MethodPut, policyPath, map[string]any{"rules": userRisk}, f.admin, http.StatusOK)
+	if got := f.authorizeAs(t, "policy-user", toServer); got.Get("code") == "" {
+		t.Fatalf("user without a risk=%v", got)
+	}
+
 	// 規則を消すとテナントのデフォルトへ戻る。
 	f.request(t, http.MethodPut, policyPath, map[string]any{"rules": []any{}}, f.admin, http.StatusOK)
 	requireRefused(t, f.authorizeAs(t, "policy-user", toServer), "access_denied")

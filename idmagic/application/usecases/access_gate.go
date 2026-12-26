@@ -24,6 +24,8 @@ type AccessGate struct {
 	GroupMemberships            appports.GroupMemberships
 	ApplicationSignInPolicyRepo policyports.SignInPolicyRepository
 	DefaultSignInPolicyRepo     policyports.DefaultSignInPolicyRepository
+	// UserRisks が nil なら、利用者のリスクを条件にした規則を、条件を満たしたものとして評価する。
+	UserRisks policyports.UserRisks
 }
 
 // EvaluateApplicationAccess は binding 経由のフェデレーション開始を許可してよいかを判定する。
@@ -152,7 +154,7 @@ func (g *AccessGate) evaluate(
 	if reason != "" {
 		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: reason}, nil
 	}
-	return g.evaluatePolicy(ctx, tenantID, app, authn, clientIP)
+	return g.evaluatePolicy(ctx, tenantID, app, sub, authn, clientIP)
 }
 
 // evaluatePolicy は、関門を通ったアプリケーションのサインインポリシーを評価する。
@@ -160,6 +162,7 @@ func (g *AccessGate) evaluatePolicy(
 	ctx context.Context,
 	tenantID string,
 	app *appdomain.Application,
+	sub string,
 	authn policydomain.SignInAuthentication,
 	clientIP string,
 ) (appdomain.ApplicationAccessDecision, error) {
@@ -179,7 +182,14 @@ func (g *AccessGate) evaluatePolicy(
 		}
 	}
 	effective := policydomain.EffectivePolicyForEvaluation(defaultPolicy, policy)
-	evaluation := policydomain.EvaluateSignInPolicy(effective, authn, clientIP, time.Now().UTC())
+	if effective == nil {
+		return appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: app.ID}, nil
+	}
+	userRisk, err := policyports.UserRiskForRules(ctx, g.UserRisks, effective.Rules, tenantID, sub)
+	if err != nil {
+		return appdomain.ApplicationAccessDecision{}, err
+	}
+	evaluation := policydomain.EvaluateSignInPolicy(effective, authn, userRisk, clientIP, time.Now().UTC())
 	switch evaluation.Decision {
 	case policydomain.PolicyAllow:
 		return appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: app.ID}, nil
@@ -187,6 +197,10 @@ func (g *AccessGate) evaluatePolicy(
 		return appdomain.ApplicationAccessDecision{
 			ApplicationID: app.ID, StepUpRequired: true, Reason: evaluation.Reason,
 			TrustedDeviceAllowed: evaluation.TrustedDeviceAllowed, EnrollmentAllowed: evaluation.EnrollmentAllowed,
+		}, nil
+	case policydomain.PolicyPasswordChangeRequired:
+		return appdomain.ApplicationAccessDecision{
+			ApplicationID: app.ID, PasswordChangeRequired: true, Reason: evaluation.Reason,
 		}, nil
 	default:
 		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: evaluation.Reason}, nil

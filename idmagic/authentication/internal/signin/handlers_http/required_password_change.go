@@ -1,6 +1,7 @@
 package handlers_http
 
 import (
+	"context"
 	"net/http"
 	"net/url"
 	"slices"
@@ -10,6 +11,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -33,11 +35,38 @@ func awaitsPasswordChange(authn *authdomain.AuthenticationContext) bool {
 	return authn.AuthenticationPending && authn.PendingPurpose == authdomain.LoginPendingPasswordChange
 }
 
+// holdForPasswordChange は、利用者のリスクを解消するパスワードの変更を authn のセッションに待たせ、
+// authn を保留中の文脈へ置き換える。変えるパスワードがないかセッションが失効していれば false を返し、
+// 呼び出し元はサインインを拒否する。
+func (d Deps) holdForPasswordChange(ctx context.Context, authn *authdomain.AuthenticationContext) (bool, error) {
+	user, err := d.UserRepo.FindBySub(ctx, authn.UserID)
+	if err != nil || user == nil || user.PasswordHash == "" {
+		return false, err
+	}
+	pending, err := d.SessionManager.RequirePasswordChange(ctx, authn.SessionID)
+	if err != nil || pending == nil {
+		return false, err
+	}
+	*authn = *pending
+	return true, nil
+}
+
 // passwordChangeStep は、変更を待つセッションが進む画面の種類を返す。メールの再設定か管理者の操作で
-// 必須操作が外れていれば、待ちを終わらせる操作が残っていないので、ログインからやり直させる。
+// 必須操作と利用者のリスクが外れていれば、待ちを終わらせる操作が残っていないので、ログインからやり直させる。
 func (d Deps) passwordChangeStep(c *echo.Context, authn *authdomain.AuthenticationContext) string {
-	user, err := d.UserRepo.FindBySub(c.Request().Context(), authn.UserID)
-	if err == nil && (user == nil || !passwordChangeRequired(user)) {
+	ctx := c.Request().Context()
+	user, err := d.UserRepo.FindBySub(ctx, authn.UserID)
+	if err != nil {
+		return "password_change"
+	}
+	if user == nil {
+		return "login"
+	}
+	if passwordChangeRequired(user) {
+		return "password_change"
+	}
+	level, err := d.UserRiskDeps().UserRiskLevel(ctx, support.RequestTenantID(c), authn.UserID)
+	if err == nil && level == policydomain.SignInRiskNone {
 		return "login"
 	}
 	return "password_change"
@@ -76,7 +105,7 @@ func (d Deps) handleRequiredPasswordChangeAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := passwordhttp.ApplyChange(d.Deps, c, authn.UserID, input.CurrentPassword, input.NewPassword); err != nil {
+	if err := passwordhttp.ApplyChange(d.Deps, c, authn, input.CurrentPassword, input.NewPassword); err != nil {
 		return passwordhttp.WriteChangeRefused(c, err)
 	}
 	completed, err := d.SessionManager.CompletePasswordChange(c.Request().Context(), authn.SessionID)
@@ -86,10 +115,13 @@ func (d Deps) handleRequiredPasswordChangeAPI(c *echo.Context) error {
 	if completed == nil {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The session has expired.")
 	}
+	// 待ちの間に別のアプリの認可要求や規則へ変わっていることがあるので、ログインの時点の評価を使い回さない。
 	if directLogin {
+		if handled, err := d.satisfyDirectLogin(c, completed, input.ReturnTo); err != nil || handled {
+			return err
+		}
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: input.ReturnTo})
 	}
-	// 待ちの間に別のアプリの認可要求へ変わっていることがあるので、ログインの時点の評価を使い回さない。
 	if handled, err := d.satisfySignInRequirement(c, authorization, completed); err != nil || handled {
 		return err
 	}

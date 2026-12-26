@@ -21,6 +21,8 @@ import (
 	signinriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/usecases"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
+	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
@@ -77,6 +79,9 @@ type Deps struct {
 	// nil ならリスクを算出せず、サインインポリシーはリスクの規則を条件を満たしたものとして評価する。
 	SignInRiskRepo signinriskports.Repository
 
+	// UserRiskRepo は解消していない利用者のリスク。nil なら利用者のリスクを持たない。
+	UserRiskRepo userriskports.Repository
+
 	// NotificationPreferenceRepo は本人によるセキュリティ通知の受信設定。
 	// nil なら取得は「すべて有効」を返し、更新は保存できないことを明示して失敗する。
 	NotificationPreferenceRepo securitynotificationports.PreferenceRepository
@@ -108,6 +113,7 @@ func (d Deps) PasswordAuthentication() authusecases.PasswordAuthentication {
 		PasswordDelegation:   d.PasswordDelegation,
 		LoginAttemptThrottle: d.LoginAttemptThrottle, AuthEventBucketStore: d.AuthEventBucketStore,
 		TenantSaltStore: d.TenantSaltStore, Emit: d.Emit, Metrics: d.Metrics,
+		BreachedPasswordChecker: d.BreachedPasswordChecker, UserRisk: d.UserRiskDeps(),
 	}
 }
 
@@ -134,6 +140,19 @@ func (d Deps) NotificationPreferenceDeps() securitynotificationusecases.Preferen
 // SignInRiskDeps はサインインのリスクの算出と記録の use case へ渡す依存を組み立てる。
 func (d Deps) SignInRiskDeps() signinriskusecases.Deps {
 	return signinriskusecases.Deps{Repo: d.SignInRiskRepo, SaltStore: d.TenantSaltStore, Emit: d.Emit}
+}
+
+// UserRiskDeps は利用者のリスクの記録と解消の use case へ渡す依存を組み立てる。
+func (d Deps) UserRiskDeps() userriskusecases.Deps {
+	return userriskusecases.Deps{Repo: d.UserRiskRepo, Emit: d.Emit}
+}
+
+// UserRiskReader は、サインインポリシーの評価が利用者のリスクを読む契約を返す。保存先が未配線なら nil を返す。
+func (d Deps) UserRiskReader() policyports.UserRisks {
+	if d.UserRiskRepo == nil {
+		return nil
+	}
+	return d.UserRiskDeps()
 }
 
 // TrustedDeviceDeps は信頼済みデバイスの use case へ渡す依存を組み立てる。

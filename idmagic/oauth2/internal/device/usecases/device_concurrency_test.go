@@ -47,7 +47,7 @@ func (g *interleavingGate) EvaluateApplicationAccess(ctx context.Context, tenant
 }
 
 func allowingGate() deviceports.ApplicationGate {
-	return application.NewMemoryModule().Gate(nil, nil, nil)
+	return application.NewMemoryModule().Gate(nil, nil, nil, nil)
 }
 
 func approveAt(f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {

@@ -258,7 +258,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 	authenticator := newAuthenticator(d, apiTokenService)
 	registerAgentAccessSummary(g, d, authenticator)
 
-	appGate := d.Application.Gate(d.IdManagement.GroupRepo, d.SignInPolicy.ApplicationRepo, d.SignInPolicy.DefaultRepo)
+	appGate := d.Application.Gate(d.IdManagement.GroupRepo, d.SignInPolicy.ApplicationRepo, d.SignInPolicy.DefaultRepo, d.Authentication.UserRisks())
 	clientDisplayNames := d.Application.ClientDisplayNames(applicationdeps.NewClientNames(d.OAuth2.ClientRepo))
 	jobEnqueuer := d.Jobs.Enqueuer
 
@@ -338,6 +338,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		ApplicationSignInPolicyRepo: d.SignInPolicy.ApplicationRepo,
 		DefaultSignInPolicyRepo:     d.SignInPolicy.DefaultRepo,
 		AgentSignInPolicyRepo:       d.SignInPolicy.AgentRepo,
+		UserRisks:                   d.Authentication.UserRisks(),
 
 		RelationChecker: d.AccessControl.RelationChecker(accesscontrol.RelationCheckerDeps{
 			Agents: d.IdManagement.AgentRepo, Users: d.IdManagement.UserRepo, Groups: d.IdManagement.GroupRepo,

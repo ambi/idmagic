@@ -39,7 +39,7 @@ func newApprovedDeviceFixture(t *testing.T, mcpResourceServerRepo *oauth2memory.
 	if err != nil {
 		t.Fatalf("RequestDeviceAuthorization: %v", err)
 	}
-	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, application.NewMemoryModule().Gate(nil, nil, nil), ApproveUserCodeInput{UserCode: out.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, now); err != nil {
+	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, application.NewMemoryModule().Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: out.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, now); err != nil {
 		t.Fatalf("ApproveUserCode: %v", err)
 	}
 	return f, out.DeviceCode

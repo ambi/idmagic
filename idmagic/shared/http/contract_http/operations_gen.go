@@ -623,6 +623,25 @@ func (ClearUserRequiredAction) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
+// ClearUserRisk は操作 ClearUserRisk が宣言した状態コードの応答だけを書く。
+type ClearUserRisk struct{}
+
+func (ClearUserRisk) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ClearUserRisk) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ClearUserRisk) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ClearUserRisk) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 // CompleteDirectoryIngestionRun は操作 CompleteDirectoryIngestionRun が宣言した状態コードの応答だけを書く。
 type CompleteDirectoryIngestionRun struct{}
 
@@ -3995,6 +4014,25 @@ func (GetUserProfile) Status403(c *echo.Context, body Body) error {
 }
 
 func (GetUserProfile) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+// GetUserRisk は操作 GetUserRisk が宣言した状態コードの応答だけを書く。
+type GetUserRisk struct{}
+
+func (GetUserRisk) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (GetUserRisk) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (GetUserRisk) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (GetUserRisk) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 

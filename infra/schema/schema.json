@@ -12664,6 +12664,103 @@
       ]
     },
     {
+      "name": "public.user_risks",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "level",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "reasons",
+          "type": "text[]",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "user_risks_pkey",
+          "def": "CREATE UNIQUE INDEX user_risks_pkey ON public.user_risks USING btree (user_id)",
+          "table": "public.user_risks",
+          "columns": [
+            "user_id"
+          ]
+        },
+        {
+          "name": "user_risks_tenant_idx",
+          "def": "CREATE INDEX user_risks_tenant_idx ON public.user_risks USING btree (tenant_id)",
+          "table": "public.user_risks",
+          "columns": [
+            "tenant_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "user_risks_level_check",
+          "type": "CHECK",
+          "def": "CHECK ((level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))",
+          "table": "public.user_risks",
+          "referenced_table": "",
+          "columns": [
+            "level"
+          ]
+        },
+        {
+          "name": "user_risks_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (user_id)",
+          "table": "public.user_risks",
+          "referenced_table": "",
+          "columns": [
+            "user_id"
+          ]
+        },
+        {
+          "name": "user_risks_tenant_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.user_risks",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "user_risks_user_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "table": "public.user_risks",
+          "referenced_table": "public.users",
+          "columns": [
+            "user_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.user_unique_attribute_values",
       "type": "BASE TABLE",
       "columns": [
@@ -15911,6 +16008,32 @@
     },
     {
       "table": "public.user_revocation_epochs",
+      "columns": [
+        "user_id"
+      ],
+      "cardinality": "zero_or_one",
+      "parent_table": "public.users",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.user_risks",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.user_risks",
       "columns": [
         "user_id"
       ],

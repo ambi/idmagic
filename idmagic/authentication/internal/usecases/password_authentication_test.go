@@ -2,10 +2,13 @@ package usecases_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
+	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -89,5 +92,34 @@ func TestAuthenticatePasswordReportsAPasswordThatMustChange(t *testing.T) {
 				t.Fatalf("PasswordChangeRequired=%v, want %v", outcome.PasswordChangeRequired, tc.want)
 			}
 		})
+	}
+}
+
+type everyPasswordLeaked struct{}
+
+func (everyPasswordLeaked) IsBreached(context.Context, string) bool { return true }
+
+// failingUserRisks は、利用者のリスクを記録できない保存先である。
+type failingUserRisks struct {
+	userriskports.Repository
+	err error
+}
+
+func (f failingUserRisks) Raise(context.Context, userriskports.UserRisk) (*userriskports.UserRisk, error) {
+	return nil, f.err
+}
+
+// 記録を落として認証を成功させると、漏洩を知りながら規則を働かせないサインインになる。
+//
+//spec:covers REQ-AUTHENTICATION-052: 漏洩を検出したのに利用者のリスクを記録できないとき、認証を成功させない。
+func TestAuthenticatePasswordFailsWhenTheLeakCannotBeRecorded(t *testing.T) {
+	const password = "correct-password"
+	p, ctx := passwordFixture(t, password, 0, nil)
+	p.BreachedPasswordChecker = everyPasswordLeaked{}
+	unavailable := errors.New("user risk store unavailable")
+	p.UserRisk = userriskusecases.Deps{Repo: failingUserRisks{err: unavailable}}
+	outcome, err := p.AuthenticatePassword(ctx, signinports.PasswordAttempt{Username: "alice", Password: password})
+	if !errors.Is(err, unavailable) || outcome.User != nil {
+		t.Fatalf("outcome=%+v err=%v, want the store failure without a user", outcome, err)
 	}
 }

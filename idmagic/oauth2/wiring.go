@@ -169,6 +169,8 @@ type RouteDeps struct {
 	DefaultSignInPolicyRepo     policyports.DefaultSignInPolicyRepository
 	// AgentSignInPolicyRepo は、Agent を使うユーザーのサインインに適用する規則を持つ (REQ-OAUTH2-142)。
 	AgentSignInPolicyRepo policyports.AgentSignInPolicyRepository
+	// UserRisks は、利用者のリスクを条件にした Agent のサインインポリシーの規則の評価が読む。
+	UserRisks policyports.UserRisks
 }
 
 // RegisterRoutes は OAuth 2.0 と OIDC のプロトコル、認可トランザクションの画面、
@@ -273,7 +275,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		Delegation: oauthusecases.AgentDelegation{
 			Agents: d.AgentRepo, Users: d.UserRepo, Groups: d.GroupRepo, Applications: d.ApplicationUse,
 			Servers: m.McpResourceServerRepo, Relations: d.RelationChecker,
-			Policies: d.AgentSignInPolicyRepo, Defaults: d.DefaultSignInPolicyRepo,
+			Policies: d.AgentSignInPolicyRepo, Defaults: d.DefaultSignInPolicyRepo, UserRisks: d.UserRisks,
 		},
 		AgentSignInPolicyRepo:      d.AgentSignInPolicyRepo,
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,

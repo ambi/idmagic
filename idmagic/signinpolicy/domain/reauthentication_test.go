@@ -31,7 +31,7 @@ func TestReauthenticationDeadlineUsesTheLatestKnownAuthentication(t *testing.T) 
 				Condition: policydomain.AccessCondition{ReauthMaxAgeSeconds: &test.maxAge},
 			}}}
 			authn := &authdomain.AuthenticationContext{UserID: "alice", AuthTime: test.authTime, StepUpAt: test.stepUpAt}
-			if got := policydomain.EvaluateSignInPolicy(policy, authn, "", now); got.Decision != test.decision {
+			if got := policydomain.EvaluateSignInPolicy(policy, authn, policydomain.UserRisk{}, "", now); got.Decision != test.decision {
 				t.Fatalf("再認証の判定 = %s、期待値 %s", got.Decision, test.decision)
 			}
 		})

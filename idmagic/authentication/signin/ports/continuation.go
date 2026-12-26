@@ -50,7 +50,9 @@ type SignInRequirement struct {
 	TrustedDeviceAllowed bool
 	// EnrollmentAllowed は、第二要素を登録していない利用者に MFA の登録を始めさせてよいか。
 	EnrollmentAllowed bool
-	ApplicationID     string
+	// PasswordChangeRequired は、利用者のリスクを解消するパスワードの変更だけが残っていることを表す。
+	PasswordChangeRequired bool
+	ApplicationID          string
 	// Requested は、認可の要求そのものが求める認証の水準である。サインインポリシーとは別に、
 	// TenantDefault のときも評価する (REQ-OAUTH2-005)。
 	Requested RequestedAssurance

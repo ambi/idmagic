@@ -82,6 +82,7 @@ func HandleResetPasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 			PasswordHasher:     d.PasswordHasher, PasswordHistoryRepo: d.PasswordHistoryRepo,
 			BreachedPasswordChecker: d.BreachedPasswordChecker,
 			TrustedDevices:          d.TrustedDeviceRevoker(),
+			UserRisk:                d.UserRiskDeps(),
 			Emit:                    d.Emit, Policy: snap,
 		},
 		passwordusecases.ResetPasswordWithTokenInput{

@@ -74,15 +74,16 @@ func (p *pendingAuthorization) Requirement(
 		return signinports.SignInRequirement{}, err
 	}
 	// 認可コードを出さない拒否は、既存のセッションで続ける経路 (issueCode) と同じく記録する
-	// (REQ-APPLICATION-009)。ステップアップは第二要素の後に同じ判定をやり直すので、ここでは記録しない。
-	if !decision.Allowed && !decision.StepUpRequired {
+	// (REQ-APPLICATION-009)。ステップアップとパスワードの変更は、その後に同じ判定をやり直すので、ここでは記録しない。
+	if !decision.Allowed && !decision.StepUpRequired && !decision.PasswordChangeRequired {
 		p.d.recordClientAccessDenied(tenantID, p.agent, decision.ApplicationID, p.req.ClientID, authn.UserID, decision.Reason)
 	}
 	return signinports.SignInRequirement{
 		Allowed: decision.Allowed, StepUpRequired: decision.StepUpRequired,
 		TrustedDeviceAllowed: decision.TrustedDeviceAllowed, EnrollmentAllowed: decision.EnrollmentAllowed,
-		ApplicationID: decision.ApplicationID,
-		Requested:     requested,
+		PasswordChangeRequired: decision.PasswordChangeRequired,
+		ApplicationID:          decision.ApplicationID,
+		Requested:              requested,
 	}, nil
 }
 

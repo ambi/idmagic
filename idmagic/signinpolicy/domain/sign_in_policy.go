@@ -27,6 +27,9 @@ const (
 	PolicyAllow          PolicyDecision = "allow"
 	PolicyDeny           PolicyDecision = "deny"
 	PolicyStepUpRequired PolicyDecision = "step_up_required"
+	// PolicyPasswordChangeRequired は、認証強度は足りているが、利用者のリスクを解消するための
+	// パスワードの変更が残っていることを表す。
+	PolicyPasswordChangeRequired PolicyDecision = "password_change_required"
 )
 
 // PolicyEvaluation は評価の結果。StepUpRequired のときだけ、追加認証の満たし方を
@@ -119,16 +122,21 @@ func UpcomingMfaEnforcementStart(rules []SignInRule, now time.Time) *time.Time {
 }
 
 // EvaluateSignInPolicy はサインインポリシーを fail-closed で評価する。
+// userRisk は ports.UserRiskForRules で読む。
 // clientIP は許可 CIDR 条件の評価に使う。IP が空で許可 CIDR が設定されていれば拒否する。
-func EvaluateSignInPolicy(policy *AppSignInPolicy, authn SignInAuthentication, clientIP string, now time.Time) PolicyEvaluation {
+func EvaluateSignInPolicy(
+	policy *AppSignInPolicy, authn SignInAuthentication, userRisk UserRisk, clientIP string, now time.Time,
+) PolicyEvaluation {
 	if policy == nil {
 		return PolicyEvaluation{Decision: PolicyAllow}
 	}
-	return EvaluateSignInRules(policy.Rules, authn, clientIP, now)
+	return EvaluateSignInRules(policy.Rules, authn, userRisk, clientIP, now)
 }
 
 // EvaluateSignInRules は、実効の規則の並びを EvaluateSignInPolicy と同じ基準で評価する。
-func EvaluateSignInRules(rules []SignInRule, authn SignInAuthentication, clientIP string, now time.Time) PolicyEvaluation {
+func EvaluateSignInRules(
+	rules []SignInRule, authn SignInAuthentication, userRisk UserRisk, clientIP string, now time.Time,
+) PolicyEvaluation {
 	if len(rules) == 0 {
 		return PolicyEvaluation{Decision: PolicyAllow}
 	}
@@ -137,13 +145,22 @@ func EvaluateSignInRules(rules []SignInRule, authn SignInAuthentication, clientI
 	}
 	// 拒否はどの規則のものでも追加認証より優先する。前の規則の追加認証で評価を打ち切ると、
 	// 追加認証の後に後の規則の拒否を評価する経路がない呼び出し元で拒否を迂回できる。
+	// パスワードの変更は追加認証の後に置く。第二要素のない変更は、漏洩したパスワードを持つ攻撃者にもできる。
+	passwordChange := false
 	stepUp := PolicyEvaluation{TrustedDeviceAllowed: true, EnrollmentAllowed: true}
 	for _, rule := range rules {
-		if !rule.Enabled || !riskConditionMet(rule, authn) {
+		if !rule.Enabled || !riskConditionMet(rule, authn, userRisk) {
 			continue
 		}
 		if rule.BlockAccess {
-			return PolicyEvaluation{Decision: PolicyDeny, Reason: "sign-in risk is blocked"}
+			return PolicyEvaluation{Decision: PolicyDeny, Reason: blockReason(rule)}
+		}
+		if rule.RequirePasswordChange {
+			// リスクを読めないと変更で解消したかを確かめられず、変更を繰り返し求めることになる。
+			if !userRisk.Evaluated {
+				return PolicyEvaluation{Decision: PolicyDeny, Reason: "user risk is unavailable"}
+			}
+			passwordChange = true
 		}
 		if len(rule.Condition.NetworkAllowCIDRs) > 0 && !ClientIPAllowed(clientIP, rule.Condition.NetworkAllowCIDRs) {
 			return PolicyEvaluation{Decision: PolicyDeny, Reason: "client network is not allowed"}
@@ -162,17 +179,29 @@ func EvaluateSignInRules(rules []SignInRule, authn SignInAuthentication, clientI
 	if stepUp.Decision != "" {
 		return stepUp
 	}
+	if passwordChange {
+		return PolicyEvaluation{Decision: PolicyPasswordChangeRequired, Reason: "user risk requires a password change"}
+	}
 	return PolicyEvaluation{Decision: PolicyAllow}
 }
 
-// riskConditionMet は、リスクの条件を持たない規則と、リスクがその水準以上の認証で true を返す。
-// リスクを算出していない認証は条件を満たしたものとして扱う (fail-closed)。
-func riskConditionMet(rule SignInRule, authn SignInAuthentication) bool {
-	if !rule.RiskConditioned() {
-		return true
+func blockReason(rule SignInRule) string {
+	if rule.Condition.MinUserRisk != nil {
+		return "user risk is blocked"
 	}
-	level, evaluated := authn.SignInRisk()
-	return !evaluated || level.AtLeast(*rule.Condition.MinSignInRisk)
+	return "sign-in risk is blocked"
+}
+
+// riskConditionMet は、規則が持つリスクの条件をすべて満たすかを返す。条件を持たない規則では true である。
+// 評価していないリスクは条件を満たしたものとして扱う (fail-closed)。
+func riskConditionMet(rule SignInRule, authn SignInAuthentication, userRisk UserRisk) bool {
+	if minimum := rule.Condition.MinSignInRisk; minimum != nil {
+		if level, evaluated := authn.SignInRisk(); evaluated && !level.AtLeast(*minimum) {
+			return false
+		}
+	}
+	minimum := rule.Condition.MinUserRisk
+	return minimum == nil || !userRisk.Evaluated || userRisk.Level.AtLeast(*minimum)
 }
 
 // unmetRequirement は、規則の認証の要件のうち満たしていないものの理由を返す。

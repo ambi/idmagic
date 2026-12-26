@@ -71,7 +71,7 @@ func (b *riskBrowser) onlyRiskySignIn(t *testing.T) riskySignInBody {
 func (s *riskServer) adminBrowser(t *testing.T) *riskBrowser {
 	t.Helper()
 	admin := s.browserAt(t, "192.0.2.10")
-	if _, _, got := admin.loginAs(t, riskTestAdminUsername, riskTestPassword); got["redirect_to"] != riskTestReturnTo {
+	if _, _, got := admin.loginAs(t, riskTestAdminUsername, riskTestAdminPassword); got["redirect_to"] != riskTestReturnTo {
 		t.Fatalf("admin sign-in = %v, want completion", got)
 	}
 	return admin

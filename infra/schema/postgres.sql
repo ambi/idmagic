@@ -390,6 +390,21 @@ CREATE TABLE risky_sign_ins (
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
+CREATE TABLE user_risks (
+    user_id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    level TEXT NOT NULL CHECK (level IN ('low', 'medium', 'high')),
+    reasons TEXT[] NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT user_risks_tenant_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    CONSTRAINT user_risks_user_fkey
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX user_risks_tenant_idx
+    ON user_risks (tenant_id);
+
 CREATE INDEX risky_sign_ins_tenant_idx
     ON risky_sign_ins (tenant_id, detected_at DESC, id DESC);
 CREATE INDEX risky_sign_ins_tenant_state_idx

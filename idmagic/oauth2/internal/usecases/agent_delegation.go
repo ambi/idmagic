@@ -34,6 +34,8 @@ type AgentDelegation struct {
 	Relations    accessports.RelationChecker
 	Policies     policyports.AgentSignInPolicyRepository
 	Defaults     policyports.DefaultSignInPolicyRepository
+	// UserRisks が nil なら、利用者のリスクを条件にした規則を、条件を満たしたものとして評価する。
+	UserRisks policyports.UserRisks
 }
 
 var errAgentDelegationUnavailable = errors.New("agent delegation: a dependency is unavailable")
@@ -115,7 +117,7 @@ func (d AgentDelegation) applicationActive(ctx context.Context, tenantID, client
 // EvaluateSignIn は、Agent、所有者、関連付いた Application の状態と、Agent のサインインポリシーを評価する。
 // 割当は確かめないので、呼び出し側が CheckAssignments で確かめる。
 func (d AgentDelegation) EvaluateSignIn(
-	ctx context.Context, agent *agentdomain.Agent, clientID string, authn policydomain.SignInAuthentication, clientIP string,
+	ctx context.Context, agent *agentdomain.Agent, clientID, sub string, authn policydomain.SignInAuthentication, clientIP string,
 ) (appdomain.ApplicationAccessDecision, error) {
 	refused := func(reason string) (appdomain.ApplicationAccessDecision, error) {
 		return appdomain.ApplicationAccessDecision{Reason: reason}, nil
@@ -141,11 +143,16 @@ func (d AgentDelegation) EvaluateSignIn(
 	if err != nil {
 		return appdomain.ApplicationAccessDecision{}, err
 	}
-	evaluation := policydomain.EvaluateSignInRules(rules, authn, clientIP, time.Now().UTC())
+	userRisk, err := policyports.UserRiskForRules(ctx, d.UserRisks, rules, agent.TenantID, sub)
+	if err != nil {
+		return appdomain.ApplicationAccessDecision{}, err
+	}
+	evaluation := policydomain.EvaluateSignInRules(rules, authn, userRisk, clientIP, time.Now().UTC())
 	return appdomain.ApplicationAccessDecision{
 		Allowed:        evaluation.Decision == policydomain.PolicyAllow,
 		StepUpRequired: evaluation.Decision == policydomain.PolicyStepUpRequired, Reason: evaluation.Reason,
 		TrustedDeviceAllowed: evaluation.TrustedDeviceAllowed, EnrollmentAllowed: evaluation.EnrollmentAllowed,
+		PasswordChangeRequired: evaluation.Decision == policydomain.PolicyPasswordChangeRequired,
 	}, nil
 }
 

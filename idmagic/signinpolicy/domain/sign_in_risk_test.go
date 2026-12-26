@@ -42,7 +42,7 @@ func TestRiskRuleAppliesOnlyAtOrAboveItsMinimumLevel(t *testing.T) {
 			policy := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{
 				riskRule(policydomain.SignInRiskMedium, policydomain.RequiredAuthnMfa, false),
 			}}
-			got := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(test.level, "pwd"), "", now)
+			got := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(test.level, "pwd"), policydomain.UserRisk{}, "", now)
 			if got.Decision != test.decision {
 				t.Fatalf("decision = %s, want %s", got.Decision, test.decision)
 			}
@@ -57,7 +57,7 @@ func TestRiskRuleAppliesWhenTheRiskWasNotEvaluated(t *testing.T) {
 		riskRule(policydomain.SignInRiskHigh, policydomain.RequiredAuthnPassword, true),
 	}}
 	authn := &authdomain.AuthenticationContext{UserID: "alice", AuthTime: 1, AMR: []string{"pwd"}}
-	if got := policydomain.EvaluateSignInPolicy(policy, authn, "", now); got.Decision != policydomain.PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(policy, authn, policydomain.UserRisk{}, "", now); got.Decision != policydomain.PolicyDeny {
 		t.Fatalf("decision = %s, want deny", got.Decision)
 	}
 }
@@ -73,7 +73,7 @@ func TestBlockingRiskRuleDeniesEvenAfterMFA(t *testing.T) {
 		riskyAuthn(policydomain.SignInRiskHigh, "pwd"),
 		riskyAuthn(policydomain.SignInRiskHigh, "pwd", "otp"),
 	} {
-		if got := policydomain.EvaluateSignInPolicy(policy, authn, "", now); got.Decision != policydomain.PolicyDeny {
+		if got := policydomain.EvaluateSignInPolicy(policy, authn, policydomain.UserRisk{}, "", now); got.Decision != policydomain.PolicyDeny {
 			t.Fatalf("amr=%v decision = %s, want deny", authn.AMR, got.Decision)
 		}
 	}
@@ -87,14 +87,14 @@ func TestRiskRuleMFAIsSatisfiedOnlyByARealSecondFactor(t *testing.T) {
 	rule.AllowTrustedDevice = &allow
 	policy := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{rule}}
 
-	trusted := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskLow, "pwd", "tdev"), "", now)
+	trusted := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskLow, "pwd", "tdev"), policydomain.UserRisk{}, "", now)
 	if trusted.Decision != policydomain.PolicyStepUpRequired {
 		t.Fatalf("tdev decision = %s, want step_up_required", trusted.Decision)
 	}
 	if trusted.TrustedDeviceAllowed || trusted.EnrollmentAllowed {
 		t.Fatalf("risk step-up = %+v, want neither trusted device nor enrollment", trusted)
 	}
-	secondFactor := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskLow, "pwd", "otp"), "", now)
+	secondFactor := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskLow, "pwd", "otp"), policydomain.UserRisk{}, "", now)
 	if secondFactor.Decision != policydomain.PolicyAllow {
 		t.Fatalf("otp decision = %s, want allow", secondFactor.Decision)
 	}
@@ -107,7 +107,7 @@ func TestNonRiskMFAStepUpKeepsTrustedDeviceAndEnrollment(t *testing.T) {
 		{RuleID: "mfa", Name: "mfa", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}},
 		riskRule(policydomain.SignInRiskHigh, policydomain.RequiredAuthnMfa, false),
 	}}
-	got := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskLow, "pwd"), "", now)
+	got := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskLow, "pwd"), policydomain.UserRisk{}, "", now)
 	if got.Decision != policydomain.PolicyStepUpRequired || !got.TrustedDeviceAllowed || !got.EnrollmentAllowed {
 		t.Fatalf("evaluation = %+v, want step-up with trusted device and enrollment", got)
 	}
@@ -120,7 +120,7 @@ func TestDenyTakesPrecedenceOverAnEarlierStepUp(t *testing.T) {
 		{RuleID: "mfa", Name: "mfa", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa}},
 		riskRule(policydomain.SignInRiskMedium, policydomain.RequiredAuthnPassword, true),
 	}}
-	got := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskMedium, "pwd"), "", now)
+	got := policydomain.EvaluateSignInPolicy(policy, riskyAuthn(policydomain.SignInRiskMedium, "pwd"), policydomain.UserRisk{}, "", now)
 	if got.Decision != policydomain.PolicyDeny {
 		t.Fatalf("decision = %s, want deny", got.Decision)
 	}

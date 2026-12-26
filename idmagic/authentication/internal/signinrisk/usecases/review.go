@@ -27,8 +27,8 @@ func (d Deps) ConfirmSafe(ctx context.Context, tenantID, id, actorUserID string,
 }
 
 // ConfirmCompromised は、リスクのあるサインインを本人のものでないと確認する
-// (REQ-AUTHENTICATION-050)。endAccess は User のセッション、トークン、信頼済みデバイスを失効させる。
-// 状態は endAccess の成功の後に確定するので、失敗した確認は同じ要求でやり直せる。
+// (REQ-AUTHENTICATION-050)。endAccess は User のセッション、トークン、信頼済みデバイスを失効させ、
+// 利用者のリスクを高にする。状態は endAccess の成功の後に確定するので、失敗した確認は同じ要求でやり直せる。
 func (d Deps) ConfirmCompromised(
 	ctx context.Context, tenantID, id, actorUserID string, now time.Time,
 	endAccess func(context.Context, signinriskports.RiskySignIn) error,

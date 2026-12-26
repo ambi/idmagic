@@ -36,5 +36,5 @@ func newAuthenticator(d Deps, apiTokens apitokenports.Authenticator) *support.Au
 // 割り当てを確かめる判定を返す (REQ-OAUTH2-116)。使用時にはサインインポリシーを評価しないので、
 // ポリシーの保存先は結ばない。
 func applicationUse(d Deps) oauth2.ApplicationUse {
-	return d.Application.Gate(d.IdManagement.GroupRepo, nil, nil)
+	return d.Application.Gate(d.IdManagement.GroupRepo, nil, nil, nil)
 }

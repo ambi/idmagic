@@ -158,6 +158,9 @@ type SignInSteps interface {
 	// RequireSecondFactor はセッションを第二要素の照合の待ちにして Cookie を発行する。
 	// セッションが失効していれば nil を返す。
 	RequireSecondFactor(ctx context.Context, c *echo.Context, sessionID string) (*authdomain.AuthenticationContext, error)
+	// RequirePasswordChange は、利用者のリスクを解消するパスワードの変更を authn のセッションに待たせ、
+	// authn を保留中の文脈へ置き換える。変えるパスワードがないかセッションが失効していれば false を返す。
+	RequirePasswordChange(ctx context.Context, authn *authdomain.AuthenticationContext) (bool, error)
 	PendingStep(c *echo.Context, authn *authdomain.AuthenticationContext) (kind string, methods []string, canRememberDevice bool)
 	ValidReturnTo(c *echo.Context, returnTo string) bool
 	// CompleteSignIn は、ほかの経路で成立した認証を記録し、認可を続けずに進ませる画面があれば返す。

@@ -11,6 +11,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
+	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -35,9 +36,11 @@ type ResetPasswordWithTokenDeps struct {
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
 	// TrustedDevices は再設定の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
 	TrustedDevices trusteddeviceports.UserDeviceRevoker
-	Emit           func(spec.DomainEvent)
-	HistoryDepth   int                    // Deprecated: use Policy 指定。後方互換のためのフォールバック。
-	Policy         PasswordPolicySnapshot // テナント解決済みのしきい値。ゼロ値は global default。
+	// UserRisk は再設定の後に利用者のリスクを解消する (REQ-AUTHENTICATION-053)。
+	UserRisk     userriskusecases.Deps
+	Emit         func(spec.DomainEvent)
+	HistoryDepth int                    // Deprecated: use Policy 指定。後方互換のためのフォールバック。
+	Policy       PasswordPolicySnapshot // テナント解決済みのしきい値。ゼロ値は global default。
 }
 
 type ResetPasswordWithTokenInput struct {
@@ -190,6 +193,9 @@ func resetPasswordWithToken(ctx context.Context, deps ResetPasswordWithTokenDeps
 		ctx, deps.TrustedDevices, trusteddeviceusecases.EmitWithoutError(deps.Emit),
 		user.TenantID, user.ID, spec.TrustedDevicePasswordChange, now,
 	); err != nil {
+		return nil, err
+	}
+	if err := deps.UserRisk.Clear(ctx, user.TenantID, user.ID, user.ID, userriskusecases.RemediatedByPasswordReset, now); err != nil {
 		return nil, err
 	}
 	return &updated, nil
