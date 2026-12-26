@@ -4,17 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MCP Gateway</title>
-<link rel="stylesheet" href="admin/app.css">
-<script src="admin/app.js" type="module"></script>
+<link rel="stylesheet" href="{{base}}/assets/app.css">
+<script src="{{base}}/assets/app.js" type="module"></script>
 </head>
-<body>
-<header>
-<h1>MCP Gateway <span id="tenant"></span></h1>
-<nav id="tabs"></nav>
-<button type="button" id="logout" class="plain" hidden></button>
-</header>
-<p id="notice" role="status" aria-live="polite" hidden></p>
+<body data-base="{{base}}">
+<header id="header"></header>
+<div id="layout">
+<nav id="navigation"></nav>
 <main id="view" tabindex="-1"></main>
+</div>
+<p id="toast" role="status" aria-live="polite" hidden></p>
 <noscript>This screen needs JavaScript. / この画面には JavaScript が必要です。</noscript>
 </body>
 </html>

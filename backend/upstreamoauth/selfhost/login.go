@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -54,9 +55,11 @@ type Identity struct {
 // Session はログインした本人の状態である。
 type Session struct {
 	Identity
-	State    string    `json:"state,omitempty"`
-	Nonce    string    `json:"nonce,omitempty"`
-	Verifier string    `json:"verifier,omitempty"`
+	State    string `json:"state,omitempty"`
+	Nonce    string `json:"nonce,omitempty"`
+	Verifier string `json:"verifier,omitempty"`
+	// ReturnTo はログインの後に開く経路で、BasePath の下だけを受け付ける。
+	ReturnTo string    `json:"return_to,omitempty"`
 	CSRF     string    `json:"csrf,omitempty"`
 	Expires  time.Time `json:"expires"`
 }
@@ -142,6 +145,14 @@ func (l *Login) readCookie(r *http.Request, name string) (Session, error) {
 	return state, nil
 }
 
+// returnTo は、画面の下の経路だけをそのまま返し、ほかは画面の最初の経路にする。
+func (l *Login) returnTo(target string) string {
+	if !strings.HasPrefix(target, l.BasePath+"/") || path.Clean(target) != target || strings.ContainsAny(target, "\\?#%") {
+		return l.BasePath
+	}
+	return target
+}
+
 func (l *Login) redirectURI() string { return l.PublicURL + l.BasePath + "/login/callback" }
 
 func (l *Login) start(w http.ResponseWriter, r *http.Request) {
@@ -155,7 +166,7 @@ func (l *Login) start(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	state := Session{State: randomString(), Nonce: randomString(), Verifier: randomString(), Expires: time.Now().Add(loginTTL)}
+	state := Session{State: randomString(), Nonce: randomString(), Verifier: randomString(), ReturnTo: l.returnTo(r.URL.Query().Get("return_to")), Expires: time.Now().Add(loginTTL)}
 	if err := l.writeCookie(w, r, l.LoginCookie, state); err != nil {
 		http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 		return
@@ -219,5 +230,5 @@ func (l *Login) callback(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "login unavailable", http.StatusServiceUnavailable)
 		return
 	}
-	http.Redirect(w, r, l.BasePath, http.StatusSeeOther)
+	http.Redirect(w, r, l.returnTo(state.ReturnTo), http.StatusSeeOther)
 }

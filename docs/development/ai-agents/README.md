@@ -70,7 +70,7 @@ MCP サーバーの手前に置き、ツールごとに必要なスコープ、�
 
 | 配置 | 選ぶ場合 | 手順 |
 | --- | --- | --- |
-| マネージド型 | IdMagic の運用者がテナントへ Gateway を提供している | Gateway の管理画面で上流を登録する（[提供する手順](../../runbooks/mcp-gateway.md#マネージド型としてテナントへ提供する)） |
+| マネージド型 | IdMagic の運用者がテナントへ Gateway を提供している | Gateway の管理画面で MCP サーバーを登録する（[提供する手順](../../runbooks/mcp-gateway.md#マネージド型としてテナントへ提供する)） |
 | セルフホスト型 | 中継先が閉じたネットワークにあるか、資格情報を手元に置きたい | [MCP ゲートウェイの導入と運用](../../runbooks/mcp-gateway.md) |
 | 別製品の Gateway | すでに agentgateway か、Cloudflare などの SASE/SSE の製品を使っている | [トークンで判定する製品](../../../examples/mcp-client-walkthrough/external-gateways.md)、[ログインで判定する製品](../../runbooks/login-connected-mcp-gateway.md) |
 

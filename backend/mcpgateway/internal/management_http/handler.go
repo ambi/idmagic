@@ -2,13 +2,17 @@
 package management_http
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
 	"errors"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
+	"path"
 	"time"
 
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
@@ -52,7 +56,9 @@ type Options struct {
 	// ListTools は上流のツール名を取得する (REQ-MCPGATEWAY-039)。
 	ListTools func(ctx context.Context, in ToolListingRequest) (ToolListing, error)
 	Features  Features
-	Log       *slog.Logger
+	// RealmURL は IdMagic のテナントの URL で、別の IdP では空である。画面が IdMagic の管理コンソールへ案内する。
+	RealmURL string
+	Log      *slog.Logger
 }
 
 type handler struct {
@@ -67,8 +73,11 @@ func New(options Options) http.Handler {
 	mux := http.NewServeMux()
 	options.Login.Register(mux)
 	mux.HandleFunc("GET "+h.BasePath, h.page)
-	mux.HandleFunc("GET "+h.BasePath+"/app.js", asset("ui/app.js", "text/javascript; charset=utf-8"))
-	mux.HandleFunc("GET "+h.BasePath+"/app.css", asset("ui/app.css", "text/css; charset=utf-8"))
+	for _, screen := range []string{"servers", "virtual-servers", "oauth-clients", "connected-accounts"} {
+		mux.HandleFunc("GET "+h.BasePath+"/"+screen, h.page)
+		mux.HandleFunc("GET "+h.BasePath+"/"+screen+"/{view...}", h.page)
+	}
+	mux.HandleFunc("GET "+h.BasePath+"/assets/{name}", serveAsset)
 	api := func(method, path string, handle func(http.ResponseWriter, *http.Request, selfhost.Session)) {
 		mux.HandleFunc(method+" "+h.BasePath+"/api/"+path, h.authenticated(handle))
 	}
@@ -94,24 +103,30 @@ func New(options Options) http.Handler {
 	})
 }
 
-func asset(name, contentType string) http.HandlerFunc {
-	return func(w http.ResponseWriter, _ *http.Request) {
-		content, err := assets.ReadFile(name)
-		if err != nil {
-			http.Error(w, "not found", http.StatusNotFound)
-			return
-		}
-		w.Header().Set("Content-Type", contentType)
-		_, _ = w.Write(content)
+func serveAsset(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	contentType := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}[path.Ext(name)]
+	if contentType == "" {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
 	}
+	w.Header().Set("Content-Type", contentType)
+	http.ServeFileFS(w, r, assets, "ui/"+name) //nolint:gosec // embed.FS は埋め込んだ ui の下だけを読み、1 段の名前しか受け取らない。
 }
 
 func (h handler) page(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.Login.Session(r); err != nil {
-		http.Redirect(w, r, h.BasePath+"/login", http.StatusSeeOther)
+		http.Redirect(w, r, h.BasePath+"/login?"+url.Values{"return_to": {r.URL.Path}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	asset("ui/index.html", "text/html; charset=utf-8")(w, r)
+	// 画面ごとに URL の深さが違うので、資産の URL を絶対の経路にする。
+	content, err := assets.ReadFile("ui/index.html")
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(bytes.ReplaceAll(content, []byte("{{base}}"), []byte(html.EscapeString(h.BasePath))))
 }
 
 // authenticated は経路のテナントのセッションを求め、変更の要求には Origin と CSRF の値も求める (REQ-MCPGATEWAY-029)。
@@ -132,7 +147,7 @@ func (h handler) authenticated(next func(http.ResponseWriter, *http.Request, sel
 
 func (h handler) session(w http.ResponseWriter, _ *http.Request, session selfhost.Session) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tenant": h.Tenant, "csrf": session.CSRF, "features": h.Features,
+		"tenant": h.Tenant, "csrf": session.CSRF, "features": h.Features, "idmagic_realm_url": h.RealmURL,
 		"mcp_base_url": h.PublicURL + "/t/" + h.Tenant + "/mcp/", "connections_url": h.PublicURL + "/t/" + h.Tenant + selfhost.Path,
 	})
 }
