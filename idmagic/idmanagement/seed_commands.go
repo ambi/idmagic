@@ -23,7 +23,6 @@ type SeedCommands struct {
 
 func (m Module) SeedCommands(d LifecycleDeps, emit func(spec.DomainEvent) error) SeedCommands {
 	users := m.adminUserDeps(d, emit)
-	users.UserMutationCommitter = m.UserMutationCommitter
 	groups := groupusecases.AdminGroupDeps{
 		GroupRepo: m.GroupRepo, UserRepo: m.UserRepo, GroupAttrSchemaRepo: m.GroupAttrSchemaRepo,
 		QuotaRepo: d.QuotaRepo, Emit: emit, ProvisioningNotifier: m.GroupProvisioningNotifier,

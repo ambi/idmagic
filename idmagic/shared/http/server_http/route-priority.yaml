@@ -26,7 +26,6 @@ rules:
   - {path: '/api/admin/v1/groups/{}/members/exports', class: management_bulk}
   - {path: '/api/admin/v1/groups/{}/members/imports', class: management_bulk}
   - {path: '/api/admin/v1/groups/{}/dynamic-rule/preview', class: management_bulk}
-  - {path: '/api/admin/v1/lifecycle-workflows/{}/dry-run', class: management_bulk}
   - {path: '/api/admin/v1/applications/{}/provisioning/full-resync', class: management_bulk}
   - {path: /api/account/v1/data-export, class: management_bulk}
   - {path: /authorize, class: interactive_auth}

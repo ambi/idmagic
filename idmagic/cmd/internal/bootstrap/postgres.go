@@ -4,8 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
 	idempotencypg "github.com/ambi/idmagic/idmagic/shared/idempotency/db_postgres"
 
@@ -19,13 +17,10 @@ import (
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/datakeys"
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/jobs"
-	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/provisioning"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/ambi/idmagic/idmagic/saml"
 	"github.com/ambi/idmagic/idmagic/seeding"
@@ -108,12 +103,6 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		dataKeysModule.Migrators.Register(name, migrator)
 	})
 
-	userRepo := idmModule.UserRepo
-	// 実行の行のロック、Job の投入、使用量の加算、関連付けを一つの Tx で確定する。
-	governanceModule := idgovernance.NewPostgresModule(resilientDB, userRepo, idmanagement.UserWriterInTx).
-		WithPostgresJobs(func(tx pgx.Tx, emit func(spec.DomainEvent)) jobsports.Enqueuer {
-			return jobs.NewEnqueuerInTx(tx, tenancy.QuotaRepositoryInTx(tx), emit)
-		})
 	applicationModule := application.NewPostgresModule(resilientDB, application.ProtocolLinkers{
 		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
 		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
@@ -129,7 +118,6 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		})
 	oauth2Module.EventSink = sinks_console.NewConsoleSink()
 	applicationModule.ProvisioningNotifier = provisioningModule.AssignmentNotifier(assignmentRepo)
-	idmModule.UserMutationCommitter = governanceModule.UserMutationCommitter
 	idmModule.ProvisioningNotifier = provisioningModule.UserNotifier(assignmentRepo)
 	idmModule.GroupProvisioningNotifier = provisioningModule.GroupNotifier(assignmentRepo)
 
@@ -138,7 +126,6 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		SeedRequestLock:  seeding.PostgresRequestLock(pool),
 		Tenancy:          tenancyModule,
 		IdManagement:     idmModule,
-		IdGovernance:     governanceModule,
 		Authentication:   authnModule,
 		OAuth2:           oauth2Module,
 		SigningKeys:      signingKeysModule,

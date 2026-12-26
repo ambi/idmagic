@@ -411,8 +411,6 @@ enum NotificationTemplateKey {
   EmailChangeConfirmation: "email_change_confirmation",
   AccountSecurityAlert: "account_security_alert",
   AgentActionApprovalRequest: "agent_action_approval_request",
-  LifecycleWorkflowNotification: "lifecycle_workflow_notification",
-  AccessReviewRequest: "access_review_request",
   ProvisioningConnectionQuarantined: "provisioning_connection_quarantined",
 }
 

@@ -87,6 +87,7 @@ func TestEnqueue_RejectsUnregisteredKind(t *testing.T) {
 	}
 }
 
+//spec:covers EX-JOBS-007-01: 終端でないジョブと同じ dedup_key の投入が、新しいジョブを作らず既存のジョブを返し、JobEnqueued を重ねて発行しないことを固定する。
 func TestEnqueue_DedupHitDoesNotEmit(t *testing.T) {
 	repo := memoryjobs.NewJobRepository()
 	var emitted []spec.DomainEvent

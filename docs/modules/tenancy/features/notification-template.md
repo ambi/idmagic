@@ -30,7 +30,6 @@
 | すべてのキー | `product_name`、`tenant_display_name`、`user_display_name` |
 | `PasswordReset`、`EmailVerification`、`EmailChangeConfirmation` | 1 つの `*_url` の導線、`expires_in_minutes` |
 | `EmailChangeConfirmation`（追加） | `new_email` |
-| `LifecycleWorkflowNotification`（追加） | `notification_key` |
 | `AccountSecurityAlert`（追加） | `event_description`、`occurred_at`、`device_summary`、`security_review_url` |
 | `ProvisioningConnectionQuarantined`（追加） | `application_id`、`quarantine_reason`、`quarantined_at` |
 

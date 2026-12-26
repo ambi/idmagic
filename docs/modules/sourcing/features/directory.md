@@ -236,7 +236,7 @@ Group の所属は、この Connector が対応を持つ User の分だけを取
 - 定義のないキー、組み込み属性のキー、または単一値の文字列以外の定義を指定した項目を受け取ったとき、Sourcing は、`invalid_attribute` で拒否する。
 - 対応のある外部の不変 ID の削除の項目を適用するとき、Sourcing は、IdManagement の削除の予約を通して User を `PendingDeletion` にし、`deleted` を返す。
 - 対応のない外部の不変 ID の削除の項目か、対応の User が `PendingDeletion` か削除済みの削除の項目を適用するとき、Sourcing は、User を変えず、`unchanged` を返す。
-- Sourcing が User を作成または変更するとき、Sourcing は、管理 API と同じ使用量の確認、作成または変更のイベント、ライフサイクルワークフローの捕捉と下流への通知を伴わせ、イベントの actor を `directory_connector` にする。
+- Sourcing が User を作成または変更するとき、Sourcing は、管理 API と同じ使用量の確認、作成または変更のイベント、下流への通知を伴わせ、イベントの actor を `directory_connector` にする。
 - 対応のある外部の不変 ID の項目を適用したとき、Sourcing は、結果が `failed` でもその対応にこの実行に現れた印を付ける。
 - 対応のない既存の User か別の対応の User とユーザー名が衝突する項目の場合、Sourcing は、User を結び付けも作成も変更もせず、`failed` と `username_conflict` を返す。
 - 同じテナントのほかの User とメールアドレスが衝突する項目の場合、Sourcing は、User を作成も変更もせず、`failed` と `email_conflict` を返す。

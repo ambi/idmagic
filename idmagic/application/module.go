@@ -9,7 +9,6 @@ import (
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
 )
 
@@ -110,24 +109,6 @@ func (m idManagementGroupMemberships) GroupIDsOfUser(ctx context.Context, tenant
 		ids = append(ids, group.ID)
 	}
 	return ids, nil
-}
-
-// DesiredStateAssignments は、ほかのモジュールが User への直接割り当てをあるべき状態として
-// 適用する内部インターフェースを組み立てる。主体の実在は HTTP の割り当てと同じく
-// IdManagement の保存先で確かめる。actorUserID は発行するイベントの actor になる。
-func (m Module) DesiredStateAssignments(
-	userRepo userports.UserRepository, groupRepo groupports.GroupRepository,
-	emit func(spec.DomainEvent), actorUserID string,
-) appusecases.DesiredStateAssignments {
-	return appusecases.DesiredStateAssignments{
-		Deps: appusecases.AssignmentDeps{
-			Repo: m.Repo, AssignmentRepo: m.AssignmentRepo,
-			SubjectDirectory:     SubjectDirectory(userRepo, groupRepo),
-			Emit:                 emit,
-			ProvisioningNotifier: m.ProvisioningNotifier,
-		},
-		ActorUserID: actorUserID,
-	}
 }
 
 // ClientDisplayNames は client_id をアプリ表示名へ解決するリゾルバを組み立てる

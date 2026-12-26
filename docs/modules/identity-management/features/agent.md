@@ -204,7 +204,7 @@
 - 管理者が `Disabled` の Agent の再有効化を要求し、所有者が `Active` のとき、IdManagement は、Agent を `Active` に戻し、`AgentEnabled` を発行する。
 - 管理者が `Disabled` の Agent の無効化を再度要求したとき、IdManagement は、`disabled_at` と `updated_at` を保ち、`AgentDisabled` を発行せず、保存した無効化時刻で失効を再試行する。
 - 管理者が `Active` の Agent の再有効化を要求し、所有者が `Active` のとき、IdManagement は、成功を返し、`updated_at` を保ち、`AgentEnabled` を発行しない。
-- **判断**：管理 API の失効の失敗は無効化の確定後に発生し得る。最初の無効化時刻で再試行すると、失効済みのエポックを進めずに未反映の失効を回収できる。[アクセスレビューの適用](../../identity-governance/features/access-review.md#worker-による期限後の適用)は、適用した時刻まで資格情報を失効させる。
+- **判断**：管理 API の失効の失敗は無効化の確定後に発生し得る。最初の無効化時刻で再試行すると、失効済みのエポックを進めずに未反映の失効を回収できる。
 - **例**：EX-IDMANAGEMENT-076-01、EX-IDMANAGEMENT-076-02
 
 #### REQ-IDMANAGEMENT-082 責任を負える所有者のいない Agent の再有効化は拒否する
@@ -218,7 +218,7 @@
 #### REQ-IDMANAGEMENT-081 所有者の User が止まると、その User が所有する Agent を無効化する
 
 - 所有者の User を無効化する、削除を予約する、または完全削除したとき、IdManagement は、その User が所有する `Active` の Agent をすべて `Disabled` にし、Agent ごとに `AgentDisabled` を発行する。
-- 管理 API、ライフサイクルワークフロー、SCIM の取り込み、期限切れの削除予約の自動の完全削除のどの経路で所有者の User を止めたとき、IdManagement は、その User が所有する `Active` の Agent をすべて `Disabled` にする。
+- 管理 API、SCIM の取り込み、期限切れの削除予約の自動の完全削除のどの経路で所有者の User を止めたとき、IdManagement は、その User が所有する `Active` の Agent をすべて `Disabled` にする。
 - 所有者の User を止めたとき、IdManagement は、`Disabled` と `Killed` の Agent を変えない。
 - 所有者の User が `Disabled` の間、その User をもう一度無効化したとき、IdManagement は、User を変えず、残っている `Active` の Agent を無効化する。
 - 所有者の User が削除予約中の間、その User の削除をもう一度予約したとき、IdManagement は、User を変えず、残っている `Active` の Agent を無効化する。
@@ -228,7 +228,7 @@
 - **判断**：すべての Agent に所有者を求めるのは、誰も責任を持たない非人間のアイデンティティを残さないためである。所有者が組織を去った後も Agent が動き続けると、その判断が成り立たない。
 - **判断**：所有者の再開で Agent を自動で再開しない。所有者の停止より前から止めていた Agent まで再開してしまうからである。
 - **判断**：伝播は User の確定とは別に行う。途中で失敗したときは、同じ操作の再実行で残った Agent を回収する。
-- **例**：EX-IDMANAGEMENT-081-01、EX-IDMANAGEMENT-081-02、EX-IDMANAGEMENT-081-03、EX-IDMANAGEMENT-081-04、EX-IDMANAGEMENT-081-05
+- **例**：EX-IDMANAGEMENT-081-01、EX-IDMANAGEMENT-081-03、EX-IDMANAGEMENT-081-04、EX-IDMANAGEMENT-081-05
 
 ### 停止
 
@@ -396,7 +396,7 @@
 Agent のトークンの発行の可否は、この機能ではなく `OAuth2` が、束縛した `OAuth2Client` のトークンの発行の境界で Agent の状態を読んで判定する。
 
 所有者の停止に伴う無効化は、User のユースケース（無効化、削除の予約、完全削除）が User を確定した後に呼ぶ。
-User を止める経路は、管理 API、ライフサイクルワークフロー、SCIM の取り込みのどれも User のユースケースを通るので、無効化はどの経路でも同じように起きる。
+User を止める経路は、管理 API と SCIM の取り込みのどちらも User のユースケースを通るので、無効化はどの経路でも同じように起きる。
 経路と組み立ては、モジュールの[アーキテクチャ](../application.md#ほかのモジュールからの-user-の停止)が扱う。
 
 ### 信頼性

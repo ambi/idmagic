@@ -75,7 +75,7 @@ func newWorkerStack(t *testing.T, newClient provisioning.TargetClientFactory) *w
 	httpadapter.Register(s.e, httpadapter.Deps{
 		Issuer: config.Issuer, Contract: spec.CurrentRuntimeContract(), Emit: deps.NewEmitFunc(s.logger),
 		TenantRepo: deps.Tenancy.TenantRepo, Tenancy: deps.Tenancy, IdManagement: deps.IdManagement,
-		IdGovernance: deps.IdGovernance, Authentication: deps.Authentication, OAuth2: deps.OAuth2,
+		Authentication: deps.Authentication, OAuth2: deps.OAuth2,
 		SigningKeys: deps.SigningKeys, DataKeys: deps.DataKeys, Application: deps.Application,
 		Provisioning: deps.Provisioning, SharedSignals: deps.SharedSignals, Notification: deps.Notification,
 		ProvisioningTargetClientFactory: newClient,
@@ -106,8 +106,8 @@ func (s *workerStack) session(t *testing.T, userID string) string {
 	return session.SessionID
 }
 
-// request は、セッション sessionID で既定のテナントの API を呼び、want の状態と JSON の本文を確かめる。
-func (s *workerStack) request(t *testing.T, sessionID, method, path string, body any, want int) map[string]any {
+// adminRequest は、初期管理者のセッションで既定のテナントの管理 API を呼び、want の状態と JSON の本文を確かめる。
+func (s *workerStack) adminRequest(t *testing.T, method, path string, body any, want int) map[string]any {
 	t.Helper()
 	var raw bytes.Buffer
 	if body != nil {
@@ -115,12 +115,12 @@ func (s *workerStack) request(t *testing.T, sessionID, method, path string, body
 			t.Fatal(err)
 		}
 	}
-	req := httptest.NewRequest(method, s.issuer+"/realms/default/api"+path, &raw)
+	req := httptest.NewRequest(method, s.issuer+"/realms/default/api/admin/v1"+path, &raw)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", s.issuer)
 	req.Header.Set("X-Csrf-Token", "worker-csrf")
 	req.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: "worker-csrf"})
-	req.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: sessionID})
+	req.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: s.admin})
 	rec := httptest.NewRecorder()
 	s.e.ServeHTTP(rec, req)
 	if rec.Code != want {
@@ -133,12 +133,6 @@ func (s *workerStack) request(t *testing.T, sessionID, method, path string, body
 		}
 	}
 	return result
-}
-
-// admin は、初期管理者のセッションで管理 API を呼ぶ。
-func (s *workerStack) adminRequest(t *testing.T, method, path string, body any, want int) map[string]any {
-	t.Helper()
-	return s.request(t, s.admin, method, "/admin/v1"+path, body, want)
 }
 
 // testClock は、テストが進められる worker の時計である。
@@ -168,7 +162,7 @@ func (s *workerStack) startWorker(t *testing.T, newClient provisioning.TargetCli
 	ctx, cancel := context.WithCancel(context.Background())
 	const interval = 20 * time.Millisecond
 	handlers := startWorker(ctx, s.deps, s.logger, newClient, workerSchedule{
-		Now: clock.Now, AccessReview: interval, LifecycleWorkflowDispatch: interval, ProvisioningDispatch: interval,
+		Now: clock.Now, ProvisioningDispatch: interval,
 		ProvisioningReconcile: interval, EphemeralSweep: interval, SharedSignalsDelivery: interval,
 	})
 	lanes := []jobsdomain.ExecutionLane{jobsdomain.LaneLatencySensitive, jobsdomain.LaneDefault, jobsdomain.LaneBulk}

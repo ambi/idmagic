@@ -19,16 +19,6 @@
 - When 管理者が `ListAdminAuditEvents` で `type=UserCreated` を検索する
 - Then 発行元プロセス (`idmagic-api` / `idmagic-worker`) にかかわらずイベントが監査ログに含まれる
 
-## Rule: REQ-AUDIT-003 管理者は workflow_id と run_id で LifecycleWorkflow の監査イベントを検索できる
-
-### Example: EX-AUDIT-003-01 通常経路
-
-- Given LifecycleWorkflow "leaver-offboarding" の WorkflowRun "run-1" が実行中である
-- When WorkflowRun "run-1" の 1 つのステップが失敗する
-- Then "LifecycleWorkflowRunPartiallyFailed" と "LifecycleWorkflowStepFailed" が発行される
-- When 管理者がフィルターに `workflow_run.id="run-1"` を指定して監査ログを検索する
-- Then "run-1" に紐づくイベントだけが返り、属性値やメール本文は含まれない
-
 ## Rule: REQ-AUDIT-004 管理者は監査ログをページ単位で閲覧でき、絞り込みを変えるとカーソルが無効になる
 
 ### Background:

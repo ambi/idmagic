@@ -40,7 +40,7 @@ const EXTRACTOR = [
   'set("actor.id", payloadString(rec.Payload, "actorUserId"))',
   'set("client.ip", payloadString(rec.Payload, "ip"))',
   'setAll("delegation.actor", payloadStrings(rec.Payload, "actorChain"))',
-  'set("workflow_step.id", payloadNumberString(rec.Payload, "stepIndex"))',
+  'set("delegation.depth", payloadNumberString(rec.Payload, "delegationDepth"))',
 ].join('\n')
 
 const DISPATCHER = [
@@ -86,7 +86,7 @@ describe('collectDeclaredEventFields', () => {
 describe('collectConsumedEventFields', () => {
   it('reads the audit extractor payload accessors', () => {
     expect(collectConsumedEventFields(new Map([['extractor.go', EXTRACTOR]]))).toEqual(
-      new Set(['actorUserId', 'ip', 'actorChain', 'stepIndex']),
+      new Set(['actorUserId', 'ip', 'actorChain', 'delegationDepth']),
     )
   })
 

@@ -121,8 +121,8 @@ CREATE TABLE tenant_brandings (
 CREATE TABLE notification_templates (
     tenant_id UUID NOT NULL,
     template_key TEXT NOT NULL CHECK (template_key IN (
-        'account_security_alert', 'access_review_request', 'email_change_confirmation', 'email_verification',
-        'lifecycle_workflow_notification', 'password_reset', 'provisioning_connection_quarantined'
+        'account_security_alert', 'email_change_confirmation', 'email_verification',
+        'password_reset', 'provisioning_connection_quarantined'
     )),
     locale TEXT NOT NULL,
     subject TEXT NOT NULL,
@@ -1390,7 +1390,6 @@ CREATE TABLE api_tokens (
             'agents:read', 'agents:write',
             'sessions:read', 'sessions:write',
             'consents:read', 'consents:write',
-            'lifecycle-workflows:read', 'lifecycle-workflows:write',
             'tenants:read', 'tenants:write',
             'settings:read', 'settings:write',
             'signing-keys:read', 'signing-keys:write',
@@ -1684,76 +1683,6 @@ CREATE TABLE csv_artifact_chunks (
     PRIMARY KEY (artifact_id, chunk_number),
     CONSTRAINT csv_artifact_chunks_artifact_id_fkey
         FOREIGN KEY (artifact_id) REFERENCES csv_artifacts(id) ON DELETE CASCADE
-);
-
-CREATE TABLE lifecycle_workflows (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    name TEXT NOT NULL,
-    description TEXT,
-    status TEXT NOT NULL CHECK (status IN ('draft', 'enabled', 'disabled', 'archived')),
-    current_revision BIGINT NOT NULL CHECK (current_revision >= 1),
-    enabled_revision BIGINT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT lifecycle_workflows_tenant_id_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
-    CONSTRAINT lifecycle_workflows_tenant_name_unique UNIQUE (tenant_id, name),
-    CONSTRAINT lifecycle_workflows_enabled_revision_consistency CHECK (
-        (status = 'enabled' AND enabled_revision IS NOT NULL) OR
-        (status <> 'enabled' AND enabled_revision IS NULL)
-    )
-);
-
-CREATE INDEX lifecycle_workflows_tenant_status_idx ON lifecycle_workflows (tenant_id, status);
-
-CREATE TABLE lifecycle_workflow_revisions (
-    workflow_id UUID NOT NULL,
-    tenant_id UUID NOT NULL,
-    revision BIGINT NOT NULL CHECK (revision >= 1),
-    trigger JSONB NOT NULL,
-    actions JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (workflow_id, revision),
-    CONSTRAINT lifecycle_workflow_revisions_workflow_fkey
-        FOREIGN KEY (workflow_id) REFERENCES lifecycle_workflows(id) ON DELETE RESTRICT,
-    CONSTRAINT lifecycle_workflow_revisions_tenant_id_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT
-);
-
-CREATE TABLE lifecycle_workflow_runs (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    workflow_id UUID NOT NULL,
-    revision BIGINT NOT NULL,
-    source_occurrence_id TEXT NOT NULL,
-    target_user_id UUID NOT NULL,
-    trigger_kind TEXT NOT NULL,
-    changed_fields JSONB NOT NULL DEFAULT '[]'::jsonb,
-    actions JSONB NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'succeeded', 'partially_failed', 'failed', 'canceled')),
-    job_id UUID,
-    triggered_at TIMESTAMPTZ NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT lifecycle_workflow_runs_tenant_id_fkey FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
-    CONSTRAINT lifecycle_workflow_runs_workflow_fkey FOREIGN KEY (workflow_id) REFERENCES lifecycle_workflows(id) ON DELETE RESTRICT,
-    CONSTRAINT lifecycle_workflow_runs_target_user_fkey FOREIGN KEY (target_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-    CONSTRAINT lifecycle_workflow_runs_occurrence_unique UNIQUE (tenant_id, workflow_id, revision, source_occurrence_id, target_user_id)
-);
-
-CREATE INDEX lifecycle_workflow_runs_unenqueued_idx ON lifecycle_workflow_runs (triggered_at) WHERE status = 'queued' AND job_id IS NULL;
-
-CREATE TABLE lifecycle_workflow_steps (
-    run_id UUID NOT NULL,
-    step_index INTEGER NOT NULL CHECK (step_index >= 0),
-    action JSONB NOT NULL,
-    outcome TEXT NOT NULL CHECK (outcome IN ('pending', 'changed', 'no_op', 'failed', 'canceled')),
-    error_code TEXT,
-    completed_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    PRIMARY KEY (run_id, step_index),
-    CONSTRAINT lifecycle_workflow_steps_run_fkey FOREIGN KEY (run_id) REFERENCES lifecycle_workflow_runs(id) ON DELETE CASCADE
 );
 
 CREATE TABLE provisioning_connections (
@@ -2242,25 +2171,3 @@ CREATE TABLE authorization_write_versions (
     CONSTRAINT authorization_write_versions_tenant_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
 );
-
-CREATE TABLE access_review_plans (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-    enabled BOOLEAN NOT NULL,
-    next_start_at TIMESTAMPTZ,
-    data JSONB NOT NULL,
-    UNIQUE (tenant_id, id)
-);
-CREATE INDEX access_review_plans_due_idx ON access_review_plans (next_start_at) WHERE enabled;
-
-CREATE TABLE access_reviews (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    plan_id UUID NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('open', 'applying', 'completed')),
-    started_at TIMESTAMPTZ NOT NULL,
-    data JSONB NOT NULL,
-    FOREIGN KEY (tenant_id, plan_id) REFERENCES access_review_plans(tenant_id, id) ON DELETE CASCADE
-);
-CREATE INDEX access_reviews_plan_idx ON access_reviews (tenant_id, plan_id, started_at DESC);
-CREATE INDEX access_reviews_active_idx ON access_reviews (status) WHERE status <> 'completed';

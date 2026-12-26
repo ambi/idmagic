@@ -10,11 +10,9 @@ import {
   IconNetwork,
   IconPlugConnected,
   IconRobot,
-  IconRoute,
   IconServer,
   IconSettings,
   IconShieldLock,
-  IconUserCheck,
   IconUsers,
   IconUsersGroup,
   IconUserShield,
@@ -28,8 +26,6 @@ export type AdminNavKey =
   | 'users'
   | 'groups'
   | 'agents'
-  | 'workflows'
-  | 'access-reviews'
   | 'roles'
   | 'applications'
   | 'provisioning'
@@ -173,21 +169,6 @@ const entries: readonly AdminNavEntry[] = [
     label: (t) => t.roles,
     icon: IconUserShield,
     path: '/admin/roles',
-  },
-  {
-    key: 'workflows',
-    group: 'governance',
-    label: (t) => t.workflows,
-    icon: IconRoute,
-    path: '/admin/lifecycle-workflows',
-    pageKind: 'admin-lifecycle-workflows',
-  },
-  {
-    key: 'access-reviews',
-    group: 'governance',
-    label: (t) => t.accessReviews,
-    icon: IconUserCheck,
-    path: '/admin/access-reviews',
   },
   {
     key: 'consents',

@@ -13,6 +13,25 @@ enum AttributeType {
 }
 
 
+@doc("User の運用上の状態。")
+enum UserStatus {
+  Active: "active",
+  Disabled: "disabled",
+  PendingDeletion: "pending_deletion",
+  Deleted: "deleted",
+}
+
+
+@doc("次のサインインでユーザーに強制するアクション。")
+enum RequiredAction {
+  UpdatePassword: "update_password",
+  VerifyEmail: "verify_email",
+  ConfigureTotp: "configure_totp",
+  UpdateProfile: "update_profile",
+  TermsAndConditions: "terms_and_conditions",
+}
+
+
 @doc("Group のメンバーシップの管理の方法。作成後は変えられない。")
 enum GroupMembershipType {
   manual: "manual",

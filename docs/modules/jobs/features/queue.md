@@ -75,15 +75,10 @@
 - Jobs は、ジョブを少なくとも 1 回配送し、開始の順序と完了の順序を保証しない。
 - **例**：EX-JOBS-002-01
 
-#### REQ-JOBS-007 同じ dedup_key の lifecycle_workflow_run は重複して投入されない
+#### REQ-JOBS-007 同じ dedup_key のジョブは重複して投入されない
 
 - `(tenant_id, dedup_key)` に一致する終端でないジョブがある間、同じ `dedup_key` の投入を受けたとき、Jobs は、新しいジョブを作らず、既存のジョブの参照を返す。
 - **例**：EX-JOBS-007-01
-
-#### REQ-JOBS-008 API プロセスでの投入に失敗しても定期ディスパッチャーが未関連付けの実行を回収する
-
-- `worker` のプロセスの定期のディスパッチャーが `job_id` のない `queued` の実行を走査したとき、Jobs は、`dedup_key=lifecycle-workflow-run:{run_id}` でジョブを投入させ、その実行に関連付けさせる。
-- **例**：EX-JOBS-008-01
 
 ### worker によるジョブの実行
 
@@ -158,9 +153,6 @@ PostgreSQL では `FOR UPDATE SKIP LOCKED` を同じ文の `running` への更�
 ポーリングを採る理由は、[永続キューの設計判断](../decisions.md#永続キューを-postgresql-に置き-for-update-skip-locked-でリースする)に記す。
 
 `dedup_key` の一意性は、アプリケーションの検査ではなく部分一意索引が保証するので、同時に投入した二つの要求のうち片方だけがレコードを作る。
-
-`worker` の中のライフサイクルワークフローの割り当ての処理は、定期のバッチではなく回復の経路である。
-同じトランザクションで確定したものの Job と関連付けられなかった `WorkflowRun` を走査し直し、永続キューへ安全に引き渡す。
 
 ### 信頼性
 

@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -65,7 +64,6 @@ func (w *writes) create(inTransaction func(body func(pgx.Tx) error) error, apply
 		if tx != nil {
 			db := postgres.BindTransaction(tx)
 			identity = idmanagement.NewPostgresModule(db)
-			identity.UserMutationCommitter = idgovernance.NewPostgresModule(db, identity.UserRepo, idmanagement.UserWriterInTx).UserMutationCommitter
 			lifecycle.QuotaRepo = tenancy.QuotaRepositoryInTx(tx)
 			lifecycle.AttrSchemaRepo = identity.AttrSchemaRepo
 		}

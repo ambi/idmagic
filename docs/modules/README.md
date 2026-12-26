@@ -67,7 +67,6 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
 | [IdManagement](identity-management/README.md) | `idmagic/idmanagement` | User、Group、Agent、プロフィール、属性定義の管理、アイデンティティのライフサイクル |
-| [IdGovernance](identity-governance/README.md) | `idmagic/idgovernance` | LifecycleWorkflow とアクセスの見直しのポリシーとオーケストレーション |
 | [Sourcing](sourcing/README.md) | `idmagic/sourcing` | 上流の権威からの内向きアイデンティティ取り込み |
 | [DirectoryConnector](directory-connector/README.md) | `idmagic/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位。`testing_connector`、`testing_openldap`、`testing_sambaad` は組み立て地点のテストが Connector と LDAP の試験サーバーを動かすための部品 |
 | [Provisioning](provisioning/README.md) | `idmagic/provisioning` | IdMagic を正とする外向き SCIM プロビジョニング。`testing_scim` はテスト用の下流 HTTP クライアントの組み立て専用 |
@@ -139,8 +138,6 @@ IdMagic とは別に配布する製品である。
 | Authentication | SignInPolicy | 使う | 認証事実を渡して評価 |
 | Authentication | Tenancy | 使う | 設定とデフォルト値を利用 |
 | ClaimMapping | IdManagement | 使う | 属性定義を利用 |
-| IdGovernance | Application | 使う | 割り当ての更新を依頼 |
-| IdGovernance | IdManagement | 使う | User、Group の所属と Agent の状態の更新を依頼 |
 | OAuth2 | Application | 使う | アクセスを判定 |
 | OAuth2 | Authentication | 使う | 認証結果を利用 |
 | OAuth2 | ClaimMapping | 使う | クレームを組み立て |
@@ -162,7 +159,6 @@ IdMagic とは別に配布する製品である。
 | Frontend | IdManagement | 公開契約 | User と Group の管理 HTTP |
 | Frontend | OAuth2 | 公開契約 | OIDC RP として認可を要求 |
 | IdManagement | Authentication | 使う | 資格情報の更新と削除を依頼 |
-| IdManagement | IdGovernance | 使う | User の変更時にワークフローを捕捉 |
 | IdManagement | OAuth2 | 使う | 同意の照会と削除を依頼 |
 | IdManagement | Provisioning | 使う | 確定後に同期を通知 |
 | IdManagement | SharedSignals | 使う | Agent と所有者の停止を通知 |

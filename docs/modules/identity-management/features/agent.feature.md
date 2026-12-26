@@ -160,13 +160,6 @@
 - Then "deploy-bot" は `Disabled` になり、`AgentDisabled` が発行される
 - And "old-bot" は `Killed` のままである
 
-### Example: EX-IDMANAGEMENT-081-02 ライフサイクルワークフローによる所有者の無効化
-
-- Given ユーザー "alice" は `Active` の Agent "deploy-bot" を所有する
-- When ライフサイクルワークフローの `disable_user` の手順が "alice" を無効化する
-- Then "alice" は `Disabled` になり、`UserDisabled` が発行される
-- And "deploy-bot" は `Disabled` になる
-
 ### Example: EX-IDMANAGEMENT-081-03 SCIM による所有者の無効化
 
 - Given ユーザー "alice" は `Active` の Agent "deploy-bot" を所有する

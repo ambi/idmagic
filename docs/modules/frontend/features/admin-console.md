@@ -142,7 +142,7 @@
 | ディレクトリ / Directory | ユーザー、グループ、エージェント、ユーザー属性、グループ属性、ディレクトリ同期 |
 | アプリケーション / Applications | アプリケーション、Cross App Access、MCP サーバー、プロビジョニング |
 | セキュリティ / Security | サインインポリシー、外部 ID プロバイダー、ロール |
-| ガバナンス / Governance | ライフサイクルワークフロー、アクセスの見直し、同意と委任 |
+| ガバナンス / Governance | 同意と委任 |
 | 運用と設定 / Operations and settings | 監査イベント、非同期ジョブ、署名鍵、API アクセストークン、設定 |
 
 各領域に置く理由は次のとおりである。
@@ -153,7 +153,7 @@
 - Cross App Access は訳さず、機能名として原表記で表示する。日本語の「アプリ間アクセス」は直訳で中身が伝わらず、「ID 連携」はシングルサインオンやフェデレーションと紛れる。Okta の日本語の文書も原表記を使い、各アプリの「接続の管理」で設定する（2026-12-19 に [Cross App Accessを構成する](https://help.okta.com/oie/ja-jp/Content/Topics/apps/apps-cross-app-access.htm)で確認した）。
 - セキュリティは、利用者のサインインの方針と信頼設定（外部 ID プロバイダー）、管理権限のロールを扱う。
 - API アクセストークンは、管理者本人が管理 API の自動化に使う資格情報であり、認証の方針ではないので、運用と設定に置く。
-- ガバナンスは、主体とアプリケーションを横断する権限の継続的な管理をまとめる。ワークフローは人のライフサイクルを自動化し、アクセスの見直しは権限の維持と失効を判断し、同意と委任は本人の同意と Agent への委任を確かめて取り消す。
+- ガバナンスは、主体とアプリケーションを横断する権限の継続的な管理をまとめる。同意と委任は、本人の同意と Agent への委任を確かめて取り消す。
 
 Okta（Directory、Applications and Resources、Security、Identity Governance）、Microsoft Entra（Entra ID と ID Governance）、PingOne（Directory、Applications、Integrations）、Keycloak（Manage と Configure）は、いずれも管理対象と業務の領域で入口を分ける（2026-12-19 に各社の公式文書で確認した。比較は issue #218 にある）。
 使い方ごとの入口の画面は、関連する操作が一か所に集まる一方で、同じ管理画面への入口が二つになる。

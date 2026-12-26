@@ -14,7 +14,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/audit"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/datakeys"
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	"github.com/ambi/idmagic/idmagic/oauth2"
@@ -37,7 +36,6 @@ type Dependencies struct {
 	Idempotency      *idempotency.Ledger
 	Tenancy          tenancy.Module
 	IdManagement     idmanagement.Module
-	IdGovernance     idgovernance.Module
 	Authentication   authentication.Module
 	OAuth2           oauth2.Module
 	SigningKeys      signingkeys.Module

@@ -158,18 +158,6 @@ erDiagram
     }
     csv_artifact_chunks {
     }
-    lifecycle_workflows {
-    }
-    lifecycle_workflow_revisions {
-    }
-    lifecycle_workflow_runs {
-    }
-    lifecycle_workflow_steps {
-    }
-    access_review_plans {
-    }
-    access_reviews {
-    }
     scim_user_refs {
     }
     scim_group_refs {
@@ -251,13 +239,6 @@ erDiagram
     directory_ingestion_runs ||--o{ directory_ingestion_group_members : 送られたメンバーを記録する
     tenants ||--o{ csv_artifacts : CSV成果物を持つ
     csv_artifacts ||--o{ csv_artifact_chunks : 分割片を持つ
-    tenants ||--o{ lifecycle_workflows : ワークフローを持つ
-    lifecycle_workflows ||--o{ lifecycle_workflow_revisions : 改訂する
-    lifecycle_workflows ||--o{ lifecycle_workflow_runs : 実行する
-    users ||--o{ lifecycle_workflow_runs : 対象になる
-    lifecycle_workflow_runs ||--o{ lifecycle_workflow_steps : 手順を持つ
-    tenants ||--o{ access_review_plans : 見直し計画を持つ
-    access_review_plans ||--o{ access_reviews : 見直しを実施する
     applications ||--o| provisioning_connections : 接続を持つ
     tenants ||--o{ provisioning_connections : 接続を分離する
     provisioning_connections ||--o{ provisioning_remote_links : 遠隔主体を結ぶ
@@ -285,12 +266,6 @@ erDiagram
 | `agent_observations` | IdManagement | 非キーカラム | 外部の発見器が報告した未確認の観測と、管理者の決定。認可とトークンの発行は読まない |
 | `csv_artifacts` | IdManagement | 非キーカラム | CSV インポートの入力と結果の成果物。本体は分割片に置く |
 | `csv_artifact_chunks` | IdManagement | なし | 成果物の本体を分けた断片 |
-| `lifecycle_workflows` | IdGovernance | 非キーカラム | 利用者の変化を契機に実行するワークフローの定義 |
-| `lifecycle_workflow_revisions` | IdGovernance | 非キーカラム | ワークフロー定義の改訂。実行は開始時の改訂を固定して参照する |
-| `lifecycle_workflow_runs` | IdGovernance | 非キーカラム | 一人の利用者に対するワークフローの一回の実行 |
-| `lifecycle_workflow_steps` | IdGovernance | なし | 実行の各手順の結果 |
-| `access_review_plans` | IdGovernance | 非キーカラム | アクセスの見直し計画と次回の開始時刻 |
-| `access_reviews` | IdGovernance | 非キーカラム | 各回の対象、判断、通知と失効の適用結果 |
 | `scim_user_refs` | Sourcing | 複合主キーの一部 | SCIM クライアントが指定した外部 ID と利用者の対応 |
 | `scim_group_refs` | Sourcing | 複合主キーの一部 | SCIM クライアントが指定した外部 ID とグループの対応 |
 | `directory_connectors` | Sourcing | 非キーカラム | 閉域のディレクトリから取り込む Directory Connector の登録と状態 |
@@ -688,7 +663,7 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 
 適用状況：
 
-- バージョンによる検出を持つ管理 API は、ライフサイクルワークフローの `expected_revision` だけである。ほかの Aggregate の編集は後勝ちである。
+- バージョンによる検出を持つ管理 API はない。条件付きリクエストを使わない編集は後勝ちである。
 - IdP の Discovery は、保存を伴わない設定の入力支援である。取得処理は接続の書き手ではなく、管理者による通常の作成と編集だけが設定を保存する。
 
 ## キーセット方式の一覧の索引

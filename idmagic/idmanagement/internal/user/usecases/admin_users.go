@@ -68,10 +68,6 @@ type AdminUserDeps struct {
 	Emit                    func(spec.DomainEvent) error
 	// Revocation は、User と所有する Agent を止めたイベントでアクセスを失効させる。止める操作に必須である。
 	Revocation userports.AccessRevocationReactor
-	// UserMutationCommitter は User mutation を確定させる境界 port。IdGovernance が
-	// 実装し、User 保存と派生する LifecycleWorkflow run 生成を同一トランザクションで
-	// 確定する。nil のとき UserRepo.Save に fallback する。
-	UserMutationCommitter userports.UserMutationCommitter
 	// SoftDeleteGraceSeconds は soft-delete の猶予期間 (秒)。0 のとき
 	// UserSoftDeleteGracePeriodSeconds を既定として使う。テストで短縮するために注入する。
 	SoftDeleteGraceSeconds int
@@ -163,67 +159,59 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 	}, idmusecases.NormalizedNow(in.Now))
 }
 
-// captureUserMutation persists the mutated user and any governance side effects
-// (lifecycle workflow runs) atomically. When a UserMutationCommitter is wired,
-// IdGovernance owns the transactional capture; the nil fallback keeps
-// lightweight unit-test wiring usable.
-func captureUserMutation(ctx context.Context, deps AdminUserDeps, before, after *userdomain.User, changed []string, now time.Time, checks ...func(*userdomain.User) error) error {
-	var apply userports.UserChange
-	if len(checks) > 0 && checks[0] != nil {
-		apply = func(current *userdomain.User) (bool, error) {
-			if current.TenantID != after.TenantID {
-				return false, idmusecases.ErrUserNotFound
-			}
-			if err := checks[0](current); err != nil {
-				return false, err
-			}
-			if before.PreferredUsername != after.PreferredUsername {
-				current.PreferredUsername = after.PreferredUsername
-			}
-			if !idmusecases.EqualOptionalString(before.Name, after.Name) {
-				current.Name = after.Name
-			}
-			if !idmusecases.EqualOptionalString(before.GivenName, after.GivenName) {
-				current.GivenName = after.GivenName
-			}
-			if !idmusecases.EqualOptionalString(before.FamilyName, after.FamilyName) {
-				current.FamilyName = after.FamilyName
-			}
-			if !idmusecases.EqualOptionalString(before.Email, after.Email) {
-				current.Email = after.Email
-			}
-			if before.EmailVerified != after.EmailVerified {
-				current.EmailVerified = after.EmailVerified
-			}
-			if !slices.Equal(before.Roles, after.Roles) {
-				current.Roles = after.Roles
-			}
-			if !reflect.DeepEqual(before.Attributes, after.Attributes) {
-				current.Attributes = after.Attributes
-			}
-			if before.Lifecycle.Status != after.Lifecycle.Status {
-				current.Lifecycle.Status = after.Lifecycle.Status
-				current.Lifecycle.StatusChangedAt = after.Lifecycle.StatusChangedAt
-			}
-			current.UpdatedAt = after.UpdatedAt
-			*after = *current
-			return true, after.Validate()
-		}
-	}
-	if deps.UserMutationCommitter == nil {
-		if apply != nil {
-			current, err := deps.UserRepo.Update(ctx, after.ID, apply)
-			if err == nil && current == nil {
-				return kernel.ErrPreconditionFailed
-			}
-			if err == nil {
-				*after = *current
-			}
-			return err
-		}
+// saveUserChange は before から after への変更を保存する。check があれば、最新の User を排他して条件を確かめ、
+// 変わった項目だけを当てて after を保存後の値にする。check が nil なら after をそのまま保存する。
+func saveUserChange(ctx context.Context, deps AdminUserDeps, before, after *userdomain.User, check func(*userdomain.User) error) error {
+	if check == nil {
 		return deps.UserRepo.Save(ctx, after)
 	}
-	return deps.UserMutationCommitter.CommitUserMutation(ctx, userports.UserMutation{Apply: apply, Before: before, After: after, Changed: changed, Now: now})
+	saved, err := deps.UserRepo.Update(ctx, after.ID, func(current *userdomain.User) (bool, error) {
+		if current.TenantID != after.TenantID {
+			return false, idmusecases.ErrUserNotFound
+		}
+		if err := check(current); err != nil {
+			return false, err
+		}
+		if before.PreferredUsername != after.PreferredUsername {
+			current.PreferredUsername = after.PreferredUsername
+		}
+		if !idmusecases.EqualOptionalString(before.Name, after.Name) {
+			current.Name = after.Name
+		}
+		if !idmusecases.EqualOptionalString(before.GivenName, after.GivenName) {
+			current.GivenName = after.GivenName
+		}
+		if !idmusecases.EqualOptionalString(before.FamilyName, after.FamilyName) {
+			current.FamilyName = after.FamilyName
+		}
+		if !idmusecases.EqualOptionalString(before.Email, after.Email) {
+			current.Email = after.Email
+		}
+		if before.EmailVerified != after.EmailVerified {
+			current.EmailVerified = after.EmailVerified
+		}
+		if !slices.Equal(before.Roles, after.Roles) {
+			current.Roles = after.Roles
+		}
+		if !reflect.DeepEqual(before.Attributes, after.Attributes) {
+			current.Attributes = after.Attributes
+		}
+		if before.Lifecycle.Status != after.Lifecycle.Status {
+			current.Lifecycle.Status = after.Lifecycle.Status
+			current.Lifecycle.StatusChangedAt = after.Lifecycle.StatusChangedAt
+		}
+		current.UpdatedAt = after.UpdatedAt
+		*after = *current
+		return true, after.Validate()
+	})
+	if err != nil {
+		return err
+	}
+	if saved == nil {
+		return kernel.ErrPreconditionFailed
+	}
+	*after = *saved
+	return nil
 }
 
 type UpdateUserInput struct {
@@ -350,7 +338,7 @@ func updateUser(ctx context.Context, deps AdminUserDeps, in UpdateUserInput, fro
 	if err := updated.Validate(); err != nil {
 		return nil, err
 	}
-	if err := captureUserMutation(ctx, deps, user, &updated, changed, now, in.CheckCurrent); err != nil {
+	if err := saveUserChange(ctx, deps, user, &updated, in.CheckCurrent); err != nil {
 		return nil, err
 	}
 	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
@@ -408,7 +396,7 @@ func SetUserDisabled(
 		updated.Lifecycle.StatusChangedAt = &now
 	}
 	updated.UpdatedAt = now
-	if err := captureUserMutation(ctx, deps, user, &updated, []string{"status"}, now); err != nil {
+	if err := saveUserChange(ctx, deps, user, &updated, nil); err != nil {
 		return nil, err
 	}
 	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
@@ -492,20 +480,19 @@ func SetUserRequiredAction(
 	action idmdomain.RequiredAction,
 	now time.Time,
 ) (*userdomain.User, error) {
-	user, _, err := setUserRequiredAction(ctx, deps, actorUserID, targetUserID, action, true, now)
-	return user, err
+	return setUserRequiredAction(ctx, deps, actorUserID, targetUserID, action, true, now)
 }
 
-func setUserRequiredAction(ctx context.Context, deps AdminUserDeps, actorUserID, targetUserID string, action idmdomain.RequiredAction, required bool, now time.Time) (*userdomain.User, bool, error) {
+func setUserRequiredAction(ctx context.Context, deps AdminUserDeps, actorUserID, targetUserID string, action idmdomain.RequiredAction, required bool, now time.Time) (*userdomain.User, error) {
 	if !action.Valid() {
-		return nil, false, ErrInvalidRequiredAction
+		return nil, ErrInvalidRequiredAction
 	}
 	user, err := loadTenantUser(ctx, deps, targetUserID)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if slices.Contains(user.Lifecycle.RequiredActions, action) == required {
-		return user, false, nil
+		return user, nil
 	}
 	updated := *user
 	var event spec.DomainEvent
@@ -519,15 +506,15 @@ func setUserRequiredAction(ctx context.Context, deps AdminUserDeps, actorUserID,
 	}
 	updated.UpdatedAt = now
 	if err := updated.Validate(); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := deps.UserRepo.Save(ctx, &updated); err != nil {
-		return nil, false, err
+		return nil, err
 	}
 	if err := idmusecases.AdminEmit(deps.Emit, event); err != nil {
-		return nil, true, err
+		return nil, err
 	}
-	return &updated, true, nil
+	return &updated, nil
 }
 
 // ClearUserRequiredAction は強制アクションを解除する (admin 専用)。
@@ -540,8 +527,7 @@ func ClearUserRequiredAction(
 	action idmdomain.RequiredAction,
 	now time.Time,
 ) (*userdomain.User, error) {
-	user, _, err := setUserRequiredAction(ctx, deps, actorUserID, targetUserID, action, false, now)
-	return user, err
+	return setUserRequiredAction(ctx, deps, actorUserID, targetUserID, action, false, now)
 }
 
 // loadTenantUser は現在のテナント内の user を取得する。存在しない / 別テナントなら
@@ -763,7 +749,7 @@ func SoftDeleteUser(ctx context.Context, deps AdminUserDeps, in SoftDeleteUserIn
 	if err := updated.Validate(); err != nil {
 		return err
 	}
-	if err := captureUserMutation(ctx, deps, user, &updated, []string{"status"}, now, in.CheckCurrent); err != nil {
+	if err := saveUserChange(ctx, deps, user, &updated, in.CheckCurrent); err != nil {
 		return err
 	}
 	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {
@@ -803,7 +789,7 @@ func RestoreUser(
 	updated.Lifecycle.Status = idmdomain.UserStatusActive
 	updated.Lifecycle.StatusChangedAt = &now
 	updated.UpdatedAt = now
-	if err := captureUserMutation(ctx, deps, user, &updated, []string{"status"}, now); err != nil {
+	if err := saveUserChange(ctx, deps, user, &updated, nil); err != nil {
 		return nil, err
 	}
 	if err := syncDynamicGroups(ctx, deps, &updated, now); err != nil {

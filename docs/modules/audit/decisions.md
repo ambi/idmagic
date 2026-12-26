@@ -73,7 +73,6 @@ Go で定義した一つの登録簿を一次情報源とする。
 
 | 要件 | 機能仕様 |
 | --- | --- |
-| REQ-AUDIT-003 | [監査イベントの検索](features/event-search.md) |
 | REQ-AUDIT-005 | [監査イベントの検索](features/event-search.md) |
 
 <a id="adr-audit-003"></a>

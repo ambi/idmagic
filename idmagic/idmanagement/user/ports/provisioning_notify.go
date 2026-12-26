@@ -8,7 +8,7 @@ import (
 // ProvisioningTrigger is the User lifecycle trigger IdManagement reports to
 // outbound Provisioning after committing a mutation
 // (docs/modules/provisioning/ §deprovision セマンティクス trigger 列). This is
-// an IdManagement-owned vocabulary (mirrors idmports.UserMutationCommitter):
+// an IdManagement-owned vocabulary:
 // IdManagement must not import idmagic/provisioning (Provisioning already
 // imports IdManagement, and module dependencies must stay acyclic).
 // idmagic/provisioning/usecases implements ProvisioningNotifier and translates

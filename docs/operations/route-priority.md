@@ -49,41 +49,40 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | 18 | `/api/admin/v1/groups/{}/members/exports` | 接頭辞 | `management_bulk` |
 | 19 | `/api/admin/v1/groups/{}/members/imports` | 接頭辞 | `management_bulk` |
 | 20 | `/api/admin/v1/groups/{}/dynamic-rule/preview` | 接頭辞 | `management_bulk` |
-| 21 | `/api/admin/v1/lifecycle-workflows/{}/dry-run` | 接頭辞 | `management_bulk` |
-| 22 | `/api/admin/v1/applications/{}/provisioning/full-resync` | 接頭辞 | `management_bulk` |
-| 23 | `/api/account/v1/data-export` | 接頭辞 | `management_bulk` |
-| 24 | `/authorize` | 接頭辞 | `interactive_auth` |
-| 25 | `/token` | 接頭辞 | `interactive_auth` |
-| 26 | `/introspect` | 接頭辞 | `interactive_auth` |
-| 27 | `/resource-access/approval` | 接頭辞 | `interactive_auth` |
-| 28 | `/revoke` | 接頭辞 | `interactive_auth` |
-| 29 | `/userinfo` | 接頭辞 | `interactive_auth` |
-| 30 | `/par` | 接頭辞 | `interactive_auth` |
-| 31 | `/bc-authorize` | 接頭辞 | `interactive_auth` |
-| 32 | `/device_authorization` | 接頭辞 | `interactive_auth` |
-| 33 | `/end_session` | 接頭辞 | `interactive_auth` |
-| 34 | `/session/check` | 接頭辞 | `interactive_auth` |
-| 35 | `/.well-known` | 接頭辞 | `interactive_auth` |
-| 36 | `/jwks` | 接頭辞 | `interactive_auth` |
-| 37 | `/api/auth` | 接頭辞 | `interactive_auth` |
-| 38 | `/saml` | 接頭辞 | `interactive_auth` |
-| 39 | `/wsfed` | 接頭辞 | `interactive_auth` |
-| 40 | `/trust` | 接頭辞 | `interactive_auth` |
-| 41 | `/federationmetadata` | 接頭辞 | `interactive_auth` |
-| 42 | `/api/branding` | 接頭辞 | `interactive_auth` |
-| 43 | `/tenant-branding-assets` | 接頭辞 | `interactive_auth` |
-| 44 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
-| 45 | `/register` | 接頭辞 | `management` |
-| 46 | `/api/admin/v1` | 接頭辞 | `management` |
-| 47 | `/api/account/v1` | 接頭辞 | `management` |
-| 48 | `/scim/v2` | 接頭辞 | `management` |
-| 49 | `/ssf` | 接頭辞 | `management` |
-| 50 | `/directory-connector/v1` | 接頭辞 | `management` |
-| 51 | `/application-icons` | 接頭辞 | `management` |
+| 21 | `/api/admin/v1/applications/{}/provisioning/full-resync` | 接頭辞 | `management_bulk` |
+| 22 | `/api/account/v1/data-export` | 接頭辞 | `management_bulk` |
+| 23 | `/authorize` | 接頭辞 | `interactive_auth` |
+| 24 | `/token` | 接頭辞 | `interactive_auth` |
+| 25 | `/introspect` | 接頭辞 | `interactive_auth` |
+| 26 | `/resource-access/approval` | 接頭辞 | `interactive_auth` |
+| 27 | `/revoke` | 接頭辞 | `interactive_auth` |
+| 28 | `/userinfo` | 接頭辞 | `interactive_auth` |
+| 29 | `/par` | 接頭辞 | `interactive_auth` |
+| 30 | `/bc-authorize` | 接頭辞 | `interactive_auth` |
+| 31 | `/device_authorization` | 接頭辞 | `interactive_auth` |
+| 32 | `/end_session` | 接頭辞 | `interactive_auth` |
+| 33 | `/session/check` | 接頭辞 | `interactive_auth` |
+| 34 | `/.well-known` | 接頭辞 | `interactive_auth` |
+| 35 | `/jwks` | 接頭辞 | `interactive_auth` |
+| 36 | `/api/auth` | 接頭辞 | `interactive_auth` |
+| 37 | `/saml` | 接頭辞 | `interactive_auth` |
+| 38 | `/wsfed` | 接頭辞 | `interactive_auth` |
+| 39 | `/trust` | 接頭辞 | `interactive_auth` |
+| 40 | `/federationmetadata` | 接頭辞 | `interactive_auth` |
+| 41 | `/api/branding` | 接頭辞 | `interactive_auth` |
+| 42 | `/tenant-branding-assets` | 接頭辞 | `interactive_auth` |
+| 43 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
+| 44 | `/register` | 接頭辞 | `management` |
+| 45 | `/api/admin/v1` | 接頭辞 | `management` |
+| 46 | `/api/account/v1` | 接頭辞 | `management` |
+| 47 | `/scim/v2` | 接頭辞 | `management` |
+| 48 | `/ssf` | 接頭辞 | `management` |
+| 49 | `/directory-connector/v1` | 接頭辞 | `management` |
+| 50 | `/application-icons` | 接頭辞 | `management` |
 
 ## `management_bulk`
 
-経路の数：39
+経路の数：38
 
 | 経路 | メソッド |
 | --- | --- |
@@ -112,7 +111,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/groups/{group_id}/members/imports` | POST |
 | `/api/admin/v1/groups/{group_id}/members/imports/{job_id}` | GET |
 | `/api/admin/v1/groups/{group_id}/members/imports/{preview_job_id}/apply` | POST |
-| `/api/admin/v1/lifecycle-workflows/{workflow_id}/dry-run` | POST |
 | `/api/admin/v1/system/audit-events` | GET |
 | `/api/admin/v1/system/audit-events/export` | GET |
 | `/api/admin/v1/system/audit-events/exports` | GET, POST |
@@ -129,12 +127,10 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：236
+経路の数：224
 
 | 経路 | メソッド |
 | --- | --- |
-| `/api/account/v1/access-reviews` | GET |
-| `/api/account/v1/access-reviews/{review_id}/items/{item_id}` | POST |
 | `/api/account/v1/agent-delegations` | GET, POST |
 | `/api/account/v1/agent-delegations/{agent_id}/revoke` | POST |
 | `/api/account/v1/api-tokens` | GET, POST |
@@ -170,9 +166,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/account/v1/trusted-devices` | GET |
 | `/api/account/v1/trusted-devices/revoke-all` | POST |
 | `/api/account/v1/trusted-devices/{id}/revoke` | POST |
-| `/api/admin/v1/access-review-plans` | GET, POST |
-| `/api/admin/v1/access-review-plans/{plan_id}` | DELETE, PUT |
-| `/api/admin/v1/access-review-plans/{plan_id}/reviews` | GET |
 | `/api/admin/v1/agent-delegations` | GET |
 | `/api/admin/v1/agent-guardrail-default` | DELETE, GET, PUT |
 | `/api/admin/v1/agent-inventory` | GET |
@@ -266,13 +259,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/keys/rotate` | POST |
 | `/api/admin/v1/keys/{kid}` | GET |
 | `/api/admin/v1/keys/{kid}/disable` | POST |
-| `/api/admin/v1/lifecycle-workflow-runs/{run_id}` | GET |
-| `/api/admin/v1/lifecycle-workflow-runs/{run_id}/retry` | POST |
-| `/api/admin/v1/lifecycle-workflows` | GET, POST |
-| `/api/admin/v1/lifecycle-workflows/{workflow_id}` | DELETE, GET, PUT |
-| `/api/admin/v1/lifecycle-workflows/{workflow_id}/disable` | POST |
-| `/api/admin/v1/lifecycle-workflows/{workflow_id}/enable` | POST |
-| `/api/admin/v1/lifecycle-workflows/{workflow_id}/runs` | GET |
 | `/api/admin/v1/mcp-assignments` | GET, POST |
 | `/api/admin/v1/mcp-assignments/check` | POST |
 | `/api/admin/v1/mcp-resource-servers` | GET, POST |

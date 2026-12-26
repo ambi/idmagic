@@ -865,25 +865,6 @@ func (ConfirmTotpEnrollment) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
-// CreateAccessReviewPlan は操作 CreateAccessReviewPlan が宣言した状態コードの応答だけを書く。
-type CreateAccessReviewPlan struct{}
-
-func (CreateAccessReviewPlan) Status201(c *echo.Context, body Body) error {
-	return body.writeWith(c, 201)
-}
-
-func (CreateAccessReviewPlan) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (CreateAccessReviewPlan) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (CreateAccessReviewPlan) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // CreateAdminApplication は操作 CreateAdminApplication が宣言した状態コードの応答だけを書く。
 type CreateAdminApplication struct{}
 
@@ -1196,29 +1177,6 @@ func (CreateIdentityProviderConnection) Status422(c *echo.Context, body Body) er
 	return body.writeWith(c, 422)
 }
 
-// CreateLifecycleWorkflow は操作 CreateLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type CreateLifecycleWorkflow struct{}
-
-func (CreateLifecycleWorkflow) Status201(c *echo.Context, body Body) error {
-	return body.writeWith(c, 201)
-}
-
-func (CreateLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (CreateLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (CreateLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (CreateLifecycleWorkflow) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
 // CreateRoleDefinition は操作 CreateRoleDefinition が宣言した状態コードの応答だけを書く。
 type CreateRoleDefinition struct{}
 
@@ -1412,29 +1370,6 @@ func (CreateWagProvider) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// DecideAccessReview は操作 DecideAccessReview が宣言した状態コードの応答だけを書く。
-type DecideAccessReview struct{}
-
-func (DecideAccessReview) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (DecideAccessReview) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DecideAccessReview) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DecideAccessReview) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DecideAccessReview) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
 // DecideMyApprovalRequest は操作 DecideMyApprovalRequest が宣言した状態コードの応答だけを書く。
 type DecideMyApprovalRequest struct{}
 
@@ -1452,29 +1387,6 @@ func (DecideMyApprovalRequest) Status401(c *echo.Context, body Body) error {
 
 func (DecideMyApprovalRequest) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
-}
-
-// DeleteAccessReviewPlan は操作 DeleteAccessReviewPlan が宣言した状態コードの応答だけを書く。
-type DeleteAccessReviewPlan struct{}
-
-func (DeleteAccessReviewPlan) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (DeleteAccessReviewPlan) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DeleteAccessReviewPlan) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DeleteAccessReviewPlan) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DeleteAccessReviewPlan) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
 }
 
 // DeleteAdminAgentGuardrailDefault は操作 DeleteAdminAgentGuardrailDefault が宣言した状態コードの応答だけを書く。
@@ -1768,29 +1680,6 @@ func (DeleteIdentityProviderConnection) Status403(c *echo.Context, body Body) er
 }
 
 func (DeleteIdentityProviderConnection) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
-// DeleteLifecycleWorkflow は操作 DeleteLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type DeleteLifecycleWorkflow struct{}
-
-func (DeleteLifecycleWorkflow) Status204(c *echo.Context, body Body) error {
-	return body.writeWith(c, 204)
-}
-
-func (DeleteLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DeleteLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DeleteLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DeleteLifecycleWorkflow) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
@@ -2195,29 +2084,6 @@ func (DisableIdentityProviderConnection) Status404(c *echo.Context, body Body) e
 	return body.writeWith(c, 404)
 }
 
-// DisableLifecycleWorkflow は操作 DisableLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type DisableLifecycleWorkflow struct{}
-
-func (DisableLifecycleWorkflow) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (DisableLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DisableLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DisableLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (DisableLifecycleWorkflow) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
 // DisableSsfStream は操作 DisableSsfStream が宣言した状態コードの応答だけを書く。
 type DisableSsfStream struct{}
 
@@ -2574,25 +2440,6 @@ func (DownloadUserExportFile) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
-// DryRunLifecycleWorkflow は操作 DryRunLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type DryRunLifecycleWorkflow struct{}
-
-func (DryRunLifecycleWorkflow) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (DryRunLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (DryRunLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (DryRunLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // EnableAdminUser は操作 EnableAdminUser が宣言した状態コードの応答だけを書く。
 type EnableAdminUser struct{}
 
@@ -2675,29 +2522,6 @@ func (EnableDynamicGroupRule) Status403(c *echo.Context, body Body) error {
 
 func (EnableDynamicGroupRule) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
-}
-
-// EnableLifecycleWorkflow は操作 EnableLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type EnableLifecycleWorkflow struct{}
-
-func (EnableLifecycleWorkflow) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (EnableLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (EnableLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (EnableLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (EnableLifecycleWorkflow) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
 }
 
 // EnableSsfStream は操作 EnableSsfStream が宣言した状態コードの応答だけを書く。
@@ -3670,44 +3494,6 @@ func (GetJwks) Status200(c *echo.Context, body Body) error {
 	return body.writeWith(c, 200)
 }
 
-// GetLifecycleWorkflow は操作 GetLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type GetLifecycleWorkflow struct{}
-
-func (GetLifecycleWorkflow) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (GetLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// GetLifecycleWorkflowRun は操作 GetLifecycleWorkflowRun が宣言した状態コードの応答だけを書く。
-type GetLifecycleWorkflowRun struct{}
-
-func (GetLifecycleWorkflowRun) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (GetLifecycleWorkflowRun) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (GetLifecycleWorkflowRun) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (GetLifecycleWorkflowRun) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // GetMyApplicationOrder は操作 GetMyApplicationOrder が宣言した状態コードの応答だけを書く。
 type GetMyApplicationOrder struct{}
 
@@ -4534,40 +4320,6 @@ func (LinkScimDirectoryUser) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
-// ListAccessReviewPlans は操作 ListAccessReviewPlans が宣言した状態コードの応答だけを書く。
-type ListAccessReviewPlans struct{}
-
-func (ListAccessReviewPlans) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListAccessReviewPlans) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListAccessReviewPlans) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListAccessReviews は操作 ListAccessReviews が宣言した状態コードの応答だけを書く。
-type ListAccessReviews struct{}
-
-func (ListAccessReviews) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListAccessReviews) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (ListAccessReviews) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListAccessReviews) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // ListAdminAgentDelegations は操作 ListAdminAgentDelegations が宣言した状態コードの応答だけを書く。
 type ListAdminAgentDelegations struct{}
 
@@ -5141,40 +4893,6 @@ func (ListJobs) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
-// ListLifecycleWorkflowRuns は操作 ListLifecycleWorkflowRuns が宣言した状態コードの応答だけを書く。
-type ListLifecycleWorkflowRuns struct{}
-
-func (ListLifecycleWorkflowRuns) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListLifecycleWorkflowRuns) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (ListLifecycleWorkflowRuns) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListLifecycleWorkflowRuns) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListLifecycleWorkflows は操作 ListLifecycleWorkflows が宣言した状態コードの応答だけを書く。
-type ListLifecycleWorkflows struct{}
-
-func (ListLifecycleWorkflows) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListLifecycleWorkflows) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListLifecycleWorkflows) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // ListLinkedExternalIdentities は操作 ListLinkedExternalIdentities が宣言した状態コードの応答だけを書く。
 type ListLinkedExternalIdentities struct{}
 
@@ -5206,21 +4924,6 @@ func (ListMcpAssignments) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListMcpAssignments) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-// ListMyAccessReviews は操作 ListMyAccessReviews が宣言した状態コードの応答だけを書く。
-type ListMyAccessReviews struct{}
-
-func (ListMyAccessReviews) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (ListMyAccessReviews) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (ListMyAccessReviews) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
@@ -7044,25 +6747,6 @@ func (ResumeProvisioningConnection) Status404(c *echo.Context, body Body) error 
 	return body.writeWith(c, 404)
 }
 
-// RetryLifecycleWorkflowRun は操作 RetryLifecycleWorkflowRun が宣言した状態コードの応答だけを書く。
-type RetryLifecycleWorkflowRun struct{}
-
-func (RetryLifecycleWorkflowRun) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (RetryLifecycleWorkflowRun) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (RetryLifecycleWorkflowRun) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (RetryLifecycleWorkflowRun) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
 // RetryProvisioningTask は操作 RetryProvisioningTask が宣言した状態コードの応答だけを書く。
 type RetryProvisioningTask struct{}
 
@@ -8340,29 +8024,6 @@ func (UnlinkScimDirectoryUser) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
 
-// UpdateAccessReviewPlan は操作 UpdateAccessReviewPlan が宣言した状態コードの応答だけを書く。
-type UpdateAccessReviewPlan struct{}
-
-func (UpdateAccessReviewPlan) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (UpdateAccessReviewPlan) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (UpdateAccessReviewPlan) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (UpdateAccessReviewPlan) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (UpdateAccessReviewPlan) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
-}
-
 // UpdateAdminAgentSignInPolicy は操作 UpdateAdminAgentSignInPolicy が宣言した状態コードの応答だけを書く。
 type UpdateAdminAgentSignInPolicy struct{}
 
@@ -8836,29 +8497,6 @@ func (UpdateIdentityProviderConnection) Status403(c *echo.Context, body Body) er
 
 func (UpdateIdentityProviderConnection) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
-}
-
-// UpdateLifecycleWorkflow は操作 UpdateLifecycleWorkflow が宣言した状態コードの応答だけを書く。
-type UpdateLifecycleWorkflow struct{}
-
-func (UpdateLifecycleWorkflow) Status200(c *echo.Context, body Body) error {
-	return body.writeWith(c, 200)
-}
-
-func (UpdateLifecycleWorkflow) Status400(c *echo.Context, body Body) error {
-	return body.writeWith(c, 400)
-}
-
-func (UpdateLifecycleWorkflow) Status401(c *echo.Context, body Body) error {
-	return body.writeWith(c, 401)
-}
-
-func (UpdateLifecycleWorkflow) Status403(c *echo.Context, body Body) error {
-	return body.writeWith(c, 403)
-}
-
-func (UpdateLifecycleWorkflow) Status409(c *echo.Context, body Body) error {
-	return body.writeWith(c, 409)
 }
 
 // UpdateMyNotificationPreferences は操作 UpdateMyNotificationPreferences が宣言した状態コードの応答だけを書く。

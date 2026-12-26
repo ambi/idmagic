@@ -72,8 +72,6 @@ linters:
           alias: authusecases
         - pkg: github\.com/ambi/idmagic/idmagic/claimmapping/(domain|ports)
           alias: claim${1}
-        - pkg: github\.com/ambi/idmagic/idmagic/idgovernance/internal/(domain|ports|usecases)
-          alias: ig${1}
         - pkg: github\.com/ambi/idmagic/idmagic/idmanagement/(?:internal/)?(domain|ports|usecases)
           alias: idm${1}
         - pkg: github\.com/ambi/idmagic/idmagic/oauth2/(?:internal/)?(domain|ports|usecases)

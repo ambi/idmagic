@@ -49,7 +49,6 @@ Worker は、ジョブのハンドラーと、プロセス内で周期的に動�
 | `data_export` | IdManagement | 管理者が要求した CSV データエクスポートを作る | [データエクスポートの設計](../../modules/identity-management/features/data-export.md#実現方式) |
 | `audit_export` | Audit | bulk レーンで監査の検索結果を JSON 成果物へ生成する | [監査エクスポート](../../modules/audit/features/event-export.md) |
 | `data_key_reencryption` | DataKeys | DEK のローテーション後に、各モジュールの秘密情報を新しいバージョンの DEK で再暗号化する | [DEK のライフサイクルの設計](../../modules/data-keys/features/lifecycle.md#実現方式) |
-| `lifecycle_workflow_run` | IdGovernance | ライフサイクルワークフローを一回実行する | [IdGovernance](../../modules/identity-governance/README.md) |
 | `provisioning_task` | Provisioning | 連携先のアプリケーションへ利用者とグループの変更を反映する | [Provisioning の内部設計](../../modules/provisioning/features/synchronization.md#実現方式) |
 | `backchannel_logout_delivery` | OAuth2 | OpenID Connect Back-Channel Logout の通知をクライアントへ送る | [ログアウト](../../modules/oauth2/features/logout.md) |
 | `noop_echo` | Jobs | 入力をそのまま返す。Worker の起動と配線を確かめるためのジョブである | [永続キュー](../../modules/jobs/features/queue.md) |
@@ -58,8 +57,6 @@ Worker は、ジョブのハンドラーと、プロセス内で周期的に動�
 
 | 処理 | 内容 | 詳細 |
 | --- | --- | --- |
-| ライフサイクルワークフローのディスパッチ | ジョブへ関連付けられていないワークフロー実行を探し、`lifecycle_workflow_run` のジョブを投入する | [IdGovernance](../../modules/identity-governance/README.md) |
-| アクセスの見直し | 計画の開始時刻に各回を作り、確認の通知と期限後の適用を項目ごとに進める | [アクセスの見直し](../../modules/identity-governance/features/access-review.md) |
 | プロビジョニングのディスパッチ | 保留中のプロビジョニングタスクを `provisioning_task` のジョブへ関連付ける | [Provisioning の内部設計](../../modules/provisioning/features/synchronization.md#実現方式) |
 | プロビジョニングの照合 | イベント同期が作らなかった差分を探し、プロビジョニングタスクにする | [Provisioning の内部設計](../../modules/provisioning/features/synchronization.md#実現方式) |
 | 短命な状態の掃除 | 認可リクエスト、認可コード、デバイスコード、リプレイ防止、WebAuthn のセッション、流量制御など、期限を過ぎた短命な状態のレコードを削除して領域を回収する。有効期限は読み取り時に判定するので、掃除が遅れても期限は延びない | [データのライフサイクル](../data/lifecycle.md) |

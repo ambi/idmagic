@@ -41,9 +41,8 @@ func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	now = time.Date(2026, 6, 20, 14, 0, 0, 0, time.UTC)
-	if _, err := idm.UserLifecycleCommands(lifecycle, emit, ignoreRevocation{}, "admin").SetUserRequiredAction(
-		ctx, user.TenantID, user.ID, idmdomain.RequiredActionUpdatePassword, true, now,
-	); err != nil {
+	user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
+	if err := idm.UserRepo.Save(ctx, user); err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]

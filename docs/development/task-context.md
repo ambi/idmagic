@@ -84,7 +84,7 @@ TypeSpec は、`--requirement` か `--symbol` を指定するか、`--concern co
 着手時に読む節の本体を変える変更では、変更の前後で次の 4 作業の `brief` を実行し、`Lead sections total` を比べる。
 
 ```console
-mise run brief -- --kind feature --target idmagic/idgovernance
+mise run brief -- --kind feature --target idmagic/idmanagement
 mise run brief -- --kind bugfix --target idmagic/cmd/idmagic-worker
 mise run brief -- --kind feature --target idmagic/frontend/src
 mise run brief -- --kind tooling --target tools/brief

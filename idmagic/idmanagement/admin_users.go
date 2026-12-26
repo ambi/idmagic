@@ -23,12 +23,11 @@ type (
 )
 
 // AdminUsers は、d とこの Module の保存先と通知で User を変える操作を返す。管理 API と同じく、
-// User の変更は Module の UserMutationCommitter で確定し、止めたイベントで revocation に失効を反応させる。
+// 止めたイベントで revocation に失効を反応させる。
 // revocation が nil なら組み立ての誤りとして panic する。
 func (m Module) AdminUsers(d LifecycleDeps, emit func(spec.DomainEvent) error, revocation userports.AccessRevocationReactor) AdminUsers {
 	deps := m.adminUserDeps(d, emit)
 	deps.Revocation = requireRevocation(revocation)
-	deps.UserMutationCommitter = m.UserMutationCommitter
 	return AdminUsers{deps: deps}
 }
 

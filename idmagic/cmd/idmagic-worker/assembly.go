@@ -6,7 +6,6 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/audit"
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -20,24 +19,20 @@ import (
 // workerSchedule は、worker の定期処理の時計と間隔である。
 // RunWorker は設定と固定の間隔から作り、テストは短い間隔と進められる時計から作る。
 type workerSchedule struct {
-	Now                       func() time.Time
-	AccessReview              time.Duration
-	LifecycleWorkflowDispatch time.Duration
-	ProvisioningDispatch      time.Duration
-	ProvisioningReconcile     time.Duration
-	EphemeralSweep            time.Duration
-	SharedSignalsDelivery     time.Duration
+	Now                   func() time.Time
+	ProvisioningDispatch  time.Duration
+	ProvisioningReconcile time.Duration
+	EphemeralSweep        time.Duration
+	SharedSignalsDelivery time.Duration
 }
 
 func productionSchedule(cfg bootstrap.WorkerConfig) workerSchedule {
 	return workerSchedule{
-		Now:                       time.Now,
-		AccessReview:              30 * time.Second,
-		LifecycleWorkflowDispatch: 2 * time.Second,
-		ProvisioningDispatch:      2 * time.Second,
-		ProvisioningReconcile:     cfg.ProvisioningReconcileInterval,
-		EphemeralSweep:            cfg.EphemeralSweepInterval,
-		SharedSignalsDelivery:     cfg.SharedSignalsDeliveryInterval,
+		Now:                   time.Now,
+		ProvisioningDispatch:  2 * time.Second,
+		ProvisioningReconcile: cfg.ProvisioningReconcileInterval,
+		EphemeralSweep:        cfg.EphemeralSweepInterval,
+		SharedSignalsDelivery: cfg.SharedSignalsDeliveryInterval,
 	}
 }
 
@@ -69,20 +64,10 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 	})
 	enqueuer := jobs.NewEnqueuer(deps.Jobs.Repo, deps.Tenancy.QuotaRepo, emit)
 	handlers.Register(jobsdomain.KindDataKeyReencryption, deps.DataKeys.ReencryptionHandler(enqueuer))
-	//nolint:contextcheck // 監査の記録は、停止中の周期でも落とさないよう要求と独立した期限を使う。
-	handlers.Register(idgovernance.LifecycleWorkflowRunJobKind, deps.IdGovernance.Executor(lifecycleWorkflowExecutorDeps(deps, logger)))
 	// Users と Groups の両方を解決できる供給元を渡す。User だけを渡すと、Group の
 	// プロビジョニングタスクは「対象が無い」として何も送らずに成功で終わる 。
 	handlers.Register(provisioning.KindProvisioningTask, deps.Provisioning.TaskHandler(deps.IdManagement.UserRepo, deps.IdManagement.GroupRepo, newClient, emit, deps.Notification.Notifier))
 
-	//nolint:contextcheck // 失効の通知と監査の記録は、停止中の周期でも落とさないよう要求と独立した期限を使う。
-	accessReviews := deps.AccessReviewDeps(emit)
-	go periodic(ctx, s.AccessReview, true, s.Now, "access review advance failed", func(now time.Time) error {
-		return deps.IdGovernance.AdvanceAccessReviews(ctx, accessReviews, now)
-	})
-	go periodic(ctx, s.LifecycleWorkflowDispatch, true, s.Now, "lifecycle workflow dispatch failed", func(now time.Time) error {
-		return deps.IdGovernance.DispatchQueuedRuns(ctx, emit, 100, now)
-	})
 	// 同じ Tx の捕捉は成功したが直後の投入に失敗したプロビジョニングタスクを、Jobs へ渡し直す。
 	dispatch := deps.Provisioning.Dispatcher(enqueuer, emit)
 	go periodic(ctx, s.ProvisioningDispatch, true, s.Now, "provisioning task dispatch failed", func(now time.Time) error {
@@ -135,28 +120,3 @@ func periodic(ctx context.Context, interval time.Duration, runFirst bool, now fu
 // provisioningReconcileLimit は 1 回のインクリメンタル同期で 1 接続に作るプロビジョニングタスクの上限である。
 // 初回や長い停止の後の大きな差分を、一度に Jobs へ流さず周期に分ける。
 const provisioningReconcileLimit = 500
-
-// lifecycleWorkflowExecutorDeps は WorkflowRun の実行ハンドラーへ渡す依存を組み立てる。
-// WorkflowRepo を渡さないと、無効化されたワークフローの WorkflowRun が次のステップへ進む。
-// UserLifecycle を渡さないと、disable_user と enable_user の手順が dependency_unavailable で失敗する。
-func lifecycleWorkflowExecutorDeps(deps *bootstrap.Dependencies, logger logging.Logger) idgovernance.ExecutorDeps {
-	emit := deps.NewEmitFunc(logger)
-	emitErr := func(event spec.DomainEvent) error {
-		emit(event)
-		return nil
-	}
-	userLifecycle := deps.UserLifecycleCommands(emit, lifecycleWorkflowActor)
-	return idgovernance.ExecutorDeps{
-		UserRepo: deps.IdManagement.UserRepo, GroupRepo: deps.IdManagement.GroupRepo,
-		ApplicationRepo: deps.Application.Repo, AssignmentRepo: deps.Application.AssignmentRepo,
-		ApplicationAssignments: deps.Application.DesiredStateAssignments(deps.IdManagement.UserRepo, deps.IdManagement.GroupRepo, emit, lifecycleWorkflowActor),
-		UserLifecycle:          userLifecycle,
-		GroupMembership:        deps.IdManagement.GroupMembershipCommands(emitErr, lifecycleWorkflowActor),
-		UserRequiredActions:    userLifecycle,
-		Notifier:               deps.Notification.Notifier,
-		Emit:                   emitErr,
-	}
-}
-
-// lifecycleWorkflowActor は、ワークフローのステップが変えた割り当ての監査イベントに actor として記録する名前である。
-const lifecycleWorkflowActor = "lifecycle-workflow"

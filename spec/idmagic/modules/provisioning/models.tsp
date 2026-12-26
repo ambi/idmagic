@@ -129,7 +129,7 @@ enum ProvisioningOperation {
 }
 
 
-@doc("`ProvisioningTask.status` の値の集合。`in_flight` は、ディスパッチャーが Jobs.Job を付けた時点から終端の状態に達するまでのすべてを含み、Jobs の層での試行の再試行の間も `in_flight` のままである。WorkflowRunLifecycle と同じく、一つ下の層の再試行のループは、この層の状態に反映しない。`failed` という終端でない中間の状態はない。`dead_letter` は、Job が `max_attempts` を使い切ったときにちょうど一度だけ達する終端の状態である。")
+@doc("`ProvisioningTask.status` の値の集合。`in_flight` は、ディスパッチャーが Jobs.Job を付けた時点から終端の状態に達するまでのすべてを含み、Jobs の層での試行の再試行の間も `in_flight` のままである。一つ下の層の再試行のループは、この層の状態に反映しない。`failed` という終端でない中間の状態はない。`dead_letter` は、Job が `max_attempts` を使い切ったときにちょうど一度だけ達する終端の状態である。")
 enum ProvisioningTaskStatus {
   pending: "pending",
   in_flight: "in_flight",
@@ -357,7 +357,7 @@ model ProvisioningCredentialRotated {
 }
 
 
-@doc("ディスパッチャーが ProvisioningTask に Jobs.Job を付け、タスクが始まった。LifecycleWorkflowRunStarted と同じ形である。")
+@doc("ディスパッチャーが ProvisioningTask に Jobs.Job を付け、タスクが始まった。")
 model ProvisioningTaskStarted {
   occurredAt: utcDateTime;
   tenantId: string;

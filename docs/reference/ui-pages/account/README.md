@@ -14,6 +14,5 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [アプリケーション](applications/README.md) | 1 |
 | [セキュリティ](security/README.md) | 3 |
 | [入口と共通表示](navigation/README.md) | 1 |
-| [ライフサイクル](lifecycle/README.md) | 1 |
 | [プロフィール](profile/README.md) | 4 |
 | [同意と承認](consent/README.md) | 2 |

@@ -247,15 +247,6 @@ model DomainEventPayload {
   @doc("遷移が起きた理由。セッションの失効をアカウントの保有者へ通知するのは、`self_revoke` と `admin_revoke` のときだけである。")
   reason?: string;
 
-  @doc("ライフサイクルのワークフロー。")
-  workflowId?: string;
-
-  @doc("ライフサイクルのワークフローの実行。")
-  runId?: string;
-
-  @doc("ライフサイクルのワークフローの実行の中での、ステップの 0 から数えた位置。")
-  stepIndex?: int32;
-
   @doc("委任の連鎖に現れる主体。両端だけでなく、どの参加者からもイベントにたどり着けるようにする。")
   actorChain?: string[];
 

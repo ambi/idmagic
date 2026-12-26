@@ -77,14 +77,7 @@ describe('adminNavItems', () => {
           ['ロール', '/realms/test-tenant/admin/roles'],
         ],
       ],
-      [
-        'ガバナンス',
-        [
-          ['ライフサイクルワークフロー', '/realms/test-tenant/admin/lifecycle-workflows'],
-          ['アクセスの見直し', '/realms/test-tenant/admin/access-reviews'],
-          ['同意と委任', '/realms/test-tenant/admin/consents'],
-        ],
-      ],
+      ['ガバナンス', [['同意と委任', '/realms/test-tenant/admin/consents']]],
       [
         '運用と設定',
         [
@@ -117,7 +110,6 @@ describe('adminNavItems', () => {
         'Agents',
         'Cross App Access',
         'MCP servers',
-        'Lifecycle workflows',
         'Consents and delegations',
       ]),
     )

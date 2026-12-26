@@ -23,7 +23,6 @@ var declaredRouteClassRules = []routeClassRule{
 	{path: "/api/admin/v1/groups/{}/members/exports", exact: false, class: support.PriorityClass("management_bulk")},
 	{path: "/api/admin/v1/groups/{}/members/imports", exact: false, class: support.PriorityClass("management_bulk")},
 	{path: "/api/admin/v1/groups/{}/dynamic-rule/preview", exact: false, class: support.PriorityClass("management_bulk")},
-	{path: "/api/admin/v1/lifecycle-workflows/{}/dry-run", exact: false, class: support.PriorityClass("management_bulk")},
 	{path: "/api/admin/v1/applications/{}/provisioning/full-resync", exact: false, class: support.PriorityClass("management_bulk")},
 	{path: "/api/account/v1/data-export", exact: false, class: support.PriorityClass("management_bulk")},
 	{path: "/authorize", exact: false, class: support.PriorityClass("interactive_auth")},

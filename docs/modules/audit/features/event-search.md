@@ -51,12 +51,6 @@
 - `idmagic-worker` のプロセスがドメインイベントを発行したとき、Audit は、`idmagic-api` のプロセスが発行したイベントと同じく監査イベントとして記録し、検索、取得、エクスポートの結果に含める。
 - **例**：EX-AUDIT-002-01
 
-#### REQ-AUDIT-003 管理者は workflow_id と run_id で LifecycleWorkflow の監査イベントを検索できる
-
-- 管理者が `filter` に `workflow.id` または `workflow_run.id` を指定して検索したとき、Audit は、そのワークフローまたは実行に紐づく監査イベントだけを返す。
-- LifecycleWorkflow の監査イベントを返すとき、Audit は、User の属性値とメールの本文を含めない。
-- **例**：EX-AUDIT-003-01
-
 #### REQ-AUDIT-004 管理者は監査ログをページ単位で閲覧でき、絞り込みを変えるとカーソルが無効になる
 
 - **上位の要件**：[REQ-SYSTEM-024](../../system/features/http-api.md#api-の利用者によるコレクションの一覧)

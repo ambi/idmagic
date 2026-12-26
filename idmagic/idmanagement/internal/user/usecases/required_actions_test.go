@@ -10,6 +10,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
@@ -91,25 +92,20 @@ func TestSetAndClearUserRequiredAction(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-IDMANAGEMENT-047: モジュール向け操作は実際の付与と解除だけ changed を返し、重複した操作と別テナントの参照ではイベントを増やさない。
-func TestUserRequiredActionCommandsDesiredState(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-047: 付与していない必須操作の解除と、別テナントの User への付与は、状態を変えずイベントを出さないことを固定する。
+func TestUserRequiredActionLeavesNoEventWithoutAChange(t *testing.T) {
 	ctx, deps, events, user := newRequiredActionFixture(t)
 	now := time.Date(2026, 10, 11, 0, 0, 0, 0, time.UTC)
-	commands := userusecases.UserLifecycleCommands{Deps: deps, Actor: "workflow"}
-	for i, required := range []bool{true, true, false, false} {
-		changed, err := commands.SetUserRequiredAction(ctx, user.TenantID, user.ID, idmdomain.RequiredActionUpdatePassword, required, now)
-		if err != nil || changed != (i%2 == 0) {
-			t.Fatalf("operation %d = %v, %v", i, changed, err)
-		}
+	updated, err := userusecases.ClearUserRequiredAction(ctx, deps, "admin", user.ID, idmdomain.RequiredActionUpdatePassword, now)
+	if err != nil || len(updated.Lifecycle.RequiredActions) != 0 {
+		t.Fatalf("clear = %+v, %v", updated, err)
 	}
-	if len(*events) != 2 {
+	foreign := tenantports.WithTenantID(ctx, "foreign-tenant")
+	if _, err := userusecases.SetUserRequiredAction(foreign, deps, "admin", user.ID, idmdomain.RequiredActionUpdatePassword, now); err == nil {
+		t.Fatal("expected the foreign tenant to be refused")
+	}
+	if len(*events) != 0 {
 		t.Fatalf("event count = %d", len(*events))
-	}
-	if changed, err := commands.SetUserRequiredAction(ctx, "foreign-tenant", user.ID, idmdomain.RequiredActionUpdatePassword, true, now); changed || err == nil {
-		t.Fatalf("foreign = %v, %v", changed, err)
-	}
-	if len(*events) != 2 {
-		t.Fatalf("foreign event count = %d", len(*events))
 	}
 }
 
