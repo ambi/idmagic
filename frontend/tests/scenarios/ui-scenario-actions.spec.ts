@@ -47,7 +47,6 @@ import {
   waitForPage,
   waitForUrl,
   waitForEmailURL,
-  waitForInputValue,
   waitForText,
   totpCode,
   type Page,
@@ -151,7 +150,9 @@ test('admin can create a shared SAML identity provider profile', async () => {
     await setInputValue(view, '#saml-profile-name', profileName)
     await clickEnabledButtonByText(view, adminUsersDictionary.en.add)
 
-    await waitForInputValue(view, profileName)
+    // 入力した名前は作成画面にも残るので、保存後の画面へ移ったことを先に確かめる。
+    await waitForPage(view, 'admin-saml-idp-profile-detail')
+    await waitForText(view, profileName)
     await waitForText(view, adminSettingsDictionary.en.samlProfileSharedLabel)
   } finally {
     view.close()
