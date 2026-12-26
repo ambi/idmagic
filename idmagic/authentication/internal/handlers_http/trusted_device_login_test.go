@@ -62,10 +62,13 @@ type tdOptions struct {
 }
 
 type tdServer struct {
-	url    string
-	users  userports.UserRepository
-	mu     sync.Mutex
-	events []spec.DomainEvent
+	// transport はこのサーバーだけの接続を持つ。httptest.Server.Close は http.DefaultTransport の空き接続も
+	// 閉じるので、並行するテストが共有すると、ほかのテストの終了が送信中の要求を失敗させる。
+	transport http.RoundTripper
+	url       string
+	users     userports.UserRepository
+	mu        sync.Mutex
+	events    []spec.DomainEvent
 }
 
 // newTdServer は、opts の第二要素を持つ利用者を 1 人置き、Authentication の経路だけを載せたサーバーを
@@ -161,7 +164,7 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 	})
 	httpServer := httptest.NewServer(e)
 	t.Cleanup(httpServer.Close)
-	server.url = httpServer.URL
+	server.url, server.transport = httpServer.URL, httpServer.Client().Transport
 	return server
 }
 
@@ -175,6 +178,7 @@ func (s *tdServer) browser(t *testing.T) *http.Client {
 	}
 	return &http.Client{
 		Jar:           jar,
+		Transport:     s.transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
@@ -390,6 +394,7 @@ func (s *tdServer) browserWithCookie(t *testing.T, value string) *http.Client {
 	}
 	return &http.Client{
 		Jar:           jar,
+		Transport:     s.transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }

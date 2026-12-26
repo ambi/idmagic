@@ -63,7 +63,10 @@ type riskServerOptions struct {
 }
 
 type riskServer struct {
-	url string
+	// transport はこのサーバーだけの接続を持つ。httptest.Server.Close は http.DefaultTransport の空き接続も
+	// 閉じるので、並行するテストが共有すると、ほかのテストの終了が送信中の要求を失敗させる。
+	transport http.RoundTripper
+	url       string
 
 	module     authentication.Module
 	identities *testing_http.Identities
@@ -152,7 +155,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	e.IPExtractor = support.ClientIPExtractor([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")})
 	httpServer := httptest.NewServer(e)
 	t.Cleanup(httpServer.Close)
-	server.url = httpServer.URL
+	server.url, server.transport = httpServer.URL, httpServer.Client().Transport
 	return server
 }
 
@@ -194,7 +197,7 @@ func (s *riskServer) browserAt(t *testing.T, ip string) *riskBrowser {
 	}
 	return &riskBrowser{server: s, client: &http.Client{
 		Jar:           jar,
-		Transport:     forwardedFor{ip: ip, next: http.DefaultTransport},
+		Transport:     forwardedFor{ip: ip, next: s.transport},
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }

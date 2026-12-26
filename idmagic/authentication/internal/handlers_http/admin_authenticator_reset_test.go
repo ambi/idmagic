@@ -68,8 +68,11 @@ type resetServerOptions struct {
 }
 
 type resetServer struct {
-	url    string
-	module authentication.Module
+	// transport はこのサーバーだけの接続を持つ。httptest.Server.Close は http.DefaultTransport の空き接続も
+	// 閉じるので、並行するテストが共有すると、ほかのテストの終了が送信中の要求を失敗させる。
+	transport http.RoundTripper
+	url       string
+	module    authentication.Module
 
 	mu     sync.Mutex
 	events []spec.DomainEvent
@@ -161,7 +164,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 	})
 	httpServer := httptest.NewServer(e)
 	t.Cleanup(httpServer.Close)
-	server.url = httpServer.URL
+	server.url, server.transport = httpServer.URL, httpServer.Client().Transport
 	return server
 }
 
@@ -199,6 +202,7 @@ func (s *resetServer) browser(t *testing.T) *resetBrowser {
 	}
 	return &resetBrowser{server: s, client: &http.Client{
 		Jar:           jar,
+		Transport:     s.transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
