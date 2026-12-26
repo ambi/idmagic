@@ -9,7 +9,7 @@
 .
 ├── backend/           # IdMagic のモジュール、共有ライブラリ、cmd/
 ├── frontend/          # IdMagic の React UI と、配信用のリバースプロキシ
-├── mcpgateway/        # 別に配布する製品 MCP Gateway。モジュール、cmd/、管理画面 ui/、スキーマ
+├── mcpgateway/        # 別に配布する製品 MCP Gateway。モジュール、cmd/、管理画面 frontend/、スキーマ
 ├── docs/              # 現在有効な要件、設計、手順、記述規約
 ├── spec/              # TypeSpec、派生表示、OpenAPI のリリース基準
 │   └── modules/<module>/
@@ -43,4 +43,5 @@ GitHub issue へ移る前の作業記録（`work-items/`）は撤去した。撤
 | ランタイム | `backend/cmd/`、`backend/cmd/internal/bootstrap` | 起動、依存注入 |
 | インフラ基盤 | `infra` | インフラ基盤の設定コード |
 | フロントエンド | `frontend` | フロントエンドコード |
-| MCP Gateway | `mcpgateway` | Gateway の入口、モジュール、管理画面。内部の層は `backend` と同じ規則に従う |
+| MCP Gateway | `mcpgateway` | Gateway の入口とモジュール。内部の層は `backend` と同じ規則に従う |
+| MCP Gateway の管理画面 | `mcpgateway/frontend` | 実行ファイルに埋め込む React の画面。`frontend` とは依存の宣言もコードも共用しない |

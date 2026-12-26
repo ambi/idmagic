@@ -10,9 +10,12 @@ type MiseConfig = {
 
 const root = resolve(import.meta.dir, '../../..')
 const config = Bun.TOML.parse(await Bun.file(resolve(root, 'mise.toml')).text()) as MiseConfig
-const { packageManager } = (await Bun.file(resolve(root, 'frontend/package.json')).json()) as {
-  packageManager?: string
-}
+const packageManagers = await Promise.all(
+  ['frontend', 'mcpgateway/frontend'].map(async (directory) => {
+    const manifest = await Bun.file(resolve(root, directory, 'package.json')).json()
+    return (manifest as { packageManager?: string }).packageManager
+  }),
+)
 const dockerfile = await Bun.file(resolve(root, 'frontend/Dockerfile')).text()
 const miseToml = await Bun.file(resolve(root, 'mise.toml')).text()
 const tasks = parseMiseTasks(miseToml)
@@ -89,8 +92,8 @@ describe('Bun version boundary', () => {
     expect(declared).toMatch(/^\d+\.\d+\.\d+$/)
   })
 
-  it('declares the same version in the UI package manifest', () => {
-    expect(packageManager).toBe(`bun@${declared}`)
+  it('declares the same version in every UI package manifest', () => {
+    expect(packageManagers).toEqual([`bun@${declared}`, `bun@${declared}`])
   })
 
   it('builds the UI container from the same version', () => {
@@ -117,6 +120,13 @@ describe('mise UI verification boundary', () => {
       expect(verifySuite).toContain(task)
     }
   })
+
+  it('verifies the MCP Gateway console from both suites and builds it into the binary', () => {
+    expect(members('verify')).toContain('verify-gateway-ui')
+    expect(members('verify-serial')).toContain('verify-gateway-ui')
+    for (const task of ['build-mcp-gateway', 'dev-mcp-gateway', 'test-gateway-ui-e2e'])
+      expect(config.tasks?.[task]?.depends).toContain('build-gateway-ui')
+  })
 })
 
 describe('mise aggregate gate reporting', () => {
@@ -126,7 +136,7 @@ describe('mise aggregate gate reporting', () => {
    * their members with `mise run -c`, which reports every member that failed.
    */
   it('runs every aggregate gate with continue-on-error', () => {
-    for (const name of ['check', 'verify', 'verify-spec']) {
+    for (const name of ['check', 'verify', 'verify-spec', 'verify-gateway-ui']) {
       expect(String(config.tasks?.[name]?.run ?? '')).toContain('mise run -c')
     }
   })

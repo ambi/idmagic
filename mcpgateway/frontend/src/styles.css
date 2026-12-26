@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+/* 色、余白、角丸、ボタンの種類は IdMagic の管理コンソールに合わせる。暗い配色は OS の設定に従う。 */
+@theme inline {
+  --font-sans: "Noto Sans JP", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --color-background: light-dark(#faf9f6, #12151b);
+  --color-foreground: light-dark(#020617, #e6e9ef);
+  --color-card: light-dark(#fff, #1b1f27);
+  --color-muted: light-dark(#f4f3ee, #242a34);
+  --color-muted-foreground: light-dark(#5b6779, #a3acbb);
+  --color-border: light-dark(#e2e4e9, #3a4150);
+  --color-primary: light-dark(#020617, #e6e9ef);
+  --color-primary-foreground: light-dark(#fff, #12151b);
+  --color-accent: light-dark(#eaf2f0, #1d3532);
+  --color-accent-foreground: light-dark(#0f6f65, #6fd0c4);
+  --color-ring: light-dark(#0f6f65, #6fd0c4);
+  --color-destructive: light-dark(#b91c1c, #fda29b);
+  --color-destructive-soft: light-dark(#fef2f2, #3a1f1f);
+  --color-destructive-border: light-dark(#fecaca, #7a2e2a);
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  body {
+    @apply min-w-80 bg-background font-sans text-sm/relaxed text-foreground;
+  }
+
+  :where(a, button, input, summary):focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}

@@ -1,0 +1,4 @@
+[test]
+# register-dom は DOM の登録、setup は描いた画面の片付け。
+# ESM の import の巻き上げを避けるために分け、この順序で読み込む。
+preload = ["./src/test/register-dom.ts", "./src/test/setup.ts"]

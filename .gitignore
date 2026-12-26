@@ -27,6 +27,9 @@ frontend/dist/
 node_modules/
 /node_modules
 frontend/coverage/
+# dist は Go が埋め込むので、画面をビルドしていない checkout でも空のまま残す。
+mcpgateway/frontend/dist/*
+!mcpgateway/frontend/dist/.gitkeep
 # Scratch directory the TanStack route generator writes routeTree.gen.ts through.
 frontend/.tanstack/
 
