@@ -1,5 +1,5 @@
 import type { OperationVerification } from '../../check/src/operation-verification.ts'
-import { specCitingTests } from '../../spec-review-candidates/src/candidates.ts'
+import { specCitingTests } from './citing-tests.ts'
 
 export type ExecutionState = 'passed' | 'failed' | 'skipped' | 'not-run'
 export type GoTestEvent = { Action: string; Package: string; Test?: string; Output?: string }

@@ -146,16 +146,8 @@ Go のバージョン情報は `VERSION`、`GIT_COMMIT`、`BUILD_DATE` から埋
 依存の準備、局所検証、並列タスクの引数、失敗の収集は[検証の進め方](specification-first-workflow.md#検証の進め方)に従う。
 最終検査とブラウザー E2E の範囲は[最終検査の選択](specification-first-workflow.md#最終検査の選択)、Go の `-race` の有無は[通常テストと race 検査](testing.md#go-の通常テストと-race-検査)で判断する。
 
-ゲートごとの所要時間は次で測る。
-
-```bash
-mise run time-verify
-```
-
 lint のアナライザー別のログが必要なら、`GL_DEBUG=goanalysis/analyze mise run lint-go` を実行する。
 コールド実行を測る場合は、先に `mise run clean-lint-cache` を実行する。
-
-issue 着手時の読む節と検証候補は、[作業文脈の導出](task-context.md#起点と追加取得)から取得する。
 
 ## 生成の関係
 

@@ -177,23 +177,7 @@ func TestCreateThingContract(t *testing.T) {
 対応テストが未実行、失敗、スキップ、子テストの未終了の場合は代替証拠にしない。
 成功と拒否の観測を複数のテストへ分ける場合は、同じ操作を宣言したすべてのテストの成功を要求する。
 一つの成功で、ほかの対応テストの未実行、失敗、スキップを補うことはできない。
-未解析の操作と読む候補のテストファイルは `mise run report-contract-evidence` で棚卸しできる。
-この一覧の経路やファイル名の一致は候補にすぎず、本文の観測やテストの成功を示さない。
 関係のない操作の解析対象外を理由に、検証できる範囲の実行まで停止しない。
-
-変更する製品ファイルと参照不足を合わせて調べるときは、次の照合を使う。
-`--target` は予定するファイルをリポジトリ相対パスで指定し、複数なら繰り返す。
-まだ編集していないファイルも Git の差分へ加えて影響を選ぶため、着手時にも使える。
-
-```console
-mise run report-contract-evidence -- --changed --base-revision main --target idmagic/shared/security/token.go
-```
-
-結果は `.verification/contract-evidence-preflight.json` に保存し、比較基準、実際の変更ファイル、予定するファイル、影響する未解析操作とテスト参照、参照のない操作を示す。
-影響の選択には全体の Go 検証と同じモジュール依存の解析を使い、所有元が分からない経路も候補に残す。
-この照合はテストを実行せず、受理した宣言があっても実行証拠は `not-collected` のまま示す。
-不正な参照の場所と理由は `mise run check-rule -- operation-references` で調べる。
-引数なしの棚卸しは `.verification/contract-evidence-inventory.json` へ出力する。
 
 ### 結果の参照
 

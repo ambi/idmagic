@@ -12,7 +12,6 @@ Pull Request の手順は[貢献の手引き](../../CONTRIBUTING.md)を参照す
 ## 変更の進め方
 
 - [仕様先行の開発ワークフロー](specification-first-workflow.md)で、作業の順序と必要な検証の証拠を確認する。
-- [作業文脈の導出](task-context.md)で、変更に必要な文書と検証タスクを選ぶ。
 - [コーディングスタイル](coding-style.md)と[文章の言語](writing-language.md)で、コード、文書、UI 文言の規則を調べる。
 - [エージェント向けの指示](agent-guidance.md)で、AGENTS.md と skills の配置と書き方を確認する。
 - [開発プロセスの計測](process-metrics.md)で、開発の進み方を測る指標の採否と理由を読む。

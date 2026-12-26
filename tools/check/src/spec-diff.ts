@@ -427,7 +427,7 @@ export function isSpecificationSource(path: string): boolean {
   return path.endsWith('.tsp') || comparedDocumentKind(path) !== undefined
 }
 
-export async function readWorkingTree(root: string): Promise<Snapshot> {
+async function readWorkingTree(root: string): Promise<Snapshot> {
   const snapshot: Snapshot = new Map()
   const walk = async (directory: string): Promise<void> => {
     for (const entry of await readdir(directory, { withFileTypes: true })) {

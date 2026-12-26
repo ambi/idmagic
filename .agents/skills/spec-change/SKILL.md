@@ -24,7 +24,7 @@ description: 機能と振る舞いの変更で、実装の前に規範仕様と 
 4. 例は、境界や意外な振る舞いが要件文から読み取りにくいときだけ足す。
    要件を言い直すだけの例は足さない。
 5. 公開契約（操作、要求と応答の形、ステータス、エラー、認証）は TypeSpec（`spec/`）に書き、`mise run generate-contract` で派生物を再生成する。
-   公開済みの契約を変えるときは、`mise run check-published-api-compat` を通す。
+   公開済みの契約を変えるときは、`mise run check-rule -- published-api-compat` を通す。
 6. issue の完了条件を、触れる規範 ID と同期させる。
 7. `mise run check-spec` を通す。
 
