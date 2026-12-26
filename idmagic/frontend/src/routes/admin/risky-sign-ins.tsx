@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import {
   AuthenticationAPIError,
   isRiskySignInState,
+  listIPDataSources,
   listRiskySignInsPage,
   type RiskySignInPage,
 } from '../../api'
@@ -32,9 +33,12 @@ export const Route = createFileRoute('/admin/risky-sign-ins')({
       cursorReset = true
       page = await listRiskySignInsPage({ state: deps.state })
     }
+    // 提供元を読めなくても、サインインの確認は続けられるようにする。
+    const ipDataSources = await listIPDataSources().catch(() => [])
     return {
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
+      ipDataSources,
       page,
       cursorReset,
     }
@@ -55,6 +59,7 @@ function AdminRiskySignInsRoute() {
         csrfToken={data.csrfToken}
         actorUsername={data.actorUsername}
         initial={data.page}
+        ipDataSources={data.ipDataSources}
         state={state}
         cursor={cursor}
         cursorReset={data.cursorReset}

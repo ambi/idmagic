@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import {
   AuthenticationAPIError,
   confirmRiskySignIn,
+  type IPDataSource,
   listRiskySignInsPage,
   type RiskySignIn,
   type RiskySignInPage,
@@ -11,6 +12,7 @@ import {
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
+import { IPDataAttribution } from '../../components/IPDataAttribution'
 import { StepUpCancelledError } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -51,6 +53,10 @@ function signalLabel(signal: RiskySignIn['risk_signals'][number], t: Text): stri
     unfamiliar_network: t.signalUnfamiliarNetwork,
     account_failure_burst: t.signalAccountFailureBurst,
     ip_failure_burst: t.signalIPFailureBurst,
+    unfamiliar_country: t.signalUnfamiliarCountry,
+    unfamiliar_asn: t.signalUnfamiliarASN,
+    impossible_travel: t.signalImpossibleTravel,
+    anonymous_ip: t.signalAnonymousIP,
   }[signal]
 }
 
@@ -58,6 +64,7 @@ export function AdminRiskySignInsPage({
   csrfToken,
   actorUsername,
   initial,
+  ipDataSources = [],
   state,
   cursor,
   cursorReset = false,
@@ -66,6 +73,7 @@ export function AdminRiskySignInsPage({
   csrfToken: string
   actorUsername?: string
   initial: RiskySignInPage
+  ipDataSources?: IPDataSource[]
   state?: RiskySignInState
   cursor?: string
   cursorReset?: boolean
@@ -74,7 +82,7 @@ export function AdminRiskySignInsPage({
   const t = useDictionary(adminRiskySignInsDictionary)
   const tShell = useDictionary(shellDictionary)
   const tCommon = useDictionary(commonDictionary)
-  const { formatDateTime } = useFormatters()
+  const { formatCountry, formatDateTime } = useFormatters()
   const [page, setPage] = useState(initial)
   const [target, setTarget] = useState<{ signIn: RiskySignIn; verdict: Verdict } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -212,6 +220,7 @@ export function AdminRiskySignInsPage({
                   </td>
                   <td className="max-w-xs px-4 py-3">
                     <div>{signIn.ip}</div>
+                    {signIn.country_code ? <div>{formatCountry(signIn.country_code)}</div> : null}
                     <div className="break-words text-xs text-slate-500">{signIn.user_agent}</div>
                   </td>
                   <td className="whitespace-nowrap px-4 py-3">
@@ -269,6 +278,7 @@ export function AdminRiskySignInsPage({
           }
         />
       </Card>
+      <IPDataAttribution sources={ipDataSources} />
     </AdminShell>
   )
 }

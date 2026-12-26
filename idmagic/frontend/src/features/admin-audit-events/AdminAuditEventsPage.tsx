@@ -2,9 +2,11 @@ import {
   type AdminAuditEventSearchOptions,
   type AdminAuditEventsSearchParams,
   adminAuditExports,
+  type IPDataSource,
   listAdminAuditEvents,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
+import { IPDataAttribution } from '../../components/IPDataAttribution'
 import type { PageNavigationData } from '../../components/ui/page-navigation'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAuditEvent } from '../../types'
@@ -27,6 +29,7 @@ export function AdminAuditEventsPage({
   onPage,
   cursorReset = false,
   initialError,
+  ipDataSources = [],
 }: {
   csrfToken?: string
   actorUsername?: string
@@ -40,6 +43,7 @@ export function AdminAuditEventsPage({
   onPage?: (cursor: string | null) => void
   cursorReset?: boolean
   initialError?: string
+  ipDataSources?: IPDataSource[]
 }) {
   const t = useDictionary(adminAuditEventsDictionary)
   return (
@@ -64,6 +68,7 @@ export function AdminAuditEventsPage({
         cursorReset={cursorReset}
         initialError={initialError}
       />
+      <IPDataAttribution sources={ipDataSources} />
     </AdminShell>
   )
 }
