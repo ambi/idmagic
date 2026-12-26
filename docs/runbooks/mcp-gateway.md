@@ -2,12 +2,38 @@
 
 ## 概要
 
-この手順書は、改修していない MCP サーバーの手前に `idmagic-mcp-gateway` を配置し、IdMagic の評価が許可した要求だけを転送させるための運用作業を扱う。
+この手順書は、改修していない MCP サーバーの手前に `idmagic-mcp-gateway` を配置し、トークンと規則が許す要求だけを転送させるための運用作業を扱う。
 ゲートウェイの設定と振る舞いは [MCP Gateway の実行環境](../modules/mcp-gateway/features/runtime.md)が定め、この手順書は設定の項目を複製しない。
 
-対象はセルフホスト型（MCP サーバーの近くか専用ホストにゲートウェイを置く構成）だけである。
-ゲートウェイを配置しないマネージド型を含め、どの運用場所を選ぶかは[運用場所の設計判断](../modules/mcp-gateway/decisions.md#運用場所を段階的に増やす)に従う。
-マネージド型は [マネージド型 MCP Gateway](../modules/oauth2/features/hosted-mcp.md) が扱う。
+セルフホスト型とマネージド型は同じ実行ファイルを使う。
+利用者が自分の環境に置く構成をセルフホスト型、IdMagic の運用者が複数のテナントへ提供する構成を[マネージド型](#マネージド型としてテナントへ提供する)と呼ぶ。
+どの運用場所を選ぶかは[運用場所の設計判断](../modules/mcp-gateway/decisions.md#同じ実行単位をどの運用場所でも使う)に従う。
+
+IdMagic のゲートウェイを置かず、SASE/SSE などの別製品のゲートウェイに執行を任せる構成も選べる。
+IdMagic には、どちらの場合も公開 URL を MCP サーバーとして登録し、割当を決めるだけでよい。
+
+| ゲートウェイ | 選ぶ条件 | 手順 |
+| --- | --- | --- |
+| IdMagic のゲートウェイ | 閉じたネットワークの上流を守る、人の承認を使う、別製品を持たない | この手順書 |
+| 別製品で、JWT のアクセストークンを検証するもの | agentgateway や AgentCore Gateway をすでに使っている | [別製品の Gateway の手引き](../../examples/mcp-client-walkthrough/external-gateways.md) |
+| 別製品で、利用者のログインで判定するもの | Cloudflare などの SASE/SSE か ContextForge をすでに使っている | [ログイン連携型 MCP Gateway の導入と運用](login-connected-mcp-gateway.md) |
+
+## 停止と取り消しが反映されるまでの時間
+
+ゲートウェイは、通常の呼び出しをトークンの署名、期限、スコープだけで判定する。
+割当の取り消しとエージェントの停止は、IdMagic が新しいトークンを出さないことで反映される。
+
+| 操作 | 反映までの上限 |
+| --- | --- |
+| 割当の縮小と取り消し、エージェントの無効化と緊急停止、利用者の無効化 | 発行済みのアクセストークンの期限まで。デフォルトは 600 秒であり、接続先の `access_token_ttl_seconds` で 60 秒まで短くできる |
+| 同じ操作で、人の承認か下流のトークン交換を使う呼び出し | 次の呼び出しから。IdMagic が現在の割当と失効を確かめる |
+| 利用者の無効化による、外部サービスの接続の停止 | SSF の配送が届いた時点。配送に失敗している間は、トークンの期限まで |
+| ゲートウェイの規則の変更 | 管理の構成では次の要求から。設定ファイルの構成では再起動から |
+| 上流か集約の削除 | 管理の構成では次の要求から |
+
+すぐに止める必要があるときは、上流をゲートウェイの設定から外す。
+集約を使う構成では、上流の割当だけを外しても集約からは呼べる。集約の割当も外すか、集約から上流を外す。
+別の IdP とつなぐ構成では、反映の上限はその IdP のアクセストークンの有効期間になる。
 
 ## 構成の選び方
 
@@ -15,11 +41,11 @@
 | --- | --- | --- |
 | `proxy`、MCP サーバーの近く | MCP サーバーと同じホストか同じ閉じたネットワークにゲートウェイを置ける | なし。この手順書の基本の手順 |
 | `proxy`、専用ホスト | MCP サーバーのネットワークを制限できないが、上流が IdMagic の発行した DPoP のトークンを検査できる | [下流のトークンへの差し替え](#下流のトークンへの差し替え) |
-| `proxy`、外部サービス | 上流が利用者ごとの OAuth を求める | [セルフホスト型の上流 OAuth](#セルフホスト型の上流-oauth) |
+| `proxy`、外部サービス | 上流が利用者ごとの OAuth を求める | [設定ファイルで上流 OAuth を使う](#設定ファイルで上流-oauth-を使う) |
 | `proxy`、管理画面 | 運用者とは別の管理者が上流と規則を変えるか、複数のテナントで共用するか、別の IdP で外部サービスの接続を使う | [管理画面で上流を管理する](#管理画面で上流を管理する) |
 | `envoy_ext_authz` | 既存の Envoy を執行の位置にする | [Envoy の背後に置く](#envoy-の背後に置く) |
 
-`envoy_ext_authz` では、ゲートウェイがツールの一覧を現在の割当で絞らず、URL の elicitation で人の承認へ導かない（REQ-OAUTH2-102 の案内と同じ）。
+`envoy_ext_authz` では、ゲートウェイがツールの一覧をトークンのスコープで絞らず、URL の elicitation で人の承認へ導かない。
 この二つが要るなら `proxy` を選ぶ。
 
 ## 配置
@@ -54,8 +80,9 @@ GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway
 
 ## IdMagic 側の準備
 
-1. ゲートウェイ コンソールの「自分で運用するゲートウェイ」で Gateway を登録し、資格情報を同時に作る。
-2. 登録の完了画面でクライアント ID と一度だけ表示するクライアントシークレットを控える（REQ-OAUTH2-088）。Gateway の詳細で守る MCP サーバーを追加し、設定の例を得る。
+1. 管理コンソールの「MCP サーバー」で、名前、ゲートウェイの公開 URL、スコープを登録する。スコープだけで判定するなら、これで足りる。
+2. 人の承認か下流のトークン交換を使うなら、「アプリケーション」でゲートウェイの機密クライアントを作り、クライアント ID と一度だけ表示するシークレットを控える。
+   MCP サーバーの編集画面の「詳細設定」で、そのクライアント ID を指定する（REQ-OAUTH2-143）。一つのクライアントを複数の MCP サーバーで共有できる。
 3. Gateway のクライアントの資格情報は MCP クライアントへ配らない。MCP クライアントには `resource` だけを接続 URL として渡す。
 
 Agent と本人への利用割当は、接続先の画面で「すべて」か選んだスコープを選ぶ。どのツールにどのスコープが必要かは、ゲートウェイの設定ファイルの `rules` で決める。
@@ -65,7 +92,7 @@ Agent と本人への利用割当は、接続先の画面で「すべて」か�
 1. 実行ファイルを `/opt/idmagic-mcp-gateway/` へ置く。
 2. 設定のディレクトリ（例 `/etc/idmagic-mcp-gateway`）を作る。
 3. 控えたクライアントシークレットを 1 行でファイルに置き、実行のアカウントだけが読める権限（`0600`）にする。末尾の改行は除いて読まれる。
-4. 登録の完了画面の例を元に設定ファイルを作り、`listen`、`upstream`、`idmagic.client_secret_file` を環境に合わせる。上流の `scopes` には、接続先に登録したスコープをすべて書く（なければ `[]`）。
+4. 次の例を元に設定ファイルを作り、`listen`、`upstream`、`idmagic.client_secret_file` を環境に合わせる。上流の `scopes` には、接続先に登録したスコープをすべて書く（なければ `[]`）。
 
 ```yaml
 listen: 127.0.0.1:8090
@@ -99,15 +126,14 @@ IdMagic のサーバーの証明書を OS の信頼する CA で検証できな�
 MCP サーバーを持たない上流では、`proxy` の上流の項目に `rest` を追加する。
 [トークン交換を使う設定例](../../backend/mcpgateway/internal/cli/testdata/rest.yaml)の `upstreams` を設定へ組み込み、URL と秘密鍵のファイルを配置先に合わせる。
 この例は、正式な設定読み込みのテストでも使う。
-`idmagic` と秘密鍵の準備は[下流のトークンへの差し替え](#下流のトークンへの差し替え)と共通であり、IdMagic の登録の上流にも `downstream.resource` と同じ宛先とスコープを設定する。
+`idmagic` と秘密鍵の準備は[下流のトークンへの差し替え](#下流のトークンへの差し替え)と共通であり、IdMagic の接続先の交換先にも `downstream.resource` と同じ宛先とスコープを設定する。
 
 OpenAPI 文書は JSON または YAML を文字列として埋め込む。
 文書中の `servers` から宛先を取らず、固定の `upstream` を使う。
 公開する操作を明示し、選ばなかった操作は公開しない。ツールに必要なスコープを `rules` に書かなければ、上流の `scopes` のすべてを求める。
 対応範囲と起動時の検証は [REST 操作の公開](../modules/mcp-gateway/features/runtime.md#rest-操作の公開)にある。
 
-上流が利用者ごとの OAuth を求めるなら、`downstream` を外し、代わりに[セルフホスト型の上流 OAuth](#セルフホスト型の上流-oauth)の `connector_id` と `upstream_oauth` を設定する。
-コネクタの送信規則は、変換後のメソッドとパス（この例では `GET /v1/documents/…`）を許可する必要がある。
+上流が利用者ごとの OAuth を求めるなら、`downstream` を外し、代わりに[設定ファイルの上流 OAuth](#設定ファイルで上流-oauth-を使う) の `connector_id` と `upstream_oauth` を設定する。
 認証なしと、二つの認証方式の併用、`envoy_ext_authz` での REST 変換は提供しない。
 
 設定を置いて再起動した後、割当のあるトークンで公開 URL の `tools/list` を呼び、選択した操作のうちトークンのスコープで呼べるものだけが出ることを確かめる。
@@ -143,7 +169,7 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 ツールに必要なスコープ、引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
 `scopes` を書かないツールは、上流の `scopes` のすべてを持つトークンにだけ使わせる。
 接続先のスコープの登録を変えたら、上流の `scopes` も同じ値に直して再起動する。
-ツール名の候補は、ゲートウェイ コンソールで守る MCP サーバーの編集を開き、「MCP サーバーから取得」で得られる（REQ-OAUTH2-095）。取得した結果は保存されないので、設定ファイルへ書き写す。
+ツール名は、上流の `tools/list` の結果から書き写す。管理の構成では、管理画面の上流の編集で取得できる（REQ-MCPGATEWAY-039）。
 規則の書き方は [Gateway の規則](../modules/mcp-gateway/features/runtime.md#gateway-の規則)にある。
 同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。
 上限の回数は各ゲートウェイがプロセスのメモリーで数え、ゲートウェイの間で共有しない。
@@ -151,7 +177,6 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 複数台で動かすときは、全体で許したい回数を台数で割った値を `max_requests` に書く。
 振り分けが偏ると、上限より早く止まる呼び出し元が出る。
 上限を超えた呼び出しは、監査ログの `reasons` が `limit_exceeded` になり、超えた上限の `exceeded_limit_by` と `exceeded_limit_window_seconds` が載る。
-IdMagic の評価の記録は許可のままである。
 
 ## 上流へ直接届かないことの確認
 
@@ -171,23 +196,23 @@ IdMagic の評価の記録は許可のままである。
 
 専用ホストでは、上流をネットワークで隔てる代わりに、ゲートウェイの鍵に束縛したトークンだけを上流に受け付けさせる（REQ-MCPGATEWAY-008）。
 
-1. ゲートウェイ コンソールで守る MCP サーバーの編集を開き、上流の宛先の `resource` とスコープを入力して保存する（REQ-OAUTH2-117）。この `resource` が `downstream.resource` になる。上流を別の接続先として登録する必要はなく、Gateway のクライアントのトークン交換のグラントと宛先のスコープは IdMagic が導く。
+1. 管理コンソールで MCP サーバーの編集画面の「詳細設定」を開き、ゲートウェイのクライアント ID、交換先の URL、交換先のスコープを保存する（REQ-OAUTH2-143）。交換先の URL が `downstream.resource` になる。上流を別の接続先として登録する必要はなく、クライアントのトークン交換のグラントと宛先のスコープは IdMagic が導く。
 2. P-256 の秘密鍵を作り、実行のアカウントだけが読める権限（`0600`）で置く。
 
 ```sh
 openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic-mcp-gateway/downstream-dpop.pem
 ```
 
-3. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。`downstream.resource` は 1 で登録した宛先と同じ値にする。異なると、評価が交換を許さず、要求は 403 になる（`ResourceAccessEvaluated` の理由は `token_exchange_not_permitted`）。
+3. 設定ファイルに `downstream.resource` と `downstream.dpop_key_file` を足して再起動する。`downstream.resource` は 1 で登録した宛先と同じ値にする。異なると、IdMagic が交換を `invalid_target` で拒否し、要求は上流へ届かない。
 4. 上流で、`aud` が宛先の `resource` であり、`cnf.jkt` がこの鍵の公開部分の JWK サムプリント（RFC 7638、SHA-256 の base64url）であるトークンだけを受け付ける。上流は DPoP の証明もこの鍵で検証する。
 
 上流が独自の OAuth を求める場合は、次の構成を使う。
 
 鍵を更新するときは、新しい鍵のサムプリントを上流に追加してからゲートウェイの鍵を差し替え、古いサムプリントを上流から外す。
 
-## セルフホスト型の上流 OAuth
+## 設定ファイルで上流 OAuth を使う
 
-セルフホスト型で上流 OAuth を使う場合は、Gateway 専用の PostgreSQL に `backend/upstreamoauth/selfhost/schema.sql` を適用する。
+設定ファイルの構成で上流 OAuth を使う場合は、Gateway 専用の PostgreSQL に `backend/upstreamoauth/selfhost/schema.sql` を適用する。
 二台以上の Gateway は同じ DB と暗号化の鍵、コネクタの設定を使う。
 IdMagic に認可コードフローを使う機密クライアントを登録し、ID Token の署名方式を RS256、クライアント認証を `client_secret_basic` とする。
 リダイレクト先は Gateway の公開 HTTPS URL に `/connections/login/callback` を継いだ URL とする。
@@ -212,10 +237,11 @@ upstreams:
   - resource: https://gateway.example.com/mcp
     upstream: https://api.example.com/mcp
     connector_id: "33333333-3333-4333-8333-333333333333"
-    scopes: []
+    scopes: [docs.read]
     rules:
       tools:
-        read_document: {}
+        read_document:
+          scopes: [docs.read]
 ```
 
 鍵セットは `mise run generate-data-master-keyset` で生成できる。
@@ -233,22 +259,21 @@ RISC の送信側ストリームの配送が成功することを確認する。
 設定例と手順は [Envoy の背後の MCP ゲートウェイ](../../examples/envoy-mcp-gateway/README.md)にあり、ここでは基本の手順との違いだけを示す。
 
 - 設定ファイルに `mode: envoy_ext_authz` を書き、`upstream` と `downstream` を書かない。`resource` は Envoy の公開 URL にする。
-- ゲートウェイの `listen` へは Envoy からだけ届くようにする。直接届いても上流へは転送されないが、評価の流量の予算を消費する。
-
+- ゲートウェイの `listen` へは Envoy からだけ届くようにする。直接届いても上流へは転送されないが、承認の API の流量の予算を消費する。
 - 配置の後と設定の変更のたびに、設定例の[迂回の検査](../../examples/envoy-mcp-gateway/README.md#迂回の検査)を行う。
 - 上流へ接続できないときの応答は Envoy の 503 になり、監査ログの結果は `forwarded` ではなく `permitted` になる。
 
-## トークンの手元の検証と評価を呼ばない構成
+## トークンの手元の検証
 
 ゲートウェイは、トークンと DPoP の証明を手元で検証する（REQ-MCPGATEWAY-018）。
 鍵は `idmagic.realm_url` の Discovery の `jwks_uri` から取り、未知の鍵 ID を見たときに取り直す（30 秒に一回まで）。
 IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒待ってから呼び直させる。
 
-ツールの呼び出しは、必要なスコープをトークンがすべて持つかを手元で判定し、持たなければ評価を呼ばずに 403 と必要なスコープを返す（REQ-MCPGATEWAY-019）。
+ツールの呼び出しは、必要なスコープをトークンがすべて持つかを手元で判定し、持たなければ IdMagic を呼ばずに 403 と必要なスコープを返す（REQ-MCPGATEWAY-019）。
 割当の範囲を広げても、発行済みのトークンのスコープは広がらない。MCP クライアントにトークンを取り直させる。
 割当の縮小と取消は、通常の操作では接続先のトークンの有効期間まで遅れる。
 承認を求める操作では、IdMagic の承認の API が現在の割当と失効を確かめる。
-`require_approval`、`require_approval_when` または `downstream` を使う構成では、Gateway に束縛した機密クライアントの資格情報を設定する。
+`require_approval`、`require_approval_when` または `downstream` を使う構成では、接続先に指定した機密クライアントの資格情報を設定する。
 通常の要求の監査ログでは `evaluation_request_id` が空になる。
 
 ## 別の IdP とつなぐ
@@ -340,12 +365,56 @@ upstreams:
 9. 管理画面で上流を登録し、画面に出る公開 URL を、IdP の API の宛先と MCP クライアントの接続先に使う。
    IdP が別の宛先を発行するなら、上流の「トークンの宛先」にその値を書く。
 
-IdMagic のテナントでは、公開 URL を `resource` とする接続先を IdMagic に登録する。
+IdMagic のテナントでは、公開 URL を `resource` とする MCP サーバーを IdMagic に登録する。
+集約も、その公開 URL とスコープの和を持つ一つの MCP サーバーとして登録し、利用者とエージェントに割り当てる。
+管理者を表すクレームには `roles` を使える。ゲートウェイのログイン用のアプリケーションの[属性の公開](../modules/claim-mapping/features/issuance.md)で `roles` を ID トークンに載せ、`login.admin_claim` を `roles`、`login.admin_values` を管理者のロールにする。
 外部サービスの接続を使うなら、SSF のストリームの配送先と audience を `https://gateway.example.com/t/<テナント>/connections/security-events` にする。
 
 `private_networks` には、そのテナントの上流がある範囲だけを書く。
 ゲートウェイの DB、`metrics_listen`、クラウドのメタデータのアドレス（`169.254.169.254` など）を含めない。
 互いに信頼しない組織には、オリジンを共有させず、別の配置を用意する。
+
+### マネージド型としてテナントへ提供する
+
+IdMagic の運用者が、この管理の構成を IdMagic の API とは別に配置し、一つの配置を複数のテナントで共用する。
+
+1. ゲートウェイ専用の公開ホスト、DB、鍵を用意する。IdMagic の公開ホスト、DB、DEK の鍵を共用しない。
+2. `management.tenants` に、提供するテナントを IdMagic の realm ごとに一つずつ書く。
+
+   ```yaml
+   management:
+     public_url: https://mcp-gateway.example.com
+     database_url_file: /run/secrets/gateway-database-url
+     keyset_file: /run/secrets/gateway-keyset.json
+     max_concurrent_requests: 64
+     tenants:
+       - name: acme
+         max_concurrent_requests: 8
+         max_requests_per_minute: 60
+         idmagic:
+           realm_url: https://idp.example.com/realms/acme
+           client_id: 33333333-3333-4333-8333-333333333333
+           client_secret_file: /run/secrets/acme-gateway-secret
+         login:
+           client_id: 44444444-4444-4444-8444-444444444444
+           client_secret_file: /run/secrets/acme-login-secret
+           admin_claim: roles
+           admin_values: [admin]
+   ```
+
+3. テナントの同時の要求の上限を、台の全体の上限より小さくする。一つのテナントが上限に達しても、ほかのテナントの中継が続く（REQ-MCPGATEWAY-040）。
+4. `private_networks` を書かない。テナントの管理者に、運用者の内部のネットワークへ中継させないためである。
+5. ゲートウェイを全台止めた状態で、IdMagic のログイン、トークンの発行、管理コンソールが動くことを確かめる。
+6. IdMagic とは別に、次の表の項目を監視し、[専用 DB のバックアップ](backup-restore-dr.md#mcp-gateway-の専用-db)を取る。
+
+| 監視する値 | 見る理由 |
+| --- | --- |
+| `mcp_gateway_requests_total` の `unavailable` と `upstream_failed` の割合 | IdMagic、DB、上流への経路の障害を見分ける |
+| `mcp_gateway_evaluation_duration_seconds` | 承認の API の遅れを見る |
+| ゲートウェイの DB の接続数と容量 | 版を確かめられない間は、すべての要求を拒否する |
+| 監査ログの `reasons` の `tenant_busy`、`too_many_requests`、`gateway_busy` | 上限に達したテナントか台を見つけ、上限か台数を見直す |
+
+テナントの追加と削除、IdP の変更は、設定ファイルを直して全台を再起動する。
 
 ### 本人を表すクレームを選ぶ
 
@@ -411,7 +480,7 @@ DB には上流、規則、集約、コネクタ、暗号化した資格情報�
 | --- | --- | --- |
 | ゲートウェイが起動しない | 設定の誤り。標準エラーに項目名を含む理由が出る | 理由の項目を[設定](../modules/mcp-gateway/features/runtime.md#設定)に合わせて直す。`resource`、`idmagic.realm_url`、`downstream.resource` は `https://` だけを受け付ける |
 | すべての呼び出しが 503 になり、結果が `unavailable` で理由が `evaluation_failed` | IdMagic へ届かない、IdMagic の CA を検証できない、Gateway のクライアントの資格情報が無効、評価の流量制限 | 同じ相関 ID の `evaluation failed` の行の `error` に、接続の失敗か IdMagic の状態コード（資格情報の無効なら 401、流量制限なら 429）が出る。realm の URL への HTTPS の到達、`idmagic.ca_file`、シークレットのファイルとクライアントの状態を確かめる。上流へは届かないので、復旧後に MCP クライアントが再送する |
-| 理由が `token_exchange_failed` | 接続先の登録に上流の宛先がない、`downstream.resource` が登録の宛先と異なる、Gateway のクライアントが登録に結び付いていない、操作が人の承認を求める | 編集画面の警告と、[下流のトークンへの差し替え](#下流のトークンへの差し替え)の 1 と 3 を確かめる。承認を求める操作は交換で転送できない |
+| 理由が `token_exchange_failed` | 接続先の登録に交換先がない、`downstream.resource` が登録の交換先と異なる、接続先の `client_id` が Gateway のクライアントでない、操作が人の承認を求める | 接続先の編集画面の「詳細設定」と、[下流のトークンへの差し替え](#下流のトークンへの差し替え)の 1 と 3 を確かめる。承認を求める操作は交換で転送できない |
 | 結果が `upstream_failed` で 502 | 上流が止まっている、`upstream` の誤り | 上流を復旧する。ゲートウェイは再送しない |
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
 | 管理の構成で、一つのテナントの呼び出しだけが 503 になる | 起動時の設定を変え、保存済みの設定が検証を通らなくなった。`gateway settings are unavailable` の行の `error` に理由が出る | 起動時の設定を戻すか、管理画面で理由の項目を直して保存する |
@@ -423,7 +492,8 @@ DB には上流、規則、集約、コネクタ、暗号化した資格情報�
 | すべての呼び出しが 503 になり、理由が `token_verification_unavailable` | Discovery か `jwks_uri` へ届かない、`jwks_uri` が `https` でない | 同じ相関 ID の `token verification unavailable` の行の `error` を確かめる。`jwks_uri` はループバック以外では `https` に限る |
 | ツールが 403 で、`WWW-Authenticate` に `insufficient_scope` がある | トークンが必要なスコープを持たない | 応答の `scope` と割当の範囲を比べ、広げた後ならトークンを取り直させる。`rules` に `scopes` を書き忘れたツールは、上流の `scopes` のすべてを求める |
 | 承認の後の再送が拒否され、理由が `request_state_invalid` | クライアントシークレットを更新した、台ごとにシークレットが違う | 承認を待つ要求は最初から呼び直させる。複数台は同じシークレットで同時に再起動する |
-| 割り当てたツールが 403 になる | 割当の範囲、条件 | `ResourceAccessEvaluated` の記録の理由を確かめる |
+| 割り当てたツールが 403 になる | 規則の条件、トークンのスコープ、承認 | ゲートウェイの監査ログの `reasons` を確かめる。承認を求める操作なら `ResourceAccessEvaluated` の記録の理由も確かめる |
+| 一つのテナントの呼び出しが 429 になる | テナントの同時の要求か、公開パスの回数の上限 | `Retry-After` を待って呼び直させる。常に達するなら `max_concurrent_requests` か `max_requests_per_minute` を見直す |
 
 クライアントシークレットを更新するときは、新しいシークレットのファイルを置いてから全台を再起動する。
 古いシークレットで動く台が残る間、その台の評価は `evaluation_failed` で 503 になる。

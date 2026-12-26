@@ -41,8 +41,9 @@ mise run backup-postgres -- <output-dir>
 
 ### MCP Gateway の専用 DB
 
-利用者が配置する MCP Gateway の管理の構成と上流 OAuth の構成は、IdMagic とは別の PostgreSQL を使う。
+MCP Gateway の管理の構成と上流 OAuth の構成は、IdMagic とは別の PostgreSQL を使う。
 IdMagic のバックアップには含まれないので、ゲートウェイの運用者が別に取得する。
+マネージド型では、IdMagic の運用者がこの運用者にあたる。
 
 1. 接続先をゲートウェイの DB にして、`mise run backup-postgres -- <output-dir>` でダンプを取る。
 2. 鍵セットのファイルか OpenBao の Transit 鍵を、ダンプとは別の場所に保管する。

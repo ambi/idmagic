@@ -392,7 +392,18 @@ Cloudflare の Access ポリシーが配列の値全体を照合することと�
 ツールと、ツールに必要なスコープの一次情報源は、どちらの形でも Gateway の設定である。
 必要なスコープを決めていないツールは、登録のすべてのスコープを求める。
 MCP のツールの注釈は、ツールを取り込むときの参考として示すだけにする。
-マネージド型の設定は IdMagic の管理画面で編集するが、それはマネージド型の Gateway の設定であり、アイデンティティの割当とは別に持つ。
+IdMagic の Gateway の設定は、マネージド型でもセルフホスト型でも Gateway の管理画面か設定ファイルが持ち、IdMagic の登録には複製しない。
+
+#### Gateway を IdMagic の外で動かし、Gateway のための登録を持たない
+
+マネージド型は、セルフホスト型と同じ実行単位を、IdMagic の運用者が複数テナントの構成で動かしたものである。
+公開 URL は Gateway 専用のホストに置き、上流、規則、資格情報は Gateway 専用の DB に置く。
+中継の負荷と停止を、ログインとトークンの発行から切り離すためである。
+同じ中継を、配置方法ごとに二つ実装する必要もなくなる。
+
+IdMagic は Gateway の有無と配置を区別しない。
+Gateway が公開する URL は、ほかの MCP サーバーと同じ接続先として登録する。
+承認とトークン交換の照合に要る値は、接続先の任意の項目である、扱うクライアントと交換先だけにする（REQ-OAUTH2-143）。
 
 #### 取り消しを、製品が従う標準の手段で伝える
 
@@ -428,11 +439,11 @@ PEP の資格情報を持つ者が、他人の権限を探索できないよう�
 
 起票と参照と消費は `POST /resource-access/approval` にまとめる。
 Gateway は一つの要求で一回だけこの API を呼び、IdMagic は DPoP の証明と現在の割当を確かめて承認を扱う。
-通常のマネージド型の集約では、集約宛てのトークンのスコープに加えて、上流ごとの現在の割当を内部で確かめる。
-集約宛てのトークンが持つスコープは集約への割当を表すためである。
+複数の上流を束ねる集約は、集約宛てのトークンのスコープだけで判定し、集約への割当を、載せた上流への割当とみなす。
+上流の割当だけを外した利用者も、集約の割当が残る限り集約から呼べる。
 
 上流への交換は RFC 8693 の `token` エンドポイントで行う。
-IdMagic は登録した Gateway の機密クライアントを元トークンの送信者制約を検証する主体として信頼し、元トークンの宛先と登録の上流の対応を確かめ、Gateway が証明した鍵に発行トークンを束縛する。
+IdMagic は、接続先の登録が名指す機密クライアントを、元トークンの送信者制約を検証する主体として信頼し、元トークンの宛先と登録の交換先の対応を確かめ、Gateway が証明した鍵に発行トークンを束縛する。
 Gateway の資格情報とその Gateway 宛てのトークンを取得した者は、登録された交換先へのトークンを自分の鍵に束縛できるため、機密クライアントの資格情報の保護と Gateway の実行環境の信頼が必要になる。
 
 #### 回数の上限を Gateway の配置ごとに数える
@@ -440,8 +451,7 @@ Gateway の資格情報とその Gateway 宛てのトークンを取得した者
 回数の上限の一次情報源は Gateway の規則なので、数えるのも Gateway である。
 読んだ MCP Gateway も、上限を Gateway の側に持つ。
 回数は Gateway の配置ごとに持ち、同じ接続先の複数の配置の間でも、マネージド型とセルフホスト型の間でも共有しない。
-マネージド型は IdMagic の DB で数え、セルフホスト型は手元で数える。
-セルフホスト型は、当面は台ごとに数え、複数台の間で共有しない。
+当面は台ごとに数え、複数台の間で共有しない。
 複数台で動かす運用者は、上限を台数で割って設定する。
 上限の目的は暴走した Agent を止めることであり、偏った振り分けで早めに止まる誤差は安全側にある。
 これは最初の実装の範囲を絞るための判断であり、共有を禁じる決定ではない。
@@ -508,7 +518,7 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 
 管理画面では、四つの名詞を管理対象ごとの領域に置く。
 エージェントはディレクトリに、MCP サーバーはアプリケーションの領域に置き、配置は[管理コンソールのサイドバー](../../modules/frontend/features/admin-console.md#サイドバー)が定める。
-外部サービス接続は、IdMagic の Gateway の中継だけが使うので、その設定をゲートウェイ コンソールに置く（REQ-FRONTEND-011）。
+外部サービス接続は、IdMagic の Gateway の中継だけが使うので、管理コンソールには置かず、Gateway の管理画面で設定する（REQ-FRONTEND-011）。
 使い方ごとの設定と、承認、棚卸し、停止、監査の運用は、[AI エージェントのガイド](../../development/ai-agents/README.md#使い方)が案内する。
 
 ### 検討した代替案
@@ -532,6 +542,9 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 | 回数の上限 | IdMagic が数え、全配置で共有する（最初の分担） | 不採用。規則の一次情報源は Gateway にあり、数えるためだけに要求ごとの往復が要る | 配置をまたいだ総回数の上限が要件になる |
 | 回数の上限 | セルフホスト型の複数台で Envoy の Rate Limit サービスを使い共有する | 最初の実装では見送り。gRPC と型定義の依存が増え、任意の秒数の窓には上限の上書きと単位の倍率への対応が要る。台数で割る設定で目的を果たせ、agentgateway の手元の回数もレプリカの間で共有しない | 複数台の間での回数の共有が要件になる |
 | 外部サービスのトークン | IdMagic に残す（最初の分担） | 不採用。トークンを使うのは中継する側だけであり、別製品の Gateway からは独自 API で代理実行を頼むことになる | なし |
+| マネージド型の置き場所 | IdMagic の API のプロセスで動かす（最初の実装） | 不採用。中継の負荷と停止がログインとトークンの発行へ及び、セルフホスト型と別の実装を保つ必要がある | なし |
+| マネージド型の置き場所 | API と同じ公開 URL のまま、前段で Gateway へ振り分ける | 不採用。Gateway の経路が発行者のホストに残り、振り分けの設定が常に要る | なし |
+| 承認と交換の照合の根拠 | IdMagic に Gateway の登録を持つ（最初の実装） | 不採用。IdMagic の Gateway だけのための登録になる。照合に要るのは接続先ごとのクライアントと交換先だけである | 一つの接続先を複数のクライアントが別々の交換先で扱う使い方が必要になる |
 | 外部サービスのトークン | マネージド型だけに持たせる | 不採用。ドメインの処理は両方で同じであり、閉じたネットワークの中の Gateway からも外部 SaaS を呼べるほうがよい | なし |
 | 外部サービスのトークン | アクセストークンを Agent に渡す（Okta、Auth0 の方式） | 不採用。渡した後の呼び出しを統制できず、漏洩の範囲が広がる | なし |
 | 割当の保存先 | 専用のテーブルへすぐ移す | 不採用。管理者には見えない違いであり、後から移せる | 関係タプルの汎用の機能を外し、組み込みの型だけが残る |
@@ -547,10 +560,11 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 一方、割当の縮小と停止の反映は、トークンの形ではアクセストークンの有効期間まで、クレームの形では Gateway がログインを評価し直すまで遅れる。
 トークンの形ではアクセストークンの有効期間を短くし、クレームの形では Gateway のセッションを短くすることで割当の縮小の反映までの遅れを抑える。
 人の承認は IdMagic の Gateway だけが使える。
-ツールに必要なスコープを管理者が決める場所は Gateway の設定になり、セルフホスト型では設定ファイルに書く。
-回数の上限は配置ごとになり、セルフホスト型では台ごとになる。
+ツールに必要なスコープを管理者が決める場所は、Gateway の管理画面か設定ファイルになる。
+回数の上限は台ごとになる。
 配置と台をまたいだ総回数は数えない。
-セルフホスト型は外部サービスのトークンを保管するために DB と鍵を持ち、設定ファイルだけで動く形ではなくなる。
+外部サービスのトークンを保管する Gateway は専用の DB と鍵を持ち、その運用、監視、バックアップが IdMagic とは別に要る。
+Gateway の管理者は、IdMagic の管理コンソールとは別の画面を使う。
 業務データの単位の認可（文書ごとの共有など）は IdMagic で表現せず、業務システムが持つ。
 
 次のときに見直す。
@@ -564,17 +578,18 @@ DPoP を検証できない Gateway の前で束縛したトークンを発行す
 
 | 要件 | 機能仕様 |
 | --- | --- |
-| REQ-OAUTH2-062、REQ-OAUTH2-083、REQ-OAUTH2-099 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
+| REQ-OAUTH2-143 | [接続先の登録](../../modules/oauth2/features/admin-access.md) |
+| REQ-OAUTH2-062、REQ-OAUTH2-083 | [リソースアクセス](../../modules/oauth2/features/resource-access.md) |
 | REQ-OAUTH2-124、REQ-OAUTH2-138 | [トークン](../../modules/oauth2/features/token.md) |
 | REQ-APPLICATION-023 | [アプリケーションの管理](../../modules/application/features/catalog.md) |
-| REQ-OAUTH2-091、REQ-OAUTH2-123 | [マネージド MCP](../../modules/oauth2/features/hosted-mcp.md) |
+| REQ-MCPGATEWAY-030、REQ-MCPGATEWAY-034、REQ-MCPGATEWAY-040 | [MCP Gateway の管理](../../modules/mcp-gateway/features/management.md) |
 | REQ-OAUTH2-098 | [同意](../../modules/oauth2/features/consent.md) |
 | REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016 | [判定](../../modules/authorization/features/check.md) |
 | REQ-AUTHORIZATION-002、REQ-AUTHORIZATION-020 | [関係タプル](../../modules/authorization/features/relation-tuple.md) |
 | REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017 | [MCP Gateway の実行](../../modules/mcp-gateway/features/runtime.md) |
 | REQ-SHAREDSIGNALS-012 | [失効エポック](../../modules/sharedsignals/features/revocation.md) |
-| REQ-UPSTREAMOAUTH-008、REQ-UPSTREAMOAUTH-016 | [代理実行](../../modules/upstream-oauth/features/execution.md) |
-| REQ-FRONTEND-010 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |
+| REQ-UPSTREAMOAUTH-016 | [代理実行](../../modules/upstream-oauth/features/execution.md) |
+| REQ-FRONTEND-010、REQ-FRONTEND-011 | [管理コンソールのリソース操作](../../modules/frontend/features/admin-console.md) |
 
 <a id="adr-arch-009"></a>
 

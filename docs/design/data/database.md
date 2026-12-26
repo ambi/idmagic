@@ -31,8 +31,8 @@ ER 図はテーブルの存在と外部キーだけを示し、カラムを描�
 役割は検査の対象外なので、スキーマを変えるときに同じ変更の中で見直す。
 所有モジュールは、`mise run check-boundaries` がクエリの書き込み先と照合する宣言である。
 
-利用者が配置する MCP Gateway は、IdMagic とは別の専用の PostgreSQL を使う。
-そのスキーマは [`backend/mcpgateway/schema.sql`](../../../backend/mcpgateway/schema.sql) と、UpstreamOAuth がセルフホスト型のために持つ [`schema.sql`](../../../backend/upstreamoauth/selfhost/schema.sql)、[`connectors.sql`](../../../backend/upstreamoauth/selfhost/connectors.sql) であり、本節の一覧と ER 図に含めない。
+MCP Gateway は、マネージド型でもセルフホスト型でも、IdMagic とは別の専用の PostgreSQL を使う。
+そのスキーマは [`backend/mcpgateway/schema.sql`](../../../backend/mcpgateway/schema.sql) と、UpstreamOAuth が持つ [`schema.sql`](../../../backend/upstreamoauth/selfhost/schema.sql)、[`connectors.sql`](../../../backend/upstreamoauth/selfhost/connectors.sql) であり、本節の一覧と ER 図に含めない。
 
 ### 基盤
 
@@ -457,10 +457,6 @@ erDiagram
     }
     mcp_resource_servers {
     }
-    mcp_gateways {
-    }
-    mcp_gateway_routes {
-    }
     agent_guardrail_policies {
     }
     cross_app_access_issue_policies {
@@ -519,18 +515,7 @@ erDiagram
     }
     received_security_events {
     }
-    upstream_oauth_connectors {
-    }
-    upstream_oauth_subjects {
-    }
-    upstream_oauth_connections {
-    }
-    upstream_oauth_attempts {
-    }
     tenants ||--o{ mcp_resource_servers : リソースサーバーを持つ
-    tenants ||--o{ mcp_gateways : Gateway を持つ
-    mcp_gateways ||--o{ mcp_gateway_routes : 公開パスを持つ
-    mcp_resource_servers ||--o| mcp_gateway_routes : 接続先に対応する
     tenants ||--o{ agent_guardrail_policies : ガードレールを持つ
     agents ||--o| agent_guardrail_policies : ガードレールを持つ
     tenants ||--o{ cross_app_access_issue_policies : ID-JAG の発行を許可する
@@ -553,12 +538,6 @@ erDiagram
     applications ||--o| wsfed_relying_parties : WS-Federation設定を持つ
     tenants ||--o{ wsfed_entra_federation_observations : Entraの観測を持つ
     tenants ||--o{ oauth2_logout_notifications : ログアウト通知を持つ
-    tenants ||--o{ upstream_oauth_connectors : コネクタを分離する
-    tenants ||--o{ upstream_oauth_subjects : 接続の利用停止と削除を記録する
-    upstream_oauth_connectors ||--o{ upstream_oauth_connections : 接続を持つ
-    upstream_oauth_connectors ||--o{ upstream_oauth_attempts : 連携を持つ
-    users ||--o{ upstream_oauth_connections : 接続を持つ
-    users ||--o{ upstream_oauth_attempts : 連携を開始する
     tenants ||--o{ oauth2_authorization_requests : 認可要求を持つ
     tenants ||--o{ oauth2_authorization_codes : 認可コードを持つ
     tenants ||--o{ oauth2_par_requests : PAR要求を持つ
@@ -581,8 +560,6 @@ erDiagram
 | テーブル | 所有モジュール | `tenant_id` カラム | 役割 |
 | --- | --- | --- | --- |
 | `mcp_resource_servers` | OAuth2 | 非キーカラム | トークンの宛先として登録した MCP のリソースサーバーと、そのスコープ、アクセストークンの有効期間 |
-| `mcp_gateways` | OAuth2 | 非キーカラム | Gateway の配置方法、Gateway のクライアント、上流と集約の設定 |
-| `mcp_gateway_routes` | OAuth2 | 非キーカラム | Gateway の公開パスと接続先の対応、テナント内の一意性と接続先の参照整合性 |
 | `agent_guardrail_policies` | OAuth2 | 複合主キーの一部 | Agent の発行の上限とテナントのデフォルト、内容から導いたバージョン |
 | `cross_app_access_issue_policies` | OAuth2 | 非キーカラム | ID-JAG の発行の許可 |
 | `cross_app_access_redeem_policies` | OAuth2 | 非キーカラム | ID-JAG の受け入れの許可 |
@@ -612,10 +589,6 @@ erDiagram
 | `ssf_receiver_configs` | SharedSignals | 非キーカラム | 受信ストリームで信頼する発行者と鍵 |
 | `security_event_deliveries` | SharedSignals | 非キーカラム | 送信する SET の一件ごとの配送状態と再試行。監査の配送は内容を持ち、送信時に署名する |
 | `received_security_events` | SharedSignals | 非キーカラム | 受信した SET と、その検証結果、反映した時刻 |
-| `upstream_oauth_connectors` | UpstreamOAuth | 非キーカラム | 外部サービスのコネクタ。クライアントシークレットは暗号化する |
-| `upstream_oauth_subjects` | UpstreamOAuth | 複合主キーの一部 | 本人の接続の停止と削除を記録し、後から届いた連携やイベントによる復活を防ぐ |
-| `upstream_oauth_connections` | UpstreamOAuth | 非キーカラム | 本人とコネクタの組ごとの上流トークン。トークンは暗号化する |
-| `upstream_oauth_attempts` | UpstreamOAuth | 非キーカラム | 連携の `state` のハッシュと暗号化した PKCE の検証子。一度だけ消費する |
 
 ### 所有と書き込みの境界
 

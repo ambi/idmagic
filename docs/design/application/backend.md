@@ -246,13 +246,14 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | Saml | `internal` | `backend/saml/domain`, `backend/saml/ports` |
 | WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
 | SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports`, `backend/sharedsignals/testing_push` |
-| UpstreamOAuth | `internal` | `backend/upstreamoauth/managed`, `backend/upstreamoauth/selfhost` |
+| UpstreamOAuth | `internal` | `backend/upstreamoauth/selfhost` |
 | McpGateway | `internal` | なし |
 
 ### 依存規則の検査
 
 これらの規則は `mise run check-boundaries` が検査する。
-利用者が配置する MCP Gateway の実行ファイルには、間接の依存も含めて、McpGateway、UpstreamOAuth、共有ライブラリだけを含めることと、IdMagic のスキーマへ問い合わせないことも検査する。
+MCP Gateway の実行ファイルには、間接の依存も含めて、McpGateway、UpstreamOAuth、共有ライブラリだけを含めることと、IdMagic のスキーマへ問い合わせないことも検査する。
+逆に、IdMagic の API、Worker、Batch、Seed の実行ファイルに McpGateway と UpstreamOAuth を含めないことも検査する。
 宣言の欠落、重複、未知の参照、解析できない SQL は入力の診断として拒否する。
 違反を免除する台帳は持たず、観測した違反はすべて拒否する。
 違反は依存を取り除くか、判断手順を経て宣言を変えることで解消する。
