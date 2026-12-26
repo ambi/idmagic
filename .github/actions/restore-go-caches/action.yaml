@@ -1,0 +1,31 @@
+name: Restore Go caches
+description: Restore the newest Go build, module, and golangci-lint caches saved on main for this job
+inputs:
+  name:
+    description: Job name that separates the caches
+    required: true
+outputs:
+  key:
+    description: Key under which save-go-caches stores this run's caches
+    value: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+runs:
+  using: composite
+  steps:
+    # 鍵の形を変えたら、古い世代を選ぶ tools/verification/src/ci-caches.ts も合わせる。
+    - name: Compute the cache key
+      id: key
+      shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+      run: |
+        set -euo pipefail
+        hash=$({ cat go.sum; go version; golangci-lint version --short; } | sha256sum | cut -c1-16)
+        echo "prefix=$NAME-$RUNNER_OS-$hash-" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache/restore@v6
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+          ~/.cache/golangci-lint
+        key: ${{ steps.key.outputs.prefix }}${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.key.outputs.prefix }}

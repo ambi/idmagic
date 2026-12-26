@@ -26,9 +26,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
+      - uses: $/.github/actions/setup-mise
       - name: Install dependencies
         run: mise run setup-tools
       - name: Test the MCP gateway behind a real Envoy
@@ -42,9 +40,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
+      - uses: $/.github/actions/setup-mise
       - name: Reproduce the MCP walkthrough
         run: mise run test-mcp-client-walkthrough
 
@@ -61,9 +57,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
-        with:
-          version: 2026.12.15
+      - uses: $/.github/actions/setup-mise
       - name: Compile the specification read by contract tests
         run: mise run compile-spec
       - name: Measure Go test coverage

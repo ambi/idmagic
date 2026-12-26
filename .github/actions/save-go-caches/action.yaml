@@ -1,0 +1,27 @@
+name: Save Go caches
+description: Save the Go caches used by this run, without the entries that it did not use
+inputs:
+  key:
+    description: Key output of restore-go-caches
+    required: true
+runs:
+  using: composite
+  steps:
+    # 復元して足すことを繰り返すと、使わなくなった結果がたまり続ける。
+    # go と golangci-lint は、使った結果の更新時刻が 1 時間より古ければ今の時刻に直す。
+    # 1 時間以内に終わるジョブなら、2 時間より古い結果はこの実行で使っていない。
+    - name: Drop entries this run did not use
+      shell: bash
+      run: |
+        for directory in ~/.cache/go-build ~/.cache/golangci-lint; do
+          if [ -d "$directory" ]; then
+            find "$directory" -mindepth 2 -type f -mmin +120 -delete
+          fi
+        done
+    - uses: actions/cache/save@v6
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+          ~/.cache/golangci-lint
+        key: ${{ inputs.key }}

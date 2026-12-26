@@ -23,13 +23,23 @@ import {
   parseGoEvents,
 } from './evidence.ts'
 import { changedFiles, verificationInput } from './input.ts'
+import { parseShard, shardPackages } from './shard.ts'
+
+/** go test と同じ並びを go list から得る。パッケージ名以外の引数は分割の対象を曖昧にするので受け取らない。 */
+function listPackages(patterns: string[]): string[] {
+  if (patterns.length === 0 || patterns.some((pattern) => pattern.startsWith('-')))
+    throw new Error('--shard accepts only package patterns after --')
+  const child = Bun.spawnSync(['go', 'list', ...patterns], { cwd: snapshot.root, stderr: 'pipe' })
+  if (child.exitCode !== 0) throw new Error(`go list failed: ${child.stderr.toString()}`)
+  return child.stdout.toString().split('\n').filter(Boolean).sort()
+}
 
 const snapshot = createWorkspaceSnapshot(process.cwd())
 const args = process.argv.slice(2)
 const separator = args.indexOf('--')
 if (separator < 0)
   throw new Error(
-    'usage: main.ts [--full] [--report path] [--require-test pattern] -- <go test arguments>',
+    'usage: main.ts [--full] [--report path] [--require-test pattern] [--shard index/count] -- <go test arguments>',
   )
 const options = args.slice(0, separator)
 const full = options.includes('--full')
@@ -42,13 +52,18 @@ const requireTestIndex = options.indexOf('--require-test')
 const requiredTestPattern = requireTestIndex < 0 ? undefined : options[requireTestIndex + 1]
 if (requireTestIndex >= 0 && !requiredTestPattern)
   throw new Error('usage: main.ts [--require-test pattern] -- <go test arguments>')
+const shardIndex = options.indexOf('--shard')
+const shard = shardIndex < 0 ? undefined : parseShard(options[shardIndex + 1])
 const baseRevision = process.env.VERIFICATION_BASE_REVISION || defaultBaseRevision(snapshot.root)
 // CI は Skip 許可が混入しても未検証を拒否する。手元も明示の許可がない限り必須とする。
 const requireDB =
   process.env.VERIFICATION_REQUIRE_DB === '1' || process.env.PGTEST_ALLOW_SKIP !== '1'
 // 入力が変わらないパッケージは Go の結果キャッシュから返り、報告の cachedPackages に残る。
 // 実行し直すには clean-test-cache を使い、CI は GOFLAGS=-count=1 で再利用を止める。
-const command = ['go', 'test', '-json', ...args.slice(separator + 1)]
+const goArguments = args.slice(separator + 1)
+const command = ['go', 'test', '-json', ...goArguments]
+const allPackages = shard ? listPackages(goArguments) : []
+const selectedPackages = shard ? shardPackages(allPackages, shard) : []
 const input = await verificationInput(snapshot, full ? baseRevision : undefined, 'test-execution')
 const files = await repositoryGoFiles(snapshot, true)
 const modulePath = (await snapshot.read('go.mod'))
@@ -103,11 +118,11 @@ const dbPackages = [
       )
       .map((file) => `${modulePath}/${dirname(file.path)}`),
   ),
-]
+].filter((name) => !shard || selectedPackages.includes(name))
 
 await mkdir(dirname(reportPath), { recursive: true })
 // Go の鍵に入らない入力へ依存するテストは、この値を読んで毎回の実行に結果を結び付ける。
-const child = Bun.spawn(command, {
+const child = Bun.spawn(shard ? ['go', 'test', '-json', ...selectedPackages] : command, {
   cwd: snapshot.root,
   env: { ...process.env, VERIFICATION_RUN_ID: crypto.randomUUID() },
   stdout: 'pipe',
@@ -145,7 +160,10 @@ for (const check of checks) {
   if (!check.ok) failures.push(`${check.name}: static verification failed`)
 }
 // 代替証拠はこの実行の facts だけから選び、以前の結果ファイルを読まない。
-failures.push(...evaluateVerification(operations, changed, facts, databases, requireDB))
+// 分割した実行では契約テストが別の分割にあり得るので、変更操作の照合は shard.ts が全分割を合わせて行う。
+failures.push(
+  ...evaluateVerification(operations, shard ? new Set() : changed, facts, databases, requireDB),
+)
 const after = await verificationInput(snapshot, full ? baseRevision : undefined, 'test-execution')
 if (after.fingerprint !== input.fingerprint)
   failures.push('verification inputs changed during execution; rerun on a stable tree')
@@ -156,6 +174,7 @@ const result = {
   requireDB,
   requiredTestPattern,
   scope: full ? 'full' : 'selected',
+  shard: shard && { ...shard, packages: allPackages },
   cachedPackages: cached,
   eventLog,
   checks,

@@ -148,6 +148,11 @@ test "$#" -le 1 || { echo "usage: mise run check-ci-spec -- [base-revision]" >&2
 mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-repository-tests ::: check-generated-infra
 '''
 
+[tasks.merge-go-verification]
+description = "Merge the Test Go shard reports and verify changed-operation evidence across them"
+depends = ["setup-tools"]
+run = "bun run tools/verification/src/shard.ts .verification/test-go.json .verification/test-go-[0-9]*.json"
+
 [tasks.plan-ci]
 description = "Select CI verification groups from two Git revisions (all groups on unknown input)"
 depends = ["setup-tools"]
@@ -158,6 +163,11 @@ set -eu
 test "$#" -le 2 || { echo "usage: mise run plan-ci -- [base head]" >&2; exit 2; }
 bun run verification/src/ci-main.ts plan "$@"
 '''
+
+[tasks.prune-ci-caches]
+description = "Delete superseded Go and tool caches saved by CI on main"
+depends = ["setup-tools"]
+run = "bun run tools/verification/src/ci-caches.ts"
 
 [tasks.report-verification]
 description = "Report test execution, analysis gaps, and uncollected change-resistance evidence"
@@ -494,7 +504,7 @@ check() {
 run_shellcheck() { git ls-files -z '*.sh' | xargs -0 shellcheck -e SC2030,SC2031; }
 
 check shellcheck run_shellcheck
-check zizmor zizmor --no-progress .github/workflows
+check zizmor zizmor --no-progress .github/workflows .github/actions
 check betterleaks betterleaks fs . --config .betterleaks.toml --redact --validate=false --analyze=false
 
 if [ -n "$failed" ]; then
@@ -820,6 +830,16 @@ bun run tools/verification/src/main.ts --report .verification/test-go-package.js
 description = "Run race-enabled Go tests"
 depends = ["compile-spec"]
 run = "bun run tools/verification/src/main.ts --full --report .verification/test-go-race.json -- -race ./..."
+
+[tasks.test-go-shard]
+description = "Run one shard of test-go; merge-go-verification checks the shards as one run"
+depends = ["compile-spec"]
+run = '''
+#!/usr/bin/env sh
+set -eu
+test "$#" -eq 1 || { echo "usage: mise run test-go-shard -- <index>/<count>" >&2; exit 2; }
+bun run tools/verification/src/main.ts --full --shard "$1" --report ".verification/test-go-${1%%/*}.json" -- ./...
+'''
 
 [tasks.tidy-go-modules]
 description = "Synchronize Go module requirements and checksums"
