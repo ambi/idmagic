@@ -8,6 +8,14 @@ function selected(paths: string[] | null) {
 }
 
 describe('CI の検査計画', () => {
+  it('変更が多くても、GitHub のジョブ出力に収まる大きさで残りの件数を示す', () => {
+    const paths = Array.from({ length: 10_000 }, (_, index) => `infra/${'x'.repeat(80)}/${index}`)
+    const plan = planCI(paths)
+    expect(selected(paths)).toEqual(['go', 'ui', 'browser', 'gateway', 'schema'])
+    expect(JSON.stringify(plan).length).toBeLessThan(64 * 1024)
+    expect(plan.groups.go.reasons.at(-1)).toBe('and 9980 more')
+  })
+
   it.each([
     [['docs/development/README.md', 'docs/development/testing.md'], []],
     [['idmagic/frontend/src/app.tsx'], ['ui', 'browser']],
