@@ -890,6 +890,65 @@ model SignInRiskDetected {
 }
 
 
+@doc("リスクのあるサインインに対する管理者の確認の状態。")
+enum RiskySignInState {
+  unreviewed,
+  confirmed_safe,
+  confirmed_compromised,
+}
+
+
+@doc("水準が `none` でないサインインの記録。ログインセッションの ID と、端末とネットワークのハッシュは含まない。")
+model RiskySignIn {
+  id: string;
+  user_id: string;
+  @doc("記録の User の現在のユーザー名。User が削除されていれば省く。")
+  preferred_username?: string;
+  detected_at: utcDateTime;
+  risk_level: SignInRiskLevel;
+  risk_signals: SignInRiskSignal[];
+  ip?: string;
+  user_agent?: string;
+  state: RiskySignInState;
+  @doc("最後に確認した管理者の User の id。確認していなければ省く。")
+  reviewed_by_user_id?: string;
+  @doc("最後に確認した日時。確認していなければ省く。")
+  reviewed_at?: utcDateTime;
+}
+
+
+@doc("ListRiskySignIns が返すもの。サインインの時刻の新しい順に並べる。")
+model RiskySignInListResponse {
+  risky_sign_ins: RiskySignIn[];
+}
+
+
+@doc("指定したリスクのあるサインインの記録が、このテナントに存在しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:risky_sign_in_not_found` である。")
+model RiskySignInNotFoundError is ProblemDetails;
+
+
+@doc("管理者が、リスクのあるサインインを本人のものと確認した。そのサインインの端末とネットワークを、User の見慣れた性質に加えた。")
+model RiskySignInConfirmedSafe {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  userId: string;
+  @doc("確認した管理者の User の id。")
+  actorUserId: string;
+  riskySignInId: string;
+}
+
+
+@doc("管理者が、リスクのあるサインインを本人のものでないと確認した。User のセッションと信頼済みデバイスを失効させ、そのサインインの端末とネットワークを見慣れた性質から外した。")
+model RiskySignInConfirmedCompromised {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  userId: string;
+  @doc("確認した管理者の User の id。")
+  actorUserId: string;
+  riskySignInId: string;
+}
+
+
 @doc("ResourceOwner の認証が失敗した。レート制限と不正検知の入力のイベントである。存在しないユーザー名に対する試行も記録するので `sub` はなく、ユーザー名は監査の検索のための `actor.username` の関連付けのキーとして平文で保持する。ユーザー名とほかのクライアントの属性はハッシュ化せず、ほかの失敗のイベントと同じ期間、デフォルトでは 30 日保持する。")
 model AuthenticationFailed {
   occurredAt: utcDateTime;

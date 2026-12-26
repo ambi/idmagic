@@ -209,8 +209,10 @@ func (m Module) RunRetentionSweep(
 	sessions, _ := m.SessionStore.(authusecases.SessionPurger)
 	knownDevices, _ := m.KnownSignInDeviceRepo.(authusecases.KnownDevicePurger)
 	familiar, _ := m.SignInRiskRepo.(authusecases.KnownDevicePurger)
+	riskySignIns, _ := m.SignInRiskRepo.(authusecases.RiskySignInPurger)
 	stores := authusecases.RetentionStores{
 		Buckets: buckets, Sessions: sessions, KnownDevices: knownDevices, FamiliarProperties: familiar,
+		RiskySignIns: riskySignIns,
 	}
 	if stores.Empty() {
 		return result, false, nil

@@ -1,4 +1,4 @@
-// Package db_memory は見慣れたサインインの性質のメモリの実装である。
+// Package db_memory は、見慣れたサインインの性質とリスクのあるサインインのメモリの実装である。
 package db_memory
 
 import (
@@ -17,14 +17,15 @@ type propertyKey struct {
 	valueHash        string
 }
 
-// Repository は見慣れた性質を最後の利用の時刻とともに持つ。
+// Repository は、見慣れた性質を最後の利用の時刻とともに持ち、リスクのあるサインインを ID で持つ。
 type Repository struct {
 	mu       sync.Mutex
 	lastSeen map[propertyKey]time.Time
+	signIns  map[string]signinriskports.RiskySignIn
 }
 
 func NewRepository() *Repository {
-	return &Repository{lastSeen: map[propertyKey]time.Time{}}
+	return &Repository{lastSeen: map[propertyKey]time.Time{}, signIns: map[string]signinriskports.RiskySignIn{}}
 }
 
 func (r *Repository) Familiarity(
@@ -53,6 +54,13 @@ func (r *Repository) Remember(
 ) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.remember(tenantID, userID, properties, seenAt, limit)
+	return nil
+}
+
+func (r *Repository) remember(
+	tenantID, userID string, properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
+) {
 	for _, property := range properties {
 		key := propertyKey{tenantID: tenantID, userID: userID, kind: property.Kind, valueHash: property.ValueHash}
 		if previous, ok := r.lastSeen[key]; !ok || previous.Before(seenAt) {
@@ -60,7 +68,6 @@ func (r *Repository) Remember(
 		}
 	}
 	r.trim(tenantID, userID, limit)
-	return nil
 }
 
 // trim は種類ごとに最後の利用の新しい limit 件を残す。

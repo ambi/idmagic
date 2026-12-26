@@ -26,6 +26,13 @@ export const adminNavigationPages = [
     marker: 'admin-agents',
   },
   {
+    key: 'risky-sign-ins',
+    label: [shellDictionary.ja.riskySignIns, shellDictionary.en.riskySignIns],
+    group: [shellDictionary.ja.navSecurity, shellDictionary.en.navSecurity],
+    path: '/admin/risky-sign-ins',
+    marker: 'admin-risky-sign-ins',
+  },
+  {
     key: 'audit-events',
     label: [shellDictionary.ja.auditEvents, shellDictionary.en.auditEvents],
     group: [shellDictionary.ja.navOperations, shellDictionary.en.navOperations],

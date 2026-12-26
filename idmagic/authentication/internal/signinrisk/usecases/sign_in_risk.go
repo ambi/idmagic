@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strings"
 	"time"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -69,15 +70,44 @@ func (d Deps) Assess(ctx context.Context, attempt Attempt, now time.Time) (authd
 	}), nil
 }
 
-// Detected は水準が none でないリスクを、セッションを作った後に SignInRiskDetected として残す。
-func (d Deps) Detected(attempt Attempt, sessionID string, risk authdomain.SignInRisk, now time.Time) {
-	if d.Emit == nil || risk.Level == policydomain.SignInRiskNone || risk.Level == "" {
+// Detected は水準が none でないリスクを、セッションを作った後に SignInRiskDetected として残し、
+// 管理者が確認する記録にする (REQ-AUTHENTICATION-047)。一次認証はすでに成功しているので、記録の
+// 失敗はログに残して応答を変えない。
+func (d Deps) Detected(ctx context.Context, attempt Attempt, sessionID string, risk authdomain.SignInRisk, now time.Time) {
+	if risk.Level == policydomain.SignInRiskNone || risk.Level == "" {
 		return
 	}
-	d.Emit(&authdomain.SignInRiskDetected{
-		At: now, TenantID: attempt.TenantID, UserID: attempt.UserID, SessionID: sessionID,
-		RiskLevel: string(risk.Level), RiskSignals: risk.Signals,
-		IP: attempt.ClientIP, UserAgent: attempt.UserAgent,
+	if d.Emit != nil {
+		d.Emit(&authdomain.SignInRiskDetected{
+			At: now, TenantID: attempt.TenantID, UserID: attempt.UserID, SessionID: sessionID,
+			RiskLevel: string(risk.Level), RiskSignals: risk.Signals,
+			IP: attempt.ClientIP, UserAgent: attempt.UserAgent,
+		})
+	}
+	if !d.Enabled() {
+		return
+	}
+	if err := d.record(ctx, attempt, sessionID, risk, now); err != nil {
+		logging.Error(ctx, "risky sign-in was not recorded", "user_id", attempt.UserID, "error", err)
+	}
+}
+
+func (d Deps) record(ctx context.Context, attempt Attempt, sessionID string, risk authdomain.SignInRisk, now time.Time) error {
+	id, err := spec.NewUUIDv4()
+	if err != nil {
+		return err
+	}
+	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	if err != nil {
+		return err
+	}
+	return d.Repo.Record(ctx, signinriskports.RiskySignIn{
+		ID: id, TenantID: attempt.TenantID, UserID: attempt.UserID, SessionID: sessionID, DetectedAt: now,
+		RiskLevel: string(risk.Level), RiskSignals: risk.Signals, IP: attempt.ClientIP,
+		// PostgreSQL は不正な UTF-8 を拒否する。User-Agent は要求の送り主が選ぶので、そのまま渡すと、
+		// 不正なバイトを送るだけで一覧に載らずに済んでしまう。
+		UserAgent:  strings.ToValidUTF8(attempt.UserAgent, "\uFFFD"),
+		DeviceHash: deviceHash, NetworkHash: networkHash, State: signinriskports.Unreviewed,
 	})
 }
 
@@ -90,14 +120,8 @@ func (d Deps) RememberCompletion(ctx context.Context, attempt Attempt, now time.
 	}
 	deviceHash, networkHash, err := d.hashes(ctx, attempt)
 	if err == nil {
-		properties := make([]signinriskports.FamiliarProperty, 0, 2)
-		if deviceHash != "" {
-			properties = append(properties, signinriskports.FamiliarProperty{Kind: signinriskports.PropertyDevice, ValueHash: deviceHash})
-		}
-		if networkHash != "" {
-			properties = append(properties, signinriskports.FamiliarProperty{Kind: signinriskports.PropertyNetwork, ValueHash: networkHash})
-		}
-		err = d.Repo.Remember(ctx, attempt.TenantID, attempt.UserID, properties, now, FamiliarPropertyLimit)
+		err = d.Repo.Remember(ctx, attempt.TenantID, attempt.UserID,
+			signinriskports.Properties(deviceHash, networkHash), now, FamiliarPropertyLimit)
 	}
 	if err != nil {
 		logging.Error(ctx, "familiar sign-in properties were not recorded", "user_id", attempt.UserID, "error", err)

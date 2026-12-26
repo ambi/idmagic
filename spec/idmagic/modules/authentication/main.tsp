@@ -1283,6 +1283,93 @@ model RevokeUserSessionsError403 {
 op RevokeUserSessions(
   @path user_id: string,): RevokeUserSessionsSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | RevokeUserSessionsError403;
 
+model ListRiskySignInsSuccess_200 {
+  ...IdMagic.Contract.PaginationHeaders;
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.RiskySignInListResponse;
+}
+
+union ListRiskySignInsError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model ListRiskySignInsError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: ListRiskySignInsError403Body;
+}
+
+model ListRiskySignInsError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRequestError;
+}
+
+@doc("管理者が、自身のテナントのリスクのあるサインインを、サインインの時刻の降順（同じなら id の降順）に、双方向のキーセットページングで一覧する。`state` を指定すると、その確認の状態の記録だけを返す。記録はサインインから 90 日で消える。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["sessions:read"])
+@TypeSpec.OpenAPI.operationId("ListRiskySignIns")
+@route("/api/admin/v1/risky-sign-ins")
+@get
+op ListRiskySignIns(
+  @query state?: IdMagic.Contract.RiskySignInState,
+  @query cursor?: string,
+  @query limit?: int64
+): ListRiskySignInsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListRiskySignInsError403 | ListRiskySignInsError400;
+
+model RiskySignInReviewed {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.RiskySignIn;
+}
+
+model RiskySignInMissing {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.RiskySignInNotFoundError;
+}
+
+union ConfirmRiskySignInSafeError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model ConfirmRiskySignInSafeError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: ConfirmRiskySignInSafeError403Body;
+}
+
+@doc("管理者が、リスクのあるサインインを本人のものと確認する。そのサインインの端末とネットワークを User の見慣れた性質に加えるので、以後の同じ端末とネットワークからのサインインはこれらを理由にリスクとされない。検出を弱めるので、API アクセストークンでは行えない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
+@TypeSpec.OpenAPI.operationId("ConfirmRiskySignInSafe")
+@route("/api/admin/v1/risky-sign-ins/{id}/confirm-safe")
+@post
+op ConfirmRiskySignInSafe(
+  @path id: string,): RiskySignInReviewed | IdMagic.Contract.AuthenticationRequiredResponse | ConfirmRiskySignInSafeError403 | RiskySignInMissing;
+
+union ConfirmRiskySignInCompromisedError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model ConfirmRiskySignInCompromisedError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: ConfirmRiskySignInCompromisedError403Body;
+}
+
+@doc("管理者が、リスクのあるサインインを本人のものでないと確認する。そのサインインのログインセッションと、User のほかの有効なログインセッション、それらに結び付いたトークン、信頼済みデバイスを失効させ、そのサインインの端末とネットワークを見慣れた性質から外す。パスワードは変えない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["sessions:write"])
+@TypeSpec.OpenAPI.operationId("ConfirmRiskySignInCompromised")
+@route("/api/admin/v1/risky-sign-ins/{id}/confirm-compromised")
+@post
+op ConfirmRiskySignInCompromised(
+  @path id: string,): RiskySignInReviewed | IdMagic.Contract.AuthenticationRequiredResponse | ConfirmRiskySignInCompromisedError403 | RiskySignInMissing;
+
 model StartStepUpAuthenticationSuccess_200 {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.StepUpStartResponse;

@@ -9541,6 +9541,200 @@
       ]
     },
     {
+      "name": "public.risky_sign_ins",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "session_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "detected_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "risk_level",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "risk_signals",
+          "type": "text[]",
+          "nullable": false
+        },
+        {
+          "name": "ip",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "device_hash",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "network_hash",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "type": "text",
+          "nullable": false,
+          "default": "'unreviewed'::text"
+        },
+        {
+          "name": "reviewed_by_user_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "nullable": true
+        }
+      ],
+      "indexes": [
+        {
+          "name": "risky_sign_ins_detected_idx",
+          "def": "CREATE INDEX risky_sign_ins_detected_idx ON public.risky_sign_ins USING btree (detected_at)",
+          "table": "public.risky_sign_ins",
+          "columns": [
+            "detected_at"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_pkey",
+          "def": "CREATE UNIQUE INDEX risky_sign_ins_pkey ON public.risky_sign_ins USING btree (id)",
+          "table": "public.risky_sign_ins",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_tenant_idx",
+          "def": "CREATE INDEX risky_sign_ins_tenant_idx ON public.risky_sign_ins USING btree (tenant_id, detected_at DESC, id DESC)",
+          "table": "public.risky_sign_ins",
+          "columns": [
+            "tenant_id",
+            "detected_at",
+            "id"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_tenant_state_idx",
+          "def": "CREATE INDEX risky_sign_ins_tenant_state_idx ON public.risky_sign_ins USING btree (tenant_id, state, detected_at DESC, id DESC)",
+          "table": "public.risky_sign_ins",
+          "columns": [
+            "tenant_id",
+            "state",
+            "detected_at",
+            "id"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_user_idx",
+          "def": "CREATE INDEX risky_sign_ins_user_idx ON public.risky_sign_ins USING btree (user_id)",
+          "table": "public.risky_sign_ins",
+          "columns": [
+            "user_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "risky_sign_ins_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.risky_sign_ins",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_review_pair",
+          "type": "CHECK",
+          "def": "CHECK ((((state = 'unreviewed'::text) = (reviewed_at IS NULL)) AND ((reviewed_at IS NULL) = (reviewed_by_user_id IS NULL))))",
+          "table": "public.risky_sign_ins",
+          "referenced_table": "",
+          "columns": [
+            "state",
+            "reviewed_at",
+            "reviewed_by_user_id"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_risk_level_check",
+          "type": "CHECK",
+          "def": "CHECK ((risk_level = ANY (ARRAY['low'::text, 'medium'::text, 'high'::text])))",
+          "table": "public.risky_sign_ins",
+          "referenced_table": "",
+          "columns": [
+            "risk_level"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_state_check",
+          "type": "CHECK",
+          "def": "CHECK ((state = ANY (ARRAY['unreviewed'::text, 'confirmed_safe'::text, 'confirmed_compromised'::text])))",
+          "table": "public.risky_sign_ins",
+          "referenced_table": "",
+          "columns": [
+            "state"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_tenant_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.risky_sign_ins",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "risky_sign_ins_user_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE",
+          "table": "public.risky_sign_ins",
+          "referenced_table": "public.users",
+          "columns": [
+            "user_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.role_definitions",
       "type": "BASE TABLE",
       "columns": [
@@ -15305,6 +15499,32 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.risky_sign_ins",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.risky_sign_ins",
+      "columns": [
+        "user_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.users",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE"
     },
     {
       "table": "public.role_definitions",

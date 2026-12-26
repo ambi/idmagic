@@ -366,6 +366,39 @@ CREATE TABLE familiar_sign_in_properties (
 CREATE INDEX familiar_sign_in_properties_idle_idx
     ON familiar_sign_in_properties (last_seen_at);
 
+CREATE TABLE risky_sign_ins (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL,
+    user_id UUID NOT NULL,
+    session_id UUID NOT NULL,
+    detected_at TIMESTAMPTZ NOT NULL,
+    risk_level TEXT NOT NULL CHECK (risk_level IN ('low', 'medium', 'high')),
+    risk_signals TEXT[] NOT NULL,
+    ip TEXT NOT NULL,
+    user_agent TEXT NOT NULL,
+    device_hash TEXT NOT NULL,
+    network_hash TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'unreviewed'
+        CHECK (state IN ('unreviewed', 'confirmed_safe', 'confirmed_compromised')),
+    reviewed_by_user_id UUID,
+    reviewed_at TIMESTAMPTZ,
+    CONSTRAINT risky_sign_ins_review_pair
+        CHECK ((state = 'unreviewed') = (reviewed_at IS NULL) AND (reviewed_at IS NULL) = (reviewed_by_user_id IS NULL)),
+    CONSTRAINT risky_sign_ins_tenant_fkey
+        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
+    CONSTRAINT risky_sign_ins_user_fkey
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX risky_sign_ins_tenant_idx
+    ON risky_sign_ins (tenant_id, detected_at DESC, id DESC);
+CREATE INDEX risky_sign_ins_tenant_state_idx
+    ON risky_sign_ins (tenant_id, state, detected_at DESC, id DESC);
+CREATE INDEX risky_sign_ins_user_idx
+    ON risky_sign_ins (user_id);
+CREATE INDEX risky_sign_ins_detected_idx
+    ON risky_sign_ins (detected_at);
+
 CREATE TABLE signing_keys (
     kid TEXT PRIMARY KEY,
     tenant_id UUID NOT NULL,

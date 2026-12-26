@@ -1,4 +1,5 @@
-// Package ports はサインインのリスクの算出が読む、見慣れたサインインの性質の保存の契約を持つ。
+// Package ports は、サインインのリスクの算出が読む見慣れた性質と、管理者が確認するリスクのある
+// サインインの保存の契約を持つ。
 package ports
 
 import (
@@ -28,8 +29,8 @@ type Familiarity struct {
 	NetworkFamiliar bool
 }
 
-// Repository は User ごとの見慣れたサインインの性質の記録である。
-type Repository interface {
+// FamiliarPropertyRepository は User ごとの見慣れたサインインの性質の記録である。
+type FamiliarPropertyRepository interface {
 	// Familiarity は since 以降に使われた性質だけを見慣れたものとして照合する。空のハッシュは
 	// 見慣れないものとして扱う。
 	Familiarity(ctx context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time) (Familiarity, error)

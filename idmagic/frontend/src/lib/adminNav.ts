@@ -1,5 +1,6 @@
 import {
   IconActivity,
+  IconAlertTriangle,
   IconApps,
   IconArrowsExchange,
   IconCheckupList,
@@ -31,6 +32,7 @@ export type AdminNavKey =
   | 'provisioning'
   | 'directory-connectors'
   | 'sign-in-policy'
+  | 'risky-sign-ins'
   | 'identity-providers'
   | 'mcp-resource-servers'
   | 'cross-app-access'
@@ -154,6 +156,13 @@ const entries: readonly AdminNavEntry[] = [
     label: (t) => t.signInPolicy,
     icon: IconShieldLock,
     path: '/admin/sign-in-policy',
+  },
+  {
+    key: 'risky-sign-ins',
+    group: 'security',
+    label: (t) => t.riskySignIns,
+    icon: IconAlertTriangle,
+    path: '/admin/risky-sign-ins',
   },
   // 外部 IdP は、利用者の認証の信頼設定としてセキュリティに置く。
   {

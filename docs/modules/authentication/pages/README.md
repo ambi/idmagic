@@ -45,6 +45,15 @@ flowchart TB
 | [外部 IdP の登録](admin-identity-provider-create.md) | `/admin/identity-providers/new` | 接続方式、認証先と属性マッピングを登録する |
 | [外部 IdP の編集](admin-identity-provider-edit.md) | `/admin/identity-providers/$id/edit` | 接続と属性マッピングを変更し試す |
 
+## セキュリティ
+
+| ページ | URL | 目的 |
+| --- | --- | --- |
+| [リスクのあるサインイン](admin-risky-sign-ins.md) | `/admin/risky-sign-ins` | リスクのあるサインインを調べ、安全または侵害を確認して処置する |
+| [パスワード変更](change-password.md) | `/account/password` | 現在のパスワードを確認して新しいパスワードへ変更する |
+| [本人のセキュリティ設定](account-security.md) | `/account/security` | 認証手段、回復コード、記憶済みデバイスと通知を管理する |
+| [ログイン履歴とセッション](account-activity.md) | `/account/activity` | 本人のログイン履歴を確認し不要なセッションを失効させる |
+
 ## サインイン
 
 | ページ | URL | 目的 |
@@ -59,11 +68,3 @@ flowchart TB
 | --- | --- | --- |
 | [パスワード再設定の依頼](forgot-password.md) | `/forgot_password` | 登録したメールアドレスへ再設定の案内を依頼する |
 | [パスワードの再設定](reset-password.md) | `/reset_password` | メールのリンクから新しいパスワードを設定する |
-
-## セキュリティ
-
-| ページ | URL | 目的 |
-| --- | --- | --- |
-| [パスワード変更](change-password.md) | `/account/password` | 現在のパスワードを確認して新しいパスワードへ変更する |
-| [本人のセキュリティ設定](account-security.md) | `/account/security` | 認証手段、回復コード、記憶済みデバイスと通知を管理する |
-| [ログイン履歴とセッション](account-activity.md) | `/account/activity` | 本人のログイン履歴を確認し不要なセッションを失効させる |

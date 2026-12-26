@@ -24,6 +24,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -32,6 +33,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
@@ -43,9 +45,12 @@ const (
 	riskTestIssuer   = "http://idp.test"
 	riskTestUserID   = "user-risk"
 	riskTestUsername = "risk-user"
-	riskTestPassword = "risk-user-password-1234"
-	riskTestSecret   = "JBSWY3DPEHPK3PXP"
-	riskTestReturnTo = "/realms/default/admin"
+	// 管理者は同じパスワードを持ち、リスクのあるサインインを確認する。
+	riskTestAdminID       = "admin-risk"
+	riskTestAdminUsername = "risk-admin"
+	riskTestPassword      = "risk-user-password-1234"
+	riskTestSecret        = "JBSWY3DPEHPK3PXP"
+	riskTestReturnTo      = "/realms/default/admin"
 )
 
 type riskServerOptions struct {
@@ -59,6 +64,10 @@ type riskServerOptions struct {
 
 type riskServer struct {
 	url string
+
+	module     authentication.Module
+	identities *testing_http.Identities
+	tokens     *testing_server.SessionTokens
 
 	mu     sync.Mutex
 	events []spec.DomainEvent
@@ -82,6 +91,14 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := users.Save(ctx, &userdomain.User{
+		ID: riskTestAdminID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: riskTestAdminUsername,
+		PasswordHash: hash, Roles: []string{"admin"},
+		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	memory := authentication.NewMemoryModule(users)
 	limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}
@@ -91,6 +108,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		MfaFactorRepo:           memory.MfaFactorRepo,
 		MfaEnrollmentBypassRepo: memory.MfaEnrollmentBypassRepo,
 		SignInRiskRepo:          memory.SignInRiskRepo,
+		TrustedDeviceRepo:       memory.TrustedDeviceRepo,
 		LoginAttemptThrottle:    memory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
 	}
 	if opts.totpSecret != "" {
@@ -116,15 +134,20 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		t.Fatal(err)
 	}
 
-	server := &riskServer{}
+	server := &riskServer{
+		module: module, identities: testing_http.NewIdentities(), tokens: &testing_server.SessionTokens{},
+	}
 	e := newModuleServer(&testing_server.Server{
+		PaginationCodec: support.NewCursorCodec([]byte("risk-pagination-secret")),
 		Emit: func(event spec.DomainEvent) {
 			server.mu.Lock()
 			defer server.mu.Unlock()
 			server.events = append(server.events, event)
 		},
-		Module: module,
-		Routes: authentication.RouteDeps{UserRepo: users, DefaultSignInPolicyRepo: policies},
+		Module:        module,
+		Routes:        authentication.RouteDeps{UserRepo: users, DefaultSignInPolicyRepo: policies},
+		Identities:    server.identities,
+		SessionTokens: server.tokens,
 	})
 	e.IPExtractor = support.ClientIPExtractor([]netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")})
 	httpServer := httptest.NewServer(e)
@@ -225,12 +248,19 @@ func (b *riskBrowser) post(t *testing.T, path string, payload any) (int, string,
 
 func (b *riskBrowser) login(t *testing.T, password string) (int, string, map[string]string) {
 	t.Helper()
+	return b.loginAs(t, riskTestUsername, password)
+}
+
+func (b *riskBrowser) loginAs(t *testing.T, username, password string) (int, string, map[string]string) {
+	t.Helper()
 	return b.post(t, "/realms/default/api/auth/login", map[string]string{
-		"username": riskTestUsername, "password": password, "return_to": riskTestReturnTo,
+		"username": username, "password": password, "return_to": riskTestReturnTo,
 	})
 }
 
-func riskRule(minimum policydomain.SignInRiskLevel) policydomain.SignInRule {
+// mediumRiskRule は、リスクが medium 以上のサインインに第二要素を求める規則である。
+func mediumRiskRule() policydomain.SignInRule {
+	minimum := policydomain.SignInRiskMedium
 	return policydomain.SignInRule{
 		RuleID: "risk", Name: "Risky sign-in", Enabled: true,
 		Condition:     policydomain.AccessCondition{MinSignInRisk: &minimum},
@@ -244,7 +274,7 @@ func TestRiskyDirectLoginRequiresTheSecondFactor(t *testing.T) {
 	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{
 		totpSecret: riskTestSecret,
-		rules:      []policydomain.SignInRule{riskRule(policydomain.SignInRiskMedium)},
+		rules:      []policydomain.SignInRule{mediumRiskRule()},
 	})
 
 	// 最初のサインインは履歴がないので完了し、この端末と /24 を見慣れたものにする。
@@ -294,7 +324,7 @@ func newEnrollmentAndRiskServer(t *testing.T) *riskServer {
 			RuleID: "default", Name: "Require MFA", Enabled: true,
 			RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
 			MfaEnrollment: &policydomain.MfaEnrollmentPolicy{EnforcementStartAt: &start, GracePeriodSeconds: &grace, AllowAdminBypass: true},
-		}, riskRule(policydomain.SignInRiskMedium)},
+		}, mediumRiskRule()},
 	})
 }
 
@@ -312,6 +342,7 @@ func loginAfterFailures(t *testing.T, server *riskServer, wrong int) (int, strin
 }
 
 //spec:covers REQ-APPLICATION-016: リスクの規則が第二要素を求め、利用者が第二要素を持たないとき、登録を始めずに 403 access_denied で拒否する。
+//spec:covers REQ-AUTHENTICATION-047: サインインポリシーが拒否したサインインも記録する。
 func TestRiskyDirectLoginIsRefusedWithoutARemediation(t *testing.T) {
 	t.Parallel()
 	// 対照: リスクが none なら、同じテナントの同じ利用者は MFA の登録へ進む。
@@ -329,6 +360,11 @@ func TestRiskyDirectLoginIsRefusedWithoutARemediation(t *testing.T) {
 	detected := riskEvents[*authdomain.SignInRiskDetected](server)
 	if len(detected) != 1 || !slices.Equal(detected[0].RiskSignals, []string{authdomain.SignalAccountFailureBurst}) {
 		t.Fatalf("SignInRiskDetected = %+v, want account_failure_burst", detected)
+	}
+	if n, err := server.module.SignInRiskRepo.Count(context.Background(), signinriskports.RiskySignInFilter{
+		TenantID: tenancydomain.DefaultTenantID,
+	}); err != nil || n != 1 {
+		t.Fatalf("risky sign-in records = %d, %v, want the refused sign-in", n, err)
 	}
 	if n := len(riskEvents[*authdomain.UserAuthenticated](server)); n != 0 {
 		t.Fatalf("UserAuthenticated = %d, want none for a refused sign-in", n)

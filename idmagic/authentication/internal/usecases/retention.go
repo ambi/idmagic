@@ -20,6 +20,8 @@ type RetentionPolicy struct {
 	// FamiliarPropertyDays はサインインのリスクの算出で見慣れた端末とネットワークの保持期間
 	// (REQ-AUTHENTICATION-046)。照合はこれより古い性質を読まないので、掃引は保存量だけを抑える。
 	FamiliarPropertyDays int
+	// RiskySignInDays はリスクのあるサインインの記録の保持期間 (REQ-AUTHENTICATION-047)。
+	RiskySignInDays int
 }
 
 // DefaultRetentionPolicy は 既定値。
@@ -29,6 +31,7 @@ func DefaultRetentionPolicy() RetentionPolicy {
 		SessionDays:          90,
 		KnownDeviceDays:      365,
 		FamiliarPropertyDays: 90,
+		RiskySignInDays:      90,
 	}
 }
 
@@ -60,6 +63,11 @@ func (p RetentionPolicy) FamiliarPropertyCutoff(now time.Time) time.Time {
 	return cutoffBefore(now, p.FamiliarPropertyDays)
 }
 
+// RiskySignInCutoff は risky_sign_ins の削除境界。
+func (p RetentionPolicy) RiskySignInCutoff(now time.Time) time.Time {
+	return cutoffBefore(now, p.RiskySignInDays)
+}
+
 // AuthEventBucketPurger は sweep が要求する削除境界。store の read 契約
 // (AuthEventBucketStore) とは分離し、sweep を持たない構成でも動く。
 type AuthEventBucketPurger interface {
@@ -77,6 +85,11 @@ type KnownDevicePurger interface {
 	DeleteIdleBefore(ctx context.Context, cutoff time.Time) (int64, error)
 }
 
+// RiskySignInPurger はリスクのあるサインインの記録の削除境界。
+type RiskySignInPurger interface {
+	DeleteDetectedBefore(ctx context.Context, cutoff time.Time) (int64, error)
+}
+
 // RetentionStores は sweep が触る保存先の束。nil の系統はスキップする。位置引数を
 // 増やし続けると、どの store がどれか読めなくなるため名前付きで渡す。
 type RetentionStores struct {
@@ -85,11 +98,13 @@ type RetentionStores struct {
 	KnownDevices KnownDevicePurger
 	// FamiliarProperties は見慣れたサインインの性質。削除の境界は既知の端末と同じ形である。
 	FamiliarProperties KnownDevicePurger
+	RiskySignIns       RiskySignInPurger
 }
 
 // Empty は掃除する先が 1 つも無いかを返す。
 func (s RetentionStores) Empty() bool {
-	return s.Buckets == nil && s.Sessions == nil && s.KnownDevices == nil && s.FamiliarProperties == nil
+	return s.Buckets == nil && s.Sessions == nil && s.KnownDevices == nil && s.FamiliarProperties == nil &&
+		s.RiskySignIns == nil
 }
 
 // sessionSweepBatchLimit は 1 回の sweep 呼び出しで物理削除する LoginSession の上限。
@@ -103,6 +118,7 @@ type RetentionSweepResult struct {
 	Sessions           int
 	KnownDevices       int64
 	FamiliarProperties int64
+	RiskySignIns       int64
 }
 
 // RunRetentionSweep は bucket・期限切れ LoginSession・使われなくなった既知の端末を
@@ -150,6 +166,15 @@ func RunRetentionSweep(
 				return result, err
 			}
 			result.FamiliarProperties = deleted
+		}
+	}
+	if stores.RiskySignIns != nil {
+		if before := policy.RiskySignInCutoff(now); !before.IsZero() {
+			deleted, err := stores.RiskySignIns.DeleteDetectedBefore(ctx, before)
+			if err != nil {
+				return result, err
+			}
+			result.RiskySignIns = deleted
 		}
 	}
 	return result, nil

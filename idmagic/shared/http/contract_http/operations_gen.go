@@ -842,6 +842,44 @@ func (ConfirmEmailChange) Status410(c *echo.Context, body Body) error {
 	return body.writeWith(c, 410)
 }
 
+// ConfirmRiskySignInCompromised は操作 ConfirmRiskySignInCompromised が宣言した状態コードの応答だけを書く。
+type ConfirmRiskySignInCompromised struct{}
+
+func (ConfirmRiskySignInCompromised) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ConfirmRiskySignInCompromised) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ConfirmRiskySignInCompromised) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ConfirmRiskySignInCompromised) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+// ConfirmRiskySignInSafe は操作 ConfirmRiskySignInSafe が宣言した状態コードの応答だけを書く。
+type ConfirmRiskySignInSafe struct{}
+
+func (ConfirmRiskySignInSafe) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ConfirmRiskySignInSafe) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ConfirmRiskySignInSafe) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (ConfirmRiskySignInSafe) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 // ConfirmTotpEnrollment は操作 ConfirmTotpEnrollment が宣言した状態コードの応答だけを書く。
 type ConfirmTotpEnrollment struct{}
 
@@ -5078,6 +5116,25 @@ func (ListProvisioningTasks) Status401(c *echo.Context, body Body) error {
 }
 
 func (ListProvisioningTasks) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+// ListRiskySignIns は操作 ListRiskySignIns が宣言した状態コードの応答だけを書く。
+type ListRiskySignIns struct{}
+
+func (ListRiskySignIns) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListRiskySignIns) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (ListRiskySignIns) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListRiskySignIns) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 

@@ -14,10 +14,12 @@ type UserCredentials struct {
 	TrustedDevices  credentialDataPurger
 	WebAuthn        credentialDataPurger
 	RecoveryCodes   credentialDataPurger
+	// RiskySignIns は資格情報ではないが、IP と User-Agent を持つので同じ区間で消す。
+	RiskySignIns credentialDataPurger
 }
 
 func (d UserCredentials) PurgeUserCredentials(ctx context.Context, sub string) error {
-	for _, store := range []credentialDataPurger{d.PasswordHistory, d.TOTP, d.TrustedDevices, d.WebAuthn, d.RecoveryCodes} {
+	for _, store := range []credentialDataPurger{d.PasswordHistory, d.TOTP, d.TrustedDevices, d.WebAuthn, d.RecoveryCodes, d.RiskySignIns} {
 		if store != nil {
 			if err := store.DeleteAllForSub(ctx, sub); err != nil {
 				return err

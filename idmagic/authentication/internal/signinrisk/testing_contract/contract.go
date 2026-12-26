@@ -1,4 +1,4 @@
-// Package testing_contract は見慣れたサインインの性質の保存の共有契約である。
+// Package testing_contract は、見慣れたサインインの性質とリスクのあるサインインの保存の共有契約である。
 // メモリと PostgreSQL のアダプターが同じ契約を満たす。
 package testing_contract
 
@@ -32,6 +32,11 @@ func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 		{"利用者とテナントの境界", runScopesToUserAndTenant},
 		{"種類ごとの上限", runKeepsTheNewestPerKind},
 		{"掃除", runDeleteIdleBefore},
+		{"リスクのあるサインインの記録", runRecordsRiskySignIn},
+		{"リスクのあるサインインの一覧", runPagesRiskySignIns},
+		{"安全の確認", runReviewsSafe},
+		{"侵害の確認", runReviewsCompromised},
+		{"リスクのあるサインインの消去", runDeletesRiskySignIns},
 	} {
 		t.Run(c.name, func(t *testing.T) { c.check(t, newFixture(t)) })
 	}

@@ -82,8 +82,8 @@ func TestAssessFailsWhenTheStoreIsUnavailable(t *testing.T) {
 func TestDetectedEmitsOnlyANonNoneRisk(t *testing.T) {
 	var events []spec.DomainEvent
 	deps := signinriskusecases.Deps{Emit: func(e spec.DomainEvent) { events = append(events, e) }}
-	deps.Detected(attempt("d", "203.0.113.1"), "s1", authdomain.SignInRisk{Level: policydomain.SignInRiskNone}, now)
-	deps.Detected(attempt("d", "203.0.113.1"), "s2", authdomain.SignInRisk{
+	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), "s1", authdomain.SignInRisk{Level: policydomain.SignInRiskNone}, now)
+	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), "s2", authdomain.SignInRisk{
 		Level: policydomain.SignInRiskHigh, Signals: []string{authdomain.SignalIPFailureBurst},
 	}, now)
 	if len(events) != 1 {

@@ -9,7 +9,7 @@ import (
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 )
 
-// Repository は見慣れたサインインの性質の PostgreSQL 実装。
+// Repository は、見慣れたサインインの性質とリスクのあるサインインの PostgreSQL 実装。
 type Repository struct{ Pool sharedpg.DB }
 
 func (r *Repository) queries() *Queries { return New(r.Pool) }
@@ -36,7 +36,13 @@ func (r *Repository) Familiarity(
 func (r *Repository) Remember(
 	ctx context.Context, tenantID, userID string, properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
 ) error {
-	q := r.queries()
+	return remember(ctx, r.queries(), tenantID, userID, properties, seenAt, limit)
+}
+
+func remember(
+	ctx context.Context, q *Queries, tenantID, userID string,
+	properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
+) error {
 	kinds := map[signinriskports.PropertyKind]struct{}{}
 	for _, property := range properties {
 		if err := q.RememberFamiliarProperty(ctx, RememberFamiliarPropertyParams{

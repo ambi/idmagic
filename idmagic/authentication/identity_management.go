@@ -13,7 +13,7 @@ import (
 func (m Module) UserCredentials() authusecases.UserCredentials {
 	return authusecases.UserCredentials{
 		PasswordHistory: m.PasswordHistoryRepo, TOTP: m.MfaFactorRepo, TrustedDevices: m.TrustedDeviceRepo,
-		WebAuthn: m.WebAuthnCredentialRepo, RecoveryCodes: m.RecoveryCodeRepo,
+		WebAuthn: m.WebAuthnCredentialRepo, RecoveryCodes: m.RecoveryCodeRepo, RiskySignIns: m.SignInRiskRepo,
 	}
 }
 

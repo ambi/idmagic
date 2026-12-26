@@ -2424,6 +2424,58 @@ export async function revokeAllAdminUserSessions(csrfToken: string, userID: stri
   )
 }
 
+const RISKY_SIGN_IN_STATES = ['unreviewed', 'confirmed_safe', 'confirmed_compromised'] as const
+export type RiskySignInState = (typeof RISKY_SIGN_IN_STATES)[number]
+
+export function isRiskySignInState(value: unknown): value is RiskySignInState {
+  return RISKY_SIGN_IN_STATES.some((state) => state === value)
+}
+
+export type RiskySignIn = {
+  id: string
+  user_id: string
+  preferred_username?: string
+  detected_at: string
+  risk_level: 'none' | 'low' | 'medium' | 'high'
+  risk_signals: (
+    | 'unfamiliar_device'
+    | 'unfamiliar_network'
+    | 'account_failure_burst'
+    | 'ip_failure_burst'
+  )[]
+  ip?: string
+  user_agent?: string
+  state: RiskySignInState
+  reviewed_by_user_id?: string
+  reviewed_at?: string
+}
+
+export type RiskySignInPage = PaginationPageMetadata & { signIns: RiskySignIn[] }
+
+export async function listRiskySignInsPage(params: {
+  state?: RiskySignInState
+  cursor?: string
+}): Promise<RiskySignInPage> {
+  const query = new URLSearchParams()
+  if (params.state) query.set('state', params.state)
+  if (params.cursor) query.set('cursor', params.cursor)
+  const { body, ...page } = await requestPage<{ risky_sign_ins: RiskySignIn[] }>(
+    `/api/admin/v1/risky-sign-ins${query.size > 0 ? `?${query}` : ''}`,
+  )
+  return { ...page, signIns: body.risky_sign_ins }
+}
+
+export async function confirmRiskySignIn(
+  csrfToken: string,
+  id: string,
+  verdict: 'safe' | 'compromised',
+): Promise<RiskySignIn> {
+  return request(
+    `/api/admin/v1/risky-sign-ins/${encodeURIComponent(id)}/confirm-${verdict}`,
+    adminRequest(csrfToken, 'POST'),
+  )
+}
+
 // ApplicationCategory の管理。tenant 単位で定義し Application に付与する。
 export async function listApplicationCategories(): Promise<ApplicationCategory[]> {
   return (
