@@ -57,7 +57,50 @@ mise run dev-mcp-gateway
 管理画面は <http://localhost:8090/t/default/admin> に開く。
 ログインできるのは、`alice` だけである。
 設定は専用の一時的な DB に保存し、停止すると消える。
-手元の MCP サーバーも上流に登録できるよう、ループバックへの接続を許す。
+手元の MCP サーバーも登録できるよう、ループバックへの接続を許す。
+
+同じコマンドが、試すための MCP サーバーを <http://127.0.0.1:8091/> で起動する。
+認可のコードを持たない、文書を読み書きするサーバーで、ツールを実行するたびに端末へ `executed:` の行を書く。
+次の手順で、この MCP サーバーを Gateway で保護し、エージェントから呼び出せる。
+
+1. Gateway の管理画面の「MCP サーバーを登録」で、次の値を入力する。「ツールを取得」を押すと、ツールごとに必要なスコープを選べる。
+
+   | 項目 | 値 |
+   | --- | --- |
+   | 名前 | `docs` |
+   | 既存の MCP サーバーの URL | `http://127.0.0.1:8091/` |
+   | スコープ | `docs.read docs.write docs.delete` |
+   | `read_document` の必要なスコープ | `docs.read` |
+   | `write_document` の必要なスコープ | `docs.write` |
+   | `write_document` の拒否する条件 | `arguments.document_id == "handbook"` |
+   | `delete_document` の必要なスコープ | `docs.delete` |
+
+2. IdMagic の管理コンソールの「MCP サーバーを登録」で、Gateway の MCP サーバーの詳細に示された URL（`http://localhost:8090/t/default/mcp/docs`）を URL に入力し、スコープの「MCP サーバーから取得」を押す。手順 1 の三つのスコープが入る。
+3. 呼び出すエージェントの鍵を作る。
+
+   ```bash
+   cd examples/mcp-client-walkthrough
+   mise exec -- bun run keygen.ts ../../.dev/agent-private.jwk.json
+   ```
+
+4. 管理コンソールの「エージェントを登録」で「公開鍵を使う」と「貼り付ける」を選び、手順 3 が表示した公開鍵を貼り付ける。登録の後に示すクライアント ID を控える。
+5. MCP サーバーの詳細の「割り当てを変更」で、登録したエージェントに `docs.read` と `docs.write` を割り当てる。
+6. 手順 3 と同じディレクトリで、エージェントとしてツールを呼ぶ。
+
+   ```bash
+   export MCP_URL=http://localhost:8090/t/default/mcp/docs
+   export IDMAGIC_REALM=http://localhost:5173/realms/default
+   export AGENT_PRIVATE_JWK=../../.dev/agent-private.jwk.json
+   export AGENT_CLIENT_ID=<手順 4 で控えたクライアント ID>
+
+   mise exec -- bun run agent.ts                          # ツールの一覧。delete_document は現れない
+   mise exec -- bun run agent.ts read_document handbook   # 成功する
+   mise exec -- bun run agent.ts write_document handbook  # ポリシーの条件が拒否する
+   mise exec -- bun run agent.ts delete_document handbook # スコープが足りず拒否される
+   ```
+
+拒否した呼び出しでは、`executed:` の行が増えない。
+ポリシーを持たないツールは、MCP サーバーのすべてのスコープを求める。
 
 ### 転送プロキシが必須の環境
 

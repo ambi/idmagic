@@ -6,15 +6,18 @@ set -euo pipefail
 
 ROOT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 REALM_URL=${REALM_URL:-http://localhost:5173/realms/default}
-PUBLIC_URL=http://localhost:8090
+GATEWAY_PORT=${GATEWAY_PORT:-8090}
+SAMPLE_PORT=${SAMPLE_PORT:-8091}
+PUBLIC_URL=http://localhost:$GATEWAY_PORT
 RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/idmagic-dev-mcp-gateway.XXXXXX")
 INFRA_PID=
 GATEWAY_PID=
+SAMPLE_PID=
 
 cleanup() {
   trap - EXIT INT TERM
   # 組み込み PostgreSQL は、起動した idmagic-dev-infra が終わるときに止める。
-  for pid in "$GATEWAY_PID" "$INFRA_PID"; do
+  for pid in "$GATEWAY_PID" "$SAMPLE_PID" "$INFRA_PID"; do
     if [ -n "$pid" ]; then
       kill "$pid" 2>/dev/null || true
       wait "$pid" 2>/dev/null || true
@@ -52,7 +55,7 @@ printf '%s' "${DEMO_CLIENT_SECRET:-demo-client-secret}" >"$RUN_DIR/client-secret
 
 # クライアントは開発用のシードの「MCP Gateway」で、鍵はデモのクライアントと同じ、リポジトリにある開発専用のものである。
 cat >"$RUN_DIR/gateway.yaml" <<YAML
-listen: 127.0.0.1:8090
+listen: 127.0.0.1:$GATEWAY_PORT
 management:
   public_url: $PUBLIC_URL
   database_url_file: $RUN_DIR/database-url
@@ -73,6 +76,15 @@ management:
         admin_values: [alice]
 YAML
 
+# 上流として登録して試すための、認可のコードを持たない MCP サーバーである。
+(
+  cd examples/mcp-client-walkthrough
+  bun install --frozen-lockfile --silent
+  PORT=$SAMPLE_PORT exec bun run server.ts
+) &
+SAMPLE_PID=$!
+
+echo "Sample upstream:   http://127.0.0.1:$SAMPLE_PORT/ (steps: docs/development/local-development.md)"
 echo "MCP Gateway admin: $PUBLIC_URL/t/default/admin (alice / demo-password-1234)"
 "$RUN_DIR/idmagic-mcp-gateway" --config "$RUN_DIR/gateway.yaml" &
 GATEWAY_PID=$!
