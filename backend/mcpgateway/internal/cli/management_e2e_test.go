@@ -72,6 +72,8 @@ type managedFixture struct {
 	revoked int
 	// failing は接続を失敗させる上流のホストである。
 	failing string
+	// answers は URL ごとの応答で、あれば既定の演じ方より先に使う。ロックを持たずに呼ぶ。
+	answers map[string]http.HandlerFunc
 }
 
 func newManagedFixture(t *testing.T, schema string) *managedFixture {
@@ -141,6 +143,7 @@ management:
   tenants:
     - name: acme
       identity_provider: {issuer: %q, subject_claim: uid}
+      max_concurrent_requests: 2
 %s    - name: beta
       identity_provider: {issuer: %q}
 %s    - name: corp
@@ -197,6 +200,17 @@ func (f *managedFixture) identityProvider(r *http.Request) (*http.Response, erro
 
 // upstream は MCP サーバーと、外部サービスの認可サーバーを演じる。
 func (f *managedFixture) upstream(r *http.Request) (*http.Response, error) {
+	f.mu.Lock()
+	answer := f.answers[r.URL.String()]
+	f.mu.Unlock()
+	if answer != nil {
+		w := httptest.NewRecorder()
+		w.Header().Set("Content-Type", "application/json")
+		answer(w, r)
+		response := w.Result()
+		response.Request = r
+		return response, nil
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	w := httptest.NewRecorder()

@@ -278,7 +278,7 @@ func hasTokenAuthorization(c *echo.Context) bool {
 }
 
 func (d Deps) callbackURI(c *echo.Context, connectorID string) string {
-	return upstreamoauthusecases.CallbackURI(support.RequestIssuer(c, d.Issuer), connectorID)
+	return ClientURLs(support.RequestIssuer(c, d.Issuer)).Callback(connectorID)
 }
 
 func (d Deps) handleStartLink(c *echo.Context) error {

@@ -2,6 +2,8 @@ package handlers_http
 
 import (
 	"errors"
+	"net/url"
+	"strings"
 	"time"
 
 	contract "github.com/ambi/idmagic/backend/shared/http/contract_http"
@@ -92,10 +94,20 @@ func (d Deps) discoveryRetryAfter(c *echo.Context, adminID string) int {
 	}
 }
 
+// ClientURLs は、テナントの issuer の下に置くコネクタごとの URL を返す。
+func ClientURLs(tenantIssuer string) upstreamoauthusecases.ClientURLs {
+	base := strings.TrimRight(tenantIssuer, "/") + "/api/upstream-oauth/v1"
+	return upstreamoauthusecases.ClientURLs{
+		Public:   tenantIssuer,
+		Callback: func(id string) string { return base + "/callback/" + url.PathEscape(id) },
+		Document: func(id string) string { return base + "/clients/" + url.PathEscape(id) },
+	}
+}
+
 // handleClientDocument は認可サーバーへクライアント ID の文書を返す (REQ-UPSTREAMOAUTH-022)。
 func (d Deps) handleClientDocument(c *echo.Context) error {
 	r := contract.GetUpstreamOAuthClientMetadataDocument{}
-	document, err := upstreamoauthusecases.GetClientDocument(c.Request().Context(), d.UseCases, support.RequestTenantID(c), support.RequestIssuer(c, d.Issuer), c.Param("connector_id"))
+	document, err := upstreamoauthusecases.GetClientDocument(c.Request().Context(), d.UseCases, support.RequestTenantID(c), ClientURLs(support.RequestIssuer(c, d.Issuer)), c.Param("connector_id"))
 	if body, ok := connectorMissing(err); ok {
 		return r.Status404(c, body)
 	}

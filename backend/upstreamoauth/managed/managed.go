@@ -75,7 +75,7 @@ func (r mcpConnectorRegistrar) CreateConnector(ctx context.Context, in oauthport
 
 func (r mcpConnectorRegistrar) CreateDiscoveredConnector(ctx context.Context, in oauthports.McpDiscoveredConnectorDefinition) (string, error) {
 	connector, err := upstreamoauthusecases.CreateDiscoveredConnector(ctx, r.deps, upstreamoauthusecases.DiscoveredConnectorInput{
-		TenantID: in.TenantID, TenantIssuer: in.TenantIssuer, Name: in.Name, UpstreamURL: in.UpstreamURL, ConfirmedIssuer: in.ConfirmedIssuer,
+		TenantID: in.TenantID, TenantIssuer: in.TenantIssuer, ClientURLs: handlers_http.ClientURLs(in.TenantIssuer), Name: in.Name, UpstreamURL: in.UpstreamURL, ConfirmedIssuer: in.ConfirmedIssuer,
 		ClientID: in.ClientID, ClientSecret: in.ClientSecret, AllowedScopes: in.AllowedScopes,
 	})
 	return registrarResult(connector, err)

@@ -2,6 +2,7 @@ package selfhost
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"html/template"
 	"io"
@@ -103,6 +104,7 @@ func (b *Browser) Handler() http.Handler {
 	mux.HandleFunc("GET "+b.BasePath, b.list)
 	mux.HandleFunc("POST "+b.BasePath+"/{connector}/authorize", b.authorize)
 	mux.HandleFunc("GET "+b.BasePath+"/{connector}/callback", b.callback)
+	mux.HandleFunc("GET "+b.BasePath+"/{connector}/client", b.clientDocument)
 	mux.HandleFunc("POST "+b.BasePath+"/{connector}/unlink", b.unlink)
 	if b.VerifyEvent != nil {
 		mux.HandleFunc("POST "+b.BasePath+"/security-events", b.securityEvent)
@@ -114,6 +116,40 @@ func (b *Browser) Handler() http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func (b *Browser) clientURLs() upstreamoauthusecases.ClientURLs {
+	return connectionURLs(b.PublicURL + b.BasePath)
+}
+
+// connectionURLs は、接続画面の URL の下に置くコネクタごとの URL を返す。
+func connectionURLs(screen string) upstreamoauthusecases.ClientURLs {
+	return upstreamoauthusecases.ClientURLs{
+		Public:   screen,
+		Callback: func(id string) string { return screen + "/" + url.PathEscape(id) + "/callback" },
+		Document: func(id string) string { return screen + "/" + url.PathEscape(id) + "/client" },
+	}
+}
+
+// clientDocument は認可サーバーへクライアント ID の文書を返す (REQ-UPSTREAMOAUTH-022)。
+func (b *Browser) clientDocument(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("connector")
+	if !sharedpg.IsUUIDText(id) {
+		http.NotFound(w, r)
+		return
+	}
+	document, err := upstreamoauthusecases.GetClientDocument(r.Context(), b.deps, b.TenantID, b.clientURLs(), id)
+	if errors.Is(err, upstreamoauthusecases.ErrConnectorNotFound) || errors.Is(err, upstreamoauthusecases.ErrAccessDenied) {
+		http.NotFound(w, r)
+		return
+	}
+	body, encodeErr := json.Marshal(document)
+	if err != nil || encodeErr != nil {
+		http.Error(w, "document unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 func (b *Browser) session(w http.ResponseWriter, r *http.Request) (Session, bool) {
@@ -168,7 +204,7 @@ func (b *Browser) authorize(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := r.PathValue("connector")
-	target, err := upstreamoauthusecases.StartLink(r.Context(), b.deps, upstreamoauthusecases.StartLinkInput{TenantID: b.TenantID, ConnectorID: id, UserID: state.Subject, RedirectURI: b.PublicURL + b.BasePath + "/" + id + "/callback"})
+	target, err := upstreamoauthusecases.StartLink(r.Context(), b.deps, upstreamoauthusecases.StartLinkInput{TenantID: b.TenantID, ConnectorID: id, UserID: state.Subject, RedirectURI: b.clientURLs().Callback(id)})
 	if err != nil {
 		http.Error(w, "connection unavailable", http.StatusForbidden)
 		return
@@ -190,7 +226,7 @@ func (b *Browser) callback(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	result, _ := upstreamoauthusecases.CompleteLink(r.Context(), b.deps, upstreamoauthusecases.CompleteLinkInput{TenantID: b.TenantID, ConnectorID: id, UserID: state.Subject, State: query.Get("state"), Code: query.Get("code"), UpstreamError: query.Get("error"), RedirectURI: b.PublicURL + b.BasePath + "/" + id + "/callback"})
+	result, _ := upstreamoauthusecases.CompleteLink(r.Context(), b.deps, upstreamoauthusecases.CompleteLinkInput{TenantID: b.TenantID, ConnectorID: id, UserID: state.Subject, State: query.Get("state"), Code: query.Get("code"), UpstreamError: query.Get("error"), ResponseIssuer: query.Get("iss"), RedirectURI: b.clientURLs().Callback(id)})
 	b.forgetUnconnected(r.Context(), state.Subject)
 	http.Redirect(w, r, b.BasePath+"?result="+url.QueryEscape(result), http.StatusSeeOther)
 }

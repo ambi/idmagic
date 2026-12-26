@@ -39,7 +39,7 @@ func loadManagementConfig(t *testing.T, content string) (Config, error) {
 	return LoadConfig(path)
 }
 
-//spec:covers REQ-MCPGATEWAY-027: 管理の構成はデフォルト値を補い、設定ファイルの上流との併用と、条件を満たさない項目を起動前に拒否する
+//spec:covers REQ-MCPGATEWAY-027, REQ-MCPGATEWAY-040: 管理の構成はデフォルト値を補い、設定ファイルの上流との併用と、条件を満たさない項目を起動前に拒否する
 func TestManagementConfig(t *testing.T) {
 	t.Parallel()
 	config, err := loadManagementConfig(t, managementConfig)
@@ -49,6 +49,9 @@ func TestManagementConfig(t *testing.T) {
 	login := config.Management.Tenants[0].Login
 	if login.SigningAlgorithm != "RS256" || login.SubjectClaim != "sub" || len(login.Scopes) != 1 || login.Scopes[0] != "openid" || login.ClientSecret != "s" {
 		t.Fatalf("login = %+v", login)
+	}
+	if m := config.Management; m.MaxConcurrentRequests != 64 || m.Tenants[0].MaxConcurrentRequests != 8 || m.Tenants[0].MaxRequestsPerMinute != 60 {
+		t.Fatalf("流量の制限 = %+v", m)
 	}
 	_, tenant, _ := strings.Cut(managementConfig, "  tenants:\n")
 	for name, tc := range map[string]struct{ from, to, reason string }{
@@ -69,6 +72,10 @@ func TestManagementConfig(t *testing.T) {
 		"管理者の値なし":      {"admin_values: [admin]", "admin_values: []", "login.admin_claim and login.admin_values"},
 		"openid なし":    {"client_id: screen", "client_id: screen, scopes: [profile]", "must include openid"},
 		"署名の方式":        {"client_id: screen", "client_id: screen, signing_algorithm: HS256", "login.signing_algorithm"},
+		"台の同時の要求":      {"  keyset_file", "  max_concurrent_requests: 0\n  keyset_file", "from 1 to 10000"},
+		"テナントの同時の要求":   {"      private_networks", "      max_concurrent_requests: 10001\n      private_networks", "from 1 to 10000"},
+		"窓の回数":         {"      private_networks", "      max_requests_per_minute: 0\n      private_networks", "from 1 to 100000"},
+		"台を占有できるテナント":  {tenant, tenant + strings.Replace(strings.Replace(tenant, "acme", "beta", 1), "      private_networks", "      max_concurrent_requests: 64\n      private_networks", 1), "must be less than"},
 		"未知の項目":        {"client_id: screen", "client_id: screen, admins: [x]", "parse config"},
 	} {
 		t.Run(name, func(t *testing.T) {

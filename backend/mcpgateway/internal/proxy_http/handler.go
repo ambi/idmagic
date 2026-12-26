@@ -17,6 +17,7 @@ import (
 	"net/http/httputil"
 	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -85,6 +86,11 @@ type LimitCounter interface {
 	Exceeded(tool string, limits []rules.Limit, subject rules.LimitSubject, now time.Time) (rules.Limit, bool)
 }
 
+// Admission は要求を受け付け、終わりに呼ぶ関数を返す (REQ-MCPGATEWAY-040)。
+type Admission interface {
+	Admit(now time.Time) (release func(), refusal mcpgatewaydomain.Refusal, retryAfterSeconds int)
+}
+
 // Recorder はツール別の指標を記録する。
 type Recorder interface {
 	Request(method, tool, outcome string)
@@ -119,6 +125,8 @@ type Options struct {
 	ConnectionURL string
 	// Members があれば、上流を持たない集約として振る舞う (REQ-MCPGATEWAY-034)。
 	Members []Member
+	// Admission があれば、トークンの検証の後に要求の数を制限する (REQ-MCPGATEWAY-040)。
+	Admission Admission
 	// Tenant と PublicPath は管理の構成での監査ログの項目で、設定ファイルの構成では空である (REQ-MCPGATEWAY-038)。
 	Tenant, PublicPath string
 	// RequestStateKey は承認を待つ再送の requestState を封じる鍵で、クライアントシークレットから導く (REQ-MCPGATEWAY-014)。
@@ -327,6 +335,14 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		return
 	}
 	record.principal = verified.Principal
+	if h.options.Admission != nil {
+		release, refusal, retryAfter := h.options.Admission.Admit(time.Now())
+		if refusal != mcpgatewaydomain.Admitted {
+			h.refuseAdmission(w, record, message, refusal, retryAfter)
+			return
+		}
+		defer release()
+	}
 	if len(h.options.REST) != 0 && !h.prepareREST(w, record, message) {
 		return
 	}
@@ -459,6 +475,20 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 		return
 	}
 	h.forward(w, r, record, body)
+}
+
+func (h *Handler) refuseAdmission(w http.ResponseWriter, record *requestRecord, message mcpgatewaydomain.Message, refusal mcpgatewaydomain.Refusal, retryAfterSeconds int) {
+	record.reasons = []string{string(refusal)}
+	if refusal == mcpgatewaydomain.RefusedGatewayBusy {
+		record.outcome = outcomeUnavailable
+		writeError(w, http.StatusServiceUnavailable, message.ID, codeUnavailable, "the gateway is busy", nil)
+		return
+	}
+	record.outcome = outcomeDenied
+	if retryAfterSeconds > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(retryAfterSeconds))
+	}
+	writeError(w, http.StatusTooManyRequests, message.ID, codeForbidden, "too many requests", nil)
 }
 
 // forwardLocally は人の承認を要しない操作を手元で判定し、必要なら上流のトークンを交換する。

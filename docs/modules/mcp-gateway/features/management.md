@@ -25,6 +25,7 @@
 | `management.database_url_file` | ゲートウェイ専用の PostgreSQL の接続文字列を置いたファイル | 必須 |
 | `management.keyset_file`、`management.openbao` | 保存するシークレットの鍵の提供元。どちらか一方だけを書く | 必須 |
 | `management.tenants` | テナントの一覧。1〜100 件 | 必須 |
+| `management.max_concurrent_requests` | 一台が同時に処理する MCP の要求の上限。1〜10000 の整数 | 64 |
 
 `management.tenants` の各項目は次の項目を持つ。
 
@@ -35,6 +36,8 @@
 | `identity_provider.subject_claim` | アクセストークンで、外部サービスの接続の本人を表すクレーム | `sub` |
 | `downstream_dpop_key_file` | 下流のトークンを束縛する P-256 の秘密鍵の PEM。`idmagic` のテナントだけが持つ | なし（下流の宛先を登録できない） |
 | `private_networks` | 上流として接続を許す、公開されていないアドレスの範囲の CIDR の一覧 | なし（公開アドレスだけへ接続する） |
+| `max_concurrent_requests` | 一台がこのテナントで同時に処理する MCP の要求の上限。1〜10000 の整数 | 8 |
+| `max_requests_per_minute` | 一台が公開パスごとに 60 秒の窓で受け付ける MCP の要求の上限。1〜100000 の整数 | 60 |
 | `login.client_id`、`login.client_secret_file` | 管理画面と接続画面が使う OIDC の機密クライアント | 必須 |
 | `login.scopes` | 認可要求の `scope`。`openid` を含む | `[openid]` |
 | `login.signing_algorithm` | ID トークンの署名の方式。`RS256`、`PS256`、`ES256` のどれか | `RS256` |
@@ -87,6 +90,7 @@ ID トークンとアクセストークンで同じ利用者を表すクレー�
 - `management` と、`upstreams`、`idmagic`、`identity_provider`、`upstream_oauth` のどれかを併せて書いた場合、McpGateway は、起動しない。
 - `management` を書き、`mode` が `proxy` でない場合、McpGateway は、起動しない。
 - `management` の項目が[起動時の設定](#起動時の設定)の条件を満たさないか、二つのテナントの `name` が同じである場合、McpGateway は、項目を理由に示し、起動しない。
+- テナントが二つ以上あり、あるテナントの `max_concurrent_requests` が `management.max_concurrent_requests` 以上である場合、McpGateway は、起動しない。
 - DB へ接続できないか、必要なテーブルがない場合、McpGateway は、起動しない。
 - **判断**：一次情報を一つにする。両方を読むと、画面で消した上流が設定ファイルに残るなど、どちらが有効かを判断できない。
 - **判断**：テナント、IdP、鍵を画面から変えさせない。管理者の判定の根拠を管理者自身が変えられると、権限の境界がなくなる。
@@ -155,6 +159,32 @@ ID トークンとアクセストークンで同じ利用者を表すクレー�
 - 上流のアドレスが一つでも条件を満たさない場合、McpGateway は、接続せず、上流へ接続できないときと同じ 502 を返す。
 - コネクタを使う上流へ接続するとき、McpGateway は、`private_networks` にかかわらず公開アドレスだけへ接続する。
 - **判断**：設定ファイルの構成と異なり、上流を決めるのは運用者ではなくテナントの管理者である。制限がなければ、管理者がゲートウェイを通じて、別のテナントの内部網やクラウドのメタデータの応答を読める。
+
+#### REQ-MCPGATEWAY-039 管理者は、上流のツール名を取得して規則の候補にできる
+
+- 管理者が管理 API の `tool-listings` に上流の URL を指定したとき、McpGateway は、資格情報を付けずに上流の `tools/list` を呼び、ツールの名前、表示名、注釈と、一覧が完全かどうかを返し、何も保存しない。
+- `connector_id` も指定されたとき、McpGateway は、ログインした管理者自身の接続で上流の `tools/list` を呼ぶ。
+- 一覧を取得するとき、McpGateway は、[REQ-MCPGATEWAY-033](#req-mcpgateway-033-管理画面で登録した上流へは公開アドレスと運用者が許した範囲だけに接続する)の宛先の制限に従い、10 ページと 100 件までをたどり、一ページを 4 MiB、全体を 30 秒で打ち切る。
+- 一ページ目を取得できない場合、McpGateway は、200 と、`connection_required`、`unauthorized`、`forbidden`、`unreachable`、`invalid_response` のどれかの状態を返す。
+- 名前が空か、128 文字を超えるか、重複するツールを含む一覧を受けた場合、McpGateway は、`invalid_response` を返す。
+- 同じ管理者のツール名の取得と[認可サーバーの検出](../../upstream-oauth/features/connector.md#req-upstreamoauth-020-中継先の-url-から必要な認証と認可サーバーを検出して管理者に示す)が、合わせて 60 秒に 20 回を超えた場合、McpGateway は、429 と `Retry-After` で拒否し、上流へ接続しない。
+- 管理者が候補からツールを選んだとき、McpGateway は、そのツールの規則の行を加え、必要なスコープは管理者に決めさせる。
+- **判断**：コネクタを使わない上流へは資格情報を付けない。トークンの差し替えは呼び出した本人のトークンから作るので、管理者の操作には差し替えるトークンがない。認証を求める上流では、名前を手で入力する。
+- **判断**：ツールの注釈から必要なスコープを決めない。注釈は上流の自己申告である。
+
+### 流量の制限
+
+#### REQ-MCPGATEWAY-040 一つのテナントの要求で、ほかのテナントの中継を止めない
+
+- 管理の構成で MCP の要求のトークンを検証したとき、McpGateway は、台ごとの同時の要求の数と、公開パスごとの 60 秒の窓の回数を、転送の前に確かめる。
+- テナントの同時の要求が `max_concurrent_requests` に達している場合、McpGateway は、429 と JSON-RPC の `-32000` を返し、上流へ送らない。
+- 公開パスへの要求が窓の中で `max_requests_per_minute` を超えた場合、McpGateway は、429 と JSON-RPC の `-32000` と `Retry-After` を返し、上流へ送らない。
+- 台の全体の同時の要求が `management.max_concurrent_requests` に達している場合、McpGateway は、503 と JSON-RPC の `-32002` を返し、上流へ送らない。
+- 集約の公開 URL への要求を受けたとき、McpGateway は、載せた上流の数によらず、集約の公開パスの一つの要求として数える。
+- 要求への応答を終えたか、呼び出し元が切断したとき、McpGateway は、同時の要求の数を減らす。
+- 設定ファイルの構成で要求を受けたとき、McpGateway は、この制限を適用しない。
+- **判断**：トークンの検証の後に数える。前に数えると、トークンを持たない第三者が、テナントの回数を使い切れる。
+- **判断**：台ごとに数える。目的は一つのテナントによる資源の占有を防ぐことで、全体の回数を保証することではない。
 
 ### 集約
 

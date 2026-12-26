@@ -11,15 +11,24 @@ import (
 	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
 )
 
-const maxTenants = 100
+const (
+	maxTenants = 100
+	// 流量の制限のデフォルト値と上限は REQ-MCPGATEWAY-040 の設定が定める。
+	defaultGatewayConcurrency = 64
+	defaultTenantConcurrency  = 8
+	defaultRequestsPerMinute  = 60
+	maxConcurrency            = 10_000
+	maxRequestsPerMinute      = 100_000
+)
 
 // fileManagement は、上流と規則を自身の DB で管理する構成である (REQ-MCPGATEWAY-027)。
 type fileManagement struct {
-	PublicURL       string                  `yaml:"public_url"`
-	DatabaseURLFile string                  `yaml:"database_url_file"`
-	KeysetFile      string                  `yaml:"keyset_file"`
-	OpenBao         *selfhost.OpenBaoConfig `yaml:"openbao"`
-	Tenants         []fileTenant            `yaml:"tenants"`
+	PublicURL             string                  `yaml:"public_url"`
+	DatabaseURLFile       string                  `yaml:"database_url_file"`
+	KeysetFile            string                  `yaml:"keyset_file"`
+	OpenBao               *selfhost.OpenBaoConfig `yaml:"openbao"`
+	Tenants               []fileTenant            `yaml:"tenants"`
+	MaxConcurrentRequests *int                    `yaml:"max_concurrent_requests"`
 }
 
 type fileTenant struct {
@@ -28,6 +37,8 @@ type fileTenant struct {
 	IdentityProvider      *fileIdentityProvider `yaml:"identity_provider"`
 	DownstreamDPoPKeyFile string                `yaml:"downstream_dpop_key_file"`
 	PrivateNetworks       []string              `yaml:"private_networks"`
+	MaxConcurrentRequests *int                  `yaml:"max_concurrent_requests"`
+	MaxRequestsPerMinute  *int                  `yaml:"max_requests_per_minute"`
 	Login                 fileLogin             `yaml:"login"`
 }
 
@@ -46,15 +57,18 @@ type ManagementConfig struct {
 	PublicURL *url.URL
 	Store     selfhost.StoreConfig
 	Tenants   []TenantConfig
+	// MaxConcurrentRequests は台の全体の上限である (REQ-MCPGATEWAY-040)。
+	MaxConcurrentRequests int
 }
 
 // TenantConfig は検証済みの一つのテナントである。
 type TenantConfig struct {
 	Identity
-	Name                  string
-	DownstreamDPoPKeyFile string
-	PrivateNetworks       []netip.Prefix
-	Login                 LoginConfig
+	Name                                        string
+	DownstreamDPoPKeyFile                       string
+	PrivateNetworks                             []netip.Prefix
+	MaxConcurrentRequests, MaxRequestsPerMinute int
+	Login                                       LoginConfig
 }
 
 // LoginConfig は管理画面と接続画面の OIDC のクライアントである。
@@ -78,6 +92,9 @@ func (m fileManagement) load() (*ManagementConfig, error) {
 		return nil, fmt.Errorf("management.tenants must have 1 to %d entries", maxTenants)
 	}
 	config := &ManagementConfig{PublicURL: public, Store: selfhost.StoreConfig{DatabaseURLFile: m.DatabaseURLFile, KeysetFile: m.KeysetFile, OpenBao: m.OpenBao}}
+	if config.MaxConcurrentRequests, err = boundedInt("management.max_concurrent_requests", m.MaxConcurrentRequests, defaultGatewayConcurrency, maxConcurrency); err != nil {
+		return nil, err
+	}
 	for i, file := range m.Tenants {
 		tenant, err := file.load()
 		if err != nil {
@@ -85,6 +102,9 @@ func (m fileManagement) load() (*ManagementConfig, error) {
 		}
 		if slices.ContainsFunc(config.Tenants, func(other TenantConfig) bool { return other.Name == tenant.Name }) {
 			return nil, fmt.Errorf("management.tenants[%d]: name %q is already used", i, tenant.Name)
+		}
+		if len(m.Tenants) > 1 && tenant.MaxConcurrentRequests >= config.MaxConcurrentRequests {
+			return nil, fmt.Errorf("management.tenants[%d]: max_concurrent_requests must be less than management.max_concurrent_requests", i)
 		}
 		config.Tenants = append(config.Tenants, tenant)
 	}
@@ -115,8 +135,24 @@ func (t fileTenant) load() (TenantConfig, error) {
 		}
 		tenant.PrivateNetworks = append(tenant.PrivateNetworks, prefix)
 	}
+	if tenant.MaxConcurrentRequests, err = boundedInt("max_concurrent_requests", t.MaxConcurrentRequests, defaultTenantConcurrency, maxConcurrency); err != nil {
+		return tenant, err
+	}
+	if tenant.MaxRequestsPerMinute, err = boundedInt("max_requests_per_minute", t.MaxRequestsPerMinute, defaultRequestsPerMinute, maxRequestsPerMinute); err != nil {
+		return tenant, err
+	}
 	tenant.Login, err = t.Login.load()
 	return tenant, err
+}
+
+func boundedInt(name string, value *int, fallback, limit int) (int, error) {
+	if value == nil {
+		return fallback, nil
+	}
+	if *value < 1 || *value > limit {
+		return 0, fmt.Errorf("%s must be an integer from 1 to %d", name, limit)
+	}
+	return *value, nil
 }
 
 func (l fileLogin) load() (LoginConfig, error) {
