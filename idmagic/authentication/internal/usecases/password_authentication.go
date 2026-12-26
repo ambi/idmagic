@@ -14,6 +14,7 @@ import (
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
 	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
 	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
@@ -50,6 +51,8 @@ type PasswordAuthentication struct {
 	// (REQ-AUTHENTICATION-052)。照合器が nil なら検出しない。
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
 	UserRisk                userriskusecases.Deps
+	// IPIntelligence は失敗のイベントの国コードを引く。nil なら省く。
+	IPIntelligence ipintelligenceports.Intelligence
 }
 
 var _ signinports.PasswordAuthenticator = PasswordAuthentication{}
@@ -193,6 +196,7 @@ func (p PasswordAuthentication) emitAuthenticationFailure(ctx context.Context, i
 		p.Emit(&authdomain.AuthenticationFailed{
 			At: time.Now().UTC(), TenantID: tenantports.TenantID(ctx), Username: in.Username, Reason: reason,
 			IP: in.ClientIP, UserAgent: in.UserAgent,
+			CountryCode: ipintelligenceports.Lookup(ctx, p.IPIntelligence, in.ClientIP).CountryCode,
 		})
 	}
 }

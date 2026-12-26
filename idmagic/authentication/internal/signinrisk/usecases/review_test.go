@@ -41,7 +41,7 @@ func TestDetectedRecordsARiskySignIn(t *testing.T) {
 	risky.UserAgent = "UA\xff"
 	deps.Detected(ctx, risky, "s2", mediumRisk, now)
 	if got := onlyRecord(t, repo); got.SessionID != "s2" || got.State != signinriskports.Unreviewed || !utf8.ValidString(got.UserAgent) ||
-		got.DeviceHash == "" || got.NetworkHash == "" {
+		got.Hashes.Device == "" || got.Hashes.Network == "" {
 		t.Fatalf("record = %+v", got)
 	}
 

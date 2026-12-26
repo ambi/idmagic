@@ -15,6 +15,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/labstack/echo/v5 v5.5.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
+	github.com/oschwald/maxminddb-golang/v2 v2.10.1
 	github.com/otuschhoff/gokrb5/v9 v9.7.14
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.75.0

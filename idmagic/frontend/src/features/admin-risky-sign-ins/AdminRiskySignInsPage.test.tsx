@@ -79,6 +79,34 @@ describe('AdminRiskySignInsPage', () => {
     expect(rows[1]).toHaveTextContent(t.deletedUser)
   })
 
+  //spec:covers REQ-AUTHENTICATION-048: 一覧は、IP の国と、IP の情報による信号を示す。
+  //spec:covers REQ-AUTHENTICATION-058: リスクのあるサインインのページは、IP のデータの提供元へのリンクを示す。
+  it('shows the country, the IP signals, and who provides the IP data', async () => {
+    await renderPage(
+      pageOf([
+        signIn({
+          country_code: 'BR',
+          risk_signals: [
+            'unfamiliar_country',
+            'unfamiliar_asn',
+            'impossible_travel',
+            'anonymous_ip',
+          ],
+        }),
+      ]),
+      { ipDataSources: [{ name: 'DB-IP', url: 'https://db-ip.com' }] },
+    )
+    for (const text of [
+      'Brazil',
+      t.signalUnfamiliarCountry,
+      t.signalUnfamiliarASN,
+      t.signalImpossibleTravel,
+      t.signalAnonymousIP,
+    ])
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent(text)
+    expect(screen.getByRole('link', { name: 'DB-IP' })).toHaveAttribute('href', 'https://db-ip.com')
+  })
+
   it('shows an empty state', async () => {
     await renderPage(pageOf([]))
     expect(screen.getByText(t.empty)).toBeInTheDocument()

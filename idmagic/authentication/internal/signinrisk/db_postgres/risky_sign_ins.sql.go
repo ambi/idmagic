@@ -74,7 +74,7 @@ func (q *Queries) DeleteRiskySignInsForUser(ctx context.Context, userID string) 
 }
 
 const findRiskySignIn = `-- name: FindRiskySignIn :one
-SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, country_hash, asn_hash, country_code, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins WHERE tenant_id = $1 AND id = $2
 `
 
 type FindRiskySignInParams struct {
@@ -97,6 +97,9 @@ func (q *Queries) FindRiskySignIn(ctx context.Context, arg FindRiskySignInParams
 		&i.UserAgent,
 		&i.DeviceHash,
 		&i.NetworkHash,
+		&i.CountryHash,
+		&i.AsnHash,
+		&i.CountryCode,
 		&i.State,
 		&i.ReviewedByUserID,
 		&i.ReviewedAt,
@@ -105,7 +108,7 @@ func (q *Queries) FindRiskySignIn(ctx context.Context, arg FindRiskySignInParams
 }
 
 const findRiskySignInForUpdate = `-- name: FindRiskySignInForUpdate :one
-SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, country_hash, asn_hash, country_code, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
 
 type FindRiskySignInForUpdateParams struct {
@@ -129,6 +132,9 @@ func (q *Queries) FindRiskySignInForUpdate(ctx context.Context, arg FindRiskySig
 		&i.UserAgent,
 		&i.DeviceHash,
 		&i.NetworkHash,
+		&i.CountryHash,
+		&i.AsnHash,
+		&i.CountryCode,
 		&i.State,
 		&i.ReviewedByUserID,
 		&i.ReviewedAt,
@@ -138,9 +144,10 @@ func (q *Queries) FindRiskySignInForUpdate(ctx context.Context, arg FindRiskySig
 
 const insertRiskySignIn = `-- name: InsertRiskySignIn :exec
 INSERT INTO risky_sign_ins (id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent,
-  device_hash, network_hash)
+  device_hash, network_hash, country_hash, asn_hash, country_code)
 VALUES ($1, $2, $3, $4, $5,
-  $6, $7, $8, $9, $10, $11)
+  $6, $7, $8, $9, $10, $11,
+  $12, $13, $14)
 `
 
 type InsertRiskySignInParams struct {
@@ -155,6 +162,9 @@ type InsertRiskySignInParams struct {
 	UserAgent   string
 	DeviceHash  string
 	NetworkHash string
+	CountryHash string
+	AsnHash     string
+	CountryCode string
 }
 
 func (q *Queries) InsertRiskySignIn(ctx context.Context, arg InsertRiskySignInParams) error {
@@ -170,12 +180,15 @@ func (q *Queries) InsertRiskySignIn(ctx context.Context, arg InsertRiskySignInPa
 		arg.UserAgent,
 		arg.DeviceHash,
 		arg.NetworkHash,
+		arg.CountryHash,
+		arg.AsnHash,
+		arg.CountryCode,
 	)
 	return err
 }
 
 const listRiskySignIns = `-- name: ListRiskySignIns :many
-SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins
+SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, country_hash, asn_hash, country_code, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins
 WHERE tenant_id = $1
   AND ($2::text IS NULL OR state = $2::text)
   AND ($3::timestamptz IS NULL
@@ -219,6 +232,9 @@ func (q *Queries) ListRiskySignIns(ctx context.Context, arg ListRiskySignInsPara
 			&i.UserAgent,
 			&i.DeviceHash,
 			&i.NetworkHash,
+			&i.CountryHash,
+			&i.AsnHash,
+			&i.CountryCode,
 			&i.State,
 			&i.ReviewedByUserID,
 			&i.ReviewedAt,
@@ -234,7 +250,7 @@ func (q *Queries) ListRiskySignIns(ctx context.Context, arg ListRiskySignInsPara
 }
 
 const listRiskySignInsBefore = `-- name: ListRiskySignInsBefore :many
-SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins
+SELECT id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, country_hash, asn_hash, country_code, state, reviewed_by_user_id, reviewed_at FROM risky_sign_ins
 WHERE tenant_id = $1
   AND ($2::text IS NULL OR state = $2::text)
   AND ($3::timestamptz IS NULL
@@ -279,6 +295,9 @@ func (q *Queries) ListRiskySignInsBefore(ctx context.Context, arg ListRiskySignI
 			&i.UserAgent,
 			&i.DeviceHash,
 			&i.NetworkHash,
+			&i.CountryHash,
+			&i.AsnHash,
+			&i.CountryCode,
 			&i.State,
 			&i.ReviewedByUserID,
 			&i.ReviewedAt,
@@ -297,7 +316,7 @@ const reviewRiskySignIn = `-- name: ReviewRiskySignIn :one
 UPDATE risky_sign_ins
 SET state = $1, reviewed_by_user_id = $2::text::uuid, reviewed_at = $3::timestamptz
 WHERE tenant_id = $4 AND id = $5
-RETURNING id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, state, reviewed_by_user_id, reviewed_at
+RETURNING id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash, country_hash, asn_hash, country_code, state, reviewed_by_user_id, reviewed_at
 `
 
 type ReviewRiskySignInParams struct {
@@ -329,6 +348,9 @@ func (q *Queries) ReviewRiskySignIn(ctx context.Context, arg ReviewRiskySignInPa
 		&i.UserAgent,
 		&i.DeviceHash,
 		&i.NetworkHash,
+		&i.CountryHash,
+		&i.AsnHash,
+		&i.CountryCode,
 		&i.State,
 		&i.ReviewedByUserID,
 		&i.ReviewedAt,

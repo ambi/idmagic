@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 確認の状態による絞り込みとページ送り、ユーザー、水準、信号、日時、IP と User-Agent、確認の状態と、確認した日時、操作の結果を示す確認ダイアログ |
+| 表示内容 | 確認の状態による絞り込みとページ送り、ユーザー、水準、信号、日時、IP、国と User-Agent、確認の状態と、確認した日時、操作の結果を示す確認ダイアログ、IP のデータの提供元 |
 
 利用手順は[Authentication のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,8 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| search | ready | 絞り込み・再取得・ページ送り | 常時 | IdMagic.Authentication.Operations.ListRiskySignIns | 条件に合う記録を表示する | [リスクのあるサインイン](admin-risky-sign-ins.md) / ready | 対象の識別子と操作の入力値 |
-| confirmSafe | ready | 安全を確認 | 安全と確認していない記録 | IdMagic.Authentication.Operations.ConfirmRiskySignInSafe | 端末とネットワークを見慣れたものにし、状態を更新する | [リスクのあるサインイン](admin-risky-sign-ins.md) / ready | 対象の識別子と操作の入力値 |
+| search | ready | 絞り込み・再取得・ページ送り | 常時 | IdMagic.Authentication.Operations.ListRiskySignIns、IdMagic.Authentication.Operations.ListIPDataSources | 条件に合う記録を表示する | [リスクのあるサインイン](admin-risky-sign-ins.md) / ready | 対象の識別子と操作の入力値 |
+| confirmSafe | ready | 安全を確認 | 安全と確認していない記録 | IdMagic.Authentication.Operations.ConfirmRiskySignInSafe | 端末、ネットワーク、国、ASN を見慣れたものにし、状態を更新する | [リスクのあるサインイン](admin-risky-sign-ins.md) / ready | 対象の識別子と操作の入力値 |
 | confirmCompromised | ready | 侵害を確認 | 侵害と確認していない記録 | IdMagic.Authentication.Operations.ConfirmRiskySignInCompromised | ユーザーのセッションを終わらせ、状態を更新する | [リスクのあるサインイン](admin-risky-sign-ins.md) / ready | 対象の識別子と操作の入力値 |
 | user | ready | ユーザーを選択 | 常時 | UI 内の操作 | 移動先を表示する | [ユーザー詳細](../../identity-management/pages/admin-user-detail.md) / ready | なし |
 

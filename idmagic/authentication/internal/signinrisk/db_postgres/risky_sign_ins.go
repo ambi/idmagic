@@ -17,7 +17,8 @@ func (r *Repository) Record(ctx context.Context, signIn signinriskports.RiskySig
 	return r.queries().InsertRiskySignIn(ctx, InsertRiskySignInParams{
 		ID: signIn.ID, TenantID: signIn.TenantID, UserID: signIn.UserID, SessionID: signIn.SessionID,
 		DetectedAt: signIn.DetectedAt, RiskLevel: signIn.RiskLevel, RiskSignals: signIn.RiskSignals,
-		Ip: signIn.IP, UserAgent: signIn.UserAgent, DeviceHash: signIn.DeviceHash, NetworkHash: signIn.NetworkHash,
+		Ip: signIn.IP, UserAgent: signIn.UserAgent, DeviceHash: signIn.Hashes.Device, NetworkHash: signIn.Hashes.Network,
+		CountryHash: signIn.Hashes.Country, AsnHash: signIn.Hashes.ASN, CountryCode: signIn.CountryCode,
 	})
 }
 
@@ -25,7 +26,10 @@ func riskySignInFromRow(row *RiskySignIn) signinriskports.RiskySignIn {
 	signIn := signinriskports.RiskySignIn{
 		ID: row.ID, TenantID: row.TenantID, UserID: row.UserID, SessionID: row.SessionID,
 		DetectedAt: row.DetectedAt.UTC(), RiskLevel: row.RiskLevel, RiskSignals: row.RiskSignals,
-		IP: row.Ip, UserAgent: row.UserAgent, DeviceHash: row.DeviceHash, NetworkHash: row.NetworkHash,
+		IP: row.Ip, CountryCode: row.CountryCode, UserAgent: row.UserAgent,
+		Hashes: signinriskports.PropertyHashes{
+			Device: row.DeviceHash, Network: row.NetworkHash, Country: row.CountryHash, ASN: row.AsnHash,
+		},
 		State: signinriskports.ReviewState(row.State),
 	}
 	if row.ReviewedAt.Valid {
@@ -134,7 +138,7 @@ func (r *Repository) Review(
 	signIn = riskySignInFromRow(row)
 	switch review.State {
 	case signinriskports.ConfirmedSafe:
-		err = remember(ctx, q, signIn.TenantID, signIn.UserID, signIn.Properties(), review.At, review.PropertyLimit)
+		err = remember(ctx, q, signIn.TenantID, signIn.UserID, signIn.Hashes.Properties(), review.At, review.PropertyLimit)
 	case signinriskports.ConfirmedCompromised:
 		err = forget(ctx, q, signIn)
 	case signinriskports.Unreviewed:
@@ -149,18 +153,21 @@ func (r *Repository) Review(
 }
 
 func forget(ctx context.Context, q *Queries, signIn signinriskports.RiskySignIn) error {
-	for _, property := range signIn.Properties() {
+	for _, property := range signIn.Hashes.Properties() {
 		if err := q.DeleteFamiliarProperty(ctx, DeleteFamiliarPropertyParams{
 			TenantID: signIn.TenantID, UserID: signIn.UserID, Kind: string(property.Kind), ValueHash: property.ValueHash,
 		}); err != nil {
 			return err
 		}
 	}
-	return nil
+	return q.DeleteLastSignInLocation(ctx, signIn.UserID)
 }
 
 func (r *Repository) DeleteAllForSub(ctx context.Context, userID string) error {
-	return r.queries().DeleteRiskySignInsForUser(ctx, userID)
+	if err := r.queries().DeleteRiskySignInsForUser(ctx, userID); err != nil {
+		return err
+	}
+	return r.queries().DeleteLastSignInLocation(ctx, userID)
 }
 
 func (r *Repository) DeleteDetectedBefore(ctx context.Context, cutoff time.Time) (int64, error) {

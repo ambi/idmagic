@@ -6,6 +6,7 @@ import {
   AuthenticationAPIError,
   listAdminAuditEvents,
   listAdminAuditEventSearchOptions,
+  listIPDataSources,
 } from '../../api'
 import { AdminAuditEventsPage } from '../../features/admin-audit-events/AdminAuditEventsPage'
 import type { AdminAuditEvent } from '../../types'
@@ -109,8 +110,12 @@ export const Route = createFileRoute('/admin/audit_events')({
         searchError = cause instanceof AuthenticationAPIError ? cause.message : String(cause)
       }
     }
-    const searchOptions = await listAdminAuditEventSearchOptions().catch(() => undefined)
+    const [searchOptions, ipDataSources] = await Promise.all([
+      listAdminAuditEventSearchOptions().catch(() => undefined),
+      listIPDataSources().catch(() => []),
+    ])
     return {
+      ipDataSources,
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       events,

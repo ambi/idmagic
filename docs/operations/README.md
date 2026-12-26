@@ -12,6 +12,7 @@
 | [経路の優先度リファレンス](route-priority.md) | 流入制御が飽和時に拒否する順序と、経路ごとの優先度クラス。コードから生成する |
 | [運用手順](../runbooks/) | 人が手で実行する運用作業と障害対応の手順。作業一つにつき一つ置く |
 | [Kerberos の導入](../runbooks/kerberos-setup.md) | AD の信頼、ブラウザー設定、導入確認と鍵の更新 |
+| [IP の情報のデータの配置](../runbooks/ip-intelligence.md) | サインインのリスクが使う MMDB と Tor の出口の一覧の選択、取得、更新と確認 |
 | [Entra のドメインフェデレーションの導入](../runbooks/entra-domain-federation.md) | Graph PowerShell による適用、読み戻した登録値の照合、端末と SSO の確認 |
 | [MCP ゲートウェイの導入と運用](../runbooks/mcp-gateway.md) | セルフホスト型の構成の選択、配置、上流へ直接届かないことの確認、監査の突き合わせと障害対応 |
 | [ログイン連携型 MCP Gateway の導入と運用](../runbooks/login-connected-mcp-gateway.md) | OIDC の段階のクレーム、Cloudflare のポータルと SCIM、ContextForge のチームへの対応付け |

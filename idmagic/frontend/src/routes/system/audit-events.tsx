@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import {
   AuthenticationAPIError,
   listAdminAuditEventSearchOptions,
+  listIPDataSources,
   listSystemAuditEvents,
 } from '../../api'
 import { SystemAuditEventsPage } from '../../features/admin-audit-events/SystemAuditEventsPage'
@@ -63,8 +64,12 @@ export const Route = createFileRoute('/system/audit-events')({
         searchError = cause instanceof AuthenticationAPIError ? cause.message : String(cause)
       }
     }
-    const searchOptions = await listAdminAuditEventSearchOptions().catch(() => undefined)
+    const [searchOptions, ipDataSources] = await Promise.all([
+      listAdminAuditEventSearchOptions().catch(() => undefined),
+      listIPDataSources().catch(() => []),
+    ])
     return {
+      ipDataSources,
       csrfToken: account.csrf_token,
       actorUsername: account.preferred_username,
       events,

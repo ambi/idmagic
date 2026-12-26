@@ -8,6 +8,7 @@ import { AdminAuditEventsPage } from './AdminAuditEventsPage'
 import { adminAuditEventsDictionary } from './AdminAuditEventsPage.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { friendlyEventName } from './eventNames'
+import { SystemAuditEventsPage } from './SystemAuditEventsPage'
 import type { AdminAuditEventsSearchParams } from '../../api'
 import type { AdminAuditEvent } from '../../types'
 
@@ -100,6 +101,21 @@ function PaginationLoaderHarness() {
     </>
   )
 }
+
+//spec:covers REQ-AUTHENTICATION-058: 監査イベントのページは、テナントでもシステムでも、IP のデータの提供元へのリンクを示す。
+it.each([
+  ['tenant', AdminAuditEventsPage],
+  ['system', SystemAuditEventsPage],
+] as const)('links the provider of the IP data on the %s page', async (_scope, Page) => {
+  await renderWithRouter(
+    <Page
+      events={[event]}
+      nextCursor={null}
+      ipDataSources={[{ name: 'DB-IP', url: 'https://db-ip.com' }]}
+    />,
+  )
+  expect(screen.getByRole('link', { name: 'DB-IP' })).toHaveAttribute('href', 'https://db-ip.com')
+})
 
 describe('locale', () => {
   afterEach(() => restoreGlobals())

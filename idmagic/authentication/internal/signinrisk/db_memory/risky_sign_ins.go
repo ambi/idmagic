@@ -101,13 +101,14 @@ func (r *Repository) Review(
 	r.signIns[signIn.ID] = clone(*signIn)
 	switch review.State {
 	case signinriskports.ConfirmedSafe:
-		r.remember(signIn.TenantID, signIn.UserID, signIn.Properties(), review.At, review.PropertyLimit)
+		r.remember(signIn.TenantID, signIn.UserID, signIn.Hashes.Properties(), review.At, review.PropertyLimit)
 	case signinriskports.ConfirmedCompromised:
-		for _, property := range signIn.Properties() {
+		for _, property := range signIn.Hashes.Properties() {
 			delete(r.lastSeen, propertyKey{
 				tenantID: signIn.TenantID, userID: signIn.UserID, kind: property.Kind, valueHash: property.ValueHash,
 			})
 		}
+		delete(r.locations, signIn.UserID)
 	case signinriskports.Unreviewed:
 	}
 	return signIn, true, nil
@@ -115,6 +116,9 @@ func (r *Repository) Review(
 
 func (r *Repository) DeleteAllForSub(_ context.Context, userID string) error {
 	r.deleteWhere(func(signIn signinriskports.RiskySignIn) bool { return signIn.UserID == userID })
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.locations, userID)
 	return nil
 }
 

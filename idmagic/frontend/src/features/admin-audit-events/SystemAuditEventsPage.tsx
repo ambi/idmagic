@@ -1,9 +1,11 @@
 import {
   type AdminAuditEventSearchOptions,
   type AdminAuditEventsSearchParams,
+  type IPDataSource,
   listSystemAuditEvents,
   systemAuditExports,
 } from '../../api'
+import { IPDataAttribution } from '../../components/IPDataAttribution'
 import { SystemShell } from '../../components/SystemShell'
 import type { PageNavigationData } from '../../components/ui/page-navigation'
 import { useDictionary } from '../../lib/i18n'
@@ -27,6 +29,7 @@ export function SystemAuditEventsPage({
   onPage,
   cursorReset = false,
   initialError,
+  ipDataSources = [],
 }: {
   csrfToken?: string
   actorUsername?: string
@@ -40,6 +43,7 @@ export function SystemAuditEventsPage({
   onPage?: (cursor: string | null) => void
   cursorReset?: boolean
   initialError?: string
+  ipDataSources?: IPDataSource[]
 }) {
   const t = useDictionary(adminAuditEventsDictionary)
   return (
@@ -64,6 +68,7 @@ export function SystemAuditEventsPage({
         cursorReset={cursorReset}
         initialError={initialError}
       />
+      <IPDataAttribution sources={ipDataSources} />
     </SystemShell>
   )
 }

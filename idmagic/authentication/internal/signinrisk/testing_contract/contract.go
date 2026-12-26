@@ -32,6 +32,9 @@ func Run(t *testing.T, newFixture func(*testing.T) Fixture) {
 		{"利用者とテナントの境界", runScopesToUserAndTenant},
 		{"種類ごとの上限", runKeepsTheNewestPerKind},
 		{"掃除", runDeleteIdleBefore},
+		{"国と ASN の照合", runCountryAndASN},
+		{"直前の位置", runKeepsTheLastLocation},
+		{"直前の位置の消去", runDeletesLocations},
 		{"リスクのあるサインインの記録", runRecordsRiskySignIn},
 		{"リスクのあるサインインの一覧", runPagesRiskySignIns},
 		{"安全の確認", runReviewsSafe},
@@ -51,7 +54,8 @@ func remember(t *testing.T, f Fixture, userID string, at time.Time, properties .
 
 func familiarity(t *testing.T, f Fixture, tenantID, userID, device, network string, since time.Time) signinriskports.Familiarity {
 	t.Helper()
-	got, err := f.Repository.Familiarity(context.Background(), tenantID, userID, device, network, since)
+	got, err := f.Repository.Familiarity(context.Background(), tenantID, userID,
+		signinriskports.PropertyHashes{Device: device, Network: network}, since)
 	if err != nil {
 		t.Fatalf("Familiarity: %v", err)
 	}

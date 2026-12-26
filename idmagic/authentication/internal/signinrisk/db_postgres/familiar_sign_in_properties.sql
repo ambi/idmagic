@@ -17,7 +17,29 @@ SELECT
         WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.user_id = sqlc.arg(user_id)
           AND p.last_seen_at >= sqlc.arg(since)
           AND p.kind = 'network' AND p.value_hash = sqlc.arg(network_hash)
-    )::boolean AS network_familiar;
+    )::boolean AS network_familiar,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.user_id = sqlc.arg(user_id)
+          AND p.last_seen_at >= sqlc.arg(since) AND p.kind = 'country'
+    )::boolean AS has_country_history,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.user_id = sqlc.arg(user_id)
+          AND p.last_seen_at >= sqlc.arg(since)
+          AND p.kind = 'country' AND p.value_hash = sqlc.arg(country_hash)
+    )::boolean AS country_familiar,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.user_id = sqlc.arg(user_id)
+          AND p.last_seen_at >= sqlc.arg(since) AND p.kind = 'asn'
+    )::boolean AS has_asn_history,
+    EXISTS (
+        SELECT 1 FROM familiar_sign_in_properties p
+        WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.user_id = sqlc.arg(user_id)
+          AND p.last_seen_at >= sqlc.arg(since)
+          AND p.kind = 'asn' AND p.value_hash = sqlc.arg(asn_hash)
+    )::boolean AS asn_familiar;
 
 -- name: RememberFamiliarProperty :exec
 -- 並行して同じ性質の記録が完了しても一行にし、最後の利用の時刻は新しいほうを保つ。

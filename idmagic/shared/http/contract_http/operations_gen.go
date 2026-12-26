@@ -4973,6 +4973,21 @@ func (ListIdentityProviderConnections) Status403(c *echo.Context, body Body) err
 	return body.writeWith(c, 403)
 }
 
+// ListIPDataSources は操作 ListIPDataSources が宣言した状態コードの応答だけを書く。
+type ListIPDataSources struct{}
+
+func (ListIPDataSources) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListIPDataSources) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListIPDataSources) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // ListJobs は操作 ListJobs が宣言した状態コードの応答だけを書く。
 type ListJobs struct{}
 

@@ -1354,6 +1354,29 @@ op ListRiskySignIns(
   @query limit?: int64
 ): ListRiskySignInsSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListRiskySignInsError403 | ListRiskySignInsError400;
 
+model ListIPDataSourcesSuccess_200 {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.IPDataSourceListResponse;
+}
+
+union ListIPDataSourcesError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model ListIPDataSourcesError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: ListIPDataSourcesError403Body;
+}
+
+@doc("管理者が、国コードなどの IP の情報を引くデータの提供元を一覧する。管理コンソールが帰属の表示に使う。提供元が分かるデータを使っていなければ空の一覧を返す。提供元は最大でも数件なので、ページングしない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["sessions:read"])
+@TypeSpec.OpenAPI.operationId("ListIPDataSources")
+@route("/api/admin/v1/ip-data-sources")
+@get
+op ListIPDataSources(): ListIPDataSourcesSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | ListIPDataSourcesError403;
+
 model RiskySignInReviewed {
   @statusCode statusCode: 200;
   @body body: IdMagic.Contract.RiskySignIn;

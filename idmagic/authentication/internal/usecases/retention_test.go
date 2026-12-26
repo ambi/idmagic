@@ -148,11 +148,11 @@ func TestRetentionSweepDeletesIdleFamiliarSignInProperties(t *testing.T) {
 	if res.FamiliarProperties != 1 {
 		t.Fatalf("deleted familiar properties=%d, want 1", res.FamiliarProperties)
 	}
-	kept, err := store.Familiarity(ctx, "t", "user-1", "recent", "", time.Time{})
+	kept, err := store.Familiarity(ctx, "t", "user-1", signinriskports.PropertyHashes{Device: "recent"}, time.Time{})
 	if err != nil || !kept.DeviceFamiliar {
 		t.Errorf("the property within the window = %+v, err %v; want it to stay", kept, err)
 	}
-	swept, err := store.Familiarity(ctx, "t", "user-1", "idle", "", time.Time{})
+	swept, err := store.Familiarity(ctx, "t", "user-1", signinriskports.PropertyHashes{Device: "idle"}, time.Time{})
 	if err != nil || swept.DeviceFamiliar {
 		t.Errorf("the idle property = %+v, err %v; want it swept", swept, err)
 	}

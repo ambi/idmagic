@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +41,8 @@ type Attempt struct {
 	DeviceID  string
 	ClientIP  string
 	UserAgent string
+	// IP は ClientIP の国、ASN、位置、匿名性。データを設定しない構成ではゼロ値である。
+	IP authdomain.IPIntelligence
 	// 失敗の回数はパスワードの一次認証だけが持つ。
 	AccountRecentFailures int
 	IPRecentFailures      int
@@ -48,18 +51,23 @@ type Attempt struct {
 // Enabled はリスクを算出する構成かを返す。
 func (d Deps) Enabled() bool { return d.Repo != nil }
 
-// Assess は見慣れた性質を照合し、リスクを算出する。照合かソルトの読み出しに失敗したらエラーを返し、
-// 呼び出し元はログインを拒否する。
+// Assess は見慣れた性質と直前の位置を照合し、リスクを算出する。照合かソルトの読み出しに失敗したら
+// エラーを返し、呼び出し元はログインを拒否する。
 func (d Deps) Assess(ctx context.Context, attempt Attempt, now time.Time) (authdomain.SignInRisk, error) {
-	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	hashes, err := d.hashes(ctx, attempt)
 	if err != nil {
 		return authdomain.SignInRisk{}, err
 	}
-	familiarity, err := d.Repo.Familiarity(
-		ctx, attempt.TenantID, attempt.UserID, deviceHash, networkHash, now.Add(-FamiliarPropertyRetention),
-	)
+	since := now.Add(-FamiliarPropertyRetention)
+	familiarity, err := d.Repo.Familiarity(ctx, attempt.TenantID, attempt.UserID, hashes, since)
 	if err != nil {
 		return authdomain.SignInRisk{}, err
+	}
+	var last *authdomain.SignInLocation
+	if attempt.IP.UserOrigin().Location != nil {
+		if last, err = d.Repo.LastLocation(ctx, attempt.TenantID, attempt.UserID, since); err != nil {
+			return authdomain.SignInRisk{}, err
+		}
 	}
 	return authdomain.AssessSignInRisk(authdomain.SignInRiskInput{
 		HasFamiliarHistory:    familiarity.HasHistory,
@@ -67,6 +75,13 @@ func (d Deps) Assess(ctx context.Context, attempt Attempt, now time.Time) (authd
 		NetworkFamiliar:       familiarity.NetworkFamiliar,
 		AccountRecentFailures: attempt.AccountRecentFailures,
 		IPRecentFailures:      attempt.IPRecentFailures,
+		IP:                    attempt.IP,
+		HasCountryHistory:     familiarity.HasCountryHistory,
+		CountryFamiliar:       familiarity.CountryFamiliar,
+		HasASNHistory:         familiarity.HasASNHistory,
+		ASNFamiliar:           familiarity.ASNFamiliar,
+		LastLocation:          last,
+		Now:                   now,
 	}), nil
 }
 
@@ -81,7 +96,7 @@ func (d Deps) Detected(ctx context.Context, attempt Attempt, sessionID string, r
 		d.Emit(&authdomain.SignInRiskDetected{
 			At: now, TenantID: attempt.TenantID, UserID: attempt.UserID, SessionID: sessionID,
 			RiskLevel: string(risk.Level), RiskSignals: risk.Signals,
-			IP: attempt.ClientIP, UserAgent: attempt.UserAgent,
+			IP: attempt.ClientIP, CountryCode: attempt.IP.CountryCode, UserAgent: attempt.UserAgent,
 		})
 	}
 	if !d.Enabled() {
@@ -97,45 +112,53 @@ func (d Deps) record(ctx context.Context, attempt Attempt, sessionID string, ris
 	if err != nil {
 		return err
 	}
-	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	hashes, err := d.hashes(ctx, attempt)
 	if err != nil {
 		return err
 	}
 	return d.Repo.Record(ctx, signinriskports.RiskySignIn{
 		ID: id, TenantID: attempt.TenantID, UserID: attempt.UserID, SessionID: sessionID, DetectedAt: now,
-		RiskLevel: string(risk.Level), RiskSignals: risk.Signals, IP: attempt.ClientIP,
+		RiskLevel: string(risk.Level), RiskSignals: risk.Signals, IP: attempt.ClientIP, CountryCode: attempt.IP.CountryCode,
 		// PostgreSQL は不正な UTF-8 を拒否する。User-Agent は要求の送り主が選ぶので、そのまま渡すと、
 		// 不正なバイトを送るだけで一覧に載らずに済んでしまう。
-		UserAgent:  strings.ToValidUTF8(attempt.UserAgent, "\uFFFD"),
-		DeviceHash: deviceHash, NetworkHash: networkHash, State: signinriskports.Unreviewed,
+		UserAgent: strings.ToValidUTF8(attempt.UserAgent, "\uFFFD"),
+		Hashes:    hashes, State: signinriskports.Unreviewed,
 	})
 }
 
-// RememberCompletion はサインインの完了の時点で端末とネットワークを見慣れた性質として記録する。
-// サインインはすでに成功しているので、失敗はログに残して応答を変えない。次のサインインでは
-// その性質が見慣れない側へ倒れる。
+// RememberCompletion はサインインの完了の時点で、端末、ネットワーク、国、ASN を見慣れた性質として
+// 記録し、位置を直前の位置にする。サインインはすでに成功しているので、失敗はログに残して応答を
+// 変えない。次のサインインではその性質が見慣れない側へ倒れる。
 func (d Deps) RememberCompletion(ctx context.Context, attempt Attempt, now time.Time) {
 	if !d.Enabled() {
 		return
 	}
-	deviceHash, networkHash, err := d.hashes(ctx, attempt)
+	hashes, err := d.hashes(ctx, attempt)
 	if err == nil {
 		err = d.Repo.Remember(ctx, attempt.TenantID, attempt.UserID,
-			signinriskports.Properties(deviceHash, networkHash), now, FamiliarPropertyLimit)
+			hashes.Properties(), now, FamiliarPropertyLimit)
 	}
 	if err != nil {
 		logging.Error(ctx, "familiar sign-in properties were not recorded", "user_id", attempt.UserID, "error", err)
 	}
+	location := attempt.IP.UserOrigin().Location
+	if location == nil {
+		return
+	}
+	if err := d.Repo.RememberLocation(ctx, attempt.TenantID, attempt.UserID,
+		authdomain.SignInLocation{GeoLocation: location.Rounded(), At: now}); err != nil {
+		logging.Error(ctx, "last sign-in location was not recorded", "user_id", attempt.UserID, "error", err)
+	}
 }
 
-// hashes は端末の識別子とネットワークの接頭辞をテナントのソルト付きでハッシュにする。
-// 識別子がないか IP を読めなければ、その性質は空にする。
-func (d Deps) hashes(ctx context.Context, attempt Attempt) (string, string, error) {
+// hashes は端末の識別子、ネットワークの接頭辞、国、ASN をテナントのソルト付きでハッシュにする。
+// 値を得られなければ、その性質は空にする。匿名の IP の国と ASN は利用者のものではないので空にする。
+func (d Deps) hashes(ctx context.Context, attempt Attempt) (signinriskports.PropertyHashes, error) {
 	var salt []byte
 	if d.SaltStore != nil {
 		var err error
 		if salt, err = d.SaltStore.GetSalt(ctx); err != nil {
-			return "", "", err
+			return signinriskports.PropertyHashes{}, err
 		}
 	}
 	hash := func(kind, value string) string {
@@ -149,5 +172,13 @@ func (d Deps) hashes(ctx context.Context, attempt Attempt) (string, string, erro
 		return hex.EncodeToString(sum[:])
 	}
 	network, _ := authdomain.NetworkPrefix(attempt.ClientIP)
-	return hash("device", attempt.DeviceID), hash("network", network), nil
+	origin := attempt.IP.UserOrigin()
+	asn := ""
+	if origin.ASN != 0 {
+		asn = strconv.FormatUint(uint64(origin.ASN), 10)
+	}
+	return signinriskports.PropertyHashes{
+		Device: hash("device", attempt.DeviceID), Network: hash("network", network),
+		Country: hash("country", origin.CountryCode), ASN: hash("asn", asn),
+	}, nil
 }

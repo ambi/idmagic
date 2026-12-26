@@ -311,6 +311,8 @@ erDiagram
     }
     familiar_sign_in_properties {
     }
+    last_sign_in_locations {
+    }
     risky_sign_ins {
     }
     user_risks {
@@ -366,6 +368,7 @@ erDiagram
     users ||--|| notification_preferences : 通知設定を持つ
     users ||--o{ known_sign_in_devices : 既知端末を持つ
     users ||--o{ familiar_sign_in_properties : 見慣れた端末とネットワークを持つ
+    users ||--o| last_sign_in_locations : 直前のサインインの位置を持つ
     users ||--o{ risky_sign_ins : リスクのあるサインインを持つ
     users ||--o| user_risks : 利用者のリスクを持つ
     users ||--o{ password_history : 履歴を持つ
@@ -400,7 +403,8 @@ erDiagram
 | `trusted_devices` | Authentication | 非キーカラム | MFA を省略できる信頼済み端末。Cookie のセレクターと検証子のハッシュで照合する |
 | `notification_preferences` | Authentication | なし | 利用者が受信を止めたセキュリティ通知の分類 |
 | `known_sign_in_devices` | Authentication | なし | 過去にサインインした端末の指紋。未知の端末からのサインインを通知するために使う |
-| `familiar_sign_in_properties` | Authentication | 複合主キーの一部 | サインインを完了した端末の識別子とネットワークの接頭辞のハッシュ。サインインのリスクの算出で見慣れない端末とネットワークを判定する |
+| `familiar_sign_in_properties` | Authentication | 複合主キーの一部 | サインインを完了した端末の識別子、ネットワークの接頭辞、国、ASN のハッシュ。サインインのリスクの算出で見慣れない性質を判定する |
+| `last_sign_in_locations` | Authentication | 非キーカラム | 最後に完了したサインインの、IP から推定して丸めた位置と時刻。サインインのリスクの算出でありえない移動を判定する |
 | `risky_sign_ins` | Authentication | 非キーカラム | 管理者が安全または侵害を確認する、リスクのあるサインイン。IP と User-Agent を平文で持つ |
 | `user_risks` | Authentication | 非キーカラム | 解消していない利用者のリスクの水準と理由。行がなければリスクはない |
 | `password_history` | Authentication | なし | 再利用を禁じるための過去のパスワードハッシュ |

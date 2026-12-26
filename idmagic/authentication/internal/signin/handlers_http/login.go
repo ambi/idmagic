@@ -304,7 +304,7 @@ func (d Deps) emitAuthenticationSuccess(
 		return
 	}
 	d.recordLoginOutcome("success", "", loginMethod(authn))
-	// 完了したサインインの端末とネットワークだけを見慣れたものにする (REQ-AUTHENTICATION-046)。
+	// 完了したサインインの性質だけを見慣れたものにする (REQ-AUTHENTICATION-046)。
 	d.RememberCompletedSignIn(c, user.ID, at)
 	if d.Emit == nil {
 		return
@@ -312,7 +312,7 @@ func (d Deps) emitAuthenticationSuccess(
 	event := &authdomain.UserAuthenticated{
 		At: at, TenantID: user.TenantID, UserID: user.ID,
 		AMR: authn.AMR, SessionID: authn.SessionID, ClientID: clientID, ACR: authn.ACR,
-		IP: c.RealIP(), UserAgent: c.Request().UserAgent(),
+		IP: c.RealIP(), CountryCode: d.ClientIPIntelligence(c).CountryCode, UserAgent: c.Request().UserAgent(),
 	}
 	if level, evaluated := authn.SignInRisk(); evaluated {
 		event.RiskLevel, event.RiskSignals = string(level), authn.SignInRiskSignals

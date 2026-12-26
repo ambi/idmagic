@@ -3,6 +3,7 @@ package domain
 import (
 	"net/netip"
 	"strings"
+	"time"
 
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 )
@@ -13,6 +14,10 @@ const (
 	SignalUnfamiliarNetwork   = "unfamiliar_network"
 	SignalAccountFailureBurst = "account_failure_burst"
 	SignalIPFailureBurst      = "ip_failure_burst"
+	SignalUnfamiliarCountry   = "unfamiliar_country"
+	SignalUnfamiliarASN       = "unfamiliar_asn"
+	SignalImpossibleTravel    = "impossible_travel"
+	SignalAnonymousIP         = "anonymous_ip"
 )
 
 // 失敗の集中の閾値。ログインの抑制 (アカウントは 10 回、IP は 30 回) に達する前の
@@ -33,6 +38,18 @@ type SignInRiskInput struct {
 	// 失敗の回数は抑制の窓の中の値。パスワード以外の一次認証では 0 にする。
 	AccountRecentFailures int
 	IPRecentFailures      int
+	// IP は要求元の IP の情報。データを設定しない構成ではゼロ値である。
+	IP IPIntelligence
+	// HasCountryHistory と HasASNHistory は、User がその種類の見慣れた性質を一件でも持つか。
+	// データを後から設定した User に unfamiliar_* を出さないため、HasFamiliarHistory とは別に見る。
+	HasCountryHistory bool
+	CountryFamiliar   bool
+	HasASNHistory     bool
+	ASNFamiliar       bool
+	// LastLocation は最後に完了したサインインの位置。なければ nil である。
+	LastLocation *SignInLocation
+	// Now は一次認証の時刻。直前の位置からの経過時間を求める。
+	Now time.Time
 }
 
 // SignInRisk は算出したリスクの水準と、その根拠の信号である。
@@ -70,6 +87,19 @@ func AssessSignInRisk(in SignInRiskInput) SignInRisk {
 	}
 	if in.IPRecentFailures >= IPFailureBurstThreshold {
 		raise(SignalIPFailureBurst, policydomain.SignInRiskHigh)
+	}
+	origin := in.IP.UserOrigin()
+	if origin.CountryCode != "" && in.HasCountryHistory && !in.CountryFamiliar {
+		raise(SignalUnfamiliarCountry, policydomain.SignInRiskLow)
+	}
+	if origin.ASN != 0 && in.HasASNHistory && !in.ASNFamiliar {
+		raise(SignalUnfamiliarASN, policydomain.SignInRiskLow)
+	}
+	if origin.Location != nil && in.LastLocation != nil && impossibleTravel(*in.LastLocation, *origin.Location, in.Now) {
+		raise(SignalImpossibleTravel, policydomain.SignInRiskMedium)
+	}
+	if in.IP.Anonymous {
+		raise(SignalAnonymousIP, policydomain.SignInRiskMedium)
 	}
 	return risk
 }

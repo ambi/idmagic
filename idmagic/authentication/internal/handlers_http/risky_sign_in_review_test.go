@@ -33,6 +33,7 @@ type riskySignInBody struct {
 	RiskLevel         string   `json:"risk_level"`
 	RiskSignals       []string `json:"risk_signals"`
 	IP                string   `json:"ip"`
+	CountryCode       string   `json:"country_code"`
 	State             string   `json:"state"`
 	ReviewedByUserID  string   `json:"reviewed_by_user_id"`
 	ReviewedAt        string   `json:"reviewed_at"`

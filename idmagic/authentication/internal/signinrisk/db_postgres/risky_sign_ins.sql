@@ -1,8 +1,9 @@
 -- name: InsertRiskySignIn :exec
 INSERT INTO risky_sign_ins (id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent,
-  device_hash, network_hash)
+  device_hash, network_hash, country_hash, asn_hash, country_code)
 VALUES (sqlc.arg(id), sqlc.arg(tenant_id), sqlc.arg(user_id), sqlc.arg(session_id), sqlc.arg(detected_at),
-  sqlc.arg(risk_level), sqlc.arg(risk_signals), sqlc.arg(ip), sqlc.arg(user_agent), sqlc.arg(device_hash), sqlc.arg(network_hash));
+  sqlc.arg(risk_level), sqlc.arg(risk_signals), sqlc.arg(ip), sqlc.arg(user_agent), sqlc.arg(device_hash), sqlc.arg(network_hash),
+  sqlc.arg(country_hash), sqlc.arg(asn_hash), sqlc.arg(country_code));
 
 -- name: FindRiskySignIn :one
 SELECT * FROM risky_sign_ins WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);

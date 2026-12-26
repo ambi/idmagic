@@ -22,12 +22,36 @@ import (
 
 //spec:covers REQ-AUTHENTICATION-042: 起動入口が指定された Kerberos の信頼ファイルを読み、無効な信頼を無視して API を公開しない。
 func TestRunRefusesInvalidKerberosTrustBeforeListening(t *testing.T) {
+	setUpRefusedMemoryStartup(t)
+	t.Setenv("NEGOTIATE_CONFIG_FILE", filepath.Join(t.TempDir(), "missing-negotiate.json"))
+	err := Run()
+	if err == nil || !strings.Contains(err.Error(), "configure Kerberos authentication") {
+		t.Fatalf("startup error=%v, want Kerberos trust refusal before listen", err)
+	}
+}
+
+//spec:covers REQ-AUTHENTICATION-055: 起動入口が指定された IP の情報のファイルを読み、開けないファイルをすべて示して API を公開しない。
+func TestRunRefusesUnreadableIPIntelligenceBeforeListening(t *testing.T) {
+	setUpRefusedMemoryStartup(t)
+	database, torExits := filepath.Join(t.TempDir(), "missing.mmdb"), filepath.Join(t.TempDir(), "missing-exits.txt")
+	t.Setenv("IP_INTELLIGENCE_DATABASES", database)
+	t.Setenv("TOR_EXIT_LIST_FILE", torExits)
+	err := Run()
+	if err == nil || !strings.Contains(err.Error(), "configure IP intelligence") ||
+		!strings.Contains(err.Error(), database) || !strings.Contains(err.Error(), torExits) {
+		t.Fatalf("startup error=%v, want a refusal naming both files before listen", err)
+	}
+}
+
+// setUpRefusedMemoryStartup は、メモリの保存先で起動する設定を環境変数に置く。待ち受けのポートは
+// 占有しておくので、拒否すべき設定を無視して先へ進む実装では、bind の失敗を観測する。
+func setUpRefusedMemoryStartup(t *testing.T) {
+	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = listener.Close() }()
-	// もし不正な信頼を無視して先へ進めば、占有済みポートへの bind の失敗を観測する。
+	t.Cleanup(func() { _ = listener.Close() })
 	t.Setenv("ADDR", listener.Addr().String())
 	t.Setenv("PERSISTENCE", "memory")
 	for key, value := range cleartexttest.StaticEnv(t) {
@@ -37,11 +61,6 @@ func TestRunRefusesInvalidKerberosTrustBeforeListening(t *testing.T) {
 	t.Setenv("AUTHZEN", "local")
 	t.Setenv("EMAIL_SENDER", "console")
 	t.Setenv("ISSUER", "https://sso.example.com")
-	t.Setenv("NEGOTIATE_CONFIG_FILE", filepath.Join(t.TempDir(), "missing-negotiate.json"))
-	err = Run()
-	if err == nil || !strings.Contains(err.Error(), "configure Kerberos authentication") {
-		t.Fatalf("startup error=%v, want Kerberos trust refusal before listen", err)
-	}
 }
 
 // freeLoopbackAddr は誰も待ち受けていない loopback のアドレスを返す。確保した listener は

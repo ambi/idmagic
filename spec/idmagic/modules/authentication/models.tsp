@@ -854,7 +854,7 @@ model UserAuthenticated {
   ip?: string;
   @doc("クライアントの User-Agent。監査イベントを保持する間、平文で保存する。")
   userAgent?: string;
-  @doc("GeoIP による国コード。GeoIP を配線していないときは空である。")
+  @doc("クライアントの IP から推定した国の ISO 3166-1 alpha-2 のコード。IP の情報のファイルを設定していないか、国が分からなければ省く。")
   countryCode?: string;
   @doc("デバイスのフィンガープリント。監査イベントを保持する間、平文で保存する。")
   deviceFingerprint?: string;
@@ -880,6 +880,10 @@ enum SignInRiskSignal {
   unfamiliar_network,
   account_failure_burst,
   ip_failure_burst,
+  unfamiliar_country,
+  unfamiliar_asn,
+  impossible_travel,
+  anonymous_ip,
 }
 
 
@@ -894,6 +898,8 @@ model SignInRiskDetected {
   riskSignals: SignInRiskSignal[];
   @doc("クライアントの IP。監査イベントを保持する間、平文で保存する。")
   ip?: string;
+  @doc("クライアントの IP から推定した国の ISO 3166-1 alpha-2 のコード。分からなければ省く。")
+  countryCode?: string;
   @doc("クライアントの User-Agent。監査イベントを保持する間、平文で保存する。")
   userAgent?: string;
 }
@@ -907,7 +913,7 @@ enum RiskySignInState {
 }
 
 
-@doc("水準が `none` でないサインインの記録。ログインセッションの ID と、端末とネットワークのハッシュは含まない。")
+@doc("水準が `none` でないサインインの記録。ログインセッションの ID と、見慣れた性質のハッシュは含まない。")
 model RiskySignIn {
   id: string;
   user_id: string;
@@ -917,6 +923,8 @@ model RiskySignIn {
   risk_level: SignInRiskLevel;
   risk_signals: SignInRiskSignal[];
   ip?: string;
+  @doc("IP から推定した国の ISO 3166-1 alpha-2 のコード。分からなければ省く。")
+  country_code?: string;
   user_agent?: string;
   state: RiskySignInState;
   @doc("最後に確認した管理者の User の id。確認していなければ省く。")
@@ -932,11 +940,26 @@ model RiskySignInListResponse {
 }
 
 
+@doc("IP の国、ASN、位置、匿名性を引くデータの提供元。")
+model IPDataSource {
+  @doc("提供元の名前。")
+  name: string;
+  @doc("帰属の表示からリンクする提供元の URL。")
+  url: url;
+}
+
+
+@doc("ListIPDataSources が返すもの。名前の順に並べる。")
+model IPDataSourceListResponse {
+  ip_data_sources: IPDataSource[];
+}
+
+
 @doc("指定したリスクのあるサインインの記録が、このテナントに存在しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:risky_sign_in_not_found` である。")
 model RiskySignInNotFoundError is ProblemDetails;
 
 
-@doc("管理者が、リスクのあるサインインを本人のものと確認した。そのサインインの端末とネットワークを、User の見慣れた性質に加えた。")
+@doc("管理者が、リスクのあるサインインを本人のものと確認した。そのサインインの端末、ネットワーク、国、ASN を、User の見慣れた性質に加えた。")
 model RiskySignInConfirmedSafe {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -947,7 +970,7 @@ model RiskySignInConfirmedSafe {
 }
 
 
-@doc("管理者が、リスクのあるサインインを本人のものでないと確認した。User のセッションと信頼済みデバイスを失効させ、そのサインインの端末とネットワークを見慣れた性質から外した。")
+@doc("管理者が、リスクのあるサインインを本人のものでないと確認した。User のセッションと信頼済みデバイスを失効させ、そのサインインの端末、ネットワーク、国、ASN を見慣れた性質から外した。")
 model RiskySignInConfirmedCompromised {
   occurredAt: utcDateTime;
   tenantId: string;
@@ -1020,6 +1043,7 @@ model AuthenticationFailed {
   ip?: string;
   @doc("クライアントの User-Agent。監査イベントを保持する間、平文で保存する。")
   userAgent?: string;
+  @doc("クライアントの IP から推定した国の ISO 3166-1 alpha-2 のコード。分からなければ省く。")
   countryCode?: string;
   @doc("デバイスのフィンガープリント。監査イベントを保持する間、平文で保存する。")
   deviceFingerprint?: string;

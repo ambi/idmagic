@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | システム管理者 |
 | 入口 | システム管理メニュー |
 | 利用条件 | 制御プレーンの管理権限と必要な認証保証で参照する。 |
-| 表示内容 | テナント、日時、種類と関係者による検索、イベントの詳細、ページ送りと関係者からの再検索、出力ジョブの開始、再取得、停止とダウンロード、必要な認証保証への再認証 |
+| 表示内容 | テナント、日時、種類と関係者による検索、イベントの詳細、ページ送りと関係者からの再検索、出力ジョブの開始、再取得、停止とダウンロード、必要な認証保証への再認証、IP のデータの提供元 |
 
 利用手順は[Audit のページ一覧](README.md)にまとめる。
 
@@ -28,7 +28,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| search | ready | 検索・再取得・ページ送り | 常時 | IdMagic.Audit.Operations.ListSystemAuditEvents | 条件に合うシステム監査イベントを表示する | [システム監査イベント](system-audit-events.md) / ready | 対象の識別子と操作の入力値 |
+| search | ready | 検索・再取得・ページ送り | 常時 | IdMagic.Audit.Operations.ListSystemAuditEvents、IdMagic.Authentication.Operations.ListIPDataSources | 条件に合うシステム監査イベントを表示する | [システム監査イベント](system-audit-events.md) / ready | 対象の識別子と操作の入力値 |
 | detail | ready | 詳細または関係者を選択 | 常時 | UI 内の操作 | 詳細または関係者で絞り込んだ結果を表示する | [システム監査イベント](system-audit-events.md) / ready | 対象の識別子と操作の入力値 |
 | exportCsv | ready | 出力を開始・再取得・キャンセル | 常時 | IdMagic.Audit.Operations.StartSystemAuditExport、IdMagic.Audit.Operations.ListSystemAuditExports、IdMagic.Audit.Operations.CancelSystemAuditExport | 出力ジョブを更新する | [システム監査イベント](system-audit-events.md) / ready | 対象の識別子と操作の入力値 |
 | download | ready | 出力を取得 | 出力が完了し期限内 | IdMagic.Audit.Operations.DownloadSystemAuditExport | 監査ファイルを取得する | ダウンロード / external | なし |

@@ -66,7 +66,7 @@ type failingRepo struct {
 	signinriskports.Repository
 }
 
-func (failingRepo) Familiarity(context.Context, string, string, string, string, time.Time) (signinriskports.Familiarity, error) {
+func (failingRepo) Familiarity(context.Context, string, string, signinriskports.PropertyHashes, time.Time) (signinriskports.Familiarity, error) {
 	return signinriskports.Familiarity{}, errors.New("store down")
 }
 

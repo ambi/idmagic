@@ -8,6 +8,7 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
+	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
 	mfaports "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/ports"
 	negotiateusecases "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/usecases"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
@@ -56,6 +57,9 @@ type Module struct {
 	// SignInRiskRepo はサインインのリスクの算出が読む見慣れた性質。
 	// nil ならリスクを算出しない。
 	SignInRiskRepo signinriskports.Repository
+	// IPIntelligence は要求元の IP の国、ASN、位置、匿名性を引く。nil ならこれらの信号を出さず、
+	// イベントに国コードを載せない。
+	IPIntelligence ipintelligenceports.Intelligence
 	// UserRiskRepo は解消していない利用者のリスク。nil なら利用者のリスクを持たない。
 	UserRiskRepo            userriskports.Repository
 	NewLoginAttemptThrottle func(sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle

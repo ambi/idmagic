@@ -3,7 +3,7 @@ import { defineDictionary } from '../../lib/i18n'
 export const adminRiskySignInsDictionary = defineDictionary(
   {
     pageDescription:
-      '普段と違う端末やネットワーク、失敗の続いた後のサインインを確認し、安全か侵害かを記録します。記録はサインインから 90 日で消えます。',
+      '普段と違う端末や場所からのサインインと、失敗の続いた後のサインインを確認し、安全か侵害かを記録します。記録はサインインから 90 日で消えます。',
     stateFilterLabel: '確認の状態',
     anyState: '（すべて）',
     stateUnreviewed: '未確認',
@@ -22,14 +22,18 @@ export const adminRiskySignInsDictionary = defineDictionary(
     signalUnfamiliarNetwork: '見慣れないネットワーク',
     signalAccountFailureBurst: 'アカウントへの失敗の集中',
     signalIPFailureBurst: '送信元からの失敗の集中',
+    signalUnfamiliarCountry: '見慣れない国',
+    signalUnfamiliarASN: '見慣れない接続事業者（ASN）',
+    signalImpossibleTravel: 'ありえない移動',
+    signalAnonymousIP: '匿名の IP（Tor、VPN、プロキシ）',
     deletedUser: '削除されたユーザー',
     empty: 'リスクのあるサインインはありません。',
     confirmSafe: '安全を確認',
     confirmCompromised: '侵害を確認',
     confirmSafeDescription:
-      '本人のサインインであると確認できたときだけ実行してください。このサインインの端末とネットワークを見慣れたものとして扱い、次からはこれらを理由にリスクとしません。後から侵害の確認へ変えられます。',
+      '本人のサインインであると確認できたときだけ実行してください。このサインインの端末、ネットワーク、国、接続事業者を見慣れたものとして扱い、次からはこれらを理由にリスクとしません。後から侵害の確認へ変えられます。',
     confirmCompromisedDescription:
-      'ユーザーのすべてのセッション、それに結び付いたトークン、信頼済みデバイスを失効させ、このサインインの端末とネットワークを見慣れたものから外します。終了したセッションは元に戻せません。ユーザーのリスクを高にし、サインインポリシーの規則に従って次のサインインを制限します。パスワードは変わらないので、確認した後に変更が必要です。',
+      'ユーザーのすべてのセッション、それに結び付いたトークン、信頼済みデバイスを失効させ、このサインインの端末、ネットワーク、国、接続事業者を見慣れたものから外します。終了したセッションは元に戻せません。ユーザーのリスクを高にし、サインインポリシーの規則に従って次のサインインを制限します。パスワードは変わらないので、確認した後に変更が必要です。',
     safeConfirmed: 'サインインの安全を確認しました。',
     compromisedConfirmed:
       'サインインの侵害を確認し、ユーザーのセッションを終了しました。パスワードは変わっていません。ユーザーの資格情報を確認し、パスワードを変更してください。',
@@ -38,7 +42,7 @@ export const adminRiskySignInsDictionary = defineDictionary(
   },
   {
     pageDescription:
-      'Review sign-ins from an unusual device or network, or after repeated failures, and record whether each one is safe or compromised. Records are deleted 90 days after the sign-in.',
+      'Review sign-ins from an unusual device or location, or after repeated failures, and record whether each one is safe or compromised. Records are deleted 90 days after the sign-in.',
     stateFilterLabel: 'Review state',
     anyState: '(Any)',
     stateUnreviewed: 'Not reviewed',
@@ -57,14 +61,18 @@ export const adminRiskySignInsDictionary = defineDictionary(
     signalUnfamiliarNetwork: 'Unfamiliar network',
     signalAccountFailureBurst: 'Repeated failures for the account',
     signalIPFailureBurst: 'Repeated failures from the source',
+    signalUnfamiliarCountry: 'Unfamiliar country',
+    signalUnfamiliarASN: 'Unfamiliar network operator (ASN)',
+    signalImpossibleTravel: 'Impossible travel',
+    signalAnonymousIP: 'Anonymous IP (Tor, VPN, or proxy)',
     deletedUser: 'Deleted user',
     empty: 'There are no risky sign-ins.',
     confirmSafe: 'Confirm safe',
     confirmCompromised: 'Confirm compromised',
     confirmSafeDescription:
-      'Do this only when you have verified that the user made this sign-in. Its device and network become familiar and no longer count as a risk. You can change the result to compromised later.',
+      'Do this only when you have verified that the user made this sign-in. Its device, network, country, and network operator become familiar and no longer count as a risk. You can change the result to compromised later.',
     confirmCompromisedDescription:
-      "This revokes all of the user's sessions, the tokens bound to them, and their trusted devices, and stops treating this device and network as familiar. Ended sessions cannot be restored. The user becomes high risk, and the sign-in policy rules then restrict the next sign-ins. The password does not change, so change it afterwards.",
+      "This revokes all of the user's sessions, the tokens bound to them, and their trusted devices, and stops treating this device, network, country, and network operator as familiar. Ended sessions cannot be restored. The user becomes high risk, and the sign-in policy rules then restrict the next sign-ins. The password does not change, so change it afterwards.",
     safeConfirmed: 'The sign-in has been confirmed safe.',
     compromisedConfirmed:
       "The sign-in has been confirmed compromised and the user's sessions have ended. The password has not changed. Review the user's credentials and change the password.",

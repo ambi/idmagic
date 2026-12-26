@@ -6,6 +6,7 @@ import (
 	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
 	signinriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/usecases"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -54,11 +55,17 @@ func (d Deps) ensureDeviceID(c *echo.Context) string {
 	return id
 }
 
+// ClientIPIntelligence は、要求元の IP の国、ASN、位置、匿名性を返す。得られない値はゼロ値にする。
+func (d Deps) ClientIPIntelligence(c *echo.Context) authdomain.IPIntelligence {
+	return ipintelligenceports.Lookup(c.Request().Context(), d.IPIntelligence, c.RealIP())
+}
+
 // riskAttempt は一次認証に成功した要求の事実を集める。
-func riskAttempt(c *echo.Context, userID string, accountFailures, ipFailures int) signinriskusecases.Attempt {
+func (d Deps) riskAttempt(c *echo.Context, userID string, accountFailures, ipFailures int) signinriskusecases.Attempt {
 	return signinriskusecases.Attempt{
 		TenantID: support.RequestTenantID(c), UserID: userID,
 		DeviceID: deviceID(c), ClientIP: c.RealIP(), UserAgent: c.Request().UserAgent(),
+		IP:                    d.ClientIPIntelligence(c),
 		AccountRecentFailures: accountFailures, IPRecentFailures: ipFailures,
 	}
 }
@@ -75,7 +82,7 @@ func (d Deps) CreatePrimarySession(
 		return d.SessionManager.Create(c.Request().Context(), userID, amr, authTime)
 	}
 	d.ensureDeviceID(c)
-	attempt := riskAttempt(c, userID, accountFailures, ipFailures)
+	attempt := d.riskAttempt(c, userID, accountFailures, ipFailures)
 	assessed, err := risk.Assess(c.Request().Context(), attempt, authTime)
 	if err != nil {
 		return nil, err
@@ -88,7 +95,8 @@ func (d Deps) CreatePrimarySession(
 	return authn, nil
 }
 
-// RememberCompletedSignIn はサインインの完了の時点で端末とネットワークを見慣れた性質にする。
+// RememberCompletedSignIn はサインインの完了の時点で、端末、ネットワーク、国、ASN を見慣れた性質にし、
+// 直前の位置を更新する。
 func (d Deps) RememberCompletedSignIn(c *echo.Context, userID string, at time.Time) {
-	d.SignInRiskDeps().RememberCompletion(c.Request().Context(), riskAttempt(c, userID, 0, 0), at)
+	d.SignInRiskDeps().RememberCompletion(c.Request().Context(), d.riskAttempt(c, userID, 0, 0), at)
 }

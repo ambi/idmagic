@@ -26,6 +26,7 @@ type riskySignInResponse struct {
 	RiskLevel         string     `json:"risk_level"`
 	RiskSignals       []string   `json:"risk_signals"`
 	IP                string     `json:"ip,omitempty"`
+	CountryCode       string     `json:"country_code,omitempty"`
 	UserAgent         string     `json:"user_agent,omitempty"`
 	State             string     `json:"state"`
 	ReviewedByUserID  string     `json:"reviewed_by_user_id,omitempty"`
@@ -39,7 +40,7 @@ func toRiskySignInResponse(signIn signinriskports.RiskySignIn, username string) 
 	}
 	return riskySignInResponse{
 		ID: signIn.ID, UserID: signIn.UserID, PreferredUsername: username, DetectedAt: signIn.DetectedAt,
-		RiskLevel: signIn.RiskLevel, RiskSignals: signals, IP: signIn.IP, UserAgent: signIn.UserAgent,
+		RiskLevel: signIn.RiskLevel, RiskSignals: signals, IP: signIn.IP, CountryCode: signIn.CountryCode, UserAgent: signIn.UserAgent,
 		State: string(signIn.State), ReviewedByUserID: signIn.ReviewedByUserID, ReviewedAt: signIn.ReviewedAt,
 	}
 }

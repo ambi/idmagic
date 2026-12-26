@@ -127,7 +127,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：229
+経路の数：230
 
 | 経路 | メソッド |
 | --- | --- |
@@ -251,6 +251,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/identity-providers/{provider_id}/mapping-preview` | POST |
 | `/api/admin/v1/identity-providers/{provider_id}/test` | POST |
 | `/api/admin/v1/integration-endpoints` | GET |
+| `/api/admin/v1/ip-data-sources` | GET |
 | `/api/admin/v1/jobs` | GET |
 | `/api/admin/v1/jobs/{job_id}` | GET |
 | `/api/admin/v1/jobs/{job_id}/cancel` | POST |

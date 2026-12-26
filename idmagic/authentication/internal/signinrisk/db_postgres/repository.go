@@ -2,9 +2,13 @@ package db_postgres
 
 import (
 	"context"
+	"errors"
 	"math"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
+	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 )
@@ -15,10 +19,11 @@ type Repository struct{ Pool sharedpg.DB }
 func (r *Repository) queries() *Queries { return New(r.Pool) }
 
 func (r *Repository) Familiarity(
-	ctx context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time,
+	ctx context.Context, tenantID, userID string, hashes signinriskports.PropertyHashes, since time.Time,
 ) (signinriskports.Familiarity, error) {
 	row, err := r.queries().FindFamiliarity(ctx, FindFamiliarityParams{
-		TenantID: tenantID, UserID: userID, Since: since, DeviceHash: deviceHash, NetworkHash: networkHash,
+		TenantID: tenantID, UserID: userID, Since: since, DeviceHash: hashes.Device, NetworkHash: hashes.Network,
+		CountryHash: hashes.Country, AsnHash: hashes.ASN,
 	})
 	if err != nil {
 		return signinriskports.Familiarity{}, err
@@ -26,8 +31,13 @@ func (r *Repository) Familiarity(
 	// 空のハッシュ (Cookie のない要求) は、値を持たない行と一致しても見慣れたものにしない。
 	return signinriskports.Familiarity{
 		HasHistory:      row.HasHistory,
-		DeviceFamiliar:  deviceHash != "" && row.DeviceFamiliar,
-		NetworkFamiliar: networkHash != "" && row.NetworkFamiliar,
+		DeviceFamiliar:  hashes.Device != "" && row.DeviceFamiliar,
+		NetworkFamiliar: hashes.Network != "" && row.NetworkFamiliar,
+
+		HasCountryHistory: row.HasCountryHistory,
+		CountryFamiliar:   hashes.Country != "" && row.CountryFamiliar,
+		HasASNHistory:     row.HasAsnHistory,
+		ASNFamiliar:       hashes.ASN != "" && row.AsnFamiliar,
 	}, nil
 }
 
@@ -64,5 +74,35 @@ func remember(
 }
 
 func (r *Repository) DeleteIdleBefore(ctx context.Context, cutoff time.Time) (int64, error) {
-	return r.queries().DeleteIdleFamiliarProperties(ctx, cutoff)
+	properties, err := r.queries().DeleteIdleFamiliarProperties(ctx, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	locations, err := r.queries().DeleteIdleSignInLocations(ctx, cutoff)
+	return properties + locations, err
+}
+
+func (r *Repository) LastLocation(
+	ctx context.Context, tenantID, userID string, since time.Time,
+) (*authdomain.SignInLocation, error) {
+	row, err := r.queries().FindLastSignInLocation(ctx, FindLastSignInLocationParams{TenantID: tenantID, UserID: userID, Since: since})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &authdomain.SignInLocation{
+		Latitude: row.Latitude, Longitude: row.Longitude, AccuracyRadiusKm: row.AccuracyRadiusKm,
+		At: row.SignedInAt.UTC(),
+	}, nil
+}
+
+func (r *Repository) RememberLocation(
+	ctx context.Context, tenantID, userID string, location authdomain.SignInLocation,
+) error {
+	return r.queries().RememberSignInLocation(ctx, RememberSignInLocationParams{
+		UserID: userID, TenantID: tenantID, Latitude: location.Latitude, Longitude: location.Longitude,
+		AccuracyRadiusKm: location.AccuracyRadiusKm, SignedInAt: location.At,
+	})
 }

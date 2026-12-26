@@ -2442,8 +2442,13 @@ export type RiskySignIn = {
     | 'unfamiliar_network'
     | 'account_failure_burst'
     | 'ip_failure_burst'
+    | 'unfamiliar_country'
+    | 'unfamiliar_asn'
+    | 'impossible_travel'
+    | 'anonymous_ip'
   )[]
   ip?: string
+  country_code?: string
   user_agent?: string
   state: RiskySignInState
   reviewed_by_user_id?: string
@@ -2474,6 +2479,13 @@ export async function confirmRiskySignIn(
     `/api/admin/v1/risky-sign-ins/${encodeURIComponent(id)}/confirm-${verdict}`,
     adminRequest(csrfToken, 'POST'),
   )
+}
+
+export type IPDataSource = { name: string; url: string }
+
+export async function listIPDataSources(): Promise<IPDataSource[]> {
+  return (await request<{ ip_data_sources: IPDataSource[] }>('/api/admin/v1/ip-data-sources'))
+    .ip_data_sources
 }
 
 // ApplicationCategory の管理。tenant 単位で定義し Application に付与する。
