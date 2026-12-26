@@ -159,7 +159,7 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 	}
 	var decision appdomain.ApplicationAccessDecision
 	if agent != nil {
-		decision, err = deps.Delegation.EvaluateSignIn(ctx, agent, rec.ClientID, in.Authn, in.ClientIP)
+		decision, err = deps.Delegation.EvaluateSignIn(ctx, agent, rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)
 	} else {
 		decision, err = gate.EvaluateApplicationAccess(ctx, rec.TenantID, appdomain.ApplicationProtocolOIDC,
 			rec.ClientID, in.Authn.UserID, in.Authn, in.ClientIP)

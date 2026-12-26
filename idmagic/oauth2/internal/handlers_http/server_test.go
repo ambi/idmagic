@@ -84,6 +84,7 @@ type signInSteps interface {
 	CanUseTOTP(c *echo.Context, sub string) bool
 	SecondFactorMethods(c *echo.Context, sub string) []string
 	RequireSecondFactor(ctx context.Context, c *echo.Context, sessionID string) (*authdomain.AuthenticationContext, error)
+	RequirePasswordChange(ctx context.Context, authn *authdomain.AuthenticationContext) (bool, error)
 	PendingStep(c *echo.Context, authn *authdomain.AuthenticationContext) (kind string, methods []string, canRememberDevice bool)
 	ValidReturnTo(c *echo.Context, returnTo string) bool
 	CompleteSignIn(c *echo.Context, user *userdomain.User, authn *authdomain.AuthenticationContext, clientID string, at time.Time) (string, error)
@@ -215,6 +216,10 @@ func (noSignInSteps) SecondFactorMethods(*echo.Context, string) []string { retur
 
 func (noSignInSteps) RequireSecondFactor(context.Context, *echo.Context, string) (*authdomain.AuthenticationContext, error) {
 	return nil, nil //nolint:nilnil // 第二要素を持たないので、待ちにするセッションはない。
+}
+
+func (noSignInSteps) RequirePasswordChange(context.Context, *authdomain.AuthenticationContext) (bool, error) {
+	return false, nil
 }
 
 func (noSignInSteps) PendingStep(*echo.Context, *authdomain.AuthenticationContext) (string, []string, bool) {

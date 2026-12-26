@@ -15,6 +15,8 @@ import (
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
+	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
+	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -44,6 +46,10 @@ type PasswordAuthentication struct {
 	TenantSaltStore      auditports.TenantSaltStore
 	Emit                 func(spec.DomainEvent)
 	Metrics              LoginThrottleMetrics
+	// BreachedPasswordChecker と UserRisk は、漏洩したパスワードでの認証の成功を利用者のリスクにする
+	// (REQ-AUTHENTICATION-052)。照合器が nil なら検出しない。
+	BreachedPasswordChecker passwordports.BreachedPasswordChecker
+	UserRisk                userriskusecases.Deps
 }
 
 var _ signinports.PasswordAuthenticator = PasswordAuthentication{}
@@ -140,6 +146,13 @@ func (p PasswordAuthentication) AuthenticatePassword(
 	}
 	if p.LoginAttemptThrottle != nil {
 		if err := p.LoginAttemptThrottle.RecordSuccess(ctx, sessionports.LoginThrottleAccount, normalizedUsername); err != nil {
+			return signinports.PasswordOutcome{}, err
+		}
+	}
+	// 呼び出し元のポリシーの評価より前に記録し、漏洩したパスワードでの最初のサインインから規則を働かせる。
+	// 照合はフェイルオープンだが、検出した漏洩を記録できなければ認証を成功させない。
+	if p.BreachedPasswordChecker != nil && p.BreachedPasswordChecker.IsBreached(ctx, in.Password) {
+		if err := p.UserRisk.RaiseToHigh(ctx, user.TenantID, user.ID, userriskports.LeakedCredentials, time.Now().UTC()); err != nil {
 			return signinports.PasswordOutcome{}, err
 		}
 	}

@@ -15,8 +15,6 @@ import (
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 )
 
-const directLoginReturnTo = "/realms/default/admin/keys"
-
 // forwardedFor は要求に X-Forwarded-For を付け、信頼した代理の後ろの送信元を名指す。
 type forwardedFor struct {
 	ip   string

@@ -15,6 +15,8 @@ import (
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
+	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
+	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -22,6 +24,7 @@ import (
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
 )
 
 // Module は authentication context が所有する永続化 port と実行時依存の束。
@@ -52,7 +55,9 @@ type Module struct {
 	KnownSignInDeviceRepo      securitynotificationports.KnownDeviceRepository
 	// SignInRiskRepo はサインインのリスクの算出が読む見慣れた性質。
 	// nil ならリスクを算出しない。
-	SignInRiskRepo          signinriskports.Repository
+	SignInRiskRepo signinriskports.Repository
+	// UserRiskRepo は解消していない利用者のリスク。nil なら利用者のリスクを持たない。
+	UserRiskRepo            userriskports.Repository
 	NewLoginAttemptThrottle func(sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle
 	AuthEventBucketStore    authnports.AuthEventBucketStore
 
@@ -81,4 +86,13 @@ func (m Module) UserDeviceRevoker() trusteddeviceports.UserDeviceRevoker {
 // SessionManager が未配線なら、組み立て地点は値を渡さない。
 func (m Module) LogoutSessions(emit func(spec.DomainEvent)) sessionusecases.LogoutSessions {
 	return sessionusecases.LogoutSessions{Manager: m.SessionManager, Emit: emit}
+}
+
+// UserRisks は、サインインポリシーの評価が利用者のリスクの現在の水準を読む契約を返す。保存先が未配線なら
+// nil を返し、評価は利用者のリスクを読めなかったものとして安全な側に倒れる。
+func (m Module) UserRisks() policyports.UserRisks {
+	if m.UserRiskRepo == nil {
+		return nil
+	}
+	return userriskusecases.Deps{Repo: m.UserRiskRepo}
 }

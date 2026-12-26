@@ -137,7 +137,7 @@ func newGateFixture(t *testing.T) *gateFixture {
 
 func (f *gateFixture) evaluate(t *testing.T) (string, error) {
 	t.Helper()
-	decision, err := f.module.Gate(f.groups, f.policies, f.defaults).EvaluateApplicationAccess(
+	decision, err := f.module.Gate(f.groups, f.policies, f.defaults, nil).EvaluateApplicationAccess(
 		context.Background(), tenancydomain.DefaultTenantID, appdomain.ApplicationProtocolOIDC, "c1", "alice",
 		&authdomain.AuthenticationContext{UserID: "alice", AMR: []string{"pwd"}}, "",
 	)
@@ -153,7 +153,7 @@ func TestCharacterizeApplicationGateDecision(t *testing.T) {
 		{
 			name:      "assigned subject",
 			configure: func(*gateFixture) {},
-			want:      "{Allowed:true StepUpRequired:false ApplicationID:app-1 Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false}",
+			want:      "{Allowed:true StepUpRequired:false ApplicationID:app-1 Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},
 		{
 			name: "disabled application",
@@ -162,12 +162,12 @@ func TestCharacterizeApplicationGateDecision(t *testing.T) {
 				app.Status = appdomain.ApplicationDisabled
 				_ = f.apps.Save(context.Background(), app)
 			},
-			want: "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application is disabled TrustedDeviceAllowed:false EnrollmentAllowed:false}",
+			want: "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application is disabled TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},
 		{
 			name:      "assignments are not wired",
 			configure: func(f *gateFixture) { f.module.AssignmentRepo = nil },
-			want:      "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application assignments are unavailable TrustedDeviceAllowed:false EnrollmentAllowed:false}",
+			want:      "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application assignments are unavailable TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},
 	}
 	for _, tc := range cases {
@@ -195,7 +195,7 @@ func TestCharacterizeApplicationGatePropagatesStoreFailures(t *testing.T) {
 			f := newGateFixture(t)
 			configure(f)
 			got, err := f.evaluate(t)
-			if !errors.Is(err, errCharacterizedStore) || got != "{Allowed:false StepUpRequired:false ApplicationID: Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false}" {
+			if !errors.Is(err, errCharacterizedStore) || got != "{Allowed:false StepUpRequired:false ApplicationID: Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}" {
 				t.Fatalf("decision=%s err=%v, want the store failure", got, err)
 			}
 		})

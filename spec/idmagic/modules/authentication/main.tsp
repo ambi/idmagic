@@ -1399,13 +1399,64 @@ model ConfirmRiskySignInCompromisedError403 {
   @body body: ConfirmRiskySignInCompromisedError403Body;
 }
 
-@doc("管理者が、リスクのあるサインインを本人のものでないと確認する。そのサインインのログインセッションと、User のほかの有効なログインセッション、それらに結び付いたトークン、信頼済みデバイスを失効させ、そのサインインの端末とネットワークを見慣れた性質から外す。パスワードは変えない。")
+@doc("管理者が、リスクのあるサインインを本人のものでないと確認する。そのサインインのログインセッションと、User のほかの有効なログインセッション、それらに結び付いたトークン、信頼済みデバイスを失効させ、そのサインインの端末とネットワークを見慣れた性質から外し、User の利用者のリスクを高にする。パスワードは変えない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["sessions:write"])
 @TypeSpec.OpenAPI.operationId("ConfirmRiskySignInCompromised")
 @route("/api/admin/v1/risky-sign-ins/{id}/confirm-compromised")
 @post
 op ConfirmRiskySignInCompromised(
   @path id: string,): RiskySignInReviewed | IdMagic.Contract.AuthenticationRequiredResponse | ConfirmRiskySignInCompromisedError403 | RiskySignInMissing;
+
+model UserRiskResult {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.UserRisk;
+}
+
+model UserRiskUserMissing {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.UserNotFoundError;
+}
+
+union GetUserRiskError403Body {
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model GetUserRiskError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: GetUserRiskError403Body;
+}
+
+@doc("管理者が、自身のテナントの User の利用者のリスクを読む。記録がなければ水準 `none` を返す。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["users:read"])
+@TypeSpec.OpenAPI.operationId("GetUserRisk")
+@route("/api/admin/v1/users/{user_id}/risk")
+@get
+op GetUserRisk(
+  @path user_id: string,): UserRiskResult | IdMagic.Contract.AuthenticationRequiredResponse | GetUserRiskError403 | UserRiskUserMissing;
+
+union ClearUserRiskError403Body {
+  IdMagic.Contract.CsrfFailedError,
+  IdMagic.Contract.InsufficientScopeError,
+  IdMagic.Contract.InvalidOriginError,
+  IdMagic.Contract.AccessDeniedError,
+}
+
+model ClearUserRiskError403 {
+  @statusCode statusCode: 403;
+  @header contentType: "application/problem+json";
+  @body body: ClearUserRiskError403Body;
+}
+
+@doc("管理者が、User の利用者のリスクを解除する。記録がなければ何も変えずに水準 `none` を返す。検出を弱めるので、API アクセストークンでは行えない。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["interactive_session"])
+@TypeSpec.OpenAPI.operationId("ClearUserRisk")
+@route("/api/admin/v1/users/{user_id}/risk/clear")
+@post
+op ClearUserRisk(
+  @path user_id: string,): UserRiskResult | IdMagic.Contract.AuthenticationRequiredResponse | ClearUserRiskError403 | UserRiskUserMissing;
 
 model StartStepUpAuthenticationSuccess_200 {
   @statusCode statusCode: 200;

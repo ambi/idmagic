@@ -958,6 +958,55 @@ model RiskySignInConfirmedCompromised {
 }
 
 
+@doc("利用者のリスクを高めた理由。`leaked_credentials` は漏洩したパスワードで認証したこと、`admin_confirmed_compromised` は管理者がサインインの侵害を確認したことを表す。")
+enum UserRiskReason {
+  leaked_credentials,
+  admin_confirmed_compromised,
+}
+
+
+@doc("利用者のリスクを解消した操作。")
+enum UserRiskRemediation {
+  password_change,
+  password_reset,
+  admin,
+}
+
+
+@doc("User の利用者のリスク。記録がなければ、水準は `none`、理由は空である。")
+model UserRisk {
+  level: SignInRiskLevel;
+  reasons: UserRiskReason[];
+  @doc("水準か理由が最後に変わった日時。記録がなければ省く。")
+  updated_at?: utcDateTime;
+}
+
+
+@doc("利用者のリスクの水準か理由が増えた。変わらない検出では発行しない。")
+model UserRiskRaised {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  userId: string;
+  @doc("変わった後の水準。")
+  riskLevel: SignInRiskLevel;
+  @doc("変わった後の理由のすべて。")
+  riskReasons: UserRiskReason[];
+}
+
+
+@doc("利用者のリスクを解消した。")
+model UserRiskCleared {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  userId: string;
+  @doc("操作した User の id。パスワードの変更と再設定では本人である。")
+  actorUserId: string;
+  remediation: UserRiskRemediation;
+  @doc("解消する前の水準。")
+  previousRiskLevel: SignInRiskLevel;
+}
+
+
 @doc("ResourceOwner の認証が失敗した。レート制限と不正検知の入力のイベントである。存在しないユーザー名に対する試行も記録するので `sub` はなく、ユーザー名は監査の検索のための `actor.username` の関連付けのキーとして平文で保持する。ユーザー名とほかのクライアントの属性はハッシュ化せず、ほかの失敗のイベントと同じ期間、デフォルトでは 30 日保持する。")
 model AuthenticationFailed {
   occurredAt: utcDateTime;

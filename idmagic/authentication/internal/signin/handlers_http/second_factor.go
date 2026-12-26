@@ -343,8 +343,15 @@ func (d Deps) finishSecondFactor(
 			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
 		}
 	}
+	// 追加の認証より後の手順 (パスワードの変更) を規則が求めることがあるので、評価し直してから続ける。
 	if directAdminLogin {
+		if handled, err := d.satisfyDirectLogin(c, completed, returnTo); err != nil || handled {
+			return err
+		}
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: returnTo})
+	}
+	if handled, err := d.satisfySignInRequirement(c, authorization, completed); err != nil || handled {
+		return err
 	}
 	return authorization.ContinueAfterSecondFactor(c, completed)
 }

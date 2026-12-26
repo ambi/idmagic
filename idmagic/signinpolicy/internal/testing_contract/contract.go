@@ -58,11 +58,11 @@ func fullRules(f Fixture) []policydomain.SignInRule {
 		RuleID: "rule-1", Name: "require mfa", Enabled: true,
 		RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
 		Condition: policydomain.AccessCondition{
-			NetworkAllowCIDRs: []string{"192.0.2.0/24"}, ReauthMaxAgeSeconds: &maxAge, MinSignInRisk: &risk,
+			NetworkAllowCIDRs: []string{"192.0.2.0/24"}, ReauthMaxAgeSeconds: &maxAge, MinSignInRisk: &risk, MinUserRisk: &risk,
 		},
 		MfaEnrollment:      &policydomain.MfaEnrollmentPolicy{EnforcementStartAt: &start, GracePeriodSeconds: &grace, AllowAdminBypass: true},
 		AllowTrustedDevice: new(false),
-		BlockAccess:        true,
+		BlockAccess:        true, RequirePasswordChange: true,
 	}}
 }
 

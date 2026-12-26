@@ -1,6 +1,9 @@
 package domain
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // RequiredAuthnStrength はサインインポリシーが要求する認証強度。制約された選択肢を
 // 内部の acr / amr へ写像する。Password は追加要求なし、Mfa は第二要素必須。
@@ -33,10 +36,13 @@ type AccessCondition struct {
 	// MinSignInRisk は規則を適用するサインインのリスクの最小の水準。nil はすべての
 	// サインインに適用する (既存の規則の意味)。
 	MinSignInRisk *SignInRiskLevel `json:"min_sign_in_risk,omitempty"`
+	// MinUserRisk は規則を適用する利用者のリスクの最小の水準。MinSignInRisk と両方を持つ規則は、
+	// 両方を満たすときだけ適用する。
+	MinUserRisk *SignInRiskLevel `json:"min_user_risk,omitempty"`
 }
 
-// SignInRiskLevel は一次認証の時点で算出したサインインのリスクの水準。
-// 信号の種類は Authentication が持ち、ポリシーは水準だけを比べる。
+// SignInRiskLevel は、一次認証の時点で算出したサインインのリスクと、利用者のリスクに共通の水準。
+// 信号と理由の種類は Authentication が持ち、ポリシーは水準だけを比べる。
 type SignInRiskLevel string
 
 const (
@@ -87,12 +93,30 @@ type SignInRule struct {
 	// テナントが信頼済みデバイスを有効にしていなければ、そもそも発行も評価もされない。
 	AllowTrustedDevice *bool `json:"allow_trusted_device,omitempty"`
 	// BlockAccess は規則を適用したら追加認証の機会を与えずに拒否する。
-	// Condition.MinSignInRisk を持つ規則だけに指定できる。
+	// RiskConditioned の規則だけに指定できる。
 	BlockAccess bool `json:"block_access,omitempty"`
+	// RequirePasswordChange は規則を適用したら、第二要素の後にパスワードの変更を求める。
+	// Condition.MinUserRisk を持ち MFA を求める規則だけに指定できる。変更が利用者のリスクを
+	// 解消するので、規則は変更の後に条件から外れる。
+	RequirePasswordChange bool `json:"require_password_change,omitempty"`
 }
 
-// RiskConditioned は、サインインのリスクを条件にした規則かを返す。
-func (r SignInRule) RiskConditioned() bool { return r.Condition.MinSignInRisk != nil }
+// RiskConditioned は、サインインのリスクか利用者のリスクを条件にした規則かを返す。
+func (r SignInRule) RiskConditioned() bool {
+	return r.Condition.MinSignInRisk != nil || r.Condition.MinUserRisk != nil
+}
+
+// UserRisk は、評価の時点で読んだ利用者のリスクである。ゼロ値は読めなかったことを表し、評価器は
+// 条件を満たしたものとして扱う (fail-closed)。
+type UserRisk struct {
+	Level     SignInRiskLevel
+	Evaluated bool
+}
+
+// ReadsUserRisk は、有効な規則が利用者のリスクを条件にしているかを返す。
+func ReadsUserRisk(rules []SignInRule) bool {
+	return slices.ContainsFunc(rules, func(rule SignInRule) bool { return rule.Enabled && rule.Condition.MinUserRisk != nil })
+}
 
 // TrustedDeviceAllowed は AllowTrustedDevice のゼロ値 (nil) を既定の true として読む。
 func (r SignInRule) TrustedDeviceAllowed() bool {

@@ -107,6 +107,12 @@ func (s Steps) RequireSecondFactor(ctx context.Context, c *echo.Context, session
 	return pending, nil
 }
 
+// RequirePasswordChange は、利用者のリスクを解消するパスワードの変更を authn のセッションに待たせる。
+// 変えるパスワードがないかセッションが失効していれば false を返す。
+func (s Steps) RequirePasswordChange(ctx context.Context, authn *authdomain.AuthenticationContext) (bool, error) {
+	return s.holdForPasswordChange(ctx, authn)
+}
+
 // PendingStep は保留中のセッションが進む画面の種類と、第二要素の画面に出す選択肢を返す。
 func (s Steps) PendingStep(c *echo.Context, authn *authdomain.AuthenticationContext) (kind string, methods []string, canRememberDevice bool) {
 	return s.pendingStep(c, authn)

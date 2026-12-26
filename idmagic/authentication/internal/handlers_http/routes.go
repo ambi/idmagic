@@ -15,6 +15,7 @@ import (
 	sessionhttp "github.com/ambi/idmagic/idmagic/authentication/internal/session/handlers_http"
 	signinhttp "github.com/ambi/idmagic/idmagic/authentication/internal/signin/handlers_http"
 	trusteddevicehttp "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/handlers_http"
+	userriskhttp "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/handlers_http"
 	webauthnhttp "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/handlers_http"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 
@@ -75,6 +76,8 @@ func RegisterRoutes(
 	g.GET("/api/admin/v1/users/:sub/sessions", func(c *echo.Context) error { return sessionhttp.HandleAdminListSessions(d, c) })
 	g.POST("/api/admin/v1/users/:sub/sessions/:id/revoke", func(c *echo.Context) error { return sessionhttp.HandleAdminRevokeSession(d, c) })
 	g.POST("/api/admin/v1/users/:sub/sessions/revoke-all", func(c *echo.Context) error { return sessionhttp.HandleAdminRevokeAllSessions(d, c) })
+	g.GET("/api/admin/v1/users/:sub/risk", func(c *echo.Context) error { return userriskhttp.HandleGetUserRisk(d, c) })
+	g.POST("/api/admin/v1/users/:sub/risk/clear", func(c *echo.Context) error { return userriskhttp.HandleClearUserRisk(d, c) })
 	g.GET("/api/admin/v1/risky-sign-ins", func(c *echo.Context) error { return sessionhttp.HandleListRiskySignIns(d, c) })
 	g.POST("/api/admin/v1/risky-sign-ins/:id/confirm-safe", func(c *echo.Context) error { return sessionhttp.HandleConfirmRiskySignInSafe(d, c) })
 	g.POST("/api/admin/v1/risky-sign-ins/:id/confirm-compromised", func(c *echo.Context) error { return sessionhttp.HandleConfirmRiskySignInCompromised(d, c) })

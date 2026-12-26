@@ -11,6 +11,7 @@ import (
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 
+	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -32,6 +33,9 @@ type ChangePasswordInput struct {
 	CurrentPassword string
 	NewPassword     string
 	Now             time.Time
+	// SecondFactorVerified は、記憶済みの端末ではない実際の第二要素が成立したセッションかを表す。
+	// 利用者のリスクは、これが true の変更だけが解消する (REQ-AUTHENTICATION-053)。
+	SecondFactorVerified bool
 }
 
 type ChangePasswordDeps struct {
@@ -42,6 +46,7 @@ type ChangePasswordDeps struct {
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker
 	// TrustedDevices は変更の後に記憶済みの端末をすべて失効させる (REQ-AUTHENTICATION-028)。必須。
 	TrustedDevices trusteddeviceports.UserDeviceRevoker
+	UserRisk       userriskusecases.Deps
 	Emit           func(spec.DomainEvent) error
 	HistoryDepth   int                    // Deprecated: use Policy 指定。後方互換のためのフォールバック。
 	Policy         PasswordPolicySnapshot // テナント解決済みのしきい値。ゼロ値は global default。
@@ -157,6 +162,11 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 		ctx, deps.TrustedDevices, deps.Emit, user.TenantID, user.ID, spec.TrustedDevicePasswordChange, now,
 	); err != nil {
 		return nil, err
+	}
+	if in.SecondFactorVerified {
+		if err := deps.UserRisk.Clear(ctx, user.TenantID, user.ID, user.ID, userriskusecases.RemediatedByPasswordChange, now); err != nil {
+			return nil, err
+		}
 	}
 	return updated, nil
 }

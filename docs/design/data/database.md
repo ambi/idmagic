@@ -313,6 +313,8 @@ erDiagram
     }
     risky_sign_ins {
     }
+    user_risks {
+    }
     password_history {
     }
     password_reset_tokens {
@@ -365,6 +367,7 @@ erDiagram
     users ||--o{ known_sign_in_devices : 既知端末を持つ
     users ||--o{ familiar_sign_in_properties : 見慣れた端末とネットワークを持つ
     users ||--o{ risky_sign_ins : リスクのあるサインインを持つ
+    users ||--o| user_risks : 利用者のリスクを持つ
     users ||--o{ password_history : 履歴を持つ
     users ||--o{ password_reset_tokens : 再設定する
     users ||--o{ authentication_sessions : サインインする
@@ -399,6 +402,7 @@ erDiagram
 | `known_sign_in_devices` | Authentication | なし | 過去にサインインした端末の指紋。未知の端末からのサインインを通知するために使う |
 | `familiar_sign_in_properties` | Authentication | 複合主キーの一部 | サインインを完了した端末の識別子とネットワークの接頭辞のハッシュ。サインインのリスクの算出で見慣れない端末とネットワークを判定する |
 | `risky_sign_ins` | Authentication | 非キーカラム | 管理者が安全または侵害を確認する、リスクのあるサインイン。IP と User-Agent を平文で持つ |
+| `user_risks` | Authentication | 非キーカラム | 解消していない利用者のリスクの水準と理由。行がなければリスクはない |
 | `password_history` | Authentication | なし | 再利用を禁じるための過去のパスワードハッシュ |
 | `password_reset_tokens` | Authentication | なし | パスワードの再設定と初期設定のリンクに埋める使い捨てトークンのハッシュ |
 | `authentication_sessions` | Authentication | 非キーカラム | サインイン済みのブラウザーセッション。認証時刻、認証方式、一次認証の時点のサインインのリスク、MFA の登録待ちと段階的な認証の状態を記録する |

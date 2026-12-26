@@ -156,18 +156,18 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 
 	// nil policy -> allow。
-	if got := policydomain.EvaluateSignInPolicy(nil, nil, "", now); got.Decision != policyusecases.PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(nil, nil, policydomain.UserRisk{}, "", now); got.Decision != policyusecases.PolicyAllow {
 		t.Fatalf("nil policy decision = %v", got.Decision)
 	}
 
 	mfaPolicy := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{mfaRule()}}
 	// authn 無し -> deny (fail-closed)。
-	if got := policydomain.EvaluateSignInPolicy(mfaPolicy, nil, "", now); got.Decision != policyusecases.PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(mfaPolicy, nil, policydomain.UserRisk{}, "", now); got.Decision != policyusecases.PolicyDeny {
 		t.Fatalf("nil authn decision = %v", got.Decision)
 	}
 	// MFA 未満 -> step-up。
 	authn := &authdomain.AuthenticationContext{AuthTime: now.Unix(), ACR: "urn:pwd"}
-	if got := policydomain.EvaluateSignInPolicy(mfaPolicy, authn, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(mfaPolicy, authn, policydomain.UserRisk{}, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
 		t.Fatalf("mfa unmet decision = %v", got.Decision)
 	}
 
@@ -176,11 +176,11 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 		Name: "Net", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnPassword},
 		Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"10.0.0.0/8"}},
 	}}}
-	if got := policydomain.EvaluateSignInPolicy(netPolicy, authn, "192.168.1.1", now); got.Decision != policyusecases.PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(netPolicy, authn, policydomain.UserRisk{}, "192.168.1.1", now); got.Decision != policyusecases.PolicyDeny {
 		t.Fatalf("network denied decision = %v", got.Decision)
 	}
 	// 許可内 IP -> allow。
-	if got := policydomain.EvaluateSignInPolicy(netPolicy, authn, "10.1.2.3", now); got.Decision != policyusecases.PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(netPolicy, authn, policydomain.UserRisk{}, "10.1.2.3", now); got.Decision != policyusecases.PolicyAllow {
 		t.Fatalf("network allowed decision = %v", got.Decision)
 	}
 
@@ -191,7 +191,7 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 		Condition: policydomain.AccessCondition{ReauthMaxAgeSeconds: &maxAge},
 	}}}
 	stale := &authdomain.AuthenticationContext{AuthTime: now.Add(-time.Hour).Unix(), ACR: "urn:pwd"}
-	if got := policydomain.EvaluateSignInPolicy(reauthPolicy, stale, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(reauthPolicy, stale, policydomain.UserRisk{}, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
 		t.Fatalf("reauth exceeded decision = %v", got.Decision)
 	}
 }
@@ -220,12 +220,7 @@ func TestSignInPolicySettingsFromRulesAndClientIP(t *testing.T) {
 			Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"192.168.1.0/24"}},
 		}},
 	}
-	eval := policydomain.EvaluateSignInPolicy(
-		policy,
-		&authdomain.AuthenticationContext{AuthTime: time.Now().Unix(), ACR: "urn:pwd"},
-		"invalid-ip",
-		time.Now(),
-	)
+	eval := policydomain.EvaluateSignInPolicy(policy, &authdomain.AuthenticationContext{AuthTime: time.Now().Unix(), ACR: "urn:pwd"}, policydomain.UserRisk{}, "invalid-ip", time.Now())
 	if eval.Decision != policyusecases.PolicyDeny {
 		t.Fatalf("expected PolicyDeny for invalid IP, got %v", eval.Decision)
 	}
@@ -238,12 +233,7 @@ func TestSignInPolicySettingsFromRulesAndClientIP(t *testing.T) {
 			Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"invalid-cidr"}},
 		}},
 	}
-	eval2 := policydomain.EvaluateSignInPolicy(
-		policyBadCIDR,
-		&authdomain.AuthenticationContext{AuthTime: time.Now().Unix(), ACR: "urn:pwd"},
-		"192.168.1.1",
-		time.Now(),
-	)
+	eval2 := policydomain.EvaluateSignInPolicy(policyBadCIDR, &authdomain.AuthenticationContext{AuthTime: time.Now().Unix(), ACR: "urn:pwd"}, policydomain.UserRisk{}, "192.168.1.1", time.Now())
 	if eval2.Decision != policyusecases.PolicyDeny {
 		t.Fatalf("expected PolicyDeny for invalid CIDR entry, got %v", eval2.Decision)
 	}

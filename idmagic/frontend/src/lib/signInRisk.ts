@@ -1,87 +1,156 @@
 import type { SignInRiskLevelCondition, SignInRule } from '../types'
 
-// サインインのリスクに応じた処置。off は規則を持たないことを表す。
+// サインインのリスクと利用者のリスクに応じた処置。off は規則を持たないことを表す。
 export type SignInRiskAction = 'off' | 'mfa' | 'block'
+export type UserRiskAction = 'off' | 'password_change' | 'block'
 
-// 編集画面が扱うリスクの規則の設定。
-export type SignInRiskSetting = {
-  action: SignInRiskAction
-  minimum: SignInRiskLevelCondition
+export type RiskSetting<Action> = { action: Action; minimum: SignInRiskLevelCondition }
+
+// 編集画面が扱うリスクの規則の設定。リスクの種類ごとに一つの規則を編集する。
+export type RiskSettings = {
+  signIn: RiskSetting<SignInRiskAction>
+  user: RiskSetting<UserRiskAction>
 }
 
-const RISK_RULE_NAME = 'sign-in-risk'
-const LEVELS: SignInRiskLevelCondition[] = ['low', 'medium', 'high']
+const SIGN_IN_RISK_RULE_NAME = 'sign-in-risk'
+const USER_RISK_RULE_NAME = 'user-risk'
+const LEVELS = ['none', 'low', 'medium', 'high'] as const
 
-// isRiskRule は、サインインのリスクを条件にした規則かを返す。
+// isRiskRule は、サインインのリスクか利用者のリスクを条件にした規則かを返す。
 export function isRiskRule(rule: SignInRule): boolean {
-  return rule.condition.min_sign_in_risk !== undefined
+  return rule.condition.min_sign_in_risk !== undefined || rule.condition.min_user_risk !== undefined
 }
 
-// splitSignInRules は、編集画面が一つずつ扱う基本の規則とリスクの規則に分ける。
-// どちらも最初の一件を使う。編集画面はほかの規則を作らないためである。
+// splitSignInRules は、編集画面が扱う基本の規則とそれ以外に分ける。基本の規則は、リスクを条件に
+// しない最初の一件である。
 export function splitSignInRules(rules: SignInRule[] | undefined): {
   base?: SignInRule
-  risk?: SignInRule
+  rest: SignInRule[]
 } {
   const list = rules ?? []
-  return { base: list.find((rule) => !isRiskRule(rule)), risk: list.find(isRiskRule) }
+  const base = list.find((rule) => !isRiskRule(rule))
+  return { base, rest: list.filter((rule) => rule !== base) }
 }
 
-// riskSettingOf は保存済みのリスクの規則を編集の設定へ写す。規則がなければ off を返す。
-export function riskSettingOf(rule: SignInRule | undefined): SignInRiskSetting {
-  const minimum = rule?.condition.min_sign_in_risk
-  if (!rule || !minimum || !rule.enabled) {
-    return { action: 'off', minimum: 'medium' }
-  }
-  return { action: rule.block_access ? 'block' : 'mfa', minimum }
+// hasOnlyRisk は、有効な規則が一つのリスクだけを条件にし、編集欄で表せない項目を持たないかを返す。
+function hasOnlyRisk(rule: SignInRule, risk: 'min_sign_in_risk' | 'min_user_risk'): boolean {
+  const other = risk === 'min_sign_in_risk' ? 'min_user_risk' : 'min_sign_in_risk'
+  return (
+    rule.enabled &&
+    rule.condition[risk] !== undefined &&
+    rule.condition[other] === undefined &&
+    !rule.condition.reauth_max_age_seconds &&
+    !rule.condition.network_allow_cidrs?.length
+  )
 }
 
-// riskRuleFrom は設定からリスクの規則を作る。off なら規則を作らない。
-// 第二要素の登録の方針は持たせない。リスクの規則の追加認証では登録を始めないためである。
-export function riskRuleFrom(
-  setting: SignInRiskSetting,
-  ruleID: string | undefined,
-): SignInRule | undefined {
-  if (setting.action === 'off') {
-    return undefined
-  }
-  const block = setting.action === 'block'
+function editableSignInRiskRule(rest: SignInRule[]): SignInRule | undefined {
+  return rest.find(
+    (rule) =>
+      hasOnlyRisk(rule, 'min_sign_in_risk') &&
+      (rule.block_access || rule.required_authn.strength === 'mfa'),
+  )
+}
+
+function editableUserRiskRule(rest: SignInRule[]): SignInRule | undefined {
+  return rest.find(
+    (rule) =>
+      hasOnlyRisk(rule, 'min_user_risk') && (rule.block_access || rule.require_password_change),
+  )
+}
+
+// preservedRules は、編集欄で表せないので、保存のときにそのまま残す規則を返す。
+export function preservedRules(rest: SignInRule[]): SignInRule[] {
+  const editable = [editableSignInRiskRule(rest), editableUserRiskRule(rest)]
+  return rest.filter((rule) => !editable.includes(rule))
+}
+
+// riskSettingsOf は保存済みの規則を編集の設定へ写す。規則がなければ off を返す。
+export function riskSettingsOf(rest: SignInRule[]): RiskSettings {
+  const signIn = editableSignInRiskRule(rest)
+  const user = editableUserRiskRule(rest)
   return {
-    rule_id: ruleID ?? '',
-    name: RISK_RULE_NAME,
-    enabled: true,
-    required_authn: { strength: block ? 'password' : 'mfa' },
-    condition: { min_sign_in_risk: setting.minimum },
-    ...(block ? { block_access: true } : {}),
+    signIn: {
+      action: signIn ? (signIn.block_access ? 'block' : 'mfa') : 'off',
+      minimum: signIn?.condition.min_sign_in_risk ?? 'medium',
+    },
+    user: {
+      action: user ? (user.block_access ? 'block' : 'password_change') : 'off',
+      minimum: user?.condition.min_user_risk ?? 'high',
+    },
   }
 }
 
-// optionalRule は、あれば一件、なければ空の列を返す。規則の列へ展開して足すのに使う。
-export function optionalRule(rule: SignInRule | undefined): SignInRule[] {
-  return rule ? [rule] : []
+// riskRulesFrom は設定からリスクの規則を作り、編集欄で表せない規則を後ろに残す。
+// 第二要素の登録の方針は持たせない。リスクの規則の追加認証では登録を始めないためである。
+export function riskRulesFrom({ signIn, user }: RiskSettings, rest: SignInRule[]): SignInRule[] {
+  const rules: SignInRule[] = []
+  if (signIn.action !== 'off') {
+    const block = signIn.action === 'block'
+    rules.push({
+      rule_id: editableSignInRiskRule(rest)?.rule_id ?? '',
+      name: SIGN_IN_RISK_RULE_NAME,
+      enabled: true,
+      required_authn: { strength: block ? 'password' : 'mfa' },
+      condition: { min_sign_in_risk: signIn.minimum },
+      ...(block ? { block_access: true } : {}),
+    })
+  }
+  if (user.action !== 'off') {
+    const block = user.action === 'block'
+    rules.push({
+      rule_id: editableUserRiskRule(rest)?.rule_id ?? '',
+      name: USER_RISK_RULE_NAME,
+      enabled: true,
+      required_authn: { strength: block ? 'password' : 'mfa' },
+      condition: { min_user_risk: user.minimum },
+      ...(block ? { block_access: true } : { require_password_change: true }),
+    })
+  }
+  return [...rules, ...preservedRules(rest)]
 }
 
-// riskActionAt は、規則の列がリスクの水準 level のサインインに求める処置を返す。
-function riskActionAt(rules: SignInRule[], level: SignInRiskLevelCondition): number {
+type RiskLevel = (typeof LEVELS)[number]
+
+function met(level: RiskLevel, minimum: SignInRiskLevelCondition | undefined): boolean {
+  return minimum === undefined || LEVELS.indexOf(level) >= LEVELS.indexOf(minimum)
+}
+
+// riskActionAt は、二つのリスクの水準の組に対して規則の列が求める、最も強い処置を返す。
+function riskActionAt(rules: SignInRule[], signIn: RiskLevel, user: RiskLevel): number {
   let action = 0
   for (const rule of rules) {
-    const minimum = rule.condition.min_sign_in_risk
-    if (!rule.enabled || !minimum || LEVELS.indexOf(level) < LEVELS.indexOf(minimum)) {
+    if (
+      !rule.enabled ||
+      !isRiskRule(rule) ||
+      !met(signIn, rule.condition.min_sign_in_risk) ||
+      !met(user, rule.condition.min_user_risk)
+    ) {
       continue
     }
     action = Math.max(
       action,
-      rule.block_access ? 2 : rule.required_authn.strength === 'mfa' ? 1 : 0,
+      rule.block_access
+        ? 3
+        : rule.require_password_change
+          ? 2
+          : rule.required_authn.strength === 'mfa'
+            ? 1
+            : 0,
     )
   }
   return action
 }
 
-// riskRulesWeakerThanDefault は、いずれかのリスクの水準で、アプリの規則の処置がデフォルトより
-// 弱いかを返す。サーバーの weaker_than_default と同じく水準ごとに比べる。
+// riskRulesWeakerThanDefault は、二つのリスクの水準のいずれかの組で、アプリの規則の処置がデフォルトより
+// 弱いかを返す。サーバーの weaker_than_default と同じ比べ方である。
 export function riskRulesWeakerThanDefault(
   appRules: SignInRule[],
   defaultRules: SignInRule[],
 ): boolean {
-  return LEVELS.some((level) => riskActionAt(appRules, level) < riskActionAt(defaultRules, level))
+  return LEVELS.some((signIn) =>
+    LEVELS.some(
+      (user) => riskActionAt(appRules, signIn, user) < riskActionAt(defaultRules, signIn, user),
+    ),
+  )
 }

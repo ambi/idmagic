@@ -7,6 +7,7 @@ import (
 
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 
+	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 
 	"github.com/labstack/echo/v5"
@@ -44,15 +45,15 @@ func HandleChangePasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The current and new passwords are required.")
 	}
 
-	if err := ApplyChange(d, c, authn.UserID, input.CurrentPassword, input.NewPassword); err != nil {
+	if err := ApplyChange(d, c, authn, input.CurrentPassword, input.NewPassword); err != nil {
 		return WriteChangeRefused(c, err)
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.NoContent(http.StatusNoContent)
 }
 
-// ApplyChange は、要求のテナントのポリシーで userID のパスワードを変える (REQ-AUTHENTICATION-010)。
-func ApplyChange(d httpdeps.Deps, c *echo.Context, userID, current, replacement string) error {
+// ApplyChange は、要求のテナントのポリシーで authn の利用者のパスワードを変える (REQ-AUTHENTICATION-010)。
+func ApplyChange(d httpdeps.Deps, c *echo.Context, authn *authdomain.AuthenticationContext, current, replacement string) error {
 	ctx := c.Request().Context()
 	_, err := passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
 		UserRepo:                d.UserRepo,
@@ -61,13 +62,16 @@ func ApplyChange(d httpdeps.Deps, c *echo.Context, userID, current, replacement 
 		PasswordHistoryRepo:     d.PasswordHistoryRepo,
 		BreachedPasswordChecker: d.BreachedPasswordChecker,
 		TrustedDevices:          d.TrustedDeviceRevoker(),
+		UserRisk:                d.UserRiskDeps(),
 		Emit:                    d.LegacyEmit(),
 		Policy:                  passwordusecases.ResolveTenantPolicy(ctx),
 	}, passwordusecases.ChangePasswordInput{
-		Sub:             userID,
+		Sub:             authn.UserID,
 		CurrentPassword: current,
 		NewPassword:     replacement,
 		Now:             time.Now().UTC(),
+
+		SecondFactorVerified: authn.SecondFactorAuthenticated(),
 	})
 	return err
 }

@@ -116,7 +116,7 @@ model AdminUserPages {
     @transition(#{event: "CSV エクスポート"}, AdminUserPages.exportCsv) exportCsv: unknown;
   }, ListStates>;
 
-  @page(#{...userAdminContext, id: "admin-user-detail", name: "ユーザー詳細", purpose: "現在のプロフィール、権限、所属と認証の状態を確認する", content: #["プロフィール", "ロールと出どころ（直接の割り当て、付与するグループ）", "所属グループと所属の種類", "認証情報とセッションの一覧", "必須アクション", "無効化、削除の予約、完全削除と復元の確認。削除はユーザー名の入力で確認する", "MFA 登録の一時免除の発行と取消", "解除する認証情報を選ぶリセットのダイアログ"]})
+  @page(#{...userAdminContext, id: "admin-user-detail", name: "ユーザー詳細", purpose: "現在のプロフィール、権限、所属と認証の状態を確認する", content: #["プロフィール", "ロールと出どころ（直接の割り当て、付与するグループ）", "所属グループと所属の種類", "認証情報とセッションの一覧", "必須アクション", "利用者のリスクの水準、理由と、解除の確認", "無効化、削除の予約、完全削除と復元の確認。削除はユーザー名の入力で確認する", "MFA 登録の一時免除の発行と取消", "解除する認証情報を選ぶリセットのダイアログ"]})
   @category(Category.users)
   detail: PageData<{
     @transition(#{event: "編集", data: "ユーザー ID"}, AdminUserPages.edit) edit: unknown;
@@ -126,6 +126,7 @@ model AdminUserPages {
     @transition(#{event: "完全削除を確認", condition: "削除予約中で、確認が成立し API が受理", result: "一覧へ移る", data: "ユーザー ID"}, AdminUserPages.users) @uses(IdMagic.IdManagement.Operations.DeleteAdminUser) purge: unknown;
     @transition(#{...update, event: "MFA 登録の免除を発行または取消", result: "免除の状態を更新する"}, AdminUserPages.detail) @uses(IdMagic.Authentication.Operations.IssueMfaEnrollmentBypass, IdMagic.Authentication.Operations.RevokeMfaEnrollmentBypass) bypass: unknown;
     @transition(#{...update, event: "認証情報のリセットを確認", result: "選んだ認証情報を解除し結果を表示する"}, AdminUserPages.detail) @uses(IdMagic.Authentication.Operations.ResetUserAuthenticators) resetAuthenticators: unknown;
+    @transition(#{...update, event: "利用者のリスクの解除を確認", result: "リスクなしの表示に変える"}, AdminUserPages.detail) @uses(IdMagic.Authentication.Operations.ClearUserRisk) clearRisk: unknown;
     @transition(#{event: "一覧へ戻る"}, AdminUserPages.users) back: unknown;
     @transition(#{event: "管理操作", condition: "API が再認証を要求", result: "再認証後に元の操作を一度だけ再試行する", toState: "dialog", data: "元の操作と再認証の要求"}, Destinations.stepUp) stepUp: unknown;
   }>;

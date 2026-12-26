@@ -15,4 +15,7 @@ type ApplicationAccessDecision struct {
 	// よいかどうか。StepUpRequired のときだけ意味を持つ。サインインのリスクの規則が追加の認証を
 	// 求めたときは false で、呼び出し側は登録を始めずに拒否する (REQ-APPLICATION-016)。
 	EnrollmentAllowed bool
+	// PasswordChangeRequired は、認証強度は足りているが、利用者のリスクを解消するパスワードの変更が
+	// 残っていること。変更の画面へ送れない経路は、Allowed が false なのでそのまま拒否する。
+	PasswordChangeRequired bool
 }

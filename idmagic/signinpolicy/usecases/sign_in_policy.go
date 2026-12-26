@@ -245,12 +245,15 @@ func rulesWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, overrid
 			return true
 		}
 	}
-	// リスクの処置: どれかの水準で、デフォルトより軽い処置 (なし < MFA < ブロック) しか課さない。
-	for _, level := range []policydomain.SignInRiskLevel{
-		policydomain.SignInRiskLow, policydomain.SignInRiskMedium, policydomain.SignInRiskHigh,
-	} {
-		if riskActionAt(override, level) < riskActionAt(defRules(def), level) {
-			return true
+	// リスクの処置: 二つのリスクの水準のどれかの組で、デフォルトより軽い処置しか課さない。
+	levels := []policydomain.SignInRiskLevel{
+		policydomain.SignInRiskNone, policydomain.SignInRiskLow, policydomain.SignInRiskMedium, policydomain.SignInRiskHigh,
+	}
+	for _, signIn := range levels {
+		for _, user := range levels {
+			if riskActionAt(override, signIn, user) < riskActionAt(defRules(def), signIn, user) {
+				return true
+			}
 		}
 	}
 	// 許可ネットワーク: デフォルトが制限しているのにアプリが未制限、またはデフォルト外を許可する。
@@ -267,25 +270,33 @@ func rulesWeakerThanDefault(def *policydomain.TenantDefaultSignInPolicy, overrid
 	return false
 }
 
-// riskAction はある水準のサインインにリスクの規則が課す処置の強さ。
+// riskAction はリスクの規則が課す処置の強さ。
 type riskAction int
 
 const (
 	riskActionNone riskAction = iota
 	riskActionMfa
+	riskActionPasswordChange
 	riskActionBlock
 )
 
-// riskActionAt は、水準 level のサインインに有効なリスクの規則が課す最も強い処置を返す。
-func riskActionAt(rules []policydomain.SignInRule, level policydomain.SignInRiskLevel) riskAction {
+// riskActionAt は、サインインのリスクが signIn、利用者のリスクが user のときに、有効なリスクの規則が課す
+// 最も強い処置を返す。
+func riskActionAt(rules []policydomain.SignInRule, signIn, user policydomain.SignInRiskLevel) riskAction {
+	met := func(level policydomain.SignInRiskLevel, minimum *policydomain.SignInRiskLevel) bool {
+		return minimum == nil || level.AtLeast(*minimum)
+	}
 	action := riskActionNone
 	for _, rule := range rules {
-		if !rule.Enabled || !rule.RiskConditioned() || !level.AtLeast(*rule.Condition.MinSignInRisk) {
+		if !rule.Enabled || !rule.RiskConditioned() ||
+			!met(signIn, rule.Condition.MinSignInRisk) || !met(user, rule.Condition.MinUserRisk) {
 			continue
 		}
 		switch {
 		case rule.BlockAccess:
 			action = max(action, riskActionBlock)
+		case rule.RequirePasswordChange:
+			action = max(action, riskActionPasswordChange)
 		case rule.RequiredAuthn.Strength == policydomain.RequiredAuthnMfa:
 			action = max(action, riskActionMfa)
 		}
@@ -334,7 +345,13 @@ func ValidateSignInPolicyRulesAt(rules []policydomain.SignInRule, now time.Time)
 		if r.Condition.ReauthMaxAgeSeconds != nil && *r.Condition.ReauthMaxAgeSeconds <= 0 {
 			return ErrInvalidSignInPolicy
 		}
-		if r.Condition.MinSignInRisk != nil && !r.Condition.MinSignInRisk.ValidCondition() {
+		for _, minimum := range []*policydomain.SignInRiskLevel{r.Condition.MinSignInRisk, r.Condition.MinUserRisk} {
+			if minimum != nil && !minimum.ValidCondition() {
+				return ErrInvalidSignInPolicy
+			}
+		}
+		if r.RequirePasswordChange && (r.Condition.MinUserRisk == nil || r.BlockAccess ||
+			r.RequiredAuthn.Strength != policydomain.RequiredAuthnMfa) {
 			return ErrInvalidSignInPolicy
 		}
 		if r.BlockAccess && !r.RiskConditioned() {

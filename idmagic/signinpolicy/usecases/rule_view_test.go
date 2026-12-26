@@ -18,9 +18,9 @@ func TestRuleViewsKeepEveryRuleField(t *testing.T) {
 	want := []policydomain.SignInRule{{
 		RuleID: "rule-1", Name: "every field", Enabled: true,
 		RequiredAuthn:      policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnMfa},
-		Condition:          policydomain.AccessCondition{NetworkAllowCIDRs: []string{"192.0.2.0/24"}, ReauthMaxAgeSeconds: &maxAge, MinSignInRisk: &risk},
+		Condition:          policydomain.AccessCondition{NetworkAllowCIDRs: []string{"192.0.2.0/24"}, ReauthMaxAgeSeconds: &maxAge, MinSignInRisk: &risk, MinUserRisk: &risk},
 		MfaEnrollment:      &policydomain.MfaEnrollmentPolicy{EnforcementStartAt: &start, GracePeriodSeconds: &grace, AllowAdminBypass: true},
-		AllowTrustedDevice: new(true), BlockAccess: true,
+		AllowTrustedDevice: new(true), BlockAccess: true, RequirePasswordChange: true,
 	}}
 	testing_roundtrip.RequireFullyPopulated(t, want[0])
 	raw, err := json.Marshal(policyusecases.RuleViews(want))

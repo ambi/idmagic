@@ -126,7 +126,7 @@ func (d Deps) evaluateClientAccess(
 	authn *authdomain.AuthenticationContext, clientIP string,
 ) (appdomain.ApplicationAccessDecision, error) {
 	if agent != nil {
-		return d.Delegation.EvaluateSignIn(ctx, agent, clientID, authn, clientIP)
+		return d.Delegation.EvaluateSignIn(ctx, agent, clientID, authn.UserID, authn, clientIP)
 	}
 	return d.EvaluateApplicationAccess(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, authn.UserID, authn, clientIP)
 }
@@ -157,7 +157,8 @@ func (d Deps) recordClientAccessDenied(tenantID string, agent *agentdomain.Agent
 }
 
 // issueCode は割当ゲートを通った利用者に認可コードを発行し、クライアントへの応答を返す。
-// 第二要素が要るときだけ、IdMagic の画面への遷移を返す。
+// 第二要素かパスワードの変更が要るときだけ、トランザクションを続ける IdMagic の画面への遷移を返す。
+// prompt=none は画面を出せないので、どちらも login_required で拒否する。
 func (d Deps) issueCode(
 	ctx context.Context,
 	c *echo.Context,
@@ -205,6 +206,9 @@ func (d Deps) issueCode(
 					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID,
 				})
 			}
+			if promptsNone(req) {
+				return respondNext(authorizationErrorResponse(req, iss, "login_required", "The existing session does not satisfy the authentication requirements.")), nil
+			}
 			if len(d.SignIn.SecondFactorMethods(c, authn.UserID)) > 0 {
 				pending, err := d.SignIn.RequireSecondFactor(ctx, c, authn.SessionID)
 				if err != nil {
@@ -213,12 +217,24 @@ func (d Deps) issueCode(
 				if pending == nil {
 					return respondNext(authorizationErrorResponse(req, iss, "login_required", "The existing session does not satisfy the authentication requirements.")), nil
 				}
-				return authorizationNext{RedirectTo: support.TenantRoute(c, "/totp")}, nil //nolint:contextcheck // Redirect URL is derived from the Echo request.
+				return authorizationNext{Path: support.TenantRoute(c, "/totp")}, nil //nolint:contextcheck // Redirect URL is derived from the Echo request.
 			}
 			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The application's sign-in policy requirements were not met.")), nil
 		}
+		if decision.PasswordChangeRequired && !promptsNone(req) {
+			held, err := d.SignIn.RequirePasswordChange(ctx, authn)
+			if err != nil {
+				return authorizationNext{}, err
+			}
+			if held {
+				return authorizationNext{Path: d.SignIn.PendingPath(c, authn)}, nil
+			}
+		}
 		if !decision.Allowed {
 			d.recordClientAccessDenied(tenantID, agent, decision.ApplicationID, req.ClientID, authn.UserID, decision.Reason)
+			if decision.PasswordChangeRequired && promptsNone(req) {
+				return respondNext(authorizationErrorResponse(req, iss, "login_required", "The existing session does not satisfy the authentication requirements.")), nil
+			}
 			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to access this application.")), nil
 		}
 	}
@@ -295,4 +311,13 @@ func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.Au
 		return authorizationNext{}, false, err
 	}
 	return authorizationNext{}, false, nil
+}
+
+// promptsNone は、認可要求が画面を出さないことを求めているかを返す。
+func promptsNone(req *oauthdomain.AuthorizationRequest) bool {
+	if req.Prompt == nil {
+		return false
+	}
+	prompt, _ := oauthdomain.ParsePromptTokens(*req.Prompt)
+	return prompt.None
 }

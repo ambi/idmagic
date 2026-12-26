@@ -17,6 +17,8 @@ type RuleView struct {
 	MfaEnrollment      *MfaEnrollmentView `json:"mfa_enrollment,omitempty"`
 	AllowTrustedDevice *bool              `json:"allow_trusted_device,omitempty"`
 	BlockAccess        bool               `json:"block_access,omitempty"`
+
+	RequirePasswordChange bool `json:"require_password_change,omitempty"`
 }
 
 type RequiredAuthnView struct {
@@ -27,6 +29,7 @@ type ConditionView struct {
 	NetworkAllowCIDRs   []string                      `json:"network_allow_cidrs,omitempty"`
 	ReauthMaxAgeSeconds *int                          `json:"reauth_max_age_seconds,omitempty"`
 	MinSignInRisk       *policydomain.SignInRiskLevel `json:"min_sign_in_risk,omitempty"`
+	MinUserRisk         *policydomain.SignInRiskLevel `json:"min_user_risk,omitempty"`
 }
 
 type MfaEnrollmentView struct {
@@ -46,8 +49,10 @@ func RuleViews(rules []policydomain.SignInRule) []RuleView {
 				NetworkAllowCIDRs:   rule.Condition.NetworkAllowCIDRs,
 				ReauthMaxAgeSeconds: rule.Condition.ReauthMaxAgeSeconds,
 				MinSignInRisk:       rule.Condition.MinSignInRisk,
+				MinUserRisk:         rule.Condition.MinUserRisk,
 			},
 			AllowTrustedDevice: rule.AllowTrustedDevice, BlockAccess: rule.BlockAccess,
+			RequirePasswordChange: rule.RequirePasswordChange,
 		}
 		if m := rule.MfaEnrollment; m != nil {
 			out[i].MfaEnrollment = &MfaEnrollmentView{

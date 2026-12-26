@@ -110,7 +110,14 @@ type totpServerOptions struct {
 	appRules []policydomain.SignInRule
 	// loginThrottle はログインの失敗の計数を配線する。閾値は締め出さないよう大きく取る。
 	loginThrottle bool
+	// leaked は、利用者のリスクの保存先を配線し、立てている間はどのパスワードも漏洩したものと答える。
+	leaked *leakedPasswords
 }
+
+// leakedPasswords は、テストの途中で漏洩を起こせる照合器である。
+type leakedPasswords struct{ atomic.Bool }
+
+func (l *leakedPasswords) IsBreached(context.Context, string) bool { return l.Load() }
 
 func newServerWithTOTPPolicy(t *testing.T, totpSecret string, requireMFA bool, enrollment ...bool) *httptest.Server {
 	t.Helper()
@@ -272,6 +279,10 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	}
 	if opts.signInRisk {
 		authenticationModule.SignInRiskRepo = authentication.NewMemoryModule(nil).SignInRiskRepo
+	}
+	if opts.leaked != nil {
+		authenticationModule.UserRiskRepo = authentication.NewMemoryModule(nil).UserRiskRepo
+		authenticationModule.BreachedPasswordChecker = opts.leaked
 	}
 	if opts.loginThrottle {
 		limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}

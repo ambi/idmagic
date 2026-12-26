@@ -127,7 +127,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：227
+経路の数：229
 
 | 経路 | メソッド |
 | --- | --- |
@@ -313,6 +313,8 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/users/{sub}/required-actions` | POST |
 | `/api/admin/v1/users/{sub}/required-actions/{action}` | DELETE |
 | `/api/admin/v1/users/{sub}/restore` | POST |
+| `/api/admin/v1/users/{sub}/risk` | GET |
+| `/api/admin/v1/users/{sub}/risk/clear` | POST |
 | `/api/admin/v1/users/{sub}/sessions` | GET |
 | `/api/admin/v1/users/{sub}/sessions/revoke-all` | POST |
 | `/api/admin/v1/users/{sub}/sessions/{id}/revoke` | POST |

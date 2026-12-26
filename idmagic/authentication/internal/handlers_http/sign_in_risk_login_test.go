@@ -45,9 +45,10 @@ const (
 	riskTestIssuer   = "http://idp.test"
 	riskTestUserID   = "user-risk"
 	riskTestUsername = "risk-user"
-	// 管理者は同じパスワードを持ち、リスクのあるサインインを確認する。
+	// 管理者は別のパスワードを持ち、リスクのあるサインインと利用者のリスクを確認する。
 	riskTestAdminID       = "admin-risk"
 	riskTestAdminUsername = "risk-admin"
+	riskTestAdminPassword = "risk-admin-password-1234"
 	riskTestPassword      = "risk-user-password-1234"
 	riskTestSecret        = "JBSWY3DPEHPK3PXP"
 	riskTestReturnTo      = "/realms/default/admin"
@@ -60,6 +61,15 @@ type riskServerOptions struct {
 	rules []policydomain.SignInRule
 	// enrollmentBypass は、管理者が発行した登録の許可を利用者に持たせる。
 	enrollmentBypass bool
+	// leaked は、漏洩したものとして照合器が答えるパスワードである。空なら照合器を配線しない。
+	leaked string
+}
+
+// leakedPasswords は、自身と同じパスワードだけを漏洩したものと答える照合器である。
+type leakedPasswords string
+
+func (l leakedPasswords) IsBreached(_ context.Context, password string) bool {
+	return password == string(l)
 }
 
 type riskServer struct {
@@ -85,6 +95,10 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	if err != nil {
 		t.Fatal(err)
 	}
+	adminHash, err := hasher.Hash(riskTestAdminPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
 	users := idmanagement.NewMemoryModule().UserRepo
 	if err := users.Save(ctx, &userdomain.User{
 		ID: riskTestUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: riskTestUsername,
@@ -96,7 +110,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}
 	if err := users.Save(ctx, &userdomain.User{
 		ID: riskTestAdminID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: riskTestAdminUsername,
-		PasswordHash: hash, Roles: []string{"admin"},
+		PasswordHash: adminHash, Roles: []string{"admin"},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -111,8 +125,14 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		MfaFactorRepo:           memory.MfaFactorRepo,
 		MfaEnrollmentBypassRepo: memory.MfaEnrollmentBypassRepo,
 		SignInRiskRepo:          memory.SignInRiskRepo,
+		UserRiskRepo:            memory.UserRiskRepo,
+		PasswordHistoryRepo:     memory.PasswordHistoryRepo,
+		PasswordResetTokenStore: memory.PasswordResetTokenStore,
 		TrustedDeviceRepo:       memory.TrustedDeviceRepo,
 		LoginAttemptThrottle:    memory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
+	}
+	if opts.leaked != "" {
+		module.BreachedPasswordChecker = leakedPasswords(opts.leaked)
 	}
 	if opts.totpSecret != "" {
 		secret := opts.totpSecret

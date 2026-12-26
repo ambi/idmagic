@@ -13,6 +13,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
+	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
 
 	"github.com/labstack/echo/v5"
 )
@@ -96,12 +97,8 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 	}
 	d.setSessionCookie(c, authn.SessionID)
 	if directAdminLogin {
-		if redirected, err := d.enforceDefaultSignInPolicy(c, authn, true); err != nil {
+		if handled, err := d.satisfyDirectLogin(c, authn, input.ReturnTo); err != nil || handled {
 			return err
-		} else if redirected {
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-				Next: withReturnTo(d.pendingAuthPath(c, authn), input.ReturnTo),
-			})
 		}
 		d.emitAuthenticationSuccess(c, authTime, user, authn, "")
 		gateNext, err := d.recordLoginAndRequiredAction(c, user, authn, authTime)
@@ -126,6 +123,20 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
 	}
 	return authorization.ContinueAfterPassword(c, authn)
+}
+
+// satisfyDirectLogin は、直接のログインにテナントのデフォルトのポリシーを満たさせる。追加の手順への遷移の
+// 応答を書いたときは handled=true を返す。
+func (d Deps) satisfyDirectLogin(
+	c *echo.Context, authn *authdomain.AuthenticationContext, returnTo string,
+) (handled bool, err error) {
+	redirected, err := d.enforceDefaultSignInPolicy(c, authn, true)
+	if err != nil || !redirected {
+		return false, err
+	}
+	return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
+		Next: withReturnTo(d.pendingAuthPath(c, authn), returnTo),
+	})
 }
 
 // satisfySignInRequirement は、認可要求の続きが求めるサインインポリシーと認証の水準を、authn に
@@ -180,6 +191,15 @@ func (d Deps) satisfySignInRequirement(
 				return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
 			}
 		}
+		if decision.PasswordChangeRequired {
+			held, err := d.holdForPasswordChange(c.Request().Context(), authn)
+			if err != nil {
+				return true, err
+			}
+			if held {
+				return true, support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: d.pendingAuthPath(c, authn)})
+			}
+		}
 		if !decision.Allowed {
 			return true, writeDeniedAuthorization(c, authorization, "access_denied", "The user is not allowed to access this application.")
 		}
@@ -209,12 +229,13 @@ func (d Deps) enforceDefaultSignInPolicy(
 	if policy == nil || len(policy.Rules) == 0 {
 		return false, nil
 	}
-	evaluation := policydomain.EvaluateSignInPolicy(
-		&policydomain.AppSignInPolicy{TenantID: policy.TenantID, Rules: policy.Rules},
-		authn,
-		c.RealIP(),
-		time.Now().UTC(),
+	userRisk, err := policyports.UserRiskForRules(
+		c.Request().Context(), d.UserRiskReader(), policy.Rules, support.RequestTenantID(c), authn.UserID,
 	)
+	if err != nil {
+		return false, err
+	}
+	evaluation := policydomain.EvaluateSignInRules(policy.Rules, authn, userRisk, c.RealIP(), time.Now().UTC())
 	switch evaluation.Decision {
 	case policydomain.PolicyAllow:
 		return false, nil
@@ -256,6 +277,16 @@ func (d Deps) enforceDefaultSignInPolicy(
 		}
 		d.setSessionCookie(c, pending.SessionID)
 		return true, nil
+	case policydomain.PolicyPasswordChangeRequired:
+		if !allowChallenge {
+			return true, nil
+		}
+		held, err := d.holdForPasswordChange(c.Request().Context(), authn)
+		if err != nil || held {
+			return held, err
+		}
+		return false, refusedBySignInPolicy(support.WriteProblem(
+			c, http.StatusForbidden, "access_denied", "A password change is required, but the user has no password to change."))
 	default:
 		return false, refusedBySignInPolicy(support.WriteProblem(
 			c, http.StatusForbidden, "access_denied", "The sign-in policy cannot be satisfied."))

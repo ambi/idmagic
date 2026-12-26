@@ -108,15 +108,29 @@ func (d Deps) handleDeviceAPI(c *echo.Context) error {
 			if pending == nil {
 				return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "The session has expired.")
 			}
-			returnTo := support.TenantRoute(c, "/device") + "?user_code=" + url.QueryEscape(input.UserCode)
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-				Next: d.SignIn.PendingPath(c, pending) + "?return_to=" + url.QueryEscape(returnTo),
-			})
+			return d.resumeDeviceAfter(c, pending, input.UserCode)
 		}
 		return support.WriteProblem(c, http.StatusForbidden, "access_denied", "The application's sign-in policy requirements were not met.")
+	}
+	if decision.PasswordChangeRequired {
+		held, err := d.SignIn.RequirePasswordChange(c.Request().Context(), authn)
+		if err != nil {
+			return err
+		}
+		if held {
+			return d.resumeDeviceAfter(c, authn, input.UserCode)
+		}
 	}
 	if !decision.Allowed {
 		return support.WriteProblem(c, http.StatusForbidden, "access_denied", "The user is not allowed to access this application.")
 	}
 	return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: "/status?state=approved"})
+}
+
+// resumeDeviceAfter は、保留中のセッションが進む画面へ送り、済んだら同じユーザーコードの承認へ戻す。
+func (d Deps) resumeDeviceAfter(c *echo.Context, pending *authdomain.AuthenticationContext, userCode string) error {
+	returnTo := support.TenantRoute(c, "/device") + "?user_code=" + url.QueryEscape(userCode)
+	return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
+		Next: d.SignIn.PendingPath(c, pending) + "?return_to=" + url.QueryEscape(returnTo),
+	})
 }

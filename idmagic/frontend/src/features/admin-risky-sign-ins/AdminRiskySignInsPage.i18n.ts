@@ -29,7 +29,7 @@ export const adminRiskySignInsDictionary = defineDictionary(
     confirmSafeDescription:
       '本人のサインインであると確認できたときだけ実行してください。このサインインの端末とネットワークを見慣れたものとして扱い、次からはこれらを理由にリスクとしません。後から侵害の確認へ変えられます。',
     confirmCompromisedDescription:
-      'ユーザーのすべてのセッション、それに結び付いたトークン、信頼済みデバイスを失効させ、このサインインの端末とネットワークを見慣れたものから外します。終了したセッションは元に戻せません。パスワードは変わらないので、確認した後に変更が必要です。',
+      'ユーザーのすべてのセッション、それに結び付いたトークン、信頼済みデバイスを失効させ、このサインインの端末とネットワークを見慣れたものから外します。終了したセッションは元に戻せません。ユーザーのリスクを高にし、サインインポリシーの規則に従って次のサインインを制限します。パスワードは変わらないので、確認した後に変更が必要です。',
     safeConfirmed: 'サインインの安全を確認しました。',
     compromisedConfirmed:
       'サインインの侵害を確認し、ユーザーのセッションを終了しました。パスワードは変わっていません。ユーザーの資格情報を確認し、パスワードを変更してください。',
@@ -64,7 +64,7 @@ export const adminRiskySignInsDictionary = defineDictionary(
     confirmSafeDescription:
       'Do this only when you have verified that the user made this sign-in. Its device and network become familiar and no longer count as a risk. You can change the result to compromised later.',
     confirmCompromisedDescription:
-      "This revokes all of the user's sessions, the tokens bound to them, and their trusted devices, and stops treating this device and network as familiar. Ended sessions cannot be restored. The password does not change, so change it afterwards.",
+      "This revokes all of the user's sessions, the tokens bound to them, and their trusted devices, and stops treating this device and network as familiar. Ended sessions cannot be restored. The user becomes high risk, and the sign-in policy rules then restrict the next sign-ins. The password does not change, so change it afterwards.",
     safeConfirmed: 'The sign-in has been confirmed safe.',
     compromisedConfirmed:
       "The sign-in has been confirmed compromised and the user's sessions have ended. The password has not changed. Review the user's credentials and change the password.",

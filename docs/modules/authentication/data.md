@@ -13,6 +13,7 @@
 | `TrustedDevice` | selector、verifier のハッシュ、ブラウザーと OS の系統のラベル、時刻、失効 | `User` を参照する |
 | `MfaEnrollmentBypass` | 管理者が発行する、単回限りの登録の許可 | `User` を参照する |
 | `RiskySignIn` | リスクの水準と信号、日時、IP、User-Agent、端末とネットワークのハッシュ、確認の状態、確認した管理者と時刻 | `User` と `LoginSession` を参照する |
+| `UserRisk` | 利用者のリスクの水準、理由、最後に変わった時刻 | `User` を参照する |
 | `PasswordHistory` | 直近のパスワードのハッシュ | `User` を参照する |
 | `IdentityProviderConnection` | テナント単位の上流の OIDC と SAML の接続 | `Tenant` を `tenant_id` で参照する |
 | `FederatedIdentity` | テナント、プロバイダー、外部の不変な subject の組 | `IdentityProviderConnection` と `User` を参照する |
@@ -80,3 +81,11 @@ User がサインインを完了した端末とネットワーク。
 - `reviewed_by_user_id`：確認した管理者。管理者の削除の後も記録を残すので、外部キーにしない。
 - `risky_sign_ins_tenant_state_idx`：確認の状態で絞り込んだ一覧の索引。
 - `risky_sign_ins_detected_idx`：保持期限の削除が、90 日を過ぎた行を消すための索引。
+
+### `user_risks`
+
+解消していない[利用者のリスク](features/user-risk.md)。
+
+- `user_id`：主キー。User ごとに一行だけを持ち、解消すると行を消す。履歴は監査のイベントが持つ。
+- `reasons`：重複のない理由の集合。
+- User の完全削除では Tombstone の行が残り、外部キーの連鎖が働かないので、資格情報と一緒に明示して消す。

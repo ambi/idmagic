@@ -210,7 +210,7 @@ func TestMicrosoft365ApplicationLifecycle(t *testing.T) {
 		t.Fatalf("registered federation = %+v (%v), want the normalized tenant ID without domains", rp, err)
 	}
 
-	gate := s.apps.Gate(s.identity.GroupRepo, s.policies.ApplicationRepo, s.policies.DefaultRepo)
+	gate := s.apps.Gate(s.identity.GroupRepo, s.policies.ApplicationRepo, s.policies.DefaultRepo, nil)
 	for _, check := range []struct {
 		subject string
 		allowed bool
@@ -275,7 +275,7 @@ func TestMicrosoft365ApplicationRegistersWithoutAssignments(t *testing.T) {
 	s := newMicrosoft365Server(t, adminID, microsoft365User{id: userID, username: "m365-unassigned"})
 	ctx := t.Context()
 	tenantID := tenancydomain.DefaultTenantID
-	gate := s.apps.Gate(s.identity.GroupRepo, s.policies.ApplicationRepo, s.policies.DefaultRepo)
+	gate := s.apps.Gate(s.identity.GroupRepo, s.policies.ApplicationRepo, s.policies.DefaultRepo, nil)
 	for _, tc := range []struct{ entraTenantID, body string }{
 		{omitted, `{"entra_tenant_id":"` + omitted + `"}`},
 		{empty, microsoft365Registration(empty)},

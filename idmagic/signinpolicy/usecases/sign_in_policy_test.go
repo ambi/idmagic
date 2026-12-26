@@ -36,7 +36,7 @@ func TestEvaluateSignInPolicyRequiresMFA(t *testing.T) {
 
 	got := policydomain.EvaluateSignInPolicy(policy, &authdomain.AuthenticationContext{
 		UserID: "alice", ACR: authdomain.ACRPassword, AMR: []string{"pwd"},
-	}, "", time.Now().UTC())
+	}, policydomain.UserRisk{}, "", time.Now().UTC())
 
 	if got.Decision != PolicyStepUpRequired {
 		t.Fatalf("decision=%s, want %s", got.Decision, PolicyStepUpRequired)
@@ -51,7 +51,7 @@ func TestEvaluateSignInPolicyMfaSatisfied(t *testing.T) {
 
 	got := policydomain.EvaluateSignInPolicy(policy, &authdomain.AuthenticationContext{
 		UserID: "alice", ACR: authdomain.ACRMFA, AMR: []string{"pwd", "otp"},
-	}, "", time.Now().UTC())
+	}, policydomain.UserRisk{}, "", time.Now().UTC())
 
 	if got.Decision != PolicyAllow {
 		t.Fatalf("decision=%s, want %s", got.Decision, PolicyAllow)
@@ -76,7 +76,7 @@ func TestEvaluateSignInPolicyDoesNotRequireMfaBeforeEnforcementStart(t *testing.
 		UserID: "alice", ACR: authdomain.ACRPassword, AMR: []string{"pwd"},
 	}
 
-	if got := policydomain.EvaluateSignInPolicy(policy, passwordOnly, "", now); got.Decision != PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(policy, passwordOnly, policydomain.UserRisk{}, "", now); got.Decision != PolicyAllow {
 		t.Fatalf("decision=%s, want %s (強制開始前)", got.Decision, PolicyAllow)
 	}
 
@@ -84,7 +84,7 @@ func TestEvaluateSignInPolicyDoesNotRequireMfaBeforeEnforcementStart(t *testing.
 	// 常に通す実装と区別できる。
 	past := now.Add(-time.Hour)
 	policy.Rules[0].MfaEnrollment.EnforcementStartAt = &past
-	if got := policydomain.EvaluateSignInPolicy(policy, passwordOnly, "", now); got.Decision != PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(policy, passwordOnly, policydomain.UserRisk{}, "", now); got.Decision != PolicyStepUpRequired {
 		t.Fatalf("decision=%s, want %s (強制開始後)", got.Decision, PolicyStepUpRequired)
 	}
 }
@@ -131,14 +131,14 @@ func TestEvaluateSignInPolicyNetworkCIDRAllows(t *testing.T) {
 	}}}
 	authn := &authdomain.AuthenticationContext{UserID: "alice", ACR: authdomain.ACRMFA, AMR: []string{"pwd", "otp"}}
 
-	if got := policydomain.EvaluateSignInPolicy(policy, authn, "10.1.2.3", time.Now().UTC()); got.Decision != PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(policy, authn, policydomain.UserRisk{}, "10.1.2.3", time.Now().UTC()); got.Decision != PolicyAllow {
 		t.Fatalf("in-range decision=%s, want %s", got.Decision, PolicyAllow)
 	}
-	if got := policydomain.EvaluateSignInPolicy(policy, authn, "192.168.0.1", time.Now().UTC()); got.Decision != PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(policy, authn, policydomain.UserRisk{}, "192.168.0.1", time.Now().UTC()); got.Decision != PolicyDeny {
 		t.Fatalf("out-of-range decision=%s, want %s", got.Decision, PolicyDeny)
 	}
 	// クライアント IP を取得できない場合は fail-closed で拒否する。
-	if got := policydomain.EvaluateSignInPolicy(policy, authn, "", time.Now().UTC()); got.Decision != PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(policy, authn, policydomain.UserRisk{}, "", time.Now().UTC()); got.Decision != PolicyDeny {
 		t.Fatalf("missing-ip decision=%s, want %s", got.Decision, PolicyDeny)
 	}
 }
@@ -153,7 +153,7 @@ func TestEvaluateSignInPolicyReauthMaxAge(t *testing.T) {
 
 	got := policydomain.EvaluateSignInPolicy(policy, &authdomain.AuthenticationContext{
 		UserID: "alice", AuthTime: now.Add(-10 * time.Minute).Unix(), StepUpAt: now.Add(-2 * time.Minute).Unix(),
-	}, "", now)
+	}, policydomain.UserRisk{}, "", now)
 
 	if got.Decision != PolicyAllow {
 		t.Fatalf("decision=%s, want %s", got.Decision, PolicyAllow)
@@ -208,13 +208,13 @@ func TestEffectivePolicyOverrideCanGoBelowDefault(t *testing.T) {
 	// アプリ独自ポリシーが無ければデフォルトの MFA 要求が適用される。
 	appNoPolicy := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{}}
 	effective := EffectivePolicyForEvaluation(def, appNoPolicy)
-	if got := policydomain.EvaluateSignInPolicy(effective, singleFactor, "", time.Now().UTC()); got.Decision != PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(effective, singleFactor, policydomain.UserRisk{}, "", time.Now().UTC()); got.Decision != PolicyStepUpRequired {
 		t.Fatalf("default decision=%s, want %s", got.Decision, PolicyStepUpRequired)
 	}
 
 	// 上書きモデルではアプリ独自ポリシーがデフォルトより弱くても適用される (警告は別途)。
 	appWeaker := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{passwordRule("app-1")}}
-	if got := policydomain.EvaluateSignInPolicy(EffectivePolicyForEvaluation(def, appWeaker), singleFactor, "", time.Now().UTC()); got.Decision != PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(EffectivePolicyForEvaluation(def, appWeaker), singleFactor, policydomain.UserRisk{}, "", time.Now().UTC()); got.Decision != PolicyAllow {
 		t.Fatalf("override decision=%s, want %s", got.Decision, PolicyAllow)
 	}
 }
@@ -308,17 +308,17 @@ func TestEvaluateSignInPolicyTrustedDeviceSatisfiesMfaOnlyWhenAllowed(t *testing
 	now := time.Now().UTC()
 
 	allowing := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{mfaRule("rule-1")}}
-	if got := policydomain.EvaluateSignInPolicy(allowing, trustedOnly, "", now); got.Decision != PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(allowing, trustedOnly, policydomain.UserRisk{}, "", now); got.Decision != PolicyAllow {
 		t.Fatalf("decision=%s, want %s when the rule allows trusted devices", got.Decision, PolicyAllow)
 	}
 
 	everyTime := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{mfaRule("rule-1")}}
 	everyTime.Rules[0].AllowTrustedDevice = &deny
-	if got := policydomain.EvaluateSignInPolicy(everyTime, trustedOnly, "", now); got.Decision != PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(everyTime, trustedOnly, policydomain.UserRisk{}, "", now); got.Decision != PolicyStepUpRequired {
 		t.Fatalf("decision=%s, want %s when the rule requires MFA every time", got.Decision, PolicyStepUpRequired)
 	}
 	// 本物の第二要素があれば、同じセッションに tdev が併存していても満たされている。
-	if got := policydomain.EvaluateSignInPolicy(everyTime, realFactor, "", now); got.Decision != PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(everyTime, realFactor, policydomain.UserRisk{}, "", now); got.Decision != PolicyAllow {
 		t.Fatalf("decision=%s, want %s when a genuine second factor was presented", got.Decision, PolicyAllow)
 	}
 }

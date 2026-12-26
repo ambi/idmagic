@@ -86,7 +86,20 @@ describe('summarizeSignInRule', () => {
       t,
       riskText,
     )
-    expect(summary).toBe(riskText.summaryBlock.replace('{level}', riskText.levelHigh))
+    expect(summary).toBe('Sign-in risk High only: Block')
+    expect(
+      summarizeSignInRule(
+        rule({
+          required_authn: { strength: 'mfa' },
+          condition: { min_sign_in_risk: 'low', min_user_risk: 'medium' },
+          require_password_change: true,
+        }),
+        t,
+        riskText,
+      ),
+    ).toBe(
+      'Sign-in risk Low and above and User risk Medium and above: Require a password change after a second factor',
+    )
   })
 
   it('appends reauth and network conditions when present', () => {

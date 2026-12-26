@@ -9,6 +9,7 @@ import (
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	signinriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/usecases"
+	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -191,8 +192,11 @@ func HandleConfirmRiskySignInCompromised(d httpdeps.Deps, c *echo.Context) error
 		func(ctx context.Context, tenantID, id, actorUserID string, now time.Time) (signinriskports.RiskySignIn, error) {
 			return d.SignInRiskDeps().ConfirmCompromised(ctx, tenantID, id, actorUserID, now,
 				func(ctx context.Context, signIn signinriskports.RiskySignIn) error {
-					return sessionusecases.AdminEndUserAccess(ctx, accountSessionDeps(d), d.SessionTokens.RevokeTokensBySid,
-						actorUserID, signIn.UserID, signIn.SessionID, now)
+					if err := sessionusecases.AdminEndUserAccess(ctx, accountSessionDeps(d), d.SessionTokens.RevokeTokensBySid,
+						actorUserID, signIn.UserID, signIn.SessionID, now); err != nil {
+						return err
+					}
+					return d.UserRiskDeps().RaiseToHigh(ctx, tenantID, signIn.UserID, userriskports.AdminConfirmedCompromised, now)
 				})
 		})
 }

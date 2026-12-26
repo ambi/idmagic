@@ -59,7 +59,7 @@ func TestApproveUserCodeEnforcesApplicationAccess(t *testing.T) {
 			}
 			var events []spec.DomainEvent
 			f.verifyDeps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
-			decision, err := ApproveUserCode(ctx, f.verifyDeps, app.Gate(nil, nil, nil), ApproveUserCodeInput{
+			decision, err := ApproveUserCode(ctx, f.verifyDeps, app.Gate(nil, nil, nil, nil), ApproveUserCodeInput{
 				UserCode: issued.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}, ClientIP: "203.0.113.7",
 			}, now)
 			wantAllowed := condition == "assigned" || condition == "hidden" || condition == "outside catalog"
@@ -108,7 +108,7 @@ func TestApproveUserCodeRefusesWhenAccessCannotBeEvaluated(t *testing.T) {
 				t.Fatal(err)
 			}
 			before, _ := f.verifyDeps.DeviceCodeStore.FindByUserCode(ctx, oauthdomain.NormalizeUserCode(issued.UserCode))
-			var gate deviceports.ApplicationGate = application.NewMemoryModule().Gate(nil, nil, nil)
+			var gate deviceports.ApplicationGate = application.NewMemoryModule().Gate(nil, nil, nil, nil)
 			switch condition {
 			case "missing gate":
 				gate = nil

@@ -48,12 +48,13 @@
 #### REQ-AUTHENTICATION-051 必須のパスワードの変更を終えるまでサインインは完了しない
 
 - パスワードの資格情報と必須操作 `update_password` を持つ User が認証の手順を終えたとき、Authentication は、同じログインセッションを `pending_purpose=PasswordChange` の保留中にし、パスワードの変更の画面へ進ませる。
+- [サインインポリシー](../../application/features/sign-in-policy.md)がパスワードの変更を求めたとき、Authentication は、同じように保留中にし、パスワードの変更の画面へ進ませる。
 - パスワードの資格情報を持たない User が認証の手順を終えたとき、Authentication は、`update_password` を持っていても、サインインを完了させる。
 - `pending_purpose=PasswordChange` の保留中のセッションで、正しい現在のパスワードとポリシーを満たす新しいパスワードを受けたとき、Authentication は、REQ-AUTHENTICATION-010 と同じ検証と作用でパスワードを変え、サインインポリシーを評価し直し、中断した認可か元の画面を続けさせる。
 - 新しいパスワードがポリシーか履歴に反するか、現在のパスワードが一致しない場合、Authentication は、REQ-AUTHENTICATION-010 と同じ応答で拒否し、セッションを保留中のまま残す。
 - `pending_purpose=PasswordChange` の保留中のセッションで第二要素を受けた場合、Authentication は、401 と `authentication_required` で拒否し、セッションを完了させない。
 - `pending_purpose=PasswordChange` の保留中でないセッションから必須のパスワードの変更を受けた場合、Authentication は、401 と `authentication_required` で拒否し、パスワードを変えない。
-- 保留の間にリセットか管理者の操作で `update_password` が外れたとき、Authentication は、ログインの画面からやり直させる。
+- 保留の間にリセットか管理者の操作で `update_password` が外れ、[利用者のリスク](user-risk.md)も `none` であるとき、Authentication は、ログインの画面からやり直させる。
 
 ### 本人によるパスワードの変更
 

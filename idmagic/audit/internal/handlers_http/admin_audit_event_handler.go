@@ -85,6 +85,8 @@ var auditEventCategoryTypes = map[string][]string{
 		"MfaEnrollmentBypassExpired",
 		"RiskySignInConfirmedSafe",
 		"RiskySignInConfirmedCompromised",
+		"UserRiskRaised",
+		"UserRiskCleared",
 	},
 	"group": {
 		"GroupCreated",

@@ -41,6 +41,8 @@ import (
 	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
 	trusteddevicepostgres "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_postgres"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	userriskmemory "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/db_memory"
+	userriskpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/db_postgres"
 	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
 	webauthnpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_postgres"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
@@ -96,6 +98,7 @@ func NewMemoryModule(users userports.UserRepository) Module {
 		NotificationPreferenceRepo: securitynotificationmemory.NewPreferenceRepository(),
 		KnownSignInDeviceRepo:      securitynotificationmemory.NewKnownDeviceRepository(),
 		SignInRiskRepo:             signinriskmemory.NewRepository(),
+		UserRiskRepo:               userriskmemory.NewRepository(),
 		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
 			return sessionmemory.NewLoginAttemptThrottle(configs)
 		},
@@ -125,6 +128,7 @@ func NewPostgresModule(pool postgres.DB, cipher totpports.SecretCipher, usersInT
 		NotificationPreferenceRepo: &securitynotificationpostgres.PreferenceRepository{Pool: pool},
 		KnownSignInDeviceRepo:      &securitynotificationpostgres.KnownDeviceRepository{Pool: pool},
 		SignInRiskRepo:             &signinriskpostgres.Repository{Pool: pool},
+		UserRiskRepo:               &userriskpostgres.Repository{Pool: pool},
 		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
 			return &sessionpostgres.LoginAttemptThrottle{Pool: pool, Configs: configs}
 		},
@@ -310,6 +314,7 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 		LoginAttemptThrottle:    m.LoginAttemptThrottle,
 
 		SignInRiskRepo:       m.SignInRiskRepo,
+		UserRiskRepo:         m.UserRiskRepo,
 		SentinelPasswordHash: m.SentinelPasswordHash,
 		TenantSaltStore:      d.TenantSaltStore,
 
