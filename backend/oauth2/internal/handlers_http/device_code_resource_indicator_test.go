@@ -72,7 +72,6 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo *oauth2memo
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, DeviceCodeStore: deviceStore, RefreshStore: refreshStore,
 			McpResourceServerRepo: mcpResourceServerRepo,
-			McpGatewayRepo:        oauth2memory.NewMcpGatewayRepository(),
 		},
 		UserRepo: userRepo, KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
 		RelationChecker: permittedRelations{},

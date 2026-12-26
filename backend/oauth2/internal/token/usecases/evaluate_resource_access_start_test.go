@@ -16,7 +16,6 @@ import (
 	approvalports "github.com/ambi/idmagic/backend/oauth2/internal/approval/ports"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	notificationports "github.com/ambi/idmagic/backend/shared/notification/ports"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -37,7 +36,7 @@ func (r startRecipients) FindBySub(_ context.Context, sub string) (*userdomain.U
 	return r[sub], nil
 }
 
-// startFixture は、汎用の MCP クライアントの利用者のトークンで、承認を求める規則の操作を評価する。
+// startFixture は、汎用の MCP クライアントの利用者のトークンで、承認が要る操作を評価する。
 type startFixture struct {
 	t        *testing.T
 	now      time.Time
@@ -89,7 +88,7 @@ func startRequest(key, parameters string) ResourceAccessRequest {
 func (f *startFixture) deps(token *oauthports.IntrospectionResult) ResourceAccessDeps {
 	email := "alice@example.com"
 	return ResourceAccessDeps{
-		Servers: f.servers, Gateways: evalGateway(f.t, ""), Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: f.relation},
+		Servers: f.servers, Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: f.relation},
 		Approvals: f.store, Notifier: f.notified, ApprovalURL: startApprovalURL,
 		Recipients: startRecipients{"alice": {ID: "alice", TenantID: evalTenant, PreferredUsername: "alice", Email: &email}},
 		Emit:       func(event spec.DomainEvent) { f.events = append(f.events, event) },
@@ -283,7 +282,7 @@ func TestApprovalReferencesOnlyTheirOwnStartedApproval(t *testing.T) {
 
 // 起票は承認だけが足りない評価に限る。権限のない呼び出し元と Agent の主体には本人へのメールを送らせない。
 //
-//spec:covers REQ-OAUTH2-093: 関係の不許可、主体が Agent、承認が不要な操作、上限で起票と通知をしないこと
+//spec:covers REQ-OAUTH2-093: 関係の不許可、主体が Agent、上限で起票と通知をしないこと
 func TestApprovalStartIsLimitedToMissingApprovals(t *testing.T) {
 	parameters := `{"amount":100}`
 	t.Run("関係の不許可", func(t *testing.T) {
@@ -299,15 +298,6 @@ func TestApprovalStartIsLimitedToMissingApprovals(t *testing.T) {
 		decision := f.evaluate(evalAgentToken(), startRequest("k", parameters))
 		requireReason(t, decision, oauthdomain.ReasonApprovalRequired)
 		if decision.StartedApproval != nil || decision.Remediation == nil || len(f.notified.sent) != 0 {
-			t.Fatalf("decision=%+v notifications=%d", decision, len(f.notified.sent))
-		}
-	})
-	t.Run("承認が不要な操作", func(t *testing.T) {
-		f := newStartFixture(t)
-		in := startRequest("k", parameters)
-		in.GatewayRule = gatewayRule(rules.Allow)
-		in.ApprovalRequestID = "0b6f2c8e-6a59-4f1e-9a0f-3f1d6c2b7a10"
-		if decision := f.evaluate(startUserToken(), in); !decision.Permitted || decision.ApprovedOperation != nil || len(f.notified.sent) != 0 {
 			t.Fatalf("decision=%+v notifications=%d", decision, len(f.notified.sent))
 		}
 	})

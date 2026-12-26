@@ -25,6 +25,7 @@
 | `idmagic-worker` | 実行レーン（`latency_sensitive`、`default`、`bulk`）ごとの常駐プロセス。台数はレーンごとに決める |
 | `idmagic-batch` | スケジューラーが処理ごとに起動する一回限りのプロセス |
 | `idmagic-seed` | 環境の作成直後に一度だけ起動するプロセス |
+| `idmagic-mcp-gateway` | 任意で置く常駐プロセス。IdMagic のデプロイ構成には含まれず、自身の DB を使い、運用者が[手引き](../../runbooks/mcp-gateway.md)に従って別に配置する |
 | `psqldef` | リリースごとに、新しい API の起動前に一度だけ起動するプロセス |
 | PostgreSQL | デプロイ先のマネージドサービスまたはオペレーター |
 

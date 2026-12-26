@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-//spec:covers REQ-OAUTH2-095: メタデータは resource の path を継いだ URL、次に origin 直下の URL の順に探す。path が空なら一件だけである。
+//spec:covers REQ-UPSTREAMOAUTH-020: メタデータは resource の path を継いだ URL、次に origin 直下の URL の順に探す。path が空なら一件だけである。
 func TestProtectedResourceMetadataURLsInsertThePathFirst(t *testing.T) {
 	cases := map[string][]string{
 		"https://mcp.example.com/tenant/mcp": {

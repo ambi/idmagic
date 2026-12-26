@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 名前、URL と状態、選択した対象の使い始めるまでの手順、編集と削除の確認、Gateway が使う MCP サーバーの削除の拒否、ゲートウェイ コンソールへの入口と、使う場合の説明 |
+| 表示内容 | 名前、URL と状態、選択した対象の使い始めるまでの手順、編集と削除の確認 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -32,7 +32,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの登録](admin-mcp-resource-server-create.md) / ready | なし |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
 | detail | ready | MCP サーバーを開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
-| gateway | ready | ゲートウェイ コンソールを開く | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバー](gateway-servers.md) / ready | なし |
 
 ## 表示状態
 

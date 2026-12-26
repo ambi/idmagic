@@ -28,7 +28,7 @@ const (
 	verifierField   = "code_verifier"
 )
 
-// SecretCipher は項目の暗号化である。実装は backend/datakeys.FieldCipher である。
+// SecretCipher は項目の暗号化である。実装は selfhost の fieldCipher である。
 type SecretCipher interface {
 	Encrypt(ctx context.Context, tenantID, recordContext, table, recordID, field, plaintext string) (keyVersion int, ciphertext []byte, err error)
 	Decrypt(ctx context.Context, tenantID, recordContext, table, recordID, field string, keyVersion int, ciphertext []byte) (plaintext string, err error)

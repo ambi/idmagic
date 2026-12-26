@@ -2,7 +2,6 @@
 package upstreamoauth
 
 import (
-	"context"
 	"net/http"
 
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
@@ -35,7 +34,7 @@ func (m Module) WithUpstreamHTTPClient(client *http.Client) Module {
 	return m
 }
 
-// SecretCipher は項目の暗号化である。実装は backend/datakeys.FieldCipher である。
+// SecretCipher は項目の暗号化である。実装は selfhost の fieldCipher である。
 type SecretCipher = db_postgres.SecretCipher
 
 // NewPostgresModule は PostgreSQL の保存先のモジュールを返す。
@@ -48,21 +47,5 @@ func NewPostgresModule(pool sharedpg.DB, cipher SecretCipher) Module {
 		Upstream:    client,
 		Discovery:   client,
 		Lifecycle:   db_postgres.SubjectLifecycle{Pool: pool},
-	}
-}
-
-// FieldMigrator は暗号化した列を有効な鍵のバージョンへ再暗号化する。DataKeys の移行器と同じ操作を持つ。
-type FieldMigrator interface {
-	ReencryptBatch(ctx context.Context, tenantID string, activeVersion, batchSize int, excludedVersions []int32) (migrated int, err error)
-	PendingCount(ctx context.Context, tenantID string, activeVersion int) (int, error)
-}
-
-// RegisterFieldMigrators は PostgreSQL の保存先の移行器を登録する。メモリの保存先は暗号化しない。
-func (m Module) RegisterFieldMigrators(register func(name string, migrator FieldMigrator)) {
-	if connectors, ok := m.Connectors.(*db_postgres.ConnectorRepository); ok {
-		register(db_postgres.ConnectorSecretMigratorName, &db_postgres.ConnectorSecretReencryptor{Repo: connectors})
-	}
-	if connections, ok := m.Connections.(*db_postgres.ConnectionRepository); ok {
-		register(db_postgres.ConnectionTokenMigratorName, &db_postgres.ConnectionTokenReencryptor{Repo: connections})
 	}
 }

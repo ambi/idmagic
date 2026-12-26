@@ -51,6 +51,12 @@ function explain(error) {
       return t('Another change was saved first, or the name is already used. Reload the screen and try again.', 'ほかの変更が先に保存されたか、名前が使われています。画面を再読み込みしてやり直してください。')
     case 'connector_in_use':
       return t('These upstreams use the connector: ', '次の上流がコネクタを使っています：') + (error.paths ?? []).join(', ')
+    case 'authorization_server_changed':
+      return t('The authorization server is no longer the one you confirmed. Discover it again.', '認可サーバーが、確かめたものと違います。もう一度検出してください。')
+    case 'client_registration_failed':
+      return t('The authorization server did not register the client. Register one at the service, then enter its client ID and secret.', '認可サーバーがクライアントを登録しませんでした。外部サービスで登録し、クライアント ID とシークレットを入力してください。')
+    case 'too_many_requests':
+      return t('Too many requests. Wait a minute, then try again.', '要求が多すぎます。1 分待ってからやり直してください。')
     case 'unavailable':
       return t('The operation could not be completed. Try again later.', '操作を完了できませんでした。時間をおいてやり直してください。')
     case 'invalid_settings':
@@ -120,6 +126,7 @@ function repeated(items, addLabel, make) {
   for (const item of items) add(item)
   return {
     node: el('div', {}, list, el('div', { class: 'actions' }, button(addLabel, () => add(undefined).querySelector('input, select, textarea')?.focus()))),
+    add,
     read: () => rows.map((row) => row.read()),
   }
 }
@@ -192,7 +199,7 @@ function ruleRow([name, rule] = ['', {}]) {
   return {
     node: el('div', {},
       field(t('Tool name', 'ツール名'), tool),
-      field(t('Required scopes', '必要なスコープ'), scopes, t('Separate with spaces. When empty, every scope of the upstream is required.', '空白で区切ります。空なら、上流のすべてのスコープを求めます。')),
+      field(t('Required scopes', '必要なスコープ'), scopes, t('Separate with spaces. When empty, every scope of the upstream is required, as for a tool without a rule.', '空白で区切ります。空なら、規則のないツールと同じく、上流のすべてのスコープを求めます。')),
       field(t('Deny when (CEL)', '拒否する条件（CEL）'), deny),
       session.features.approval ? [approve.node, field(t('Require approval when (CEL)', '承認を求める条件（CEL）'), approveWhen)] : null,
       el('p', { class: 'field' }, t('Limits', '上限')), limits.node),
@@ -204,9 +211,49 @@ function ruleRow([name, rule] = ['', {}]) {
       if (session.features.approval && approveWhen.value.trim()) result.require_approval_when = approveWhen.value.trim()
       const counted = limits.read()
       if (counted.length) result.limits = counted
+      if (!Object.keys(result).length) {
+        throw new Error(t(`The rule for "${tool.value.trim()}" sets nothing. Enter scopes, a condition or a limit, or remove the rule.`, `「${tool.value.trim()}」の規則に何も設定されていません。スコープ、条件、上限のどれかを入力するか、規則を取り除いてください。`))
+      }
       return [tool.value.trim(), result]
     },
   }
+}
+
+const toolFailures = {
+  connection_required: () => t(`Connect your own account to the external service first: ${session.connections_url}`, `先に、あなた自身のアカウントで外部サービスに接続してください：${session.connections_url}`),
+  unauthorized: () => t('The upstream requires credentials. Enter the tool names yourself.', '上流が認証を求めました。ツール名を手で入力してください。'),
+  forbidden: () => t('The upstream or the connector refused the request. Enter the tool names yourself.', '上流かコネクタが要求を拒否しました。ツール名を手で入力してください。'),
+  unreachable: () => t('The upstream could not be reached. Check the URL.', '上流に接続できませんでした。URL を確かめてください。'),
+  invalid_response: () => t('The upstream did not return a usable tool list. Enter the tool names yourself.', '上流から使えるツールの一覧が返りませんでした。ツール名を手で入力してください。'),
+}
+
+// 上流から取得した名前を候補として並べ、選んだものを規則の行に加える。
+function toolCandidates(request, rules) {
+  const list = el('div', { 'aria-live': 'polite' })
+  const fetchNames = button(t('Fetch tool names from the upstream', '上流からツール名を取得する'), () => run(fetchNames, async () => {
+    show('')
+    const { upstream, connector_id } = request()
+    if (!upstream) throw new Error(t('Enter the upstream URL first.', '先に接続先の URL を入力してください。'))
+    const listed = await api('POST', 'tool-listings', { upstream, ...(connector_id ? { connector_id } : {}) })
+    if (listed.status !== 'fetched') throw new Error(toolFailures[listed.status]())
+    const named = new Set(rules.read().map(([name]) => name))
+    const candidates = (listed.tools ?? []).filter((tool) => !named.has(tool.name))
+    list.replaceChildren(
+      el('p', { class: 'muted' }, candidates.length
+        ? t('Choose a tool to add its rule. Hints come from the upstream; decide the scopes yourself.', 'ツールを選ぶと規則の行を加えます。注釈は上流の自己申告なので、スコープは自分で決めてください。')
+        : t('Every tool the upstream returned already has a rule.', '上流が返したツールには、すべて規則があります。')),
+      listed.complete ? '' : el('p', { class: 'muted' }, t('The list is incomplete. Other tools may exist.', '一覧は途中までです。ほかにもツールがある可能性があります。')),
+      el('div', { class: 'actions' }, candidates.map((tool) => {
+        const hint = tool.destructive_hint ? t(' (destructive)', '（破壊的）') : tool.read_only_hint ? t(' (read-only)', '（読み取り専用）') : ''
+        const add = button(tool.name + hint, () => {
+          rules.add([tool.name, {}])
+          add.remove()
+        })
+        if (tool.title) add.title = tool.title
+        return add
+      })))
+  }))
+  return el('div', {}, el('div', { class: 'actions' }, fetchNames), list)
 }
 
 function operationRow(selection = { operation_id: '', name: '', description: '' }) {
@@ -231,8 +278,13 @@ function editUpstream(index) {
   const rest = check(t('Publish REST operations as tools', 'REST の操作をツールとして公開する'), current.rest !== undefined)
   const openapi = el('textarea', { value: current.rest?.openapi ?? '' })
   const operations = repeated(current.rest?.tools ?? [], t('Add an operation', '操作を追加する'), operationRow)
+  const candidates = toolCandidates(() => ({ upstream: target.value.trim(), connector_id: connector.value }), rules)
+  candidates.hidden = rest.input.checked
   const restFields = el('div', { hidden: !rest.input.checked }, field('OpenAPI (JSON)', openapi), operations.node)
-  rest.input.addEventListener('change', () => { restFields.hidden = !rest.input.checked })
+  rest.input.addEventListener('change', () => {
+    restFields.hidden = !rest.input.checked
+    candidates.hidden = rest.input.checked
+  })
   form(index < 0 ? t('Add an upstream', '上流を追加する') : t('Edit the upstream', '上流を編集する'), el('div', {},
     field(t('Public path', '公開パス'), path, t(`Clients connect to ${session.mcp_base_url}<path>. Use lowercase letters, digits and hyphens.`, `クライアントは ${session.mcp_base_url}<公開パス> へ接続します。英小文字、数字、ハイフンを使います。`)),
     field(t('Upstream URL', '接続先の URL'), target, t('The MCP endpoint, or the base URL of the REST API.', 'MCP の入口か、REST API の基底 URL です。')),
@@ -240,7 +292,7 @@ function editUpstream(index) {
     field(t('Scopes', 'スコープ'), scopes, t('Every scope this upstream uses, separated with spaces.', 'この上流で使うすべてのスコープを、空白で区切ります。')),
     field(t('Connector', 'コネクタ'), connector, t("Send each user's own connection to the external service.", '外部サービスへ、利用者本人の接続で送ります。')),
     session.features.downstream ? field(t('Downstream resource', '下流のリソース'), downstream, t('Exchange the token for one with this audience.', 'トークンを、この宛先のものに差し替えます。')) : null,
-    el('fieldset', {}, el('legend', {}, t('Rules for tools', 'ツールの規則')), rules.node),
+    el('fieldset', {}, el('legend', {}, t('Rules for tools', 'ツールの規則')), candidates, rules.node),
     el('fieldset', {}, el('legend', {}, 'REST API'), rest.node, restFields)),
   async () => {
     const next = { path: path.value.trim(), upstream: target.value.trim(), scopes: words(scopes.value) }
@@ -300,7 +352,7 @@ function editAggregation(index) {
 }
 
 function connectorList() {
-  view.replaceChildren(heading(t('Connectors', 'コネクタ'), button(t('Add a connector', 'コネクタを追加する'), () => editConnector(), 'primary')),
+  view.replaceChildren(heading(t('Connectors', 'コネクタ'), button(t('Add a connector', 'コネクタを追加する'), addConnector, 'primary')),
     table([t('Name', '名前'), t('Status', '状態'), t('Token endpoint', 'トークンエンドポイント'), ''],
       connectors.map((item) => [
         item.name, item.status === 'active' ? t('Active', '有効') : t('Disabled', '無効'), item.token_endpoint,
@@ -310,26 +362,121 @@ function connectorList() {
       ]), t("No connector is registered yet. A connector holds the OAuth client for an external service.", 'コネクタはまだありません。コネクタは、外部サービスの OAuth クライアントを持ちます。')))
 }
 
-function editConnector(current) {
-  const item = current ?? { name: '', status: 'active', authorization_endpoint: '', token_endpoint: '', revocation_endpoint: '', client_id: '', token_endpoint_auth_method: 'client_secret_basic', allowed_scopes: [] }
+// 外部サービスの登録の初期値。スコープは、読み取りの一つの用途だけを許す最小の値にする (REQ-UPSTREAMOAUTH-019)。
+const template = (name, authorization_endpoint, token_endpoint, revocation_endpoint, ...allowed_scopes) => ({
+  name, status: 'active', authorization_endpoint, token_endpoint, revocation_endpoint, client_id: '', token_endpoint_auth_method: 'client_secret_post', allowed_scopes,
+})
+const templates = [
+  // access_type=offline がなければ更新トークンを返さず、prompt=consent がなければ再連携で返さない。
+  template('Google Workspace', 'https://accounts.google.com/o/oauth2/v2/auth?access_type=offline&prompt=consent', 'https://oauth2.googleapis.com/token', 'https://oauth2.googleapis.com/revoke', 'https://www.googleapis.com/auth/calendar.readonly'),
+  // offline_access は更新トークンを得るために要り、応答の scope には現れない。
+  template('Microsoft 365', 'https://login.microsoftonline.com/organizations/oauth2/v2.0/authorize', 'https://login.microsoftonline.com/organizations/oauth2/v2.0/token', '', 'offline_access', 'User.Read'),
+  // 利用者のトークンを最上位の access_token で返す、利用者専用の流れを使う。
+  template('Slack', 'https://slack.com/oauth/v2_user/authorize', 'https://slack.com/api/oauth.v2.user.access', '', 'search:read.public'),
+  template('GitHub', 'https://github.com/login/oauth/authorize', 'https://github.com/login/oauth/access_token', '', 'read:user'),
+  template('Box', 'https://account.box.com/api/oauth2/authorize', 'https://api.box.com/oauth2/token', 'https://api.box.com/oauth2/revoke', 'root_readonly'),
+]
+
+const discoveryFailures = {
+  authentication_not_required: () => t('The server did not ask for credentials. It may not need a connector.', '接続先は認証を求めませんでした。コネクタが要らない可能性があります。'),
+  metadata_not_found: () => t('The server does not publish which authorization server it uses.', '接続先が、使う認可サーバーを公開していません。'),
+  metadata_invalid: () => t("The server's metadata could not be read.", '接続先のメタデータを読めませんでした。'),
+  resource_mismatch: () => t("The server's metadata describes a different resource.", '接続先のメタデータが、別のリソースを示しています。'),
+  authorization_server_metadata_not_found: () => t('The authorization server does not publish its metadata.', '認可サーバーがメタデータを公開していません。'),
+  authorization_server_metadata_invalid: () => t("The authorization server's metadata cannot be used.", '認可サーバーのメタデータを使えません。'),
+  issuer_mismatch: () => t("The issuer in the authorization server's metadata does not match.", '認可サーバーのメタデータの発行者が一致しません。'),
+  pkce_not_supported: () => t('The authorization server does not declare support for PKCE (S256).', '認可サーバーが PKCE（S256）への対応を宣言していません。'),
+  unreachable: () => t('The server could not be reached. Check the URL.', '接続できませんでした。URL を確かめてください。'),
+}
+
+function addConnector() {
+  const target = el('input', { type: 'url', required: true })
+  const discover = el('button', { type: 'submit', class: 'primary' }, t('Discover', '検出する'))
+  view.replaceChildren(heading(t('Add a connector', 'コネクタを追加する'), button(t('Cancel', 'キャンセル'), () => { show(''); connectorList() })),
+    el('form', {
+      onsubmit: (event) => {
+        event.preventDefault()
+        run(discover, async () => {
+          show('')
+          const upstream = target.value.trim()
+          const found = await api('POST', 'discoveries', { url: upstream })
+          if (found.authorization_server) return confirmDiscovered(upstream, found.authorization_server)
+          if (found.authentication === 'tenant_token') {
+            return show(t('This server accepts tokens from your own identity provider, so it needs no connector.', 'この接続先は、このテナントの IdP のトークンを受け付けます。コネクタは要りません。'))
+          }
+          throw new Error(`${discoveryFailures[found.failure]()} ${t('Choose a service or enter the values yourself.', 'サービスを選ぶか、値を手で入力してください。')}`)
+        })
+      },
+    }, el('fieldset', {}, el('legend', {}, t('Discover from the MCP server', 'MCP サーバーから検出する')),
+      field(t('Upstream URL', '接続先の URL'), target, t('The gateway finds the authorization server that the MCP server declares.', 'MCP サーバーが宣言する認可サーバーを探します。')),
+      el('div', { class: 'actions' }, discover))),
+    el('fieldset', {}, el('legend', {}, t('Choose a service', 'サービスを選ぶ')),
+      el('div', { class: 'actions' }, templates.map((item) => button(item.name, () => editConnector(undefined, item))), button(t('Custom', 'カスタム'), () => editConnector()))))
+  show('')
+  view.focus()
+}
+
+const readOnly = (label, value) => field(label, el('input', { readonly: true, value: value || '—' }))
+
+function confirmDiscovered(upstream, server) {
+  const automatic = server.registration_method !== 'manual'
+  const name = el('input', { required: true, value: new URL(upstream).hostname })
+  const id = el('input', { required: !automatic })
+  const secret = el('input', { type: 'password', autocomplete: 'new-password', required: !automatic })
+  const scopes = el('input', { value: server.scopes.join(' ') })
+  form(t('Confirm the authorization server', '認可サーバーを確かめる'), el('div', {},
+    el('p', {}, t('Users will be sent to this authorization server. Save only if you trust it.', '利用者をこの認可サーバーへ案内します。信頼できる場合だけ保存してください。')),
+    readOnly(t('Upstream URL', '接続先の URL'), upstream), readOnly(t('Issuer', '発行者'), server.issuer),
+    readOnly(t('Authorization endpoint', '認可エンドポイント'), server.authorization_endpoint),
+    readOnly(t('Token endpoint', 'トークンエンドポイント'), server.token_endpoint),
+    readOnly(t('Revocation endpoint', '失効エンドポイント'), server.revocation_endpoint),
+    field(t('Name', '名前'), name),
+    field(t('Client ID', 'クライアント ID'), id, automatic ? t('Leave empty to register automatically.', '空なら自動で登録します。') : t('This authorization server does not register clients automatically.', 'この認可サーバーは、クライアントを自動で登録しません。')),
+    field(t('Client secret', 'クライアントシークレット'), secret),
+    field(t('Scopes', 'スコープ'), scopes, t('Separate with spaces. Remove the scopes your agents do not need.', '空白で区切ります。Agent に要らないスコープは消してください。'))),
+  async () => {
+    const created = await api('POST', 'connectors/discovered', {
+      name: name.value.trim(), upstream, issuer: server.issuer, allowed_scopes: words(scopes.value),
+      ...(id.value.trim() ? { client_id: id.value.trim() } : {}), ...(secret.value ? { client_secret: secret.value } : {}),
+    })
+    await load()
+    saved = connectors.find((other) => other.id === created.id)
+  }, showSaved)
+}
+
+// 作った直後は、登録に要るリダイレクト URI を見せる。
+function showSaved() {
+  const created = saved
+  saved = undefined
+  if (created) editConnector(created)
+  else connectorList()
+}
+
+function editConnector(current, initial) {
+  const item = current ?? initial ?? { name: '', status: 'active', authorization_endpoint: '', token_endpoint: '', revocation_endpoint: '', client_id: '', token_endpoint_auth_method: 'client_secret_basic', allowed_scopes: [] }
+  // 検出した認可サーバーと、自動で登録したクライアントは変えられない (REQ-UPSTREAMOAUTH-021)。
+  const bound = Boolean(item.issuer)
+  const registered = bound && item.registration_method !== 'manual'
   const text = (name, props = {}) => el('input', { required: true, value: item[name], ...props })
   const inputs = {
-    name: text('name'), client_id: text('client_id'),
-    authorization_endpoint: text('authorization_endpoint', { type: 'url' }), token_endpoint: text('token_endpoint', { type: 'url' }),
-    revocation_endpoint: text('revocation_endpoint', { type: 'url', required: false }),
+    name: text('name'), client_id: text('client_id', { readonly: registered }),
+    authorization_endpoint: text('authorization_endpoint', { type: 'url', readonly: bound }), token_endpoint: text('token_endpoint', { type: 'url', readonly: bound }),
+    revocation_endpoint: text('revocation_endpoint', { type: 'url', required: false, readonly: bound }),
   }
   const status = choice([['active', t('Active', '有効')], ['disabled', t('Disabled', '無効')]], item.status)
   const secret = el('input', { type: 'password', autocomplete: 'new-password', required: !current })
-  const method = choice([['client_secret_basic', 'client_secret_basic'], ['client_secret_post', 'client_secret_post']], item.token_endpoint_auth_method)
+  const method = choice([['client_secret_basic', 'client_secret_basic'], ['client_secret_post', 'client_secret_post'], ...(item.token_endpoint_auth_method === 'none' ? [['none', 'none']] : [])], item.token_endpoint_auth_method)
+  method.disabled = registered
   const scopes = el('input', { value: item.allowed_scopes.join(' ') })
   form(current ? t('Edit the connector', 'コネクタを編集する') : t('Add a connector', 'コネクタを追加する'), el('div', {},
     field(t('Name', '名前'), inputs.name),
     current ? field(t('Status', '状態'), status) : null,
+    bound ? readOnly(t('Issuer', '発行者'), item.issuer) : null,
     field(t('Authorization endpoint', '認可エンドポイント'), inputs.authorization_endpoint),
     field(t('Token endpoint', 'トークンエンドポイント'), inputs.token_endpoint),
     field(t('Revocation endpoint', '失効エンドポイント'), inputs.revocation_endpoint, t('Optional.', '省略できます。')),
     field(t('Client ID', 'クライアント ID'), inputs.client_id),
-    field(t('Client secret', 'クライアントシークレット'), secret, current ? t('Leave empty to keep the saved secret. It cannot be shown.', '空なら保存済みの値を保ちます。保存済みの値は表示できません。') : undefined),
+    registered ? el('p', { class: 'muted' }, t('The gateway registered this client automatically.', 'このクライアントは、ゲートウェイが自動で登録しました。')) : field(t('Client secret', 'クライアントシークレット'), secret, current ? t('Leave empty to keep the saved secret. It cannot be shown.', '空なら保存済みの値を保ちます。保存済みの値は表示できません。') : undefined),
     field(t('Client authentication', 'クライアント認証'), method),
     field(t('Scopes', 'スコープ'), scopes, t('Separate with spaces.', '空白で区切ります。')),
     current ? el('p', { class: 'field' }, t('Redirect URI', 'リダイレクト URI'), el('small', {}, `${session.connections_url}/${current.id}/callback`)) : el('p', { class: 'muted' }, t('The redirect URI to register at the service appears after you save.', '外部サービスへ登録するリダイレクト URI は、保存した後に表示します。'))),
@@ -344,13 +491,7 @@ function editConnector(current) {
       return
     }
     await load()
-  }, () => {
-    // 作った直後は、登録に要るリダイレクト URI を見せる。
-    const created = saved
-    saved = undefined
-    if (created) editConnector(created)
-    else connectorList()
-  })
+  }, showSaved)
 }
 let saved
 

@@ -2,12 +2,13 @@ package server_http_test
 
 import (
 	"encoding/json"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/go-jose/go-jose/v4"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
@@ -16,16 +17,15 @@ import (
 const publicAgentRedirect = "http://localhost/callback"
 
 // publicAgentPath は、Claude Code と同じく Client ID Metadata Document の公開クライアントで動く Agent と、
-// IdMagic が中継する MCP サーバーを、管理 API だけで組み立てる。
+// その MCP サーバーを、管理 API だけで組み立てる。
 type publicAgentPath struct {
 	*publicSetupPath
 	agentID, clientID, resource string
-	forwarded                   *int
 }
 
 func newPublicAgentPath(t *testing.T) *publicAgentPath {
 	t.Helper()
-	f := &publicAgentPath{forwarded: new(int)}
+	f := &publicAgentPath{}
 	host := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]any{
@@ -38,21 +38,13 @@ func newPublicAgentPath(t *testing.T) *publicAgentPath {
 	}))
 	t.Cleanup(host.Close)
 	f.clientID = host.URL + "/oauth/claude-code-client-metadata"
-	upstream := &http.Client{Transport: managedMcpTransport(func(*http.Request) (*http.Response, error) {
-		*f.forwarded++
-		return &http.Response{
-			StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}},
-			Body: io.NopCloser(strings.NewReader(`{"jsonrpc":"2.0","id":1,"result":{}}`)),
-		}, nil
-	})}
 	f.publicSetupPath = newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl(),
-		stack.WithClientMetadataDocuments(host.Client()), stack.WithManagedMcpHTTPClient(upstream))
+		stack.WithClientMetadataDocuments(host.Client()))
 	f.request(t, http.MethodPost, "/api/admin/v1/clients", map[string]any{
 		"client_id_metadata_document": f.clientID, "scope": "read offline_access",
 	}, f.admin, http.StatusCreated)
 	server := f.request(t, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{
-		"name": "Wiki", "scopes": []string{"read"}, "dpop_bound_access_tokens_required": false,
-		"relay": map[string]any{"path": "wiki", "upstream_url": "https://wiki.example/mcp", "authentication": "token_exchange", "gateway_rules": readOnlyGatewayRules},
+		"name": "Wiki", "resource": "https://wiki.example/mcp", "scopes": []string{"read"}, "dpop_bound_access_tokens_required": false,
 	}, f.admin, http.StatusCreated)
 	f.mcpServerID, f.resource = setupString(t, server, "id"), setupString(t, server, "resource")
 	return f
@@ -75,6 +67,17 @@ func (f *publicAgentPath) token(t *testing.T, form url.Values, want int) map[str
 	return result
 }
 
+func (f *publicAgentPath) keys(t *testing.T) jose.JSONWebKeySet {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	f.s.Echo.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, stack.Issuer+"/realms/default/jwks", http.NoBody))
+	var keys jose.JSONWebKeySet
+	if err := json.Unmarshal(recorder.Body.Bytes(), &keys); err != nil || recorder.Code != http.StatusOK {
+		t.Fatalf("jwks: %d %s", recorder.Code, recorder.Body)
+	}
+	return keys
+}
+
 func (f *publicAgentPath) authorization() map[string]string {
 	return map[string]string{
 		"client_id": f.clientID, "redirect_uri": publicAgentRedirect, "scope": "read offline_access", "resource": f.resource,
@@ -92,7 +95,7 @@ func (f *publicAgentPath) requireUnknownClient(t *testing.T) {
 }
 
 // Claude Code を Agent として登録し、ユーザーの Group とともに MCP サーバーへ割り当てると、Group のユーザーは
-// 代理のトークンを得て tools/call を実行できる。公開クライアントなので、Agent 自身の ID ではトークンを得られない。
+// 代理のトークンを得て MCP サーバーを呼び出せる。公開クライアントなので、Agent 自身の ID ではトークンを得られない。
 //
 //spec:covers REQ-OAUTH2-118, REQ-OAUTH2-122, REQ-OAUTH2-055, EX-OAUTH2-055-04: Agent に束縛した公開クライアントは、割当のあるユーザーの代理のトークンだけを得て、発行の監査に両者を残す
 //verify:operation CreateAdminOAuth2Client: 許可する Client ID Metadata Document の URL でクライアントを作る。
@@ -118,9 +121,14 @@ func TestPublicClientAgentActsOnlyForAssignedUsers(t *testing.T) {
 		"code_verifier": {setupVerifier}, "resource": {f.resource},
 	}, http.StatusOK)
 	access := setupString(t, issued, "access_token")
-	managedMcpCall(t, f.publicSetupPath, f.resource, access, "read_document", http.StatusOK)
-	if *f.forwarded != 1 {
-		t.Fatalf("forwarded %d calls, want one", *f.forwarded)
+	active := func() bool {
+		t.Helper()
+		result, _ := f.s.Introspect(t, "default", access)["active"].(bool)
+		return result
+	}
+	claims := exerciseMCPResource(t, access, f.keys(t), stack.Issuer+"/realms/default", f.resource, "read offline_access")
+	if claims.Subject != member || !active() {
+		t.Fatalf("subject=%s active=%v, want the delegating user %s", claims.Subject, active(), member)
 	}
 	f.token(t, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {setupString(t, issued, "refresh_token")}}, http.StatusOK)
 	recorded := 0
@@ -148,9 +156,6 @@ func TestPublicClientAgentActsOnlyForAssignedUsers(t *testing.T) {
 		}
 	}
 
-	// 本人が Claude Code への同意を取り消すと、残ったトークンでの中継も止まる。
-	f.request(t, http.MethodDelete, "/api/admin/v1/consents/"+member+"/"+url.PathEscape(f.clientID), nil, f.admin, http.StatusNoContent)
-	managedMcpCall(t, f.publicSetupPath, f.resource, access, "read_document", http.StatusUnauthorized)
 	f.request(t, http.MethodDelete, "/api/admin/v1/agents/"+f.agentID+"/credentials/"+url.PathEscape(f.clientID), nil, f.admin, http.StatusNoContent)
 	f.requireUnknownClient(t)
 }

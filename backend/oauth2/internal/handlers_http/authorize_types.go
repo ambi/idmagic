@@ -17,13 +17,12 @@ type browserFlowResponse struct {
 }
 
 type transactionResponse struct {
-	ScopeHints               map[string]*permissionImpactResponse `json:"scope_hints,omitempty"`
-	Kind                     string                               `json:"kind"`
-	CSRFToken                string                               `json:"csrf_token"`
-	ClientName               string                               `json:"client_name,omitempty"`
-	Scopes                   []string                             `json:"scopes,omitempty"`
-	AuthorizationDetails     []consentDetailView                  `json:"authorization_details,omitempty"`
-	AggregationResourceNames []string                             `json:"aggregation_resource_names,omitempty"`
+	ScopeHints           map[string]*permissionImpactResponse `json:"scope_hints,omitempty"`
+	Kind                 string                               `json:"kind"`
+	CSRFToken            string                               `json:"csrf_token"`
+	ClientName           string                               `json:"client_name,omitempty"`
+	Scopes               []string                             `json:"scopes,omitempty"`
+	AuthorizationDetails []consentDetailView                  `json:"authorization_details,omitempty"`
 	// SecondFactorMethods は kind=totp (第二要素待ち) のときに利用できる method 一覧
 	// (totp / webauthn / recovery_code)。UI が第二要素選択画面の選択肢に使う。
 	SecondFactorMethods []string `json:"second_factor_methods,omitempty"`

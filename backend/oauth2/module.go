@@ -20,7 +20,6 @@ import (
 	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
 	clientusecases "github.com/ambi/idmagic/backend/oauth2/internal/client/usecases"
 	consentusecases "github.com/ambi/idmagic/backend/oauth2/internal/consent/usecases"
-	oauth2http "github.com/ambi/idmagic/backend/oauth2/internal/handlers_http"
 	logoutdomain "github.com/ambi/idmagic/backend/oauth2/internal/logout/domain"
 	logoutusecases "github.com/ambi/idmagic/backend/oauth2/internal/logout/usecases"
 	tokenusecases "github.com/ambi/idmagic/backend/oauth2/internal/token/usecases"
@@ -46,11 +45,10 @@ func RegisterJobHandlers(registry jobsports.HandlerRegistrar, deps JobHandlerDep
 // Module は oauth2 context が所有する repository の束。bootstrap は永続化 backend
 // (memory / postgres) に応じてこれらを組み立て、Module へ渡すだけでよい。
 type Module struct {
-	hostedMcp       *oauth2http.HostedMcpRuntime
 	metadataClients *cimdhttp.ClientRepositoryWithCIMD
-	// mcpDiscovery は公開された MCP サーバーへの取得の通信である (REQ-OAUTH2-095)。nil なら本番の
+	// mcpMetadata は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。nil なら本番の
 	// safehttp のクライアントを使う。
-	mcpDiscovery oauthports.McpServerFetcher
+	mcpMetadata oauthports.McpServerFetcher
 	// clientDeletion は単独のクライアントの削除の参加者である。組み立て地点が WithPostgresClientDeletion か
 	// WithMemoryClientDeletion で設定し、設定がなければ管理 API の削除は失敗する。
 	clientDeletion clientDeletionWiring
@@ -59,8 +57,6 @@ type Module struct {
 	ConsentRepo            oauthports.ConsentRepository
 	AuthzDetailTypeRepo    oauthports.AuthorizationDetailTypeRepository
 	McpResourceServerRepo  oauthports.McpResourceServerRepository
-	McpGatewayRepo         oauthports.McpGatewayRepository
-	McpRelayRepo           oauthports.McpRelayRepository
 	AgentGuardrailPolicies oauthports.AgentGuardrailPolicyRepository
 	CrossAppAccessPolicies oauthports.CrossAppAccessPolicyRepository
 	IDJAGReplayStore       oauthports.ClientAssertionReplayStore

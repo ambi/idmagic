@@ -75,13 +75,11 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | 44 | `/api/account/v1/step-up` | 接頭辞 | `interactive_auth` |
 | 45 | `/register` | 接頭辞 | `management` |
 | 46 | `/api/admin/v1` | 接頭辞 | `management` |
-| 47 | `/api/upstream-oauth` | 接頭辞 | `management` |
-| 48 | `/mcp` | 接頭辞 | `management` |
-| 49 | `/api/account/v1` | 接頭辞 | `management` |
-| 50 | `/scim/v2` | 接頭辞 | `management` |
-| 51 | `/ssf` | 接頭辞 | `management` |
-| 52 | `/directory-connector/v1` | 接頭辞 | `management` |
-| 53 | `/application-icons` | 接頭辞 | `management` |
+| 47 | `/api/account/v1` | 接頭辞 | `management` |
+| 48 | `/scim/v2` | 接頭辞 | `management` |
+| 49 | `/ssf` | 接頭辞 | `management` |
+| 50 | `/directory-connector/v1` | 接頭辞 | `management` |
+| 51 | `/application-icons` | 接頭辞 | `management` |
 
 ## `management_bulk`
 
@@ -131,7 +129,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：246
+経路の数：234
 
 | 経路 | メソッド |
 | --- | --- |
@@ -172,9 +170,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/account/v1/trusted-devices` | GET |
 | `/api/account/v1/trusted-devices/revoke-all` | POST |
 | `/api/account/v1/trusted-devices/{id}/revoke` | POST |
-| `/api/account/v1/upstream-oauth/connections` | GET |
-| `/api/account/v1/upstream-oauth/connections/{connector_id}` | DELETE |
-| `/api/account/v1/upstream-oauth/connections/{connector_id}/authorize` | POST |
 | `/api/admin/v1/access-review-plans` | GET, POST |
 | `/api/admin/v1/access-review-plans/{plan_id}` | DELETE, PUT |
 | `/api/admin/v1/access-review-plans/{plan_id}/reviews` | GET |
@@ -280,9 +275,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/lifecycle-workflows/{workflow_id}/runs` | GET |
 | `/api/admin/v1/mcp-assignments` | GET, POST |
 | `/api/admin/v1/mcp-assignments/check` | POST |
-| `/api/admin/v1/mcp-gateways` | GET, POST |
-| `/api/admin/v1/mcp-gateways/{id}` | DELETE, GET, PATCH |
-| `/api/admin/v1/mcp-gateways/{id}/upstreams/{path}/tool-discovery` | POST |
 | `/api/admin/v1/mcp-resource-servers` | GET, POST |
 | `/api/admin/v1/mcp-resource-servers/{id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/policy/roles` | GET |
@@ -321,9 +313,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/tenants/{target_tenant_id}/enable` | POST |
 | `/api/admin/v1/tenants/{target_tenant_id}/endpoint-style` | PUT |
 | `/api/admin/v1/tenants/{target_tenant_id}/quota` | PUT |
-| `/api/admin/v1/upstream-oauth/connectors` | GET, POST |
-| `/api/admin/v1/upstream-oauth/connectors/{id}` | DELETE, GET, PATCH |
-| `/api/admin/v1/upstream-oauth/discoveries` | POST |
 | `/api/admin/v1/users` | GET, POST |
 | `/api/admin/v1/users/{sub}` | DELETE, GET, PATCH |
 | `/api/admin/v1/users/{sub}/authenticator-reset` | POST |
@@ -356,8 +345,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}` | DELETE, GET |
 | `/api/admin/v1/wsfed/entra-federations/{application_id}/domains/{domain_name}/observations` | POST |
 | `/api/admin/v1/wsfed/relying-parties` | DELETE, GET, POST |
-| `/api/upstream-oauth/v1/callback/{connector_id}` | GET |
-| `/api/upstream-oauth/v1/clients/{connector_id}` | GET |
 | `/application-icons/{application_id}/{id}` | GET |
 | `/directory-connector/v1/encryption-capability` | PUT |
 | `/directory-connector/v1/enrollment` | POST |
@@ -368,7 +355,6 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/directory-connector/v1/ingestion-runs/{run_id}/user-batches` | POST |
 | `/directory-connector/v1/password-challenges` | POST |
 | `/directory-connector/v1/password-challenges/{challenge_id}/result` | POST |
-| `/mcp/{path}` | POST |
 | `/register` | POST |
 | `/scim/v2/Groups` | GET, POST |
 | `/scim/v2/Groups/{id}` | DELETE, GET, PATCH, PUT |
@@ -384,14 +370,12 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `interactive_auth`
 
-経路の数：61
+経路の数：59
 
 | 経路 | メソッド |
 | --- | --- |
 | `/.well-known/oauth-authorization-server` | GET |
 | `/.well-known/oauth-protected-resource` | GET |
-| `/.well-known/oauth-protected-resource/mcp/{path}` | GET |
-| `/.well-known/oauth-protected-resource/realms/{tenant_id}/mcp/{path}` | GET |
 | `/.well-known/openid-configuration` | GET |
 | `/.well-known/ssf-configuration` | GET |
 | `/.well-known/ssf-configuration/realms/{tenant_id}` | GET |

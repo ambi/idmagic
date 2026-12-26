@@ -70,9 +70,11 @@ MCP サーバーの手前に置き、ツールごとに必要なスコープ、�
 
 | 配置 | 選ぶ場合 | 手順 |
 | --- | --- | --- |
-| マネージド型 | 中継先が公開アドレスの HTTPS で、Gateway を運用したくない | ゲートウェイ コンソールで MCP サーバーを追加する（[仕様](../../modules/oauth2/features/hosted-mcp.md)） |
-| セルフホスト型 | 中継先が閉じたネットワークにある | [MCP ゲートウェイの導入と運用](../../runbooks/mcp-gateway.md) |
-| 別製品の Gateway | すでに agentgateway などを使っている | [別製品の Gateway](../../../examples/mcp-client-walkthrough/external-gateways.md) |
+| マネージド型 | IdMagic の運用者がテナントへ Gateway を提供している | Gateway の管理画面で上流を登録する（[提供する手順](../../runbooks/mcp-gateway.md#マネージド型としてテナントへ提供する)） |
+| セルフホスト型 | 中継先が閉じたネットワークにあるか、資格情報を手元に置きたい | [MCP ゲートウェイの導入と運用](../../runbooks/mcp-gateway.md) |
+| 別製品の Gateway | すでに agentgateway か、Cloudflare などの SASE/SSE の製品を使っている | [トークンで判定する製品](../../../examples/mcp-client-walkthrough/external-gateways.md)、[ログインで判定する製品](../../runbooks/login-connected-mcp-gateway.md) |
+
+どの配置でも、IdMagic には Gateway の公開 URL を MCP サーバーとして登録し、使えるユーザーとエージェントに割り当てる。
 
 次は `docs.read` と `docs.write` を登録した MCP サーバーでの規則の例である。
 
@@ -108,7 +110,8 @@ upstreams:
 | エージェントを緊急停止（kill）する | 無効と同じ。元に戻せない |
 | 所有者のユーザーを無効にする | 所有するエージェントも無効になる。ユーザーを戻しても、エージェントは自動では戻らない |
 
-トークンの有効期間は 600 秒で、管理 API の `access_token_ttl_seconds` で MCP サーバーごとに 60 秒まで短くできる。
+発行済みのトークンで動き続ける時間の上限は、トークンの有効期間である。
+デフォルトは 600 秒で、管理 API の `access_token_ttl_seconds` で MCP サーバーごとに 60 秒まで短くできる。
 退職者の無効化の前には「エージェント」の「棚卸し」で所有するエージェントを確かめ、所有者を引き継ぐ。
 発行、割り当ての変更、停止は「監査イベント」に残る。
 Gateway が判定したツールの呼び出しは、Gateway のログに残る。

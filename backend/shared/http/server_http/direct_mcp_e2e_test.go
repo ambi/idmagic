@@ -12,7 +12,7 @@ import (
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
-//spec:covers REQ-OAUTH2-052, REQ-OAUTH2-064: Gateway の登録なしで接続先を登録し、認可コードで発行したトークンを直接 MCP サーバーで検証する。
+//spec:covers REQ-OAUTH2-052, REQ-OAUTH2-064: ゲートウェイを置かず、承認と交換の設定のない接続先を登録し、認可コードで発行したトークンを直接 MCP サーバーで検証する。
 func TestDirectMcpConnectionWithoutGateway(t *testing.T) {
 	t.Parallel()
 	f := newPublicSetupPath(t, stack.WithAccessControl())
@@ -22,7 +22,7 @@ func TestDirectMcpConnectionWithoutGateway(t *testing.T) {
 	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Direct MCP", "resource": resource, "scopes": []string{scope}}, f.admin, 201)
 	for _, field := range []string{"client_id", "hosting", "downstream", "gateway_rules", "gateway_dpop_jwk"} {
 		if _, exists := server[field]; exists {
-			t.Fatalf("resource registration contains gateway field %s", field)
+			t.Fatalf("resource registration contains the field %s", field)
 		}
 	}
 	f.request(t, "POST", "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{"resource_type": "idmagic_mcp_operation", "resource_id": server["id"], "relation": "use", "subject_type": "user", "subject_id": user}}}, f.admin, 200)

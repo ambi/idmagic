@@ -7,7 +7,6 @@ import {
   IconLayoutGrid,
   IconLogout,
   IconMail,
-  IconPlugConnected,
   IconShieldLock,
   IconUser,
   IconUserCircle,
@@ -81,12 +80,6 @@ export function AccountShell({
       icon: IconChecklist,
     },
     { key: 'applications', label: t.connectedApps, href: '/account/applications', icon: IconApps },
-    {
-      key: 'connections',
-      label: t.externalServices,
-      href: '/account/connections',
-      icon: IconPlugConnected,
-    },
     { key: 'data', label: t.dataAndPrivacy, href: '/account/data', icon: IconDatabaseCog },
     {
       key: 'api-tokens',

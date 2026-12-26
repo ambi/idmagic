@@ -74,11 +74,16 @@ test('navigation fits a short desktop and opens another area with keyboard or po
 
 test('creation forms use one column on a narrow screen', async () => {
   await withSignedInView(
-    { width: 390, height: 844, path: '/gateway/servers/new', page: 'gateway-server-create' },
+    {
+      width: 390,
+      height: 844,
+      path: '/admin/mcp-resource-servers/new',
+      page: 'admin-mcp-resource-server-create',
+    },
     async (view) => {
       const layout = await view.evaluate<{ stacked: boolean; overflow: boolean }>(`(() => {
       const name = document.querySelector('#name').getBoundingClientRect()
-      const client = document.querySelector('#public-path').getBoundingClientRect()
+      const client = document.querySelector('#resource').getBoundingClientRect()
       return { stacked: client.top > name.top + 30, overflow: document.documentElement.scrollWidth > window.innerWidth }
     })()`)
       expect(layout.stacked).toBe(true)

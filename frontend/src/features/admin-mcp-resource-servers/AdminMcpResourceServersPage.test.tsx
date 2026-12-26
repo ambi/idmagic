@@ -88,11 +88,6 @@ const servers: McpResourceServer[] = [
     state: 'active',
     scopes: ['docs'],
     client_id: 'docs-client',
-    hosting: {
-      upstream_url: 'https://upstream.example/mcp',
-      authentication: 'token_exchange',
-      gateway_rules: { tools: { read: { scopes: ['docs'] } } },
-    },
   },
   {
     tenant_id: 'default',
@@ -126,19 +121,6 @@ describe('AdminMcpResourceServersPage', () => {
     await chooseDisplayLanguage('ja')
     expect(within(table).getByText('有効')).toBeInTheDocument()
     expect(within(table).getByText('無効')).toBeInTheDocument()
-  })
-
-  //spec:covers REQ-FRONTEND-011: 一覧からゲートウェイ コンソールへの入口を一つだけ示し、IdMagic に中継させる場合だけ使うことを添える。
-  it('offers one entry to the gateway console', async () => {
-    await renderWithRouterBase(
-      <AdminMcpResourceServersPage csrfToken="csrf" resourceServers={servers} />,
-    )
-    const t = adminMcpResourceServersDictionary.en
-    expect(screen.getByText(t.gatewayConsoleHelp, { exact: false })).toBeInTheDocument()
-    const links = [...document.querySelectorAll('a')].filter((link) =>
-      link.getAttribute('href')?.includes('/gateway'),
-    )
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/gateway/servers'])
   })
 
   it('explains how to add the first server', async () => {

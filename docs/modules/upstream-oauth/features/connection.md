@@ -2,7 +2,7 @@
 
 ## 概要
 
-この文書は、本人が外部サービスを連携、解除し、IdMagic がトークンを保管する仕様である。
+この文書は、本人が外部サービスを連携、解除し、Gateway がトークンを保管する仕様である。
 
 | 項目 | 内容 |
 | --- | --- |
@@ -46,10 +46,8 @@
 
 #### REQ-UPSTREAMOAUTH-003 保管するシークレットはレコードに束縛して暗号化する
 
-- アクセストークン、更新トークン、クライアントシークレット、PKCE の検証子を保存するとき、UpstreamOAuth は、テナント、テーブル、レコード、項目に束縛したテナントの DEK で暗号化する。
+- アクセストークン、更新トークン、クライアントシークレット、PKCE の検証子を保存するとき、UpstreamOAuth は、テナント、テーブル、レコード、項目に束縛し、配置先の鍵セットまたは OpenBao Transit で暗号化する。
 - 別のレコードへ複製した暗号文を読むとき、UpstreamOAuth は、復号の失敗として扱い、平文へ退避しない。
-- DEK を再暗号化するとき、UpstreamOAuth は、接続とコネクタの項目を有効なバージョンへ移す。
-- 再暗号化の読み取りの後に行が更新されていたとき、UpstreamOAuth は、新しい値を上書きしない。
 
 ### 本人による連携
 
@@ -67,7 +65,7 @@
 
 #### REQ-UPSTREAMOAUTH-004 コールバックは開始した本人とコネクタに束縛し、一度だけ受ける
 
-- 開始した本人のセッションで、有効な `state` と `code` を受けたとき、UpstreamOAuth は、`state` を消費し、PKCE の検証子でコードを交換し、接続を `active` で保存し、`UpstreamOAuthConnectionLinked` を発行し、アカウントポータルへ `result=linked` で戻す。
+- 開始した本人のセッションで、有効な `state` と `code` を受けたとき、UpstreamOAuth は、`state` を消費し、PKCE の検証子でコードを交換し、接続を `active` で保存し、`UpstreamOAuthConnectionLinked` を発行し、接続画面へ `result=linked` で戻す。
 - トークンの応答が `scope` を持たないとき、UpstreamOAuth は、要求したスコープを付与スコープとして保存する。
 - トークンの応答が `scope` を持つとき、UpstreamOAuth は、空白とカンマのどちらも区切りとして付与スコープを読む。
 - トークンの応答の `expires_in` から接続の期限を決めるとき、UpstreamOAuth は、[REQ-UPSTREAMOAUTH-012](execution.md#req-upstreamoauth-012-更新は単一飛行で回転した更新トークンを保存する) と同じ規則に従う。
@@ -106,11 +104,11 @@
 - 利用者が永久削除されたとき、UpstreamOAuth は、本人の接続と進行中の連携を消し、以後の連携と利用を拒否する。
 - 同じ通知の再送や古い通知、更新と連携の競合がある場合、UpstreamOAuth は、削除された主体の接続の復活を拒否する。
 
-### セルフホスト型の接続
+### 接続画面
 
-#### REQ-UPSTREAMOAUTH-018 セルフホスト型で本人が上流へ連携する
+#### REQ-UPSTREAMOAUTH-018 本人は Gateway の接続画面にログインして上流へ連携する
 
-- セルフホスト型の配置では、UpstreamOAuth は、公開 HTTPS の `/connections` で IdMagic の OIDC 認可コードフローによる本人認証を行い、本人にコネクタごとの接続、再連携、解除を提示する。
+- 本人が設定ファイルの構成の接続画面を開いたとき、UpstreamOAuth は、公開 HTTPS の `/connections` で IdMagic の OIDC 認可コードフローによる本人認証を行い、本人にコネクタごとの接続、再連携、解除を提示する。
 - ログインのコールバックを受けたとき、UpstreamOAuth は、state、PKCE、nonce、署名、発行者、宛先、有効期限を検証する。
 - 連携の開始と解除を受けたとき、UpstreamOAuth は、セッションと CSRF を検証する。
 - 接続と更新のリースを保存するとき、UpstreamOAuth は、同じ配置の PostgreSQL を使い、暗号化の鍵に配置先の鍵セットまたは OpenBao Transit を使う。

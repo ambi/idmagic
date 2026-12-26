@@ -87,7 +87,7 @@ func (f *wagGatewayFixture) callRead(t *testing.T, token string) int {
 	return response.StatusCode
 }
 
-//spec:covers REQ-OAUTH2-115, REQ-OAUTH2-099, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てたスコープを超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
+//spec:covers REQ-OAUTH2-115, REQ-MCPGATEWAY-015, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てたスコープを超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
 func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
 	t.Parallel()
 	f := newWAGGatewayFixture(t)

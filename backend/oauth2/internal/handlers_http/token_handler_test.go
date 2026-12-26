@@ -94,7 +94,6 @@ func newTokenServer(t *testing.T, options ...func(*serverDeps)) tokenFixture {
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, RefreshStore: oauth2memory.NewRefreshTokenStore(), AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(),
 			McpResourceServerRepo:      mcpResourceServerRepo,
-			McpGatewayRepo:             oauth2memory.NewMcpGatewayRepository(),
 			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
 		},
 		IdManagement:      idmanagement.Module{AgentRepo: agentRepo, UserRepo: userRepo},

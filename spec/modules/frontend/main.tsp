@@ -6,7 +6,6 @@ import "../authentication/pages.tsp";
 import "../identity-management/pages.tsp";
 import "../oauth2/pages.tsp";
 import "../application/pages.tsp";
-import "../upstream-oauth/pages.tsp";
 import "../provisioning/pages.tsp";
 import "../identity-governance/pages.tsp";
 import "../tenancy/pages.tsp";

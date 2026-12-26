@@ -21,6 +21,10 @@ import (
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
 //spec:covers REQ-MCPGATEWAY-023, REQ-MCPGATEWAY-024: 公開 API で準備した登録と割当を正式な設定で使い、実際の REST URL の証明と上流の宛先を分け、未割当と未公開操作は送らない。
 func TestSelfHostedRESTTokenExchange(t *testing.T) {
 	t.Parallel()
@@ -36,10 +40,9 @@ func TestSelfHostedRESTTokenExchange(t *testing.T) {
 	}, f.admin, 201)
 	clientID := setupString(t, registered["client"].(map[string]any), "client_id")
 	secret := setupString(t, registered, "client_secret")
-	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "REST documents", "resource": resource, "scopes": []string{"read", "write"}}, f.admin, 201)
-	f.request(t, "POST", "/api/admin/v1/mcp-gateways", map[string]any{
-		"name": "Self-hosted REST", "hosting": "self_hosted", "client_id": clientID,
-		"upstreams": []any{map[string]any{"path": "documents", "resource_server_id": server["id"], "downstream": map[string]any{"resource": target, "scopes": []string{"read"}}}},
+	server := f.request(t, "POST", "/api/admin/v1/mcp-resource-servers", map[string]any{
+		"dpop_bound_access_tokens_required": false, "name": "REST documents", "resource": resource, "scopes": []string{"read", "write"},
+		"client_id": clientID, "downstream": map[string]any{"resource": target, "scopes": []string{"read"}},
 	}, f.admin, 201)
 	issue := func() string {
 		t.Helper()
@@ -95,7 +98,7 @@ upstreams:
 `, stack.Issuer, clientID, write("secret", []byte(secret)), resource, target, target, write("key.pem", pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: der}))))
 	calls, exchanges := 0, 0
 	upstreamStatus := 200
-	backchannel := managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+	backchannel := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/realms/default/token" {
 			exchanges++
 		}
@@ -103,7 +106,7 @@ upstreams:
 		f.s.Echo.ServeHTTP(w, r)
 		return w.Result(), nil
 	})
-	upstream := managedMcpTransport(func(r *http.Request) (*http.Response, error) {
+	upstream := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
 		if r.Method != "GET" || r.URL.String() != target+"/documents/a%20b?verbose=true" || r.GetBody != nil {
 			t.Errorf("REST request: %s %s replayable=%v", r.Method, r.URL, r.GetBody != nil)

@@ -12,8 +12,6 @@ type Querier interface {
 	AcquireRefreshLease(ctx context.Context, arg AcquireRefreshLeaseParams) (int64, error)
 	ApplySubjectStatus(ctx context.Context, arg ApplySubjectStatusParams) (int64, error)
 	ConsumeAttempt(ctx context.Context, arg ConsumeAttemptParams) (*UpstreamOauthAttempt, error)
-	CountConnectionsPendingReencryption(ctx context.Context, arg CountConnectionsPendingReencryptionParams) (int64, error)
-	CountConnectorsPendingReencryption(ctx context.Context, arg CountConnectorsPendingReencryptionParams) (int64, error)
 	DeleteConnection(ctx context.Context, arg DeleteConnectionParams) (*UpstreamOauthConnection, error)
 	DeleteConnector(ctx context.Context, arg DeleteConnectorParams) (int64, error)
 	DeleteExpiredAttempts(ctx context.Context, arg DeleteExpiredAttemptsParams) error
@@ -25,12 +23,8 @@ type Querier interface {
 	InsertConnector(ctx context.Context, arg InsertConnectorParams) (int64, error)
 	ListConnectionUsagesByTenant(ctx context.Context, tenantID string) ([]*ListConnectionUsagesByTenantRow, error)
 	ListConnectionsByUser(ctx context.Context, arg ListConnectionsByUserParams) ([]*UpstreamOauthConnection, error)
-	ListConnectionsPendingReencryption(ctx context.Context, arg ListConnectionsPendingReencryptionParams) ([]*UpstreamOauthConnection, error)
 	ListConnectors(ctx context.Context, tenantID string) ([]*UpstreamOauthConnector, error)
-	ListConnectorsPendingReencryption(ctx context.Context, arg ListConnectorsPendingReencryptionParams) ([]*UpstreamOauthConnector, error)
 	MarkConnectionReauthorizationRequired(ctx context.Context, arg MarkConnectionReauthorizationRequiredParams) (int64, error)
-	ReencryptConnectionTokens(ctx context.Context, arg ReencryptConnectionTokensParams) (int64, error)
-	ReencryptConnectorSecret(ctx context.Context, arg ReencryptConnectorSecretParams) (int64, error)
 	ReleaseRefreshLease(ctx context.Context, arg ReleaseRefreshLeaseParams) error
 	SaveAttempt(ctx context.Context, arg SaveAttemptParams) (int64, error)
 	SaveLinkedConnection(ctx context.Context, arg SaveLinkedConnectionParams) (int64, error)

@@ -9,7 +9,7 @@ OAuth 2.0 と OIDC のプロトコル群の全責務を扱う。
 発行時の属性のクレームは [ClaimMapping](../claim-mapping/README.md) に、割当のクレームのための現在の割当は [AccessControl](../authorization/README.md) に、署名鍵は [SigningKeys](../signing-keys/README.md) に問い合わせる。
 
 このモジュールが受け持つのは、それらの結果をプロトコルの語彙で組み立てて外部へ返す部分である。
-マネージド型 MCP Gateway は、Gateway の登録が所有する上流と集約の設定から、トークンのスコープ、規則、承認とトークン交換で要求を転送する。
+MCP の中継は扱わず、接続先の登録と割当、人の承認、下流へのトークン交換だけを提供する。
 外部 OAuth の資格情報を使う転送は UpstreamOAuth に依頼し、本人の接続、更新、資格情報の保管をこのモジュールへ持ち込まない。
 ApplicationCatalog からのクライアント管理にも公開操作を提供し、保存、関連付け、クレームとシークレットの更新をこのモジュールが担当する。
 IdManagement からの完全削除では保存先ごとの本人の記録の削除、Agent の束縛では同じテナントのクライアントの存在照会だけを提供する。
@@ -36,7 +36,7 @@ IdManagement からの完全削除では保存先ごとの本人の記録の削�
 | [トークン](features/token.md) | 発行、ローテーション、イントロスペクション、失効、UserInfo、送信者制約、委譲、ID-JAG の発行と償還 |
 | [WAG によるアクセストークンの発行](features/workload-authorization-grant.md) | 外部ワークロードに対する MCP リソース向けアクセストークンの発行 |
 | [リソースアクセスの評価](features/resource-access.md) | 提示トークンの主体についての承認の起票と単回使用、登録した上流への交換 |
-| [マネージド型 MCP Gateway](features/hosted-mcp.md) | Gateway の別途配置を不要にする登録、評価、資格情報の注入と逐次転送 |
+| [廃止したマネージド型 MCP Gateway](features/hosted-mcp.md) | 廃止した要件の置き換え先 |
 | [承認リクエスト](features/approval.md) | Agent の操作に対する人間の承認（CIBA） |
 | [Agent のガードレール](features/guardrail.md) | 管理者が宣言する発行の上限と、超過時の拒否と承認への降格 |
 | [ログアウト](features/logout.md) | RP-Initiated Logout とバックチャネルのログアウト |

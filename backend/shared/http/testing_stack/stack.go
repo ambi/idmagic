@@ -76,7 +76,6 @@ import (
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
 	"github.com/ambi/idmagic/backend/provisioning"
-	"github.com/ambi/idmagic/backend/upstreamoauth"
 
 	"github.com/ambi/idmagic/backend/saml"
 
@@ -159,7 +158,6 @@ type Stack struct {
 	Consents               oauthports.ConsentRepository
 	AuthzDetailTypes       oauthports.AuthorizationDetailTypeRepository
 	McpResourceServers     oauthports.McpResourceServerRepository
-	McpGateways            oauthports.McpGatewayRepository
 	CrossAppAccessPolicies oauthports.CrossAppAccessPolicyRepository
 	Federation             authentication.Module
 	ApprovalRequests       oauthports.ApprovalRequestStore
@@ -237,7 +235,7 @@ func WithOAuth2Clients() Option {
 		b.stack.Clients = oauth2.NewMemoryModule().ClientRepo
 		b.stack.AuthzDetailTypes = oauth2.NewMemoryModule().AuthzDetailTypeRepo
 		mcp := oauth2.NewMemoryModule()
-		b.stack.McpResourceServers, b.stack.McpGateways = mcp.McpResourceServerRepo, mcp.McpGatewayRepo
+		b.stack.McpResourceServers = mcp.McpResourceServerRepo
 		secretHash := oauthdomain.HashClientSecret(ResourceServerSecret)
 		for _, tenantID := range []string{tenancydomain.DefaultTenantID, OtherRealm} {
 			_ = b.stack.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
@@ -251,8 +249,6 @@ func WithOAuth2Clients() Option {
 		b.deps.OAuth2.ClientRepo = b.stack.Clients
 		b.deps.OAuth2.AuthzDetailTypeRepo = b.stack.AuthzDetailTypes
 		b.deps.OAuth2.McpResourceServerRepo = b.stack.McpResourceServers
-		b.deps.OAuth2.McpGatewayRepo = b.stack.McpGateways
-		b.deps.OAuth2.McpRelayRepo = mcp.McpRelayRepo
 		b.deps.OAuth2.AgentGuardrailPolicies = oauth2.NewMemoryModule().AgentGuardrailPolicies
 		b.stack.ApprovalRequests = oauth2.NewMemoryModule().ApprovalRequestStore
 		b.deps.OAuth2.ApprovalRequestStore = b.stack.ApprovalRequests
@@ -630,14 +626,9 @@ func WithProvisioning() Option {
 	}
 }
 
-// WithUpstreamOAuth は UpstreamOAuth の経路を配線する。外向きの通信は client を通る。
-func WithManagedMcpHTTPClient(client *http.Client) Option {
-	return func(b *builder) { b.deps.OAuth2 = b.deps.OAuth2.WithManagedMcpHTTPClient(client) }
-}
-
-// WithMcpToolDiscoveryHTTPClient は公開された MCP サーバーからの取得の通信を client へ向ける。
-func WithMcpToolDiscoveryHTTPClient(client *http.Client) Option {
-	return func(b *builder) { b.deps.OAuth2 = b.deps.OAuth2.WithMcpToolDiscoveryHTTPClient(client) }
+// WithMcpMetadataHTTPClient は公開された MCP サーバーのメタデータの取得の通信を client へ向ける。
+func WithMcpMetadataHTTPClient(client *http.Client) Option {
+	return func(b *builder) { b.deps.OAuth2 = b.deps.OAuth2.WithMcpMetadataHTTPClient(client) }
 }
 
 type unreachableTransport struct{}
@@ -648,12 +639,6 @@ func (unreachableTransport) RoundTrip(*http.Request) (*http.Response, error) {
 
 func WithAdmissionBudget(budget support.AdmissionBudget) Option {
 	return func(b *builder) { b.deps.Admission = budget }
-}
-
-func WithUpstreamOAuth(client *http.Client) Option {
-	return func(b *builder) {
-		b.deps.UpstreamOAuth = upstreamoauth.NewMemoryModule().WithUpstreamHTTPClient(client)
-	}
 }
 
 // WithSaml は SAML の保存先と管理 API を配線する。
@@ -758,7 +743,7 @@ func New(t *testing.T, options ...Option) *Stack {
 			SigningKeys:  signingkeys.Module{KeyStore: keyStore},
 			OAuth2: oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.
 				// 接続先の登録は公開された MCP サーバーのメタデータを読む。テストを外へ出さないように通信を失敗させる。
-				WithMcpToolDiscoveryHTTPClient(&http.Client{Transport: unreachableTransport{}}),
+				WithMcpMetadataHTTPClient(&http.Client{Transport: unreachableTransport{}}),
 		},
 	}
 	for _, option := range options {

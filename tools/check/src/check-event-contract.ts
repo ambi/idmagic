@@ -54,6 +54,9 @@ export async function checkEventContract(snapshot: WorkspaceSnapshot): Promise<C
   }
 }
 
+/** 別に配布するゲートウェイの部品。発行するイベントは IdMagic の監査へ届かず、公開契約を持たない。 */
+const GATEWAY_ONLY = ['backend/mcpgateway/', 'backend/upstreamoauth/']
+
 /**
  * 本番の Go コードがイベント型の値を一度も作らないとき、そのイベントは宣言だけがあって
  * 発行されない。負債に載っていないものと、もう発行されるのに負債に残っているものを落とす。
@@ -65,6 +68,7 @@ async function checkEmission(
   const constructed = new Set<string>()
   for (const path of await snapshot.files('backend', ['vendor'])) {
     if (!path.endsWith('.go') || path.endsWith('_test.go')) continue
+    if (GATEWAY_ONLY.some((prefix) => path.startsWith(prefix))) continue
     const source = await snapshot.read(path)
     declared.push(...collectDeclaredEvents(source))
     for (const name of collectConstructedTypes(source)) constructed.add(name)

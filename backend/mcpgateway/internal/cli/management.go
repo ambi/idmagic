@@ -37,6 +37,9 @@ type managedTenant struct {
 	store  mcpgatewaypg.Repository
 	admin  selfhost.Management
 
+	gateway, slots *mcpgatewaydomain.Slots
+	requests       *mcpgatewaydomain.RequestWindow
+
 	mu        sync.Mutex
 	checkedAt time.Time
 	// failure は最後の確認が失敗した理由で、次の確認まで中継を止める。
@@ -61,6 +64,7 @@ func loadManagement(ctx context.Context, config Config, logger *slog.Logger, met
 		module = module.WithUpstreamHTTPClient(&http.Client{Transport: upstream})
 	}
 	mux := http.NewServeMux()
+	gateway := mcpgatewaydomain.NewSlots(config.Management.MaxConcurrentRequests)
 	for _, tenant := range config.Management.Tenants {
 		transport := upstream
 		if transport == nil {
@@ -70,10 +74,12 @@ func loadManagement(ctx context.Context, config Config, logger *slog.Logger, met
 		t := &managedTenant{
 			config: tenant, id: selfhost.NamespaceID("tenant:" + tenant.Name), base: base,
 			limiters: map[string]*mcpgatewaydomain.LimitCounter{}, verifiers: map[string]*verification_http.Verifier{},
+			gateway: gateway, slots: mcpgatewaydomain.NewSlots(tenant.MaxConcurrentRequests),
+			requests: &mcpgatewaydomain.RequestWindow{Max: tenant.MaxRequestsPerMinute, Window: time.Minute},
 		}
 		emit := eventLogger(logger.With("tenant", tenant.Name))
 		t.store = mcpgatewaypg.Repository{DB: store.Pool, TenantID: t.id}
-		t.admin = selfhost.NewManagement(module, t.id, emit)
+		t.admin = selfhost.NewManagement(module, t.id, tenant.AuthorizationServer, base.String()+selfhost.Path, emit)
 		t.assembly = assembly{
 			identity: tenant.Identity, allowedOrigins: config.AllowedOrigins, maxBodyBytes: config.MaxBodyBytes,
 			backchannel: newBackchannel(tenant.Identity, idp), transport: transport, logger: logger, metrics: metrics,
@@ -144,7 +150,7 @@ func (t *managedTenant) register(mux *http.ServeMux, module selfhost.Module, cip
 
 	admin := management_http.New(management_http.Options{
 		Tenant: t.config.Name, PublicURL: public, BasePath: base + "/admin",
-		Login: login("/admin", "admin", t.admitAdministrator), Store: t.store, Save: t.save, Management: t.admin, Log: t.logger,
+		Login: login("/admin", "admin", t.admitAdministrator), Store: t.store, Save: t.save, Management: t.admin, Log: t.logger, ListTools: t.listTools,
 		Features: management_http.Features{
 			Audience: t.identity.Conditions != nil, Approval: t.identity.ClientID != "", Agent: t.identity.Conditions == nil,
 			Downstream: t.config.DownstreamDPoPKeyFile != "",
@@ -163,7 +169,9 @@ func (t *managedTenant) admitAdministrator(claims map[string]any) (selfhost.Iden
 		t.logger.Warn("gateway administrator login denied", "event", "mcp_gateway_admin_login_denied", "tenant", t.config.Name)
 		return selfhost.Identity{}, selfhost.ErrLoginDenied
 	}
-	return selfhost.Identity{Subject: subject}, nil
+	// ツール名の取得で、管理者自身の接続を選ぶために持つ (REQ-MCPGATEWAY-039)。
+	owner, _ := claims[t.config.Login.SubjectClaim].(string)
+	return selfhost.Identity{Subject: subject, Claim: owner}, nil
 }
 
 func holdsAny(claim any, accepted []string) bool {
@@ -396,6 +404,7 @@ func (t *managedTenant) route(built builtSettings) (*proxy_http.Router, error) {
 			limiters[path] = &mcpgatewaydomain.LimitCounter{}
 		}
 		own := t.options(upstream)
+		own.Admission = t.admission(path)
 		own.Limits, own.Tokens, own.Tenant, own.PublicPath = limiters[path], verifier(upstream), t.config.Name, path
 		handler, err := proxy_http.NewHandler(own)
 		if err != nil {
@@ -406,11 +415,12 @@ func (t *managedTenant) route(built builtSettings) (*proxy_http.Router, error) {
 	}
 	for _, aggregation := range built.aggregations {
 		own := t.options(aggregation.UpstreamConfig)
+		own.Admission = t.admission(publicPath(aggregation.UpstreamConfig))
 		own.Limits, own.Tokens, own.Tenant, own.PublicPath = &mcpgatewaydomain.LimitCounter{}, verifier(aggregation.UpstreamConfig), t.config.Name, publicPath(aggregation.UpstreamConfig)
 		for _, member := range aggregation.members {
 			// 規則、上限、資格情報は上流のものを使い、公開 URL とトークンの検証だけを集約のものにする。
 			inner := options[member.UpstreamPath]
-			inner.Resource, inner.Tokens, inner.PublicPath = own.Resource, own.Tokens, own.PublicPath
+			inner.Resource, inner.Tokens, inner.PublicPath, inner.Admission = own.Resource, own.Tokens, own.PublicPath, own.Admission
 			handler, err := proxy_http.NewHandler(inner)
 			if err != nil {
 				return nil, err
@@ -430,6 +440,10 @@ func (t *managedTenant) route(built builtSettings) (*proxy_http.Router, error) {
 	}
 	t.limiters, t.verifiers = limiters, verifiers
 	return proxy_http.NewRouter(handlers...), nil
+}
+
+func (t *managedTenant) admission(path string) proxy_http.Admission {
+	return mcpgatewaydomain.Admission{Gateway: t.gateway, Tenant: t.slots, Requests: t.requests, PublicPath: path}
 }
 
 func publicPath(upstream UpstreamConfig) string {

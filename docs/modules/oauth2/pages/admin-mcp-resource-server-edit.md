@@ -18,7 +18,7 @@ MCP サーバーの名前と状態を更新する
 | 利用者 | テナント管理者 |
 | 入口 | MCP サーバーの一覧 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 名前、URL と状態、詳細設定の、MCP サーバー自身が検査するスコープ、IdMagic が中継する MCP サーバーでは、ゲートウェイ コンソールへのリンク |
+| 表示内容 | 名前、URL、状態とスコープ、詳細設定の、承認と交換を行うクライアントと交換先 |
 
 利用手順は[OAuth2 のページ一覧](README.md)にまとめる。
 
@@ -29,7 +29,6 @@ MCP サーバーの名前と状態を更新する
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 保存 | 更新が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
-| gateway | ready | ゲートウェイ コンソールで開く | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバーの設定](gateway-server-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | なし |
 
 ## 表示状態

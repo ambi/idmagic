@@ -87,7 +87,6 @@ func newTokenExchangeServer(t *testing.T, options ...func(*serverDeps)) string {
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, ConsentRepo: oauth2memory.NewConsentRepository(), RefreshStore: oauth2memory.NewRefreshTokenStore(),
 			McpResourceServerRepo:      resourceServers,
-			McpGatewayRepo:             oauth2memory.NewMcpGatewayRepository(),
 			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
 		},
 		UserRepo: users, IdManagement: idmanagement.Module{AgentRepo: boundAgent(t, users, exchClientID)},

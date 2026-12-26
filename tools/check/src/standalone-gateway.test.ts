@@ -15,8 +15,8 @@ const SOURCES = [
   go('backend/cmd/idmagic/main.go', 'backend/oauth2', 'infra/schema'),
 ]
 const QUERIES = [
-  { schema: 'backend/mcpgateway/schema.sql', packagePath: 'backend/mcpgateway/db', files: [] },
-  { schema: 'infra/schema/postgres.sql', packagePath: 'backend/oauth2/db', files: [] },
+  { schemas: ['backend/mcpgateway/schema.sql'], packagePath: 'backend/mcpgateway/db', files: [] },
+  { schemas: ['infra/schema/postgres.sql'], packagePath: 'backend/oauth2/db', files: [] },
 ]
 const messages = (sources = SOURCES, queries = QUERIES) =>
   standaloneGatewayViolations(MODULE, sources, queries).map((found) => found.message)
@@ -34,17 +34,25 @@ describe('standaloneGatewayViolations', () => {
     ])
   })
 
-  it('マネージド型の入口と、backend の外の IdMagic のパッケージを拒否する', () => {
+  it('API を組み立てる入口と、backend の外の IdMagic のパッケージを拒否する', () => {
     const found = messages([
       ...SOURCES,
-      go('backend/mcpgateway/extra.go', 'backend/upstreamoauth/managed', 'infra/schema'),
+      go('backend/mcpgateway/extra.go', 'backend/shared/http/server_http', 'infra/schema'),
     ])
     expect(found).toHaveLength(2)
   })
 
-  it('ゲートウェイの問い合わせが IdMagic のスキーマを使うことを拒否する', () => {
-    expect(messages(SOURCES, [{ ...QUERIES[0]!, schema: 'infra/schema/postgres.sql' }])).toEqual([
-      'backend/mcpgateway/db queries the IdMagic schema infra/schema/postgres.sql',
+  it('IdMagic の実行ファイルが中継と外部サービスの資格情報の部品へ届く経路を示す', () => {
+    expect(
+      messages([...SOURCES, go('backend/oauth2/module.go', 'backend/upstreamoauth/selfhost')]),
+    ).toEqual([
+      'backend/cmd/idmagic reaches gateway package backend/upstreamoauth/selfhost: backend/cmd/idmagic -> backend/oauth2 -> backend/upstreamoauth/selfhost',
     ])
+  })
+
+  it('ゲートウェイの問い合わせが IdMagic のスキーマを使うことを拒否する', () => {
+    expect(messages(SOURCES, [{ ...QUERIES[0]!, schemas: ['infra/schema/postgres.sql'] }])).toEqual(
+      ['backend/mcpgateway/db queries the IdMagic schema infra/schema/postgres.sql'],
+    )
   })
 })

@@ -14,7 +14,7 @@ import (
 // CodeInvalidParams は JSON-RPC の不正な引数のエラーコードである。
 const CodeInvalidParams = -32602
 
-// ToolsListPage は上流の一ページを検査し、keep が真を返す名前の定義と次のカーソルを返す (REQ-OAUTH2-130)。
+// ToolsListPage は上流の一ページを検査し、keep が真を返す名前の定義と次のカーソルを返す (REQ-MCPGATEWAY-034)。
 // 応答の検査は FilterToolsListResponse と同じで、本文は閉じる。
 func ToolsListPage(response *http.Response, id json.RawMessage, keep func(name string) bool) ([]json.RawMessage, *string, error) {
 	if response == nil || response.Body == nil {
@@ -54,7 +54,7 @@ func WithToolsListCursor(body []byte, cursor string) ([]byte, error) {
 	return withParam(body, "cursor", cursor)
 }
 
-// WithToolName は検査済みの tools/call の要求の本文の params.name だけを変えた本文を返す (REQ-OAUTH2-131)。
+// WithToolName は検査済みの tools/call の要求の本文の params.name だけを変えた本文を返す (REQ-MCPGATEWAY-034)。
 func WithToolName(body []byte, name string) ([]byte, error) {
 	return withParam(body, "name", name)
 }

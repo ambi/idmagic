@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-//spec:covers REQ-OAUTH2-095: 取得は非公開アドレスへ接続せず、リダイレクトを追わず、上限を超えた本文を失敗にする。
+//spec:covers REQ-OAUTH2-137: 取得は非公開アドレスへ接続せず、リダイレクトを追わず、上限を超えた本文を失敗にする。
 func TestFetcherRejectsUnsafeDestinationsAndResponses(t *testing.T) {
 	redirected := false
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

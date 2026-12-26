@@ -3,7 +3,6 @@ package domain
 import (
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 )
 
@@ -353,7 +352,7 @@ type DeviceAuthorizationDenied struct {
 func (e *DeviceAuthorizationDenied) EventType() string     { return "DeviceAuthorizationDenied" }
 func (e *DeviceAuthorizationDenied) OccurredAt() time.Time { return e.At }
 
-// ResourceAccessEvaluated は承認の API とマネージド型 Gateway の判定の結果 (REQ-OAUTH2-062)。
+// ResourceAccessEvaluated は承認の API の判定の結果 (REQ-OAUTH2-062)。
 // 資源の識別子は残さない。資源の相関は AccessControl の FgaCheckEvaluated が担う。
 type ResourceAccessEvaluated struct {
 	At         time.Time `json:"-"`
@@ -378,12 +377,6 @@ type ResourceAccessEvaluated struct {
 	ApprovalRequestID string `json:"approvalRequestId,omitempty"`
 	OperationDigest   string `json:"operationDigest,omitempty"`
 	Replayed          bool   `json:"replayed,omitempty"`
-	// 以下は適用した Gateway の規則の相関。トークンと割当の判定を通った評価だけが持つ。
-	GatewayRuleVersion string `json:"gatewayRuleVersion,omitempty"`
-	GatewayRuleOutcome string `json:"gatewayRuleOutcome,omitempty"`
-	// 以下は超えた上限。応答では語らず、管理者が監査で確かめる。
-	ExceededLimitBy            []rules.LimitUnit `json:"exceededLimitBy,omitempty"`
-	ExceededLimitWindowSeconds int               `json:"exceededLimitWindowSeconds,omitempty"`
 }
 
 func (e *ResourceAccessEvaluated) EventType() string     { return "ResourceAccessEvaluated" }
@@ -484,21 +477,6 @@ type AgentGuardrailPolicyChanged struct {
 
 func (e *AgentGuardrailPolicyChanged) EventType() string     { return "AgentGuardrailPolicyChanged" }
 func (e *AgentGuardrailPolicyChanged) OccurredAt() time.Time { return e.At }
-
-// McpToolDiscoveryAttempted は管理者が公開された MCP サーバーから PRM と tools/list を取得したことである
-// (REQ-OAUTH2-095)。トークンと応答の本文は含めない。
-type McpToolDiscoveryAttempted struct {
-	At               time.Time `json:"-"`
-	TenantID         string    `json:"tenantId"`
-	ActorUserID      string    `json:"actorUserId"`
-	ResourceServerID string    `json:"resourceServerId"`
-	Resource         string    `json:"resource"`
-	MetadataStatus   string    `json:"metadataStatus"`
-	ToolsStatus      string    `json:"toolsStatus"`
-}
-
-func (e *McpToolDiscoveryAttempted) EventType() string     { return "McpToolDiscoveryAttempted" }
-func (e *McpToolDiscoveryAttempted) OccurredAt() time.Time { return e.At }
 
 // PermissionImpactChanged は登録者による影響度の申告の変更前後である。
 type PermissionImpactChanged struct {

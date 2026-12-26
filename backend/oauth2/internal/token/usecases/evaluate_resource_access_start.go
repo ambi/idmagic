@@ -49,9 +49,6 @@ func resolveStartedApproval(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
 	token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, in ResourceAccessRequest, now time.Time,
 ) (startedApprovalOutcome, error) {
-	if deps.Approvals == nil {
-		return startedApprovalOutcome{}, ErrResourceAccessNotConfigured
-	}
 	deny := func(reason string) (startedApprovalOutcome, error) {
 		decision := denyApproval(server, in, reason)
 		return startedApprovalOutcome{deny: &decision}, nil
@@ -90,11 +87,7 @@ func resolveStartedApproval(
 	if subject.Type != "user" {
 		return deny(oauthdomain.ReasonApprovalRequired)
 	}
-	toolName := ""
-	if in.ResourceType == spec.ResourceTypeMcpOperation && in.Relation == spec.RelationMcpInvoke {
-		toolName = in.ResourceID
-	}
-	return startApproval(ctx, deps, server, token, binding, digest, in, now, toolName)
+	return startApproval(ctx, deps, server, token, binding, digest, in, now)
 }
 
 // referable は、参照した承認が評価した登録の、同じ利用者、クライアント、Agent の評価で起票したものかを返す。
@@ -106,7 +99,7 @@ func referable(rec *approvaldomain.ApprovalRequest, server *oauthdomain.McpResou
 
 func startApproval(
 	ctx context.Context, deps ResourceAccessDeps, server *oauthdomain.McpResourceServer,
-	token *oauthports.IntrospectionResult, binding approvaldomain.OperationBinding, digest string, in ResourceAccessRequest, now time.Time, toolName string,
+	token *oauthports.IntrospectionResult, binding approvaldomain.OperationBinding, digest string, in ResourceAccessRequest, now time.Time,
 ) (startedApprovalOutcome, error) {
 	if deps.ApprovalURL == "" {
 		return startedApprovalOutcome{}, ErrResourceAccessNotConfigured
@@ -119,7 +112,7 @@ func startApproval(
 	details := approvalRemediation(server, in)
 	operationDigest := approvaldomain.OperationStartDigest(binding, digest)
 	rec := &approvaldomain.ApprovalRequest{
-		ToolName: toolName,
+		ToolName: in.ResourceID,
 		ID:       id, TenantID: tenantports.TenantID(ctx), ClientID: token.ClientID, AgentID: optionalPointer(token.AgentID), UserID: token.Sub,
 		AuthorizationDetails: details, State: spec.ApprovalPending,
 		Initiator: approvaldomain.InitiatedByResourceServer, ResourceServerID: &server.ID, OperationDigest: &operationDigest,

@@ -9,7 +9,7 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2/internal/testing_contract"
 )
 
-//spec:covers REQ-OAUTH2-085: メモリの条件付き保存は古い操作を復活させない。
+//spec:covers REQ-OAUTH2-052: メモリの条件付き保存は古い操作を復活させない。
 func TestMcpCatalogCAS(t *testing.T) {
 	testing_contract.RunMcpCatalogCAS(t, NewMcpResourceServerRepository(), "tenant-1", "catalog-cas", time.Now().UTC().Truncate(time.Microsecond))
 }

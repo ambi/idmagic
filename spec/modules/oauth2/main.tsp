@@ -1219,11 +1219,6 @@ model GetAdminMcpResourceServerError404 {
   @body body: GetAdminMcpResourceServerError404Body;
 }
 
-model McpResourceServerTemporarilyUnavailable {
-  @statusCode statusCode: 503;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.McpResourceServerTemporarilyUnavailableError;
-}
 
 @doc("管理者が、自身のテナントの McpResourceServer を読む。他のテナントの登録は存在しないものとして扱う。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:read"])
@@ -1234,135 +1229,6 @@ op GetAdminMcpResourceServer(
   @path id: string
 ): GetAdminMcpResourceServerSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | GetAdminMcpResourceServerError403 | GetAdminMcpResourceServerError404;
 
-model DiscoverAdminMcpResourceServerToolsSuccess_200 {
-  @statusCode statusCode: 200;
-  @header cacheControl: "no-store";
-  @body body: IdMagic.Contract.McpToolDiscoveryResult;
-}
-
-model DiscoverAdminMcpResourceServerToolsError429 {
-  @statusCode statusCode: 429;
-  @header contentType: "application/json";
-  @header cacheControl: "no-store";
-  @doc("本文の retry_after_seconds と同じ再試行待ち時間（秒）。")
-  @header("Retry-After") retryAfter: int32;
-  @body body: IdMagic.Contract.RateLimitedError;
-}
-
-@doc("管理者が、Gateway の上流から Protected Resource Metadata を取得し、IdMagic を認可サーバーとして宣言していれば一覧取得用のトークンで `tools/list` を取得して、Gateway の規則の候補として返す（REQ-OAUTH2-095）。宛先は、セルフホスト型では上流の接続先の `resource`、マネージド型では `token_exchange` の上流 URL である。登録と規則は変えない。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
-@TypeSpec.OpenAPI.operationId("DiscoverAdminMcpGatewayUpstreamTools")
-@route("/api/admin/v1/mcp-gateways/{id}/upstreams/{path}/tool-discovery")
-@post
-op DiscoverAdminMcpGatewayUpstreamTools(
-  @path id: string,
-  @path path: string
-): DiscoverAdminMcpResourceServerToolsSuccess_200 | AdminMcpGatewayError400 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError404 | DiscoverAdminMcpResourceServerToolsError429 | McpResourceServerTemporarilyUnavailable;
-
-model ListAdminMcpGatewaysSuccess_200 {
-  @statusCode statusCode: 200;
-  @body body: IdMagic.Contract.McpGatewayListResponse;
-}
-
-model AdminMcpGatewaySuccess_200 {
-  @statusCode statusCode: 200;
-  @body body: IdMagic.Contract.McpGatewayResponse;
-}
-
-model CreateAdminMcpGatewaySuccess_201 {
-  @statusCode statusCode: 201;
-  @body body: IdMagic.Contract.McpGatewayResponse;
-}
-
-model DeleteAdminMcpGatewaySuccess_204 {
-  @statusCode statusCode: 204;
-}
-
-union AdminMcpGatewayError400Body {
-  IdMagic.Contract.InvalidRequestError,
-  IdMagic.Contract.InvalidMcpGatewayError,
-}
-
-model AdminMcpGatewayError400 {
-  @statusCode statusCode: 400;
-  @header contentType: "application/problem+json";
-  @body body: AdminMcpGatewayError400Body;
-}
-
-union AdminMcpGatewayError403Body {
-  IdMagic.Contract.CsrfFailedError,
-  IdMagic.Contract.InsufficientScopeError,
-  IdMagic.Contract.InvalidOriginError,
-  IdMagic.Contract.AccessDeniedError,
-}
-
-model AdminMcpGatewayError403 {
-  @statusCode statusCode: 403;
-  @header contentType: "application/problem+json";
-  @body body: AdminMcpGatewayError403Body;
-}
-
-model AdminMcpGatewayError404 {
-  @statusCode statusCode: 404;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.McpGatewayNotFoundError;
-}
-
-model AdminMcpGatewayError409 {
-  @statusCode statusCode: 409;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.McpGatewayConflictError;
-}
-
-model AdminMcpGatewayError422 {
-  @statusCode statusCode: 422;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.ProblemDetails;
-}
-
-@doc("管理者が、自身のテナントの McpGateway を一覧する（REQ-OAUTH2-127）。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:read"])
-@TypeSpec.OpenAPI.operationId("ListAdminMcpGateways")
-@route("/api/admin/v1/mcp-gateways")
-@get
-op ListAdminMcpGateways(): ListAdminMcpGatewaysSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403;
-
-@doc("管理者が、自身のテナントの McpGateway を読む。他のテナントの Gateway は存在しないものとして扱う（REQ-OAUTH2-127）。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:read"])
-@TypeSpec.OpenAPI.operationId("GetAdminMcpGateway")
-@route("/api/admin/v1/mcp-gateways/{id}")
-@get
-op GetAdminMcpGateway(
-  @path id: string
-): AdminMcpGatewaySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError404 | McpResourceServerTemporarilyUnavailable;
-
-@doc("管理者が、自身のテナントに McpGateway を登録する（REQ-OAUTH2-127）。`upstream_oauth` の上流を API アクセストークンで保存するには `connectors:write` も要る。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
-@TypeSpec.OpenAPI.operationId("CreateAdminMcpGateway")
-@route("/api/admin/v1/mcp-gateways")
-@post
-op CreateAdminMcpGateway(
-  @body body: IdMagic.Contract.McpGatewayRequest
-): CreateAdminMcpGatewaySuccess_201 | AdminMcpGatewayError400 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError422 | McpResourceServerTemporarilyUnavailable;
-
-@doc("管理者が、McpGateway の名前、Gateway のクライアント、上流、集約を更新する。配置方法は変えられない（REQ-OAUTH2-127）。`upstream_oauth` の上流を API アクセストークンで保存するには `connectors:write` も要る。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
-@TypeSpec.OpenAPI.operationId("UpdateAdminMcpGateway")
-@route("/api/admin/v1/mcp-gateways/{id}")
-@patch
-op UpdateAdminMcpGateway(
-  @path id: string,
-  @body body: IdMagic.Contract.McpGatewayRequest
-): AdminMcpGatewaySuccess_200 | AdminMcpGatewayError400 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403 | AdminMcpGatewayError404 | AdminMcpGatewayError409 | AdminMcpGatewayError422 | McpResourceServerTemporarilyUnavailable;
-
-@doc("管理者が McpGateway を削除する。以降、その公開 URL への要求と、その Gateway のクライアントの評価を拒否する。接続先は削除しない（REQ-OAUTH2-127）。")
-@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
-@TypeSpec.OpenAPI.operationId("DeleteAdminMcpGateway")
-@route("/api/admin/v1/mcp-gateways/{id}")
-@delete
-op DeleteAdminMcpGateway(
-  @path id: string
-): DeleteAdminMcpGatewaySuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | AdminMcpGatewayError403;
 
 model CreateAdminMcpResourceServerSuccess_201 {
   @statusCode statusCode: 201;
@@ -1372,7 +1238,6 @@ model CreateAdminMcpResourceServerSuccess_201 {
 union CreateAdminMcpResourceServerError400Body {
   IdMagic.Contract.InvalidRequestError,
   IdMagic.Contract.InvalidMcpResourceServerError,
-  IdMagic.Contract.InvalidMcpGatewayError,
 }
 
 model CreateAdminMcpResourceServerError400 {
@@ -1396,10 +1261,6 @@ model CreateAdminMcpResourceServerError403 {
 
 union CreateAdminMcpResourceServerError409Body {
   IdMagic.Contract.McpResourceServerExistsError,
-  IdMagic.Contract.McpGatewayConflictError,
-  IdMagic.Contract.UpstreamOAuthConnectorConflictError,
-  IdMagic.Contract.UpstreamOAuthAuthorizationServerChangedError,
-  IdMagic.Contract.UpstreamOAuthClientRegistrationFailedError,
 }
 
 model CreateAdminMcpResourceServerError409 {
@@ -1408,14 +1269,14 @@ model CreateAdminMcpResourceServerError409 {
   @body body: CreateAdminMcpResourceServerError409Body;
 }
 
-@doc("管理者が、自身のテナントに McpResourceServer を登録する。`resource` はテナントの中で一意でなければならない。`relay` を指定すると、マネージド型の Gateway の上流も一体に保存する（REQ-OAUTH2-140）。`upstream_oauth` の `relay` を API アクセストークンで指定するには `connectors:write` も要る。")
+@doc("管理者が、自身のテナントに McpResourceServer を登録する。`resource` はテナントの中で一意でなければならない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("CreateAdminMcpResourceServer")
 @route("/api/admin/v1/mcp-resource-servers")
 @post
 op CreateAdminMcpResourceServer(
   @body body: IdMagic.Contract.McpResourceServerRequest
-): CreateAdminMcpResourceServerSuccess_201 | CreateAdminMcpResourceServerError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminMcpResourceServerError403 | CreateAdminMcpResourceServerError409 | McpResourceServerTemporarilyUnavailable | {
+): CreateAdminMcpResourceServerSuccess_201 | CreateAdminMcpResourceServerError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminMcpResourceServerError403 | CreateAdminMcpResourceServerError409 | {
   @statusCode statusCode: 422;
   @header contentType: "application/problem+json";
   @body body: IdMagic.Contract.ProblemDetails;
@@ -1460,7 +1321,7 @@ model UpdateAdminMcpResourceServerError404 {
   @body body: UpdateAdminMcpResourceServerError404Body;
 }
 
-@doc("管理者が、McpResourceServer の名前、スコープ、または状態を更新する。正規の URI である `resource` は変えられない。")
+@doc("管理者が、McpResourceServer の名前、スコープ、承認と交換の設定、または状態を更新する。正規の URI である `resource` は変えられない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("UpdateAdminMcpResourceServer")
 @route("/api/admin/v1/mcp-resource-servers/{id}")
@@ -1497,18 +1358,14 @@ model DeleteAdminMcpResourceServerError403 {
   @body body: DeleteAdminMcpResourceServerError403Body;
 }
 
-@doc("管理者が McpResourceServer を削除する。以降、そのリソースを指定する新たな発行は `invalid_target` で拒否する。発行済みのトークンは、期限が切れるまで有効なままである。Gateway の上流か集約が参照している接続先は 409 で拒否する（REQ-OAUTH2-128）。")
+@doc("管理者が McpResourceServer を削除する。以降、そのリソースを指定する新たな発行は `invalid_target` で拒否する。発行済みのトークンは、期限が切れるまで有効なままである。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["mcp-resource-servers:write"])
 @TypeSpec.OpenAPI.operationId("DeleteAdminMcpResourceServer")
 @route("/api/admin/v1/mcp-resource-servers/{id}")
 @delete
 op DeleteAdminMcpResourceServer(
   @path id: string
-): DeleteAdminMcpResourceServerSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminMcpResourceServerError403 | {
-  @statusCode statusCode: 409;
-  @header contentType: "application/problem+json";
-  @body body: IdMagic.Contract.McpResourceServerInUseError;
-};
+): DeleteAdminMcpResourceServerSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | DeleteAdminMcpResourceServerError403;
 
 model ListAdminCrossAppAccessIssuePoliciesSuccess_200 {
   @statusCode statusCode: 200;
@@ -2193,47 +2050,7 @@ op PutAdminAgentGuardrailDefault(
 @delete
 op DeleteAdminAgentGuardrailDefault(): AgentGuardrailDeleted_204 | IdMagic.Contract.AuthenticationRequiredResponse | AgentGuardrailWriteError403;
 
-model HostedMcpSuccess {
-  @statusCode statusCode: 200;
-  @header contentType: "application/json" | "text/event-stream";
-  @body body: unknown;
-}
 
-@doc("MCP の JSON-RPC エラー。上流の接続の復旧を案内する 403 では error.data.upstream_connection に reason（connection_required、reauthorization_required、upstream_credentials_rejected）、connector_id、正規 issuer の /account/connections を指す uri を含める（REQ-OAUTH2-101）。")
-model HostedMcpFailure {
-  @statusCode statusCode: 400 | 401 | 403 | 404 | 405 | 413 | 415 | 429 | 502 | 503;
-  @body body: unknown;
-}
-
-@doc("公開 URL のメタデータを返せない。登録がないか、ゲートウェイを使えない。")
-model HostedMcpMetadataFailure {
-  @statusCode statusCode: 404 | 503;
-  @body body: unknown;
-}
-
-@doc("マネージド型の MCP の要求を、公開パスの上流か集約で評価し、上流へ一回だけ転送する（REQ-OAUTH2-092、REQ-OAUTH2-130、REQ-OAUTH2-131）。")
-@TypeSpec.OpenAPI.operationId("HostedMcpRequest")
-@route("/mcp/{path}")
-@post
-op HostedMcpRequest(@path path: string, @body body: unknown): HostedMcpSuccess | HostedMcpFailure;
-
-@doc("マネージド型の公開 URL と認可サーバーのメタデータを返す（REQ-OAUTH2-092）。")
-@TypeSpec.OpenAPI.operationId("HostedMcpMetadata")
-@route("/.well-known/oauth-protected-resource/mcp/{path}")
-@get
-op HostedMcpMetadata(@path path: string): {
-  @statusCode statusCode: 200;
-  @body body: IdMagic.Contract.ProtectedResourceMetadata;
-} | HostedMcpMetadataFailure;
-
-@doc("経路形式の resource に対応する、origin 直下の RFC 9728 メタデータ。")
-@TypeSpec.OpenAPI.operationId("HostedMcpPathMetadata")
-@route("/.well-known/oauth-protected-resource/realms/{tenant_id}/mcp/{path}")
-@get
-op HostedMcpPathMetadata(@path tenant_id: string, @path path: string): {
-  @statusCode statusCode: 200;
-  @body body: IdMagic.Contract.ProtectedResourceMetadata;
-} | HostedMcpMetadataFailure;
 
 }
 

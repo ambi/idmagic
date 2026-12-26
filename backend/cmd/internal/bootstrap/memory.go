@@ -22,7 +22,6 @@ import (
 	"github.com/ambi/idmagic/backend/oauth2"
 	"github.com/ambi/idmagic/backend/provisioning"
 	"github.com/ambi/idmagic/backend/shared/spec"
-	"github.com/ambi/idmagic/backend/upstreamoauth"
 
 	"github.com/ambi/idmagic/backend/saml"
 	seedingdomain "github.com/ambi/idmagic/backend/seeding/domain"
@@ -105,7 +104,6 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 		Application:      applicationModule,
 		SignInPolicy:     signInPolicyModule,
 		Provisioning:     provisioningModule,
-		UpstreamOAuth:    upstreamoauth.NewMemoryModule(),
 		WorkloadIdentity: workloadidentity.NewMemoryModule(),
 		SharedSignals:    sharedSignalsModule,
 		AccessControl:    accesscontrol.NewMemoryModule(),

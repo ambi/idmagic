@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +17,7 @@ import (
 const discoveryTimeout = 15 * time.Second
 
 // clientName は、認可サーバーが同意画面で示すクライアントの名前である。
-const clientName = "IdMagic"
+const clientName = "MCP Gateway"
 
 var (
 	// ErrInvalidDiscoveryTarget は、中継先が HTTPS の公開 URL でないことを表す。外へは接続していない。
@@ -29,14 +28,14 @@ var (
 	ErrClientRegistrationFailed = errors.New("client registration failed")
 )
 
-// CallbackURI はコネクタのリダイレクト URL である。
-func CallbackURI(tenantIssuer, connectorID string) string {
-	return strings.TrimRight(tenantIssuer, "/") + "/api/upstream-oauth/v1/callback/" + url.PathEscape(connectorID)
-}
-
-// ClientDocumentURL は、クライアント ID を兼ねるコネクタの文書の URL である (REQ-UPSTREAMOAUTH-022)。
-func ClientDocumentURL(tenantIssuer, connectorID string) string {
-	return strings.TrimRight(tenantIssuer, "/") + "/api/upstream-oauth/v1/clients/" + url.PathEscape(connectorID)
+// ClientURLs は、認可サーバーへ登録するクライアントの URL を、コネクタの ID から決める。
+type ClientURLs struct {
+	// Public はクライアントの公開の基底 URL で、認可サーバーが文書を読めるかの判断に使う。
+	Public string
+	// Callback はコネクタのリダイレクト URL を返す。
+	Callback func(connectorID string) string
+	// Document は、クライアント ID を兼ねるコネクタの文書の URL を返す (REQ-UPSTREAMOAUTH-022)。
+	Document func(connectorID string) string
 }
 
 // ClientDocument は認可サーバーが読むクライアント ID の文書である。
@@ -50,7 +49,7 @@ type ClientDocument struct {
 }
 
 // GetClientDocument は、文書で登録した有効なコネクタの文書を返す (REQ-UPSTREAMOAUTH-022)。
-func GetClientDocument(ctx context.Context, deps Deps, tenantID, tenantIssuer, connectorID string) (*ClientDocument, error) {
+func GetClientDocument(ctx context.Context, deps Deps, tenantID string, urls ClientURLs, connectorID string) (*ClientDocument, error) {
 	connector, err := activeConnector(ctx, deps, tenantID, connectorID)
 	if err != nil {
 		return nil, err
@@ -59,7 +58,7 @@ func GetClientDocument(ctx context.Context, deps Deps, tenantID, tenantIssuer, c
 		return nil, ErrConnectorNotFound
 	}
 	return &ClientDocument{
-		ClientID: ClientDocumentURL(tenantIssuer, connectorID), ClientName: clientName, RedirectURIs: []string{CallbackURI(tenantIssuer, connectorID)},
+		ClientID: urls.Document(connectorID), ClientName: clientName, RedirectURIs: []string{urls.Callback(connectorID)},
 		GrantTypes: []string{"authorization_code", "refresh_token"}, ResponseTypes: []string{"code"},
 		TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodNone,
 	}, nil
@@ -155,6 +154,7 @@ func firstDocument(ctx context.Context, client upstreamoauthports.DiscoveryClien
 // 手入力した資格情報で、両方が空なら自動で登録する。
 type DiscoveredConnectorInput struct {
 	TenantID, TenantIssuer, Name, UpstreamURL string
+	ClientURLs                                ClientURLs
 	// ConfirmedIssuer は管理者が検出の結果で確かめた発行者である。
 	ConfirmedIssuer        string
 	ClientID, ClientSecret string
@@ -193,22 +193,22 @@ func CreateDiscoveredConnector(ctx context.Context, deps Deps, in DiscoveredConn
 	if in.ClientID != "" {
 		connector.RegistrationMethod = upstreamoauthdomain.RegistrationManual
 		connector.ClientID, connector.ClientSecret, connector.TokenEndpointAuthMethod = in.ClientID, in.ClientSecret, server.SecretAuthMethod()
-	} else if err := registerClient(ctx, deps, &connector, *server, in.TenantIssuer); err != nil {
+	} else if err := registerClient(ctx, deps, &connector, *server, in.ClientURLs); err != nil {
 		return nil, err
 	}
 	return saveNewConnector(ctx, deps, connector)
 }
 
-func registerClient(ctx context.Context, deps Deps, connector *upstreamoauthdomain.Connector, server upstreamoauthdomain.DiscoveredServer, tenantIssuer string) error {
-	connector.RegistrationMethod = server.Registration(tenantIssuer)
+func registerClient(ctx context.Context, deps Deps, connector *upstreamoauthdomain.Connector, server upstreamoauthdomain.DiscoveredServer, urls ClientURLs) error {
+	connector.RegistrationMethod = server.Registration(urls.Public)
 	switch connector.RegistrationMethod {
 	case upstreamoauthdomain.RegistrationMetadataDocument:
-		connector.ClientID, connector.TokenEndpointAuthMethod = ClientDocumentURL(tenantIssuer, connector.ID), upstreamoauthdomain.AuthMethodNone
+		connector.ClientID, connector.TokenEndpointAuthMethod = urls.Document(connector.ID), upstreamoauthdomain.AuthMethodNone
 		return nil
 	case upstreamoauthdomain.RegistrationDynamic:
 		connector.TokenEndpointAuthMethod, _ = server.DynamicAuthMethod()
 		registered, err := deps.Discovery.RegisterClient(ctx, upstreamoauthports.ClientRegistration{
-			Endpoint: server.RegistrationEndpoint, ClientName: clientName, RedirectURI: CallbackURI(tenantIssuer, connector.ID), AuthMethod: connector.TokenEndpointAuthMethod,
+			Endpoint: server.RegistrationEndpoint, ClientName: clientName, RedirectURI: urls.Callback(connector.ID), AuthMethod: connector.TokenEndpointAuthMethod,
 		})
 		if errors.Is(err, upstreamoauthports.ErrClientRegistrationRefused) {
 			return ErrClientRegistrationFailed

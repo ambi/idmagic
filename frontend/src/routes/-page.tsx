@@ -1,6 +1,5 @@
 import { useEffect, type ReactNode } from 'react'
 import { adminNavPageLabels } from '../lib/adminNav'
-import { gatewayNavPageLabels } from '../lib/gatewayNav'
 import { type Locale, useLocale } from '../lib/i18n'
 
 // markPage は描画したページ種別を <meta name="idmagic:page"> で DOM に表明する。
@@ -22,7 +21,6 @@ function markPage(kind: string) {
 const BRAND = 'IdMagic'
 const ADMIN = `${BRAND} 管理コンソール`
 const ACCOUNT = `${BRAND} マイページ`
-const GATEWAY = `${BRAND} ゲートウェイ コンソール`
 const SYSTEM = `${BRAND} システム管理`
 
 // メニューから開く管理画面の題名は、メニューの項目名から作る (REQ-FRONTEND-010)。
@@ -86,14 +84,6 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-identity-provider-create': `外部 ID プロバイダーを追加 | ${ADMIN}`,
   'admin-identity-provider-edit': `外部 ID プロバイダーを編集 | ${ADMIN}`,
   'admin-tenant-attribute-create': `ユーザー属性を追加 | ${ADMIN}`,
-  // ゲートウェイ コンソール
-  ...navTitles(gatewayNavPageLabels('ja'), GATEWAY),
-  'gateway-server-create': `MCP サーバーを追加 | ${GATEWAY}`,
-  'gateway-server-detail': `MCP サーバー | ${GATEWAY}`,
-  'gateway-aggregation-create': `集約を追加 | ${GATEWAY}`,
-  'gateway-aggregation-detail': `集約 | ${GATEWAY}`,
-  'gateway-self-hosted-create': `ゲートウェイを登録 | ${GATEWAY}`,
-  'gateway-self-hosted-detail': `自分で運用するゲートウェイ | ${GATEWAY}`,
   // マイページ
   'account-home': `アカウント情報 | ${ACCOUNT}`,
   'account-profile': `プロフィール | ${ACCOUNT}`,
@@ -132,13 +122,6 @@ const PAGE_TITLES_JA: Record<string, string> = {
 const PAGE_TITLES_EN: Record<string, string> = {
   ...Object.fromEntries(Object.keys(PAGE_TITLES_JA).map((kind) => [kind, `${kind} | ${BRAND}`])),
   ...navTitles(adminNavPageLabels('en'), `${BRAND} Admin Console`),
-  ...navTitles(gatewayNavPageLabels('en'), `${BRAND} Gateway Console`),
-  'gateway-server-create': `Add MCP server | ${BRAND} Gateway Console`,
-  'gateway-server-detail': `MCP server | ${BRAND} Gateway Console`,
-  'gateway-aggregation-create': `Add aggregation | ${BRAND} Gateway Console`,
-  'gateway-aggregation-detail': `Aggregation | ${BRAND} Gateway Console`,
-  'gateway-self-hosted-create': `Register gateway | ${BRAND} Gateway Console`,
-  'gateway-self-hosted-detail': `Self-hosted gateway | ${BRAND} Gateway Console`,
   'admin-wag-providers': `WAG providers | ${BRAND} Admin Console`,
   'admin-wag-provider-create': `Register WAG provider | ${BRAND} Admin Console`,
   'admin-wag-provider-detail': `WAG provider details | ${BRAND} Admin Console`,

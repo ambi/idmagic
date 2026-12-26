@@ -4,7 +4,7 @@ import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 export const SQLC_CONFIG_PATH = 'sqlc.yaml'
 
 export type SqlcQueryInput = {
-  schema: string
+  schemas: string[]
   packagePath: string
   files: string[]
 }
@@ -16,9 +16,14 @@ export async function sqlcQueryInputs(snapshot: WorkspaceSnapshot): Promise<Sqlc
   }
   const inputs: SqlcQueryInput[] = []
   for (const entry of config.sql ?? []) {
-    if (typeof entry.schema !== 'string' || typeof entry.queries !== 'string') {
+    const schemas = [entry.schema].flat()
+    if (
+      schemas.length === 0 ||
+      !schemas.every((path) => typeof path === 'string') ||
+      typeof entry.queries !== 'string'
+    ) {
       throw new Error(
-        `${SQLC_CONFIG_PATH}: every sql entry needs one schema path and one queries path`,
+        `${SQLC_CONFIG_PATH}: every sql entry needs schema paths and one queries path`,
       )
     }
     const queries = entry.queries.replace(/\/+$/, '')
@@ -26,7 +31,7 @@ export async function sqlcQueryInputs(snapshot: WorkspaceSnapshot): Promise<Sqlc
       ? [queries]
       : (await snapshot.files(queries)).filter((path) => path.endsWith('.sql'))
     inputs.push({
-      schema: entry.schema,
+      schemas,
       packagePath: queries.endsWith('.sql') ? queries.split('/').slice(0, -1).join('/') : queries,
       files,
     })

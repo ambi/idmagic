@@ -107,7 +107,6 @@ func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "approval requests do not accept rule results or exchange resources"))
 	}
-	in.ApprovalRequired = true
 	in.RequiredScopes = strings.Fields(form("required_scopes"))
 	if len(in.RequiredScopes) > rules.MaxScopes {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
@@ -130,10 +129,10 @@ func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 		return nil
 	}
 	decision, err := tokenusecases.EvaluateResourceAccess(c.Request().Context(), tokenusecases.ResourceAccessDeps{
-		Servers: d.McpResourceServerRepo, Gateways: d.McpGatewayRepo,
+		Servers: d.McpResourceServerRepo,
 		Tokens:  tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()},
 		Clients: d.ClientRepo, Relations: d.RelationChecker, Replay: d.DpopReplayStore,
-		Approvals: d.ApprovalRequestStore, Limiter: d.RateLimiter, Emit: d.Emit,
+		Approvals: d.ApprovalRequestStore, Emit: d.Emit,
 		Recipients: d.UserRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
 	}, in, time.Now().UTC())

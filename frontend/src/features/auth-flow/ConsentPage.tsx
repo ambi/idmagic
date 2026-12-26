@@ -24,14 +24,12 @@ export function ConsentPage({
   clientName,
   scopes,
   authorizationDetails = [],
-  aggregationResourceNames = [],
   scopeHints = {},
 }: {
   csrfToken: string
   clientName: string
   scopes: string[]
   authorizationDetails?: ConsentDetailView[]
-  aggregationResourceNames?: string[]
   scopeHints?: ScopeHints
 }) {
   const t = useDictionary(consentPageDictionary)
@@ -99,12 +97,6 @@ export function ConsentPage({
           </div>
 
           <div className="p-4">
-            {aggregationResourceNames.length > 0 && (
-              <section className="mb-4">
-                <h3 className="font-semibold">{t.aggregationConnections}</h3>
-                <p className="text-sm">{aggregationResourceNames.join(', ')}</p>
-              </section>
-            )}
             <p className="mb-3 text-xs font-bold uppercase tracking-[0.09em] text-slate-500">
               {t.sharedInformation}
             </p>

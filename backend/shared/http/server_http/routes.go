@@ -37,8 +37,6 @@ import (
 	"github.com/ambi/idmagic/backend/saml"
 	"github.com/ambi/idmagic/backend/shared/http/server_http/applicationdeps"
 	"github.com/ambi/idmagic/backend/shared/http/server_http/sourcingdeps"
-	"github.com/ambi/idmagic/backend/upstreamoauth"
-	upstreamoauthmanaged "github.com/ambi/idmagic/backend/upstreamoauth/managed"
 
 	"github.com/ambi/idmagic/backend/shared/http/server_http/tenancydeps"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
@@ -120,7 +118,6 @@ type Deps struct {
 	Jobs                            jobs.Module
 	Provisioning                    provisioning.Module
 	ProvisioningTargetClientFactory provisioning.TargetClientFactory
-	UpstreamOAuth                   upstreamoauth.Module
 	WorkloadIdentity                workloadidentity.Module
 	SharedSignals                   sharedsignals.Module
 	AccessControl                   accesscontrol.Module
@@ -132,7 +129,6 @@ func Register(e *echo.Echo, d Deps) {
 		Metrics: d.Metrics, Contract: d.Contract,
 	})
 	d.OAuth2 = mergeLegacyOAuth2Deps(d.OAuth2, d)
-	d.OAuth2 = d.OAuth2.WithManagedMcpRuntime()
 	d.Authentication = mergeLegacyAuthenticationDeps(d.Authentication, d)
 	d.IdManagement = mergeLegacyIdManagementDeps(d.IdManagement, d)
 	d.Notification = mergeLegacyNotificationDeps(d.Notification, d)
@@ -141,7 +137,6 @@ func Register(e *echo.Echo, d Deps) {
 	}
 	hostTenant, pathTenant := (tenancy.Module{TenantRepo: d.TenantRepo}).HTTPMiddleware(d.Issuer, d.TenantBaseDomain)
 	tenantGroup := support.RegisterTenantRoutes(e, hostTenant, pathTenant, func(g *echo.Group) { registerTenantRoutes(g, d) })
-	d.OAuth2.RegisterMcpPathMetadata(e.Group("/.well-known/oauth-protected-resource/realms/:tenant_id", pathTenant), d.Deps)
 	d.SharedSignals.RegisterPathMetadata(e.Group("/.well-known/ssf-configuration", pathTenant), d.Deps)
 
 	// 制御面の経路は管理発行の API アクセストークンを受けない。
@@ -313,8 +308,6 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		DefaultSignInPolicyRepo: d.SignInPolicy.DefaultRepo,
 	}
 	oauthRoutes := oauth2.RouteDeps{
-		McpForwarder:              upstreamoauthmanaged.McpForwarder(d.UpstreamOAuth, d.Emit),
-		McpConnectors:             upstreamoauthmanaged.McpConnectorRegistrar(d.UpstreamOAuth, d.Emit),
 		WorkloadVerifier:          workloadVerifier,
 		WAGTrust:                  d.WorkloadIdentity.WAGService(),
 		IDJAGTrust:                idJagTrust,
@@ -554,8 +547,6 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		d.OAuth2.ClientAssertionReplayStore)
 
 	d.Provisioning.Register(g, d.Deps, authenticator, d.Application.AssignmentRepo, d.IdManagement.UserRepo, d.IdManagement.GroupRepo, d.ProvisioningTargetClientFactory)
-
-	upstreamoauthmanaged.Register(d.UpstreamOAuth, g, d.Deps, authenticator)
 }
 
 // accountConsentExport は、同意の保存型を本人データに含める表示値へ写す。

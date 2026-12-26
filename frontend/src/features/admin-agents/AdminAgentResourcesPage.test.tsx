@@ -28,10 +28,6 @@ const server: McpResourceServer = {
   state: 'active',
   created_at: '',
   updated_at: '',
-  hosting: {
-    upstream_url: 'https://upstream.example/mcp',
-    authentication: 'token_exchange',
-  },
 }
 const assignment = (subjectID = 'a1', scopes?: string[]) => ({
   resource_type: 'idmagic_mcp_operation',
@@ -42,7 +38,7 @@ const assignment = (subjectID = 'a1', scopes?: string[]) => ({
   ...(scopes ? { scopes } : {}),
 })
 
-const second: McpResourceServer = { ...server, id: 's2', name: 'Calendar', hosting: undefined }
+const second: McpResourceServer = { ...server, id: 's2', name: 'Calendar' }
 const disabled: McpResourceServer = { ...second, id: 's3', name: 'Archive', state: 'disabled' }
 const t = agentResourcesDictionary.en
 const labels = mcpAssignmentsDictionary.en

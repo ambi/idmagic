@@ -20,7 +20,6 @@ RP と SP は公開鍵か証明書を最初の署名より前に取得して保�
 | --- | --- | --- |
 | テナント | System 管理者によるテナントの作成と、IdP の起動時の default テナントの確認 | `signing`、`oidc_signing`、`id_jag_signing`、`ssf_signing`、`xml_federation_signing` の `default` |
 | SAML の追加の IdP プロファイル | 管理者によるプロファイルの作成 | `xml_federation_signing` のプロファイル ID |
-| マネージド型 Gateway の資源登録 | 管理者によるマネージド型の登録 | `mcp_gateway_dpop` の資源登録 ID |
 
 SAML の `default` のプロファイルと WS-Federation は、テナントの `xml_federation_signing` の `default` を使う。
 
@@ -92,7 +91,6 @@ SAML 専用プロファイルのスコープでは、即時のローテーショ
 - System 管理者がテナントを作成したとき、SigningKeys は、作成の応答を返す前に、そのテナントの `signing`、`oidc_signing`、`id_jag_signing`、`ssf_signing`、`xml_federation_signing` の `default` のスコープの `Active` の鍵を作る。
 - IdP が起動したとき、SigningKeys は、default テナントの同じ五つの用途の `default` のスコープのうち、`Active` の鍵がないものの鍵を作る。
 - 管理者が SAML の追加の IdP プロファイルを作成したとき、SigningKeys は、プロファイルを保存する前に、`xml_federation_signing` のそのプロファイルのスコープの `Active` の鍵を作る。
-- 管理者がマネージド型の接続先を登録したとき、SigningKeys は、登録を保存する前に、`mcp_gateway_dpop` のその登録のスコープの `Active` の鍵を作る。
 - クライアントが JWKS、SAML のメタデータ、署名証明書を取得したとき、SigningKeys は、鍵を作らずに作成済みの鍵だけを返す。
 - `Active` の鍵がない用途とスコープの組で署名を要求された場合、SigningKeys は、鍵を作らずに署名を失敗させる。
 - **例**：EX-SIGNINGKEYS-016-01

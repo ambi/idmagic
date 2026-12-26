@@ -25,10 +25,6 @@ const server: McpResourceServer = {
   state: 'active',
   created_at: '',
   updated_at: '',
-  hosting: {
-    upstream_url: 'https://upstream.example/mcp',
-    authentication: 'token_exchange',
-  },
 }
 const users = [{ id: 'u1', preferred_username: 'alice', status: 'active' }] as AdminUser[]
 const groups = [

@@ -14,13 +14,13 @@
 | Seed | `backend/cmd/idmagic-seed` | 初期データを投入する一回限りの管理実行単位 | PostgreSQL に結果を確定する |
 | フロントエンドゲートウェイ | `frontend` | ブラウザー向け画面と同一オリジンの API 中継を提供する | ブラウザーセッション以外の正となる業務状態を保存しない |
 | Directory Connector | `backend/cmd/idmagic-directory-connector` | 利用者の閉域で AD または OpenLDAP を読み、差分を Connector API へ送る | 秘密鍵、登録の情報、差分の位置を手元の状態のディレクトリに置く。IdMagic のデータベースに接続しない |
-| MCP Gateway | `backend/cmd/idmagic-mcp-gateway` | 既存の MCP サーバーの手前で要求を解釈し、IdMagic の評価が許可した要求だけを転送する | 設定ファイルの構成は永続の状態を持たない。管理の構成と上流 OAuth の構成は、ゲートウェイ専用の PostgreSQL に設定と暗号化した資格情報を置く。IdMagic のデータベースに接続しない |
+| MCP Gateway | `backend/cmd/idmagic-mcp-gateway` | 既存の MCP サーバーの手前で要求を解釈し、トークンと規則が許す要求だけを転送する | 設定ファイルの構成は永続の状態を持たない。管理の構成と上流 OAuth の構成は、ゲートウェイ専用の PostgreSQL に設定と暗号化した資格情報を置く。IdMagic のデータベースに接続しない |
 
 API は複数のモジュールを一つのプロセスに組み立てる。
 Directory Connector は IdMagic の運用者ではなく利用者が配置し、仕様は [Directory Connector の実行環境](../../modules/directory-connector/features/runtime.md)が定める。
-MCP Gateway も利用者が配置し、仕様は [MCP Gateway の実行環境](../../modules/mcp-gateway/features/runtime.md)と [MCP Gateway の管理](../../modules/mcp-gateway/features/management.md)が定める。
-この独立した実行単位はセルフホスト型である。
-マネージド型 MCP Gateway は API のプロセスで動作し、仕様は [OAuth2 のマネージド型 MCP Gateway](../../modules/oauth2/features/hosted-mcp.md)が定める。
+MCP Gateway の仕様は [MCP Gateway の実行環境](../../modules/mcp-gateway/features/runtime.md)と [MCP Gateway の管理](../../modules/mcp-gateway/features/management.md)が定める。
+利用者が配置するセルフホスト型と、IdMagic の運用者が複数テナントの構成で配置するマネージド型は、同じ実行単位である。
+どちらも API とは別のプロセスで動き、公開ホスト、DB、鍵を共用しないので、止めても API のログイン、トークンの発行、管理画面は動く。
 Worker と Batch は、長時間処理や再試行を HTTP リクエストから分離する。
 
 ## 実行単位が実装する機能
@@ -106,8 +106,8 @@ Seed は、環境ごとの初期データを宣言したマニフェストを読
 次の Container 図は、デプロイ先に依存しないサーバー側と利用者側の実行単位と通信を示す。
 Container は Docker のコンテナではなく、個別に起動する実行単位を指す。
 エッジでの TLS 終端、スケジューラー、スキーマ適用、初期投入の起動順は、[デプロイメントアーキテクチャの共通トポロジー](deployment.md#共通トポロジー)が扱う。
-Directory Connector と MCP Gateway は利用者が配置し、IdMagic の公開 HTTP エンドポイントを呼び出す。
-MCP クライアントとの TLS 接続は利用者側の前段で終端し、MCP サーバーには MCP Gateway からだけ到達できるようにする。
+Directory Connector は利用者が、MCP Gateway は利用者か IdMagic の運用者が配置し、どちらも IdMagic の公開 HTTP エンドポイントだけを呼び出す。
+MCP クライアントとの TLS 接続は MCP Gateway の前段で終端し、MCP サーバーには MCP Gateway からだけ到達できるようにする。
 利用者の Envoy を執行の位置にする構成では、MCP Gateway は `ext_authz` の判定だけを返し、MCP サーバーへは Envoy からだけ到達できるようにする。
 MCP Gateway に下流の設定があれば、許可した呼び出しごとに IdMagic のトークンエンドポイントで下流宛のトークンを得て、自身の鍵で束縛して MCP サーバーへ渡す。
 各 CLI の通信の詳細は、それぞれの実行環境の文書が定める。
@@ -126,8 +126,9 @@ C4Container
   System_Ext(mcpserver, "保護対象の MCP サーバー", "MCP Gateway からだけ到達")
   System_Ext(mcpclient, "MCP クライアント", "トークンを取得して MCP を利用")
   Container(connector, "Directory Connector", "Go", "利用者の閉域に配置<br/>秘密鍵と差分の位置を手元に保持")
-  Container_Ext(mcptls, "MCP の TLS 終端", "リバースプロキシ", "利用者が配置")
-  Container(mcpgateway, "MCP Gateway", "Go", "利用者が配置<br/>IdMagic の評価結果で要求を執行")
+  Container_Ext(mcptls, "MCP の TLS 終端", "リバースプロキシ", "MCP Gateway の配置先が用意")
+  Container(mcpgateway, "MCP Gateway", "Go", "利用者か IdMagic の運用者が配置<br/>トークンと規則で要求を執行")
+  ContainerDb(gatewaydb, "MCP Gateway の専用 DB", "PostgreSQL", "上流、規則、暗号化した資格情報")
   Person(browser, "利用者と管理者", "ブラウザーから利用")
   Container(front, "フロントエンドゲートウェイ", "idmagic-frontend", "静的アセットの配信と API 中継")
   System_Ext(apps, "連携アプリケーション", "OAuth、OIDC、SAML、SCIM のクライアント")
@@ -145,7 +146,8 @@ C4Container
   Rel(mcpclient, front, "認可とトークン取得", "HTTPS：OAuth")
   Rel(mcpclient, mcptls, "MCP の要求", "HTTPS：Streamable HTTP")
   Rel(mcptls, mcpgateway, "TLS 終端後の要求を中継", "HTTP")
-  Rel(mcpgateway, front, "要求ごとにリソースアクセスを評価", "HTTPS")
+  Rel(mcpgateway, front, "公開鍵の取得、人の承認、トークン交換", "HTTPS")
+  Rel(mcpgateway, gatewaydb, "管理の構成と上流 OAuth の構成で読み書き")
   Rel(mcpgateway, mcpserver, "許可した要求だけを転送", "Streamable HTTP")
   Rel(browser, front, "画面と API を使う", "HTTP")
   Rel(apps, front, "公開 API を使う", "HTTP")
@@ -190,8 +192,9 @@ C4Container
 外部クライアントと上流の IdP は公開 HTTP エンドポイントへ到達し、API と Worker は PostgreSQL を共有する。
 
 Directory Connector は、TLS で保護した LDAP 接続で利用者側のディレクトリを読み、公開入口を通じて Connector API へ登録、接続報告、User の差分を送る。
-MCP クライアントは公開入口からトークンを取得し、利用者側の TLS 終端を経由して MCP Gateway へ要求を送る。
-MCP Gateway は、公開入口を通じてリソースアクセスの評価を要求し、許可された要求だけを MCP サーバーへ転送する。
+MCP クライアントは公開入口からトークンを取得し、MCP Gateway の前段の TLS 終端を経由して MCP Gateway へ要求を送る。
+MCP Gateway は、公開入口から取得した公開鍵でトークンを手元で検証し、許可した要求だけを MCP サーバーへ転送する。
+人の承認と下流へのトークン交換を使う呼び出しだけが、公開入口へ要求を送る。
 Directory Connector と MCP Gateway は、IdMagic の PostgreSQL へ直接接続しない。
 
 モジュール間の同期処理は、公開されたポートを共通の起動処理の組み立て地点で接続する。監査とセキュリティ通知に渡すドメインイベントは同じ組み立て地点の単一の配信点を通り、発行側と消費側を直接依存させない。公開するイベント語彙と互換性は [バックエンド設計](../application/backend.md#モジュール間イベント) で定める。
@@ -203,7 +206,7 @@ API と Worker は共通配信点が検知した変換と追記の失敗を `/me
 
 ## 実行時の規則
 
-- すべてのバックエンド実行単位は共通の起動処理の設定と依存注入を使い、その外で環境変数を直接読まない。利用者の環境で動く Directory Connector と MCP Gateway だけは、共通の起動処理を使わず、自分の設定ファイルを読み、環境変数を読まない。
+- すべてのバックエンド実行単位は共通の起動処理の設定と依存注入を使い、その外で環境変数を直接読まない。単独で配布する Directory Connector と MCP Gateway だけは、共通の起動処理を使わず、自分の設定ファイルを読み、環境変数を読まない。
 - API のレプリカ間で正となる状態を共有メモリに置かない。認証セッション、認可コード、ジョブ、スロットルなどの共有状態は PostgreSQL に置く。
 - HTTP の生存性と準備状態は異なるプローブで表す。データベースへ到達できず新しいリクエストを安全に処理できない API は準備完了にしない。
 - 停止時は新規要求の受け入れを止め、処理中のリクエストまたはジョブへ定めた猶予を与えてから終了する。

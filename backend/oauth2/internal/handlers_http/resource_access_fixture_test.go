@@ -33,7 +33,7 @@ const (
 	resourceAccessClientID  = "agent-client-a1"
 	resourceAccessPeerAgent = "B1"
 	resourceAccessPeer      = "agent-client-b1"
-	// evaluatorClientID は、接続先を中継するセルフホスト型の Gateway のクライアントである。
+	// evaluatorClientID は、接続先の登録に結んだ、承認を求めるクライアントである。
 	evaluatorClientID     = "rs-gateway-client"
 	evaluatorClientSecret = "rs-gateway-client-secret"
 )
@@ -59,7 +59,7 @@ func withAgents(agents agentports.AgentRepository, limiter rlports.RateLimiter) 
 }
 
 // resourceAccessFixture は、クライアントを束縛した Agent と、その Agent が使う接続先、承認 API を呼ぶ
-// Gateway を置いた OAuth2 の経路である。
+// クライアントを置いた OAuth2 の経路である。
 type resourceAccessFixture struct {
 	*oauthStack
 	agents      agentports.AgentRepository
@@ -69,22 +69,14 @@ type resourceAccessFixture struct {
 
 func newResourceAccessFixture(t *testing.T, limiter rlports.RateLimiter, extra ...stackOption) *resourceAccessFixture {
 	t.Helper()
-	ctx, now := t.Context(), time.Now().UTC()
 	f := &resourceAccessFixture{agents: idmanagement.NewMemoryModule().AgentRepo, credentials: map[string]*testing_clientauth.PrivateKeyJWT{}}
 	f.oauthStack = newOAuthStack(t, append([]stackOption{
 		withOAuth2Clients(), withAuthorizationCodeFlow(), withTokenIssuance(), withAgents(f.agents, limiter),
 	}, extra...)...)
 	f.approvals = f.deps.OAuth2.ApprovalRequestStore
-	f.saveResource(t, "mcp-resource-access", resourceAccessURI, nil)
+	f.saveResource(t, "mcp-resource-access", resourceAccessURI, func(server *oauthdomain.McpResourceServer) { server.ClientID = evaluatorClientID })
 	f.addAgent(t, resourceAccessAgentID, resourceAccessClientID)
 	f.addSecretClient(t, tenancydomain.DefaultTenantID, evaluatorClientID, evaluatorClientSecret)
-	if err := f.deps.OAuth2.McpGatewayRepo.Create(ctx, &oauthdomain.McpGateway{
-		TenantID: tenancydomain.DefaultTenantID, ID: "00000000-0000-4000-8000-0000000000a7", Name: "Evaluator", Hosting: oauthdomain.McpGatewaySelfHosted,
-		ClientID: evaluatorClientID, Upstreams: []oauthdomain.McpGatewayUpstream{{Path: "agent", ResourceServerID: "mcp-resource-access"}},
-		Aggregations: []oauthdomain.McpGatewayAggregation{}, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
 	return f
 }
 
@@ -198,7 +190,7 @@ func (f *resourceAccessFixture) resourceToken(t *testing.T, resource string, mut
 	return token
 }
 
-// evaluate は Gateway のクライアント認証で承認 API を呼ぶ。
+// evaluate は clientID のクライアント認証で承認 API を呼ぶ。
 func (f *resourceAccessFixture) evaluate(t *testing.T, clientID, secret string, values url.Values, mutate ...func(*http.Request)) (*httptest.ResponseRecorder, map[string]any) {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, stackIssuer+"/realms/default/resource-access/approval", strings.NewReader(values.Encode()))
@@ -235,25 +227,6 @@ func (s *oauthStack) sessionJSON(t *testing.T, subject, method, path string, bod
 	result := map[string]any{}
 	_ = json.Unmarshal(recorder.Body.Bytes(), &result)
 	return recorder.Code, result
-}
-
-// mustAdmin は管理者のログインセッションで管理 API を呼び、想定した状態コードの本文を返す。
-func (f *resourceAccessFixture) mustAdmin(t *testing.T, method, path string, body any, want int) map[string]any {
-	t.Helper()
-	status, decoded := f.sessionJSON(t, stackAdminUserID, method, path, body)
-	if status != want {
-		t.Fatalf("%s %s: status=%d body=%v, want %d", method, path, status, decoded, want)
-	}
-	return decoded
-}
-
-func requireString(t *testing.T, body map[string]any, field string) string {
-	t.Helper()
-	value, _ := body[field].(string)
-	if value == "" {
-		t.Fatalf("response has no %s: %v", field, body)
-	}
-	return value
 }
 
 // mcpServerTransport は MCP サーバーへの通信を関数で演じる。

@@ -19,7 +19,6 @@
 | `XmlFederationSigning` | SAML と WS-Federation の XML 署名 | SAML では IdP のプロファイルの ID |
 | `IdJagSigning` | ID-JAG の RS256 の署名。JWKS に `Signing` の鍵と並べて公開する | デフォルトのスコープ |
 | `SsfSigning` | SET の RS256 の署名。JWKS に `Signing` の鍵と並べて公開する | デフォルトのスコープ |
-| `McpGatewayDPoP` | マネージド型 Gateway の下流への DPoP の証明。公開 JWK は資源登録の管理の応答で渡し、JWKS には載せない | 資源登録の ID |
 
 | 提供元（`KeyProvider`） | 秘密鍵の置き場所 | 署名する主体 |
 | --- | --- | --- |
@@ -38,7 +37,6 @@
 | --- | --- | --- | --- |
 | テナント | Tenancy | `Signing`、`OidcSigning`、`IdJagSigning`、`SsfSigning`、`XmlFederationSigning` のデフォルトのスコープ | テナントの作成。IdP の起動時の default テナントの確認でも、欠けた集合を作る |
 | SAML の追加の IdP プロファイル | Saml | `XmlFederationSigning` のプロファイル ID | プロファイルの作成 |
-| マネージド型 Gateway の資源登録 | OAuth2 | `McpGatewayDPoP` の資源登録 ID | マネージド型の登録 |
 
 SAML のデフォルトのプロファイルと WS-Federation は、テナントの `XmlFederationSigning` のデフォルトのスコープを使い、固有の集合を持たない。
 
@@ -52,7 +50,7 @@ SAML のデフォルトのプロファイルと WS-Federation は、テナント
 | 主体 | 順序 | 失敗したとき |
 | --- | --- | --- |
 | テナント | テナントを保存してから鍵を作る。`signing_keys` と `vault_signing_key_sets` は `tenants` を参照するので、鍵を先に作れない | 保存したテナントを取り消し（`TenantRepository.Discard`）、503 を返す |
-| SAML の追加の IdP プロファイル、Gateway の資源登録 | 鍵を作ってから主体を保存する。鍵の集合は主体を参照しない | 主体を保存せずに 503 を返す。保存が失敗したときは、どこからも参照されない集合が残る |
+| SAML の追加の IdP プロファイル | 鍵を作ってから主体を保存する。鍵の集合は主体を参照しない | 主体を保存せずに 503 を返す。保存が失敗したときは、どこからも参照されない集合が残る |
 
 テナントの取り消しも失敗すると、鍵の集合が欠けたテナントが残る。
 そのテナントの署名は `ErrNoActiveKey` で失敗し、署名されたトークンは出ない。
@@ -81,7 +79,7 @@ Saml は共有ライブラリの署名器のインターフェースの作成の
 ### 主体の削除
 
 主体の削除は、今は集合を変えない。
-削除した SAML のプロファイルと Gateway の資源登録の鍵は、どこからも署名と公開に使われないまま `Active` で残る。
+削除した SAML のプロファイルの鍵は、どこからも署名と公開に使われないまま `Active` で残る。
 主体の削除に合わせて集合の鍵をアーカイブする扱いは [#25](https://github.com/ambi/idmagic/issues/25) が扱う。
 テナントは削除の API を持たない。
 

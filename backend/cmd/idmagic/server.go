@@ -244,7 +244,6 @@ func Run() error {
 		ApiTokens:        deps.ApiTokens,
 		Jobs:             jobsModule,
 		Provisioning:     deps.Provisioning,
-		UpstreamOAuth:    deps.UpstreamOAuth,
 		WorkloadIdentity: deps.WorkloadIdentity,
 		SharedSignals:    deps.SharedSignals,
 		AccessControl:    deps.AccessControl,

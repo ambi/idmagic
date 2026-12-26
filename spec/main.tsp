@@ -33,8 +33,6 @@ import "./modules/seeding/models.tsp";
 import "./modules/seeding/main.tsp";
 import "./modules/provisioning/models.tsp";
 import "./modules/provisioning/main.tsp";
-import "./modules/upstream-oauth/models.tsp";
-import "./modules/upstream-oauth/main.tsp";
 import "./modules/sourcing/models.tsp";
 import "./modules/sourcing/main.tsp";
 import "./modules/identity-governance/models.tsp";

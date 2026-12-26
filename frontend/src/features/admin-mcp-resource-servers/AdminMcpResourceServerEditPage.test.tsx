@@ -2,7 +2,6 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { chooseSelectValue } from '../../test/select'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AdminMcpResourceServerEditPage } from './AdminMcpResourceServerEditPage'
@@ -50,6 +49,9 @@ describe('AdminMcpResourceServerEditPage', () => {
       'resource',
       'state',
       'scopes',
+      'client_id',
+      'downstream_resource',
+      'downstream_scopes',
     ])
     expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
     fireEvent.change(screen.getByLabelText(t.nameLabel), { target: { value: 'Renamed MCP' } })
@@ -88,30 +90,32 @@ describe('AdminMcpResourceServerEditPage', () => {
     )
   })
 
-  //spec:covers REQ-OAUTH2-140: IdMagic が中継する MCP サーバーでは名前と URL を変えさせず、ゲートウェイ コンソールへ案内し、状態とスコープだけを変えられる。
-  it('sends relayed servers to the gateway console', async () => {
+  //spec:covers REQ-OAUTH2-143: 空にした承認と交換の設定を、解除の値で送る。
+  it('clears the exchange settings that were emptied', async () => {
     const saved = recordUpdates()
     await renderWithRouter(
       <AdminMcpResourceServerEditPage
         csrfToken="csrf"
-        resourceServer={{ ...resourceServer, gateway_id: 'gw', gateway_hosting: 'managed' }}
+        resourceServer={{
+          ...resourceServer,
+          client_id: 'gateway',
+          downstream: { resource: 'https://upstream.example/mcp', scopes: ['mcp'] },
+        }}
       />,
     )
-    expect(screen.getByLabelText(t.nameLabel)).toBeDisabled()
-    expect(screen.getByLabelText(t.resourceLabel)).toBeDisabled()
-    expect(screen.getByRole('link', { name: t.openInGateway })).toHaveAttribute(
-      'href',
-      '/gateway/servers/resource-server-1',
-    )
-    await chooseSelectValue(screen.getByLabelText(t.stateLabel), 'disabled')
-    fireEvent.change(screen.getByLabelText(t.scopesLabel), { target: { value: 'files:read' } })
+    for (const label of [
+      t.exchangeClientLabel,
+      t.downstreamResourceLabel,
+      t.downstreamScopesLabel,
+    ]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: '' } })
+    }
     fireEvent.click(screen.getByRole('button', { name: t.update }))
     await waitFor(() =>
       expect(saved).toEqual([
-        expect.objectContaining({ state: 'disabled', scopes: ['files:read'] }),
+        { name: 'Example MCP', state: 'active', client_id: '', downstream: null },
       ]),
     )
-    expect(saved[0]).not.toHaveProperty('name')
   })
 
   it('shows an error and keeps the form when updating fails', async () => {

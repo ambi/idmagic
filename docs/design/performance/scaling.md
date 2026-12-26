@@ -236,7 +236,7 @@ Go の生イベントと分位点は `.verification/resource-access-load.jsonl` 
 
 ### リソースアクセス評価の初期予算
 
-デフォルトの数値と設定キーは [REQ-OAUTH2-062](../../modules/oauth2/features/resource-access.md#req-oauth2-062-登録した-gateway-は提示トークンの主体の承認だけを扱える) が定める。
+デフォルトの数値と設定キーは [REQ-OAUTH2-062](../../modules/oauth2/features/resource-access.md#req-oauth2-062-接続先のクライアントは提示トークンの主体の承認だけを扱える) が定める。
 制限前の遅い条件の約 5% を、一クライアントの初期予算として選んだ。
 上限は API プロセスの環境変数で調整し、PostgreSQL 構成では同じテナントとクライアントの予算をレプリカ間で共有する。
 メモリ構成は一プロセスだけで数える。

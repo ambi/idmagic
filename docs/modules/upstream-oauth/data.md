@@ -1,14 +1,15 @@
 # UpstreamOAuth のデータ
 
 この文書は、UpstreamOAuth の Aggregate を扱う。
+保存先は Gateway 専用の PostgreSQL であり、IdMagic の DB ではない。
 
 ## 集約
 
 | Aggregate | 境界の内側にあるもの | 他の Aggregate との関係 |
 | --- | --- | --- |
 | `Connector` | エンドポイント、クライアントの資格情報と登録方法、検出した発行者と保護リソース、許可するスコープ、状態 | テナントに属する |
-| `Connection` | 暗号化したアクセストークンと更新トークン、有効期限、付与スコープ、状態、`token_version`、更新のリース | `Connector` と User を一つずつ参照する。Connector の削除か User の削除で消える |
-| `ConnectionAttempt` | state のハッシュ、暗号化した PKCE の検証子、要求スコープ、期限 | `Connector` と User を参照する。コールバックで一度だけ消費する |
+| `Connection` | 暗号化したアクセストークンと更新トークン、有効期限、付与スコープ、状態、`token_version`、更新のリース | `Connector` と、発行者と `sub` で表す本人を一つずつ参照する。Connector の削除か、本人の永久削除の通知で消える |
+| `ConnectionAttempt` | state のハッシュ、暗号化した PKCE の検証子、要求スコープ、期限 | `Connector` と本人を参照する。コールバックで一度だけ消費する |
 
 ## テーブルの説明
 

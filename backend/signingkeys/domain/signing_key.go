@@ -43,15 +43,14 @@ const (
 	KeyUsageSigning              KeyUsage = "signing"
 	KeyUsageXMLFederationSigning KeyUsage = "xml_federation_signing"
 	// KeyUsageIdJagSigning は ID-JAG の署名に使う。
-	KeyUsageIdJagSigning   KeyUsage = "id_jag_signing"
-	KeyUsageMcpGatewayDPoP KeyUsage = "mcp_gateway_dpop"
-	KeyUsageOIDCSigning    KeyUsage = "oidc_signing"
+	KeyUsageIdJagSigning KeyUsage = "id_jag_signing"
+	KeyUsageOIDCSigning  KeyUsage = "oidc_signing"
 	// KeyUsageSsfSigning は Security Event Token の署名に使う。
 	KeyUsageSsfSigning KeyUsage = "ssf_signing"
 )
 
 func (u KeyUsage) Valid() bool {
-	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageMcpGatewayDPoP || u == KeyUsageOIDCSigning || u == KeyUsageSsfSigning
+	return u == KeyUsageSigning || u == KeyUsageXMLFederationSigning || u == KeyUsageIdJagSigning || u == KeyUsageOIDCSigning || u == KeyUsageSsfSigning
 }
 
 // TenantKeyUsages は、テナントがデフォルトのスコープに持つ鍵の集合の用途である。

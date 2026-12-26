@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -57,7 +58,7 @@ func newAdminMcpResourceServerHandlerReading(mcpServers *http.Client, clients oa
 	e := echo.New()
 	registerOAuth2Server(e, serverDeps{
 		Issuer: "http://idp.test",
-		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, McpGatewayRepo: oauth2memory.NewMcpGatewayRepository(), ClientRepo: clients}.WithMcpToolDiscoveryHTTPClient(mcpServers),
+		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, ClientRepo: clients}.WithMcpMetadataHTTPClient(mcpServers),
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
 	return e
@@ -360,10 +361,10 @@ func TestAdminMcpResourceServerRequiresAdmin(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-064: 操作の規則と Gateway の項目を応答に含めず、作成と更新で拒否すること
-//verify:operation CreateAdminMcpResourceServer: 操作の規則と Gateway の項目の拒否の状態コード
-//verify:operation UpdateAdminMcpResourceServer: 操作の規則と Gateway の項目の拒否の状態コード
-func TestAdminMcpResourceServerRefusesRulesAndGatewayFields(t *testing.T) {
+//spec:covers REQ-OAUTH2-064: 操作の規則と廃止した項目を応答に含めず、作成と更新で拒否し、設定しない client_id と downstream を応答から省くこと
+//verify:operation CreateAdminMcpResourceServer: 操作の規則と廃止した項目の拒否の状態コード
+//verify:operation UpdateAdminMcpResourceServer: 操作の規則と廃止した項目の拒否の状態コード
+func TestAdminMcpResourceServerRefusesRulesAndRemovedFields(t *testing.T) {
 	e := newAdminMcpResourceServerHandler()
 	csrf, cookie := adminCSRF(t, e)
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
@@ -384,9 +385,8 @@ func TestAdminMcpResourceServerRefusesRulesAndGatewayFields(t *testing.T) {
 	other := validMcpResourceServerPayload()
 	other["resource"] = "https://mcp.example.com/tools/other"
 	for field, value := range map[string]any{
-		"client_id":    "gateway",
 		"hosting":      "managed",
-		"downstream":   map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}},
+		"relay":        map[string]any{"upstream_url": "https://storage.example/mcp"},
 		"access_rules": []map[string]any{{"resource_type": "document", "relation": "viewer", "scopes": []string{"docs.read"}}},
 	} {
 		withField := maps.Clone(other)
@@ -401,6 +401,100 @@ func TestAdminMcpResourceServerRefusesRulesAndGatewayFields(t *testing.T) {
 	listed := listMcpResourceServers(t, e)
 	if len(listed) != 1 {
 		t.Fatalf("拒否した要求が保存された: %v", listed)
+	}
+}
+
+//spec:covers REQ-OAUTH2-143: 承認と交換のクライアントと交換先を任意で受け付け、省略で保ち、空の値と null で外し、一つのクライアントを複数の登録で使え、使えない値では保存済みの登録を変えない。
+//verify:operation CreateAdminMcpResourceServer: client_id と downstream の受理と拒否の状態コードと本文
+//verify:operation UpdateAdminMcpResourceServer: client_id と downstream の維持、解除、拒否の状態コードと本文
+func TestAdminMcpResourceServerExchangeSettings(t *testing.T) {
+	clients := oauth2.NewMemoryModule().ClientRepo
+	for _, client := range []*oauthdomain.OAuth2Client{
+		{TenantID: tenancydomain.DefaultTenantID, ClientID: "gateway", ClientType: spec.ClientConfidential},
+		{TenantID: tenancydomain.DefaultTenantID, ClientID: "public", ClientType: spec.ClientPublic},
+		{TenantID: "acme", ClientID: "acme-gateway", ClientType: spec.ClientConfidential},
+	} {
+		if err := clients.Save(t.Context(), client); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := newAdminMcpResourceServerHandlerWith(clients)
+	csrf, cookie := adminCSRF(t, e)
+	const path = "/api/admin/v1/mcp-resource-servers"
+	send := func(method, path string, payload map[string]any, want int) map[string]any {
+		t.Helper()
+		response := adminJSONRequest(t, e, method, path, csrf, cookie, payload)
+		var body map[string]any
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != want {
+			t.Fatalf("%s %v: status=%d body=%s err=%v, want %d", method, payload, response.Code, response.Body, err, want)
+		}
+		return body
+	}
+	downstream := map[string]any{"resource": "https://storage.example/mcp", "scopes": []any{"files.read"}}
+	requireSettings := func(body map[string]any, clientID, destination any) {
+		t.Helper()
+		if body["client_id"] != clientID || !reflect.DeepEqual(body["downstream"], destination) {
+			t.Fatalf("client_id=%v downstream=%v, want %v and %v", body["client_id"], body["downstream"], clientID, destination)
+		}
+	}
+	payload := validMcpResourceServerPayload()
+	payload["client_id"], payload["downstream"] = "gateway", downstream
+	created := send(http.MethodPost, path, payload, http.StatusCreated)
+	requireSettings(created, "gateway", downstream)
+	item := path + "/" + created["id"].(string)
+	requireSettings(send(http.MethodPatch, item, map[string]any{"name": "Renamed"}, http.StatusOK), "gateway", downstream)
+
+	for name, change := range map[string]map[string]any{
+		"unknown client":             {"client_id": "missing"},
+		"public client":              {"client_id": "public"},
+		"client of another tenant":   {"client_id": "acme-gateway"},
+		"destination without client": {"client_id": ""},
+		"own resource":               {"downstream": map[string]any{"resource": payload["resource"], "scopes": []string{"files.read"}}},
+		"no scopes":                  {"downstream": map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{}}},
+		"unknown member":             {"downstream": map[string]any{"resource": "https://storage.example/mcp", "scopes": []string{"files.read"}, "secret": "x"}},
+		"not an object":              {"downstream": "https://storage.example/mcp"},
+	} {
+		if body := send(http.MethodPatch, item, change, http.StatusBadRequest); body["type"] == nil {
+			t.Fatalf("%s: %v", name, body)
+		}
+		refused := validMcpResourceServerPayload()
+		refused["resource"] = "https://refused.example/mcp"
+		if name == "own resource" {
+			refused["resource"], refused["client_id"] = "https://storage.example/mcp", "gateway"
+			change = map[string]any{"downstream": downstream}
+		}
+		maps.Copy(refused, change)
+		if name == "destination without client" {
+			refused["downstream"] = downstream
+		}
+		send(http.MethodPost, path, refused, http.StatusBadRequest)
+	}
+	if listed := listMcpResourceServers(t, e); len(listed) != 1 {
+		t.Fatalf("a refused request was saved: %v", listed)
+	}
+	requireSettings(send(http.MethodPatch, item, map[string]any{"name": "Renamed"}, http.StatusOK), "gateway", downstream)
+
+	shared := validMcpResourceServerPayload()
+	shared["resource"], shared["client_id"] = "https://second.example/mcp", "gateway"
+	requireSettings(send(http.MethodPost, path, shared, http.StatusCreated), "gateway", nil)
+
+	requireSettings(send(http.MethodPatch, item, map[string]any{"downstream": nil}, http.StatusOK), "gateway", nil)
+	requireSettings(send(http.MethodPatch, item, map[string]any{"client_id": ""}, http.StatusOK), nil, nil)
+}
+
+//spec:covers REQ-OAUTH2-143: 登録に結んだクライアントが消えた後も、クライアントを変えない更新は成り立つ。
+func TestAdminMcpResourceServerOutlivesItsClient(t *testing.T) {
+	servers := oauth2memory.NewMcpResourceServerRepository()
+	servers.Seed(&oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, ID: "orphan", Resource: "https://orphan.example/mcp", Name: "Orphan", Scopes: []string{},
+		ClientID: "deleted-client", State: oauthdomain.McpResourceServerActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	})
+	e := newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo, servers)
+	csrf, cookie := adminCSRF(t, e)
+	for _, payload := range []map[string]any{{"name": "Renamed"}, {"client_id": "deleted-client"}, {"client_id": ""}} {
+		if got := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/orphan", csrf, cookie, payload); got.Code != http.StatusOK {
+			t.Fatalf("%v: status=%d body=%s", payload, got.Code, got.Body)
+		}
 	}
 }
 
@@ -428,4 +522,19 @@ func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 			t.Fatalf("%s: scopes=%v, want %v", tc.name, got, tc.want)
 		}
 	}
+}
+
+func listMcpResourceServers(t *testing.T, e *echo.Echo) []map[string]any {
+	t.Helper()
+	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
+	request.Header.Set("X-Demo-Sub", "admin")
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, request)
+	var list struct {
+		ResourceServers []map[string]any `json:"resource_servers"`
+	}
+	if err := json.Unmarshal(recorder.Body.Bytes(), &list); err != nil || recorder.Code != http.StatusOK {
+		t.Fatalf("list status=%d err=%v", recorder.Code, err)
+	}
+	return list.ResourceServers
 }

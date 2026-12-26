@@ -20,12 +20,11 @@ XML フェデレーションの鍵には、その公開鍵を含む自己署名�
 
 ## 操作
 
-### マネージド型 Gateway の下流の証明
+### 廃止したマネージド型 Gateway の鍵
 
-#### REQ-SIGNINGKEYS-014 マネージド型 Gateway の鍵はテナントと登録ごとに分離する
+#### REQ-SIGNINGKEYS-014 マネージド型 Gateway の鍵はテナントと登録ごとに分離する (superseded by REQ-MCPGATEWAY-008)
 
-- マネージド型 Gateway が下流への証明を必要としたとき、SigningKeys は、`mcp_gateway_dpop` 用途と資源登録 ID の scope の専用鍵を使い、OAuth の署名、ID-JAG、XML の鍵を共用しない。
-- マネージド型 Gateway の鍵を参照したとき、SigningKeys は、既存の鍵の提供元で保持した鍵を使い、公開 JWK だけを管理の応答に渡す。
+下流への証明の鍵は、McpGateway が配置先のファイルで持つ。
 
 ### クライアントによる JWKS の取得
 

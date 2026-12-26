@@ -789,48 +789,17 @@ CREATE TABLE mcp_resource_servers (
     scope_hints JSONB,
     access_token_ttl_seconds INTEGER NOT NULL DEFAULT 600 CHECK (access_token_ttl_seconds BETWEEN 60 AND 600),
     dpop_bound_access_tokens_required BOOLEAN NOT NULL DEFAULT true,
+    client_id TEXT,
+    downstream JSONB,
     CONSTRAINT mcp_resource_servers_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT mcp_resource_servers_tenant_resource_unique
         UNIQUE (tenant_id, resource),
-    CONSTRAINT mcp_resource_servers_name_length CHECK (char_length(name) BETWEEN 1 AND 200)
+    CONSTRAINT mcp_resource_servers_name_length CHECK (char_length(name) BETWEEN 1 AND 200),
+    CONSTRAINT mcp_resource_servers_downstream_client CHECK (downstream IS NULL OR client_id IS NOT NULL)
 );
 
-CREATE TABLE mcp_gateways (
-    tenant_id UUID NOT NULL,
-    id UUID PRIMARY KEY,
-    name TEXT NOT NULL,
-    hosting TEXT NOT NULL
-        CHECK (hosting IN ('managed', 'self_hosted')),
-    client_id TEXT NOT NULL,
-    upstreams JSONB NOT NULL DEFAULT '[]',
-    aggregations JSONB NOT NULL DEFAULT '[]',
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT mcp_gateways_tenant_id_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
-    CONSTRAINT mcp_gateways_tenant_client_unique
-        UNIQUE (tenant_id, client_id),
-    CONSTRAINT mcp_gateways_name_length CHECK (char_length(name) BETWEEN 1 AND 200)
-);
-
-CREATE TABLE mcp_gateway_routes (
-    tenant_id UUID NOT NULL,
-    gateway_id UUID NOT NULL,
-    path TEXT NOT NULL,
-    managed BOOLEAN NOT NULL,
-    resource_server_id UUID NOT NULL,
-    PRIMARY KEY (gateway_id, path),
-    CONSTRAINT mcp_gateway_routes_gateway_id_fkey
-        FOREIGN KEY (gateway_id) REFERENCES mcp_gateways(id) ON DELETE CASCADE,
-    CONSTRAINT mcp_gateway_routes_resource_server_id_fkey
-        FOREIGN KEY (resource_server_id) REFERENCES mcp_resource_servers(id) ON DELETE RESTRICT,
-    CONSTRAINT mcp_gateway_routes_tenant_resource_server_unique
-        UNIQUE (tenant_id, resource_server_id)
-);
-
-CREATE UNIQUE INDEX mcp_gateway_routes_managed_path_unique
-    ON mcp_gateway_routes (tenant_id, path) WHERE managed;
+CREATE INDEX mcp_resource_servers_client_idx ON mcp_resource_servers (tenant_id, client_id) WHERE client_id IS NOT NULL;
 
 CREATE TABLE agent_guardrail_policies (
     tenant_id UUID NOT NULL,
@@ -1432,7 +1401,6 @@ CREATE TABLE api_tokens (
             'saml:read', 'saml:write',
             'wsfed:read', 'wsfed:write',
             'provisioning:read', 'provisioning:write',
-            'connectors:read', 'connectors:write',
             'scim:users:read', 'scim:users:write',
             'scim:groups:read', 'scim:groups:write',
             'account:read', 'account:write',
@@ -1786,92 +1754,6 @@ CREATE TABLE lifecycle_workflow_steps (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (run_id, step_index),
     CONSTRAINT lifecycle_workflow_steps_run_fkey FOREIGN KEY (run_id) REFERENCES lifecycle_workflow_runs(id) ON DELETE CASCADE
-);
-
-CREATE TABLE upstream_oauth_subjects (
-    tenant_id UUID NOT NULL,
-    user_id UUID NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('active', 'disabled', 'purged')),
-    event_at TIMESTAMPTZ NOT NULL,
-    PRIMARY KEY (tenant_id, user_id),
-    CONSTRAINT upstream_oauth_subjects_tenant_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
-);
-
-CREATE TABLE upstream_oauth_connectors (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    name TEXT NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('active', 'disabled')),
-    authorization_endpoint TEXT NOT NULL,
-    token_endpoint TEXT NOT NULL,
-    revocation_endpoint TEXT NOT NULL DEFAULT '',
-    client_id TEXT NOT NULL,
-    token_endpoint_auth_method TEXT NOT NULL
-        CHECK (token_endpoint_auth_method IN ('client_secret_basic', 'client_secret_post', 'none')),
-    registration_method TEXT NOT NULL DEFAULT 'manual'
-        CHECK (registration_method IN ('manual', 'client_id_metadata_document', 'dynamic')),
-    issuer TEXT NOT NULL DEFAULT '',
-    resource TEXT NOT NULL DEFAULT '',
-    response_iss_required BOOLEAN NOT NULL DEFAULT FALSE,
-    secret_key_version INTEGER NOT NULL,
-    secret_ciphertext BYTEA NOT NULL,
-    allowed_scopes JSONB NOT NULL,
-    version BIGINT NOT NULL DEFAULT 1,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT upstream_oauth_connectors_tenant_id_fkey
-        FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE,
-    CONSTRAINT upstream_oauth_connectors_tenant_name_key UNIQUE (tenant_id, name),
-    CONSTRAINT upstream_oauth_connectors_tenant_id_id_key UNIQUE (tenant_id, id)
-);
-
-CREATE TABLE upstream_oauth_connections (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    connector_id UUID NOT NULL,
-    user_id UUID NOT NULL,
-    status TEXT NOT NULL CHECK (status IN ('active', 'reauthorization_required')),
-    granted_scopes JSONB NOT NULL,
-    token_key_version INTEGER,
-    access_token_ciphertext BYTEA,
-    refresh_token_ciphertext BYTEA,
-    expires_at TIMESTAMPTZ,
-    token_version BIGINT NOT NULL DEFAULT 1,
-    refresh_lease_until TIMESTAMPTZ,
-    last_used_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL,
-    updated_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT upstream_oauth_connections_connector_fkey
-        FOREIGN KEY (tenant_id, connector_id) REFERENCES upstream_oauth_connectors(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT upstream_oauth_connections_user_fkey
-        FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT upstream_oauth_connections_owner_key UNIQUE (tenant_id, connector_id, user_id),
-    CONSTRAINT upstream_oauth_connections_tokens_check
-        CHECK (status = 'active' AND access_token_ciphertext IS NOT NULL AND token_key_version IS NOT NULL
-            OR status = 'reauthorization_required' AND access_token_ciphertext IS NULL
-                AND refresh_token_ciphertext IS NULL AND token_key_version IS NULL)
-);
-
-CREATE INDEX upstream_oauth_connections_user_idx ON upstream_oauth_connections (tenant_id, user_id);
-CREATE INDEX upstream_oauth_connections_key_version_idx ON upstream_oauth_connections (tenant_id, token_key_version);
-
-CREATE TABLE upstream_oauth_attempts (
-    id UUID PRIMARY KEY,
-    tenant_id UUID NOT NULL,
-    connector_id UUID NOT NULL,
-    user_id UUID NOT NULL,
-    state_hash BYTEA NOT NULL,
-    verifier_key_version INTEGER NOT NULL,
-    verifier_ciphertext BYTEA NOT NULL,
-    requested_scopes JSONB NOT NULL,
-    expires_at TIMESTAMPTZ NOT NULL,
-    CONSTRAINT upstream_oauth_attempts_connector_fkey
-        FOREIGN KEY (tenant_id, connector_id) REFERENCES upstream_oauth_connectors(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT upstream_oauth_attempts_user_fkey
-        FOREIGN KEY (tenant_id, user_id) REFERENCES users(tenant_id, id) ON DELETE CASCADE,
-    CONSTRAINT upstream_oauth_attempts_owner_key UNIQUE (tenant_id, connector_id, user_id),
-    CONSTRAINT upstream_oauth_attempts_state_key UNIQUE (tenant_id, state_hash)
 );
 
 CREATE TABLE provisioning_connections (

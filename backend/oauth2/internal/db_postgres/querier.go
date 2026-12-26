@@ -40,8 +40,6 @@ type Querier interface {
 	DeleteExpiredOauth2ReplayJTIsBatch(ctx context.Context, arg DeleteExpiredOauth2ReplayJTIsBatchParams) (int64, error)
 	DeleteExpiredOauth2TokenExchangeGrantsBatch(ctx context.Context, arg DeleteExpiredOauth2TokenExchangeGrantsBatchParams) (int64, error)
 	DeleteExpiredPARRequestsBatch(ctx context.Context, arg DeleteExpiredPARRequestsBatchParams) (int64, error)
-	DeleteMcpGateway(ctx context.Context, arg DeleteMcpGatewayParams) error
-	DeleteMcpGatewayRoutes(ctx context.Context, arg DeleteMcpGatewayRoutesParams) error
 	DeleteMcpResourceServer(ctx context.Context, arg DeleteMcpResourceServerParams) error
 	DeleteRefreshTokensForClient(ctx context.Context, arg DeleteRefreshTokensForClientParams) error
 	DeleteRefreshTokensForSub(ctx context.Context, userID string) error
@@ -69,10 +67,6 @@ type Querier interface {
 	GetCrossAppAccessIssuePolicy(ctx context.Context, arg GetCrossAppAccessIssuePolicyParams) (*CrossAppAccessIssuePolicy, error)
 	GetCrossAppAccessRedeemPolicy(ctx context.Context, arg GetCrossAppAccessRedeemPolicyParams) (*CrossAppAccessRedeemPolicy, error)
 	GetCrossAppAccessRedeemPolicyFor(ctx context.Context, arg GetCrossAppAccessRedeemPolicyForParams) (*CrossAppAccessRedeemPolicy, error)
-	GetManagedMcpGatewayByPath(ctx context.Context, arg GetManagedMcpGatewayByPathParams) (*McpGateway, error)
-	GetMcpGateway(ctx context.Context, arg GetMcpGatewayParams) (*McpGateway, error)
-	GetMcpGatewayByClientID(ctx context.Context, arg GetMcpGatewayByClientIDParams) (*McpGateway, error)
-	GetMcpGatewayByResourceServer(ctx context.Context, arg GetMcpGatewayByResourceServerParams) (*McpGateway, error)
 	GetMcpResourceServer(ctx context.Context, arg GetMcpResourceServerParams) (*McpResourceServer, error)
 	GetMcpResourceServerByResource(ctx context.Context, arg GetMcpResourceServerByResourceParams) (*McpResourceServer, error)
 	GetRefreshTokenByHash(ctx context.Context, hash string) (*GetRefreshTokenByHashRow, error)
@@ -82,8 +76,6 @@ type Querier interface {
 	InsertClientSecretCredential(ctx context.Context, arg InsertClientSecretCredentialParams) error
 	InsertCrossAppAccessIssuePolicy(ctx context.Context, arg InsertCrossAppAccessIssuePolicyParams) (int64, error)
 	InsertCrossAppAccessRedeemPolicy(ctx context.Context, arg InsertCrossAppAccessRedeemPolicyParams) (int64, error)
-	InsertMcpGateway(ctx context.Context, arg InsertMcpGatewayParams) error
-	InsertMcpGatewayRoute(ctx context.Context, arg InsertMcpGatewayRouteParams) error
 	InsertOauth2TokenExchangeGrant(ctx context.Context, arg InsertOauth2TokenExchangeGrantParams) error
 	InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error
 	// 期限切れマーカーは revoked とみなさない (正しさは expires_at > now が担保、GC は空間回収のみ)。
@@ -118,7 +110,7 @@ type Querier interface {
 	ListCrossAppAccessRedeemPolicies(ctx context.Context, tenantID string) ([]*CrossAppAccessRedeemPolicy, error)
 	ListDelegationsForAgent(ctx context.Context, arg ListDelegationsForAgentParams) ([]*ListDelegationsForAgentRow, error)
 	ListEffectiveAgentGuardrailPolicies(ctx context.Context, arg ListEffectiveAgentGuardrailPoliciesParams) ([]*ListEffectiveAgentGuardrailPoliciesRow, error)
-	ListMcpGatewaysByTenant(ctx context.Context, tenantID string) ([]*McpGateway, error)
+	ListMcpResourceServersByClient(ctx context.Context, arg ListMcpResourceServersByClientParams) ([]*McpResourceServer, error)
 	ListMcpResourceServersByTenant(ctx context.Context, tenantID string) ([]*McpResourceServer, error)
 	ListPendingApprovalRequestsForUser(ctx context.Context, arg ListPendingApprovalRequestsForUserParams) ([]*ListPendingApprovalRequestsForUserRow, error)
 	// 同じ利用者への評価の起票を直列にし、重複と件数の上限を確かめてから書く (REQ-OAUTH2-093)。
@@ -159,7 +151,6 @@ type Querier interface {
 	UpdateAgentGuardrailPolicy(ctx context.Context, arg UpdateAgentGuardrailPolicyParams) (int64, error)
 	UpdateAuthorizationRequestPayload(ctx context.Context, arg UpdateAuthorizationRequestPayloadParams) error
 	UpdateClientSecretCredential(ctx context.Context, arg UpdateClientSecretCredentialParams) error
-	UpdateMcpGatewayIfUnchanged(ctx context.Context, arg UpdateMcpGatewayIfUnchangedParams) (int64, error)
 	UpdateMcpResourceServerIfUnchanged(ctx context.Context, arg UpdateMcpResourceServerIfUnchangedParams) (int64, error)
 	UpsertAgentDelegation(ctx context.Context, arg UpsertAgentDelegationParams) error
 	UpsertClient(ctx context.Context, arg UpsertClientParams) error

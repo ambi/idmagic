@@ -92,12 +92,12 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [OAuth2](oauth2/README.md) | `backend/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、マネージド型 MCP Gateway。`testing_clientauth` はテスト入力の生成専用 |
+| [OAuth2](oauth2/README.md) | `backend/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、接続先の割当と人の承認。`testing_clientauth` はテスト入力の生成専用 |
 | [Saml](saml/README.md) | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
 | [WsFederation](ws-federation/README.md) | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
 | [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効。`testing_push` は手元の受信側へ送るテスト専用 |
-| [UpstreamOAuth](upstream-oauth/README.md) | `backend/upstreamoauth` | Gateway の共通部品。外部サービスのコネクタと本人の接続、上流トークンの保管と更新 |
-| [McpGateway](mcp-gateway/README.md) | `backend/mcpgateway` | 利用者の環境で既存の MCP サーバーの手前に置き、IdMagic の評価が許可した要求だけを転送する別配布の実行単位 |
+| [UpstreamOAuth](upstream-oauth/README.md) | `backend/upstreamoauth` | McpGateway だけが使う部品。外部サービスのコネクタと本人の接続、上流トークンの保管と更新 |
+| [McpGateway](mcp-gateway/README.md) | `backend/mcpgateway` | 既存の MCP サーバーの手前に置き、トークンと規則が許す要求だけを転送する別配布の実行単位。マネージド型とセルフホスト型で同じものを使う |
 
 ### モジュールの間の依存
 
@@ -147,7 +147,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 | WorkloadIdentity | IdManagement | 使う | 外部の主体を Agent へ対応付け |
 | WsFederation | ClaimMapping | 変換 | クレームを WS-Fed の表現へ変換 |
 | DirectoryConnector | Sourcing | 公開契約 | LDAP の属性を Connector API へ変換 |
-| McpGateway | OAuth2 | 公開契約 | MCP の要求を評価の HTTP へ変換 |
+| McpGateway | OAuth2 | 公開契約 | トークンの検証、人の承認、トークン交換 |
 | Frontend | ApplicationCatalog | 公開契約 | 管理とポータルの HTTP |
 | Frontend | Authentication | 公開契約 | 認証の HTTP |
 | Frontend | IdManagement | 公開契約 | User と Group の管理 HTTP |

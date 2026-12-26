@@ -6,7 +6,6 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
       'この MCP サーバーを使えるユーザーとエージェントを決めます。ユーザーがエージェントを通して使うには、両方の割り当てが要ります。',
     backToList: '一覧へ戻る',
     edit: '登録を編集',
-    openInGateway: 'ゲートウェイ コンソールで開く',
     connectionURL: 'URL',
     copyConnectionURL: 'URL をコピー',
     disabledNotice:
@@ -43,7 +42,6 @@ export const adminMcpResourceServerDetailDictionary = defineDictionary(
       'Decide which users and agents can use this MCP server. A user going through an agent needs assignments for both.',
     backToList: 'Back to list',
     edit: 'Edit registration',
-    openInGateway: 'Open in the gateway console',
     connectionURL: 'URL',
     copyConnectionURL: 'Copy the URL',
     disabledNotice:

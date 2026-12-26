@@ -43,8 +43,8 @@ func (r *fakeMcpResourceServerRepo) FindByResource(_ context.Context, tenantID, 
 	return r.byResource[tenantID+"|"+resource], nil
 }
 
-func (r *fakeMcpResourceServerRepo) FindByClientID(context.Context, string, string) (*oauthdomain.McpResourceServer, error) {
-	return nil, nil //nolint:nilnil // 束縛のない登録を表す。
+func (r *fakeMcpResourceServerRepo) ListByClientID(context.Context, string, string) ([]*oauthdomain.McpResourceServer, error) {
+	return nil, nil
 }
 
 func (r *fakeMcpResourceServerRepo) Save(context.Context, *oauthdomain.McpResourceServer) error {

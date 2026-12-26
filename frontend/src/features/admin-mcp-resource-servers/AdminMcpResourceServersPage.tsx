@@ -1,10 +1,6 @@
 import { IconPlus, IconServer2, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
-import {
-  AuthenticationAPIError,
-  deleteMcpResourceServer,
-  listMcpResourceServersWithGateways,
-} from '../../api'
+import { AuthenticationAPIError, deleteMcpResourceServer, listMcpResourceServers } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
@@ -12,7 +8,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
-import { gatewayURL, gatewayURLOf } from '../../lib/gatewayNav'
 import { useDictionary } from '../../lib/i18n'
 import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
@@ -24,8 +19,7 @@ import {
 } from './AdminMcpResourceServersShared'
 import { McpConnectionGuide } from './McpConnectionGuide'
 
-// AdminMcpResourceServersPage は MCP サーバーの参照専用一覧。作成と編集は専用の画面で行う。ゲートウェイ コンソールへの
-// 入口はここだけに置く (REQ-FRONTEND-011)。
+// AdminMcpResourceServersPage は MCP サーバーの参照専用一覧。作成と編集は専用の画面で行う。
 export function AdminMcpResourceServersPage({
   csrfToken,
   actorUsername,
@@ -69,7 +63,7 @@ export function AdminMcpResourceServersPage({
       list={{
         total: items.length,
         displayed: items.length,
-        onRefresh: async () => setItems(await listMcpResourceServersWithGateways()),
+        onRefresh: async () => setItems(await listMcpResourceServers()),
       }}
       actions={
         <Button nativeButton={false} render={<a href={newURL()} />}>
@@ -172,27 +166,11 @@ export function AdminMcpResourceServersPage({
           )}
         </Card>
       </div>
-      <p className="mt-4 text-sm text-slate-600">
-        {dict.gatewayConsoleHelp}{' '}
-        <a className="underline" href={gatewayURL('servers')}>
-          {dict.gatewayConsoleLink}
-        </a>
-      </p>
       {target ? (
         <ConfirmActionDialog
           title={dict.delete}
           target={target.name || target.resource}
           description={common.deleteResourceDescription}
-          details={
-            target.gateway_id && (
-              <p className="text-sm">
-                {dict.gatewayInUse}{' '}
-                <a className="underline" href={gatewayURLOf(target)}>
-                  {dict.openInGateway}
-                </a>
-              </p>
-            )
-          }
           confirmLabel={dict.delete}
           busy={busy}
           error={error}

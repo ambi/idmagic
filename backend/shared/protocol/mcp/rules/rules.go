@@ -1,5 +1,5 @@
 // Package rules は、MCP Gateway のツールごとの規則の検証、版、評価を、作用のない計算として持つ
-// (REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017、REQ-MCPGATEWAY-021)。セルフホスト型とマネージド型が同じものを使う。
+// (REQ-MCPGATEWAY-016、REQ-MCPGATEWAY-017、REQ-MCPGATEWAY-021)。
 // 時刻は引数で受け、上限は数える鍵と順序だけを返す。数えるのは Gateway である。
 package rules
 
@@ -74,7 +74,7 @@ type ToolRule struct {
 	Limits              []Limit  `json:"limits,omitempty" yaml:"limits,omitempty"`
 }
 
-// Result は一つの呼び出しの規則の結果である。JSON の形は評価 API の gateway_rule であり、上限を含めない。
+// Result は一つの呼び出しの規則の結果である。上限を含めない。
 type Result struct {
 	Version string  `json:"version"`
 	Outcome Outcome `json:"outcome"`

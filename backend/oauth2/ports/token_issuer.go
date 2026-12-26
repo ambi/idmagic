@@ -52,12 +52,9 @@ type AccessTokenInput struct {
 	MaxLifetimeSeconds int32
 	// Managed は Authorization Server が lifecycle record を持つ管理発行 token を表す。
 	Managed bool
-	// ToolDiscovery は公開された MCP サーバーの一覧取得だけに使うトークンを表す (REQ-OAUTH2-096)。
-	// IdMagic の検証はこの印を持つトークンを無効として扱う。
-	ToolDiscovery bool
 	// ScopesNarrowed は、接続先を指す Audiences について Scopes を主体の現在の割当に絞ったことを表す
 	// (REQ-OAUTH2-124)。Audiences を持つのにこの印がなければ、署名器は発行を拒む。絞り忘れたグラントが割当を
-	// 超えるスコープを発行しないための安全網で、接続先宛てでない Managed と ToolDiscovery には求めない。
+	// 超えるスコープを発行しないための安全網で、接続先宛てでない Managed には求めない。
 	ScopesNarrowed bool
 }
 

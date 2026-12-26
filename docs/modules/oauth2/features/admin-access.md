@@ -67,37 +67,43 @@
 - 検証を通らないリソースサーバーを受けた場合、OAuth2 は、400 と `invalid_resource_server` で拒否し、保存しない。
 - 登録を読んだ後に別の要求が登録を変更か削除した場合、OAuth2 は、409 と `resource_server_conflict` で古い更新を拒否し、割当の識別とメタデータを上書きしない。
 
-#### REQ-OAUTH2-064 接続先はスコープを持ち、操作の規則と Gateway の項目を持たない
+#### REQ-OAUTH2-064 接続先はスコープを持ち、操作の規則と中継の設定を持たない
 
-- 接続先の作成か更新の本文が `client_id`、`hosting`、`downstream`、`access_rules` のどれかを持つ場合、OAuth2 は、400 と `invalid_request` で拒否し、保存しない。
+- 接続先の作成か更新の本文が `hosting`、`access_rules`、`relay` のどれかを持つ場合、OAuth2 は、400 と `invalid_request` で拒否し、保存しない。
 - `scopes` を省略か空の配列で作成したとき、OAuth2 は、登録のスコープを空にして保存する。
-- 管理者が接続先を登録か編集するとき、OAuth2 は、登録のスコープの欄を示し、割当と Gateway の規則がこのスコープから選ぶことを説明する。
+- 管理者が接続先を登録か編集するとき、OAuth2 は、登録のスコープの欄を示し、割当とゲートウェイの規則がこのスコープから選ぶことを説明する。
 - **判断**：登録のスコープを、割当、同意、ツールの判定に共通する一つの語彙にする。ほかの IdP も API ごとに登録したスコープで権限を割り当て、MCP の認可もスコープで不足を伝える。スコープを定めない MCP サーバーでは空のままでよく、割当は使えるかどうかだけを決める。
-- **判断**：操作の規則を登録に持たない。ツールの集合とツールに必要なスコープの正本は Gateway の規則である（ADR-ARCH-008）。ツール以外の操作の規則は、評価を求める入口がツールの呼び出しだけを受け付けるので、使われる経路がない。
-- **判断**：Gateway のクライアント、配置方法、上流の宛先を接続先に持たせない。Gateway を使わない接続先にはどれも要らず、一つの Gateway が複数の接続先を中継するので、Gateway の登録（REQ-OAUTH2-127）が持つ。
+- **判断**：操作の規則を登録に持たない。ツールの集合とツールに必要なスコープは、執行するゲートウェイの規則が一次情報である（ADR-ARCH-008）。
+- **判断**：中継先の URL と資格情報を登録に持たない。中継は IdMagic の外のゲートウェイが行い、IdMagic の登録はトークンを発行する宛先だけを表す。
 
-#### REQ-OAUTH2-140 IdMagic 経由の中継を選んだ接続先の登録は、接続先とマネージド型の Gateway の上流を一度に保存する
+#### REQ-OAUTH2-143 接続先は、承認と交換を行うクライアントと交換先を任意で持つ
 
-- 管理者が `relay` に公開パス、上流の URL、認証の方式を指定して接続先を作成したとき、OAuth2 は、公開パスから決まる公開 URL（[REQ-OAUTH2-091](hosted-mcp.md#req-oauth2-091-マネージド型の-gateway-の上流は公開パスから決まる公開-url-と上流の-url-と認証の方式を持つ)）を `resource` にした接続先と、その接続先に対応するマネージド型の Gateway の上流を一体に保存し、201 と接続先を返す。
-- 中継の上流を保存するとき、OAuth2 は、テナントのマネージド型の Gateway のうち、上流が 50 件未満で、`token_exchange` の中継ではクライアントが Token Exchange のグラントを持つ、作成時刻が最も古いものへ加える。
-- 上流を加えられるマネージド型の Gateway がないとき、OAuth2 は、Token Exchange のグラントを持つ機密のクライアントと、そのクライアントに束縛したマネージド型の Gateway を作り、クライアントシークレットを応答に含めない。
-- `token_exchange` の中継で上流の URL を `resource` に持つ接続先がテナントにないとき、OAuth2 は、上流の URL を `resource` にし、DPoP の束縛を必須にした接続先を、同じ保存で作る。
-- 管理者が `upstream_oauth` の中継に `connector` を指定したとき、OAuth2 は、[REQ-UPSTREAMOAUTH-001](../../upstream-oauth/features/connector.md#req-upstreamoauth-001-管理者は検証を通ったコネクタを管理できクライアントシークレットは応答に現れない) の検証を通ったコネクタを UpstreamOAuth に作らせ、上流に結び、クライアントシークレットを応答に含めない。
-- 管理者が `upstream_oauth` の中継に `discovered_connector` を指定したとき、OAuth2 は、[REQ-UPSTREAMOAUTH-021](../../upstream-oauth/features/connector.md#req-upstreamoauth-021-検出した認可サーバーには管理者が確かめた発行者だけを使って接続を登録する) のコネクタを UpstreamOAuth に作らせ、上流に結ぶ。
-- `relay` と `resource` の両方を持つ作成か、`relay` を持つ更新を受けた場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
-- `discovered_connector` を `connector`、`connector_id`、`token_exchange` のどれかと同時に指定した場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
-- `connector` を `connector_id` か `token_exchange` と同時に指定したか、`connector` がコネクタの検証を通らない場合、OAuth2 は、400 と `invalid_request` で拒否し、何も保存しない。
-- `connector` か `discovered_connector` と同じ名前のコネクタがテナントにある場合、OAuth2 は、409 と `connector_conflict` で拒否し、何も保存しない。
-- コネクタを作った後に中継の保存が失敗した場合、OAuth2 は、作ったコネクタを消してから拒否する。
-- 中継の公開パス、上流の URL、認証の方式、規則が Gateway の上流の検証（REQ-OAUTH2-091、REQ-OAUTH2-123、REQ-OAUTH2-127、REQ-OAUTH2-135）を通らない場合、OAuth2 は、Gateway の保存と同じ状態とエラーで拒否し、接続先、Gateway、クライアントのどれも保存しない。
-- 公開 URL を `resource` に持つ接続先がテナントにある場合、OAuth2 は、409 と `resource_exists` で拒否し、何も保存しない。
-- 上流を加える Gateway を別の要求が変更か削除した場合、OAuth2 は、409 と `mcp_gateway_conflict` で拒否し、接続先を保存しない。
-- 鍵の提供元を利用できない場合、OAuth2 は、503 と `temporarily_unavailable` で拒否し、接続先と Gateway を保存しない。
-- 管理者が管理コンソールで MCP サーバーの登録画面を開いたとき、OAuth2 は、名前と URL だけを入力させ、登録した後に、使えるユーザーとエージェントを決める画面を開く。
-- 管理者がゲートウェイ コンソールで MCP サーバーの追加画面を開いたとき、OAuth2 は、名前、公開パスと公開 URL、中継先の URL、認証、公開するツールを入力させ、保存した後に、割当を決める画面へのリンクを示す。
-- 管理者が中継する MCP サーバーを管理コンソールで編集するとき、OAuth2 は、名前と URL を変更させず、ゲートウェイ コンソールのその MCP サーバーへのリンクを示す。
-- **判断**：管理者に MCP サーバーだけを登録させ、Gateway の作成を先に求めない。[登録の流れの判断](../decisions.md#adr-oauth2-012)で比べた製品の多くがこの順序を採る。
-- **判断**：上流の接続先を同時に作る。同じ MCP サーバーを管理者に二度登録させないためであり、登録は割当を伴わないので、誰にも権限を与えない。
+接続先の手前にゲートウェイなどの執行点を置き、人の承認か上流宛てのトークンへの交換を使うときだけ、次の二つの項目を登録する。
+
+| 項目 | 意味 |
+| --- | --- |
+| `client_id` | その接続先の承認とトークンの交換を求めてよいクライアント |
+| `downstream` | 交換で得るトークンの宛先の `resource` と、載せる `scopes` |
+
+- 管理者が接続先に `client_id` と `downstream` を指定したとき、OAuth2 は、それを保存し、応答に含める。
+- 作成で省略したとき、OAuth2 は、どちらも持たない接続先を保存する。
+- 更新で省略したとき、OAuth2 は、保存済みの値を維持する。
+- 更新で `client_id` に空文字列か `downstream` に `null` を指定したとき、OAuth2 は、該当する項目を解除する。
+- 同じ `client_id` を複数の接続先に指定したとき、OAuth2 は、それぞれの接続先に保存する。
+- 新しく指定した `client_id` が、同じテナントのクライアントでないか機密クライアントでない場合、OAuth2 は、400 と `invalid_resource_server` で拒否し、保存しない。
+- `client_id` を持たない接続先に `downstream` を指定した場合、OAuth2 は、400 と `invalid_resource_server` で拒否し、保存しない。
+- `downstream` の `resource` が `https` の絶対 URL でないか、フラグメントを持つか、接続先の `resource` と同じである場合、OAuth2 は、400 と `invalid_resource_server` で拒否し、保存しない。
+- `downstream` の `scopes` が空か、33 件以上か、重複を含むか、空白を含むか空の文字列を含むか、`offline_access` か `account:` で始まるスコープを含む場合、OAuth2 は、400 と `invalid_resource_server` で拒否し、保存しない。
+- 接続先を保存したとき、OAuth2 は、次の要求から、承認の API と交換の照合に新しい値を使う。
+- 管理者が接続先を登録か編集するとき、OAuth2 は、二つの項目を閉じた詳細設定に置き、承認か交換を使う構成でだけ要ることを示す。
+- **判断**：ゲートウェイの登録を設けない。IdMagic が照合するのは、どのクライアントがどの接続先を扱い、どこへ交換してよいかだけであり、接続先の属性で足りる。通常の判定はゲートウェイが手元で行うので、この二つがなくても接続先は使える。
+- **判断**：一つのクライアントを複数の接続先で共有させる。一台のゲートウェイが複数の MCP サーバーを扱うとき、資格情報を MCP サーバーごとに分けさせないためである。
+- **判断**：`offline_access` を交換先のスコープにしない。交換のトークンは呼び出しごとに得るので、リフレッシュする理由がない。`account:` のスコープは IdMagic 自身の API のものなので、上流へ渡さない。
+
+#### REQ-OAUTH2-140 IdMagic 経由の中継を選んだ接続先の登録は、接続先とマネージド型の Gateway の上流を一度に保存する (superseded by REQ-OAUTH2-052)
+
+中継は [McpGateway](../../mcp-gateway/README.md) の管理画面で設定する。
+接続先は、ゲートウェイの公開 URL を `resource` にして、ほかの MCP サーバーと同じ操作で登録する。
 
 #### REQ-OAUTH2-133 接続先はアクセストークンの有効期間を持つ
 
@@ -111,86 +117,51 @@
 
 - 管理者が接続先を作成または更新するとき、OAuth2 は、`dpop_bound_access_tokens_required` を真偽値として保存し、一覧と詳細の応答に含める。
 - 作成で省略したとき、OAuth2 は、`resource` の保護リソースのメタデータ（RFC 9728）を読み、`resource` が登録の値と一致し、`dpop_bound_access_tokens_required` が真である登録だけを必須とし、それ以外を不要として保存する。
-- メタデータを読むとき、OAuth2 は、[REQ-OAUTH2-095](#req-oauth2-095-公開された-mcp-サーバーからの取得は-prm-が-idmagic-を信頼すると宣言した宛先へだけ一覧取得用のトークンを送る) と同じ URL の順と宛先の制限に従い、資格情報を送らず、5 秒で打ち切る。
-- `relay` のある作成で省略したとき、OAuth2 は、メタデータを読まずに不要として保存する。
+- メタデータを読むとき、OAuth2 は、`resource` の origin の `/.well-known/oauth-protected-resource` に `resource` の path を継いだ URL を、資格情報を送らずに GET する。
+- path を継いだ URL が 404 を返し、`resource` の path が空でない場合、OAuth2 は、続けて path を継がない URL を GET する。
+- メタデータを読むとき、OAuth2 は、HTTPS の URL だけへ、名前解決したすべてのアドレスを接続時に検査して接続し、非公開アドレスへは接続せず、リダイレクトを追わない。
+- 転送プロキシの設定があるとき、OAuth2 は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
+- メタデータの本文が 64 KiB を超えるか、取得が 5 秒で終わらない場合、OAuth2 は、取得を打ち切り、不要として保存する。
 - 属性を持たない既存の登録では、OAuth2 は、DPoP の束縛を必須として扱う。
 - 更新で省略したとき、OAuth2 は、保存済みの値を維持する。
 - 接続先の保護リソースのメタデータを返すとき、OAuth2 は、同じ値を `dpop_bound_access_tokens_required` に含める。
 - **判断**：必須のデフォルトでは、DPoP を使わない AI クライアントや Gateway が、名前と URL だけの登録ではつながらない。MCP サーバーの宣言に従えば、管理者に DPoP を判断させずに済む。Bearer のトークンが盗まれたときのリスクは[脅威モデル](../../../design/security/threat-model.md)に記す。
 
-#### REQ-OAUTH2-117 セルフホスト型の Gateway の上流は、交換で得るトークンの宛先を持てる
+#### REQ-OAUTH2-117 セルフホスト型の Gateway の上流は、交換で得るトークンの宛先を持てる (superseded by REQ-OAUTH2-143)
 
-- 管理者がセルフホスト型の Gateway の上流に `downstream` の `resource` と `scopes` を指定したとき、OAuth2 は、それを上流の宛先として保存し、応答に含める。
-- 上流が `downstream` を持たないとき、OAuth2 は、その上流に交換先を持たせない。
-- マネージド型の Gateway の上流に宛先を指定した場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 宛先の `resource` が `https` の絶対 URL でないか、フラグメントを持つか、上流の接続先の `resource` と同じである場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 宛先の `scopes` が空か、33 件以上か、重複を含むか、空白を含むか空の文字列を含むか、`offline_access` か `account:` で始まるスコープを含む場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 管理者がセルフホスト型の Gateway の上流を編集するとき、OAuth2 は、上流の宛先の `resource` とスコープの入力欄を、交換を使う構成の詳細設定に置き、入力した宛先を設定ファイルのその上流の `downstream.resource` に書く値として設定の例に示す。
-- **判断**：宛先を Gateway の上流の属性にし、上流を別のリソースサーバーとして登録させない。上流はゲートウェイの交換でだけトークンを受け取り、メタデータを公開する必要も、評価の規則を持つ必要もない。
-- **判断**：`offline_access` を宛先のスコープにしない。交換のトークンは呼び出しごとに得るので、リフレッシュする理由がない。`account:` のスコープは IdMagic 自身の API のものなので、上流へ渡さない。
+交換先は接続先の登録が持つ。
 
-#### REQ-OAUTH2-127 Gateway の登録は、接続先と別に、配置方法、Gateway のクライアント、上流の一覧を持って保存される
+#### REQ-OAUTH2-127 Gateway の登録は、接続先と別に、配置方法、Gateway のクライアント、上流の一覧を持って保存される (superseded by REQ-OAUTH2-143)
 
-- 管理者が `POST /api/admin/v1/mcp-gateways` で名前、配置方法、Gateway のクライアントの `client_id`、上流の一覧を指定したとき、OAuth2 は、Gateway を保存し、201 と、上流ごとに接続先の `resource` を加えた Gateway を返す。
-- 管理者が Gateway を一覧か取得したとき、OAuth2 は、200 とテナントの Gateway を返す。
-- 管理者が `PATCH` で Gateway を更新したとき、OAuth2 は、本文にある項目だけを変え、`upstreams` と `aggregations` は送った一覧で全体を置き換え、200 と更新した Gateway を返す。
-- 管理者が Gateway を削除したとき、OAuth2 は、204 を返し、上流の接続先と Gateway のクライアントを削除しない。
-- Gateway を保存か削除したとき、OAuth2 は、次の要求から、公開 URL の解決と Gateway のクライアントの評価に新しい登録を使う。
-- JSON として読めない本文か、未知の項目を持つ本文を受けた場合、OAuth2 は、400 と `invalid_request` で拒否する。
-- 作成で配置方法か `client_id` がないか、更新で配置方法を変えようとした場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- `client_id` が、テナントにないクライアント、機密でないクライアント、同じテナントの別の Gateway に束縛済みのクライアントである場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 上流の公開パスが `^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$` の形でないか、同じ Gateway の上流と集約の中で重複するか、マネージド型でテナントのほかの Gateway の公開パスと重複する場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 上流か集約の接続先が同じテナントにないか、同じテナントのほかの上流か集約に対応済みである場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- セルフホスト型の上流が `upstream_url`、`authentication`、`connector_id`、`allowed_origins` のどれかを持つ場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 上流が 50 件を超えるか、集約が 20 件を超える場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、Gateway を変えない。
-- 存在しない Gateway の取得か更新を受けた場合、OAuth2 は、404 と `mcp_gateway_not_found` で拒否する。
-- Gateway を読んだ後に別の要求が Gateway を変更か削除した場合、OAuth2 は、409 と `mcp_gateway_conflict` で古い更新を拒否する。
-- 別テナントの Gateway の取得、更新、削除を受けたとき、OAuth2 は、存在しない Gateway と同じに扱い、Gateway を変えない。
-- `upstream_oauth` の上流を持つ本文を、`connectors:write` を持たない API アクセストークンで受けた場合、OAuth2 は、403 と `insufficient_scope` で拒否し、何も保存しない。
-- `upstream_oauth` の `relay` を持つ接続先の作成を、`connectors:write` を持たない API アクセストークンで受けた場合、OAuth2 は、403 と `insufficient_scope` で拒否し、何も保存しない。
-- 管理者がゲートウェイ コンソールを開いたとき、OAuth2 は、中継する MCP サーバー、集約、自分で運用するゲートウェイを別の画面に示し、マネージド型の Gateway を選ばせない。
-- 管理者がセルフホスト型の Gateway の画面で上流を加えるとき、OAuth2 は、公開パスと接続先を示し、接続先を新しく作るか、どの上流にも対応していない既存の接続先から選ばせる。
-- **判断**：`upstream_oauth` の上流の保存に `connectors:write` を求める。上流の URL は本人の外部サービスのトークンの送信先を決めるので、コネクタを変えられないトークンに送信先だけを変えさせない。
-- **判断**：Gateway を接続先と別の登録にする。一つの Gateway が複数の接続先を中継し、Gateway を使わない接続先には配置方法も Gateway のクライアントも要らない。登録は OAuth2 が持つ。評価、トークン交換、マネージド型の転送がすべて OAuth2 にあり、別のモジュールに置くと読み取りの依存が増えるだけである。
-- **判断**：一つの接続先は一つの上流か集約にだけ対応する。評価は Gateway のクライアントと `resource` から接続先を一つに決め（REQ-OAUTH2-062）、規則と回数の上限は上流ごとに持つので、二つの上流が同じ接続先を中継すると、どちらの規則で評価したかが一つに決まらない。
-- **判断**：マネージド型の公開パスをテナントの中で一意にする。公開 URL は `{issuer}/mcp/{公開パス}` であり、Gateway の識別子を含めないので、Gateway をまたいで衝突させない。
+Gateway の登録をなくした。
+承認と交換に要るクライアントと交換先だけを、接続先の登録が任意で持つ。
 
-#### REQ-OAUTH2-128 Gateway の上流か集約が参照する接続先の削除は 409 で拒否される
+#### REQ-OAUTH2-128 Gateway の上流か集約が参照する接続先の削除は 409 で拒否される (superseded by REQ-OAUTH2-052)
 
-- 管理者が、Gateway の上流か集約が参照する接続先の削除を要求した場合、OAuth2 は、409 と `resource_server_in_use` で拒否し、接続先と Gateway を変えない。
-- 管理者が接続先の一覧で参照された接続先の削除を確認するとき、OAuth2 は、拒否の理由と、参照している Gateway の画面へのリンクを示す。
-- **判断**：参照された接続先を Gateway ごと消さない。公開 URL と規則が黙って消えると、AI クライアントの接続が理由の分からない 404 になる。
+接続先を参照する Gateway の登録をなくしたので、接続先はほかの登録に妨げられずに削除できる。
 
-#### REQ-OAUTH2-085 ツールの操作の識別子はサーバーが所有し、削除と再登録で引き継がない (superseded by REQ-OAUTH2-123)
+#### REQ-OAUTH2-085 ツールの操作の識別子はサーバーが所有し、削除と再登録で引き継がない (superseded by REQ-MCPGATEWAY-016)
 
 ツールを接続先の登録に持たなくなり、操作はツール名で識別する。古い更新の拒否は [REQ-OAUTH2-052](#req-oauth2-052-管理者は-mcp-のリソースサーバーを登録更新削除できる) に移した。
 
-### 管理者による MCP リソースサーバーの準備
+### 廃止した MCP リソースサーバーの準備
 
-#### REQ-OAUTH2-087 管理者はカタログのツールを公開中のツールと区別して確認できる (superseded by REQ-OAUTH2-123)
+#### REQ-OAUTH2-087 管理者はカタログのツールを公開中のツールと区別して確認できる (superseded by REQ-MCPGATEWAY-039)
 
-ツールのカタログをなくした。ツールの候補は、公開された MCP サーバーからの取得（REQ-OAUTH2-095）の結果から Gateway の規則へ入れる。
+ツールのカタログをなくした。ツールの候補は、ゲートウェイの管理画面で上流から取得する。
 
-#### REQ-OAUTH2-088 管理コンソールは Gateway の登録で Gateway のクライアントを作成して紐付け、配置の設定を示す
+#### REQ-OAUTH2-088 管理コンソールは Gateway の登録で Gateway のクライアントを作成して紐付け、配置の設定を示す (superseded by REQ-OAUTH2-143)
 
-- 管理者がゲートウェイ コンソールで自分で運用するゲートウェイを登録したとき、OAuth2 は、`client_credentials` と Token Exchange のグラントを持つ機密のサービスクライアントを作成し、その `client_id` を紐付けたセルフホスト型の Gateway の登録を作成する。
-- 登録画面では、OAuth2 は、名前だけを入力させ、配置方法と既存のクライアントを選ばせない。
-- 登録が完了したとき、OAuth2 は、「ゲートウェイの資格情報」として `client_id` を示し、クライアントシークレットを一度だけ示す。
-- セルフホスト型 Gateway の詳細では、OAuth2 は、上流ごとの `resource`、realm の URL、各上流の `rules` の雛形を含む設定の例と、保護する MCP サーバーの URL およびシークレットを置くファイルの指定方法を示す。
-- クライアントの作成後に登録の作成が失敗した場合、OAuth2 は、作成したクライアントを保持し、クライアントを再作成せず登録の作成だけを再試行できるようにする。
-- **判断**：セルフホスト型では二つの作成を画面で順に呼ぶ。資格情報の一体の作成（REQ-IDMANAGEMENT-104）と同じ部分失敗の扱いにし、一度だけ示すシークレットを画面に残すためである。シークレットを示さないマネージド型の中継は、一つの API で保存する（REQ-OAUTH2-140）。
+Gateway の登録をなくした。
+承認か交換を使う構成では、管理者がクライアントを作成し、接続先の登録に指定する。
 
-#### REQ-OAUTH2-102 管理者はセルフホスト型の接続 URL と対応条件を登録後にも確認できる
+#### REQ-OAUTH2-102 管理者はセルフホスト型の接続 URL と対応条件を登録後にも確認できる (superseded by REQ-OAUTH2-119)
 
-- **上位の要件**：[REQ-OAUTH2-100](hosted-mcp.md#req-oauth2-100-管理者は接続-url-と対応条件を登録後にも確認できる)
-- 管理者がセルフホスト型の登録結果か一覧の詳細を開いたとき、OAuth2 は、登録の `resource` をコピー可能な接続 URL として示し、Gateway をその URL で公開することを示す。
-- セルフホスト型の接続の案内を示すとき、OAuth2 は、MCP 2026-07-28 の stateless HTTP に対応したクライアントを使うことと、`proxy` のモードでだけ `tools/list` を現在の割当で絞り、URL の elicitation で人の承認へ導き、`envoy_ext_authz` のモードではその二つが働かないことを示す。
-- セルフホスト型の接続の案内を示すとき、OAuth2 は、Gateway の規則へのツールと必要なスコープの記入、Agent と本人への利用割当、クライアントの認可を経て呼び出す順序と、Gateway のクライアントの資格情報を MCP クライアントへ配らないことを示す。
-- **判断**：クライアントごとの設定例は示さない。クライアントの設定画面はバージョンごとに変わり、接続 URL と認可の `resource` を同じ値にすれば足りるためである。
+接続 URL は、ゲートウェイの有無によらず、接続先の画面が示す。
 
-#### REQ-OAUTH2-090 管理コンソールはツールの承認、上限、条件を行の入力欄で編集させる (superseded by REQ-OAUTH2-123)
+#### REQ-OAUTH2-090 管理コンソールはツールの承認、上限、条件を行の入力欄で編集させる (superseded by REQ-MCPGATEWAY-030)
 
-承認、上限、条件は接続先の規則から Gateway の規則へ移り、マネージド型の規則は [REQ-OAUTH2-123](hosted-mcp.md#req-oauth2-123-マネージド型の-gateway-の規則は上流ごとに保存され次の要求から適用される) の欄で編集する。
+承認、上限、条件はゲートウェイの規則であり、ゲートウェイの管理画面で編集する。
 
 ### 管理者による接続先の利用の許可
 
@@ -202,7 +173,7 @@ MCP サーバーの画面（`/admin/mcp-resource-servers/{id}`）は、その MC
 - 管理者が MCP サーバーの画面を開いたとき、OAuth2 は、割当を「使えるユーザー」（ユーザーと人の Group）と「使えるエージェント」（Agent、エージェントの Group、WAG の発行ポリシー）の二つの一覧に分け、種類、名前、範囲とともに示す。
 - OAuth2 は、二つの一覧に、ユーザーの代理での利用には両方の割当が要り、エージェント自身の ID での利用にはエージェントの割当だけで足りることを示す。
 - 管理者が一方の一覧から追加するとき、OAuth2 は、その一覧に属する種類の主体だけを候補に示す。
-- 管理者が MCP サーバーの画面を開いたとき、OAuth2 は、MCP サーバーの `resource` の URL と、Claude Code での接続の手順（`claude mcp add --transport http <名前> <URL>`）を、マネージド型の Gateway の上流と集約でも同じ形で示す。
+- 管理者が MCP サーバーの画面を開いたとき、OAuth2 は、MCP サーバーの `resource` の URL と、Claude Code での接続の手順（`claude mcp add --transport http <名前> <URL>`）を、ゲートウェイの手前に置くかどうかによらず同じ形で示す。
 - スコープを登録した MCP サーバーへ割り当てるとき、OAuth2 は、範囲を「すべて」（デフォルト）か「選んだスコープ」から選ばせ、「選んだスコープ」では登録のスコープを選択肢として示す。
 - スコープを登録していない MCP サーバーへ割り当てるとき、OAuth2 は、範囲の選択欄を示さない。
 - 管理者が種類を選び、名前で検索して主体を選び、範囲を選んで追加を確定したとき、OAuth2 は、その主体の割当（REQ-AUTHORIZATION-016）を、REQ-AUTHORIZATION-002 の一つの差分として書く。
@@ -254,60 +225,18 @@ AI クライアントは Agent として登録し（[REQ-IDMANAGEMENT-105](../..
 | Agent 別のガードレールの拒否 | Agent のガードレールの編集画面へのリンク |
 | テナントのデフォルトのガードレールの拒否 | 管理 API の `PUT /api/admin/v1/agent-guardrail-default`。管理コンソールに編集画面がないため、リンクを示さない |
 
-- **判断**：アクセスの節の表示では MCP サーバーへ接続しない。表示のたびに外へ接続すると、閲覧が外向きの作用と流量を生むためである。ツールに必要なスコープは Gateway の規則にあるので、ツールの単位の確認は示さない。
+- **判断**：アクセスの節の表示では MCP サーバーへ接続しない。表示のたびに外へ接続すると、閲覧が外向きの作用と流量を生むためである。ツールに必要なスコープはゲートウェイの規則にあるので、ツールの単位の確認は示さない。
 
-### 管理者による MCP サーバーからの取得
+### 廃止した MCP サーバーからの取得
 
-#### REQ-OAUTH2-095 公開された MCP サーバーからの取得は PRM が IdMagic を信頼すると宣言した宛先へだけ一覧取得用のトークンを送る
+#### REQ-OAUTH2-095 公開された MCP サーバーからの取得は PRM が IdMagic を信頼すると宣言した宛先へだけ一覧取得用のトークンを送る (superseded by REQ-MCPGATEWAY-039)
 
-取得の宛先は、Gateway の上流ごとに決まり、セルフホスト型では上流の接続先の `resource`、マネージド型では `token_exchange` の上流 URL（上流の `upstream_url`）である。
-取得したツールは保存せず、Gateway の規則の候補として応答で返す。
-必要なスコープは管理者が決め、MCP のツールの注釈は参考として示す。
+ツール名の取得は、規則を編集するゲートウェイの管理画面が行う。
+IdMagic は MCP サーバーのツールを取得しない。
 
-- 管理者が `POST /api/admin/v1/mcp-gateways/{id}/upstreams/{path}/tool-discovery` を要求したとき、OAuth2 は、取得の宛先の Protected Resource Metadata（RFC 9728）を取得し、200 と、メタデータと一覧の取得の結果と、一覧取得用の主体の `client_id` を返す。
-- メタデータを取得するとき、OAuth2 は、取得の宛先の origin の `/.well-known/oauth-protected-resource` に取得の宛先の path を継いだ URL を GET する。
-- path を継いだ URL が 404 を返し、取得の宛先の path が空でない場合、OAuth2 は、続けて path を継がない URL を GET する。
-- 応答が 200 の JSON オブジェクトで、`resource` が取得の宛先と文字列として一致し、`authorization_servers` が文字列の配列であるとき、OAuth2 は、メタデータの `status` を `found` にし、`authorization_servers`、`scopes_supported`、テナントの issuer を含むかを返す。
-- メタデータの `resource` が取得の宛先と異なる場合、OAuth2 は、`status` を `resource_mismatch` にし、メタデータの値を返さない。
-- メタデータの URL がすべて 404 を返した場合、OAuth2 は、`status` を `not_found` にする。
-- メタデータの応答が 200 と 404 以外か、JSON オブジェクトでないか、`authorization_servers` が文字列の配列でない場合、OAuth2 は、`status` を `invalid` にする。
-- メタデータへ接続できない場合、OAuth2 は、`status` を `unreachable` にする。
-- メタデータが `found` で `authorization_servers` がテナントの issuer を含むとき、OAuth2 は、[REQ-OAUTH2-096](#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない) のトークンを付けて、取得の宛先へ 2026-07-28 バージョンの `tools/list` を送り、空文字列を含む文字列の `nextCursor` をたどり、`nextCursor` がないか `null` のページで一覧を終える。
-- メタデータが `found` でないか、`authorization_servers` がテナントの issuer を含まない場合、OAuth2 は、トークンを発行せず、`tools/list` を送らず、一覧の `status` を `skipped` にする。
-- 一覧の一ページ目が成功したとき、OAuth2 は、一覧の `status` を `fetched` にし、取得したツールごとに `name`、`title`、注釈の `readOnlyHint` と `destructiveHint` を、100 件と 10 ページまでで返す。
-- 一覧を上限で打ち切ったか、二ページ目以降が失敗した場合、OAuth2 は、一覧の `complete` を偽にする。
-- 一ページ目が 401 を返した場合、OAuth2 は、一覧の `status` を `unauthorized` にする。
-- 一ページ目が 403 を返した場合、OAuth2 は、一覧の `status` を `forbidden` にする。
-- 一ページ目へ接続できない場合、OAuth2 は、一覧の `status` を `unreachable` にする。
-- 一ページ目が 200 と 401 と 403 以外を返すか、JSON-RPC の結果でないか、空か 129 文字以上か重複したツール名を含む場合、OAuth2 は、一覧の `status` を `invalid_response` にする。
-- 外へ接続するとき、OAuth2 は、HTTPS の取得の宛先とその origin のメタデータの URL だけへ、名前解決したすべてのアドレスを接続時に検査して接続し、非公開アドレスへは接続せず、リダイレクトを追わない。
-- 転送プロキシの設定があるとき、OAuth2 は、[REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) の規則に従う。
-- 外へ接続するとき、OAuth2 は、メタデータの本文を 64 KiB、一覧の一ページの本文を 4 MiB、一回の要求を 10 秒、取得の全体を 30 秒、ページを 10 までとし、上限を超えた要求を失敗として扱う。
-- 取得が失敗したとき、OAuth2 は、自動で再試行しない。
-- 取得を終えたとき、OAuth2 は、操作した管理者、上流の接続先、メタデータと一覧の `status` を持つ `McpToolDiscoveryAttempted` を発行し、トークンと応答の本文をログ、イベント、応答に含めない。
-- Gateway が存在しない場合、OAuth2 は、404 と `mcp_gateway_not_found` で拒否する。
-- 公開パスの上流がないか、上流の接続先が `Active` でないか、`token_exchange` 以外のマネージド型の上流であるか、取得の宛先が利用者情報、クエリ、フラグメント、非公開の IP リテラル、曖昧な path を持つ HTTPS の URL でない場合、OAuth2 は、400 と `invalid_mcp_gateway` で拒否し、外へ接続しない。
-- 同じ上流の接続先の取得が 60 秒に 6 回を超える場合、OAuth2 は、429 と `rate_limited` で拒否し、外へ接続しない。
-- 流量制限を実行できない場合、OAuth2 は、503 で拒否し、外へ接続しない。
-- 管理者が Gateway の上流を編集するとき、OAuth2 は、「MCP サーバーから取得」の操作を示し、取得の結果をメタデータと一覧に分けて示す。
-- 一覧が `fetched` でないとき、OAuth2 は、状態ごとの理由と、MCP サーバーの運用者が許可する一覧取得用の `client_id` を示す。
-- マネージド型の上流で一覧が `fetched` のとき、OAuth2 は、規則にないツールを、注釈とともに規則の行の候補として示し、管理者が選んで保存するまで規則を変えない。
-- セルフホスト型の上流で一覧が `fetched` のとき、OAuth2 は、取得したツールを、Gateway の設定ファイルのその上流の `rules` の雛形として示す。
-- 注釈を示すとき、OAuth2 は、MCP サーバーの自己申告であることを示す。
-- **判断**：取得は管理者の操作だけを契機にする。閲覧や登録のたびに外へ接続しないためである。定期的な取得は扱わない。
-- **判断**：取得したツールを保存しない。ツールの集合の正本は Gateway の規則であり（ADR-ARCH-008）、保存すると二つ目の正本になる。
-- **判断**：注釈から必要なスコープを決めない。注釈は上流のサーバーの自己申告であり、MCP の仕様も信頼できない値として扱うよう求める。
-- **判断**：PRM が IdMagic を認可サーバーとして宣言した宛先へだけトークンを送る。MCP サーバーが IdMagic のトークンを検査すると宣言していない宛先へ、IdMagic のトークンを出さないためである。
+#### REQ-OAUTH2-096 一覧取得用のトークンは登録の資源だけを宛先とし IdMagic のどの入口でも受け付けない (superseded by REQ-MCPGATEWAY-039)
 
-#### REQ-OAUTH2-096 一覧取得用のトークンは登録の資源だけを宛先とし IdMagic のどの入口でも受け付けない
-
-- REQ-OAUTH2-095 で一覧を取得するとき、OAuth2 は、`sub` と `client_id` を `urn:idmagic:mcp-tool-discovery`、`aud` を取得の宛先だけ、スコープを空、寿命を 60 秒とし、`token_use` に `mcp_tool_discovery` を持つアクセストークンを発行する。
-- メタデータの `dpop_signing_alg_values_supported` が `ES256` を含むとき、OAuth2 は、取得ごとに作る P-256 の鍵へトークンを束縛し、`DPoP` の方式と証明を付けて送り、取得を終えたら鍵を保存せず捨てる。
-- メタデータの `dpop_signing_alg_values_supported` が `ES256` を含まないとき、OAuth2 は、トークンを `Bearer` の方式で送る。
-- 一覧取得用のトークンを提示されたとき、OAuth2 は、`/introspect` に `active: false` を返し、トークン交換の `subject_token` と `actor_token`、資源アクセスの評価、管理 API と account API の Bearer 認証で、無効なトークンとして拒否する。
-- OAuth2 は、`urn:idmagic:mcp-tool-discovery` の主体へ token エンドポイントからトークンを発行しない。
-- **判断**：一覧取得用の主体は IdMagic 内部だけで使い、資格情報を持たない。MCP サーバーが受け取ったトークンを IdMagic で使えないようにし、外へ出したトークンが登録の資源の外で価値を持たないようにするためである。
-- **判断**：DPoP は対応を宣言したサーバーにだけ使う。トークンは IdMagic でも他の資源でも受け付けられないので、DPoP に対応しないサーバーで一覧を得られなくなる損失のほうが大きいためである。
+IdMagic がツールを取得しなくなったので、一覧取得用のトークンを発行しない。
 
 ### 管理者による権限の影響度の登録
 

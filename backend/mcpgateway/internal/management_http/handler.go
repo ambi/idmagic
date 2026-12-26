@@ -18,6 +18,7 @@ import (
 const (
 	maxSettingsBytes  = 8 << 20
 	maxConnectorBytes = 64 << 10
+	lookupsPerMinute  = 20
 	// 画面は自身が配るスクリプトだけを動かし、ほかの画面へ埋め込ませない。
 	contentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
@@ -48,15 +49,21 @@ type Options struct {
 	// Save は設定を検証して保存し、新しい版を返す。
 	Save       func(ctx context.Context, settings mcpgatewaydomain.Settings, version int64, actor string) (int64, error)
 	Management selfhost.Management
-	Features   Features
-	Log        *slog.Logger
+	// ListTools は上流のツール名を取得する (REQ-MCPGATEWAY-039)。
+	ListTools func(ctx context.Context, in ToolListingRequest) (ToolListing, error)
+	Features  Features
+	Log       *slog.Logger
 }
 
-type handler struct{ Options }
+type handler struct {
+	Options
+	// lookups は、管理者ごとに検出とツール名の取得の回数を数える。
+	lookups *mcpgatewaydomain.RequestWindow
+}
 
 // New は管理 API と管理画面のハンドラーを返す。
 func New(options Options) http.Handler {
-	h := handler{options}
+	h := handler{Options: options, lookups: &mcpgatewaydomain.RequestWindow{Max: lookupsPerMinute, Window: time.Minute}}
 	mux := http.NewServeMux()
 	options.Login.Register(mux)
 	mux.HandleFunc("GET "+h.BasePath, h.page)
@@ -71,8 +78,11 @@ func New(options Options) http.Handler {
 	api(http.MethodPut, "settings", h.saveSettings)
 	api(http.MethodGet, "connectors", h.connectors)
 	api(http.MethodPost, "connectors", h.createConnector)
+	api(http.MethodPost, "connectors/discovered", h.createDiscoveredConnector)
 	api(http.MethodPut, "connectors/{id}", h.updateConnector)
 	api(http.MethodDelete, "connectors/{id}", h.deleteConnector)
+	api(http.MethodPost, "discoveries", h.lookup(h.discover))
+	api(http.MethodPost, "tool-listings", h.lookup(h.listTools))
 	api(http.MethodGet, "connections", h.connections)
 	api(http.MethodDelete, "connections/{user}", h.deleteConnections)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -301,6 +311,12 @@ func (h handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusBadRequest, "invalid_settings", invalid.Error())
 	case errors.Is(err, selfhost.ErrInvalidConnector):
 		writeError(w, http.StatusBadRequest, "invalid_connector", err.Error())
+	case errors.Is(err, selfhost.ErrInvalidDiscoveryTarget):
+		writeError(w, http.StatusBadRequest, "invalid_request", "the URL must be a public HTTPS URL")
+	case errors.Is(err, selfhost.ErrAuthorizationServerChanged):
+		writeError(w, http.StatusConflict, "authorization_server_changed", "the authorization server is no longer the one you confirmed; discover it again")
+	case errors.Is(err, selfhost.ErrClientRegistrationFailed):
+		writeError(w, http.StatusConflict, "client_registration_failed", "the authorization server did not register the client; enter a client ID and secret")
 	case errors.Is(err, mcpgatewaydomain.ErrSettingsConflict), errors.Is(err, selfhost.ErrConnectorConflict):
 		writeError(w, http.StatusConflict, "conflict", "another change was saved first or the name is already used; reload and try again")
 	case errors.Is(err, selfhost.ErrConnectorNotFound):

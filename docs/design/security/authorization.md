@@ -15,7 +15,6 @@
 | 外部ワークロード | WAG 発行元の管理下で自身として動く主体 | 対象の MCP リソースに宛先を限った [WAG のアクセストークン](../../modules/oauth2/features/workload-authorization-grant.md) |
 | DirectoryConnector | 閉域のディレクトリから取り込む実行単位 | 登録した公開鍵で署名した短命の JWT (`Sourcing`) |
 | 運用者 | プロセスを起動できる実行環境 | 権限ではなく実行環境そのものが境界 (`Seeding`) |
-| MCP の一覧取得 | 管理者の操作で、公開された MCP サーバーの `tools/list` を取得する IdMagic 内部の主体 (`urn:idmagic:mcp-tool-discovery`) | 資格情報を持たない。IdMagic が登録の資源だけを宛先として内部で発行し、IdMagic のどの入口でも受け付けない ([REQ-OAUTH2-096](../../modules/oauth2/features/admin-access.md#req-oauth2-096-一覧取得用のトークンは登録の資源だけを宛先とし-idmagic-のどの入口でも受け付けない)) |
 
 主体の種類は境界ごとに制限する。管理 API が受け入れるのは User と ApiToken であり、Client の資格情報だけで管理操作へ到達する経路は設けない。
 受信側による SSF のストリームの管理は管理 API ではなく、Client 自身を主体とするアクセストークンだけを受け入れる（[REQ-SHAREDSIGNALS-022](../../modules/sharedsignals/features/stream-management.md#req-sharedsignals-022-ストリームの管理は許可した登録済みのクライアントが自身のストリームにだけ行える)）。
@@ -48,7 +47,6 @@ API アクセストークンの語彙には含めず、管理者だけがクラ�
 | SigningKeys | `signing-keys:*` |
 | Sourcing | `scim:users:*`、`scim:groups:*` |
 | Tenancy | `settings:*`、`tenants:*` |
-| UpstreamOAuth | `connectors:*` |
 | WorkloadIdentity | `workload-identity:*` |
 | WsFederation | `wsfed:*` |
 

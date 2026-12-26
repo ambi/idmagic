@@ -73,7 +73,7 @@ export async function analyzeModuleBoundaries(
   const imports = findBoundaryViolations({ modulePath, architecture, sources })
 
   const queryConfig = await sqlcQueryInputs(snapshot)
-  const schemaFiles = [...new Set(queryConfig.map((entry) => entry.schema))]
+  const schemaFiles = [...new Set(queryConfig.flatMap((entry) => entry.schemas))]
   const queryFiles: { path: string; sql: string; writer: QueryWriter }[] = []
   const diagnostics: string[] = []
   for (const entry of queryConfig) {

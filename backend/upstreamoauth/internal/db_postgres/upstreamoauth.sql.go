@@ -104,39 +104,6 @@ func (q *Queries) ConsumeAttempt(ctx context.Context, arg ConsumeAttemptParams) 
 	return &i, err
 }
 
-const countConnectionsPendingReencryption = `-- name: CountConnectionsPendingReencryption :one
-SELECT count(*) FROM upstream_oauth_connections
-WHERE tenant_id=$1 AND token_key_version IS NOT NULL AND token_key_version <> $2
-`
-
-type CountConnectionsPendingReencryptionParams struct {
-	TenantID        string
-	TokenKeyVersion pgtype.Int4
-}
-
-func (q *Queries) CountConnectionsPendingReencryption(ctx context.Context, arg CountConnectionsPendingReencryptionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countConnectionsPendingReencryption, arg.TenantID, arg.TokenKeyVersion)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
-const countConnectorsPendingReencryption = `-- name: CountConnectorsPendingReencryption :one
-SELECT count(*) FROM upstream_oauth_connectors WHERE tenant_id=$1 AND secret_key_version <> $2
-`
-
-type CountConnectorsPendingReencryptionParams struct {
-	TenantID         string
-	SecretKeyVersion int32
-}
-
-func (q *Queries) CountConnectorsPendingReencryption(ctx context.Context, arg CountConnectorsPendingReencryptionParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countConnectorsPendingReencryption, arg.TenantID, arg.SecretKeyVersion)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const deleteConnection = `-- name: DeleteConnection :one
 DELETE FROM upstream_oauth_connections WHERE tenant_id=$1 AND connector_id=$2 AND user_id=$3 RETURNING id, tenant_id, connector_id, user_id, status, granted_scopes, token_key_version, access_token_ciphertext, refresh_token_ciphertext, expires_at, token_version, refresh_lease_until, last_used_at, created_at, updated_at
 `
@@ -448,126 +415,12 @@ func (q *Queries) ListConnectionsByUser(ctx context.Context, arg ListConnections
 	return items, nil
 }
 
-const listConnectionsPendingReencryption = `-- name: ListConnectionsPendingReencryption :many
-SELECT id, tenant_id, connector_id, user_id, status, granted_scopes, token_key_version, access_token_ciphertext, refresh_token_ciphertext, expires_at, token_version, refresh_lease_until, last_used_at, created_at, updated_at FROM upstream_oauth_connections
-WHERE tenant_id=$1 AND token_key_version IS NOT NULL AND token_key_version <> $2
-  AND token_key_version <> ALL(COALESCE($4::int[], '{}'::int[]))
-ORDER BY id LIMIT $3
-`
-
-type ListConnectionsPendingReencryptionParams struct {
-	TenantID         string
-	TokenKeyVersion  pgtype.Int4
-	Limit            int32
-	ExcludedVersions []int32
-}
-
-func (q *Queries) ListConnectionsPendingReencryption(ctx context.Context, arg ListConnectionsPendingReencryptionParams) ([]*UpstreamOauthConnection, error) {
-	rows, err := q.db.Query(ctx, listConnectionsPendingReencryption,
-		arg.TenantID,
-		arg.TokenKeyVersion,
-		arg.Limit,
-		arg.ExcludedVersions,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*UpstreamOauthConnection
-	for rows.Next() {
-		var i UpstreamOauthConnection
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.ConnectorID,
-			&i.UserID,
-			&i.Status,
-			&i.GrantedScopes,
-			&i.TokenKeyVersion,
-			&i.AccessTokenCiphertext,
-			&i.RefreshTokenCiphertext,
-			&i.ExpiresAt,
-			&i.TokenVersion,
-			&i.RefreshLeaseUntil,
-			&i.LastUsedAt,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listConnectors = `-- name: ListConnectors :many
 SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, registration_method, issuer, resource, response_iss_required, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors WHERE tenant_id=$1 ORDER BY name
 `
 
 func (q *Queries) ListConnectors(ctx context.Context, tenantID string) ([]*UpstreamOauthConnector, error) {
 	rows, err := q.db.Query(ctx, listConnectors, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []*UpstreamOauthConnector
-	for rows.Next() {
-		var i UpstreamOauthConnector
-		if err := rows.Scan(
-			&i.ID,
-			&i.TenantID,
-			&i.Name,
-			&i.Status,
-			&i.AuthorizationEndpoint,
-			&i.TokenEndpoint,
-			&i.RevocationEndpoint,
-			&i.ClientID,
-			&i.TokenEndpointAuthMethod,
-			&i.RegistrationMethod,
-			&i.Issuer,
-			&i.Resource,
-			&i.ResponseIssRequired,
-			&i.SecretKeyVersion,
-			&i.SecretCiphertext,
-			&i.AllowedScopes,
-			&i.Version,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, &i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listConnectorsPendingReencryption = `-- name: ListConnectorsPendingReencryption :many
-SELECT id, tenant_id, name, status, authorization_endpoint, token_endpoint, revocation_endpoint, client_id, token_endpoint_auth_method, registration_method, issuer, resource, response_iss_required, secret_key_version, secret_ciphertext, allowed_scopes, version, created_at, updated_at FROM upstream_oauth_connectors
-WHERE tenant_id=$1 AND secret_key_version <> $2
-  AND secret_key_version <> ALL(COALESCE($4::int[], '{}'::int[]))
-ORDER BY id LIMIT $3
-`
-
-type ListConnectorsPendingReencryptionParams struct {
-	TenantID         string
-	SecretKeyVersion int32
-	Limit            int32
-	ExcludedVersions []int32
-}
-
-func (q *Queries) ListConnectorsPendingReencryption(ctx context.Context, arg ListConnectorsPendingReencryptionParams) ([]*UpstreamOauthConnector, error) {
-	rows, err := q.db.Query(ctx, listConnectorsPendingReencryption,
-		arg.TenantID,
-		arg.SecretKeyVersion,
-		arg.Limit,
-		arg.ExcludedVersions,
-	)
 	if err != nil {
 		return nil, err
 	}
@@ -626,66 +479,6 @@ func (q *Queries) MarkConnectionReauthorizationRequired(ctx context.Context, arg
 		arg.ID,
 		arg.TokenVersion,
 		arg.UpdatedAt,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const reencryptConnectionTokens = `-- name: ReencryptConnectionTokens :execrows
-UPDATE upstream_oauth_connections SET token_key_version=$3, access_token_ciphertext=$4, refresh_token_ciphertext=$5
-WHERE tenant_id=$1 AND id=$2 AND token_version=$6 AND token_key_version=$7
-`
-
-type ReencryptConnectionTokensParams struct {
-	TenantID               string
-	ID                     string
-	TokenKeyVersion        pgtype.Int4
-	AccessTokenCiphertext  []byte
-	RefreshTokenCiphertext []byte
-	TokenVersion           int64
-	TokenKeyVersion_2      pgtype.Int4
-}
-
-func (q *Queries) ReencryptConnectionTokens(ctx context.Context, arg ReencryptConnectionTokensParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reencryptConnectionTokens,
-		arg.TenantID,
-		arg.ID,
-		arg.TokenKeyVersion,
-		arg.AccessTokenCiphertext,
-		arg.RefreshTokenCiphertext,
-		arg.TokenVersion,
-		arg.TokenKeyVersion_2,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
-const reencryptConnectorSecret = `-- name: ReencryptConnectorSecret :execrows
-UPDATE upstream_oauth_connectors SET secret_key_version=$3, secret_ciphertext=$4
-WHERE tenant_id=$1 AND id=$2 AND version=$5 AND secret_key_version=$6
-`
-
-type ReencryptConnectorSecretParams struct {
-	TenantID           string
-	ID                 string
-	SecretKeyVersion   int32
-	SecretCiphertext   []byte
-	Version            int64
-	SecretKeyVersion_2 int32
-}
-
-func (q *Queries) ReencryptConnectorSecret(ctx context.Context, arg ReencryptConnectorSecretParams) (int64, error) {
-	result, err := q.db.Exec(ctx, reencryptConnectorSecret,
-		arg.TenantID,
-		arg.ID,
-		arg.SecretKeyVersion,
-		arg.SecretCiphertext,
-		arg.Version,
-		arg.SecretKeyVersion_2,
 	)
 	if err != nil {
 		return 0, err

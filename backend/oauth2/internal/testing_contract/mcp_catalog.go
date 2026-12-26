@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 	"time"
+	"uuid"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
@@ -12,11 +13,12 @@ import (
 
 // RunMcpCatalogCAS は、保護リソースの全項目の往復と、スコープの削除と再登録を挟んだ古い保存の拒否を両保存先で確認する。
 //
-//spec:covers REQ-OAUTH2-085: 保護リソースの宛先、スコープ、影響度をすべて読み戻すこと。
+//spec:covers REQ-OAUTH2-052: 保護リソースの宛先、スコープ、影響度をすべて読み戻すこと。
 func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
 	mcpServerRoundTrip(t, repo, tenantID, id, now)
+	mcpServersByClient(t, repo, tenantID, id, now)
 	server := &oauthdomain.McpResourceServer{TenantID: tenantID, ID: id, Resource: "https://" + id + ".example/", Name: "Catalog", Scopes: []string{"read"}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now}
 	if err := repo.Save(ctx, server); err != nil {
 		t.Fatal(err)
@@ -55,8 +57,37 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	}
 }
 
+// mcpServersByClient は、クライアントを結んだ登録だけを同じテナントから返し、空の値では何も返さないことを確かめる。
+//
+//spec:covers REQ-OAUTH2-143: 一つのクライアントを複数の MCP サーバーへ結べ、別のテナントと別のクライアントの登録を混ぜないこと。
+func mcpServersByClient(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
+	t.Helper()
+	ctx := context.Background()
+	other, unbound := uuid.NewV4().String(), uuid.NewV4().String()
+	for serverID, clientID := range map[string]string{id: "shared-client", other: "shared-client", unbound: ""} {
+		if err := repo.Save(ctx, &oauthdomain.McpResourceServer{
+			TenantID: tenantID, ID: serverID, Resource: "https://" + serverID + ".example/", Name: serverID, Scopes: []string{},
+			ClientID: clientID, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		tenantID, clientID string
+		want               int
+	}{{tenantID, "shared-client", 2}, {tenantID, "another-client", 0}, {tenantID, "", 0}, {"00000000-0000-4000-8000-0000000000ff", "shared-client", 0}} {
+		if got, err := repo.ListByClientID(ctx, tc.tenantID, tc.clientID); err != nil || len(got) != tc.want {
+			t.Fatalf("ListByClientID(%q, %q) = %+v, %v, want %d", tc.tenantID, tc.clientID, got, err, tc.want)
+		}
+	}
+	for _, serverID := range []string{id, other, unbound} {
+		if err := repo.Delete(ctx, tenantID, serverID); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // mcpServerRoundTrip は、評価と委譲が読む保護リソースの項目をすべて読み戻すことを確かめる。
-// Gateway の項目は Gateway の登録が持つ (RunMcpGatewayContract)。
 func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepository, tenantID, id string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
@@ -66,6 +97,8 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		ScopeHints:            map[string]*oauthdomain.PermissionImpact{"pay": impact},
 		AccessTokenTTLSeconds: 120,
 		DPoPRequired:          new(true),
+		ClientID:              "gateway-client",
+		Downstream:            &oauthdomain.McpDownstream{Resource: "https://downstream.example/api", Scopes: []string{"files.read"}},
 		State:                 oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now.Add(time.Minute),
 	}
 	testing_roundtrip.RequireFullyPopulated(t, *full)

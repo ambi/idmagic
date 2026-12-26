@@ -272,11 +272,7 @@ async function main() {
   const scopes = ["docs.read", "docs.write", "docs.delete"];
   const gatewayClient = await admin<{ client_id: string; client_secret: string }>("POST", "/api/admin/v1/applications", { name: `${serverName} Gateway`, type: "service" });
   const server = await admin<{ id: string }>("POST", "/api/admin/v1/mcp-resource-servers", { dpop_bound_access_tokens_required: false,
-    resource, name: serverName, scopes, access_token_ttl_seconds: 60,
-  });
-  await admin("POST", "/api/admin/v1/mcp-gateways", {
-    name: serverName, hosting: "self_hosted", client_id: gatewayClient.client_id,
-    upstreams: [{ path: "mcp", resource_server_id: server.id }],
+    resource, name: serverName, scopes, access_token_ttl_seconds: 60, client_id: gatewayClient.client_id,
   });
   const secretFile = join(workDir, "gateway-secret");
   writeFileSync(secretFile, `${gatewayClient.client_secret}\n`, { mode: 0o600 });

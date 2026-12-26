@@ -17,7 +17,6 @@ import (
 	approvaldomain "github.com/ambi/idmagic/backend/oauth2/internal/approval/domain"
 	"github.com/ambi/idmagic/backend/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/backend/oauth2/ports"
-	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
@@ -54,25 +53,7 @@ func evalServer(t *testing.T) oauthports.McpResourceServerRepository {
 	repo := db_memory.NewMcpResourceServerRepository()
 	if err := repo.Save(context.Background(), &oauthdomain.McpResourceServer{
 		TenantID: evalTenant, ID: "rs-1", Resource: evalResource, Name: "rs", Scopes: []string{"docs:read", "docs:write"},
-		State: oauthdomain.McpResourceServerActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return repo
-}
-
-// evalGateway は、Gateway のクライアントを rs-1 の上流を持つセルフホスト型の Gateway に束縛する。downstream が
-// 空でなければ、上流はその宛先を持つ (REQ-OAUTH2-117)。
-func evalGateway(t *testing.T, downstream string) oauthports.McpGatewayRepository {
-	t.Helper()
-	repo := db_memory.NewMcpGatewayRepository()
-	upstream := oauthdomain.McpGatewayUpstream{Path: "rs", ResourceServerID: "rs-1"}
-	if downstream != "" {
-		upstream.Downstream = &oauthdomain.McpDownstream{Resource: downstream, Scopes: []string{"files.read"}}
-	}
-	if err := repo.Create(context.Background(), &oauthdomain.McpGateway{
-		TenantID: evalTenant, ID: "gateway-1", Name: "gateway", Hosting: oauthdomain.McpGatewaySelfHosted, ClientID: evalClient,
-		Upstreams: []oauthdomain.McpGatewayUpstream{upstream},
+		State: oauthdomain.McpResourceServerActive, ClientID: evalClient,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -129,16 +110,13 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 				tc.mutate(&in)
 			}
 			decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: tc.token}, Relations: relations,
+				Servers: evalServer(t), Tokens: evalTokens{result: tc.token}, Relations: relations, Approvals: approvalmemory.NewApprovalRequestStore(),
 			}, in, time.Now())
 			if err != nil {
 				t.Fatal(err)
 			}
 			if decision.Permitted || !slices.Equal(decision.Reasons, []string{tc.reason}) {
 				t.Fatalf("decision=%+v, want reason %s", decision, tc.reason)
-			}
-			if decision.Scope != "" || decision.AuthorizationDetails != nil {
-				t.Fatalf("不許可でクレームを返した: %+v", decision)
 			}
 			if len(relations.got) != 0 {
 				t.Fatalf("関係の判定へ進んだ: %+v", relations.got)
@@ -149,22 +127,31 @@ func TestEvaluateResourceAccessDenials(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062: 主体と行為者をトークンから導き、接続先の利用割当を判定すること
 func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
-	token := evalAgentToken()
+	now := time.Now().UTC()
+	token := approvedToken()
 	token.PrincipalType, token.AgentID, token.Sub = "", "A1", "alice"
 	token.AgentChain = []string{"A1", "A2"}
 	token.Act = map[string]any{"sub": "agent-client"}
-	token.AuthorizationDetails = []spec.AuthorizationDetail{{Type: "t"}}
-	relations := &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
-	var events []spec.DomainEvent
-
-	decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations,
-		Emit: func(event spec.DomainEvent) { events = append(events, event) },
-	}, evalRequest(), time.Now())
+	approvals := approvedStore(t, now)
+	approval, err := approvals.FindByID(evalTenantContext(), token.ApprovalRequestID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !decision.Permitted || decision.DelegationMode != oauthdomain.DelegationModeOnBehalfOf || len(decision.AuthorizationDetails) != 1 {
+	approval.UserID = token.Sub
+	if err := approvals.Save(evalTenantContext(), approval); err != nil {
+		t.Fatal(err)
+	}
+	relations := &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
+	var events []spec.DomainEvent
+
+	decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
+		Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations, Approvals: approvals,
+		Emit: func(event spec.DomainEvent) { events = append(events, event) },
+	}, approvedRequest("k", `{"amount":100}`), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !decision.Permitted {
 		t.Fatalf("decision=%+v", decision)
 	}
 	got := relations.got[0]
@@ -184,11 +171,12 @@ func TestEvaluateResourceAccessDerivesPrincipalsFromToken(t *testing.T) {
 //spec:covers REQ-OAUTH2-062, REQ-AUTHORIZATION-005: 評価不能を許可へ倒さないこと
 func TestEvaluateResourceAccessFailsClosed(t *testing.T) {
 	boom := errors.New("down")
-	server := evalServer(t)
+	server, approvals := evalServer(t), approvalmemory.NewApprovalRequestStore()
 	cases := map[string]ResourceAccessDeps{
-		"トークンの検証の失敗": {Servers: server, Gateways: evalGateway(t, ""), Tokens: evalTokens{err: boom}, Relations: &evalRelations{}},
-		"関係のストアの失敗":  {Servers: server, Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()}, Relations: &evalRelations{err: boom}},
-		"未配線":        {Servers: server, Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()}},
+		"トークンの検証の失敗": {Servers: server, Tokens: evalTokens{err: boom}, Relations: &evalRelations{}, Approvals: approvals},
+		"関係のストアの失敗":  {Servers: server, Tokens: evalTokens{result: evalAgentToken()}, Relations: &evalRelations{err: boom}, Approvals: approvals},
+		"関係が未配線":     {Servers: server, Tokens: evalTokens{result: evalAgentToken()}, Approvals: approvals},
+		"承認が未配線":     {Servers: server, Tokens: evalTokens{result: evalAgentToken()}, Relations: &evalRelations{}},
 	}
 	for name, deps := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -255,7 +243,6 @@ func evalTenantContext() context.Context {
 func approvedRequest(key, parameters string) ResourceAccessRequest {
 	in := evalRequest()
 	in.OperationKey, in.OperationParameters = key, parameters
-	in.GatewayRule = gatewayRule(rules.RequireApproval)
 	return in
 }
 
@@ -296,7 +283,7 @@ func TestApprovedOperationDenialsDoNotClaim(t *testing.T) {
 			ctx := evalTenantContext()
 			store := approvedStore(t, now)
 			decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: tc.token},
+				Servers: evalServer(t), Tokens: evalTokens{result: tc.token},
 				Relations: &evalRelations{decision: tc.relation}, Approvals: store,
 			}, tc.in, now)
 			if err != nil {
@@ -321,7 +308,7 @@ func TestApprovedOperationConcurrentKeysHaveOneWinner(t *testing.T) {
 	ctx := evalTenantContext()
 	store := approvedStore(t, now)
 	deps := ResourceAccessDeps{
-		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
 	}
 	// evalRelations は呼び出しを記録するので、並行の主題は比較交換に絞って一つのストアへ向ける。
@@ -360,7 +347,7 @@ func TestApprovedOperationEventCarriesNoSecretValues(t *testing.T) {
 	var events []spec.DomainEvent
 	in := approvedRequest("secret-operation-key", `{"amount":100}`)
 	decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: approvedStore(t, now),
 		Emit: func(event spec.DomainEvent) { events = append(events, event) },
 	}, in, now)
@@ -394,7 +381,7 @@ func TestApprovedOperationFailsClosed(t *testing.T) {
 	now := time.Now().UTC()
 	ctx := evalTenantContext()
 	base := ResourceAccessDeps{
-		Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
+		Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
 	}
 	unwired := base
@@ -454,117 +441,16 @@ func TestEvaluationAuditNamesTheExternalWorkloadAndPolicy(t *testing.T) {
 	}
 }
 
-// gatewayRuleVersion は試験の規則の版である。IdMagic は版を読まず、記録だけする。
-var gatewayRuleVersion = strings.Repeat("ab", 32)
-
-func gatewayRule(outcome rules.Outcome) *rules.Result {
-	return &rules.Result{Version: gatewayRuleVersion, Outcome: outcome}
-}
-
-//spec:covers REQ-OAUTH2-062: Gateway の規則の結果は割当の判定の後に適用し、監査に版と結果を残すこと
-func TestEvaluateResourceAccessAppliesTheGatewayRule(t *testing.T) {
-	run := func(t *testing.T, relations *evalRelations, token *oauthports.IntrospectionResult, result *rules.Result) (ResourceAccessDecision, *oauthdomain.ResourceAccessEvaluated) {
-		t.Helper()
-		var event *oauthdomain.ResourceAccessEvaluated
-		in := evalRequest()
-		in.GatewayRule = result
-		decision, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations,
-			Emit: func(recorded spec.DomainEvent) { event, _ = recorded.(*oauthdomain.ResourceAccessEvaluated) },
-		}, in, time.Now().UTC())
-		if err != nil {
-			t.Fatal(err)
-		}
-		return decision, event
-	}
-	permit := func() *evalRelations {
-		return &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
-	}
-	for _, tc := range []struct {
-		outcome   rules.Outcome
-		permitted bool
-		reason    string
-	}{
-		{rules.Allow, true, ""},
-		{rules.Deny, false, oauthdomain.ReasonConditionDenied},
-		{rules.Indeterminate, false, oauthdomain.ReasonConditionIndeterminate},
-	} {
-		decision, event := run(t, permit(), evalAgentToken(), gatewayRule(tc.outcome))
-		if decision.Permitted != tc.permitted || (tc.reason != "" && !slices.Equal(decision.Reasons, []string{tc.reason})) {
-			t.Fatalf("%s: %+v", tc.outcome, decision)
-		}
-		if event.GatewayRuleVersion != gatewayRuleVersion || event.GatewayRuleOutcome != string(tc.outcome) {
-			t.Fatalf("%s の監査: %+v", tc.outcome, event)
-		}
-	}
-
-	// 無効なトークンと割当の不許可では規則の結果を適用せず記録しないので、結果で割当を探らせない。
-	if decision, event := run(t, permit(), &oauthports.IntrospectionResult{Active: false}, gatewayRule(rules.Deny)); !slices.Equal(decision.Reasons, []string{oauthdomain.ReasonTokenRejected}) || event.GatewayRuleOutcome != "" {
-		t.Fatalf("無効なトークン: %+v %+v", decision, event)
-	}
-	denied := &evalRelations{decision: accessports.RelationDecision{Reasons: []string{reasonOperationAssignmentRequired}}}
-	for _, outcome := range []rules.Outcome{rules.Allow, rules.RequireApproval} {
-		if decision, event := run(t, denied, evalAgentToken(), gatewayRule(outcome)); !slices.Equal(decision.Reasons, []string{reasonOperationAssignmentRequired}) || event.GatewayRuleVersion != "" || decision.Remediation != nil {
-			t.Fatalf("割当の不許可で %s: %+v %+v", outcome, decision, event)
-		}
-	}
-	// 規則の結果のない評価は、規則の監査を持たない。
-	if decision, event := run(t, permit(), evalAgentToken(), nil); !decision.Permitted || event.GatewayRuleVersion != "" || event.GatewayRuleOutcome != "" {
-		t.Fatalf("規則なし: %+v %+v", decision, event)
-	}
-}
-
-//spec:covers REQ-OAUTH2-062: 形の不正な gateway_rule を評価の前に拒否すること
-func TestEvaluateResourceAccessRejectsMalformedGatewayRule(t *testing.T) {
-	for name, result := range map[string]*rules.Result{
-		"短い版":   {Version: "ab", Outcome: rules.Allow},
-		"大文字の版": {Version: strings.Repeat("AB", 32), Outcome: rules.Allow},
-		"未知の結果": {Version: gatewayRuleVersion, Outcome: "maybe"},
-		"空の結果":  {Version: gatewayRuleVersion},
-	} {
-		t.Run(name, func(t *testing.T) {
-			in := evalRequest()
-			in.GatewayRule = result
-			_, err := EvaluateResourceAccess(context.Background(), ResourceAccessDeps{
-				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: evalAgentToken()},
-				Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}},
-			}, in, time.Now().UTC())
-			if !errors.Is(err, ErrInvalidGatewayRule) {
-				t.Fatalf("err=%v", err)
-			}
-		})
-	}
-}
-
-//spec:covers REQ-OAUTH2-079: 承認の操作は交換を求めると不許可になり、使用権を記録しない
-func TestApprovedOperationGetsNoTokenExchangeGrant(t *testing.T) {
-	now := time.Now().UTC()
-	ctx := evalTenantContext()
-	store := approvedStore(t, now)
-	in := approvedRequest("k", `{"amount":100}`)
-	in.ExchangeRequested = true
-	decision, err := EvaluateResourceAccess(ctx, ResourceAccessDeps{
-		Servers: evalServer(t), Gateways: evalGateway(t, "https://down.example/mcp"), Tokens: evalTokens{result: approvedToken()},
-		Relations: &evalRelations{decision: accessports.RelationDecision{Permitted: true}}, Approvals: store,
-	}, in, now)
-	if err != nil || decision.Permitted || decision.Reasons[0] != oauthdomain.ReasonTokenExchangeNotPermitted {
-		t.Fatalf("decision=%+v err=%v", decision, err)
-	}
-	record, err := store.FindByID(ctx, approvedToken().ApprovalRequestID)
-	if err != nil || record.Use != nil {
-		t.Fatalf("use=%+v err=%v", record.Use, err)
-	}
-}
-
 //spec:covers REQ-OAUTH2-079: Agent の主体の act がゲートウェイだけなら主体を導き、登録のないクライアントでは導かない
 func TestEvaluateResolvesAnAgentBehindAGateway(t *testing.T) {
-	token := evalAgentToken()
+	now := time.Now().UTC()
+	token := approvedToken()
 	token.Act = map[string]any{"sub": evalClient}
 	relations := &evalRelations{decision: accessports.RelationDecision{Permitted: true}}
 	evaluate := func() ResourceAccessDecision {
 		decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: token}, Relations: relations,
-		}, evalRequest(), time.Now().UTC())
+			Servers: evalServer(t), Tokens: evalTokens{result: token}, Relations: relations, Approvals: approvedStore(t, now),
+		}, approvedRequest("k", `{"amount":100}`), now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -655,7 +541,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 				store = tc.store(t)
 			}
 			decision, err := EvaluateResourceAccess(evalTenantContext(), ResourceAccessDeps{
-				Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: tc.token},
+				Servers: evalServer(t), Tokens: evalTokens{result: tc.token},
 				Relations: &evalRelations{decision: tc.relation}, Approvals: store,
 			}, tc.in, now)
 			if err != nil {
@@ -681,7 +567,7 @@ func TestEvaluateResourceAccess_REQ_OAUTH2_065_Remediation(t *testing.T) {
 	t.Run("使用済みの承認", func(t *testing.T) {
 		store := approvedStore(t, now)
 		deps := ResourceAccessDeps{
-			Servers: evalServer(t), Gateways: evalGateway(t, ""), Tokens: evalTokens{result: approvedToken()},
+			Servers: evalServer(t), Tokens: evalTokens{result: approvedToken()},
 			Relations: &evalRelations{decision: allow}, Approvals: store,
 		}
 		if first, err := EvaluateResourceAccess(evalTenantContext(), deps, approvedRequest("first", `{"amount":100}`), now); err != nil || !first.Permitted {

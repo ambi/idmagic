@@ -191,7 +191,6 @@ func withOAuth2Clients() stackOption {
 		s.deps.OAuth2.ClientRepo = s.Clients
 		s.deps.OAuth2.AuthzDetailTypeRepo = memory.AuthzDetailTypeRepo
 		s.deps.OAuth2.McpResourceServerRepo = s.McpResourceServers
-		s.deps.OAuth2.McpGatewayRepo = memory.McpGatewayRepo
 	}
 }
 
@@ -341,7 +340,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 		TenantRepo:   tenants,
 		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule.GroupRepo, AttrSchemaRepo: idmModule.AttrSchemaRepo},
 		KeyStore:     keyStore,
-		OAuth2:       oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.WithMcpToolDiscoveryHTTPClient(unreachableMcpServers()),
+		OAuth2:       oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.WithMcpMetadataHTTPClient(unreachableMcpServers()),
 	}
 	for _, option := range options {
 		option(stack)

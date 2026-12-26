@@ -4,7 +4,6 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	mcprules "github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 )
 
 // permissionImpactResponse は権限の影響の外部形である。personal_data は不明を null で返す。
@@ -143,11 +142,4 @@ func toCrossAppAccessRedeemPolicyResponses(policies []*oauthdomain.CrossAppAcces
 		out[i] = toCrossAppAccessRedeemPolicyResponse(p)
 	}
 	return out
-}
-
-// gatewayRulesResponse はマネージド型の Gateway の規則の外部形である。version は規則の内容から導き、
-// 評価の記録の gatewayRuleVersion と照らせる (REQ-OAUTH2-123)。
-type gatewayRulesResponse struct {
-	Tools   map[string]mcprules.ToolRule `json:"tools"`
-	Version string                       `json:"version"`
 }

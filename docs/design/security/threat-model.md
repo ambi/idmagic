@@ -90,9 +90,9 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | 単一ホストとクラウドの管理面 | VM の短命トークンと CI の OIDC の主体。CI は main の push とリポジトリの不変な ID を照合し、VM はレジストリの読み取りと専用バックアップバケットへの新規作成に限定する。鍵を含むバックアップの読み取りは運用者だけが行う。初回管理者の登録は [Seeding の権限境界](../../modules/seeding/features/seed-run.md#セキュリティ上の考慮)に従う |
 | 上流の外部権威 | 外部 IdP、SCIM の取り込み元、アテステーション発行者が主張する属性と主体 |
 | 下流の外部受信者 | 配信先が正しいこと。受信側が署名を検証すること |
-| マネージド型 MCP Gateway と上流 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。呼び出し元が送った資格情報と本人の識別情報 |
-| セルフホスト型 Gateway の REST 上流 | 配置先の運用者が選んだ固定の HTTPS 宛先。閉域の宛先も許すため、到達範囲は運用者が管理する。呼び出し元の引数では操作と宛先を増やさず、上流のヘッダーとリダイレクトをクライアントへ渡さない |
-| 管理の構成のセルフホスト型 Gateway | テナントの管理者が登録した上流の URL と DNS の応答。経路のテナントと、セッション、トークンの発行者、宛先の一致。同じオリジンを共有するほかのテナントの画面 |
+| MCP Gateway と外部サービスの上流 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。呼び出し元が送った資格情報と本人の識別情報 |
+| MCP Gateway の REST 上流 | 配置先の運用者が選んだ固定の HTTPS 宛先。閉域の宛先も許すため、到達範囲は運用者が管理する。呼び出し元の引数では操作と宛先を増やさず、上流のヘッダーとリダイレクトをクライアントへ渡さない |
+| 管理の構成の MCP Gateway | テナントの管理者が登録した上流の URL と DNS の応答。経路のテナントと、セッション、トークンの発行者、宛先の一致。同じオリジンを共有するほかのテナントの画面 |
 | 公開された MCP サーバーからの取得 | 登録 URL の DNS の応答、リダイレクト、応答の量と所要時間。PRM が宣言する認可サーバーとスコープ、`tools/list` の名前と説明。MCP サーバーへ渡した一覧取得用のトークンの使われ方 |
 | SSF の受信側のクライアント | 指定した配送先と `events_requested`。発行済みのトークンが今の許可を表すこと。自身のストリームだけを操作すること |
 | 永続化と非同期実行 | ジョブの `params` と `result` の中身。ハンドラーが 1 回だけ動くこと |
@@ -163,7 +163,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-024 | Elevation of privilege | 新設した管理 API がスコープ宣言を持たず、あらゆるスコープから到達できる | ApiTokens | [認可設計：対話セッション限定の操作](authorization.md#対話セッション限定の操作)、REQ-APITOKENS-004 | `covered` |
 | THREAT-025 | Elevation of privilege | トークン発行の操作を通じて、任意のスコープ集合を持つ資格情報を作る | ApiTokens, OAuth2 | [認可設計：対話セッション限定の操作](authorization.md#対話セッション限定の操作)、REQ-AUTHENTICATION-004、REQ-APITOKENS-005 | `covered` |
 | THREAT-026 | Elevation of privilege | 外部 IdP の登録を通じて、任意のユーザーとしてサインインする経路を作る | Authentication | REQ-AUTHENTICATION-025 | `covered` |
-| THREAT-027 | Elevation of privilege | 代行または委譲が、元の主体の権限を超える | OAuth2, AccessControl | RFC8693-DELEGATION-DEFAULT、RFC8693-DELEGATION-DEPTH、REQ-OAUTH2-048、REQ-TENANCY-021、REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016、REQ-OAUTH2-083、REQ-OAUTH2-079、REQ-OAUTH2-117。ゲートウェイの上流の宛先への交換は、元のトークンのスコープを超えて宛先のスコープを発行する例外であり、管理者が登録した宛先と、評価が許可した呼び出しごとの一回限りの許可に限り、委任は元のトークンのスコープで確かめ、`offline_access` と更新トークンを出さない | `covered` |
+| THREAT-027 | Elevation of privilege | 代行または委譲が、元の主体の権限を超える | OAuth2, AccessControl | RFC8693-DELEGATION-DEFAULT、RFC8693-DELEGATION-DEPTH、REQ-OAUTH2-048、REQ-TENANCY-021、REQ-AUTHORIZATION-004、REQ-AUTHORIZATION-016、REQ-OAUTH2-083、REQ-OAUTH2-079、REQ-OAUTH2-143。ゲートウェイの上流の宛先への交換は、元のトークンのスコープを超えて宛先のスコープを発行する例外であり、管理者が登録した宛先と、評価が許可した呼び出しごとの一回限りの許可に限り、委任は元のトークンのスコープで確かめ、`offline_access` と更新トークンを出さない | `covered` |
 | THREAT-028 | Repudiation | 代行による操作を本人の操作と区別できず、誰が行ったかを争える | Audit, OAuth2 | REQ-AUDIT-005、REQ-AUDIT-006、REQ-OAUTH2-049 | `covered` |
 | THREAT-029 | Spoofing | 無効化または削除した主体のセッションとトークンが生き残る | IdManagement, Authentication, OAuth2 | REQ-PLATFORM-001、REQ-PLATFORM-002、REQ-AUTHENTICATION-009、REQ-OAUTH2-046、REQ-OAUTH2-012 | `covered` |
 | THREAT-030 | Elevation of privilege | 通常のテナント管理者が制御面の操作へ到達する | Tenancy, SigningKeys | REQ-TENANCY-014、REQ-SIGNINGKEYS-009、REQ-DATAKEYS-006 | `covered` |
@@ -278,29 +278,29 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-070 | Tampering | 署名の無い、または検証されないセキュリティイベントが受信側で信じられる | SharedSignals | RFC8417-SET-SIGNED、RFC8417-SET-VERIFY | `covered` |
 | THREAT-071 | Information disclosure | ジョブの入出力に混ざった個人データやシークレットが管理 API から出る | Jobs | REQ-JOBS-014、[Jobs の設計判断：管理 API を参照と取り消しに限る](../../modules/jobs/decisions.md#管理-api-を参照と取り消しに限る) | `covered` |
 | THREAT-072 | Denial of service | 下流の障害が実行枠を占有し、同じレーンの他の非同期処理を止める | Jobs, Provisioning | REQ-JOBS-005、REQ-JOBS-009 | `planned` |
-| THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | UpstreamOAuth | REQ-UPSTREAMOAUTH-008、REQ-UPSTREAMOAUTH-011、REQ-UPSTREAMOAUTH-015 | `covered` |
+| THREAT-092 | Information disclosure | Agent が代理実行を通じて上流のトークンを読み出す | UpstreamOAuth | REQ-UPSTREAMOAUTH-016、REQ-MCPGATEWAY-004、REQ-UPSTREAMOAUTH-015 | `covered` |
 | THREAT-093 | Elevation of privilege | 代理実行で内部のアドレスやリダイレクト先へトークンを送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-009、REQ-UPSTREAMOAUTH-010 | `covered` |
-| THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | UpstreamOAuth, OAuth2 | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-005、REQ-OAUTH2-101: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
+| THREAT-094 | Spoofing | 攻撃者の上流アカウントを被害者の接続へ結ぶ | UpstreamOAuth, OAuth2 | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-005、REQ-MCPGATEWAY-036: MCP の復旧 URL では連携を開始せず、画面の本人だけが自分の接続を開始する | `covered` |
 | THREAT-095 | Denial of service | 回転する更新トークンの競合で接続を壊す | UpstreamOAuth | REQ-UPSTREAMOAUTH-012、REQ-UPSTREAMOAUTH-013 | `covered` |
-| THREAT-108 | Elevation of privilege | マネージド型 Gateway で別テナントの登録、別本人の接続、割当のない集約の上流を使い、上流を代理実行する | OAuth2, UpstreamOAuth | REQ-OAUTH2-092、REQ-OAUTH2-127、REQ-OAUTH2-131、REQ-UPSTREAMOAUTH-016 | `covered` |
+| THREAT-108 | Elevation of privilege | 別テナントの登録、別の本人の接続、割当のない集約の上流を使い、上流を代理実行する | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-029、REQ-MCPGATEWAY-034、REQ-UPSTREAMOAUTH-016: 集約の割当は、載せた上流への割当とみなす | `covered` |
 | THREAT-139 | Elevation of privilege | 検出する中継先か、そのメタデータが示す URL で、内部のアドレスへ要求を送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-010、REQ-UPSTREAMOAUTH-020: 公開アドレスの HTTPS だけへ接続し、リダイレクトを追わず、応答の本文を返さず、回数を制限する | `covered` |
 | THREAT-140 | Spoofing | 中継先か要求の改変が、利用者を攻撃者の認可サーバーへ誘導するか、別の認可サーバーの認可コードを攻撃者へ送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-004、REQ-UPSTREAMOAUTH-020、REQ-UPSTREAMOAUTH-021: 管理者が確かめた発行者に束縛し、エンドポイントを保存の時点で読み直し、応答の `iss` を照合する | `covered` |
 | THREAT-141 | Information disclosure | 検出で得たトークンを、保護リソースと異なる上流へ送らせる | UpstreamOAuth | REQ-UPSTREAMOAUTH-005、REQ-UPSTREAMOAUTH-016: `resource` を指定して取得し、その外の URL へ送らない | `covered` |
-| THREAT-109 | Information disclosure | マネージド型 Gateway の上流 URL、DNS、リダイレクトを使って内部資源や別の宛先へ資格情報を送らせる | OAuth2, UpstreamOAuth | REQ-OAUTH2-091、REQ-OAUTH2-092 | `covered` |
-| THREAT-110 | Denial of service | MCP の応答を無制限に開くか過大な本文を送り、API の受付資源を占有する | OAuth2, System | REQ-OAUTH2-092、REQ-SYSTEM-018 | `covered` |
-| THREAT-111 | Denial of service | 同じ API プロセスで動くマネージド型 Gateway のメモリ枯渇やプロセス停止が、認証も同時に停止させる | OAuth2, System | REQ-OAUTH2-092: 転送予算による抑制。プロセスの停止の隔離はない | `accepted` |
+| THREAT-109 | Information disclosure | 上流 URL、DNS、リダイレクトを使って内部資源や別の宛先へ資格情報を送らせる | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-033、REQ-UPSTREAMOAUTH-010 | `covered` |
+| THREAT-110 | Denial of service | MCP の応答を無制限に開くか過大な本文を送り、Gateway の受付資源を占有する | McpGateway | REQ-MCPGATEWAY-004、REQ-MCPGATEWAY-040 | `covered` |
+| THREAT-111 | Denial of service | MCP の中継のメモリ枯渇やプロセスの停止が、認証も同時に停止させる | McpGateway, System | REQ-MCPGATEWAY-040: Gateway は API と別のプロセスと DB で動く。共用する配置では、テナントごとに同時転送数と要求数を制限する | `covered` |
 | THREAT-115 | Information disclosure | 管理者が登録した MCP の `resource`、DNS、リダイレクトを使い、一覧の取得で内部資源へ接続させるか、IdMagic を信頼しない宛先へトークンを送らせる | OAuth2 | REQ-OAUTH2-095 | `covered` |
 | THREAT-116 | Elevation of privilege | MCP サーバーが受け取った一覧取得用のトークンを、IdMagic の introspection、トークン交換、管理 API、または別の資源で使う | OAuth2 | REQ-OAUTH2-096 | `covered` |
 | THREAT-117 | Elevation of privilege | `aud` だけを検査する MCP サーバーで、一覧取得用のトークンにより `tools/list` 以外の操作が通る | OAuth2 | REQ-OAUTH2-096: 寿命を 60 秒、スコープを空にし、IdMagic は `tools/list` だけを送る。MCP サーバー側の認可は IdMagic の外にある | `accepted` |
-| THREAT-121 | Information disclosure | マネージド型またはカタログを使う proxy の一覧応答が、未割当のツール定義を含むか、別の認可コンテキストへ共有キャッシュされる | OAuth2, McpGateway | REQ-OAUTH2-099、REQ-MCPGATEWAY-015: 現在の割当とスコープによる定義の選択、検査前の本文の非公開、private と no-store。独自マッピングと ext_authz は対象外 | `covered` |
+| THREAT-121 | Information disclosure | `proxy` の一覧応答が、未割当のツール定義を含むか、別の認可コンテキストへ共有キャッシュされる | OAuth2, McpGateway | REQ-MCPGATEWAY-015: トークンのスコープによる定義の選択、検査前の本文の非公開、private と no-store。ext_authz は対象外 | `covered` |
 | THREAT-114 | Denial of service | Agent が承認の必要な `tools/call` を繰り返し、本人へ承認の依頼のメールを大量に送らせる | OAuth2 | REQ-OAUTH2-093: 関係の判定の後に限り、同じ操作の重複を除き、保留中を一人 10 件に限る。上限までの通知は防がない | `accepted` |
 | THREAT-096 | Spoofing | 偽の発見結果を取り込ませ、未登録の主体を管理済みの Agent として扱わせるか権限を得る | IdManagement | REQ-IDMANAGEMENT-095、REQ-IDMANAGEMENT-098、REQ-IDMANAGEMENT-101 | `covered` |
 | THREAT-097 | Denial of service | 取り込みの件数と未来の時刻で台帳を埋めるか、以後の観測を止める | IdManagement | REQ-IDMANAGEMENT-096、REQ-IDMANAGEMENT-097、REQ-IDMANAGEMENT-102 | `covered` |
 | THREAT-098 | Elevation of privilege | 持ち出した送信者制約付きのトークンをゲートウェイへ持ち込み、別の鍵へ束縛し直す | OAuth2, McpGateway | REQ-OAUTH2-056、REQ-OAUTH2-079 | `covered` |
-| THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-OAUTH2-092、REQ-UPSTREAMOAUTH-016 | `covered` |
-| THREAT-131 | Elevation of privilege | セルフホスト型 Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
+| THREAT-102 | Tampering | 人が承認した操作を再送、並行要求、ゲートウェイの再起動や上流の自動再試行で二度実行する | OAuth2, McpGateway, UpstreamOAuth | REQ-OAUTH2-065、REQ-MCPGATEWAY-013、REQ-MCPGATEWAY-007、REQ-UPSTREAMOAUTH-016 | `covered` |
+| THREAT-131 | Elevation of privilege | Gateway の REST の引数やツール名で、選択していない操作か別の宛先を実行するか、本人以外の資格情報を使う | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-023、REQ-MCPGATEWAY-024、REQ-UPSTREAMOAUTH-016: 明示選択と固定宛先、既存の段階と規則、本人の接続か登録した宛先への交換 | `covered` |
 | THREAT-138 | Spoofing | DPoP の必須を宣言しない MCP サーバー宛ての Bearer トークンが盗まれ、期限までほかの提示者に使われる | OAuth2 | REQ-OAUTH2-137、REQ-OAUTH2-133: 宣言した MCP サーバーでは束縛を必須とし、宣言がなければ有効期間を最長 600 秒に限る。提示者は区別できない | `accepted` |
-| THREAT-142 | Spoofing | 別の IdP とつなぐセルフホスト型 Gateway に、同じ IdP の ID トークンか別の宛先のアクセストークンを提示し、ツールを呼び出す | McpGateway | REQ-MCPGATEWAY-025、REQ-MCPGATEWAY-026: 発行者、宛先、署名の方式と `typ` の検証、`at+jwt` 以外でのスコープのクレームの必須、上流の間での宛先の重複の拒否 | `covered` |
+| THREAT-142 | Spoofing | 別の IdP とつなぐ Gateway に、同じ IdP の ID トークンか別の宛先のアクセストークンを提示し、ツールを呼び出す | McpGateway | REQ-MCPGATEWAY-025、REQ-MCPGATEWAY-026: 発行者、宛先、署名の方式と `typ` の検証、`at+jwt` 以外でのスコープのクレームの必須、上流の間での宛先の重複の拒否 | `covered` |
 | THREAT-143 | Elevation of privilege | 管理の構成の Gateway で、あるテナントのセッション、トークン、コネクタの識別子を使い、別のテナントの設定、資格情報、接続を読み書きする | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-029: 経路によるテナントの決定、テナントと画面に束縛した cookie、テナントの発行者と公開 URL の検証、テナントに限った保存先 | `covered` |
 | THREAT-144 | Information disclosure | テナントの管理者が上流に内部のアドレスを登録し、別のテナントの内部網やクラウドのメタデータを読む | McpGateway | REQ-MCPGATEWAY-033: 接続時のアドレスの検査と、運用者が明示した範囲だけの許可 | `covered` |
 | THREAT-145 | Tampering | 管理者のブラウザーに別のサイトから変更の要求を送らせるか、設定の値にスクリプトを含めて管理画面で動かす | McpGateway | REQ-MCPGATEWAY-029: `Origin` と CSRF の値の検証。画面は値を文字として描き、Content Security Policy で自身のスクリプトだけを許す | `covered` |
@@ -350,11 +350,6 @@ Cloudflare の実機によるセッションの停止は未検証である。
 トークンは宛先を一つに限り、最長 600 秒で失効する。
 送信者の束縛が要る接続先では、MCP サーバーのメタデータで宣言するか、管理 API で必須にする。
 **再検討の条件**は、主要な MCP クライアントが DPoP に対応したとき、または 600 秒の悪用を許容できない利用要件が生じたときである。
-
-**THREAT-111（マネージド型 Gateway と認証の同時停止）**：初期構成は [API のプレーンを分けない](../../modules/system/decisions.md#api-のプレーンを分けない)判断と同じ基準で、API に同居させる。
-転送の上限と受付制御は資源の消費を抑えるが、CPU、メモリとプロセス停止を隔離しない。
-MCP と認証の本番規模の混合負荷によるサービス目標の達成は未実測である。
-認証への影響が上限と受付制御で収まらない場合、Gateway だけの資源増設、独立した再起動、障害隔離の運用要件が生じた場合に分離を見直す。
 
 **THREAT-117（`aud` だけを検査する MCP サーバーでの一覧取得用のトークン）**：トークンが MCP サーバーの何を許すかは、その MCP サーバーの認可が決め、IdMagic の外にある。
 IdMagic は、スコープを持たず 60 秒で失効するトークンを、PRM で IdMagic を認可サーバーと宣言した宛先へ `tools/list` のためだけに送ることで影響を限る。
