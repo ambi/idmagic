@@ -28,6 +28,9 @@ SELECT * FROM upstream_oauth_connections WHERE tenant_id=$1 AND connector_id=$2 
 -- name: ListConnectionsByUser :many
 SELECT * FROM upstream_oauth_connections WHERE tenant_id=$1 AND user_id=$2;
 
+-- name: ListConnectionUsagesByTenant :many
+SELECT connector_id, user_id, last_used_at FROM upstream_oauth_connections WHERE tenant_id=$1 ORDER BY user_id, connector_id;
+
 -- name: SaveLinkedConnection :execrows
 WITH subject AS (
   INSERT INTO upstream_oauth_subjects (tenant_id, user_id, status, event_at)

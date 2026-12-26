@@ -3,6 +3,7 @@ package db_memory
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -195,6 +196,21 @@ func (r connectionRepo) ListByUser(_ context.Context, tenantID, userID string) (
 			result = append(result, &clone)
 		}
 	}
+	return result, nil
+}
+
+func (r connectionRepo) ListUsages(_ context.Context, tenantID string) ([]upstreamoauthdomain.ConnectionUsage, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	result := []upstreamoauthdomain.ConnectionUsage{}
+	for _, row := range r.s.connections {
+		if row.TenantID == tenantID {
+			result = append(result, upstreamoauthdomain.ConnectionUsage{ConnectorID: row.ConnectorID, UserID: row.UserID, LastUsedAt: row.LastUsedAt})
+		}
+	}
+	slices.SortFunc(result, func(a, b upstreamoauthdomain.ConnectionUsage) int {
+		return cmp.Or(strings.Compare(a.UserID, b.UserID), strings.Compare(a.ConnectorID, b.ConnectorID))
+	})
 	return result, nil
 }
 

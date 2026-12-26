@@ -2,17 +2,12 @@ package selfhost
 
 import (
 	"context"
-	"crypto/sha256"
 	"errors"
-	"fmt"
 	"net/url"
 	"os"
 	"strings"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_openbao"
 	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/backend/upstreamoauth"
 	"github.com/ambi/idmagic/backend/upstreamoauth/internal/db_memory"
@@ -83,24 +78,13 @@ func Open(ctx context.Context, config Config, issuer string) (upstreamoauth.Modu
 	if err := config.Validate(); err != nil {
 		return upstreamoauth.Module{}, nil, "", nil, err
 	}
-	provider, err := config.keyProvider()
+	store, err := OpenStore(ctx, StoreConfig{DatabaseURLFile: config.DatabaseURLFile, KeysetFile: config.KeysetFile, OpenBao: config.OpenBao})
 	if err != nil {
 		return upstreamoauth.Module{}, nil, "", nil, err
 	}
-	cipher := fieldCipher{crypto: envelope_crypto.NewTinkEnvelopeCrypto(provider)}
+	pool, cipher := store.Pool, store.Cipher
 	// IdMagic の realm ごとに名前空間を分け、同一 realm の配置は共通の DB を使う。
-	hash := sha256.Sum256([]byte(issuer))
-	hash[6] = hash[6]&0x0f | 0x50
-	hash[8] = hash[8]&0x3f | 0x80
-	tenant := fmt.Sprintf("%x-%x-%x-%x-%x", hash[:4], hash[4:6], hash[6:8], hash[8:10], hash[10:16])
-	dsn, err := readSecret(config.DatabaseURLFile)
-	if err != nil {
-		return upstreamoauth.Module{}, nil, "", nil, err
-	}
-	pool, err := sharedpg.Open(ctx, dsn, sharedpg.DBConfig{MaxConns: 10, ConnectTimeout: 5 * time.Second})
-	if err != nil {
-		return upstreamoauth.Module{}, nil, "", nil, errors.New("cannot open upstream OAuth database")
-	}
+	tenant := NamespaceID(issuer)
 	module := upstreamoauth.NewPostgresModule(pool, cipher)
 	// セルフホスト型のコネクタの設定は配布したファイルから読む。
 	module.Connectors = db_memory.NewStore().Connectors()
@@ -120,33 +104,6 @@ func Open(ctx context.Context, config Config, issuer string) (upstreamoauth.Modu
 		return upstreamoauth.Module{}, nil, "", nil, errors.New("upstream OAuth schema is unavailable")
 	}
 	return module, cipher, tenant, pool.Close, nil
-}
-
-func (c Config) keyProvider() (envelope_crypto.MasterKeyProvider, error) {
-	if c.OpenBao != nil {
-		settings := c.OpenBao
-		address, err := url.Parse(settings.Address)
-		if err != nil || address.Scheme != "https" || address.Host == "" || address.User != nil {
-			return nil, errors.New("openbao.address must be HTTPS")
-		}
-		prefix := settings.KeyPrefix
-		if prefix == "" {
-			prefix = "gateway-upstream-oauth"
-		}
-		if !envelope_openbao.ValidKeyNamePrefix(prefix) {
-			return nil, errors.New("invalid OpenBao key prefix")
-		}
-		token, err := readSecret(settings.TokenFile)
-		if err != nil {
-			return nil, err
-		}
-		return envelope_openbao.NewOpenBaoMasterKeyProvider(envelope_openbao.NewHTTPTransitEngine(settings.Address, token, settings.Mount), prefix), nil
-	}
-	raw, err := os.ReadFile(c.KeysetFile)
-	if err != nil {
-		return nil, errors.New("cannot read upstream OAuth keyset")
-	}
-	return envelope_cleartext.NewKeysetMasterKeyProvider(raw)
 }
 
 func (c ConnectorConfig) connector(tenant string) (*upstreamoauthdomain.Connector, error) {

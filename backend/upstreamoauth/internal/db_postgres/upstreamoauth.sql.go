@@ -373,6 +373,36 @@ func (q *Queries) InsertConnector(ctx context.Context, arg InsertConnectorParams
 	return result.RowsAffected(), nil
 }
 
+const listConnectionUsagesByTenant = `-- name: ListConnectionUsagesByTenant :many
+SELECT connector_id, user_id, last_used_at FROM upstream_oauth_connections WHERE tenant_id=$1 ORDER BY user_id, connector_id
+`
+
+type ListConnectionUsagesByTenantRow struct {
+	ConnectorID string
+	UserID      string
+	LastUsedAt  pgtype.Timestamptz
+}
+
+func (q *Queries) ListConnectionUsagesByTenant(ctx context.Context, tenantID string) ([]*ListConnectionUsagesByTenantRow, error) {
+	rows, err := q.db.Query(ctx, listConnectionUsagesByTenant, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*ListConnectionUsagesByTenantRow
+	for rows.Next() {
+		var i ListConnectionUsagesByTenantRow
+		if err := rows.Scan(&i.ConnectorID, &i.UserID, &i.LastUsedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listConnectionsByUser = `-- name: ListConnectionsByUser :many
 SELECT id, tenant_id, connector_id, user_id, status, granted_scopes, token_key_version, access_token_ciphertext, refresh_token_ciphertext, expires_at, token_version, refresh_lease_until, last_used_at, created_at, updated_at FROM upstream_oauth_connections WHERE tenant_id=$1 AND user_id=$2
 `

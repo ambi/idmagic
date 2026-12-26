@@ -159,6 +159,14 @@ func lastUsedContract(t *testing.T, f Fixture) {
 		items[0].LastUsedAt == nil || !items[0].LastUsedAt.Equal(usedAt) || items[0].TokenVersion != 1 {
 		t.Fatalf("ListByUser = (%+v, %v), want the owner's timestamp %v and unchanged token version", items, err, usedAt)
 	}
+	usages, err := f.Connections.ListUsages(ctx, f.TenantA)
+	if err != nil || len(usages) != 1 || usages[0].UserID != f.UserA || usages[0].ConnectorID != c.ID ||
+		usages[0].LastUsedAt == nil || !usages[0].LastUsedAt.Equal(usedAt) {
+		t.Fatalf("ListUsages = (%+v, %v), want the tenant's only connection", usages, err)
+	}
+	if foreign, err := f.Connections.ListUsages(ctx, f.TenantB); err != nil || len(foreign) != 0 {
+		t.Fatalf("ListUsages of another tenant = (%+v, %v)", foreign, err)
+	}
 }
 
 func relinkContract(t *testing.T, f Fixture) {

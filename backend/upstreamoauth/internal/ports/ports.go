@@ -43,6 +43,8 @@ type ConnectorRepository interface {
 type ConnectionRepository interface {
 	Find(ctx context.Context, tenantID, connectorID, userID string) (*upstreamoauthdomain.Connection, error)
 	ListByUser(ctx context.Context, tenantID, userID string) ([]*upstreamoauthdomain.Connection, error)
+	// ListUsages はテナントのすべての接続を、トークンを含めずに本人とコネクタの順に返す。
+	ListUsages(ctx context.Context, tenantID string) ([]upstreamoauthdomain.ConnectionUsage, error)
 	// SaveLinked は組の行を作るか、トークンと付与スコープを置き換えて active にする。
 	SaveLinked(ctx context.Context, connection *upstreamoauthdomain.Connection) error
 	// AcquireRefreshLease は tokenVersion が一致し、リースが切れているときだけリースを取る。

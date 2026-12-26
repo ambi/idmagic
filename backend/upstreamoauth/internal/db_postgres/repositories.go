@@ -299,6 +299,23 @@ func (r *ConnectionRepository) ListByUser(ctx context.Context, tenantID, userID 
 	return result, nil
 }
 
+// ListUsages はテナントの接続を返す。トークンを読まないので復号しない。
+func (r *ConnectionRepository) ListUsages(ctx context.Context, tenantID string) ([]upstreamoauthdomain.ConnectionUsage, error) {
+	rows, err := New(r.Pool).ListConnectionUsagesByTenant(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	result := make([]upstreamoauthdomain.ConnectionUsage, 0, len(rows))
+	for _, row := range rows {
+		usage := upstreamoauthdomain.ConnectionUsage{ConnectorID: row.ConnectorID, UserID: row.UserID}
+		if row.LastUsedAt.Valid {
+			usage.LastUsedAt = &row.LastUsedAt.Time
+		}
+		result = append(result, usage)
+	}
+	return result, nil
+}
+
 // SaveLinked は組の行を作るか置き換える。
 func (r *ConnectionRepository) SaveLinked(ctx context.Context, c *upstreamoauthdomain.Connection) error {
 	sealed, err := seal(ctx, r.Cipher, c.TenantID, connectionRecordID(c.ConnectorID, c.UserID), c.AccessToken, c.RefreshToken)

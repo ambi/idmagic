@@ -54,6 +54,13 @@ type Connection struct {
 	UpdatedAt     time.Time
 }
 
+// ConnectionUsage は、管理者へ見せてよい接続の事実である。トークンを含めない。
+type ConnectionUsage struct {
+	ConnectorID string
+	UserID      string
+	LastUsedAt  *time.Time
+}
+
 // NeedsRefresh は送る前に更新すべきかを返す。期限のない接続は上流の 401 で知る。
 func (c Connection) NeedsRefresh(now time.Time) bool {
 	return c.ExpiresAt != nil && !now.Add(RefreshSkew).Before(*c.ExpiresAt)
