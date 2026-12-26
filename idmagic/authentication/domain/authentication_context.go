@@ -99,11 +99,13 @@ const (
 	LoginPendingNone       LoginPendingPurpose = "None"
 	LoginPendingChallenge  LoginPendingPurpose = "Challenge"
 	LoginPendingEnrollment LoginPendingPurpose = "Enrollment"
+	// LoginPendingPasswordChange は必須のパスワードの変更を待つ (REQ-AUTHENTICATION-051)。
+	LoginPendingPasswordChange LoginPendingPurpose = "PasswordChange"
 )
 
 func (p LoginPendingPurpose) Valid() bool {
 	switch p {
-	case LoginPendingNone, LoginPendingChallenge, LoginPendingEnrollment:
+	case LoginPendingNone, LoginPendingChallenge, LoginPendingEnrollment, LoginPendingPasswordChange:
 		return true
 	}
 	return false

@@ -3,8 +3,6 @@ package handlers_http
 import (
 	"fmt"
 	"net/http"
-	"net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -102,16 +100,16 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 			return err
 		} else if redirected {
 			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{
-				Next: d.pendingAuthPath(c, authn) + "?return_to=" + url.QueryEscape(input.ReturnTo),
+				Next: withReturnTo(d.pendingAuthPath(c, authn), input.ReturnTo),
 			})
 		}
 		d.emitAuthenticationSuccess(c, authTime, user, authn, "")
-		gateNext, err := d.recordLoginAndRequiredAction(c, user, authTime)
+		gateNext, err := d.recordLoginAndRequiredAction(c, user, authn, authTime)
 		if err != nil {
 			return err
 		}
 		if gateNext != "" {
-			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: gateNext})
+			return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{Next: withReturnTo(gateNext, input.ReturnTo)})
 		}
 		return support.NoStoreJSON(c, http.StatusOK, browserFlowResponse{RedirectTo: input.ReturnTo})
 	}
@@ -120,7 +118,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 	}
 	d.emitAuthenticationSuccess(c, authTime, user, authn, authorization.ClientID())
 	// full authentication 完了。last_login_at 記録 + required action gate。
-	gateNext, err := d.recordLoginAndRequiredAction(c, user, authTime)
+	gateNext, err := d.recordLoginAndRequiredAction(c, user, authn, authTime)
 	if err != nil {
 		return err
 	}
@@ -312,14 +310,15 @@ func (d Deps) recordLoginOutcome(outcome, reasonClass, method string) {
 
 // recordLoginAndRequiredAction records last_login_at once full authentication
 // completes and returns where an unmet required action forces the user next. A
-// non-empty gateNext means the OAuth flow does not complete and the user is sent
-// to that screen instead. Only update_password gates today, because it is the
-// action with a screen of its own.
+// non-empty gateNext means the sign-in does not complete: the session is held
+// pending and the user is sent to that screen instead (REQ-AUTHENTICATION-051).
+// Only update_password gates today, because it is the action with a screen of its
+// own. A user without a password credential cannot satisfy it and is let through.
 //
 // An expired password is evaluated here too (REQ-AUTHENTICATION-024): the login
 // itself already succeeded, and the expiry only adds the required action, which
 // the same gate below then routes to change-password.
-func (d Deps) recordLoginAndRequiredAction(c *echo.Context, user *userdomain.User, now time.Time) (string, error) {
+func (d Deps) recordLoginAndRequiredAction(c *echo.Context, user *userdomain.User, authn *authdomain.AuthenticationContext, now time.Time) (string, error) {
 	ctx := c.Request().Context()
 	// 先に読んだ User を保存すると、照合の後に行われた無効化や編集を書き戻すので、
 	// 行を固定して読み直した最新の User に当てる。
@@ -344,8 +343,16 @@ func (d Deps) recordLoginAndRequiredAction(c *echo.Context, user *userdomain.Use
 			Action: string(idmdomain.RequiredActionUpdatePassword),
 		})
 	}
-	if slices.Contains(updated.Lifecycle.RequiredActions, idmdomain.RequiredActionUpdatePassword) {
-		return support.TenantRoute(c, "/change_password"), nil
+	if !passwordChangeRequired(updated) {
+		return "", nil
 	}
-	return "", nil
+	pending, err := d.SessionManager.RequirePasswordChange(ctx, authn.SessionID)
+	if err != nil {
+		return "", err
+	}
+	// セッションが失効していても認可は続けない。進んだ先の画面がログインからやり直させる。
+	if pending != nil {
+		*authn = *pending
+	}
+	return support.TenantRoute(c, changePasswordPath), nil
 }

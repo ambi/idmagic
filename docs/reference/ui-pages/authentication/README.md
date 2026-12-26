@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | カテゴリ | ページ数 |
 | --- | --- |
-| [サインイン](sign-in/README.md) | 3 |
+| [サインイン](sign-in/README.md) | 4 |
 | [アカウント復旧](recovery/README.md) | 2 |
 | [入口と共通表示](navigation/README.md) | 3 |
 | [プロフィール](profile/README.md) | 1 |

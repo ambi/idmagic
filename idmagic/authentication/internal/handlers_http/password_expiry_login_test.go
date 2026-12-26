@@ -38,6 +38,7 @@ const (
 	expiryTestUsername = "alice"
 	expiryTestPassword = "demo-password-1234"
 	expiryTestReturnTo = "/realms/default/admin"
+	expiryGatePath     = "/realms/default/change_password?return_to=%2Frealms%2Fdefault%2Fadmin"
 )
 
 // passwordExpiryOptions は有効期限の判定に効く条件である。宣言済みの具体例は
@@ -190,14 +191,29 @@ func (s *passwordExpiryServer) login(t *testing.T) map[string]string {
 	return result
 }
 
-// changePassword はログイン済みのセッションでパスワードを変更し、状態コードを返す。
-func (s *passwordExpiryServer) changePassword(t *testing.T, replacement string) int {
+// requiredChange は、変更を待つセッションで必須のパスワードの変更を送り、状態コードと本文を返す。
+func (s *passwordExpiryServer) requiredChange(t *testing.T, current, replacement string) (int, map[string]any) {
 	t.Helper()
-	csrf := s.csrf(t, "/realms/default/api/auth/account")
-	response := s.post(t, "/realms/default/api/auth/change-password", csrf, map[string]string{
-		"current_password": expiryTestPassword, "new_password": replacement,
+	csrf := s.csrf(t, "/realms/default/api/auth/password-reset-context")
+	response := s.post(t, "/realms/default/api/auth/required-password-change", csrf, map[string]string{
+		"current_password": current, "new_password": replacement, "return_to": expiryTestReturnTo,
 	})
 	defer response.Body.Close()
+	var body map[string]any
+	if err := json.NewDecoder(response.Body).Decode(&body); err != nil {
+		t.Fatalf("decode the required change (status=%d): %v", response.StatusCode, err)
+	}
+	return response.StatusCode, body
+}
+
+// accountStatus は、本人の API がこのセッションに返す状態コードを返す。
+func (s *passwordExpiryServer) accountStatus(t *testing.T) int {
+	t.Helper()
+	response, err := s.client.Get(s.url + "/realms/default/api/auth/account")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
 	return response.StatusCode
 }
 
@@ -216,7 +232,7 @@ func TestLoginWithExpiredPasswordIsGatedToChangePassword(t *testing.T) {
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{maxAgeDays: 90, passwordChangedDaysAgo: 91})
 
 	// 資格情報そのものは受理され、続く画面だけが変わる。
-	if result := server.login(t); result["next"] != "/realms/default/change_password" {
+	if result := server.login(t); result["next"] != expiryGatePath || result["redirect_to"] != "" {
 		t.Fatalf("login result=%+v, want a change_password gate", result)
 	}
 	if actions := server.alice(t).Lifecycle.RequiredActions; len(actions) != 1 || actions[0] != "update_password" {
@@ -225,8 +241,8 @@ func TestLoginWithExpiredPasswordIsGatedToChangePassword(t *testing.T) {
 
 	// ポリシーを満たす新しいパスワードへ変更すると必須操作が解ける。ここまで読まないと、
 	// 立てるだけで外さない実装を通してしまい、利用者は変更後も同じ画面へ戻され続ける。
-	if status := server.changePassword(t, "fresh-expiry-password-9182"); status != http.StatusNoContent {
-		t.Fatalf("change_password status=%d, want 204", status)
+	if status, body := server.requiredChange(t, expiryTestPassword, "fresh-expiry-password-9182"); status != http.StatusOK || body["redirect_to"] != expiryTestReturnTo {
+		t.Fatalf("required change status=%d body=%v, want 200 and the original destination", status, body)
 	}
 	if actions := server.alice(t).Lifecycle.RequiredActions; len(actions) != 0 {
 		t.Fatalf("変更後も required actions=%v が残っている", actions)
@@ -349,14 +365,9 @@ func TestPasswordChangeKeepsADisableMadeWhileItSavesTheHash(t *testing.T) {
 	server.login(t)
 
 	const replacement = "fresh-race-password-5524"
-	csrf := server.csrf(t, "/realms/default/api/auth/account")
 	race.armed.Store(true)
-	response := server.post(t, "/realms/default/api/auth/change-password", csrf, map[string]string{
-		"current_password": expiryTestPassword, "new_password": replacement,
-	})
-	response.Body.Close()
-	if response.StatusCode != http.StatusNoContent {
-		t.Fatalf("change_password status=%d, want 204", response.StatusCode)
+	if status, body := server.requiredChange(t, expiryTestPassword, replacement); status != http.StatusOK {
+		t.Fatalf("required change status=%d body=%v, want 200", status, body)
 	}
 
 	if race.armed.Load() {

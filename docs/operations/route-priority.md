@@ -361,7 +361,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `interactive_auth`
 
-経路の数：59
+経路の数：60
 
 | 経路 | メソッド |
 | --- | --- |
@@ -388,6 +388,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/auth/negotiate` | GET, POST |
 | `/api/auth/password-reset-context` | GET |
 | `/api/auth/recovery-code` | POST |
+| `/api/auth/required-password-change` | POST |
 | `/api/auth/reset-password` | POST |
 | `/api/auth/totp` | POST |
 | `/api/auth/transaction` | GET |

@@ -2273,7 +2273,7 @@
         {
           "name": "authentication_sessions_pending_purpose_check",
           "type": "CHECK",
-          "def": "CHECK ((pending_purpose = ANY (ARRAY['None'::text, 'Challenge'::text, 'Enrollment'::text])))",
+          "def": "CHECK ((pending_purpose = ANY (ARRAY['None'::text, 'Challenge'::text, 'Enrollment'::text, 'PasswordChange'::text])))",
           "table": "public.authentication_sessions",
           "referenced_table": "",
           "columns": [

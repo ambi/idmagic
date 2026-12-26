@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AccountRouteRouteImport } from './routes/account/route'
 import { Route as AdminRouteRouteImport } from './routes/admin/route'
 import { Route as CallbackRouteImport } from './routes/callback'
+import { Route as Change_passwordRouteImport } from './routes/change_password'
 import { Route as ConsentRouteImport } from './routes/consent'
 import { Route as DeviceRouteImport } from './routes/device'
 import { Route as Forgot_passwordRouteImport } from './routes/forgot_password'
@@ -154,6 +155,11 @@ const AdminRouteRoute = AdminRouteRouteImport.update({
 const CallbackRoute = CallbackRouteImport.update({
   id: '/callback',
   path: '/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Change_passwordRoute = Change_passwordRouteImport.update({
+  id: '/change_password',
+  path: '/change_password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConsentRoute = ConsentRouteImport.update({
@@ -818,6 +824,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteRouteWithChildren
   '/system': typeof SystemRouteRouteWithChildren
   '/callback': typeof CallbackRoute
+  '/change_password': typeof Change_passwordRoute
   '/consent': typeof ConsentRoute
   '/device': typeof DeviceRoute
   '/forgot_password': typeof Forgot_passwordRoute
@@ -943,6 +950,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/callback': typeof CallbackRoute
+  '/change_password': typeof Change_passwordRoute
   '/consent': typeof ConsentRoute
   '/device': typeof DeviceRoute
   '/forgot_password': typeof Forgot_passwordRoute
@@ -1063,6 +1071,7 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteRouteWithChildren
   '/system': typeof SystemRouteRouteWithChildren
   '/callback': typeof CallbackRoute
+  '/change_password': typeof Change_passwordRoute
   '/consent': typeof ConsentRoute
   '/device': typeof DeviceRoute
   '/forgot_password': typeof Forgot_passwordRoute
@@ -1193,6 +1202,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/system'
     | '/callback'
+    | '/change_password'
     | '/consent'
     | '/device'
     | '/forgot_password'
@@ -1318,6 +1328,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/callback'
+    | '/change_password'
     | '/consent'
     | '/device'
     | '/forgot_password'
@@ -1437,6 +1448,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/system'
     | '/callback'
+    | '/change_password'
     | '/consent'
     | '/device'
     | '/forgot_password'
@@ -1566,6 +1578,7 @@ export interface RootRouteChildren {
   AdminRouteRoute: typeof AdminRouteRouteWithChildren
   SystemRouteRoute: typeof SystemRouteRouteWithChildren
   CallbackRoute: typeof CallbackRoute
+  Change_passwordRoute: typeof Change_passwordRoute
   ConsentRoute: typeof ConsentRoute
   DeviceRoute: typeof DeviceRoute
   Forgot_passwordRoute: typeof Forgot_passwordRoute
@@ -1604,6 +1617,13 @@ declare module '@tanstack/react-router' {
       path: '/callback'
       fullPath: '/callback'
       preLoaderRoute: typeof CallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/change_password': {
+      id: '/change_password'
+      path: '/change_password'
+      fullPath: '/change_password'
+      preLoaderRoute: typeof Change_passwordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/consent': {
@@ -2834,6 +2854,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRouteRoute: AdminRouteRouteWithChildren,
   SystemRouteRoute: SystemRouteRouteWithChildren,
   CallbackRoute: CallbackRoute,
+  Change_passwordRoute: Change_passwordRoute,
   ConsentRoute: ConsentRoute,
   DeviceRoute: DeviceRoute,
   Forgot_passwordRoute: Forgot_passwordRoute,

@@ -246,6 +246,42 @@ func (m *SessionManager) RequireEnrollment(
 	return authenticationContextFromSession(sess), nil
 }
 
+// RequirePasswordChange は session を必須のパスワードの変更の待ちにする (REQ-AUTHENTICATION-051)。
+// 待ちの間はどの入口も未認証として扱う。失効しているか別テナントの session では nil を返す。
+func (m *SessionManager) RequirePasswordChange(ctx context.Context, sessionID string) (*authdomain.AuthenticationContext, error) {
+	sess, err := m.Store.Find(ctx, sessionID, m.now())
+	if err != nil || sess == nil {
+		return nil, err
+	}
+	if sess.TenantID != tenantports.TenantID(ctx) {
+		return nil, nil //nolint:nilnil // A session from another tenant is intentionally treated as absent.
+	}
+	sess.AuthenticationPending = true
+	sess.PendingPurpose = sessiondomain.LoginPendingPasswordChange
+	if err := m.Store.Save(ctx, sess); err != nil {
+		return nil, err
+	}
+	return authenticationContextFromSession(sess), nil
+}
+
+// CompletePasswordChange は、必須のパスワードの変更を待つ session を、認証の要素を変えずに完了させる。
+// ほかの待ちの session には作用させず nil を返す。
+func (m *SessionManager) CompletePasswordChange(ctx context.Context, sessionID string) (*authdomain.AuthenticationContext, error) {
+	sess, err := m.Store.Find(ctx, sessionID, m.now())
+	if err != nil || sess == nil {
+		return nil, err
+	}
+	if sess.TenantID != tenantports.TenantID(ctx) || sess.PendingPurpose != sessiondomain.LoginPendingPasswordChange {
+		return nil, nil //nolint:nilnil // Ineligible sessions are intentionally treated as absent.
+	}
+	sess.AuthenticationPending = false
+	sess.PendingPurpose = sessiondomain.LoginPendingNone
+	if err := m.Store.Save(ctx, sess); err != nil {
+		return nil, err
+	}
+	return authenticationContextFromSession(sess), nil
+}
+
 func authenticationContextFromSession(sess *sessiondomain.LoginSession) *authdomain.AuthenticationContext {
 	return withSessionRisk(&authdomain.AuthenticationContext{
 		UserID: sess.UserID, AuthTime: sess.AuthTime, AMR: slices.Clone(sess.AMR), ACR: sess.ACR,

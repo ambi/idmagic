@@ -101,6 +101,29 @@ func runRoundTrip(t *testing.T, f Fixture) {
 		testing_roundtrip.Except("RevokeReason", "失効は Revoke だけが記録し、保存は失効の状態を変えない（runSaveKeepsRevocation）"))
 	runSaveKeepsRevocation(t, f)
 	runSaveKeepsSignInRisk(t, f)
+	runSavesEveryPendingPurpose(t, f)
+}
+
+// runSavesEveryPendingPurpose は、宣言した待ちの目的をどれも保存して読み戻せることを確かめる。
+// データベースの制約が目的の一覧を別に持つので、片方だけに足した目的はサインインの途中で失敗する。
+func runSavesEveryPendingPurpose(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := f.Context(context.Background())
+	for _, purpose := range []sessiondomain.LoginPendingPurpose{
+		sessiondomain.LoginPendingChallenge, sessiondomain.LoginPendingEnrollment, sessiondomain.LoginPendingPasswordChange,
+	} {
+		session := &sessiondomain.LoginSession{
+			ID: newID(t), TenantID: f.TenantA, UserID: f.UserID, AuthTime: f.Now.Unix(), AMR: []string{"pwd"},
+			ACR: "urn:idmagic:acr:pwd", ExpiresAt: f.Now.Add(time.Hour), AuthenticationPending: true, PendingPurpose: purpose,
+		}
+		if err := f.Store.Save(ctx, session); err != nil {
+			t.Fatalf("Save(%s): %v", purpose, err)
+		}
+		got, err := f.Store.Find(ctx, session.ID, f.Now)
+		if err != nil || got == nil || got.PendingPurpose != purpose || !got.AuthenticationPending {
+			t.Fatalf("Find(%s) = (%+v, %v)", purpose, got, err)
+		}
+	}
 }
 
 // runSaveKeepsSignInRisk は、セッションを書き戻しても一次認証の時点のリスクが変わらないことを確かめる。

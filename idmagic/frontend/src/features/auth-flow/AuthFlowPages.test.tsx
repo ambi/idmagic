@@ -9,6 +9,9 @@ import { DevicePage } from './DevicePage'
 import { EmailVerifyPage } from './EmailVerifyPage'
 import { TotpPage } from './TotpPage'
 import { MfaEnrollmentPage } from './MfaEnrollmentPage'
+import { RequiredPasswordChangePage } from './RequiredPasswordChangePage'
+import { requiredPasswordChangePageDictionary } from './RequiredPasswordChangePage.i18n'
+import { passwordChangeFormDictionary } from '../../components/PasswordChangeForm.i18n'
 import { loginPageDictionary } from './LoginPage.i18n'
 import { passwordRecoveryDictionary } from './PasswordRecoveryPages.i18n'
 import { consentPageDictionary } from './ConsentPage.i18n'
@@ -26,6 +29,8 @@ const totpT = totpPageDictionary.en
 const deviceT = devicePageDictionary.en
 const commonT = commonDictionary.en
 const mfaEnrollmentT = mfaEnrollmentPageDictionary.en
+const requiredChangeT = requiredPasswordChangePageDictionary.en
+const passwordFormT = passwordChangeFormDictionary.en
 
 const response = (status: number, body: unknown = {}) => ({
   ok: status >= 200 && status < 300,
@@ -71,6 +76,51 @@ describe('auth-flow pages', () => {
       expect.stringContaining('/api/auth/login'),
       expect.objectContaining({
         body: JSON.stringify({ username: 'alice', password: 'secret', return_to: '/return' }),
+      }),
+    )
+  })
+
+  //spec:covers REQ-AUTHENTICATION-051: 必須の変更の画面が新旧のパスワードと戻り先を送り、返された先へ進み、拒否では理由を示して画面に残る。
+  it('changes the required password and continues the interrupted sign-in', async () => {
+    const submit = mock()
+      .mockResolvedValueOnce(
+        response(422, {
+          type: 'urn:idmagic:error:password_reuse',
+          detail: 'The new password cannot reuse a recently used password.',
+        }),
+      )
+      .mockResolvedValueOnce(response(200, { redirect_to: '/continue' }))
+    stubGlobal(
+      'fetch',
+      mock((_input: RequestInfo | URL, init?: RequestInit) =>
+        init?.method === 'POST' ? submit(_input, init) : Promise.resolve(response(200, {})),
+      ),
+    )
+    render(<RequiredPasswordChangePage csrfToken="csrf" returnTo="/return" />)
+    expect(screen.getByRole('link', { name: requiredChangeT.forgot })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/forgot_password'),
+    )
+    fireEvent.change(screen.getByLabelText(passwordFormT.current), {
+      target: { value: 'old-password-0000' },
+    })
+    fireEvent.change(screen.getByLabelText(passwordFormT.new), {
+      target: { value: 'new-password-1111' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: requiredChangeT.submit }))
+    expect(await screen.findByText(passwordFormT.reuse)).toBeInTheDocument()
+    expect(window.location.assign).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: requiredChangeT.submit }))
+    await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/continue'))
+    expect(submit).toHaveBeenLastCalledWith(
+      expect.stringContaining('/api/auth/required-password-change'),
+      expect.objectContaining({
+        body: JSON.stringify({
+          current_password: 'old-password-0000',
+          new_password: 'new-password-1111',
+          return_to: '/return',
+        }),
       }),
     )
   })

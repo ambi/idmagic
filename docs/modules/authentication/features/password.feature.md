@@ -14,7 +14,7 @@
 - Then ユーザー "alice" に必須操作 `update_password` が付与される
 - Then ユーザー "alice" はパスワード変更画面へ誘導され、変更完了までフローを継続できない
 - When ユーザー "alice" がポリシーを満たす新しいパスワードへ変更する
-- Then `update_password` が解除され、"PasswordChanged" が発行される
+- Then `update_password` が解除され、"PasswordChanged" が発行され、中断したフローが続く
 
 ### Scenario Outline: 条件ごとの結果
 

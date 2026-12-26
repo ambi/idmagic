@@ -28,6 +28,7 @@
 
 パスワードの有効期限（`max_age_days`、30〜3,650 日）は、デフォルトで無効なテナント単位の選択であり、`max(password_changed_at, テナントのポリシーの更新時刻)` から測る。
 期限切れでも認証自体は成功させ、`update_password` の必須の操作を付与し、変更またはリセットが成功すると解除する。
+変更を終えるまで、ログインセッションは保留中のまま残り、サインインは完了しない。
 パスワードの資格情報を持たないユーザーは対象の外である。
 
 - **判断**：構成の規則を設けない理由は、[パスワードに文字種の構成の規則を設けない](../decisions.md#パスワードに文字種の構成の規則を設けない)。
@@ -43,6 +44,16 @@
 - `update_password` を持つ User がポリシーを満たす新しいパスワードへ変更またはリセットしたとき、Authentication は、`update_password` を外す。
 - `max_age_days` を設定していないか、期限の前か、パスワードの資格情報を持たない User のログインでは、Authentication は、`update_password` を付けない。
 - **例**：EX-AUTHENTICATION-024-01、EX-AUTHENTICATION-024-02、EX-AUTHENTICATION-024-03、EX-AUTHENTICATION-024-04、EX-AUTHENTICATION-024-05
+
+#### REQ-AUTHENTICATION-051 必須のパスワードの変更を終えるまでサインインは完了しない
+
+- パスワードの資格情報と必須操作 `update_password` を持つ User が認証の手順を終えたとき、Authentication は、同じログインセッションを `pending_purpose=PasswordChange` の保留中にし、パスワードの変更の画面へ進ませる。
+- パスワードの資格情報を持たない User が認証の手順を終えたとき、Authentication は、`update_password` を持っていても、サインインを完了させる。
+- `pending_purpose=PasswordChange` の保留中のセッションで、正しい現在のパスワードとポリシーを満たす新しいパスワードを受けたとき、Authentication は、REQ-AUTHENTICATION-010 と同じ検証と作用でパスワードを変え、サインインポリシーを評価し直し、中断した認可か元の画面を続けさせる。
+- 新しいパスワードがポリシーか履歴に反するか、現在のパスワードが一致しない場合、Authentication は、REQ-AUTHENTICATION-010 と同じ応答で拒否し、セッションを保留中のまま残す。
+- `pending_purpose=PasswordChange` の保留中のセッションで第二要素を受けた場合、Authentication は、401 と `authentication_required` で拒否し、セッションを完了させない。
+- `pending_purpose=PasswordChange` の保留中でないセッションから必須のパスワードの変更を受けた場合、Authentication は、401 と `authentication_required` で拒否し、パスワードを変えない。
+- 保留の間にリセットか管理者の操作で `update_password` が外れたとき、Authentication は、ログインの画面からやり直させる。
 
 ### 本人によるパスワードの変更
 

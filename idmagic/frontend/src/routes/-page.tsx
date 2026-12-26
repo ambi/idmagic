@@ -110,6 +110,7 @@ const PAGE_TITLES_JA: Record<string, string> = {
   // ログイン / 認証フロー
   login: `ログイン | ${BRAND}`,
   totp: `二要素認証 | ${BRAND}`,
+  password_change: `パスワードの変更 | ${BRAND}`,
   consent: `アクセスの許可 | ${BRAND}`,
   device: `デバイス認証 | ${BRAND}`,
   'forgot-password': `パスワードの再設定 | ${BRAND}`,
