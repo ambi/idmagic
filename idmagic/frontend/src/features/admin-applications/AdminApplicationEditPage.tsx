@@ -39,11 +39,10 @@ import { SignInRiskRuleFields } from '../../components/SignInRiskRuleFields'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { useDictionary } from '../../lib/i18n'
 import {
-  optionalRule,
-  riskRuleFrom,
+  preservedRules,
+  riskRulesFrom,
   riskRulesWeakerThanDefault,
-  riskSettingOf,
-  type SignInRiskSetting,
+  riskSettingsOf,
   splitSignInRules,
 } from '../../lib/signInRisk'
 import { LENGTH } from '../../lib/lengthLimits'
@@ -174,13 +173,13 @@ export function AdminApplicationEditPage({
   )
   const [samlRules, setSamlRules] = useState<WsFedClaimMappingRule[]>(detail.saml?.rules ?? [])
   const signInView = detail.sign_in_policy
-  const { base: initialSignInRule, risk: initialRiskRule } = splitSignInRules(
+  const { base: initialSignInRule, rest: otherSignInRules } = splitSignInRules(
     signInView?.policy?.rules,
   )
   const [signInEnabled, setSignInEnabled] = useState(
-    Boolean(initialSignInRule?.enabled || initialRiskRule?.enabled),
+    Boolean(initialSignInRule?.enabled || otherSignInRules.some((rule) => rule.enabled)),
   )
-  const [signInRisk, setSignInRisk] = useState<SignInRiskSetting>(riskSettingOf(initialRiskRule))
+  const [signInRisk, setSignInRisk] = useState(() => riskSettingsOf(otherSignInRules))
   const [signInStrength, setSignInStrength] = useState<RequiredAuthnStrength>(
     initialSignInRule?.required_authn.strength ?? 'password',
   )
@@ -430,7 +429,7 @@ export function AdminApplicationEditPage({
                 network_allow_cidrs: networkCIDRs.length > 0 ? networkCIDRs : undefined,
               },
             },
-            ...optionalRule(riskRuleFrom(signInRisk, initialRiskRule?.rule_id)),
+            ...riskRulesFrom(signInRisk, otherSignInRules),
           ]
         : []
       const prevSignInRules = signInView?.policy?.rules ?? []
@@ -969,6 +968,7 @@ export function AdminApplicationEditPage({
                     <SignInRiskRuleFields
                       idPrefix="edit-sign-in"
                       value={signInRisk}
+                      preserved={preservedRules(otherSignInRules).length}
                       onChange={setSignInRisk}
                     />
                   </div>
@@ -980,7 +980,9 @@ export function AdminApplicationEditPage({
                     signInReauthMaxAge,
                     signInNetworkCIDRs,
                   )
-                  const appRiskRules = optionalRule(riskRuleFrom(signInRisk, undefined))
+                  const appRiskRules = riskRulesFrom(signInRisk, otherSignInRules).filter(
+                    (r) => r.enabled,
+                  )
                   const effectiveSummary = signInEnabled
                     ? [appRule, ...appRiskRules]
                         .map((rule) => summarizeSignInRule(rule, t, riskText))

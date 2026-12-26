@@ -3070,3 +3070,20 @@ export async function recordEntraFederationObservation(
     adminRequest(csrfToken, 'POST', observation),
   )
 }
+
+export type UserRisk = {
+  level: 'none' | 'low' | 'medium' | 'high'
+  reasons: ('leaked_credentials' | 'admin_confirmed_compromised')[]
+  updated_at?: string
+}
+
+export async function getUserRisk(userID: string): Promise<UserRisk> {
+  return request(`/api/admin/v1/users/${encodeURIComponent(userID)}/risk`)
+}
+
+export async function clearUserRisk(csrfToken: string, userID: string): Promise<UserRisk> {
+  return request(
+    `/api/admin/v1/users/${encodeURIComponent(userID)}/risk/clear`,
+    adminRequest(csrfToken, 'POST'),
+  )
+}

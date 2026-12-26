@@ -277,6 +277,8 @@ export type AccessCondition = {
   reauth_max_age_seconds?: number
   // 指定すると、サインインのリスクがこの水準以上のときだけ規則を評価する。
   min_sign_in_risk?: SignInRiskLevelCondition
+  // 指定すると、利用者のリスクがこの水準以上のときだけ規則を評価する。
+  min_user_risk?: SignInRiskLevelCondition
 }
 
 export type MfaEnrollmentPolicy = {
@@ -293,8 +295,10 @@ export type SignInRule = {
   condition: AccessCondition
   mfa_enrollment?: MfaEnrollmentPolicy
   allow_trusted_device?: boolean
-  // 規則を適用したら追加の認証の機会なしに拒否する。min_sign_in_risk を持つ規則だけに指定できる。
+  // 規則を適用したら追加の認証の機会なしに拒否する。リスクの条件を持つ規則だけに指定できる。
   block_access?: boolean
+  // 規則を適用したら第二要素の後にパスワードの変更を求める。min_user_risk と MFA を持つ規則だけに指定できる。
+  require_password_change?: boolean
 }
 
 export type AppSignInPolicy = {

@@ -42,8 +42,7 @@ export function AgentSignInPolicySection({
   const overridden = view.policy.rules.length > 0
   // 上書きを始めるときは、テナントのデフォルトの値から編集する。
   const start = splitSignInRules(overridden ? view.policy.rules : view.tenant_default.rules)
-  const ruleOf = (rule: SignInRule | undefined) =>
-    rule && !overridden ? { ...rule, rule_id: '' } : rule
+  const ruleOf = (rule: SignInRule) => (overridden ? rule : { ...rule, rule_id: '' })
 
   async function save(rules: SignInRule[]) {
     setSaving(true)
@@ -116,8 +115,8 @@ export function AgentSignInPolicySection({
       </dl>
       {editing ? (
         <DefaultPolicyFormPresentation
-          rule={ruleOf(start.base)}
-          riskRule={ruleOf(start.risk)}
+          rule={start.base && ruleOf(start.base)}
+          otherRules={start.rest.map(ruleOf)}
           ruleName={OVERRIDE_RULE_NAME}
           withEnrollment={false}
           saving={saving}

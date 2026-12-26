@@ -29,6 +29,7 @@ import {
   revokeMfaEnrollmentBypass,
   setAdminUserDisabled,
   tenantURL,
+  type UserRisk,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
@@ -70,6 +71,7 @@ import {
   UserSessionsSection,
   useUserGroups,
 } from './AdminUsersShared'
+import { UserRiskSection } from './UserRiskSection'
 
 // AdminUserDetailPage はユーザーの全情報を扱う専用詳細画面。右ペインの
 // 簡易ビューに収まらない網羅情報 (全プロフィール / 全属性 / ライフサイクル /
@@ -78,11 +80,13 @@ export function AdminUserDetailPage({
   csrfToken,
   actorUsername,
   user: initialUser,
+  risk,
   schema,
 }: {
   csrfToken: string
   actorUsername?: string
   user: AdminUser
+  risk: UserRisk
   schema: TenantUserAttributeSchema
 }) {
   const [user, setUser] = useState(initialUser)
@@ -452,6 +456,10 @@ export function AdminUserDetailPage({
               <div className="mt-5 border-t border-slate-200 pt-5">
                 <UserRequiredActionsSection user={user} busy={busy} />
               </div>
+            </Card>
+
+            <Card className="p-5">
+              <UserRiskSection user={user} csrfToken={csrfToken} initial={risk} />
             </Card>
 
             <Card className="p-5">

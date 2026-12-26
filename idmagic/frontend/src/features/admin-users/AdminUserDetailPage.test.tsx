@@ -57,6 +57,7 @@ describe('AdminUserDetailPage', () => {
       <AdminUserDetailPage
         csrfToken="csrf"
         user={{ ...user, mfa_enrolled: true }}
+        risk={{ level: 'none', reasons: [] }}
         schema={emptySchema}
       />,
     )
@@ -123,6 +124,7 @@ describe('AdminUserDetailPage', () => {
       <AdminUserDetailPage
         csrfToken="csrf"
         user={{ ...user, roles: ['admin', 'support'] }}
+        risk={{ level: 'none', reasons: [] }}
         schema={emptySchema}
       />,
     )
@@ -165,7 +167,12 @@ describe('AdminUserDetailPage', () => {
       }),
     )
     await renderWithRouter(
-      <AdminUserDetailPage csrfToken="csrf" user={user} schema={emptySchema} />,
+      <AdminUserDetailPage
+        csrfToken="csrf"
+        user={user}
+        risk={{ level: 'none', reasons: [] }}
+        schema={emptySchema}
+      />,
     )
 
     // Required action is shown as an informational badge, not a toggle button.

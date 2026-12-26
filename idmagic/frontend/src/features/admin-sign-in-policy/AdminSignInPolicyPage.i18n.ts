@@ -19,6 +19,7 @@ export const adminSignInPolicyDictionary = defineDictionary(
     reauthSecondsValue: '{seconds} 秒',
     unlimitedNoReauthNotice: '無期限（再認証を求めない）',
     allowedNetworksFieldLabel: '許可するネットワーク',
+    riskRulesFieldLabel: 'リスクへの対応',
     noRestrictionNotice: '制限なし',
     mfaStepUpHelp:
       '「MFA 必須」の場合、単要素セッションはサインイン時に再認証（step-up）へ誘導されます。',
@@ -68,6 +69,7 @@ export const adminSignInPolicyDictionary = defineDictionary(
     reauthSecondsValue: '{seconds}s',
     unlimitedNoReauthNotice: 'Unlimited (no re-authentication required)',
     allowedNetworksFieldLabel: 'Allowed networks',
+    riskRulesFieldLabel: 'Response to risk',
     noRestrictionNotice: 'No restriction',
     mfaStepUpHelp:
       'When "MFA required" is set, single-factor sessions are prompted to re-authenticate (step-up) at sign-in.',

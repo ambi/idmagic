@@ -26,9 +26,9 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import {
   isRiskRule,
-  riskRuleFrom,
-  riskSettingOf,
-  type SignInRiskSetting,
+  preservedRules,
+  riskRulesFrom,
+  riskSettingsOf,
   splitSignInRules,
 } from '../../lib/signInRisk'
 import type {
@@ -189,9 +189,11 @@ function DefaultPolicyCard({
               value={cidrs.length > 0 ? cidrs.join(', ') : t.noRestrictionNotice}
             />
             <ReadField
-              label={riskText.actionLabel}
+              label={t.riskRulesFieldLabel}
               value={
-                rules.risk?.enabled ? summarizeRiskRule(rules.risk, riskText) : riskText.actionOff
+                rules.rest.some((rule) => rule.enabled)
+                  ? summarizeRules(rules.rest, t, riskText)
+                  : riskText.actionOff
               }
             />
           </dl>
@@ -200,7 +202,7 @@ function DefaultPolicyCard({
             snapshot={snapshot}
             csrfToken={csrfToken}
             rule={rule}
-            riskRule={rules.risk}
+            otherRules={rules.rest}
             onCancel={() => setEditing(false)}
             onSaved={(next) => {
               setSnapshot(next.policy)
@@ -217,7 +219,7 @@ function DefaultPolicyCard({
 
 export function DefaultPolicyFormPresentation({
   rule,
-  riskRule,
+  otherRules = [],
   onCancel,
   onSubmit,
   saving,
@@ -226,7 +228,8 @@ export function DefaultPolicyFormPresentation({
   withEnrollment = true,
 }: {
   rule?: SignInRule
-  riskRule?: SignInRule
+  // rule 以外の規則。リスクの規則は編集欄に写し、編集欄で表せないものは保存のときに残す。
+  otherRules?: SignInRule[]
   onCancel: () => void
   onSubmit: (rules: SignInRule[]) => Promise<void>
   saving: boolean
@@ -235,7 +238,7 @@ export function DefaultPolicyFormPresentation({
   // 第二要素の登録の猶予はテナントのデフォルトだけが持つ。上書きでは入力欄も値も持たない。
   withEnrollment?: boolean
 }) {
-  const [risk, setRisk] = useState<SignInRiskSetting>(riskSettingOf(riskRule))
+  const [risk, setRisk] = useState(() => riskSettingsOf(otherRules))
   const [strength, setStrength] = useState<RequiredAuthnStrength>(
     rule?.required_authn.strength ?? 'password',
   )
@@ -302,10 +305,7 @@ export function DefaultPolicyFormPresentation({
             : undefined,
       },
     ]
-    const nextRiskRule = riskRuleFrom(risk, riskRule?.rule_id)
-    if (nextRiskRule) {
-      rules.push(nextRiskRule)
-    }
+    rules.push(...riskRulesFrom(risk, otherRules))
 
     await onSubmit(rules)
   }
@@ -397,7 +397,12 @@ export function DefaultPolicyFormPresentation({
         <FieldError form={form} name="networkCIDRs" />
         <p className="text-xs text-slate-500">{t.allowedNetworksHelp}</p>
       </div>
-      <SignInRiskRuleFields idPrefix="default" value={risk} onChange={setRisk} />
+      <SignInRiskRuleFields
+        idPrefix="default"
+        value={risk}
+        preserved={preservedRules(otherRules).length}
+        onChange={setRisk}
+      />
       <div className="flex items-center gap-2 border-t border-slate-200 pt-5">
         <Button type="submit" disabled={saving || !form.data}>
           {saving ? t.saving : t.save}
@@ -414,14 +419,15 @@ function DefaultPolicyForm({
   csrfToken,
   snapshot,
   rule,
-  riskRule,
+  otherRules = [],
   onCancel,
   onSaved,
 }: {
   csrfToken: string
   snapshot: TenantDefaultSignInPolicy
   rule?: SignInRule
-  riskRule?: SignInRule
+  // rule 以外の規則。リスクの規則は編集欄に写し、編集欄で表せないものは保存のときに残す。
+  otherRules?: SignInRule[]
   onCancel: () => void
   onSaved: (next: TenantDefaultSignInPolicyView) => void
 }) {
@@ -446,7 +452,7 @@ function DefaultPolicyForm({
   return (
     <DefaultPolicyFormPresentation
       rule={rule}
-      riskRule={riskRule}
+      otherRules={otherRules}
       onCancel={onCancel}
       onSubmit={handleSubmit}
       saving={saving}
