@@ -17,6 +17,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
@@ -224,7 +225,7 @@ func loadIdentity(idmagic *fileIdMagic, provider *fileIdentityProvider) (Identit
 		identity.AuthorizationServer, identity.Conditions = provider.Issuer, &conditions
 	} else {
 		section, caFile, timeout = "idmagic", idmagic.CAFile, idmagic.Timeout
-		realm, err := absoluteURL("idmagic.realm_url", idmagic.RealmURL, "https")
+		realm, err := protectedURL("idmagic.realm_url", idmagic.RealmURL)
 		if err != nil {
 			return Identity{}, err
 		}
@@ -277,7 +278,7 @@ func loadUpstreams(files []fileUpstream, envoy bool) ([]UpstreamConfig, error) {
 		var upstream UpstreamConfig
 		upstream.ConnectorID = file.ConnectorID
 		var err error
-		if upstream.Resource, err = absoluteURL(name+".resource", file.Resource, "https"); err != nil {
+		if upstream.Resource, err = protectedURL(name+".resource", file.Resource); err != nil {
 			return nil, err
 		}
 		if envoy {
@@ -377,6 +378,18 @@ func absoluteURL(name, value string, schemes ...string) (*url.URL, error) {
 		return parsed, nil
 	}
 	return nil, fmt.Errorf("%s must use %s", name, strings.Join(schemes, " or "))
+}
+
+// protectedURL は、トークンや cookie を運ぶ URL に、HTTPS かループバック宛ての HTTP だけを受ける。
+func protectedURL(name, value string) (*url.URL, error) {
+	parsed, err := absoluteURL(name, value, "http", "https")
+	if err != nil {
+		return nil, err
+	}
+	if !mcpgatewaydomain.ProtectedTransport(parsed) {
+		return nil, fmt.Errorf("%s must use https, or http to a loopback host", name)
+	}
+	return parsed, nil
 }
 
 func readSecret(name, path string) (string, error) {

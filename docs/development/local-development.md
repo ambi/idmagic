@@ -45,6 +45,20 @@ mise run demo-ciba
 
 `dev-memory` は永続ジョブとワーカーを使わない最小構成である。`dev-compose` は PostgreSQL、OpenTelemetry Collector、Prometheus、API、フロントエンドゲートウェイを <http://localhost:8080/> で起動する。
 
+### MCP Gateway
+
+MCP Gateway は IdMagic と別のプロセスで動くので、`mise run dev` では起動しない。
+`mise run dev` か `mise run dev-memory` を動かしたまま、別の端末で次を実行する。
+
+```bash
+mise run dev-mcp-gateway
+```
+
+管理画面は <http://localhost:8090/t/default/admin> に開く。
+ログインできるのは、`alice` だけである。
+設定は専用の一時的な DB に保存し、停止すると消える。
+手元の MCP サーバーも上流に登録できるよう、ループバックへの接続を許す。
+
 ### 転送プロキシが必須の環境
 
 外向きの通信に `HTTP_PROXY`／`HTTPS_PROXY` が必須のネットワークでも、そのままの環境変数でローカルスタックを動かせる。

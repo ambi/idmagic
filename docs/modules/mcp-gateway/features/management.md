@@ -21,7 +21,7 @@
 
 | 項目 | 内容 | デフォルト値 |
 | --- | --- | --- |
-| `management.public_url` | ゲートウェイの公開のオリジン。経路を持たない `https://` の URL | 必須 |
+| `management.public_url` | ゲートウェイの公開のオリジン。経路を持たない URL で、`https://` か、ループバックのホストへの `http://`（[REQ-MCPGATEWAY-001](runtime.md#req-mcpgateway-001-設定の誤りでは起動せずシークレットをログへ出さない)） | 必須 |
 | `management.database_url_file` | ゲートウェイ専用の PostgreSQL の接続文字列を置いたファイル | 必須 |
 | `management.keyset_file`、`management.openbao` | 保存するシークレットの鍵の提供元。どちらか一方だけを書く | 必須 |
 | `management.tenants` | テナントの一覧。1〜100 件 | 必須 |
@@ -90,6 +90,7 @@ ID トークンとアクセストークンで同じ利用者を表すクレー�
 - `management` と、`upstreams`、`idmagic`、`identity_provider`、`upstream_oauth` のどれかを併せて書いた場合、McpGateway は、起動しない。
 - `management` を書き、`mode` が `proxy` でない場合、McpGateway は、起動しない。
 - `management` の項目が[起動時の設定](#起動時の設定)の条件を満たさないか、二つのテナントの `name` が同じである場合、McpGateway は、項目を理由に示し、起動しない。
+- `management.public_url` が `http://` のとき、McpGateway は、管理画面と接続画面の cookie に `Secure` を付けない。それ以外では必ず付ける。
 - テナントが二つ以上あり、あるテナントの `max_concurrent_requests` が `management.max_concurrent_requests` 以上である場合、McpGateway は、起動しない。
 - DB へ接続できないか、必要なテーブルがない場合、McpGateway は、起動しない。
 - **判断**：一次情報を一つにする。両方を読むと、画面で消した上流が設定ファイルに残るなど、どちらが有効かを判断できない。

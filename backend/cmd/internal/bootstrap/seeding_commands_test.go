@@ -360,7 +360,7 @@ func TestSeedPostgresOwnerCommandsConverge(t *testing.T) {
 		}
 	}
 	usage, err := deps.Tenancy.QuotaRepo.GetUsage(t.Context(), tenancydomain.DefaultTenantID)
-	if err != nil || usage.Users != 2 || usage.Applications != 4 {
+	if err != nil || usage.Users != 2 || usage.Applications != 5 {
 		t.Fatalf("usage = %+v, %v", usage, err)
 	}
 	events, err := deps.Audit.AuditEventRepo.Count(t.Context(), auditports.AuditEventQuery{TenantID: tenancydomain.DefaultTenantID, Type: "UserCreated"})
