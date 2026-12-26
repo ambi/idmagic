@@ -3,7 +3,6 @@ import { defineDictionary } from '../../lib/i18n'
 export const adminTenantGroupAttributesDictionary = defineDictionary(
   {
     saveFailedError: '属性スキーマを保存できませんでした。',
-    addedNotice: '属性を追加しました。',
     updatedNotice: '属性を更新しました。',
     deletedNotice: '属性を削除しました。',
     pageTitle: 'グループ属性',
@@ -39,7 +38,6 @@ export const adminTenantGroupAttributesDictionary = defineDictionary(
   },
   {
     saveFailedError: "Couldn't save the attribute schema.",
-    addedNotice: 'The attribute has been added.',
     updatedNotice: 'The attribute has been updated.',
     deletedNotice: 'The attribute has been deleted.',
     pageTitle: 'Group attributes',
