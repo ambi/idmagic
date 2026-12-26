@@ -27,24 +27,29 @@ var (
 	ErrClientRegistrationFailed = upstreamoauthusecases.ErrClientRegistrationFailed
 )
 
-// ConnectorDefinition は管理者が入力するコネクタである。ClientSecret が空の更新は、保存済みの値を保つ。
-type ConnectorDefinition struct {
+// ConnectorFields は、管理者が入力し、読み返せる項目である。
+type ConnectorFields struct {
 	Name                    string   `json:"name"`
 	Status                  string   `json:"status"`
 	AuthorizationEndpoint   string   `json:"authorization_endpoint"`
 	TokenEndpoint           string   `json:"token_endpoint"`
 	RevocationEndpoint      string   `json:"revocation_endpoint"`
 	ClientID                string   `json:"client_id"`
-	ClientSecret            string   `json:"client_secret,omitempty"`
 	TokenEndpointAuthMethod string   `json:"token_endpoint_auth_method"`
 	AllowedScopes           []string `json:"allowed_scopes"`
 }
 
-// ConnectorView は保存済みのコネクタである。シークレットを含めない。
+// ConnectorDefinition は管理者が入力するコネクタである。ClientSecret が空の更新は、保存済みの値を保つ。
+type ConnectorDefinition struct {
+	ConnectorFields
+	ClientSecret string `json:"client_secret,omitempty"`
+}
+
+// ConnectorView は保存済みのコネクタである。シークレットを持たない。
 type ConnectorView struct {
 	ID      string `json:"id"`
 	Version int64  `json:"version"`
-	ConnectorDefinition
+	ConnectorFields
 	RegistrationMethod string `json:"registration_method"`
 	// Issuer と Resource は、検出で登録したコネクタだけが持つ。
 	Issuer   string `json:"issuer,omitempty"`

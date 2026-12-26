@@ -450,16 +450,16 @@ func TestDiscoveredConnectorKeepsItsBinding(t *testing.T) {
 		"client_secret":              func(d *selfhost.ConnectorDefinition) { d.ClientSecret = "other" },
 		"token_endpoint_auth_method": func(d *selfhost.ConnectorDefinition) { d.TokenEndpointAuthMethod = "client_secret_post" },
 	} {
-		definition := created.ConnectorDefinition
+		definition := selfhost.ConnectorDefinition{ConnectorFields: created.ConnectorFields}
 		change(&definition)
 		if _, err := f.management.UpdateConnector(t.Context(), created.ID, created.Version, definition); !errors.Is(err, selfhost.ErrInvalidConnector) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	definition := created.ConnectorDefinition
+	definition := selfhost.ConnectorDefinition{ConnectorFields: created.ConnectorFields}
 	definition.Name, definition.AllowedScopes = "Renamed", []string{"notes.write"}
 	updated, err := f.management.UpdateConnector(t.Context(), created.ID, created.Version, definition)
-	if err != nil || updated.Name != "Renamed" || updated.Issuer != notesIssuer || updated.ClientSecret != "" || created.ClientSecret != "" {
+	if err != nil || updated.Name != "Renamed" || updated.Issuer != notesIssuer {
 		t.Fatalf("updated = %+v, %v", updated, err)
 	}
 	for _, event := range f.events.All() {
@@ -582,7 +582,7 @@ func TestClientMetadataDocument(t *testing.T) {
 	}
 	refused(dynamic.ID)
 	refused(unusedConnector)
-	definition := published.ConnectorDefinition
+	definition := selfhost.ConnectorDefinition{ConnectorFields: published.ConnectorFields}
 	definition.Status = "disabled"
 	if _, err := f.management.UpdateConnector(t.Context(), published.ID, published.Version, definition); err != nil {
 		t.Fatal(err)

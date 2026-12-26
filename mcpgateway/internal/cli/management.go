@@ -89,7 +89,7 @@ func loadManagement(ctx context.Context, config Config, logger *slog.Logger, met
 			store.Pool.Close()
 			return nil, nil, err
 		}
-		t.register(mux, module, store.Cipher, config.Management.PublicURL.String(), emit)
+		t.register(mux, module, store.Cipher, config.Management.PublicURL.String(), emit) //nolint:contextcheck // 管理 API の処理は、起動時ではなく要求の context を使う。
 	}
 	return mux, store.Pool.Close, nil
 }
