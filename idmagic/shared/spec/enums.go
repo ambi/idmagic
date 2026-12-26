@@ -110,15 +110,6 @@ const (
 	WebAuthnTransportHybrid   WebAuthnTransport = "hybrid"
 )
 
-func (t WebAuthnTransport) Valid() bool {
-	switch t {
-	case WebAuthnTransportUSB, WebAuthnTransportNFC, WebAuthnTransportBLE,
-		WebAuthnTransportInternal, WebAuthnTransportHybrid:
-		return true
-	}
-	return false
-}
-
 // ===============================================================
 // 状態機械 (SCL state_machines)
 // ===============================================================

@@ -156,18 +156,18 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 
 	// nil policy -> allow。
-	if got := policyusecases.EvaluateSignInPolicy(nil, nil, "", now); got.Decision != policyusecases.PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(nil, nil, "", now); got.Decision != policyusecases.PolicyAllow {
 		t.Fatalf("nil policy decision = %v", got.Decision)
 	}
 
 	mfaPolicy := &policydomain.AppSignInPolicy{Rules: []policydomain.SignInRule{mfaRule()}}
 	// authn 無し -> deny (fail-closed)。
-	if got := policyusecases.EvaluateSignInPolicy(mfaPolicy, nil, "", now); got.Decision != policyusecases.PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(mfaPolicy, nil, "", now); got.Decision != policyusecases.PolicyDeny {
 		t.Fatalf("nil authn decision = %v", got.Decision)
 	}
 	// MFA 未満 -> step-up。
 	authn := &authdomain.AuthenticationContext{AuthTime: now.Unix(), ACR: "urn:pwd"}
-	if got := policyusecases.EvaluateSignInPolicy(mfaPolicy, authn, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(mfaPolicy, authn, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
 		t.Fatalf("mfa unmet decision = %v", got.Decision)
 	}
 
@@ -176,11 +176,11 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 		Name: "Net", Enabled: true, RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: policydomain.RequiredAuthnPassword},
 		Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"10.0.0.0/8"}},
 	}}}
-	if got := policyusecases.EvaluateSignInPolicy(netPolicy, authn, "192.168.1.1", now); got.Decision != policyusecases.PolicyDeny {
+	if got := policydomain.EvaluateSignInPolicy(netPolicy, authn, "192.168.1.1", now); got.Decision != policyusecases.PolicyDeny {
 		t.Fatalf("network denied decision = %v", got.Decision)
 	}
 	// 許可内 IP -> allow。
-	if got := policyusecases.EvaluateSignInPolicy(netPolicy, authn, "10.1.2.3", now); got.Decision != policyusecases.PolicyAllow {
+	if got := policydomain.EvaluateSignInPolicy(netPolicy, authn, "10.1.2.3", now); got.Decision != policyusecases.PolicyAllow {
 		t.Fatalf("network allowed decision = %v", got.Decision)
 	}
 
@@ -191,7 +191,7 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 		Condition: policydomain.AccessCondition{ReauthMaxAgeSeconds: &maxAge},
 	}}}
 	stale := &authdomain.AuthenticationContext{AuthTime: now.Add(-time.Hour).Unix(), ACR: "urn:pwd"}
-	if got := policyusecases.EvaluateSignInPolicy(reauthPolicy, stale, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
+	if got := policydomain.EvaluateSignInPolicy(reauthPolicy, stale, "", now); got.Decision != policyusecases.PolicyStepUpRequired {
 		t.Fatalf("reauth exceeded decision = %v", got.Decision)
 	}
 }
@@ -220,7 +220,7 @@ func TestSignInPolicySettingsFromRulesAndClientIP(t *testing.T) {
 			Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"192.168.1.0/24"}},
 		}},
 	}
-	eval := policyusecases.EvaluateSignInPolicy(
+	eval := policydomain.EvaluateSignInPolicy(
 		policy,
 		&authdomain.AuthenticationContext{AuthTime: time.Now().Unix(), ACR: "urn:pwd"},
 		"invalid-ip",
@@ -238,7 +238,7 @@ func TestSignInPolicySettingsFromRulesAndClientIP(t *testing.T) {
 			Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"invalid-cidr"}},
 		}},
 	}
-	eval2 := policyusecases.EvaluateSignInPolicy(
+	eval2 := policydomain.EvaluateSignInPolicy(
 		policyBadCIDR,
 		&authdomain.AuthenticationContext{AuthTime: time.Now().Unix(), ACR: "urn:pwd"},
 		"192.168.1.1",
@@ -269,7 +269,7 @@ func TestValidateSignInPolicyRulesExtraErrors(t *testing.T) {
 	dupRule2 := policydomain.SignInRule{
 		RuleID: "rule-1", Name: "Rule 2", Enabled: true,
 	}
-	err := policyusecases.ValidateSignInPolicyRules([]policydomain.SignInRule{dupRule, dupRule2})
+	err := policyusecases.ValidateSignInPolicyRulesAt([]policydomain.SignInRule{dupRule, dupRule2}, time.Time{})
 	if !errors.Is(err, policyusecases.ErrInvalidSignInPolicy) {
 		t.Fatalf("expected ErrInvalidSignInPolicy for duplicate RuleID, got %v", err)
 	}
@@ -279,7 +279,7 @@ func TestValidateSignInPolicyRulesExtraErrors(t *testing.T) {
 		Name: "Rule 1", Enabled: true,
 		RequiredAuthn: policydomain.RequiredAuthnLevel{Strength: "SuperStrong"},
 	}
-	err = policyusecases.ValidateSignInPolicyRules([]policydomain.SignInRule{badStrength})
+	err = policyusecases.ValidateSignInPolicyRulesAt([]policydomain.SignInRule{badStrength}, time.Time{})
 	if !errors.Is(err, policyusecases.ErrInvalidSignInPolicy) {
 		t.Fatalf("expected ErrInvalidSignInPolicy for invalid strength, got %v", err)
 	}
@@ -290,7 +290,7 @@ func TestValidateSignInPolicyRulesExtraErrors(t *testing.T) {
 		Name: "Rule 1", Enabled: true,
 		Condition: policydomain.AccessCondition{ReauthMaxAgeSeconds: &badReauth},
 	}
-	err = policyusecases.ValidateSignInPolicyRules([]policydomain.SignInRule{badReauthRule})
+	err = policyusecases.ValidateSignInPolicyRulesAt([]policydomain.SignInRule{badReauthRule}, time.Time{})
 	if !errors.Is(err, policyusecases.ErrInvalidSignInPolicy) {
 		t.Fatalf("expected ErrInvalidSignInPolicy for non-positive reauth max age, got %v", err)
 	}
@@ -300,7 +300,7 @@ func TestValidateSignInPolicyRulesExtraErrors(t *testing.T) {
 		Name: "Rule 1", Enabled: true,
 		Condition: policydomain.AccessCondition{NetworkAllowCIDRs: []string{"", "192.168.1.0/24"}},
 	}
-	err = policyusecases.ValidateSignInPolicyRules([]policydomain.SignInRule{emptyCIDRRule})
+	err = policyusecases.ValidateSignInPolicyRulesAt([]policydomain.SignInRule{emptyCIDRRule}, time.Time{})
 	if err != nil {
 		t.Fatalf("expected no error for empty CIDR entry, got %v", err)
 	}

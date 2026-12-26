@@ -131,7 +131,7 @@ func TestPlanUserImportRefusesDuplicateTargetsAndFinalUsernames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.RejectedRows() != 2 {
+	if countImportRows(plan, userdomain.UserImportRejected) != 2 {
 		t.Fatalf("plan = %+v, want the two later rows rejected", plan)
 	}
 	for i, want := range map[int]idmdomain.CSVErrorCode{1: "duplicate_target", 3: "duplicate_username"} {
@@ -353,7 +353,7 @@ func TestPlanUserImportRejectsEachInvalidTypedCellWithoutCarryingItsValue(t *tes
 			if err != nil {
 				t.Fatal(err)
 			}
-			if plan.RejectedRows() != 1 || plan.Rows[0].Error == nil || plan.Rows[0].Error.Code != tc.want {
+			if countImportRows(plan, userdomain.UserImportRejected) != 1 || plan.Rows[0].Error == nil || plan.Rows[0].Error.Code != tc.want {
 				t.Fatalf("plan = %+v, want one row rejected with %q", plan, tc.want)
 			}
 			// 拒否行が運ぶのは位置と安定コードだけである。セル値を載せる実装は、
@@ -390,7 +390,7 @@ func TestPlanUserImportAcceptsAndIgnoresReadOnlyColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.UnchangedRows() != 1 || plan.RejectedRows() != 0 {
+	if countImportRows(plan, userdomain.UserImportUnchanged) != 1 || countImportRows(plan, userdomain.UserImportRejected) != 0 {
 		t.Fatalf("plan = %+v, want the row accepted and unchanged", plan)
 	}
 	planned := plan.Rows[0].User

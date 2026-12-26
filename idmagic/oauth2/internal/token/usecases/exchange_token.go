@@ -16,10 +16,10 @@
 //   - RESOURCE INDICATORS (RFC 8707): resource を必須・1 個のみとし、登録済み
 //     Active な McpResourceServer に限定する。未登録・Disabled は invalid_target で
 //     fail-closed 拒否する。発行トークン aud = [resource]。audience は invalid_target で拒否する。
-//     例外は許可を伴う、要求したクライアントの登録の上流の宛先への交換で、宛先のスコープを発行する。
+//     例外は、要求したクライアントの登録の交換先への交換で、宛先のスコープを発行する。
 //   - SENDER CONSTRAINT: 束縛した subject_token は同じ方式の同じ鍵の証明があるときだけ
 //     交換し、同じ cnf を引き継ぐ。別の鍵への再束縛と制約の除去は invalid_grant。
-//     例外は評価が発行した一回限りの許可 (REQ-OAUTH2-079) を伴う要求で、示した鍵へ束縛する。
+//     例外は登録の交換先への交換 (REQ-OAUTH2-079) で、示した鍵へ束縛する。
 //   - REFRESH TOKEN は発行しない。
 package usecases
 
@@ -281,8 +281,8 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	}
 
 	// --- scope ダウンスコープ (拡大不可) ---
-	// 上流の宛先への交換だけは、宛先のスコープを発行する。広げる根拠は管理者が登録した宛先と、
-	// 呼び出しごとの評価の許可である。代行の付与は元のトークンのスコープで確かめる (REQ-OAUTH2-079)。
+	// 上流の宛先への交換だけは、宛先のスコープを発行する。広げる根拠は、管理者が登録した
+	// 交換先である。代行の付与は元のトークンのスコープで確かめる (REQ-OAUTH2-079)。
 	subjectScopes := strings.Fields(subject.Scope)
 	grantedScopes := subjectScopes
 	delegatedScopes := subjectScopes
@@ -441,8 +441,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	grantedScopes = input.Scopes
 	input.MaxLifetimeSeconds = maxLifetimeSeconds
 
-	// --- 再束縛の許可 (REQ-OAUTH2-079) ---
-	// 消費は最後の判定にする。ほかの理由で拒否する要求に許可を失わせない。
+	// 登録の交換先への交換では、寿命を 60 秒と元のトークンの残りの短いほうにする (REQ-OAUTH2-079)。
 	expiresIn := deps.TokenIssuer.AccessTokenTTLSeconds()
 	if rebinding {
 		input.ExpiresAt = min(now.Add(60*time.Second).Unix(), subject.Exp)

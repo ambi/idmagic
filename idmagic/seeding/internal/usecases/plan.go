@@ -20,14 +20,6 @@ type Contributor interface {
 	Apply(context.Context, seedingdomain.Request) error
 }
 
-// Plan は contributor を接続する前にも要求の検証を実行する。
-func Plan(request seedingdomain.Request) (seedingdomain.Plan, error) {
-	if err := request.Validate(); err != nil {
-		return seedingdomain.Plan{}, err
-	}
-	return seedingdomain.Plan{}, nil
-}
-
 // Run は dry-run と apply に同じ planner を使う。apply の直前・直後に再計画することで、
 // stale plan や contributor が残した drift を成功として扱わない。
 func Run(ctx context.Context, request seedingdomain.Request, contributor Contributor) (seedingdomain.Plan, error) {

@@ -56,7 +56,7 @@ func TestGroupImportRowCommitterRecordsAuditAndEnqueuesOneReconcile(t *testing.T
 		After: group, Changed: []string{"name"}, ActorUserID: actor.ID, AuditEventType: "group.imported",
 		ReconcileGroupID: group.ID, ReconcileVersion: 3, Now: now,
 	}
-	committer := NewGroupImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, func(spec.DomainEvent) {}, audit.RecordWriterInTx)
+	committer := NewGroupImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, func(spec.DomainEvent) {}, audit.RecordWriterInTxCapturing(nil))
 	for range 2 {
 		if err := committer.CommitGroupImportRow(ctx, mutation); err != nil {
 			t.Fatalf("CommitGroupImportRow: %v", err)
@@ -95,7 +95,7 @@ func TestGroupMembershipImportRowCommitterRecordsAudit(t *testing.T) {
 	member := seedUser(t, db, tenant.ID)
 	group := seedGroup(t, db, tenant.ID)
 	now := testClock()
-	err := NewGroupMembershipImportRowCommitter(db, audit.RecordWriterInTx).CommitGroupMembershipImportRow(ctx, groupports.GroupMembershipImportRowMutation{
+	err := NewGroupMembershipImportRowCommitter(db, audit.RecordWriterInTxCapturing(nil)).CommitGroupMembershipImportRow(ctx, groupports.GroupMembershipImportRowMutation{
 		TenantID: tenant.ID, GroupID: group.ID, UserID: member.ID,
 		Member:      &groupdomain.GroupMember{GroupID: group.ID, UserID: member.ID, CreatedAt: now},
 		ActorUserID: actor.ID, AuditEventType: "group.membership_imported", Now: now,

@@ -349,7 +349,7 @@ func (s *Signer) Sign(assertion *etree.Element, idAttribute string) (*etree.Elem
 }
 
 // BuildSignedAssertion は assertion を組み立てて enveloped 署名し、署名済みの要素を返す。
-// RSTR への埋め込み用に直列化前の要素を返す点が IssueSignedAssertion と異なる。
+// RSTR へ埋め込むので、直列化しない。
 func BuildSignedAssertion(in AssertionInput, s *Signer) (*etree.Element, string, error) {
 	assertion, id, err := BuildAssertion(in)
 	if err != nil {
@@ -360,25 +360,6 @@ func BuildSignedAssertion(in AssertionInput, s *Signer) (*etree.Element, string,
 		return nil, "", err
 	}
 	return signed, id, nil
-}
-
-// IssueSignedAssertion は assertion を組み立てて署名し、直列化した XML と assertion ID を返す。
-func IssueSignedAssertion(in AssertionInput, s *Signer) ([]byte, string, error) {
-	assertion, id, err := BuildAssertion(in)
-	if err != nil {
-		return nil, "", err
-	}
-	signed, err := s.Sign(assertion, idAttributeFor(in.Version))
-	if err != nil {
-		return nil, "", err
-	}
-	doc := etree.NewDocument()
-	doc.SetRoot(signed)
-	out, err := doc.WriteToBytes()
-	if err != nil {
-		return nil, "", fmt.Errorf("samltoken: serialize assertion: %w", err)
-	}
-	return out, id, nil
 }
 
 // newAssertionID は SAML ID 属性に適した NCName (先頭非数字) を生成する。

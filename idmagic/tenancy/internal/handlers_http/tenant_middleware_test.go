@@ -189,27 +189,17 @@ func TestResolvePathTenantEntersPathStyleTenant(t *testing.T) {
 	}
 }
 
-func TestResolveDefaultRealmTenantWithoutRepoUsesBuiltinDefault(t *testing.T) {
+func TestResolvePathTenantWithoutRepoUsesBuiltinDefault(t *testing.T) {
 	d := TenantResolver{Issuer: "https://idp.test"}
 	c, _ := newTenantMiddlewareContext("http://idp.test/realms/default/anything")
+	c.SetPathValues(echo.PathValues{{Name: "tenant_id", Value: "default"}})
 	var seenTenantID string
 	next := func(c *echo.Context) error { seenTenantID = tenantports.TenantID(c.Request().Context()); return nil }
-	if err := d.ResolveDefaultRealmTenant(next)(c); err != nil {
+	if err := d.ResolvePathTenant(next)(c); err != nil {
 		t.Fatal(err)
 	}
 	if seenTenantID != tenancydomain.DefaultTenantID {
 		t.Fatalf("seenTenantID=%q, want default tenant", seenTenantID)
-	}
-}
-
-func TestResolveDefaultRealmTenantRejectsHostResolvableOrigin(t *testing.T) {
-	d := TenantResolver{TenantBaseDomain: "idmagic.test"}
-	c, rec := newTenantMiddlewareContext("http://acme.idmagic.test/realms/default/anything")
-	if err := d.ResolveDefaultRealmTenant(func(*echo.Context) error { return nil })(c); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status=%d, want 404", rec.Code)
 	}
 }
 

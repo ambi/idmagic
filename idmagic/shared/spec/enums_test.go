@@ -68,20 +68,6 @@ func TestEnumValidMethods(t *testing.T) {
 		}
 	})
 
-	t.Run("WebAuthnTransport", func(t *testing.T) {
-		for _, tr := range []WebAuthnTransport{
-			WebAuthnTransportUSB, WebAuthnTransportNFC, WebAuthnTransportBLE,
-			WebAuthnTransportInternal, WebAuthnTransportHybrid,
-		} {
-			if !tr.Valid() {
-				t.Fatalf("expected %q to be valid", tr)
-			}
-		}
-		if WebAuthnTransport("bogus").Valid() {
-			t.Fatal("expected unknown WebAuthnTransport to be invalid")
-		}
-	})
-
 	t.Run("AuthorizationCodeFlowState", func(t *testing.T) {
 		for _, s := range allAuthCodeFlowStates {
 			if !s.Valid() {
@@ -172,9 +158,6 @@ func TestEnumValidMethods(t *testing.T) {
 }
 
 func TestApprovalRequestStateMachine(t *testing.T) {
-	allApprovalStates := []ApprovalRequestState{
-		ApprovalPending, ApprovalApproved, ApprovalDenied, ApprovalExpired, ApprovalConsumed,
-	}
 	allApprovalEvents := []ApprovalRequestEvent{
 		ApprovalEventApprove, ApprovalEventDeny, ApprovalEventConsume, ApprovalEventExpire,
 	}
@@ -203,23 +186,11 @@ func TestApprovalRequestStateMachine(t *testing.T) {
 	})
 
 	t.Run("terminal states accept no events", func(t *testing.T) {
-		for _, s := range allApprovalStates {
-			if !IsApprovalRequestTerminal(s) {
-				continue
-			}
+		for _, s := range []ApprovalRequestState{ApprovalDenied, ApprovalExpired, ApprovalConsumed} {
 			for _, e := range allApprovalEvents {
 				if _, err := TransitionApprovalRequest(s, e); err == nil {
 					t.Fatalf("terminal state %q accepted event %q", s, e)
 				}
-			}
-		}
-	})
-
-	t.Run("non-terminal states are pending only", func(t *testing.T) {
-		for _, s := range allApprovalStates {
-			want := s == ApprovalDenied || s == ApprovalExpired || s == ApprovalConsumed
-			if got := IsApprovalRequestTerminal(s); got != want {
-				t.Fatalf("IsApprovalRequestTerminal(%q) = %v, want %v", s, got, want)
 			}
 		}
 	})

@@ -7,8 +7,6 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_contract"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 //spec:covers REQ-OAUTH2-072: メモリの保存先が許可の共有契約を満たすこと
@@ -39,15 +37,4 @@ func TestReplayContract(t *testing.T) {
 			})
 		})
 	}
-}
-
-func TestTokenExchangeGrantContract(t *testing.T) {
-	testing_contract.RunTokenExchangeGrants(t, func(*testing.T) testing_contract.TokenExchangeGrantFixture {
-		return testing_contract.TokenExchangeGrantFixture{
-			Store:   NewTokenExchangeGrantStore(),
-			Context: tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", ""),
-			Other:   tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-b"}, "", ""),
-			Now:     time.Now().UTC().Truncate(time.Microsecond),
-		}
-	})
 }

@@ -49,9 +49,3 @@ func TenantID(ctx context.Context) string {
 func Issuer(ctx context.Context, fallback string) string {
 	return tenantcontext.Issuer(ctx, fallback)
 }
-
-// URLPrefix は middleware が解決した URL prefix (`/realms/{id}` または空文字) を返す。
-// cookie path や redirect URL の組み立てに使う。
-func URLPrefix(ctx context.Context) string {
-	return tenantcontext.URLPrefix(ctx)
-}

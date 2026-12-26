@@ -300,10 +300,6 @@ func defRules(def *policydomain.TenantDefaultSignInPolicy) []policydomain.SignIn
 	return def.Rules
 }
 
-func ValidateSignInPolicyRules(rules []policydomain.SignInRule) error {
-	return ValidateSignInPolicyRulesAt(rules, time.Time{})
-}
-
 func ValidateSignInPolicyRulesAt(rules []policydomain.SignInRule, now time.Time) error {
 	seen := map[string]struct{}{}
 	for i := range rules {
@@ -392,14 +388,6 @@ const (
 	PolicyDeny           = policydomain.PolicyDeny
 	PolicyStepUpRequired = policydomain.PolicyStepUpRequired
 )
-
-// EvaluateSignInPolicy は domain.EvaluateSignInPolicy を、零値の時刻を現在時刻で補って呼ぶ。
-func EvaluateSignInPolicy(policy *policydomain.AppSignInPolicy, authn policydomain.SignInAuthentication, clientIP string, now time.Time) PolicyEvaluation {
-	if now.IsZero() {
-		now = time.Now().UTC()
-	}
-	return policydomain.EvaluateSignInPolicy(policy, authn, clientIP, now)
-}
 
 func ensureApplicationExists(ctx context.Context, repo policyports.ApplicationLookup, tenantID, applicationID string) error {
 	if repo == nil {

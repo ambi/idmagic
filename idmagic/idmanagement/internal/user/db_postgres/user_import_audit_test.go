@@ -59,7 +59,7 @@ func TestUserImportApplyRecordsUserCreatedAuditEvent(t *testing.T) {
 		UserRepo: userRepo, SchemaReader: userusecases.TenantUserCSVSchemaReader{}, OwnershipGuard: importOwnershipGuard{},
 	}
 	result, err := userusecases.ApplyUserImport(tenantports.WithTenant(ctx, tenant, "", ""), userusecases.UserImportApplyDeps{
-		Plan: planDeps, Committer: NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTx, authentication.PasswordHistoryWriterInTx), PasswordHasher: testing_passwords.NewHasher(),
+		Plan: planDeps, Committer: NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx), PasswordHasher: testing_passwords.NewHasher(),
 		DynamicGroups: groupusecases.DynamicGroupDeps{GroupRepo: &grouppostgres.GroupRepository{Pool: db}, UserRepo: userRepo},
 		Emit:          func(spec.DomainEvent) error { return nil },
 	}, strings.NewReader("preferred_username,email,name,roles\nalice,alice@example.com,Alice,admin\n"), idmdomain.DefaultCSVTransferPolicy(), "admin-actor", now, nil)

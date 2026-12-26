@@ -23,7 +23,7 @@ func TestUserImportRowCommitterWritesPasswordHistoryAndAudit(t *testing.T) {
 		ID: newUUID(t), TenantID: tenant.ID, PreferredUsername: uniqueID("imported"), PasswordHash: "imported-hash",
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	}
-	err := NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTx, authentication.PasswordHistoryWriterInTx).CommitUserImportRow(ctx, userports.UserImportRowMutation{
+	err := NewUserImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx).CommitUserImportRow(ctx, userports.UserImportRowMutation{
 		After: imported, Changed: []string{"password"}, ActorUserID: actor.ID, AuditEventType: "user.imported",
 		PasswordHistoryHash: "history-hash", Now: now,
 	})

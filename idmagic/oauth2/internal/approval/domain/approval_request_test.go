@@ -67,22 +67,6 @@ func TestApprovalRequestTransitionsAreOneWay(t *testing.T) {
 	}
 }
 
-func TestApprovalRequestTerminalStates(t *testing.T) {
-	t.Parallel()
-
-	terminal := []spec.ApprovalRequestState{spec.ApprovalDenied, spec.ApprovalExpired, spec.ApprovalConsumed}
-	for _, state := range terminal {
-		if !spec.IsApprovalRequestTerminal(state) {
-			t.Errorf("IsApprovalRequestTerminal(%q) = false, want true", state)
-		}
-	}
-	for _, state := range []spec.ApprovalRequestState{spec.ApprovalPending, spec.ApprovalApproved} {
-		if spec.IsApprovalRequestTerminal(state) {
-			t.Errorf("IsApprovalRequestTerminal(%q) = true, want false", state)
-		}
-	}
-}
-
 //spec:covers REQ-OAUTH2-042: expiry includes both the exact deadline and the Expired state.
 func TestIsExpired(t *testing.T) {
 	t.Parallel()

@@ -14,7 +14,6 @@ export const adminTenantAttributesDictionary = defineDictionary(
     saveFailedError: '属性スキーマを保存できませんでした。',
     valuesNotUniqueError:
       '同じ値を持つユーザーがいるので、この属性はほかのユーザーと同じ値を禁止にできません。値の重なりを解いてから保存してください。',
-    addedNotice: '属性を追加しました。',
     updatedNotice: '属性を更新しました。',
     deletedNotice: '属性を削除しました。',
     pageTitle: 'ユーザー属性',
@@ -76,7 +75,6 @@ export const adminTenantAttributesDictionary = defineDictionary(
     saveFailedError: "Couldn't save the attribute schema.",
     valuesNotUniqueError:
       'Some users share a value of this attribute, so it cannot be made unique. Resolve the shared values, then save again.',
-    addedNotice: 'The attribute has been added.',
     updatedNotice: 'The attribute has been updated.',
     deletedNotice: 'The attribute has been deleted.',
     pageTitle: 'User attributes',

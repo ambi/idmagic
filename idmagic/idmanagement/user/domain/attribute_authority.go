@@ -20,24 +20,6 @@ func (a AttributeWriteAuthority) Effective() AttributeWriteAuthority {
 	return a
 }
 
-// UpstreamWritableAttributes は、参照キーのうち上流から変更され得るものを返す。
-// User と値の有無に依存せず、未知のキーや分類もローカルへ格上げしない。
-func UpstreamWritableAttributes(keys []string, defs []UserAttributeDef) []string {
-	local := map[string]bool{}
-	for _, def := range defs {
-		if def.WriteAuthority == AttributeAuthorityLocal && !coreUserAttribute(def.Key) {
-			local[def.Key] = true
-		}
-	}
-	var upstream []string
-	for _, key := range keys {
-		if !local[key] {
-			upstream = append(upstream, key)
-		}
-	}
-	return upstream
-}
-
 // ValidateUpstreamAttributeChanges は、上流がローカル専用の値を変えることを拒否する。
 // 投影済みの User はローカルの値も保持するため、同値の保持を禁止しない。
 func ValidateUpstreamAttributeChanges(before, after map[string]AttributeValue, defs []UserAttributeDef) error {

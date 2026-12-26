@@ -48,7 +48,7 @@ type IntrospectDeps struct {
 	// AgentRepo は、トークンが発行時に記録した Agent の存在と状態、およびクライアントに
 	// 現在束縛された Agent を引く (REQ-OAUTH2-012)。nil なら Agent の判定を行わない。
 	AgentRepo agentports.AgentRepository
-	// RevocationEpochRepo backs the SCL internal interface CheckRevocationEpoch
+	// RevocationEpochRepo provides the revocation epoch of the Agent
 	// (docs/modules/sharedsignals/): an access token issued before the
 	// Agent's revocation epoch (kill-switch, owner offboard, inbound SET) is
 	// fail-closed reported as inactive. nil skips the check.

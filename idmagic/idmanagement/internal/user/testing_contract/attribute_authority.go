@@ -2,7 +2,6 @@ package testing_contract
 
 import (
 	"context"
-	"slices"
 	"testing"
 	"time"
 
@@ -30,8 +29,9 @@ func AttributeWriteAuthorityRoundTrip(t *testing.T, repo userports.TenantUserAtt
 	if err != nil || stored == nil {
 		t.Fatalf("reloaded schema=%+v err=%v", stored, err)
 	}
-	if got := userdomain.UpstreamWritableAttributes([]string{"approval", "legacy", "unknown"}, stored.EffectiveDefs()); !slices.Equal(got, []string{"legacy", "unknown"}) {
-		t.Fatalf("persisted authority changed: %v", got)
+	if got := stored.Attributes; got[0].WriteAuthority.Effective() != userdomain.AttributeAuthorityLocal ||
+		got[1].WriteAuthority.Effective() != userdomain.AttributeAuthorityUpstream {
+		t.Fatalf("persisted authority changed: %+v", got)
 	}
 	stored.Attributes[0].WriteAuthority = userdomain.AttributeAuthorityUpstream
 	stored, err = repo.FindByTenant(ctx, tenantID)

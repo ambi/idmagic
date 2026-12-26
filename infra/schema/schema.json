@@ -7992,93 +7992,6 @@
       ]
     },
     {
-      "name": "public.oauth2_token_exchange_grants",
-      "type": "BASE TABLE",
-      "columns": [
-        {
-          "name": "tenant_id",
-          "type": "uuid",
-          "nullable": false
-        },
-        {
-          "name": "grant_hash",
-          "type": "text",
-          "nullable": false
-        },
-        {
-          "name": "client_id",
-          "type": "text",
-          "nullable": false
-        },
-        {
-          "name": "subject_token_id",
-          "type": "text",
-          "nullable": false
-        },
-        {
-          "name": "resource",
-          "type": "text",
-          "nullable": false
-        },
-        {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "nullable": false
-        },
-        {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "nullable": false,
-          "default": "now()"
-        }
-      ],
-      "indexes": [
-        {
-          "name": "oauth2_token_exchange_grants_expires_at_idx",
-          "def": "CREATE INDEX oauth2_token_exchange_grants_expires_at_idx ON public.oauth2_token_exchange_grants USING btree (expires_at)",
-          "table": "public.oauth2_token_exchange_grants",
-          "columns": [
-            "expires_at"
-          ]
-        },
-        {
-          "name": "oauth2_token_exchange_grants_pkey",
-          "def": "CREATE UNIQUE INDEX oauth2_token_exchange_grants_pkey ON public.oauth2_token_exchange_grants USING btree (tenant_id, grant_hash)",
-          "table": "public.oauth2_token_exchange_grants",
-          "columns": [
-            "tenant_id",
-            "grant_hash"
-          ]
-        }
-      ],
-      "constraints": [
-        {
-          "name": "oauth2_token_exchange_grants_pkey",
-          "type": "PRIMARY KEY",
-          "def": "PRIMARY KEY (tenant_id, grant_hash)",
-          "table": "public.oauth2_token_exchange_grants",
-          "referenced_table": "",
-          "columns": [
-            "tenant_id",
-            "grant_hash"
-          ]
-        },
-        {
-          "name": "oauth2_token_exchange_grants_tenant_fkey",
-          "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
-          "table": "public.oauth2_token_exchange_grants",
-          "referenced_table": "public.tenants",
-          "columns": [
-            "tenant_id"
-          ],
-          "referenced_columns": [
-            "id"
-          ]
-        }
-      ]
-    },
-    {
       "name": "public.password_history",
       "type": "BASE TABLE",
       "columns": [
@@ -15170,19 +15083,6 @@
     },
     {
       "table": "public.oauth2_replay_jtis",
-      "columns": [
-        "tenant_id"
-      ],
-      "cardinality": "zero_or_more",
-      "parent_table": "public.tenants",
-      "parent_columns": [
-        "id"
-      ],
-      "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
-    },
-    {
-      "table": "public.oauth2_token_exchange_grants",
       "columns": [
         "tenant_id"
       ],

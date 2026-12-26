@@ -37,11 +37,3 @@ func TransitionApprovalRequest(from ApprovalRequestState, event ApprovalRequestE
 	}
 	return "", fmt.Errorf("no transition from %q on event %q", from, event)
 }
-
-func IsApprovalRequestTerminal(s ApprovalRequestState) bool {
-	switch s {
-	case ApprovalDenied, ApprovalExpired, ApprovalConsumed:
-		return true
-	}
-	return false
-}

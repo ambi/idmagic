@@ -65,51 +65,6 @@ func (s ProvisioningTaskStatus) Valid() bool {
 	return false
 }
 
-// ProvisioningTaskLifecycleEvent is a ProvisioningTaskLifecycle state machine
-// event. Values match the domain event model names emitted at each transition
-// (docs/modules/provisioning/ states.ProvisioningTaskLifecycle.transitions).
-type ProvisioningTaskLifecycleEvent string
-
-const (
-	EventProvisioningTaskStarted ProvisioningTaskLifecycleEvent = "ProvisioningTaskStarted"
-	EventUserProvisioned         ProvisioningTaskLifecycleEvent = "UserProvisioned"
-	EventUserDeprovisioned       ProvisioningTaskLifecycleEvent = "UserDeprovisioned"
-	EventGroupPushed             ProvisioningTaskLifecycleEvent = "GroupPushed"
-	EventUserProvisioningFailed  ProvisioningTaskLifecycleEvent = "UserProvisioningFailed"
-	EventTaskQuarantined         ProvisioningTaskLifecycleEvent = "隔離による保留"
-	EventTaskDisabled            ProvisioningTaskLifecycleEvent = "無効化による保留"
-)
-
-type provisioningTaskTransition struct {
-	From  ProvisioningTaskStatus
-	Event ProvisioningTaskLifecycleEvent
-	To    ProvisioningTaskStatus
-}
-
-// provisioningTaskTransitions は SCL の states.ProvisioningTaskLifecycle.transitions
-// と一致させる。
-var provisioningTaskTransitions = []provisioningTaskTransition{
-	{TaskPending, EventProvisioningTaskStarted, TaskInFlight},
-	{TaskInFlight, EventUserProvisioned, TaskSucceeded},
-	{TaskInFlight, EventUserDeprovisioned, TaskSucceeded},
-	{TaskInFlight, EventGroupPushed, TaskSucceeded},
-	{TaskInFlight, EventUserProvisioningFailed, TaskDeadLetter},
-	{TaskInFlight, EventTaskQuarantined, TaskPending},
-	{TaskInFlight, EventTaskDisabled, TaskPending},
-}
-
-// TransitionProvisioningTaskLifecycle applies event to from and returns the
-// resulting status, or an error if the transition is not declared in
-// docs/modules/provisioning/ states.ProvisioningTaskLifecycle.
-func TransitionProvisioningTaskLifecycle(from ProvisioningTaskStatus, event ProvisioningTaskLifecycleEvent) (ProvisioningTaskStatus, error) {
-	for _, t := range provisioningTaskTransitions {
-		if t.From == from && t.Event == event {
-			return t.To, nil
-		}
-	}
-	return "", fmt.Errorf("provisioning: no transition from %q on event %q", from, event)
-}
-
 // IsProvisioningTaskTerminal reports whether s is one of
 // ProvisioningTaskLifecycle's terminal states.
 func IsProvisioningTaskTerminal(s ProvisioningTaskStatus) bool {

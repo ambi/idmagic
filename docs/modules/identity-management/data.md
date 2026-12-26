@@ -46,7 +46,7 @@ User の状態の一次情報は、`lifecycle.status` と `status_changed_at` �
 遷移の時刻の記録は、`UserDisabled` や `UserDeleted` などのイベントに残す。
 
 CSV の行の確定は、IdManagement の行、同じ Tx の Tenancy の使用量、Audit の監査、Authentication のパスワードの履歴をまとめて保存する。
-他モジュールのテーブルへ直接書かず、所有者の `RecordWriterInTx` と `PasswordHistoryWriterInTx` を組み立て地点が渡す。
+他モジュールのテーブルへ直接書かず、所有者の `RecordWriterInTxCapturing` と `PasswordHistoryWriterInTx` を組み立て地点が渡す。
 PostgreSQL の保存先の構築と、CSV の行の確定に必要な依存の組み立てを分ける。
 後者は、同じトランザクションに参加する各所有者の操作を必須の依存として受け取る。
 監査の検索対象は、User の行では対象 User、Group とメンバーシップの行では行為者とし、payload の意味と区別して明示する。

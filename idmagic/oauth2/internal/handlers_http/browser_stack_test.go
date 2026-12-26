@@ -224,7 +224,6 @@ func withTokenIssuance() stackOption {
 		s.deps.OAuth2.RefreshStore = s.Refresh
 		s.deps.OAuth2.AccessTokenDenylist = memory.AccessTokenDenylist
 		s.deps.OAuth2.DpopReplayStore = memory.DpopReplayStore
-		s.deps.OAuth2.TokenExchangeGrantStore = memory.TokenExchangeGrantStore
 		s.deps.OAuth2.ClientAssertionReplayStore = memory.ClientAssertionReplayStore
 	}
 }

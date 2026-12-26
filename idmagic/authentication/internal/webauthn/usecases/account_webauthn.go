@@ -17,7 +17,6 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
-	webauthndomain "github.com/ambi/idmagic/idmagic/authentication/webauthn/domain"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -169,18 +168,6 @@ func RemoveWebAuthnCredential(
 		deps.Emit(&authdomain.WebAuthnCredentialRemoved{At: now, TenantID: user.TenantID, UserID: user.ID})
 	}
 	return revokeOnCredentialChange(ctx, deps, user, now)
-}
-
-// ListWebAuthnCredentials は self-service セキュリティ画面向けに登録済み credential を返す。
-func ListWebAuthnCredentials(
-	ctx context.Context,
-	deps WebAuthnDeps,
-	sub string,
-) ([]*webauthndomain.WebAuthnCredential, error) {
-	if _, err := authusecases.LoadSelfUser(ctx, deps.UserRepo, sub); err != nil {
-		return nil, err
-	}
-	return deps.CredentialRepo.ListBySub(ctx, sub)
 }
 
 // sanitizeWebAuthnLabel は空白のみのラベルを nil に潰す。

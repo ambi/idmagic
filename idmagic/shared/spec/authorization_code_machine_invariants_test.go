@@ -29,10 +29,7 @@ var allAuthCodeFlowEvents = []AuthorizationCodeFlowEvent{
 }
 
 func TestInvariantTerminalStatesHaveNoOutgoingTransitions(t *testing.T) {
-	for _, s := range allAuthCodeFlowStates {
-		if !IsAuthorizationCodeFlowTerminal(s) {
-			continue
-		}
+	for _, s := range []AuthorizationCodeFlowState{AuthFlowExchanged, AuthFlowRejected, AuthFlowExpired} {
 		for _, e := range allAuthCodeFlowEvents {
 			if _, err := TransitionAuthorizationCodeFlow(s, e); err == nil {
 				t.Fatalf("terminal state %q accepted event %q", s, e)

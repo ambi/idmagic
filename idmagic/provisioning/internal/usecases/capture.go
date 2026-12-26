@@ -24,32 +24,11 @@ type CaptureDeps struct {
 	AssignmentRepo appports.AssignmentRepository
 }
 
-var _ provisioningports.ProvisioningCapture = CaptureFunc(nil)
-
-// CaptureFunc adapts CaptureLifecycleEvent's dependency-injected signature to
-// the ports.ProvisioningCapture interface, so callers (IdManagement,
-// Application) can hold a single injected value.
-type CaptureFunc func(ctx context.Context, tenantID string, sourceType provisioningdomain.ProvisioningSourceType, subjectID string, trigger provisioningports.ProvisioningTrigger, applicationID string, now time.Time) error
-
-func (f CaptureFunc) CaptureLifecycleEvent(ctx context.Context, tenantID string, sourceType provisioningdomain.ProvisioningSourceType, subjectID string, trigger provisioningports.ProvisioningTrigger, applicationID string, now time.Time) error {
-	if f == nil {
-		return nil
-	}
-	return f(ctx, tenantID, sourceType, subjectID, trigger, applicationID, now)
-}
-
-// NewCapture binds deps into a ports.ProvisioningCapture, for composition-root wiring.
-func NewCapture(deps CaptureDeps) provisioningports.ProvisioningCapture {
-	return CaptureFunc(func(ctx context.Context, tenantID string, sourceType provisioningdomain.ProvisioningSourceType, subjectID string, trigger provisioningports.ProvisioningTrigger, applicationID string, now time.Time) error {
-		return CaptureLifecycleEvent(ctx, deps, tenantID, sourceType, subjectID, trigger, applicationID, now)
-	})
-}
-
 // CaptureLifecycleEvent creates a ProvisioningTask for every active,
 // in-scope connection, translating trigger into a domain.ProvisioningOperation
 // via each connection's DeprovisionPolicy and ProvisioningFeatureFlags
 // (docs/modules/provisioning/ §deprovision セマンティクス). It runs after
-// the caller's commit; see ports.ProvisioningCapture for how a lost capture is recovered.
+// the caller's commit; ReconcileConnections recovers a lost capture.
 //
 // grace_period_days を持つ接続への User の削除（delete に変換されたもの）は、プロビジョニングタスクの代わりに
 // ScheduledDeprovision を保存する。割り当ての追加は、その Application の古い予約を取り消し、

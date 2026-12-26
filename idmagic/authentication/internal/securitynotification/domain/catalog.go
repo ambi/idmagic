@@ -226,17 +226,6 @@ func TriggerFor(eventType string) (Trigger, bool) {
 	return trigger, ok
 }
 
-// TriggerEventTypes はカタログに載る全イベント種別を並びを固定して返す (テストと
-// 監査用)。
-func TriggerEventTypes() []string {
-	types := make([]string, 0, len(triggers))
-	for eventType := range triggers {
-		types = append(types, eventType)
-	}
-	slices.Sort(types)
-	return types
-}
-
 // Preferences は本人によるセキュリティ通知の受信設定。SCL `NotificationPreference` の
 // 双子定義。保持するのは「無効にした種別」だけなので、後から種別が増えても既存の設定は
 // 有効のまま引き継がれる。ゼロ値は「すべて有効」であり、行が無いことと同じ意味になる。

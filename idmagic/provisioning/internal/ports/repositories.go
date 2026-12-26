@@ -80,8 +80,8 @@ type ProvisioningTaskRepository interface {
 	// 再投入の重複排除に使う前の job_id と last_error は保持する。
 	Suspend(ctx context.Context, tenantID, taskID, jobID string) (bool, error)
 	// UpdateStatus transitions a task's status and records the last error
-	// (nil clears it). Callers are responsible for using a
-	// domain.TransitionProvisioningTaskLifecycle-valid target status.
+	// (nil clears it). Callers are responsible for the target status being a
+	// transition that the task lifecycle declares.
 	UpdateStatus(ctx context.Context, tenantID, taskID string, status provisioningdomain.ProvisioningTaskStatus, lastError *string) error
 	// RetryDeadLetter resets a dead_letter task to pending and clears its
 	// job_id so the dispatcher picks it up again. Returns false if the task

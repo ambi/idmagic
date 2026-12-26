@@ -40,14 +40,6 @@ func TransitionDeviceCodeFlow(from DeviceCodeFlowState, event DeviceCodeFlowEven
 	return "", fmt.Errorf("no transition from %q on event %q", from, event)
 }
 
-func IsDeviceCodeFlowTerminal(s DeviceCodeFlowState) bool {
-	switch s {
-	case DeviceFlowDenied, DeviceFlowExchanged, DeviceFlowExpired:
-		return true
-	}
-	return false
-}
-
 // DeviceCodePolling は RFC 8628 §3.5 のポーリング動作仕様。
 type DeviceCodePolling struct {
 	DefaultIntervalSeconds   int

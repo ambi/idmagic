@@ -36,11 +36,6 @@ var nameIDFormats = []string{
 	samldomain.SamlNameIDFormatUnspecified,
 }
 
-// BuildIDPMetadata は realm 単位の IdP metadata XML を生成する。
-func BuildIDPMetadata(entityID string, cert *x509.Certificate, endpoints Endpoints, now time.Time) ([]byte, error) {
-	return BuildIDPMetadataWithCertificates(entityID, []*x509.Certificate{cert}, endpoints, now)
-}
-
 func BuildIDPMetadataWithCertificates(entityID string, certs []*x509.Certificate, endpoints Endpoints, now time.Time) ([]byte, error) {
 	if strings.TrimSpace(entityID) == "" {
 		return nil, fmt.Errorf("metadata: entityID is required")

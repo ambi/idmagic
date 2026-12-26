@@ -38,14 +38,14 @@ func testCert(t *testing.T) *x509.Certificate {
 
 func TestBuildFederationMetadata_AdvertisesCertificateAndEndpoints(t *testing.T) {
 	cert := testCert(t)
-	xml, err := BuildFederationMetadata("https://idp.example", cert, EndpointSet{
+	xml, err := BuildFederationMetadataWithCertificates("https://idp.example", []*x509.Certificate{cert}, EndpointSet{
 		PassiveURL:        "https://idp.example/wsfed",
 		ActiveURL:         "https://idp.example/trust/usernamemixed",
 		MEXURL:            "https://idp.example/trust/mex",
 		FederationMetaURL: "https://idp.example/federationmetadata/2007-06/federationmetadata.xml",
 	}, time.Unix(1_700_000_000, 0))
 	if err != nil {
-		t.Fatalf("BuildFederationMetadata: %v", err)
+		t.Fatalf("BuildFederationMetadataWithCertificates: %v", err)
 	}
 	body := string(xml)
 	for _, want := range []string{

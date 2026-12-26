@@ -99,18 +99,3 @@ func (s LoginSession) Validate() error {
 			"revoked_at and revoke_reason must be set together"),
 	)
 }
-
-type LoginRequest struct {
-	RequestID string `json:"request_id"`
-	Username  string `json:"username"`
-	Password  string `json:"password"`
-	Csrf      string `json:"csrf"`
-}
-
-func (r LoginRequest) Validate() error {
-	return spec.All(
-		spec.Required("RequestID", r.RequestID, spec.UUID()),
-		spec.Required("Username", r.Username),
-		spec.Required("Password", r.Password),
-	)
-}

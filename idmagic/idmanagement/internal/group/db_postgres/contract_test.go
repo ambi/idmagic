@@ -41,8 +41,8 @@ func TestImportContract(t *testing.T) {
 		tenant := seedTenant(t, db)
 		return testing_contract.ImportFixture{
 			Groups: &GroupRepository{Pool: db}, Quotas: tenancypostgres.NewQuotaRepository(db),
-			Rows:        NewGroupImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, func(spec.DomainEvent) {}, audit.RecordWriterInTx),
-			Memberships: NewGroupMembershipImportRowCommitter(db, audit.RecordWriterInTx),
+			Rows:        NewGroupImportCommitter(db, tenancypostgres.QuotaRepositoryInTx, jobs.NewEnqueuerInTx, func(spec.DomainEvent) {}, audit.RecordWriterInTxCapturing(nil)),
+			Memberships: NewGroupMembershipImportRowCommitter(db, audit.RecordWriterInTxCapturing(nil)),
 			TenantID:    tenant.ID, ActorUserID: seedUser(t, db, tenant.ID).ID, MemberUserID: seedUser(t, db, tenant.ID).ID,
 			Now: testClock(), NewID: func() string { return newUUID(t) },
 		}

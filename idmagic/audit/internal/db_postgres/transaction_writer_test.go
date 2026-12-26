@@ -28,7 +28,7 @@ func TestAuditWriterUsesTheCallerTransactionAndExplicitUser(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = tx.Rollback(ctx) }()
-			err = RecordWriterInTx(tx).Append(ctx, auditports.AuditEventRecord{
+			err = RecordWriterInTxCapturing(tx, nil).Append(ctx, auditports.AuditEventRecord{
 				ID: id, TenantID: id, Type: "group.membership_imported", OccurredAt: time.Now().UTC(),
 				Payload: map[string]any{"userId": payloadUser}, SearchAttributes: map[string][]string{"outcome": {"success"}},
 			}, indexedUser)
@@ -68,7 +68,7 @@ func TestAuditWriterRejectsInvalidIndexedUser(t *testing.T) {
 	}
 	defer func() { _ = tx.Rollback(t.Context()) }()
 	record := auditports.AuditEventRecord{ID: id, TenantID: id, Type: "UserCreated", OccurredAt: time.Now().UTC()}
-	if err := RecordWriterInTx(tx).Append(t.Context(), record, "invalid"); err == nil {
+	if err := RecordWriterInTxCapturing(tx, nil).Append(t.Context(), record, "invalid"); err == nil {
 		t.Fatal("invalid indexed user accepted")
 	}
 }
@@ -79,7 +79,7 @@ func TestAuditWriterRequiresATransaction(t *testing.T) {
 			t.Fatal("nil transaction accepted")
 		}
 	}()
-	RecordWriterInTx(nil)
+	RecordWriterInTxCapturing(nil, nil)
 }
 
 func TestTransactionalAuditWriterRejectsADuplicateRecord(t *testing.T) {
@@ -94,7 +94,7 @@ func TestTransactionalAuditWriterRejectsADuplicateRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
-	writer := RecordWriterInTx(tx)
+	writer := RecordWriterInTxCapturing(tx, nil)
 	record := auditports.AuditEventRecord{ID: id, TenantID: id, Type: "UserCreated", OccurredAt: time.Now().UTC()}
 	if err := writer.Append(ctx, record, id); err != nil {
 		t.Fatal(err)

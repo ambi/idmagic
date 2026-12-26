@@ -60,3 +60,11 @@ func TestValidatePublicSigningJWK(t *testing.T) {
 		})
 	}
 }
+
+func rsaPublicJWK(pub *rsa.PublicKey) map[string]any {
+	return map[string]any{
+		"kty": "RSA",
+		"n":   base64.RawURLEncoding.EncodeToString(pub.N.Bytes()),
+		"e":   base64.RawURLEncoding.EncodeToString(new(big.Int).SetInt64(int64(pub.E)).Bytes()),
+	}
+}

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
-	"time"
 
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/seeding"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
@@ -60,13 +58,4 @@ func ExportConfiguration(ctx context.Context, deps *Dependencies, realm string) 
 		Tenants: deps.Tenancy.TenantRepo, Applications: deps.Application.Repo,
 		ClientRepo: deps.OAuth2.ClientRepo, SPRepo: deps.Saml.SPRepo, RPRepo: deps.WsFederation.RPRepo,
 	})
-}
-
-// 既存のパッケージ内テストが使う名前を保ち、判断は Seeding に委ねる。
-func firstPartyClients(seeds []seedingdomain.FirstPartyClientSeed, redirectURIs []string, now time.Time) []*oauthdomain.OAuth2Client {
-	return seedingdomain.FirstPartyClients(seeds, redirectURIs, now)
-}
-
-func sameClient(actual, desired *oauthdomain.OAuth2Client) bool {
-	return seedingdomain.SameFirstPartyClient(actual, desired)
 }

@@ -168,27 +168,6 @@ func TestParseUserCSVAttributeCellUsesCanonicalTypes(t *testing.T) {
 	}
 }
 
-func TestValidateUserCSVTargetsRejectsDuplicateIdentifiersAndFinalUsernames(t *testing.T) {
-	schema, err := NewUserCSVSchema(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rows, csvErr := collectUserCSV(t, strings.NewReader("id,preferred_username\nuser-1,alice\nuser-1,alice-2\nuser-2,alice\n,\n"), schema, idmdomain.DefaultCSVTransferPolicy())
-	if csvErr != nil {
-		t.Fatal(csvErr)
-	}
-	errs := ValidateUserCSVTargets(rows)
-	want := []idmdomain.CSVErrorCode{"duplicate_target", "duplicate_username", "missing_identifier"}
-	if len(errs) != len(want) {
-		t.Fatalf("errors=%+v, want codes %v", errs, want)
-	}
-	for i := range want {
-		if errs[i].Code != want[i] {
-			t.Fatalf("errors[%d]=%+v, want code %q", i, errs[i], want[i])
-		}
-	}
-}
-
 func TestUserCSVStreamsTenThousandRowsWithinDefaultPolicy(t *testing.T) {
 	policy := idmdomain.DefaultCSVTransferPolicy()
 	var out strings.Builder
@@ -258,16 +237,4 @@ func TestCSVTransferPolicyEnforcesInjectedBoundaries(t *testing.T) {
 			t.Fatalf("error=%v", err)
 		}
 	})
-}
-
-func TestUserImportPlanCountsActions(t *testing.T) {
-	plan := UserImportPlan{Rows: []UserImportRowPlan{
-		{Row: 2, Action: UserImportCreate},
-		{Row: 3, Action: UserImportUpdate},
-		{Row: 4, Action: UserImportUnchanged},
-		{Row: 5, Action: UserImportRejected, Error: &idmdomain.CSVError{Code: "invalid_email"}},
-	}}
-	if plan.TotalRows() != 4 || plan.CreatedRows() != 1 || plan.UpdatedRows() != 1 || plan.UnchangedRows() != 1 || plan.RejectedRows() != 1 {
-		t.Fatalf("unexpected counts: %+v", plan)
-	}
 }

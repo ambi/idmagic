@@ -592,13 +592,7 @@ func TestUsecaseDatabaseErrors(t *testing.T) {
 		t.Fatalf("expected database error, got %v", err)
 	}
 
-	// 8. IsSubjectAssigned list error
-	_, err = appusecases.IsSubjectAssigned(ctx, errAssignRepo, "acme", "app-1", []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}})
-	if err == nil || err.Error() != "database error" {
-		t.Fatalf("expected database error, got %v", err)
-	}
-
-	// 9. ListMyApplications list error
+	// 8. ListMyApplications list error
 	_, err = appusecases.ListMyApplications(ctx, appusecases.AssignmentDeps{Repo: errRepo, AssignmentRepo: errAssignRepo}, []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}})
 	if err == nil || err.Error() != "database error" {
 		t.Fatalf("expected database error, got %v", err)

@@ -13,5 +13,5 @@ import (
 func NewGroupImportRowCommitter(pool sharedpg.DB, quotasInTx func(pgx.Tx) tenantports.QuotaRepository,
 	enqueuersInTx func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, emit func(spec.DomainEvent),
 ) GroupImportRowCommitter {
-	return NewGroupImportCommitter(pool, quotasInTx, enqueuersInTx, emit, audit.RecordWriterInTx)
+	return NewGroupImportCommitter(pool, quotasInTx, enqueuersInTx, emit, audit.RecordWriterInTxCapturing(nil))
 }

@@ -53,21 +53,11 @@ type Ingestion struct {
 	now  func() time.Time
 }
 
-func NewIngestion(deps IngestionDeps, options ...IngestionOption) *Ingestion {
+func NewIngestion(deps IngestionDeps) *Ingestion {
 	if deps.Connectors == nil || deps.Emit == nil {
 		panic("directory ingestion requires connector settings and an event sink")
 	}
-	i := &Ingestion{deps: deps, now: time.Now}
-	for _, option := range options {
-		option(i)
-	}
-	return i
-}
-
-type IngestionOption func(*Ingestion)
-
-func WithIngestionClock(now func() time.Time) IngestionOption {
-	return func(i *Ingestion) { i.now = now }
+	return &Ingestion{deps: deps, now: time.Now}
 }
 
 // Failure は実行の失敗した項目である。

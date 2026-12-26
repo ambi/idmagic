@@ -56,7 +56,7 @@ func dpopSubject() *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{Sub: "user-1", ClientID: "agent-client", Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: "agent-key"}}
 }
 
-//spec:covers REQ-OAUTH2-056, REQ-OAUTH2-048: 許可を伴う交換は示した鍵へ束縛し、元のクライアントを act の内側に残し、期限切れと再利用を拒否する
+//spec:covers REQ-OAUTH2-056, REQ-OAUTH2-048: 登録の交換先への交換は示した鍵へ束縛し、元のクライアントを act の内側に残し、有効期間を 60 秒にする
 func TestGatewayExchangeRebindsToTheProvedKey(t *testing.T) {
 	c := newGrantCase(t, dpopSubject())
 	issuer := c.deps.TokenIssuer.(*recordingIssuer)
@@ -92,7 +92,7 @@ func TestGrantDoesNotOutliveTheSubject(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-079: 期限の直前は受け、その時刻以降は拒否する
+//spec:covers REQ-OAUTH2-079: 元トークンの宛先が接続先でなければ拒否する
 func TestGatewayExchangeRequiresMatchingAudience(t *testing.T) {
 	subject := dpopSubject()
 	c := newGrantCase(t, subject)
@@ -109,7 +109,7 @@ func TestGatewayExchangeRejectsOtherRegisteredDestinations(t *testing.T) {
 	requireOAuthCode(t, err, "invalid_target")
 }
 
-//spec:covers REQ-OAUTH2-056: mTLS に束縛した subject_token も許可があれば示した証明書へ束縛する
+//spec:covers REQ-OAUTH2-056: mTLS に束縛した subject_token も、登録の交換先への交換では示した証明書へ束縛する
 func TestGrantRebindsAnMTLSSubject(t *testing.T) {
 	c := newGrantCase(t, &oauthports.IntrospectionResult{Sub: "user-1", Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "agent-cert"}})
 	c.input.ProofJKT, c.input.ProofX5TS256 = "", "gateway-cert"
@@ -122,7 +122,7 @@ func TestGrantRebindsAnMTLSSubject(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-079: actor_token と外部ワークロードの subject_token との併用を拒否し、許可を消費しない
+//spec:covers REQ-OAUTH2-079: actor_token と外部ワークロードの subject_token との併用を拒否する
 func TestGrantRefusesOtherActorSources(t *testing.T) {
 	c := newGrantCase(t, dpopSubject())
 	c.input.ActorToken = "subj"
@@ -133,11 +133,11 @@ func TestGrantRefusesOtherActorSources(t *testing.T) {
 	requireOAuthCode(t, err, "invalid_request")
 	c.input.SubjectTokenType = ""
 	if _, err := c.exchange(); err != nil {
-		t.Fatalf("the refused requests consumed the grant: %v", err)
+		t.Fatalf("an exchange after the refused requests: %v", err)
 	}
 }
 
-//spec:covers REQ-OAUTH2-048, REQ-OAUTH2-079: 深さの上限を超える連鎖では、許可があっても発行せず、許可を消費しない
+//spec:covers REQ-OAUTH2-048, REQ-OAUTH2-079: 深さの上限を超える連鎖では、登録の交換先へも発行しない
 func TestGrantDoesNotBypassTheDepthLimit(t *testing.T) {
 	subject := dpopSubject()
 	subject.Act = map[string]any{"sub": "a", "act": map[string]any{"sub": "b", "act": map[string]any{"sub": "c"}}}
@@ -146,11 +146,11 @@ func TestGrantDoesNotBypassTheDepthLimit(t *testing.T) {
 	requireOAuthCode(t, err, "invalid_request")
 	subject.Act = map[string]any{"sub": "a"}
 	if _, err := c.exchange(); err != nil {
-		t.Fatalf("the refused request consumed the grant: %v", err)
+		t.Fatalf("an exchange within the depth limit: %v", err)
 	}
 }
 
-//spec:covers REQ-OAUTH2-079: 未配線の保存先で許可を受けない
+//spec:covers REQ-OAUTH2-079: 鍵の証明がなければ拒否する
 func TestGatewayExchangeFailsClosedWithoutAProof(t *testing.T) {
 	c := newGrantCase(t, dpopSubject())
 	c.input.ProofJKT = ""
@@ -158,7 +158,7 @@ func TestGatewayExchangeFailsClosedWithoutAProof(t *testing.T) {
 	requireOAuthCode(t, err, "invalid_grant")
 }
 
-//spec:covers REQ-OAUTH2-060: 本人の付与がない Agent のトークンは許可があっても交換できず、許可を消費しない
+//spec:covers REQ-OAUTH2-060: 本人の付与がない Agent のトークンは、登録の交換先へも交換できない
 func TestGrantRequiresTheUsersDelegation(t *testing.T) {
 	subject := dpopSubject()
 	subject.AgentID = "A1"

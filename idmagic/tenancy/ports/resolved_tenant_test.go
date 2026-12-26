@@ -25,7 +25,7 @@ func TestWithTenantAndAccessors(t *testing.T) {
 	if got := tenantports.Issuer(ctx, "https://fallback"); got != "https://acme.example.com" {
 		t.Errorf("Issuer() = %q, want trimmed issuer", got)
 	}
-	if got := tenantports.URLPrefix(ctx); got != "/realms/acme" {
+	if got := tenantcontext.URLPrefix(ctx); got != "/realms/acme" {
 		t.Errorf("URLPrefix() = %q, want /realms/acme", got)
 	}
 }
@@ -65,7 +65,7 @@ func TestIssuerFallback(t *testing.T) {
 
 // URLPrefix は未設定なら空文字を返す。
 func TestURLPrefixEmpty(t *testing.T) {
-	if got := tenantports.URLPrefix(context.Background()); got != "" {
+	if got := tenantcontext.URLPrefix(context.Background()); got != "" {
 		t.Errorf("URLPrefix() = %q, want empty", got)
 	}
 }
@@ -99,7 +99,7 @@ func TestTenantIDOnlyContextReplacesResolvedSettings(t *testing.T) {
 	if got := tenantports.Issuer(ctx, "https://fallback/"); got != "https://fallback" {
 		t.Fatalf("Issuer() = %q, want fallback", got)
 	}
-	if got := tenantports.URLPrefix(ctx); got != "" {
+	if got := tenantcontext.URLPrefix(ctx); got != "" {
 		t.Fatalf("URLPrefix() = %q, want empty", got)
 	}
 	ctx = tenantports.WithTenant(ctx, &tenancydomain.Tenant{ID: "next-http"}, "https://next.example", "/realms/next")

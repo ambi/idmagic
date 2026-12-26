@@ -43,9 +43,9 @@ func selfSignedCert(t *testing.T) *x509.Certificate {
 func TestBuildIDPMetadataAdvertisesEndpoints(t *testing.T) {
 	cert := selfSignedCert(t)
 	now := time.Date(2026, 6, 25, 12, 0, 0, 0, time.UTC)
-	out, err := metadata.BuildIDPMetadata(
+	out, err := metadata.BuildIDPMetadataWithCertificates(
 		"https://idp.example.com/saml",
-		cert,
+		[]*x509.Certificate{cert},
 		metadata.Endpoints{
 			SSOURL: "https://idp.example.com/saml/sso",
 			SLOURL: "https://idp.example.com/saml/slo",
@@ -110,9 +110,9 @@ func TestBuildIDPMetadataAdvertisesActiveAndVerifyingCertificates(t *testing.T) 
 
 func TestBuildIDPMetadataOmitsSLOWhenUnset(t *testing.T) {
 	cert := selfSignedCert(t)
-	out, err := metadata.BuildIDPMetadata(
+	out, err := metadata.BuildIDPMetadataWithCertificates(
 		"https://idp.example.com/saml",
-		cert,
+		[]*x509.Certificate{cert},
 		metadata.Endpoints{SSOURL: "https://idp.example.com/saml/sso"},
 		time.Now(),
 	)
@@ -131,13 +131,13 @@ func TestBuildIDPMetadataOmitsSLOWhenUnset(t *testing.T) {
 func TestBuildIDPMetadataRequiresEssentials(t *testing.T) {
 	cert := selfSignedCert(t)
 	endpoints := metadata.Endpoints{SSOURL: "https://idp.example.com/saml/sso"}
-	if _, err := metadata.BuildIDPMetadata("", cert, endpoints, time.Now()); err == nil {
+	if _, err := metadata.BuildIDPMetadataWithCertificates("", []*x509.Certificate{cert}, endpoints, time.Now()); err == nil {
 		t.Error("expected missing entityID to be rejected")
 	}
-	if _, err := metadata.BuildIDPMetadata("https://idp", nil, endpoints, time.Now()); err == nil {
+	if _, err := metadata.BuildIDPMetadataWithCertificates("https://idp", nil, endpoints, time.Now()); err == nil {
 		t.Error("expected missing certificate to be rejected")
 	}
-	if _, err := metadata.BuildIDPMetadata("https://idp", cert, metadata.Endpoints{}, time.Now()); err == nil {
+	if _, err := metadata.BuildIDPMetadataWithCertificates("https://idp", []*x509.Certificate{cert}, metadata.Endpoints{}, time.Now()); err == nil {
 		t.Error("expected missing SSO endpoint to be rejected")
 	}
 }

@@ -10,5 +10,5 @@ import (
 
 // 特性化テストの操作列と期待値を固定したまま、現在の必須依存を組み立てる。
 func NewUserImportRowCommitter(pool sharedpg.DB, quotasInTx func(pgx.Tx) tenantports.QuotaRepository) UserImportRowCommitter {
-	return NewUserImportCommitter(pool, quotasInTx, audit.RecordWriterInTx, authentication.PasswordHistoryWriterInTx)
+	return NewUserImportCommitter(pool, quotasInTx, audit.RecordWriterInTxCapturing(nil), authentication.PasswordHistoryWriterInTx)
 }
