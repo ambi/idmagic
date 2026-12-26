@@ -1,4 +1,4 @@
-// Package db_memory は見慣れたサインインの性質のメモリの実装である。
+// Package db_memory は、見慣れたサインインの性質とリスクのあるサインインのメモリの実装である。
 package db_memory
 
 import (
@@ -17,17 +17,18 @@ type propertyKey struct {
 	valueHash        string
 }
 
-// FamiliarPropertyRepository は見慣れた性質を最後の利用の時刻とともに持つ。
-type FamiliarPropertyRepository struct {
+// Repository は、見慣れた性質を最後の利用の時刻とともに持ち、リスクのあるサインインを ID で持つ。
+type Repository struct {
 	mu       sync.Mutex
 	lastSeen map[propertyKey]time.Time
+	signIns  map[string]signinriskports.RiskySignIn
 }
 
-func NewFamiliarPropertyRepository() *FamiliarPropertyRepository {
-	return &FamiliarPropertyRepository{lastSeen: map[propertyKey]time.Time{}}
+func NewRepository() *Repository {
+	return &Repository{lastSeen: map[propertyKey]time.Time{}, signIns: map[string]signinriskports.RiskySignIn{}}
 }
 
-func (r *FamiliarPropertyRepository) Familiarity(
+func (r *Repository) Familiarity(
 	_ context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time,
 ) (signinriskports.Familiarity, error) {
 	r.mu.Lock()
@@ -48,11 +49,18 @@ func (r *FamiliarPropertyRepository) Familiarity(
 	return out, nil
 }
 
-func (r *FamiliarPropertyRepository) Remember(
+func (r *Repository) Remember(
 	_ context.Context, tenantID, userID string, properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
 ) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.remember(tenantID, userID, properties, seenAt, limit)
+	return nil
+}
+
+func (r *Repository) remember(
+	tenantID, userID string, properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
+) {
 	for _, property := range properties {
 		key := propertyKey{tenantID: tenantID, userID: userID, kind: property.Kind, valueHash: property.ValueHash}
 		if previous, ok := r.lastSeen[key]; !ok || previous.Before(seenAt) {
@@ -60,11 +68,10 @@ func (r *FamiliarPropertyRepository) Remember(
 		}
 	}
 	r.trim(tenantID, userID, limit)
-	return nil
 }
 
 // trim は種類ごとに最後の利用の新しい limit 件を残す。
-func (r *FamiliarPropertyRepository) trim(tenantID, userID string, limit int) {
+func (r *Repository) trim(tenantID, userID string, limit int) {
 	byKind := map[signinriskports.PropertyKind][]propertyKey{}
 	for key := range r.lastSeen {
 		if key.tenantID == tenantID && key.userID == userID {
@@ -81,7 +88,7 @@ func (r *FamiliarPropertyRepository) trim(tenantID, userID string, limit int) {
 	}
 }
 
-func (r *FamiliarPropertyRepository) DeleteIdleBefore(_ context.Context, cutoff time.Time) (int64, error) {
+func (r *Repository) DeleteIdleBefore(_ context.Context, cutoff time.Time) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var deleted int64

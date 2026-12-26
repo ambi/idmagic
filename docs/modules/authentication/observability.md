@@ -43,5 +43,7 @@ Authentication が所有する記録は、`idmagic-batch retention-sweep` の冪
 | 集計の窓（`authentication_event_buckets`） | 窓の開始から 90 日 |
 | ログインセッション | 有効期限から 90 日 |
 | 既知のサインイン端末 | 最後に見た時刻から 365 日 |
+| 見慣れたサインインの性質 | 最後のサインインの完了から 90 日 |
+| リスクのあるサインイン | サインインの時刻から 90 日 |
 
 検索の性能は、掃除によるレコードの数の抑制、`(tenant_id, occurred_at)` の索引、クエリの `limit` で確保する。

@@ -22,9 +22,10 @@ func (r credentialPurgeRecorder) DeleteAllForSub(_ context.Context, sub string) 
 	return nil
 }
 
+//spec:covers REQ-AUTHENTICATION-047: User の完全削除は、リスクのあるサインインの記録も消す。
 //spec:covers REQ-IDMANAGEMENT-050: 資格情報の削除を既存順に行い、途中失敗を返し、同じ利用者の削除を再実行できる。
 func TestUserCredentialsPurgeStopsAtEachFailureAndRetries(t *testing.T) {
-	names := []string{"history", "totp", "devices", "webauthn", "recovery"}
+	names := []string{"history", "totp", "devices", "webauthn", "recovery", "risky sign-ins"}
 	for failedIndex, name := range names {
 		t.Run(name, func(t *testing.T) {
 			var calls []string
@@ -35,7 +36,7 @@ func TestUserCredentialsPurgeStopsAtEachFailureAndRetries(t *testing.T) {
 			}
 			credentials := UserCredentials{
 				PasswordHistory: recorder("history"), TOTP: recorder("totp"), TrustedDevices: recorder("devices"),
-				WebAuthn: recorder("webauthn"), RecoveryCodes: recorder("recovery"),
+				WebAuthn: recorder("webauthn"), RecoveryCodes: recorder("recovery"), RiskySignIns: recorder("risky sign-ins"),
 			}
 			if err := credentials.PurgeUserCredentials(context.Background(), "target"); !errors.Is(err, failure) {
 				t.Fatalf("purge error = %v, want %v", err, failure)

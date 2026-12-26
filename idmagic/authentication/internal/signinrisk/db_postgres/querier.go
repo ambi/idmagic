@@ -10,11 +10,23 @@ import (
 )
 
 type Querier interface {
+	CountRiskySignIns(ctx context.Context, arg CountRiskySignInsParams) (int64, error)
+	DeleteFamiliarProperty(ctx context.Context, arg DeleteFamiliarPropertyParams) error
 	DeleteIdleFamiliarProperties(ctx context.Context, cutoff time.Time) (int64, error)
+	DeleteRiskySignInsDetectedBefore(ctx context.Context, cutoff time.Time) (int64, error)
+	DeleteRiskySignInsForUser(ctx context.Context, userID string) error
 	// 最後の利用が since 以降の性質だけを照合する。保持期間の掃除の前でも古い性質を見慣れたものにしない。
 	FindFamiliarity(ctx context.Context, arg FindFamiliarityParams) (*FindFamiliarityRow, error)
+	FindRiskySignIn(ctx context.Context, arg FindRiskySignInParams) (*RiskySignIn, error)
+	// 並行する確認を直列にし、状態と見慣れた性質が別々の確認の結果にならないようにする。
+	FindRiskySignInForUpdate(ctx context.Context, arg FindRiskySignInForUpdateParams) (*RiskySignIn, error)
+	InsertRiskySignIn(ctx context.Context, arg InsertRiskySignInParams) error
+	ListRiskySignIns(ctx context.Context, arg ListRiskySignInsParams) ([]*RiskySignIn, error)
+	// 基準点より新しい側を古い順の逆走査で読み、呼び出し側が逆順に戻す。
+	ListRiskySignInsBefore(ctx context.Context, arg ListRiskySignInsBeforeParams) ([]*RiskySignIn, error)
 	// 並行して同じ性質の記録が完了しても一行にし、最後の利用の時刻は新しいほうを保つ。
 	RememberFamiliarProperty(ctx context.Context, arg RememberFamiliarPropertyParams) error
+	ReviewRiskySignIn(ctx context.Context, arg ReviewRiskySignInParams) (*RiskySignIn, error)
 	// 種類ごとに最後の利用の新しい keep 件を残す。
 	TrimFamiliarProperties(ctx context.Context, arg TrimFamiliarPropertiesParams) error
 }

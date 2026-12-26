@@ -23,7 +23,7 @@ func attempt(device, ip string) signinriskusecases.Attempt {
 
 //spec:covers REQ-AUTHENTICATION-046: 学習の対象の User は低にとどまり、完了したサインインの端末とネットワークは次から見慣れたものになり、別の端末と別のネットワークは medium になる。
 func TestAssessLearnsFromCompletedSignIns(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: db_memory.NewFamiliarPropertyRepository()}
+	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
 	ctx := context.Background()
 	home := attempt("device-a", "203.0.113.10")
 
@@ -50,7 +50,7 @@ func TestAssessLearnsFromCompletedSignIns(t *testing.T) {
 
 // サインインを完了しなかった試行は、端末とネットワークを見慣れたものにしない。
 func TestAssessDoesNotLearnFromAssessmentAlone(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: db_memory.NewFamiliarPropertyRepository()}
+	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
 	ctx := context.Background()
 	deps.RememberCompletion(ctx, attempt("device-a", "203.0.113.10"), now)
 	if _, err := deps.Assess(ctx, attempt("attacker", "198.51.100.7"), now); err != nil {
@@ -63,7 +63,7 @@ func TestAssessDoesNotLearnFromAssessmentAlone(t *testing.T) {
 }
 
 type failingRepo struct {
-	signinriskports.FamiliarPropertyRepository
+	signinriskports.Repository
 }
 
 func (failingRepo) Familiarity(context.Context, string, string, string, string, time.Time) (signinriskports.Familiarity, error) {
@@ -82,8 +82,8 @@ func TestAssessFailsWhenTheStoreIsUnavailable(t *testing.T) {
 func TestDetectedEmitsOnlyANonNoneRisk(t *testing.T) {
 	var events []spec.DomainEvent
 	deps := signinriskusecases.Deps{Emit: func(e spec.DomainEvent) { events = append(events, e) }}
-	deps.Detected(attempt("d", "203.0.113.1"), "s1", authdomain.SignInRisk{Level: policydomain.SignInRiskNone}, now)
-	deps.Detected(attempt("d", "203.0.113.1"), "s2", authdomain.SignInRisk{
+	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), "s1", authdomain.SignInRisk{Level: policydomain.SignInRiskNone}, now)
+	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), "s2", authdomain.SignInRisk{
 		Level: policydomain.SignInRiskHigh, Signals: []string{authdomain.SignalIPFailureBurst},
 	}, now)
 	if len(events) != 1 {

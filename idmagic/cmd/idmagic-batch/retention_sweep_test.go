@@ -183,6 +183,13 @@ func (w *retentionWorld) seed(ctx context.Context, now time.Time) {
 		w.exec(ctx, `INSERT INTO familiar_sign_in_properties (tenant_id, user_id, kind, value_hash, first_seen_at, last_seen_at)
 			VALUES ($1, $2, 'device', $3, $4, $4)`, w.tenantID, w.member, hash, now.Add(-age))
 	}
+	// 管理者が確認するリスクのあるサインインは、サインインから 90 日で消す。
+	riskyExpired, riskyKept := uuid(), uuid()
+	for id, age := range map[string]time.Duration{riskyExpired: 91 * day, riskyKept: 89 * day} {
+		w.exec(ctx, `INSERT INTO risky_sign_ins (id, tenant_id, user_id, session_id, detected_at, risk_level, risk_signals, ip, user_agent, device_hash, network_hash)
+			VALUES ($1, $2, $3, $1, $4, 'medium', '{}', '', '', '', '')`, id, w.tenantID, w.member, now.Add(-age))
+	}
+	w.add("risky sign-ins", w.rowExists("risky_sign_ins", "id"), riskyExpired, riskyKept)
 	w.add("familiar sign-in properties", w.rowExists("familiar_sign_in_properties", "value_hash"), expired, kept)
 
 	// CSV の成果物は、作成から 30 日で消す。

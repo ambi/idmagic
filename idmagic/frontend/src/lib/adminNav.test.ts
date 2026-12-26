@@ -73,6 +73,7 @@ describe('adminNavItems', () => {
         'セキュリティ',
         [
           ['サインインポリシー', '/realms/test-tenant/admin/sign-in-policy'],
+          ['リスクのあるサインイン', '/realms/test-tenant/admin/risky-sign-ins'],
           ['外部 ID プロバイダー', '/realms/test-tenant/admin/identity-providers'],
           ['ロール', '/realms/test-tenant/admin/roles'],
         ],

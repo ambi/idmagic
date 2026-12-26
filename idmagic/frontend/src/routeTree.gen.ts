@@ -48,6 +48,7 @@ import { Route as AdminJobsRouteImport } from './routes/admin/jobs'
 import { Route as AdminKeysRouteImport } from './routes/admin/keys'
 import { Route as AdminMcpResourceServersRouteImport } from './routes/admin/mcp-resource-servers'
 import { Route as AdminProvisioningRouteImport } from './routes/admin/provisioning'
+import { Route as AdminRiskySignInsRouteImport } from './routes/admin/risky-sign-ins'
 import { Route as AdminRolesRouteImport } from './routes/admin/roles'
 import { Route as AdminSettingsRouteImport } from './routes/admin/settings'
 import { Route as AdminSignInPolicyRouteImport } from './routes/admin/sign-in-policy'
@@ -329,6 +330,11 @@ const AdminMcpResourceServersRoute = AdminMcpResourceServersRouteImport.update({
 const AdminProvisioningRoute = AdminProvisioningRouteImport.update({
   id: '/provisioning',
   path: '/provisioning',
+  getParentRoute: () => AdminRouteRoute,
+} as any)
+const AdminRiskySignInsRoute = AdminRiskySignInsRouteImport.update({
+  id: '/risky-sign-ins',
+  path: '/risky-sign-ins',
   getParentRoute: () => AdminRouteRoute,
 } as any)
 const AdminRolesRoute = AdminRolesRouteImport.update({
@@ -844,6 +850,7 @@ export interface FileRoutesByFullPath {
   '/admin/keys': typeof AdminKeysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
+  '/admin/risky-sign-ins': typeof AdminRiskySignInsRoute
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
@@ -968,6 +975,7 @@ export interface FileRoutesByTo {
   '/admin/keys': typeof AdminKeysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
+  '/admin/risky-sign-ins': typeof AdminRiskySignInsRoute
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
@@ -1087,6 +1095,7 @@ export interface FileRoutesById {
   '/admin/keys': typeof AdminKeysRoute
   '/admin/mcp-resource-servers': typeof AdminMcpResourceServersRoute
   '/admin/provisioning': typeof AdminProvisioningRoute
+  '/admin/risky-sign-ins': typeof AdminRiskySignInsRoute
   '/admin/roles': typeof AdminRolesRoute
   '/admin/settings': typeof AdminSettingsRoute
   '/admin/sign-in-policy': typeof AdminSignInPolicyRoute
@@ -1216,6 +1225,7 @@ export interface FileRouteTypes {
     | '/admin/keys'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
+    | '/admin/risky-sign-ins'
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
@@ -1340,6 +1350,7 @@ export interface FileRouteTypes {
     | '/admin/keys'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
+    | '/admin/risky-sign-ins'
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
@@ -1458,6 +1469,7 @@ export interface FileRouteTypes {
     | '/admin/keys'
     | '/admin/mcp-resource-servers'
     | '/admin/provisioning'
+    | '/admin/risky-sign-ins'
     | '/admin/roles'
     | '/admin/settings'
     | '/admin/sign-in-policy'
@@ -1837,6 +1849,13 @@ declare module '@tanstack/react-router' {
       path: '/provisioning'
       fullPath: '/admin/provisioning'
       preLoaderRoute: typeof AdminProvisioningRouteImport
+      parentRoute: typeof AdminRouteRoute
+    }
+    '/admin/risky-sign-ins': {
+      id: '/admin/risky-sign-ins'
+      path: '/risky-sign-ins'
+      fullPath: '/admin/risky-sign-ins'
+      preLoaderRoute: typeof AdminRiskySignInsRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/admin/roles': {
@@ -2632,6 +2651,7 @@ interface AdminRouteRouteChildren {
   AdminKeysRoute: typeof AdminKeysRoute
   AdminMcpResourceServersRoute: typeof AdminMcpResourceServersRoute
   AdminProvisioningRoute: typeof AdminProvisioningRoute
+  AdminRiskySignInsRoute: typeof AdminRiskySignInsRoute
   AdminRolesRoute: typeof AdminRolesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSignInPolicyRoute: typeof AdminSignInPolicyRoute
@@ -2697,6 +2717,7 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminKeysRoute: AdminKeysRoute,
   AdminMcpResourceServersRoute: AdminMcpResourceServersRoute,
   AdminProvisioningRoute: AdminProvisioningRoute,
+  AdminRiskySignInsRoute: AdminRiskySignInsRoute,
   AdminRolesRoute: AdminRolesRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminSignInPolicyRoute: AdminSignInPolicyRoute,

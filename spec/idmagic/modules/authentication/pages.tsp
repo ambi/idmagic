@@ -31,6 +31,16 @@ model IdentityProviderPages {
   }>;
 }
 
+model RiskySignInPages {
+  @page(#{...adminContext, id: "admin-risky-sign-ins", name: "リスクのあるサインイン", entry: "管理メニュー", purpose: "リスクのあるサインインを調べ、安全または侵害を確認して処置する", content: #["確認の状態による絞り込みとページ送り", "ユーザー、水準、信号、日時、IP と User-Agent", "確認の状態と、確認した日時", "操作の結果を示す確認ダイアログ"]}) @category(Category.security)
+  list: PageData<{
+    @transition(#{...update, event: "絞り込み・再取得・ページ送り", result: "条件に合う記録を表示する"}, RiskySignInPages.list) @uses(IdMagic.Authentication.Operations.ListRiskySignIns) search: unknown;
+    @transition(#{...update, event: "安全を確認", condition: "安全と確認していない記録", result: "端末とネットワークを見慣れたものにし、状態を更新する"}, RiskySignInPages.list) @uses(IdMagic.Authentication.Operations.ConfirmRiskySignInSafe) confirmSafe: unknown;
+    @transition(#{...update, event: "侵害を確認", condition: "侵害と確認していない記録", result: "ユーザーのセッションを終わらせ、状態を更新する"}, RiskySignInPages.list) @uses(IdMagic.Authentication.Operations.ConfirmRiskySignInCompromised) confirmCompromised: unknown;
+    @transition(#{event: "ユーザーを選択"}, AdminUserPages.detail) user: unknown;
+  }, ListStates>;
+}
+
 const signInContext = #{area: Area.authentication, actor: "認証を受ける利用者", entry: "認可フロー、メールのリンクまたは直接アクセス", context: "対象テナントの認可トランザクションとセッションの Cookie。CSRF は表示 API から取得する。", references: #["[共通のフォーム規則](user-interface.md#フォームと検証)"]};
 
 /** Authentication が主担当となる認証のページ。 */

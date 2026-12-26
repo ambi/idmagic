@@ -3,3 +3,26 @@
 //   sqlc v1.32.0
 
 package db_postgres
+
+import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type RiskySignIn struct {
+	ID               string
+	TenantID         string
+	UserID           string
+	SessionID        string
+	DetectedAt       time.Time
+	RiskLevel        string
+	RiskSignals      []string
+	Ip               string
+	UserAgent        string
+	DeviceHash       string
+	NetworkHash      string
+	State            string
+	ReviewedByUserID pgtype.UUID
+	ReviewedAt       pgtype.Timestamptz
+}

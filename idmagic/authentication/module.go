@@ -50,11 +50,11 @@ type Module struct {
 	// 通知の配線が無い構成でも認証と資格情報の変更は変わらない。
 	NotificationPreferenceRepo securitynotificationports.PreferenceRepository
 	KnownSignInDeviceRepo      securitynotificationports.KnownDeviceRepository
-	// FamiliarSignInPropertyRepo はサインインのリスクの算出が読む見慣れた性質。
+	// SignInRiskRepo はサインインのリスクの算出が読む見慣れた性質。
 	// nil ならリスクを算出しない。
-	FamiliarSignInPropertyRepo signinriskports.FamiliarPropertyRepository
-	NewLoginAttemptThrottle    func(sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle
-	AuthEventBucketStore       authnports.AuthEventBucketStore
+	SignInRiskRepo          signinriskports.Repository
+	NewLoginAttemptThrottle func(sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle
+	AuthEventBucketStore    authnports.AuthEventBucketStore
 
 	PasswordHasher          passwordports.PasswordHasher
 	BreachedPasswordChecker passwordports.BreachedPasswordChecker

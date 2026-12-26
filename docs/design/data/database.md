@@ -311,6 +311,8 @@ erDiagram
     }
     familiar_sign_in_properties {
     }
+    risky_sign_ins {
+    }
     password_history {
     }
     password_reset_tokens {
@@ -362,6 +364,7 @@ erDiagram
     users ||--|| notification_preferences : 通知設定を持つ
     users ||--o{ known_sign_in_devices : 既知端末を持つ
     users ||--o{ familiar_sign_in_properties : 見慣れた端末とネットワークを持つ
+    users ||--o{ risky_sign_ins : リスクのあるサインインを持つ
     users ||--o{ password_history : 履歴を持つ
     users ||--o{ password_reset_tokens : 再設定する
     users ||--o{ authentication_sessions : サインインする
@@ -395,6 +398,7 @@ erDiagram
 | `notification_preferences` | Authentication | なし | 利用者が受信を止めたセキュリティ通知の分類 |
 | `known_sign_in_devices` | Authentication | なし | 過去にサインインした端末の指紋。未知の端末からのサインインを通知するために使う |
 | `familiar_sign_in_properties` | Authentication | 複合主キーの一部 | サインインを完了した端末の識別子とネットワークの接頭辞のハッシュ。サインインのリスクの算出で見慣れない端末とネットワークを判定する |
+| `risky_sign_ins` | Authentication | 非キーカラム | 管理者が安全または侵害を確認する、リスクのあるサインイン。IP と User-Agent を平文で持つ |
 | `password_history` | Authentication | なし | 再利用を禁じるための過去のパスワードハッシュ |
 | `password_reset_tokens` | Authentication | なし | パスワードの再設定と初期設定のリンクに埋める使い捨てトークンのハッシュ |
 | `authentication_sessions` | Authentication | 非キーカラム | サインイン済みのブラウザーセッション。認証時刻、認証方式、一次認証の時点のサインインのリスク、MFA の登録待ちと段階的な認証の状態を記録する |
@@ -675,6 +679,7 @@ Repository の保存は、Aggregate 全体を ID で上書きする（`ON CONFLI
 | `oauth2_clients_pkey` | `client_id`。管理画面が従来から使う並び | なし（`client_id` はテナント内で一意） |
 | `audit_events_tenant_occurred_idx` | 発生時刻の降順 | `id`。同じ時刻のイベントを並べる |
 | `authentication_event_buckets_window_idx` | 集計の窓の開始時刻の降順 | `kind` と `key_hash`。件数は一意ではないので使わない |
+| `risky_sign_ins_tenant_idx`、`risky_sign_ins_tenant_state_idx` | サインインの時刻の降順。後者は確認の状態で絞り込む | `id` |
 | `provisioning_tasks_connection_idx` | 接続ごとの作成時刻の降順 | `id` |
 
 ## 期限付きの状態の耐久性

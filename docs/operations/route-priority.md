@@ -127,7 +127,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：224
+経路の数：227
 
 | 経路 | メソッド |
 | --- | --- |
@@ -266,6 +266,9 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/mcp-resource-servers/{id}` | DELETE, GET, PATCH |
 | `/api/admin/v1/policy/roles` | GET |
 | `/api/admin/v1/provisioning/connections` | GET |
+| `/api/admin/v1/risky-sign-ins` | GET |
+| `/api/admin/v1/risky-sign-ins/{id}/confirm-compromised` | POST |
+| `/api/admin/v1/risky-sign-ins/{id}/confirm-safe` | POST |
 | `/api/admin/v1/roles` | GET, POST |
 | `/api/admin/v1/roles/{role_id}` | DELETE, PATCH |
 | `/api/admin/v1/saml/idp-profiles` | GET, POST |

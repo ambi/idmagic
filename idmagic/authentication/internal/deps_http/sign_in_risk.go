@@ -84,7 +84,7 @@ func (d Deps) CreatePrimarySession(
 	if err != nil {
 		return nil, err
 	}
-	risk.Detected(attempt, authn.SessionID, assessed, authTime)
+	risk.Detected(c.Request().Context(), attempt, authn.SessionID, assessed, authTime)
 	return authn, nil
 }
 

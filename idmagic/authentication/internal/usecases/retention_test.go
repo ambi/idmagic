@@ -129,7 +129,7 @@ func TestRetentionSweepDeletesIdleKnownSignInDevices(t *testing.T) {
 func TestRetentionSweepDeletesIdleFamiliarSignInProperties(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	store := signinriskmemory.NewFamiliarPropertyRepository()
+	store := signinriskmemory.NewRepository()
 	remember := func(hash string, seenAt time.Time) {
 		t.Helper()
 		if err := store.Remember(ctx, "t", "user-1", []signinriskports.FamiliarProperty{
@@ -155,5 +155,44 @@ func TestRetentionSweepDeletesIdleFamiliarSignInProperties(t *testing.T) {
 	swept, err := store.Familiarity(ctx, "t", "user-1", "idle", "", time.Time{})
 	if err != nil || swept.DeviceFamiliar {
 		t.Errorf("the idle property = %+v, err %v; want it swept", swept, err)
+	}
+}
+
+//spec:covers REQ-AUTHENTICATION-047: リスクのあるサインインは、確認の状態によらずサインインから 90 日で消える。
+func TestRetentionSweepDeletesOldRiskySignIns(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
+	store := signinriskmemory.NewRepository()
+	for id, detectedAt := range map[string]time.Time{
+		"kept": daysAgo(now, 90), "old": daysAgo(now, 90).Add(-time.Second), "old-reviewed": daysAgo(now, 91),
+	} {
+		if err := store.Record(ctx, signinriskports.RiskySignIn{
+			ID: id, TenantID: tenancydomain.DefaultTenantID, UserID: "user-1", DetectedAt: detectedAt,
+			State: signinriskports.Unreviewed,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// 確認した時刻は保持期間を延ばさない。
+	if _, changed, err := store.Review(ctx, signinriskports.Review{
+		TenantID: tenancydomain.DefaultTenantID, ID: "old-reviewed", State: signinriskports.ConfirmedCompromised,
+		ReviewerID: "admin", At: now,
+	}); err != nil || !changed {
+		t.Fatalf("Review = %v, %v", changed, err)
+	}
+
+	res, err := authusecases.RunRetentionSweep(ctx, authusecases.RetentionStores{RiskySignIns: store}, authusecases.DefaultRetentionPolicy(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.RiskySignIns != 2 {
+		t.Errorf("deleted risky sign-ins=%d, want 2", res.RiskySignIns)
+	}
+	remaining, err := store.ListPage(ctx, signinriskports.RiskySignInFilter{TenantID: tenancydomain.DefaultTenantID}, nil, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 1 || remaining[0].ID != "kept" {
+		t.Errorf("remaining = %#v, want only kept", remaining)
 	}
 }

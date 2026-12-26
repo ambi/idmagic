@@ -9,12 +9,12 @@ import (
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 )
 
-// FamiliarPropertyRepository は見慣れたサインインの性質の PostgreSQL 実装。
-type FamiliarPropertyRepository struct{ Pool sharedpg.DB }
+// Repository は、見慣れたサインインの性質とリスクのあるサインインの PostgreSQL 実装。
+type Repository struct{ Pool sharedpg.DB }
 
-func (r *FamiliarPropertyRepository) queries() *Queries { return New(r.Pool) }
+func (r *Repository) queries() *Queries { return New(r.Pool) }
 
-func (r *FamiliarPropertyRepository) Familiarity(
+func (r *Repository) Familiarity(
 	ctx context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time,
 ) (signinriskports.Familiarity, error) {
 	row, err := r.queries().FindFamiliarity(ctx, FindFamiliarityParams{
@@ -33,10 +33,16 @@ func (r *FamiliarPropertyRepository) Familiarity(
 
 // Remember は性質を一件ずつ upsert してから種類ごとに上限まで削る。途中で失敗すると一部だけが
 // 記録されるが、記録の欠落は次のサインインで見慣れない側へ倒れるだけなので、トランザクションにしない。
-func (r *FamiliarPropertyRepository) Remember(
+func (r *Repository) Remember(
 	ctx context.Context, tenantID, userID string, properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
 ) error {
-	q := r.queries()
+	return remember(ctx, r.queries(), tenantID, userID, properties, seenAt, limit)
+}
+
+func remember(
+	ctx context.Context, q *Queries, tenantID, userID string,
+	properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
+) error {
 	kinds := map[signinriskports.PropertyKind]struct{}{}
 	for _, property := range properties {
 		if err := q.RememberFamiliarProperty(ctx, RememberFamiliarPropertyParams{
@@ -57,6 +63,6 @@ func (r *FamiliarPropertyRepository) Remember(
 	return nil
 }
 
-func (r *FamiliarPropertyRepository) DeleteIdleBefore(ctx context.Context, cutoff time.Time) (int64, error) {
+func (r *Repository) DeleteIdleBefore(ctx context.Context, cutoff time.Time) (int64, error) {
 	return r.queries().DeleteIdleFamiliarProperties(ctx, cutoff)
 }

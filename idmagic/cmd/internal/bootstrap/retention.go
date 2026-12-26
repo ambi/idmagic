@@ -41,7 +41,8 @@ func RunRetentionSweepOnce(ctx context.Context, deps *Dependencies, now time.Tim
 		logging.Info(ctx, "retention sweep completed",
 			"deleted_buckets", res.Buckets,
 			"deleted_sessions", res.Sessions, "deleted_known_devices", res.KnownDevices,
-			"deleted_familiar_sign_in_properties", res.FamiliarProperties)
+			"deleted_familiar_sign_in_properties", res.FamiliarProperties,
+			"deleted_risky_sign_ins", res.RiskySignIns)
 	}
 	// API の取り消しは HTTP の組み立て時に結ばれるため、Batch 自身の発行先で構築する。
 	var csvCanceler jobsports.Canceler
