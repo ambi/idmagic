@@ -4,9 +4,9 @@ import { miseChange } from './mise-change.ts'
 import { intersectPlans, planChange } from './plan.ts'
 
 const PACKAGES: GoPackage[] = [
-  { importPath: 'app/domain', dir: 'backend/domain', deps: [] },
-  { importPath: 'app/handlers', dir: 'backend/handlers', deps: ['app/domain'] },
-  { importPath: 'app/jobs', dir: 'backend/jobs', deps: [] },
+  { importPath: 'app/domain', dir: 'idmagic/domain', deps: [] },
+  { importPath: 'app/handlers', dir: 'idmagic/handlers', deps: ['app/domain'] },
+  { importPath: 'app/jobs', dir: 'idmagic/jobs', deps: [] },
 ]
 
 const selected = (plan: ReturnType<typeof planChange>) => ({
@@ -19,7 +19,7 @@ const selected = (plan: ReturnType<typeof planChange>) => ({
 
 describe('planChange', () => {
   it('selects only the layers a change touches', () => {
-    expect(selected(planChange(['backend/jobs/run.go'], PACKAGES))).toEqual({
+    expect(selected(planChange(['idmagic/jobs/run.go'], PACKAGES))).toEqual({
       check: true,
       go: ['app/jobs'],
       ui: false,
@@ -27,7 +27,7 @@ describe('planChange', () => {
       tools: false,
     })
     expect(
-      selected(planChange(['frontend/src/App.tsx', 'tools/check/src/x.ts'], PACKAGES)),
+      selected(planChange(['idmagic/frontend/src/App.tsx', 'tools/check/src/x.ts'], PACKAGES)),
     ).toEqual({ check: true, go: [], ui: true, gatewayUI: false, tools: true })
     expect(selected(planChange(['mcpgateway/frontend/src/app.tsx'], PACKAGES))).toEqual({
       check: true,
@@ -87,7 +87,11 @@ describe('planChange', () => {
     })
     expect(
       selected(
-        planChange(['mise.toml', 'backend/jobs/run.go', 'frontend/src/App.tsx'], PACKAGES, change),
+        planChange(
+          ['mise.toml', 'idmagic/jobs/run.go', 'idmagic/frontend/src/App.tsx'],
+          PACKAGES,
+          change,
+        ),
       ),
     ).toEqual({
       check: true,
@@ -125,15 +129,15 @@ describe('planChange', () => {
 
 describe('intersectPlans', () => {
   it('依存入力の変更が両側で重なる統合だけ監査を選ぶ', () => {
-    const dependency = planChange(['frontend/bun.lock'], PACKAGES)
-    const sourceOnly = planChange(['frontend/src/App.tsx'], PACKAGES)
+    const dependency = planChange(['idmagic/frontend/bun.lock'], PACKAGES)
+    const sourceOnly = planChange(['idmagic/frontend/src/App.tsx'], PACKAGES)
     expect(intersectPlans(dependency, dependency).audit.selected).toBe(true)
     expect(intersectPlans(dependency, sourceOnly).audit.selected).toBe(false)
     expect(intersectPlans(sourceOnly, dependency).audit.selected).toBe(false)
   })
   it('runs only what both sides of a rebase can affect', () => {
-    const source = planChange(['backend/domain/user.go', 'frontend/src/App.tsx'], PACKAGES)
-    const incoming = planChange(['backend/jobs/run.go', 'backend/handlers/h.go'], PACKAGES)
+    const source = planChange(['idmagic/domain/user.go', 'idmagic/frontend/src/App.tsx'], PACKAGES)
+    const incoming = planChange(['idmagic/jobs/run.go', 'idmagic/handlers/h.go'], PACKAGES)
     expect(selected(intersectPlans(source, incoming))).toEqual({
       check: true,
       go: ['app/handlers'],
@@ -144,13 +148,13 @@ describe('intersectPlans', () => {
   })
 
   it('keeps the other side when one side may reach every package', () => {
-    const source = planChange(['backend/jobs/run.go'], PACKAGES)
+    const source = planChange(['idmagic/jobs/run.go'], PACKAGES)
     const incoming = planChange(['infra/schema/postgres.sql'], PACKAGES)
     expect(intersectPlans(source, incoming).go.packages).toEqual(['app/jobs'])
   })
 
   it('runs only the repository checks when one side changes documents alone', () => {
-    const source = planChange(['backend/jobs/run.go', 'frontend/src/App.tsx'], PACKAGES)
+    const source = planChange(['idmagic/jobs/run.go', 'idmagic/frontend/src/App.tsx'], PACKAGES)
     const incoming = planChange(['docs/runbooks/backup.md'], PACKAGES)
     expect(selected(intersectPlans(source, incoming))).toEqual({
       check: true,

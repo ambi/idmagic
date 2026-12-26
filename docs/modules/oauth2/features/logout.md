@@ -23,7 +23,7 @@ RP-Initiated Logout の `/end_session` は、ブラウザーの遷移で使う G
 
 LogoutNotification のライフサイクル。Deliver で成功確定、Exhaust で max_attempts 到達による最終失敗確定 (dead-letter)。Jobs 側の Retry は Pending のまま attempts のみ増やす (状態遷移ではない)。
 
-<!-- spec:state-machine backend/oauth2/testdata/LogoutNotificationLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/LogoutNotificationLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

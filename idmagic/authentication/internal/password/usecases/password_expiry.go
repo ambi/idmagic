@@ -1,0 +1,47 @@
+// Package usecases: Layer 3 - Application Logic (password expiry).
+package usecases
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
+	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+)
+
+// ResolveTenantPolicy returns the global defaults with the override of the
+// tenant the context carries applied. Every path that sets or validates a
+// password starts here; password/domain.PolicyForTenant decides what a context
+// without a tenant gets.
+func ResolveTenantPolicy(ctx context.Context) PasswordPolicySnapshot {
+	return passworddomain.PolicyForTenant(tenantports.Tenant(ctx))
+}
+
+// EnforcePasswordExpiry gives a user whose password has expired the
+// update_password required action, and reports whether it changed the user
+// (REQ-AUTHENTICATION-024).
+//
+// It never fails authentication. Callers invoke it once the login has succeeded
+// and, on true, persist the user and emit the event. Users without a password
+// credential (federated/passwordless) are excluded, and a user who already has
+// the required action is left alone.
+func EnforcePasswordExpiry(user *userdomain.User, snap PasswordPolicySnapshot, now time.Time) bool {
+	if user == nil || user.PasswordHash == "" {
+		return false
+	}
+	if slices.Contains(user.Lifecycle.RequiredActions, idmdomain.RequiredActionUpdatePassword) {
+		return false
+	}
+	if !passworddomain.PasswordExpired(snap, user.Lifecycle.PasswordChangedAt, now) {
+		return false
+	}
+	// Copy into a fresh backing array so the caller's original slice is not shared.
+	actions := make([]idmdomain.RequiredAction, 0, len(user.Lifecycle.RequiredActions)+1)
+	actions = append(actions, user.Lifecycle.RequiredActions...)
+	actions = append(actions, idmdomain.RequiredActionUpdatePassword)
+	user.Lifecycle.RequiredActions = actions
+	return true
+}

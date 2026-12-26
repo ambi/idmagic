@@ -8,7 +8,7 @@
 | --- | --- |
 | 責務 | Group の CSV のインポートとエクスポート、CSV の行による Group の削除、一つの Group のメンバーシップの CSV のインポートとエクスポート |
 | 行為者 | 管理者、インポートとエクスポートのジョブ |
-| コードの機能スライス | `backend/idmanagement/group` |
+| コードの機能スライス | `idmagic/idmanagement/group` |
 | 扱わないもの | ファイルとセルの共通の読み書きは[CSV の転送](csv-transfer.md)が、エクスポートのジョブの開始、一覧、取り消し、保持期限は[データエクスポート](data-export.md)が扱う |
 
 ## モデル

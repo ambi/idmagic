@@ -14,6 +14,7 @@
 | [ADR-ARCH-007](#adr-arch-007) | 単一ホストのクラウドと OS の構成管理を分ける |
 | [ADR-ARCH-008](#adr-arch-008) | AI エージェントの統制を、IdMagic が標準のトークンとクレームで公開する割当と、Gateway の執行に分ける |
 | [ADR-ARCH-009](#adr-arch-009) | SQL を手で書き、sqlc で型付きの Go コードを生成する |
+| [ADR-ARCH-010](#adr-arch-010) | 製品のコードを、製品の名前の最上位のディレクトリに置く |
 
 <a id="adr-arch-001"></a>
 
@@ -630,3 +631,48 @@ SQL とスキーマの不一致は生成とコンパイルで見つかり、書�
 ### 関連する要件
 
 [データベース設計：所有と書き込みの境界](../data/database.md#所有と書き込みの境界)、[データベース設計：ポートとアダプター](../data/database.md#ポートとアダプター)。
+
+<a id="adr-arch-010"></a>
+
+## 製品のコードを、製品の名前の最上位のディレクトリに置く
+
+### 背景
+
+このリポジトリは、別々に配布する IdMagic と MCP Gateway を収める。
+IdMagic のコードが最上位の `backend/` と `frontend/` にあると、名前だけではどちらの製品のものか分からない。
+一方、リポジトリの名前も `idmagic` なので、製品の名前のディレクトリを作ると名前が重なる。
+
+2026-12-26 に、公開リポジトリのディレクトリの一覧を比べた。
+coder、headscale、netbird、beats は、`coderd/`、`hscontrol/`、`management/`、`filebeat/` のように、製品か役割の名前のディレクトリの直下に部品を並べる。
+authentik は、リポジトリと同じ名前の `authentik/` の直下に部品を並べる。
+Infisical は、`backend/` と `frontend/` を最上位に置く。
+
+### 決定
+
+IdMagic のコードを `idmagic/`、MCP Gateway のコードを `mcpgateway/` に置く。
+どちらも、モジュール、`cmd/`、画面の `frontend/` を直下に並べ、`backend/` の段を挟まない。
+IdMagic の初期データは IdMagic のコードだけが読む形式なので、`idmagic/seed/` に置く。
+
+契約の `spec/`、環境の構成の `infra/`、外部から負荷をかける `load/`、文書の `docs/` は、二つの製品のものを一か所にまとめる。
+
+### 検討した代替案
+
+| 案 | 利点 | 欠点 | 採らない理由 |
+| --- | --- | --- | --- |
+| `idp/` に置く | import のパスで名前が重ならない | 文書の「IdP」は上流の IdP か SAML の役割を指し、IdMagic の範囲より狭い | ディレクトリのためだけに製品の呼び名が増える |
+| `idmagic/backend/` と `idmagic/frontend/` に分ける | 元の名前が残る | すべての Go のパスが一段深くなる | 段を足しても、製品を見分ける役には立たない |
+| `apps/` の下に製品を並べる | 製品が増えても最上位が増えない | 一段深くなる | 製品は二つだけである |
+| `backend/` と `frontend/` を残す | 移動が要らない | 製品を説明文で読み分ける必要が残る | 名前から製品が分からない |
+
+### 結果と再検討の条件
+
+import のパスは `github.com/ambi/idmagic/idmagic/oauth2` のように、`idmagic` が二度続く。
+`idmagic/` には Go のパッケージでない `frontend/` と `seed/` も入るので、Go のコードを選ぶ検査はこの二つを除く。
+コンテナイメージの中では `/app/idmagic` が実行ファイルなので、初期データは `/app/seed` に置く。
+
+製品が増えて最上位が見渡せなくなったら、`apps/` の案を見直す。
+`spec/` か `infra/` に MCP Gateway のものを足すときは、その中で製品を分ける形を決める。
+
+### 関連する要件
+
+[リポジトリ構成](../../development/repository-layout.md#ディレクトリ)

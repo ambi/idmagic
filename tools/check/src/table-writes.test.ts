@@ -169,7 +169,7 @@ describe('tableWriteViolations', () => {
 
   function input(writer: QueryInput['writer'], table: string, operation = 'update' as const) {
     return {
-      path: 'backend/x/db_postgres/q.sql',
+      path: 'idmagic/x/db_postgres/q.sql',
       writer,
       writes: [{ query: 'Q', operation, table, columns: ['name'] }],
     }
@@ -180,7 +180,7 @@ describe('tableWriteViolations', () => {
       tableWriteViolations([input({ kind: 'module', name: 'Jobs' }, 'users')], owners).violations,
     ).toEqual([
       expect.objectContaining({
-        id: 'table-write:Jobs:backend/x/db_postgres/q.sql:Q:update:users:name',
+        id: 'table-write:Jobs:idmagic/x/db_postgres/q.sql:Q:update:users:name',
         sourceModule: 'Jobs',
         targetModule: 'IdManagement',
       }),
@@ -214,7 +214,7 @@ describe('tableWriteViolations', () => {
     const widened = { ...base, writes: [{ ...base.writes[0]!, columns: ['name', 'tenant_id'] }] }
 
     expect(tableWriteViolations([widened], owners).violations[0]?.id).toBe(
-      'table-write:Jobs:backend/x/db_postgres/q.sql:Q:update:users:name,tenant_id',
+      'table-write:Jobs:idmagic/x/db_postgres/q.sql:Q:update:users:name,tenant_id',
     )
   })
 
@@ -222,6 +222,6 @@ describe('tableWriteViolations', () => {
     expect(
       tableWriteViolations([input({ kind: 'module', name: 'Jobs' }, 'audit_events')], owners)
         .diagnostics,
-    ).toEqual(['backend/x/db_postgres/q.sql: Q writes audit_events, which has no owning module'])
+    ).toEqual(['idmagic/x/db_postgres/q.sql: Q writes audit_events, which has no owning module'])
   })
 })

@@ -17,7 +17,7 @@ const cases = [
     expected: { name: 'a|b' },
   },
 ]
-const fixture = 'backend/demo/feature/testdata/values.examples.json'
+const fixture = 'idmagic/demo/feature/testdata/values.examples.json'
 const source = `## Rule: REQ-DEMO-001 正規化する\n\n<!-- spec:examples ${fixture} -->\n古い例\n<!-- /spec:examples -->\n\n本文を残す。\n`
 const specification = [
   'docs/modules/demo/features/feature.md',
@@ -102,7 +102,7 @@ describe('実行可能な具体例', () => {
     for (const path of [
       '../secret.examples.json',
       '/tmp/values.examples.json',
-      'backend/../values.examples.json',
+      'idmagic/../values.examples.json',
     ]) {
       expect(() => updateExampleBlocks(source.replace(fixture, path), () => '[]')).toThrow('path')
     }

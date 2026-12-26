@@ -23,7 +23,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
+	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/mcpgateway"
 )
 

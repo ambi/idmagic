@@ -24,7 +24,7 @@
 管理者が `dead_letter` のタスクを再試行すると、同じタスクを `job_id` のない `pending` に戻す。
 遷移の表の管理者による再試行、隔離による保留、無効化による保留は遷移の契機の名前であり、ドメインイベントとしては発行しない。
 
-<!-- spec:state-machine backend/provisioning/testdata/ProvisioningTaskLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/provisioning/testdata/ProvisioningTaskLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

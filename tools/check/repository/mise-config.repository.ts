@@ -11,12 +11,12 @@ type MiseConfig = {
 const root = resolve(import.meta.dir, '../../..')
 const config = Bun.TOML.parse(await Bun.file(resolve(root, 'mise.toml')).text()) as MiseConfig
 const packageManagers = await Promise.all(
-  ['frontend', 'mcpgateway/frontend'].map(async (directory) => {
+  ['idmagic/frontend', 'mcpgateway/frontend'].map(async (directory) => {
     const manifest = await Bun.file(resolve(root, directory, 'package.json')).json()
     return (manifest as { packageManager?: string }).packageManager
   }),
 )
-const dockerfile = await Bun.file(resolve(root, 'frontend/Dockerfile')).text()
+const dockerfile = await Bun.file(resolve(root, 'idmagic/frontend/Dockerfile')).text()
 const miseToml = await Bun.file(resolve(root, 'mise.toml')).text()
 const tasks = parseMiseTasks(miseToml)
 const members = (name: string) => directTasks(tasks, name)

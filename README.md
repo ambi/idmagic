@@ -1,6 +1,6 @@
 # IdMagic
 
-<img src="frontend/public/idmagic-mark.svg" alt="IdMagic のロゴ" width="64">
+<img src="idmagic/frontend/public/idmagic-mark.svg" alt="IdMagic のロゴ" width="64">
 
 IdMagic は、人間とエージェントのアイデンティティ、認証、委譲、プロビジョニングをテナント単位で管理するアイデンティティ基盤である。
 

@@ -9,7 +9,7 @@ const MESSAGES = {
 } as const
 
 export async function checkPortalApiCalls(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
-  const files = (await snapshot.files('frontend/src', ['node_modules'])).filter(
+  const files = (await snapshot.files('idmagic/frontend/src', ['node_modules'])).filter(
     isPortalApiCallTarget,
   )
   const lines: string[] = []

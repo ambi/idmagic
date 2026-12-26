@@ -13,8 +13,8 @@ it('measures representative reading spans without treating fewer candidates as c
   const snapshot = createWorkspaceSnapshot(root)
   const measurements = []
   for (const seed of [
-    { kind: 'feature', targets: ['backend/idmanagement/user'], concerns: [] },
-    { kind: 'refactor', targets: ['backend/idmanagement/user'], concerns: ['boundary'] },
+    { kind: 'feature', targets: ['idmagic/idmanagement/user'], concerns: [] },
+    { kind: 'refactor', targets: ['idmagic/idmanagement/user'], concerns: ['boundary'] },
     { kind: 'docs', targets: ['docs/development/writing-language.md'], concerns: [] },
     { kind: 'tooling', targets: ['tools/brief'], concerns: [] },
   ]) {

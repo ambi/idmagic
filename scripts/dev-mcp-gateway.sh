@@ -35,7 +35,7 @@ curl --fail --silent --output /dev/null "$REALM_URL/.well-known/openid-configura
 
 cd "$ROOT_DIR"
 echo "Building local development binaries..."
-go build -o "$RUN_DIR/" ./backend/cmd/idmagic-dev-infra ./mcpgateway/cmd/idmagic-mcp-gateway
+go build -o "$RUN_DIR/" ./idmagic/cmd/idmagic-dev-infra ./mcpgateway/cmd/idmagic-mcp-gateway
 
 # ゲートウェイは IdMagic と DB を共有しない。
 cat mcpgateway/internal/upstreamoauth/selfhost/schema.sql mcpgateway/internal/upstreamoauth/selfhost/connectors.sql \

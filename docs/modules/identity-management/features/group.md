@@ -8,7 +8,7 @@
 | --- | --- |
 | 責務 | `Group` の作成と更新、連絡先とカスタム属性、手動のメンバーシップ、Group 由来のロールを含む実効ロール |
 | 行為者 | 管理者 |
-| コードの機能スライス | `backend/idmanagement/group` |
+| コードの機能スライス | `idmagic/idmanagement/group` |
 | 扱わないもの | CEL の規則による所属は[動的グループ](dynamic-group.md)が、CSV による一括の操作は[グループ CSV](group-csv.md)が、ロールの正規化と予約ロールは[ロール](roles.md)が扱う |
 
 ## モデル

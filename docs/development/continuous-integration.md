@@ -70,8 +70,8 @@ PR は base/head、push は before/after の commit を比較する。
 
 製品検査の対象外にできる文書は `docs/development/` の Markdown に限定する。
 これらを読むリポジトリ検査は維持する。
-frontend の変更は UI とブラウザー、backend の局所変更は Go とブラウザー、`mcpgateway/` の変更は Go と Gateway の管理画面を選ぶ。
-共有 Go コードと組み立て入口、Go の依存、スキーマ入力、公開契約、規範文書、検証基盤、未知の入力は全群を選ぶ。
+`idmagic/frontend/` の変更は UI とブラウザー、`idmagic/` の Go のモジュールに閉じた変更は Go とブラウザー、`mcpgateway/` の変更は Go と Gateway の管理画面を選ぶ。
+共有 Go コードと組み立て入口、`idmagic/seed/` の初期データ、Go の依存、スキーマ入力、公開契約、規範文書、検証基盤、未知の入力は全群を選ぶ。
 複数種類の変更では各選択の和集合を取る。
 文書の拡張子だけを根拠に、規範と実行可能な仕様例を除外しない。
 

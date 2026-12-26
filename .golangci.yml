@@ -56,46 +56,46 @@ linters:
       no-extra-aliases: false
       alias:
         # 略称と衝突回避を先に評価し、包括規則は最後に置く。
-        - pkg: github\.com/ambi/idmagic/backend/accesscontrol/internal/domain
+        - pkg: github\.com/ambi/idmagic/idmagic/accesscontrol/internal/domain
           alias: accessdomain
-        - pkg: github\.com/ambi/idmagic/backend/accesscontrol/internal/ports
+        - pkg: github\.com/ambi/idmagic/idmagic/accesscontrol/internal/ports
           alias: accessinternalports
-        - pkg: github\.com/ambi/idmagic/backend/accesscontrol/ports
+        - pkg: github\.com/ambi/idmagic/idmagic/accesscontrol/ports
           alias: accessports
-        - pkg: github\.com/ambi/idmagic/backend/application/(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/application/(domain|ports|usecases)
           alias: app${1}
-        - pkg: github\.com/ambi/idmagic/backend/authentication/domain
+        - pkg: github\.com/ambi/idmagic/idmagic/authentication/domain
           alias: authdomain
-        - pkg: github\.com/ambi/idmagic/backend/authentication/internal/ports
+        - pkg: github\.com/ambi/idmagic/idmagic/authentication/internal/ports
           alias: authnports
-        - pkg: github\.com/ambi/idmagic/backend/authentication/internal/usecases
+        - pkg: github\.com/ambi/idmagic/idmagic/authentication/internal/usecases
           alias: authusecases
-        - pkg: github\.com/ambi/idmagic/backend/claimmapping/(domain|ports)
+        - pkg: github\.com/ambi/idmagic/idmagic/claimmapping/(domain|ports)
           alias: claim${1}
-        - pkg: github\.com/ambi/idmagic/backend/idgovernance/internal/(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/idgovernance/internal/(domain|ports|usecases)
           alias: ig${1}
-        - pkg: github\.com/ambi/idmagic/backend/idmanagement/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/idmanagement/(?:internal/)?(domain|ports|usecases)
           alias: idm${1}
-        - pkg: github\.com/ambi/idmagic/backend/oauth2/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/oauth2/(?:internal/)?(domain|ports|usecases)
           alias: oauth${1}
-        - pkg: github\.com/ambi/idmagic/backend/shared/ratelimit/ports
+        - pkg: github\.com/ambi/idmagic/idmagic/shared/ratelimit/ports
           alias: rlports
-        - pkg: github\.com/ambi/idmagic/backend/sharedsignals/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/sharedsignals/(?:internal/)?(domain|ports|usecases)
           alias: ss${1}
-        - pkg: github\.com/ambi/idmagic/backend/signingkeys/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/signingkeys/(?:internal/)?(domain|ports|usecases)
           alias: signing${1}
-        - pkg: github\.com/ambi/idmagic/backend/signinpolicy/(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/signinpolicy/(domain|ports|usecases)
           alias: policy${1}
-        - pkg: github\.com/ambi/idmagic/backend/sourcing/internal/directory/ports
+        - pkg: github\.com/ambi/idmagic/idmagic/sourcing/internal/directory/ports
           alias: directoryinternalports
-        - pkg: github\.com/ambi/idmagic/backend/tenancy/ports
+        - pkg: github\.com/ambi/idmagic/idmagic/tenancy/ports
           alias: tenantports
-        - pkg: github\.com/ambi/idmagic/backend/workloadidentity/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/workloadidentity/(?:internal/)?(domain|ports|usecases)
           alias: workload${1}
-        - pkg: github\.com/ambi/idmagic/backend/wsfederation/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/wsfederation/(?:internal/)?(domain|ports|usecases)
           alias: wsfed${1}
         # internal を除いた層の所有名を、深さによらず使う。
-        - pkg: github\.com/ambi/idmagic/backend/(?:[a-z0-9_]+/)*?([a-z0-9_]+)/(?:internal/)?(domain|ports|usecases)
+        - pkg: github\.com/ambi/idmagic/idmagic/(?:[a-z0-9_]+/)*?([a-z0-9_]+)/(?:internal/)?(domain|ports|usecases)
           alias: ${1}${2}
     gocritic:
       enabled-tags:
@@ -119,7 +119,7 @@ linters:
         domain-effects:
           list-mode: lax
           files:
-            - "**/backend/**/domain/**"
+            - "**/idmagic/**/domain/**"
             - "**/mcpgateway/**/domain/**"
             - "!$test"
           allow:
@@ -144,7 +144,7 @@ linters:
         - pattern: ^time\.Now$
           msg: "domain とストレージのアダプターは現在時刻を引数で受け取る"
         - pattern: ^os\.(Getenv|LookupEnv|Environ)$
-          msg: "起動設定は backend/cmd/internal/bootstrap の ConfigLoader を通して読む"
+          msg: "起動設定は idmagic/cmd/internal/bootstrap の ConfigLoader を通して読む"
     gosec:
       excludes:
         - G104  # errcheck と重複
@@ -201,13 +201,13 @@ linters:
           - staticcheck
       # time.Now の禁止は domain とストレージのアダプターだけに適用する。
       # 診断は別名の綴りで出るので、理由の文で選ぶ。
-      - path-except: ^(?:backend|mcpgateway)/(?:[^/]+/)*(?:domain|db_memory|db_postgres)/
+      - path-except: ^(?:idmagic|mcpgateway)/(?:[^/]+/)*(?:domain|db_memory|db_postgres)/
         text: "domain とストレージのアダプターは現在時刻"
         linters:
           - forbidigo
       # 起動設定の読み取りは bootstrap、実行時の locator を解決する *_env アダプター、
       # 本番から到達しないテスト支援だけに許す。入口は読み取り関数を ConfigLoader へ渡す。
-      - path: ^backend/cmd/internal/bootstrap/|/[a-z0-9]+_env/|/testing(?:_[a-z0-9_]+)?/
+      - path: ^idmagic/cmd/internal/bootstrap/|/[a-z0-9]+_env/|/testing(?:_[a-z0-9_]+)?/
         text: "起動設定は"
         linters:
           - forbidigo
@@ -215,74 +215,74 @@ linters:
         text: "起動設定は"
         linters:
           - forbidigo
-      # backend/cmd/ の main.go は log.Fatal を許容
-      - path: ^(?:backend|mcpgateway)/cmd/
+      # idmagic/cmd/ の main.go は log.Fatal を許容
+      - path: ^(?:idmagic|mcpgateway)/cmd/
         linters:
           - errcheck
       # support.ResolveAuthentication intentionally represents "unauthenticated"
       # as (nil, nil); callers distinguish it from authentication errors.
-      - path: backend/shared/http/support_http/auth\.go
+      - path: idmagic/shared/http/support_http/auth\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # Authentication resolvers use nil result + nil error for
       # "not authenticated / not applicable" by port contract.
-      - path: backend/authentication/internal/usecases/(demo_header_resolver|session_manager)\.go
+      - path: idmagic/authentication/internal/usecases/(demo_header_resolver|session_manager)\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # A client with no bound Agent is the ordinary case on every token
       # issuance path, not an error: ResolveIssuableAgent passes through
       # AgentRepository.FindByClientID's (nil, nil) not-bound contract.
-      - path: backend/oauth2/internal/usecases/agent_issuance\.go
+      - path: idmagic/oauth2/internal/usecases/agent_issuance\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # DPoP is optional for non-DPoP-bound calls; no header means no result.
-      - path: backend/shared/security/tokens_jose/dpop_verifier\.go
+      - path: idmagic/shared/security/tokens_jose/dpop_verifier\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # normalizeGroupEmail's (nil, nil) is the valid "no email set" case, not a
       # suppressed error.
-      - path: backend/idmanagement/internal/group/usecases/admin_groups\.go
+      - path: idmagic/idmanagement/internal/group/usecases/admin_groups\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # Test repositories mirror production Find* not-found contracts.
-      - path: backend/oauth2/internal/handlers_http/userinfo_handler_test\.go
+      - path: idmagic/oauth2/internal/handlers_http/userinfo_handler_test\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
-      - path: backend/audit/internal/handlers_http/admin_audit_event_handler_test\.go
+      - path: idmagic/audit/internal/handlers_http/admin_audit_event_handler_test\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
-      - path: backend/jobs/internal/handlers_http/admin_job_handler_test\.go
+      - path: idmagic/jobs/internal/handlers_http/admin_job_handler_test\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # Persistence repository Find* methods use nil result + nil error for
       # "not found" to match existing port contracts. Matches both the
       # Per-context, per-feature, and shared persistence adapters in Flat Architecture.
-      - path: (?:backend/[^/]+|mcpgateway|mcpgateway/internal/upstreamoauth)/(?:internal/)?(?:[^/]+/)?db_(?:memory|postgres|valkey)/
+      - path: (?:idmagic/[^/]+|mcpgateway|mcpgateway/internal/upstreamoauth)/(?:internal/)?(?:[^/]+/)?db_(?:memory|postgres|valkey)/
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # TenantNotificationSource adapts Tenancy repositories to the shared
       # notification port, whose "no tenant override for this template" answer is
       # nil result + nil error, same as the Find* repository contracts above.
-      - path: backend/tenancy/internal/usecases/manage_notification_templates\.go
+      - path: idmagic/tenancy/internal/usecases/manage_notification_templates\.go
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil
       # HIBP Range API requires a SHA-1 fingerprint for k-anonymity lookup.
       # This is not password storage/verification; stored password hashes use Argon2id.
-      - path: backend/shared/policy/breaches_hibp/hibp_breached_password_checker\.go
+      - path: idmagic/shared/policy/breaches_hibp/hibp_breached_password_checker\.go
         text: "G505: Blocklisted import crypto/sha1"
         linters:
           - gosec
-      - path: backend/shared/policy/breaches_hibp/hibp_breached_password_checker\.go
+      - path: idmagic/shared/policy/breaches_hibp/hibp_breached_password_checker\.go
         text: "G401: Use of weak cryptographic primitive"
         linters:
           - gosec

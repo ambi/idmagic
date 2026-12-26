@@ -51,15 +51,15 @@ command -v bun >/dev/null || {
   exit 1
 }
 
-if [ ! -d "$ROOT_DIR/frontend/node_modules" ]; then
+if [ ! -d "$ROOT_DIR/idmagic/frontend/node_modules" ]; then
   echo "Installing UI dependencies..."
-  (cd "$ROOT_DIR/frontend" && bun install --frozen-lockfile)
+  (cd "$ROOT_DIR/idmagic/frontend" && bun install --frozen-lockfile)
 fi
 
 echo "Building local development binaries..."
-build_pkgs=(./backend/cmd/idmagic)
+build_pkgs=(./idmagic/cmd/idmagic)
 if [ "$MODE" = "durable" ]; then
-  build_pkgs+=(./backend/cmd/idmagic-worker ./backend/cmd/idmagic-dev-infra)
+  build_pkgs+=(./idmagic/cmd/idmagic-worker ./idmagic/cmd/idmagic-dev-infra)
 fi
 (
   cd "$ROOT_DIR"
@@ -102,7 +102,7 @@ fi
 echo "Starting UI at http://localhost:5173"
 echo "Demo credentials: alice / demo-password-1234"
 (
-  cd "$ROOT_DIR/frontend"
+  cd "$ROOT_DIR/idmagic/frontend"
   exec bun ./node_modules/vite/bin/vite.js
 ) &
 UI_PID=$!

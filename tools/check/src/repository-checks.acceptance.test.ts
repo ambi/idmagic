@@ -296,9 +296,9 @@ describe('文書検査', () => {
       ].join('\n'),
       VALID_REQUEST_EXAMPLES.replaceAll('DEMO-001', 'DEMO-002'),
     )
-    await mkdir(join(root, 'backend'), { recursive: true })
+    await mkdir(join(root, 'idmagic'), { recursive: true })
     await writeFile(
-      join(root, 'backend', 'demo_test.go'),
+      join(root, 'idmagic', 'demo_test.go'),
       'package demo\n\n//spec:covers EX-DEMO-002-01: 正常な要求が通ることを固定する。\n',
     )
 
@@ -394,9 +394,9 @@ describe('規則の書式と仕様の木の検査', () => {
   /** 機能スライス `demo/task` の、コードのディレクトリと仕様のディレクトリを持つ作業ツリー。 */
   async function featureWorkspace(guarantee: string, parent: string): Promise<string> {
     const root = await workspace()
-    await mkdir(join(root, 'backend', 'demo', 'task', 'domain'), { recursive: true })
+    await mkdir(join(root, 'idmagic', 'demo', 'task', 'domain'), { recursive: true })
     await writeFile(
-      join(root, 'backend', 'demo', 'task', 'domain', 'task.go'),
+      join(root, 'idmagic', 'demo', 'task', 'domain', 'task.go'),
       'package domain\n\ntype Task struct{}\n\nfunc (t Task) Open() bool { return true }\n',
     )
     await mkdir(join(root, 'docs', 'design', 'application'), { recursive: true })
@@ -436,7 +436,7 @@ describe('規則の書式と仕様の木の検査', () => {
     const result = await checkSpecificationRules(await featureWorkspace('Task.Close', parentLink))
     expect(result.code).not.toBe(0)
     expect(result.output).toContain(
-      'REQ-DEMO-002 guarantee `Task.Close` is not declared in backend/',
+      'REQ-DEMO-002 guarantee `Task.Close` is not declared in idmagic/',
     )
   })
 
@@ -453,15 +453,15 @@ describe('規則の書式と仕様の木の検査', () => {
 
   it('rejects a code slice with no feature slice specification', async () => {
     const root = await featureWorkspace('Task.Open', parentLink)
-    await mkdir(join(root, 'backend', 'demo', 'note', 'usecases'), { recursive: true })
+    await mkdir(join(root, 'idmagic', 'demo', 'note', 'usecases'), { recursive: true })
     await writeFile(
-      join(root, 'backend', 'demo', 'note', 'usecases', 'note.go'),
+      join(root, 'idmagic', 'demo', 'note', 'usecases', 'note.go'),
       'package usecases\n',
     )
     const result = await checkSpecificationRules(root)
     expect(result.code).not.toBe(0)
     expect(result.output).toContain(
-      'backend/demo/note has no feature slice specification under docs/modules/demo/',
+      'idmagic/demo/note has no feature slice specification under docs/modules/demo/',
     )
   })
 })

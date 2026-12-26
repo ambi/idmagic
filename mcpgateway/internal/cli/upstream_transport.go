@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/security/safehttp"
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
 const upstreamDialTimeout = 10 * time.Second

@@ -186,7 +186,7 @@ func TestCreateThingContract(t *testing.T) {
 まだ編集していないファイルも Git の差分へ加えて影響を選ぶため、着手時にも使える。
 
 ```console
-mise run report-contract-evidence -- --changed --base-revision main --target backend/shared/security/token.go
+mise run report-contract-evidence -- --changed --base-revision main --target idmagic/shared/security/token.go
 ```
 
 結果は `.verification/contract-evidence-preflight.json` に保存し、比較基準、実際の変更ファイル、予定するファイル、影響する未解析操作とテスト参照、参照のない操作を示す。
@@ -289,10 +289,10 @@ TLS の不信任を確かめるなら、証明書の有効期限やホスト名�
 その検査には、模倣を記録から外すと食い違いを報告することの確認も置き、照合が空虚にならないようにする。
 一つの応答だけが要るテストは、要求ごとに応答を返す関数で足り、模倣へ置き換えない。
 記録と模倣はテストの中だけで使い、製品の経路から呼ばない。
-記録の形式、再生、照合は相手の種類に依らない部品として [`testing_httprecord`](../../backend/shared/testing_httprecord) に置き、相手ごとの記録と模倣はそれを使う。
-複数のモジュールが使う相手（[`testing_oauthtwin`](../../backend/shared/testing_oauthtwin) のトークンエンドポイント）は `backend/shared` に、一つのモジュールだけが使う相手（Provisioning の `testing_scimtwin`）はそのモジュールの内部に置く。
+記録の形式、再生、照合は相手の種類に依らない部品として [`testing_httprecord`](../../idmagic/shared/testing_httprecord) に置き、相手ごとの記録と模倣はそれを使う。
+複数のモジュールが使う相手（[`testing_oauthtwin`](../../idmagic/shared/testing_oauthtwin) のトークンエンドポイント）は `idmagic/shared` に、一つのモジュールだけが使う相手（Provisioning の `testing_scimtwin`）はそのモジュールの内部に置く。
 一つのパッケージだけが使う記録と模倣は、そのパッケージの `testdata/` とテストファイルに置く（SigningKeys の Vault の記録、`envelope_openbao` の OpenBao の記録と模倣）。
-本文が JSON の要求は [`CompareJSON`](../../backend/shared/testing_httprecord/json.go) で、欄の過不足まで記録と照合する。
+本文が JSON の要求は [`CompareJSON`](../../idmagic/shared/testing_httprecord/json.go) で、欄の過不足まで記録と照合する。
 
 外部の標準や製品への対応を新しく実装する作業と、対応するバージョンを上げる作業では、記録による検証を同じ issue に置き、実装の前に作る。
 こちらが要求を送る側なら上の記録と再生を置く。
@@ -528,7 +528,7 @@ seed ごとに部分テストを分け、名前に seed を含める（`seed=37`
 失敗した事例は `mise run test-go-one -- <package> '<テスト>/<関係>/seed=<seed>'` で再現できる。
 失敗を報告する前に、要素を一つずつ除いて失敗が残るものを除き続ける最小化を行い、最小の入力を失敗の文面に出す。
 入力の中の順序が失敗に関わるときは、差し込んだ要素に印を付けて列に含め、最小化で前の要素を除いても相対位置を保つ。
-例は AccessControl の評価器に対する `TestCheckRelations`（`backend/accesscontrol/internal/domain/evaluator_relations_test.go`）にある。
+例は AccessControl の評価器に対する `TestCheckRelations`（`idmagic/accesscontrol/internal/domain/evaluator_relations_test.go`）にある。
 
 #### 実行量
 
@@ -548,7 +548,7 @@ seed ごとに部分テストを分け、名前に seed を含める（`seed=37`
 ### 状態遷移表から予測するテスト
 
 状態遷移表（マトリクス形式）を持つ状態機械には、表から結果を予測するモデルベースのテストを置く。
-テストは実行時に一次情報の `*.statemachine.json` を `backend/shared/testing_statematrix` の `Load` で読み、表をテストへ写さない。
+テストは実行時に一次情報の `*.statemachine.json` を `idmagic/shared/testing_statematrix` の `Load` で読み、表をテストへ写さない。
 全セルを一度ずつ試す網羅と、種を固定した乱数の操作列の二つを置く。
 予測と比較には `Machine.Predict` と `Machine.Compare` を使い、テストの側には、操作の名前から入口への対応、括弧の条件の作り方、状態の名前から値への変換だけを置く。
 同じ二つの状態の間に複数の遷移の行がある表では、操作に対応するイベントをテストが `Predict` へ渡す。
@@ -623,7 +623,7 @@ gamut が 1.0.0 に達するまでは、マイナーバージョンの更新で�
 判定と被覆の記録は作業ツリーの `.gamut/cache.json` に残り、次の実行では入力が変わった変異だけを判定し直す。
 
 ```console
-mise run test-go-mutation -- backend/idmanagement/group/domain
+mise run test-go-mutation -- idmagic/idmanagement/group/domain
 ```
 
 変更した行の検出能力だけを調べる場合は、実装前のリビジョンを比較基準として記録し、第 4 引数に報告のパス、第 5 引数にそのリビジョンを指定する。
@@ -633,7 +633,7 @@ mise run test-go-mutation -- backend/idmanagement/group/domain
 既存パッケージ全体の調査が必要なら、その理由と範囲を別に選ぶ。
 
 ```console
-mise run test-go-mutation -- backend/oauth2/internal/handlers_http 2 off /tmp/idmagic-oauth-mutation.json main
+mise run test-go-mutation -- idmagic/oauth2/internal/handlers_http 2 off /tmp/idmagic-oauth-mutation.json main
 ```
 
 Pull Request の説明へ証拠として記録する実行は、第 3 引数へ `off` を指定し、キャッシュを読みも書きもしない。
@@ -642,7 +642,7 @@ Pull Request の説明へ証拠として記録する実行は、第 3 引数へ 
 調べ直しの反復はキャッシュで速くし、記録に残す判定だけはキャッシュに依存させない。
 
 ```console
-mise run test-go-mutation -- backend/idmanagement/group/domain 2 off
+mise run test-go-mutation -- idmagic/idmanagement/group/domain 2 off
 ```
 
 変更先の振る舞いを呼び出し元のパッケージのテストが観測している場合は、第 6 引数へ `integration` を指定する。
@@ -651,14 +651,14 @@ mise run test-go-mutation -- backend/idmanagement/group/domain 2 off
 全体調査では比較基準を空文字列にする。
 
 ```console
-mise run test-go-mutation -- backend/signinpolicy/domain 2 off /tmp/signin-policy-mutation.json '' integration
+mise run test-go-mutation -- idmagic/signinpolicy/domain 2 off /tmp/signin-policy-mutation.json '' integration
 ```
 
 報告にある変異の安定した ID を指定して 1 件だけ再実行する場合は、キャッシュを使わない専用タスクを実行する。
 逆依存のテストも使う場合は、第 4 引数へ `integration` を指定する。
 
 ```console
-mise run test-go-mutation-mutant -- backend/idmanagement/group/domain '<mutant-id>'
+mise run test-go-mutation-mutant -- idmagic/idmanagement/group/domain '<mutant-id>'
 ```
 
 #### 統合モードの準備時間と判定の検算
@@ -667,7 +667,7 @@ gamut の統合モードは、逆依存のテストバイナリを構築し、�
 キャッシュを使わない実行では、変異箇所へ到達しない逆依存パッケージも毎回調べる。
 キャッシュを使う実行では、記録を復元できる逆依存のテストを実行し直さず、変わったテストだけを測る。
 `-since` と変異 ID は判定する変異の範囲を絞るが、逆依存の収集、構築、被覆の測定は必要になる。
-gamut 0.1.0 で `backend/signinpolicy/domain` をワーカー数 2、5 種類の演算子、キャッシュなしで調べた起票時の実測は 194 秒だった（2026-11-21）。
+gamut 0.1.0 で `idmagic/signinpolicy/domain` をワーカー数 2、5 種類の演算子、キャッシュなしで調べた起票時の実測は 194 秒だった（2026-11-21）。
 その後の逆依存の増加により、ワーカー数 4、デフォルトの 7 種類の演算子、キャッシュなしでは 444 秒（逆依存 112 パッケージ、テスト 2,900 件）かかった（2026-12-05）。
 
 ツールのバージョンを更新した後と、変更への耐性の証拠を作る前には、結果が分かっている固定の対象で、生存（`Survived`）と構築不能（`CompileError`）の分類を検算する。
@@ -691,7 +691,7 @@ mise run check-go-mutation-tool
 表明の対象は、その境界を越えて出ていく値（要求先、方式、本文）であって、内部の何がそれを組み立てたかではない。
 
 回数そのものが仕様である場合（再試行の打ち切り、バッチの分割、キャッシュの命中、遮断器の閾値）は、読み戻せる依存でも回数を表明する。
-`backend/shared/resilience` の再試行と `backend/datakeys` の再暗号化のテストがこの型である。
+`idmagic/shared/resilience` の再試行と `idmagic/datakeys` の再暗号化のテストがこの型である。
 この例外に寄りかかる前に、回数が仕様に書かれているかを確かめ、書かれていなければ実装の呼び出し方として扱う。
 
 戻り値そのものが試験条件である依存、すなわち時刻、乱数、識別子の生成は、固定値を返すスタブでよい。
@@ -759,7 +759,7 @@ Go のテストダブルは手書きで、置き換える対象の意味に合�
 約束ごとに契約本体の関数を分け、支える要件があるときは、関数の直前に `//spec:covers` と検査する内容を書く。
 テナントや所有者の分離は、別の主体を用意し、正しい主体には操作が届き、別の主体には情報も作用も届かないことを確かめる。
 
-約束の検査に加えて、`backend/shared/testing_roundtrip` で全項目の往復を比べ、洗い出しで見落とした項目を拾う。
+約束の検査に加えて、`idmagic/shared/testing_roundtrip` で全項目の往復を比べ、洗い出しで見落とした項目を拾う。
 `RequireFullyPopulated` で fixture のどの項目もゼロ値でないことを確かめてから保存し、読み戻した値を `AssertEqual` で比べる。
 保存または読み出しで代入を忘れた項目は、ゼロ値の差として現れる。
 操作が書かない項目や、fixture を成立させるために空のままにする項目は、項目の経路と理由を `Except` で指定する。
@@ -768,7 +768,7 @@ Go のテストダブルは手書きで、置き換える対象の意味に合�
 
 欠落した代入は実行される行に現れないので、文のカバレッジでは見つからない。
 カバレッジは、どのテストからも呼ばれないアダプターの関数を見つけるのに使う。
-`mise run report-uncovered-postgres-adapters` は `backend/` のテストをパッケージをまたいで計測し、一度も実行されない PostgreSQL アダプターの関数を一覧にする。
+`mise run report-uncovered-postgres-adapters` は `idmagic/` のテストをパッケージをまたいで計測し、一度も実行されない PostgreSQL アダプターの関数を一覧にする。
 一覧からポートの呼び出し元をたどり、利用側が頼る約束には観測点を足す。
 各アダプターの接続確認や構成の識別は、その基盤を使う境界で扱う。
 
@@ -777,5 +777,5 @@ Go のテストダブルは手書きで、置き換える対象の意味に合�
 トランザクション境界、外部キーとカスケード、SQL 固有の照合と境界値、NULL と空文字列の保存表現、暗号化された列、複数のレプリカ、メンテナンス処理は `db_postgres` のテストへ残す。
 メモリ上のキャパシティ上限や退避規則など、`db_memory` だけが持つ性質も同じである。
 
-`backend/shared/storage` はこの規則の対象外である。
+`idmagic/shared/storage` はこの規則の対象外である。
 同じ名前のディレクトリを持つが、メモリ側はキーセット方式のページングの純粋関数、PostgreSQL 側は接続と SQL 実行の基盤であり、両者が実装する共通ポートがない。

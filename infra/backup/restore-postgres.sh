@@ -92,6 +92,6 @@ psql -Atqc "
 
 echo "== running post-restore consistency check ==" >&2
 DATABASE_URL="postgres://${PGUSER}:${PGPASSWORD:-}@${PGHOST}:${PGPORT}/${PGDATABASE}?sslmode=disable" \
-  go run ./backend/cmd/idmagic-batch restore-consistency-check
+  go run ./idmagic/cmd/idmagic-batch restore-consistency-check
 
 echo "restore complete and consistent: ${PGDATABASE}@${PGHOST}:${PGPORT}"

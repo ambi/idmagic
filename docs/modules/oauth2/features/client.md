@@ -26,7 +26,7 @@
 
 クライアントシークレット資格情報は発行時に `Active` となり、期限到達で `Expired`、管理者による個別の失効で `Revoked` となる。`Revoked` は期限切れより優先して表示する。`Expired` は保存した状態ではなく、`expires_at` を過ぎたことの判定である。
 
-<!-- spec:state-machine backend/oauth2/testdata/ClientSecretCredentialLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/ClientSecretCredentialLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

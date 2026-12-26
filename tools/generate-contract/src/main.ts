@@ -16,10 +16,10 @@ const valueAfter = (flag: string): string | undefined => {
   return index === -1 ? undefined : process.argv[index + 1]
 }
 const input = valueAfter('--input') ?? (await discoverGeneratedOpenApi(root))
-const output = valueAfter('--output') ?? resolve(root, 'backend/shared/spec/operations_gen.go')
+const output = valueAfter('--output') ?? resolve(root, 'idmagic/shared/spec/operations_gen.go')
 const responsesOutput =
   valueAfter('--responses-output') ??
-  resolve(root, 'backend/shared/http/contract_http/operations_gen.go')
+  resolve(root, 'idmagic/shared/http/contract_http/operations_gen.go')
 const check = process.argv.includes('--check')
 
 const document = JSON.parse(await readFile(input, 'utf8')) as OpenAPIDocument

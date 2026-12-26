@@ -21,7 +21,6 @@ import { GO_TREES } from '../../workspace/src/go-trees.ts'
 import { verifyMarkdownLinks } from './markdown-links.ts'
 import { type StandardRow, verifyOneObligationPerRow } from './standard-rows.ts'
 
-const PRODUCT_TREES = [...GO_TREES, 'frontend']
 const TEST_FILE = /(?:_test\.go|\.(?:test|spec)\.tsx?)$/
 const EXCLUDED_DIRECTORIES = ['node_modules', 'vendor', 'dist', 'build', 'generated']
 
@@ -176,7 +175,7 @@ export async function checkDocuments(
   )
 
   const sources: string[] = []
-  for (const tree of PRODUCT_TREES) {
+  for (const tree of GO_TREES) {
     try {
       const paths = await snapshot.files(tree, EXCLUDED_DIRECTORIES)
       sources.push(

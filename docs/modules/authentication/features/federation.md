@@ -25,7 +25,7 @@ JIT は接続ごとに個別に有効にし、メールのドメインの許可�
 
 上流との接続は、利用できる `Active` と経路を止めた `Disabled` を行き来し、削除で `Deleted` になる。作成直後は `Disabled` である。`Active` の接続で信頼の根拠にあたる項目（プロトコル、issuer、クライアント ID、エンドポイント、署名の証明書など）を更新すると、接続は `Disabled` に戻る。メタデータの再取得の失敗や、信頼の根拠にあたらない項目の更新は状態を変えず、最後に成功した内容を保持する。遷移の表の `IdentityProviderConnectionActivated` と `IdentityProviderConnectionDisabled` は遷移の契機の名前であり、ドメインイベントとしては発行しない。
 
-<!-- spec:state-machine backend/authentication/testdata/IdentityProviderConnectionLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/authentication/testdata/IdentityProviderConnectionLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

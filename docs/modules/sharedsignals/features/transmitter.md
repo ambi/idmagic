@@ -16,7 +16,7 @@
 
 生成時に `pending` として作成する。配送の試行に成功すると終端状態の `delivered` へ、失敗すると `failed` へ遷移して再試行を予定する。再試行の時刻が来ると `pending` に戻って試行し、`max_delivery_attempts` 回目の試行に失敗すると `dead_letter` へ遷移する。管理者がやり直すと、`dead_letter` の配送は試行の回数を 0 にして `pending` に戻る。
 
-<!-- spec:state-machine backend/sharedsignals/testdata/SecurityEventDeliveryLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/sharedsignals/testdata/SecurityEventDeliveryLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

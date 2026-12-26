@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_memory"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"

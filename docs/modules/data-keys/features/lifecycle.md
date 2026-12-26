@@ -33,7 +33,7 @@
 状態遷移表（マトリクス形式）の行は鍵のバージョンの状態、列はそのバージョンへの操作である。
 ローテーションはテナントの `active` のバージョンだけを退役させ、ほかのバージョンを変えない。
 
-<!-- spec:state-machine backend/datakeys/testdata/DataEncryptionKeyLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/datakeys/testdata/DataEncryptionKeyLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

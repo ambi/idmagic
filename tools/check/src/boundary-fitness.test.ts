@@ -18,7 +18,7 @@ function logicalArchitecture(rows: string[]): string {
     '',
     HEADER,
     '| --- | --- | --- | --- | --- |',
-    '| [System](system.md) | 組み立て地点 | なし | `backend/cmd`, `backend/shared/http/server_http`, `frontend/` | Wiring |',
+    '| [System](system.md) | 組み立て地点 | なし | `idmagic/cmd`, `idmagic/shared/http/server_http`, `idmagic/frontend/` | Wiring |',
     ...rows,
     '',
   ].join('\n')
@@ -26,16 +26,16 @@ function logicalArchitecture(rows: string[]): string {
 
 /** 依存規則の既定の宣言。両方のモジュールが `domain` と `ports` を公開する。 */
 const ROWS = [
-  '| [Supplier](supplier.md) | `internal` | `backend/supplier/domain`, `backend/supplier/ports` | `backend/supplier` | Supplies a model |',
-  '| [Customer](customer.md) | `internal` | `backend/customer/domain`, `backend/customer/ports` | `backend/customer` | Uses the model |',
+  '| [Supplier](supplier.md) | `internal` | `idmagic/supplier/domain`, `idmagic/supplier/ports` | `idmagic/supplier` | Supplies a model |',
+  '| [Customer](customer.md) | `internal` | `idmagic/customer/domain`, `idmagic/customer/ports` | `idmagic/customer` | Uses the model |',
 ]
 
 const INTERNAL_SUPPLIER_ROW =
-  '| [Supplier](supplier.md) | `internal` | `backend/supplier/api` | `backend/supplier` | Supplies a model |'
+  '| [Supplier](supplier.md) | `internal` | `idmagic/supplier/api` | `idmagic/supplier` | Supplies a model |'
 
 /** 公開パッケージを持たない Customer。公開の宣言の診断を Supplier だけに絞るときに使う。 */
 const PRIVATE_CUSTOMER_ROW =
-  '| [Customer](customer.md) | `internal` | なし | `backend/customer` | Uses the model |'
+  '| [Customer](customer.md) | `internal` | なし | `idmagic/customer` | Uses the model |'
 
 function analyze(sources: GoSource[], rows = ROWS) {
   return findBoundaryViolations({
@@ -72,14 +72,14 @@ describe('responsibilityCategories', () => {
       '',
       HEADER,
       '| --- | --- | --- | --- | --- |',
-      '| [Tenancy](tenancy/README.md) | `internal` | なし | `backend/tenancy` | Tenants |',
+      '| [Tenancy](tenancy/README.md) | `internal` | なし | `idmagic/tenancy` | Tenants |',
       '',
       '### 連携プロトコル',
       '',
       HEADER,
       '| --- | --- | --- | --- | --- |',
-      '| [OAuth2](oauth2/README.md) | `internal` | なし | `backend/oauth2` | OAuth |',
-      '| [Saml](saml/README.md) | `internal` | なし | `backend/saml` | SAML |',
+      '| [OAuth2](oauth2/README.md) | `internal` | なし | `idmagic/oauth2` | OAuth |',
+      '| [Saml](saml/README.md) | `internal` | なし | `idmagic/saml` | SAML |',
       '',
       '| 区分 | 説明 |',
       '| --- | --- |',
@@ -98,26 +98,26 @@ describe('parseLogicalArchitecture', () => {
   const responsibilities = [
     '| モジュール | 実装パス | 責務 |',
     '| --- | --- | --- |',
-    '| [System](system/README.md) | `backend/cmd` | Wiring |',
-    '| [Supplier](supplier/README.md) | `backend/supplier` | Supplies |',
-    '| [Frontend](frontend/README.md) | `frontend/` | UI |',
+    '| [System](system/README.md) | `idmagic/cmd` | Wiring |',
+    '| [Supplier](supplier/README.md) | `idmagic/supplier` | Supplies |',
+    '| [Frontend](frontend/README.md) | `idmagic/frontend/` | UI |',
   ].join('\n')
   const publications = [
     '| モジュール | 公開方式 | 公開パッケージ |',
     '| --- | --- | --- |',
-    '| Supplier | `internal` | `backend/supplier/ports` |',
+    '| Supplier | `internal` | `idmagic/supplier/ports` |',
     '| Frontend | `HTTP` | なし |',
   ].join('\n')
 
   it('matches responsibility and publication declarations by module name', () => {
     expect(parseLogicalArchitecture(responsibilities, publications)).toEqual({
-      compositionPrefixes: ['backend/cmd'],
+      compositionPrefixes: ['idmagic/cmd'],
       modules: [
-        { name: 'Frontend', packagePrefixes: ['frontend'], publicPackages: [] },
+        { name: 'Frontend', packagePrefixes: ['idmagic/frontend'], publicPackages: [] },
         {
           name: 'Supplier',
-          packagePrefixes: ['backend/supplier'],
-          publicPackages: ['backend/supplier/ports'],
+          packagePrefixes: ['idmagic/supplier'],
+          publicPackages: ['idmagic/supplier/ports'],
         },
       ],
     })
@@ -139,32 +139,34 @@ describe('parseLogicalArchitecture', () => {
   })
 
   const frontendRow =
-    '| [Frontend](frontend/README.md) | `HTTP` | なし | `frontend/` | 画面とゲートウェイ |'
+    '| [Frontend](frontend/README.md) | `HTTP` | なし | `idmagic/frontend/` | 画面とゲートウェイ |'
   const implementationTable = (rows: string[]) =>
-    logicalArchitecture(rows).replace('Go パッケージ', '実装パス').replace(', `frontend/`', '')
+    logicalArchitecture(rows)
+      .replace('Go パッケージ', '実装パス')
+      .replace(', `idmagic/frontend/`', '')
 
   it('HTTP 契約だけを使う非 Go モジュールを実装パスで分類する', () => {
     const model = parseLogicalArchitecture(implementationTable([...ROWS, frontendRow]))
 
     expect(model.modules).toContainEqual({
       name: 'Frontend',
-      packagePrefixes: ['frontend'],
+      packagePrefixes: ['idmagic/frontend'],
       publicPackages: [],
     })
-    expect(model.compositionPrefixes).toEqual(['backend/cmd', 'backend/shared/http/server_http'])
+    expect(model.compositionPrefixes).toEqual(['idmagic/cmd', 'idmagic/shared/http/server_http'])
   })
 
   it.each([
     [
-      frontendRow.replace('`frontend/`', 'なし'),
+      frontendRow.replace('`idmagic/frontend/`', 'なし'),
       'Frontend: the responsibility table must declare an implementation path',
     ],
     [
-      frontendRow.replace('`frontend/`', '`backend/frontend`'),
+      frontendRow.replace('`idmagic/frontend/`', '`idmagic/web`'),
       'Frontend: HTTP modules must not declare Go implementation paths',
     ],
     [
-      frontendRow.replace('| なし |', '| `backend/supplier/ports` |'),
+      frontendRow.replace('| なし |', '| `idmagic/supplier/ports` |'),
       'Frontend: HTTP modules must not declare public Go packages',
     ],
     [
@@ -177,8 +179,8 @@ describe('parseLogicalArchitecture', () => {
 
   it('非 Go 実装を組み立て地点へ戻す宣言を拒否する', () => {
     const table = implementationTable([...ROWS, frontendRow]).replace(
-      '`backend/cmd`',
-      '`backend/cmd`, `frontend`',
+      '`idmagic/cmd`',
+      '`idmagic/cmd`, `idmagic/frontend`',
     )
     expect(() => parseLogicalArchitecture(table)).toThrow(
       'System: composition points must declare only Go implementation paths',
@@ -190,20 +192,20 @@ describe('parseLogicalArchitecture', () => {
       parseLogicalArchitecture(
         implementationTable([...ROWS, frontendRow, frontendRow.replace('Frontend', 'OtherUI')]),
       ),
-    ).toThrow('frontend is assigned more than once')
+    ).toThrow('idmagic/frontend is assigned more than once')
   })
 
   it('reads modules, public packages, and composition prefixes from the responsibility table', () => {
     expect(
       parseLogicalArchitecture(logicalArchitecture([PRIVATE_CUSTOMER_ROW, INTERNAL_SUPPLIER_ROW])),
     ).toEqual({
-      compositionPrefixes: ['backend/cmd', 'backend/shared/http/server_http'],
+      compositionPrefixes: ['idmagic/cmd', 'idmagic/shared/http/server_http'],
       modules: [
-        { name: 'Customer', packagePrefixes: ['backend/customer'], publicPackages: [] },
+        { name: 'Customer', packagePrefixes: ['idmagic/customer'], publicPackages: [] },
         {
           name: 'Supplier',
-          packagePrefixes: ['backend/supplier'],
-          publicPackages: ['backend/supplier/api'],
+          packagePrefixes: ['idmagic/supplier'],
+          publicPackages: ['idmagic/supplier/api'],
         },
       ],
     })
@@ -219,7 +221,7 @@ describe('parseLogicalArchitecture', () => {
     const retired = [
       '| 仕様上の Context | Subdomain | Go パッケージ | 責務 |',
       '| --- | --- | --- | --- |',
-      '| [Supplier](supplier.md) | Core | `backend/supplier` | Supplies |',
+      '| [Supplier](supplier.md) | Core | `idmagic/supplier` | Supplies |',
       '',
     ].join('\n')
 
@@ -232,7 +234,7 @@ describe('parseLogicalArchitecture', () => {
     expect(() =>
       parseLogicalArchitecture(
         logicalArchitecture([
-          INTERNAL_SUPPLIER_ROW.replace('| `backend/supplier` |', '| backend/supplier |'),
+          INTERNAL_SUPPLIER_ROW.replace('| `idmagic/supplier` |', '| idmagic/supplier |'),
         ]),
       ),
     ).toThrow('Supplier: the responsibility table must declare a Go package')
@@ -243,10 +245,10 @@ describe('parseLogicalArchitecture', () => {
       parseLogicalArchitecture(
         logicalArchitecture([
           INTERNAL_SUPPLIER_ROW,
-          PRIVATE_CUSTOMER_ROW.replace('`backend/customer`', '`backend/supplier`'),
+          PRIVATE_CUSTOMER_ROW.replace('`idmagic/customer`', '`idmagic/supplier`'),
         ]),
       ),
-    ).toThrow('backend/supplier is assigned more than once')
+    ).toThrow('idmagic/supplier is assigned more than once')
   })
 
   it.each(['`open`', '`legacy`'])('fails on the publication mode %s', (mode) => {
@@ -261,28 +263,28 @@ describe('parseLogicalArchitecture', () => {
     expect(() =>
       parseLogicalArchitecture(
         logicalArchitecture([
-          INTERNAL_SUPPLIER_ROW.replace('backend/supplier/api', 'backend/supplier/internal/api'),
+          INTERNAL_SUPPLIER_ROW.replace('idmagic/supplier/api', 'idmagic/supplier/internal/api'),
         ]),
       ),
-    ).toThrow('Supplier: backend/supplier/internal/api is below internal/ and cannot be public')
+    ).toThrow('Supplier: idmagic/supplier/internal/api is below internal/ and cannot be public')
   })
 })
 
 describe('findBoundaryViolations dependency rules', () => {
   it('accepts a module importing a declared public package of another module', () => {
     expect(
-      kinds([goFile('backend/customer/internal/usecases/a.go', 'backend/supplier/ports')]),
+      kinds([goFile('idmagic/customer/internal/usecases/a.go', 'idmagic/supplier/ports')]),
     ).toEqual([])
   })
 
   it('rejects a module importing an undeclared package of another module', () => {
     expect(
       analyze([
-        goFile('backend/customer/internal/usecases/a.go', 'backend/supplier/internal/usecases'),
+        goFile('idmagic/customer/internal/usecases/a.go', 'idmagic/supplier/internal/usecases'),
       ]).violations,
     ).toEqual([
       expect.objectContaining({
-        id: 'private-import:Customer:backend/customer/internal/usecases->backend/supplier/internal/usecases',
+        id: 'private-import:Customer:idmagic/customer/internal/usecases->idmagic/supplier/internal/usecases',
         targetModule: 'Supplier',
       }),
     ])
@@ -292,8 +294,8 @@ describe('findBoundaryViolations dependency rules', () => {
     expect(
       kinds(
         [
-          goFile('backend/supplier/api/a.go'),
-          goFile('backend/customer/usecases/a.go', 'backend/supplier/api'),
+          goFile('idmagic/supplier/api/a.go'),
+          goFile('idmagic/customer/usecases/a.go', 'idmagic/supplier/api'),
         ],
         [PRIVATE_CUSTOMER_ROW, INTERNAL_SUPPLIER_ROW],
       ),
@@ -302,18 +304,18 @@ describe('findBoundaryViolations dependency rules', () => {
 
   it('diagnoses an undeclared package left outside internal/ and a missing public package', () => {
     const result = analyze(
-      [goFile('backend/supplier/usecases/a.go'), goFile('backend/supplier/internal/store/a.go')],
+      [goFile('idmagic/supplier/usecases/a.go'), goFile('idmagic/supplier/internal/store/a.go')],
       [PRIVATE_CUSTOMER_ROW, INTERNAL_SUPPLIER_ROW],
     )
 
     expect(result.diagnostics).toEqual([
-      'Supplier: backend/supplier/api is declared public but has no production Go file',
-      'Supplier: backend/supplier/usecases is outside internal/ but is neither the root nor a declared public package',
+      'Supplier: idmagic/supplier/api is declared public but has no production Go file',
+      'Supplier: idmagic/supplier/usecases is outside internal/ but is neither the root nor a declared public package',
     ])
   })
 
   it('rejects a module importing another module root package', () => {
-    expect(kinds([goFile('backend/customer/usecases/a.go', 'backend/supplier')])).toEqual([
+    expect(kinds([goFile('idmagic/customer/usecases/a.go', 'idmagic/supplier')])).toEqual([
       'private-import',
     ])
   })
@@ -321,35 +323,35 @@ describe('findBoundaryViolations dependency rules', () => {
   it('rejects modules and shared libraries importing a composition point', () => {
     expect(
       analyze([
-        goFile('backend/customer/usecases/a.go', 'backend/shared/http/server_http'),
-        goFile('backend/shared/clock/a.go', 'backend/cmd/internal/bootstrap'),
+        goFile('idmagic/customer/usecases/a.go', 'idmagic/shared/http/server_http'),
+        goFile('idmagic/shared/clock/a.go', 'idmagic/cmd/internal/bootstrap'),
       ]).violations.map((violation) => violation.id),
     ).toEqual([
-      'composition-import:backend/customer/usecases->backend/shared/http/server_http',
-      'composition-import:backend/shared/clock->backend/cmd/internal/bootstrap',
+      'composition-import:idmagic/customer/usecases->idmagic/shared/http/server_http',
+      'composition-import:idmagic/shared/clock->idmagic/cmd/internal/bootstrap',
     ])
   })
 
   it('reports each module edge that participates in a cycle of public imports', () => {
     expect(
       analyze([
-        goFile('backend/customer/usecases/a.go', 'backend/supplier/domain'),
-        goFile('backend/supplier/usecases/a.go', 'backend/customer/ports'),
+        goFile('idmagic/customer/usecases/a.go', 'idmagic/supplier/domain'),
+        goFile('idmagic/supplier/usecases/a.go', 'idmagic/customer/ports'),
       ]).violations.map((violation) => violation.id),
     ).toEqual(['module-cycle:Customer->Supplier', 'module-cycle:Supplier->Customer'])
   })
 
   it('accepts an acyclic public dependency that no retired Context Map edge declared', () => {
-    expect(kinds([goFile('backend/supplier/usecases/a.go', 'backend/customer/domain')])).toEqual([])
+    expect(kinds([goFile('idmagic/supplier/usecases/a.go', 'idmagic/customer/domain')])).toEqual([])
   })
 
   it('accepts a composition point importing only the root and public packages of an internal module', () => {
     expect(
       kinds(
         [
-          goFile('backend/supplier/a.go'),
-          goFile('backend/supplier/api/a.go'),
-          goFile('backend/cmd/idmagic/main.go', 'backend/supplier', 'backend/supplier/api'),
+          goFile('idmagic/supplier/a.go'),
+          goFile('idmagic/supplier/api/a.go'),
+          goFile('idmagic/cmd/idmagic/main.go', 'idmagic/supplier', 'idmagic/supplier/api'),
         ],
         [PRIVATE_CUSTOMER_ROW, INTERNAL_SUPPLIER_ROW],
       ),
@@ -360,12 +362,12 @@ describe('findBoundaryViolations dependency rules', () => {
     expect(
       analyze(
         [
-          goFile('backend/supplier/api/a.go'),
-          goFile('backend/cmd/idmagic/main.go', 'backend/supplier/internal/store'),
+          goFile('idmagic/supplier/api/a.go'),
+          goFile('idmagic/cmd/idmagic/main.go', 'idmagic/supplier/internal/store'),
         ],
         [PRIVATE_CUSTOMER_ROW, INTERNAL_SUPPLIER_ROW],
       ).violations.map((violation) => violation.id),
-    ).toEqual(['private-import:System:backend/cmd/idmagic->backend/supplier/internal/store'])
+    ).toEqual(['private-import:System:idmagic/cmd/idmagic->idmagic/supplier/internal/store'])
   })
 
   it('別の製品の internal/ に置いたモジュールを、その実装パスからの相対で公開範囲を判定する', () => {
@@ -400,16 +402,16 @@ describe('findBoundaryViolations dependency rules', () => {
   it('counts a shared library importing a module once, whatever reaches it', () => {
     expect(
       analyze([
-        goFile('backend/customer/usecases/a.go', 'backend/shared/bridge'),
-        goFile('backend/supplier/usecases/a.go', 'backend/shared/bridge'),
-        goFile('backend/shared/bridge/a.go', 'backend/customer/domain', 'backend/customer/ports'),
+        goFile('idmagic/customer/usecases/a.go', 'idmagic/shared/bridge'),
+        goFile('idmagic/supplier/usecases/a.go', 'idmagic/shared/bridge'),
+        goFile('idmagic/shared/bridge/a.go', 'idmagic/customer/domain', 'idmagic/customer/ports'),
       ]).violations.map((violation) => violation.id),
-    ).toEqual(['shared-dependency:backend/shared/bridge->Customer'])
+    ).toEqual(['shared-dependency:idmagic/shared/bridge->Customer'])
   })
 
   it('diagnoses a production package that belongs to no module, composition point, or shared library', () => {
-    expect(analyze([goFile('backend/orphan/a.go')], [PRIVATE_CUSTOMER_ROW]).diagnostics).toEqual([
-      'backend/orphan: production package belongs to no module, composition point, or shared library',
+    expect(analyze([goFile('idmagic/orphan/a.go')], [PRIVATE_CUSTOMER_ROW]).diagnostics).toEqual([
+      'idmagic/orphan: production package belongs to no module, composition point, or shared library',
     ])
   })
 })
@@ -419,9 +421,9 @@ describe('gatewaySharedPackages', () => {
     const table = [
       '| MCP Gateway も使う共有ライブラリ | 用途 |',
       '| --- | --- |',
-      '| `backend/shared/jose` | `backend/other` の検証 |',
+      '| `idmagic/shared/jose` | `idmagic/other` の検証 |',
     ].join('\n')
-    expect(gatewaySharedPackages(table)).toEqual(['backend/shared/jose'])
+    expect(gatewaySharedPackages(table)).toEqual(['idmagic/shared/jose'])
     expect(gatewaySharedPackages('# 設計')).toEqual([])
   })
 })

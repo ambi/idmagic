@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/testing_oauthtwin"
+	"github.com/ambi/idmagic/idmagic/shared/testing_oauthtwin"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"
 )
 

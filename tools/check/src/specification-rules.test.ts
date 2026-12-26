@@ -26,7 +26,7 @@ const scenario = (...body: string[]): string =>
 
 const declarations = goDeclarations([
   {
-    path: 'backend/demo/trusteddevice/domain/trusted_device.go',
+    path: 'idmagic/demo/trusteddevice/domain/trusted_device.go',
     source: [
       'package domain',
       '',
@@ -66,19 +66,19 @@ describe('verifyRuleFields', () => {
 
   it('rejects a guarantee that names no declaration in the code', () => {
     expect(messages(scenario('- 規則文。', '- 担保手段：`TrustedDevice.Expired`'))).toEqual([
-      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in backend/ or mcpgateway/',
+      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in idmagic/ or mcpgateway/',
     ])
   })
 
   it('reads a field label written in bold like the design documents', () => {
     expect(messages(scenario('- 規則文。', '- **担保手段**：`TrustedDevice.Expired`'))).toEqual([
-      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in backend/ or mcpgateway/',
+      'REQ-DEMO-001 guarantee `TrustedDevice.Expired` is not declared in idmagic/ or mcpgateway/',
     ])
   })
 
   it('rejects a guarantee that names a method on the wrong type', () => {
     expect(messages(scenario('- 規則文。', '- 担保手段：`LoginSession.Active`'))).toEqual([
-      'REQ-DEMO-001 guarantee `LoginSession.Active` is not declared in backend/ or mcpgateway/',
+      'REQ-DEMO-001 guarantee `LoginSession.Active` is not declared in idmagic/ or mcpgateway/',
     ])
   })
 
@@ -266,19 +266,19 @@ describe('verifyEarsStatements', () => {
 
 describe('verifyFeatureSliceSpecifications', () => {
   const slices = codeSlices([
-    'backend/demo/trusteddevice/domain',
-    'backend/demo/trusteddevice/usecases',
-    'backend/demo/session/usecases',
-    'backend/demo/handlers_http',
-    'backend/demo/usecases',
-    'backend/idmgmt/user/domain',
+    'idmagic/demo/trusteddevice/domain',
+    'idmagic/demo/trusteddevice/usecases',
+    'idmagic/demo/session/usecases',
+    'idmagic/demo/handlers_http',
+    'idmagic/demo/usecases',
+    'idmagic/idmgmt/user/domain',
   ])
 
   it('finds a slice only where a layer sits beneath the name', () => {
     expect(slices.map((slice) => slice.path)).toEqual([
-      'backend/demo/session',
-      'backend/demo/trusteddevice',
-      'backend/idmgmt/user',
+      'idmagic/demo/session',
+      'idmagic/demo/trusteddevice',
+      'idmagic/idmgmt/user',
     ])
   })
 
@@ -286,11 +286,11 @@ describe('verifyFeatureSliceSpecifications', () => {
   it('reads a slice below internal/ by the name under it, and the flat layers as no slice', () => {
     expect(
       codeSlices([
-        'backend/demo/internal/session/usecases',
-        'backend/demo/internal/domain',
-        'backend/demo/internal/usecases',
+        'idmagic/demo/internal/session/usecases',
+        'idmagic/demo/internal/domain',
+        'idmagic/demo/internal/usecases',
       ]),
-    ).toEqual([{ module: 'demo', name: 'session', path: 'backend/demo/internal/session' }])
+    ).toEqual([{ module: 'demo', name: 'session', path: 'idmagic/demo/internal/session' }])
   })
 
   it('matches a kebab-case node to the slice named without hyphens, through a module alias', () => {
@@ -317,6 +317,6 @@ describe('verifyFeatureSliceSpecifications', () => {
         ],
         {},
       ).map((finding) => finding.message),
-    ).toEqual(['backend/idmgmt/user has no feature slice specification under docs/modules/idmgmt/'])
+    ).toEqual(['idmagic/idmgmt/user has no feature slice specification under docs/modules/idmgmt/'])
   })
 })

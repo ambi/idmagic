@@ -24,7 +24,7 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 
 登録時に `enabled` として作成する。無効化すると `disabled` に遷移し、それ以降は配下の関連付けを交換に使えない。再有効化すれば `enabled` に戻せる。削除はレコードと配下の関連付けを取り除く終端の操作であり、以後の操作は存在しない信頼設定として拒否する。
 
-<!-- spec:state-machine backend/workloadidentity/testdata/WorkloadTrustBundleLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/workloadidentity/testdata/WorkloadTrustBundleLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 
 作成時は `enabled` とする。無効化すると `disabled` に遷移し、それ以降の交換には使えない。再有効化すれば `enabled` に戻せる。削除はレコードを取り除く終端の操作である。
 
-<!-- spec:state-machine backend/workloadidentity/testdata/AgentWorkloadBindingLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/workloadidentity/testdata/AgentWorkloadBindingLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

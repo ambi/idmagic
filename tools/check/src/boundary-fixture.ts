@@ -6,15 +6,15 @@ export const BOUNDARY_FIXTURE: Record<string, string> = {
     '',
     '| モジュール | 公開方式 | 公開パッケージ | Go パッケージ | 責務 |',
     '| --- | --- | --- | --- | --- |',
-    '| [System](system.md) | 組み立て地点 | なし | `backend/cmd` | Wiring |',
-    '| [Supplier](supplier.md) | `internal` | `backend/supplier/domain`, `backend/supplier/ports` | `backend/supplier` | Supplies a model |',
-    '| [Customer](customer.md) | `internal` | `backend/customer/domain`, `backend/customer/ports` | `backend/customer` | Uses the model |',
+    '| [System](system.md) | 組み立て地点 | なし | `idmagic/cmd` | Wiring |',
+    '| [Supplier](supplier.md) | `internal` | `idmagic/supplier/domain`, `idmagic/supplier/ports` | `idmagic/supplier` | Supplies a model |',
+    '| [Customer](customer.md) | `internal` | `idmagic/customer/domain`, `idmagic/customer/ports` | `idmagic/customer` | Uses the model |',
     '',
   ].join('\n'),
-  'backend/supplier/domain/model.go': 'package domain\n',
-  'backend/supplier/ports/ports.go': 'package ports\n',
-  'backend/customer/domain/model.go': 'package domain\n',
-  'backend/customer/ports/ports.go': 'package ports\n',
+  'idmagic/supplier/domain/model.go': 'package domain\n',
+  'idmagic/supplier/ports/ports.go': 'package ports\n',
+  'idmagic/customer/domain/model.go': 'package domain\n',
+  'idmagic/customer/ports/ports.go': 'package ports\n',
   'docs/design/data/database.md': [
     '| テーブル | 役割 | 所有モジュール | テーブル種別 | `tenant_id` カラム |',
     '| --- | --- | --- | --- | --- |',
@@ -34,14 +34,14 @@ export const BOUNDARY_FIXTURE: Record<string, string> = {
     'sql:',
     '  - engine: "postgresql"',
     '    schema: "infra/schema/postgres.sql"',
-    '    queries: "backend/customer/db_postgres"',
+    '    queries: "idmagic/customer/db_postgres"',
     '  - engine: "postgresql"',
     '    schema: "infra/schema/postgres.sql"',
-    '    queries: "backend/shared/counter/db_postgres"',
+    '    queries: "idmagic/shared/counter/db_postgres"',
     '',
   ].join('\n'),
-  'backend/customer/db_postgres/orders.sql':
+  'idmagic/customer/db_postgres/orders.sql':
     '-- name: AddOrder :exec\nINSERT INTO orders (id, supply_id) VALUES ($1, $2);\n',
-  'backend/shared/counter/db_postgres/counters.sql':
+  'idmagic/shared/counter/db_postgres/counters.sql':
     '-- name: Hit :exec\nUPDATE counters SET hits = hits + 1 WHERE key = $1;\n',
 }

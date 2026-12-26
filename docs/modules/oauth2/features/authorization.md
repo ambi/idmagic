@@ -28,7 +28,7 @@ PKCE を使う場合、`code_challenge_method` は `S256` だけを許す。
 
 `/authorize` から `/token` に至る認可リクエストのライフサイクル。ログインの完了は、`Received` の要求を一つの処理の中で `AuthenticationPending`、`Authenticated`、`CodeIssued` へ進める。
 
-<!-- spec:state-machine backend/oauth2/testdata/AuthorizationCodeFlow.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/AuthorizationCodeFlow.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |
@@ -77,7 +77,7 @@ PKCE を使う場合、`code_challenge_method` は `S256` だけを許す。
 
 発行された AuthorizationCode 本体のライフサイクル。AuthorizationCodeFlow（AuthorizationRequest 側）の Exchanged に対応するのが Redeemed。期限を過ぎて一度も提示されなかったコードは `Issued` のまま残り、提示された時点で `Expired` になる。
 
-<!-- spec:state-machine backend/oauth2/testdata/AuthorizationCodeRecordLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/AuthorizationCodeRecordLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |
@@ -102,7 +102,7 @@ PKCE を使う場合、`code_challenge_method` は `S256` だけを許す。
 
 PAR で発行した `request_uri` のライフサイクル。`/authorize` から一度だけ参照できる（RFC 9126）。`Expired` は保存した状態ではなく、`expires_at` を過ぎたことの判定である。
 
-<!-- spec:state-machine backend/oauth2/testdata/PARRecordLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/PARRecordLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

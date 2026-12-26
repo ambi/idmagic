@@ -11,14 +11,17 @@ const snapshot = createWorkspaceSnapshot(root)
 const declared = await loadUiCatalog(root)
 const sources = new Map(
   await Promise.all(
-    (await snapshot.files('frontend/src/routes'))
+    (await snapshot.files('idmagic/frontend/src/routes'))
       .filter(
         (path) => path.endsWith('.tsx') && !path.split('/').some((part) => part.startsWith('-')),
       )
       .map(async (path) => [path, await snapshot.read(path)] as const),
   ),
 )
-const routes = routeDeclarations(await snapshot.read('frontend/src/routeTree.gen.ts'), sources)
+const routes = routeDeclarations(
+  await snapshot.read('idmagic/frontend/src/routeTree.gen.ts'),
+  sources,
+)
 const { catalog, findings: unresolved } = resolveRoutes(declared, routes)
 const findings = [...unresolved, ...validateUiCatalog(catalog, routes)]
 if (findings.length) throw new Error(findings.join('\n'))

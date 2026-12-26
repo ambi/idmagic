@@ -21,7 +21,7 @@ Application の対象は User または Group への割り当ての行であり�
 別の確認担当者は 403、不明な項目または判断は 400 で拒否する。
 worker の一回の実行が期限処理と処置の適用の両方を行う場合もある。
 
-<!-- spec:state-machine backend/idgovernance/testdata/AccessReviewLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/idgovernance/testdata/AccessReviewLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

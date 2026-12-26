@@ -21,9 +21,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
-	"github.com/ambi/idmagic/backend/shared/security/tokens_jose"
-	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/ambi/idmagic/mcpgateway"
 	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5/pgxpool"

@@ -134,21 +134,21 @@ describe('partitionSources', () => {
   it('separates tests from implementation', () => {
     expect(
       partitionSources([
-        'backend/system/start.go',
-        'backend/system/start_test.go',
-        'frontend/tests/e2e/start.spec.ts',
-        'frontend/src/start.tsx',
+        'idmagic/system/start.go',
+        'idmagic/system/start_test.go',
+        'idmagic/frontend/tests/e2e/start.spec.ts',
+        'idmagic/frontend/src/start.tsx',
       ]),
     ).toEqual({
-      implementation: ['backend/system/start.go', 'frontend/src/start.tsx'],
-      tests: ['backend/system/start_test.go', 'frontend/tests/e2e/start.spec.ts'],
+      implementation: ['idmagic/system/start.go', 'idmagic/frontend/src/start.tsx'],
+      tests: ['idmagic/system/start_test.go', 'idmagic/frontend/tests/e2e/start.spec.ts'],
     })
   })
 })
 
 describe('coverageOf', () => {
   it('reads the declaration and the naming files as three independent answers', () => {
-    expect(coverageOf('## Rule: REQ-DEMO-001', ['backend/demo/start.go'])).toEqual({
+    expect(coverageOf('## Rule: REQ-DEMO-001', ['idmagic/demo/start.go'])).toEqual({
       declared: true,
       implementation: true,
       tests: false,

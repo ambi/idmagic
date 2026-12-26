@@ -195,7 +195,7 @@ localhost で待ち受けるので、サンドボックスのある実行環境�
 
 | 範囲 | 理由または担当 |
 | --- | --- |
-| 承認を経た操作の実行 | SDK のクライアントは CIBA で承認付きのトークンを得ない。ゲートウェイでの転送は `backend/shared/http/server_http/mcp_gateway_approval_e2e_test.go` が確かめる |
+| 承認を経た操作の実行 | SDK のクライアントは CIBA で承認付きのトークンを得ない。ゲートウェイでの転送は `idmagic/shared/http/server_http/mcp_gateway_approval_e2e_test.go` が確かめる |
 | 利用者から Agent への委譲 | SDK のクライアントは Agent 自身の `client_credentials` だけを行う |
 | DPoP で束縛したトークン | この手順は Bearer のトークンだけを使う |
 | Envoy の背後のゲートウェイ | `mise run test-envoy-mcp-gateway` が Go SDK で確かめる |

@@ -3,16 +3,18 @@ import { isPortalApiCallTarget, unmarkedPortalApiFetches } from './portal-api-ca
 
 describe('isPortalApiCallTarget', () => {
   it('targets production frontend sources other than the shared request path', () => {
-    expect(isPortalApiCallTarget('frontend/src/api/account.ts')).toBe(true)
-    expect(isPortalApiCallTarget('frontend/src/features/account/AccountSecurityPage.tsx')).toBe(
-      true,
-    )
+    expect(isPortalApiCallTarget('idmagic/frontend/src/api/account.ts')).toBe(true)
+    expect(
+      isPortalApiCallTarget('idmagic/frontend/src/features/account/AccountSecurityPage.tsx'),
+    ).toBe(true)
   })
 
-  it('skips tests, the shared request path, and code outside frontend/src', () => {
-    expect(isPortalApiCallTarget('frontend/src/api/account.test.ts')).toBe(false)
-    expect(isPortalApiCallTarget('frontend/src/api/core.ts')).toBe(false)
-    expect(isPortalApiCallTarget('frontend/tests/e2e/ui-scenario-actions.spec.ts')).toBe(false)
+  it('skips tests, the shared request path, and code outside idmagic/frontend/src', () => {
+    expect(isPortalApiCallTarget('idmagic/frontend/src/api/account.test.ts')).toBe(false)
+    expect(isPortalApiCallTarget('idmagic/frontend/src/api/core.ts')).toBe(false)
+    expect(isPortalApiCallTarget('idmagic/frontend/tests/e2e/ui-scenario-actions.spec.ts')).toBe(
+      false,
+    )
   })
 })
 

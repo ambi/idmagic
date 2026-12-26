@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/security/safehttp"
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"
 )

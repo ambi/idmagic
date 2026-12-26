@@ -22,7 +22,7 @@
 
 `LifecycleWorkflow` は `draft` で作成する。完全な検証に成功したリビジョンを有効化すると、新しいトリガーの評価対象になる。有効化した後の編集は下書きとして `current_revision` に残り、有効化し直すまで評価に使わない。無効化すると新しいトリガーを止め、後から再び有効化できる。管理者は `draft`、`enabled`、`disabled` のどの状態からも削除できる。`enabled` から削除した場合は新しいトリガーを止め、`queued` の WorkflowRun をキャンセルする。削除済みの定義は参照整合性を保つため、内部では終端状態の `archived` として保持するが、管理画面と通常の API には公開しない。実行履歴と `LifecycleWorkflowDeleted` 監査イベントは保持する。
 
-<!-- spec:state-machine backend/idgovernance/testdata/WorkflowDefinitionLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/idgovernance/testdata/WorkflowDefinitionLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

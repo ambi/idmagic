@@ -209,7 +209,7 @@ X のライフサイクルと付随するメタデータを扱う。
 - `docs/README.md`、`docs/requirements/product-overview.md`、`docs/requirements/`、`docs/design/architecture/` の順に、目的、義務、構造を上から読む。
 - `docs/design/` は、アーキテクチャが各構成要素へ割り当てた要件をどの機構で満たすかを書く。`docs/modules/<module>/` と TypeSpec がアプリケーションの詳細仕様を定め、上位文書はその内容を複製しない。
 - `design/` には要件を満たす仕組み、`development/` には開発の進め方と要件を満たしたと判断する証拠（[テスト方針](../development/testing.md#要件の群ごとの証拠)）、`operations/` には稼働後の管理、`runbooks/` には作業中に実行する手順を書く。設計と作業手順が同じファイルに入ったら、設計を `design/` へ、手順を後三者へ分ける。一つの構成要素だけに関わる開発時の作業は、その構成要素の設計文書に含めてよい。
-- `docs/` の外の、コードのディレクトリの `README.md`（`frontend/README.md` など）は、`docs/` の文書へのリンクとよく使うコマンドだけを載せる。`docs/` の文書は内容を「`README.md` を参照」と委ねず、必要な内容を自身に含める。
+- `docs/` の外の、コードのディレクトリの `README.md`（`idmagic/frontend/README.md` など）は、`docs/` の文書へのリンクとよく使うコマンドだけを載せる。`docs/` の文書は内容を「`README.md` を参照」と委ねず、必要な内容を自身に含める。
 
 ### 一次情報源の割り当て
 

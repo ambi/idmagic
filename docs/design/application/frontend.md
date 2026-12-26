@@ -2,7 +2,7 @@
 
 この文書は、IdMagic の Web フロントエンド・アプリケーションの設計を定める。
 Web フロントエンド・アプリケーションは、ブラウザー上で動く React の SPA（Single Page Application）と、それを配信するゲートウェイからなる。
-コードは `frontend/` にある。
+コードは `idmagic/frontend/` にある。
 責務と機能仕様の担当は [Frontend](../../modules/frontend/README.md)であり、System のサーバーの組み立て地点から分ける。
 
 SPA は次の四種類の画面を提供する。
@@ -106,7 +106,7 @@ Bun へ移す案で確認した問題は次のとおりである。
 
 ## 機能スライスの境界
 
-SPA のコードは、機能ごとに `frontend/src/features/<feature>/` へまとめる。
+SPA のコードは、機能ごとに `idmagic/frontend/src/features/<feature>/` へまとめる。
 このまとまりを**機能スライス**と呼ぶ。
 一つの機能を変更するときに読むファイルを一つのディレクトリに集め、変更の影響を機能の内側に閉じるためである。
 ディレクトリ名を `slices/` としないのは、Go 標準の `slices` パッケージと紛れるためである。
@@ -117,12 +117,12 @@ SPA のコードは、機能ごとに `frontend/src/features/<feature>/` へま�
 
 | 置くコード | 置き場所 |
 | --- | --- |
-| API を呼び出す関数と、そのリクエストとレスポンスの型 | `frontend/src/api/`、`frontend/src/types.ts` |
-| 経路の定義、検索パラメーターの検証、ローダー、認証の要否 | `frontend/src/routes/` |
-| 画面の外枠（`AdminShell`、`AccountShell`、`AuthShell`、`SystemShell`）と、どの機能にも属さない再利用部品 | `frontend/src/components/` |
-| 見た目の基本部品 | `frontend/src/components/ui/` |
-| どの機能にも属さず、描画を含まない補助（ロケール、辞書、日時の整形、ナビゲーションの定義、文字列長の上限、フォームの欄の規則） | `frontend/src/lib/` |
-| 上のどれにも当たらないもの（ビュー、その機能だけで使う部品、表示ロジック、検証、テスト、辞書 `*.i18n.ts`） | `frontend/src/features/<feature>/` |
+| API を呼び出す関数と、そのリクエストとレスポンスの型 | `idmagic/frontend/src/api/`、`idmagic/frontend/src/types.ts` |
+| 経路の定義、検索パラメーターの検証、ローダー、認証の要否 | `idmagic/frontend/src/routes/` |
+| 画面の外枠（`AdminShell`、`AccountShell`、`AuthShell`、`SystemShell`）と、どの機能にも属さない再利用部品 | `idmagic/frontend/src/components/` |
+| 見た目の基本部品 | `idmagic/frontend/src/components/ui/` |
+| どの機能にも属さず、描画を含まない補助（ロケール、辞書、日時の整形、ナビゲーションの定義、文字列長の上限、フォームの欄の規則） | `idmagic/frontend/src/lib/` |
+| 上のどれにも当たらないもの（ビュー、その機能だけで使う部品、表示ロジック、検証、テスト、辞書 `*.i18n.ts`） | `idmagic/frontend/src/features/<feature>/` |
 
 機能スライスの中の部品や補助は、二つ目の機能が使い始めた時点で `components/` または `lib/` へ移す。
 将来の再利用を見越して、先に移すことはしない。
@@ -147,10 +147,10 @@ SPA のコードは、機能ごとに `frontend/src/features/<feature>/` へま�
 ### 機能スライスの例
 
 `admin-users` の構成を示す。
-すべての機能スライスは `frontend/src/features/` を見れば分かるため、一覧は載せない。
+すべての機能スライスは `idmagic/frontend/src/features/` を見れば分かるため、一覧は載せない。
 
 ```text
-frontend/src/features/admin-users/
+idmagic/frontend/src/features/admin-users/
 ├── AdminUsersListPage.tsx        # 一覧のコンテナ
 ├── AdminUserDetailPage.tsx       # 詳細のコンテナ
 ├── AdminUserCreatePage.tsx       # 作成のコンテナ
@@ -165,7 +165,7 @@ frontend/src/features/admin-users/
 └── *.test.ts(x)                  # 上の各ファイルの単体テスト
 ```
 
-TanStack Router のファイルによる経路定義の規約に従い、経路 `/admin/users` は `frontend/src/routes/admin/users.tsx` に定義し、ユーザー管理のスライスのビューを描画する。
+TanStack Router のファイルによる経路定義の規約に従い、経路 `/admin/users` は `idmagic/frontend/src/routes/admin/users.tsx` に定義し、ユーザー管理のスライスのビューを描画する。
 
 ### 機能スライスとモジュールの対応
 
@@ -209,7 +209,7 @@ Frontend の機能スライスは利用者が一続きに操作する画面の�
 
 ## ルーティング
 
-経路は TanStack Router のファイルベースルーティングで定義し、`frontend/src/routes/` のファイル配置がリクエストのパスに対応する。
+経路は TanStack Router のファイルベースルーティングで定義し、`idmagic/frontend/src/routes/` のファイル配置がリクエストのパスに対応する。
 Vite のプラグインがビルド時と開発時に経路のツリーを生成し、ローダーとコンポーネントを経路ごとに分割して遅延読み込みにする。
 生成物は手で編集しない。
 
@@ -246,7 +246,7 @@ Vite のプラグインがビルド時と開発時に経路のツリーを生成
 
 ### API の呼び出し
 
-- API を呼び出す関数は `frontend/src/api/` に置き、一つの入口からまとめて公開する。
+- API を呼び出す関数は `idmagic/frontend/src/api/` に置き、一つの入口からまとめて公開する。
 - 共通の呼び出し処理が、ベアラートークンの付与、テナントの基底パスの付与、エラーレスポンスの解釈を一か所で行う。
 - 管理ポータルとアカウントポータルが呼ぶ API は、ステップアップ認証を求める操作も含めて、すべてこの共通の呼び出し処理を通し、ベアラートークンで呼ぶ。個別にリクエストを組み立ててセッションの Cookie だけで呼ぶ経路を作らない。サーバーは緊急のログイン経路のために Cookie も受けるので、Cookie で呼んでも動いてしまい、判定の根拠が操作ごとに分かれるためである。`mise run check-repository` の `portal-api-calls` 検査が、テスト以外のフロントエンドのコードから、管理 API とアカウント API を共通の処理を通さずに呼ぶ箇所を探し、拒否する。
 - 例外は、セッションの Cookie そのものを対象にする操作である。トークンを得る前に動くログインの画面の API、トークンの交換と失効、ブラウザーのセッションの一覧と失効（どれが現在のセッションかを Cookie で決める）、対話セッション限定のメールアドレスの確認がこれに当たる。これらはセッションの Cookie と CSRF トークンで呼び、管理 API とアカウント API に当たる呼び出しの直前に `// session-cookie: <理由>` を書く。
@@ -313,11 +313,11 @@ Vite のプラグインがビルド時と開発時に経路のツリーを生成
 | テスト | 置き場所 | 実行するタスク |
 | --- | --- | --- |
 | ビュー、表示用コンポーネント、補助関数の単体テスト | 対象と同じディレクトリの `*.test.ts`、`*.test.tsx` | `mise run test-ui-unit` |
-| 経路の検索パラメーターの検証とガードの単体テスト | `frontend/src/routes/` の `-*.test.ts` | `mise run test-ui-unit` |
-| 単体テストが共有する DOM の登録、後片付け、ルーター付きの描画補助 | `frontend/src/test/` | なし |
-| ブラウザーを使わず、画面を実際の API につなぐ画面シナリオ | `frontend/tests/scenarios/` | `mise run test-ui-scenarios` |
-| ブラウザーから API までを通す E2E テスト | `frontend/tests/e2e/` | `mise run test-ui-e2e` |
-| 画面シナリオと E2E が共有する API の起動と画面操作 | `frontend/tests/support/` | なし |
+| 経路の検索パラメーターの検証とガードの単体テスト | `idmagic/frontend/src/routes/` の `-*.test.ts` | `mise run test-ui-unit` |
+| 単体テストが共有する DOM の登録、後片付け、ルーター付きの描画補助 | `idmagic/frontend/src/test/` | なし |
+| ブラウザーを使わず、画面を実際の API につなぐ画面シナリオ | `idmagic/frontend/tests/scenarios/` | `mise run test-ui-scenarios` |
+| ブラウザーから API までを通す E2E テスト | `idmagic/frontend/tests/e2e/` | `mise run test-ui-e2e` |
+| 画面シナリオと E2E が共有する API の起動と画面操作 | `idmagic/frontend/tests/support/` | なし |
 
 - 単体テストは、Happy DOM を DOM として登録し、Testing Library で描画する。
 - アカウント、管理、認証の画面の外枠を含むコンポーネントは、ルーターの `Link` を使うため、描画にルーターのコンテキストが必要である。これらのテストは、ルーターのコンテキストを用意する共通のテスト補助で描画する。
@@ -353,7 +353,7 @@ macOS では WKWebView を、Linux と Windows では CDP 経由で Chrome を�
 | 模擬のコールバックサーバー | `:3000` | `development` の seed が登録するデモクライアント（クライアント ID `00000000-0000-4000-8000-000000000021`）の `redirect_uri`（`http://localhost:3000/callback`）で認可コードを受け取る |
 
 この構成で、主要な経路（`/authorize`、ログイン、同意、コールバック）の遷移と、オリジンを跨ぐリダイレクトで `code` と `iss` のパラメーターが保たれること（RFC 9207）を確かめる。
-テストの書き方と拡張時の規則は [E2E テストの手順](../../../frontend/tests/e2e/README.md)に記載している。
+テストの書き方と拡張時の規則は [E2E テストの手順](../../../idmagic/frontend/tests/e2e/README.md)に記載している。
 
 ## 開発時の作業
 

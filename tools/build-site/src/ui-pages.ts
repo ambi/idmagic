@@ -295,7 +295,7 @@ export function routeDeclarations(tree: string, sources: ReadonlyMap<string, str
   let section = ''
   for (const line of tree.split('\n')) {
     const imported = line.match(/^import \{ Route as (\w+) \} from ['"]\.\/routes\/([^'"]+)['"]$/)
-    if (imported) imports.set(imported[1]!, `frontend/src/routes/${imported[2]}.tsx`)
+    if (imported) imports.set(imported[1]!, `idmagic/frontend/src/routes/${imported[2]}.tsx`)
     if (line === 'export interface FileRoutesById {') section = 'ids'
     else if (line.trim() === 'fullPaths:') section = 'paths'
     else if (section === 'ids') {

@@ -7,8 +7,7 @@
 
 ```text
 .
-├── backend/           # IdMagic のモジュール、共有ライブラリ、cmd/
-├── frontend/          # IdMagic の React UI と、配信用のリバースプロキシ
+├── idmagic/           # 製品 IdMagic。モジュール、共有ライブラリ shared/、cmd/、React UI frontend/、初期データ seed/
 ├── mcpgateway/        # 別に配布する製品 MCP Gateway。モジュール、cmd/、管理画面 frontend/、スキーマ
 ├── docs/              # 現在有効な要件、設計、手順、記述規約
 ├── spec/              # TypeSpec、派生表示、OpenAPI のリリース基準
@@ -19,11 +18,16 @@
 └── tools/             # 仕様、境界、互換性、描画、開発サイクルの道具
 ```
 
+製品のコードとその初期データは、製品の名前のディレクトリに置く。
+`docs/`、`spec/`、`infra/`、`load/`、`tools/`、`scripts/`、`examples/` は種類ごとに一か所へまとめ、製品では分けない。
+このうち `spec/`、`infra/`、`load/` にあるのは、現在は IdMagic のものだけである。
+配置を選んだ理由は[判断記録](../design/architecture/decisions.md#adr-arch-010)に書く。
+
 `spec/*.openapi.baseline.json` は `.ignore` で `rg`、`fd`、`ast-grep` のデフォルトの検索から外している。探すときは `rg --no-ignore-dot` か `git grep` を使う。
 
 GitHub issue へ移る前の作業記録（`work-items/`）は撤去した。撤去の直前の状態は tag `work-items-archive` に残してあり、`git show work-items-archive:work-items/done/<ファイル>` で読める。
 
-依存は `spec` から実装と派生成果物へ向かって流れる。`backend` のドメイン層とユースケース層のパッケージが、アダプターやランタイムへ逆向きに依存することはない。
+依存は `spec` から実装と派生成果物へ向かって流れる。`idmagic` と `mcpgateway` のドメイン層とユースケース層のパッケージが、アダプターやランタイムへ逆向きに依存することはない。
 
 ## 開発工程との対応
 
@@ -36,12 +40,13 @@ GitHub issue へ移る前の作業記録（`work-items/`）は撤去した。撤
 | 開発の進め方と手順 | `docs/development/*.md` | 仕様先行のワークフロー、環境、生成、CI、テスト、リリース |
 | リリース固有の利用者向け差分 | `docs/releases/{changes,upgrades}/*.md` | 注目すべき変更の告知と、既存利用者が必要とする移行情報。現在状態は一次情報文書に書く |
 | 手動の運用手順 | `docs/runbooks/*.md` | 障害時または手動作業の最中に読む手順 |
-| ドメインモデル | `backend/<module>/(<feature>/)domain` | フレームワークに依存しないドメインモデル |
-| アプリケーションロジック | `backend/<module>/(<feature>/)usecases` | フレームワークに依存しないユースケース |
-| ポート | `backend/<module>/(<feature>/)ports` | HTTP、永続化、通知などのポート |
-| アダプター | `backend/<module>/(<feature>/){handlers_http,db_postgres,...}` | HTTP、永続化、通知などのアダプター |
-| ランタイム | `backend/cmd/`、`backend/cmd/internal/bootstrap` | 起動、依存注入 |
+| ドメインモデル | `idmagic/<module>/(<feature>/)domain` | フレームワークに依存しないドメインモデル |
+| アプリケーションロジック | `idmagic/<module>/(<feature>/)usecases` | フレームワークに依存しないユースケース |
+| ポート | `idmagic/<module>/(<feature>/)ports` | HTTP、永続化、通知などのポート |
+| アダプター | `idmagic/<module>/(<feature>/){handlers_http,db_postgres,...}` | HTTP、永続化、通知などのアダプター |
+| ランタイム | `idmagic/cmd/`、`idmagic/cmd/internal/bootstrap` | 起動、依存注入 |
 | インフラ基盤 | `infra` | インフラ基盤の設定コード |
-| フロントエンド | `frontend` | フロントエンドコード |
-| MCP Gateway | `mcpgateway` | Gateway の入口とモジュール。内部の層は `backend` と同じ規則に従う |
-| MCP Gateway の管理画面 | `mcpgateway/frontend` | 実行ファイルに埋め込む React の画面。`frontend` とは依存の宣言もコードも共用しない |
+| フロントエンド | `idmagic/frontend` | IdMagic の画面と、配信用のリバースプロキシ |
+| 初期データ | `idmagic/seed` | プロファイルごとのマニフェスト |
+| MCP Gateway | `mcpgateway` | Gateway の入口とモジュール。内部の層は `idmagic` と同じ規則に従う |
+| MCP Gateway の管理画面 | `mcpgateway/frontend` | 実行ファイルに埋め込む React の画面。`idmagic/frontend` とは依存の宣言もコードも共用しない |

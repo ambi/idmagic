@@ -37,5 +37,5 @@ export KERBEROS_KDC_ADDR
 export KERBEROS_USER_SID
 export KERBEROS_KEYTAB_FILE="$fixture_dir/http.keytab"
 export KERBEROS_LEGACY_KEYTAB_FILE="$fixture_dir/legacy.keytab"
-mise run test-go-one -- ./backend/authentication/internal/negotiate/protocol_kerberos TestVerifierAgainstSambaAD
-mise run test-go-one -- ./backend/sourcing TestSambaKerberosDirectorySignIn
+mise run test-go-one -- ./idmagic/authentication/internal/negotiate/protocol_kerberos TestVerifierAgainstSambaAD
+mise run test-go-one -- ./idmagic/sourcing TestSambaKerberosDirectorySignIn

@@ -43,14 +43,14 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [System](system/README.md) | `backend/cmd`, `mcpgateway/cmd`, `backend/shared/http/server_http`, `backend/shared/http/testing_stack`, `backend/shared/testing/fixtures_postgres` | 起動、機能選択、経路の組み立て、テスト前提の組み立て、健全性と共通の HTTP 境界 |
-| [Tenancy](tenancy/README.md) | `backend/tenancy` | Tenant と realm、テナント設定、制御面の管理 |
-| [Jobs](jobs/README.md) | `backend/jobs` | テナント境界を保つ非同期ジョブ基盤 |
-| [Seeding](seeding/README.md) | `backend/seeding` | 環境構成のプレビュー、計画、初期データ適用 |
-| [SigningKeys](signing-keys/README.md) | `backend/signingkeys` | 用途別署名鍵、証明書、ローテーション、提供元アダプター |
-| [DataKeys](data-keys/README.md) | `backend/datakeys` | 可逆な秘密情報を保護するテナント別 DEK のライフサイクル |
-| [ApiTokens](api-tokens/README.md) | `backend/apitoken` | 管理 API と SCIM API のテナント単位アクセストークン |
-| [Audit](audit/README.md) | `backend/audit` | 全モジュールの監査イベントを統合する Read Model、保持と監査エクスポート |
+| [System](system/README.md) | `idmagic/cmd`, `mcpgateway/cmd`, `idmagic/shared/http/server_http`, `idmagic/shared/http/testing_stack`, `idmagic/shared/testing/fixtures_postgres` | 起動、機能選択、経路の組み立て、テスト前提の組み立て、健全性と共通の HTTP 境界 |
+| [Tenancy](tenancy/README.md) | `idmagic/tenancy` | Tenant と realm、テナント設定、制御面の管理 |
+| [Jobs](jobs/README.md) | `idmagic/jobs` | テナント境界を保つ非同期ジョブ基盤 |
+| [Seeding](seeding/README.md) | `idmagic/seeding` | 環境構成のプレビュー、計画、初期データ適用 |
+| [SigningKeys](signing-keys/README.md) | `idmagic/signingkeys` | 用途別署名鍵、証明書、ローテーション、提供元アダプター |
+| [DataKeys](data-keys/README.md) | `idmagic/datakeys` | 可逆な秘密情報を保護するテナント別 DEK のライフサイクル |
+| [ApiTokens](api-tokens/README.md) | `idmagic/apitoken` | 管理 API と SCIM API のテナント単位アクセストークン |
+| [Audit](audit/README.md) | `idmagic/audit` | 全モジュールの監査イベントを統合する Read Model、保持と監査エクスポート |
 
 ### フロントエンド
 
@@ -58,7 +58,7 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [Frontend](frontend/README.md) | `frontend/` | 認証画面、管理とアカウントのポータル、表示言語、公開 HTTP 契約の利用とゲートウェイの中継 |
+| [Frontend](frontend/README.md) | `idmagic/frontend/` | 認証画面、管理とアカウントのポータル、表示言語、公開 HTTP 契約の利用とゲートウェイの中継 |
 
 ### アイデンティティ
 
@@ -66,12 +66,12 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [IdManagement](identity-management/README.md) | `backend/idmanagement` | User、Group、Agent、プロフィール、属性定義の管理、アイデンティティのライフサイクル |
-| [IdGovernance](identity-governance/README.md) | `backend/idgovernance` | LifecycleWorkflow とアクセスの見直しのポリシーとオーケストレーション |
-| [Sourcing](sourcing/README.md) | `backend/sourcing` | 上流の権威からの内向きアイデンティティ取り込み |
-| [DirectoryConnector](directory-connector/README.md) | `backend/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位。`testing_connector`、`testing_openldap`、`testing_sambaad` は組み立て地点のテストが Connector と LDAP の試験サーバーを動かすための部品 |
-| [Provisioning](provisioning/README.md) | `backend/provisioning` | IdMagic を正とする外向き SCIM プロビジョニング。`testing_scim` はテスト用の下流 HTTP クライアントの組み立て専用 |
-| [WorkloadIdentity](workloadidentity/README.md) | `backend/workloadidentity` | 外部アテステーションと Agent の対応付け |
+| [IdManagement](identity-management/README.md) | `idmagic/idmanagement` | User、Group、Agent、プロフィール、属性定義の管理、アイデンティティのライフサイクル |
+| [IdGovernance](identity-governance/README.md) | `idmagic/idgovernance` | LifecycleWorkflow とアクセスの見直しのポリシーとオーケストレーション |
+| [Sourcing](sourcing/README.md) | `idmagic/sourcing` | 上流の権威からの内向きアイデンティティ取り込み |
+| [DirectoryConnector](directory-connector/README.md) | `idmagic/directoryconnector` | 利用者の閉域で AD と OpenLDAP を読み、Connector API へ差分を送る別配布の実行単位。`testing_connector`、`testing_openldap`、`testing_sambaad` は組み立て地点のテストが Connector と LDAP の試験サーバーを動かすための部品 |
+| [Provisioning](provisioning/README.md) | `idmagic/provisioning` | IdMagic を正とする外向き SCIM プロビジョニング。`testing_scim` はテスト用の下流 HTTP クライアントの組み立て専用 |
+| [WorkloadIdentity](workloadidentity/README.md) | `idmagic/workloadidentity` | 外部アテステーションと Agent の対応付け |
 
 ### 認証と認可
 
@@ -79,12 +79,12 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [Authentication](authentication/README.md) | `backend/authentication` | 資格情報、MFA、ログインセッション、ステップアップ、認証イベント。`testing_kerberos` はテスト入力の生成専用 |
-| [AccessControl](authorization/README.md) | `backend/accesscontrol` | 認可の要求契約、管理ロールと権限の表示、接続先の利用割当（関係タプル）、組み込みの定義の評価、整合トークン |
-| [Application](application/README.md) | `backend/application` | Application、プロトコルのバインディング、割り当て、表示分類の状態と更新、サインイン条件を適用するアクセス判定 |
-| [SignInPolicy](sign-in-policy/README.md) | `backend/signinpolicy` | サインイン条件の定義、検証、デフォルトと上書きの選択、評価、保存と更新イベント |
-| [ApplicationCatalog](application-catalog/README.md) | `backend/applicationcatalog` | Application と各プロトコルの管理の編成、管理とポータルの HTTP、表示用の変換 |
-| [ClaimMapping](claim-mapping/README.md) | `backend/claimmapping` | プロトコル非依存のクレーム開示ポリシーとマッピング |
+| [Authentication](authentication/README.md) | `idmagic/authentication` | 資格情報、MFA、ログインセッション、ステップアップ、認証イベント。`testing_kerberos` はテスト入力の生成専用 |
+| [AccessControl](authorization/README.md) | `idmagic/accesscontrol` | 認可の要求契約、管理ロールと権限の表示、接続先の利用割当（関係タプル）、組み込みの定義の評価、整合トークン |
+| [Application](application/README.md) | `idmagic/application` | Application、プロトコルのバインディング、割り当て、表示分類の状態と更新、サインイン条件を適用するアクセス判定 |
+| [SignInPolicy](sign-in-policy/README.md) | `idmagic/signinpolicy` | サインイン条件の定義、検証、デフォルトと上書きの選択、評価、保存と更新イベント |
+| [ApplicationCatalog](application-catalog/README.md) | `idmagic/applicationcatalog` | Application と各プロトコルの管理の編成、管理とポータルの HTTP、表示用の変換 |
+| [ClaimMapping](claim-mapping/README.md) | `idmagic/claimmapping` | プロトコル非依存のクレーム開示ポリシーとマッピング |
 
 ### 連携プロトコル
 
@@ -92,10 +92,10 @@ Go パッケージを持たず公開 HTTP 契約で接続する実装も、一�
 
 | モジュール | 実装パス | 責務 |
 | --- | --- | --- |
-| [OAuth2](oauth2/README.md) | `backend/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、接続先の割当と人の承認。`testing_clientauth` はテスト入力の生成専用 |
-| [Saml](saml/README.md) | `backend/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
-| [WsFederation](ws-federation/README.md) | `backend/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
-| [SharedSignals](sharedsignals/README.md) | `backend/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効。`testing_push` は手元の受信側へ送るテスト専用 |
+| [OAuth2](oauth2/README.md) | `idmagic/oauth2` | OAuth 2.0 と OIDC のプロトコル、クライアント、同意、トークン、接続先の割当と人の承認。`testing_clientauth` はテスト入力の生成専用 |
+| [Saml](saml/README.md) | `idmagic/saml` | SAML 2.0 IdP、SP の信頼、SSO、SLO、メタデータ |
+| [WsFederation](ws-federation/README.md) | `idmagic/wsfederation` | WS-Federation、WS-Trust、メタデータ、RP の信頼 |
+| [SharedSignals](sharedsignals/README.md) | `idmagic/sharedsignals` | SSF、SET、CAEP による継続的アクセス評価と失効。`testing_push` は手元の受信側へ送るテスト専用 |
 
 ### MCP Gateway
 

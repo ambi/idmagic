@@ -26,7 +26,7 @@
 
 `WorkflowRun` は `queued` で作成し、ディスパッチャーが `job_id` を関連付けて最初のステップを開始すると `running` に遷移する。1 回の試行では、未完了のステップを定義順にすべて実行する。すべてのステップが成功すると `succeeded` で終了する。失敗したステップが残る間は Jobs の再試行に任せて `running` のままにし、Job の試行の上限に達した時点で、成功と失敗が混在していれば `partially_failed`、成功が 1 つもなければ `failed` で終了する。`no_op` は成功として扱う。`partially_failed` と `failed` の実行は、管理者の再試行で `queued` に戻る。ワークフローを無効化すると、未開始の `queued` の実行は `canceled` になり、`running` の実行は現在のステップのチェックポイント後、次のステップを始める前に `canceled` になる。遷移の表の管理者による再試行は遷移の契機の名前であり、ドメインイベントとしては発行しない。
 
-<!-- spec:state-machine backend/idgovernance/testdata/WorkflowRunLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/idgovernance/testdata/WorkflowRunLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

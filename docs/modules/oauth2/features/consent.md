@@ -24,7 +24,7 @@ Agent への代行の付与は、同じ同意の `(subject, agent_id)` の行で
 
 同意レコードのライフサイクル。GDPR Art.7(3) により Granted → Revoked が可能。撤回した同意も期限の切れた同意も、利用者が認可で改めて同意すると `Granted` に戻る。`Expired` は保存した状態ではなく、付与から 365 日の `expires_at` を過ぎたことの判定である。遷移の表の `GrantConsent` と `RevokeConsent` は遷移の契機の名前であり、それぞれ `ConsentGranted` と `ConsentRevoked` を発行する。
 
-<!-- spec:state-machine backend/oauth2/testdata/ConsentLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/oauth2/testdata/ConsentLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

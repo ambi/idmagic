@@ -8,13 +8,13 @@
 
 このリポジトリでは、Playwright Test を Bun 上で少数のシナリオに適用し、診断と状態分離を確認してから移行する案を推奨する。
 推奨の理由は、自前のブラウザー共通処理を減らせる見込みがあるためである。
-現行の[共通処理](../../frontend/tests/e2e/fixtures.ts)は、Chrome を優先する起動判定、CDP による Cookie と保存領域の消去、操作期限、DOM 操作と待機を所有する。
+現行の[共通処理](../../idmagic/frontend/tests/e2e/fixtures.ts)は、Chrome を優先する起動判定、CDP による Cookie と保存領域の消去、操作期限、DOM 操作と待機を所有する。
 これらはすべて削除できるわけではなく、Go と Vite の起動、SMTP の受信、外部サービスの代替など、製品固有の準備は引き続き必要になる。
 
-各 spec は、[共通の起動処理](../../frontend/tests/e2e/setup.ts)で一つのスタックを使う。
+各 spec は、[共通の起動処理](../../idmagic/frontend/tests/e2e/setup.ts)で一つのスタックを使う。
 バックエンドはメモリ永続化であり、ブラウザーごとに Cookie を分けてもサーバーの状態は共有される。
 先行評価では、OIDC の認可から callback への遷移、キーボードだけの認証操作、独立したセッションを扱う操作を優先する。
-現行の障害回避策は [E2E の説明](../../frontend/tests/e2e/README.md)に記録されているが、今回の調査では再現試験をしていない。
+現行の障害回避策は [E2E の説明](../../idmagic/frontend/tests/e2e/README.md)に記録されているが、今回の調査では再現試験をしていない。
 
 ## Bun 対応の範囲
 

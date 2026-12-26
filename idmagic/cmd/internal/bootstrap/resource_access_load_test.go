@@ -1,0 +1,435 @@
+package bootstrap
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"maps"
+	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"runtime"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/ambi/idmagic/idmagic/authentication"
+	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
+	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2"
+	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
+	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	"github.com/ambi/idmagic/idmagic/shared/logging"
+	metrics "github.com/ambi/idmagic/idmagic/shared/observability/metrics_prometheus"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	pgfixtures "github.com/ambi/idmagic/idmagic/shared/testing/fixtures_postgres"
+	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
+	"github.com/labstack/echo/v5"
+)
+
+// 明示した性能測定だけで走らせる。起動、シード、DPoP の署名時間を応答時間へ混ぜない。
+func BenchmarkResourceAccessLoad(t *testing.B) {
+	t.Logf("実行環境: %s %s/%s cpu=%d", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
+	for _, storage := range []string{"memory", "postgres"} {
+		t.Run(storage, func(t *testing.B) {
+			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "1000000", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60"})
+			for _, scenario := range []struct {
+				name    string
+				dpop    bool
+				revoked bool
+			}{
+				{name: "direct-bearer"},
+				{name: "direct-dpop", dpop: true},
+				// 失効エポックを進めるケースは、このフィクスチャを使う最後に置く。
+				{name: "revoked", revoked: true},
+			} {
+				t.Run(scenario.name, func(t *testing.B) {
+					const warmup, samples, workers = 64, 2048, 8
+					key, jwk, thumbprint := resourceLoadDPoPKey(t)
+					client := &oauthdomain.OAuth2Client{ClientID: f.agentClient}
+					input := oauthports.AccessTokenInput{
+						Client: client, Sub: f.agentClient, AgentID: f.agentID,
+						Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
+					}
+					if scenario.dpop {
+						input.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: thumbprint}
+					}
+					token, _, err := f.signer.SignAccessToken(f.ctx, input)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if scenario.revoked {
+						now := time.Now().UTC().Add(time.Second)
+						if err := f.deps.SharedSignals.RevocationEpochRepo.Advance(f.ctx, ssdomain.AgentRevocationEpoch{
+							AgentID: f.agentID, TenantID: f.tenantID, Epoch: now, AdvancedAt: now, Reason: ssdomain.RevocationReasonAgentKilled,
+						}); err != nil {
+							t.Fatal(err)
+						}
+					}
+					forms := make([]string, warmup+samples)
+					sum := sha256.Sum256([]byte(token))
+					for i := range forms {
+						form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
+						if scenario.dpop {
+							htu := f.resource
+							form.Set("htm", http.MethodPost)
+							form.Set("htu", htu)
+							form.Set("dpop_proof", resourceLoadProof(t, key, jwk, htu, base64.RawURLEncoding.EncodeToString(sum[:]), fmt.Sprintf("%s-%d", token[len(token)-16:], i)))
+						}
+						forms[i] = form.Encode()
+					}
+					for _, form := range forms[:warmup] {
+						f.evaluate(t, form, scenario.revoked)
+					}
+					durations := make([]time.Duration, samples)
+					responses := make([]*httptest.ResponseRecorder, samples)
+					started := time.Now()
+					var group sync.WaitGroup
+					for worker := range workers {
+						group.Go(func() {
+							for i := worker; i < samples; i += workers {
+								now := time.Now()
+								responses[i] = f.response(forms[warmup+i])
+								durations[i] = time.Since(now)
+							}
+						})
+					}
+					group.Wait()
+					elapsed := time.Since(started)
+					for _, response := range responses {
+						assertResourceLoadResponse(t, response, scenario.revoked)
+					}
+					slices.Sort(durations)
+					rps, p99 := float64(samples)/elapsed.Seconds(), durations[(samples*99+99)/100-1]
+					t.Logf("resource-load samples=%d workers=%d elapsed=%s rps=%.2f p50=%s p95=%s p99=%s", samples, workers, elapsed,
+						rps, durations[(samples+1)/2-1], durations[(samples*95+99)/100-1], p99)
+					if rps < 500 || p99 > 100*time.Millisecond {
+						t.Errorf("局所測定の目標未達: rps=%.2f p99=%s", rps, p99)
+					}
+				})
+			}
+		})
+	}
+}
+
+type resourceLoadFixture struct {
+	deps                                                        *Dependencies
+	e                                                           *echo.Echo
+	ctx                                                         context.Context
+	signer                                                      oauthports.TokenIssuer
+	tenantID, agentID, agentClient, evaluator, secret, resource string
+	adminCookie                                                 *http.Cookie
+}
+
+// resourceLoadGatewayRule は、廃止した規則の結果の JSON である。
+func resourceLoadGatewayRule(outcome string) string {
+	return `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"` + outcome + `"}`
+}
+
+//spec:covers REQ-OAUTH2-062: 両保存構成で、廃止した gateway_rule を持つ要求を 400 で拒否する。
+//verify:operation ApproveResourceAccess: gateway_rule を持つ要求の 400
+func TestApprovalEndpointRejectsRuleResultsInBothStorageModes(t *testing.T) {
+	for _, storage := range []string{"memory", "postgres"} {
+		t.Run(storage, func(t *testing.T) {
+			f := newResourceLoadFixture(t, storage, nil)
+			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
+				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
+				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
+			for _, step := range []struct {
+				name, gatewayRule, reason string
+				status                    int
+			}{
+				{"許可の申告", resourceLoadGatewayRule("allow"), "", http.StatusBadRequest},
+				{"拒否の申告", resourceLoadGatewayRule("deny"), "", http.StatusBadRequest},
+				{"評価不能の申告", resourceLoadGatewayRule("indeterminate"), "", http.StatusBadRequest},
+				{"規則なし", "", "approval_required", http.StatusOK},
+				{"未知の結果", resourceLoadGatewayRule("maybe"), "", http.StatusBadRequest},
+				{"未知の項目", `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"allow","attributes":{}}`, "", http.StatusBadRequest},
+				{"JSON でない", `{`, "", http.StatusBadRequest},
+			} {
+				t.Run(step.name, func(t *testing.T) {
+					form.Set("gateway_rule", step.gatewayRule)
+					response := f.response(form.Encode())
+					if response.Code != step.status {
+						t.Fatalf("状態: status=%d body=%s", response.Code, response.Body.String())
+					}
+					if step.status != http.StatusOK {
+						return
+					}
+					var body struct {
+						Decision bool     `json:"decision"`
+						Reasons  []string `json:"reasons"`
+					}
+					if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Decision != (step.reason == "") {
+						t.Fatalf("評価: body=%s err=%v", response.Body.String(), err)
+					}
+					if step.reason != "" && !slices.Equal(body.Reasons, []string{step.reason}) {
+						t.Fatalf("拒否の理由: got=%v want=%s", body.Reasons, step.reason)
+					}
+				})
+			}
+		})
+	}
+}
+
+//spec:covers REQ-OAUTH2-062: 設定から正式な両アダプターを経て HTTP の評価が上限で止まる
+//verify:operation ApproveResourceAccess: 許可の本文と、設定した固定窓の 429 の本文と再試行指示
+func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
+	for _, storage := range []string{"memory", "postgres"} {
+		t.Run(storage, func(t *testing.T) {
+			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "2", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60", "TRUSTED_PROXY_CIDRS": "192.0.2.1/32, 10.0.0.1/32"})
+			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
+				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
+				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}.Encode()
+			f.evaluate(t, form, false)
+			f.evaluate(t, form, false)
+			w := f.response(form, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1") })
+			var body map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+				t.Fatal(err)
+			}
+			if w.Code != http.StatusTooManyRequests || body["error"] != "rate_limited" || body["retry_after_seconds"] != float64(60) || w.Header().Get("Retry-After") != "60" || w.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("設定した予算: status=%d headers=%v body=%v", w.Code, w.Header(), body)
+			}
+		})
+	}
+}
+
+// 公開モジュールの正式なアダプターを Assemble し、モデルとタプルは管理 HTTP 契約から入れる。
+func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]string) *resourceLoadFixture {
+	tb.Helper()
+	env := map[string]string{"PERSISTENCE": storage, "ISSUER": "https://load.example", "KEY_PROVIDER": "local"}
+	maps.Copy(env, settings)
+	maps.Copy(env, cleartexttest.StaticEnv(tb))
+	if storage == "postgres" {
+		env["DATABASE_URL"] = pgtest.Require(tb).Config().ConnString()
+	}
+	loader := NewConfigLoader(func(key string) string { return env[key] })
+	shared, api := LoadSharedConfig(loader), LoadAPIConfig(loader)
+	if err := loader.Err(); err != nil {
+		tb.Fatal(err)
+	}
+	deps, err := Assemble(context.Background(), shared)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(deps.Close)
+	if err := deps.Tenancy.EnsureDefault(context.Background(), deps.SigningKeys, time.Now().UTC()); err != nil {
+		tb.Fatal(err)
+	}
+	tenant, err := deps.Tenancy.TenantRepo.FindByRealm(context.Background(), "default")
+	if err != nil || tenant == nil {
+		tb.Fatalf("テナント: %v", err)
+	}
+	ctx := tenantports.WithTenant(context.Background(), tenant, shared.Issuer+"/realms/default", "/realms/default")
+	f := &resourceLoadFixture{
+		deps: deps, e: echo.New(), ctx: ctx, tenantID: tenant.ID,
+		agentID: pgfixtures.NewUUID(tb), agentClient: pgfixtures.NewUUID(tb), evaluator: pgfixtures.NewUUID(tb), secret: "load-secret",
+	}
+	f.resource = "https://resource.example/" + f.evaluator + "/"
+	now := time.Now().UTC()
+	owner := &userdomain.User{
+		ID: pgfixtures.NewUUID(tb), TenantID: tenant.ID, PreferredUsername: pgfixtures.UniqueID("load-owner"),
+		Roles: []string{"admin"}, PasswordHash: "unused", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
+	}
+	if err := deps.IdManagement.UserRepo.Save(ctx, owner); err != nil {
+		tb.Fatal(err)
+	}
+	if err := deps.IdManagement.AgentRepo.Save(ctx, &agentdomain.Agent{
+		ID: f.agentID, TenantID: tenant.ID, Name: f.agentClient,
+		OwnerUserID: owner.ID, Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		tb.Fatal(err)
+	}
+	hash := oauthdomain.HashClientSecret(f.secret)
+	for _, client := range []string{f.agentClient, f.evaluator} {
+		if err := deps.OAuth2.ClientRepo.Save(ctx, &oauthdomain.OAuth2Client{
+			TenantID: tenant.ID, ClientID: client,
+			ClientType: spec.ClientConfidential, ClientSecretHash: &hash, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
+			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: "PS256",
+			GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			tb.Fatal(err)
+		}
+	}
+	saved, err := deps.OAuth2.ClientRepo.FindByID(ctx, tenant.ID, f.evaluator)
+	if err != nil || saved == nil || saved.ClientSecretHash == nil || !oauthdomain.VerifyClientSecret(f.secret, *saved.ClientSecretHash) || saved.TokenEndpointAuthMethod != oauthdomain.AuthMethodClientSecretBasic {
+		tb.Fatalf("評価クライアントの認証情報の往復: client=%v err=%v", saved != nil, err)
+	}
+	if _, err := deps.OAuth2.ClientRepo.ListClientSecretCredentials(ctx, f.evaluator); err != nil {
+		tb.Fatalf("評価クライアントの認証情報の一覧: %v", err)
+	}
+	serverID := pgfixtures.NewUUID(tb)
+	if err := deps.OAuth2.McpResourceServerRepo.Save(ctx, &oauthdomain.McpResourceServer{
+		ID: serverID, TenantID: tenant.ID,
+		Resource: f.resource, Name: f.evaluator, State: oauthdomain.McpResourceServerActive,
+		Scopes: []string{"tools:read"}, ClientID: f.evaluator,
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		tb.Fatal(err)
+	}
+	f.signer = registerResourceLoadRoutes(tb, f.e, deps, shared, api)
+	authn, err := deps.Authentication.SessionManager.Create(ctx, owner.ID, []string{"pwd"}, now)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	f.adminCookie = &http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID}
+	admin := func(path string, body any) {
+		tb.Helper()
+		raw, err := json.Marshal(body)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, shared.Issuer+"/realms/default"+path, strings.NewReader(string(raw)))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", shared.Issuer)
+		request.Header.Set(support.CSRFHeader, "load-csrf")
+		request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "load-csrf"})
+		request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID})
+		recorder := httptest.NewRecorder()
+		f.e.ServeHTTP(recorder, request)
+		if recorder.Code/100 != 2 {
+			tb.Fatalf("前提の投入 %s: %d %s", path, recorder.Code, recorder.Body.String())
+		}
+	}
+	admin("/api/admin/v1/mcp-assignments", map[string]any{"writes": []map[string]any{{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": f.agentID,
+	}}})
+	return f
+}
+
+// registerResourceLoadRoutes は組み立てを本番と同じ HTTP の入口へ登録し、トークンの署名器を返す。
+func registerResourceLoadRoutes(tb testing.TB, e *echo.Echo, deps *Dependencies, shared SharedConfig, api APIConfig) oauthports.TokenIssuer {
+	tb.Helper()
+	signer := oauth2.NewJWTSigner(shared.Issuer, deps.SigningKeys.KeyStore)
+	deps.OAuth2.TokenIssuer, deps.OAuth2.TokenIntrospector = signer, oauth2.NewJWTSigner(shared.Issuer, deps.SigningKeys.KeyStore)
+	deps.OAuth2.Authorizer = AssembleAuthorizer(shared)
+	deps.Authentication.SessionManager = deps.Authentication.NewSessionManager()
+	// ログ出力先の速度を測らず、イベントの直列化と監査 DB への追記は本番と同じにする。
+	deps.OAuth2.EventSink = resourceLoadSink{}
+	emit := deps.NewEmitFunc(logging.Default())
+	observations, err := metrics.NewMetrics("resource-load", "")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	tb.Cleanup(func() {
+		if err := observations.Shutdown(context.Background()); err != nil {
+			tb.Error(err)
+		}
+	})
+	e.Use(support.MetricsMiddleware(observations))
+	httpadapter.Register(e, httpadapter.Deps{
+		Issuer: shared.Issuer, TenantRepo: deps.Tenancy.TenantRepo,
+		Contract: spec.CurrentRuntimeContract(), RateLimiter: deps.RateLimit.NewRateLimiter(api.RateLimits), Emit: emit, Metrics: observations,
+		TrustedProxies: api.TrustedProxies,
+		Tenancy:        deps.Tenancy, IdManagement: deps.IdManagement, Authentication: deps.Authentication, OAuth2: deps.OAuth2,
+		ApiTokens: deps.ApiTokens, SigningKeys: deps.SigningKeys, AccessControl: deps.AccessControl, SharedSignals: deps.SharedSignals,
+	})
+	return signer
+}
+
+func (f *resourceLoadFixture) evaluate(tb testing.TB, form string, revoked bool) {
+	tb.Helper()
+	assertResourceLoadResponse(tb, f.response(form), revoked)
+}
+
+func assertResourceLoadResponse(tb testing.TB, w *httptest.ResponseRecorder, revoked bool) {
+	tb.Helper()
+	var body struct {
+		Decision bool     `json:"decision"`
+		Reasons  []string `json:"reasons"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || body.Decision {
+		tb.Fatalf("評価: status=%d body=%s error=%v want=%v", w.Code, w.Body.String(), err, false)
+	}
+	reason := "approval_required"
+	if revoked {
+		reason = "token_rejected"
+	}
+	if len(body.Reasons) != 1 || body.Reasons[0] != reason {
+		tb.Fatalf("失効の拒否: %s", w.Body.String())
+	}
+}
+
+func (f *resourceLoadFixture) response(form string, mutate ...func(*http.Request)) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(http.MethodPost, "https://load.example/realms/default/resource-access/approval", strings.NewReader(form))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetBasicAuth(f.evaluator, f.secret)
+	for _, change := range mutate {
+		change(r)
+	}
+	w := httptest.NewRecorder()
+	f.e.ServeHTTP(w, r)
+	return w
+}
+
+type resourceLoadSink struct{}
+
+func (resourceLoadSink) Emit(_ context.Context, event spec.DomainEvent) error {
+	raw, err := spec.MarshalDomainEvent(event)
+	if err != nil {
+		return err
+	}
+	_, err = io.Discard.Write(raw)
+	return err
+}
+
+func resourceLoadDPoPKey(tb testing.TB) (*rsa.PrivateKey, map[string]any, string) {
+	tb.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	jwk := map[string]any{"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes()), "kty": "RSA", "n": base64.RawURLEncoding.EncodeToString(key.N.Bytes())}
+	raw, err := json.Marshal(jwk)
+	if err != nil {
+		tb.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return key, jwk, base64.RawURLEncoding.EncodeToString(sum[:])
+}
+
+func resourceLoadProof(tb testing.TB, key *rsa.PrivateKey, jwk map[string]any, htu, ath, id string) string {
+	tb.Helper()
+	header, err := json.Marshal(map[string]any{"typ": "dpop+jwt", "alg": "PS256", "jwk": jwk})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	claims, err := json.Marshal(map[string]any{"htm": "POST", "htu": htu, "ath": ath, "iat": time.Now().Unix(), "jti": id})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	input := base64.RawURLEncoding.EncodeToString(header) + "." + base64.RawURLEncoding.EncodeToString(claims)
+	digest := sha256.Sum256([]byte(input))
+	signature, err := rsa.SignPSS(rand.Reader, key, crypto.SHA256, digest[:], &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash})
+	if err != nil {
+		tb.Fatal(err)
+	}
+	return input + "." + base64.RawURLEncoding.EncodeToString(signature)
+}

@@ -5,7 +5,7 @@ import {
   updateStateMachineBlocks,
 } from './state-machines.ts'
 
-const fixture = 'backend/demo/testdata/DemoLifecycle.statemachine.json'
+const fixture = 'idmagic/demo/testdata/DemoLifecycle.statemachine.json'
 const machine = {
   name: 'DemoLifecycle',
   states: [

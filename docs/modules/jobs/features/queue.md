@@ -33,7 +33,7 @@
 
 `worker` が取得すると `queued` から `running` へ遷移する。実行に失敗した場合、`attempts` が `max_attempts` 未満ならバックオフを伴って `queued` に戻り、上限に達していれば配信不能を表す `failed` へ遷移する。リースを持つ `worker` が止まり、リースの期限を過ぎた `running` のジョブは、別の `worker` が取得し直す。`succeeded`、`failed`、`canceled` は不可逆の終端状態である。
 
-<!-- spec:state-machine backend/jobs/testdata/JobLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/jobs/testdata/JobLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

@@ -1,5 +1,4 @@
 # Go
-/idmagic
 /idmagic-relay
 /idmagic-worker
 *.exe
@@ -22,16 +21,16 @@ coverage-func.txt
 /.easyssf/
 
 # Node / frontend
-frontend/node_modules/
-frontend/dist/
+idmagic/frontend/node_modules/
+idmagic/frontend/dist/
 node_modules/
 /node_modules
-frontend/coverage/
+idmagic/frontend/coverage/
 # dist は Go が埋め込むので、画面をビルドしていない checkout でも空のまま残す。
 mcpgateway/frontend/dist/*
 !mcpgateway/frontend/dist/.gitkeep
 # Scratch directory the TanStack route generator writes routeTree.gen.ts through.
-frontend/.tanstack/
+idmagic/frontend/.tanstack/
 
 # Env / secrets
 .env

@@ -20,7 +20,7 @@
 | モジュール | 変わりうる設計判断を内部へ隠し、責務と公開契約を定める実装の単位。仕様文書との対応は論理アーキテクチャの責務表で宣言する | Tenancy |
 | 値オブジェクト | 識別子ではなく値で比較する型。正規化、比較、妥当性の判定を一か所で定義する | ユーザー名 |
 | 状態遷移表（マトリクス形式） | 行に状態、列に操作を並べ、すべてのセルに結果を書く表 | [状態遷移](#状態遷移)の三つ目の表 |
-| 機能スライス | 一つの機能の単位。機能仕様 `features/<feature>.md` と、対応するコードのディレクトリ `backend/<module>/<feature>/` からなる。コードのディレクトリはないこともある | `docs/modules/identity-management/features/user.md` と `backend/idmanagement/user/` |
+| 機能スライス | 一つの機能の単位。機能仕様 `features/<feature>.md` と、対応するコードのディレクトリ `idmagic/<module>/<feature>/` からなる。コードのディレクトリはないこともある | `docs/modules/identity-management/features/user.md` と `idmagic/idmanagement/user/` |
 
 ## TypeSpec の範囲
 
@@ -138,7 +138,7 @@ SCIM の RFC（RFC 7643 と RFC 7644）に倣い、次の H2 をこの順で一�
 #### 機能仕様とコード
 
 
-- 機能仕様 `features/<feature>.md` は、コードのディレクトリ `backend/<module>/<feature>/`（直下に `domain/` または `usecases/` を置くディレクトリ）に対応させる。
+- 機能仕様 `features/<feature>.md` は、コードのディレクトリ `idmagic/<module>/<feature>/`（直下に `domain/` または `usecases/` を置くディレクトリ）に対応させる。
 - 機能名からハイフンを除いた名前がコードのディレクトリの名前と一致すれば、対応とみなす（`trusted-device` と `trusteddevice`）。一致しないモジュール名は検査の設定に別名として書く。
 - コードのディレクトリには、対応する機能仕様を必ず置く *(checked)*。
 - コードのディレクトリのない機能にも、要件のまとまりがあれば機能仕様を置いてよい。その場合は、モジュールの設計の構成要素の表に、どのコードが実装するかを書く。
@@ -159,7 +159,7 @@ SCIM の RFC（RFC 7643 と RFC 7644）に倣い、次の H2 をこの順で一�
 機能仕様の `## 状態遷移` の節では、各状態機械に H3 見出しを付け、その下に三つの表をこの順で置く。
 三つの表は、状態機械の一次情報 `testdata/<Machine>.statemachine.json` から生成する。
 
-- 見出しの下の説明の後に `<!-- spec:state-machine backend/<package>/testdata/<Machine>.statemachine.json -->` と `<!-- /spec:state-machine -->` を置く。その区間は `mise run generate-spec-from-testdata` が生成し、手で編集しない。区間のない状態機械と、一次情報とずれた区間は `mise run check-spec` が拒否する *(checked)*。
+- 見出しの下の説明の後に `<!-- spec:state-machine idmagic/<package>/testdata/<Machine>.statemachine.json -->` と `<!-- /spec:state-machine -->` を置く。その区間は `mise run generate-spec-from-testdata` が生成し、手で編集しない。区間のない状態機械と、一次情報とずれた区間は `mise run check-spec` が拒否する *(checked)*。
 - 一次情報の `name` は H3 見出しと一致する *(checked)*。一次情報は `states`（`name`、`kind`、`meaning`）、`transitions`（`from`、`event`、`guard`、`to`、`effects`）、`operations`、`matrix` を持つ。`matrix` は状態ごとに操作から結果の配列への対応を持ち、結果は `{"kind": "transition", "to": …}`、`{"kind": "noop"}`、`{"kind": "refusal", "response": …}` のどれかに任意の `condition` を添える。表の行の順序は `states` と `transitions` と `matrix` の順序に従う。
 - 一次情報は、その状態機械のモデルテストを持つパッケージの `testdata` に置く。テストのない状態機械は、[モジュール](../modules/README.md#モジュール)の表が示すモジュールの根のパッケージの `testdata` に置き、テストを加えるときにテストのパッケージへ移す。テストは文書の Markdown を読まない *(checked)*。
 - 表の間に説明を挟まない。説明は区間の前に書く。
@@ -305,10 +305,10 @@ SCIM の RFC（RFC 7643 と RFC 7644）に倣い、次の H2 をこの順で一�
 - 理由の欄は判断であり、`理由` という欄の名前は使えない *(checked)*。
 - 担保手段の欄は書かない。
   要件からコードへの追跡は、テストの `//spec:covers` と生成サイトの Traceability で行う。
-  個別の ID の言及は `rg -n -F -- <ID> docs spec backend frontend` で探し、テストが観測する結果を読む。
+  個別の ID の言及は `rg -n -F -- <ID> docs spec idmagic mcpgateway` で探し、テストが観測する結果を読む。
   言及だけでは到達と被覆の証拠にならない。
   既存の担保手段の欄は、その機能を書き直すときに消す。
-  残っている間は、各値が `backend/` の Go のテスト以外のソースで宣言されていることを検査する *(checked)*。
+  残っている間は、各値が `idmagic/` の Go のテスト以外のソースで宣言されていることを検査する *(checked)*。
 - 要判断の欄は書かない。仕様には現在の挙動を要件として書き、未決の点は issue として起票する。既存の要判断の欄は、その機能を書き直すときに issue へ移す。
 - 上位の要件の欄は Markdown のリンクとし、リンク先の文書と見出しが存在しなければならない *(checked)*。
 - タイトルは、要件が保証する結果を、主語と述語のそろった一文で書く。基本の形は「〈条件〉の〈対象〉の〈操作〉は、〈結果〉」である。行為者の能力（「管理者は〜できる」）や名詞句（「〜の正規化」）にしない。一文に収まらない要件は分ける。
@@ -395,7 +395,7 @@ SCIM の RFC（RFC 7643 と RFC 7644）に倣い、次の H2 をこの順で一�
 ### 実行可能な具体例と派生表示
 
 - 例は、実装に隣接する `testdata/*.examples.json` を一次情報にして生成することを優先する。一次情報は各例の `id`、`title`、`given`、`input`、`expected` からなる JSON 配列である。
-- `<feature>.feature.md` の親の `Rule` の下に `<!-- spec:examples backend/<module>/<feature>/.../testdata/<name>.examples.json -->` と `<!-- /spec:examples -->` を置く。その区間は `mise run generate-spec-from-testdata` が生成し、手で編集しない。
+- `<feature>.feature.md` の親の `Rule` の下に `<!-- spec:examples idmagic/<module>/<feature>/.../testdata/<name>.examples.json -->` と `<!-- /spec:examples -->` を置く。その区間は `mise run generate-spec-from-testdata` が生成し、手で編集しない。
 - `mise run check-spec` は一次情報との差を拒否する *(checked)*。
 - 生成した EX にも通常の検査を適用し、データを実行して期待結果を表明するテストを要する。テストの `//spec:covers` にその EX の ID を追加する。
 - 実装から得た出力を期待結果として自動採用しない。

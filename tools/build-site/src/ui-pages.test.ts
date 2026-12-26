@@ -288,8 +288,8 @@ export interface FileRouteTypes {
       }
     `
     const sources = new Map([
-      ['frontend/src/routes/__root.tsx', 'createRootRoute({})'],
-      ['frontend/src/routes/admin/users_/$id/edit.tsx', source],
+      ['idmagic/frontend/src/routes/__root.tsx', 'createRootRoute({})'],
+      ['idmagic/frontend/src/routes/admin/users_/$id/edit.tsx', source],
     ])
     const routes = routeDeclarations(tree, sources)
     expect(routes).toEqual([

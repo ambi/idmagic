@@ -4,7 +4,7 @@ package upstreamoauth
 import (
 	"net/http"
 
-	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_memory"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_postgres"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"

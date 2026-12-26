@@ -8,7 +8,7 @@
 | --- | --- |
 | 責務 | `User` の作成、管理者による一覧と更新、必須操作の付与、無効化と再有効化、削除の予約と復元、完全削除、プロフィール属性の検証 |
 | 行為者 | 管理者（`Administrator`）、フェデレーションのログインを処理する `Authentication` |
-| コードの機能スライス | `backend/idmanagement/user` |
+| コードの機能スライス | `idmagic/idmanagement/user` |
 | 扱わないもの | 本人によるセルフサービスは[アカウントのセルフサービス](account.md)、CSV による一括の作成と更新は[ユーザー CSV](user-csv.md)、管理 API の認可は[管理 API の認可](admin-access.md)が扱う |
 
 状態を変える操作（無効化と再有効化、削除の予約、復元、完全削除）は、章[ユーザーのライフサイクルの操作](user.lifecycle.md)に置く。
@@ -76,7 +76,7 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 この状態機械の復元は、稼働中のデータベースで削除予約を取り消す操作を指す。
 バックアップから削除前のデータを戻す操作は含まず、その操作で PII が戻らないことも保証しない（[バックアップとの相互作用](../../../design/data/lifecycle.md#バックアップとの相互作用)）。
 
-<!-- spec:state-machine backend/idmanagement/internal/handlers_http/testdata/UserLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/idmanagement/internal/handlers_http/testdata/UserLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

@@ -11,10 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext/cleartexttest"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
-	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
-	pgtest "github.com/ambi/idmagic/backend/shared/storage/testing_postgres"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_postgres"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/testing_contract"

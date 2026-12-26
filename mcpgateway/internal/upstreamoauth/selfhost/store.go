@@ -9,10 +9,10 @@ import (
 	"os"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/security/envelope_cleartext"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_crypto"
-	"github.com/ambi/idmagic/backend/shared/security/envelope_openbao"
-	sharedpg "github.com/ambi/idmagic/backend/shared/storage/db_postgres"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
+	"github.com/ambi/idmagic/idmagic/shared/security/envelope_openbao"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth"
 	"github.com/jackc/pgx/v5/pgxpool"
 )

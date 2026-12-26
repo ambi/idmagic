@@ -92,7 +92,7 @@ services:
     volumes:
       - ${CONFORMANCE_BIN_DIR}/idmagic:/app/idmagic:ro
       - ../docker/data-master-keyset.dev.json:/run/secrets/data-master-keyset.json:ro
-      - ../../seed:/app/seed:ro
+      - ../../idmagic/seed:/app/seed:ro
       - ../../spec:/app/spec:ro
       - relay-ca:/relay-ca:ro
     networks:
@@ -161,7 +161,7 @@ services:
     environment:
       BACKEND_ADDRESS: http://idmagic-api:8081
     volumes:
-      - ../../frontend/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ../../idmagic/frontend/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${CONFORMANCE_UI_DIR}:/srv:ro
     networks:
       - default

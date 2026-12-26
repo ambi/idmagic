@@ -19,7 +19,7 @@ import (
 	"cel.dev/cel-go/cel"
 	"cel.dev/cel-go/common/types"
 
-	"github.com/ambi/idmagic/backend/shared/protocol/jsonobject"
+	"github.com/ambi/idmagic/idmagic/shared/protocol/jsonobject"
 )
 
 // Outcome は規則の結果である。

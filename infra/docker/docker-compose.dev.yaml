@@ -116,7 +116,7 @@ services:
 
   frontend:
     build:
-      context: ../../frontend
+      context: ../../idmagic/frontend
       dockerfile: Dockerfile
       args:
         VITE_DEMO_LOGIN_ENABLED: "true"

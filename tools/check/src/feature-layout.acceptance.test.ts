@@ -141,9 +141,9 @@ async function featureLayoutWorkspace(): Promise<string> {
     'docs/modules/demo/features/task.md': `${SPECIFICATION}\n## 実現方式\n\n### アーキテクチャ\n\nタスクを保存する。\n`,
 
     'docs/modules/demo/features/task.feature.md': EXAMPLES,
-    'backend/demo/task/domain/task.go':
+    'idmagic/demo/task/domain/task.go':
       'package domain\n\ntype Task struct{}\n\nfunc (t Task) Open() bool { return true }\n',
-    'backend/demo/task/domain/task_test.go': [
+    'idmagic/demo/task/domain/task_test.go': [
       'package domain',
       '',
       '//spec:covers EX-DEMO-002-01: 開いたタスクを一覧に含める',
@@ -551,12 +551,12 @@ describe('機能仕様の規則の書式', () => {
 
   it('maps a code slice to a feature slice specification inside a group', async () => {
     const root = await featureLayoutWorkspace()
-    await write(root, 'backend/demo/note/usecases/note.go', 'package usecases\n')
+    await write(root, 'idmagic/demo/note/usecases/note.go', 'package usecases\n')
     const result = await runCheck(root, 'specification-rules')
     expect(result.code).not.toBe(0)
     expect(result.output).toContain(
-      'backend/demo/note has no feature slice specification under docs/modules/demo/',
+      'idmagic/demo/note has no feature slice specification under docs/modules/demo/',
     )
-    expect(result.output).not.toContain('backend/demo/task has no feature slice specification')
+    expect(result.output).not.toContain('idmagic/demo/task has no feature slice specification')
   })
 })

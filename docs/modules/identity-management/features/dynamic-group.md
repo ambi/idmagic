@@ -8,7 +8,7 @@
 | --- | --- |
 | 責務 | 規則の保存、有効化と無効化、プレビュー、全件の再評価、User の変更に伴う再評価 |
 | 行為者 | 管理者、再評価のジョブ |
-| コードの機能スライス | `backend/idmanagement/group` |
+| コードの機能スライス | `idmagic/idmanagement/group` |
 | 扱わないもの | Group そのものと手動の所属は[グループ](group.md)が、評価に使う User の属性の定義は[ユーザー](user.md#属性の定義)が、ジョブの実行と再試行は `Jobs` が扱う |
 
 ## モデル
@@ -31,7 +31,7 @@
 全件の再評価は、`queued` から `running` を経て、`succeeded` または `failed` で終わる。
 失敗した再評価は、`Jobs` の試行の上限まで `queued` に戻してやり直す。
 
-<!-- spec:state-machine backend/idmanagement/testdata/DynamicMembershipEvaluationLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/idmanagement/testdata/DynamicMembershipEvaluationLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

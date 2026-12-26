@@ -39,7 +39,7 @@
 
 利用そのものは状態を変えない。期限内の照合が成功するたびに verifier を回転させて `last_used_at` を進め、cookie を再発行するが、レコードは `Active` のままである。
 
-<!-- spec:state-machine backend/authentication/testdata/TrustedDeviceLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/authentication/testdata/TrustedDeviceLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

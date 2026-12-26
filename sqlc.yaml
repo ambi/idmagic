@@ -6,11 +6,11 @@ version: "2"
 sql:
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/shared/idempotency/db_postgres"
+    queries: "idmagic/shared/idempotency/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/shared/idempotency/db_postgres"
+        out: "idmagic/shared/idempotency/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -24,11 +24,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/application/internal/db_postgres"
+    queries: "idmagic/application/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/application/internal/db_postgres"
+        out: "idmagic/application/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -42,11 +42,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/wsfederation/internal/db_postgres"
+    queries: "idmagic/wsfederation/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/wsfederation/internal/db_postgres"
+        out: "idmagic/wsfederation/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -60,11 +60,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/oauth2/internal/db_postgres"
+    queries: "idmagic/oauth2/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/oauth2/internal/db_postgres"
+        out: "idmagic/oauth2/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -78,11 +78,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/audit/internal/db_postgres"
+    queries: "idmagic/audit/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/audit/internal/db_postgres"
+        out: "idmagic/audit/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -96,11 +96,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/saml/internal/db_postgres"
+    queries: "idmagic/saml/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/saml/internal/db_postgres"
+        out: "idmagic/saml/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -114,11 +114,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/db_postgres"
+    queries: "idmagic/authentication/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/db_postgres"
+        out: "idmagic/authentication/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -132,11 +132,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/password/db_postgres"
+    queries: "idmagic/authentication/internal/password/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/password/db_postgres"
+        out: "idmagic/authentication/internal/password/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -150,11 +150,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/totp/db_postgres"
+    queries: "idmagic/authentication/internal/totp/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/totp/db_postgres"
+        out: "idmagic/authentication/internal/totp/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -168,11 +168,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/webauthn/db_postgres"
+    queries: "idmagic/authentication/internal/webauthn/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/webauthn/db_postgres"
+        out: "idmagic/authentication/internal/webauthn/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -186,11 +186,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/mfa/db_postgres"
+    queries: "idmagic/authentication/internal/mfa/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/mfa/db_postgres"
+        out: "idmagic/authentication/internal/mfa/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -204,11 +204,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/session/db_postgres"
+    queries: "idmagic/authentication/internal/session/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/session/db_postgres"
+        out: "idmagic/authentication/internal/session/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -222,11 +222,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/securitynotification/db_postgres"
+    queries: "idmagic/authentication/internal/securitynotification/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/securitynotification/db_postgres"
+        out: "idmagic/authentication/internal/securitynotification/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -240,11 +240,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/trusteddevice/db_postgres"
+    queries: "idmagic/authentication/internal/trusteddevice/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/trusteddevice/db_postgres"
+        out: "idmagic/authentication/internal/trusteddevice/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -258,11 +258,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/signinrisk/db_postgres"
+    queries: "idmagic/authentication/internal/signinrisk/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/signinrisk/db_postgres"
+        out: "idmagic/authentication/internal/signinrisk/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -276,11 +276,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/recovery/db_postgres"
+    queries: "idmagic/authentication/internal/recovery/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/recovery/db_postgres"
+        out: "idmagic/authentication/internal/recovery/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -294,11 +294,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/sourcing/internal/scim/db_postgres"
+    queries: "idmagic/sourcing/internal/scim/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/sourcing/internal/scim/db_postgres"
+        out: "idmagic/sourcing/internal/scim/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -312,11 +312,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/sourcing/internal/directory/db_postgres"
+    queries: "idmagic/sourcing/internal/directory/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/sourcing/internal/directory/db_postgres"
+        out: "idmagic/sourcing/internal/directory/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -330,11 +330,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/apitoken/internal/db_postgres"
+    queries: "idmagic/apitoken/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/apitoken/internal/db_postgres"
+        out: "idmagic/apitoken/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -348,11 +348,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/idgovernance/internal/db_postgres"
+    queries: "idmagic/idgovernance/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/idgovernance/internal/db_postgres"
+        out: "idmagic/idgovernance/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -366,11 +366,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/idmanagement/internal/user/db_postgres"
+    queries: "idmagic/idmanagement/internal/user/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/idmanagement/internal/user/db_postgres"
+        out: "idmagic/idmanagement/internal/user/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -384,11 +384,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/idmanagement/internal/group/db_postgres"
+    queries: "idmagic/idmanagement/internal/group/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/idmanagement/internal/group/db_postgres"
+        out: "idmagic/idmanagement/internal/group/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -402,11 +402,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/idmanagement/internal/agent/db_postgres"
+    queries: "idmagic/idmanagement/internal/agent/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/idmanagement/internal/agent/db_postgres"
+        out: "idmagic/idmanagement/internal/agent/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -420,11 +420,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/tenancy/internal/db_postgres"
+    queries: "idmagic/tenancy/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/tenancy/internal/db_postgres"
+        out: "idmagic/tenancy/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -438,11 +438,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/jobs/internal/db_postgres"
+    queries: "idmagic/jobs/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/jobs/internal/db_postgres"
+        out: "idmagic/jobs/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -456,11 +456,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/signingkeys/internal/db_postgres"
+    queries: "idmagic/signingkeys/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/signingkeys/internal/db_postgres"
+        out: "idmagic/signingkeys/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -474,11 +474,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/datakeys/internal/db_postgres"
+    queries: "idmagic/datakeys/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/datakeys/internal/db_postgres"
+        out: "idmagic/datakeys/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -492,11 +492,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/provisioning/internal/db_postgres"
+    queries: "idmagic/provisioning/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/provisioning/internal/db_postgres"
+        out: "idmagic/provisioning/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -510,11 +510,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/authentication/internal/federation/db_postgres"
+    queries: "idmagic/authentication/internal/federation/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/authentication/internal/federation/db_postgres"
+        out: "idmagic/authentication/internal/federation/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -528,11 +528,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/workloadidentity/internal/db_postgres"
+    queries: "idmagic/workloadidentity/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/workloadidentity/internal/db_postgres"
+        out: "idmagic/workloadidentity/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -546,11 +546,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/sharedsignals/internal/db_postgres"
+    queries: "idmagic/sharedsignals/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/sharedsignals/internal/db_postgres"
+        out: "idmagic/sharedsignals/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -564,11 +564,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/accesscontrol/internal/db_postgres"
+    queries: "idmagic/accesscontrol/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/accesscontrol/internal/db_postgres"
+        out: "idmagic/accesscontrol/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -582,11 +582,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/shared/ratelimit/db_postgres"
+    queries: "idmagic/shared/ratelimit/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/shared/ratelimit/db_postgres"
+        out: "idmagic/shared/ratelimit/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -600,11 +600,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/idmanagement/internal/db_postgres"
+    queries: "idmagic/idmanagement/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/idmanagement/internal/db_postgres"
+        out: "idmagic/idmanagement/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -618,11 +618,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/shared/security/salts_postgres"
+    queries: "idmagic/shared/security/salts_postgres"
     gen:
       go:
         package: "salts_postgres"
-        out: "backend/shared/security/salts_postgres"
+        out: "idmagic/shared/security/salts_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -636,11 +636,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/cmd/idmagic-batch/internal/restorecheck/db_postgres"
+    queries: "idmagic/cmd/idmagic-batch/internal/restorecheck/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/cmd/idmagic-batch/internal/restorecheck/db_postgres"
+        out: "idmagic/cmd/idmagic-batch/internal/restorecheck/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -654,11 +654,11 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema: "infra/schema/postgres.sql"
-    queries: "backend/signinpolicy/internal/db_postgres"
+    queries: "idmagic/signinpolicy/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/signinpolicy/internal/db_postgres"
+        out: "idmagic/signinpolicy/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false

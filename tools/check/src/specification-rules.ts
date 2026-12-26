@@ -9,10 +9,10 @@ import { ruleBodies, type RuleBody } from './gherkin-scenarios.ts'
 
 export type Finding = { path: string; line: number; message: string }
 
-/** `backend/` と `mcpgateway/` の Go で宣言された名前。`qualified` は `型.メソッド` と `パッケージ名.名前`。 */
+/** `idmagic/` と `mcpgateway/` の Go で宣言された名前。`qualified` は `型.メソッド` と `パッケージ名.名前`。 */
 export type GoDeclarations = { names: Set<string>; qualified: Set<string> }
 
-/** 機能スライスのコードのディレクトリ。`backend/<module>/<name>/` の直下に層のディレクトリを持つ。 */
+/** 機能スライスのコードのディレクトリ。`idmagic/<module>/<name>/` の直下に層のディレクトリを持つ。 */
 export type CodeSlice = { module: string; name: string; path: string }
 
 /** コードのモジュール名から、ハイフンを除いても一致しない文書のモジュール名への対応。 */
@@ -103,7 +103,7 @@ export function verifyRuleFields(
         findings.push({
           path,
           line,
-          message: `${body.id} guarantee \`${symbol}\` is not declared in backend/ or mcpgateway/`,
+          message: `${body.id} guarantee \`${symbol}\` is not declared in idmagic/ or mcpgateway/`,
         })
       }
     }
@@ -380,7 +380,7 @@ export function goDeclarations(files: Array<{ path: string; source: string }>): 
 }
 
 /**
- * `backend/` の下のディレクトリ一覧から機能スライスのコードのディレクトリを取り出す。
+ * `idmagic/` の下のディレクトリ一覧から機能スライスのコードのディレクトリを取り出す。
  * `directories` はリポジトリ相対のパスで、層のディレクトリ（`domain`、`usecases`）まで含む。
  */
 export function codeSlices(directories: string[]): CodeSlice[] {
@@ -390,9 +390,9 @@ export function codeSlices(directories: string[]): CodeSlice[] {
     const [root, module, ...rest] = directory.split('/')
     const visibility = rest[0] === 'internal' ? 'internal/' : ''
     const [name, layer] = visibility ? rest.slice(1) : rest
-    if (root !== 'backend' || !module || !name || !layer || !LAYER_DIRECTORIES.has(layer)) continue
+    if (root !== 'idmagic' || !module || !name || !layer || !LAYER_DIRECTORIES.has(layer)) continue
     if (LAYER_DIRECTORIES.has(name)) continue
-    const path = `backend/${module}/${visibility}${name}`
+    const path = `idmagic/${module}/${visibility}${name}`
     slices.set(path, { module, name, path })
   }
   return [...slices.values()].sort((left, right) => left.path.localeCompare(right.path))

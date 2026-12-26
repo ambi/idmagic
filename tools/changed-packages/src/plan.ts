@@ -21,8 +21,8 @@ export type Plan = {
 const DEPENDENCY_INPUTS = new Set([
   'go.mod',
   'go.sum',
-  'frontend/package.json',
-  'frontend/bun.lock',
+  'idmagic/frontend/package.json',
+  'idmagic/frontend/bun.lock',
   'mcpgateway/frontend/package.json',
   'mcpgateway/frontend/bun.lock',
   'tools/package.json',
@@ -32,14 +32,12 @@ const DEPENDENCY_INPUTS = new Set([
 
 /** Top-level areas some layer owns. A change elsewhere may affect every layer. */
 const OWNED = [
-  'backend/',
+  'idmagic/',
   'mcpgateway/',
-  'frontend/',
   'tools/',
   'docs/',
   'infra/',
   'spec/',
-  'seed/',
   '.agents/',
   '.claude/',
 ]
@@ -89,7 +87,7 @@ export function planChange(
       all: impact.all,
       packages: impact.packages,
     },
-    ui: owning('ui', 'frontend/'),
+    ui: owning('ui', 'idmagic/frontend/'),
     gatewayUI: owning('gatewayUI', 'mcpgateway/frontend/'),
     tools: owning('tools', 'tools/'),
   }

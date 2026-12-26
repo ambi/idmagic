@@ -3,11 +3,11 @@ import { isRawSqlTarget, rawSqlCalls } from './raw-sql.ts'
 
 describe('isRawSqlTarget', () => {
   it('targets hand-written Go under backend', () => {
-    expect(isRawSqlTarget('backend/jobs/db_postgres/postgres.go')).toBe(true)
+    expect(isRawSqlTarget('idmagic/jobs/db_postgres/postgres.go')).toBe(true)
   })
 
   it('skips tests and code outside backend', () => {
-    expect(isRawSqlTarget('backend/jobs/db_postgres/postgres_test.go')).toBe(false)
+    expect(isRawSqlTarget('idmagic/jobs/db_postgres/postgres_test.go')).toBe(false)
     expect(isRawSqlTarget('tools/check/src/raw-sql.ts')).toBe(false)
   })
 })

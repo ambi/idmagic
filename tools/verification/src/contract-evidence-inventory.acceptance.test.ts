@@ -29,7 +29,7 @@ test('CLI は予定するファイルと Git 差分から参照不足を保存�
           },
         },
       }),
-      'backend/demo/handlers_http/routes.go': `package demo
+      'idmagic/demo/handlers_http/routes.go': `package demo
 func Register(g *echo.Group) { g.GET("/demo", handleReadDemo) }
 func handleReadDemo(c *echo.Context) error { return c.JSON(http.StatusOK, value) }
 `,
@@ -64,28 +64,28 @@ func handleReadDemo(c *echo.Context) error { return c.JSON(http.StatusOK, value)
       ])
       expect(code, stdout + stderr).toBe(0)
     }
-    await run(['--changed', '--base-revision', 'HEAD', '--target', 'backend/shared/new/value.go'])
+    await run(['--changed', '--base-revision', 'HEAD', '--target', 'idmagic/shared/new/value.go'])
     const report = join(root, '.verification/contract-evidence-preflight.json')
     expect(await Bun.file(report).exists()).toBe(true)
     expect(await Bun.file(report).json()).toMatchObject({
       baseRevision: 'HEAD',
       changedFiles: [],
-      targets: ['backend/shared/new/value.go'],
+      targets: ['idmagic/shared/new/value.go'],
       missingReferences: ['ReadDemo'],
       execution: 'not-collected',
     })
-    await mkdir(join(root, 'backend/shared/new'), { recursive: true })
-    await writeFile(join(root, 'backend/shared/new/value.go'), 'package new\n')
+    await mkdir(join(root, 'idmagic/shared/new'), { recursive: true })
+    await writeFile(join(root, 'idmagic/shared/new/value.go'), 'package new\n')
     await writeFile(
-      join(root, 'backend/demo/handlers_http/read_test.go'),
+      join(root, 'idmagic/demo/handlers_http/read_test.go'),
       '//verify:operation ReadDemo: 本文と状態コード\nfunc TestRead(t *testing.T) {}\n',
     )
     await run(['--changed', '--base-revision', 'HEAD'])
     const declared = await Bun.file(report).json()
-    expect(declared.changedFiles).toContain('backend/shared/new/value.go')
+    expect(declared.changedFiles).toContain('idmagic/shared/new/value.go')
     expect(declared.missingReferences).toEqual([])
     expect(declared.operations[0].references).toEqual([
-      { path: 'backend/demo/handlers_http/read_test.go', name: 'TestRead' },
+      { path: 'idmagic/demo/handlers_http/read_test.go', name: 'TestRead' },
     ])
     expect(declared.execution).toBe('not-collected')
     await run([])

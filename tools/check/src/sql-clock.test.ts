@@ -139,16 +139,16 @@ describe('checkSqlClock', () => {
   it('sqlc.yaml が宣言するクエリのファイルだけを読む', async () => {
     const root = await workspace({
       'sqlc.yaml':
-        'version: "2"\nsql:\n  - schema: schema.sql\n    queries: backend/a/db_postgres\n',
+        'version: "2"\nsql:\n  - schema: schema.sql\n    queries: idmagic/a/db_postgres\n',
       'schema.sql': 'CREATE TABLE t (id TEXT, expires_at TIMESTAMPTZ);\n',
-      'backend/a/db_postgres/q.sql':
+      'idmagic/a/db_postgres/q.sql':
         '-- name: Live :many\nSELECT id FROM t WHERE expires_at <= now();\n',
-      'backend/b/migration.sql': 'SELECT id FROM t WHERE expires_at <= now();\n',
+      'idmagic/b/migration.sql': 'SELECT id FROM t WHERE expires_at <= now();\n',
     })
     const outcome = await checkSqlClock(createWorkspaceSnapshot(root))
     expect(outcome.ok).toBe(false)
     expect(outcome.lines).toEqual([
-      'fail  backend/a/db_postgres/q.sql: Live reads the database clock with now() outside an assigned value; pass the time as a query parameter',
+      'fail  idmagic/a/db_postgres/q.sql: Live reads the database clock with now() outside an assigned value; pass the time as a query parameter',
     ])
   })
 })

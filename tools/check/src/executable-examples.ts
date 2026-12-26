@@ -105,7 +105,7 @@ export function updateExampleBlocks(
     }
     const path = match[1] ?? ''
     if (
-      !/^(?:backend|mcpgateway|frontend|tools)\/[A-Za-z0-9_./-]+\/testdata\/[A-Za-z0-9_.-]+\.examples\.json$/.test(
+      !/^(?:idmagic|mcpgateway|tools)\/[A-Za-z0-9_./-]+\/testdata\/[A-Za-z0-9_.-]+\.examples\.json$/.test(
         path,
       ) ||
       path.split('/').some((part) => part === '..' || part === '.')

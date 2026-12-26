@@ -151,7 +151,7 @@ export function changedOperations(
 ): Set<string> {
   const production = files.filter(
     (file) =>
-      file.startsWith('backend/') &&
+      file.startsWith('idmagic/') &&
       file.endsWith('.go') &&
       !file.endsWith('_test.go') &&
       !file.includes('/testing_') &&
@@ -191,10 +191,10 @@ export function moduleDependencies(
 ): Map<string, Set<string>> {
   const dependencies = new Map<string, Set<string>>()
   for (const file of files) {
-    if (!file.path.startsWith('backend/') || file.path.endsWith('_test.go')) continue
+    if (!file.path.startsWith('idmagic/') || file.path.endsWith('_test.go')) continue
     const module = file.path.split('/')[1]!
     const imports = dependencies.get(module) ?? new Set<string>()
-    for (const occurrence of file.source.split(`"${modulePath}/backend/`).slice(1)) {
+    for (const occurrence of file.source.split(`"${modulePath}/idmagic/`).slice(1)) {
       const target = occurrence.slice(0, occurrence.indexOf('"')).split('/')[0]
       if (target && target !== module) imports.add(target)
     }

@@ -24,7 +24,7 @@
 テナントは `Active` で通常稼働し、無効化で正規ロケーションへのすべての要求を止め、再開で `Active` に戻る。
 テナントを物理削除する操作はない。
 
-<!-- spec:state-machine backend/tenancy/internal/handlers_http/testdata/TenantLifecycle.statemachine.json -->
+<!-- spec:state-machine idmagic/tenancy/internal/handlers_http/testdata/TenantLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |
