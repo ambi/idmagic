@@ -264,21 +264,6 @@ export async function waitForText(view: Page, text: string, timeoutMs = 10_000):
   throw new Error(`timeout waiting for text: ${text}\n  ${await describePageState(view)}`)
 }
 
-export async function waitForInputValue(
-  view: Page,
-  value: string,
-  timeoutMs = 10_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    const found = await view.evaluate(`(() => [...document.querySelectorAll('input, textarea')]
-      .some((input) => input.value === ${JSON.stringify(value)}))()`)
-    if (found === true) return
-    await Bun.sleep(POLL_INTERVAL_MS)
-  }
-  throw new Error(`timeout waiting for input value: ${value}`)
-}
-
 export async function setInputValue(
   view: Page,
   selector: string,
