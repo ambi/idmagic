@@ -266,6 +266,38 @@ func TestAuthorizeFirstPartyClientSkipsConsent(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-OAUTH2-005: 画面での操作なしにコードか login_required を返す要求は、別のタブのトランザクションの Cookie を書き換えも消しもせず、操作を求める要求だけが設定する。
+func TestAuthorizeWithoutInteractionKeepsTheTransactionOfAnotherTab(t *testing.T) {
+	signedIn := &authdomain.AuthenticationContext{UserID: "user_alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+	firstParty := url.Values{"client_id": {authFirstPartyClientID}, "scope": {"openid profile idmagic.admin"}}
+	for name, tc := range map[string]struct {
+		authn    *authdomain.AuthenticationContext
+		query    url.Values
+		location string
+		cookie   bool
+	}{
+		"code":           {signedIn, firstParty, "code=", false},
+		"login_required": {nil, url.Values{"prompt": {"none"}}, "error=login_required", false},
+		"login":          {nil, url.Values{}, "/login", true},
+		"consent":        {signedIn, url.Values{}, "/consent", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, _ := newAuthorizeTestServer(t, tc.authn, nil)
+			rec := runAuthorize(t, e, authorizeQuery(tc.query))
+			if location := rec.Header().Get("Location"); !strings.Contains(location, tc.location) {
+				t.Fatalf("Location=%q, want %q", location, tc.location)
+			}
+			touched := false
+			for _, cookie := range rec.Result().Cookies() {
+				touched = touched || strings.HasSuffix(cookie.Name, "idmagic_transaction")
+			}
+			if touched != tc.cookie {
+				t.Fatalf("transaction cookie written=%v, want %v", touched, tc.cookie)
+			}
+		})
+	}
+}
+
 // Federated authentication completes outside the password handler. The resume
 // endpoint must continue the authorization transaction using the newly created
 // session and issue a code for a first-party client.
