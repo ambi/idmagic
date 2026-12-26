@@ -10,6 +10,14 @@ type Group = keyof typeof ciJobs
 type Decision = { selected: boolean; reasons: string[] }
 export type CIPlan = { groups: Record<Group, Decision> }
 
+/** 群ごとに示す理由の上限。計画はジョブの出力で渡すので、全パスを並べると GitHub の大きさの上限を超える。 */
+const MAX_REASONS = 20
+
+function summarize(reasons: string[]): string[] {
+  if (reasons.length <= MAX_REASONS) return reasons
+  return [...reasons.slice(0, MAX_REASONS), `and ${reasons.length - MAX_REASONS} more`]
+}
+
 export function planCI(paths: string[] | null): CIPlan {
   const groups: CIPlan['groups'] = {
     go: { selected: false, reasons: [] },
@@ -49,9 +57,10 @@ export function planCI(paths: string[] | null): CIPlan {
   for (const decision of Object.values(groups)) {
     if (!decision.selected) {
       decision.reasons = excluded.length
-        ? [`documentation only or unrelated group: ${excluded.join(', ')}`]
+        ? [`documentation only or unrelated group: ${summarize(excluded).join(', ')}`]
         : ['no changed input affects this group']
     }
+    decision.reasons = summarize(decision.reasons)
   }
   return { groups }
 }
