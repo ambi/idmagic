@@ -241,12 +241,14 @@ func (e *AgentObservationReopened) EventType() string     { return "AgentObserva
 func (e *AgentObservationReopened) OccurredAt() time.Time { return e.At }
 
 type AgentOwnerChanged struct {
-	At                  time.Time `json:"-"`
-	TenantID            string    `json:"tenantId"`
-	ActorUserID         string    `json:"actorUserId"`
-	AgentID             string    `json:"agentId"`
-	PreviousOwnerUserID string    `json:"previousOwnerUserId"`
-	NewOwnerUserID      string    `json:"newOwnerUserId"`
+	At                   time.Time `json:"-"`
+	TenantID             string    `json:"tenantId"`
+	ActorUserID          string    `json:"actorUserId"`
+	AgentID              string    `json:"agentId"`
+	PreviousOwnerUserID  string    `json:"previousOwnerUserId,omitempty"`
+	NewOwnerUserID       string    `json:"newOwnerUserId,omitempty"`
+	PreviousOwnerGroupID string    `json:"previousOwnerGroupId,omitempty"`
+	NewOwnerGroupID      string    `json:"newOwnerGroupId,omitempty"`
 }
 
 func (e *AgentOwnerChanged) EventType() string     { return "AgentOwnerChanged" }

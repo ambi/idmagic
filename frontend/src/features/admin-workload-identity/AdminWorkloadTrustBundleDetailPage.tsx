@@ -149,7 +149,7 @@ export function AdminWorkloadTrustBundleDetailPage({
 
   return (
     <AdminShell
-      active="workload-identity"
+      active="agents"
       actorUsername={actorUsername}
       title={bundle.name}
       description={t.pageDescription}

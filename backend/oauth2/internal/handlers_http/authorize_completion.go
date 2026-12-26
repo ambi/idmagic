@@ -8,6 +8,7 @@ import (
 
 	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
+	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	authorizationusecases "github.com/ambi/idmagic/backend/oauth2/internal/authorization/usecases"
 	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
@@ -16,6 +17,12 @@ import (
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 
 	"github.com/labstack/echo/v5"
+)
+
+const (
+	// delegationNotAssigned は、割当の不足による拒否を監査に残す理由である。
+	delegationNotAssigned            = "user or agent not assigned to the mcp server"
+	delegationNotAssignedDescription = "The user and the agent must both be assigned to the MCP server."
 )
 
 // completeAfterAuthn は認証済みセッションから OAuth フローの続きを決める。同意が必要な
@@ -112,18 +119,41 @@ func (d Deps) clientIsFirstParty(ctx context.Context, clientID string) bool {
 	return err == nil && client != nil && client.FirstParty
 }
 
-// evaluateClientAccess は、AI アプリなら割り当てを確かめずに、それ以外は割り当てを含めて、クライアントの
-// アプリケーションの関門を評価する。AI アプリの接続先の割当は、呼び出し側が先に確かめる。
+// evaluateClientAccess は、Agent に束縛したクライアントなら Agent の状態とサインインポリシーを、それ以外は
+// アプリケーションの関門を評価する。Agent の MCP サーバーの割当は、呼び出し側が確かめる。
 func (d Deps) evaluateClientAccess(
-	ctx context.Context, tenantID string, ai oauthusecases.AIAccess, clientID string,
+	ctx context.Context, tenantID string, agent *agentdomain.Agent, clientID string,
 	authn *authdomain.AuthenticationContext, clientIP string,
 ) (appdomain.ApplicationAccessDecision, error) {
-	if ai.AI() {
-		return d.AIApplications.Gate.EvaluateApplicationAccessWithoutAssignment(
-			ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, authn.UserID, authn, clientIP,
-		)
+	if agent != nil {
+		return d.Delegation.EvaluateSignIn(ctx, agent, clientID, authn, clientIP)
 	}
 	return d.EvaluateApplicationAccess(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID, authn.UserID, authn, clientIP)
+}
+
+// recordClientAccessDenied は、認可コードを出さない拒否を監査へ残す (REQ-OAUTH2-122、REQ-APPLICATION-009)。
+// Agent もアプリケーションもないクライアントの拒否は、対象を示せないので残さない。
+func (d Deps) recordClientAccessDenied(tenantID string, agent *agentdomain.Agent, applicationID, clientID, userID, reason string) {
+	if d.Emit == nil {
+		return
+	}
+	now := time.Now().UTC()
+	if agent != nil {
+		d.Emit(&oauthdomain.AgentDelegationDenied{
+			At: now, TenantID: tenantID, AgentID: agent.ID, ClientID: clientID, UserID: userID, Reason: reason,
+		})
+		return
+	}
+	if applicationID == "" {
+		return
+	}
+	if reason == "" {
+		reason = "subject not assigned to application"
+	}
+	d.Emit(&appdomain.AppAccessDeniedByPolicy{
+		At: now, TenantID: tenantID, ApplicationID: applicationID,
+		Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: userID, Reason: reason,
+	})
 }
 
 // issueCode は割当ゲートを通った利用者に認可コードを発行し、クライアントへの応答を返す。
@@ -146,29 +176,30 @@ func (d Deps) issueCode(
 		if req.Resource != nil {
 			resource = *req.Resource
 		}
-		// AI アプリは、割り当ての代わりに接続先の割当で判定し、満たせば状態とポリシーだけを評価する (REQ-OAUTH2-122)。
-		ai, err := d.AIApplications.Check(ctx, tenantID, req.ClientID, authn.UserID, resource)
+		// Agent は、アプリケーションの割り当ての代わりに MCP サーバーの割当で判定する (REQ-OAUTH2-122)。
+		agent, err := d.Delegation.Agent(ctx, tenantID, req.ClientID)
 		if err != nil {
 			return authorizationNext{}, err
 		}
-		if ai.Error == "invalid_target" {
-			return respondNext(authorizationErrorResponse(req, iss, "invalid_target", "The AI application must request a resource.")), nil
-		}
-		if ai.Error != "" {
-			if d.Emit != nil {
-				d.Emit(&appdomain.AppAccessDeniedByPolicy{
-					At: time.Now().UTC(), TenantID: tenantID, ApplicationID: ai.Application,
-					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID, Reason: "subject not assigned to the connection",
-				})
+		if agent != nil {
+			refusal, err := d.Delegation.CheckAssignments(ctx, agent, authn.UserID, resource)
+			if err != nil {
+				return authorizationNext{}, err
 			}
-			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to use this connection from the AI application.")), nil
+			if refusal == "invalid_target" {
+				return respondNext(authorizationErrorResponse(req, iss, refusal, "The agent must request the resource of an MCP server.")), nil
+			}
+			if refusal != "" {
+				d.recordClientAccessDenied(tenantID, agent, "", req.ClientID, authn.UserID, delegationNotAssigned)
+				return respondNext(authorizationErrorResponse(req, iss, refusal, delegationNotAssignedDescription)), nil
+			}
 		}
-		decision, err := d.evaluateClientAccess(ctx, tenantID, ai, req.ClientID, authn, c.RealIP())
+		decision, err := d.evaluateClientAccess(ctx, tenantID, agent, req.ClientID, authn, c.RealIP())
 		if err != nil {
 			return authorizationNext{}, err
 		}
 		if decision.StepUpRequired {
-			if d.Emit != nil {
+			if d.Emit != nil && decision.ApplicationID != "" {
 				d.Emit(&appdomain.AppStepUpRequired{
 					At: time.Now().UTC(), TenantID: tenantID, ApplicationID: decision.ApplicationID,
 					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID,
@@ -187,16 +218,7 @@ func (d Deps) issueCode(
 			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The application's sign-in policy requirements were not met.")), nil
 		}
 		if !decision.Allowed {
-			reason := decision.Reason
-			if reason == "" {
-				reason = "subject not assigned to application"
-			}
-			if d.Emit != nil && decision.ApplicationID != "" {
-				d.Emit(&appdomain.AppAccessDeniedByPolicy{
-					At: time.Now().UTC(), TenantID: tenantID, ApplicationID: decision.ApplicationID,
-					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID, Reason: reason,
-				})
-			}
+			d.recordClientAccessDenied(tenantID, agent, decision.ApplicationID, req.ClientID, authn.UserID, decision.Reason)
 			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to access this application.")), nil
 		}
 	}
@@ -228,22 +250,20 @@ func (d Deps) issueCode(
 
 // narrowAuthorizationScopes は、接続先を指す認可の要求の段階のスコープを、認証した利用者と要求したクライアントの
 // Agent の現在の割当に絞って要求に保存する (REQ-OAUTH2-124)。同意の画面と認可コードは絞った範囲を使う。
-// 何も残らなければ、割当のない AI アプリの利用者には access_denied を (REQ-OAUTH2-122)、ほかには invalid_scope を
+// 何も残らなければ、割当のない Agent の代理には access_denied を (REQ-OAUTH2-122)、ほかには invalid_scope を
 // 返す。stop が true のときは、返した遷移で認可を終える。
 func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.AuthorizationRequest, userID string) (authorizationNext, bool, error) {
 	if req.Resource == nil {
 		return authorizationNext{}, false, nil
 	}
 	iss := tenantports.Issuer(ctx, d.Issuer)
+	agent, err := d.Delegation.Agent(ctx, req.TenantID, req.ClientID)
+	if err != nil {
+		return authorizationNext{}, false, err
+	}
 	var requestingAgentID string
-	if d.AgentRepo != nil {
-		agent, err := d.AgentRepo.FindByClientID(ctx, req.TenantID, req.ClientID)
-		if err != nil {
-			return authorizationNext{}, false, err
-		}
-		if agent != nil {
-			requestingAgentID = agent.ID
-		}
+	if agent != nil {
+		requestingAgentID = agent.ID
 	}
 	narrower := oauthusecases.TierScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
 	requested := strings.Fields(req.Scope)
@@ -255,12 +275,15 @@ func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.Au
 		return authorizationNext{}, false, err
 	}
 	if !oauthusecases.GrantsResourceAccess(narrowed) {
-		ai, err := d.AIApplications.Check(ctx, req.TenantID, req.ClientID, userID, *req.Resource)
-		if err != nil {
-			return authorizationNext{}, false, err
-		}
-		if ai.Error != "" {
-			return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The user is not allowed to use this connection from the AI application.")), true, nil
+		if agent != nil {
+			refusal, err := d.Delegation.CheckAssignments(ctx, agent, userID, *req.Resource)
+			if err != nil {
+				return authorizationNext{}, false, err
+			}
+			if refusal != "" {
+				d.recordClientAccessDenied(req.TenantID, agent, "", req.ClientID, userID, delegationNotAssigned)
+				return respondNext(authorizationErrorResponse(req, iss, refusal, delegationNotAssignedDescription)), true, nil
+			}
 		}
 		return respondNext(authorizationErrorResponse(req, iss, "invalid_scope", "The user is assigned none of the requested scopes of the resource.")), true, nil
 	}

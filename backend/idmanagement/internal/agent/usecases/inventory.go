@@ -8,7 +8,6 @@ import (
 	"time"
 
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
-	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
 	tenantports "github.com/ambi/idmagic/backend/tenancy/ports"
 )
 
@@ -77,7 +76,7 @@ func ListAgentInventory(ctx context.Context, deps AdminAgentDeps, filter Invento
 	for _, observation := range confirmed {
 		observationsByAgent[*observation.ConfirmedAgentID] = append(observationsByAgent[*observation.ConfirmedAgentID], observation)
 	}
-	owners := map[string]agentdomain.OwnerStatus{}
+	owners := map[agentOwner]agentdomain.OwnerStatus{}
 	entries := make([]InventoryEntry, 0, len(agents))
 	for _, agent := range agents {
 		clientIDs, err := agentClientIDs(ctx, deps, tenantID, agent.ID)
@@ -88,12 +87,12 @@ func ListAgentInventory(ctx context.Context, deps AdminAgentDeps, filter Invento
 		if err != nil {
 			return nil, err
 		}
-		ownerStatus, ok := owners[agent.OwnerUserID]
+		ownerStatus, ok := owners[ownerOf(agent)]
 		if !ok {
-			if ownerStatus, err = readOwnerStatus(ctx, deps, tenantID, agent.OwnerUserID); err != nil {
+			if ownerStatus, err = deps.owners().Status(ctx, agent); err != nil {
 				return nil, err
 			}
-			owners[agent.OwnerUserID] = ownerStatus
+			owners[ownerOf(agent)] = ownerStatus
 		}
 		facts := agentdomain.InventoryFacts{
 			Agent: agent, OwnerStatus: ownerStatus, ClientIDs: clientIDs, MissingClientIDs: missing,
@@ -122,25 +121,4 @@ func missingClientIDs(ctx context.Context, deps AdminAgentDeps, tenantID string,
 		}
 	}
 	return missing, nil
-}
-
-// readOwnerStatus は所有者の状態を読む。別のテナントの User と削除済みの User は、同じテナントに
-// 存在しない所有者として扱う。
-func readOwnerStatus(ctx context.Context, deps AdminAgentDeps, tenantID, ownerUserID string) (agentdomain.OwnerStatus, error) {
-	owner, err := deps.UserRepo.FindBySub(ctx, ownerUserID)
-	if err != nil {
-		return "", err
-	}
-	if owner == nil || owner.TenantID != tenantID || owner.IsDeleted() {
-		return agentdomain.OwnerStatusMissing, nil
-	}
-	switch owner.Lifecycle.EffectiveStatus() {
-	case idmdomain.UserStatusActive:
-		return agentdomain.OwnerStatusActive, nil
-	case idmdomain.UserStatusPendingDeletion:
-		return agentdomain.OwnerStatusPendingDeletion, nil
-	case idmdomain.UserStatusDisabled:
-		return agentdomain.OwnerStatusDisabled, nil
-	}
-	return agentdomain.OwnerStatusMissing, nil
 }

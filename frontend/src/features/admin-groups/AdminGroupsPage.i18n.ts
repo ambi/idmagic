@@ -63,10 +63,10 @@ export const adminGroupsDictionary = defineDictionary(
     groupDescriptionPlaceholder: 'エンジニアリングチーム',
     membershipType: '所属タイプ',
     memberType: '成員の種類',
-    memberTypeUser: '人の Group',
-    memberTypeAgent: 'エージェントの Group',
+    memberTypeUser: '人のグループ',
+    memberTypeAgent: 'エージェントのグループ',
     memberTypeHelp:
-      'エージェントの Group は手動の所属だけで、ロールを持ちません。接続先の割り当てで複数の Agent をまとめて扱うために使います。',
+      'エージェントのグループは手動の所属だけで、ロールを持ちません。MCP サーバーの割り当てで複数のエージェントをまとめて扱うために使います。',
     agentMembersHeading: 'Agent（{count}）',
     noAgentMembers: 'Agent はいません。',
     selectAgentToAddAria: '追加する Agent',
@@ -314,7 +314,7 @@ export const adminGroupsDictionary = defineDictionary(
     memberTypeUser: 'People group',
     memberTypeAgent: 'Agent group',
     memberTypeHelp:
-      'Agent groups use manual membership only and have no roles. Use them to assign connections to several agents at once.',
+      'Agent groups use manual membership only and have no roles. Use them to assign MCP servers to several agents at once.',
     agentMembersHeading: 'Agents ({count})',
     noAgentMembers: 'No agents.',
     selectAgentToAddAria: 'Agent to add',

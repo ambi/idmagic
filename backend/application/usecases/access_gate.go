@@ -92,81 +92,18 @@ func (g *AccessGate) AllowsContinuedUse(
 	return err == nil && reason == "", err
 }
 
-// ApplicationIDForBinding は binding が属する Application の ID を返す。カタログ外なら空を返す。
-// OAuth2 が、クライアントが AI アプリとして許可されたアプリケーションかを確かめるのに使う (REQ-OAUTH2-122)。
-func (g *AccessGate) ApplicationIDForBinding(ctx context.Context, tenantID string, bindingType appdomain.ApplicationProtocolType, bindingKey string) (string, error) {
+// BoundApplicationActive は、binding が属する Application が有効かを返す。カタログ外の binding では true を返す。
+// 割り当てを確かめないので、呼び出し側が割り当ての代わりの確認 (Agent では MCP サーバーの割当、REQ-OAUTH2-122) を
+// 済ませる。読み取りの失敗は error として返す。
+func (g *AccessGate) BoundApplicationActive(ctx context.Context, tenantID string, bindingType appdomain.ApplicationProtocolType, bindingKey string) (bool, error) {
 	if g.ApplicationRepo == nil {
-		return "", nil
-	}
-	app, err := g.ApplicationRepo.FindByProtocol(ctx, tenantID, bindingType, bindingKey)
-	if err != nil || app == nil {
-		return "", err
-	}
-	return app.ID, nil
-}
-
-// OIDCApplicationIDs は、ids のうち同じテナントの OIDC のアプリケーションの ID を返す。接続先が AI アプリとして
-// 許可できるかを確かめ、削除したアプリケーションを許可の一覧から除くのに使う (REQ-OAUTH2-121)。
-func (g *AccessGate) OIDCApplicationIDs(ctx context.Context, tenantID string, ids []string) (map[string]bool, error) {
-	found := map[string]bool{}
-	if g.ApplicationRepo == nil {
-		return found, nil
-	}
-	for _, id := range ids {
-		app, err := g.ApplicationRepo.FindByID(ctx, tenantID, id)
-		if err != nil {
-			return nil, err
-		}
-		if app != nil && app.TenantID == tenantID && app.Protocol != nil && app.Protocol.Type == appdomain.ApplicationProtocolOIDC {
-			found[id] = true
-		}
-	}
-	return found, nil
-}
-
-// EvaluateApplicationAccessWithoutAssignment は、割り当てを確かめずに、アプリケーションが有効かと
-// サインインポリシーだけを評価する (REQ-APPLICATION-011)。呼び出し側は、割り当ての代わりの確認
-// (AI アプリでは接続先の割当、REQ-OAUTH2-122) を済ませてから呼ぶ。カタログ外の binding は拒否する。
-func (g *AccessGate) EvaluateApplicationAccessWithoutAssignment(
-	ctx context.Context,
-	tenantID string,
-	bindingType appdomain.ApplicationProtocolType,
-	bindingKey, sub string,
-	authn policydomain.SignInAuthentication,
-	clientIP string,
-) (appdomain.ApplicationAccessDecision, error) {
-	if g.ApplicationRepo == nil {
-		return appdomain.ApplicationAccessDecision{Reason: "applications are unavailable"}, nil
+		return true, nil
 	}
 	app, err := g.ApplicationRepo.FindByProtocol(ctx, tenantID, bindingType, bindingKey)
 	if err != nil {
-		return appdomain.ApplicationAccessDecision{}, err
-	}
-	if app == nil {
-		return appdomain.ApplicationAccessDecision{Reason: "application not found"}, nil
-	}
-	if app.Status != appdomain.ApplicationActive {
-		return appdomain.ApplicationAccessDecision{ApplicationID: app.ID, Reason: "application is disabled"}, nil
-	}
-	return g.evaluatePolicy(ctx, tenantID, app, authn, clientIP)
-}
-
-// AllowsContinuedUseWithoutAssignment は、割り当てを確かめずに、発行済みのトークンのアプリケーションが
-// 有効かだけを答える。呼び出し側が割り当ての代わりの確認を済ませる。カタログ外の binding は許可しない。
-func (g *AccessGate) AllowsContinuedUseWithoutAssignment(
-	ctx context.Context,
-	tenantID string,
-	bindingType appdomain.ApplicationProtocolType,
-	bindingKey string,
-) (bool, error) {
-	if g.ApplicationRepo == nil {
-		return false, nil
-	}
-	app, err := g.ApplicationRepo.FindByProtocol(ctx, tenantID, bindingType, bindingKey)
-	if err != nil || app == nil {
 		return false, err
 	}
-	return app.Status == appdomain.ApplicationActive, nil
+	return app == nil || app.Status == appdomain.ApplicationActive, nil
 }
 
 // assignmentGate は、アプリケーションが有効で subject (本人 + 所属グループ) が割り当てを持つかを

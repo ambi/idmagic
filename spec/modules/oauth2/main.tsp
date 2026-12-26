@@ -1053,7 +1053,13 @@ model CreateAdminOAuth2ClientError422 {
   @body body: CreateAdminOAuth2ClientError422Body;
 }
 
-@doc("管理者が、自身のテナントにクライアントを作成する。")
+model CreateAdminOAuth2ClientError409 {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.ProtocolAlreadyRegisteredError;
+}
+
+@doc("管理者が、自身のテナントにクライアントを作成する。`client_id_metadata_document` の URL がすでにテナントのクライアントなら 409 を返す。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["oauth-clients:write"])
 @TypeSpec.OpenAPI.operationId("CreateAdminOAuth2Client")
 @route("/api/admin/v1/clients")
@@ -1061,7 +1067,7 @@ model CreateAdminOAuth2ClientError422 {
 op CreateAdminOAuth2Client(
   ...IdMagic.Contract.IdempotencyHeaders,
   @body body: IdMagic.Contract.AdminOAuth2ClientCreateRequest
-): CreateAdminOAuth2ClientSuccess_201 | CreateAdminOAuth2ClientError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminOAuth2ClientError403 | CreateAdminOAuth2ClientError422 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
+): CreateAdminOAuth2ClientSuccess_201 | CreateAdminOAuth2ClientError400 | IdMagic.Contract.AuthenticationRequiredResponse | CreateAdminOAuth2ClientError403 | CreateAdminOAuth2ClientError409 | CreateAdminOAuth2ClientError422 | IdMagic.Contract.IdempotencyInvalidRequestResponse | IdMagic.Contract.IdempotencyInProgressResponse | IdMagic.Contract.IdempotencyReusedResponse;
 
 model UpdateAdminOAuth2ClientSuccess_200 {
   ...IdMagic.Contract.ETagHeaders;
@@ -2131,6 +2137,38 @@ op PutAdminAgentGuardrailPolicy(
 op DeleteAdminAgentGuardrailPolicy(
   @path agent_id: string
 ): AgentGuardrailDeleted_204 | IdMagic.Contract.AuthenticationRequiredResponse | AgentGuardrailWriteError403 | AgentGuardrailAgentNotFound404;
+
+model AgentSignInPolicySuccess_200 {
+  ...IdMagic.Contract.ETagHeaders;
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.AgentSignInPolicyResponse;
+}
+
+model AgentSignInPolicyValidationError400 {
+  @statusCode statusCode: 400;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.InvalidRequestError | IdMagic.Contract.InvalidSignInPolicyError;
+}
+
+@doc("管理者が、Agent のサインインのポリシーを読む。Agent の規則、テナントのデフォルト、実際に適用される規則を返す（REQ-OAUTH2-142）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["agents:read"])
+@TypeSpec.OpenAPI.operationId("GetAdminAgentSignInPolicy")
+@route("/api/admin/v1/agents/{agent_id}/sign-in-policy")
+@get
+op GetAdminAgentSignInPolicy(
+  @path agent_id: string
+): AgentSignInPolicySuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | AgentGuardrailReadError403 | AgentGuardrailAgentNotFound404;
+
+@doc("管理者が、Agent のサインインのポリシーを置き換える。空の規則はテナントのデフォルトに戻す（REQ-OAUTH2-142）。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["agents:write"])
+@TypeSpec.OpenAPI.operationId("UpdateAdminAgentSignInPolicy")
+@route("/api/admin/v1/agents/{agent_id}/sign-in-policy")
+@put
+op UpdateAdminAgentSignInPolicy(
+  ...IdMagic.Contract.IfMatchHeaders,
+  @path agent_id: string,
+  @body body: IdMagic.Contract.AgentSignInPolicyRequest
+): AgentSignInPolicySuccess_200 | AgentSignInPolicyValidationError400 | IdMagic.Contract.AuthenticationRequiredResponse | AgentGuardrailWriteError403 | AgentGuardrailAgentNotFound404 | IdMagic.Contract.PreconditionFailedResponse;
 
 @doc("管理者が、テナントのデフォルトのガードレールを読む。ポリシーがなければ `tenant_default` を省く。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["agents:read"])

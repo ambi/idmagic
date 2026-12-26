@@ -8,18 +8,15 @@ import { agentDeploymentValuesDictionary } from './agentDeploymentValues.i18n'
 export function AgentDeploymentValues({
   clientIDs,
   authMethod,
-  resources = [],
 }: {
   clientIDs: string[]
   authMethod?: string
-  resources?: string[]
 }) {
   const t = useDictionary(agentDeploymentValuesDictionary)
   const rows: [string, string, string[]][] = [
     ['client-id', t.clientId, clientIDs],
     ['token-endpoint', t.tokenEndpoint, [tenantTokenEndpoint()]],
     ['auth-method', t.authMethod, authMethod ? [authMethod] : []],
-    ['resources', t.resources, resources],
   ]
   return (
     <section aria-labelledby="agent-deployment-heading">

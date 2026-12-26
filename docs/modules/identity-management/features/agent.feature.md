@@ -23,7 +23,7 @@
   | EX-IDMANAGEMENT-009-02 | `kind` を指定しない | エラー "AgentKindRequiredError" | 区分は実行時のトークン発行可否を決めるため、デフォルト値で補わない (REQ-OAUTH2-050) |
   | EX-IDMANAGEMENT-009-03 | `kind` が既知のどの値でもない | エラー "InvalidAgentKindError" | 既知の値へ丸めない |
 
-## Rule: REQ-IDMANAGEMENT-073 Agent の登録は、名前を正規化し、同じテナントの `Active` の User だけを所有者に受け付ける
+## Rule: REQ-IDMANAGEMENT-073 Agent の登録は、名前を正規化し、同じテナントの責任を負える User か Group だけを所有者に受け付ける
 
 ### Example: EX-IDMANAGEMENT-073-01 所有者を省いた登録
 
@@ -91,7 +91,7 @@
 
 - Given Agent "deploy-bot" の所有者は "operator" である
 - When 管理者が所有者を "user_new" に変える
-- Then `AgentUpdated` の `changed_fields` は ["owner_sub"] であり、続けて変更前 "operator"、変更後 "user_new" の `AgentOwnerChanged` が発行される
+- Then `AgentUpdated` の `changed_fields` は ["owner"] であり、続けて変更前 "operator"、変更後 "user_new" の `AgentOwnerChanged` が発行される
 
 ### Example: EX-IDMANAGEMENT-075-02 何も変わらない更新
 
@@ -143,7 +143,7 @@
 - When 管理者が "deploy-bot" を削除する
 - Then 削除は `agent_killed` で拒否され、"deploy-bot" は残る
 
-## Rule: REQ-IDMANAGEMENT-082 所有者の User が `Active` でない Agent の再有効化は拒否する
+## Rule: REQ-IDMANAGEMENT-082 責任を負える所有者のいない Agent の再有効化は拒否する
 
 ### Example: EX-IDMANAGEMENT-082-01 所有者が無効化された Agent の再有効化
 

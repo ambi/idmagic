@@ -34,7 +34,6 @@ const context = {
   tenantIssuer: 'https://idp.example/realms/acme',
   tokenEndpoint: 'https://idp.example/realms/acme/token',
   clientID: 'client-1',
-  resources: ['https://docs.example/mcp'],
   maxTTLSeconds: 900,
 }
 
@@ -86,7 +85,7 @@ describe('workload subject', () => {
     expect(subjectPattern('custom', values({ custom: 'repo:*' }))).toBe('repo:*')
   })
 
-  //spec:covers REQ-IDMANAGEMENT-119: 形式の初期値は連携先の種別と発行者から決め、見分けられない発行者は直接入力にする。
+  //spec:covers REQ-IDMANAGEMENT-119: 形式の初期値は発行元の種別と発行者から決め、見分けられない発行者は直接入力にする。
   it('chooses the initial format from the provider', () => {
     expect(defaultSubjectFormat(bundle({}))).toBe('gitlab')
     expect(
@@ -105,7 +104,6 @@ describe('workload subject', () => {
     expect(gitlab).toContain(
       '-d client_assertion_type=urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
     )
-    expect(gitlab).toContain("--data-urlencode 'resource=https://docs.example/mcp'")
     expect(gitlab).toContain('--data-urlencode "client_assertion=$IDMAGIC_ID_TOKEN"')
 
     const kubernetes = tokenExample(
@@ -114,7 +112,7 @@ describe('workload subject', () => {
       context,
     )
     expect(kubernetes).toContain('audience: "https://idp.example/realms/acme"')
-    // 投影するトークンの期限は、検証する連携先の最大有効期間を超えない。
+    // 投影するトークンの期限は、検証する発行元の最大有効期間を超えない。
     expect(kubernetes).toContain('expirationSeconds: 900')
 
     const github = tokenExample('github', values({ githubBranch: 'main' }), {

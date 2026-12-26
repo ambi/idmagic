@@ -110,6 +110,7 @@ var auditEventCategoryTypes = map[string][]string{
 		"ConsentRevoked",
 		"AgentDelegationGranted",
 		"AgentDelegationRevoked",
+		"AgentDelegationDenied",
 	},
 	"token": {
 		"AuthorizationCodeIssued",

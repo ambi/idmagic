@@ -31,6 +31,8 @@ const agent: AdminAgent = {
 const flow = agentCreateFlowDictionary.en
 const wi = workloadIdentityFieldsDictionary.en
 
+const metadataURL = 'https://claude.ai/oauth/claude-code-client-metadata'
+
 const server: McpResourceServer = {
   tenant_id: 'tenant-1',
   id: 'server-1',
@@ -159,16 +161,101 @@ describe('AdminAgentCreatePage', () => {
     expect(window.location.assign).not.toHaveBeenCalled()
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105: 一つの送信で Agent、公開鍵のクライアント、束縛を作り、選んだ接続先には割当を作らず、接続先の画面への導線と配置先へ渡す値を示す。
-  it('creates the agent, its key client, and the binding, and links chosen connections without assigning', async () => {
+  //spec:covers REQ-IDMANAGEMENT-105: Claude Code を選ぶと、Agent、メタデータ文書の URL のクライアント、束縛を一つの送信で作り、環境に設定する値がないことと割当の画面への導線を示す。
+  it('registers Claude Code by its client metadata document and links to the assignments', async () => {
+    const calls = routedFetch()
+    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
+
+    expect(screen.getByLabelText(flow.authMetadata)).toBeChecked()
+    expect(screen.getByText(flow.metadataDescription)).toBeInTheDocument()
+    expect(screen.queryByLabelText(t.approvalLabel)).toBeNull()
+    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'Claude Code' } })
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+
+    expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
+    expect(calls.map((call) => new URL(call.url, 'http://x').pathname)).toEqual([
+      '/api/admin/v1/agents',
+      '/api/admin/v1/clients',
+      '/api/admin/v1/agents/agent-2/credentials',
+    ])
+    expect(calls[0]?.body).toEqual({ name: 'Claude Code', kind: 'autonomous' })
+    expect(calls[1]?.body).toEqual({
+      client_id_metadata_document: metadataURL,
+      scope: 'openid profile offline_access mcp',
+    })
+    expect(screen.getByText(flow.resultMetadata)).toBeInTheDocument()
+    expect(document.querySelector('#agent-deployment-values')).toBeNull()
+    expect(screen.getByRole('button', { name: flow.resultAssign }).getAttribute('href')).toEndWith(
+      '/admin/agents/agent-2/resources',
+    )
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-105: メタデータ文書の URL の直接入力は https だけを受け付け、入力した URL をクライアントにする。
+  it('accepts only an https metadata document URL', async () => {
+    const calls = routedFetch()
+    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'Other agent' } })
+    fireEvent.click(screen.getByLabelText(flow.metadataOther))
+    const url = screen.getByLabelText(flow.metadataUrlLabel)
+    const submit = screen.getByRole<HTMLButtonElement>('button', { name: t.register })
+    expect(submit.disabled).toBe(true)
+    fireEvent.change(url, { target: { value: 'http://agent.example/client.json' } })
+    expect(url.getAttribute('aria-invalid')).toBe('true')
+    expect(submit.disabled).toBe(true)
+    fireEvent.change(url, { target: { value: 'https://agent.example/client.json' } })
+    fireEvent.click(submit)
+    expect(await screen.findByText(flow.resultHeading)).toBeInTheDocument()
+    expect(calls[1]?.body).toMatchObject({
+      client_id_metadata_document: 'https://agent.example/client.json',
+    })
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-105: 所有者に Group を選ぶと owner_group_id だけを送り、エージェントのグループは候補に出さない。
+  it('registers an agent owned by a group', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    const bodies: unknown[] = []
+    stubGlobal(
+      'fetch',
+      mock((url: string, init?: RequestInit) => {
+        if (url.includes('/api/admin/v1/groups'))
+          return Promise.resolve(
+            response(200, {
+              groups: [
+                { id: 'g-1', name: 'platform', member_type: 'user' },
+                { id: 'g-2', name: 'platform bots', member_type: 'agent' },
+              ],
+            }),
+          )
+        bodies.push(JSON.parse(String(init?.body)))
+        return Promise.resolve(response(201, { ...agent, id: 'agent-2' }))
+      }),
+    )
+    await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
+    fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'team-bot' } })
+    fireEvent.click(screen.getByLabelText(flow.authLater))
+    fireEvent.click(screen.getByLabelText(t.ownerTypeGroup))
+    const owner = screen.getByRole('combobox', { name: t.ownerGroupLabel })
+    fireEvent.mouseDown(owner)
+    fireEvent.change(owner, { target: { value: 'plat' } })
+    fireEvent.click(await screen.findByRole('option', { name: 'platform' }))
+    expect(screen.queryByRole('option', { name: 'platform bots' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: t.register }))
+    await waitFor(() =>
+      expect(bodies).toEqual([{ name: 'team-bot', kind: 'autonomous', owner_group_id: 'g-1' }]),
+    )
+  })
+
+  //spec:covers REQ-IDMANAGEMENT-105: 一つの送信で Agent、公開鍵のクライアント、束縛を作り、割当の画面への導線と配置先へ渡す値を示す。
+  it('creates the agent, its key client, and the binding, and links to the assignments', async () => {
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
+    fireEvent.click(screen.getByLabelText(flow.authKey))
     fireEvent.change(screen.getByLabelText(flow.publicKeyLabel), { target: { value: publicJWK } })
-    fireEvent.click(screen.getByLabelText('Docs MCP'))
+    expect(screen.queryByLabelText('Docs MCP')).toBeNull()
     expect(document.querySelector('#agent-create-summary')).toHaveTextContent(
-      'Register "docs-bot", and let it authenticate with a public key. Prepare to use Docs MCP.',
+      'Register "docs-bot", and let it authenticate with a public key.',
     )
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
@@ -185,14 +272,13 @@ describe('AdminAgentCreatePage', () => {
       scope: 'openid profile mcp',
       jwks: { keys: [JSON.parse(publicJWK)] },
     })
-    expect(
-      screen.getByRole('link', { name: `${flow.resultAssign}: Docs MCP` }).getAttribute('href'),
-    ).toEndWith('/admin/mcp-resource-servers/server-1')
+    expect(screen.getByRole('button', { name: flow.resultAssign }).getAttribute('href')).toEndWith(
+      '/admin/agents/agent-2/resources',
+    )
     const config = document.querySelector('#agent-deployment-values')?.textContent ?? ''
     expect(config).toContain('agent-client')
     expect(config).toContain('/token')
     expect(config).toContain('private_key_jwt')
-    expect(config).toContain('https://docs.example/mcp')
     expect(document.body.textContent).not.toMatch(/OAuth2Client|\bbound\b|\bbinding\b/i)
     expect(config).not.toContain('agent-2')
   })
@@ -203,6 +289,7 @@ describe('AdminAgentCreatePage', () => {
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
+    fireEvent.click(screen.getByLabelText(flow.authKey))
     fireEvent.click(screen.getByLabelText(flow.keySourceJwksUri))
     expect(screen.queryByLabelText(flow.publicKeyLabel)).toBeNull()
     fireEvent.change(screen.getByLabelText(flow.jwksUriLabel), {
@@ -223,6 +310,7 @@ describe('AdminAgentCreatePage', () => {
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
+    fireEvent.click(screen.getByLabelText(flow.authKey))
     fireEvent.click(screen.getByLabelText(flow.keySourceJwksUri))
     const jwks = screen.getByLabelText(flow.jwksUriLabel)
     for (const value of ['http://keys.example/jwks.json', 'https://keys.example/jwks.json#k']) {
@@ -243,6 +331,7 @@ describe('AdminAgentCreatePage', () => {
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)
 
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'docs-bot' } })
+    fireEvent.click(screen.getByLabelText(flow.authKey))
     fireEvent.change(screen.getByLabelText(flow.publicKeyLabel), { target: { value: publicJWK } })
     fireEvent.click(screen.getByRole('button', { name: t.register }))
     expect(await screen.findByText('Binding failed.')).toBeInTheDocument()
@@ -256,13 +345,13 @@ describe('AdminAgentCreatePage', () => {
     expect(paths.filter((path) => path.endsWith('/credentials'))).toHaveLength(2)
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-119: SPIFFE の連携先では SPIFFE ID だけを求め、トラストドメインの一致するものだけで、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作る。
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-119: SPIFFE の発行元では SPIFFE ID だけを求め、トラストドメインの一致するものだけで、spiffe_jwt のクライアント、紐付け、関連付けを一度の送信で作る。
   it('registers an agent that authenticates with a SPIFFE ID', async () => {
     const calls = workloadFetch([
       trustBundle({ id: 'tb-1', name: 'SPIRE', profile: 'spiffe', trust_domain: 'example.org' }),
     ])
     await startWorkload('spiffe-bot')
-    // 連携先が一つだけなら選んだものとして扱う。
+    // 発行元が一つだけなら選んだものとして扱う。
     const spiffeID = await screen.findByLabelText(new RegExp(wi.spiffeIdLabel))
     expect(screen.queryByLabelText(wi.formatCustom)).toBeNull()
     expect(document.querySelector('#agent-create-summary')).toHaveTextContent(wi.summaryAuth)
@@ -293,7 +382,7 @@ describe('AdminAgentCreatePage', () => {
     expect(document.querySelector('#agent-deployment-values')?.textContent).toContain('spiffe_jwt')
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-119: 発行者から形式を見分けられない oidc の連携先では、主体のパターンを直接入力でき、例を示さない。
+  //spec:covers REQ-IDMANAGEMENT-105, REQ-IDMANAGEMENT-119: 発行者から形式を見分けられない oidc の発行元では、主体のパターンを直接入力でき、例を示さない。
   it('registers an agent with a subject pattern entered directly', async () => {
     const calls = workloadFetch([trustBundle({ id: 'tb-k8s', issuer: 'https://k8s.example' })])
     await startWorkload('k8s-bot')
@@ -312,22 +401,23 @@ describe('AdminAgentCreatePage', () => {
     expect(document.querySelector('#result-agent-example')).toBeNull()
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105: 登録画面は区分を選ばせず、autonomous で登録する。
-  it('registers an autonomous agent without offering the kind', async () => {
+  //spec:covers REQ-IDMANAGEMENT-105: 区分は「トークンの発行に人の承認を求める」のオンとオフで示し、オフを初期値、オンを supervised として登録する。
+  it('registers a supervised agent when human approval is turned on', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" />)
 
-    expect(screen.queryByLabelText(t.kindLabel)).toBeNull()
-    expect(screen.queryByText(t.kindSupervisedOption)).toBeNull()
     fireEvent.change(screen.getByLabelText(t.agentNameLabel), { target: { value: 'nightly-bot' } })
     fireEvent.click(screen.getByLabelText(flow.authLater))
+    const approval = screen.getByLabelText(t.approvalLabel)
+    expect(approval).not.toBeChecked()
+    fireEvent.click(approval)
     fireEvent.click(screen.getByRole('button', { name: t.register }))
 
-    await waitFor(() => expect(calls[0]?.body).toMatchObject({ kind: 'autonomous' }))
+    await waitFor(() => expect(calls[0]?.body).toMatchObject({ kind: 'supervised' }))
   })
 
-  //spec:covers REQ-IDMANAGEMENT-119, REQ-IDMANAGEMENT-105: GitHub の連携先では ID を含む主体を組み立てて関連付け、連携先を作らず、workflow の例を示す。
+  //spec:covers REQ-IDMANAGEMENT-119, REQ-IDMANAGEMENT-105: GitHub の発行元では ID を含む主体を組み立てて関連付け、発行元を作らず、workflow の例を示す。
   it('builds the GitHub Actions subject and shows the workflow example', async () => {
     const calls = workloadFetch([githubBundle({})])
     await startWorkload('deploy-bot')
@@ -363,7 +453,7 @@ describe('AdminAgentCreatePage', () => {
     expect(example).toContain('environment: "production"')
   })
 
-  //spec:covers REQ-IDMANAGEMENT-105: 有効な連携先がなければ登録画面へ案内し、送信を受け付けず、連携先を作らない。登録した後は読み直して続けられる。
+  //spec:covers REQ-IDMANAGEMENT-105: 有効な発行元がなければ登録画面へ案内し、送信を受け付けず、発行元を作らない。登録した後は読み直して続けられる。
   it('guides to provider registration instead of creating a provider', async () => {
     let bundles = [githubBundle({ status: 'disabled' })]
     const calls = workloadFetch(() => bundles)

@@ -1,24 +1,24 @@
-# Agent のリソース
+# Agent への MCP サーバーの割り当て
 
-この文書は、Agent のリソースの操作と状態を示す。
+この文書は、Agent への MCP サーバーの割り当ての操作と状態を示す。
 
 TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手で編集しない。
 
-[IdManagement](../README.md) / [ページ一覧](README.md) / Agent のリソース
+[IdManagement](../README.md) / [ページ一覧](README.md) / Agent への MCP サーバーの割り当て
 
 分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [Agent 管理](../../../reference/ui-pages/admin/agents/README.md)
 
 `admin-agent-resources`　`/admin/agents/$agentId/resources`
 
-接続先の利用段階を確認する
+Agent が使える MCP サーバーを割り当てる
 
 | 項目 | 内容 |
 | --- | --- |
 | 主担当 | [IdManagement](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | Agent 詳細 |
+| 入口 | Agent 詳細または登録の完了 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 接続先ごとの割当の段階と、割当を変える接続先の画面へのリンク、資格情報とリソースサーバーへの案内 |
+| 表示内容 | MCP サーバーごとの段階と含むツール、未割当の MCP サーバーの追加、段階の変更と取り消し、ユーザーの代理で使うにはユーザーの割当も要ることの説明、Claude Code に追加するコマンド |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -28,9 +28,9 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| server | ready | 接続先の画面を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | 接続先の ID |
-| credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
-| resourceServers | ready | リソースサーバー | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |
+| assign | ready | 割り当て、段階の変更または取り消しを確定 | 常時 | IdMagic.Authorization.Operations.WriteMcpAssignments、IdMagic.Authorization.Operations.ListMcpAssignments | その MCP サーバーの段階を置き換えて一覧を更新する | [Agent への MCP サーバーの割り当て](admin-agent-resources.md) / ready | 対象の識別子と操作の入力値 |
+| server | ready | MCP サーバーの画面を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](../../oauth2/pages/admin-mcp-resource-server-detail.md) / ready | MCP サーバーの ID |
+| resourceServers | ready | MCP サーバーの一覧 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバー](../../oauth2/pages/admin-mcp-resource-servers.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 
 ## 表示状態

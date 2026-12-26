@@ -12,12 +12,12 @@ export const spiffeCredentialDictionary = defineDictionary(
       'このエージェントとして認証させるワークロードの SPIFFE ID です。* は「/」で区切った一つの部分の中の任意の文字列に一致します。',
     spiffeIdInvalid: 'spiffe:// で始まり、トラストドメインを含む SPIFFE ID を入力してください。',
     trustDomainMatched:
-      'トラストドメイン「{trustDomain}」は、ワークロード ID 連携先「{name}」で検証します。',
+      'トラストドメイン「{trustDomain}」は、ワークロード ID 発行元「{name}」で検証します。',
     trustDomainUnregistered:
-      'トラストドメイン「{trustDomain}」の有効な ワークロード ID 連携先がありません。先に登録してください。',
-    registerProvider: 'ワークロード ID 連携先を登録',
-    providersLoading: 'ワークロード ID 連携先を読み込んでいます…',
-    providersLoadFailed: 'ワークロード ID 連携先を読み込めませんでした。',
+      'トラストドメイン「{trustDomain}」の有効な ワークロード ID 発行元がありません。先に登録してください。',
+    registerProvider: '発行元を追加',
+    providersLoading: 'ワークロード ID 発行元を読み込んでいます…',
+    providersLoadFailed: 'ワークロード ID 発行元を読み込めませんでした。',
     providersRetry: '再読み込み',
     create: '追加して紐付ける',
     stageClient: '認証用クライアントは追加済みです（{clientId}）。',
@@ -36,13 +36,12 @@ export const spiffeCredentialDictionary = defineDictionary(
     spiffeIdHelp:
       'The SPIFFE ID of the workload that signs in as this agent. * matches any text within one "/"-separated part.',
     spiffeIdInvalid: 'Enter a SPIFFE ID that starts with spiffe:// and includes a trust domain.',
-    trustDomainMatched:
-      'Trust domain "{trustDomain}" is verified by workload identity provider "{name}".',
+    trustDomainMatched: 'Trust domain "{trustDomain}" is verified by workload ID issuer "{name}".',
     trustDomainUnregistered:
-      'No enabled workload identity provider exists for trust domain "{trustDomain}". Register one first.',
-    registerProvider: 'Register workload identity provider',
-    providersLoading: 'Loading workload identity providers…',
-    providersLoadFailed: "Couldn't load workload identity providers.",
+      'No enabled workload ID issuer exists for trust domain "{trustDomain}". Register one first.',
+    registerProvider: 'Add issuer',
+    providersLoading: 'Loading workload ID issuers…',
+    providersLoadFailed: "Couldn't load workload ID issuers.",
     providersRetry: 'Reload',
     create: 'Add and bind',
     stageClient: 'The authentication client is added ({clientId}).',

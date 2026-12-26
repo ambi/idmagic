@@ -4,7 +4,7 @@ export const adminCrossAppAccessDictionary = defineDictionary(
   {
     pageTitle: 'Cross App Access',
     pageDescription:
-      'アプリが、サインインした利用者の代わりに別のアプリへアクセスすることを許可します。ID-JAG の発行と受け入れの許可を登録し、登録がなければどちらも拒否します。',
+      'アプリが、サインインしたユーザーの代わりに別のアプリへアクセスすることを許可します。ID-JAG の発行と受け入れの許可を登録し、登録がなければどちらも拒否します。',
     issueSectionTitle: '発行の許可',
     issueSectionDescription:
       'このテナントのクライアントに、別の認可サーバー向けの ID-JAG の取得を許可します。',
@@ -43,7 +43,7 @@ export const adminCrossAppAccessDictionary = defineDictionary(
     audiencePlaceholder: 'https://auth.example.com/',
     relyingPartyLabel: '認可サーバーのアプリケーション',
     relyingPartyHelp:
-      '認可サーバーがシングルサインオンに使う、このテナントのアプリケーションです。利用者がアクセスできるかの判定に使います。',
+      '認可サーバーがシングルサインオンに使う、このテナントのアプリケーションです。ユーザーがアクセスできるかの判定に使います。',
     targetClientLabel: '認可サーバーでのクライアント ID',
     resourcesLabel: 'リソース',
     resourcesPlaceholder: 'https://api.example.com/',

@@ -20,7 +20,7 @@ export const adminAuditEventsDictionary = defineDictionary(
     searchAttributesHint:
       'セッション ID は内部の相関 ID です。詳細 payload からコピーして貼り付けてください。',
     filterFieldActorType: '操作者の種別',
-    actorTypeUserOption: '利用者',
+    actorTypeUserOption: 'ユーザー',
     actorTypeAgentOption: 'エージェント',
     filterFieldAgentId: 'エージェント ID',
     filterFieldAgentIdPlaceholder: '例：agt_…（代行したエージェントの ID）',
@@ -31,7 +31,7 @@ export const adminAuditEventsDictionary = defineDictionary(
     filterFieldDelegationMode: '委譲モード',
     delegationModeDirectOption: '直接のアクセス',
     delegationModeAutonomousOption: '自律実行',
-    delegationModeOnBehalfOfOption: '利用者の代理',
+    delegationModeOnBehalfOfOption: 'ユーザーの代理',
     delegationAxesHint:
       '委譲の条件は、条件が加わった後に記録されたイベントにのみ付きます。それ以前のイベントは委譲の条件では絞り込めません。',
     delegationChainHeading: '委譲チェーン',

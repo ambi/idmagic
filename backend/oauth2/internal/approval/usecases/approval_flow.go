@@ -12,6 +12,7 @@ import (
 	"github.com/ambi/idmagic/backend/shared/security/entropy"
 
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/backend/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
@@ -37,6 +38,7 @@ type StartApprovalInput struct {
 type StartApprovalDeps struct {
 	ClientRepo          oauthports.OAuth2ClientRepository
 	UserRepo            userports.UserRepository
+	GroupRepo           groupports.GroupRepository
 	AgentRepo           agentports.AgentRepository
 	Store               approvalports.ApprovalRequestStore
 	HintVerifier        oauthports.IDTokenHintVerifier
@@ -115,7 +117,7 @@ func StartApproval(ctx context.Context, deps StartApprovalDeps, in StartApproval
 		return nil, err
 	}
 	agent, err := oauthusecases.ResolveIssuableAgent(ctx, oauthusecases.AgentIssuanceDeps{
-		AgentRepo: deps.AgentRepo, UserRepo: deps.UserRepo,
+		AgentRepo: deps.AgentRepo, UserRepo: deps.UserRepo, GroupRepo: deps.GroupRepo,
 	}, client.ClientID)
 	if err != nil {
 		return nil, err
@@ -202,6 +204,7 @@ type ExchangeApprovalInput struct {
 type ExchangeApprovalDeps struct {
 	ClientRepo           oauthports.OAuth2ClientRepository
 	UserRepo             userports.UserRepository
+	GroupRepo            groupports.GroupRepository
 	AgentRepo            agentports.AgentRepository
 	Store                approvalports.ApprovalRequestStore
 	TokenIssuer          oauthports.TokenIssuer
@@ -304,7 +307,7 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 		if agent == nil || !agent.IsActive() {
 			return nil, oauthusecases.NewOAuthError("invalid_grant", "agent is disabled or killed")
 		}
-		ownerActive, ownerErr := oauthusecases.AgentOwnerIsActive(ctx, deps.UserRepo, agent)
+		ownerActive, ownerErr := oauthusecases.AgentOwnerIsActive(ctx, deps.UserRepo, deps.GroupRepo, agent)
 		if ownerErr != nil {
 			return nil, ownerErr
 		}

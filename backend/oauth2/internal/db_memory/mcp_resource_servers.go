@@ -39,7 +39,6 @@ func cloneMcpResourceServer(m *oauthdomain.McpResourceServer) *oauthdomain.McpRe
 	cloned.DPoPRequired = &required
 	cloned.ScopeHints = oauthdomain.CloneScopeHints(m.ScopeHints)
 	cloned.Scopes = slices.Clone(m.Scopes)
-	cloned.AIApplicationIDs = slices.Clone(m.AIApplicationIDs)
 	return &cloned
 }
 

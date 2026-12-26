@@ -19,7 +19,9 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	agentusecases "github.com/ambi/idmagic/backend/idmanagement/agent/usecases"
 	idmdomain "github.com/ambi/idmagic/backend/idmanagement/domain"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	idmusecases "github.com/ambi/idmagic/backend/idmanagement/internal/usecases"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	"github.com/ambi/idmagic/backend/shared/spec"
@@ -47,6 +49,8 @@ type AdminAgentDeps struct {
 	AgentRepo  agentports.AgentRepository
 	ClientRepo agentports.ClientLookup
 	UserRepo   userports.UserRepository
+	// GroupRepo は所有者の Group のメンバーを読む先である。nil の配線では、Group を所有者として受け付けない。
+	GroupRepo groupports.GroupRepository
 	// Activity は棚卸しが最終のトークン発行を読む先である。nil の配線では棚卸しを失敗させる。
 	Activity agentports.AgentActivityReader
 	// Observations は外部の観測の保存先である。nil の配線では棚卸しを失敗させる。
@@ -132,8 +136,10 @@ type RegisterAgentInput struct {
 	Name        string
 	Description *string
 	Kind        idmdomain.AgentKind
-	OwnerUserID string
-	Now         time.Time
+	// OwnerUserID と OwnerGroupID は、どちらか一つだけを指定できる。両方が空なら登録した管理者が所有者になる。
+	OwnerUserID  string
+	OwnerGroupID string
+	Now          time.Time
 }
 
 func RegisterAgent(ctx context.Context, deps AdminAgentDeps, in RegisterAgentInput) (*agentdomain.Agent, error) {
@@ -151,11 +157,14 @@ func RegisterAgent(ctx context.Context, deps AdminAgentDeps, in RegisterAgentInp
 	if !in.Kind.Valid() {
 		return nil, ErrAgentKindInvalid
 	}
-	owner := strings.TrimSpace(in.OwnerUserID)
-	if owner == "" {
-		owner = strings.TrimSpace(in.ActorUserID)
+	owner, err := newAgentOwner(in.OwnerUserID, in.OwnerGroupID)
+	if err != nil {
+		return nil, err
 	}
-	if owner == "" {
+	if owner == (agentOwner{}) {
+		owner.userID = strings.TrimSpace(in.ActorUserID)
+	}
+	if owner == (agentOwner{}) {
 		return nil, ErrAgentOwnerRequired
 	}
 	if err := ensureAgentOwner(ctx, deps, tenantID, owner); err != nil {
@@ -168,7 +177,7 @@ func RegisterAgent(ctx context.Context, deps AdminAgentDeps, in RegisterAgentInp
 	}
 	agent := &agentdomain.Agent{
 		ID: id, TenantID: tenantID, Name: name, Description: idmusecases.NormalizeDescription(in.Description),
-		Kind: in.Kind, OwnerUserID: owner, Status: idmdomain.AgentStatusActive,
+		Kind: in.Kind, OwnerUserID: owner.userID, OwnerGroupID: owner.groupID, Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := agent.Validate(); err != nil {
@@ -195,8 +204,10 @@ type UpdateAgentInput struct {
 	Name        *string
 	Description *string
 	Kind        *idmdomain.AgentKind
-	OwnerUserID *string
-	Now         time.Time
+	// OwnerUserID と OwnerGroupID は、どちらか一つだけを指定できる。指定した側へ所有者を移す。
+	OwnerUserID  *string
+	OwnerGroupID *string
+	Now          time.Time
 }
 
 func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) (*agentdomain.Agent, error) {
@@ -212,7 +223,9 @@ func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) 
 		return nil, ErrAgentKilled
 	}
 	// 入力の検証と、ほかの Agent と User を読む確認は、行を固定する前に行う。
-	var name, owner string
+	var name string
+	var owner agentOwner
+	ownerGiven := in.OwnerUserID != nil || in.OwnerGroupID != nil
 	if in.Name != nil {
 		name = strings.TrimSpace(*in.Name)
 		if name == "" {
@@ -227,12 +240,14 @@ func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) 
 	if in.Kind != nil && !in.Kind.Valid() {
 		return nil, ErrAgentKindInvalid
 	}
-	if in.OwnerUserID != nil {
-		owner = strings.TrimSpace(*in.OwnerUserID)
-		if owner == "" {
+	if ownerGiven {
+		if owner, err = newAgentOwner(valueOrEmpty(in.OwnerUserID), valueOrEmpty(in.OwnerGroupID)); err != nil {
+			return nil, err
+		}
+		if owner == (agentOwner{}) {
 			return nil, ErrAgentOwnerRequired
 		}
-		if owner != agent.OwnerUserID {
+		if owner != ownerOf(agent) {
 			if err := ensureAgentOwner(ctx, deps, tenantID, owner); err != nil {
 				return nil, err
 			}
@@ -240,7 +255,7 @@ func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) 
 	}
 	now := idmusecases.NormalizedNow(in.Now)
 	var changed []string
-	previousOwner := agent.OwnerUserID
+	previousOwner := ownerOf(agent)
 	ownerChanged := false
 	// 変わった項目の判定と停止の拒否は、読み直した最新の Agent に対して行う。先に読んだ Agent を
 	// 保存すると、その間の所有者の停止に伴う無効化や停止を書き戻す。
@@ -248,7 +263,7 @@ func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) 
 		if latest.Status == idmdomain.AgentStatusKilled {
 			return false, ErrAgentKilled
 		}
-		changed, previousOwner, ownerChanged = []string{}, latest.OwnerUserID, false
+		changed, previousOwner, ownerChanged = []string{}, ownerOf(latest), false
 		if in.Name != nil && name != latest.Name {
 			latest.Name = name
 			changed = append(changed, "name")
@@ -263,9 +278,9 @@ func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) 
 			latest.Kind = *in.Kind
 			changed = append(changed, "kind")
 		}
-		if in.OwnerUserID != nil && owner != latest.OwnerUserID {
-			latest.OwnerUserID = owner
-			changed = append(changed, "owner_sub")
+		if ownerGiven && owner != ownerOf(latest) {
+			latest.OwnerUserID, latest.OwnerGroupID = owner.userID, owner.groupID
+			changed = append(changed, "owner")
 			ownerChanged = true
 		}
 		if len(changed) == 0 {
@@ -291,7 +306,8 @@ func UpdateAgent(ctx context.Context, deps AdminAgentDeps, in UpdateAgentInput) 
 	if ownerChanged {
 		if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.AgentOwnerChanged{
 			At: now, TenantID: agent.TenantID, ActorUserID: in.ActorUserID, AgentID: agent.ID,
-			PreviousOwnerUserID: previousOwner, NewOwnerUserID: updated.OwnerUserID,
+			PreviousOwnerUserID: previousOwner.userID, NewOwnerUserID: updated.OwnerUserID,
+			PreviousOwnerGroupID: previousOwner.groupID, NewOwnerGroupID: updated.OwnerGroupID,
 		}); err != nil {
 			return nil, err
 		}
@@ -340,7 +356,7 @@ func setAgentStatus(ctx context.Context, deps AdminAgentDeps, actorUserID, id st
 		return nil, ErrAgentKilled
 	}
 	if wantStatus == idmdomain.AgentStatusActive {
-		if err := ensureAgentOwner(ctx, deps, tenantID, agent.OwnerUserID); errors.Is(err, ErrAgentOwnerNotFound) {
+		if err := ensureAgentOwner(ctx, deps, tenantID, ownerOf(agent)); errors.Is(err, ErrAgentOwnerNotFound) {
 			return nil, ErrAgentOwnerInactive
 		} else if err != nil {
 			return nil, err
@@ -519,15 +535,39 @@ func BindCredential(ctx context.Context, deps AdminAgentDeps, actorUserID, agent
 	return nil
 }
 
-func ensureAgentOwner(ctx context.Context, deps AdminAgentDeps, tenantID, ownerUserID string) error {
-	if deps.UserRepo == nil {
-		return ErrAgentOwnerNotFound
+// agentOwner は所有者の指定である。userID と groupID のどちらか一つだけを持ち、両方が空なら未指定を表す。
+type agentOwner struct{ userID, groupID string }
+
+func newAgentOwner(userID, groupID string) (agentOwner, error) {
+	owner := agentOwner{userID: strings.TrimSpace(userID), groupID: strings.TrimSpace(groupID)}
+	if owner.userID != "" && owner.groupID != "" {
+		return agentOwner{}, ErrAgentOwnerRequired
 	}
-	user, err := deps.UserRepo.FindBySub(ctx, ownerUserID)
+	return owner, nil
+}
+
+func ownerOf(agent *agentdomain.Agent) agentOwner {
+	return agentOwner{userID: agent.OwnerUserID, groupID: agent.OwnerGroupID}
+}
+
+func valueOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
+func (d AdminAgentDeps) owners() agentusecases.AgentOwners {
+	return agentusecases.AgentOwners{Users: d.UserRepo, Groups: d.GroupRepo}
+}
+
+// ensureAgentOwner は、所有者が同じテナントの Active な User か、Active なメンバーのいる人の Group であることを確かめる。
+func ensureAgentOwner(ctx context.Context, deps AdminAgentDeps, tenantID string, owner agentOwner) error {
+	active, err := deps.owners().Active(ctx, &agentdomain.Agent{TenantID: tenantID, OwnerUserID: owner.userID, OwnerGroupID: owner.groupID})
 	if err != nil {
 		return err
 	}
-	if user == nil || user.TenantID != tenantID || !user.IsActive() {
+	if !active {
 		return ErrAgentOwnerNotFound
 	}
 	return nil

@@ -354,6 +354,10 @@ func (d Deps) relayHostedMcp(c *echo.Context, call hostedMcpCall) error {
 	case errors.Is(err, errHostedMcpCredentialsUnavailable):
 		return hostedMcpError(c, http.StatusServiceUnavailable, id, "credentials are unavailable", nil)
 	}
+	// 上流宛ての交換がトークンを受け付けないとき (同意や付与の取り消しなど) は、認可をやり直させる。
+	if oauthErr, ok := errors.AsType[*tokenusecases.OAuthError](err); ok && oauthErr.Code == "invalid_grant" {
+		return d.hostedMcpChallenge(c, call.presented, id)
+	}
 	if err != nil || upstream == nil {
 		return hostedMcpError(c, http.StatusServiceUnavailable, id, "upstream is unavailable", nil)
 	}
@@ -413,7 +417,8 @@ func (d Deps) evaluateHostedMcp(ctx context.Context, call hostedMcpCall) (tokenu
 
 func (d Deps) evaluateResourceAccess(ctx context.Context, in tokenusecases.ResourceAccessRequest) (tokenusecases.ResourceAccessDecision, error) {
 	tokens := d.TokenIntrospector
-	if in.ApprovalRequired || (in.GatewayRule != nil && in.GatewayRule.Outcome == mcprules.RequireApproval) {
+	// 上流宛ての交換は失効したトークンを受け付けないので、先に確かめて無効なトークンとして 401 を返す。
+	if in.ExchangeRequested || in.ApprovalRequired || (in.GatewayRule != nil && in.GatewayRule.Outcome == mcprules.RequireApproval) {
 		tokens = tokenusecases.RevocationCheckingIntrospector{Deps: d.introspectDeps()}
 	}
 	return tokenusecases.EvaluateResourceAccess(ctx, tokenusecases.ResourceAccessDeps{

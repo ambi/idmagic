@@ -3,15 +3,13 @@ package handlers_http
 import (
 	"fmt"
 	"net/http"
-	"time"
 
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
 
-	appdomain "github.com/ambi/idmagic/backend/application/domain"
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
+	agentdomain "github.com/ambi/idmagic/backend/idmanagement/agent/domain"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
-	oauthusecases "github.com/ambi/idmagic/backend/oauth2/internal/usecases"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -38,12 +36,13 @@ func (s SignInContinuation) Find(c *echo.Context) (signinports.Authorization, er
 	return &pendingAuthorization{d: s.d, req: req}, nil
 }
 
-// pendingAuthorization は一つの認可要求の続きである。Requirement で解決したクライアントを、
-// 同じ要求の ContinueAfterPassword でも使う。
+// pendingAuthorization は一つの認可要求の続きである。Requirement で解決したクライアントと束縛した Agent を、
+// 同じ要求の EnrollmentPolicy と ContinueAfterPassword でも使う。
 type pendingAuthorization struct {
 	d      Deps
 	req    *oauthdomain.AuthorizationRequest
 	client *oauthdomain.OAuth2Client
+	agent  *agentdomain.Agent
 }
 
 func (p *pendingAuthorization) ClientID() string { return p.req.ClientID }
@@ -64,28 +63,20 @@ func (p *pendingAuthorization) Requirement(
 	if client.FirstParty {
 		return signinports.SignInRequirement{TenantDefault: true, Requested: requested}, nil
 	}
-	// AI アプリは、接続先の割当を認可コードの発行の前に確かめるので、ここでは割り当てを確かめずに
-	// サインインの要件だけを決める (REQ-OAUTH2-122)。
-	ctx := c.Request().Context()
-	applicationID, _, err := p.d.AIApplications.Application(ctx, support.RequestTenantID(c), p.req.ClientID)
+	// Agent の MCP サーバーの割当は認可コードの発行の前に確かめるので、ここではサインインの要件だけを決める (REQ-OAUTH2-122)。
+	ctx, tenantID := c.Request().Context(), support.RequestTenantID(c)
+	p.agent, err = p.d.Delegation.Agent(ctx, tenantID, p.req.ClientID)
 	if err != nil {
 		return signinports.SignInRequirement{}, err
 	}
-	decision, err := p.d.evaluateClientAccess(ctx, support.RequestTenantID(c), oauthusecases.AIAccess{Application: applicationID}, p.req.ClientID, authn, c.RealIP())
+	decision, err := p.d.evaluateClientAccess(ctx, tenantID, p.agent, p.req.ClientID, authn, c.RealIP())
 	if err != nil {
 		return signinports.SignInRequirement{}, err
 	}
 	// 認可コードを出さない拒否は、既存のセッションで続ける経路 (issueCode) と同じく記録する
 	// (REQ-APPLICATION-009)。ステップアップは第二要素の後に同じ判定をやり直すので、ここでは記録しない。
-	if !decision.Allowed && !decision.StepUpRequired && decision.ApplicationID != "" && p.d.Emit != nil {
-		reason := decision.Reason
-		if reason == "" {
-			reason = "subject not assigned to application"
-		}
-		p.d.Emit(&appdomain.AppAccessDeniedByPolicy{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), ApplicationID: decision.ApplicationID,
-			Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID, Reason: reason,
-		})
+	if !decision.Allowed && !decision.StepUpRequired {
+		p.d.recordClientAccessDenied(tenantID, p.agent, decision.ApplicationID, p.req.ClientID, authn.UserID, decision.Reason)
 	}
 	return signinports.SignInRequirement{
 		Allowed: decision.Allowed, StepUpRequired: decision.StepUpRequired,
@@ -96,6 +87,10 @@ func (p *pendingAuthorization) Requirement(
 }
 
 func (p *pendingAuthorization) EnrollmentPolicy(c *echo.Context, applicationID string) (*policydomain.MfaEnrollmentPolicy, error) {
+	if p.agent != nil {
+		rules, err := p.d.Delegation.EffectiveSignInRules(c.Request().Context(), p.agent)
+		return policydomain.MfaEnrollmentPolicyFromRules(rules), err
+	}
 	return p.d.applicationMfaEnrollmentPolicy(c, applicationID)
 }
 

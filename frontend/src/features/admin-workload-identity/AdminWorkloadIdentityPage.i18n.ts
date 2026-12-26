@@ -4,16 +4,16 @@ import { defineDictionary } from '../../lib/i18n'
 // 列挙する 13 個の理由コードと 1 対 1 で対応する。仕様が理由を増やしたらここも増やす。
 export const adminWorkloadIdentityDictionary = defineDictionary(
   {
-    pageTitle: 'ワークロード ID 連携',
+    pageTitle: 'ワークロード ID 発行元',
     pageDescription:
-      'ワークロード ID 連携では、エージェントが動く実行環境（SPIRE や Kubernetes）が発行する ID を、IdMagic が信頼します。連携先ごとに、トラストドメインや発行者と、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報で決めます。',
-    registerTrustBundle: '連携先を登録',
-    registerTrustBundleTitle: '連携先の登録',
+      'エージェントが動く環境（GitHub Actions、Kubernetes、SPIRE など）が発行した ID を信頼して、鍵を配らずにエージェントを認証します（ワークロード ID フェデレーション）。発行元ごとに、発行者かトラストドメインと、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報で決めます。',
+    registerTrustBundle: '発行元を追加',
+    registerTrustBundleTitle: 'ワークロード ID 発行元の追加',
     templateLabel: 'テンプレート',
     templateHelp:
       '選ぶと、発行元に合わせた値を下の欄に入れます。選び直すと、欄の入力を置き換えます。',
     templateNone: '使わない',
-    emptyNotice: '連携先はまだありません。',
+    emptyNotice: '発行元はまだありません。',
     backToList: '一覧に戻る',
     reloadAriaLabel: '再読み込み',
 
@@ -44,13 +44,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     trustDomainPlaceholder: 'example.org',
     trustDomainHelp: '運用者が定める発行者グループのラベルです。登録後は変更できません。',
     trustDomainSpiffeHelp:
-      'SPIFFE のトラストドメインです。小文字の英字、数字、「.」「-」「_」だけを使えます。テナントの SPIFFE の連携先の間で一意で、登録後は変更できません。',
+      'SPIFFE のトラストドメインです。小文字の英字、数字、「.」「-」「_」だけを使えます。テナントの SPIFFE の発行元の間で一意で、登録後は変更できません。',
     issuerLabel: '発行者',
     issuerPlaceholder: 'https://issuer.example',
     issuerHelp:
       'アテステーショントークンの iss クレームと完全に一致する必要があります。登録後は変更できません。',
     issuerSpiffeHelp:
-      '省略すると iss クレームを確かめず、主体の SPIFFE ID のトラストドメインで連携先を探します。SPIRE で jwt_issuer を設定した場合だけ入力します。登録後は変更できません。',
+      '省略すると iss クレームを確かめず、主体の SPIFFE ID のトラストドメインで発行元を探します。SPIRE で jwt_issuer を設定した場合だけ入力します。登録後は変更できません。',
     profileLabel: '検証の種別',
     profileOidc: 'OIDC（Kubernetes など）',
     profileSpiffe: 'SPIFFE',
@@ -107,12 +107,12 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     seconds: '秒',
 
     bindingsTitle: '関連付け',
-    agentBindingsTitle: 'ワークロード ID 連携先との関連付け',
+    agentBindingsTitle: 'ワークロード ID 発行元との関連付け',
     agentBindingsHelp:
       'Kubernetes や OIDC の発行者への関連付けは、二つの使い方で働きます。「OIDC のワークロード ID を使う」で作ったクライアントは、ワークロードのトークンだけで認証します。鍵で認証するクライアントは、ワークロードのトークンを Token Exchange で提示するときの条件になります。鍵なしで認証させるときは、上の「OIDC のワークロード ID を使う」か「SPIFFE ID を使う」から作成します。',
-    manageTrustBundles: 'ワークロード ID 連携を管理',
-    bindingBundleLabel: '関連付けに使うワークロード ID 連携先',
-    selectBindingBundle: 'ワークロード ID 連携先を選ぶ',
+    manageTrustBundles: 'ワークロード ID 発行元を管理',
+    bindingBundleLabel: '関連付けに使うワークロード ID 発行元',
+    selectBindingBundle: 'ワークロード ID 発行元を選ぶ',
     bindingLoading: '関連付けを読み込んでいます…',
     bindingLoadFailed: 'ワークロードの関連付けを読み込めませんでした。',
     retryBindingLoad: 'もう一度読み込む',
@@ -153,14 +153,14 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     rejectionsDescription: '直近の拒否を理由とともに表示します。設定の誤りはここに現れます。',
     rejectionsEmptyNotice: '直近の拒否はありません。',
     rejectionsTruncatedEmptyNotice:
-      '取得した直近の範囲には、この連携先に対する拒否はありませんでした。それより古い拒否は監査イベントから探してください。',
+      '取得した直近の範囲には、この発行元に対する拒否はありませんでした。それより古い拒否は監査イベントから探してください。',
     tableHeaderOccurredAt: '発生時刻',
     tableHeaderReason: '理由',
     rejectionsLoadFailedError: '拒否の履歴を読み込めませんでした。',
-    rejectionsUnknownBundle: 'どの連携先にも属さない',
+    rejectionsUnknownBundle: 'どの発行元にも属さない',
 
     reasonUnregisteredIssuer: '未登録の発行者',
-    reasonTrustBundleDisabled: '連携先が無効',
+    reasonTrustBundleDisabled: '発行元が無効',
     reasonJwksUnavailable: 'JWKS を取得できない',
     reasonInvalidSignature: '署名が不正',
     reasonExpired: '有効期限切れ',
@@ -175,13 +175,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     reasonClientNotBound: '要求のクライアントが対応先エージェントに紐付いていない',
     reasonReplayed: '同じ jti の JWT-SVID を再び受けた',
 
-    deleteBundleTitle: '連携先を削除',
+    deleteBundleTitle: '発行元を削除',
     deleteBundleMessage:
       '「{name}」を削除します。配下の関連付け {count} 件も同時に削除され、この発行者からのトークン交換はすべて拒否されるようになります。この操作は取り消せません。',
     deleteBundleMessageNoBindings:
       '「{name}」を削除します。この発行者からのトークン交換はすべて拒否されるようになります。この操作は取り消せません。',
-    disableBundleTitle: '連携先を無効化',
-    enableBundleAriaLabel: '連携先を再有効化',
+    disableBundleTitle: '発行元を無効化',
+    enableBundleAriaLabel: '発行元を再有効化',
     disableBundleMessage:
       '「{name}」を無効化します。配下の関連付け {count} 件は、再有効化するまでトークン交換に使えなくなります。',
     disableBundleMessageNoBindings:
@@ -209,16 +209,16 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     genericActionError: '操作を完了できませんでした。',
   },
   {
-    pageTitle: 'Workload identity federation',
+    pageTitle: 'Workload ID issuers',
     pageDescription:
-      'With workload identity federation, IdMagic trusts the identities issued by the environments agents run in (SPIRE, Kubernetes, and so on). For each provider, register its trust domain or issuer and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent.',
-    registerTrustBundle: 'Register provider',
-    registerTrustBundleTitle: 'Register provider',
+      'Authenticate agents without distributing keys by trusting the IDs that their environments issue, such as GitHub Actions, Kubernetes, and SPIRE (workload identity federation). For each issuer, register its issuer URL or trust domain and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent.',
+    registerTrustBundle: 'Add issuer',
+    registerTrustBundleTitle: 'Add a workload ID issuer',
     templateLabel: 'Template',
     templateHelp:
       'Choosing one fills the fields below for that issuer. Choosing another replaces what you entered.',
     templateNone: 'None',
-    emptyNotice: 'No providers yet.',
+    emptyNotice: 'No issuers yet.',
     backToList: 'Back to list',
     reloadAriaLabel: 'Reload',
 
@@ -250,13 +250,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     trustDomainHelp:
       'A label your operators use for a group of issuers. It cannot be changed after registration.',
     trustDomainSpiffeHelp:
-      'The SPIFFE trust domain. Use only lowercase letters, digits, ".", "-", and "_". It must be unique among the SPIFFE providers of the tenant and cannot be changed after registration.',
+      'The SPIFFE trust domain. Use only lowercase letters, digits, ".", "-", and "_". It must be unique among the SPIFFE issuers of the tenant and cannot be changed after registration.',
     issuerLabel: 'Issuer',
     issuerPlaceholder: 'https://issuer.example',
     issuerHelp:
       'Must match the iss claim of the attestation token exactly. It cannot be changed after registration.',
     issuerSpiffeHelp:
-      'When omitted, the iss claim is not checked and the provider is found by the trust domain of the SPIFFE ID in the subject. Enter it only if SPIRE sets jwt_issuer. It cannot be changed after registration.',
+      'When omitted, the iss claim is not checked and the workload ID issuer is found by the trust domain of the SPIFFE ID in the subject. Enter it only if SPIRE sets jwt_issuer. It cannot be changed after registration.',
     profileLabel: 'Verification profile',
     profileOidc: 'OIDC (Kubernetes and others)',
     profileSpiffe: 'SPIFFE',
@@ -313,12 +313,12 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     seconds: 'seconds',
 
     bindingsTitle: 'Bindings',
-    agentBindingsTitle: 'Workload identity provider bindings',
+    agentBindingsTitle: 'Workload ID issuer bindings',
     agentBindingsHelp:
       'A binding to a Kubernetes or OIDC issuer works in two ways. A client created with Use an OIDC workload identity authenticates with the workload token alone. For a client that authenticates with a key, it is the condition for presenting the workload token through Token Exchange. To authenticate without a key, create one with Use an OIDC workload identity or Use a SPIFFE ID above.',
-    manageTrustBundles: 'Manage workload identity federation',
-    bindingBundleLabel: 'Workload identity provider for the binding',
-    selectBindingBundle: 'Choose a workload identity provider',
+    manageTrustBundles: 'Manage workload ID issuers',
+    bindingBundleLabel: 'Workload ID issuer for the binding',
+    selectBindingBundle: 'Choose a workload ID issuer',
     bindingLoading: 'Loading workload bindings…',
     bindingLoadFailed: "Couldn't load workload bindings.",
     retryBindingLoad: 'Try loading again',
@@ -361,14 +361,14 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'The most recent rejections with their reason. Misconfiguration shows up here.',
     rejectionsEmptyNotice: 'No recent rejections.',
     rejectionsTruncatedEmptyNotice:
-      'The most recent window held no rejection for this provider. Look in the audit events for older ones.',
+      'The most recent window held no rejection for this issuer. Look in the audit events for older ones.',
     tableHeaderOccurredAt: 'Occurred',
     tableHeaderReason: 'Reason',
     rejectionsLoadFailedError: "Couldn't load the rejection history.",
     rejectionsUnknownBundle: 'Not attributed to a bundle',
 
     reasonUnregisteredIssuer: 'Unregistered issuer',
-    reasonTrustBundleDisabled: 'Provider disabled',
+    reasonTrustBundleDisabled: 'Issuer disabled',
     reasonJwksUnavailable: 'JWKS unavailable',
     reasonInvalidSignature: 'Invalid signature',
     reasonExpired: 'Expired',
@@ -383,13 +383,13 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     reasonClientNotBound: 'Requesting client is not bound to the agent',
     reasonReplayed: 'JWT-SVID with the same jti was reused',
 
-    deleteBundleTitle: 'Delete provider',
+    deleteBundleTitle: 'Delete issuer',
     deleteBundleMessage:
       'Delete "{name}". Its {count} binding(s) are deleted with it, and every token exchange from this issuer will be rejected. This cannot be undone.',
     deleteBundleMessageNoBindings:
       'Delete "{name}". Every token exchange from this issuer will be rejected. This cannot be undone.',
-    disableBundleTitle: 'Disable provider',
-    enableBundleAriaLabel: 'Enable provider',
+    disableBundleTitle: 'Disable issuer',
+    enableBundleAriaLabel: 'Enable issuer',
     disableBundleMessage:
       'Disable "{name}". Its {count} binding(s) cannot be used for token exchange until it is enabled again.',
     disableBundleMessageNoBindings:

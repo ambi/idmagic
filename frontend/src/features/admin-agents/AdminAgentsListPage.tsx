@@ -12,7 +12,8 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import type { AdminAgent } from '../../types'
 import { AgentDetailCard } from './AdminAgentDetailCard'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
-import { kindLabel, StatusBadge } from './AdminAgentsShared'
+import { approvalText, OwnerLabel, StatusBadge } from './AdminAgentsShared'
+import { AgentsTabs } from './AgentsTabs'
 
 export function AdminAgentsPage({
   csrfToken,
@@ -118,6 +119,7 @@ export function AdminAgentsPage({
         </>
       }
     >
+      <AgentsTabs current="agents" />
       {error ? <Alert variant="destructive">{error}</Alert> : null}
       <Toast message={notice} onDismiss={() => setNotice('')} />
 
@@ -148,9 +150,11 @@ export function AdminAgentsPage({
                       <div className="truncate text-xs text-slate-500">{agent.description}</div>
                     ) : null}
                   </td>
-                  <td className="px-4 py-3 text-xs text-slate-600">{kindLabel(agent.kind, t)}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-slate-600">
-                    {agent.owner_user_id || '—'}
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    {approvalText(agent.kind, t)}
+                  </td>
+                  <td className="px-4 py-3 text-xs text-slate-600">
+                    <OwnerLabel agent={agent} />
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={agent.status} />

@@ -31,7 +31,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | save | ready | 保存 | 常時 | IdMagic.OAuth2.Operations.UpdateAdminMcpGateway、IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer、IdMagic.UpstreamOAuth.Operations.UpdateUpstreamOAuthConnector | 外部サービス、上流、名前のうち変えたものを保存する | [中継する MCP サーバーの設定](gateway-server-detail.md) / ready | 対象の識別子と操作の入力値 |
 | discover | ready | ツールを取得 | 常時 | IdMagic.OAuth2.Operations.DiscoverAdminMcpGatewayUpstreamTools | 取得したツールを規則の候補として示す | [中継する MCP サーバーの設定](gateway-server-detail.md) / ready | 対象の識別子と操作の入力値 |
 | resume | ready | 外部サービスを再開 | 常時 | IdMagic.UpstreamOAuth.Operations.UpdateUpstreamOAuthConnector | 外部サービスを有効に戻す | [中継する MCP サーバーの設定](gateway-server-detail.md) / ready | 対象の識別子と操作の入力値 |
-| assign | ready | AI アプリと割当を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) / ready | なし |
+| assign | ready | 割当を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバー](gateway-servers.md) / ready | なし |
 
 ## 表示状態

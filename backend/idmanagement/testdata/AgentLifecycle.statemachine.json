@@ -47,7 +47,7 @@
     {
       "from": "Disabled",
       "event": "AgentEnabled",
-      "guard": "owner.status == 'Active'",
+      "guard": "owner.active",
       "to": "Active",
       "effects": ""
     },

@@ -11,6 +11,7 @@ import (
 	authdomain "github.com/ambi/idmagic/backend/authentication/domain"
 	signinports "github.com/ambi/idmagic/backend/authentication/signin/ports"
 	agentports "github.com/ambi/idmagic/backend/idmanagement/agent/ports"
+	groupports "github.com/ambi/idmagic/backend/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/backend/idmanagement/user/ports"
 	jobsports "github.com/ambi/idmagic/backend/jobs/ports"
 	cimdhttp "github.com/ambi/idmagic/backend/oauth2/internal/client/cimd_http"
@@ -106,8 +107,13 @@ func NewPostgresModule(pool postgres.DB) Module {
 }
 
 // WithClientMetadataDocuments は、プロトコルの要求を処理するときに管理者が許可した文書を解決する。
-func (m Module) WithClientMetadataDocuments() Module {
-	m.metadataClients = &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: m.ClientRepo, Fetcher: cimdhttp.NewFetcher()}
+// client が nil なら、公開アドレスだけへ接続する既定の HTTP クライアントで取得する。
+func (m Module) WithClientMetadataDocuments(client *http.Client) Module {
+	fetcher := cimdhttp.NewFetcher()
+	if client != nil {
+		fetcher = cimdhttp.NewFetcherWithClient(client)
+	}
+	m.metadataClients = &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: m.ClientRepo, Fetcher: fetcher}
 	return m
 }
 
@@ -140,9 +146,6 @@ type RouteDeps struct {
 	// RelationChecker は承認と集約の上流の現在の割当を確かめる。AccessControl が実装する。
 	RelationChecker accessports.RelationChecker
 	ApplicationGate oauth2http.ApplicationGate
-	// AIApplicationGate は、AI アプリのクライアントを割り当ての代わりに接続先の割当で判定するための
-	// Application の口である (REQ-OAUTH2-122)。nil なら AI アプリもアプリケーションの割り当てで判定する。
-	AIApplicationGate AIApplicationGate
 	// ApplicationUse は、発行済みのトークンの使用時に Application の状態と割り当てを確かめる
 	// (REQ-OAUTH2-116)。nil なら確かめない。
 	ApplicationUse            ApplicationUse
@@ -150,6 +153,7 @@ type RouteDeps struct {
 	KeyStore                  signingports.KeyStore
 	TenantRepo                tenantports.TenantRepository
 	UserRepo                  userports.UserRepository
+	GroupRepo                 groupports.GroupRepository
 	JWKResolver               *tokens_jose.JWKResolver
 	JobEnqueuer               jobsports.Enqueuer
 	Notifier                  notificationports.Notifier
@@ -172,6 +176,8 @@ type RouteDeps struct {
 
 	ApplicationSignInPolicyRepo policyports.SignInPolicyRepository
 	DefaultSignInPolicyRepo     policyports.DefaultSignInPolicyRepository
+	// AgentSignInPolicyRepo は、Agent を使うユーザーのサインインに適用する規則を持つ (REQ-OAUTH2-142)。
+	AgentSignInPolicyRepo policyports.AgentSignInPolicyRepository
 }
 
 // RegisterRoutes は OAuth 2.0 と OIDC のプロトコル、認可トランザクションの画面、
@@ -234,10 +240,6 @@ func (m Module) SignInContinuation(d RouteDeps) signinports.PendingAuthorization
 // 答える (REQ-APPLICATION-022)。Application の AccessGate が実装し、組み立て地点が結ぶ。
 type ApplicationUse = tokenusecases.ApplicationUse
 
-// AIApplicationGate は、AI アプリとして許可したアプリケーションを接続先の割当で判定するための
-// Application の口である (REQ-OAUTH2-122)。Application の AccessGate が実装し、組み立て地点が結ぶ。
-type AIApplicationGate = oauthusecases.AIApplicationGate
-
 // ResourceAccessTokens は、管理 API と account API の Bearer 認証へ、/introspect と同じ
 // 失効の判定と DPoP の検証を渡す検証器を返す。
 func (m Module) ResourceAccessTokens(
@@ -250,18 +252,6 @@ func (m Module) ResourceAccessTokens(
 		Revocation:      m.revocationDeps(agents, epochs, users, userEpochs, apps),
 		DpopReplayStore: m.DpopReplayStore,
 	}
-}
-
-// RevocationCheckedTokens は、/introspect と同じ失効の判定を重ねたイントロスペクションを返す。
-// クレームを読むリソースが、判定を写さずに同じ規則を使うための入口である。
-func (m Module) RevocationCheckedTokens(
-	agents agentports.AgentRepository, epochs ssports.AgentRevocationEpochRepository,
-	users userports.UserRepository, userEpochs ssports.UserRevocationEpochRepository,
-	apps ApplicationUse,
-) oauthports.TokenIntrospector {
-	deps := m.revocationDeps(agents, epochs, users, userEpochs, apps)
-	deps.Introspector = m.TokenIntrospector
-	return tokenusecases.RevocationCheckingIntrospector{Deps: deps}
 }
 
 func (m Module) revocationDeps(
@@ -278,22 +268,38 @@ func (m Module) revocationDeps(
 		Users:               users,
 		UserEpochs:          userEpochs,
 		Applications:        apps,
+		// 管理 API と account API は MCP サーバー宛てのトークンを宛先で拒否するので、MCP サーバーの割当は確かめない。
+		Delegation: oauthusecases.AgentDelegation{Agents: agents, Users: users, Applications: apps},
 	}
 }
 
 func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 	clients := m.ClientRepo
 	if m.metadataClients != nil {
-		clients = m.metadataClients
+		// 発行先は後から結ばれるので、写しは要求のときに元の値を読む。
+		bound := *m.metadataClients
+		bound.Emit = func(event spec.DomainEvent) {
+			if m.metadataClients.Emit != nil {
+				m.metadataClients.Emit(event)
+			}
+		}
+		bound.AgentBound = func(ctx context.Context, tenantID, clientID string) (bool, error) {
+			agent, err := oauthusecases.AgentDelegation{Agents: d.AgentRepo}.Agent(ctx, tenantID, clientID)
+			return agent != nil, err
+		}
+		clients = &bound
 	}
 	return oauth2http.Deps{
 		Deps:            d.Deps,
 		Authenticator:   d.Authenticator,
 		ApplicationGate: d.ApplicationGate,
 		ApplicationUse:  d.ApplicationUse,
-		AIApplications: oauthusecases.AIApplications{
-			Gate: d.AIApplicationGate, Servers: m.McpResourceServerRepo, Relations: d.RelationChecker,
+		Delegation: oauthusecases.AgentDelegation{
+			Agents: d.AgentRepo, Users: d.UserRepo, Groups: d.GroupRepo, Applications: d.ApplicationUse,
+			Servers: m.McpResourceServerRepo, Relations: d.RelationChecker,
+			Policies: d.AgentSignInPolicyRepo, Defaults: d.DefaultSignInPolicyRepo,
 		},
+		AgentSignInPolicyRepo:      d.AgentSignInPolicyRepo,
 		AuthzDetailTypeRepo:        m.AuthzDetailTypeRepo,
 		McpResourceServerRepo:      m.McpResourceServerRepo,
 		McpGatewayRepo:             m.McpGatewayRepo,
@@ -318,6 +324,7 @@ func (m Module) httpDeps(d RouteDeps) oauth2http.Deps {
 		PARStore:                   m.PARStore,
 		RequestStore:               m.RequestStore,
 		UserRepo:                   d.UserRepo,
+		GroupRepo:                  d.GroupRepo,
 		CodeStore:                  m.CodeStore,
 		JWKResolver:                d.JWKResolver,
 		ClientAssertionReplayStore: m.ClientAssertionReplayStore,

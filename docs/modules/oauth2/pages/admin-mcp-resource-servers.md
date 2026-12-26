@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-mcp-resource-servers`　`/admin/mcp-resource-servers`
 
-AI アプリが使う MCP サーバーを管理する
+ユーザーとエージェントが使う MCP サーバーを管理する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -31,7 +31,7 @@ AI アプリが使う MCP サーバーを管理する
 | refresh | ready | 再取得または削除を確認 | 常時 | IdMagic.OAuth2.Operations.ListAdminMcpResourceServers、IdMagic.OAuth2.Operations.DeleteAdminMcpResourceServer | MCP サーバーの一覧を更新する | [MCP サーバー](admin-mcp-resource-servers.md) / ready | 対象の識別子と操作の入力値 |
 | create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの登録](admin-mcp-resource-server-create.md) / ready | なし |
 | edit | ready | 編集 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) / ready | なし |
-| detail | ready | MCP サーバーを開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) / ready | なし |
+| detail | ready | MCP サーバーを開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
 | gateway | ready | ゲートウェイ コンソールを開く | 常時 | UI 内の操作 | 移動先を表示する | [中継する MCP サーバー](gateway-servers.md) / ready | なし |
 
 ## 表示状態

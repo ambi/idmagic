@@ -225,7 +225,7 @@ func update(t *testing.T, f Fixture) {
 
 // lookupBindable は、Agent の束縛先の照会が、クライアントの有無と共有シークレットに依らない認証方式かを返すことを確かめる。
 //
-//spec:covers REQ-OAUTH2-055: Agent に束縛するクライアントの照会は、存在と、共有シークレットに依らない認証方式かを返し、存在しないクライアントを存在しないと返すこと。
+//spec:covers REQ-OAUTH2-055: Agent に束縛するクライアントの照会は、存在と、共有シークレットに依らない認証方式か Client ID Metadata Document の公開クライアントかを返し、存在しないクライアントを存在しないと返すこと。
 func lookupBindable(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -234,10 +234,16 @@ func lookupBindable(t *testing.T, f Fixture) {
 	keyed.TokenEndpointAuthMethod, keyed.JwksURI = oauthdomain.AuthMethodPrivateKeyJwt, &jwksURI
 	save(t, f, secret)
 	save(t, f, keyed)
+	metadata := client(f)
+	metadata.ClientID, metadata.MetadataDocument, metadata.ClientType = "https://agent.example/oauth/metadata.json", true, spec.ClientPublic
+	metadata.TokenEndpointAuthMethod, metadata.RedirectURIs, metadata.GrantTypes, metadata.ResponseTypes = oauthdomain.AuthMethodNone, nil, nil, nil
+	if err := f.Repository.InsertClientMetadataDocument(ctx, metadata); err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		clientID      string
 		exists, agent bool
-	}{{secret.ClientID, true, false}, {keyed.ClientID, true, true}, {f.NewID(), false, false}} {
+	}{{secret.ClientID, true, false}, {keyed.ClientID, true, true}, {metadata.ClientID, true, true}, {f.NewID(), false, false}} {
 		exists, agent, err := f.Repository.LookupBindableClient(ctx, f.TenantID, tc.clientID)
 		if err != nil || exists != tc.exists || agent != tc.agent {
 			t.Fatalf("LookupBindableClient(%s) = (%v, %v, %v)、(%v, %v) のはず", tc.clientID, exists, agent, err, tc.exists, tc.agent)

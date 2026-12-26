@@ -52,6 +52,19 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("Save update: %v", err)
 	}
 
+	// 所有者を Group へ移すと、User の所有者は残らない。
+	grouped := updated
+	grouped.OwnerUserID, grouped.OwnerGroupID = "", "00000000-0000-4000-8000-0000000000aa"
+	if err := f.Repository.Save(ctx, &grouped); err != nil {
+		t.Fatalf("Save group owner: %v", err)
+	}
+	if got, err := f.Repository.FindByID(ctx, f.TenantID, f.Agent.ID); err != nil || got == nil || got.OwnerUserID != "" || got.OwnerGroupID != grouped.OwnerGroupID {
+		t.Fatalf("group owned agent = (%+v, %v)", got, err)
+	}
+	if err := f.Repository.Save(ctx, &updated); err != nil {
+		t.Fatalf("Save user owner: %v", err)
+	}
+
 	// Update は呼び出し側が先に読んだ値ではなく、保存先の最新の値に変更を当てる。
 	described := "described by Update"
 	afterUpdate, err := f.Repository.Update(ctx, f.TenantID, f.Agent.ID, func(latest *agentdomain.Agent) (bool, error) {

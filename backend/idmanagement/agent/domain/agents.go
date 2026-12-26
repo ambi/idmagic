@@ -13,21 +13,23 @@ import (
 
 // Agent は tenant-scoped な非人間 (non-human) identity principal。自身の資格情報は
 // 持たず、AgentCredentialBinding で既存 OAuth2Client に束縛してトークンを得る。
-// owner_sub (所有者 User の sub) は必須。Status は Active / Disabled / Killed の
+// 所有者は同じテナントの User か Group で、必須。Status は Active / Disabled / Killed の
 // 三状態で、Killed は一方向終端 (緊急停止)。Active 以外は新規トークンを発行しない
 // (fail-closed)。
 type Agent struct {
-	ID          string                `json:"id"`
-	TenantID    string                `json:"tenant_id"`
-	Name        string                `json:"name"`
-	Description *string               `json:"description,omitempty"`
-	Kind        idmdomain.AgentKind   `json:"kind"`
-	OwnerUserID string                `json:"owner_user_id"`
-	Status      idmdomain.AgentStatus `json:"status"`
-	CreatedAt   time.Time             `json:"created_at"`
-	UpdatedAt   time.Time             `json:"updated_at"`
-	DisabledAt  *time.Time            `json:"disabled_at,omitempty"`
-	KilledAt    *time.Time            `json:"killed_at,omitempty"`
+	ID          string              `json:"id"`
+	TenantID    string              `json:"tenant_id"`
+	Name        string              `json:"name"`
+	Description *string             `json:"description,omitempty"`
+	Kind        idmdomain.AgentKind `json:"kind"`
+	// OwnerUserID と OwnerGroupID は、どちらか一つだけを持つ。
+	OwnerUserID  string                `json:"owner_user_id,omitempty"`
+	OwnerGroupID string                `json:"owner_group_id,omitempty"`
+	Status       idmdomain.AgentStatus `json:"status"`
+	CreatedAt    time.Time             `json:"created_at"`
+	UpdatedAt    time.Time             `json:"updated_at"`
+	DisabledAt   *time.Time            `json:"disabled_at,omitempty"`
+	KilledAt     *time.Time            `json:"killed_at,omitempty"`
 }
 
 func (a Agent) Validate() error {
@@ -37,7 +39,7 @@ func (a Agent) Validate() error {
 		spec.Required("Name", a.Name, spec.Chars(1, spec.LengthName)),
 		spec.OptionalPtr("Description", a.Description, spec.CharsAtMost(spec.LengthDescription)),
 		spec.Required("Kind", a.Kind, spec.Must(idmdomain.AgentKind.Valid, "agent kind is not in enum")),
-		spec.Required("OwnerUserID", a.OwnerUserID),
+		spec.Condition((a.OwnerUserID == "") != (a.OwnerGroupID == ""), "agent owner must be exactly one of a user or a group"),
 		spec.Required("Status", a.Status, spec.Must(idmdomain.AgentStatus.Valid, "agent status is not in enum")),
 		spec.Required("CreatedAt", a.CreatedAt),
 		spec.Required("UpdatedAt", a.UpdatedAt),

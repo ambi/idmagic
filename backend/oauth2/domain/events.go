@@ -161,7 +161,7 @@ func (e *TokenExchangeRejected) OccurredAt() time.Time { return e.At }
 
 // AgentApprovalRequired は Agent の区分が人間の承認を要求するため、承認を記録しない
 // 発行経路を fail-closed で拒否した (REQ-OAUTH2-050)。client_credentials、トークン
-// 交換、ワークロード ID 連携による交換が対象で、承認を伴う CIBA 経路の結果は
+// 交換、ワークロード ID による交換が対象で、承認を伴う CIBA 経路の結果は
 // BackchannelAuthApproved が表す。
 //
 // Kind は解決した値をそのまま残す。既知の列挙に無い値こそフェイルクローズ規則が
@@ -194,6 +194,20 @@ func (e *AgentClientAuthenticationRejected) EventType() string {
 	return "AgentClientAuthenticationRejected"
 }
 func (e *AgentClientAuthenticationRejected) OccurredAt() time.Time { return e.At }
+
+// AgentDelegationDenied は、Agent がユーザーの代理で動く認可を、割当、Agent か所有者の状態、
+// サインインポリシーのどれかの不足で拒否した (REQ-OAUTH2-122、REQ-OAUTH2-142)。
+type AgentDelegationDenied struct {
+	At       time.Time `json:"-"`
+	TenantID string    `json:"tenantId"`
+	AgentID  string    `json:"agentId"`
+	ClientID string    `json:"clientId"`
+	UserID   string    `json:"userId"`
+	Reason   string    `json:"reason"`
+}
+
+func (e *AgentDelegationDenied) EventType() string     { return "AgentDelegationDenied" }
+func (e *AgentDelegationDenied) OccurredAt() time.Time { return e.At }
 
 // ProtectedResourceMetadataServed は RFC 9728 — /.well-known/oauth-protected-resource
 // が登録済み McpResourceServer の metadata を配信した。

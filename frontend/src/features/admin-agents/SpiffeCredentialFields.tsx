@@ -18,7 +18,7 @@ export function spiffeTrustDomain(value: string): string | undefined {
   return match[1]!.toLowerCase()
 }
 
-// useSpiffeCredentialForm は SPIFFE ID を検査し、トラストドメインの ワークロード ID 連携先が見つかれば
+// useSpiffeCredentialForm は SPIFFE ID を検査し、トラストドメインの ワークロード ID 発行元が見つかれば
 // 送信に使う値を返す。
 export function useSpiffeCredentialForm(spiffeID: string, trustBundles: WorkloadTrustBundles) {
   const t = useDictionary(spiffeCredentialDictionary)
@@ -45,8 +45,8 @@ export function useSpiffeCredentialForm(spiffeID: string, trustBundles: Workload
   return { form, input, trustDomain, bundle }
 }
 
-// SpiffeCredentialFields は SPIFFE ID の入力と、そのトラストドメインを検証する ワークロード ID 連携先の表示である。
-// ワークロード ID 連携先はこの画面では作らず、「ワークロード ID 連携」で登録する。
+// SpiffeCredentialFields は SPIFFE ID の入力と、そのトラストドメインを検証する ワークロード ID 発行元の表示である。
+// ワークロード ID 発行元はこの画面では作らず、「ワークロード ID 発行元」のタブで登録する。
 export function SpiffeCredentialFields({
   spiffeID,
   onChange,

@@ -383,9 +383,6 @@ model McpResourceServerRequest {
   @doc("DPoP の束縛を求めるか。作成で省くと MCP サーバーの保護リソースのメタデータの宣言から決め、更新で省くと維持する（REQ-OAUTH2-137）。")
   dpop_bound_access_tokens_required?: boolean;
   state?: McpResourceServerState;
-  @doc("AI アプリとして許可した、同じテナントの OIDC のアプリケーションの ID（REQ-OAUTH2-121）。省略は維持、空の配列は解除。")
-  @maxItems(50)
-  ai_application_ids?: string[];
 }
 
 
@@ -402,8 +399,6 @@ model McpResourceServerResponse {
   access_token_ttl_seconds: int32;
   dpop_bound_access_tokens_required: boolean;
   state: McpResourceServerState;
-  @doc("AI アプリとして許可したアプリケーションの ID。削除したアプリケーションの ID は含めない（REQ-OAUTH2-121）。")
-  ai_application_ids: string[];
   created_at: utcDateTime;
   updated_at: utcDateTime;
 }
@@ -973,12 +968,16 @@ model ClientIDMetadataDocument {
 
 @doc("管理者が、自身のテナントに OAuth のクライアントを作成する。生成した `client_secret` は作成のレスポンスで一度だけ返す。")
 model AdminOAuth2ClientCreateRequest {
-  @doc("認可のリダイレクト URI。空のフラグメントも許さず、クエリは保持する。")
-  redirect_uris: url[];
+  @doc("事前登録の代わりに許可する Client ID Metadata Document の URL（REQ-OAUTH2-118）。この URL をクライアントの `client_id` にし、名前、リダイレクト URI、グラント、認証方式、鍵は文書から得る。指定したときは `scope` だけを合わせて指定でき、`scope` は文書の `scope` によらない上限になる。作成したクライアントは、Agent に束縛するまで使えない。")
+  @maxLength(2048)
+  client_id_metadata_document?: url;
+  @doc("認可のリダイレクト URI。空のフラグメントも許さず、クエリは保持する。`client_id_metadata_document` を省くとき必須である。")
+  redirect_uris?: url[];
   @maxLength(200)
   client_name?: string;
   client_type?: ClientType;
-  grant_types: GrantType[];
+  @doc("`client_id_metadata_document` を省くとき必須である。")
+  grant_types?: GrantType[];
   response_types?: ResponseType[];
   token_endpoint_auth_method?: TokenEndpointAuthMethod;
   scope?: string;
@@ -1926,7 +1925,7 @@ model AccessTokenIssued {
   userId: string;
   scopes: string[];
   senderConstraint: AccessTokenSenderConstraint = AccessTokenSenderConstraint.None;
-  @doc("トークンを要求したクライアントに結び付いた Agent。Agent の棚卸しが最終の発行時刻を読む（REQ-IDMANAGEMENT-094）。client_credentials、CIBA、トークン交換の発行で載せる。")
+  @doc("トークンを要求したクライアントに結び付いた Agent。代理で動いた Agent を `userId` と並べて示し（REQ-OAUTH2-122）、Agent の棚卸しが最終の発行時刻を読む（REQ-IDMANAGEMENT-094）。グラントの種類によらず載せる。")
   agentId?: string;
 }
 
@@ -2294,7 +2293,54 @@ model AgentApprovalRequired {
 }
 
 
-@doc("Agent に束縛したクライアントの認証方式が鍵の所有を証明しないので、トークンの要求をグラントの種類によらず拒否した（REQ-OAUTH2-055）。応答は束縛の有無を区別しない `invalid_client` なので、拒否の理由はこのイベントだけに残る。")
+@doc("Agent がユーザーの代理で動く認可を、MCP サーバーの割当、Agent か所有者の状態、サインインポリシーのどれかの不足で拒否した（REQ-OAUTH2-122、REQ-OAUTH2-142）。")
+model AgentDelegationDenied {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  agentId: string;
+  clientId: string;
+  @doc("サインインしたユーザー。")
+  userId: string;
+  reason: string;
+}
+
+
+@doc("管理者が、ユーザーが Agent に代理を任せるサインインのポリシーを更新した（REQ-OAUTH2-142）。")
+model AgentSignInPolicyUpdated {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  actorUserId: string;
+  agentId: string;
+}
+
+
+@doc("一つの Agent のサインインのポリシー。有効な規則を一つでも含むときは、その Agent についてテナントのデフォルトを丸ごと置き換え、ないときはデフォルトを適用する。")
+model AgentSignInPolicy {
+  agent_id: string;
+  rules: SignInRule[];
+  created_at: utcDateTime;
+  updated_at: utcDateTime;
+}
+
+
+@doc("管理者が Agent のサインインのポリシーを置き換えるリクエスト。空の規則はテナントのデフォルトに戻す。")
+model AgentSignInPolicyRequest {
+  rules: SignInRule[];
+}
+
+
+@doc("Agent のサインインのポリシーの表現。Agent 自身の上書き、テナントのデフォルト、実際に適用される規則の並びを分けて返す。")
+model AgentSignInPolicyResponse {
+  policy: AgentSignInPolicy;
+  tenant_default: TenantDefaultSignInPolicy;
+  @doc("実際に評価する規則の並び。Agent が有効な規則を含むときは `policy.rules`、含まないときは `tenant_default.rules` である。")
+  effective_rules: SignInRule[];
+  @doc("Agent のポリシーがデフォルトより弱いときに true。UI の警告のためのもので、評価は止めない。")
+  weaker_than_default: boolean;
+}
+
+
+@doc("Agent に束縛したクライアントの認証方式とグラントの組を許さないので、トークンの要求を拒否した（REQ-OAUTH2-055）。応答は束縛の有無を区別しない `invalid_client` なので、拒否の理由はこのイベントだけに残る。")
 model AgentClientAuthenticationRejected {
   occurredAt: utcDateTime;
   @doc("拒否が行われたテナント。")

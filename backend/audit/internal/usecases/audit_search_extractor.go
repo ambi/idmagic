@@ -50,6 +50,7 @@ var agentActorEventTypes = map[string]bool{
 	"WorkloadClientAuthenticated":       true,
 	"AgentApprovalRequired":             true,
 	"AgentClientAuthenticationRejected": true,
+	"AgentDelegationDenied":             true,
 	"BackchannelAuthRequested":          true,
 	"ResourceAccessEvaluated":           true,
 	"AgentGuardrailEvaluated":           true,

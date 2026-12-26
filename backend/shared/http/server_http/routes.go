@@ -321,12 +321,12 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		Deps:                      d.Deps,
 		Authenticator:             authenticator,
 		ApplicationGate:           appGate,
-		AIApplicationGate:         appGate,
 		ApplicationUse:            appGate,
 		ClientDisplayNameResolver: clientDisplayNames,
 		KeyStore:                  d.SigningKeys.KeyStore,
 		TenantRepo:                d.TenantRepo,
 		UserRepo:                  d.IdManagement.UserRepo,
+		GroupRepo:                 d.IdManagement.GroupRepo,
 		JWKResolver:               d.JWKResolver,
 		JobEnqueuer:               jobEnqueuer,
 		Notifier:                  d.Notification.Notifier,
@@ -346,6 +346,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 
 		ApplicationSignInPolicyRepo: d.SignInPolicy.ApplicationRepo,
 		DefaultSignInPolicyRepo:     d.SignInPolicy.DefaultRepo,
+		AgentSignInPolicyRepo:       d.SignInPolicy.AgentRepo,
 
 		RelationChecker: d.AccessControl.RelationChecker(accesscontrol.RelationCheckerDeps{
 			Agents: d.IdManagement.AgentRepo, Users: d.IdManagement.UserRepo, Groups: d.IdManagement.GroupRepo,

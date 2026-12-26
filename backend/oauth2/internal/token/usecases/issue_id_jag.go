@@ -244,7 +244,7 @@ func checkIDJAGAgent(ctx context.Context, deps idJagAgentDeps, clientID, sub str
 	if acting == "" {
 		return nil
 	}
-	granted, err := delegationsPermit(ctx, deps.Consents, tenantID, sub, []string{acting}, scopes, now)
+	granted, err := delegationsPermit(ctx, deps.Consents, agentConsent{}, tenantID, sub, []string{acting}, scopes, now)
 	if err != nil {
 		return err
 	}

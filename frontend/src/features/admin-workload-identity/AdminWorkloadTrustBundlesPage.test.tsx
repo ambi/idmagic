@@ -1,11 +1,13 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
 import type { AdminAuditEvent, WorkloadTrustBundle } from '../../types'
 import { renderWithRouter } from '../../test/renderWithRouter'
+import { adminAgentsDictionary } from '../admin-agents/AdminAgentsPage.i18n'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { AdminWorkloadTrustBundlesPage } from './AdminWorkloadTrustBundlesPage'
 
 const t = adminWorkloadIdentityDictionary.en
+const agentsText = adminAgentsDictionary.en
 
 const bundle: WorkloadTrustBundle = {
   id: 'bundle-1',
@@ -43,6 +45,21 @@ describe('AdminWorkloadTrustBundlesPage', () => {
     expect(screen.getByText(t.statusEnabled)).toBeInTheDocument()
     // jwks_cached_at はロケール依存の表記なので、未設定を表す em ダッシュでないことだけを見る。
     expect(screen.queryByText('—')).not.toBeInTheDocument()
+  })
+
+  //spec:covers REQ-WORKLOADIDENTITY-026: エージェントの一覧と並ぶタブとして開き、WAG の発行元の管理へのリンクを示す。
+  it('is a tab next to the agents list and links to the WAG issuers', async () => {
+    await renderWithRouter(<AdminWorkloadTrustBundlesPage trustBundles={[]} rejectionEvents={[]} />)
+    const tabs = within(screen.getByRole('navigation', { name: agentsText.tabsLabel }))
+    expect(tabs.getByRole('link', { name: agentsText.pageTitle })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/admin/agents'),
+    )
+    expect(tabs.getByRole('link', { name: agentsText.issuersTab })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(document.querySelector('a[href*="/wag"]')).not.toBeNull()
   })
 
   it('renders in Japanese when explicitly selected', async () => {

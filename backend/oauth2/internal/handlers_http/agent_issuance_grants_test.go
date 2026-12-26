@@ -21,6 +21,8 @@ import (
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
 )
 
+const agentIssuanceResource = "https://mcp.example.test/issuance"
+
 type agentIssuanceFixture struct {
 	*refusalFixture
 	agents agentports.AgentRepository
@@ -34,6 +36,14 @@ func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 		d.IdManagement.AgentRepo = agents
 		d.OAuth2.ClientAssertionReplayStore = oauth2memory.NewClientAssertionReplayStore()
 		d.OAuth2.ApprovalRequestStore = oauth2memory.NewApprovalRequestStore()
+		// 代理のグラントは割当のある MCP サーバーを指す (REQ-OAUTH2-122)。
+		servers := oauth2memory.NewMcpResourceServerRepository()
+		servers.Seed(&oauthdomain.McpResourceServer{
+			DPoPRequired: new(false), ID: "rs-issuance", Resource: agentIssuanceResource, Name: "Issuance",
+			TenantID: tenancydomain.DefaultTenantID, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid", "offline_access"},
+		})
+		d.OAuth2.McpResourceServerRepo = servers
+		d.RelationChecker = permittedRelations{}
 	})
 	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	client, err := f.clients.FindByID(context.Background(), tenancydomain.DefaultTenantID, refusalClientID)
@@ -94,6 +104,14 @@ func (f agentIssuanceFixture) grant(t *testing.T, grant spec.GrantType, credenti
 	switch grant {
 	case spec.GrantAuthorizationCode:
 		seedAuthorizationCode(t, f.refusalFixture, tenancydomain.DefaultTenantID, credential, []string{"openid", "offline_access"})
+		record, err := f.codes.Find(context.Background(), credential)
+		if err != nil || record == nil {
+			t.Fatalf("code=%v err=%v", record, err)
+		}
+		record.Resource = new(agentIssuanceResource)
+		if err := f.codes.Save(context.Background(), record); err != nil {
+			t.Fatal(err)
+		}
 		return url.Values{
 			"grant_type": {string(grant)}, "code": {credential},
 			"redirect_uri": {refusalRedirectURI}, "code_verifier": {refusalVerifier},
@@ -102,7 +120,7 @@ func (f agentIssuanceFixture) grant(t *testing.T, grant spec.GrantType, credenti
 		return url.Values{"grant_type": {string(grant)}, "refresh_token": {credential}}
 	case spec.GrantDeviceCode:
 		seedApprovedDeviceCode(t, f.refusalFixture, tenancydomain.DefaultTenantID, credential, "user-"+credential)
-		return url.Values{"grant_type": {string(grant)}, "device_code": {credential}}
+		return url.Values{"grant_type": {string(grant)}, "device_code": {credential}, "resource": {agentIssuanceResource}}
 	default:
 		t.Fatalf("unexpected grant %s", grant)
 		return nil

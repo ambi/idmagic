@@ -1,4 +1,3 @@
-import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateAdminAgent } from '../../api'
@@ -21,7 +20,13 @@ const editAgentSchema = formSchema({
 import type { AdminAgent } from '../../types'
 import { AgentGuardrailFields, useAgentGuardrailDraft } from './AgentGuardrailPanel'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
-import { OwnerSelect } from './AdminAgentsShared'
+import {
+  type AgentOwner,
+  agentOwner,
+  ApprovalField,
+  OwnerFields,
+  ownerInput,
+} from './AdminAgentsShared'
 import { returnToAgent } from './agentNavigation'
 
 export function AdminAgentEditPage({
@@ -40,7 +45,7 @@ export function AdminAgentEditPage({
   const [name, setName] = useState(agent.name)
   const [description, setDescription] = useState(agent.description ?? '')
   const [kind, setKind] = useState<AdminAgent['kind']>(agent.kind)
-  const [ownerSub, setOwnerSub] = useState(agent.owner_user_id)
+  const [owner, setOwner] = useState<AgentOwner>(agentOwner(agent))
   const [savedProfile, setSavedProfile] = useState(agent)
   const [partialSave, setPartialSave] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -54,7 +59,10 @@ export function AdminAgentEditPage({
   const descriptionChanged =
     data !== undefined && data.description !== (savedProfile.description ?? '')
   const kindChanged = kind !== savedProfile.kind
-  const ownerChanged = ownerSub.trim() !== savedProfile.owner_user_id
+  const savedOwner = agentOwner(savedProfile)
+  const ownerChanged = owner.type !== savedOwner.type || owner.id !== savedOwner.id
+  // 種類だけを変えて対象を選んでいない間は、所有者のいない更新を送らない。
+  const ownerMissing = ownerChanged && !owner.id
   const profileChanged = nameChanged || descriptionChanged || kindChanged || ownerChanged
   const killed = agent.status === 'killed'
   const disabled = killed || saving
@@ -66,7 +74,7 @@ export function AdminAgentEditPage({
       guardrails.checks.revealAll()
       return
     }
-    if (disabled || (!profileChanged && !guardrails.changed)) return
+    if (disabled || ownerMissing || (!profileChanged && !guardrails.changed)) return
     setSaving(true)
     setError('')
     try {
@@ -75,13 +83,13 @@ export function AdminAgentEditPage({
           name: nameChanged ? data.name : undefined,
           description: descriptionChanged ? data.description : undefined,
           kind: kindChanged ? kind : undefined,
-          owner_user_id: ownerChanged ? ownerSub.trim() : undefined,
+          ...(ownerChanged ? ownerInput(owner) : {}),
         })
         setSavedProfile(updated)
         setName(updated.name)
         setDescription(updated.description ?? '')
         setKind(updated.kind)
-        setOwnerSub(updated.owner_user_id)
+        setOwner(agentOwner(updated))
       }
       if (await guardrails.save()) returnToAgent(agent.id, t.agentUpdatedNotice)
       else if (profileChanged) setPartialSave(true)
@@ -142,30 +150,20 @@ export function AdminAgentEditPage({
                 <CharacterCount value={description} max={LENGTH.description} />
                 <FieldError form={form} name="description" />
               </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="agent-editor-kind">{t.kindLabel}</Label>
-                <Select
-                  id="agent-editor-kind"
-                  value={kind}
-                  onValueChange={(next) => setKind(next as AdminAgent['kind'])}
-                  disabled={disabled}
-                  options={[
-                    { value: 'autonomous', label: t.kindAutonomousOption },
-                    { value: 'supervised', label: t.kindSupervisedOption },
-                  ]}
-                />
-              </div>
-              <div className="grid gap-1.5">
-                <Label htmlFor="agent-editor-owner">{t.ownerSubLabel}</Label>
-                <OwnerSelect
-                  id="agent-editor-owner"
-                  value={ownerSub}
-                  onChange={setOwnerSub}
-                  ownerName={ownerName}
-                  disabled={disabled}
-                />
-                <p className="text-xs text-slate-500">{t.ownerEditHelp}</p>
-              </div>
+              <ApprovalField
+                id="agent-editor-approval"
+                value={kind}
+                onChange={setKind}
+                disabled={disabled}
+              />
+              <OwnerFields
+                id="agent-editor-owner"
+                value={owner}
+                onChange={setOwner}
+                ownerName={ownerName}
+                help={t.ownerEditHelp}
+                disabled={disabled}
+              />
             </section>
             <AgentGuardrailFields
               draft={guardrails}
@@ -180,7 +178,11 @@ export function AdminAgentEditPage({
             <Button
               type="submit"
               disabled={
-                disabled || !data || !guardrails.valid || (!profileChanged && !guardrails.changed)
+                disabled ||
+                ownerMissing ||
+                !data ||
+                !guardrails.valid ||
+                (!profileChanged && !guardrails.changed)
               }
             >
               {saving ? t.saving : t.save}

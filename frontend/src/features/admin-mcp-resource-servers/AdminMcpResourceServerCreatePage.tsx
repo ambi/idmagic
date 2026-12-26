@@ -20,7 +20,7 @@ const schema = formSchema({
   resource: requiredUrl({ noFragment: true }),
 })
 
-// AdminMcpResourceServerCreatePage は名前と URL だけで MCP サーバーを登録し、続けて AI アプリと割当を決める画面を
+// AdminMcpResourceServerCreatePage は名前と URL だけで MCP サーバーを登録し、続けてユーザーとエージェントの割当を決める画面を
 // 開く。ほかの項目はサーバーが決める (REQ-OAUTH2-140)。
 export function AdminMcpResourceServerCreatePage({
   csrfToken,

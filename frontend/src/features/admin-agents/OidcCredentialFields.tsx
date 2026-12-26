@@ -11,8 +11,8 @@ import { LENGTH } from '../../lib/lengthLimits'
 import { oidcCredentialDictionary } from './oidcCredential.i18n'
 import type { WorkloadCredentialInput, WorkloadTrustBundles } from './workloadCredential'
 
-// useOidcCredentialForm は、選んだワークロード ID 連携先と主体のパターンを検査し、送信に使う値を
-// 返す。連携先が一つだけなら、選ばなくてもそれを使う。
+// useOidcCredentialForm は、選んだワークロード ID 発行元と主体のパターンを検査し、送信に使う値を
+// 返す。発行元が一つだけなら、選ばなくてもそれを使う。
 export function useOidcCredentialForm(
   value: { trustBundleID: string; subject: string },
   trustBundles: WorkloadTrustBundles,
@@ -43,8 +43,8 @@ export function useOidcCredentialForm(
   return { form, input, trustBundleID, bundle }
 }
 
-// OidcCredentialFields は、有効な oidc のワークロード ID 連携先の選択と、その発行者のトークンの
-// sub に一致させるパターンの入力である。連携先はこの画面では作らず、「ワークロード ID 連携」で登録する。
+// OidcCredentialFields は、有効な oidc のワークロード ID 発行元の選択と、その発行者のトークンの
+// sub に一致させるパターンの入力である。発行元はこの画面では作らず、「ワークロード ID 発行元」のタブで登録する。
 export function OidcCredentialFields({
   subject,
   onSubjectChange,

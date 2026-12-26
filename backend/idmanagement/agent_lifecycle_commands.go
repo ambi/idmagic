@@ -18,7 +18,7 @@ type AgentLifecycleCommands struct {
 }
 
 func (m Module) AgentLifecycleCommands(emit func(spec.DomainEvent) error, revocation userports.AccessRevocationReactor, actor string) AgentLifecycleCommands {
-	return AgentLifecycleCommands{deps: agentusecases.AdminAgentDeps{AgentRepo: m.AgentRepo, UserRepo: m.UserRepo, Emit: emit, Revocation: requireRevocation(revocation)}, actor: actor}
+	return AgentLifecycleCommands{deps: agentusecases.AdminAgentDeps{AgentRepo: m.AgentRepo, UserRepo: m.UserRepo, GroupRepo: m.GroupRepo, Emit: emit, Revocation: requireRevocation(revocation)}, actor: actor}
 }
 
 // DisableReviewedAgent は、アクセスレビューを適用した時刻まで Agent の資格情報を失効させる。

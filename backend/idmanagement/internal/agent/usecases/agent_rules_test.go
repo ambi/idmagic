@@ -185,7 +185,7 @@ func TestUpdateAgentRecordsOwnerChangesSeparatelyAndSkipsNoOps(t *testing.T) {
 	}
 	updated := (*events)[0].(*idmdomain.AgentUpdated)
 	changed := (*events)[1].(*idmdomain.AgentOwnerChanged)
-	if !slices.Equal(updated.ChangedFields, []string{"owner_sub"}) || changed.PreviousOwnerUserID != "operator" || changed.NewOwnerUserID != "user_new" {
+	if !slices.Equal(updated.ChangedFields, []string{"owner"}) || changed.PreviousOwnerUserID != "operator" || changed.NewOwnerUserID != "user_new" {
 		t.Fatalf("updated=%+v changed=%+v", updated, changed)
 	}
 

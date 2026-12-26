@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-consents`　`/admin/consents`
 
-利用者の同意を確認して取り消し、Agent への委任を確認する
+ユーザーの同意を確認して取り消し、Agent への委任を確認する
 
 | 項目 | 内容 |
 | --- | --- |

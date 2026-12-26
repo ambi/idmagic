@@ -41,11 +41,6 @@ func mcpResourceServerFromRow(row *McpResourceServer) (*oauthdomain.McpResourceS
 			return nil, err
 		}
 	}
-	if len(row.AiApplicationIds) > 0 {
-		if err := json.Unmarshal(row.AiApplicationIds, &m.AIApplicationIDs); err != nil {
-			return nil, err
-		}
-	}
 	return m, m.Validate()
 }
 
@@ -100,19 +95,13 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 	if err != nil {
 		return err
 	}
-	aiApplications, err := marshalAIApplicationIDs(m.AIApplicationIDs)
-	if err != nil {
-		return err
-	}
 	return New(r.Pool).UpsertMcpResourceServer(ctx, UpsertMcpResourceServerParams{
-		ScopeHints: hints,
-		TenantID:   m.TenantID,
-		ID:         m.ID,
-		Resource:   m.Resource,
-		Name:       m.Name,
-		Scopes:     scopes,
-		// AiApplicationIds は AI アプリとして許可したアプリケーションの ID である (REQ-OAUTH2-121)。
-		AiApplicationIds:              aiApplications,
+		ScopeHints:                    hints,
+		TenantID:                      m.TenantID,
+		ID:                            m.ID,
+		Resource:                      m.Resource,
+		Name:                          m.Name,
+		Scopes:                        scopes,
 		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
 		DpopBoundAccessTokensRequired: m.RequiresDPoP(),
 		State:                         string(m.State),
@@ -142,23 +131,11 @@ func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oa
 	if err != nil {
 		return false, err
 	}
-	aiApplications, err := marshalAIApplicationIDs(m.AIApplicationIDs)
-	if err != nil {
-		return false, err
-	}
 	rows, err := New(r.Pool).UpdateMcpResourceServerIfUnchanged(ctx, UpdateMcpResourceServerIfUnchangedParams{
 		AccessTokenTtlSeconds:         m.TokenLifetimeSeconds(),
 		ScopeHints:                    hints,
 		DpopBoundAccessTokensRequired: m.RequiresDPoP(),
-		TenantID:                      m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, AiApplicationIds: aiApplications, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
+		TenantID:                      m.TenantID, ID: m.ID, Name: m.Name, Scopes: scopes, State: string(m.State), UpdatedAt: m.UpdatedAt, ExpectedUpdatedAt: expectedUpdatedAt,
 	})
 	return rows == 1, err
-}
-
-// marshalAIApplicationIDs は、許可した AI アプリがない登録も null でなく空の配列で保存する。
-func marshalAIApplicationIDs(ids []string) ([]byte, error) {
-	if ids == nil {
-		ids = []string{}
-	}
-	return json.Marshal(ids)
 }

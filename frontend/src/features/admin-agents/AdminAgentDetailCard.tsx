@@ -10,7 +10,7 @@ import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
-import { kindLabel, StatusBadge } from './AdminAgentsShared'
+import { approvalText, OwnerLabel, StatusBadge } from './AdminAgentsShared'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
 // accessDecisionsURL は、この Agent の評価の記録に絞った監査の検索を指す。絞り込みは監査の検索に任せ、
@@ -32,6 +32,7 @@ export function AgentDetailCard({
   busy,
   detailHref,
   showActions = true,
+  ownerName,
   onDeleted,
 }: {
   agent: AdminAgent | null
@@ -39,6 +40,8 @@ export function AgentDetailCard({
   busy: boolean
   detailHref?: string
   showActions?: boolean
+  // 所有者の名前。引いていない画面では省き、ID のまま表示する。
+  ownerName?: string
   onDeleted: () => void
 }) {
   const [localBusy, setLocalBusy] = useState(false)
@@ -143,16 +146,16 @@ export function AgentDetailCard({
         <div className="grid grid-cols-2 gap-4">
           <div>
             <dt className="text-xs font-bold uppercase tracking-normal text-slate-400">
-              {t.kindLabel}
+              {t.approvalLabel}
             </dt>
-            <dd className="mt-1 text-sm text-slate-700">{kindLabel(agent.kind, t)}</dd>
+            <dd className="mt-1 text-sm text-slate-700">{approvalText(agent.kind, t)}</dd>
           </div>
           <div>
             <dt className="text-xs font-bold uppercase tracking-normal text-slate-400">
               {t.tableHeaderOwner}
             </dt>
-            <dd className="mt-1 truncate font-mono text-sm text-slate-700">
-              {agent.owner_user_id || '—'}
+            <dd className="mt-1 truncate text-sm text-slate-700">
+              <OwnerLabel agent={agent} name={ownerName} />
             </dd>
           </div>
         </div>

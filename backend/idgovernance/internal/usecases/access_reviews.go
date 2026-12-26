@@ -329,13 +329,16 @@ func buildAccessReview(ctx context.Context, deps AccessReviewDeps, plan *igdomai
 			if a == nil {
 				return nil, igdomain.ErrAccessReviewInvalid
 			}
-			u, err := reviewUser(ctx, deps, plan.TenantID, a.OwnerUserID)
-			if err != nil {
-				return nil, err
-			}
 			owner := plan.FallbackReviewerID
-			if u != nil {
-				owner = u.ID
+			// 一件の確認担当者は一人なので、Group が所有する Agent は代替担当者が確認する。
+			if a.OwnerUserID != "" {
+				u, err := reviewUser(ctx, deps, plan.TenantID, a.OwnerUserID)
+				if err != nil {
+					return nil, err
+				}
+				if u != nil {
+					owner = u.ID
+				}
 			}
 			if err := appendItem(a.ID, a.Name, "agent", a.ID, a.Name, owner); err != nil {
 				return nil, err

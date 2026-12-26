@@ -212,14 +212,15 @@ func TestTierScopesFollowTheAssignmentsOfUserAndAgent(t *testing.T) {
 	}
 }
 
-// どの段階の割当もない利用者の認可の要求は、認可コードを発行せずに invalid_scope を返す。
+// 割当の段階を超えるスコープだけの認可の要求は、認可コードを発行せずに invalid_scope を返す。
 //
 //spec:covers REQ-OAUTH2-124: 何も残らない認可の要求は invalid_scope
-func TestTierScopesRejectAuthorizationWithoutAssignment(t *testing.T) {
+func TestTierScopesRejectAuthorizationBeyondAssignment(t *testing.T) {
 	t.Parallel()
 	f := newTierScopePath(t)
 	f.stage(t, "agent", tierAgent, spec.RelationMcpUseAll)
-	got := f.authorize(t, "mcp.read mcp.write mcp.destructive")
+	f.stage(t, "user", stack.UserID, spec.RelationMcpUseRead)
+	got := f.authorize(t, "mcp.write mcp.destructive")
 	if got.Get("error") != "invalid_scope" || got.Get("code") != "" || got.Get("state") != "opaque-state" {
 		t.Fatalf("authorization=%v", got)
 	}

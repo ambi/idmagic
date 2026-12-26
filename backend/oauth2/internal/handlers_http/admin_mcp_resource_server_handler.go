@@ -3,7 +3,6 @@
 package handlers_http
 
 import (
-	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -21,15 +20,13 @@ import (
 )
 
 type mcpResourceServerRequest struct {
-	ScopeHints map[string]*oauthdomain.PermissionImpact `json:"scope_hints"`
-	Resource   string                                   `json:"resource"`
-	Name       string                                   `json:"name"`
-	Scopes     []string                                 `json:"scopes"`
-	State      oauthdomain.McpResourceServerState       `json:"state"`
-	// AIApplicationIDs は省くと変えず、指定すると置き換える (REQ-OAUTH2-121)。
-	AIApplicationIDs      *[]string `json:"ai_application_ids"`
-	AccessTokenTTLSeconds *int32    `json:"access_token_ttl_seconds"`
-	DPoPRequired          *bool     `json:"dpop_bound_access_tokens_required"`
+	ScopeHints            map[string]*oauthdomain.PermissionImpact `json:"scope_hints"`
+	Resource              string                                   `json:"resource"`
+	Name                  string                                   `json:"name"`
+	Scopes                []string                                 `json:"scopes"`
+	State                 oauthdomain.McpResourceServerState       `json:"state"`
+	AccessTokenTTLSeconds *int32                                   `json:"access_token_ttl_seconds"`
+	DPoPRequired          *bool                                    `json:"dpop_bound_access_tokens_required"`
 	// Relay は IdMagic 経由で中継する上流で、作成でだけ受け付ける (REQ-OAUTH2-140)。
 	Relay *mcpRelayRequest `json:"relay"`
 }
@@ -43,11 +40,9 @@ func toMcpResourceServerResponse(m *oauthdomain.McpResourceServer) map[string]an
 		"scopes":                            m.Scopes,
 		"access_token_ttl_seconds":          m.TokenLifetimeSeconds(),
 		"dpop_bound_access_tokens_required": m.RequiresDPoP(),
-		// 許可した AI アプリがない登録も null でなく空の配列で返す。
-		"ai_application_ids": nonNilStrings(m.AIApplicationIDs),
-		"state":              m.State,
-		"created_at":         m.CreatedAt,
-		"updated_at":         m.UpdatedAt,
+		"state":                             m.State,
+		"created_at":                        m.CreatedAt,
+		"updated_at":                        m.UpdatedAt,
 	}
 	if len(m.ScopeHints) > 0 {
 		response["scope_hints"] = toPermissionImpactResponses(m.ScopeHints)
@@ -66,11 +61,7 @@ func (d Deps) handleListAdminMcpResourceServers(c *echo.Context) error {
 	slices.SortFunc(servers, func(a, b *oauthdomain.McpResourceServer) int { return strings.Compare(a.Resource, b.Resource) })
 	out := make([]map[string]any, len(servers))
 	for i, s := range servers {
-		view, err := d.withoutDeletedAIApplications(c.Request().Context(), s)
-		if err != nil {
-			return err
-		}
-		out[i] = toMcpResourceServerResponse(view)
+		out[i] = toMcpResourceServerResponse(s)
 	}
 	return support.NoStoreJSON(c, http.StatusOK, map[string]any{"resource_servers": out})
 }
@@ -86,11 +77,7 @@ func (d Deps) handleGetAdminMcpResourceServer(c *echo.Context) error {
 	if m == nil {
 		return support.WriteProblem(c, http.StatusNotFound, "resource_server_not_found", "The MCP resource server does not exist.")
 	}
-	response, err := d.mcpResourceServerResponse(c.Request().Context(), m)
-	if err != nil {
-		return err
-	}
-	return support.NoStoreJSON(c, http.StatusOK, response)
+	return support.NoStoreJSON(c, http.StatusOK, toMcpResourceServerResponse(m))
 }
 
 func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
@@ -156,9 +143,6 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		AccessTokenTTLSeconds: oauthdomain.DefaultMcpAccessTokenTTLSeconds,
 		DPoPRequired:          req.DPoPRequired,
 	}
-	if req.AIApplicationIDs != nil {
-		m.AIApplicationIDs = *req.AIApplicationIDs
-	}
 	if req.AccessTokenTTLSeconds != nil {
 		if !oauthdomain.ValidMcpAccessTokenTTLSeconds(*req.AccessTokenTTLSeconds) {
 			return support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "access_token_ttl_seconds must be between 60 and 600")
@@ -182,7 +166,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 		return err
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", m.ID, nil, resourceImpact(m))
-	return d.writeMcpResourceServer(c, http.StatusCreated, m)
+	return support.NoStoreJSON(c, http.StatusCreated, toMcpResourceServerResponse(m))
 }
 
 func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
@@ -209,10 +193,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if req.Relay != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "relay can only be set when the resource server is created. Edit the gateway instead.")
 	}
-	existing, err = d.withoutDeletedAIApplications(c.Request().Context(), existing)
-	if err != nil {
-		return err
-	}
 	before := resourceImpact(existing)
 	if req.ScopeHints != nil {
 		existing.ScopeHints = req.ScopeHints
@@ -227,9 +207,6 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	}
 	if req.State != "" {
 		existing.State = req.State
-	}
-	if req.AIApplicationIDs != nil {
-		existing.AIApplicationIDs = *req.AIApplicationIDs
 	}
 	if req.AccessTokenTTLSeconds != nil {
 		if !oauthdomain.ValidMcpAccessTokenTTLSeconds(*req.AccessTokenTTLSeconds) {
@@ -255,7 +232,7 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusConflict, "resource_server_conflict", "The resource server changed. Reload and retry.")
 	}
 	d.emitPermissionImpact(c, actor.ID, "mcp_resource_server", existing.ID, before, resourceImpact(existing))
-	return d.writeMcpResourceServer(c, http.StatusOK, existing)
+	return support.NoStoreJSON(c, http.StatusOK, toMcpResourceServerResponse(existing))
 }
 
 func (d Deps) handleDeleteAdminMcpResourceServer(c *echo.Context) error {
@@ -300,70 +277,5 @@ func (d Deps) validateMcpResourceServer(c *echo.Context, m *oauthdomain.McpResou
 		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", err.Error())
 		return support.ErrResponseWritten
 	}
-	if ok, err := d.knownAIApplications(c.Request().Context(), m); err != nil {
-		return err
-	} else if !ok {
-		_ = support.WriteProblem(c, http.StatusBadRequest, "invalid_resource_server", "ai_application_ids must name OIDC applications of the tenant.")
-		return support.ErrResponseWritten
-	}
 	return nil
-}
-
-func (d Deps) writeMcpResourceServer(c *echo.Context, status int, m *oauthdomain.McpResourceServer) error {
-	response, err := d.mcpResourceServerResponse(c.Request().Context(), m)
-	if err != nil {
-		return err
-	}
-	return support.NoStoreJSON(c, status, response)
-}
-
-// knownAIApplications は、許可する AI アプリがすべて同じテナントの OIDC のアプリケーションかを返す (REQ-OAUTH2-121)。
-// Application の口がない配線では、AI アプリを使えないので、許可の指定を受け付けない。
-func (d Deps) knownAIApplications(ctx context.Context, m *oauthdomain.McpResourceServer) (bool, error) {
-	if len(m.AIApplicationIDs) == 0 {
-		return true, nil
-	}
-	if d.AIApplications.Gate == nil {
-		return false, nil
-	}
-	found, err := d.AIApplications.Gate.OIDCApplicationIDs(ctx, m.TenantID, m.AIApplicationIDs)
-	if err != nil {
-		return false, err
-	}
-	return len(found) == len(m.AIApplicationIDs), nil
-}
-
-// withoutDeletedAIApplications は、削除したアプリケーションを許可の一覧から除いた登録を返す (REQ-OAUTH2-121)。
-// 更新は、この結果を元に保存するので、削除したアプリケーションの ID が更新を拒ませることはない。
-func (d Deps) withoutDeletedAIApplications(ctx context.Context, m *oauthdomain.McpResourceServer) (*oauthdomain.McpResourceServer, error) {
-	if len(m.AIApplicationIDs) == 0 || d.AIApplications.Gate == nil {
-		return m, nil
-	}
-	found, err := d.AIApplications.Gate.OIDCApplicationIDs(ctx, m.TenantID, m.AIApplicationIDs)
-	if err != nil {
-		return nil, err
-	}
-	view := *m
-	view.AIApplicationIDs = nil
-	for _, id := range m.AIApplicationIDs {
-		if found[id] {
-			view.AIApplicationIDs = append(view.AIApplicationIDs, id)
-		}
-	}
-	return &view, nil
-}
-
-func (d Deps) mcpResourceServerResponse(ctx context.Context, m *oauthdomain.McpResourceServer) (map[string]any, error) {
-	m, err := d.withoutDeletedAIApplications(ctx, m)
-	if err != nil {
-		return nil, err
-	}
-	return toMcpResourceServerResponse(m), nil
-}
-
-func nonNilStrings(values []string) []string {
-	if values == nil {
-		return []string{}
-	}
-	return values
 }

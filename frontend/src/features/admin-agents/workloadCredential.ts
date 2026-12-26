@@ -11,7 +11,7 @@ import type { WorkloadTrustBundle } from '../../types'
 export type WorkloadClientMethod = 'spiffe_jwt' | 'federated_jwt'
 
 // WorkloadCredentialInput は検査済みの入力である。trustBundleID は、画面が選んだ有効な
-// ワークロード ID 連携先である (REQ-IDMANAGEMENT-104)。
+// ワークロード ID 発行元である (REQ-IDMANAGEMENT-104)。
 export type WorkloadCredentialInput = {
   method: WorkloadClientMethod
   trustBundleID: string

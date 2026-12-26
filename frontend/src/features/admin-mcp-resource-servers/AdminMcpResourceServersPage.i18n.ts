@@ -3,7 +3,8 @@ import { defineDictionary } from '../../lib/i18n'
 export const adminMcpResourceServersDictionary = defineDictionary(
   {
     pageTitle: 'MCP サーバー',
-    pageDescription: 'AI アプリから使える MCP サーバーと、それを使える人を管理します。',
+    pageDescription:
+      'エージェントが使う MCP サーバーと、それを使えるユーザーとエージェントを管理します。',
     registerResourceServer: 'MCP サーバーを登録',
     selectServer: '{name} の詳細を表示',
     selectServerNotice: '一覧から MCP サーバーを選んでください。',
@@ -16,7 +17,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resourceLabel: 'URL',
     resourcePlaceholder: 'https://mcp.example.com',
     resourceHelp:
-      'AI アプリが接続する URL です。ゲートウェイを通す場合は、ゲートウェイの公開 URL を入力します。登録した後は変えられません。',
+      'エージェントが接続する URL です。ゲートウェイを通す場合は、ゲートウェイの公開 URL を入力します。登録した後は変えられません。',
     stateLabel: '状態',
     statusActive: '有効',
     statusDisabled: '無効',
@@ -38,32 +39,33 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     saveFailedError: '保存できませんでした。',
     deleteFailedError: '削除できませんでした。',
     gatewayInUse: 'ゲートウェイで使っているため、先にゲートウェイ コンソールで外してください。',
-    accessTitle: 'AI アプリと割り当て',
+    accessTitle: '使えるユーザーとエージェント',
     copy: 'コピー：{label}',
     connectionGuide: '使い始めるまで',
-    publicURL: 'AI アプリが接続する URL',
-    connectionPublish: '使ってよい AI アプリと、使える人を決めます：',
+    publicURL: 'エージェントが接続する URL',
+    connectionPublish: '使えるユーザーとエージェントを割り当てます：',
     connectionAggregation:
-      'この集約と、集約に含めた MCP サーバーの両方で、使ってよい AI アプリと、使える人を決めます：',
+      'この集約と、集約に含めた MCP サーバーの両方に、使えるユーザーとエージェントを割り当てます：',
     connectionTools: 'ゲートウェイの規則に、公開するツールと変更度を書きます。',
-    connectionVault: '利用者本人が、外部サービスのアカウントを連携します：',
+    connectionVault: 'ユーザー本人が、外部サービスのアカウントを連携します：',
     connectionServices: '外部サービスとの接続',
-    connectionAuthorize: '利用者が AI アプリにこの URL を追加し、サインインして許可します。',
+    connectionAuthorize: 'ユーザーがエージェントにこの URL を追加し、サインインして許可します。',
     connectionConditions: '対応する機能と制限',
     connectorLabel: '外部サービスの ID',
     connectionProtocol:
-      'MCP 2026-07-28 の stateless HTTP に対応した AI アプリで使えます。提供する操作は tools/list と tools/call です。',
+      'MCP 2026-07-28 の stateless HTTP に対応した エージェントで使えます。提供する操作は tools/list と tools/call です。',
     connectionUnsupported:
       '2025 版の MCP、legacy SSE、prompts、resources、MCP Apps には対応していません。',
-    connectionCredentials: 'ゲートウェイの資格情報は AI アプリへ配らないでください。',
+    connectionCredentials: 'ゲートウェイの資格情報は エージェントへ配らないでください。',
     selfHostedConnectionURL: 'ゲートウェイをこの URL で公開します。',
     selfHostedConnectionModes:
-      'MCP 2026-07-28 の stateless HTTP に対応した AI アプリで使えます。使えるツールだけを一覧に出すことと、人の承認の画面へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
+      'MCP 2026-07-28 の stateless HTTP に対応した エージェントで使えます。使えるツールだけを一覧に出すことと、人の承認の画面へ導くことは、proxy のモードでだけ働きます。envoy_ext_authz のモードではどちらも働きません。',
     openInGateway: 'ゲートウェイ コンソールで開く',
   },
   {
     pageTitle: 'MCP servers',
-    pageDescription: 'Manage the MCP servers that AI apps can use, and who can use them.',
+    pageDescription:
+      'Manage the MCP servers that agents use, and the users and agents that can use them.',
     registerResourceServer: 'Register MCP server',
     selectServer: 'Show details for {name}',
     selectServerNotice: 'Select an MCP server from the list.',
@@ -76,7 +78,7 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     resourceLabel: 'URL',
     resourcePlaceholder: 'https://mcp.example.com',
     resourceHelp:
-      'The URL that AI apps connect to. If calls go through a gateway, enter the public URL of the gateway. It cannot change after registration.',
+      'The URL that agents connect to. If calls go through a gateway, enter the public URL of the gateway. It cannot change after registration.',
     stateLabel: 'Status',
     statusActive: 'Active',
     statusDisabled: 'Disabled',
@@ -99,27 +101,27 @@ export const adminMcpResourceServersDictionary = defineDictionary(
     saveFailedError: "Couldn't save.",
     deleteFailedError: "Couldn't delete.",
     gatewayInUse: 'A gateway uses this server. Remove it in the gateway console first.',
-    accessTitle: 'AI apps and assignments',
+    accessTitle: 'Users and agents with access',
     copy: 'Copy: {label}',
     connectionGuide: 'Getting started',
-    publicURL: 'URL that AI apps connect to',
-    connectionPublish: 'Choose the AI apps to allow and who can use this server:',
+    publicURL: 'URL that agents connect to',
+    connectionPublish: 'Assign the users and agents that can use this server:',
     connectionAggregation:
-      'Choose the AI apps to allow and who can use it, both for this aggregation and for each MCP server in it:',
+      'Assign the users and agents that can use it, both for this aggregation and for each MCP server in it:',
     connectionTools: 'List the tools to publish and their change levels in the gateway rules.',
     connectionVault: 'Each user links their own account at the external service:',
     connectionServices: 'External service connections',
-    connectionAuthorize: 'Users add this URL to their AI app, sign in, and allow access.',
+    connectionAuthorize: 'Users add this URL to their agent, sign in, and allow access.',
     connectionConditions: 'Supported features and limits',
     connectorLabel: 'External service ID',
     connectionProtocol:
-      'Works with AI apps that support stateless HTTP of MCP 2026-07-28. It provides tools/list and tools/call.',
+      'Works with agents that support stateless HTTP of MCP 2026-07-28. It provides tools/list and tools/call.',
     connectionUnsupported:
       'MCP 2025 versions, legacy SSE, prompts, resources, and MCP Apps are not supported.',
-    connectionCredentials: 'Do not distribute the gateway credentials to AI apps.',
+    connectionCredentials: 'Do not distribute the gateway credentials to agents.',
     selfHostedConnectionURL: 'Publish the gateway at this URL.',
     selfHostedConnectionModes:
-      'Works with AI apps that support stateless HTTP of MCP 2026-07-28. Listing only the tools a user can use and leading users to human approval work only in proxy mode, not in envoy_ext_authz mode.',
+      'Works with agents that support stateless HTTP of MCP 2026-07-28. Listing only the tools a user can use and leading users to human approval work only in proxy mode, not in envoy_ext_authz mode.',
     openInGateway: 'Open in the gateway console',
   },
 )

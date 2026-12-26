@@ -8,14 +8,9 @@ import {
   within,
 } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import {
-  AiApplicationAssignmentNotice,
-  aiConnectionsOf,
-  AssignmentList,
-  AssignmentManager,
-} from './AdminApplicationAssignments'
+import { AssignmentList, AssignmentManager } from './AdminApplicationAssignments'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import type { AdminGroup, AdminUser, ApplicationAssignment, McpResourceServer } from '../../types'
+import type { AdminGroup, AdminUser, ApplicationAssignment } from '../../types'
 
 const t = adminApplicationsDictionary.en
 
@@ -199,36 +194,5 @@ describe('AssignmentManager', () => {
     await chooseOption(t.userTypeLabel, t.groupTypeLabel)
     fireEvent.mouseDown(await screen.findByRole('combobox', { name: t.selectGroupFieldLabel }))
     expect(await screen.findByRole('option', { name: 'Engineering' })).toBeInTheDocument()
-  })
-})
-
-//spec:covers REQ-OAUTH2-121: AI アプリとして許可したアプリケーションでは、割り当ての操作の代わりに、許可した接続先の画面へのリンクを示す。
-describe('AiApplicationAssignmentNotice', () => {
-  const server = (id: string, aiApplicationIDs: string[]): McpResourceServer => ({
-    id,
-    tenant_id: 't',
-    name: `Connection ${id}`,
-    resource: `https://${id}.example/mcp`,
-    scopes: [],
-    state: 'active',
-    created_at: '',
-    updated_at: '',
-    ai_application_ids: aiApplicationIDs,
-  })
-
-  it('links to the connections that allow the application', async () => {
-    const connections = aiConnectionsOf('app-1', [
-      server('s1', ['app-1']),
-      server('s2', ['app-2']),
-      server('s3', []),
-    ])
-    expect(connections.map((connection) => connection.id)).toEqual(['s1'])
-    await renderWithRouter(<AiApplicationAssignmentNotice connections={connections} />)
-    expect(screen.getByText(t.aiAppAssignmentNotice)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Connection s1' })).toHaveAttribute(
-      'href',
-      '/admin/mcp-resource-servers/s1',
-    )
-    expect(screen.queryByRole('button')).toBeNull()
   })
 })

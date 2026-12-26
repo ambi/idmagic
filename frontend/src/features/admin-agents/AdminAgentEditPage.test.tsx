@@ -56,6 +56,38 @@ describe('AdminAgentEditPage', () => {
     )
   })
 
+  //spec:covers REQ-IDMANAGEMENT-105: 承認の要否はオンとオフで示し、オンを supervised として保存する。
+  it('saves the approval switch as the kind', async () => {
+    stubGlobal('location', { ...originalLocation, assign: mock() })
+    stubGlobal(
+      'fetch',
+      mock(() => Promise.resolve(response(200, { ...agent, kind: 'supervised' }))),
+    )
+    await renderWithRouter(<AdminAgentEditPage csrfToken="csrf" agent={agent} />)
+    fireEvent.click(screen.getByLabelText(t.approvalLabel))
+    fireEvent.click(screen.getByRole('button', { name: t.save }))
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith(
+        expect.stringContaining('/api/admin/v1/agents/agent-1'),
+        expect.objectContaining({ body: JSON.stringify({ kind: 'supervised' }) }),
+      ),
+    )
+  })
+
+  it('shows the owner group by name and requires a target after switching the owner type', async () => {
+    await renderWithRouter(
+      <AdminAgentEditPage
+        csrfToken="csrf"
+        agent={{ ...agent, owner_user_id: undefined, owner_group_id: 'g-1' }}
+        ownerName="platform"
+      />,
+    )
+    expect(screen.getByRole('combobox', { name: t.ownerGroupLabel })).toHaveValue('platform')
+    fireEvent.click(screen.getByLabelText(t.ownerTypeUser))
+    expect(screen.getByRole('combobox', { name: t.ownerUserLabel })).toHaveValue('')
+    expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
+  })
+
   it('shows an error and keeps the form when updating fails', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     stubGlobal(

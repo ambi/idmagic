@@ -6,6 +6,7 @@ import (
 	"github.com/ambi/idmagic/backend/applicationcatalog/internal/templates"
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	policydomain "github.com/ambi/idmagic/backend/signinpolicy/domain"
+	policyusecases "github.com/ambi/idmagic/backend/signinpolicy/usecases"
 )
 
 // claimMappingRuleResponse は claim 規則の外部形であり、OIDC、WS-Fed、SAML の設定と
@@ -33,44 +34,19 @@ func nonNilRules(rules []claimdomain.ClaimMappingRule) []claimMappingRuleRespons
 
 // appSignInPolicyResponse はアプリのサインインポリシーの外部形である。
 type appSignInPolicyResponse struct {
-	TenantID      string               `json:"tenant_id"`
-	ApplicationID string               `json:"application_id"`
-	Rules         []signInRuleResponse `json:"rules"`
-	CreatedAt     time.Time            `json:"created_at"`
-	UpdatedAt     time.Time            `json:"updated_at"`
+	TenantID      string                    `json:"tenant_id"`
+	ApplicationID string                    `json:"application_id"`
+	Rules         []policyusecases.RuleView `json:"rules"`
+	CreatedAt     time.Time                 `json:"created_at"`
+	UpdatedAt     time.Time                 `json:"updated_at"`
 }
 
 // tenantDefaultSignInPolicyResponse はテナントの既定のサインインポリシーの外部形である。
 type tenantDefaultSignInPolicyResponse struct {
-	TenantID  string               `json:"tenant_id"`
-	Rules     []signInRuleResponse `json:"rules"`
-	CreatedAt time.Time            `json:"created_at"`
-	UpdatedAt time.Time            `json:"updated_at"`
-}
-
-type signInRuleResponse struct {
-	RuleID             string                       `json:"rule_id"`
-	Name               string                       `json:"name"`
-	Enabled            bool                         `json:"enabled"`
-	RequiredAuthn      requiredAuthnLevelResponse   `json:"required_authn"`
-	Condition          accessConditionResponse      `json:"condition"`
-	MfaEnrollment      *mfaEnrollmentPolicyResponse `json:"mfa_enrollment,omitempty"`
-	AllowTrustedDevice *bool                        `json:"allow_trusted_device,omitempty"`
-}
-
-type requiredAuthnLevelResponse struct {
-	Strength policydomain.RequiredAuthnStrength `json:"strength"`
-}
-
-type accessConditionResponse struct {
-	NetworkAllowCIDRs   []string `json:"network_allow_cidrs,omitempty"`
-	ReauthMaxAgeSeconds *int     `json:"reauth_max_age_seconds,omitempty"`
-}
-
-type mfaEnrollmentPolicyResponse struct {
-	EnforcementStartAt *time.Time `json:"enforcement_start_at,omitempty"`
-	GracePeriodSeconds *int       `json:"grace_period_seconds,omitempty"`
-	AllowAdminBypass   bool       `json:"allow_admin_bypass"`
+	TenantID  string                    `json:"tenant_id"`
+	Rules     []policyusecases.RuleView `json:"rules"`
+	CreatedAt time.Time                 `json:"created_at"`
+	UpdatedAt time.Time                 `json:"updated_at"`
 }
 
 func toAppSignInPolicyResponse(p *policydomain.AppSignInPolicy) *appSignInPolicyResponse {
@@ -78,7 +54,7 @@ func toAppSignInPolicyResponse(p *policydomain.AppSignInPolicy) *appSignInPolicy
 		return nil
 	}
 	return &appSignInPolicyResponse{
-		TenantID: p.TenantID, ApplicationID: p.ApplicationID, Rules: toSignInRuleResponses(p.Rules),
+		TenantID: p.TenantID, ApplicationID: p.ApplicationID, Rules: policyusecases.RuleViews(p.Rules),
 		CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
 }
@@ -88,35 +64,8 @@ func toTenantDefaultSignInPolicyResponse(p *policydomain.TenantDefaultSignInPoli
 		return nil
 	}
 	return &tenantDefaultSignInPolicyResponse{
-		TenantID: p.TenantID, Rules: toSignInRuleResponses(p.Rules), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
+		TenantID: p.TenantID, Rules: policyusecases.RuleViews(p.Rules), CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
-}
-
-func toSignInRuleResponses(rules []policydomain.SignInRule) []signInRuleResponse {
-	if rules == nil {
-		return nil
-	}
-	out := make([]signInRuleResponse, len(rules))
-	for i, rule := range rules {
-		out[i] = signInRuleResponse{
-			RuleID:        rule.RuleID,
-			Name:          rule.Name,
-			Enabled:       rule.Enabled,
-			RequiredAuthn: requiredAuthnLevelResponse{Strength: rule.RequiredAuthn.Strength},
-			Condition: accessConditionResponse{
-				NetworkAllowCIDRs:   rule.Condition.NetworkAllowCIDRs,
-				ReauthMaxAgeSeconds: rule.Condition.ReauthMaxAgeSeconds,
-			},
-			AllowTrustedDevice: rule.AllowTrustedDevice,
-		}
-		if m := rule.MfaEnrollment; m != nil {
-			out[i].MfaEnrollment = &mfaEnrollmentPolicyResponse{
-				EnforcementStartAt: m.EnforcementStartAt, GracePeriodSeconds: m.GracePeriodSeconds,
-				AllowAdminBypass: m.AllowAdminBypass,
-			}
-		}
-	}
-	return out
 }
 
 // templateTextResponse はテンプレートの日英の文言の外部形である。

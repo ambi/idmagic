@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [WorkloadIdentity](../README.md) / [ページ一覧](README.md) / WAG 発行元の編集
 
-分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 連携](../../../reference/ui-pages/admin/workload/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 発行元](../../../reference/ui-pages/admin/workload/README.md)
 
 `admin-wag-provider-edit`　`/admin/workload-identity/wag-providers/$providerId/edit`
 

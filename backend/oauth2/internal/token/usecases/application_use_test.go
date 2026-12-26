@@ -31,6 +31,10 @@ func (f *fakeApplicationUse) AllowsContinuedUse(_ context.Context, _ string, bin
 	return !f.withdrawn[[2]string{clientID, sub}], nil
 }
 
+func (f *fakeApplicationUse) BoundApplicationActive(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return f.err == nil, f.err
+}
+
 func seedApplicationUseClients(clients *memory.OAuth2ClientRepository) {
 	for _, c := range []*oauthdomain.OAuth2Client{
 		{ClientID: "mcp_client", ClientType: spec.ClientPublic},

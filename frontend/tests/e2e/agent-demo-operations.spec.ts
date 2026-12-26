@@ -18,7 +18,7 @@ import {
   waitForUp,
 } from './fixtures'
 import { gatewayConsoleDictionary } from '../../src/features/gateway-console/gatewayConsole.i18n'
-import { assignStage } from './mcp-connection'
+import { assignStage, connectionPath } from './mcp-connection'
 
 const gatewayText = gatewayConsoleDictionary.en
 
@@ -118,16 +118,13 @@ test('administrator enables writing and deletion independently in the agent demo
     await clickLinkByText(view, connectionName)
     await waitForPage(view, 'admin-mcp-resource-server-detail')
 
-    // 一つの登録画面で Agent と公開鍵の認証を作り、使う接続先を選ぶ。割当は接続先の画面で行う。Agent ID は控えない。
+    // 一つの登録画面で Agent と公開鍵の認証を作り、完了の画面から割当の画面へ進む。Agent ID は控えない。
     const name = `社内文書アシスタント-${Date.now()}`
     await view.navigate(`${uiOrigin}/realms/default/admin/agents/new`)
     await waitForPage(view, 'admin-agent-create')
     await setInputValue(view, '#agent-name', name)
+    await view.evaluate(`document.querySelector('input[name="auth-method"][value="key"]').click()`)
     await setInputValue(view, '#agent-create-public-key', state.public_key)
-    await view.evaluate(
-      `[...document.querySelectorAll('label')].find(node=>node.textContent.trim()===${JSON.stringify(connectionName)})?.querySelector('input[type=checkbox]')?.click()`,
-    )
-    await waitForText(view, `Prepare to use ${connectionName}.`)
     await clickButtonByText(view, adminAgentsDictionary.en.register)
     await waitForText(view, agentCreateFlowDictionary.en.resultHeading)
     const agentClientID = String(
@@ -136,12 +133,9 @@ test('administrator enables writing and deletion independently in the agent demo
       ),
     )
     expect(agentClientID).not.toBe('')
-    expect(
-      await view.evaluate(`document.querySelector('#agent-deployment-values').textContent`),
-    ).toContain(resource)
-    await clickLinkByText(view, `${agentCreateFlowDictionary.en.resultAssign}: ${connectionName}`)
-    await waitForPage(view, 'admin-mcp-resource-server-detail')
-    const serverPath = new URL(view.url).pathname
+    await clickLinkByText(view, agentCreateFlowDictionary.en.resultAssign)
+    await waitForPage(view, 'admin-agent-resources')
+    const serverPath = await connectionPath(view, connectionName)
     await assignStage(view, serverPath, 'agent', name, 'use_read')
 
     // 読み取りだけを割り当てた状態で接続する。スコープを省略した発行は、段階のスコープを現在の割当に絞る。

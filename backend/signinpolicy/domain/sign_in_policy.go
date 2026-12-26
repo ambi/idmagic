@@ -42,22 +42,28 @@ type PolicyEvaluation struct {
 // Configured は、アプリが独自のポリシーを持つか (有効なルールが 1 つ以上あるか) を返す。
 // 持たなければテナントのデフォルトが適用される。
 func (p *AppSignInPolicy) Configured() bool {
-	if p == nil {
-		return false
-	}
-	for _, rule := range p.Rules {
-		if rule.Enabled {
-			return true
-		}
-	}
-	return false
+	return p != nil && Overrides(p.Rules)
+}
+
+// Overrides は、規則の並びがテナントのデフォルトを上書きするか (有効な規則が 1 つ以上あるか) を返す。
+func Overrides(rules []SignInRule) bool {
+	return slices.ContainsFunc(rules, func(rule SignInRule) bool { return rule.Enabled })
 }
 
 // EffectiveSignInRules は上書きモデルで実際に適用されるルール列を返す。
 // アプリが独自ポリシーを持てばそれがデフォルトを完全に置換し、持たなければデフォルトを適用する。
 func EffectiveSignInRules(def *TenantDefaultSignInPolicy, app *AppSignInPolicy) []SignInRule {
-	if app.Configured() {
-		return slices.Clone(app.Rules)
+	if app == nil {
+		return OverriddenRules(def, nil)
+	}
+	return OverriddenRules(def, app.Rules)
+}
+
+// OverriddenRules は、override が有効な規則を持てばそれを、持たなければテナントのデフォルトの規則を返す。
+// Application と Agent のポリシーは、どちらもこの規則で実効の規則を決める。
+func OverriddenRules(def *TenantDefaultSignInPolicy, override []SignInRule) []SignInRule {
+	if Overrides(override) {
+		return slices.Clone(override)
 	}
 	if def != nil {
 		return slices.Clone(def.Rules)
@@ -115,7 +121,15 @@ func UpcomingMfaEnforcementStart(rules []SignInRule, now time.Time) *time.Time {
 // EvaluateSignInPolicy はサインインポリシーを fail-closed で評価する。
 // clientIP は許可 CIDR 条件の評価に使う。IP が空で許可 CIDR が設定されていれば拒否する。
 func EvaluateSignInPolicy(policy *AppSignInPolicy, authn SignInAuthentication, clientIP string, now time.Time) PolicyEvaluation {
-	if policy == nil || len(policy.Rules) == 0 {
+	if policy == nil {
+		return PolicyEvaluation{Decision: PolicyAllow}
+	}
+	return EvaluateSignInRules(policy.Rules, authn, clientIP, now)
+}
+
+// EvaluateSignInRules は、実効の規則の並びを EvaluateSignInPolicy と同じ基準で評価する。
+func EvaluateSignInRules(rules []SignInRule, authn SignInAuthentication, clientIP string, now time.Time) PolicyEvaluation {
+	if len(rules) == 0 {
 		return PolicyEvaluation{Decision: PolicyAllow}
 	}
 	if authn == nil || authn.Pending() {
@@ -124,7 +138,7 @@ func EvaluateSignInPolicy(policy *AppSignInPolicy, authn SignInAuthentication, c
 	// 拒否はどの規則のものでも追加認証より優先する。前の規則の追加認証で評価を打ち切ると、
 	// 追加認証の後に後の規則の拒否を評価する経路がない呼び出し元で拒否を迂回できる。
 	stepUp := PolicyEvaluation{TrustedDeviceAllowed: true, EnrollmentAllowed: true}
-	for _, rule := range policy.Rules {
+	for _, rule := range rules {
 		if !rule.Enabled || !riskConditionMet(rule, authn) {
 			continue
 		}

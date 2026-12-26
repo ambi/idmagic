@@ -262,7 +262,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-125 | Spoofing | 同じ WAG が複数回受理されるか、無効になった発行元の判断が発行に使われる | OAuth2, WorkloadIdentity | REQ-OAUTH2-111 | `covered` |
 | THREAT-126 | Elevation of privilege | WAG の署名検証用の外向き接続で内部サービスに到達するか、同じ issuer に属する別の顧客の WAG を受理する | WorkloadIdentity | REQ-WORKLOADIDENTITY-022、REQ-WORKLOADIDENTITY-023 | `covered` |
 | THREAT-127 | Elevation of privilege | 外部ワークロードが、割り当てのない操作、別の発行ポリシーへの割り当て、または無効化や変更後の発行元の判断で、Gateway を通じて MCP の操作を実行するか、人の承認やトークン交換の権限を得る | OAuth2, AccessControl, WorkloadIdentity | REQ-OAUTH2-114、REQ-OAUTH2-115、REQ-WORKLOADIDENTITY-020 | `covered` |
-| THREAT-130 | Elevation of privilege | 接続先に許可した AI アプリ（CIMD の公開クライアント）で、接続先の割当のない利用者がトークンを得るか、許可していない接続先か `resource` のない要求でトークンを得る。割当を取り消した後も発行済みのトークンを使い続ける | Application, OAuth2 | REQ-OAUTH2-122、REQ-APPLICATION-011: 発行と使用時に、許可した有効な接続先と本人の段階を確かめ、読み取りの失敗では拒否する | `covered` |
+| THREAT-130 | Elevation of privilege | 公開クライアントの Agent（CIMD の AI クライアント）の `client_id` を名乗り、割当のないユーザーがトークンを得るか、Agent に割り当てていない MCP サーバーか `resource` のない要求でトークンを得る。ユーザーのサインインなしに Agent の ID でトークンを得る。割当を取り消した後も発行済みのトークンを使い続ける | IdManagement, OAuth2 | REQ-OAUTH2-122、REQ-OAUTH2-055: 発行と使用時に、有効な MCP サーバーへのユーザーと Agent の両方の段階を確かめ、公開クライアントをユーザーのサインインを経るグラントに限り、読み取りの失敗では拒否する | `covered` |
 | THREAT-128 | Elevation of privilege | 管理者がアプリケーションを無効にするか割り当てを外した後も、利用者の発行済みのアクセストークンとリフレッシュトークンが、Gateway とリソースサーバーを通り続ける | Application, OAuth2 | REQ-APPLICATION-022、REQ-OAUTH2-116 | `covered` |
 | THREAT-066 | Tampering | 取り込みが読み取り専用属性や未対応の操作で内部状態を壊す | Sourcing | REQ-SOURCING-004、RFC7644-PATCH | `covered` |
 | THREAT-067 | Elevation of privilege | 上流が書き込んだ属性が動的な所属を通じて未承認の実効ロールへ波及する | Sourcing, IdManagement | REQ-IDMANAGEMENT-091、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 自動所属からの管理ロールを禁止し、業務ロールは現在の設定への明示委任に限る | `covered` |
@@ -339,10 +339,10 @@ Cloudflare の実機によるセッションの停止は未検証である。
 再検討の条件は、Gateway が割当変更の通知を受け取れるようになるか、再ログインまでの遅延を許容できない利用要件が生じたときである。
 
 **THREAT-138（束縛のない MCP のトークン）**：登録で DPoP を必須にするのは、MCP サーバーがメタデータで必須と宣言したときだけである。
-必須をデフォルトにすると、DPoP を使わない AI アプリや Gateway が、名前と URL だけの登録ではつながらない（[REQ-OAUTH2-137](../../modules/oauth2/features/admin-access.md#req-oauth2-137-接続先は-dpop-の束縛を求めるかを持つ)）。
+必須をデフォルトにすると、DPoP を使わない MCP クライアントや Gateway が、名前と URL だけの登録ではつながらない（[REQ-OAUTH2-137](../../modules/oauth2/features/admin-access.md#req-oauth2-137-接続先は-dpop-の束縛を求めるかを持つ)）。
 トークンは宛先を一つに限り、最長 600 秒で失効する。
 送信者の束縛が要る接続先では、MCP サーバーのメタデータで宣言するか、管理 API で必須にする。
-**再検討の条件**は、主要な AI アプリが DPoP に対応したとき、または 600 秒の悪用を許容できない利用要件が生じたときである。
+**再検討の条件**は、主要な MCP クライアントが DPoP に対応したとき、または 600 秒の悪用を許容できない利用要件が生じたときである。
 
 **THREAT-111（マネージド型 Gateway と認証の同時停止）**：初期構成は [API のプレーンを分けない](../../modules/system/decisions.md#api-のプレーンを分けない)判断と同じ基準で、API に同居させる。
 転送の上限と受付制御は資源の消費を抑えるが、CPU、メモリとプロセス停止を隔離しない。

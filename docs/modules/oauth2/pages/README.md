@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [同意と委任](admin-consents.md) | `/admin/consents` | 利用者の同意を確認して取り消し、Agent への委任を確認する |
+| [同意と委任](admin-consents.md) | `/admin/consents` | ユーザーの同意を確認して取り消し、Agent への委任を確認する |
 | [アプリケーションへの同意](consent.md) | `/consent` | 開示する情報と認可詳細を確認して許可または拒否する |
 | [デバイスの認可](device.md) | `/device` | デバイスのコードを指定して認可を許可または拒否する |
 | [本人の同意と Agent への委任](account-applications.md) | `/account/applications` | アプリケーションへの同意を取り消し、Agent の委任を管理する |
@@ -28,10 +28,10 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 | ページ | URL | 目的 |
 | --- | --- | --- |
-| [MCP サーバー](admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | AI アプリが使う MCP サーバーを管理する |
+| [MCP サーバー](admin-mcp-resource-servers.md) | `/admin/mcp-resource-servers` | ユーザーとエージェントが使う MCP サーバーを管理する |
 | [MCP サーバーの登録](admin-mcp-resource-server-create.md) | `/admin/mcp-resource-servers/new` | 名前と URL だけで MCP サーバーを登録する |
 | [MCP サーバーの編集](admin-mcp-resource-server-edit.md) | `/admin/mcp-resource-servers/$resourceServerId/edit` | MCP サーバーの名前と状態を更新する |
-| [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | 社員の AI アプリから MCP サーバーを使うための許可を一か所で終える |
+| [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) | `/admin/mcp-resource-servers/$resourceServerId` | MCP サーバーを使えるユーザーとエージェントを一か所で決める |
 | [中継する MCP サーバー](gateway-servers.md) | `/gateway/servers` | IdMagic の Gateway が中継する MCP サーバーを管理する |
 | [中継する MCP サーバーの追加](gateway-server-create.md) | `/gateway/servers/new` | 中継、ツールの規則と外部サービスを一度の保存で登録する |
 | [中継する MCP サーバーの設定](gateway-server-detail.md) | `/gateway/servers/$serverId` | 使い始めるまでの手順を確かめ、中継の設定を変える |

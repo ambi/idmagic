@@ -15,7 +15,7 @@ import type {
   AgentObservation,
 } from '../../types'
 import { adminAgentInventoryDictionary } from './AdminAgentInventoryPage.i18n'
-import { StatusBadge } from './AdminAgentsShared'
+import { OwnerLabel, StatusBadge } from './AdminAgentsShared'
 import { AgentObservationsPanel } from './AgentObservationsPanel'
 
 type Dictionary = (typeof adminAgentInventoryDictionary)['ja']
@@ -164,7 +164,9 @@ export function AdminAgentInventoryPage({
                   </div>
                 </td>
                 <td className="px-4 py-3 text-xs text-slate-600">
-                  <div className="font-mono">{entry.agent.owner_user_id || '—'}</div>
+                  <div>
+                    <OwnerLabel agent={entry.agent} />
+                  </div>
                   <div>{ownerLabel(entry.owner_status, t)}</div>
                 </td>
                 <td className="px-4 py-3 text-xs text-slate-600">

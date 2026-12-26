@@ -27,9 +27,10 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent } from '../../types'
+import type { AdminAgent, AgentSignInPolicyView } from '../../types'
 import { AgentDetailCard } from './AdminAgentDetailCard'
 import { AgentAccessSection } from './AgentAccessSection'
+import { AgentSignInPolicySection } from './AgentSignInPolicySection'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { takeAgentNotice } from './agentNavigation'
 
@@ -39,10 +40,15 @@ export function AdminAgentDetailPage({
   csrfToken,
   actorUsername,
   agent: initialAgent,
+  ownerName,
+  signInPolicy,
 }: {
   csrfToken: string
   actorUsername?: string
   agent: AdminAgent
+  // 所有者の名前。引けなければ省き、ID のまま表示する。
+  ownerName?: string
+  signInPolicy: AgentSignInPolicyView
 }) {
   const [agent, setAgent] = useState(initialAgent)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -217,9 +223,11 @@ export function AdminAgentDetailPage({
           csrfToken={csrfToken}
           busy={busy}
           showActions={false}
+          ownerName={ownerName}
           onDeleted={() => window.location.assign(tenantURL('/admin/agents'))}
         />
       </div>
+      <AgentSignInPolicySection agent={agent} csrfToken={csrfToken} view={signInPolicy} />
       <AgentAccessSection key={agent.id} agent={agent} csrfToken={csrfToken} />
     </AdminShell>
   )

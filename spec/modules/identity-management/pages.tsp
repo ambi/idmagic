@@ -1,13 +1,14 @@
 namespace IdMagicUi;
 
 model AdminAgentPages {
-  @page(#{...adminContext, id: "admin-agents", name: "Agent 一覧", entry: "管理メニュー", purpose: "Agent を選び、状態と責任者を確認する", content: #["一覧、ページ送りと再取得", "選択対象の詳細と削除の確認", "追加と棚卸しへの入口"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agents", name: "Agent 一覧", entry: "管理メニュー", purpose: "Agent を選び、状態と責任者を確認する", content: #["エージェントとワークロード ID 発行元のタブ", "一覧、ページ送りと再取得", "選択対象の詳細と削除の確認", "追加と棚卸しへの入口"]}) @category(Category.agents)
   list: PageData<{
     @transition(#{...update, event: "選択または再取得", result: "一覧と選択した Agent を表示する"}, AdminAgentPages.list) @uses(IdMagic.IdManagement.Operations.ListAgents) refresh: unknown;
+    @transition(#{event: "ワークロード ID 発行元のタブ"}, WorkloadIdentityPages.list) issuers: unknown;
     @transition(#{event: "登録"}, AdminAgentPages.create) create: unknown;
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "編集", condition: "緊急停止していない"}, AdminAgentPages.edit) edit: unknown;
-    @transition(#{event: "リソース"}, AdminAgentPages.resources) resources: unknown;
+    @transition(#{event: "MCP サーバーの割り当て"}, AdminAgentPages.resources) resources: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "棚卸し"}, AdminAgentPages.inventory) inventory: unknown;
     @transition(#{...update, event: "削除を確認", result: "対象を削除し一覧を更新する"}, AdminAgentPages.list) @uses(IdMagic.IdManagement.Operations.DeleteAgent) delete: unknown;
@@ -19,50 +20,51 @@ model AdminAgentPages {
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と初期の資格情報・アクセスを指定する", content: #["基本情報と責任者（区分は autonomous で登録し、選ばせない）", "ワークロード ID 連携、公開鍵、後で設定するの選択", "登録済みのワークロード ID 連携先の選択または登録への案内と、発行元の形式に合わせた主体の入力", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "利用する接続先（割当は接続先の画面で行う）", "段階ごとの進捗と失敗した段階からの再試行", "登録後の、エージェントを動かす環境に設定する値と、トークンを得る設定の例"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と認証の方法を指定する", content: #["基本情報と、責任者のユーザーまたはグループ", "ユーザーがサインインして使う（クライアント ID メタデータ文書の URL）、ワークロード ID、公開鍵、後で設定するの選択", "Claude Code の候補と URL の直接入力、ユーザーの代理でだけ動くことの説明", "トークンの発行に人の承認を求めるかのオンとオフ", "登録済みのワークロード ID 発行元の選択または登録への案内と、発行元の形式に合わせた主体の入力", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "段階ごとの進捗と失敗した段階からの再試行", "登録後の、エージェントを動かす環境に設定する値と、トークンを得る設定の例、MCP サーバーを割り当てる画面への導線"]}) @category(Category.agents)
   create: PageData<{
-    @transition(#{event: "接続先で割り当てる", from: "success", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
-    @transition(#{...update, event: "登録", result: "Agent、資格情報と関連付けを順に登録し、結果、設定の例と接続先で割り当てる導線を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) save: unknown;
+    @transition(#{event: "MCP サーバーを割り当てる", from: "success"}, AdminAgentPages.resources) assign: unknown;
+    @transition(#{...update, event: "登録", result: "Agent、資格情報と関連付けを順に登録し、結果、設定の例と MCP サーバーを割り当てる導線を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) save: unknown;
     @transition(#{...update, event: "失敗した登録を再試行", condition: "途中の段階が失敗", result: "作成済みの対象を保ち、残りの設定を再試行する"}, AdminAgentPages.create) retry: unknown;
     @transition(#{event: "作成した Agent を開く", from: "success"}, AdminAgentPages.detail) detail: unknown;
-    @transition(#{event: "ワークロード ID 連携先を登録"}, WorkloadIdentityPages.create) registerProvider: unknown;
+    @transition(#{event: "ワークロード ID 発行元を追加"}, WorkloadIdentityPages.create) registerProvider: unknown;
     @transition(#{event: "キャンセルまたは戻る"}, AdminAgentPages.list) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-detail", name: "Agent 詳細", entry: "一覧または棚卸し", purpose: "Agent の責任者、状態と利用を管理する", content: #["基本情報と責任者", "エージェントを動かす環境に設定する値", "無効化、有効化、緊急停止と削除の確認", "アクセスの節（本人からの委任、接続先の規則と段階、接続確認、ガードレール）", "リソースと資格情報の入口"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-detail", name: "Agent 詳細", entry: "一覧または棚卸し", purpose: "Agent の責任者、状態と利用を管理する", content: #["基本情報と責任者", "エージェントを動かす環境に設定する値", "無効化、有効化、緊急停止と削除の確認", "適用されるサインインポリシーと、テナントのデフォルトの上書き", "アクセスの節（本人からの委任、MCP サーバーの規則と段階、接続確認、ガードレール）", "MCP サーバーの割り当てと資格情報の入口"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{event: "編集"}, AdminAgentPages.edit) edit: unknown;
     @transition(#{...update, event: "有効化または無効化・緊急停止を確認", result: "状態を変更して詳細を再取得する"}, AdminAgentPages.detail) @uses(IdMagic.IdManagement.Operations.EnableAgent, IdMagic.IdManagement.Operations.DisableAgent, IdMagic.IdManagement.Operations.KillAgent) status: unknown;
     @transition(#{event: "削除を確認", condition: "削除が成功", result: "一覧へ戻る"}, AdminAgentPages.list) @uses(IdMagic.IdManagement.Operations.DeleteAgent) delete: unknown;
     @transition(#{...update, event: "アクセスの情報を再試行", condition: "アクセスの情報の読み取りが失敗", result: "アクセスの節を読み直す"}, AdminAgentPages.detail) @uses(IdMagic.IdManagement.Operations.GetAgentAccessSummary) retryAccess: unknown;
+    @transition(#{...update, event: "サインインポリシーの上書きを保存、またはテナントのデフォルトに戻す", result: "適用される規則を表示する"}, AdminAgentPages.detail) @uses(IdMagic.OAuth2.Operations.GetAdminAgentSignInPolicy, IdMagic.OAuth2.Operations.UpdateAdminAgentSignInPolicy) signInPolicy: unknown;
     @transition(#{event: "対象リソースサーバーを編集"}, McpResourceServerPages.edit) server: unknown;
-    @transition(#{event: "接続先の画面で割り当てる", data: "接続先の ID"}, McpResourceServerPages.detail) assign: unknown;
+    @transition(#{event: "MCP サーバーの画面で割り当てを確かめる", data: "MCP サーバーの ID"}, McpResourceServerPages.detail) assign: unknown;
     @transition(#{event: "委任したユーザーを開く", data: "ユーザー ID"}, AdminUserPages.detail) user: unknown;
-    @transition(#{event: "リソース"}, AdminAgentPages.resources) resources: unknown;
+    @transition(#{event: "MCP サーバーの割り当て"}, AdminAgentPages.resources) resources: unknown;
     @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-edit", name: "Agent の編集", entry: "Agent 詳細", purpose: "基本情報とガードレールを一度に保存する", content: #["基本情報と責任者の変更", "デフォルトと Agent 固有のガードレールの変更・削除", "部分失敗と残った変更の再試行"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-edit", name: "Agent の編集", entry: "Agent 詳細", purpose: "基本情報とガードレールを一度に保存する", content: #["基本情報、責任者と人の承認の要否の変更", "デフォルトと Agent 固有のガードレールの変更・削除", "部分失敗と残った変更の再試行"]}) @category(Category.agents)
   edit: PageData<{
     @transition(#{event: "保存", condition: "変更した箇所の更新が成功", result: "詳細へ戻る"}, AdminAgentPages.detail) @uses(IdMagic.IdManagement.Operations.UpdateAgent, IdMagic.OAuth2.Operations.PutAdminAgentGuardrailPolicy, IdMagic.OAuth2.Operations.DeleteAdminAgentGuardrailPolicy) save: unknown;
     @transition(#{...update, event: "保存を再試行", condition: "基本情報またはガードレールの保存が失敗", result: "未保存の変更だけを要求する"}, AdminAgentPages.edit) retry: unknown;
     @transition(#{event: "キャンセル"}, AdminAgentPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-credentials", name: "Agent の資格情報", entry: "Agent 詳細", purpose: "認証に使う資格情報を作成または関連付ける", content: #["紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と連携先、最終のトークン発行", "既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択", "公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証する ワークロード ID 連携先の表示または登録への案内", "ワークロード ID 連携先との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明", "作成後の関連付けの部分失敗", "解除の確認と関連するリソースサーバー"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-credentials", name: "Agent の資格情報", entry: "Agent 詳細", purpose: "認証に使う資格情報を作成または関連付ける", content: #["紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と発行元、最終のトークン発行", "既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択", "公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証するワークロード ID 発行元の表示または登録への案内", "ワークロード ID 発行元との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明", "作成後の関連付けの部分失敗", "解除の確認と関連するリソースサーバー"]}) @category(Category.agents)
   credentials: PageData<{
     @transition(#{...update, event: "作成または関連付け", result: "資格情報を登録し Agent へ関連付けて再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential) bind: unknown;
     @transition(#{...update, event: "SPIFFE ID で作成", result: "クライアント、束縛と関連付けを順に作り、失敗した段階から再試行できるようにする"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) workloadCredential: unknown;
     @transition(#{...update, event: "解除を確認", result: "関連付けを解除して資格情報を再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.IdManagement.Operations.UnbindAgentCredential) unbind: unknown;
-    @transition(#{event: "ワークロード ID 連携を管理"}, WorkloadIdentityPages.list) trustBundles: unknown;
-    @transition(#{event: "ワークロード ID 連携先を登録"}, WorkloadIdentityPages.create) registerProvider: unknown;
+    @transition(#{event: "ワークロード ID 発行元を管理"}, WorkloadIdentityPages.list) trustBundles: unknown;
+    @transition(#{event: "ワークロード ID 発行元を追加"}, WorkloadIdentityPages.create) registerProvider: unknown;
     @transition(#{...update, event: "ワークロードの関連付けを試行、追加、編集、有効化、無効化または削除", result: "一致を表示し、保存した関連付けを再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.UpdateAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding) workloadBindings: unknown;
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent のリソース", entry: "Agent 詳細", purpose: "接続先の利用段階を確認する", content: #["接続先ごとの割当の段階と、割当を変える接続先の画面へのリンク", "資格情報とリソースサーバーへの案内"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent への MCP サーバーの割り当て", entry: "Agent 詳細または登録の完了", purpose: "Agent が使える MCP サーバーを割り当てる", content: #["MCP サーバーごとの段階と含むツール", "未割当の MCP サーバーの追加、段階の変更と取り消し", "ユーザーの代理で使うにはユーザーの割当も要ることの説明", "Claude Code に追加するコマンド"]}) @category(Category.agents)
   resources: PageData<{
-    @transition(#{event: "接続先の画面を開く", data: "接続先の ID"}, McpResourceServerPages.detail) server: unknown;
-    @transition(#{event: "資格情報"}, AdminAgentPages.credentials) credentials: unknown;
-    @transition(#{event: "リソースサーバー"}, McpResourceServerPages.list) resourceServers: unknown;
+    @transition(#{...update, event: "割り当て、段階の変更または取り消しを確定", result: "その MCP サーバーの段階を置き換えて一覧を更新する"}, AdminAgentPages.resources) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
+    @transition(#{event: "MCP サーバーの画面を開く", data: "MCP サーバーの ID"}, McpResourceServerPages.detail) server: unknown;
+    @transition(#{event: "MCP サーバーの一覧"}, McpResourceServerPages.list) resourceServers: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }, ReadStates>;
 }

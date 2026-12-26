@@ -2,7 +2,6 @@ import {
   IconActivity,
   IconApps,
   IconArrowsExchange,
-  IconCertificate,
   IconCheckupList,
   IconCloudUpload,
   IconForms,
@@ -39,7 +38,6 @@ export type AdminNavKey =
   | 'identity-providers'
   | 'mcp-resource-servers'
   | 'cross-app-access'
-  | 'workload-identity'
   | 'consents'
   | 'audit-events'
   | 'jobs'
@@ -103,14 +101,6 @@ const entries: readonly AdminNavEntry[] = [
     label: (t) => t.agentList,
     icon: IconRobot,
     path: '/admin/agents',
-  },
-  // ワークロード ID 連携は Agent の資格情報だけが使う信頼設定なので、Agent の直後に置く。
-  {
-    key: 'workload-identity',
-    group: 'directory',
-    label: (t) => t.workloadIdentity,
-    icon: IconCertificate,
-    path: '/admin/workload-identity',
   },
   {
     key: 'tenant-attributes',

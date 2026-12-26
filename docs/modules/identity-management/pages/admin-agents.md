@@ -18,7 +18,7 @@ Agent を選び、状態と責任者を確認する
 | 利用者 | テナント管理者 |
 | 入口 | 管理メニュー |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 一覧、ページ送りと再取得、選択対象の詳細と削除の確認、追加と棚卸しへの入口 |
+| 表示内容 | エージェントとワークロード ID 発行元のタブ、一覧、ページ送りと再取得、選択対象の詳細と削除の確認、追加と棚卸しへの入口 |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -29,10 +29,11 @@ Agent を選び、状態と責任者を確認する
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | refresh | ready | 選択または再取得 | 常時 | IdMagic.IdManagement.Operations.ListAgents | 一覧と選択した Agent を表示する | [Agent 一覧](admin-agents.md) / ready | 対象の識別子と操作の入力値 |
+| issuers | ready | ワークロード ID 発行元のタブ | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元](../../workloadidentity/pages/admin-workload-identity.md) / ready | なし |
 | create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の登録](admin-agent-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 | edit | ready | 編集 | 緊急停止していない | UI 内の操作 | 移動先を表示する | [Agent の編集](admin-agent-edit.md) / ready | なし |
-| resources | ready | リソース | 常時 | UI 内の操作 | 移動先を表示する | [Agent のリソース](admin-agent-resources.md) / ready | なし |
+| resources | ready | MCP サーバーの割り当て | 常時 | UI 内の操作 | 移動先を表示する | [Agent への MCP サーバーの割り当て](admin-agent-resources.md) / ready | なし |
 | credentials | ready | 資格情報 | 常時 | UI 内の操作 | 移動先を表示する | [Agent の資格情報](admin-agent-credentials.md) / ready | なし |
 | inventory | ready | 棚卸し | 常時 | UI 内の操作 | 移動先を表示する | [Agent の棚卸し](admin-agent-inventory.md) / ready | なし |
 | delete | ready | 削除を確認 | 常時 | IdMagic.IdManagement.Operations.DeleteAgent | 対象を削除し一覧を更新する | [Agent 一覧](admin-agents.md) / ready | 対象の識別子と操作の入力値 |

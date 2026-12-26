@@ -41,7 +41,7 @@ func (d Deps) handleBackchannelAuthenticate(c *echo.Context) error {
 		requestedExpiry = &requestedExpiryValue
 	}
 	result, err := approvalusecases.StartApproval(c.Request().Context(), approvalusecases.StartApprovalDeps{
-		ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, AgentRepo: d.AgentRepo,
+		ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, AgentRepo: d.AgentRepo,
 		Store: d.ApprovalRequestStore, HintVerifier: d.IDTokenHintVerifier,
 		AuthzDetailTypeRepo: d.AuthzDetailTypeRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",

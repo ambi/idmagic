@@ -29,7 +29,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | save | ready | 保存 | 保存が成功 | IdMagic.OAuth2.Operations.UpdateAdminMcpGateway、IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer | 一覧へ戻る | [集約](gateway-aggregations.md) / ready | なし |
-| assign | ready | AI アプリと割当を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの利用者と AI アプリ](admin-mcp-resource-server-detail.md) / ready | なし |
+| assign | ready | 割当を開く | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの詳細](admin-mcp-resource-server-detail.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [集約](gateway-aggregations.md) / ready | なし |
 
 ## 表示状態

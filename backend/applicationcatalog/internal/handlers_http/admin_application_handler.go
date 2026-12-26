@@ -574,7 +574,7 @@ func signInPolicyResponse(policy *policydomain.AppSignInPolicy, defaultPolicy *p
 	return map[string]any{
 		"policy":              toAppSignInPolicyResponse(policy),
 		"tenant_default":      toTenantDefaultSignInPolicyResponse(defaultPolicy),
-		"effective_rules":     toSignInRuleResponses(effective),
+		"effective_rules":     policyusecases.RuleViews(effective),
 		"weaker_than_default": policyusecases.AppPolicyWeakerThanDefault(defaultPolicy, policy),
 	}
 }

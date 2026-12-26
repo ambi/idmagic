@@ -674,6 +674,70 @@
       ]
     },
     {
+      "name": "public.agent_sign_in_policies",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "agent_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "rules",
+          "type": "jsonb",
+          "nullable": false,
+          "default": "'[]'::jsonb"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        {
+          "name": "agent_sign_in_policies_pkey",
+          "def": "CREATE UNIQUE INDEX agent_sign_in_policies_pkey ON public.agent_sign_in_policies USING btree (agent_id)",
+          "table": "public.agent_sign_in_policies",
+          "columns": [
+            "agent_id"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "agent_sign_in_policies_agent_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE",
+          "table": "public.agent_sign_in_policies",
+          "referenced_table": "public.agents",
+          "columns": [
+            "agent_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "agent_sign_in_policies_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (agent_id)",
+          "table": "public.agent_sign_in_policies",
+          "referenced_table": "",
+          "columns": [
+            "agent_id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.agent_workload_bindings",
       "type": "BASE TABLE",
       "columns": [
@@ -868,7 +932,12 @@
         {
           "name": "owner_user_id",
           "type": "uuid",
-          "nullable": false
+          "nullable": true
+        },
+        {
+          "name": "owner_group_id",
+          "type": "uuid",
+          "nullable": true
         },
         {
           "name": "status",
@@ -951,6 +1020,17 @@
           "referenced_table": "",
           "columns": [
             "name"
+          ]
+        },
+        {
+          "name": "agents_owner_exactly_one",
+          "type": "CHECK",
+          "def": "CHECK ((num_nonnulls(owner_user_id, owner_group_id) = 1))",
+          "table": "public.agents",
+          "referenced_table": "",
+          "columns": [
+            "owner_user_id",
+            "owner_group_id"
           ]
         },
         {
@@ -6857,12 +6937,6 @@
           "name": "scope_hints",
           "type": "jsonb",
           "nullable": true
-        },
-        {
-          "name": "ai_application_ids",
-          "type": "jsonb",
-          "nullable": false,
-          "default": "'[]'::jsonb"
         },
         {
           "name": "access_token_ttl_seconds",
@@ -15565,6 +15639,19 @@
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT"
     },
     {
+      "table": "public.agent_sign_in_policies",
+      "columns": [
+        "agent_id"
+      ],
+      "cardinality": "zero_or_one",
+      "parent_table": "public.agents",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE CASCADE"
+    },
+    {
       "table": "public.agent_workload_bindings",
       "columns": [
         "agent_id"
@@ -15613,7 +15700,7 @@
       "parent_columns": [
         "id"
       ],
-      "parent_cardinality": "exactly_one",
+      "parent_cardinality": "zero_or_one",
       "def": "FOREIGN KEY (owner_user_id) REFERENCES users(id) ON DELETE RESTRICT"
     },
     {

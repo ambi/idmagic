@@ -60,7 +60,7 @@ func assertApprovalRequired(t *testing.T, issuer *recordingIssuer, events []spec
 	t.Fatalf("expected AgentApprovalRequired for %q, got %v", agentID, events)
 }
 
-//spec:covers EX-OAUTH2-050-05: ワークロード ID 連携の attestation が Supervised な Agent の client へ写る交換は unauthorized_client で拒否され、トークンは発行されない。
+//spec:covers EX-OAUTH2-050-05: ワークロード ID の attestation が Supervised な Agent の client へ写る交換は unauthorized_client で拒否され、トークンは発行されない。
 func TestExchangeTokenRejectsSupervisedWorkloadAgent(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, nil)

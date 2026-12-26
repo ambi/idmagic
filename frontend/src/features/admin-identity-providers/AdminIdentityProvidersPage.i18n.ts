@@ -76,7 +76,7 @@ export const identityProvidersDictionary = defineDictionary(
     deleted: '接続を削除しました。',
     failed: '接続を更新できませんでした。',
     connectionInUse:
-      'この接続に連携している利用者がいるため削除できません。先に連携を解除してください。',
+      'この接続に連携しているユーザーがいるため削除できません。先に連携を解除してください。',
     notFound: '指定された接続が見つかりませんでした。',
     statusActive: '有効',
     statusDisabled: '無効',

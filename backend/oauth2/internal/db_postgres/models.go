@@ -55,7 +55,6 @@ type McpResourceServer struct {
 	CreatedAt                     time.Time
 	UpdatedAt                     time.Time
 	ScopeHints                    []byte
-	AiApplicationIds              []byte
 	AccessTokenTtlSeconds         int32
 	DpopBoundAccessTokensRequired bool
 }

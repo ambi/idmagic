@@ -165,11 +165,11 @@ model InvalidDynamicGroupRuleError is ProblemDetails;
 model AgentNameRequiredError is ProblemDetails;
 
 
-@doc("所有者を求める Agent の種類で、`owner_user_id` がない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:agent_owner_required` である。")
+@doc("所有者の指定が空か、`owner_user_id` と `owner_group_id` の両方を指定した。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:agent_owner_required` である。")
 model AgentOwnerRequiredError is ProblemDetails;
 
 
-@doc("指定した `owner_user_id` が、テナントの User へ解決しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:agent_owner_not_found` である。")
+@doc("指定した所有者が、テナントの `Active` な User にも、`Active` なメンバーのいる人の Group にも解決しない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:agent_owner_not_found` である。")
 model AgentOwnerNotFoundError is ProblemDetails;
 
 
@@ -181,7 +181,7 @@ model AgentNotFoundError is ProblemDetails;
 model AgentKilledError is ProblemDetails;
 
 
-@doc("EnableAgent の対象の Agent の所有者の User が有効でない。先に所有者を稼働に戻すか、Agent を有効な所有者へ引き渡す。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:agent_owner_inactive` である。")
+@doc("EnableAgent の対象の Agent の所有者が有効でない。User なら `Active` でなく、Group なら `Active` なメンバーがいない。先に所有者を稼働に戻すか、Agent を有効な所有者へ引き渡す。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:agent_owner_inactive` である。")
 model AgentOwnerInactiveError is ProblemDetails;
 
 
@@ -1045,7 +1045,7 @@ model RoleDefinitionDeleted {
 }
 
 
-@doc("テナントに属する、人でない ID の主体。Agent は自身の資格情報を保持せず、AgentCredentialBinding が結び付ける OAuth2Client を通じてトークンを得る。`owner_user_id` は責任を負う User を指し、発行は結果を `status` に固定せず、リクエストのたびにその所有者を解決する（REQ-OAUTH2-046）。`status` は運用の面で、`kind` は監督の面で発行を制限する。`active` 以外は新しいトークンを発行せず、`autonomous` 以外は人の承認を記録する経路でだけ発行する（REQ-OAUTH2-050）。どちらの制限もフェイルクローズで互いに独立しており、`active` で `supervised` の Agent にも承認が必要である。")
+@doc("テナントに属する、人でない ID の主体。Agent は自身の資格情報を保持せず、AgentCredentialBinding が結び付ける OAuth2Client を通じてトークンを得る。`owner_user_id` か `owner_group_id` のどちらか一つが責任を負う User か Group を指し、発行は結果を `status` に固定せず、リクエストのたびにその所有者を解決する（REQ-OAUTH2-046）。`status` は運用の面で、`kind` は監督の面で発行を制限する。`active` 以外は新しいトークンを発行せず、`autonomous` 以外は人の承認を記録する経路でだけ発行する（REQ-OAUTH2-050）。どちらの制限もフェイルクローズで互いに独立しており、`active` で `supervised` の Agent にも承認が必要である。")
 model Agent {
   @minLength(1)
   @maxLength(64)
@@ -1057,8 +1057,10 @@ model Agent {
   @maxLength(500)
   description?: string;
   kind: AgentKind;
-  @doc("Agent に責任を負う User。その User をオフボーディングすると、`status` を変えずに新たな発行が止まる。")
-  owner_user_id: string;
+  @doc("Agent に責任を負う User。その User をオフボーディングすると新たな発行が止まる。所有者が Group なら省く。")
+  owner_user_id?: string;
+  @doc("Agent に責任を負う Group。`Active` なメンバーが一人もいなくなると、`status` を変えずに新たな発行が止まる。所有者が User なら省く。")
+  owner_group_id?: string;
   status: AgentStatus = AgentStatus.Active;
   created_at: utcDateTime;
   updated_at: utcDateTime;
@@ -1077,7 +1079,7 @@ model AgentCredentialBinding {
 }
 
 
-@doc("管理者が Agent を登録する JSON のリクエスト。`owner_user_id` を省くと呼び出し元が所有者になる。`kind` は必須でデフォルトはない。Agent がトークンを得るのに人の承認が必要かを決めるもので、どちらのデフォルト値も誤りになる。`supervised` では黙ってトークンを得られない Agent を登録してしまい、`autonomous` では省略によって監督なしの発行を許してしまう。")
+@doc("管理者が Agent を登録する JSON のリクエスト。`owner_user_id` と `owner_group_id` を両方省くと呼び出し元が所有者になる。`kind` は必須でデフォルトはない。Agent がトークンを得るのに人の承認が必要かを決めるもので、どちらのデフォルト値も誤りになる。`supervised` では黙ってトークンを得られない Agent を登録してしまい、`autonomous` では省略によって監督なしの発行を許してしまう。")
 model AgentRegisterRequest {
   @minLength(1)
   @maxLength(100)
@@ -1086,12 +1088,14 @@ model AgentRegisterRequest {
   description?: string;
   @doc("必須である。省くと AgentKindRequiredError、未知の値は InvalidAgentKindError になり、どちらもデフォルトへは戻さない。")
   kind: AgentKind;
-  @doc("省くと呼び出し元の id が所有者になる。")
+  @doc("所有者にする User。`owner_group_id` と同時に指定できない。")
   owner_user_id?: string;
+  @doc("所有者にする人の Group。`owner_user_id` と同時に指定できない。")
+  owner_group_id?: string;
 }
 
 
-@doc("管理者が Agent の名前、説明、種類、または `owner_user_id` を更新する JSON のリクエスト。省いたフィールドは現在の値を保つ。`owner_user_id` の変更は所有権の移転である。")
+@doc("管理者が Agent の名前、説明、種類、または所有者を更新する JSON のリクエスト。省いたフィールドは現在の値を保つ。所有者の変更は所有権の移転である。")
 model AgentUpdateRequest {
   @minLength(1)
   @maxLength(100)
@@ -1100,8 +1104,10 @@ model AgentUpdateRequest {
   description?: string;
   @doc("省くと現在の種類を保つ。未知の値は InvalidAgentKindError になる。")
   kind?: AgentKind;
-  @doc("変更すると所有権を移転する（AgentOwnerChanged）。")
+  @doc("User へ所有権を移転する（AgentOwnerChanged）。`owner_group_id` と同時に指定できない。")
   owner_user_id?: string;
+  @doc("Group へ所有権を移転する（AgentOwnerChanged）。`owner_user_id` と同時に指定できない。")
+  owner_group_id?: string;
 }
 
 
@@ -1119,7 +1125,10 @@ model AgentSummaryResponse {
   name: string;
   description?: string;
   kind: AgentKind;
-  owner_user_id: string;
+  @doc("所有者が User のときだけ持つ。")
+  owner_user_id?: string;
+  @doc("所有者が Group のときだけ持つ。")
+  owner_group_id?: string;
   status: AgentStatus;
   @doc("結び付いた OAuth2Client の id。")
   client_ids: string[];
@@ -1138,7 +1147,7 @@ model AgentListResponse {
 
 @doc("Agent の棚卸しの所見（REQ-IDMANAGEMENT-094）。")
 enum AgentInventoryFinding {
-  @doc("所有者の User が同じテナントに存在しないか、`Active` でない。")
+  @doc("所有者が同じテナントに存在しないか、User なら `Active` でなく、Group なら `Active` なメンバーがいない。")
   OwnerMissing: "owner_missing",
   @doc("`Active` の Agent で、登録と最終のトークン発行のうち新しい方から `dormant_days` 日を過ぎている。")
   Dormant: "dormant",
@@ -1147,7 +1156,7 @@ enum AgentInventoryFinding {
 }
 
 
-@doc("棚卸しが読んだ所有者の状態。`missing` は同じテナントに所有者の User が存在しない。")
+@doc("棚卸しが読んだ所有者の状態。`missing` は同じテナントに所有者が存在しない。Group に `Active` なメンバーがいなければ `disabled` とする。")
 enum AgentOwnerStatus {
   Active: "active",
   Disabled: "disabled",
@@ -1705,15 +1714,17 @@ model AgentDeleted {
 }
 
 
-@doc("管理者が Agent の所有者（`owner_user_id`）を移転した。")
+@doc("管理者が Agent の所有者を移転した。変更前と変更後のそれぞれで、User か Group のどちらか一つを持つ。")
 model AgentOwnerChanged {
   occurredAt: utcDateTime;
   @doc("Agent が属するテナント。")
   tenantId: string;
   actorUserId: string;
   agentId: string;
-  previousOwnerUserId: string;
-  newOwnerUserId: string;
+  previousOwnerUserId?: string;
+  newOwnerUserId?: string;
+  previousOwnerGroupId?: string;
+  newOwnerGroupId?: string;
 }
 
 

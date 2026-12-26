@@ -70,7 +70,7 @@ export function AdminWagProvidersPage({
   }
   return (
     <AdminShell
-      active="workload-identity"
+      active="agents"
       actorUsername={actorUsername}
       title={t.title}
       description={t.description}
@@ -227,7 +227,7 @@ export function AdminWagProviderFormPage({
   }
   return (
     <AdminShell
-      active="workload-identity"
+      active="agents"
       actorUsername={actorUsername}
       title={provider ? t.editTitle : t.registerTitle}
       description={t.description}
@@ -378,7 +378,7 @@ export function AdminWagProviderDetailPage({
   ]
   return (
     <AdminShell
-      active="workload-identity"
+      active="agents"
       actorUsername={actorUsername}
       title={t.detailTitle}
       description={t.description}

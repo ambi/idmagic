@@ -17,17 +17,19 @@ import (
 )
 
 type agentRegisterRequest struct {
-	Name        string               `json:"name"`
-	Description *string              `json:"description"`
-	Kind        *idmdomain.AgentKind `json:"kind"`
-	OwnerUserID *string              `json:"owner_user_id"`
+	Name         string               `json:"name"`
+	Description  *string              `json:"description"`
+	Kind         *idmdomain.AgentKind `json:"kind"`
+	OwnerUserID  *string              `json:"owner_user_id"`
+	OwnerGroupID *string              `json:"owner_group_id"`
 }
 
 type agentUpdateRequest struct {
-	Name        *string              `json:"name"`
-	Description *string              `json:"description"`
-	Kind        *idmdomain.AgentKind `json:"kind"`
-	OwnerUserID *string              `json:"owner_user_id"`
+	Name         *string              `json:"name"`
+	Description  *string              `json:"description"`
+	Kind         *idmdomain.AgentKind `json:"kind"`
+	OwnerUserID  *string              `json:"owner_user_id"`
+	OwnerGroupID *string              `json:"owner_group_id"`
 }
 
 type agentCredentialBindRequest struct {
@@ -35,18 +37,19 @@ type agentCredentialBindRequest struct {
 }
 
 type agentSummaryResponse struct {
-	ID          string                `json:"id"`
-	TenantID    string                `json:"tenant_id"`
-	Name        string                `json:"name"`
-	Description *string               `json:"description,omitempty"`
-	Kind        idmdomain.AgentKind   `json:"kind"`
-	OwnerUserID string                `json:"owner_user_id"`
-	Status      idmdomain.AgentStatus `json:"status"`
-	ClientIDs   []string              `json:"client_ids"`
-	CreatedAt   time.Time             `json:"created_at"`
-	UpdatedAt   time.Time             `json:"updated_at"`
-	DisabledAt  *time.Time            `json:"disabled_at,omitempty"`
-	KilledAt    *time.Time            `json:"killed_at,omitempty"`
+	ID           string                `json:"id"`
+	TenantID     string                `json:"tenant_id"`
+	Name         string                `json:"name"`
+	Description  *string               `json:"description,omitempty"`
+	Kind         idmdomain.AgentKind   `json:"kind"`
+	OwnerUserID  string                `json:"owner_user_id,omitempty"`
+	OwnerGroupID string                `json:"owner_group_id,omitempty"`
+	Status       idmdomain.AgentStatus `json:"status"`
+	ClientIDs    []string              `json:"client_ids"`
+	CreatedAt    time.Time             `json:"created_at"`
+	UpdatedAt    time.Time             `json:"updated_at"`
+	DisabledAt   *time.Time            `json:"disabled_at,omitempty"`
+	KilledAt     *time.Time            `json:"killed_at,omitempty"`
 }
 
 const (
@@ -136,9 +139,12 @@ func HandleRegisterAgent(d Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	ownerUserID := ""
+	ownerUserID, ownerGroupID := "", ""
 	if input.OwnerUserID != nil {
 		ownerUserID = *input.OwnerUserID
+	}
+	if input.OwnerGroupID != nil {
+		ownerGroupID = *input.OwnerGroupID
 	}
 	// kind の省略は空文字として使い分けに渡す。use case が「未指定」と「既知でない値」を
 	// 別の error で拒否し、どちらも既定値へは倒さない (REQ-OAUTH2-050)。
@@ -148,7 +154,7 @@ func HandleRegisterAgent(d Deps, c *echo.Context) error {
 	}
 	agent, err := agentusecases.RegisterAgent(c.Request().Context(), adminAgentDeps(d), agentusecases.RegisterAgentInput{
 		ActorUserID: actor.ID, Name: input.Name, Description: input.Description,
-		Kind: kind, OwnerUserID: ownerUserID, Now: time.Now().UTC(),
+		Kind: kind, OwnerUserID: ownerUserID, OwnerGroupID: ownerGroupID, Now: time.Now().UTC(),
 	})
 	if body, ok := agentConflict(err); ok {
 		return r.Status409(c, body)
@@ -179,7 +185,7 @@ func HandleUpdateAgent(d Deps, c *echo.Context) error {
 	_, err = agentusecases.UpdateAgent(c.Request().Context(), adminAgentDeps(d), agentusecases.UpdateAgentInput{
 		ActorUserID: actor.ID, ID: agentID,
 		Name: input.Name, Description: input.Description, Kind: input.Kind,
-		OwnerUserID: input.OwnerUserID, Now: time.Now().UTC(),
+		OwnerUserID: input.OwnerUserID, OwnerGroupID: input.OwnerGroupID, Now: time.Now().UTC(),
 	})
 	if body, ok := agentMissing(err); ok {
 		return r.Status404(c, body)
@@ -268,7 +274,7 @@ func HandleUnbindAgentCredential(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = agentusecases.UnbindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), c.Param("client_id"), time.Now().UTC())
+	err = agentusecases.UnbindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), support.PathParam(c, "client_id"), time.Now().UTC())
 	if body, ok := agentMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -310,7 +316,7 @@ func changeAgentStatus(d Deps, c *echo.Context, r agentStatusResponses, action f
 
 func adminAgentDeps(d Deps) agentusecases.AdminAgentDeps {
 	return agentusecases.AdminAgentDeps{
-		AgentRepo: d.AgentRepo, ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, Activity: d.AgentActivity,
+		AgentRepo: d.AgentRepo, ClientRepo: d.ClientRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, Activity: d.AgentActivity,
 		Observations: d.AgentObservationRepo, WorkloadSubjects: d.WorkloadSubjects,
 		Emit: d.LegacyEmit(), Revocation: d.Reactor, QuotaRepo: d.QuotaRepo, GroupMemberships: d.GroupRepo,
 	}
@@ -322,7 +328,7 @@ func toAgentSummaryResponse(agent *agentdomain.Agent, clientIDs []string) agentS
 	}
 	return agentSummaryResponse{
 		ID: agent.ID, TenantID: agent.TenantID, Name: agent.Name, Description: agent.Description,
-		Kind: agent.Kind, OwnerUserID: agent.OwnerUserID, Status: agent.Status,
+		Kind: agent.Kind, OwnerUserID: agent.OwnerUserID, OwnerGroupID: agent.OwnerGroupID, Status: agent.Status,
 		ClientIDs: slices.Clone(clientIDs),
 		CreatedAt: agent.CreatedAt, UpdatedAt: agent.UpdatedAt,
 		DisabledAt: agent.DisabledAt, KilledAt: agent.KilledAt,

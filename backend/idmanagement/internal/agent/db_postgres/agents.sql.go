@@ -73,7 +73,7 @@ func (q *Queries) DeleteClientCredentialBindings(ctx context.Context, arg Delete
 }
 
 const findAgentByClientID = `-- name: FindAgentByClientID :one
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE agents.tenant_id=$1 AND id IN (
   SELECT agent_id FROM agent_credential_bindings WHERE tenant_id=$1 AND client_id=$2
@@ -95,6 +95,7 @@ func (q *Queries) FindAgentByClientID(ctx context.Context, arg FindAgentByClient
 		&i.Description,
 		&i.Kind,
 		&i.OwnerUserID,
+		&i.OwnerGroupID,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -106,7 +107,7 @@ func (q *Queries) FindAgentByClientID(ctx context.Context, arg FindAgentByClient
 }
 
 const findAgentByID = `-- name: FindAgentByID :one
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1 AND id=$2
 `
@@ -126,6 +127,7 @@ func (q *Queries) FindAgentByID(ctx context.Context, arg FindAgentByIDParams) (*
 		&i.Description,
 		&i.Kind,
 		&i.OwnerUserID,
+		&i.OwnerGroupID,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -137,7 +139,7 @@ func (q *Queries) FindAgentByID(ctx context.Context, arg FindAgentByIDParams) (*
 }
 
 const findAgentByIDForUpdate = `-- name: FindAgentByIDForUpdate :one
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1 AND id=$2
 FOR UPDATE
@@ -159,6 +161,7 @@ func (q *Queries) FindAgentByIDForUpdate(ctx context.Context, arg FindAgentByIDF
 		&i.Description,
 		&i.Kind,
 		&i.OwnerUserID,
+		&i.OwnerGroupID,
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -207,7 +210,7 @@ func (q *Queries) ListAgentBindingsByAgent(ctx context.Context, arg ListAgentBin
 }
 
 const listAgentsByTenant = `-- name: ListAgentsByTenant :many
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1 ORDER BY name
 `
@@ -228,6 +231,7 @@ func (q *Queries) ListAgentsByTenant(ctx context.Context, tenantID string) ([]*A
 			&i.Description,
 			&i.Kind,
 			&i.OwnerUserID,
+			&i.OwnerGroupID,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -246,7 +250,7 @@ func (q *Queries) ListAgentsByTenant(ctx context.Context, tenantID string) ([]*A
 }
 
 const listAgentsByTenantPage = `-- name: ListAgentsByTenantPage :many
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1
 ORDER BY name, id
@@ -276,6 +280,7 @@ func (q *Queries) ListAgentsByTenantPage(ctx context.Context, arg ListAgentsByTe
 			&i.Description,
 			&i.Kind,
 			&i.OwnerUserID,
+			&i.OwnerGroupID,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -294,7 +299,7 @@ func (q *Queries) ListAgentsByTenantPage(ctx context.Context, arg ListAgentsByTe
 }
 
 const listAgentsByTenantPageAfter = `-- name: ListAgentsByTenantPageAfter :many
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1
   AND (name, id) > ($2::text, $3::uuid)
@@ -332,6 +337,7 @@ func (q *Queries) ListAgentsByTenantPageAfter(ctx context.Context, arg ListAgent
 			&i.Description,
 			&i.Kind,
 			&i.OwnerUserID,
+			&i.OwnerGroupID,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -350,7 +356,7 @@ func (q *Queries) ListAgentsByTenantPageAfter(ctx context.Context, arg ListAgent
 }
 
 const listAgentsByTenantPageBefore = `-- name: ListAgentsByTenantPageBefore :many
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1
   AND (name, id) < ($2::text, $3::uuid)
@@ -386,6 +392,7 @@ func (q *Queries) ListAgentsByTenantPageBefore(ctx context.Context, arg ListAgen
 			&i.Description,
 			&i.Kind,
 			&i.OwnerUserID,
+			&i.OwnerGroupID,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -404,7 +411,7 @@ func (q *Queries) ListAgentsByTenantPageBefore(ctx context.Context, arg ListAgen
 }
 
 const listAgentsByTenantPageEnd = `-- name: ListAgentsByTenantPageEnd :many
-SELECT id,tenant_id,name,description,kind,owner_user_id,status,
+SELECT id,tenant_id,name,description,kind,owner_user_id,owner_group_id,status,
 created_at,updated_at,disabled_at,killed_at,name_key FROM agents
 WHERE tenant_id=$1
 ORDER BY name DESC, id DESC
@@ -432,6 +439,7 @@ func (q *Queries) ListAgentsByTenantPageEnd(ctx context.Context, arg ListAgentsB
 			&i.Description,
 			&i.Kind,
 			&i.OwnerUserID,
+			&i.OwnerGroupID,
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -470,26 +478,27 @@ func (q *Queries) RemoveAgentBinding(ctx context.Context, arg RemoveAgentBinding
 
 const saveAgent = `-- name: SaveAgent :exec
 INSERT INTO agents (id,tenant_id,name,description,kind,owner_user_id,status,
- created_at,updated_at,disabled_at,killed_at,name_key)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+ created_at,updated_at,disabled_at,killed_at,name_key,owner_group_id)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 ON CONFLICT (id) DO UPDATE SET name=EXCLUDED.name,name_key=EXCLUDED.name_key,description=EXCLUDED.description,
- kind=EXCLUDED.kind,owner_user_id=EXCLUDED.owner_user_id,status=EXCLUDED.status,
+ kind=EXCLUDED.kind,owner_user_id=EXCLUDED.owner_user_id,owner_group_id=EXCLUDED.owner_group_id,status=EXCLUDED.status,
  updated_at=EXCLUDED.updated_at,disabled_at=EXCLUDED.disabled_at,killed_at=EXCLUDED.killed_at
 `
 
 type SaveAgentParams struct {
-	ID          string
-	TenantID    string
-	Name        string
-	Description pgtype.Text
-	Kind        string
-	OwnerUserID string
-	Status      string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	DisabledAt  pgtype.Timestamptz
-	KilledAt    pgtype.Timestamptz
-	NameKey     string
+	ID           string
+	TenantID     string
+	Name         string
+	Description  pgtype.Text
+	Kind         string
+	OwnerUserID  pgtype.UUID
+	Status       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DisabledAt   pgtype.Timestamptz
+	KilledAt     pgtype.Timestamptz
+	NameKey      string
+	OwnerGroupID pgtype.UUID
 }
 
 func (q *Queries) SaveAgent(ctx context.Context, arg SaveAgentParams) error {
@@ -506,6 +515,7 @@ func (q *Queries) SaveAgent(ctx context.Context, arg SaveAgentParams) error {
 		arg.DisabledAt,
 		arg.KilledAt,
 		arg.NameKey,
+		arg.OwnerGroupID,
 	)
 	return err
 }

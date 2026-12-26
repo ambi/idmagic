@@ -15,11 +15,29 @@ type DocumentFetcher interface {
 }
 
 // ClientRepositoryWithCIMD は、プロトコルでクライアントを参照するときに、
-// 同じテナントのアプリケーションとして許可した文書を解決する。保存側には許可の設定を持つ。
+// 同じテナントのアプリケーションか Agent のクライアントとして許可した文書を解決する。保存側には許可の設定を持つ。
 type ClientRepositoryWithCIMD struct {
 	clientports.OAuth2ClientRepository
 	Fetcher DocumentFetcher
-	Emit    func(spec.DomainEvent)
+	// AgentBound は、クライアントが Agent に束縛されているかを返す。nil なら、アプリケーションとして許可した
+	// 文書だけを解決する。
+	AgentBound func(ctx context.Context, tenantID, clientID string) (bool, error)
+	Emit       func(spec.DomainEvent)
+}
+
+// allowed は、許可の行がアプリケーションか Agent のどちらかに結び付いているかを返す。どちらにも結び付かない
+// 行は、割当を確かめる相手がないので解決しない。Agent との束縛を解くと、この条件で使えなくなる。
+func (r *ClientRepositoryWithCIMD) allowed(ctx context.Context, tenantID string, client *clientdomain.OAuth2Client) (bool, error) {
+	if client == nil {
+		return false, nil
+	}
+	if client.ApplicationID != "" {
+		return true, nil
+	}
+	if r.AgentBound == nil {
+		return false, nil
+	}
+	return r.AgentBound(ctx, tenantID, client.ClientID)
 }
 
 func (r *ClientRepositoryWithCIMD) FindByID(ctx context.Context, tenantID, clientID string) (*clientdomain.OAuth2Client, error) {
@@ -33,7 +51,11 @@ func (r *ClientRepositoryWithCIMD) FindByID(ctx context.Context, tenantID, clien
 	if !clientdomain.IsClientIDMetadataDocumentURL(clientID) {
 		return nil, nil //nolint:nilnil // URL の形を満たさない ID は未知のクライアントとして扱う。
 	}
-	if client == nil || client.ApplicationID == "" {
+	allowed, err := r.allowed(ctx, tenantID, client)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
 		r.reject(tenantID, clientID, "client id metadata document is not allowed")
 		return nil, nil //nolint:nilnil // 許可のない URL は未知のクライアントとして扱う（REQ-OAUTH2-118）。
 	}

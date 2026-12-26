@@ -40,7 +40,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       'contoso.com のように、https:// を付けずにドメイン名だけを入力してください。',
     sourceAnchorChange: '変更',
     immutableIdStorageHint:
-      'すべてのドメインに共通の属性です。変えると全利用者のサインインに影響するため、通常は変更しません。',
+      'すべてのドメインに共通の属性です。変えると全ユーザーのサインインに影響するため、通常は変更しません。',
     sourceAnchorAdvancedHint:
       '既存の別属性を使う構成だけで変更してください。AD の属性名やユーザーごとの識別子の値を入力する欄ではありません。一意で、本人が編集できない属性が必要です。',
     immutableIdStorageLabel: 'IdMagic の ImmutableID の保存先',
@@ -150,7 +150,7 @@ export const adminEntraFederationDictionary = defineDictionary(
     prerequisiteAdDelegation:
       'AD への認証の委譲：Directory Connector がパスワードの照合を AD に委ねている。',
     prerequisiteUpnImmutableId:
-      'UPN と ImmutableID：利用者の UPN がこのドメインに属し、sourceAnchor が Entra の onPremisesImmutableId と同じ値である。',
+      'UPN と ImmutableID：ユーザーの UPN がこのドメインに属し、sourceAnchor が Entra の onPremisesImmutableId と同じ値である。',
     prerequisiteConnectComputers:
       'Entra Connect のコンピューターの同期：対象の OU のコンピューターとデバイスの属性を同期している。',
     prerequisiteScp: 'SCP: AD のサービス接続ポイントが Entra のテナントを指している。',
@@ -184,7 +184,7 @@ export const adminEntraFederationDictionary = defineDictionary(
       'IdMagic は Microsoft に問い合わせ、Entra がもうこのドメインを IdMagic へ送っていないことを確かめてから解除します。',
     removalRemovedNotice: '{domain} のフェデレーションを解除しました。',
     removalStillActiveError:
-      'Microsoft によると、Entra はまだこのドメインの利用者を IdMagic へ送っています。Entra 側を切り戻してから解除してください。Managed への変換は反映に最大 60 分かかるので、切り戻した直後なら時間をおいて再実行してください。',
+      'Microsoft によると、Entra はまだこのドメインのユーザーを IdMagic へ送っています。Entra 側を切り戻してから解除してください。Managed への変換は反映に最大 60 分かかるので、切り戻した直後なら時間をおいて再実行してください。',
     removalUnconfirmedError:
       'Microsoft に問い合わせて切り戻しを確かめられませんでした。時間をおいて再実行するか、「Entra への反映の確認」で切り戻した後の読み戻しを取り込むと、その結果で解除できます。',
     removalFailedError: '解除できませんでした。',

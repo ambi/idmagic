@@ -4,6 +4,7 @@ import {
   AuthenticationAPIError,
   bindAdminAgentCredential,
   createAdminAgentKeyClient,
+  createAdminAgentMetadataClient,
   registerAdminAgent,
   tenantURL,
 } from '../../api'
@@ -24,11 +25,12 @@ import {
   when,
 } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
+import { CLAUDE_CODE_METADATA_URL } from '../../lib/claudeCode'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { McpResourceServer } from '../../types'
+import type { AdminAgent, McpResourceServer } from '../../types'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
-import { OwnerSelect } from './AdminAgentsShared'
+import { type AgentOwner, ApprovalField, OwnerFields, ownerInput } from './AdminAgentsShared'
 import { parsePublicKey } from './publicKey'
 import { type KeySource, PublicKeyFields } from './PublicKeyFields'
 import {
@@ -45,16 +47,17 @@ import { tenantIssuer, tenantTokenEndpoint } from '../../lib/tenantIssuer'
 // CIBA の承認の依頼に要るスコープ。資格情報の画面のデフォルトと揃える。
 const APPROVAL_SCOPES = ['openid', 'profile']
 
-type AuthMethod = 'workload' | 'key' | 'later'
+// ユーザーの代理で動くクライアントは、端末でのサインインを保つためにリフレッシュトークンを使う。
+const METADATA_SCOPES = ['openid', 'profile', 'offline_access']
+
+type AuthMethod = 'metadata' | 'workload' | 'key' | 'later'
 
 // Progress は完了した段階の結果である。再試行は未完了の段階だけを呼ぶ (REQ-IDMANAGEMENT-105)。
 // ワークロードで認証する手段では、関連付けの段階が加わる。
 type Progress = WorkloadProgress & { agentID?: string }
 
-// AdminAgentCreatePage はエージェントの登録と認証の準備を一つの送信で行う。選んだ接続先には割当を作らず、
-// 完了の画面から各接続先の画面へ案内する (REQ-IDMANAGEMENT-105、REQ-OAUTH2-119)。発行元の
-// プリセットは、同じ発行元の信頼設定を使い、なければ登録と同時に作る (REQ-IDMANAGEMENT-118)。
-// 登録画面は自律ジョブの準備に絞り、区分は autonomous で登録する。
+// AdminAgentCreatePage はエージェントの登録と認証の準備を一つの送信で行い、完了の画面から MCP サーバーを
+// 割り当てる画面へ案内する (REQ-IDMANAGEMENT-105)。
 export function AdminAgentCreatePage({
   csrfToken,
   actorUsername,
@@ -68,11 +71,13 @@ export function AdminAgentCreatePage({
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(agentCreateFlowDictionary)
   const wi = useDictionary(workloadIdentityFieldsDictionary)
-  const activeServers = resourceServers.filter((server) => server.state === 'active')
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
-  const [owner, setOwner] = useState('')
-  const [method, setMethod] = useState<AuthMethod>('key')
+  const [owner, setOwner] = useState<AgentOwner>({ type: 'user', id: '' })
+  const [kind, setKind] = useState<AdminAgent['kind']>('autonomous')
+  const [method, setMethod] = useState<AuthMethod>('metadata')
+  const [otherMetadata, setOtherMetadata] = useState(false)
+  const [metadataURL, setMetadataURL] = useState('')
   const [keySource, setKeySource] = useState<KeySource>('paste')
   const [publicKey, setPublicKey] = useState('')
   const [jwksURI, setJwksURI] = useState('')
@@ -80,7 +85,6 @@ export function AdminAgentCreatePage({
   const workload = useWorkloadIdentityForm(trustBundles)
   const workloadForm = method === 'workload' ? workload : undefined
   const useJwksURI = method === 'key' && keySource === 'jwks_uri'
-  const [selected, setSelected] = useState<Set<string>>(new Set())
   const [progress, setProgress] = useState<Progress>({})
   const [done, setDone] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -95,12 +99,21 @@ export function AdminAgentCreatePage({
         publicKey: when(method === 'key' && !useJwksURI, requiredText()),
         // 配置先の JWKS URI は、サーバーが tokens_jose.ValidateJWKSURI で検証する。
         jwksURI: when(useJwksURI, requiredUrl({ https: true })),
+        metadataURL: when(
+          method === 'metadata' && otherMetadata,
+          requiredUrl({ https: true }, LENGTH.uri),
+        ),
       }),
-    [method, useJwksURI],
+    [method, useJwksURI, otherMetadata],
   )
-  const form = useFormValidation(schema, { name, description, publicKey, jwksURI })
+  const form = useFormValidation(schema, {
+    name,
+    description,
+    publicKey,
+    jwksURI,
+    metadataURL,
+  })
 
-  const chosen = activeServers.filter((server) => selected.has(server.id))
   const summary = flow.summary
     .replace('{name}', name.trim() || '—')
     .replace(
@@ -111,16 +124,9 @@ export function AdminAgentCreatePage({
           : flow.summaryAuthKey
         : method === 'workload'
           ? wi.summaryAuth
-          : flow.summaryAuthLater,
-    )
-    .replace(
-      '{operations}',
-      chosen.length > 0
-        ? flow.summaryOperations.replace(
-            '{operations}',
-            chosen.map((server) => server.name).join('、'),
-          )
-        : flow.summaryNoOperations,
+          : method === 'metadata'
+            ? flow.summaryAuthMetadata
+            : flow.summaryAuthLater,
     )
 
   // keySource は入力から認証用クライアントの鍵を作る。入力が受け付けられなければ理由を返す。
@@ -164,15 +170,16 @@ export function AdminAgentCreatePage({
         const created = await registerAdminAgent(csrfToken, {
           name: data.name,
           description: data.description,
-          kind: 'autonomous',
-          owner_user_id: owner || undefined,
+          // メタデータ文書のクライアントは自分の ID でトークンを得られず、区分は結果を変えない。
+          kind: method === 'metadata' ? 'autonomous' : kind,
+          ...ownerInput(owner),
         })
         next.agentID = created.id
         setProgress({ ...next })
       }
       const scope = [
         ...new Set([
-          ...APPROVAL_SCOPES,
+          ...(method === 'metadata' ? METADATA_SCOPES : APPROVAL_SCOPES),
           ...resourceServers
             .filter((server) => server.state === 'active')
             .flatMap((server) => server.scopes),
@@ -188,6 +195,13 @@ export function AdminAgentCreatePage({
           record,
         )
       }
+      if (method === 'metadata' && !next.clientID) {
+        next.clientID = await createAdminAgentMetadataClient(csrfToken, {
+          metadataURL: data.metadataURL ?? CLAUDE_CODE_METADATA_URL,
+          scope,
+        })
+        setProgress({ ...next })
+      }
       if (key && !next.clientID) {
         next.clientID = await createAdminAgentKeyClient(csrfToken, {
           name: data.name,
@@ -201,8 +215,8 @@ export function AdminAgentCreatePage({
         next.bound = true
         setProgress({ ...next })
       }
-      // 配置先へ渡す値も割り当てる接続先もなければ、エージェントの詳細へ進む。
-      if (!next.clientID && chosen.length === 0) {
+      // 認証を後で設定するなら、示す値がないので詳細へ進む。割り当ては詳細から行う。
+      if (!next.clientID) {
         window.location.assign(tenantURL(`/admin/agents/${encodeURIComponent(next.agentID)}`))
         return
       }
@@ -221,14 +235,12 @@ export function AdminAgentCreatePage({
     }
   }
 
-  const resources = [...new Set(chosen.map((server) => server.resource))]
   const example =
     workloadForm?.format && workloadForm.bundle && progress.clientID
       ? tokenExample(workloadForm.format, workloadForm.values, {
           tenantIssuer: tenantIssuer(),
           tokenEndpoint: tenantTokenEndpoint(),
           clientID: progress.clientID,
-          resources,
           maxTTLSeconds: workloadForm.bundle.max_subject_token_ttl_seconds,
         })
       : ''
@@ -253,12 +265,13 @@ export function AdminAgentCreatePage({
       {done && progress.agentID ? (
         <Card className="mt-6 p-6" aria-live="polite">
           <h2 className="text-base font-semibold">{flow.resultHeading}</h2>
-          {progress.clientID ? (
+          {method === 'metadata' ? (
+            <p className="mt-1 text-sm text-slate-600">{flow.resultMetadata}</p>
+          ) : (
             <div className="mt-3 grid gap-4">
               <AgentDeploymentValues
-                clientIDs={[progress.clientID]}
+                clientIDs={progress.clientID ? [progress.clientID] : []}
                 authMethod={workloadForm?.input?.method ?? 'private_key_jwt'}
-                resources={resources}
               />
               {example ? (
                 <div>
@@ -272,25 +285,23 @@ export function AdminAgentCreatePage({
                 </div>
               ) : null}
             </div>
-          ) : (
-            <p className="mt-1 text-sm text-slate-600">{flow.resultNoClient}</p>
           )}
-          {chosen.length > 0 ? (
-            <ul className="mt-4 grid gap-2 text-sm">
-              {chosen.map((server) => (
-                <li key={server.id}>
-                  <a
-                    className="text-blue-700 underline"
-                    href={tenantURL(`/admin/mcp-resource-servers/${encodeURIComponent(server.id)}`)}
-                  >
-                    {flow.resultAssign}: {server.name}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <div className="mt-4">
+          <p className="mt-4 text-sm">{flow.resultNext}</p>
+          <div className="mt-4 flex flex-wrap gap-2">
             <Button
+              nativeButton={false}
+              render={
+                <a
+                  href={tenantURL(
+                    `/admin/agents/${encodeURIComponent(progress.agentID)}/resources`,
+                  )}
+                />
+              }
+            >
+              {flow.resultAssign}
+            </Button>
+            <Button
+              variant="outline"
               nativeButton={false}
               render={
                 <a href={tenantURL(`/admin/agents/${encodeURIComponent(progress.agentID)}`)} />
@@ -354,18 +365,14 @@ export function AdminAgentCreatePage({
                   <CharacterCount value={description} max={LENGTH.description} />
                   <FieldError form={form} name="description" />
                 </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor="agent-owner" optional>
-                    {t.ownerOptionalLabel}
-                  </Label>
-                  <OwnerSelect
-                    id="agent-owner"
-                    emptyLabel={t.ownerDefaultOption}
-                    value={owner}
-                    onChange={setOwner}
-                  />
-                  <p className="text-xs text-slate-500">{t.ownerHelp}</p>
-                </div>
+                <OwnerFields
+                  id="agent-owner"
+                  emptyLabel={t.ownerDefaultOption}
+                  value={owner}
+                  onChange={setOwner}
+                  help={t.ownerHelp}
+                  disabled={Boolean(progress.agentID)}
+                />
 
                 <fieldset className="grid gap-2 md:col-span-2">
                   <legend className="mb-1 font-semibold">{flow.authHeading}</legend>
@@ -373,6 +380,7 @@ export function AdminAgentCreatePage({
                   <div className="flex flex-wrap gap-4 text-sm">
                     {(
                       [
+                        ['metadata', flow.authMetadata],
                         ['workload', wi.methodLabel],
                         ['key', flow.authKey],
                         ['later', flow.authLater],
@@ -392,6 +400,50 @@ export function AdminAgentCreatePage({
                       </label>
                     ))}
                   </div>
+                  {method === 'metadata' ? (
+                    <div className="grid gap-3">
+                      <p className="text-sm text-slate-600">{flow.metadataDescription}</p>
+                      <fieldset className="grid gap-2">
+                        <legend className="text-sm font-medium">{flow.metadataAgentLabel}</legend>
+                        <div className="flex flex-wrap gap-4 text-sm">
+                          {(
+                            [
+                              [false, flow.metadataClaudeCode],
+                              [true, flow.metadataOther],
+                            ] as const
+                          ).map(([other, label]) => (
+                            <label key={label} className="flex items-center gap-2">
+                              <input
+                                type="radio"
+                                name="metadata-agent"
+                                checked={otherMetadata === other}
+                                disabled={busy || Boolean(progress.clientID)}
+                                onChange={() => setOtherMetadata(other)}
+                              />
+                              {label}
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                      {otherMetadata ? (
+                        <div className="grid gap-1.5">
+                          <Label htmlFor="agent-metadata-url" required>
+                            {flow.metadataUrlLabel}
+                          </Label>
+                          <Input
+                            id="agent-metadata-url"
+                            type="url"
+                            value={metadataURL}
+                            disabled={busy || Boolean(progress.clientID)}
+                            onChange={(event) => setMetadataURL(event.target.value)}
+                            {...form.fieldProps('metadataURL')}
+                          />
+                          <FieldError form={form} name="metadataURL" />
+                          <p className="text-xs text-slate-500">{flow.metadataUrlHelp}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  ) : null}
                   {method === 'key' ? (
                     <PublicKeyFields
                       idPrefix="agent-create"
@@ -422,31 +474,16 @@ export function AdminAgentCreatePage({
                   ) : null}
                 </fieldset>
 
-                <fieldset className="grid gap-2 md:col-span-2">
-                  <legend className="mb-1 font-semibold">{flow.connectionsHeading}</legend>
-                  <p className="text-xs text-slate-500">{flow.connectionsHelp}</p>
-                  {activeServers.length === 0 ? (
-                    <p className="text-sm text-slate-600">{flow.connectionsEmpty}</p>
-                  ) : (
-                    activeServers.map((server) => (
-                      <label key={server.id} className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={selected.has(server.id)}
-                          onChange={(event) =>
-                            setSelected((current) => {
-                              const next = new Set(current)
-                              if (event.target.checked) next.add(server.id)
-                              else next.delete(server.id)
-                              return next
-                            })
-                          }
-                        />
-                        <span>{server.name}</span>
-                      </label>
-                    ))
-                  )}
-                </fieldset>
+                {method === 'metadata' ? null : (
+                  <div className="md:col-span-2">
+                    <ApprovalField
+                      id="agent-approval"
+                      value={kind}
+                      onChange={setKind}
+                      disabled={Boolean(progress.agentID)}
+                    />
+                  </div>
+                )}
 
                 <p className="text-sm md:col-span-2" aria-live="polite" id="agent-create-summary">
                   {summary}

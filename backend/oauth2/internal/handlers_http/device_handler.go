@@ -79,7 +79,7 @@ func (d Deps) handleDeviceAPI(c *echo.Context) error {
 	if input.Action == "deny" {
 		if err := deviceusecases.DenyUserCode(
 			c.Request().Context(),
-			deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: d.DeviceCodeStore, Emit: d.Emit, AIApplications: d.AIApplications},
+			deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: d.DeviceCodeStore, Emit: d.Emit, Delegation: d.Delegation},
 			input.UserCode,
 			authn.UserID,
 			time.Now().UTC(),
@@ -90,7 +90,7 @@ func (d Deps) handleDeviceAPI(c *echo.Context) error {
 	}
 	decision, err := deviceusecases.ApproveUserCode(
 		c.Request().Context(),
-		deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: d.DeviceCodeStore, Emit: d.Emit, AIApplications: d.AIApplications},
+		deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: d.DeviceCodeStore, Emit: d.Emit, Delegation: d.Delegation},
 		d.ApplicationGate,
 		deviceusecases.ApproveUserCodeInput{UserCode: input.UserCode, Authn: authn, ClientIP: c.RealIP()},
 		time.Now().UTC(),

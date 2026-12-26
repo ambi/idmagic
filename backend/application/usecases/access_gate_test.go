@@ -18,6 +18,32 @@ import (
 	appusecases "github.com/ambi/idmagic/backend/application/usecases"
 )
 
+// 割り当てではなく Application の有効性だけを答え、カタログ外のクライアントは止めない。
+func TestBoundApplicationActiveIgnoresAssignments(t *testing.T) {
+	ctx := context.Background()
+	apps := appmemory.NewApplicationRepository()
+	now := time.Now().UTC()
+	for clientID, status := range map[string]appdomain.ApplicationStatus{
+		"active": appdomain.ApplicationActive, "disabled": appdomain.ApplicationDisabled,
+	} {
+		if err := apps.Save(ctx, &appdomain.Application{
+			TenantID: tenancydomain.DefaultTenantID, ID: "app-" + clientID, Name: clientID,
+			Kind: appdomain.ApplicationFederated, Status: status,
+			Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: clientID},
+			CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gate := &appusecases.AccessGate{ApplicationRepo: apps}
+	for clientID, want := range map[string]bool{"active": true, "disabled": false, "outside-catalog": true} {
+		got, err := gate.BoundApplicationActive(ctx, tenancydomain.DefaultTenantID, appdomain.ApplicationProtocolOIDC, clientID)
+		if err != nil || got != want {
+			t.Errorf("%s: active=%v err=%v, want %v", clientID, got, err, want)
+		}
+	}
+}
+
 func TestApplicationAccessAllowedGatesUnassignedSubjects(t *testing.T) {
 	ctx := context.Background()
 	apps := appmemory.NewApplicationRepository()

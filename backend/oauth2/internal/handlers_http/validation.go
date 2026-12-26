@@ -140,6 +140,18 @@ type registerClientRequest struct {
 	FrontChannelLogoutSessionRequired bool                              `json:"frontchannel_logout_session_required"`
 }
 
+// adminClientCreateRequest は、登録の内容か Client ID Metadata Document の URL のどちらかでクライアントを作る要求である。
+type adminClientCreateRequest struct {
+	registerClientRequest
+	ClientIDMetadataDocument *string `json:"client_id_metadata_document"`
+}
+
+// describesClient は、文書から得る項目を要求が直接指定したかを返す。
+func (r registerClientRequest) describesClient() bool {
+	return r.ClientName != "" || r.ClientType != "" || len(r.RedirectURIs) > 0 || len(r.GrantTypes) > 0 ||
+		len(r.ResponseTypes) > 0 || r.TokenEndpointAuthMethod != "" || r.JWKS != nil || r.JwksURI != nil || r.TlsClientAuthSubjectDN != nil
+}
+
 var (
 	registrableClientTypes = []string{"public", "confidential"}
 	registrableAuthMethods = []string{

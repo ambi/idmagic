@@ -6,7 +6,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 [WorkloadIdentity](../README.md) / [ページ一覧](README.md) / WAG 発行元
 
-分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 連携](../../../reference/ui-pages/admin/workload/README.md)
+分類：[管理コンソール](../../../reference/ui-pages/admin/README.md) / [ワークロード ID 発行元](../../../reference/ui-pages/admin/workload/README.md)
 
 `admin-wag-providers`　`/admin/workload-identity/wag-providers`
 
@@ -16,7 +16,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- |
 | 主担当 | [WorkloadIdentity](../README.md) |
 | 利用者 | テナント管理者 |
-| 入口 | ワークロード ID 連携 |
+| 入口 | ワークロード ID 発行元 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
 | 表示内容 | 発行元の名前、issuer、プロファイルと有効性、テナント全体の受け入れ状態と確認付きの変更 |
 

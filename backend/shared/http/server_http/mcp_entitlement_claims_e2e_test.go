@@ -1,6 +1,7 @@
 package server_http_test
 
 import (
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -9,10 +10,37 @@ import (
 	stack "github.com/ambi/idmagic/backend/shared/http/testing_stack"
 )
 
+// userApplicationPath は、ユーザーがサインインするアプリケーションと MCP サーバーを組み立てる。
+type userApplicationPath struct {
+	*publicSetupPath
+	appID, clientID, secret, serverID string
+}
+
+func newUserApplicationPath(t *testing.T) *userApplicationPath {
+	t.Helper()
+	f := &userApplicationPath{publicSetupPath: newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl())}
+	created := f.request(t, http.MethodPost, "/api/admin/v1/applications", map[string]any{
+		"name": "User app", "type": "oidc", "redirect_uris": []string{setupRedirect}, "scope": "read offline_access",
+	}, f.admin, http.StatusCreated)
+	f.appID = setupString(t, created["application"].(map[string]any), "id")
+	f.clientID, f.secret = setupString(t, created, "client_id"), setupString(t, created, "client_secret")
+	gatewayClient, _ := f.keyClient(t, "read", "client_credentials")
+	f.resource(t, gatewayClient)
+	f.serverID = f.mcpServerID
+	return f
+}
+
+func (f *userApplicationPath) authorize(t *testing.T, username string, extra map[string]string) url.Values {
+	t.Helper()
+	overrides := map[string]string{"client_id": f.clientID, "redirect_uri": setupRedirect, "scope": "read offline_access"}
+	maps.Copy(overrides, extra)
+	return authorizeWithConsent(t, f.publicSetupPath, username, overrides)
+}
+
 //spec:covers REQ-APPLICATION-023, REQ-OAUTH2-138: 接続先の選択と現在の利用者の割当を、ID トークンの段階のクレームに反映する。
 func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 	t.Parallel()
-	f := newAIApplicationPath(t)
+	f := newUserApplicationPath(t)
 	userID := f.user(t, "gateway-user")
 	f.request(t, http.MethodPost, "/api/admin/v1/applications/"+f.appID+"/assignments", map[string]any{
 		"subject_type": "user", "subject_id": userID,

@@ -41,7 +41,7 @@ HTTP 200 の応答にも `decision=false` があるため、呼び出す側は `
 | すべて | `mcp.read mcp.write mcp.destructive` | すべて。取り消せない変更（`irreversible`）と変更度のないツールも含む |
 
 本人の代理で動く Agent には、本人（直接か Group 経由）と Agent の両方の割り当てが要る。
-接続先に許可した AI アプリ（Claude Code など）から利用者がつなぐ場合は、本人の割り当てだけでよい。
+Claude Code のように利用者がサインインして使うエージェントも同じである。
 次の組み合わせを同じトークンで試す。
 
 | ツール | 割り当て | 期待結果 |

@@ -42,6 +42,7 @@
 #### REQ-APPLICATION-009 管理者はアプリケーション別サインインポリシーを設定できる
 
 - 管理者がアプリケーションのサインインポリシーを保存したとき、Application は、規則を保存し、`AppSignInPolicyUpdated` を発行する。
+- 管理者が Agent のサインインポリシー（[REQ-OAUTH2-142](../../oauth2/features/authorization.md)）を保存したとき、Application は、アプリケーションと同じ検証で規則を保存し、`AgentSignInPolicyUpdated` を発行する。
 - 管理者が規則を保存したとき、Application は、必須の認証強度の省略を `password` として、`allow_trusted_device` の省略を `true` として扱い、許可する CIDR を正規化して保存する。
 - 名前のない規則、重複する規則の ID、`password` と `mfa` 以外の認証強度、CIDR として読めない値、0 以下の `reauth_max_age_seconds` を含むポリシーを保存しようとした場合、Application は、400 と `invalid_sign_in_policy` で拒否し、保存済みのポリシーを変えない。
 - MFA の登録の猶予を、`mfa` 以外の規則か `min_sign_in_risk` を持つ規則に指定するか、適用の開始日時か正の猶予期間を伴わずに指定するか、過去の適用の開始日時で指定した場合、Application は、400 と `invalid_sign_in_policy` で拒否する。

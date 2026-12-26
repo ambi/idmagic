@@ -4,7 +4,7 @@ export const notificationTemplatesTabDictionary = defineDictionary(
   {
     heading: '通知メールのテンプレート',
     description:
-      '利用者に届くメールの文面です。言語ごとに編集でき、編集しない言語は同梱の既定文面が使われます。',
+      'ユーザーに届くメールの文面です。言語ごとに編集でき、編集しない言語は同梱の既定文面が使われます。',
     loadFailedError: 'テンプレートを取得できませんでした。',
     listCaption: 'テンプレート一覧',
     templateColumn: '用途',

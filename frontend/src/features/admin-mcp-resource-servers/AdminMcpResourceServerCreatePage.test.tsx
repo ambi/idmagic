@@ -16,7 +16,7 @@ describe('AdminMcpResourceServerCreatePage', () => {
     fireEvent.change(screen.getByLabelText(t.resourceLabel), { target: { value: resource } })
   }
 
-  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-133, REQ-OAUTH2-137: 名前と URL だけを入力させ、ほかの項目を送らずに登録し、AI アプリと割当を決める画面を開く。
+  //spec:covers REQ-OAUTH2-140, REQ-OAUTH2-133, REQ-OAUTH2-137: 名前と URL だけを入力させ、ほかの項目を送らずに登録し、ユーザーとエージェントの割当を決める画面を開く。
   it('registers a server from a name and a URL only', async () => {
     stubGlobal('location', { ...originalLocation, assign: mock() })
     const calls: unknown[] = []

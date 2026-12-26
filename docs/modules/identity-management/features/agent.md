@@ -21,12 +21,13 @@
 | `id` | URL セーフなスラッグ |
 | `name`、`description` | 名前と説明。名前の正規化、比較、一意性は[名前](../data.md#値オブジェクト)の定義に従う |
 | `kind` | `autonomous`（人の都度の承認なしに動く）または `supervised`（人の監督の下で動く） |
-| `owner_sub` | 所有者の User |
+| 所有者 | 同じテナントの User（`owner_user_id`）か人の Group（`owner_group_id`）のどちらか一つ |
 | `status` | `Active`、`Disabled`、`Killed` |
 | 束縛 | 束縛した `OAuth2Client` の `client_id` の集合。一つの `OAuth2Client` は一つの Agent にだけ束縛できる |
 
 - **判断**：`Agent` を `User` と `OAuth2Client` に並ぶ第 3 のプリンシパルにする理由は、[Agent を OAuth2Client に束縛する第 3 のプリンシパルとする](../decisions.md#agent-を-oauth2client-に束縛する第-3-のプリンシパルとする)。
 - **判断**：すべての Agent に所有者を求める。誰も責任を持たない非人間のアイデンティティを残さないためである。
+- **判断**：チームで運用する Agent を一人の離任で止めないように、Group も所有者に選べるようにする。所有者を一つに限るのは、責任者を一意に答えられるようにするためである。
 
 ## 状態遷移
 
@@ -50,7 +51,7 @@
 | Active | AgentUpdated | — | Active |  |
 | Disabled | AgentUpdated | — | Disabled |  |
 | Active | AgentDisabled | — | Disabled |  |
-| Disabled | AgentEnabled | owner.status == 'Active' | Active |  |
+| Disabled | AgentEnabled | owner.active | Active |  |
 | Active | AgentKilled | — | Killed |  |
 | Disabled | AgentKilled | — | Killed |  |
 | Active | AgentDeleted | — | Deleted |  |
@@ -87,10 +88,31 @@
 - 材料の読み取りに失敗した場合、IdManagement は、不完全な材料を成功の応答として返さない。
 - 管理者が Agent の詳細を開いたとき、IdManagement は、「アクセス」の節に、代行付与、束縛先のスコープ、最終発行、Agent へ直接付けた接続先ごとの割当の段階、登録した規則のスコープ、条件、承認、上限、Agent とテナントのデフォルトのガードレールを読み取り専用で示す。
 - 管理画面が材料の一部を読み取れなかった場合、IdManagement は、「アクセス」の節に失敗と再試行を示し、読めた材料だけを示さず、詳細のほかの操作を使えるままにする。
-- 管理画面で Agent の割当を示すとき、IdManagement は、割当を変える操作を置かず、各接続先の画面（REQ-OAUTH2-119）へのリンクを示す。
 - 管理画面が一覧を表示するとき、IdManagement は、条件式と関係を評価しておらず現在の許可を保証しないことを明示する。
 - 関係一覧が取得上限に達した場合、IdManagement は、不完全な一覧であることを管理画面で明示する。
 - **判断**：この一覧は登録した権限の材料を確認するためのものである。個々の利用者、対象、要求時刻における実行の可否は既存の評価が決める。
+
+### MCP サーバーの割当
+
+#### REQ-IDMANAGEMENT-120 管理者は Agent の画面で、その Agent への MCP サーバーの割当を追加、変更、取り消しする
+
+- 管理者が Agent の「MCP サーバー」の画面を開いたとき、IdManagement は、その Agent に直接付けた割当を、MCP サーバーの名前、段階、その段階が含むツールとともに示す。
+- 管理者が追加するとき、IdManagement は、`active` の MCP サーバーのうち、その Agent にまだ割り当てていないものだけを候補に示す。
+- 管理者が追加、段階の変更、取り消しを確定したとき、IdManagement は、[REQ-OAUTH2-119](../../oauth2/features/admin-access.md) と同じ規則で、旧い段階の削除と新しい段階の追加を一つの差分として書く。
+- IdManagement は、その画面に、ユーザーの代理で使うには、使うユーザーにも同じ MCP サーバーの割当が要ることと、エージェントの Group を通した割当は MCP サーバーの画面で確かめることを示す。
+- 管理者が割当を持つ MCP サーバーを表示したとき、IdManagement は、Claude Code を `client_id` に持つ Agent では接続の手順（`claude mcp add --transport http <名前> <URL>`）を示す。
+- 割当の一覧が取得上限に達した場合、IdManagement は、ほかの割当が存在し得ることを示し、取り消しと段階の変更を確定させない。
+- 操作が失敗した場合、IdManagement は、失敗を表示し、選択を保持する。
+
+### サインインポリシーの上書き
+
+#### REQ-IDMANAGEMENT-121 管理者は Agent の画面で、その Agent を使うユーザーのサインインポリシーを上書きする
+
+- 管理者が Agent の詳細を開いたとき、IdManagement は、実効のサインインポリシーと、それがテナントのデフォルトか、Agent の上書きかを示す。
+- 管理者が上書きを保存したとき、IdManagement は、[REQ-OAUTH2-142](../../oauth2/features/authorization.md) の規則としてその Agent にだけ保存する。
+- 管理者が上書きをやめたとき、IdManagement は、Agent の規則を空にし、テナントのデフォルトに戻す。
+- 上書きがテナントのデフォルトより弱い間、IdManagement は、そのことを警告する。
+- 保存が失敗した場合、IdManagement は、失敗を表示し、入力を保持する。
 
 ### 評価の記録への案内
 
@@ -110,7 +132,7 @@
 - **判断**：区分は、実行時にトークンを発行するかを決める（REQ-OAUTH2-050）。補ったり丸めたりすると、管理者が意図しない区分でトークンが発行される。
 - **例**：EX-IDMANAGEMENT-009-01、EX-IDMANAGEMENT-009-03
 
-#### REQ-IDMANAGEMENT-073 Agent の登録は、名前を正規化し、同じテナントの `Active` の User だけを所有者に受け付ける
+#### REQ-IDMANAGEMENT-073 Agent の登録は、名前を正規化し、同じテナントの責任を負える User か Group だけを所有者に受け付ける
 
 - 管理者が Agent を登録したとき、IdManagement は、`Active` の Agent を作り、テナントの Agent の使用量を一つ増やし、`AgentRegistered` を発行する。
 - 管理者が Agent を登録したとき、IdManagement は、ロールを持たない Agent を保存し、応答に `roles` を含めない。
@@ -118,7 +140,9 @@
 - 管理者が所有者を指定せずに登録したとき、IdManagement は、登録した管理者を所有者として保存する。
 - 前後の空白を除くと空になる名前を指定された場合、IdManagement は、422 と `agent_name_required` で拒否する。
 - 同じテナントのほかの Agent と[名前](../data.md#値オブジェクト)が同じ名前を指定された場合、IdManagement は、409 と `agent_name_conflict` で拒否する。
-- 同じテナントの `Active` の User でない所有者を指定された場合、IdManagement は、422 と `agent_owner_not_found` で拒否する。
+- 管理者が所有者に Group を指定したとき、IdManagement は、同じテナントの人の Group で、`Active` なメンバーが一人以上いるものを受け付ける。
+- 所有者に User と Group の両方を指定された場合、IdManagement は、422 と `agent_owner_required` で拒否する。
+- 同じテナントの `Active` の User でも、`Active` なメンバーのいる人の Group でもない所有者を指定された場合、IdManagement は、422 と `agent_owner_not_found` で拒否する。
 - 登録を拒否した場合、IdManagement は、Agent を作らず、テナントの Agent の使用量を変えない。
 
 ### 管理画面での編集
@@ -162,7 +186,7 @@
 - 空の `client_id` と、見つからない `client_id` を指定された場合、IdManagement は、422 と `client_not_found` で拒否する。
 - 別のテナントの `client_id` を指定された場合、IdManagement は、存在しない `client_id` と同じ OAuth2ClientNotFoundError で拒否し、束縛を作らない。
 - ほかの Agent に束縛済みの OAuth2Client を指定された場合、IdManagement は、409 と `agent_client_already_bound` で拒否する。
-- `token_endpoint_auth_method` が `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` のいずれでもない OAuth2Client を指定された場合、IdManagement は、422 と `agent_client_auth_method_not_allowed` で拒否し、束縛を作らない。
+- `token_endpoint_auth_method` が `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt` のいずれでもなく、Client ID Metadata Document の公開クライアントでもない OAuth2Client を指定された場合、IdManagement は、422 と `agent_client_auth_method_not_allowed` で拒否し、束縛を作らない。
 - **判断**：Agent の資格情報は、共有シークレットに依らないものに限る（[AIMS00-AGENT-CLIENT-AUTH](../../oauth2/standards.md#ai-identity-management-system)）。束縛した後の認証方式の変更は OAuth2 がトークンの要求ごとに拒否する（REQ-OAUTH2-055）ので、ここでの拒否は誤った構成を作った時点で理由を知らせるためにある。
 - **例**：EX-IDMANAGEMENT-074-04、EX-IDMANAGEMENT-074-05、EX-IDMANAGEMENT-074-06
 
@@ -170,10 +194,10 @@
 
 #### REQ-IDMANAGEMENT-075 Agent の更新は値が変わった項目だけを記録し、所有者の変更を別に記録する
 
-- 管理者が Agent を更新したとき、IdManagement は、値が変わった項目だけを保存し、`name`、`description`、`kind`、`owner_sub` のうち値が変わった項目だけを `changed_fields` に載せた `AgentUpdated` を発行する。
+- 管理者が Agent を更新したとき、IdManagement は、値が変わった項目だけを保存し、`name`、`description`、`kind`、`owner` のうち値が変わった項目だけを `changed_fields` に載せた `AgentUpdated` を発行する。
 - 管理者が所有者を変えたとき、IdManagement は、`AgentUpdated` に続けて、変更前と変更後の所有者を載せた `AgentOwnerChanged` を発行する。
 - 管理者がどの項目の値も変えない更新を要求した場合、IdManagement は、成功を返し、`updated_at` を進めず、イベントを発行しない。
-- 前後の空白を除くと空になる所有者を指定された場合、IdManagement は、422 と `agent_owner_required` で拒否し、Agent を変えない。
+- 前後の空白を除くと空になる所有者か、User と Group の両方を指定された場合、IdManagement は、422 と `agent_owner_required` で拒否し、Agent を変えない。
 - 同じテナントのほかの Agent と[名前](../data.md#値オブジェクト)が同じ名前へ変える更新を要求された場合、IdManagement は、409 と `agent_name_conflict` で拒否し、Agent を変えない。
 
 ### 無効化と再有効化
@@ -187,10 +211,10 @@
 - **判断**：管理 API の失効の失敗は無効化の確定後に発生し得る。最初の無効化時刻で再試行すると、失効済みのエポックを進めずに未反映の失効を回収できる。[アクセスレビューの適用](../../identity-governance/features/access-review.md#worker-による期限後の適用)は、適用した時刻まで資格情報を失効させる。
 - **例**：EX-IDMANAGEMENT-076-01、EX-IDMANAGEMENT-076-02
 
-#### REQ-IDMANAGEMENT-082 所有者の User が `Active` でない Agent の再有効化は拒否する
+#### REQ-IDMANAGEMENT-082 責任を負える所有者のいない Agent の再有効化は拒否する
 
-- 所有者の User が同じテナントの `Active` でない Agent の再有効化を要求された場合、IdManagement は、409 と `agent_owner_inactive` で拒否し、Agent を変えず、イベントを発行しない。
-- **判断**：所有者の停止に伴う無効化（REQ-IDMANAGEMENT-081）を、再有効化ですぐに打ち消せないようにする。所有者を `Active` に戻すか、`Active` の別の User へ所有者を変えてから再有効化する。
+- 所有者の User が同じテナントの `Active` でないか、所有者の Group に `Active` なメンバーがいない Agent の再有効化を要求された場合、IdManagement は、409 と `agent_owner_inactive` で拒否し、Agent を変えず、イベントを発行しない。
+- **判断**：所有者の停止に伴う無効化（REQ-IDMANAGEMENT-081）を、再有効化ですぐに打ち消せないようにする。所有者を `Active` に戻すか、責任を負える別の所有者へ変えてから再有効化する。
 - **例**：EX-IDMANAGEMENT-082-01
 
 ### 所有者の停止に伴う無効化
@@ -203,6 +227,8 @@
 - 所有者の User が `Disabled` の間、その User をもう一度無効化したとき、IdManagement は、User を変えず、残っている `Active` の Agent を無効化する。
 - 所有者の User が削除予約中の間、その User の削除をもう一度予約したとき、IdManagement は、User を変えず、残っている `Active` の Agent を無効化する。
 - 所有者の User を再有効化または復元したとき、IdManagement は、Agent を `Disabled` のまま残す。
+- 所有者の Group のメンバーが止まるか、Group から外れるか、Group が削除されたとき、IdManagement は、Agent の `status` を変えず、発行の可否の判定を OAuth2（REQ-OAUTH2-046）に任せる。
+- **判断**：Group の所有者は、発行のたびに現在のメンバーで判定する。動的グループの所属の変化はイベントを発行しないので、変化を契機にした無効化では取りこぼす。
 - **判断**：すべての Agent に所有者を求めるのは、誰も責任を持たない非人間のアイデンティティを残さないためである。所有者が組織を去った後も Agent が動き続けると、その判断が成り立たない。
 - **判断**：所有者の再開で Agent を自動で再開しない。所有者の停止より前から止めていた Agent まで再開してしまうからである。
 - **判断**：伝播は User の確定とは別に行う。途中で失敗したときは、同じ操作の再実行で残った Agent を回収する。
@@ -233,7 +259,7 @@
 
 | 所見 | 条件 |
 | --- | --- |
-| `owner_missing` | 所有者の User が同じテナントに存在しないか、`Active` でない |
+| `owner_missing` | 所有者が同じテナントに存在しないか、User なら `Active` でなく、Group なら `Active` なメンバーがいない |
 | `dormant` | Agent が `Active` で、登録の時刻と最終のトークン発行時刻のうち新しい方から `dormant_days` 日を過ぎている |
 | `unbound` | 束縛した `OAuth2Client` が一つもないか、束縛先のクライアントが存在しない |
 
@@ -255,12 +281,12 @@
 - 管理者が新規作成を選んだとき、IdManagement は、「公開鍵を使う」、「SPIFFE ID を使う」、「OIDC のワークロード ID を使う」を同列の手段として示す。
 - 管理者が公開鍵を使うとき、IdManagement は、公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得を選べるようにし、どれでも `private_key_jwt` のクライアントを作成する。
 - 管理者が JWKS の URL から取得すると選んだとき、IdManagement は、`jwks_uri` を持つ `private_key_jwt` のクライアントを作成し、公開鍵の貼り付けを求めない。
-- 管理者が SPIFFE ID を使うとき、IdManagement は、SPIFFE ID（`*` を含むパターンでもよい）を求め、そのトラストドメインの `enabled` の `spiffe` の信頼設定を、検証に使うワークロード ID 連携先として示す。
+- 管理者が SPIFFE ID を使うとき、IdManagement は、SPIFFE ID（`*` を含むパターンでもよい）を求め、そのトラストドメインの `enabled` の `spiffe` の信頼設定を、検証に使うワークロード ID 発行元として示す。
 - 管理者が SPIFFE ID で作成を要求したとき、IdManagement は、`spiffe_jwt` のクライアント、Agent への束縛、そのトラストドメインの信頼設定への SPIFFE ID での関連付けを、この順に同じ送信で作る。
 - SPIFFE ID のトラストドメインに `enabled` の `spiffe` の信頼設定がない間、IdManagement は、信頼設定の登録の画面への案内を示し、作成を受け付けない。
 - クライアントを作成したとき、IdManagement は、作成した `client_id` と Agent への束縛の結果を、管理者が次の操作を始めるまで表示する。
 - 作成後の束縛が失敗した場合、IdManagement は、作成済みの `client_id` を保持し、クライアントを再作成せず束縛だけを再試行できるようにする。
-- 管理者が OIDC のワークロード ID を使うとき、IdManagement は、`enabled` の `oidc` の信頼設定からワークロード ID 連携先を一つ選ばせ、その発行者の `sub` に一致させる主体のパターンを求める。
+- 管理者が OIDC のワークロード ID を使うとき、IdManagement は、`enabled` の `oidc` の信頼設定からワークロード ID 発行元を一つ選ばせ、その発行者の `sub` に一致させる主体のパターンを求める。
 - 管理者が OIDC のワークロード ID で作成を要求したとき、IdManagement は、`federated_jwt` のクライアント、Agent への束縛、選んだ信頼設定への主体のパターンでの関連付けを、この順に同じ送信で作る。
 - `enabled` の `oidc` の信頼設定がテナントにない間、IdManagement は、信頼設定の登録の画面への案内を示し、OIDC のワークロード ID での作成を受け付けない。
 - SPIFFE ID または OIDC のワークロード ID での作成の途中の段階が失敗した場合、IdManagement は、完了した段階の結果を保持し、再試行でクライアントを作り直さず、失敗した段階から続ける。
@@ -273,8 +299,8 @@
 | --- | --- |
 | `private_key_jwt`、公開鍵の登録 | 鍵ごとの、`kid` を持つ鍵の `kid` と RFC 7638 の SHA-256 サムプリント |
 | `private_key_jwt`、JWKS の URL の登録 | JWKS の URL |
-| `spiffe_jwt` | Agent の `spiffe` の信頼設定への関連付けの SPIFFE ID と、ワークロード ID 連携先の名前 |
-| `federated_jwt` | Agent の `oidc` の信頼設定への関連付けの主体のパターンと、ワークロード ID 連携先の名前 |
+| `spiffe_jwt` | Agent の `spiffe` の信頼設定への関連付けの SPIFFE ID と、ワークロード ID 発行元の名前 |
+| `federated_jwt` | Agent の `oidc` の信頼設定への関連付けの主体のパターンと、ワークロード ID 発行元の名前 |
 
 - 最終のトークン発行の記録がない場合、IdManagement は、使用の記録がないことを示す。
 - 資格情報の内容を読み取れなかった場合、IdManagement は、失敗と再試行を示し、`client_id` の一覧と解除を使えるままにする。
@@ -282,22 +308,31 @@
 - 管理者が ID のコピーを要求したとき、IdManagement は、クリップボードへの書き込みが完了してから成功を表示する。
 - クリップボードへ ID を書き込めなかった場合、IdManagement は、コピーの失敗を表示する。
 
-#### REQ-IDMANAGEMENT-105 管理画面はエージェントの登録で認証と利用する MCP リソースサーバーを同時に準備する
+#### REQ-IDMANAGEMENT-105 管理画面はエージェントの登録で認証を同時に準備する
 
 - 管理者がエージェントの登録で公開鍵を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じ三つの渡し方を示し、エージェントの登録、認証用クライアントの作成、紐付けを同じ送信で行う。
 - 管理者がエージェントの登録で鍵を生成するとき、IdManagement は、REQ-IDMANAGEMENT-103 と同じ生成と保存の手順を使う。
-- 管理者がエージェントの登録で認証の方法を選ぶとき、IdManagement は、ワークロード ID 連携、公開鍵、後で設定する、を同列の選択肢として示す。
-- 管理者がエージェントの登録でワークロード ID 連携を使うとき、IdManagement は、`enabled` の信頼設定を一つ選ばせ、REQ-IDMANAGEMENT-119 のとおりに主体のパターンを決め、エージェント、クライアント（`spiffe` の信頼設定では `spiffe_jwt`、`oidc` では `federated_jwt`）、紐付け、選んだ信頼設定への関連付けを、この順に同じ送信で作る。
+- 管理者がエージェントの登録で認証の方法を選ぶとき、IdManagement は、クライアント ID メタデータ文書の URL、ワークロード ID、公開鍵、後で設定する、を同列の選択肢として示す。
+- 管理者がクライアント ID メタデータ文書の URL を使うとき、IdManagement は、実機で接続を確かめたエージェントの候補（Claude Code）と URL の直接入力を示し、エージェント、その URL を `client_id` とするクライアント（[REQ-OAUTH2-118](../../oauth2/features/client.md)）、紐付けを、この順に同じ送信で作る。
+- 管理者がクライアント ID メタデータ文書の URL を選んでいる間、IdManagement は、エージェントがサインインしたユーザーの代理でだけ動き、自分の ID ではトークンを得られないことを示す。
+- https でない URL を入力した場合、IdManagement は、送信を受け付けない。
+- 管理者がエージェントの登録でワークロード ID を使うとき、IdManagement は、`enabled` の信頼設定を一つ選ばせ、REQ-IDMANAGEMENT-119 のとおりに主体のパターンを決め、エージェント、クライアント（`spiffe` の信頼設定では `spiffe_jwt`、`oidc` では `federated_jwt`）、紐付け、選んだ信頼設定への関連付けを、この順に同じ送信で作る。
 - エージェントの登録では、IdManagement は、信頼設定を作らず、変更しない。
-- `enabled` の信頼設定がテナントにない間、IdManagement は、信頼設定の登録の画面への案内を示し、ワークロード ID 連携での登録を受け付けない。
+- `enabled` の信頼設定がテナントにない間、IdManagement は、信頼設定の登録の画面への案内を示し、ワークロード ID での登録を受け付けない。
 - 管理者が認証を「後で設定する」としたとき、IdManagement は、エージェントだけを登録し、認証用クライアントを作成しない。
-- 管理者がエージェントを登録するとき、IdManagement は、区分の選択と Agent 固有のガードレールを示さず、区分 `autonomous` で登録する。
-- **判断**：登録画面は人のいない自律ジョブの準備に絞る。`supervised` への変更とガードレールは編集画面が扱う（REQ-IDMANAGEMENT-009 の区分の指定は画面が `autonomous` を送ることで満たす）。
-- 管理者が登録で MCP リソースサーバーを選んだとき、IdManagement は、割当を作らず、登録の完了の画面に、その接続先の画面で割り当てる導線（REQ-OAUTH2-119）を示す。
+- 管理画面で区分 `kind` を示すとき、IdManagement は、区分の名前ではなく「トークンの発行に人の承認を求める」のオンとオフで示し、オンを `supervised`、オフを `autonomous` として保存する。
+- 管理者がエージェントを登録するとき、IdManagement は、「トークンの発行に人の承認を求める」をオフの初期値で示す。
+- クライアント ID メタデータ文書の URL を選んでいる間、IdManagement は、「トークンの発行に人の承認を求める」を示さず、`autonomous` で登録する。
+- **判断**：「自律」と「監督下」は、ユーザーの代理で動くかどうかと誤解されるので、画面では区分が決める結果だけを示す。クライアント ID メタデータ文書のクライアントは自分の ID でトークンを得られず、区分が結果を変えない。
+- 管理者がエージェントを登録するとき、IdManagement は、所有者として User か Group の一方を選べるようにする。
+- 管理者がエージェントを登録するとき、IdManagement は、MCP サーバーの選択と Agent 固有のガードレールを示さない。
+- 登録が完了したとき、IdManagement は、MCP サーバーを割り当てる画面（REQ-IDMANAGEMENT-120）への導線を示す。
+- **判断**：割当は登録したエージェントの詳細で行う。登録で選ばせて割当を作らないと、選んだだけで使えると誤解されるためである。
 - 登録の途中の段階が失敗した場合、IdManagement は、完了した段階の結果を保持し、再試行でエージェントとクライアントを作り直さず、失敗した段階から続ける。
-- 登録が完了したとき、IdManagement は、client_id、トークンエンドポイント、クライアントの認証方式、選んだ MCP リソースサーバーのリソース、スコープを省略してよいことを、エージェントを動かす環境に設定する値として一か所にまとめて示し、エージェント ID の転記を求めない。
+- 登録が完了したとき、IdManagement は、client_id、トークンエンドポイント、クライアントの認証方式、スコープを省略してよいことを、エージェントを動かす環境に設定する値として一か所にまとめて示し、エージェント ID の転記を求めない。
+- クライアント ID メタデータ文書の URL での登録が完了したとき、IdManagement は、環境に設定する値がないことを示す。
 - 管理者が認証用クライアントを持つ Agent の詳細を開いたとき、IdManagement は、client_id とトークンエンドポイントを、エージェントを動かす環境に設定する値として一か所にまとめて示す。
-- 管理者が登録の内容を入力している間、IdManagement は、作るエージェント、認証の方法、使う接続先を一文の要約で示す。
+- 管理者が登録の内容を入力している間、IdManagement は、作るエージェントと認証の方法を一文の要約で示す。
 - **判断**：画面が既存の登録、作成、紐付けの API を順に呼ぶ。三つのモジュールにまたがる複合の API は新しい組み立て地点を要し、部分失敗の扱いは REQ-IDMANAGEMENT-104 と同じで足りるためである。
 
 #### REQ-IDMANAGEMENT-118 エージェントの登録の発行元のプリセットは、同じ発行元の有効な信頼設定を使い、なければデフォルト値で作る (superseded by REQ-IDMANAGEMENT-119)

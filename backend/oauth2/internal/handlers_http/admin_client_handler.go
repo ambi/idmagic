@@ -108,7 +108,7 @@ func (d Deps) handleGetAdminOAuth2Client(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	client, err := d.adminClientRepository().FindByID(
-		c.Request().Context(), support.RequestTenantID(c), c.Param("client_id"),
+		c.Request().Context(), support.RequestTenantID(c), support.PathParam(c, "client_id"),
 	)
 	if err != nil {
 		return err
@@ -129,11 +129,14 @@ func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
-		var req registerClientRequest
+		var req adminClientCreateRequest
 		if err := support.DecodeJSON(c.Request(), &req); err != nil {
 			return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 		}
-		if err := validateRegisterClientRequest(&req); err != nil {
+		if req.ClientIDMetadataDocument != nil && req.describesClient() {
+			return r.Status400(c, contract.Problem("invalid_client_metadata", "client_id_metadata_document can only be combined with scope."))
+		}
+		if err := validateRegisterClientRequest(&req.registerClientRequest); err != nil {
 			return r.Status400(c, contract.Problem("invalid_client_metadata", err.Error()))
 		}
 		if req.JwksURI != nil {
@@ -159,10 +162,13 @@ func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
 			registration.ResponseTypes = append(registration.ResponseTypes, spec.ResponseType(responseType))
 		}
 		result, err := clientusecases.CreateAdminOAuth2Client(c.Request().Context(), d.adminClientDeps(), clientusecases.CreateAdminOAuth2ClientInput{
-			ActorUserID: actor.ID, Registration: registration, Now: time.Now().UTC(),
+			ActorUserID: actor.ID, ClientIDMetadataDocument: req.ClientIDMetadataDocument, Registration: registration, Now: time.Now().UTC(),
 		})
 		if body, ok := invalidAdminClient(err); ok {
 			return r.Status400(c, body)
+		}
+		if errors.Is(err, clientports.ErrClientAlreadyRegistered) {
+			return r.Status409(c, contract.Problem("protocol_already_registered", "A client with this identifier already exists."))
 		}
 		if err != nil {
 			return err
@@ -196,7 +202,7 @@ func (d Deps) handleUpdateAdminOAuth2Client(c *echo.Context) error {
 		CheckCurrent: func(current *oauthdomain.OAuth2Client) error {
 			return condition.Check(toAdminOAuth2ClientResponse(current))
 		},
-		ActorUserID: actor.ID, ClientID: c.Param("client_id"), ClientName: req.ClientName,
+		ActorUserID: actor.ID, ClientID: support.PathParam(c, "client_id"), ClientName: req.ClientName,
 		RedirectURIs: req.RedirectURIs, GrantTypes: req.GrantTypes, ResponseTypes: req.ResponseTypes,
 		Scope: req.Scope, RequirePAR: req.RequirePAR, DpopBoundTokens: req.DpopBoundTokens,
 		RequirePKCE:          req.RequirePKCE,
@@ -230,7 +236,7 @@ func (d Deps) handleDeleteAdminOAuth2Client(c *echo.Context) error {
 		return err
 	}
 	err = clientusecases.DeleteAdminOAuth2Client(
-		c.Request().Context(), d.adminClientDeps(), actor.ID, c.Param("client_id"), time.Now().UTC(),
+		c.Request().Context(), d.adminClientDeps(), actor.ID, support.PathParam(c, "client_id"), time.Now().UTC(),
 		func(current *oauthdomain.OAuth2Client) error {
 			return condition.Check(toAdminOAuth2ClientResponse(current))
 		},
