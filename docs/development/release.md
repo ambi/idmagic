@@ -37,8 +37,8 @@ main の push より後に Git タグを付ける場合は、対象コミット�
 単一ホストの Ansible は運用端末にだけ導入する。
 依存を更新するときは `mise.toml` に固定した uv と Python、および `infra/deploy/single-host/ansible/pyproject.toml` の ansible-core の版を確認する。
 使う collection は ansible-core に含まれる `ansible.builtin` である。
-`mise run resolve-single-host-ansible` で間接依存と配布物のハッシュを含む `uv.lock` を更新し、`mise run install-single-host-ansible` と `mise run check-single-host` で確かめる。
-`mise run audit-single-host-ansible` でロックファイルの Python パッケージを調べる。
+`mise run single-host -- lock` で間接依存と配布物のハッシュを含む `uv.lock` を更新し、`mise run single-host -- install` と `mise run check-single-host` で確かめる。
+`mise run single-host -- audit` でロックファイルの Python パッケージを調べる。
 Python 本体と uv は配布元のセキュリティ情報を確認して固定版を更新する。
 VM の OS パッケージとコンテナイメージは、それぞれ Ubuntu の更新情報とイメージ配布元の情報を参照する。
 アプリイメージの SBOM の範囲はイメージの内容であり、端末の Ansible、Python、uv と VM の OS パッケージはアプリの SBOM の対象外である。

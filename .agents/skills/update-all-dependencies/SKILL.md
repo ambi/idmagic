@@ -30,7 +30,7 @@ description: フロントエンド、バックエンド、組み込み tools、�
 
 ## 最新版を確定する
 
-既存の `list-outdated-*` タスクと各パッケージマネージャの情報を起点にし、major update も候補から外さない。
+`mise run list-outdated-dependencies` と各パッケージマネージャの情報を起点にし、major update も候補から外さない。
 必要な照会や更新に `mise` タスクが無ければ、再現可能なタスクを `mise.toml` に追加してから `mise run <task>` で実行する。
 自動更新タスクの成功は、そのタスクが扱わない更新面の棚卸し完了を意味しない。
 
@@ -45,9 +45,9 @@ prelease、撤回版、保守終了、アーカイブ済みのプロジェクト
 次の順序を基本にし、各単位が通ってから次へ進む。
 
 1. Bootstrap、ランタイム、パッケージマネージャを更新し、同じ版を表す宣言を同期する。
-2. `mise run update-go-dependencies` など、リポジトリが持つ backend 更新タスクを実行する。
-3. `mise run update-ui-dependencies` と `mise run update-gateway-ui-dependencies` で、`idmagic/frontend/` と `mcpgateway/frontend/` の manifest と lockfile を更新する。両方が使う依存は同じ版にそろえる。
-4. `mise run update-tools-dependencies` など、組み込み tools の manifest と lockfile を更新するタスクを実行する。
+2. `mise run update-dependencies -- go` を実行する。
+3. `mise run update-dependencies -- ui` と `mise run update-dependencies -- gateway-ui` で、`idmagic/frontend/` と `mcpgateway/frontend/` の manifest と lockfile を更新する。両方が使う依存は同じ版にそろえる。
+4. `mise run update-dependencies -- tools` で、組み込み tools の manifest と lockfile を更新する。
 5. 独立 CLI、CI Action、base image、第三者の実行イメージを更新する。
 6. 生成物の更新が必要なら、対応する `mise` タスクだけを実行する。
 
@@ -64,7 +64,7 @@ major update では公式 migration guide と release notes を読み、コン�
 ## 各段階と全体を検証する
 
 所有単位の変更直後に、その層を担当する最小の `mise` タスクを実行する。
-Go は `verify-go`、frontend は `verify-ui`、MCP Gateway の管理画面は `verify-gateway-ui`、組み込み tools は test、typecheck、lint の各タスク、インフラは Compose、Kubernetes、monitoring の検査を使う。
+Go は `lint-go` と `test-go`、frontend は `verify-ui`、MCP Gateway の管理画面は `verify-gateway-ui`、組み込み tools は test、typecheck、lint の各タスク、インフラは Compose、Kubernetes、monitoring の検査を使う。
 `examples/mcp-client-walkthrough` の MCP SDK は、実在のクライアントとの互換を確かめた版として固定しているので、更新したら `test-mcp-client-walkthrough` で確かめ直し、手順書の確認した版の表を合わせる。
 ランタイムや framework の更新がブラウザー経路へ届く場合は E2E も実行する。
 

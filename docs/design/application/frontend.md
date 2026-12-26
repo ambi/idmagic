@@ -363,7 +363,7 @@ macOS では WKWebView を、Linux と Windows では CDP 経由で Chrome を�
 | --- | --- |
 | 開発サーバーの起動 | `mise run dev-ui`（API と合わせて起動するなら `mise run dev`） |
 | UI の変更の検証 | `mise run verify-ui` |
-| 単体テスト | `mise run test-ui-unit`、1 ファイルだけなら `mise run test-ui-unit-file -- <file>` |
+| 単体テスト | `mise run test-ui-unit`、1 ファイルだけなら `mise run test-ui-unit -- <file>` |
 | E2E テスト | `mise run test-ui-e2e` |
 | 依存宣言の検査 | `mise run check-ui-dependencies` |
 | 基本部品の追加 | `mise run add-ui-component -- <component>...` |

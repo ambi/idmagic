@@ -20,7 +20,7 @@ push、Pull Request の作成、issue の close、ほかの issue の変更は�
    - ほかの人が担当していれば、利用者に確かめる。
 2. 動機の前提が今も成り立つか確かめる。崩れていればコメントし、解消済みなら close を提案して止める。
 3. `gh issue edit <番号> --add-assignee @me` で担当になる。
-4. `mise run brief -- --kind <種類> --target <対象パス>` で、読む節と検証タスクの候補を得る（[作業文脈の導出](../../../docs/development/task-context.md)）。
+4. [AGENTS.md の表](../../../AGENTS.md#作業ごとの参照先)から当てはまる行を選び、その節を読む。
 5. 成果物の進め方を読む。複数に当たれば、すべて読む。
 
 | 成果物 | 進め方 |

@@ -1,4 +1,4 @@
-/** リポジトリ固有のエージェント向け手順を現在の開発工程に同期させる。 */
+/** エージェント向けの指示が呼ぶ `mise` タスクの実在を確かめる。 */
 
 import { directTasks } from './verification-tasks.ts'
 
@@ -12,43 +12,17 @@ export type AgentGuidanceFinding = {
   message: string
 }
 
-const requiredMarkers = new Map<string, string[]>([
-  [
-    'AGENTS.md',
-    ['docs/development/coding-style.md', 'docs/development/task-context.md', '--target'],
-  ],
-])
-
-export const agentGuidanceFiles = [...requiredMarkers.keys()]
-
 export function verifyAgentGuidance(
   documents: GuidanceDocument[],
   declaredTasks: ReadonlySet<string>,
 ): AgentGuidanceFinding[] {
-  const byFile = new Map(documents.map((document) => [document.file, document.source]))
-  const findings: AgentGuidanceFinding[] = []
-
-  for (const document of documents) {
+  return documents.flatMap((document) =>
     // 同じコマンドの読み方を用い、-c、改行継続、::: の後のタスクも照合する。
-    const invoked = directTasks({ guidance: { run: document.source } }, 'guidance')
-    for (const task of invoked) {
-      if (!declaredTasks.has(task)) {
-        findings.push({ file: document.file, message: `calls an undeclared mise task: ${task}` })
-      }
-    }
-  }
-
-  for (const [file, markers] of requiredMarkers) {
-    const source = byFile.get(file) ?? ''
-    if (!directTasks({ guidance: { run: source } }, 'guidance').includes('brief')) {
-      findings.push({ file, message: 'is missing required mise task: brief' })
-    }
-    for (const marker of markers) {
-      if (!source.includes(marker)) {
-        findings.push({ file, message: `is missing required marker: ${marker}` })
-      }
-    }
-  }
-
-  return findings
+    directTasks({ guidance: { run: document.source } }, 'guidance')
+      .filter((task) => !declaredTasks.has(task))
+      .map((task) => ({
+        file: document.file,
+        message: `calls an undeclared mise task: ${task}`,
+      })),
+  )
 }

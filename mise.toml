@@ -47,6 +47,7 @@ no_proxy = { value = '{{env.NO_PROXY}}', tools = false }
 # 判定と印の扱いは setup-tools と同じである。
 [tasks.install-gateway-ui]
 description = "Install MCP Gateway console dependencies"
+hide = true
 dir = "mcpgateway/frontend"
 run = '''
 #!/usr/bin/env sh
@@ -61,6 +62,7 @@ fi
 # 判定と印の扱いは setup-tools と同じである。
 [tasks.install-ui]
 description = "Install UI dependencies"
+hide = true
 dir = "idmagic/frontend"
 run = '''
 #!/usr/bin/env sh
@@ -72,21 +74,25 @@ if [ ! -e "$stamp" ] || [ package.json -nt "$stamp" ] || [ bun.lock -nt "$stamp"
 fi
 '''
 
-[tasks.list-dependency-releases]
-description = "List stable upstream releases for dependency repositories"
+[tasks.list-outdated-dependencies]
+description = "List newer releases of development tools, Go modules, and Bun dependencies; pass a target to list one"
 run = '''
 #!/usr/bin/env sh
 set -eu
-test "$#" -ge 1 || { echo "usage: mise run list-dependency-releases -- <owner/repository...>" >&2; exit 2; }
-for dependency_repository in "$@"; do
-  echo "$dependency_repository"
-  gh api "repos/$dependency_repository/releases?per_page=20" --jq '[.[] | select(.prerelease == false and .draft == false)] | .[:5] | .[] | {tag_name, html_url}'
+test "$#" -ge 1 || set -- dev-tools go tools ui gateway-ui example
+for target in "$@"; do
+  echo "── $target ──"
+  case "$target" in
+    dev-tools) mise outdated --bump --local ;;
+    go) go list -m -u -mod=readonly all ;;
+    tools) (cd tools && bun outdated) ;;
+    ui) (cd idmagic/frontend && bun outdated) ;;
+    gateway-ui) (cd mcpgateway/frontend && bun outdated) ;;
+    example) (cd examples/mcp-client-walkthrough && bun outdated) ;;
+    *) echo "usage: mise run list-outdated-dependencies -- [dev-tools|go|tools|ui|gateway-ui|example]..." >&2; exit 2 ;;
+  esac
 done
 '''
-
-[tasks.list-outdated-development-tools]
-description = "List development runtimes and standalone CLI tools that have a newer release"
-run = "mise outdated --bump --local"
 
 [tasks.setup]
 description = "Install repository dependencies"
@@ -100,6 +106,7 @@ depends = ["setup-tools", "install-ui", "install-gateway-ui"]
 # そこへ書けない実行環境では、この前提を持つすべてのタスクが導入済みでも失敗する。
 [tasks.setup-tools]
 description = "Install embedded tooling dependencies"
+hide = true
 run = '''
 #!/usr/bin/env sh
 set -eu
@@ -111,49 +118,35 @@ fi
 [ -L node_modules ] || ln -sfn tools/node_modules node_modules
 '''
 
-[tasks.show-package-metadata]
-description = "Show registry metadata for a package"
-dir = "tools"
+[tasks.update-dependencies]
+description = "Update one dependency target to the latest releases: dev-tools, go, tools, ui, gateway-ui, or example"
+# 更新は対象ごとに差分を確かめるので、既定の対象を置かない。
 run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-bun info "$@" --json | jq '{name, version, "dist-tags": .["dist-tags"], deprecated, engines, peerDependencies}'
+#!/usr/bin/env sh
+set -eu
+case "$#:${1:-}" in
+  1:dev-tools) mise upgrade --bump --local ;;
+  1:go) go get -u -t ./... && go mod tidy ;;
+  1:tools) cd tools && bun update --latest ;;
+  1:ui) cd idmagic/frontend && bun update --latest ;;
+  1:gateway-ui) cd mcpgateway/frontend && bun update --latest ;;
+  1:example) cd examples/mcp-client-walkthrough && bun update --latest ;;
+  *) echo "usage: mise run update-dependencies -- <dev-tools|go|tools|ui|gateway-ui|example>" >&2; exit 2 ;;
+esac
 '''
-
-[tasks.show-tool-versions]
-description = "Show the development tool versions selected by mise"
-run = [
-  "go version",
-  "bun --version",
-  "golangci-lint version",
-  "sqlc version",
-  "psqldef --version",
-  "shellcheck --version",
-  "zizmor --version",
-  "betterleaks version",
-  "osv-scanner --version",
-  "gamut -version",
-]
-
-[tasks.update-development-tools]
-description = "Update development runtimes and standalone CLI tools to the latest releases"
-run = "mise upgrade --bump --local"
-
-[tasks.update-tools-lockfile]
-description = "Resolve declared embedded tooling dependencies and update the lockfile"
-dir = "tools"
-run = "bun install"
 
 # ---- 集約ゲートと CI ----
 
 [tasks.check-ci-results]
 description = "Require the CI plan and every selected verification group to succeed"
+hide = true
 depends = ["setup-tools"]
 dir = "tools"
 run = "bun run verification/src/ci-main.ts results"
 
 [tasks.check-ci-spec]
 description = "Verify specifications and repository rules without rebuilding Go references"
+hide = true
 depends = ["compile-spec"]
 run = '''
 #!/usr/bin/env sh
@@ -165,11 +158,13 @@ mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: ch
 
 [tasks.merge-go-verification]
 description = "Merge the Test Go shard reports and verify changed-operation evidence across them"
+hide = true
 depends = ["setup-tools"]
 run = "bun run tools/verification/src/shard.ts .verification/test-go.json .verification/test-go-[0-9]*.json"
 
 [tasks.plan-ci]
 description = "Select CI verification groups from two Git revisions (all groups on unknown input)"
+hide = true
 depends = ["setup-tools"]
 dir = "tools"
 run = '''
@@ -181,6 +176,7 @@ bun run verification/src/ci-main.ts plan "$@"
 
 [tasks.prune-ci-caches]
 description = "Delete superseded Go and tool caches saved by CI on main"
+hide = true
 depends = ["setup-tools"]
 run = "bun run tools/verification/src/ci-caches.ts"
 
@@ -188,16 +184,6 @@ run = "bun run tools/verification/src/ci-caches.ts"
 description = "Report test execution, analysis gaps, and uncollected change-resistance evidence"
 depends = ["setup-tools"]
 run = "bun run tools/verification/src/report.ts \"$@\""
-
-[tasks.time-verify]
-description = "Time every gate of a verification suite serially"
-depends = ["setup-tools"]
-dir = "tools"
-run = '''
-#!/usr/bin/env sh
-set -eu
-bun run task-timing/src/main.ts "${1:-verify}"
-'''
 
 [tasks.verify]
 description = "Run the standard verification suite in parallel, reporting every gate that failed"
@@ -262,52 +248,6 @@ test "$#" -eq 1 || { echo "usage: mise run verify-integration -- <verified-sourc
 bun run tools/changed-packages/src/verify.ts integration "$1"
 '''
 
-[tasks.verify-serial]
-description = "Run the standard verification suite serially, reporting every gate that failed"
-# 逐次実行でも規律は同じで、落ちたものを全部並べて終わる。
-# 呼び出しは `mise run <task>` の形をそのまま書く。タスク名を変数に畳むと短くなるが、
-# 並列実行と同じ一式を並べているかを機械的に読めなくなり、drift は人が気付くまで残る。
-run = '''
-#!/usr/bin/env sh
-set -u
-failed=""
-gate() {
-  # 走らせたタスク名は `gate mise run <task>` の 3 番目の引数である。
-  if ! "$@"; then
-    failed="$failed $3"
-  fi
-}
-gate mise run check
-gate mise run test-tools
-gate mise run typecheck-tools
-gate mise run lint-tools
-gate mise run lint-repo
-gate mise run lint-go
-gate mise run test-go
-gate mise run check-ui-dependencies
-gate mise run format-check-ui
-gate mise run lint-ui
-gate mise run typecheck-ui
-gate mise run test-ui-unit
-gate mise run build-ui
-gate mise run verify-gateway-ui
-
-if [ -n "$failed" ]; then
-  echo "failed:$failed" >&2
-  exit 1
-fi
-'''
-
-[tasks.verify-spec]
-description = "Validate specifications and embedded tooling, reporting every gate that failed"
-run = '''
-mise run -c \
-  check ::: \
-  test-tools ::: \
-  typecheck-tools ::: \
-  lint-tools
-'''
-
 # ---- 仕様と契約の生成 ----
 
 [tasks.generate-startup]
@@ -318,27 +258,32 @@ run = "bun run generate-startup/main.ts"
 
 [tasks.check-startup]
 description = "Check startup and route declarations and their generated Go code"
+hide = true
 depends = ["setup-tools"]
 dir = "tools"
 run = "bun run generate-startup/main.ts --check"
 
 [tasks.check-config-reference]
 description = "Check the operator configuration reference"
+hide = true
 depends = ["check-startup"]
 run = "go run ./idmagic/cmd/idmagic-config-reference --check --output docs/operations/configuration.md"
 
 [tasks.check-gateway-routes]
 description = "Check the frontend gateway route allowlists against the assembled router"
+hide = true
 run = "go run ./idmagic/cmd/idmagic-gateway-routes"
 
 [tasks.check-generated-contract]
 description = "Compile TypeSpec, then check runtime route metadata and the MCP Gateway console types against it"
+hide = true
 depends = ["compile-spec"]
 dir = "tools"
 run = "bun run generate-contract/src/main.ts --check"
 
 [tasks.check-route-reference]
 description = "Check the route priority reference"
+hide = true
 depends = ["check-startup"]
 run = "go run ./idmagic/cmd/idmagic-route-reference --check --output docs/operations/route-priority.md"
 
@@ -346,6 +291,7 @@ run = "go run ./idmagic/cmd/idmagic-route-reference --check --output docs/operat
 # 実装のすべての経路は、ページか描画しない経路の説明として宣言されている必要がある。
 [tasks.check-ui-pages]
 description = "Check UI page declarations against frontend routes and markers, and the generated documents for drift"
+hide = true
 depends = ["setup-tools"]
 dir = "tools"
 run = "bun run build-site/src/write-ui-pages.ts --check"
@@ -367,12 +313,6 @@ run = [
   "bunx tsp compile ../spec/idmagic/main.tsp --config ../spec/idmagic/tspconfig.yaml",
   "bunx tsp compile ../spec/mcpgateway/main.tsp --config ../spec/mcpgateway/tspconfig.yaml",
 ]
-
-[tasks.compile-ui-spec]
-description = "Compile the UI design declarations separately from the public HTTP contract"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bunx tsp compile ../spec/idmagic/modules/frontend --no-emit"
 
 [tasks.generate-config-reference]
 description = "Generate the operator configuration reference"
@@ -437,28 +377,18 @@ mise run -c --skip-deps \
 # registry の規則は、変更の種類ごとの group で実行する。規則ごとのタスクは置かない。
 # 一つの規則だけを実行するときは check-rule に規則名を渡す。
 [tasks.check-boundaries]
-# context: concerns=boundary
 description = "Reject forbidden module dependencies and table writes, and check the database design against the schema"
 depends = ["setup-tools"]
 dir = "tools"
 run = "bun run check/src/runner.ts boundary"
 
-[tasks.check-code]
-# context: targets=idmagic,mcpgateway
-description = "Reject raw SQL, database-clock reads, unguarded concurrent writes, and portal calls that skip the bearer token"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bun run check/src/runner.ts code"
-
 [tasks.check-contract]
-# context: concerns=contract
 description = "Check the TypeSpec contract against the Go handlers, events, tests, and published baseline"
 depends = ["compile-spec"]
 dir = "tools"
 run = "bun run check/src/runner.ts contract"
 
 [tasks.check-docs]
-# context: targets=docs,.agents,AGENTS.md
 description = "Check Markdown links and anchors, adopted terminology, and agent guidance"
 depends = ["setup-tools"]
 dir = "tools"
@@ -477,6 +407,7 @@ bun run check/src/runner.ts "$@"
 
 [tasks.check-repository]
 description = "Run every registered TypeScript repository check in one process"
+hide = true
 depends = ["setup-tools"]
 dir = "tools"
 run = '''
@@ -491,6 +422,7 @@ bun run check/src/runner.ts all ${1:+--base-revision "$1"}
 # `check` から明示して実行し、`test-tools` を文書や設定だけの変更から切り離す。
 [tasks.check-repository-tests]
 description = "Run tooling tests that read the repository's own documents and configuration"
+hide = true
 depends = ["setup-tools"]
 dir = "tools"
 run = '''
@@ -501,7 +433,6 @@ bun test $(fd -e ts -g '*.repository.ts' . --exclude node_modules | sed 's#^#./#
 
 # 生成検査と registry の spec group が、check にも含まれる共通の仕様ゲートである。
 [tasks.check-spec]
-# context: targets=spec,docs/modules,docs/requirements
 description = "Compile TypeSpec and validate canonical specification documents"
 depends = ["compile-spec", "check-spec-inputs"]
 dir = "tools"
@@ -509,6 +440,7 @@ run = "bun run check/src/runner.ts spec"
 
 [tasks.check-spec-inputs]
 description = "Check generated specification inputs shared by both check suites"
+hide = true
 depends = ["compile-spec"]
 # 個別入口の前提は残し、この入口では上の依存が生成した OpenAPI を共有する。
 run = "mise run -c --skip-deps check-generated-contract ::: check-site"
@@ -545,11 +477,6 @@ if [ -n "$failed" ]; then
 fi
 '''
 
-[tasks.report-contract-evidence]
-description = "List unresolved HTTP operations and candidate contract test files"
-depends = ["compile-spec"]
-run = "bun run tools/verification/src/contract-evidence-inventory.ts \"$@\""
-
 [tasks.report-security-test-gaps]
 description = "List refused state changes no test proves were left untouched"
 depends = ["setup-tools"]
@@ -585,15 +512,7 @@ description = "Scan the whole Git history for secrets"
 # 履歴からは消せない確認済みの値を .betterleaksignore で外す。
 run = "betterleaks git . --config .betterleaks.toml --ignore-file .betterleaksignore --redact --validate=false --analyze=false"
 
-# ---- 作業の文脈と仕様の調査 ----
-
-[tasks.brief]
-description = "Show what a change should read and verify, from its kind, targets, and normative references"
-depends = ["setup-tools"]
-# 変更の種類と対象から読む節と検証タスクを選び、規範 ID から仕様本文、TypeSpec の宣言位置、
-# その ID を名指す既存のテストと実装までたどる。任意の語を探す spec-where とは入力も出力も別なので分けてある。
-dir = "tools"
-run = "bun run brief/src/main.ts \"$@\""
+# ---- 作業の振り返りと仕様の差分 ----
 
 [tasks.report-agent-friction]
 description = "Count Agent-Friction commit trailers by target to find guidance agents keep tripping over"
@@ -616,30 +535,6 @@ set -eu
 bun run spec-diff/src/main.ts "${1:-main}"
 '''
 
-[tasks.spec-review-candidates]
-description = "List production Go code that no specification-citing test executes, as candidates to review"
-depends = ["setup-tools"]
-# 仕様漏れの判定ではなく、既存コードを書き起こすときの着手点を報告する。ゲートにはしない。
-dir = "tools"
-run = '''
-#!/usr/bin/env sh
-set -eu
-test "$#" -ge 1 || { echo "usage: mise run spec-review-candidates -- <package-directory>" >&2; exit 2; }
-bun run spec-review-candidates/src/main.ts "$1"
-'''
-
-[tasks.spec-where]
-description = "Locate a term across specification and code"
-run = '''
-#!/usr/bin/env sh
-set -u
-test "$#" -ge 1 || { echo "usage: mise run spec-where -- <term>" >&2; exit 2; }
-echo "── specification ──"
-rg -n --no-heading --glob '!generated' "$1" docs spec || true
-echo "── code and tests ──"
-rg -n --no-heading --glob '!docs/**' --glob '!spec/**' --glob '!**/generated/**' "$1" . || true
-'''
-
 # ---- 文書サイト ----
 
 [tasks.build-site]
@@ -650,6 +545,7 @@ run = "bun run build-site/src/main.ts"
 
 [tasks.check-site]
 description = "Compile TypeSpec, then build the documentation site in memory and check it without writing"
+hide = true
 depends = ["compile-spec"]
 dir = "tools"
 run = "bun run build-site/src/main.ts --check"
@@ -671,46 +567,22 @@ dir = "tools"
 run = "bun run format"
 
 [tasks.lint-tools]
-# context: targets=tools
 description = "Lint embedded repository tooling"
 dir = "tools"
 depends = ["setup-tools"]
 run = "bun run lint"
 
-[tasks.list-outdated-tools-dependencies]
-description = "List embedded tooling dependencies that have a newer release"
-dir = "tools"
-run = "bun outdated"
-
 [tasks.test-tools]
-description = "Run embedded repository tooling tests"
+description = "Run embedded repository tooling tests; pass paths relative to tools/ to run only those files"
 dir = "tools"
 depends = ["setup-tools"]
-run = "bun test"
-
-[tasks.test-tools-file]
-# context: targets=tools
-description = "Run one embedded repository tooling test file"
-depends = ["setup-tools"]
-dir = "tools"
-run = '''
-#!/usr/bin/env sh
-set -eu
-test "$#" -ge 1 || { echo "usage: mise run test-tools-file -- <path relative to tools/>" >&2; exit 2; }
-bun test "$@"
-'''
+run = 'bun test "$@"'
 
 [tasks.typecheck-tools]
-# context: targets=tools
 description = "Type-check embedded repository tooling"
 dir = "tools"
 depends = ["setup-tools"]
 run = "bun run typecheck"
-
-[tasks.update-tools-dependencies]
-description = "Update embedded tooling dependency declarations to the latest releases"
-dir = "tools"
-run = "bun update --latest"
 
 # ---- Go のビルド、静的検査、テスト ----
 
@@ -736,16 +608,6 @@ test "$#" -eq 1 || { echo "usage: mise run build-mcp-gateway -- <output-file>" >
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$1" ./mcpgateway/cmd/idmagic-mcp-gateway
 '''
 
-[tasks.clean-go-test-cache]
-description = "Clear the Go test result cache"
-# Go のテストのタスクは入力が変わらないパッケージの結果を再生する。実際に実行し直したいとき、
-# または前後比較の計測で、キャッシュから返った項目を含めないときに使う。
-run = "go clean -testcache"
-
-[tasks.clean-lint-cache]
-description = "Clear the golangci-lint cache"
-run = "golangci-lint cache clean"
-
 [tasks.format-go]
 description = "Format Go code"
 run = "golangci-lint fmt"
@@ -755,26 +617,9 @@ description = "Regenerate sqlc PostgreSQL query code"
 run = "sqlc generate"
 
 [tasks.lint-go]
-# context: targets=idmagic,mcpgateway
 description = "Run Go lint"
 # samlconsumers の tag は mise run test-saml-consumers だけが使うテストのファイルを、既定の lint に含める。
 run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers ./..."
-
-[tasks.lint-go-fix]
-description = "Run Go lint and apply the fixes it can make"
-run = "golangci-lint run --fix ./..."
-
-[tasks.list-go-package-dependencies]
-description = "List modules supplying repository packages and their tests"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-go list -deps -test -json ./... | jq -r 'select(.Module != null) | [.Module.Path, .Module.Version] | @tsv' | sort -u
-'''
-
-[tasks.list-outdated-go-dependencies]
-description = "List Go module dependencies that have a newer release in their current module path"
-run = "go list -m -u -mod=readonly all"
 
 [tasks.test-go]
 description = "Run Go tests without Docker-dependent OpenLDAP integration or E2E tests"
@@ -835,7 +680,6 @@ printf '%s\n' "$coverage" | rg -v '\.sql\.go:|/(db|models)\.go:|^total:' | rg '\
 '''
 
 [tasks.test-go-one]
-# context: targets=idmagic,mcpgateway
 description = "Run one Go test by exact name in one package; fail when the name matches no test"
 depends = ["setup-tools"]
 run = '''
@@ -867,6 +711,7 @@ run = "bun run tools/verification/src/main.ts --full --report .verification/test
 
 [tasks.test-go-shard]
 description = "Run one shard of test-go; merge-go-verification checks the shards as one run"
+hide = true
 depends = ["compile-spec"]
 run = '''
 #!/usr/bin/env sh
@@ -874,14 +719,6 @@ set -eu
 test "$#" -eq 1 || { echo "usage: mise run test-go-shard -- <index>/<count>" >&2; exit 2; }
 bun run tools/verification/src/main.ts --full --shard "$1" --report ".verification/test-go-${1%%/*}.json" -- ./...
 '''
-
-[tasks.tidy-go-modules]
-description = "Synchronize Go module requirements and checksums"
-run = "go mod tidy"
-
-[tasks.update-go-dependencies]
-description = "Update Go module requirements to the latest minor and patch releases"
-run = ["go get -u -t ./...", "go mod tidy"]
 
 [tasks.update-go-module]
 description = "Select explicit Go module versions, including major-version migrations"
@@ -892,10 +729,6 @@ test "$#" -ge 1 || { echo "usage: mise run update-go-module -- <module@version..
 go get "$@"
 go mod tidy
 '''
-
-[tasks.verify-go]
-description = "Verify Go with lint and tests"
-depends = ["lint-go", "test-go"]
 
 # ---- Go の追加検査と計測 ----
 
@@ -1057,23 +890,9 @@ test "$#" -eq 1 || { echo "usage: mise run check-kerberos-config -- <configurati
 go run ./idmagic/cmd/idmagic-kerberos --check-file "$1"
 '''
 
-[tasks.check-kerberos-setup]
-description = "Check the Kerberos setup wizard and isolated AD fixture scripts"
-run = [
-  "bash -n scripts/setup-kerberos.sh",
-  "bash -n scripts/test-kerberos-ad.sh",
-  "bash -n infra/test/kerberos/start.sh",
-  "shellcheck -e SC2030,SC2031 scripts/setup-kerberos.sh scripts/test-kerberos-ad.sh infra/test/kerberos/start.sh",
-]
-
 [tasks.lint-go-openldap]
 description = "Lint Directory Connector and its composition-root tests with the OpenLDAP and Samba AD tags"
 run = "golangci-lint run --allow-serial-runners --build-tags=openldap,sambaad ./idmagic/directoryconnector/... ./idmagic/shared/http/server_http"
-
-[tasks.list-outdated-example-dependencies]
-description = "List MCP walkthrough dependencies that have a newer release"
-dir = "examples/mcp-client-walkthrough"
-run = "bun outdated"
 
 [tasks.record-saml]
 description = "Record upstream SAML responses from a local Keycloak dev server into the replay testdata"
@@ -1198,11 +1017,13 @@ run = "mise run -c lint-go-openldap ::: test-go-openldap-integration ::: test-go
 
 [tasks.test-go-openldap-e2e]
 description = "Run Directory Connector E2E against real OpenLDAP (requires Docker)"
+hide = true
 depends = ["setup-tools"]
 run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-e2e.json -- -count=1 -tags=openldap ./idmagic/shared/http/server_http -run '^TestDirectory(ConnectorSyncsOpenLDAPUsers|DelegationAuthenticatesThroughTheProductionRouter)$'"
 
 [tasks.test-go-openldap-integration]
 description = "Run LDAP adapter integration tests against real OpenLDAP (requires Docker)"
+hide = true
 depends = ["setup-tools"]
 run = "bun run tools/verification/src/main.ts --report .verification/test-go-openldap-integration.json -- -count=1 -tags=openldap ./idmagic/directoryconnector/internal/ldap_goldap ./idmagic/directoryconnector/testing_openldap"
 
@@ -1227,11 +1048,6 @@ cd examples/mcp-client-walkthrough
 bun install --frozen-lockfile
 IDMAGIC_BIN="$bin/idmagic" MCP_GATEWAY_BIN="$bin/idmagic-mcp-gateway" bun run walkthrough.ts "$@"
 '''
-
-[tasks.update-example-dependencies]
-description = "Update MCP walkthrough dependencies to the latest releases"
-dir = "examples/mcp-client-walkthrough"
-run = "bun update --latest"
 
 # ---- UI ----
 
@@ -1282,11 +1098,6 @@ dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run lint"
 
-[tasks.list-outdated-ui-dependencies]
-description = "List UI dependencies that have a newer release"
-dir = "idmagic/frontend"
-run = "bun outdated"
-
 [tasks.test-ui-cover]
 description = "Run UI unit tests with coverage"
 depends = ["install-ui"]
@@ -1294,84 +1105,45 @@ dir = "idmagic/frontend"
 run = "bun run test:unit:coverage"
 
 [tasks.test-ui-e2e]
-# 画面のコードと E2E の変更はブラウザーに届くので、HTTP の契約を変えなくても候補にする。
-# context: targets=idmagic/frontend/src,idmagic/frontend/tests/e2e
-description = "Run UI end-to-end tests"
+description = "Run UI end-to-end tests; pass a spec file, and optionally a test name, to narrow the run"
 depends = ["install-ui"]
 dir = "idmagic/frontend"
-run = "bun run test:e2e"
-
-[tasks.test-ui-e2e-file]
-description = "Run one UI end-to-end spec file"
-depends = ["install-ui"]
-dir = "idmagic/frontend"
-# --config は test:e2e と同じものを渡す。既定の bunfig は単体テスト用の DOM 登録を
-# preload するだけで、スタックを起動する tests/e2e/setup.ts を読まない。渡し忘れると
-# 全テストが待ち続けてタイムアウトし、失敗はスタックの不在ではなく被験コードのせいに見える。
+# 既定の bunfig は単体テスト用の DOM 登録を preload するだけで、スタックを起動する
+# tests/e2e/setup.ts を読まない。--config を渡し忘れると全テストが待ち続けてタイムアウトし、
+# 失敗はスタックの不在ではなく被験コードのせいに見える。
 run = '''
 #!/usr/bin/env sh
 set -eu
-test "$#" -ge 1 || { echo "usage: mise run test-ui-e2e-file -- <spec> [test name]" >&2; exit 2; }
-if [ "$#" -ge 2 ]; then
-  bun test --config=tests/e2e/bunfig.toml "$1" -t "$2"
-else
-  bun test --config=tests/e2e/bunfig.toml "$1"
-fi
+bun test --config=tests/e2e/bunfig.toml "${1:-tests/e2e/}" ${2:+-t "$2"}
 '''
 
 [tasks.test-ui-scenarios]
-# 画面のコードを実際の API につなぐ検査なので、HTTP の契約を変えなくても候補にする。
-# context: targets=idmagic/frontend/src,idmagic/frontend/tests/scenarios,idmagic/frontend/tests/support
-description = "Run UI scenarios against the real API without a browser"
+description = "Run UI scenarios against the real API without a browser; pass a spec file, and optionally a test name, to narrow the run"
 depends = ["install-ui"]
 dir = "idmagic/frontend"
-run = "bun run test:scenarios"
-
-[tasks.test-ui-scenarios-file]
-description = "Run one UI scenario file"
-depends = ["install-ui"]
-dir = "idmagic/frontend"
-# --config を渡す理由は test-ui-e2e-file と同じである。
+# --config を渡す理由は test-ui-e2e と同じである。
 run = '''
 #!/usr/bin/env sh
 set -eu
-test "$#" -ge 1 || { echo "usage: mise run test-ui-scenarios-file -- <spec> [test name]" >&2; exit 2; }
-if [ "$#" -ge 2 ]; then
-  bun test --config=tests/scenarios/bunfig.toml "$1" -t "$2"
-else
-  bun test --config=tests/scenarios/bunfig.toml "$1"
-fi
+bun test --config=tests/scenarios/bunfig.toml "${1:-tests/scenarios/}" ${2:+-t "$2"}
 '''
 
 [tasks.test-ui-unit]
-description = "Run UI unit tests"
+description = "Run UI unit tests; pass a file to run only that file"
 dir = "idmagic/frontend"
 depends = ["install-ui"]
-run = "bun run test:unit"
-
-[tasks.test-ui-unit-file]
-# context: targets=idmagic/frontend
-description = "Run one UI unit-test file"
-depends = ["install-ui"]
-dir = "idmagic/frontend"
 run = '''
 #!/usr/bin/env sh
 set -eu
-test "$#" -ge 1 || { echo "usage: mise run test-ui-unit-file -- <file>" >&2; exit 2; }
-bun test "$1"
+test "$#" -ge 1 || set -- src/
+bun test "$@"
 '''
 
 [tasks.typecheck-ui]
-# context: targets=idmagic/frontend
 description = "Type-check UI"
 dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = "bun run typecheck"
-
-[tasks.update-ui-dependencies]
-description = "Update UI dependency declarations to the latest releases"
-dir = "idmagic/frontend"
-run = "bun update --latest"
 
 [tasks.verify-ui]
 description = "Verify UI dependencies, format, lint, types, tests, and build"
@@ -1392,78 +1164,41 @@ depends = ["install-gateway-ui"]
 dir = "mcpgateway/frontend"
 run = "bun run build"
 
-[tasks.check-gateway-ui-build]
-description = "Check that the MCP Gateway console builds, without replacing the embedded files"
-depends = ["install-gateway-ui"]
-dir = "mcpgateway/frontend"
-# 並行する Go のビルドは mcpgateway/frontend/dist を埋め込むので、検査では書き換えない。
-run = "bun run build --outDir node_modules/.cache/dist"
-
-[tasks.check-gateway-ui-dependencies]
-description = "Check MCP Gateway console dependency declarations against actual usage"
-depends = ["install-gateway-ui"]
-dir = "mcpgateway/frontend"
-run = "bun run check:deps"
-
-[tasks.format-check-gateway-ui]
-description = "Check MCP Gateway console formatting"
-depends = ["install-gateway-ui"]
-dir = "mcpgateway/frontend"
-run = "bun run format:check"
-
 [tasks.format-gateway-ui]
 description = "Format the MCP Gateway console"
 depends = ["install-gateway-ui"]
 dir = "mcpgateway/frontend"
 run = "bun run format"
 
-[tasks.lint-gateway-ui]
-description = "Lint the MCP Gateway console"
-depends = ["install-gateway-ui"]
-dir = "mcpgateway/frontend"
-run = "bun run lint"
-
-[tasks.list-outdated-gateway-ui-dependencies]
-description = "List MCP Gateway console dependencies that have a newer release"
-dir = "mcpgateway/frontend"
-run = "bun outdated"
-
 [tasks.test-gateway-ui-e2e]
-# context: targets=mcpgateway/frontend,mcpgateway/internal/management_http
 description = "Run MCP Gateway console tests in a browser against the built binary"
 depends = ["build-gateway-ui"]
 dir = "mcpgateway/frontend"
 run = "bun run test:e2e"
 
-[tasks.test-gateway-ui-unit]
-description = "Run MCP Gateway console unit tests"
-depends = ["install-gateway-ui"]
-dir = "mcpgateway/frontend"
-run = "bun run test:unit"
-
-[tasks.typecheck-gateway-ui]
-description = "Type-check the MCP Gateway console"
-depends = ["install-gateway-ui"]
-dir = "mcpgateway/frontend"
-run = "bun run typecheck"
-
-[tasks.update-gateway-ui-dependencies]
-description = "Update MCP Gateway console dependency declarations to the latest releases"
-dir = "mcpgateway/frontend"
-run = "bun update --latest"
-
 [tasks.verify-gateway-ui]
-# context: targets=mcpgateway/frontend
 description = "Verify MCP Gateway console dependencies, format, lint, types, tests, and build"
 depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+# 最初の失敗で止めず、落ちたものを全部並べて終わる。
+# 並行する Go のビルドは mcpgateway/frontend/dist を埋め込むので、ビルドの検査は別の場所へ出力する。
 run = '''
-mise run -c \
-  check-gateway-ui-build ::: \
-  check-gateway-ui-dependencies ::: \
-  format-check-gateway-ui ::: \
-  lint-gateway-ui ::: \
-  typecheck-gateway-ui ::: \
-  test-gateway-ui-unit
+#!/usr/bin/env sh
+set -u
+failed=""
+gate() {
+  bun run "$@" || failed="$failed $1"
+}
+gate check:deps
+gate format:check
+gate lint
+gate typecheck
+gate test:unit
+gate build --outDir node_modules/.cache/dist
+if [ -n "$failed" ]; then
+  echo "failed:$failed" >&2
+  exit 1
+fi
 '''
 
 # ---- ローカル実行、初期データ、デモ ----
@@ -1493,13 +1228,6 @@ BASE="${1:-http://localhost:5173/realms/default}" ./ciba-demo.sh
 description = "Start the local API and UI stack"
 raw = true
 run = "./dev.sh"
-
-[tasks.dev-api]
-description = "Start the Go API for local UI development"
-raw = true
-run = '''
-DATA_KEY_PROVIDER="${DATA_KEY_PROVIDER:-static}" DATA_MASTER_KEYSET_FILE="${DATA_MASTER_KEYSET_FILE:-infra/docker/data-master-keyset.dev.json}" ADDR=:8081 ISSUER=http://localhost:5173 WEBAUTHN_RP_ID="${WEBAUTHN_RP_ID:-localhost}" WEBAUTHN_RP_ORIGINS="${WEBAUTHN_RP_ORIGINS:-http://localhost:5173}" WEBAUTHN_RP_DISPLAY_NAME="${WEBAUTHN_RP_DISPLAY_NAME:-IdMagic Local}" go run ./idmagic/cmd/idmagic
-'''
 
 [tasks.dev-mcp-gateway]
 description = "Start an MCP Gateway with its admin console next to a running local IdMagic stack"
@@ -1556,45 +1284,81 @@ go run ./idmagic/cmd/idmagic-seed --environment "${1:-development}" --profile pe
 
 # ---- コンテナ、データベース、配備、監視、負荷試験 ----
 
-[tasks.ansible-single-host]
-description = "Manage and use the locked single-host Ansible environment"
-hide = true
+[tasks.single-host]
+description = "Operate a single host via the locked Ansible environment: lock, install, audit, configure, provision-secrets, deploy, seed, backup, restore, or rollback"
 tools = { uv = "0.14.0" }
 run = '''
 #!/usr/bin/env sh
 set -eu
 ansible_dir="$PWD/infra/deploy/single-host/ansible"
 export ANSIBLE_CONFIG="$ansible_dir/ansible.cfg"
-action="$1"
-shift
-case "$action" in
-  lock) exec uv lock --project "$ansible_dir" --python 3.13.18 ;;
-  install) exec uv sync --project "$ansible_dir" --python 3.13.18 --locked ;;
-  configure|operate) exec uv run --project "$ansible_dir" --python 3.13.18 --locked ansible-playbook "$ansible_dir/$action.yml" "$@" ;;
+playbook() {
+  playbook_name="$1"
+  shift
+  uv run --project "$ansible_dir" --python 3.13.18 --locked ansible-playbook "$ansible_dir/$playbook_name.yml" "$@"
+}
+operation="${1:-}"
+test "$#" -eq 0 || shift
+case "$operation" in
+  lock) uv lock --project "$ansible_dir" --python 3.13.18 ;;
+  install) uv sync --project "$ansible_dir" --python 3.13.18 --locked ;;
+  audit) osv-scanner scan source --lockfile="$ansible_dir/uv.lock" ;;
+  syntax-check)
+    playbook configure --syntax-check "$@"
+    playbook operate --syntax-check "$@"
+    ;;
+  configure) playbook configure "$@" ;;
+  # 操作の種類は最後に渡し、呼び出し側の -e で別の操作へ変わらないようにする。
+  provision-secrets) playbook operate "$@" -e single_host_operation=provision_secrets ;;
+  deploy | seed | backup | restore | rollback) playbook operate "$@" -e "single_host_operation=$operation" ;;
+  *) echo "usage: mise run single-host -- <lock|install|audit|syntax-check|configure|provision-secrets|deploy|seed|backup|restore|rollback> [ansible-playbook arguments]" >&2; exit 2 ;;
 esac
 '''
 
-[tasks.apply-single-host]
-description = "Apply a reviewed OpenTofu plan after the change has been merged"
+[tasks.single-host-tofu]
+description = "Run OpenTofu for the single host environment or its GCP bootstrap: init, plan, apply a saved plan, fmt, or migrate-state"
+# migrate-state は移行の確認を端末で尋ねる。
+raw = true
 run = '''
 #!/usr/bin/env bash
 set -euo pipefail
-test "$#" -eq 1 || { echo "usage: mise run apply-single-host -- <saved-plan>" >&2; exit 2; }
-tofu -chdir=infra/deploy/single-host/tofu apply "$1"
+usage() {
+  cat >&2 <<'USAGE'
+usage: mise run single-host-tofu -- environment init <state-bucket>
+       mise run single-host-tofu -- bootstrap init
+       mise run single-host-tofu -- bootstrap migrate-state <state-bucket>
+       mise run single-host-tofu -- <environment|bootstrap> plan [tofu arguments]
+       mise run single-host-tofu -- <environment|bootstrap> apply <saved-plan>
+       mise run single-host-tofu -- <environment|bootstrap> fmt
+USAGE
+  exit 2
+}
+test "$#" -ge 2 || usage
+target="$1"
+action="$2"
+shift 2
+case "$target" in
+  environment) dir=infra/deploy/single-host/tofu ;;
+  bootstrap) dir=infra/deploy/single-host/bootstrap ;;
+  *) usage ;;
+esac
+case "$target:$action:$#" in
+  environment:init:1) tofu -chdir="$dir" init -backend-config="bucket=$1" ;;
+  bootstrap:init:0) tofu -chdir="$dir" init ;;
+  bootstrap:migrate-state:1)
+    jq -n --arg bucket "$1" '{terraform:{backend:{gcs:{bucket:$bucket,prefix:"idmagic/bootstrap"}}}}' > "$dir/backend_override.tf.json"
+    tofu -chdir="$dir" init -migrate-state
+    ;;
+  *:plan:*) tofu -chdir="$dir" plan "$@" ;;
+  # 確かめた計画のファイルだけを適用する。-auto-approve のような引数で、計画なしに適用させない。
+  *:apply:1)
+    case "$1" in -*) usage ;; esac
+    tofu -chdir="$dir" apply "$1"
+    ;;
+  *:fmt:0) tofu -chdir="$dir" fmt ;;
+  *) usage ;;
+esac
 '''
-
-[tasks.apply-single-host-bootstrap]
-description = "Apply a reviewed GCP bootstrap plan"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-test "$#" -eq 1 || { echo "usage: mise run apply-single-host-bootstrap -- <saved-plan>" >&2; exit 2; }
-tofu -chdir=infra/deploy/single-host/bootstrap apply "$1"
-'''
-
-[tasks.audit-single-host-ansible]
-description = "Scan the locked Ansible and Python package dependencies for known vulnerabilities"
-run = "osv-scanner scan source --lockfile=infra/deploy/single-host/ansible/uv.lock"
 
 [tasks.backup-postgres]
 description = "Create a pg_dump backup and checksum"
@@ -1604,17 +1368,6 @@ set -eu
 test "$#" -ge 1 || { echo "usage: mise run backup-postgres -- <output-dir>" >&2; exit 2; }
 ./infra/backup/backup-postgres.sh "$1"
 '''
-
-[tasks.backup-single-host]
-description = "Back up the single host to its dedicated bucket via Ansible"
-run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=backup'
-
-[tasks.build-container-images]
-description = "Build backend and frontend container images for linux/amd64"
-run = [
-  "docker build --platform linux/amd64 -f infra/docker/Dockerfile -t idmagic:local .",
-  "docker build --platform linux/amd64 -t idmagic-frontend:local idmagic/frontend",
-]
 
 [tasks.check-compose]
 description = "Validate Docker Compose configuration"
@@ -1634,6 +1387,7 @@ done
 
 [tasks.check-generated-infra]
 description = "Check that deployment configuration matches its parameter definitions"
+hide = true
 depends = ["setup-tools"]
 run = "bun run tools/generate-infra/src/main.ts --check"
 
@@ -1732,8 +1486,7 @@ run = "./infra/schema/check-convergence.sh"
 [tasks.check-single-host]
 description = "Validate the single-host Ansible, Compose, Caddy, and OpenTofu configuration"
 run = [
-  "mise run ansible-single-host -- configure --syntax-check -i infra/deploy/single-host/ansible/inventory.example.yml",
-  "mise run ansible-single-host -- operate --syntax-check -i infra/deploy/single-host/ansible/inventory.example.yml",
+  "mise run single-host -- syntax-check -i infra/deploy/single-host/ansible/inventory.example.yml",
   '''
 #!/usr/bin/env bash
 set -euo pipefail
@@ -1759,10 +1512,6 @@ docker run --rm -e SITE_ADDRESS=validation.example.com -e BACKEND_ADDRESS=http:/
   "tofu -chdir=infra/deploy/single-host/bootstrap validate",
   "shellcheck infra/deploy/single-host/scheduled.sh",
 ]
-
-[tasks.configure-single-host]
-description = "Configure Docker, directories and systemd on a single host via Ansible"
-run = 'mise run ansible-single-host -- configure "$@"'
 
 [tasks.deploy-k8s]
 description = "Apply a Kubernetes overlay"
@@ -1791,24 +1540,21 @@ run = "kubectl apply -k infra/k8s/monitoring"
 description = "Apply Prometheus Operator monitoring assets"
 run = "kubectl apply -k infra/k8s/monitoring/operator"
 
-[tasks.deploy-single-host]
-description = "Stage and deploy a digest-pinned single-host release via Ansible"
-run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=deploy'
-
-[tasks.dev-compose]
-description = "Start the Docker Compose development stack"
-run = "docker compose -f infra/docker/docker-compose.dev.yaml up --build -d"
-
-[tasks.down-compose]
-description = "Stop the Docker Compose development stack"
-run = "docker compose -f infra/docker/docker-compose.dev.yaml down"
-
-[tasks.format-single-host]
-description = "Format the single-host OpenTofu configuration"
-run = [
-  "tofu -chdir=infra/deploy/single-host/tofu fmt",
-  "tofu -chdir=infra/deploy/single-host/bootstrap fmt",
-]
+[tasks.compose]
+description = "Operate the Docker Compose development stack: up, down, logs, or schema to reapply the PostgreSQL schema"
+raw = true
+run = '''
+#!/usr/bin/env sh
+set -eu
+compose() { docker compose -f infra/docker/docker-compose.dev.yaml "$@"; }
+case "$#:${1:-}" in
+  1:up) compose up --build -d ;;
+  1:down) compose down ;;
+  1:logs) compose logs -f ;;
+  1:schema) compose run --rm schema ;;
+  *) echo "usage: mise run compose -- <up|down|logs|schema>" >&2; exit 2 ;;
+esac
+'''
 
 [tasks.gcp]
 description = "Run the optional Google Cloud CLI for operator login and IAP access"
@@ -1819,55 +1565,9 @@ run = 'gcloud "$@"'
 description = "Regenerate the schema reference JSON the documentation site renders"
 run = "./infra/schema/generate-reference.sh"
 
-[tasks.init-single-host]
-description = "Initialize OpenTofu with the existing versioned state bucket"
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-test "$#" -eq 1 || { echo "usage: mise run init-single-host -- <state-bucket>" >&2; exit 2; }
-tofu -chdir=infra/deploy/single-host/tofu init -backend-config="bucket=$1"
-'''
-
-[tasks.init-single-host-bootstrap]
-description = "Initialize the one-time GCP project and state-bucket bootstrap"
-run = "tofu -chdir=infra/deploy/single-host/bootstrap init"
-
-[tasks.install-single-host-ansible]
-description = "Install the locked Ansible environment for single-host operations"
-run = "mise run ansible-single-host -- install"
-
 [tasks.inspect-container-image]
 description = "Inspect the registry manifest and digest of a container image"
 run = 'docker buildx imagetools inspect "$@"'
-
-[tasks.logs-compose]
-description = "Follow Docker Compose development logs"
-raw = true
-run = "docker compose -f infra/docker/docker-compose.dev.yaml logs -f"
-
-[tasks.migrate-single-host-bootstrap-state]
-description = "Move the bootstrap state from local storage to its created GCS bucket"
-raw = true
-run = '''
-#!/usr/bin/env bash
-set -euo pipefail
-test "$#" -eq 1 || { echo "usage: mise run migrate-single-host-bootstrap-state -- <state-bucket>" >&2; exit 2; }
-bootstrap_dir=infra/deploy/single-host/bootstrap
-jq -n --arg bucket "$1" '{terraform:{backend:{gcs:{bucket:$bucket,prefix:"idmagic/bootstrap"}}}}' > "$bootstrap_dir/backend_override.tf.json"
-tofu -chdir="$bootstrap_dir" init -migrate-state
-'''
-
-[tasks.plan-single-host]
-description = "Plan GCP resources using the initialized remote backend"
-run = 'tofu -chdir=infra/deploy/single-host/tofu plan "$@"'
-
-[tasks.plan-single-host-bootstrap]
-description = "Plan the GCP project and versioned state bucket"
-run = 'tofu -chdir=infra/deploy/single-host/bootstrap plan "$@"'
-
-[tasks.provision-single-host-secrets]
-description = "Provision the single host's initial secret files from an operator's machine"
-run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=provision_secrets'
 
 [tasks.restore-drill]
 description = "Run the local backup and restore drill"
@@ -1882,14 +1582,6 @@ test "$#" -ge 2 || { echo "usage: mise run restore-postgres -- <backup-file> <da
 ./infra/backup/restore-postgres.sh "$1" --yes-restore-into-this-database "$2"
 '''
 
-[tasks.resolve-single-host-ansible]
-description = "Refresh the locked dependencies for the single-host Ansible control environment"
-run = "mise run ansible-single-host -- lock"
-
-[tasks.restore-single-host]
-description = "Restore into an isolated PostgreSQL service on the single host via Ansible"
-run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=restore'
-
 [tasks.rollback-k8s]
 description = "Roll back a Kubernetes deployment"
 run = '''
@@ -1897,18 +1589,6 @@ run = '''
 set -eu
 kubectl rollout undo "deployment/${1:-idmagic-api}"
 '''
-
-[tasks.rollback-single-host]
-description = "Return the single host to a verified release via Ansible"
-run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=rollback'
-
-[tasks.schema-compose]
-description = "Reapply the PostgreSQL schema in Docker Compose"
-run = "docker compose -f infra/docker/docker-compose.dev.yaml run --rm schema"
-
-[tasks.seed-single-host]
-description = "Run the bootstrap seed on the single host via Ansible"
-run = 'mise run ansible-single-host -- operate "$@" -e single_host_operation=seed'
 
 [tasks.test-k6-smoke]
 description = "Execute the tenant-local OAuth smoke test"

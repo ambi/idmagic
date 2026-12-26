@@ -4,49 +4,45 @@
 
 ## 作業ごとの参照先
 
-作業に着手するときは `mise run brief -- --kind <種類> --target <対象パス>` から、今回必要な節と検証タスクの候補を得る。
-種類は issue の `kind:*` ラベルの値である。
-対象が複数なら `--target` を繰り返し、境界や作用を変えるときは `--concern boundary` または `--concern effects` を付ける。
-触れる規範 ID が分かっていれば `--requirement <ID>` を付けると、宣言、名指すテストと実装もたどる。
-候補の参照元と理由を確認し、編集またはレビューを始める前に該当する節を読む。
-`brief` を使わない場合も、この表の条件から読む節を選ぶ。
-表の条件コメントと追加取得の使い方は[作業文脈の導出](docs/development/task-context.md)が定める。
+作業に着手するときは、次の表から当てはまる行をすべて選び、編集またはレビューを始める前に、その節を読む。
+子節は、今回の変更に当てはまるものだけを開く。
 
 | 作業 | 読む文書 |
 | --- | --- |
-| 作業の着手 <!-- context: kinds=* --> | [開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)、[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)、[型と副作用の設計](docs/development/specification-first-workflow.md#型と副作用の設計)。子節は今回の変更に適用するものだけを読む |
-| 機能と振る舞いの変更 <!-- context: kinds=feature,bugfix,operations --> | [同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)、[仕様の漏れを探す観点](docs/development/specification-first-workflow.md#仕様の漏れを探す観点)、[主要ユースケース](docs/development/testing.md#主要ユースケース) |
-| 文書、コメント、UI 文言の執筆または推敲 <!-- context: kinds=docs targets=docs,.agents,AGENTS.md,idmagic/frontend --> | [文章の言語](docs/development/writing-language.md)。日本語の文章品質と整形には `japanese-tech-writing` スキルを使う |
-| コードに含む文章の変更 <!-- context: targets=idmagic,mcpgateway,tools,.agents,AGENTS.md --> | [文章の言語](docs/development/writing-language.md) |
-| 画面、フォーム、通知、画面遷移の編集またはレビュー <!-- context: targets=idmagic/frontend/src --> | UI 設計の[ナビゲーション](docs/design/application/user-interface.md#ナビゲーション)、[表示状態](docs/design/application/user-interface.md#表示状態)、[フォームと検証](docs/design/application/user-interface.md#フォームと検証)から、変更する操作の節を読む。画面の構成や遷移を決めるときは[同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)も読む |
-| 本番コード（`idmagic/`、`mcpgateway/`、`idmagic/frontend/src/`）の変更 <!-- context: targets=idmagic,mcpgateway --> | [仕様影響の宣言](docs/development/specification-first-workflow.md#仕様影響の宣言)に従って判断と宣言を残す |
-| コードの編集またはレビュー <!-- context: kinds=feature,bugfix,refactor,tooling,maintenance,operations targets=idmagic,mcpgateway,tools --> | [コーディングスタイルの使い方](docs/development/coding-style.md#使い方)。七つの視点のうち、触れる判断の節へ進む |
-| テスト水準、実行境界、テストダブルの選択 <!-- context: kinds=feature,bugfix,refactor,tooling,maintenance,operations targets=idmagic,mcpgateway,tools --> | [テスト方針](docs/development/testing.md#主要ユースケース)。水準の表と、触れる依存の[テストダブル](docs/development/testing.md#テストダブル)を選ぶ |
-| モジュール、型、依存、作用、エラーの設計 <!-- context: targets=idmagic,mcpgateway --> | [モジュールの深さと情報隠蔽](docs/design/application/design-guidelines.md#モジュールの深さと情報隠蔽)。触れる型と作用の節へ進む |
-| モジュールの追加、分割と統合、公開範囲の拡大、モジュール間の依存の追加、テーブル所有者または組み立て地点の変更 <!-- context: concerns=boundary --> | [境界を選ぶ判断手順](docs/design/application/design-guidelines.md#境界を選ぶ判断手順)、[モジュールの責務](docs/modules/README.md#モジュール)、[依存規則](docs/design/application/backend.md#モジュール間の依存規則)、[既知リスク](docs/design/architecture/risks.md)。比較の記録を issue の設計に書いてから実装する |
-| 横断的な作用と確定の変更 <!-- context: concerns=effects --> | [作用の境界](docs/design/application/design-guidelines.md#作用の境界)、[一貫性の境界と永続化](docs/design/application/design-guidelines.md#一貫性の境界と永続化)、[モジュール間イベント](docs/design/application/backend.md#モジュール間イベント) |
-| 公開 HTTP 契約の変更 <!-- context: concerns=contract --> | [API 区分](docs/design/application/api-guidelines.md#api-区分)、[TypeSpec の範囲](docs/formats/specification-format.md#typespec-の範囲)。触れる HTTP の判断の節へ進む |
-| 認可と信頼境界の変更 <!-- context: concerns=security --> | [主体の種類](docs/design/security/authorization.md#主体の種類)、[テナント境界](docs/design/security/authorization.md#テナント境界)、[脅威モデルの読み方](docs/design/security/threat-model.md#読み方)。触れる信頼境界の節へ進む |
-| 品質目標を変える作業 <!-- context: concerns=performance --> | [サービス目標](docs/requirements/quality.md#サービス目標)、[性能設計](docs/design/performance/README.md) |
-| 仕様文書の執筆 <!-- context: targets=spec,docs/modules,docs/requirements --> | [要件と例の形式](docs/formats/specification-format.md#要件と例) |
-| 設計文書の執筆 <!-- context: kinds=docs targets=docs/design --> | [設計領域の形式](docs/formats/design-format.md#設計領域) |
-| 文書の配置を変える作業 <!-- context: kinds=docs --> | [一次情報源の割り当て](docs/formats/documentation-guide.md#一次情報源の割り当て)から、触れる文書種別の節を選ぶ |
-| 開発文書の執筆 <!-- context: kinds=docs targets=docs/development --> | [開発文書の形式](docs/formats/documentation-guide.md#開発文書) |
-| 開発環境、ビルド、生成、CI、リリース <!-- context: targets=mise.toml,infra,.github --> | [開発文書の索引](docs/development/README.md)から該当する文書を選ぶ |
-| リポジトリ内ツールの変更 <!-- context: targets=tools --> | [リポジトリツール](tools/README.md) |
-| エージェント向けの指示（AGENTS.md、skills）の変更 <!-- context: targets=.agents,AGENTS.md --> | [エージェント向けの指示](docs/development/agent-guidance.md) |
+| 作業の着手 | [開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)、[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)、[型と副作用の設計](docs/development/specification-first-workflow.md#型と副作用の設計)。子節は今回の変更に適用するものだけを読む |
+| 機能と振る舞いの変更 | [同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)、[仕様の漏れを探す観点](docs/development/specification-first-workflow.md#仕様の漏れを探す観点)、[主要ユースケース](docs/development/testing.md#主要ユースケース) |
+| 文書、コメント、UI 文言の執筆または推敲 | [文章の言語](docs/development/writing-language.md)。日本語の文章品質と整形には `japanese-tech-writing` スキルを使う |
+| コードに含む文章の変更 | [文章の言語](docs/development/writing-language.md) |
+| 画面、フォーム、通知、画面遷移の編集またはレビュー | UI 設計の[ナビゲーション](docs/design/application/user-interface.md#ナビゲーション)、[表示状態](docs/design/application/user-interface.md#表示状態)、[フォームと検証](docs/design/application/user-interface.md#フォームと検証)から、変更する操作の節を読む。画面の構成や遷移を決めるときは[同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)も読む |
+| 本番コード（`idmagic/`、`mcpgateway/`、`idmagic/frontend/src/`）の変更 | [仕様影響の宣言](docs/development/specification-first-workflow.md#仕様影響の宣言)に従って判断と宣言を残す |
+| コードの編集またはレビュー | [コーディングスタイルの使い方](docs/development/coding-style.md#使い方)。七つの視点のうち、触れる判断の節へ進む |
+| テスト水準、実行境界、テストダブルの選択 | [テスト方針](docs/development/testing.md#主要ユースケース)。水準の表と、触れる依存の[テストダブル](docs/development/testing.md#テストダブル)を選ぶ |
+| モジュール、型、依存、作用、エラーの設計 | [モジュールの深さと情報隠蔽](docs/design/application/design-guidelines.md#モジュールの深さと情報隠蔽)。触れる型と作用の節へ進む |
+| モジュールの追加、分割と統合、公開範囲の拡大、モジュール間の依存の追加、テーブル所有者または組み立て地点の変更 | [境界を選ぶ判断手順](docs/design/application/design-guidelines.md#境界を選ぶ判断手順)、[モジュールの責務](docs/modules/README.md#モジュール)、[依存規則](docs/design/application/backend.md#モジュール間の依存規則)、[既知リスク](docs/design/architecture/risks.md)。比較の記録を issue の設計に書いてから実装する |
+| 横断的な作用と確定の変更 | [作用の境界](docs/design/application/design-guidelines.md#作用の境界)、[一貫性の境界と永続化](docs/design/application/design-guidelines.md#一貫性の境界と永続化)、[モジュール間イベント](docs/design/application/backend.md#モジュール間イベント) |
+| 公開 HTTP 契約の変更 | [API 区分](docs/design/application/api-guidelines.md#api-区分)、[TypeSpec の範囲](docs/formats/specification-format.md#typespec-の範囲)。触れる HTTP の判断の節へ進む |
+| 認可と信頼境界の変更 | [主体の種類](docs/design/security/authorization.md#主体の種類)、[テナント境界](docs/design/security/authorization.md#テナント境界)、[脅威モデルの読み方](docs/design/security/threat-model.md#読み方)。触れる信頼境界の節へ進む |
+| 品質目標を変える作業 | [サービス目標](docs/requirements/quality.md#サービス目標)、[性能設計](docs/design/performance/README.md) |
+| 仕様文書の執筆 | [要件と例の形式](docs/formats/specification-format.md#要件と例) |
+| 設計文書の執筆 | [設計領域の形式](docs/formats/design-format.md#設計領域) |
+| 文書の配置を変える作業 | [一次情報源の割り当て](docs/formats/documentation-guide.md#一次情報源の割り当て)から、触れる文書種別の節を選ぶ |
+| 開発文書の執筆 | [開発文書の形式](docs/formats/documentation-guide.md#開発文書) |
+| 開発環境、ビルド、生成、CI、リリース | [開発文書の索引](docs/development/README.md)から該当する文書を選ぶ |
+| リポジトリ内ツールの変更 | [リポジトリツール](tools/README.md) |
+| エージェント向けの指示（AGENTS.md、skills）の変更 | [エージェント向けの指示](docs/development/agent-guidance.md) |
 
 ## mise
 
 `mise.toml` は、ツールのバージョン、環境、リポジトリコマンドを集約する唯一の場所である。検証、ビルド、テスト、静的検査、整形、開発サーバー、デモ、コード生成などの基本操作は、下位のツールを直接呼ばず `mise run <task>` で実行する。
 
 実行前に `mise tasks` で該当タスクを探す。一般的な操作にタスクがなければ `mise.toml` へ追加する。
+対象、ファイル、操作の種類だけが違うものは、新しいタスクにせず既存のタスクの引数にする。CI やほかのタスクだけが呼ぶ部品には `hide = true` を付ける。
 
 一度だけの調査または移行に使い、反復利用しないコマンドは `mise` タスクにせず直接実行する。
 
 `go test`、`go vet`、`gofmt`、`golangci-lint`、`bun test` のような下位ツールは、1 パッケージだけの確認であっても直接呼ばない。その用途には `mise run test-go-package -- <package>`、`test-go-one`、`format-go`、`lint-go` を使う。
 
-`mise run test-ui-e2e`、`test-ui-e2e-file`、`test-gateway-ui-e2e`、`verify-full` と Chrome／Bun.WebView の起動確認は、localhost の待受けとブラウザーの起動を必要とするため、初回からサンドボックスの外で実行する。
+`mise run test-ui-e2e`、`test-gateway-ui-e2e`、`verify-full` と Chrome／Bun.WebView の起動確認は、localhost の待受けとブラウザーの起動を必要とするため、初回からサンドボックスの外で実行する。
 `mise run verify`、`check-schema`、`test-mcp-client-walkthrough`、Go の HTTP 統合テストと DB を使うテストも localhost の待受けを使うため、同じ実行方法に従う。
 `git worktree add` と `remove`、`git branch -d` と `-m`、上流の設定（`git push -u`、`git branch --set-upstream-to`）も、`.git/worktrees` または `.git/config` へ書き込むため、同じ実行方法に従う。
 `git branch -d` は、ブランチ名の `branch.<name>.*` の設定があれば、エディターなどのほかの道具が書いたものでも消す。
