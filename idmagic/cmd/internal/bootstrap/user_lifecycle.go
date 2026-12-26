@@ -8,7 +8,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-// UserLifecycleDeps は、管理 API の外（LifecycleWorkflow、SCIM の取り込み、保持期間の掃除）から User を止めるときに
+// UserLifecycleDeps は、管理 API の外（SCIM の取り込み、保持期間の掃除）から User を止めるときに
 // IdManagement の操作へ渡す依存である。管理 API のハンドラーと同じ集合にして、どの経路で止めても
 // 同じイベント、端末の失効、下流への通知を伴わせる。
 func (d *Dependencies) UserLifecycleDeps() idmanagement.LifecycleDeps {
@@ -23,9 +23,9 @@ func (d *Dependencies) UserLifecycleDeps() idmanagement.LifecycleDeps {
 	}
 }
 
-// UserLifecycleCommands は、管理 API の外（LifecycleWorkflow、SCIM と Directory の取り込み、保持期間の掃除）から
+// UserLifecycleCommands は、管理 API の外（SCIM と Directory の取り込み、保持期間の掃除）から
 // User を止める操作を組み立てる。イベントを emit へ記録し、止めたイベントでは失効エポックを進める。
-// 前進の失敗は誤りとして呼び出し元へ返り、ワークフローの手順や取り込みの要求が失敗する。
+// 前進の失敗は誤りとして呼び出し元へ返り、取り込みの要求が失敗する。
 func (d *Dependencies) UserLifecycleCommands(emit func(spec.DomainEvent), actor string) idmanagement.UserLifecycleCommands {
 	audit := func(event spec.DomainEvent) error {
 		emit(event)

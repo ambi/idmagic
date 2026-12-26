@@ -20,10 +20,9 @@ Application は、プロトコル設定を中身に依存しないキーで参�
 | 機能 | 内容 |
 | --- | --- |
 | [アプリケーションのカタログ](features/catalog.md) | Application とプロトコル設定の作成、参照、更新、クライアントシークレット、アイコン |
-| [割り当て](features/assignment.md) | 割り当てによるフェデレーションの関門と、あるべき状態としての割り当て |
+| [割り当て](features/assignment.md) | 割り当てによるフェデレーションの関門 |
 | [サインインポリシー](features/sign-in-policy.md) | アプリケーションごとのポリシーとテナントのデフォルトのポリシーの既存の公開契約。実装と保存は SignInPolicy が担当する |
 | [ポータルのアプリケーション](features/portal.md) | エンドユーザーのポータルでの一覧と並び順 |
-| [アクセスの見直しによる割り当ての解除](../identity-governance/features/access-review.md) | 見直しの期限後に、対象の User または Group の割り当てを解除する |
 
 ## 文書
 

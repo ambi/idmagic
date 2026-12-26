@@ -33,7 +33,6 @@ type SourceCommands struct {
 // SourceCommands は、actor の名前でイベントを記録する取り込み元の書き込みを組み立てる。
 func (m Module) SourceCommands(d LifecycleDeps, actor string, emit func(spec.DomainEvent) error) SourceCommands {
 	users := m.adminUserDeps(d, emit)
-	users.UserMutationCommitter = m.UserMutationCommitter
 	return SourceCommands{users: users, actor: actor, groups: groupusecases.AdminGroupDeps{
 		GroupRepo: m.GroupRepo, UserRepo: m.UserRepo, GroupAttrSchemaRepo: m.GroupAttrSchemaRepo,
 		QuotaRepo: d.QuotaRepo, Emit: emit, ProvisioningNotifier: m.GroupProvisioningNotifier,

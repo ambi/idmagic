@@ -333,17 +333,6 @@ func SetAgentDisabled(ctx context.Context, deps AdminAgentDeps, actorUserID, id 
 	if disabled {
 		wantStatus = idmdomain.AgentStatusDisabled
 	}
-	return setAgentStatus(ctx, deps, actorUserID, id, wantStatus, false, now)
-}
-
-// DisableAgentForAccessReview は適用時刻までの資格情報を失効させる。
-// 適用を再試行するときも、再試行した時刻まで失効エポックを進める。
-func DisableAgentForAccessReview(ctx context.Context, deps AdminAgentDeps, actorUserID, id string, now time.Time) error {
-	_, err := setAgentStatus(ctx, deps, actorUserID, id, idmdomain.AgentStatusDisabled, true, now)
-	return err
-}
-
-func setAgentStatus(ctx context.Context, deps AdminAgentDeps, actorUserID, id string, wantStatus idmdomain.AgentStatus, recordRepeatedDisable bool, now time.Time) (*agentdomain.Agent, error) {
 	tenantID := tenantports.TenantID(ctx)
 	agent, err := deps.AgentRepo.FindByID(ctx, tenantID, id)
 	if err != nil {
@@ -368,7 +357,7 @@ func setAgentStatus(ctx context.Context, deps AdminAgentDeps, actorUserID, id st
 		if latest.Status == idmdomain.AgentStatusKilled {
 			return false, ErrAgentKilled
 		}
-		if latest.Status == wantStatus && !recordRepeatedDisable {
+		if latest.Status == wantStatus {
 			return false, nil
 		}
 		changed = true

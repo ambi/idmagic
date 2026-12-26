@@ -25,7 +25,7 @@ func TestGroupMembershipCommandsDesiredState(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := []spec.DomainEvent{}
-	commands := groupusecases.GroupMembershipCommands{Actor: "workflow", Deps: groupusecases.AdminGroupDeps{UserRepo: users, GroupRepo: groups, Emit: func(event spec.DomainEvent) error { events = append(events, event); return nil }}}
+	commands := groupusecases.GroupMembershipCommands{Actor: "scim", Deps: groupusecases.AdminGroupDeps{UserRepo: users, GroupRepo: groups, Emit: func(event spec.DomainEvent) error { events = append(events, event); return nil }}}
 	for i, present := range []bool{true, true, false, false} {
 		changed, err := commands.SetGroupMembership(ctx, "tenant-a", "engineering", "alice", present, now)
 		if err != nil || changed != (i%2 == 0) {

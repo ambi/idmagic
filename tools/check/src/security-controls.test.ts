@@ -210,36 +210,36 @@ describe('checkSecurityGuards', () => {
   // obvious next step, and it must not buy an exemption.
   it('rejects a guard that returns a writer two calls away', () => {
     const contextWriter = {
-      path: 'idmagic/idgovernance/handlers_http/errors.go',
+      path: 'idmagic/jobs/handlers_http/errors.go',
       source: [
-        'func (d Deps) writeWorkflowAccessError(c *echo.Context, err error) error {',
+        'func (d Deps) writeJobAccessError(c *echo.Context, err error) error {',
         '\treturn d.WriteAdminAccessError(c, err)',
         '}',
       ].join('\n'),
     }
     const guard = {
-      path: 'idmagic/idgovernance/handlers_http/admin_lifecycle_workflow_handler.go',
+      path: 'idmagic/jobs/handlers_http/admin_job_handler.go',
       source: [
-        'func (d Deps) requireWorkflowAdmin(c *echo.Context) error {',
+        'func (d Deps) requireJobAdmin(c *echo.Context) error {',
         '\tif _, err := d.RequireAdmin(c); err != nil {',
-        '\t\treturn d.writeWorkflowAccessError(c, err)',
+        '\t\treturn d.writeJobAccessError(c, err)',
         '\t}',
         '\treturn nil',
         '}',
         '',
-        'func (d Deps) handleListLifecycleWorkflows(c *echo.Context) error {',
-        '\tif err := d.requireWorkflowAdmin(c); err != nil {',
+        'func (d Deps) handleListJobs(c *echo.Context) error {',
+        '\tif err := d.requireJobAdmin(c); err != nil {',
         '\t\treturn err',
         '\t}',
-        '\treturn support.NoStoreJSON(c, http.StatusOK, workflows)',
+        '\treturn support.NoStoreJSON(c, http.StatusOK, jobs)',
         '}',
       ].join('\n'),
     }
     const findings = checkSecurityGuards([supportWriters, adminAccessWriter, contextWriter, guard])
     expect(findings).toHaveLength(1)
     expect(findings[0]?.rule).toBe('R1')
-    expect(findings[0]?.message).toContain('requireWorkflowAdmin')
-    expect(findings[0]?.message).toContain('writeWorkflowAccessError')
+    expect(findings[0]?.message).toContain('requireJobAdmin')
+    expect(findings[0]?.message).toContain('writeJobAccessError')
   })
 
   // The fix applied: the writer returns a sentinel, so nothing that

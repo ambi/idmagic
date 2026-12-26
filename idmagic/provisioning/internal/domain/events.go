@@ -68,8 +68,8 @@ func (e *ProvisioningCredentialRotated) EventType() string     { return "Provisi
 func (e *ProvisioningCredentialRotated) OccurredAt() time.Time { return e.At }
 
 // ProvisioningTaskStarted is emitted when the dispatcher associates a Jobs.Job
-// with a ProvisioningTask (LifecycleWorkflowRunStarted precedent). The struct
-// name matches the SCL event model name exactly (Jobs/IdGovernance precedent); it
+// with a ProvisioningTask. The struct
+// name matches the SCL event model name exactly (Jobs precedent); it
 // does not collide with the ProvisioningTaskLifecycleEvent constant
 // EventProvisioningTaskStarted, which is a different identifier.
 type ProvisioningTaskStarted struct {

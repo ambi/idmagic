@@ -11,13 +11,11 @@ import (
 type TemplateKey string
 
 const (
-	TemplateKeyPasswordReset                 TemplateKey = "password_reset"
-	TemplateKeyEmailVerification             TemplateKey = "email_verification"
-	TemplateKeyEmailChangeConfirmation       TemplateKey = "email_change_confirmation"
-	TemplateKeyAccountSecurityAlert          TemplateKey = "account_security_alert"
-	TemplateKeyAgentActionApprovalRequest    TemplateKey = "agent_action_approval_request"
-	TemplateKeyLifecycleWorkflowNotification TemplateKey = "lifecycle_workflow_notification"
-	TemplateKeyAccessReviewRequest           TemplateKey = "access_review_request"
+	TemplateKeyPasswordReset              TemplateKey = "password_reset"
+	TemplateKeyEmailVerification          TemplateKey = "email_verification"
+	TemplateKeyEmailChangeConfirmation    TemplateKey = "email_change_confirmation"
+	TemplateKeyAccountSecurityAlert       TemplateKey = "account_security_alert"
+	TemplateKeyAgentActionApprovalRequest TemplateKey = "agent_action_approval_request"
 	// TemplateKeyProvisioningConnectionQuarantined の宛先は User ではなく接続の notification_email である。
 	TemplateKeyProvisioningConnectionQuarantined TemplateKey = "provisioning_connection_quarantined"
 )
@@ -31,8 +29,6 @@ func TemplateKeys() []TemplateKey {
 		TemplateKeyEmailChangeConfirmation,
 		TemplateKeyAccountSecurityAlert,
 		TemplateKeyAgentActionApprovalRequest,
-		TemplateKeyLifecycleWorkflowNotification,
-		TemplateKeyAccessReviewRequest,
 		TemplateKeyProvisioningConnectionQuarantined,
 	}
 }

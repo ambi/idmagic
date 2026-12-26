@@ -16,7 +16,6 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | [監査](audit/README.md) | 1 |
 | [フェデレーション](federation/README.md) | 12 |
 | [入口と共通表示](navigation/README.md) | 1 |
-| [ライフサイクル](lifecycle/README.md) | 7 |
 | [Agent 管理](agents/README.md) | 12 |
 | [ユーザー管理](users/README.md) | 8 |
 | [グループ管理](groups/README.md) | 8 |

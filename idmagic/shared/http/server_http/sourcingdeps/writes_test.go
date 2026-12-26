@@ -2,7 +2,6 @@ package sourcingdeps_test
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"os"
 	"slices"
@@ -13,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -113,7 +111,7 @@ func TestSCIMCommittedGroupEventsSurviveNotificationFailure(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-SOURCING-002, REQ-SOURCING-005: 対応表の失敗で User、ワークフロー、Group、初期所属と使用量を巻き戻し、イベントと通知を出さず、再試行で一組だけ作る。
+//spec:covers REQ-SOURCING-002, REQ-SOURCING-005: 対応表の失敗で User、Group、初期所属と使用量を巻き戻し、イベントと通知を出さず、再試行で一組だけ作る。
 func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 	pool := pgtest.Require(t)
 	for _, resource := range []string{"user", "group"} {
@@ -121,8 +119,6 @@ func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 			tenant := pgfixtures.SeedTenant(t, pool)
 			ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
 			identity := idmanagement.NewPostgresModule(pool)
-			governance := idgovernance.NewPostgresModule(pool, identity.UserRepo, idmanagement.UserWriterInTx)
-			identity.UserMutationCommitter = governance.UserMutationCommitter
 			quota := tenancy.NewPostgresModule(pool).QuotaRepo
 			db := &referenceFailureDB{DB: pool, table: "scim_" + resource + "_refs", fail: true}
 			source := sourcing.NewPostgresModule(db)
@@ -133,9 +129,7 @@ func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 				func(event spec.DomainEvent) { events = append(events, event) })
 			now := time.Now().UTC()
 			var create func() error
-			var workflowID string
 			if resource == "user" {
-				workflowID = seedCreationWorkflow(t, governance, tenant.ID, now)
 				create = func() error {
 					_, err := writes.CreateUser(ctx, scimports.ScimUserRef{ScimID: "external"}, &userdomain.User{
 						TenantID: tenant.ID, PreferredUsername: "from-scim", CreatedAt: now,
@@ -166,12 +160,6 @@ func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 			if err != nil || len(groups) != 0 {
 				t.Fatalf("rollback left groups=%+v error=%v", groups, err)
 			}
-			if resource == "user" {
-				runs, err := governance.LifecycleWorkflowRunRepo.ListRuns(ctx, tenant.ID, workflowID, 10)
-				if err != nil || len(runs) != 0 {
-					t.Fatalf("rollback left workflow runs=%+v error=%v", runs, err)
-				}
-			}
 			db.fail = false
 			if err := create(); err != nil {
 				t.Fatal(err)
@@ -184,10 +172,6 @@ func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 				ref, err := source.ScimRepo.FindUserRefByScimID(ctx, tenant.ID, "external")
 				if err != nil || ref == nil || usage.Users != 1 {
 					t.Fatalf("retry user ref=%+v usage=%+v error=%v", ref, usage, err)
-				}
-				runs, err := governance.LifecycleWorkflowRunRepo.ListRuns(ctx, tenant.ID, workflowID, 10)
-				if err != nil || len(runs) != 1 || runs[0].TargetUserID != ref.UserID {
-					t.Fatalf("retry workflow runs=%+v error=%v", runs, err)
 				}
 			} else {
 				ref, err := source.ScimRepo.FindGroupRefByScimID(ctx, tenant.ID, "external")
@@ -304,43 +288,4 @@ func TestDirectoryGroupCreationRollsBackOnCorrelationFailure(t *testing.T) {
 	if _, err := create(); !errors.Is(err, directoryports.ErrGroupNameConflict) {
 		t.Fatalf("second create error=%v, want the group name conflict refusal", err)
 	}
-}
-
-func seedCreationWorkflow(t *testing.T, governance idgovernance.Module, tenantID string, now time.Time) string {
-	t.Helper()
-	id := pgfixtures.NewUUID(t)
-	workflow, err := governance.LifecycleWorkflowRepo.Find(t.Context(), tenantID, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decode := func(fixture, target any) {
-		t.Helper()
-		encoded, err := json.Marshal(fixture)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(encoded, target); err != nil {
-			t.Fatal(err)
-		}
-	}
-	decode(map[string]any{
-		"id": id, "tenant_id": tenantID, "name": "SCIM-created", "status": "enabled",
-		"current_revision": 1, "enabled_revision": 1, "created_at": now, "updated_at": now,
-	}, &workflow)
-	if err := governance.LifecycleWorkflowRepo.Save(t.Context(), workflow); err != nil {
-		t.Fatal(err)
-	}
-	revision, err := governance.LifecycleWorkflowRepo.FindRevision(t.Context(), tenantID, id, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decode(map[string]any{
-		"workflow_id": id, "tenant_id": tenantID, "revision": 1, "created_at": now,
-		"trigger": map[string]any{"kind": "user_created"},
-		"actions": []any{map[string]any{"kind": "set_required_action", "required_action": "verify_email"}},
-	}, &revision)
-	if err := governance.LifecycleWorkflowRepo.SaveRevision(t.Context(), revision); err != nil {
-		t.Fatal(err)
-	}
-	return id
 }

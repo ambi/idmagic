@@ -47,7 +47,7 @@ func newLifecycleFixture(t *testing.T, status idmdomain.UserStatus) *lifecycleFi
 			UserRepo:                f.users, AgentRepo: f.agents,
 			Emit: func(event spec.DomainEvent) error { *f.events = append(*f.events, event); return nil },
 		},
-		Actor: "lifecycle-workflow",
+		Actor: "scim",
 	}
 	return f
 }
@@ -88,8 +88,8 @@ func TestStoppingAUserWithoutTheRevocationReactorFails(t *testing.T) {
 	}
 }
 
-//spec:covers EX-IDMANAGEMENT-081-02: ワークフローの disable_user が IdManagement の無効化を通り、User を Disabled にして UserDisabled を発行し、所有する Agent を Disabled にすること。
-func TestWorkflowDisableStopsTheUserAndTheAgentsTheyOwn(t *testing.T) {
+//spec:covers REQ-IDMANAGEMENT-081: 管理 API の外のモジュールからの無効化が IdManagement の無効化を通り、User を Disabled にして UserDisabled を発行し、所有する Agent を Disabled にすること。
+func TestModuleDisableStopsTheUserAndTheAgentsTheyOwn(t *testing.T) {
 	f := newLifecycleFixture(t, idmdomain.UserStatusActive)
 	changed, err := f.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow)
 	if err != nil || !changed {
@@ -112,8 +112,8 @@ func TestWorkflowDisableStopsTheUserAndTheAgentsTheyOwn(t *testing.T) {
 	}
 }
 
-// 削除予約中の User は IdManagement が無効化を拒否する。ワークフローの手順としては変更なしである。
-func TestWorkflowDisableLeavesAPendingDeletionUserUnchanged(t *testing.T) {
+// 削除予約中の User は IdManagement が無効化を拒否する。呼び出したモジュールには変更なしと返す。
+func TestModuleDisableLeavesAPendingDeletionUserUnchanged(t *testing.T) {
 	f := newLifecycleFixture(t, idmdomain.UserStatusPendingDeletion)
 	changed, err := f.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow)
 	if err != nil || changed {

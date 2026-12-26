@@ -71,12 +71,12 @@ Primary actor: `TenantAdministrator`
 
 - Given Application "app-1" に有効な ProvisioningConnection が存在する
 - And User "ユーザー-1" は "app-1" に割り当て済みで、下流に存在する
-- When LifecycleWorkflow のような、イベント同期を呼ばない経路が "ユーザー-1" を無効化する
+- When イベント同期を呼ばない経路が "ユーザー-1" を無効化する
 - Then 次のインクリメンタル同期が `operation=deactivate` の `ProvisioningTask` を作成し、`worker` が下流へ反映する
 
 ## Rule: REQ-PLATFORM-004 周囲資格情報による状態変更は同一オリジンと CSRF トークンを必要とする
 
-参加するモジュール: Authentication、Application、Authorization、DataKeys、IdGovernance、IdManagement、Jobs、OAuth2、Provisioning、Saml、SharedSignals、SigningKeys、Tenancy、WorkloadIdentity、WsFederation
+参加するモジュール: Authentication、Application、Authorization、DataKeys、IdManagement、Jobs、OAuth2、Provisioning、Saml、SharedSignals、SigningKeys、Tenancy、WorkloadIdentity、WsFederation
 
 Primary actor: `AuthenticatedBrowserUser`
 
@@ -97,7 +97,7 @@ Primary actor: `AuthenticatedBrowserUser`
 
 ## Rule: REQ-PLATFORM-005 汎用 API の JSON リクエストボディは上限内で前方互換にデコードされる
 
-参加するモジュール: ApiTokens、Application、Authentication、Authorization、IdGovernance、IdManagement、OAuth2、Provisioning、Saml、SharedSignals、Tenancy、WorkloadIdentity、WsFederation
+参加するモジュール: ApiTokens、Application、Authentication、Authorization、IdManagement、OAuth2、Provisioning、Saml、SharedSignals、Tenancy、WorkloadIdentity、WsFederation
 
 Primary actor: `APIConsumer`
 

@@ -64,10 +64,6 @@ import type {
   WsFedClaimMappingRule,
   WsFedRelyingParty,
   WsFedTokenType,
-  AdminLifecycleWorkflow,
-  WorkflowAction,
-  WorkflowTrigger,
-  WorkflowRun,
   AttributeMappingRule,
   DeprovisionPolicy,
   GroupPushConfig,
@@ -510,85 +506,6 @@ export const groupExports = exportCollection('/api/admin/v1/groups/exports')
 // メンバーエクスポートは特定グループ配下 (per-group)。group_id を束ねた ExportCollection を返す。
 export function groupMemberExports(groupId: string): ExportCollection {
   return exportCollection(`/api/admin/v1/groups/${encodeURIComponent(groupId)}/members/exports`)
-}
-
-export type LifecycleWorkflowInput = {
-  expected_revision?: number
-  name: string
-  description?: string
-  trigger: WorkflowTrigger
-  actions: WorkflowAction[]
-}
-export async function listLifecycleWorkflows(): Promise<AdminLifecycleWorkflow[]> {
-  return (
-    await request<{ workflows: AdminLifecycleWorkflow[] }>('/api/admin/v1/lifecycle-workflows')
-  ).workflows
-}
-export async function getLifecycleWorkflow(id: string): Promise<AdminLifecycleWorkflow> {
-  return request(`/api/admin/v1/lifecycle-workflows/${encodeURIComponent(id)}`)
-}
-export async function createLifecycleWorkflow(
-  csrfToken: string,
-  input: LifecycleWorkflowInput,
-): Promise<AdminLifecycleWorkflow> {
-  return request('/api/admin/v1/lifecycle-workflows', adminRequest(csrfToken, 'POST', input))
-}
-export async function updateLifecycleWorkflow(
-  csrfToken: string,
-  id: string,
-  input: LifecycleWorkflowInput,
-): Promise<AdminLifecycleWorkflow> {
-  return request(
-    `/api/admin/v1/lifecycle-workflows/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'PUT', input),
-  )
-}
-export async function setLifecycleWorkflowState(
-  csrfToken: string,
-  id: string,
-  state: 'enable' | 'disable',
-  expected_revision: number,
-): Promise<AdminLifecycleWorkflow> {
-  return request(
-    `/api/admin/v1/lifecycle-workflows/${encodeURIComponent(id)}/${state}`,
-    adminRequest(csrfToken, 'POST', { expected_revision }),
-  )
-}
-export async function deleteLifecycleWorkflow(
-  csrfToken: string,
-  id: string,
-  expected_revision: number,
-): Promise<void> {
-  await request(
-    `/api/admin/v1/lifecycle-workflows/${encodeURIComponent(id)}`,
-    adminRequest(csrfToken, 'DELETE', { expected_revision }),
-  )
-}
-export async function dryRunLifecycleWorkflow(
-  csrfToken: string,
-  id: string,
-  targetUserID: string,
-): Promise<{ steps: { action_kind: string; would_change: string; reason?: string }[] }> {
-  return request(
-    `/api/admin/v1/lifecycle-workflows/${encodeURIComponent(id)}/dry-run`,
-    adminRequest(csrfToken, 'POST', { target_user_id: targetUserID }),
-  )
-}
-export async function listLifecycleWorkflowRuns(id: string): Promise<WorkflowRun[]> {
-  return (
-    await request<{ runs: WorkflowRun[] }>(
-      `/api/admin/v1/lifecycle-workflows/${encodeURIComponent(id)}/runs`,
-    )
-  ).runs
-}
-export async function retryLifecycleWorkflowRun(
-  csrfToken: string,
-  id: string,
-): Promise<WorkflowRun> {
-  return request(
-    `/api/admin/v1/lifecycle-workflow-runs/${encodeURIComponent(id)}/retry`,
-    adminRequest(csrfToken, 'POST'),
-  )
 }
 
 // MCP resource server (RFC 9728 / RFC 8707) の管理 API クライアント。

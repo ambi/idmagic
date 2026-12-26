@@ -4,7 +4,6 @@ import { describe, expect, it } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminDashboardPage, DashboardMetricCard, SecurityTaskCard } from './AdminDashboardPage'
 import { adminDashboardDictionary } from './AdminDashboardPage.i18n'
-import { friendlyEventName } from '../admin-audit-events/eventNames'
 
 const baseProps = {
   actorUsername: 'taro',
@@ -41,26 +40,6 @@ describe('AdminDashboardPage', () => {
       'href',
       '/admin/sign-in-policy',
     )
-  })
-
-  it('localizes lifecycle-workflow audit event names without using the fallback formatter', () => {
-    const expectedJapaneseNames = {
-      LifecycleWorkflowCreated: 'ライフサイクルワークフローの作成',
-      LifecycleWorkflowUpdated: 'ライフサイクルワークフローの更新',
-      LifecycleWorkflowDeleted: 'ライフサイクルワークフローの削除',
-      LifecycleWorkflowEnabled: 'ライフサイクルワークフローの有効化',
-      LifecycleWorkflowDisabled: 'ライフサイクルワークフローの無効化',
-      LifecycleWorkflowRunStarted: 'ライフサイクルワークフローの実行開始',
-      LifecycleWorkflowRunSucceeded: 'ライフサイクルワークフローの実行成功',
-      LifecycleWorkflowRunFailed: 'ライフサイクルワークフローの実行失敗',
-      LifecycleWorkflowRunPartiallyFailed: 'ライフサイクルワークフローの実行一部失敗',
-      LifecycleWorkflowRunCanceled: 'ライフサイクルワークフローの実行キャンセル',
-      LifecycleWorkflowStepFailed: 'ライフサイクルワークフローのステップ失敗',
-    }
-
-    for (const [eventType, expectedName] of Object.entries(expectedJapaneseNames)) {
-      expect(friendlyEventName(eventType, 'ja')).toBe(expectedName)
-    }
   })
 })
 

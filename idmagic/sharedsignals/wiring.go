@@ -35,18 +35,12 @@ func NewUserRevocationEpochRepository() ssports.UserRevocationEpochRepository {
 	return db_memory.NewUserRevocationEpochRepository()
 }
 
-func NewSsfStreamRepository() ssports.SsfStreamRepository { return db_memory.NewSsfStreamRepository() }
-
 func NewSsfTransmitterConfigRepository() ssports.SsfTransmitterConfigRepository {
 	return db_memory.NewSsfTransmitterConfigRepository()
 }
 
 func NewSsfReceiverConfigRepository() ssports.SsfReceiverConfigRepository {
 	return db_memory.NewSsfReceiverConfigRepository()
-}
-
-func NewSecurityEventDeliveryRepository() ssports.SecurityEventDeliveryRepository {
-	return db_memory.NewSecurityEventDeliveryRepository()
 }
 
 func NewReceivedSecurityEventRepository() ssports.ReceivedSecurityEventRepository {

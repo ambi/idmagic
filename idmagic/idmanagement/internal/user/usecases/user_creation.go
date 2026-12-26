@@ -78,7 +78,7 @@ func createUser(ctx context.Context, deps AdminUserDeps, in newUser, now time.Ti
 		return nil, err
 	}
 	defer reservation.Release(ctx)
-	if err := captureUserMutation(ctx, deps, nil, &user, nil, now); err != nil {
+	if err := saveUserChange(ctx, deps, nil, &user, nil); err != nil {
 		return nil, err
 	}
 	reservation.Keep()

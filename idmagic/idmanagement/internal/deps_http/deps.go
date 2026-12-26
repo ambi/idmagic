@@ -37,11 +37,10 @@ type Deps struct {
 	support.Deps
 	*support.Authenticator
 
-	UserRepo              userports.UserRepository
-	GroupRepo             groupports.GroupRepository
-	AgentRepo             agentports.AgentRepository
-	UserMutationCommitter userports.UserMutationCommitter
-	ProvisioningNotifier  userports.ProvisioningNotifier
+	UserRepo             userports.UserRepository
+	GroupRepo            groupports.GroupRepository
+	AgentRepo            agentports.AgentRepository
+	ProvisioningNotifier userports.ProvisioningNotifier
 	// GroupProvisioningNotifier reports committed Group mutations to outbound
 	// Provisioning. Separate from ProvisioningNotifier because the two carry
 	// different IdManagement-owned trigger vocabularies.

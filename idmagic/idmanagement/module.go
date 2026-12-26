@@ -16,9 +16,6 @@ import (
 )
 
 // Module は identity-management context が所有する永続化 port の束。
-// LifecycleWorkflow の port は IdGovernance context (idmagic/idgovernance) が所有する。
-// User mutation から governance 側の run 生成へは
-// userports.UserMutationCommitter 境界 port 経由で渡す。
 type Module struct {
 	UserRepo              userports.UserRepository
 	GroupRepo             groupports.GroupRepository
@@ -35,9 +32,6 @@ type Module struct {
 	// GroupMembershipImportCommitter は membership CSV の 1 行を確定する境界 port。
 	// Group 本体の import committer とは変更集合が別なので分けている。
 	GroupMembershipImportCommitter groupports.GroupMembershipImportRowCommitter
-	// UserMutationCommitter は User mutation を確定させる境界 port。IdGovernance が
-	// 実装を注入する。nil のとき admin usecase は UserRepo.Save に fallback する。
-	UserMutationCommitter userports.UserMutationCommitter
 	// ProvisioningNotifier は outbound Provisioning の境界 port。
 	// nil のとき outbound provisioning は未配線として何もしない。
 	ProvisioningNotifier userports.ProvisioningNotifier

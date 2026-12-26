@@ -1,24 +1,5 @@
 # 組込み既定テンプレート (ja)。テナントは編集できず、上書きの削除で常にここへ戻る
 # 。body_html は <body> 内に入る fragment で、文書外枠はレンダラが供給する。
-access_review_request:
-  subject: "{{product_name}} アクセスの見直しのお願い"
-  body_text: |
-    {{user_display_name}} さん
-
-    「{{review_name}}」でアクセスの継続利用を確認してください。
-    回答期限: {{due_at}}
-    未回答時の処置: {{default_decision}}（retain は維持、revoke は失効）
-    アカウントポータルの「アクセスの見直し」から回答してください。
-    確定した判断は変更できず、期限後に適用されます。
-
-    {{tenant_display_name}}
-  body_html: |
-    <p>{{user_display_name}} さん</p>
-    <p>「{{review_name}}」でアクセスの継続利用を確認してください。</p>
-    <p>回答期限: {{due_at}}<br>未回答時の処置: {{default_decision}}（retain は維持、revoke は失効）</p>
-    <p>アカウントポータルの「アクセスの見直し」から回答してください。確定した判断は変更できず、期限後に適用されます。</p>
-    <p>{{tenant_display_name}}</p>
-
 password_reset:
   subject: "{{product_name}} のパスワード再設定"
   body_text: |
@@ -125,20 +106,6 @@ agent_action_approval_request:
     <p><a href="{{approval_url}}" style="color:#1d4fd8;">承認要求を確認する</a></p>
     <p style="color:#475569;font-size:13px;">この要求は {{expires_in_minutes}} 分で期限切れになります。心当たりがない場合は拒否するか、期限切れにしてください。</p>
     <p style="color:#475569;font-size:13px;">{{tenant_display_name}}</p>
-
-lifecycle_workflow_notification:
-  subject: "{{product_name}} からのお知らせ"
-  body_text: |
-    {{user_display_name}} さん
-
-    {{tenant_display_name}} の管理者が設定した通知「{{notification_key}}」をお送りします。
-    詳しい内容は管理者にお問い合わせください。
-
-    {{product_name}}
-  body_html: |
-    <p>{{user_display_name}} さん</p>
-    <p>{{tenant_display_name}} の管理者が設定した通知「{{notification_key}}」をお送りします。詳しい内容は管理者にお問い合わせください。</p>
-    <p style="color:#475569;font-size:13px;">{{product_name}}</p>
 
 provisioning_connection_quarantined:
   subject: "[{{product_name}}] プロビジョニング接続を隔離しました"

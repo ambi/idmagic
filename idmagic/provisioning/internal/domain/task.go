@@ -46,8 +46,8 @@ func (o ProvisioningOperation) Valid() bool {
 
 // ProvisioningTaskStatus is a ProvisioningTaskLifecycle state
 // (docs/modules/provisioning/ states.ProvisioningTaskLifecycle). in_flight is
-// held for the whole duration of the underlying Jobs-level attempt retry loop
-// (WorkflowRunLifecycle precedent); there is no separate non-terminal "failed" status.
+// held for the whole duration of the underlying Jobs-level attempt retry loop;
+// there is no separate non-terminal "failed" status.
 type ProvisioningTaskStatus string
 
 const (

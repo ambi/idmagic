@@ -38,7 +38,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
@@ -142,7 +141,6 @@ type EventLog = testing_http.EventLog
 // その option を渡していないことを意味する。
 type Stack struct {
 	Idempotency          *idempotency.Ledger
-	IdGovernance         idgovernance.Module
 	Echo                 *echo.Echo
 	Events               *EventLog
 	Tenants              tenantports.TenantRepository
@@ -509,14 +507,6 @@ func WithSCIM() Option {
 		b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
 		b.stack.Quotas = b.deps.Tenancy.QuotaRepo
 		b.stack.SCIMReferences = b.deps.Sourcing.ScimRepo
-	}
-}
-
-// WithAccessReviews は正式な管理と本人の見直し API を同じ保存先へ配線する。
-func WithAccessReviews() Option {
-	return func(b *builder) {
-		b.stack.IdGovernance = idgovernance.NewMemoryModule(b.stack.Users)
-		b.deps.IdGovernance = b.stack.IdGovernance
 	}
 }
 

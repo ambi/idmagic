@@ -1,7 +1,7 @@
 // Package template は通知メールの組込み既定カタログ、差し込み変数のレンダラ、
 // locale 解決、およびそれらを束ねる Notifier を所有する。
 //
-// 送信は Authentication / IdManagement / IdGovernance の 3 context から起きるため、
+// 送信は 複数の context から起きるため、
 // 文面解決は特定の context ではなく shared に置く。テナント上書きの永続化は Tenancy が
 // 所有し、本パッケージは ports.TenantNotificationSource だけを知る。
 package template

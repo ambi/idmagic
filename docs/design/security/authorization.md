@@ -37,7 +37,6 @@ API アクセストークンの語彙には含めず、管理者だけがクラ�
 | Application | `applications:*`、`account:applications_read` |
 | Audit | `audit:read` |
 | Authentication | `sessions:*`、`users:write`、`audit:read` |
-| IdGovernance | `lifecycle-workflows:*` |
 | IdManagement | `users:*`、`groups:*`、`agents:*` |
 | Jobs | `jobs:read`、`jobs:cancel` |
 | OAuth2 | `oauth-clients:*`、`consents:*`、`mcp-resource-servers:*` |

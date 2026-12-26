@@ -1,5 +1,5 @@
 // Package memory implements the Provisioning module's repositories
-// in-memory (demo/test use, mirrors idmagic/idgovernance/db_memory).
+// in-memory (demo/test use).
 package db_memory
 
 import (

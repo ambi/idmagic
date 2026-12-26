@@ -108,6 +108,13 @@ enum ApplicationStatus {
 }
 
 
+@doc("割り当ての表示範囲。")
+enum AssignmentVisibility {
+  visible: "visible",
+  hidden: "hidden",
+}
+
+
 @doc("Application が使う唯一のプロトコル。作成後は変えられない。")
 enum ApplicationProtocolType {
   oidc: "oidc",

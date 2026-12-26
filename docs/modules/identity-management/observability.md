@@ -11,7 +11,7 @@ IdManagement の変更は、性質の違う三つの経路で外へ知らせる�
 | --- | --- | --- | --- |
 | ドメインイベントの配信点 | 管理 API とセルフサービス API の操作、ジョブの状態の変化 | Aggregate を保存した後に、ユースケースが `Emit` を呼ぶ | 監査への変換と追記の失敗を API と Worker の指標とログへ残し、操作の結果を変えない |
 | CSV の行の監査の記録 | CSV のインポートの適用 | 行の Aggregate と同じトランザクションで、監査の表へ直接書く | 行ごと確定しない |
-| 境界のポート | User の変更（`UserMutationCommitter`、`ProvisioningNotifier`）、Group の変更（Group の `ProvisioningNotifier`） | ワークフローの実行は User の保存と同じトランザクションで確定する。下流への通知は保存の後に呼ぶ | ワークフローは保存ごと確定しない。User の通知の失敗はログに残して成功を返し、Group の通知の失敗はエラーを返す（REQ-IDMANAGEMENT-064） |
+| 境界のポート | User の変更（`ProvisioningNotifier`）、Group の変更（Group の `ProvisioningNotifier`） | 下流への通知は保存の後に呼ぶ | User の通知の失敗はログに残して成功を返し、Group の通知の失敗はエラーを返す（REQ-IDMANAGEMENT-064） |
 
 ## ドメインイベントの配信点
 

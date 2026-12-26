@@ -260,7 +260,6 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | Audit | `internal` | `idmagic/audit/ports`, `idmagic/audit/domain` |
 | Frontend | `HTTP` | なし |
 | IdManagement | `internal` | `idmagic/idmanagement/domain`, `idmagic/idmanagement/user/domain`, `idmagic/idmanagement/user/ports`, `idmagic/idmanagement/group/domain`, `idmagic/idmanagement/group/ports`, `idmagic/idmanagement/agent/domain`, `idmagic/idmanagement/agent/ports`, `idmagic/idmanagement/agent/usecases` |
-| IdGovernance | `internal` | なし |
 | Sourcing | `internal` | `idmagic/sourcing/scim/ports`, `idmagic/sourcing/directory/ports` |
 | DirectoryConnector | `internal` | `idmagic/directoryconnector/testing_connector`, `idmagic/directoryconnector/testing_openldap`, `idmagic/directoryconnector/testing_sambaad` |
 | Provisioning | `internal` | `idmagic/provisioning/testing_scim` |
@@ -296,7 +295,7 @@ MCP Gateway の実行ファイルには、間接の依存も含めて、McpGatew
 状態の所有者が通知の語彙とポートを公開し、通知を受けるモジュールがそれを実装する同期の呼び出しである。
 ポートが所有者の公開契約に含まれ、受ける側が実装するので、公開イベントによる関係ではない。
 所有者の保存と受ける側の作業を同じトランザクションで確定するか、所有者の確定の後に受ける側が自分のトランザクションで作業を作るかは、ポートの契約が定める。
-現在の通知は、主体の変更から LifecycleWorkflow の実行と下流へのプロビジョニングへの二つであり、契約は [IdManagement の責務と境界](../../modules/identity-management/README.md#責務と境界)が定める。
+現在の通知は、主体の変更から下流へのプロビジョニングへの通知だけであり、契約は [IdManagement の責務と境界](../../modules/identity-management/README.md#責務と境界)が定める。
 
 **監査の事実は、組み立て地点に 1 つだけある配信点を通る。**
 共通の起動処理が組み立てる発行の閉包が、イベントの出力先への出力、アカウントのセキュリティ通知のディスパッチ、監査記録の追記を順に行う。

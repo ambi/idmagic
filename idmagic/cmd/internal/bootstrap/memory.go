@@ -15,13 +15,10 @@ import (
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/datakeys"
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/jobs"
-	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/provisioning"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/ambi/idmagic/idmagic/saml"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
@@ -64,19 +61,13 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 	idmModule := idmanagement.NewMemoryModule()
 	authnModule := authentication.NewMemoryModule(idmModule.UserRepo)
 	idmModule = idmModule.WithMemoryImports(authnModule.PasswordHistoryRepo, tenancyModule.QuotaRepo, auditModule.AuditEventRepo)
-	userRepo := idmModule.UserRepo
 	jobsModule := jobs.NewMemoryModule()
-	// 投入は実行の記録の排他の中で行うので、取り消しと投入はどちらか先に確定した側に従う。
-	governanceModule := idgovernance.NewMemoryModule(userRepo).WithMemoryJobs(func(emit func(spec.DomainEvent)) jobsports.Enqueuer {
-		return jobs.NewEnqueuer(jobsModule.Repo, tenancyModule.QuotaRepo, emit)
-	})
 	wsFedModule := wsfederation.NewMemoryModule()
 	signInPolicyModule := signinpolicy.NewMemoryModule()
 	applicationModule := application.NewMemoryModule().WithMemoryMicrosoft365(wsFedModule.CreateMemoryEntra, tenancyModule.QuotaRepo)
 	assignmentRepo := applicationModule.AssignmentRepo
 	provisioningModule := provisioning.NewMemoryModule()
 	applicationModule.ProvisioningNotifier = provisioningModule.AssignmentNotifier(assignmentRepo)
-	idmModule.UserMutationCommitter = governanceModule.UserMutationCommitter
 	idmModule.ProvisioningNotifier = provisioningModule.UserNotifier(assignmentRepo)
 	idmModule.GroupProvisioningNotifier = provisioningModule.GroupNotifier(assignmentRepo)
 	// CIMD の解決のイベントの発行先は NewEmitFunc の後で cmd/idmagic/server.go が結ぶ。
@@ -90,7 +81,6 @@ func assembleMemory(cfg SharedConfig) (*Dependencies, error) {
 		},
 		Tenancy:          tenancyModule,
 		IdManagement:     idmModule,
-		IdGovernance:     governanceModule,
 		Authentication:   authnModule,
 		OAuth2:           oauth2Module,
 		SigningKeys:      signingkeys.Module{KeyStore: selectKeyStore(cfg, keyStore)},

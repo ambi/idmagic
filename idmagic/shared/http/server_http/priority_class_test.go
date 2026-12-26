@@ -110,7 +110,6 @@ func TestClassifyRouteAssignsTheDeclaredClasses(t *testing.T) {
 		{"/api/admin/v1/users/imports", support.ClassManagementBulk},
 		{"/api/admin/v1/groups/:group_id/members/exports", support.ClassManagementBulk},
 		{"/api/admin/v1/groups/:group_id/dynamic-rule/preview", support.ClassManagementBulk},
-		{"/api/admin/v1/lifecycle-workflows/:workflow_id/dry-run", support.ClassManagementBulk},
 		{"/api/admin/v1/applications/:id/provisioning/full-resync", support.ClassManagementBulk},
 		{"/api/account/v1/data-export", support.ClassManagementBulk},
 		// 監査イベントの一件取得は走査しないので、一覧と同じクラスにはしない。

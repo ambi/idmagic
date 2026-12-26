@@ -23,7 +23,6 @@ import (
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	"github.com/ambi/idmagic/idmagic/datakeys"
-	"github.com/ambi/idmagic/idmagic/idgovernance"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -76,7 +75,6 @@ type Deps struct {
 	// Deprecated: テスト用の互換入力。bootstrap は IdManagement.Module の保存先を設定する。
 	AttrSchemaRepo userports.TenantUserAttributeSchemaRepository
 	IdManagement   idmanagement.Module
-	IdGovernance   idgovernance.Module
 	// Deprecated: IdManagement.Module への移行中のテスト用互換入力。bootstrap は IdManagement.Module のみを設定する。
 	UserRepo       userports.UserRepository
 	GroupRepo      groupports.GroupRepository
@@ -455,15 +453,6 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 		})
 
 	d.IdManagement.RegisterRoutes(g, idmRoutes)
-
-	d.IdGovernance.RegisterRoutes(g, idgovernance.RouteDeps{
-		AgentRepo: d.IdManagement.AgentRepo,
-		Deps:      d.Deps, Authenticator: authenticator,
-		UserRepo: d.IdManagement.UserRepo, GroupRepo: d.IdManagement.GroupRepo,
-		ApplicationRepo: d.Application.Repo, AssignmentRepo: d.Application.AssignmentRepo,
-		Notifier:       d.Notification.Notifier,
-		AttrSchemaRepo: d.IdManagement.AttrSchemaRepo,
-	})
 
 	d.Tenancy.RegisterRoutes(g, tenancy.RouteDeps{
 		Deps:                  d.Deps,

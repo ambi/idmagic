@@ -227,7 +227,6 @@ func Run() error {
 		},
 		Tenancy:          deps.Tenancy,
 		IdManagement:     deps.IdManagement,
-		IdGovernance:     deps.IdGovernance,
 		Authentication:   deps.Authentication,
 		Notification:     deps.Notification,
 		OAuth2:           deps.OAuth2,

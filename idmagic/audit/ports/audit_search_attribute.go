@@ -149,27 +149,6 @@ var AuditSearchRegistry = map[string]AuditSearchAttribute{
 		AllowedOperators: []AuditFilterOperator{OpEq, OpIn},
 		UIVisible:        true,
 	},
-	"workflow.id": {
-		Field:            "workflow.id",
-		RawStorable:      true,
-		Transform:        TransformNone,
-		AllowedOperators: []AuditFilterOperator{OpEq, OpIn},
-		UIVisible:        true,
-	},
-	"workflow_run.id": {
-		Field:            "workflow_run.id",
-		RawStorable:      true,
-		Transform:        TransformNone,
-		AllowedOperators: []AuditFilterOperator{OpEq, OpIn},
-		UIVisible:        true,
-	},
-	"workflow_step.id": {
-		Field:            "workflow_step.id",
-		RawStorable:      true,
-		Transform:        TransformNone,
-		AllowedOperators: []AuditFilterOperator{OpEq, OpIn},
-		UIVisible:        true,
-	},
 	// 委譲の軸 (REQ-AUDIT-005 / REQ-AUDIT-006)。エージェントが利用者を代行した操作を、
 	// 利用者本人の操作と区別して引くための軸。値はいずれも不透明な識別子か列挙値で、
 	// ユーザー名は含まない。

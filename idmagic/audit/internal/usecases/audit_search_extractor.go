@@ -116,9 +116,6 @@ func ExtractSearchAttributes(rec *auditports.AuditEventRecord) map[string][]stri
 	set("request.id", payloadString(rec.Payload, "requestId"))
 	set("actor.username", payloadString(rec.Payload, "username"))
 	set("client.ip", payloadString(rec.Payload, "ip"))
-	set("workflow.id", payloadString(rec.Payload, "workflowId"))
-	set("workflow_run.id", payloadString(rec.Payload, "runId"))
-	set("workflow_step.id", payloadNumberString(rec.Payload, "stepIndex"))
 	setAll("delegation.actor", payloadStrings(rec.Payload, "actorChain"))
 	set("delegation.depth", delegationDepth(rec.Payload))
 	set("delegation.mode", payloadString(rec.Payload, "delegationMode"))
@@ -194,8 +191,7 @@ func payloadStrings(payload map[string]any, key string) []string {
 }
 
 // payloadNumberString reads a JSON number field (decoded as float64 by
-// encoding/json into map[string]any) and renders it as an integer string,
-// e.g. WorkflowStepFailed.stepIndex for the workflow_step.id search attribute.
+// encoding/json into map[string]any) and renders it as an integer string.
 func payloadNumberString(payload map[string]any, key string) string {
 	if payload == nil {
 		return ""

@@ -36,7 +36,6 @@ const MODULES = [
   { module: 'authorization', backend: 'idmagic/accesscontrol' },
   { module: 'claim-mapping', backend: 'idmagic/claimmapping' },
   { module: 'data-keys', backend: 'idmagic/datakeys' },
-  { module: 'identity-governance', backend: 'idmagic/idgovernance' },
   { module: 'jobs', backend: 'idmagic/jobs' },
   { module: 'oauth2', backend: 'idmagic/oauth2' },
   { module: 'provisioning', backend: 'idmagic/provisioning' },

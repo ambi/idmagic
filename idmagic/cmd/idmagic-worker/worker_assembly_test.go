@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"slices"
 	"testing"
 	"time"
 
@@ -35,32 +34,6 @@ func TestWorkerRegistersAHandlerForEveryJobKind(t *testing.T) {
 	if len(missing) > 0 {
 		t.Fatalf("job kinds without a handler: %v", missing)
 	}
-}
-
-// TestWorkerRunsTheLifecycleWorkflowOfANewUser は、公開 API で作ったワークフローの実行を、
-// worker の投入のループと実行のハンドラーが進め、新しい User をグループへ加えることを確かめる。
-func TestWorkerRunsTheLifecycleWorkflowOfANewUser(t *testing.T) {
-	s := newWorkerStack(t, provisioning.NewTargetClient)
-	group := s.adminRequest(t, http.MethodPost, "/groups", map[string]any{"name": "Joiners"}, http.StatusCreated)
-	groupID := group["id"].(string)
-	workflow := s.adminRequest(t, http.MethodPost, "/lifecycle-workflows", map[string]any{
-		"name": "Joiner", "trigger": map[string]any{"kind": "user_created"},
-		"actions": []map[string]any{{"kind": "add_group_member", "group_id": groupID}},
-	}, http.StatusCreated)
-	workflowPath := "/lifecycle-workflows/" + workflow["id"].(string)
-	enabled := s.adminRequest(t, http.MethodPost, workflowPath+"/enable", map[string]any{"expected_revision": 1}, http.StatusOK)
-	// パッケージのテストは同じ DB を使うので、後のテストで作る User に、このワークフローを効かせない。
-	t.Cleanup(func() {
-		s.adminRequest(t, http.MethodPost, workflowPath+"/disable", map[string]any{"expected_revision": enabled["current_revision"]}, http.StatusOK)
-	})
-	s.startWorker(t, provisioning.NewTargetClient, newTestClock())
-	user := s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "joiner", "password": "joiner-password-1234"}, http.StatusCreated)
-	userID := user["id"].(string)
-	var groups map[string]any
-	eventually(t, 10*time.Second, func() bool {
-		groups = s.adminRequest(t, http.MethodGet, "/users/"+userID+"/groups", nil, http.StatusOK)
-		return containsID(groups, groupID)
-	}, func() string { return fmt.Sprintf("user groups=%v, want %s", groups, groupID) })
 }
 
 // TestWorkerReconcilesAnAssignmentMadeWithoutAnEvent は、イベントを伴わずに保存された割り当てを、
@@ -155,74 +128,4 @@ func TestWorkerAttemptsTheDeliveryOfAStreamedAuditEvent(t *testing.T) {
 		got := deliveries()
 		return len(got) == 1 && got[0].AttemptCount > 0
 	}, func() string { return fmt.Sprintf("delivery was not attempted: %+v", deliveries()[0]) })
-}
-
-func containsID(list map[string]any, id string) bool {
-	for _, values := range list {
-		entries, ok := values.([]any)
-		if !ok {
-			continue
-		}
-		if slices.ContainsFunc(entries, func(entry any) bool {
-			m, ok := entry.(map[string]any)
-			return ok && m["id"] == id
-		}) {
-			return true
-		}
-	}
-	return false
-}
-
-//spec:covers REQ-IDGOVERNANCE-021, REQ-IDGOVERNANCE-022, REQ-IDGOVERNANCE-023: 公開 API で準備した見直しを、本番の worker の組み立てが開始し、確認担当者の公開 API での判断を期限後に適用して、グループの所属を外す。
-func TestAccessReviewRunsFromPublicSetupThroughTheWorker(t *testing.T) {
-	s := newWorkerStack(t, provisioning.NewTargetClient)
-	group := s.adminRequest(t, http.MethodPost, "/groups", map[string]any{"name": "Reviewed group"}, http.StatusCreated)
-	groupID := group["id"].(string)
-	member := s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "reviewed-member", "password": "reviewed-member-1234"}, http.StatusCreated)
-	memberID := member["id"].(string)
-	reviewer := s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "group-reviewer", "password": "group-reviewer-1234"}, http.StatusCreated)
-	reviewerID := reviewer["id"].(string)
-	s.adminRequest(t, http.MethodPost, "/groups/"+groupID+"/members/"+memberID, nil, http.StatusNoContent)
-	if groups := s.adminRequest(t, http.MethodGet, "/users/"+memberID+"/groups", nil, http.StatusOK); !containsID(groups, groupID) {
-		t.Fatalf("member groups=%v, want the membership under review", groups)
-	}
-	clock := newTestClock()
-	plan := s.adminRequest(t, http.MethodPost, "/access-review-plans", map[string]any{
-		"name": "Group access", "target_kind": "group_membership", "resource_ids": []string{groupID},
-		"reviewer_id": reviewerID, "fallback_reviewer_id": reviewerID, "default_decision": "retain",
-		"starts_at": clock.Now().Format(time.RFC3339Nano), "duration_days": 1, "recurrence_days": 0, "enabled": true,
-	}, http.StatusCreated)
-	reviewsPath := "/access-review-plans/" + plan["id"].(string) + "/reviews"
-	s.startWorker(t, provisioning.NewTargetClient, clock)
-
-	var reviews map[string]any
-	eventually(t, 5*time.Second, func() bool {
-		reviews = s.adminRequest(t, http.MethodGet, reviewsPath, nil, http.StatusOK)
-		list, _ := reviews["reviews"].([]any)
-		return len(list) == 1
-	}, func() string { return fmt.Sprintf("worker did not start the review: %v", reviews) })
-	reviewerSession := s.session(t, reviewerID)
-	mine := s.request(t, reviewerSession, http.MethodGet, "/account/v1/access-reviews", nil, http.StatusOK)
-	review := mine["reviews"].([]any)[0].(map[string]any)
-	item := review["items"].([]any)[0].(map[string]any)
-	if review["status"] != "open" || item["subject_id"] != memberID || item["resource_id"] != groupID {
-		t.Fatalf("reviewer's review=%v, want the open review of the member", review)
-	}
-	s.request(t, reviewerSession, http.MethodPost, "/account/v1/access-reviews/"+review["id"].(string)+"/items/"+item["id"].(string), map[string]any{"decision": "revoke"}, http.StatusOK)
-
-	clock.Advance(48 * time.Hour)
-	var result map[string]any
-	eventually(t, 5*time.Second, func() bool {
-		reviews = s.adminRequest(t, http.MethodGet, reviewsPath, nil, http.StatusOK)
-		result = reviews["reviews"].([]any)[0].(map[string]any)
-		return result["status"] == "completed"
-	}, func() string { return fmt.Sprintf("worker did not apply the review after its deadline: %v", result) })
-	applied := result["items"].([]any)[0].(map[string]any)
-	if applied["decision"] != "revoke" || applied["decided_by"] != reviewerID || applied["outcome"] != "revoked" || applied["error_code"] != "" {
-		t.Fatalf("applied item=%v, want the reviewer's revoke applied", applied)
-	}
-	groups := s.adminRequest(t, http.MethodGet, "/users/"+memberID+"/groups", nil, http.StatusOK)
-	if containsID(groups, groupID) {
-		t.Fatalf("member groups=%v, want the reviewed membership removed", groups)
-	}
 }

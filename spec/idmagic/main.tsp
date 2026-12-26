@@ -35,8 +35,6 @@ import "./modules/provisioning/models.tsp";
 import "./modules/provisioning/main.tsp";
 import "./modules/sourcing/models.tsp";
 import "./modules/sourcing/main.tsp";
-import "./modules/identity-governance/models.tsp";
-import "./modules/identity-governance/main.tsp";
 import "./modules/workloadidentity/models.tsp";
 import "./modules/workloadidentity/main.tsp";
 import "./modules/sharedsignals/models.tsp";

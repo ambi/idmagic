@@ -41,7 +41,6 @@ const EARS_MODULES = new Set<string>([
   'sharedsignals',
   'signing-keys',
   'application',
-  'identity-governance',
   'jobs',
   'provisioning',
   'upstream-oauth',

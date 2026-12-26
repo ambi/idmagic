@@ -214,7 +214,7 @@ func (m Module) RegisterJobHandlers(registry jobsports.HandlerRegistrar, d JobHa
 }
 
 // LifecycleDeps は、User を止める、削除する操作が、ほかのモジュールから受け取る依存である。
-// 管理 API と、管理 API の外（LifecycleWorkflow、SCIM の取り込み、保持期間の掃除）の経路が同じ集合を使う。
+// 管理 API と、管理 API の外（SCIM の取り込み、保持期間の掃除）の経路が同じ集合を使う。
 type LifecycleDeps struct {
 	AttrSchemaRepo          userports.TenantUserAttributeSchemaRepository
 	QuotaRepo               tenantports.QuotaRepository
@@ -233,7 +233,7 @@ type LifecycleDeps struct {
 // UserLifecycleCommands は、管理 API の外から User を止める操作である。組み立ての地点が名前で受け取れるよう公開する。
 type UserLifecycleCommands = userusecases.UserLifecycleCommands
 
-// UserLifecycleCommands は、管理 API の外から User を止める、必須操作を設定する、削除を予約する操作を返す。
+// UserLifecycleCommands は、管理 API の外から User を止める、削除を予約する操作を返す。
 // emit は監査のイベントを記録し、revocation は User と所有する Agent を止めたイベントでアクセスを失効させる。
 // actor は監査イベントに残る名前である。revocation が nil なら組み立ての誤りとして panic する。
 func (m Module) UserLifecycleCommands(
@@ -268,16 +268,6 @@ func (m Module) adminUserDeps(d LifecycleDeps, emit func(spec.DomainEvent) error
 		QuotaRepo: d.QuotaRepo,
 		Emit:      emit,
 	}
-}
-
-// GroupMembershipCommands は、管理 API と同じ所属のイベントとプロビジョニングの通知を伴って、Group の所属を
-// 変える操作を返す。actor は監査イベントに残る名前である。
-func (m Module) GroupMembershipCommands(emit func(spec.DomainEvent) error, actor string) groupusecases.GroupMembershipCommands {
-	return groupusecases.GroupMembershipCommands{Actor: actor, Deps: groupusecases.AdminGroupDeps{
-		GroupRepo: m.GroupRepo, UserRepo: m.UserRepo,
-		ProvisioningNotifier: m.GroupProvisioningNotifier,
-		Emit:                 emit,
-	}}
 }
 
 // PurgeExpiredCSVArtifacts は保持期間を過ぎた CSV の成果物を削除し、削除した件数を返す。
@@ -357,7 +347,6 @@ func (m Module) httpDeps(d RouteDeps) idmhttp.Deps {
 		UserRepo:                  m.UserRepo,
 		GroupRepo:                 m.GroupRepo,
 		AgentRepo:                 m.AgentRepo,
-		UserMutationCommitter:     m.UserMutationCommitter,
 		ProvisioningNotifier:      m.ProvisioningNotifier,
 		GroupProvisioningNotifier: m.GroupProvisioningNotifier,
 		Reactor:                   requireRevocation(d.Reactor),

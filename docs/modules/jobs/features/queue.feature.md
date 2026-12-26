@@ -55,22 +55,13 @@
 - Then ハンドラーが誤って他テナントの Aggregate ID を渡された
 - Then `handler_execution_context.tenant_id` と対象 Aggregate の `tenant_id` が不一致のため操作が拒否される
 
-## Rule: REQ-JOBS-007 同じ dedup_key の lifecycle_workflow_run は重複して投入されない
+## Rule: REQ-JOBS-007 同じ dedup_key のジョブは重複して投入されない
 
 ### Example: EX-JOBS-007-01 通常経路
 
-- Given テナント "tenant-a" で IdGovernance が `dedup_key="lifecycle-workflow-run:run-1"`、`kind="lifecycle_workflow_run"` の Job を `EnqueueJob` で投入済みである
-- When IdGovernance が同じ `dedup_key` で再度 `EnqueueJob` を呼ぶ（再送やディスパッチャーの重複実行を模す）
+- Given テナント "tenant-a" で IdManagement が `dedup_key="dynamic-group:group-1:v2"`、`kind="dynamic_group_reconcile"` の Job を `EnqueueJob` で投入済みである
+- When IdManagement が同じ `dedup_key` で再度 `EnqueueJob` を呼ぶ（同じ要求の再送を模す）
 - Then 新規 Job は作成されず既存 Job の JobRef が返る
-
-## Rule: REQ-JOBS-008 API プロセスでの投入に失敗しても定期ディスパッチャーが未関連付けの実行を回収する
-
-### Example: EX-JOBS-008-01 通常経路
-
-- Given IdGovernance が User のライフサイクルイベントの購読から WorkflowRun（`job_id` 未設定、`status=queued`）を確定したが、API プロセスからの即時 `EnqueueJob` 呼び出しには失敗した
-- When `worker` プロセスの定期ディスパッチャーが `job_id` の関連付いていない `queued` の実行を再走査する
-- Then ディスパッチャーが `dedup_key=lifecycle-workflow-run:{run_id}` で `EnqueueJob` を呼び、`job_id` を関連付ける
-- Then `worker` が Job を取得してハンドラーを実行する
 
 ## Rule: REQ-JOBS-009 bulk レーンに未処理ジョブが滞留しても latency_sensitive ジョブは専用実行枠で取得される
 
