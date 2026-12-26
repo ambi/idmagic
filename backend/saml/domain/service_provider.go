@@ -6,6 +6,7 @@ import (
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 // SAML 2.0 IdP の双子定義。
@@ -69,7 +70,7 @@ type SamlServiceProvider struct {
 // 契約を満たす多バイトの entityID が btree の索引行上限で落ち、利用者には 500 しか
 // 届かない。
 func (sp SamlServiceProvider) Validate() error {
-	return spec.CheckKeyString("entity_id", sp.EntityID, spec.LengthSamlEntityID, spec.BytesSamlEntityID)
+	return textlimit.CheckKeyString("entity_id", sp.EntityID, spec.LengthSamlEntityID, spec.BytesSamlEntityID)
 }
 
 func (sp SamlServiceProvider) EffectiveIDPProfileID() string {

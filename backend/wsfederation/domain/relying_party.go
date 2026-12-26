@@ -5,6 +5,7 @@ import (
 
 	claimdomain "github.com/ambi/idmagic/backend/claimmapping/domain"
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 // WsFedTokenType は発行 assertion の SAML バージョン。RSTR の TokenType にもなる。
@@ -43,7 +44,7 @@ type UsernameTokenIdentifier struct {
 // Validate は RP 登録が保存できる形かを検査する。wtrealm は主キーの成分なので、
 // 契約の上限 (コードポイント) と資源の上限 (バイト) の両方を課す。
 func (rp WsFedRelyingParty) Validate() error {
-	return spec.CheckKeyString("wtrealm", rp.Wtrealm, spec.LengthWtrealm, spec.BytesWtrealm)
+	return textlimit.CheckKeyString("wtrealm", rp.Wtrealm, spec.LengthWtrealm, spec.BytesWtrealm)
 }
 
 func (rp WsFedRelyingParty) EffectiveAudience() string {

@@ -1,3 +1,4 @@
+import { goTreeFiles } from '../../workspace/src/go-trees.ts'
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import type { CheckOutcome } from './runner.ts'
 import { documentPathLiterals } from './test-document-reads.ts'
@@ -17,7 +18,7 @@ const OWN_TESTS = new Set([
  */
 export async function checkTestInputs(snapshot: WorkspaceSnapshot): Promise<CheckOutcome> {
   const lines: string[] = []
-  const goTests = (await snapshot.files('backend')).filter((path) => path.endsWith('_test.go'))
+  const goTests = (await goTreeFiles(snapshot)).filter((path) => path.endsWith('_test.go'))
   for (const path of goTests) {
     for (const literal of documentPathLiterals(await snapshot.read(path)))
       lines.push(

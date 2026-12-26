@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 func TestAllReturnsNilWithoutIssues(t *testing.T) {
@@ -138,9 +140,9 @@ func TestEmailAcceptsOnlyABareAddrSpec(t *testing.T) {
 }
 
 func TestLengthChecksMakeTheErrorTyped(t *testing.T) {
-	var lengthErr *LengthError
+	var lengthErr *textlimit.LengthError
 	if err := All(Required("Name", "abc", Chars(1, 2))); !errors.As(err, &lengthErr) {
-		t.Fatalf("chars violation is not a *LengthError: %T %v", err, err)
+		t.Fatalf("chars violation is not a *textlimit.LengthError: %T %v", err, err)
 	}
 	if err := All(Required("Key", "ああ", KeyString(10, 3))); !errors.As(err, &lengthErr) || err.Error() != "key: must be at most 3 bytes" {
 		t.Fatalf("byte violation = %T %v", err, err)

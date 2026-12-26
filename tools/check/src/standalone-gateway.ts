@@ -7,12 +7,8 @@
 import { goImportPaths, type BoundaryViolation, type GoSource } from './boundary-fitness.ts'
 import type { SqlcQueryInput } from './sqlc-inputs.ts'
 
-const ENTRY = 'backend/cmd/idmagic-mcp-gateway'
-const GATEWAY = 'backend/mcpgateway'
-const UPSTREAM_OAUTH = 'backend/upstreamoauth'
-const GATEWAY_ALLOWED = [ENTRY, GATEWAY, UPSTREAM_OAUTH, 'backend/shared']
-/** 共有ライブラリの下にあるが、IdMagic の API を組み立てる入口。ゲートウェイから届いてはならない。 */
-const IDMAGIC_ONLY = ['backend/shared/http/server_http']
+const GATEWAY = 'mcpgateway'
+const ENTRY = `${GATEWAY}/cmd/idmagic-mcp-gateway`
 /** IdMagic の実行ファイルの入口。中継と外部サービスの資格情報の部品へ届いてはならない。 */
 const IDMAGIC_ENTRIES = [
   'backend/cmd/idmagic',
@@ -26,6 +22,8 @@ export function standaloneGatewayViolations(
   modulePath: string,
   sources: readonly GoSource[],
   queries: readonly SqlcQueryInput[],
+  /** バックエンド設計が、両方の製品で使うと宣言した共有ライブラリ。 */
+  sharedPackages: readonly string[],
 ): BoundaryViolation[] {
   const imports = new Map<string, Set<string>>()
   for (const { path, source } of sources) {
@@ -41,17 +39,10 @@ export function standaloneGatewayViolations(
       imports,
       ENTRY,
       'IdMagic',
-      (target) =>
-        GATEWAY_ALLOWED.some((prefix) => within(target, prefix)) &&
-        !IDMAGIC_ONLY.some((prefix) => within(target, prefix)),
+      (target) => within(target, GATEWAY) || sharedPackages.includes(target),
     ),
     ...IDMAGIC_ENTRIES.flatMap((entry) =>
-      forbiddenRoutes(
-        imports,
-        entry,
-        'gateway',
-        (target) => !within(target, GATEWAY) && !within(target, UPSTREAM_OAUTH),
-      ),
+      forbiddenRoutes(imports, entry, 'gateway', (target) => !within(target, GATEWAY)),
     ),
   ]
   for (const query of queries) {

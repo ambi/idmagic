@@ -1,7 +1,9 @@
 import { extname } from 'node:path'
+import { goTreeFiles, inGoTree } from '../../workspace/src/go-trees.ts'
 import type { WorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import {
   findBoundaryViolations,
+  gatewaySharedPackages,
   goImportPaths,
   ownerOf,
   parseLogicalArchitecture,
@@ -62,10 +64,10 @@ export async function analyzeModuleBoundaries(
 ): Promise<BoundaryAnalysis> {
   const modulePath = (await snapshot.read('go.mod')).match(/^module\s+(\S+)$/m)?.[1]
   if (!modulePath) throw new Error('go.mod must declare a module path')
-  const architecture = parseLogicalArchitecture(
-    await responsibilityTable(snapshot),
-    snapshot.exists(BACKEND_DESIGN_PATH) ? await snapshot.read(BACKEND_DESIGN_PATH) : '',
-  )
+  const backendDesign = snapshot.exists(BACKEND_DESIGN_PATH)
+    ? await snapshot.read(BACKEND_DESIGN_PATH)
+    : ''
+  const architecture = parseLogicalArchitecture(await responsibilityTable(snapshot), backendDesign)
   const sources: GoSource[] = []
   for (const path of await productionGoFiles(snapshot)) {
     sources.push({ path, source: await snapshot.read(path) })
@@ -129,7 +131,12 @@ export async function analyzeModuleBoundaries(
     violations: [
       ...imports.violations,
       ...writes.violations,
-      ...standaloneGatewayViolations(modulePath, sources, queryConfig),
+      ...standaloneGatewayViolations(
+        modulePath,
+        sources,
+        queryConfig,
+        gatewaySharedPackages(backendDesign),
+      ),
     ].sort((left, right) => left.id.localeCompare(right.id)),
     diagnostics: [...imports.diagnostics, ...diagnostics],
     dependencies: imports.dependencies,
@@ -145,8 +152,7 @@ async function responsibilityTable(snapshot: WorkspaceSnapshot): Promise<string>
 }
 
 async function productionGoFiles(snapshot: WorkspaceSnapshot): Promise<string[]> {
-  if (!snapshot.exists('backend')) return []
-  return (await snapshot.files('backend', EXCLUDED_DIRECTORIES)).filter(
+  return (await goTreeFiles(snapshot, EXCLUDED_DIRECTORIES)).filter(
     (path) => path.endsWith('.go') && !path.endsWith('_test.go'),
   )
 }
@@ -158,7 +164,6 @@ async function productionGoFiles(snapshot: WorkspaceSnapshot): Promise<string[]>
 async function layerFindings(snapshot: WorkspaceSnapshot): Promise<string[]> {
   const goModule = (await snapshot.read('go.mod')).match(/^module\s+(\S+)$/m)?.[1]
   if (!goModule) throw new Error('go.mod must declare a module path')
-  const backendImportPrefix = `${goModule}/backend/`
   const lines: string[] = []
   for (const rel of await snapshot.files('', EXCLUDED_DIRECTORIES)) {
     if (rel === 'architecture.yaml' || rel.endsWith('/architecture.yaml')) {
@@ -168,9 +173,9 @@ async function layerFindings(snapshot: WorkspaceSnapshot): Promise<string[]> {
       continue
     }
     const extension = extname(rel)
-    if (extension === '.go' && rel.startsWith('backend/') && !rel.endsWith('_test.go')) {
+    if (extension === '.go' && inGoTree(rel) && !rel.endsWith('_test.go')) {
       const imports = goImportPaths(await snapshot.read(rel)).filter((imported) =>
-        imported.startsWith(backendImportPrefix),
+        imported.startsWith(`${goModule}/`),
       )
       const isDomain = rel.split('/').includes('domain')
       const isUseCase = rel.split('/').includes('usecases')
@@ -184,8 +189,8 @@ async function layerFindings(snapshot: WorkspaceSnapshot): Promise<string[]> {
     }
     if (['.ts', '.tsx'].includes(extension) && rel.startsWith('frontend/src/')) {
       const source = await snapshot.read(rel)
-      if (/from\s+['"](?:\.\.\/)+(?:backend|tools)\//.test(source)) {
-        lines.push(`${rel}: frontend source must not import backend or repository tooling`)
+      if (/from\s+['"](?:\.\.\/)+(?:backend|mcpgateway|tools)\//.test(source)) {
+        lines.push(`${rel}: frontend source must not import Go trees or repository tooling`)
       }
     }
   }

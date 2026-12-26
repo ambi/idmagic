@@ -120,6 +120,7 @@ linters:
           list-mode: lax
           files:
             - "**/backend/**/domain/**"
+            - "**/mcpgateway/**/domain/**"
             - "!$test"
           allow:
             - net/mail$
@@ -200,7 +201,7 @@ linters:
           - staticcheck
       # time.Now の禁止は domain とストレージのアダプターだけに適用する。
       # 診断は別名の綴りで出るので、理由の文で選ぶ。
-      - path-except: ^backend/(?:[^/]+/)*(?:domain|db_memory|db_postgres)/
+      - path-except: ^(?:backend|mcpgateway)/(?:[^/]+/)*(?:domain|db_memory|db_postgres)/
         text: "domain とストレージのアダプターは現在時刻"
         linters:
           - forbidigo
@@ -215,7 +216,7 @@ linters:
         linters:
           - forbidigo
       # backend/cmd/ の main.go は log.Fatal を許容
-      - path: backend/cmd/
+      - path: ^(?:backend|mcpgateway)/cmd/
         linters:
           - errcheck
       # support.ResolveAuthentication intentionally represents "unauthenticated"
@@ -264,7 +265,7 @@ linters:
       # Persistence repository Find* methods use nil result + nil error for
       # "not found" to match existing port contracts. Matches both the
       # Per-context, per-feature, and shared persistence adapters in Flat Architecture.
-      - path: backend/[^/]+/(?:internal/)?(?:[^/]+/)?db_(?:memory|postgres|valkey)/
+      - path: (?:backend/[^/]+|mcpgateway|mcpgateway/internal/upstreamoauth)/(?:internal/)?(?:[^/]+/)?db_(?:memory|postgres|valkey)/
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil

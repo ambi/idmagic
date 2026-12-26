@@ -16,6 +16,7 @@
 import { readdir, readFile } from 'node:fs/promises'
 import { relative, resolve } from 'node:path'
 
+import { GO_TREES } from '../../workspace/src/go-trees.ts'
 import { renderReport, reportSecurityTestGaps, testFunctions, type GoTest } from './report.ts'
 
 const root = resolve(import.meta.dir, '../../..')
@@ -31,7 +32,9 @@ async function walk(dir: string, result: string[] = []): Promise<string[]> {
   return result
 }
 
-const paths = (await walk(resolve(root, 'backend'))).filter((path) => path.endsWith('_test.go'))
+const paths = (await Promise.all(GO_TREES.map((tree) => walk(resolve(root, tree)))))
+  .flat()
+  .filter((path) => path.endsWith('_test.go'))
 const tests: GoTest[] = []
 for (const path of paths) {
   const source = await readFile(path, 'utf8')

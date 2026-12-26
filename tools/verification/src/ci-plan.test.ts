@@ -13,6 +13,7 @@ describe('CI の検査計画', () => {
     [['frontend/src/app.tsx'], ['ui', 'browser']],
     [['frontend/bun.lock'], ['ui', 'browser']],
     [['backend/tenancy/user.go'], ['go', 'browser']],
+    [['mcpgateway/internal/domain/limit.go'], ['go']],
     [['go.mod'], ['go', 'ui', 'browser', 'schema']],
     [['go.sum'], ['go', 'ui', 'browser', 'schema']],
     [['backend/shared/storage/db_postgres/schema_test.go'], ['go', 'ui', 'browser', 'schema']],

@@ -12,7 +12,7 @@ import (
 	"unicode"
 
 	"github.com/ambi/idmagic/backend/shared/logging"
-	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 	"github.com/labstack/echo/v5"
 )
 
@@ -124,7 +124,7 @@ func TestErrorHandlerWritesFieldLengthViolationAs422(t *testing.T) {
 	e := echo.New()
 	e.HTTPErrorHandler = ErrorHandler(nil, nil)
 	e.POST("/probe", func(c *echo.Context) error {
-		return spec.CheckMaxChars("display_name", strings.Repeat("あ", 201), 200)
+		return textlimit.CheckMaxChars("display_name", strings.Repeat("あ", 201), 200)
 	})
 
 	rec := httptest.NewRecorder()

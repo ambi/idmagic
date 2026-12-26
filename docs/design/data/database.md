@@ -32,7 +32,7 @@ ER 図はテーブルの存在と外部キーだけを示し、カラムを描�
 所有モジュールは、`mise run check-boundaries` がクエリの書き込み先と照合する宣言である。
 
 MCP Gateway は、マネージド型でもセルフホスト型でも、IdMagic とは別の専用の PostgreSQL を使う。
-そのスキーマは [`backend/mcpgateway/schema.sql`](../../../backend/mcpgateway/schema.sql) と、UpstreamOAuth が持つ [`schema.sql`](../../../backend/upstreamoauth/selfhost/schema.sql)、[`connectors.sql`](../../../backend/upstreamoauth/selfhost/connectors.sql) であり、本節の一覧と ER 図に含めない。
+そのスキーマは [`mcpgateway/schema.sql`](../../../mcpgateway/schema.sql) と、UpstreamOAuth が持つ [`schema.sql`](../../../mcpgateway/internal/upstreamoauth/selfhost/schema.sql)、[`connectors.sql`](../../../mcpgateway/internal/upstreamoauth/selfhost/connectors.sql) であり、本節の一覧と ER 図に含めない。
 
 ### 基盤
 

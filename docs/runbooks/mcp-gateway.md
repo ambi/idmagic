@@ -124,7 +124,7 @@ IdMagic のサーバーの証明書を OS の信頼する CA で検証できな�
 ## REST API をツールとして公開する
 
 MCP サーバーを持たない上流では、`proxy` の上流の項目に `rest` を追加する。
-[トークン交換を使う設定例](../../backend/mcpgateway/internal/cli/testdata/rest.yaml)の `upstreams` を設定へ組み込み、URL と秘密鍵のファイルを配置先に合わせる。
+[トークン交換を使う設定例](../../mcpgateway/internal/cli/testdata/rest.yaml)の `upstreams` を設定へ組み込み、URL と秘密鍵のファイルを配置先に合わせる。
 この例は、正式な設定読み込みのテストでも使う。
 `idmagic` と秘密鍵の準備は[下流のトークンへの差し替え](#下流のトークンへの差し替え)と共通であり、IdMagic の接続先の交換先にも `downstream.resource` と同じ宛先とスコープを設定する。
 
@@ -212,7 +212,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 
 ## 設定ファイルで上流 OAuth を使う
 
-設定ファイルの構成で上流 OAuth を使う場合は、Gateway 専用の PostgreSQL に `backend/upstreamoauth/selfhost/schema.sql` を適用する。
+設定ファイルの構成で上流 OAuth を使う場合は、Gateway 専用の PostgreSQL に `mcpgateway/internal/upstreamoauth/selfhost/schema.sql` を適用する。
 二台以上の Gateway は同じ DB と暗号化の鍵、コネクタの設定を使う。
 IdMagic に認可コードフローを使う機密クライアントを登録し、ID Token の署名方式を RS256、クライアント認証を `client_secret_basic` とする。
 リダイレクト先は Gateway の公開 HTTPS URL に `/connections/login/callback` を継いだ URL とする。
@@ -325,7 +325,7 @@ upstreams:
    IdMagic の DB と、設定ファイルの構成の `upstream_oauth` で使っている DB には適用しない。
 
    ```sh
-   cat backend/upstreamoauth/selfhost/schema.sql backend/upstreamoauth/selfhost/connectors.sql backend/mcpgateway/schema.sql \
+   cat mcpgateway/internal/upstreamoauth/selfhost/schema.sql mcpgateway/internal/upstreamoauth/selfhost/connectors.sql mcpgateway/schema.sql \
      | psql --single-transaction --set ON_ERROR_STOP=1 "$GATEWAY_DATABASE_URL"
    ```
 

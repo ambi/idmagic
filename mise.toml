@@ -412,7 +412,7 @@ dir = "tools"
 run = "bun run check/src/runner.ts boundary"
 
 [tasks.check-code]
-# context: targets=backend,frontend/src
+# context: targets=backend,mcpgateway,frontend/src
 description = "Reject raw SQL, database-clock reads, unguarded concurrent writes, and portal calls that skip the bearer token"
 depends = ["setup-tools"]
 dir = "tools"
@@ -699,7 +699,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -eq 1 || { echo "usage: mise run build-mcp-gateway -- <output-file>" >&2; exit 2; }
-CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$1" ./backend/cmd/idmagic-mcp-gateway
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$1" ./mcpgateway/cmd/idmagic-mcp-gateway
 '''
 
 [tasks.clean-go-test-cache]
@@ -721,7 +721,7 @@ description = "Regenerate sqlc PostgreSQL query code"
 run = "sqlc generate"
 
 [tasks.lint-go]
-# context: targets=backend
+# context: targets=backend,mcpgateway
 description = "Run Go lint"
 # samlconsumers の tag は mise run test-saml-consumers だけが使うテストのファイルを、既定の lint に含める。
 run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers ./..."
@@ -793,15 +793,15 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -le 1 || { echo "usage: mise run report-uncovered-postgres-adapters -- [package-pattern]" >&2; exit 2; }
-adapters=$(go list ./backend/... | rg '/db_postgres$' | paste -sd, -)
+adapters=$(go list ./backend/... ./mcpgateway/... | rg '/db_postgres$' | paste -sd, -)
 profile=.verification/postgres-adapters.coverprofile
-bun run tools/verification/src/main.ts --report .verification/report-uncovered-postgres-adapters.json -- -coverpkg="$adapters" -coverprofile="$profile" "${1:-./backend/...}"
+bun run tools/verification/src/main.ts --report .verification/report-uncovered-postgres-adapters.json -- -coverpkg="$adapters" -coverprofile="$profile" "${1:-./...}"
 coverage=$(go tool cover -func="$profile")
 printf '%s\n' "$coverage" | rg -v '\.sql\.go:|/(db|models)\.go:|^total:' | rg '\s0\.0%$' || echo "every PostgreSQL adapter function runs in some test"
 '''
 
 [tasks.test-go-one]
-# context: targets=backend
+# context: targets=backend,mcpgateway
 description = "Run one Go test by exact name in one package; fail when the name matches no test"
 depends = ["setup-tools"]
 run = '''
@@ -1138,7 +1138,7 @@ run = '''
 set -eu
 VERIFICATION_RUN_ID=$(date +%s)
 export VERIFICATION_RUN_ID
-bun run tools/verification/src/main.ts --report .verification/test-envoy-mcp-gateway.json -- ./backend/mcpgateway -run '^TestEnvoy'
+bun run tools/verification/src/main.ts --report .verification/test-envoy-mcp-gateway.json -- ./mcpgateway -run '^TestEnvoy'
 '''
 
 [tasks.test-directories]
@@ -1188,7 +1188,7 @@ run = '''
 set -eu
 bin=$(mktemp -d "${TMPDIR:-/tmp}/idmagic-walkthrough-bin.XXXXXX")
 trap 'rm -rf "$bin"' EXIT
-go build -o "$bin/" ./backend/cmd/idmagic ./backend/cmd/idmagic-mcp-gateway
+go build -o "$bin/" ./backend/cmd/idmagic ./mcpgateway/cmd/idmagic-mcp-gateway
 cd examples/mcp-client-walkthrough
 bun install --frozen-lockfile
 IDMAGIC_BIN="$bin/idmagic" MCP_GATEWAY_BIN="$bin/idmagic-mcp-gateway" bun run walkthrough.ts "$@"

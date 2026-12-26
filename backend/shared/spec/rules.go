@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 	"uuid"
+
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 // Issues は検証で見つかった違反の並びである。All が一つの error へまとめる。
@@ -246,7 +248,7 @@ func All(groups ...Issues) error {
 	sort.Strings(messages)
 	joined := strings.Join(messages, "; ")
 	if length {
-		return &LengthError{message: joined}
+		return textlimit.NewLengthError(joined)
 	}
 	return errors.New(joined)
 }

@@ -38,6 +38,11 @@ function fixture(): string {
     join(import.meta.dir, '../../check/src/verification-tasks.ts'),
     join(root, 'tools/check/src/verification-tasks.ts'),
   )
+  mkdirSync(join(root, 'tools/workspace/src'), { recursive: true })
+  copyFileSync(
+    join(import.meta.dir, '../../workspace/src/go-trees.ts'),
+    join(root, 'tools/workspace/src/go-trees.ts'),
+  )
   writeFileSync(join(root, 'go.mod'), 'module example.com/fixture\n\ngo 1.26\n')
   writeFileSync(join(root, 'app.go'), 'package fixture\n')
   writeFileSync(join(root, 'mise.toml'), BASE)

@@ -16,7 +16,7 @@
 
 `Connection.status` の状態遷移を表す。
 
-<!-- spec:state-machine backend/upstreamoauth/testdata/ConnectionLifecycle.statemachine.json -->
+<!-- spec:state-machine mcpgateway/internal/upstreamoauth/testdata/ConnectionLifecycle.statemachine.json -->
 
 | State | Kind | Meaning |
 | --- | --- | --- |

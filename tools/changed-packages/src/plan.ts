@@ -30,6 +30,7 @@ const DEPENDENCY_INPUTS = new Set([
 /** Top-level areas some layer owns. A change elsewhere may affect every layer. */
 const OWNED = [
   'backend/',
+  'mcpgateway/',
   'frontend/',
   'tools/',
   'docs/',

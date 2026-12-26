@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 const (
@@ -156,7 +156,7 @@ func verifyDPoP(
 	// jti は replay 表の主キーの成分になる。上限が無いと、client が決めた長さの
 	// まま btree の索引行上限で落ちる。応答形は OAuth 2.0 が決めるので、型付きの
 	// LengthError は返さない。
-	if err := spec.CheckKeyString("jti", jti, spec.LengthProtocolMessageID, spec.BytesProtocolMessageID); err != nil {
+	if err := textlimit.CheckKeyString("jti", jti, textlimit.LengthProtocolMessageID, textlimit.BytesProtocolMessageID); err != nil {
 		return nil, fmt.Errorf("dpop: %s", err.Error())
 	}
 	isNew, err := replay.RecordIfNew(ctx, jti, dpopJTIReplayWindowSeconds, now)

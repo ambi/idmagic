@@ -672,13 +672,13 @@ sql:
             nullable: false
   - engine: "postgresql"
     schema:
-      - "backend/upstreamoauth/selfhost/schema.sql"
-      - "backend/upstreamoauth/selfhost/connectors.sql"
-    queries: "backend/upstreamoauth/internal/db_postgres"
+      - "mcpgateway/internal/upstreamoauth/selfhost/schema.sql"
+      - "mcpgateway/internal/upstreamoauth/selfhost/connectors.sql"
+    queries: "mcpgateway/internal/upstreamoauth/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/upstreamoauth/internal/db_postgres"
+        out: "mcpgateway/internal/upstreamoauth/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false
@@ -691,12 +691,12 @@ sql:
             go_type: "time.Time"
             nullable: false
   - engine: "postgresql"
-    schema: "backend/mcpgateway/schema.sql"
-    queries: "backend/mcpgateway/internal/db_postgres"
+    schema: "mcpgateway/schema.sql"
+    queries: "mcpgateway/internal/db_postgres"
     gen:
       go:
         package: "db_postgres"
-        out: "backend/mcpgateway/internal/db_postgres"
+        out: "mcpgateway/internal/db_postgres"
         sql_package: "pgx/v5"
         emit_interface: true
         emit_json_tags: false

@@ -20,12 +20,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/ambi/idmagic/backend/mcpgateway"
 	oauthdomain "github.com/ambi/idmagic/backend/oauth2/domain"
 	support "github.com/ambi/idmagic/backend/shared/http/support_http"
 	ratelimitmemory "github.com/ambi/idmagic/backend/shared/ratelimit/db_memory"
 	"github.com/ambi/idmagic/backend/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/backend/tenancy/domain"
+	"github.com/ambi/idmagic/mcpgateway"
 )
 
 const mcpProtocolVersion = "2026-07-28"

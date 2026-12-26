@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 // ConnectorStatus は Directory Connector の状態。
@@ -59,7 +60,7 @@ func NewConnector(tenantID, id, displayName, tokenHash string, now time.Time) (C
 	if name == "" {
 		return Connector{}, ErrDisplayNameRequired
 	}
-	if err := spec.CheckMaxChars("display_name", name, spec.LengthDisplayName); err != nil {
+	if err := textlimit.CheckMaxChars("display_name", name, spec.LengthDisplayName); err != nil {
 		return Connector{}, err
 	}
 	return Connector{

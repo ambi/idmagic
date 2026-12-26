@@ -15,6 +15,7 @@
  */
 
 import { relative } from 'node:path'
+import { inGoTree } from '../../workspace/src/go-trees.ts'
 
 export type GoPackage = {
   importPath: string
@@ -111,7 +112,7 @@ export function goImpact(
     const claimed = claimingPackage(path, packages)
     if (claimed) changed.add(claimed.importPath)
     // A deleted package's importers change in the same diff, so its files add nothing.
-    else if (!path.startsWith('backend/'))
+    else if (!inGoTree(path))
       reasons.push(`${path} is outside every package and may be read by tests`)
   }
   if (reasons.length > 0) return { all: true, packages: sorted, reasons }

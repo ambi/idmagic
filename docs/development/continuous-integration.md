@@ -102,11 +102,11 @@ data race の自動検査は、main の全体を `mise run test-go-race` で検�
 どちらも時間に比べて日常の変更で結果が変わりにくいためである。
 Envoy の設定例の迂回につながる誤りは、通常テストの `TestEnvoyExampleDoesNotAllowABypass` が毎回検出する。
 CodeQL の新たな警告と Envoy の更新や設定例の変更による破損は、取り込みの後、次の定期実行で分かる。
-設定例か `backend/mcpgateway/` を変えるときは、手元で `mise run test-envoy-mcp-gateway` を実行する。
+設定例か `mcpgateway/` を変えるときは、手元で `mise run test-envoy-mcp-gateway` を実行する。
 
 公式の MCP TypeScript SDK のクライアントで [MCP の執行の手順](../../examples/mcp-client-walkthrough/README.md)を再現する試験（`mise run test-mcp-client-walkthrough`）も、同じ定期実行で動く。
 IdMagic とゲートウェイの実行ファイルを毎回ビルドし、外部の SDK を使うので、時間に比べて日常の変更で結果が変わりにくいためである。
-クライアント認証、保護リソースのメタデータ、`backend/mcpgateway/` を変えるときは、手元でも実行する。
+クライアント認証、保護リソースのメタデータ、`mcpgateway/` を変えるときは、手元でも実行する。
 
 Go のカバレッジ（`mise run test-go-cover`）も同じ定期実行で計測する。
 計装すると通常の Go テストの完了が遅れるので、push と Pull Request では計測しない。

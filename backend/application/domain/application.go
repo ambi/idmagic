@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 var (
@@ -69,12 +70,12 @@ func ValidateProtocol(protocol ApplicationProtocol) error {
 		}
 		// wtrealm は wsfed_relying_parties の主キーの成分になる。上限には
 		// SamlServiceProvider / WsFedRelyingParty と同じ数を使う。
-		return spec.CheckKeyString("wtrealm", protocol.Wtrealm, spec.LengthWtrealm, spec.BytesWtrealm)
+		return textlimit.CheckKeyString("wtrealm", protocol.Wtrealm, spec.LengthWtrealm, spec.BytesWtrealm)
 	case ApplicationProtocolSAML:
 		if protocol.EntityID == "" {
 			return ErrSAMLEntityID
 		}
-		return spec.CheckKeyString("entity_id", protocol.EntityID, spec.LengthSamlEntityID, spec.BytesSamlEntityID)
+		return textlimit.CheckKeyString("entity_id", protocol.EntityID, spec.LengthSamlEntityID, spec.BytesSamlEntityID)
 	}
 	return nil
 }

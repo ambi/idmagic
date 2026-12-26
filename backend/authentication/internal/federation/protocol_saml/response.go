@@ -20,7 +20,7 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/backend/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/backend/authentication/internal/federation/ports"
-	"github.com/ambi/idmagic/backend/shared/spec"
+	"github.com/ambi/idmagic/backend/shared/textlimit"
 )
 
 const maxSAMLResponseBytes = 1 << 20
@@ -103,7 +103,7 @@ func ValidateResponse(
 	// ID は replay 表の主キーの成分になる。上限が無いと、外部 IdP が決めた長さの
 	// まま btree の索引行上限で落ちる。応答形は SAML が決めるので、型付きの
 	// LengthError は返さない。
-	if err := spec.CheckKeyString("ID", responseID, spec.LengthProtocolMessageID, spec.BytesProtocolMessageID); err != nil {
+	if err := textlimit.CheckKeyString("ID", responseID, textlimit.LengthProtocolMessageID, textlimit.BytesProtocolMessageID); err != nil {
 		return empty, fmt.Errorf("SAML Response %s", err.Error())
 	}
 	response, assertion, err := verifySignatures(root, connection.SAMLSigningCertificates)
