@@ -100,9 +100,11 @@ func Load(ctx context.Context, path string, audit io.Writer, idmagic http.RoundT
 			downstream, restExchange = client, client.ExchangeFor
 		}
 		options := proxy_http.Options{
-			Resource: upstream.Resource, Scopes: upstream.Scopes, Upstream: upstream.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, RealmURL: config.RealmURL,
+			Resource: upstream.Resource, Scopes: upstream.Scopes, Upstream: upstream.Upstream, EnvoyExtAuthz: config.EnvoyExtAuthz, AuthorizationServer: config.AuthorizationServer,
 			AllowedOrigins: config.AllowedOrigins, MaxBodyBytes: config.MaxBodyBytes, Rules: upstream.Rules, Limits: &mcpgatewaydomain.LimitCounter{},
-			Tokens:          &verification_http.Verifier{RealmURL: config.RealmURL, Resource: upstream.Resource.String(), Client: backchannel},
+			Tokens: &verification_http.Verifier{
+				RealmURL: config.AuthorizationServer, Resource: upstream.Resource.String(), Client: backchannel, External: upstream.TokenConditions,
+			},
 			Approver:        evaluator,
 			Downstream:      downstream,
 			REST:            upstream.REST,

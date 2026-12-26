@@ -17,6 +17,7 @@ import (
 
 	"github.com/goccy/go-yaml"
 
+	"github.com/ambi/idmagic/backend/mcpgateway/internal/verification_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
 	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
@@ -35,21 +36,27 @@ type fileConfig struct {
 	Listen        string         `yaml:"listen"`
 	MetricsListen string         `yaml:"metrics_listen"`
 	Upstreams     []fileUpstream `yaml:"upstreams"`
-	IdMagic       struct {
-		RealmURL         string `yaml:"realm_url"`
-		CAFile           string `yaml:"ca_file"`
-		ClientID         string `yaml:"client_id"`
-		ClientSecretFile string `yaml:"client_secret_file"`
-		Timeout          string `yaml:"timeout"`
-	} `yaml:"idmagic"`
-	AllowedOrigins []string         `yaml:"allowed_origins"`
-	MaxBodyBytes   *int64           `yaml:"max_body_bytes"`
-	UpstreamOAuth  *selfhost.Config `yaml:"upstream_oauth"`
+	// IdMagic と IdentityProvider は、どちらか一方だけを持つ (REQ-MCPGATEWAY-026)。
+	IdMagic          *fileIdMagic          `yaml:"idmagic"`
+	IdentityProvider *fileIdentityProvider `yaml:"identity_provider"`
+	AllowedOrigins   []string              `yaml:"allowed_origins"`
+	MaxBodyBytes     *int64                `yaml:"max_body_bytes"`
+	UpstreamOAuth    *selfhost.Config      `yaml:"upstream_oauth"`
+}
+
+type fileIdMagic struct {
+	RealmURL         string `yaml:"realm_url"`
+	CAFile           string `yaml:"ca_file"`
+	ClientID         string `yaml:"client_id"`
+	ClientSecretFile string `yaml:"client_secret_file"`
+	Timeout          string `yaml:"timeout"`
 }
 
 // fileUpstream は upstreams の一つの項目である (REQ-MCPGATEWAY-022)。
 type fileUpstream struct {
 	Resource string `yaml:"resource"`
+	// Audience は別の IdP のトークンに求める宛先で、省くと Resource になる (REQ-MCPGATEWAY-025)。
+	Audience string `yaml:"audience"`
 	// Scopes は MCP サーバーの登録のスコープである。省略を空の一覧と区別して拒否するためポインターで持つ。
 	Scopes      *[]string       `yaml:"scopes"`
 	Upstream    string          `yaml:"upstream"`
@@ -80,14 +87,19 @@ type UpstreamConfig struct {
 	DownstreamKey      *ecdsa.PrivateKey
 	// Rules はツールごとの規則である (REQ-MCPGATEWAY-016)。
 	Rules *rules.Set
+	// TokenConditions は別の IdP のトークンの条件で、IdMagic の構成では nil である (REQ-MCPGATEWAY-025)。
+	TokenConditions *verification_http.TokenConditions
 }
 
 // Config は検証済みの設定である。
 type Config struct {
-	Listen         string
-	MetricsListen  string
-	Upstreams      []UpstreamConfig
-	EnvoyExtAuthz  bool
+	Listen        string
+	MetricsListen string
+	Upstreams     []UpstreamConfig
+	EnvoyExtAuthz bool
+	// AuthorizationServer は、IdMagic の realm の URL か、別の IdP の設定どおりの発行者である。
+	AuthorizationServer string
+	// RealmURL は IdMagic の拡張の API の基底で、別の IdP の構成では空である。
 	RealmURL       string
 	TLS            *tls.Config
 	ClientID       string
@@ -108,8 +120,15 @@ func LoadConfig(path string) (Config, error) {
 	if err := yaml.UnmarshalWithOptions(raw, &file, yaml.DisallowUnknownField()); err != nil {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
+	if (file.IdMagic == nil) == (file.IdentityProvider == nil) {
+		return Config{}, errors.New("exactly one of idmagic or identity_provider is required")
+	}
+	var idmagic fileIdMagic
+	if file.IdMagic != nil {
+		idmagic = *file.IdMagic
+	}
 	config := Config{
-		Listen: file.Listen, MetricsListen: file.MetricsListen, ClientID: file.IdMagic.ClientID,
+		Listen: file.Listen, MetricsListen: file.MetricsListen, ClientID: idmagic.ClientID,
 		AllowedOrigins: file.AllowedOrigins, MaxBodyBytes: defaultMaxBodyBytes, Timeout: defaultTimeout,
 	}
 	if config.Listen == "" {
@@ -122,13 +141,35 @@ func LoadConfig(path string) (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("mode must be %s or %s", modeProxy, modeEnvoyExtAuthz)
 	}
-	realm, err := absoluteURL("idmagic.realm_url", file.IdMagic.RealmURL, "https")
-	if err != nil {
-		return Config{}, err
+	section, caFile, timeout := "idmagic", idmagic.CAFile, idmagic.Timeout
+	var conditions verification_http.TokenConditions
+	if provider := file.IdentityProvider; provider != nil {
+		section, caFile, timeout = "identity_provider", provider.CAFile, provider.Timeout
+		if conditions, err = provider.conditions(); err != nil {
+			return Config{}, err
+		}
+		if err := rejectIdMagicSettings(file); err != nil {
+			return Config{}, err
+		}
+		config.AuthorizationServer = provider.Issuer
+	} else {
+		realm, err := absoluteURL("idmagic.realm_url", idmagic.RealmURL, "https")
+		if err != nil {
+			return Config{}, err
+		}
+		config.RealmURL = strings.TrimSuffix(realm.String(), "/")
+		config.AuthorizationServer = config.RealmURL
+		if slices.ContainsFunc(file.Upstreams, func(upstream fileUpstream) bool { return upstream.Audience != "" }) {
+			return Config{}, errors.New("upstreams: audience requires identity_provider")
+		}
 	}
-	config.RealmURL = strings.TrimSuffix(realm.String(), "/")
 	if config.Upstreams, err = loadUpstreams(file.Upstreams, config.EnvoyExtAuthz); err != nil {
 		return Config{}, err
+	}
+	if file.IdentityProvider != nil {
+		if err := assignAudiences(file.Upstreams, config.Upstreams, conditions); err != nil {
+			return Config{}, err
+		}
 	}
 	config.UpstreamOAuth = file.UpstreamOAuth
 	if config.UpstreamOAuth != nil {
@@ -164,7 +205,7 @@ func LoadConfig(path string) (Config, error) {
 	if needsClient && config.ClientID == "" {
 		return Config{}, errors.New("idmagic.client_id is required for approval or token exchange")
 	}
-	if (config.ClientID == "") != (file.IdMagic.ClientSecretFile == "") {
+	if (config.ClientID == "") != (idmagic.ClientSecretFile == "") {
 		return Config{}, errors.New("idmagic.client_id and idmagic.client_secret_file must be configured together")
 	}
 	if file.MaxBodyBytes != nil {
@@ -173,17 +214,17 @@ func LoadConfig(path string) (Config, error) {
 		}
 		config.MaxBodyBytes = *file.MaxBodyBytes
 	}
-	if file.IdMagic.Timeout != "" {
-		if config.Timeout, err = time.ParseDuration(file.IdMagic.Timeout); err != nil || config.Timeout <= 0 {
-			return Config{}, errors.New("idmagic.timeout must be a positive duration")
+	if timeout != "" {
+		if config.Timeout, err = time.ParseDuration(timeout); err != nil || config.Timeout <= 0 {
+			return Config{}, fmt.Errorf("%s.timeout must be a positive duration", section)
 		}
 	}
-	if needsClient || file.IdMagic.ClientSecretFile != "" {
-		if config.ClientSecret, err = readSecret(file.IdMagic.ClientSecretFile); err != nil {
+	if needsClient || idmagic.ClientSecretFile != "" {
+		if config.ClientSecret, err = readSecret(idmagic.ClientSecretFile); err != nil {
 			return Config{}, err
 		}
 	}
-	if config.TLS, err = tlsConfig(file.IdMagic.CAFile); err != nil {
+	if config.TLS, err = tlsConfig(section+".ca_file", caFile); err != nil {
 		return Config{}, err
 	}
 	return config, nil
@@ -318,18 +359,18 @@ func readSecret(path string) (string, error) {
 	return secret, nil
 }
 
-func tlsConfig(caFile string) (*tls.Config, error) {
+func tlsConfig(name, caFile string) (*tls.Config, error) {
 	config := &tls.Config{MinVersion: tls.VersionTLS12}
 	if caFile == "" {
 		return config, nil
 	}
 	raw, err := os.ReadFile(caFile)
 	if err != nil {
-		return nil, fmt.Errorf("read idmagic.ca_file: %w", err)
+		return nil, fmt.Errorf("read %s: %w", name, err)
 	}
 	config.RootCAs = x509.NewCertPool()
 	if !config.RootCAs.AppendCertsFromPEM(raw) {
-		return nil, errors.New("idmagic.ca_file has no certificate")
+		return nil, fmt.Errorf("%s has no certificate", name)
 	}
 	return config, nil
 }

@@ -250,6 +250,42 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 `require_approval`、`require_approval_when` または `downstream` を使う構成では、Gateway に束縛した機密クライアントの資格情報を設定する。
 通常の要求の監査ログでは `evaluation_request_id` が空になる。
 
+## 別の IdP とつなぐ
+
+IdMagic 以外の OpenID の IdP が発行した JWT のアクセストークンを受け付けるときは、`idmagic` の代わりに `identity_provider` を書く（REQ-MCPGATEWAY-025）。
+割当はその IdP で行い、結果をスコープとしてトークンに載せる。
+人の承認、トークンの差し替え、上流 OAuth、Agent 単位の上限は使えず、書くと起動しない（REQ-MCPGATEWAY-026）。
+
+1. IdP で MCP サーバーを API として登録し、スコープを定義する。上流ごとに別の宛先を割り当てる。
+2. IdP が発行したアクセストークンを一つ復号し、ヘッダーの `typ` と `alg`、クレームの `iss`、`aud` と、スコープのクレームの名前を確かめる。
+3. 確かめた値だけを設定に書く。次は、`typ` が `JWT`、スコープが `scp`、宛先が API のクライアント ID になる IdP の例である。
+
+```yaml
+listen: 127.0.0.1:8090
+identity_provider:
+  issuer: https://idp.example.com/tenant/v2.0
+  token_types: [JWT]
+  signing_algorithms: [RS256]
+  scope_claim: scp
+upstreams:
+  - resource: https://mcp.example.com/mcp
+    audience: 11111111-1111-4111-8111-111111111111
+    scopes: [docs.read, docs.write]
+    upstream: http://127.0.0.1:3001/
+    rules:
+      tools:
+        search_documents:
+          scopes: [docs.read]
+```
+
+`typ` を載せない IdP では、`token_types` に `none` と書く。
+`issuer` は、Discovery の `issuer` と末尾の `/` まで同じ値にする。異なると、すべての呼び出しが 503 になる。
+
+4. 起動の後、スコープの足りないトークンで 403、同じ IdP の ID トークンで 401 になることを確かめる。
+
+割当の取り消しと利用者の停止は、発行済みのトークンが切れるまで反映されない。
+反映の遅れの上限は IdP のアクセストークンの有効期間で決まるので、IdP の側で短くする。
+
 ## 監査ログと評価の記録の突き合わせ
 
 ゲートウェイは要求ごとに、`kind` が `mcp_gateway_request` の 1 行を標準出力へ書く（REQ-MCPGATEWAY-006）。

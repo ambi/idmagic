@@ -92,7 +92,7 @@ func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) 
 	upstreamURL, _ := url.Parse(server.URL + "/internal")
 	resource, _ := url.Parse(resourceURL)
 	options := Options{
-		Resource: resource, Upstream: upstreamURL, RealmURL: "https://id.example.test/realms/default",
+		Resource: resource, Upstream: upstreamURL, AuthorizationServer: "https://id.example.test/realms/default",
 		MaxBodyBytes: 4096,
 		Rules:        harnessRules(t),
 		Limits:       &mcpgatewaydomain.LimitCounter{},
