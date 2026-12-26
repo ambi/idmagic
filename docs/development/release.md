@@ -14,7 +14,10 @@
 
 公開状態は、現在仕様への整合、認可、テナント分離、既存データの保持と移行の検証を免除しない。
 実在する外部消費者への契約を提供する場合は、一般公開に先行しても初回公開と同じ切り替えを行う。
-差分を任意に調べる `mise run check-rule -- api-compat` は、公開状態によらず保存済みベースラインと比較する。
+互換性の基準となるベースラインは、初回公開の準備で初めて作る。
+それまでの API は守る契約ではなく、写しを置いても変更のたびに古くなるだけだからである。
+`published` でベースラインがなければ、互換性の検査は失敗する。
+`mise run check-rule -- api-compat` は、公開状態によらずベースラインと比較するので、ベースラインができた後に使う。
 
 ## リリース単位
 
@@ -65,9 +68,9 @@ VM の OS パッケージとコンテナイメージは、それぞれ Ubuntu �
 ## 準備
 
 1. リリースに含める取り込み済みの変更を列挙し、未完了の依存関係が無いことを確認する。
-2. `mise run verify`、`mise run check-rule -- published-api-compat`、`mise run spec-diff` を実行し、仕様と実装の差分を読む。初回公開前の保存済みベースラインは下書きなので、互換性ゲートは比較を省略する。
+2. `mise run verify`、`mise run check-rule -- published-api-compat`、`mise run spec-diff` を実行し、仕様と実装の差分を読む。初回公開前はベースラインがないので、互換性の検査は比較を省略する。
 3. リリースするバージョンを決め、`VERSION`、`GIT_COMMIT`、`BUILD_DATE` を同じコミットから全バックエンド成果物へ埋め込む。UI も同じコミットから作る。
-4. `mise run update-api-baseline` で公開する OpenAPI の互換性ベースラインを固定し、差分があればリリース準備コミットに含める。初回公開では必要な公開文書も確定し、同じ準備コミットで `spec/idmagic/release-state.json` の `phase` を `published` にする。通常の機能変更ではこのタスクを実行しない。
+4. `mise run update-api-baseline` で公開する OpenAPI の互換性ベースラインを固定し、差分があればリリース準備コミットに含める。初回公開では、このタスクが `spec/idmagic/idmagic.openapi.baseline.json` を新しく作る。必要な公開文書も確定し、同じ準備コミットで `spec/idmagic/release-state.json` の `phase` を `published` にする。通常の機能変更ではこのタスクを実行しない。
 5. `mise run check-rule -- published-api-compat` を実行し、公開状態で検査が通ることを確認する。公開済み契約が生じた後は `unpublished` へ戻さない。
 6. リリースコミットへ `vMAJOR.MINOR.PATCH` タグを付けて push する。そのコミットの公開ジョブを `gh run rerun --job <ジョブ ID>` で再実行する。ジョブ要約のダイジェスト、コミット、バージョンの対応を保存する。
 

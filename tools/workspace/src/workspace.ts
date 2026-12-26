@@ -119,6 +119,11 @@ export function createWorkspaceSnapshot(root = WORKSPACE_ROOT): WorkspaceSnapsho
         .filter((entry) => entry.isFile() && entry.name.endsWith('.openapi.baseline.json'))
         .map((entry) => `spec/idmagic/${entry.name}`)
         .sort()
+      if (matches.length === 0) {
+        throw new Error(
+          `no OpenAPI baseline in ${path('spec/idmagic')}; the release procedure creates it with mise run update-api-baseline`,
+        )
+      }
       if (matches.length !== 1) {
         throw new Error(
           `expected exactly one OpenAPI baseline JSON file in ${path('spec/idmagic')}, found ${matches.length}`,
@@ -149,14 +154,6 @@ export async function discoverGeneratedOpenApi(root = WORKSPACE_ROOT): Promise<s
     resolve(root, 'spec/idmagic/generated/openapi'),
     (name) => name.endsWith('.json'),
     'generated OpenAPI JSON file',
-  )
-}
-
-export async function discoverOpenApiBaseline(root = WORKSPACE_ROOT): Promise<string> {
-  return discoverSingleFile(
-    resolve(root, 'spec/idmagic'),
-    (name) => name.endsWith('.openapi.baseline.json'),
-    'OpenAPI baseline JSON file',
   )
 }
 

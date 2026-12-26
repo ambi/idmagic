@@ -5,7 +5,6 @@ import { afterAll, describe, expect, it } from 'bun:test'
 import {
   createWorkspaceSnapshot,
   discoverGeneratedOpenApi,
-  discoverOpenApiBaseline,
   discoverWorkspaceConfig,
   listCanonicalDirectories,
 } from './workspace.ts'
@@ -19,15 +18,11 @@ describe('OpenAPI artifact discovery', () => {
   it('discovers product-neutral filenames from the standard directories', async () => {
     const root = await workspace()
     await mkdir(join(root, 'spec', 'idmagic', 'generated', 'openapi'), { recursive: true })
-    await writeFile(join(root, 'spec', 'idmagic', 'sample.openapi.baseline.json'), '{}\n')
     await writeFile(
       join(root, 'spec', 'idmagic', 'generated', 'openapi', 'sample.openapi.json'),
       '{}\n',
     )
 
-    expect(await discoverOpenApiBaseline(root)).toBe(
-      join(root, 'spec', 'idmagic', 'sample.openapi.baseline.json'),
-    )
     expect(await discoverGeneratedOpenApi(root)).toBe(
       join(root, 'spec', 'idmagic', 'generated', 'openapi', 'sample.openapi.json'),
     )

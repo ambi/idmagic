@@ -152,7 +152,7 @@ docs/
 spec/<product>/
   main.tsp
   tspconfig.yaml
-  <product>.openapi.baseline.json  # 外部へ公開する契約を持つ製品だけ
+  <product>.openapi.baseline.json  # 初回公開の準備で作る
   modules/<module>/{models.tsp,main.tsp}
 ```
 

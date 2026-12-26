@@ -84,6 +84,19 @@ describe('公開状態と API 互換性ゲート', () => {
     expect(results[0]?.lines.join('\n')).toContain('no breaking changes')
   })
 
+  it('基準ファイルがなければ、未公開では通し、公開済みでは作り方を示して拒否する', async () => {
+    for (const [phase, ok, message] of [
+      ['unpublished', true, 'unpublished'],
+      ['published', false, 'mise run update-api-baseline'],
+    ] as const) {
+      const snapshot = await workspace(phase)
+      await rm(snapshot.path('spec/idmagic/idmagic.openapi.baseline.json'))
+      const results = await runChecks(compatibilityGates(), snapshot)
+      expect(results[0]?.ok).toBe(ok)
+      expect(results[0]?.lines.join('\n')).toContain(message)
+    }
+  })
+
   it('未公開でも現在仕様との整合とセキュリティの検査を集約から外さない', () => {
     const names = selectChecks(['all']).map((check) => check.name)
     for (const name of ['contract-drift', 'status-drift', 'security-controls', 'event-contract']) {
