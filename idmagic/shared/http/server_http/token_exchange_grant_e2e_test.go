@@ -55,7 +55,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	f.writeAssignments(t, map[string]any{"writes": []any{map[string]any{
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": server.ID, "relation": "use", "scopes": []string{"tools:read"}, "subject_type": "agent", "subject_id": "A1",
 	}}})
-	// 宛先と別の登録済みのリソースは、許可の流用を試す相手である。
+	// 交換先として登録していない、別の登録済みのリソースである。
 	other := *server
 	other.ID, other.Resource = "downstream-other", exchangeOtherDownstream
 	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
@@ -141,7 +141,7 @@ func unverifiedClaims(t *testing.T, token string) map[string]any {
 	return claims
 }
 
-// 評価が許可した DPoP の Agent のトークンだけが、ゲートウェイの鍵へ束縛し直される。
+// DPoP の Agent のトークンは、登録の交換先への交換でゲートウェイの鍵へ束縛し直される。
 //
 //spec:covers REQ-OAUTH2-079, REQ-OAUTH2-056, REQ-OAUTH2-048: ゲートウェイの鍵の cnf、短い有効期間、act の連鎖、再束縛の記録
 func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
@@ -188,9 +188,7 @@ func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
 	}
 }
 
-// 盗んだトークンを持ち込むゲートウェイは、評価の証明を示せず、許可を得られない。
-//
-//spec:covers REQ-OAUTH2-056, REQ-OAUTH2-079: 許可なしの再束縛、証明のない評価、登録の交換先でない宛先、許可の流用、宛先を超えるスコープ、証明のない交換の拒否と、拒否が許可を消費しないこと。グラントは許可を伴う宛先への交換にだけ導く
+//spec:covers REQ-OAUTH2-056, REQ-OAUTH2-079: 登録の交換先でない宛先、宛先を超えるスコープ、証明のない交換を拒否し、拒否の後も正しい交換は成功する
 func TestGatewayExchangeIsBoundToItsRegisteredDestination(t *testing.T) {
 	t.Parallel()
 	f := newGrantFixture(t)
@@ -204,11 +202,11 @@ func TestGatewayExchangeIsBoundToItsRegisteredDestination(t *testing.T) {
 			t.Fatalf("status=%d body=%v, want invalid_scope", recorder.Code, body)
 		}
 	})
-	t.Run("grant without a proof cannot become bearer", func(t *testing.T) {
+	t.Run("exchange without a proof cannot become bearer", func(t *testing.T) {
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, false)
 		requireInvalidGrant(t, recorder, body)
 	})
-	t.Run("refused attempts did not consume the grant", func(t *testing.T) {
+	t.Run("a valid exchange still succeeds after the refusals", func(t *testing.T) {
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, true)
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%v", recorder.Code, body)
@@ -216,18 +214,18 @@ func TestGatewayExchangeIsBoundToItsRegisteredDestination(t *testing.T) {
 	})
 }
 
-// 発行済みの許可は失効を越えない。失効の判定は通常の交換と同じ経路を通る。
+// 登録の交換先への交換も失効を越えない。失効の判定は通常の交換と同じ経路を通る。
 //
-//spec:covers REQ-OAUTH2-079: subject_token の失効と Agent の停止の後は、評価が許可を発行せず、発行済みの許可でも交換できない
+//spec:covers REQ-OAUTH2-079: subject_token の失効と Agent の停止の後は交換できない
 func TestGatewayExchangeDoesNotSurviveRevocation(t *testing.T) {
 	t.Parallel()
-	t.Run("agent killed after the grant", func(t *testing.T) {
+	t.Run("agent killed before the exchange", func(t *testing.T) {
 		f := newGrantFixture(t)
 		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, true)
 		requireInvalidGrant(t, recorder, body)
 	})
-	t.Run("subject token revoked after the grant", func(t *testing.T) {
+	t.Run("subject token revoked before the exchange", func(t *testing.T) {
 		f := newGrantFixture(t)
 		if status, body := f.post(t, "revoke", agentClientID("A1"), url.Values{"token": {f.token}, "token_type_hint": {"access_token"}}); status != http.StatusOK {
 			t.Fatalf("revoke status=%d body=%v", status, body)

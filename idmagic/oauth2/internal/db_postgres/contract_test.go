@@ -54,15 +54,3 @@ func TestReplayContract(t *testing.T) {
 		})
 	}
 }
-
-func TestTokenExchangeGrantContract(t *testing.T) {
-	db := pgtest.Require(t)
-	testing_contract.RunTokenExchangeGrants(t, func(*testing.T) testing_contract.TokenExchangeGrantFixture {
-		return testing_contract.TokenExchangeGrantFixture{
-			Store:   &oauth2postgres.TokenExchangeGrantStore{Pool: db},
-			Context: tenantports.WithTenant(context.Background(), seedTenant(t, db), "", ""),
-			Other:   tenantports.WithTenant(context.Background(), seedTenant(t, db), "", ""),
-			Now:     pgtest.Now(),
-		}
-	})
-}

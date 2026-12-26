@@ -38,7 +38,6 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 	pars := &oauth2postgres.PARStore{Pool: db}
 	requests := &oauth2postgres.AuthorizationRequestStore{Pool: db}
 	approvals := &oauth2postgres.ApprovalRequestStore{Pool: db}
-	grants := &oauth2postgres.TokenExchangeGrantStore{Pool: db}
 	for _, s := range []sweptStore{
 		{
 			"authorization_codes", codes.DeleteExpiredBatch,
@@ -152,20 +151,6 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 				return got != nil
 			},
 		},
-		{
-			"token_exchange_grants", grants.DeleteExpiredBatch,
-			func(t *testing.T, ctx context.Context, expiresAt time.Time) string {
-				t.Helper()
-				hash := "sweep-" + newUUID(t)
-				grant := oauthdomain.TokenExchangeGrant{ClientID: client.ClientID, SubjectTokenID: hash, Resource: "https://rs.example.test", ExpiresAt: expiresAt}
-				if err := grants.Save(ctx, hash, grant); err != nil {
-					t.Fatalf("save grant: %v", err)
-				}
-				return hash
-			},
-			// 期限切れの許可は消えていなくても Claim できないので、残っているかを判定できない。
-			nil,
-		},
 	} {
 		t.Run(s.name, func(t *testing.T) {
 			expired := s.save(t, ctx, now.Add(-time.Hour))
@@ -182,9 +167,6 @@ func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 				if n == 0 {
 					break
 				}
-			}
-			if s.present == nil {
-				return
 			}
 			if s.present(t, ctx, expired) {
 				t.Fatal("期限を過ぎた行が残る")

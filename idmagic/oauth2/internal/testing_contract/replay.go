@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -39,49 +38,6 @@ func RunReplay(t *testing.T, newFixture func(*testing.T) ReplayFixture) {
 	}
 	if _, err := f.Store.RecordIfNew(f.Context, "jti-contract-"+newContractID(t), 60, time.Time{}); err == nil {
 		t.Fatal("時刻のない予約が成功した")
-	}
-}
-
-// TokenExchangeGrantFixture の Other は Context と別のテナントの文脈である。
-type TokenExchangeGrantFixture struct {
-	Store   oauthports.TokenExchangeGrantStore
-	Context context.Context
-	Other   context.Context
-	Now     time.Time
-}
-
-// RunTokenExchangeGrants は、交換の許可が、全項目の一致する期限内の要求に一度だけ使えることを確かめる。
-// Token Exchange は、Claim が false なら許可を確かめられないとして拒否する。
-//
-//spec:covers REQ-OAUTH2-079: 交換の許可はクライアント、subject_token、宛先が一致する期限内の要求に一度だけ使え、一致しない要求、別のテナント、期限切れは消費しないこと。
-func RunTokenExchangeGrants(t *testing.T, newFixture func(*testing.T) TokenExchangeGrantFixture) {
-	t.Helper()
-	f := newFixture(t)
-	hash := oauthdomain.HashTokenExchangeGrant("grant-contract-" + newContractID(t))
-	grant := oauthdomain.TokenExchangeGrant{ClientID: newContractID(t), SubjectTokenID: newContractID(t), Resource: "https://rs.example.test", ExpiresAt: f.Now.Add(time.Minute)}
-	if err := f.Store.Save(f.Context, hash, grant); err != nil {
-		t.Fatalf("Save: %v", err)
-	}
-	for name, mismatch := range map[string]oauthdomain.TokenExchangeGrant{
-		"クライアント":        {ClientID: "other", SubjectTokenID: grant.SubjectTokenID, Resource: grant.Resource},
-		"subject_token": {ClientID: grant.ClientID, SubjectTokenID: "other", Resource: grant.Resource},
-		"宛先":            {ClientID: grant.ClientID, SubjectTokenID: grant.SubjectTokenID, Resource: "https://other.example.test"},
-	} {
-		if ok, err := f.Store.Claim(f.Context, hash, mismatch, f.Now); err != nil || ok {
-			t.Fatalf("%s の異なる Claim = (%v, %v)、false のはず", name, ok, err)
-		}
-	}
-	if ok, err := f.Store.Claim(f.Other, hash, grant, f.Now); err != nil || ok {
-		t.Fatalf("別のテナントの Claim = (%v, %v)、false のはず", ok, err)
-	}
-	if ok, err := f.Store.Claim(f.Context, hash, grant, grant.ExpiresAt); err != nil || ok {
-		t.Fatalf("期限ちょうどの Claim = (%v, %v)、false のはず", ok, err)
-	}
-	if ok, err := f.Store.Claim(f.Context, hash, grant, f.Now); err != nil || !ok {
-		t.Fatalf("一致する Claim = (%v, %v)、true のはず", ok, err)
-	}
-	if ok, err := f.Store.Claim(f.Context, hash, grant, f.Now); err != nil || ok {
-		t.Fatalf("二度目の Claim = (%v, %v)、false のはず", ok, err)
 	}
 }
 
