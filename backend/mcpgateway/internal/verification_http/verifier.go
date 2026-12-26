@@ -58,12 +58,14 @@ type Verifier struct {
 	// External があれば、IdMagic の条件の代わりに使う (REQ-MCPGATEWAY-025)。
 	External *TokenConditions
 
-	mu        sync.Mutex
-	issuer    string
-	jwksURI   string
-	keys      map[string]crypto.PublicKey
-	fetchedAt time.Time
-	replay    replayMemory
+	mu      sync.Mutex
+	issuer  string
+	jwksURI string
+	// authorizationEndpoint と tokenEndpoint は画面へのログインだけが使う。
+	authorizationEndpoint, tokenEndpoint string
+	keys                                 map[string]crypto.PublicKey
+	fetchedAt                            time.Time
+	replay                               replayMemory
 }
 
 // Verify は Authorization の方式とトークン、DPoP の証明を検証する。proof は DPoP ヘッダーの値で、なければ空である。
@@ -148,6 +150,7 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 	scope, _ := claims["scope"].(string)
 	principal := mcpgatewaydomain.Principal{}
 	principal.Subject, _ = claims["sub"].(string)
+	principal.ConnectionSubject = principal.Subject
 	principal.ClientID, _ = claims["client_id"].(string)
 	principal.Type, _ = claims["principal_type"].(string)
 	principal.AgentID, _ = claims["agent_id"].(string)
@@ -163,22 +166,63 @@ func (v *Verifier) Verify(ctx context.Context, scheme, token, proof string) (Ver
 
 // VerifyIDToken は接続画面への OIDC ログインで、本人の ID Token を検証する。
 func (v *Verifier) VerifyIDToken(ctx context.Context, token, audience, nonce string) (string, error) {
-	issuer, err := v.discover(ctx)
+	claims, err := v.IDTokenClaims(ctx, token, audience, nonce, "RS256")
 	if err != nil {
 		return "", err
 	}
-	if issuer != v.RealmURL || nonce == "" {
-		return "", ErrInvalidToken
-	}
-	claims, err := tokens_jose.VerifyJWT(token, "RS256", func(header map[string]any) (crypto.PublicKey, error) {
-		kid, _ := header["kid"].(string)
-		return v.key(ctx, kid, v.now())
-	}, tokens_jose.JWTExpectation{Issuer: issuer, Audience: audience, RequireExpiration: true, Now: v.now()})
-	if err != nil || claims["nonce"] != nonce || claims["token_use"] != "id_token" || claims["aud"] != audience {
+	if claims["token_use"] != "id_token" {
 		return "", ErrInvalidToken
 	}
 	subject, _ := claims["sub"].(string)
 	return subject, nil
+}
+
+// IDTokenClaims は ID トークンの署名、発行者、唯一の宛先、期限、nonce を検証し、クレームを返す (REQ-MCPGATEWAY-028)。
+func (v *Verifier) IDTokenClaims(ctx context.Context, token, audience, nonce, algorithm string) (map[string]any, error) {
+	issuer, err := v.discover(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if issuer != v.RealmURL || audience == "" || nonce == "" {
+		return nil, ErrInvalidToken
+	}
+	var unavailable error
+	claims, err := tokens_jose.VerifyJWT(token, algorithm, func(header map[string]any) (crypto.PublicKey, error) {
+		kid, _ := header["kid"].(string)
+		key, err := v.key(ctx, kid, v.now())
+		if errors.Is(err, ErrUnavailable) {
+			unavailable = err
+		}
+		return key, err
+	}, tokens_jose.JWTExpectation{Issuer: issuer, Audience: audience, RequireExpiration: true, Now: v.now()})
+	if unavailable != nil {
+		return nil, unavailable
+	}
+	if err != nil || claims["nonce"] != nonce || !onlyAudience(claims["aud"], audience) {
+		return nil, ErrInvalidToken
+	}
+	return claims, nil
+}
+
+// onlyAudience は aud が audience だけを指すかを返す。ほかの宛先を持つ ID トークンは azp の解釈が要るので受けない。
+func onlyAudience(raw any, audience string) bool {
+	if list, ok := raw.([]any); ok {
+		return len(list) == 1 && list[0] == audience
+	}
+	return raw == audience
+}
+
+// LoginEndpoints は別の IdP の Discovery から、認可とトークンのエンドポイントを返す (REQ-MCPGATEWAY-028)。
+func (v *Verifier) LoginEndpoints(ctx context.Context) (authorize, token string, err error) {
+	if _, err := v.discover(ctx); err != nil {
+		return "", "", err
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if !strings.HasPrefix(v.authorizationEndpoint, "https://") || !strings.HasPrefix(v.tokenEndpoint, "https://") {
+		return "", "", fmt.Errorf("%w: discovery has no https authorization and token endpoints", ErrUnavailable)
+	}
+	return v.authorizationEndpoint, v.tokenEndpoint, nil
 }
 
 // VerifySecurityEvent は IdMagic の署名した SET を、受信先を固定して検証する。
@@ -222,8 +266,10 @@ func (v *Verifier) discover(ctx context.Context) (string, error) {
 		return issuer, nil
 	}
 	var document struct {
-		Issuer  string `json:"issuer"`
-		JWKSURI string `json:"jwks_uri"`
+		Issuer                string `json:"issuer"`
+		JWKSURI               string `json:"jwks_uri"`
+		AuthorizationEndpoint string `json:"authorization_endpoint"`
+		TokenEndpoint         string `json:"token_endpoint"`
 	}
 	if err := v.getJSON(ctx, strings.TrimSuffix(v.RealmURL, "/")+"/.well-known/openid-configuration", &document); err != nil {
 		return "", err
@@ -239,6 +285,7 @@ func (v *Verifier) discover(ctx context.Context) (string, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.issuer, v.jwksURI = document.Issuer, document.JWKSURI
+	v.authorizationEndpoint, v.tokenEndpoint = document.AuthorizationEndpoint, document.TokenEndpoint
 	return v.issuer, nil
 }
 

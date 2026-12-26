@@ -11,7 +11,6 @@ import (
 
 	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
-	"github.com/ambi/idmagic/backend/upstreamoauth/selfhost"
 )
 
 const (
@@ -41,15 +40,16 @@ func (h *Handler) prepareREST(w http.ResponseWriter, record *requestRecord, mess
 	return true
 }
 
-func (h *Handler) serveRESTLocal(w http.ResponseWriter, record *requestRecord, message mcpgatewaydomain.Message, scopes []string) {
+// serveLocal は上流の MCP サーバーを持たない入口（REST の上流と集約）で、ツールの呼び出しのほかの方法に手元で答える。
+func (h *Handler) serveLocal(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, scopes []string, body []byte) {
 	result := map[string]any{}
 	switch message.Method {
 	case mcp.MethodToolsList:
-		tools := []map[string]any{}
-		for _, tool := range h.options.REST {
-			if h.options.Rules.Permits(tool.Name, h.options.Scopes, scopes) {
-				tools = append(tools, tool.Definition())
-			}
+		var tools any
+		if len(h.options.Members) != 0 {
+			tools = h.aggregatedTools(r, record, scopes, body)
+		} else {
+			tools = h.restDefinitions(scopes)
 		}
 		result = map[string]any{"tools": tools, "ttlMs": 0, "cacheScope": "private"}
 	case "server/discover":
@@ -68,6 +68,16 @@ func (h *Handler) serveRESTLocal(w http.ResponseWriter, record *requestRecord, m
 	writeRESTResult(w, message.ID, result)
 }
 
+func (h *Handler) restDefinitions(scopes []string) []map[string]any {
+	tools := []map[string]any{}
+	for _, tool := range h.options.REST {
+		if h.options.Rules.Permits(tool.Name, h.options.Scopes, scopes) {
+			tools = append(tools, tool.Definition())
+		}
+	}
+	return tools
+}
+
 func (h *Handler) forwardREST(w http.ResponseWriter, r *http.Request, record *requestRecord) {
 	in := record.rest
 	request, err := http.NewRequestWithContext(r.Context(), in.Method, in.URL, bytes.NewReader(in.Body))
@@ -80,8 +90,7 @@ func (h *Handler) forwardREST(w http.ResponseWriter, r *http.Request, record *re
 	request.Header.Set("X-Request-ID", record.correlationID)
 	var response *http.Response
 	if h.options.UpstreamOAuth != nil {
-		p := record.principal
-		response, err = h.options.UpstreamOAuth(r.Context(), selfhost.Caller{Subject: p.Subject, ClientID: p.ClientID, PrincipalType: p.Type, AgentID: p.AgentID, AgentChain: p.AgentChain}, request)
+		response, err = h.options.UpstreamOAuth(r.Context(), record.principal, request)
 	} else {
 		request.Header.Set("Authorization", "DPoP "+record.downstream.Token)
 		request.Header.Set("DPoP", record.downstream.Proof)

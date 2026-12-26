@@ -42,6 +42,8 @@ type fileConfig struct {
 	AllowedOrigins   []string              `yaml:"allowed_origins"`
 	MaxBodyBytes     *int64                `yaml:"max_body_bytes"`
 	UpstreamOAuth    *selfhost.Config      `yaml:"upstream_oauth"`
+	// Management があれば、上流と規則を DB から読み、ほかの節を持たない (REQ-MCPGATEWAY-027)。
+	Management *fileManagement `yaml:"management"`
 }
 
 type fileIdMagic struct {
@@ -91,23 +93,32 @@ type UpstreamConfig struct {
 	TokenConditions *verification_http.TokenConditions
 }
 
-// Config は検証済みの設定である。
-type Config struct {
-	Listen        string
-	MetricsListen string
-	Upstreams     []UpstreamConfig
-	EnvoyExtAuthz bool
+// Identity は、検証済みの IdP とのつなぎ方である。
+type Identity struct {
 	// AuthorizationServer は、IdMagic の realm の URL か、別の IdP の設定どおりの発行者である。
 	AuthorizationServer string
 	// RealmURL は IdMagic の拡張の API の基底で、別の IdP の構成では空である。
-	RealmURL       string
-	TLS            *tls.Config
-	ClientID       string
-	ClientSecret   string
-	Timeout        time.Duration
+	RealmURL     string
+	TLS          *tls.Config
+	ClientID     string
+	ClientSecret string
+	Timeout      time.Duration
+	// Conditions は別の IdP のトークンの条件で、宛先を持たない。IdMagic の構成では nil である。
+	Conditions *verification_http.TokenConditions
+}
+
+// Config は検証済みの設定である。
+type Config struct {
+	Identity
+	Listen         string
+	MetricsListen  string
+	Upstreams      []UpstreamConfig
+	EnvoyExtAuthz  bool
 	AllowedOrigins []string
 	MaxBodyBytes   int64
 	UpstreamOAuth  *selfhost.Config
+	// Management があれば、Identity と Upstreams は空である。
+	Management *ManagementConfig
 }
 
 // LoadConfig は設定ファイルを読み、どの誤りも起動前に拒否する。
@@ -120,17 +131,7 @@ func LoadConfig(path string) (Config, error) {
 	if err := yaml.UnmarshalWithOptions(raw, &file, yaml.DisallowUnknownField()); err != nil {
 		return Config{}, fmt.Errorf("parse config: %w", err)
 	}
-	if (file.IdMagic == nil) == (file.IdentityProvider == nil) {
-		return Config{}, errors.New("exactly one of idmagic or identity_provider is required")
-	}
-	var idmagic fileIdMagic
-	if file.IdMagic != nil {
-		idmagic = *file.IdMagic
-	}
-	config := Config{
-		Listen: file.Listen, MetricsListen: file.MetricsListen, ClientID: idmagic.ClientID,
-		AllowedOrigins: file.AllowedOrigins, MaxBodyBytes: defaultMaxBodyBytes, Timeout: defaultTimeout,
-	}
+	config := Config{Listen: file.Listen, MetricsListen: file.MetricsListen, AllowedOrigins: file.AllowedOrigins, MaxBodyBytes: defaultMaxBodyBytes}
 	if config.Listen == "" {
 		return Config{}, errors.New("listen is required")
 	}
@@ -141,35 +142,35 @@ func LoadConfig(path string) (Config, error) {
 	default:
 		return Config{}, fmt.Errorf("mode must be %s or %s", modeProxy, modeEnvoyExtAuthz)
 	}
-	section, caFile, timeout := "idmagic", idmagic.CAFile, idmagic.Timeout
-	var conditions verification_http.TokenConditions
-	if provider := file.IdentityProvider; provider != nil {
-		section, caFile, timeout = "identity_provider", provider.CAFile, provider.Timeout
-		if conditions, err = provider.conditions(); err != nil {
-			return Config{}, err
+	if file.MaxBodyBytes != nil {
+		if *file.MaxBodyBytes <= 0 {
+			return Config{}, errors.New("max_body_bytes must be positive")
+		}
+		config.MaxBodyBytes = *file.MaxBodyBytes
+	}
+	if file.Management != nil {
+		if file.Upstreams != nil || file.IdMagic != nil || file.IdentityProvider != nil || file.UpstreamOAuth != nil || config.EnvoyExtAuthz {
+			return Config{}, errors.New("management requires proxy mode and cannot be combined with upstreams, idmagic, identity_provider or upstream_oauth")
+		}
+		config.Management, err = file.Management.load()
+		return config, err
+	}
+	if file.IdentityProvider != nil {
+		if file.IdentityProvider.SubjectClaim != "" {
+			return Config{}, errors.New("identity_provider.subject_claim requires management")
 		}
 		if err := rejectIdMagicSettings(file); err != nil {
 			return Config{}, err
 		}
-		config.AuthorizationServer = provider.Issuer
-	} else {
-		realm, err := absoluteURL("idmagic.realm_url", idmagic.RealmURL, "https")
-		if err != nil {
-			return Config{}, err
-		}
-		config.RealmURL = strings.TrimSuffix(realm.String(), "/")
-		config.AuthorizationServer = config.RealmURL
-		if slices.ContainsFunc(file.Upstreams, func(upstream fileUpstream) bool { return upstream.Audience != "" }) {
-			return Config{}, errors.New("upstreams: audience requires identity_provider")
-		}
+	}
+	if config.Identity, err = loadIdentity(file.IdMagic, file.IdentityProvider); err != nil {
+		return Config{}, err
 	}
 	if config.Upstreams, err = loadUpstreams(file.Upstreams, config.EnvoyExtAuthz); err != nil {
 		return Config{}, err
 	}
-	if file.IdentityProvider != nil {
-		if err := assignAudiences(file.Upstreams, config.Upstreams, conditions); err != nil {
-			return Config{}, err
-		}
+	if err := config.assignAudiences(file.Upstreams, config.Upstreams); err != nil {
+		return Config{}, err
 	}
 	config.UpstreamOAuth = file.UpstreamOAuth
 	if config.UpstreamOAuth != nil {
@@ -187,7 +188,7 @@ func LoadConfig(path string) (Config, error) {
 		if upstream.ConnectorID == "" {
 			continue
 		}
-		if config.UpstreamOAuth == nil || upstream.DownstreamResource != "" || upstream.Upstream.Scheme != "https" {
+		if config.UpstreamOAuth == nil || !upstream.acceptsConnector() {
 			return Config{}, errors.New("connector_id requires upstream_oauth and an HTTPS upstream")
 		}
 		found := slices.ContainsFunc(config.UpstreamOAuth.Connectors, func(c selfhost.ConnectorConfig) bool { return c.ID == upstream.ConnectorID })
@@ -195,39 +196,73 @@ func LoadConfig(path string) (Config, error) {
 			return Config{}, errors.New("upstream references an unknown connector")
 		}
 	}
-	needsClient := false
-	for _, upstream := range config.Upstreams {
-		needsClient = needsClient || upstream.DownstreamResource != ""
-		for _, rule := range upstream.Rules.Tools() {
-			needsClient = needsClient || rule.RequireApproval || rule.RequireApprovalWhen != ""
-		}
-	}
-	if needsClient && config.ClientID == "" {
-		return Config{}, errors.New("idmagic.client_id is required for approval or token exchange")
-	}
-	if (config.ClientID == "") != (idmagic.ClientSecretFile == "") {
-		return Config{}, errors.New("idmagic.client_id and idmagic.client_secret_file must be configured together")
-	}
-	if file.MaxBodyBytes != nil {
-		if *file.MaxBodyBytes <= 0 {
-			return Config{}, errors.New("max_body_bytes must be positive")
-		}
-		config.MaxBodyBytes = *file.MaxBodyBytes
-	}
-	if timeout != "" {
-		if config.Timeout, err = time.ParseDuration(timeout); err != nil || config.Timeout <= 0 {
-			return Config{}, fmt.Errorf("%s.timeout must be a positive duration", section)
-		}
-	}
-	if needsClient || idmagic.ClientSecretFile != "" {
-		if config.ClientSecret, err = readSecret(idmagic.ClientSecretFile); err != nil {
-			return Config{}, err
-		}
-	}
-	if config.TLS, err = tlsConfig(section+".ca_file", caFile); err != nil {
+	if err := config.checkClient(config.Upstreams); err != nil {
 		return Config{}, err
 	}
 	return config, nil
+}
+
+// acceptsConnector は、本人の接続で転送できる上流かを返す。
+func (u UpstreamConfig) acceptsConnector() bool {
+	return u.DownstreamResource == "" && u.Upstream.Scheme == "https"
+}
+
+// loadIdentity は IdMagic か別の IdP の、どちらか一方の設定を検証する (REQ-MCPGATEWAY-026)。
+func loadIdentity(idmagic *fileIdMagic, provider *fileIdentityProvider) (Identity, error) {
+	if (idmagic == nil) == (provider == nil) {
+		return Identity{}, errors.New("exactly one of idmagic or identity_provider is required")
+	}
+	identity := Identity{Timeout: defaultTimeout}
+	var section, caFile, timeout string
+	var err error
+	if provider != nil {
+		section, caFile, timeout = "identity_provider", provider.CAFile, provider.Timeout
+		conditions, err := provider.conditions()
+		if err != nil {
+			return Identity{}, err
+		}
+		identity.AuthorizationServer, identity.Conditions = provider.Issuer, &conditions
+	} else {
+		section, caFile, timeout = "idmagic", idmagic.CAFile, idmagic.Timeout
+		realm, err := absoluteURL("idmagic.realm_url", idmagic.RealmURL, "https")
+		if err != nil {
+			return Identity{}, err
+		}
+		identity.RealmURL = strings.TrimSuffix(realm.String(), "/")
+		identity.AuthorizationServer, identity.ClientID = identity.RealmURL, idmagic.ClientID
+		if (idmagic.ClientID == "") != (idmagic.ClientSecretFile == "") {
+			return Identity{}, errors.New("idmagic.client_id and idmagic.client_secret_file must be configured together")
+		}
+		if idmagic.ClientSecretFile != "" {
+			if identity.ClientSecret, err = readSecret("idmagic.client_secret_file", idmagic.ClientSecretFile); err != nil {
+				return Identity{}, err
+			}
+		}
+	}
+	if timeout != "" {
+		if identity.Timeout, err = time.ParseDuration(timeout); err != nil || identity.Timeout <= 0 {
+			return Identity{}, fmt.Errorf("%s.timeout must be a positive duration", section)
+		}
+	}
+	identity.TLS, err = tlsConfig(section+".ca_file", caFile)
+	return identity, err
+}
+
+// checkClient は、承認か下流の交換を使う上流があれば、IdMagic のクライアントがあることを確かめる。
+func (i Identity) checkClient(upstreams []UpstreamConfig) error {
+	if i.ClientID != "" {
+		return nil
+	}
+	for _, upstream := range upstreams {
+		needsClient := upstream.DownstreamResource != ""
+		for _, rule := range upstream.Rules.Tools() {
+			needsClient = needsClient || rule.RequireApproval || rule.RequireApprovalWhen != ""
+		}
+		if needsClient {
+			return errors.New("idmagic.client_id is required for approval or token exchange")
+		}
+	}
+	return nil
 }
 
 // loadUpstreams は上流の一覧を検証する。経路が同じか、一方がもう一方の / 区切りの前方にある上流は、要求を
@@ -344,17 +379,17 @@ func absoluteURL(name, value string, schemes ...string) (*url.URL, error) {
 	return nil, fmt.Errorf("%s must use %s", name, strings.Join(schemes, " or "))
 }
 
-func readSecret(path string) (string, error) {
+func readSecret(name, path string) (string, error) {
 	if path == "" {
-		return "", errors.New("idmagic.client_secret_file is required")
+		return "", fmt.Errorf("%s is required", name)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return "", errors.New("idmagic.client_secret_file could not be read")
+		return "", fmt.Errorf("%s could not be read", name)
 	}
 	secret := strings.TrimRight(string(raw), "\r\n")
 	if secret == "" {
-		return "", errors.New("idmagic.client_secret_file is empty")
+		return "", fmt.Errorf("%s is empty", name)
 	}
 	return secret, nil
 }

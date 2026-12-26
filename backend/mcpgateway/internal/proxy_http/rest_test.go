@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	mcpgatewaydomain "github.com/ambi/idmagic/backend/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/backend/mcpgateway/internal/exchange_http"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp"
 	"github.com/ambi/idmagic/backend/shared/protocol/mcp/rules"
@@ -96,7 +97,7 @@ func TestRESTForwardBudgetsAndFailures(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				options.UpstreamOAuth = func(ctx context.Context, _ selfhost.Caller, request *http.Request) (*http.Response, error) {
+				options.UpstreamOAuth = func(ctx context.Context, _ mcpgatewaydomain.Principal, request *http.Request) (*http.Response, error) {
 					calls.Add(1)
 					deadline, ok := ctx.Deadline()
 					if !ok || time.Until(deadline) > restTimeout || time.Until(deadline) <= 0 {

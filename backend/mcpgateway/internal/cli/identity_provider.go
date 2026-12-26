@@ -19,6 +19,8 @@ type fileIdentityProvider struct {
 	TokenTypes        *[]string `yaml:"token_types"`
 	SigningAlgorithms *[]string `yaml:"signing_algorithms"`
 	ScopeClaim        string    `yaml:"scope_claim"`
+	// SubjectClaim は接続の本人を表すクレームで、管理の構成だけが使う (REQ-MCPGATEWAY-036)。
+	SubjectClaim string `yaml:"subject_claim"`
 }
 
 // conditions は設定をトークンの条件へ変換する。宛先は上流ごとに決まるので持たない。
@@ -43,6 +45,7 @@ func (p fileIdentityProvider) conditions() (verification_http.TokenConditions, e
 	default:
 		return out, errors.New("identity_provider.scope_claim must be scope or scp")
 	}
+	out.SubjectClaim = p.SubjectClaim
 	return out, nil
 }
 
@@ -76,31 +79,46 @@ func rejectIdMagicSettings(file fileConfig) error {
 		if setting != "" {
 			return fmt.Errorf("upstreams[%d].%s needs idmagic", i, setting)
 		}
-		for tool, rule := range upstream.Rules.Tools {
-			if rule.RequireApproval || rule.RequireApprovalWhen != "" {
-				return fmt.Errorf("upstreams[%d].rules.tools.%s requires human approval, which needs idmagic", i, tool)
-			}
-			if slices.ContainsFunc(rule.Limits, func(limit rules.Limit) bool { return slices.Contains(limit.By, rules.LimitByAgent) }) {
-				return fmt.Errorf("upstreams[%d].rules.tools.%s limits by agent, which needs idmagic", i, tool)
-			}
+		if err := rejectIdMagicRules(i, upstream.Rules.Tools); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// rejectIdMagicRules は、承認と Agent の識別を要する規則を拒否する。
+func rejectIdMagicRules(index int, tools map[string]rules.ToolRule) error {
+	for tool, rule := range tools {
+		if rule.RequireApproval || rule.RequireApprovalWhen != "" {
+			return fmt.Errorf("upstreams[%d].rules.tools.%s requires human approval, which needs idmagic", index, tool)
+		}
+		if slices.ContainsFunc(rule.Limits, func(limit rules.Limit) bool { return slices.Contains(limit.By, rules.LimitByAgent) }) {
+			return fmt.Errorf("upstreams[%d].rules.tools.%s limits by agent, which needs idmagic", index, tool)
 		}
 	}
 	return nil
 }
 
 // assignAudiences は上流ごとに求める宛先を決める。二つの上流が同じ宛先を持つと、一方のトークンがもう一方でも通る。
-func assignAudiences(files []fileUpstream, upstreams []UpstreamConfig, conditions verification_http.TokenConditions) error {
+// IdMagic の宛先は公開 URL に固定なので、別に指定した宛先を拒否する。
+func (i Identity) assignAudiences(files []fileUpstream, upstreams []UpstreamConfig) error {
+	if i.Conditions == nil {
+		if slices.ContainsFunc(files, func(upstream fileUpstream) bool { return upstream.Audience != "" }) {
+			return errors.New("upstreams: audience requires identity_provider")
+		}
+		return nil
+	}
 	seen := map[string]int{}
-	for i := range upstreams {
-		own := conditions
-		if own.Audience = files[i].Audience; own.Audience == "" {
-			own.Audience = upstreams[i].Resource.String()
+	for index := range upstreams {
+		own := *i.Conditions
+		if own.Audience = files[index].Audience; own.Audience == "" {
+			own.Audience = upstreams[index].Resource.String()
 		}
 		if other, duplicate := seen[own.Audience]; duplicate {
-			return fmt.Errorf("upstreams[%d] and upstreams[%d] must not share an audience", other, i)
+			return fmt.Errorf("%s and %s must not share an audience", upstreams[other].Resource, upstreams[index].Resource)
 		}
-		seen[own.Audience] = i
-		upstreams[i].TokenConditions = &own
+		seen[own.Audience] = index
+		upstreams[index].TokenConditions = &own
 	}
 	return nil
 }

@@ -114,9 +114,13 @@ type Options struct {
 	Downstream    Exchanger
 	REST          []mcp.RESTTool
 	RESTExchange  func(context.Context, string, string, string, string) (exchange_http.Credential, error)
-	UpstreamOAuth func(context.Context, selfhost.Caller, *http.Request) (*http.Response, error)
+	UpstreamOAuth func(context.Context, mcpgatewaydomain.Principal, *http.Request) (*http.Response, error)
 	ConnectorID   string
 	ConnectionURL string
+	// Members があれば、上流を持たない集約として振る舞う (REQ-MCPGATEWAY-034)。
+	Members []Member
+	// Tenant と PublicPath は管理の構成での監査ログの項目で、設定ファイルの構成では空である (REQ-MCPGATEWAY-038)。
+	Tenant, PublicPath string
 	// RequestStateKey は承認を待つ再送の requestState を封じる鍵で、クライアントシークレットから導く (REQ-MCPGATEWAY-014)。
 	RequestStateKey []byte
 	Audit           *slog.Logger
@@ -131,6 +135,8 @@ type Handler struct {
 	metadataURL string
 	metadata    []byte
 	proxy       *httputil.ReverseProxy
+	// transport は上流への通信で、本人の接続を使う上流では資格情報を付ける。
+	transport http.RoundTripper
 }
 
 // NewHandler はハンドラーを組み立てる。
@@ -166,6 +172,7 @@ func NewHandler(options Options) (*Handler, error) {
 	if options.UpstreamOAuth != nil {
 		options.Transport = connectionTransport{forward: options.UpstreamOAuth}
 	}
+	h.transport = options.Transport
 	h.proxy = &httputil.ReverseProxy{
 		Rewrite:        h.rewrite,
 		Transport:      options.Transport,
@@ -194,7 +201,9 @@ type requestRecord struct {
 	rpcID             json.RawMessage
 	proxyFailed       bool
 	principal         mcpgatewaydomain.Principal
-	rest              *mcp.RESTRequest
+	// aggregatedUpstream は、集約の公開 URL への呼び出しを渡した上流の公開パスである。
+	aggregatedUpstream string
+	rest               *mcp.RESTRequest
 }
 
 type recordKey struct{}
@@ -269,6 +278,12 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	record.method = message.Method
 	record.rpcID = message.ID
 	record.tool = truncateRunes(message.ToolName, maxLoggedValue)
+	if message.Method == mcpgatewaydomain.MethodToolsCall {
+		if member, tool, ok := h.aggregatedMember(message.ToolName); ok {
+			h.enforceAggregated(w, r, record, member, tool, message, body)
+			return
+		}
+	}
 	evaluation := mcpgatewaydomain.Decide(message)
 	if message.Method == mcpgatewaydomain.MethodToolsCall {
 		record.toolLabel = mcpgatewaydomain.UnmappedTool
@@ -313,6 +328,9 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	}
 	record.principal = verified.Principal
 	if len(h.options.REST) != 0 && !h.prepareREST(w, record, message) {
+		return
+	}
+	if len(h.options.Members) != 0 && h.refuseAggregated(w, message) {
 		return
 	}
 	// ツールは規則の決めるスコープのすべてを、ほかの方法は登録のスコープのどれかを求める (REQ-MCPGATEWAY-019)。
@@ -460,8 +478,8 @@ func (h *Handler) forwardLocally(w http.ResponseWriter, r *http.Request, record 
 	if message.Method == mcp.MethodToolsList {
 		record.usableScopes, record.filterTools = verified.Scopes, true
 	}
-	if len(h.options.REST) != 0 && message.Method != mcp.MethodToolsCall {
-		h.serveRESTLocal(w, record, message, verified.Scopes)
+	if (len(h.options.REST) != 0 || len(h.options.Members) != 0) && message.Method != mcp.MethodToolsCall {
+		h.serveLocal(w, r, record, message, verified.Scopes, body)
 		return
 	}
 	if h.options.Downstream != nil && !h.obtainDownstream(r.Context(), record, token) {
@@ -597,7 +615,7 @@ func (h *Handler) upstreamFailed(w http.ResponseWriter, r *http.Request, err err
 }
 
 type connectionTransport struct {
-	forward func(context.Context, selfhost.Caller, *http.Request) (*http.Response, error)
+	forward func(context.Context, mcpgatewaydomain.Principal, *http.Request) (*http.Response, error)
 }
 
 func (t connectionTransport) RoundTrip(request *http.Request) (*http.Response, error) {
@@ -605,8 +623,7 @@ func (t connectionTransport) RoundTrip(request *http.Request) (*http.Response, e
 	if !ok {
 		return nil, selfhost.ErrAccessDenied
 	}
-	p := record.principal
-	response, err := t.forward(request.Context(), selfhost.Caller{Subject: p.Subject, ClientID: p.ClientID, PrincipalType: p.Type, AgentID: p.AgentID, AgentChain: p.AgentChain}, request)
+	response, err := t.forward(request.Context(), record.principal, request)
 	if response != nil {
 		response.Request = request
 	}
@@ -806,6 +823,12 @@ func (h *Handler) finish(ctx context.Context, record *requestRecord) {
 		slog.String("outcome", record.outcome),
 		slog.Any("reasons", record.reasons),
 		slog.String("evaluation_request_id", record.evaluationRequestID),
+	}
+	if h.options.Tenant != "" {
+		attributes = append(attributes, slog.String("tenant", h.options.Tenant), slog.String("public_path", h.options.PublicPath))
+	}
+	if record.aggregatedUpstream != "" {
+		attributes = append(attributes, slog.String("aggregated_upstream", record.aggregatedUpstream))
 	}
 	if approval := record.approval; approval != nil {
 		attributes = append(attributes, slog.String("approval_request_id", approval.ApprovalRequestID), slog.String("operation_digest", approval.OperationDigest))

@@ -16,6 +16,7 @@
 | `proxy`、MCP サーバーの近く | MCP サーバーと同じホストか同じ閉じたネットワークにゲートウェイを置ける | なし。この手順書の基本の手順 |
 | `proxy`、専用ホスト | MCP サーバーのネットワークを制限できないが、上流が IdMagic の発行した DPoP のトークンを検査できる | [下流のトークンへの差し替え](#下流のトークンへの差し替え) |
 | `proxy`、外部サービス | 上流が利用者ごとの OAuth を求める | [セルフホスト型の上流 OAuth](#セルフホスト型の上流-oauth) |
+| `proxy`、管理画面 | 運用者とは別の管理者が上流と規則を変えるか、複数のテナントで共用するか、別の IdP で外部サービスの接続を使う | [管理画面で上流を管理する](#管理画面で上流を管理する) |
 | `envoy_ext_authz` | 既存の Envoy を執行の位置にする | [Envoy の背後に置く](#envoy-の背後に置く) |
 
 `envoy_ext_authz` では、ゲートウェイがツールの一覧を現在の割当で絞らず、URL の elicitation で人の承認へ導かない（REQ-OAUTH2-102 の案内と同じ）。
@@ -30,7 +31,7 @@
 | 上流への到達 | ゲートウェイからだけ。[上流へ直接届かないことの確認](#上流へ直接届かないことの確認)で確かめる |
 | 指標の待ち受け | `metrics_listen` は認証を持たないので、監視の収集元だけが届くアドレスに置く。不要なら書かない |
 | 実行のアカウント | ゲートウェイだけに使う非 root のアカウント。シークレットと鍵のファイルを、このアカウントだけが読めるようにする |
-| 配置の数 | ゲートウェイは状態を持たないので、同じ設定とシークレットで複数台を並べられる。承認を待つ要求の `requestState` はクライアントシークレットから導いた鍵で封じるため、どの台が再送を受けても読める |
+| 配置の数 | 設定ファイルの構成は永続の状態を持たないので、同じ設定とシークレットで複数台を並べられる。承認を待つ要求の `requestState` はクライアントシークレットから導いた鍵で封じるため、どの台が再送を受けても読める |
 
 前段の TLS の終端は、公開 URL（`resource`）の経路を変えずにゲートウェイへ渡す。
 ゲートウェイは `resource` の経路だけを MCP の入口とし、ほかの経路には 404 を返すためである。
@@ -255,6 +256,7 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 IdMagic 以外の OpenID の IdP が発行した JWT のアクセストークンを受け付けるときは、`idmagic` の代わりに `identity_provider` を書く（REQ-MCPGATEWAY-025）。
 割当はその IdP で行い、結果をスコープとしてトークンに載せる。
 人の承認、トークンの差し替え、上流 OAuth、Agent 単位の上限は使えず、書くと起動しない（REQ-MCPGATEWAY-026）。
+上流 OAuth を別の IdP で使うときは、[管理画面で上流を管理する](#管理画面で上流を管理する)構成にする。
 
 1. IdP で MCP サーバーを API として登録し、スコープを定義する。上流ごとに別の宛先を割り当てる。
 2. IdP が発行したアクセストークンを一つ復号し、ヘッダーの `typ` と `alg`、クレームの `iss`、`aud` と、スコープのクレームの名前を確かめる。
@@ -285,6 +287,99 @@ upstreams:
 
 割当の取り消しと利用者の停止は、発行済みのトークンが切れるまで反映されない。
 反映の遅れの上限は IdP のアクセストークンの有効期間で決まるので、IdP の側で短くする。
+
+## 管理画面で上流を管理する
+
+上流と規則を設定ファイルではなく、ゲートウェイ自身の DB と管理画面で管理する。
+振る舞いは [MCP Gateway の管理](../modules/mcp-gateway/features/management.md)が定める。
+
+### 導入する
+
+1. ゲートウェイ専用の空の PostgreSQL のデータベースを作り、次の順にスキーマを適用する。
+   IdMagic の DB と、設定ファイルの構成の `upstream_oauth` で使っている DB には適用しない。
+
+   ```sh
+   cat backend/upstreamoauth/selfhost/schema.sql backend/upstreamoauth/selfhost/connectors.sql backend/mcpgateway/schema.sql \
+     | psql --single-transaction --set ON_ERROR_STOP=1 "$GATEWAY_DATABASE_URL"
+   ```
+
+2. `mise run generate-data-master-keyset` で鍵セットを作るか、OpenBao Transit を用意する。
+3. テナントごとに、IdP へ機密クライアントを登録する。
+   クライアント認証は `client_secret_basic`、許可する流れは認可コードと PKCE とし、次の二つをリダイレクト URI にする。
+   - `https://gateway.example.com/t/<テナント>/admin/login/callback`
+   - `https://gateway.example.com/t/<テナント>/connections/login/callback`
+4. 管理者のグループかロールを ID トークンのクレームに載せるよう、IdP を設定する。
+5. [本人を表すクレームを選ぶ](#本人を表すクレームを選ぶ)。
+6. 設定ファイルを書き、全台に同じファイル、DB、鍵を渡して起動する。
+
+   ```yaml
+   listen: 127.0.0.1:8090
+   management:
+     public_url: https://gateway.example.com
+     database_url_file: /run/secrets/gateway-database-url
+     keyset_file: /run/secrets/gateway-keyset.json
+     tenants:
+       - name: acme
+         identity_provider:
+           issuer: https://idp.example.com/tenant/v2.0
+           token_types: [JWT]
+           scope_claim: scp
+           subject_claim: oid
+         private_networks: [10.20.0.0/16]
+         login:
+           client_id: 22222222-2222-4222-8222-222222222222
+           client_secret_file: /run/secrets/acme-login-secret
+           scopes: [openid, profile]
+           subject_claim: oid
+           admin_claim: roles
+           admin_values: [GatewayAdmin]
+   ```
+
+7. 前段から、`/t/` と `/.well-known/oauth-protected-resource/t/` の経路を変えずにゲートウェイへ渡す。
+8. `https://gateway.example.com/t/acme/admin` を開き、管理者がログインできることと、管理者でない利用者が 403 になることを確かめる。
+9. 管理画面で上流を登録し、画面に出る公開 URL を、IdP の API の宛先と MCP クライアントの接続先に使う。
+   IdP が別の宛先を発行するなら、上流の「トークンの宛先」にその値を書く。
+
+IdMagic のテナントでは、公開 URL を `resource` とする接続先を IdMagic に登録する。
+外部サービスの接続を使うなら、SSF のストリームの配送先と audience を `https://gateway.example.com/t/<テナント>/connections/security-events` にする。
+
+`private_networks` には、そのテナントの上流がある範囲だけを書く。
+ゲートウェイの DB、`metrics_listen`、クラウドのメタデータのアドレス（`169.254.169.254` など）を含めない。
+互いに信頼しない組織には、オリジンを共有させず、別の配置を用意する。
+
+### 本人を表すクレームを選ぶ
+
+外部サービスの接続は、ID トークンとアクセストークンの両方から、同じ本人を選べなければ使えない。
+
+1. 同じ利用者の ID トークンとアクセストークンを一つずつ復号する。
+2. 両方に同じ値で現れ、変わらず、別の利用者へ再び割り当てられないクレームを選ぶ。メールアドレスとログイン名は選ばない。
+3. ID トークンのクレーム名を `login.subject_claim` に、アクセストークンのクレーム名を `identity_provider.subject_claim` に書く。
+
+| IdP | `login.subject_claim` | `identity_provider.subject_claim` |
+| --- | --- | --- |
+| Entra ID | `oid`（`profile` スコープが要る） | `oid` |
+| Okta | `sub` | `uid` |
+
+運用を始めた後にクレームを変えると、それまでの接続は使われなくなる。
+変える前に、管理画面で接続を削除する。
+
+### 利用者を無効にしたとき
+
+別の IdP は、利用者の無効化をゲートウェイへ知らせない。
+IdP で利用者を無効にした後、管理画面の「利用者の接続」でその利用者のすべての接続を削除する。
+削除するまで、発行済みのアクセストークンの期限の間は接続を使える。
+削除の前から開いている接続画面のセッションは最長 1 時間残るので、1 時間後に一覧をもう一度確かめる。
+
+### バックアップと復元
+
+DB には上流、規則、集約、コネクタ、暗号化した資格情報、本人を表すクレームの値がある。
+手順は[バックアップ、復元、災害復旧](backup-restore-dr.md#mcp-gateway-の専用-db)に従う。
+
+### 設定ファイルの構成との切り替え
+
+二つの構成の間で、上流、規則、接続を自動では移さない。
+切り替えるときは、公開 URL が変わるので IdP の宛先と MCP クライアントの接続先も変え、利用者に外部サービスへ接続し直させる。
+切り替えの前の構成の DB と設定ファイルは、確認が終わるまで残す。
 
 ## 監査ログと評価の記録の突き合わせ
 
@@ -319,6 +414,9 @@ upstreams:
 | 理由が `token_exchange_failed` | 接続先の登録に上流の宛先がない、`downstream.resource` が登録の宛先と異なる、Gateway のクライアントが登録に結び付いていない、操作が人の承認を求める | 編集画面の警告と、[下流のトークンへの差し替え](#下流のトークンへの差し替え)の 1 と 3 を確かめる。承認を求める操作は交換で転送できない |
 | 結果が `upstream_failed` で 502 | 上流が止まっている、`upstream` の誤り | 上流を復旧する。ゲートウェイは再送しない |
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
+| 管理の構成で、一つのテナントの呼び出しだけが 503 になる | 起動時の設定を変え、保存済みの設定が検証を通らなくなった。`gateway settings are unavailable` の行の `error` に理由が出る | 起動時の設定を戻すか、管理画面で理由の項目を直して保存する |
+| 管理の構成で、すべての呼び出しが 503 になる | DB へ届かない | DB を復旧する。版を確かめられない間は、古い規則で続けない |
+| 管理画面で登録した上流だけが 502 になる | 上流のアドレスが公開されておらず、`private_networks` にもない | 上流の範囲をテナントの `private_networks` に足し、全台を再起動する |
 | 公開 URL へ 404 が返る | 前段がゲートウェイへ渡す経路が `resource` の経路と違う、`envoy_ext_authz` でクエリを付けた | 前段の転送の設定を直す |
 | ブラウザーのクライアントだけ 403 になる | `Origin` が `allowed_origins` にない | 値を足して再起動する |
 | すべての呼び出しが 401 になる | トークンの宛先（`aud`）が `resource` と違う、IdMagic の発行者が Discovery の `issuer` と違う、DPoP の証明の `htu` が `resource` と違う | トークンの `aud` と `iss` を確かめ、MCP クライアントの接続 URL を `resource` に揃える |
