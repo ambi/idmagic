@@ -56,9 +56,7 @@ type Options struct {
 	// ListTools は上流のツール名を取得する (REQ-MCPGATEWAY-039)。
 	ListTools func(ctx context.Context, in ToolListingRequest) (ToolListing, error)
 	Features  Features
-	// RealmURL は IdMagic のテナントの URL で、別の IdP では空である。画面が IdMagic の管理コンソールへ案内する。
-	RealmURL string
-	Log      *slog.Logger
+	Log       *slog.Logger
 }
 
 type handler struct {
@@ -147,7 +145,7 @@ func (h handler) authenticated(next func(http.ResponseWriter, *http.Request, sel
 
 func (h handler) session(w http.ResponseWriter, _ *http.Request, session selfhost.Session) {
 	writeJSON(w, http.StatusOK, map[string]any{
-		"tenant": h.Tenant, "csrf": session.CSRF, "features": h.Features, "idmagic_realm_url": h.RealmURL,
+		"tenant": h.Tenant, "csrf": session.CSRF, "features": h.Features,
 		"mcp_base_url": h.PublicURL + "/t/" + h.Tenant + "/mcp/", "connections_url": h.PublicURL + "/t/" + h.Tenant + selfhost.Path,
 	})
 }

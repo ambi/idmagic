@@ -150,7 +150,7 @@ func (t *managedTenant) register(mux *http.ServeMux, module selfhost.Module, cip
 
 	admin := management_http.New(management_http.Options{
 		Tenant: t.config.Name, PublicURL: public, BasePath: base + "/admin",
-		Login: login("/admin", "admin", t.admitAdministrator), Store: t.store, Save: t.save, Management: t.admin, Log: t.logger, ListTools: t.listTools, RealmURL: t.identity.RealmURL,
+		Login: login("/admin", "admin", t.admitAdministrator), Store: t.store, Save: t.save, Management: t.admin, Log: t.logger, ListTools: t.listTools,
 		Features: management_http.Features{
 			Audience: t.identity.Conditions != nil, Approval: t.identity.ClientID != "", Agent: t.identity.Conditions == nil,
 			Downstream: t.config.DownstreamDPoPKeyFile != "",

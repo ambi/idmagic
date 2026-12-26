@@ -81,7 +81,7 @@ const discoveryFailures = {
 
 const trail = () => [[heading(), 'oauth-clients']]
 
-// connectorNew は、サービスを選ぶか、MCP サーバーから検出するかで始める。
+// connectorNew は、MCP サーバーから検出するか、値を入力するかで始める。
 export function connectorNew() {
   const target = el('input', { type: 'url', required: true, placeholder: 'https://mcp.example.com/mcp' })
   const alert = alertArea()
@@ -98,20 +98,20 @@ export function connectorNew() {
           alert.replaceChildren(el('p', { class: 'alert' }, t('This server accepts tokens from your own identity provider, so it needs no OAuth client.', 'この MCP サーバーは、このテナントの IdP のトークンを受け付けます。OAuth クライアントは要りません。')))
           return
         }
-        throw new Error(`${discoveryFailures[found.failure]()} ${t('Choose a service or enter the values yourself.', 'サービスを選ぶか、値を手で入力してください。')}`)
+        throw new Error(`${discoveryFailures[found.failure]()} ${t('Choose “Enter the values” instead.', '「値を入力する」を選んでください。')}`)
       })
     },
-  }, field(t('MCP server URL of the external service', '外部サービスの MCP サーバーの URL'), target, t('The gateway finds the authorization server that the MCP server declares.', 'MCP サーバーが宣言する認可サーバーを探します。')), alert, el('div', {}, discover))
+  }, field(t('MCP server URL of the external service', '外部サービスの MCP サーバーの URL'), target), alert, el('div', {}, discover))
   const services = el('div', { class: 'choices' }, templates.map((item) => button(item.name, () => connectorEditor(undefined, item))), button(t('Another service', 'ほかのサービス'), () => connectorEditor(undefined, custom)))
   const show = (value) => {
     services.hidden = value !== 'service'
     discovery.hidden = value !== 'discover'
   }
   const start = radios(t('How to set it up', '設定の方法'), [
-    ['service', t('Choose a service', 'サービスを選ぶ'), t('Use the known values of a service, or enter them yourself.', 'サービスの既知の値を使うか、値を自分で入力します。')],
-    ['discover', t('Discover from an MCP server', 'MCP サーバーから検出する'), t('For a public MCP server that declares its authorization server.', '認可サーバーを宣言している、公開された MCP サーバーで使います。')],
-  ], 'service', show)
-  show('service')
+    ['discover', t('Discover from an MCP server', 'MCP サーバーから検出する'), t('The gateway finds where users sign in and, when the service allows it, registers the OAuth client for you.', 'ユーザーのログイン先を Gateway が調べます。サービスが対応していれば、OAuth クライアントの登録も自動で済みます。')],
+    ['service', t('Enter the values', '値を入力する'), t('Create an OAuth client at the service and enter its values. Use this for a REST API.', '外部サービスで OAuth クライアントを作り、その値を入力します。REST API で使うときは、こちらです。')],
+  ], 'discover', show)
+  show('discover')
   page({ trail: trail(), title: t('Add an OAuth client', 'OAuth クライアントの登録') }, card(start.node, services, discovery))
 }
 

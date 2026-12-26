@@ -68,14 +68,14 @@ mise run dev-mcp-gateway
    | 項目 | 値 |
    | --- | --- |
    | 名前 | `docs` |
-   | 既存の MCP サーバーの URL | `http://127.0.0.1:8091/` |
+   | 接続先の URL | `http://127.0.0.1:8091/` |
    | スコープ | `docs.read docs.write docs.delete` |
    | `read_document` の必要なスコープ | `docs.read` |
    | `write_document` の必要なスコープ | `docs.write` |
    | `write_document` の拒否する条件 | `arguments.document_id == "handbook"` |
    | `delete_document` の必要なスコープ | `docs.delete` |
 
-2. IdMagic の管理コンソールの「MCP サーバーを登録」で、Gateway の MCP サーバーの詳細に示された URL（`http://localhost:8090/t/default/mcp/docs`）を URL に入力し、スコープの「MCP サーバーから取得」を押す。手順 1 の三つのスコープが入る。
+2. IdMagic の管理コンソールの「MCP サーバーを登録」で、Gateway の MCP サーバーの詳細に示された URL（`http://localhost:8090/t/default/mcp/docs`）を URL に入力し、スコープの「MCP サーバーから取得」を押す。手順 1 の三つのスコープが入る。スコープごとの説明を書くと、ユーザーがアクセスを許可する画面に出る。
 3. 呼び出すエージェントの鍵を作る。
 
    ```bash

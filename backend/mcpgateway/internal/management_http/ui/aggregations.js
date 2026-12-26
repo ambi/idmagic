@@ -22,7 +22,7 @@ const members = (item) => item.members.map((member) => member.upstream_path).joi
 export function aggregationList() {
   const ready = state.settings.upstreams.length > 0
   page({
-    title: heading(), description: t('Combine the tools of several MCP servers at one URL.', '複数の MCP サーバーのツールを、一つの URL にまとめます。'),
+    title: heading(), description: t('Optional. Combine the tools of several MCP servers at one URL, so that users add one server to their client instead of several.', '複数の MCP サーバーのツールを、一つの URL にまとめます。ユーザーは、クライアントに一つ登録するだけで済みます。まとめる必要がなければ、使わなくてかまいません。'),
     actions: ready ? [link(t('Add a virtual MCP server', '仮想 MCP サーバーを登録'), 'virtual-servers/-new', 'primary')] : [],
   }, list({
     columns: [t('Name', '名前'), t('MCP server URL', 'MCP サーバーの URL'), t('MCP servers', 'まとめる MCP サーバー')], items: state.settings.aggregations, label: (item) => item.path, cells: (item) => [mono(publicURL(item)), members(item)],

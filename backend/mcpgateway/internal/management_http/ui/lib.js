@@ -250,6 +250,7 @@ export function publicPath(value) {
   show()
   return {
     input,
+    set: (name) => { input.value = name; show() },
     node: el('label', { class: 'field' }, el('span', {}, t('Name', '名前')), input,
       el('small', {}, t('Becomes the end of the URL that clients connect to. Lowercase letters, digits and hyphens.', 'クライアントが接続する URL の末尾になります。英小文字、数字、ハイフンを使います。')),
       el('small', {}, t('MCP server URL: ', 'MCP サーバーの URL：'), preview)),

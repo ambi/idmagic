@@ -3,14 +3,14 @@ import { api, state, t } from './lib.js'
 
 const failures = {
   connection_required: () => t(`Connect your own account to the external service first: ${state.session.connections_url}`, `先に、あなた自身のアカウントで外部サービスに接続してください：${state.session.connections_url}`),
-  unauthorized: () => t('The MCP server requires credentials. Enter the tool names yourself.', '既存の MCP サーバーが認証を求めました。ツール名を手で入力してください。'),
-  forbidden: () => t('The MCP server or the OAuth client refused the request. Enter the tool names yourself.', '既存の MCP サーバーか OAuth クライアントの設定が、要求を拒否しました。ツール名を手で入力してください。'),
-  unreachable: () => t('The MCP server could not be reached. Check the URL and that the server is running.', '既存の MCP サーバーに接続できませんでした。URL と、サーバーが動いていることを確かめてください。'),
-  invalid_response: () => t('The MCP server did not return a usable tool list. Enter the tool names yourself.', '既存の MCP サーバーから、使えるツールの一覧が返りませんでした。ツール名を手で入力してください。'),
+  unauthorized: () => t('The MCP server requires credentials. Enter the tool names yourself.', 'MCP サーバーが認証を求めました。ツール名を手で入力してください。'),
+  forbidden: () => t('The MCP server or the OAuth client refused the request. Enter the tool names yourself.', 'MCP サーバーか OAuth クライアントの設定が、要求を拒否しました。ツール名を手で入力してください。'),
+  unreachable: () => t('The MCP server could not be reached. Check the URL and that the server is running.', 'MCP サーバーに接続できませんでした。URL と、サーバーが動いていることを確かめてください。'),
+  invalid_response: () => t('The MCP server did not return a usable tool list. Enter the tool names yourself.', 'MCP サーバーから、使えるツールの一覧が返りませんでした。ツール名を手で入力してください。'),
 }
 
 export async function fetchTools(upstream, connectorID) {
-  if (!upstream) throw new Error(t('Enter the URL of the existing MCP server first.', '先に、既存の MCP サーバーの URL を入力してください。'))
+  if (!upstream) throw new Error(t('Enter the destination URL first.', '先に、接続先の URL を入力してください。'))
   const listed = await api('POST', 'tool-listings', { upstream, ...(connectorID ? { connector_id: connectorID } : {}) })
   if (listed.status !== 'fetched') throw new Error(failures[listed.status]())
   return listed

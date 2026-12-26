@@ -4,9 +4,9 @@ import { fetchTools, toolHint } from './tools.js'
 
 const heading = () => t('MCP servers', 'MCP サーバー')
 const publicURL = (item) => state.session.mcp_base_url + item.path
-const kind = (item) => (item.rest ? 'REST API' : t('Existing MCP server', '既存の MCP サーバー'))
+const kind = (item) => (item.rest ? 'REST API' : t('MCP server', 'MCP サーバー'))
 // targetLabel は、種類に合わせた URL の名前である。
-const targetLabel = (rest) => (rest ? t('REST API base URL', 'REST API のベース URL') : t('Existing MCP server URL', '既存の MCP サーバーの URL'))
+const targetLabel = (rest) => (rest ? t('REST API base URL', 'REST API のベース URL') : t('Destination URL', '接続先の URL'))
 const connectorName = (id) => state.connectors.find((item) => item.id === id)?.name ?? id
 
 function removeUpstream(item, done) {
@@ -20,7 +20,7 @@ function removeUpstream(item, done) {
 
 export function upstreamList() {
   page({
-    title: heading(), description: t('MCP servers that clients reach through this gateway. Put an existing MCP server or a REST API behind the gateway, and decide who can call each tool.', 'クライアントが Gateway を通して使う MCP サーバーです。既存の MCP サーバーか REST API を Gateway で保護し、ツールごとに呼び出しの条件を決めます。'),
+    title: heading(), description: t('MCP servers that clients reach through this gateway. Put an MCP server or a REST API behind the gateway, and decide who can call each tool.', 'クライアントが Gateway を通して使う MCP サーバーです。MCP サーバーか REST API を Gateway で保護し、ツールごとに呼び出しの条件を決めます。'),
     actions: [link(t('Add an MCP server', 'MCP サーバーを登録'), 'servers/-new', 'primary')],
   }, list({
     columns: [t('Name', '名前'), t('MCP server URL', 'MCP サーバーの URL'), t('Type', '種類')],
@@ -32,7 +32,7 @@ export function upstreamList() {
         [t('MCP server URL', 'MCP サーバーの URL'), copyable(publicURL(item))], [targetLabel(item.rest), mono(item.upstream)],
         [t('Scopes', 'スコープ'), mono((item.scopes ?? []).join(' '))],
       ]), paneActions(`servers/${item.path}`, () => removeUpstream(item, upstreamList))],
-    empty: [t('No MCP servers yet.', 'MCP サーバーはまだありません。'), t('Choose “Add an MCP server” to protect an existing MCP server or a REST API.', '「MCP サーバーを登録」から、既存の MCP サーバーか REST API を Gateway で保護できます。')],
+    empty: [t('No MCP servers yet.', 'MCP サーバーはまだありません。'), t('Choose “Add an MCP server” to protect an MCP server or a REST API.', '「MCP サーバーを登録」から、MCP サーバーか REST API を Gateway で保護できます。')],
   }))
 }
 
@@ -64,11 +64,8 @@ export function upstreamDetail(path) {
     actions: [link(t('Edit', '編集'), `servers/${item.path}/edit`, 'primary'), button(t('Delete', '削除'), () => removeUpstream(item, () => go('servers')), 'danger')],
   },
   card(el('h2', {}, t('MCP server URL', 'MCP サーバーの URL')),
-    el('p', { class: 'muted' }, session.idmagic_realm_url
-      ? t('Register this URL as an MCP server in IdMagic, then assign users and agents. Clients connect to this URL.', 'この URL を IdMagic の「MCP サーバー」に登録し、ユーザーとエージェントを割り当てます。クライアントは、この URL に接続します。')
-      : t('Clients connect to this URL with a token from your identity provider.', 'クライアントは、IdP が発行したトークンを持って、この URL に接続します。')),
-    copyable(publicURL(item)),
-    session.idmagic_realm_url ? el('div', {}, el('a', { class: 'button', href: `${session.idmagic_realm_url}/admin/mcp-resource-servers/new`, target: '_blank', rel: 'noreferrer' }, t('Register in IdMagic', 'IdMagic で登録する'))) : null),
+    el('p', { class: 'muted' }, t('Clients connect to this URL. When your identity provider asks for the audience or the resource of the API, enter this URL too.', 'クライアントは、この URL に接続します。IdP に API のオーディエンス（リソース）を登録するときも、この URL を使います。')),
+    copyable(publicURL(item))),
   card(el('h2', {}, t('Settings', '設定')), definitions([
     [t('Type', '種類'), kind(item)], [targetLabel(item.rest), mono(item.upstream)],
     [t('Scopes', 'スコープ'), mono((item.scopes ?? []).join(' '))],
@@ -191,56 +188,97 @@ function toolRules(initial, declaredScopes, loadTools) {
 
 const methods = ['get', 'put', 'post', 'delete', 'patch']
 
-// operationsOf は OpenAPI の文書から、operationId を持つ操作を取り出す。
-function operationsOf(text) {
+// readOpenAPI は OpenAPI の文書から、operationId を持つ操作と、名前とベース URL の候補を取り出す。
+function readOpenAPI(text) {
   let document
   try {
     document = JSON.parse(text)
   } catch {
-    throw new Error(t('Enter an OpenAPI document in JSON.', 'OpenAPI の文書を JSON で入力してください。'))
+    throw new Error(t('Choose an OpenAPI document in JSON.', 'JSON 形式の OpenAPI の文書を選んでください。'))
   }
-  return Object.entries(document.paths ?? {}).flatMap(([path, item]) => methods.filter((method) => item?.[method]?.operationId).map((method) => {
+  const operations = Object.entries(document?.paths ?? {}).flatMap(([path, item]) => methods.filter((method) => item?.[method]?.operationId).map((method) => {
     const { operationId, summary, description } = item[method]
     return { operation_id: operationId, name: operationId.replace(/[^A-Za-z0-9_-]/g, '_'), description: summary || description || operationId, endpoint: `${method.toUpperCase()} ${path}` }
   }))
+  if (!operations.length) throw new Error(t('The document has no operation with an operationId.', 'operationId を持つ操作が、文書にありません。'))
+  const server = document.servers?.[0]?.url ?? ''
+  return {
+    operations,
+    name: String(document.info?.title ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63).replace(/-+$/, ''),
+    // 変数を含む URL と相対の URL は、管理者が決める。
+    baseURL: /^https:\/\/[^{}]+$/.test(server) ? server : '',
+  }
 }
 
-function restOperations(rest) {
+// restOperations は OpenAPI の文書を読み、ツールにする操作を選ばせる。onRead は、読んだ文書の候補を受け取る。
+function restOperations(rest, onRead) {
   const openapi = el('textarea', { required: true, value: rest?.openapi ?? '', spellcheck: 'false' })
-  const rows = []
-  const holder = el('div', { class: 'stack' })
+  const file = el('input', { type: 'file', accept: '.json,application/json' })
   const alert = alertArea()
-  const add = (operation, selected) => {
-    const current = rows.find((row) => row.id === operation.operation_id)
-    if (current) return
+  const holder = el('div', { class: 'stack' })
+  let rows = []
+  const make = (operation, selected) => {
     const name = el('input', { required: true, value: operation.name })
     const description = el('input', { required: true, value: operation.description })
     const inputs = el('div', { class: 'columns' }, field(t('Tool name', 'ツール名'), name), field(t('Description for agents', 'エージェントへの説明'), description))
     const publish = check(el('span', {}, mono(operation.operation_id), operation.endpoint ? el('small', { class: 'mono' }, operation.endpoint) : null), selected, () => show())
     const show = () => {
       inputs.hidden = !publish.input.checked
-      for (const input of [name, description]) input.disabled = !publish.input.checked
+      for (const input of [name, description]) input.disabled = !enabled || !publish.input.checked
     }
     show()
-    rows.push({ id: operation.operation_id, selected: () => publish.input.checked, read: () => ({ operation_id: operation.operation_id, name: name.value.trim(), description: description.value.trim() }) })
-    holder.append(el('div', { class: 'item' }, publish.node, inputs))
+    return {
+      id: operation.operation_id, show, node: el('div', { class: 'item' }, publish.node, inputs), selected: () => publish.input.checked,
+      select: (on) => { publish.input.checked = on; show() },
+      read: () => ({ operation_id: operation.operation_id, name: name.value.trim(), description: description.value.trim() }),
+    }
   }
-  for (const operation of rest?.tools ?? []) add(operation, true)
-  const extract = button(t('Show the operations', '操作を表示'), () => run(extract, alert, async () => {
-    const operations = operationsOf(openapi.value)
-    if (!operations.length) throw new Error(t('No operation has an operationId.', 'operationId を持つ操作がありません。'))
-    for (const operation of operations) add(operation, false)
-  }))
-  const read = () => rows.filter((row) => row.selected()).map((row) => row.read())
+  let enabled = Boolean(rest)
+  const selection = el('div', { class: 'actions', hidden: true }, [[t('Select all', 'すべて選ぶ'), true], [t('Clear', 'すべて外す'), false]].map(([label, on]) => button(label, () => { for (const row of rows) row.select(on) }, 'small')))
+  const draw = () => {
+    holder.replaceChildren(...rows.map((row) => row.node))
+    selection.hidden = rows.length < 2
+  }
+  const chosen = () => rows.filter((row) => row.selected()).map((row) => row.read())
+  const parse = () => {
+    alert.replaceChildren()
+    if (!openapi.value.trim()) return
+    try {
+      const found = readOpenAPI(openapi.value)
+      // 文書を差し替えても、選んだ操作の名前と説明を残す。
+      const kept = new Map(chosen().map((tool) => [tool.operation_id, tool]))
+      rows = found.operations.map((operation) => make({ ...operation, ...kept.get(operation.operation_id) }, kept.has(operation.operation_id)))
+      draw()
+      onRead(found)
+    } catch (error) {
+      alert.replaceChildren(el('p', { class: 'alert bad' }, error.message))
+    }
+  }
+  openapi.addEventListener('change', parse)
+  file.addEventListener('change', async () => {
+    if (!file.files[0]) return
+    openapi.value = await file.files[0].text()
+    parse()
+  })
+  rows = (rest?.tools ?? []).map((tool) => make(tool, true))
+  if (rest) parse()
+  draw()
   return {
-    node: el('div', { class: 'stack' }, field(t('OpenAPI document (JSON)', 'OpenAPI の文書（JSON）'), openapi), el('div', {}, extract), alert, holder),
-    enable: (on) => { for (const input of view.querySelectorAll('[data-rest] input, [data-rest] textarea')) if (!on) input.disabled = true; else if (!input.closest('.columns')?.hidden) input.disabled = false },
+    node: el('div', { class: 'stack' }, field(t('OpenAPI file (JSON)', 'OpenAPI のファイル（JSON）'), file),
+      el('details', { open: Boolean(rest) }, el('summary', {}, t('Paste or edit the document', '文書を貼り付けるか編集する')), el('div', {}, field(t('OpenAPI document (JSON)', 'OpenAPI の文書（JSON）'), openapi))), alert, selection, holder),
+    enable: (on) => {
+      enabled = on
+      // 閉じた details の中の必須の欄は、ブラウザーが誤りを示せない。保存するときに確かめる。
+      openapi.required = false
+      for (const row of rows) row.show()
+    },
     read: () => {
-      const tools = read()
+      if (!openapi.value.trim()) throw new Error(t('Choose an OpenAPI file.', 'OpenAPI のファイルを選んでください。'))
+      const tools = chosen()
       if (!tools.length) throw new Error(t('Choose at least one operation.', 'ツールとして公開する操作を一つ以上選んでください。'))
       return { openapi: openapi.value, tools }
     },
-    tools: read,
+    tools: chosen,
   }
 }
 
@@ -255,10 +293,14 @@ export function upstreamForm(path) {
   const connector = choice([['', t('Not used', '使わない')], ...connectors.map((other) => [other.id, other.name])], item.connector_id ?? '')
   const audience = el('input', { value: item.audience ?? '' })
   const downstream = el('input', { type: 'url', value: item.downstream_resource ?? '' })
-  const rest = restOperations(item.rest)
+  // OpenAPI の文書から、まだ入力していない名前とベース URL を埋める。
+  const rest = restOperations(item.rest, (found) => {
+    if (!publicName.input.value && found.name) publicName.set(found.name)
+    if (!target.value && found.baseURL) target.value = found.baseURL
+  })
   const targetField = field('', target)
   const type = radios(t('Type', '種類'), [
-    ['mcp', t('Existing MCP server', '既存の MCP サーバー'), t('Protect a server that already speaks MCP.', 'すでに動いている MCP サーバーを、Gateway で保護します。')],
+    ['mcp', t('MCP server', 'MCP サーバー'), t('Protect a server that already speaks MCP.', 'すでに動いている MCP サーバーを、Gateway で保護します。')],
     ['rest', 'REST API', t('Expose operations of a REST API as MCP tools.', 'REST API の操作を、MCP のツールとして公開します。')],
   ], item.rest ? 'rest' : 'mcp', () => showType())
   const rules = toolRules(Object.entries(item.tools ?? {}), () => [...new Set(words(scopes.value))], async () => (
@@ -302,14 +344,15 @@ export function upstreamForm(path) {
   }, form({
     cancel: current ? `servers/${current.path}` : 'servers', submit: save, submitLabel: current ? t('Save', '保存') : t('Add', '登録'),
     sections: [
-      section(t('Basics', '基本'), null, type.node, publicName.node,
+      section(t('Type', '種類'), null, type.node),
+      restSection,
+      section(t('Basics', '基本'), null, publicName.node,
         targetField,
         session.features.audience ? field(t('Audience', 'オーディエンス'), audience, t('The aud value your identity provider issues. When empty, it is the MCP server URL.', 'IdP が発行するトークンの aud の値です。空ならMCP サーバーの URL です。')) : null),
-      section(t('Scopes', 'スコープ'), t('Names of the permissions of this MCP server, such as reading or writing. Separate them with spaces.', '読み取りや書き込みのような、この MCP サーバーの権限の名前です。空白で区切ります。'),
-        field(t('Scopes', 'スコープ'), scopes)),
-      restSection,
+      section(t('Scopes', 'スコープ'), t('Optional. Define scopes only when some users or agents may use only some of the tools, for example docs.read and docs.write. When empty, a token for this MCP server can call every tool.', '省略できます。ユーザーやエージェントによって使えるツールを分けるときだけ、docs.read と docs.write のような名前を決めます。空なら、この MCP サーバー宛てのトークンで、すべてのツールを呼び出せます。'),
+        field(t('Scopes', 'スコープ'), scopes, t('Separate with spaces. Define the same scopes in your identity provider.', '空白で区切ります。IdP にも同じスコープを登録します。'))),
       section(t('Tool policies', 'ツールのポリシー'), t('Choose the scopes each tool requires. A tool without a policy requires every scope of this MCP server.', 'ツールごとに、必要なスコープを選びます。ポリシーのないツールは、この MCP サーバーのすべてのスコープを求めます。'), rules.node),
-      section(t('Authentication to the server', '接続先への認証'), t('Required for a REST API. For an existing MCP server, set this only when the server itself asks for credentials.', 'REST API では必須です。既存の MCP サーバーでは、そのサーバーが認証を求めるときだけ設定します。'),
+      section(t('Authentication to the server', '接続先への認証'), t('Required for a REST API. For an MCP server, set this only when the server itself asks for credentials.', 'REST API では必須です。MCP サーバーでは、そのサーバーが認証を求めるときだけ設定します。'),
         connectors.length || item.connector_id
           ? field(t('OAuth client', 'OAuth クライアント'), connector, t('Calls are sent with the account that each user connected.', 'ユーザーがそれぞれ接続したアカウントで、呼び出しを送ります。'))
           : el('p', { class: 'muted' }, t('To use an external service such as GitHub on behalf of each user, first ', 'GitHub などの外部サービスをユーザー本人として使うには、先に '), link(t('add an OAuth client', 'OAuth クライアントを登録'), 'oauth-clients/-new'), t('.', 'します。')),
