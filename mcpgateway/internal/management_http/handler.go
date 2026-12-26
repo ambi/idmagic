@@ -2,21 +2,18 @@
 package management_http
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"html"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
-	"path"
 	"time"
 
+	"github.com/ambi/idmagic/mcpgateway/frontend"
 	mcpgatewaydomain "github.com/ambi/idmagic/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/selfhost"
-	"github.com/ambi/idmagic/mcpgateway/ui"
 )
 
 const (
@@ -72,7 +69,7 @@ func New(options Options) http.Handler {
 		mux.HandleFunc("GET "+h.BasePath+"/"+screen, h.page)
 		mux.HandleFunc("GET "+h.BasePath+"/"+screen+"/{view...}", h.page)
 	}
-	mux.HandleFunc("GET "+h.BasePath+"/assets/{name}", serveAsset)
+	mux.HandleFunc("GET "+h.BasePath+"/assets/{name}", assets(frontend.Files))
 	api := func(method, path string, handle func(http.ResponseWriter, *http.Request, selfhost.Session)) {
 		mux.HandleFunc(method+" "+h.BasePath+"/api/"+path, h.authenticated(handle))
 	}
@@ -98,30 +95,12 @@ func New(options Options) http.Handler {
 	})
 }
 
-func serveAsset(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("name")
-	contentType := map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8"}[path.Ext(name)]
-	if contentType == "" {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Header().Set("Content-Type", contentType)
-	http.ServeFileFS(w, r, ui.Files, name) //nolint:gosec // embed.FS は埋め込んだファイルだけを読み、1 段の名前しか受け取らない。
-}
-
 func (h handler) page(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.Login.Session(r); err != nil {
 		http.Redirect(w, r, h.BasePath+"/login?"+url.Values{"return_to": {r.URL.Path}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	// 画面ごとに URL の深さが違うので、資産の URL を絶対の経路にする。
-	content, err := ui.Files.ReadFile("index.html")
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(bytes.ReplaceAll(content, []byte("{{base}}"), []byte(html.EscapeString(h.BasePath))))
+	servePage(w, frontend.Files, h.BasePath)
 }
 
 // authenticated は経路のテナントのセッションを求め、変更の要求には Origin と CSRF の値も求める (REQ-MCPGATEWAY-029)。

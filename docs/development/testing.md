@@ -52,7 +52,7 @@ E2E を追加するときは、単体、アダプター統合、受け入れ、�
 | モジュールの規範シナリオ `REQ-*` | 単体、アダプター統合、受け入れ | `mise run test-go`、`mise run test-ui-unit` | 当該 ID を `//spec:covers` で名指すテストが通る | リポジトリ内 |
 | [全体の標準仕様](../requirements/standards.md)とモジュールの標準仕様の規範 ID | 引用の検査と対応する実行結果 | `mise run check-spec` と対象のテストタスク | 引用が解決し、必要な対応テストがスキップせず成功する。引用の検査だけでは実行を示さない | リポジトリ内 |
 | 公開契約の OpenAPI、経路、状態コード、イベント語彙 | 契約と実装の差分検査、解析対象外の変更操作の契約テスト | `mise run check-rule -- contract-drift`、`mise run check-generated-contract`、`mise run check-rule -- status-drift`、`mise run check-rule -- event-contract`、`mise run test-go`、`mise run check-rule -- published-api-compat` | 解析できた範囲に差分がなく、解析対象外の変更操作に代替証拠がある。互換性は公開状態に応じて判定する | リポジトリ内 |
-| 利用者経路とブラウザー固有の振る舞い | 画面シナリオ、E2E | `mise run test-ui-scenarios`、`mise run test-ui-e2e` | 正式な入口から最終効果までが実配線で成立する | リポジトリ内 |
+| 利用者経路とブラウザー固有の振る舞い | 画面シナリオ、E2E | `mise run test-ui-scenarios`、`mise run test-ui-e2e`、`mise run test-gateway-ui-e2e` | 正式な入口から最終効果までが実配線で成立する | リポジトリ内 |
 | WCAG 2.2 のアクセシビリティ規範 | 単体、E2E | `mise run test-ui-unit`、`mise run test-ui-e2e` | 当該規範 ID を名指すテストが通る | リポジトリ内 |
 | 脅威モデルの `THREAT-NNN` と許可しない操作 | セキュリティ検証 | `mise run check-rule -- security-controls`、`mise run report-security-test-gaps` と対象のテストタスク | 無作用を観測するテストが実行され成功する。ソース調査の候補と不足件数だけでは実行も検出能力も示さない | リポジトリ内。脅威の状態ごとの証拠は[脅威モデル](../design/security/threat-model.md#状態ごとに求める証拠)が示す |
 | 依存と供給鎖 | 依存監査と Go の到達性解析、シークレット走査、静的解析 | `mise run audit-dependencies`、`mise run check-rule -- vulnerability-suppressions`、`mise run lint-repo`、CI の CodeQL | 未処理の既知脆弱性と、理由または期限を欠く抑制が無い | リポジトリ内。成果物の来歴の確認は手段が未定 |

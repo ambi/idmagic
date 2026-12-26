@@ -45,6 +45,20 @@ no_proxy = { value = '{{env.NO_PROXY}}', tools = false }
 # ---- 環境の準備と開発ツールの版 ----
 
 # 判定と印の扱いは setup-tools と同じである。
+[tasks.install-gateway-ui]
+description = "Install MCP Gateway console dependencies"
+dir = "mcpgateway/frontend"
+run = '''
+#!/usr/bin/env sh
+set -eu
+stamp=node_modules/.install-stamp
+if [ ! -e "$stamp" ] || [ package.json -nt "$stamp" ] || [ bun.lock -nt "$stamp" ]; then
+  bun install --frozen-lockfile
+  touch "$stamp"
+fi
+'''
+
+# 判定と印の扱いは setup-tools と同じである。
 [tasks.install-ui]
 description = "Install UI dependencies"
 dir = "frontend"
@@ -76,9 +90,10 @@ run = "mise outdated --bump --local"
 
 [tasks.setup]
 description = "Install repository dependencies"
-depends = ["setup-tools", "install-ui"]
+depends = ["setup-tools", "install-ui", "install-gateway-ui"]
 
-# tools の TypeScript を実行するタスクはこのタスクに、frontend で bun を実行するタスクは install-ui に依存させる。
+# tools の TypeScript を実行するタスクはこのタスクに、frontend で bun を実行するタスクは install-ui に、
+# mcpgateway/frontend で bun を実行するタスクは install-gateway-ui に依存させる。
 # 印が package.json と bun.lock より新しければ何もしないので、前提に置いても費用はほぼない。
 # bun は導入済みの印を作らないので、導入の後に印を置く。
 # 新旧の比較は mise の sources と outputs に任せない。mise は判定の記録を利用者の状態ディレクトリへ書くので、
@@ -202,7 +217,8 @@ mise run -c \
   lint-ui ::: \
   typecheck-ui ::: \
   test-ui-unit ::: \
-  build-ui
+  build-ui ::: \
+  verify-gateway-ui
 '''
 
 # 変更が届き得る層だけを検証する。Go は変更したパッケージとそのテストの逆依存に絞り、
@@ -224,7 +240,15 @@ description = "Run standard verification, OpenLDAP tests, UI scenarios, and brow
 # を、静的検査と単体テストのたびに毎回組み合わせる理由はない。通常のゲートからは外し、
 # ここと CI の独立した job が後退検出を持つ。
 # OpenLDAP の実物を使う結合試験と E2E も、Docker を必要とする専用タスクで実行する。
-run = "mise run -c verify ::: test-go-openldap ::: test-ui-scenarios ::: test-ui-e2e"
+# MCP Gateway の E2E は、実行ファイルに埋め込む画面を書き直す。Go のビルドが読んでいる間に書かないよう、後で動かす。
+run = '''
+#!/usr/bin/env sh
+set -u
+status=0
+mise run -c verify ::: test-go-openldap ::: test-ui-scenarios ::: test-ui-e2e || status=1
+mise run test-gateway-ui-e2e || status=1
+exit "$status"
+'''
 
 # rebase 後の統合の検証。両側は各自のツリーで検証済みなので、両側の変更が届く層と
 # パッケージの共通部分だけを再実行する。引数は rebase 前に検証したソースのコミット。
@@ -266,6 +290,7 @@ gate mise run lint-ui
 gate mise run typecheck-ui
 gate mise run test-ui-unit
 gate mise run build-ui
+gate mise run verify-gateway-ui
 
 if [ -n "$failed" ]; then
   echo "failed:$failed" >&2
@@ -301,18 +326,6 @@ run = "bun run generate-startup/main.ts --check"
 description = "Check the operator configuration reference"
 depends = ["check-startup"]
 run = "go run ./backend/cmd/idmagic-config-reference --check --output docs/operations/configuration.md"
-
-[tasks.check-gateway-ui]
-# context: targets=mcpgateway/ui
-description = "Check formatting, lint, and types of the MCP Gateway console"
-depends = ["setup-tools"]
-dir = "tools"
-run = '''
-#!/usr/bin/env sh
-set -eu
-bunx --no-install biome check --config-path=. ../mcpgateway/ui
-bunx --no-install tsc -p ../mcpgateway/ui
-'''
 
 [tasks.check-gateway-routes]
 description = "Check the frontend gateway route allowlists against the assembled router"
@@ -409,7 +422,6 @@ mise run -c --skip-deps \
   check-config-reference ::: \
   check-route-reference ::: \
   check-gateway-routes ::: \
-  check-gateway-ui ::: \
   check-ui-pages ::: \
   check-repository-tests ::: \
   check-generated-infra
@@ -554,6 +566,7 @@ exec osv-scanner scan source \
   --all-vulns \
   --lockfile=go.mod \
   --lockfile=frontend/bun.lock \
+  --lockfile=mcpgateway/frontend/bun.lock \
   --lockfile=tools/bun.lock \
   --lockfile=examples/mcp-client-walkthrough/bun.lock \
   "$@"
@@ -644,12 +657,6 @@ run = "bun run build-site/src/serve.ts"
 
 # ---- リポジトリツール（tools） ----
 
-[tasks.format-gateway-ui]
-description = "Format the MCP Gateway console"
-depends = ["setup-tools"]
-dir = "tools"
-run = "bunx --no-install biome format --write --config-path=. ../mcpgateway/ui"
-
 [tasks.format-tools]
 description = "Format embedded repository tooling"
 depends = ["setup-tools"]
@@ -713,6 +720,7 @@ go build -ldflags "-X github.com/ambi/idmagic/backend/shared/version.Version=$ve
 
 [tasks.build-mcp-gateway]
 description = "Build a statically linked idmagic-mcp-gateway binary; set GOOS and GOARCH to cross-compile"
+depends = ["build-gateway-ui"]
 # 運用者が MCP サーバーの近くか専用ホストへ置く成果物を作る。手順は docs/runbooks/mcp-gateway.md にある。
 run = '''
 #!/usr/bin/env sh
@@ -1369,6 +1377,88 @@ depends = [
   "build-ui",
 ]
 
+# ---- MCP Gateway の管理画面 ----
+
+[tasks.build-gateway-ui]
+description = "Build the MCP Gateway console that the Go binary embeds"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run build"
+
+[tasks.check-gateway-ui-build]
+description = "Check that the MCP Gateway console builds, without replacing the embedded files"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+# 並行する Go のビルドは mcpgateway/frontend/dist を埋め込むので、検査では書き換えない。
+run = "bun run build --outDir node_modules/.cache/dist"
+
+[tasks.check-gateway-ui-dependencies]
+description = "Check MCP Gateway console dependency declarations against actual usage"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run check:deps"
+
+[tasks.format-check-gateway-ui]
+description = "Check MCP Gateway console formatting"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run format:check"
+
+[tasks.format-gateway-ui]
+description = "Format the MCP Gateway console"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run format"
+
+[tasks.lint-gateway-ui]
+description = "Lint the MCP Gateway console"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run lint"
+
+[tasks.list-outdated-gateway-ui-dependencies]
+description = "List MCP Gateway console dependencies that have a newer release"
+dir = "mcpgateway/frontend"
+run = "bun outdated"
+
+[tasks.test-gateway-ui-e2e]
+# context: targets=mcpgateway/frontend,mcpgateway/internal/management_http
+description = "Run MCP Gateway console tests in a browser against the built binary"
+depends = ["build-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run test:e2e"
+
+[tasks.test-gateway-ui-unit]
+description = "Run MCP Gateway console unit tests"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run test:unit"
+
+[tasks.typecheck-gateway-ui]
+description = "Type-check the MCP Gateway console"
+depends = ["install-gateway-ui"]
+dir = "mcpgateway/frontend"
+run = "bun run typecheck"
+
+[tasks.update-gateway-ui-dependencies]
+description = "Update MCP Gateway console dependency declarations to the latest releases"
+dir = "mcpgateway/frontend"
+run = "bun update --latest"
+
+[tasks.verify-gateway-ui]
+# context: targets=mcpgateway/frontend
+description = "Verify MCP Gateway console dependencies, format, lint, types, tests, and build"
+depends = ["install-gateway-ui"]
+run = '''
+mise run -c \
+  check-gateway-ui-build ::: \
+  check-gateway-ui-dependencies ::: \
+  format-check-gateway-ui ::: \
+  lint-gateway-ui ::: \
+  typecheck-gateway-ui ::: \
+  test-gateway-ui-unit
+'''
+
 # ---- ローカル実行、初期データ、デモ ----
 
 [tasks.batch]
@@ -1406,6 +1496,7 @@ DATA_KEY_PROVIDER="${DATA_KEY_PROVIDER:-static}" DATA_MASTER_KEYSET_FILE="${DATA
 
 [tasks.dev-mcp-gateway]
 description = "Start an MCP Gateway with its admin console next to a running local IdMagic stack"
+depends = ["build-gateway-ui"]
 raw = true
 run = "./scripts/dev-mcp-gateway.sh"
 

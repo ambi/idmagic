@@ -20,6 +20,7 @@ jobs:
       go: ${{ steps.selection.outputs.go }}
       ui: ${{ steps.selection.outputs.ui }}
       browser: ${{ steps.selection.outputs.browser }}
+      gateway: ${{ steps.selection.outputs.gateway }}
       schema: ${{ steps.selection.outputs.schema }}
     steps:
       - uses: actions/checkout@v7
@@ -39,7 +40,7 @@ jobs:
   verify:
     name: Require selected checks
     runs-on: ubuntu-latest
-    needs: [plan, spec, go-lint, go-test, go-directory, ui, ui-e2e, schema-convergence]
+    needs: [plan, spec, go-lint, go-test, go-directory, ui, ui-e2e, gateway-ui, schema-convergence]
     if: ${{ always() }}
     env:
       MISE_TASK_RUN_AUTO_INSTALL: "false"
@@ -275,11 +276,37 @@ jobs:
         with:
           key: ${{ steps.go-cache.outputs.key }}
 
+  # 管理画面は実行ファイルに埋め込むので、ブラウザーテストはビルドしたゲートウェイを起動して確かめる。
+  gateway-ui:
+    name: Test MCP Gateway console
+    needs: [plan]
+    if: ${{ needs.plan.outputs.gateway == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-mise
+      - name: Restore Go caches
+        id: go-cache
+        uses: $/.github/actions/restore-go-caches
+        with:
+          name: gateway-ui
+      - name: Verify the console (Dependencies, Format, Lint, Types, Unit tests & Build)
+        run: mise run verify-gateway-ui
+      - name: Test the console in a browser
+        run: mise run test-gateway-ui-e2e
+      - name: Save Go caches
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: $/.github/actions/save-go-caches
+        with:
+          key: ${{ steps.go-cache.outputs.key }}
+
   # Go のキャッシュは push ごとに増えるので、保存が終わった後に古い世代を消す。
   # 消す権限は、main への push だけで動くこのジョブに限る。
   prune-caches:
     name: Prune CI caches
-    needs: [go-lint, go-test, go-directory, ui-e2e]
+    needs: [go-lint, go-test, go-directory, ui-e2e, gateway-ui]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:

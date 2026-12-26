@@ -276,7 +276,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | WsFederation | `internal` | `backend/wsfederation/domain`, `backend/wsfederation/ports` |
 | SharedSignals | `internal` | `backend/sharedsignals/domain`, `backend/sharedsignals/ports`, `backend/sharedsignals/testing_push` |
 | UpstreamOAuth | `internal` | `mcpgateway/internal/upstreamoauth/selfhost` |
-| McpGateway | `internal` | `mcpgateway/ui` |
+| McpGateway | `internal` | `mcpgateway/frontend` |
 
 ### 依存規則の検査
 

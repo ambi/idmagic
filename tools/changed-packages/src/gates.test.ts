@@ -26,6 +26,8 @@ describe('gatesFor', () => {
       'go.sum',
       'frontend/package.json',
       'frontend/bun.lock',
+      'mcpgateway/frontend/package.json',
+      'mcpgateway/frontend/bun.lock',
       'tools/package.json',
       'tools/bun.lock',
       'osv-scanner.toml',
@@ -84,6 +86,7 @@ describe('gatesFor', () => {
       gate.command.join(' '),
     )
     expect(commands).toContain('mise run verify-ui')
+    expect(commands).toContain('mise run verify-gateway-ui')
     expect(commands).toContain('mise run test-tools')
     expect(commands).toContain('mise run typecheck-tools')
     expect(commands).toContain('mise run lint-tools')

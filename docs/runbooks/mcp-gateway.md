@@ -71,6 +71,8 @@ IdMagic には、どちらの場合も公開 URL を MCP サーバーとして�
 GOOS=linux GOARCH=amd64 mise run build-mcp-gateway -- "$HOME/idmagic-mcp-gateway"
 ```
 
+このタスクは管理画面を先にビルドし、実行ファイルに埋め込む。
+画面のビルドに失敗すると、実行ファイルも作らない。
 実行ファイルは静的にリンクされ、設定ファイルと、そこから参照するファイルだけを読む。
 環境変数は読まない。
 

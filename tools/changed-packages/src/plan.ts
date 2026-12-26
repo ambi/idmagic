@@ -13,6 +13,7 @@ export type Plan = {
   check: Decision
   go: GoDecision
   ui: Decision
+  gatewayUI: Decision
   tools: Decision
   audit: Decision
 }
@@ -22,6 +23,8 @@ const DEPENDENCY_INPUTS = new Set([
   'go.sum',
   'frontend/package.json',
   'frontend/bun.lock',
+  'mcpgateway/frontend/package.json',
+  'mcpgateway/frontend/bun.lock',
   'tools/package.json',
   'tools/bun.lock',
   'osv-scanner.toml',
@@ -87,6 +90,7 @@ export function planChange(
       packages: impact.packages,
     },
     ui: owning('ui', 'frontend/'),
+    gatewayUI: owning('gatewayUI', 'mcpgateway/frontend/'),
     tools: owning('tools', 'tools/'),
   }
 }
@@ -116,6 +120,7 @@ export function intersectPlans(source: Plan, incoming: Plan): Plan {
       packages,
     },
     ui: both(source.ui, incoming.ui),
+    gatewayUI: both(source.gatewayUI, incoming.gatewayUI),
     tools: both(source.tools, incoming.tools),
   }
 }

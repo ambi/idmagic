@@ -48,6 +48,8 @@ export function gatesFor(plan: Plan, packages: readonly GoPackage[]): Gate[] {
     })
   }
   if (plan.ui.selected) gates.push({ layer: 'ui', command: ['mise', 'run', 'verify-ui'] })
+  if (plan.gatewayUI.selected)
+    gates.push({ layer: 'gatewayUI', command: ['mise', 'run', 'verify-gateway-ui'] })
   if (plan.tools.selected) {
     for (const task of ['test-tools', 'typecheck-tools', 'lint-tools'])
       gates.push({ layer: 'tools', command: ['mise', 'run', task] })

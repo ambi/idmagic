@@ -23,6 +23,7 @@ push と Pull Request の CI のジョブは次のとおりである。
 | `go-directory`（Test LDAP and Active Directory in Docker） | 選択：Go | 実 OpenLDAP の結合試験、Directory Connector E2E、Samba AD、Kerberos | job summary の要約と artifact `directory-verification-evidence` |
 | `ui`（Check UI） | 選択：UI | 依存、整形、lint、型検査、単体テスト、ビルド | artifact `frontend-coverage` に UI のカバレッジ |
 | `ui-e2e`（Test UI scenarios and browser E2E） | 選択：ブラウザー | 画面シナリオとブラウザー E2E | ログ |
+| `gateway-ui`（Test MCP Gateway console） | 選択：MCP Gateway | Gateway の管理画面の依存、整形、lint、型検査、単体テスト、ビルドと、実行ファイルに埋め込んだ画面のブラウザーテスト | ログ |
 | `schema-convergence`（Check database schema） | 選択：スキーマ | 空のデータベースへの psqldef の適用と再適用の収束 | ログの差分 |
 | `verify`（Require selected checks） | 毎回、先行の失敗時も | 上記の結果の集約と、`go-test` の分割を合わせた証拠の照合 | CI 全体の合否。群ごとの結果と選択理由を job summary に出す |
 | `prune-caches`（Prune CI caches） | `main` への push | 検査ではない。古い世代の Go とツールのキャッシュを消す | 消した鍵がログに出る |
@@ -69,7 +70,7 @@ PR は base/head、push は before/after の commit を比較する。
 
 製品検査の対象外にできる文書は `docs/development/` の Markdown に限定する。
 これらを読むリポジトリ検査は維持する。
-frontend の変更は UI とブラウザー、backend の局所変更は Go とブラウザーを選ぶ。
+frontend の変更は UI とブラウザー、backend の局所変更は Go とブラウザー、`mcpgateway/` の変更は Go と Gateway の管理画面を選ぶ。
 共有 Go コードと組み立て入口、Go の依存、スキーマ入力、公開契約、規範文書、検証基盤、未知の入力は全群を選ぶ。
 複数種類の変更では各選択の和集合を取る。
 文書の拡張子だけを根拠に、規範と実行可能な仕様例を除外しない。
@@ -176,7 +177,7 @@ CI は同じ計画と群ごとの結果を job summary に表示する。
 
 失敗したステップが呼ぶ `mise run <task>` を同じ固定したツールのバージョンで実行する。集約ゲート (`check`、`verify-spec`、`verify`) は最初の失敗で打ち切らず、落ちたゲートを全部並べて終わるので、ログが挙げた分をまとめて手元で再現できる。検査を恒常的に無効化せず、不安定な検査は所有者と期限を持つ issue で修復または削除する。
 
-ブラウザー E2E (`test-ui-e2e`) は手元の `verify` には入っていない。Go のビルド、API サーバー、開発サーバー、初期データの投入という起動をこのテストだけが要求し、静的検査と単体テストのたびに毎回払う費用ではないからである。手元では `mise run verify-full` で、CI では独立した job で実行する。
+ブラウザー E2E (`test-ui-e2e`、`test-gateway-ui-e2e`) は手元の `verify` には入っていない。Go のビルド、サーバーの起動、初期データの投入をこのテストだけが要求し、静的検査と単体テストのたびに毎回払う費用ではないからである。手元では `mise run verify-full` で、CI では独立した job で実行する。
 OpenLDAP の専用試験も `verify` には含めず、`verify-full` と CI の `go-directory` で実行する。
 
 Pull Request の要件は [コントリビューション](../../CONTRIBUTING.md)で、変更中に検査を広げる順序は [検証の進め方](specification-first-workflow.md#検証の進め方)で定める。
