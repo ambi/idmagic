@@ -8,6 +8,7 @@ import {
 } from './shard.ts'
 
 const packages = ['m/a', 'm/b', 'm/c', 'm/d', 'm/e']
+const sameSize = () => 1
 
 function report(index: number, change: Partial<ShardReport> = {}): ShardReport {
   const shard: Shard = { index, count: 2, packages }
@@ -17,7 +18,7 @@ function report(index: number, change: Partial<ShardReport> = {}): ShardReport {
     requireDB: true,
     scope: 'full',
     shard,
-    tests: shardPackages(packages, shard).flatMap((name) => [
+    tests: shardPackages(packages, shard, sameSize).flatMap((name) => [
       { package: name, name: '', state: 'passed' as const },
       { package: name, name: 'TestContract', state: 'passed' as const },
     ]),
@@ -51,11 +52,17 @@ describe('Go の全体テストの分割', () => {
   it('どのパッケージもちょうど一つの分割に入り、入力の並びに左右されない', () => {
     for (const count of [1, 2, 3, 7]) {
       const parts = Array.from({ length: count }, (_, i) =>
-        shardPackages([...packages].reverse(), { index: i + 1, count }),
+        shardPackages([...packages].reverse(), { index: i + 1, count }, sameSize),
       )
       expect(parts.flat().toSorted()).toEqual(packages)
-      expect(parts[0]).toEqual(shardPackages(packages, { index: 1, count }))
+      expect(parts[0]).toEqual(shardPackages(packages, { index: 1, count }, sameSize))
     }
+  })
+
+  it('テストコードの大きいパッケージを別の分割へ散らす', () => {
+    const size = (name: string) => ({ 'm/b': 90, 'm/d': 80 })[name] ?? 1
+    expect(shardPackages(packages, { index: 1, count: 2 }, size)).toEqual(['m/b', 'm/a', 'm/e'])
+    expect(shardPackages(packages, { index: 2, count: 2 }, size)).toEqual(['m/d', 'm/c'])
   })
 
   it('範囲外と不正な分割の指定を拒否する', () => {

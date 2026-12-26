@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   plan:
-    name: Plan verification groups
+    name: Plan checks
     runs-on: ubuntu-latest
     env:
       # bun だけで足りる。mise run の自動インストールに任せると、使わない sqlc のソースビルドなどで 90 秒ほど待つ。
@@ -37,7 +37,7 @@ jobs:
         run: mise run plan-ci -- "$CI_BASE" "$CI_HEAD"
 
   verify:
-    name: Verify specification, backend, and UI
+    name: Require selected checks
     runs-on: ubuntu-latest
     needs: [plan, spec, go-lint, go-test, go-directory, ui, ui-e2e, schema-convergence]
     if: ${{ always() }}
@@ -70,7 +70,7 @@ jobs:
         run: mise run check-ci-results
 
   spec:
-    name: Verify specification and repository tools
+    name: Check specification and tools
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -218,7 +218,7 @@ jobs:
           key: ${{ steps.go-cache.outputs.key }}
 
   ui:
-    name: Verify UI
+    name: Check UI
     needs: [plan]
     if: ${{ needs.plan.outputs.ui == 'true' }}
     runs-on: ubuntu-latest
@@ -249,7 +249,7 @@ jobs:
   # このテストだけであり、静的検査と単体テストのたびに毎回払う費用ではない。後退検出はここが持つ。
   # 画面シナリオも Go の API を起動するので、同じ準備を使って続けて実行する。
   ui-e2e:
-    name: Run UI scenarios and browser end-to-end tests
+    name: Test UI scenarios and browser E2E
     needs: [plan]
     if: ${{ needs.plan.outputs.browser == 'true' }}
     runs-on: ubuntu-latest
@@ -278,7 +278,7 @@ jobs:
   # Go のキャッシュは push ごとに増えるので、保存が終わった後に古い世代を消す。
   # 消す権限は、main への push だけで動くこのジョブに限る。
   prune-caches:
-    name: Delete superseded CI caches
+    name: Prune CI caches
     needs: [go-lint, go-test, go-directory, ui-e2e]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
@@ -301,7 +301,7 @@ jobs:
         run: mise run prune-ci-caches
 
   schema-convergence:
-    name: Verify psqldef schema convergence
+    name: Check database schema
     needs: [plan]
     if: ${{ needs.plan.outputs.schema == 'true' }}
     runs-on: ubuntu-latest
@@ -314,7 +314,7 @@ jobs:
         run: mise run check-schema
 
   dependency-audit:
-    name: Audit dependencies for known vulnerabilities
+    name: Check dependencies
     runs-on: ubuntu-latest
     permissions:
       actions: read

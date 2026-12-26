@@ -36,7 +36,7 @@ const workflow = Bun.YAML.parse(
 }
 
 describe('CI の全体結果', () => {
-  it('計画と全検査を待ち、先行する失敗があっても既存名で集約する', () => {
+  it('計画と全検査を待ち、先行する失敗があっても集約する', () => {
     const gate = workflow.jobs.verify!
     expect(gate.needs?.toSorted()).toEqual([
       'go-directory',
@@ -48,10 +48,24 @@ describe('CI の全体結果', () => {
       'ui',
       'ui-e2e',
     ])
-    expect(gate.name).toBe('Verify specification, backend, and UI')
     expect(gate.if).toContain('always()')
     const step = gate.steps!.find((step) => step.run?.includes('check-ci-results'))!
     expect(step.env?.CI_NEEDS).toBe(`\${{ toJSON(needs) }}`)
+  })
+
+  it('表示名を、決めた動詞で始まる一意の短い名前にそろえる', async () => {
+    const names: string[] = []
+    for (const file of ['ci', 'images', 'race', 'scheduled']) {
+      const path = resolve(root, `.github/workflows/idmagic-${file}.yaml`)
+      const { jobs } = Bun.YAML.parse(await Bun.file(path).text()) as typeof workflow
+      for (const [id, job] of Object.entries(jobs)) {
+        expect(job.name, id).toMatch(
+          /^(Plan|Check|Lint|Test|Measure|Analyze|Build|Publish|Require|Prune) .{2,40}$/,
+        )
+        names.push(job.name!)
+      }
+    }
+    expect(new Set(names).size).toBe(names.length)
   })
 
   it('mise の正式入口が文書変更を除外し、選択した skip と計画の欠落を拒否する', async () => {

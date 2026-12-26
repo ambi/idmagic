@@ -15,9 +15,18 @@ export function parseShard(value: string | undefined): ShardIndex {
   return { index, count }
 }
 
-/** 名前順に一つずつ配る。隣り合う同じモジュールの重いパッケージが別の分割に散る。 */
-export function shardPackages(packages: readonly string[], { index, count }: ShardIndex): string[] {
-  return [...new Set(packages)].sort().filter((_, position) => position % count === index - 1)
+/**
+ * テストコードの大きい順に一つずつ配る。大きさは実行時間の目安で、所要時間の記録を持たずに
+ * 重いパッケージを散らし、リンクするバイナリーの数もそろえる。
+ */
+export function shardPackages(
+  packages: readonly string[],
+  { index, count }: ShardIndex,
+  testSize: (name: string) => number,
+): string[] {
+  return [...new Set(packages)]
+    .sort((a, b) => testSize(b) - testSize(a) || (a < b ? -1 : 1))
+    .filter((_, position) => position % count === index - 1)
 }
 
 /** 分割ごとの報告を一つの全体実行の報告に戻し、分割の中では判定できない証拠をここで照合する。 */

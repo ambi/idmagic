@@ -15,21 +15,23 @@ push と Pull Request の CI のジョブは次のとおりである。
 
 | ジョブ（表示名） | 実行条件 | 主な検査対象 | 結果の見方 |
 | --- | --- | --- | --- |
-| `plan`（Plan verification groups） | 毎回 | 差分から選ぶ検査群 | 出力の JSON と job summary に、群ごとの選択と理由が出る |
-| `spec`（Verify specification and repository tools） | 毎回 | TypeSpec、生成物の照合、リポジトリ検査、`tools/` のテスト・型検査・lint、シェル、ワークフロー、シークレット | 失敗したステップのタスクを手元で実行する |
-| `dependency-audit` | 毎回 | Go と Bun の依存の既知の脆弱性。抑制の理由と期限は `spec` が検査する | 結果は code scanning にも SARIF で上がる |
+| `plan`（Plan checks） | 毎回 | 差分から選ぶ検査群 | 出力の JSON と job summary に、群ごとの選択と理由が出る |
+| `spec`（Check specification and tools） | 毎回 | TypeSpec、生成物の照合、リポジトリ検査、`tools/` のテスト・型検査・lint、シェル、ワークフロー、シークレット | 失敗したステップのタスクを手元で実行する |
+| `dependency-audit`（Check dependencies） | 毎回 | Go と Bun の依存の既知の脆弱性。抑制の理由と期限は `spec` が検査する | 結果は code scanning にも SARIF で上がる |
 | `go-lint`（Lint Go） | 選択：Go | golangci-lint、OpenLDAP のタグ付きコード | ログの指摘 |
 | `go-test`（Test Go (n/2)） | 選択：Go | Go の単体・統合テスト（PostgreSQL 必須）をパッケージで 2 つに分割。設定・ルート優先度・ゲートウェイの参照は分割 1 だけ | 分割ごとの job summary の要約と artifact `verification-evidence-n`。全体の要約は `verify` に出る |
 | `go-directory`（Test LDAP and Active Directory in Docker） | 選択：Go | 実 OpenLDAP の結合試験、Directory Connector E2E、Samba AD、Kerberos | job summary の要約と artifact `directory-verification-evidence` |
-| `ui`（Verify UI） | 選択：UI | 依存、整形、lint、型検査、単体テスト、ビルド | artifact `frontend-coverage` に UI のカバレッジ |
-| `ui-e2e`（Run UI scenarios and browser end-to-end tests） | 選択：ブラウザー | 画面シナリオとブラウザー E2E | ログ |
-| `schema-convergence` | 選択：スキーマ | 空のデータベースへの psqldef の適用と再適用の収束 | ログの差分 |
-| `verify`（Verify specification, backend, and UI） | 毎回、先行の失敗時も | 上記の結果の集約と、`go-test` の分割を合わせた証拠の照合 | 必須チェック。群ごとの結果と選択理由を job summary に出す |
-| `prune-caches`（Delete superseded CI caches） | `main` への push | 検査ではない。古い世代の Go とツールのキャッシュを消す | 消した鍵がログに出る |
+| `ui`（Check UI） | 選択：UI | 依存、整形、lint、型検査、単体テスト、ビルド | artifact `frontend-coverage` に UI のカバレッジ |
+| `ui-e2e`（Test UI scenarios and browser E2E） | 選択：ブラウザー | 画面シナリオとブラウザー E2E | ログ |
+| `schema-convergence`（Check database schema） | 選択：スキーマ | 空のデータベースへの psqldef の適用と再適用の収束 | ログの差分 |
+| `verify`（Require selected checks） | 毎回、先行の失敗時も | 上記の結果の集約と、`go-test` の分割を合わせた証拠の照合 | CI 全体の合否。群ごとの結果と選択理由を job summary に出す |
+| `prune-caches`（Prune CI caches） | `main` への push | 検査ではない。古い世代の Go とツールのキャッシュを消す | 消した鍵がログに出る |
 
 定期実行（`idmagic-race.yaml`、`idmagic-scheduled.yaml`）は、Go race、実 Envoy、公式 MCP SDK、CodeQL、Go のカバレッジを担う。
 内容は後の節で述べる。
 ジョブを追加または削除するときはワークフローを変更する。
+表示名は、動詞と目的語の短い英語にする。
+静的検査と生成物の照合は Check、lint だけのジョブは Lint、テストの実行は Test で始める。
 
 ## 所要時間を保つ構成
 
@@ -48,12 +50,12 @@ push と Pull Request の CI のジョブは次のとおりである。
   テスト結果は `GOFLAGS=-count=1` で再利用しない。
 - `prune-caches` は、Go のキャッシュを直前の世代まで、ツールのキャッシュを最新だけ残して消す。
   リポジトリのキャッシュには総量の上限があり、超えると GitHub が使用中の世代も消し得る。
-- `go-test` は、パッケージを名前順に交互に配って 2 つに分ける。
+- `go-test` は、パッケージをテストコードの大きい順に交互に配って 2 つに分ける。
   Go はテスト用バイナリーのリンクの結果をキャッシュしないので、キャッシュが新しくても一つのジョブでは短くならない。
   全パッケージがちょうど一度実行されたことと、変更操作の証拠は、`verify` が両方の結果を合わせて確かめる。
   手元では `mise run test-go-shard -- 1/2`、`mise run test-go-shard -- 2/2`、`mise run merge-go-verification` の順で同じ照合ができる。
 - OpenLDAP と Samba AD を Docker で起動する専用試験は、`go-test` と並行する `go-directory` で動かす。
-  四つの試験は `mise run test-directories` が二つずつ並行に動かす。
+  `mise run test-directories` が、Samba AD の試験と、残りの三つを順に動かす列を並行に動かす。
   待ち時間の多くはコンテナの起動なので、直列にすると、`go-test` を分けた後はこのジョブが完了時刻を決める。
 - `server_http` のテストは、PostgreSQL のプールを共有するものを除いて `t.Parallel()` で並行に動かす。
 - 画面シナリオとブラウザー E2E は、一つのジョブで続けて実行する。
@@ -72,7 +74,7 @@ frontend の変更は UI とブラウザー、backend の局所変更は Go と�
 複数種類の変更では各選択の和集合を取る。
 文書の拡張子だけを根拠に、規範と実行可能な仕様例を除外しない。
 
-既存名の `Verify specification, backend, and UI` が計画、仕様、Go、UI、ブラウザー、スキーマの結果を集約する。
+`verify` が計画、仕様、Go、UI、ブラウザー、スキーマの結果を集約する。
 計画と常時実行の検査、および選択したすべての群が成功した場合だけ成功する。
 選択した群の失敗、取消、スキップ、結果の欠落は成功として扱わない。
 対象外は計画の理由と `skipped` の結果を表示し、成功したテスト数へ加えない。
