@@ -23,7 +23,7 @@ func attempt(device, ip string) signinriskusecases.Attempt {
 
 //spec:covers REQ-AUTHENTICATION-046: 学習の対象の User は低にとどまり、完了したサインインの端末とネットワークは次から見慣れたものになり、別の端末と別のネットワークは medium になる。
 func TestAssessLearnsFromCompletedSignIns(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: db_memory.NewFamiliarPropertyRepository()}
+	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
 	ctx := context.Background()
 	home := attempt("device-a", "203.0.113.10")
 
@@ -50,7 +50,7 @@ func TestAssessLearnsFromCompletedSignIns(t *testing.T) {
 
 // サインインを完了しなかった試行は、端末とネットワークを見慣れたものにしない。
 func TestAssessDoesNotLearnFromAssessmentAlone(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: db_memory.NewFamiliarPropertyRepository()}
+	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
 	ctx := context.Background()
 	deps.RememberCompletion(ctx, attempt("device-a", "203.0.113.10"), now)
 	if _, err := deps.Assess(ctx, attempt("attacker", "198.51.100.7"), now); err != nil {
@@ -63,7 +63,7 @@ func TestAssessDoesNotLearnFromAssessmentAlone(t *testing.T) {
 }
 
 type failingRepo struct {
-	signinriskports.FamiliarPropertyRepository
+	signinriskports.Repository
 }
 
 func (failingRepo) Familiarity(context.Context, string, string, string, string, time.Time) (signinriskports.Familiarity, error) {

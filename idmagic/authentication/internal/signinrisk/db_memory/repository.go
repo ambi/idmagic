@@ -17,17 +17,17 @@ type propertyKey struct {
 	valueHash        string
 }
 
-// FamiliarPropertyRepository は見慣れた性質を最後の利用の時刻とともに持つ。
-type FamiliarPropertyRepository struct {
+// Repository は見慣れた性質を最後の利用の時刻とともに持つ。
+type Repository struct {
 	mu       sync.Mutex
 	lastSeen map[propertyKey]time.Time
 }
 
-func NewFamiliarPropertyRepository() *FamiliarPropertyRepository {
-	return &FamiliarPropertyRepository{lastSeen: map[propertyKey]time.Time{}}
+func NewRepository() *Repository {
+	return &Repository{lastSeen: map[propertyKey]time.Time{}}
 }
 
-func (r *FamiliarPropertyRepository) Familiarity(
+func (r *Repository) Familiarity(
 	_ context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time,
 ) (signinriskports.Familiarity, error) {
 	r.mu.Lock()
@@ -48,7 +48,7 @@ func (r *FamiliarPropertyRepository) Familiarity(
 	return out, nil
 }
 
-func (r *FamiliarPropertyRepository) Remember(
+func (r *Repository) Remember(
 	_ context.Context, tenantID, userID string, properties []signinriskports.FamiliarProperty, seenAt time.Time, limit int,
 ) error {
 	r.mu.Lock()
@@ -64,7 +64,7 @@ func (r *FamiliarPropertyRepository) Remember(
 }
 
 // trim は種類ごとに最後の利用の新しい limit 件を残す。
-func (r *FamiliarPropertyRepository) trim(tenantID, userID string, limit int) {
+func (r *Repository) trim(tenantID, userID string, limit int) {
 	byKind := map[signinriskports.PropertyKind][]propertyKey{}
 	for key := range r.lastSeen {
 		if key.tenantID == tenantID && key.userID == userID {
@@ -81,7 +81,7 @@ func (r *FamiliarPropertyRepository) trim(tenantID, userID string, limit int) {
 	}
 }
 
-func (r *FamiliarPropertyRepository) DeleteIdleBefore(_ context.Context, cutoff time.Time) (int64, error) {
+func (r *Repository) DeleteIdleBefore(_ context.Context, cutoff time.Time) (int64, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var deleted int64

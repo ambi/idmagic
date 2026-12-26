@@ -86,12 +86,12 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	memory := authentication.NewMemoryModule(users)
 	limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}
 	module := authentication.Module{
-		SessionStore:               memory.SessionStore,
-		PasswordHasher:             hasher,
-		MfaFactorRepo:              memory.MfaFactorRepo,
-		MfaEnrollmentBypassRepo:    memory.MfaEnrollmentBypassRepo,
-		FamiliarSignInPropertyRepo: memory.FamiliarSignInPropertyRepo,
-		LoginAttemptThrottle:       memory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
+		SessionStore:            memory.SessionStore,
+		PasswordHasher:          hasher,
+		MfaFactorRepo:           memory.MfaFactorRepo,
+		MfaEnrollmentBypassRepo: memory.MfaEnrollmentBypassRepo,
+		SignInRiskRepo:          memory.SignInRiskRepo,
+		LoginAttemptThrottle:    memory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
 	}
 	if opts.totpSecret != "" {
 		secret := opts.totpSecret

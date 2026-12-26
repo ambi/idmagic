@@ -28,8 +28,8 @@ type Familiarity struct {
 	NetworkFamiliar bool
 }
 
-// FamiliarPropertyRepository は User ごとの見慣れたサインインの性質の記録である。
-type FamiliarPropertyRepository interface {
+// Repository は User ごとの見慣れたサインインの性質の記録である。
+type Repository interface {
 	// Familiarity は since 以降に使われた性質だけを見慣れたものとして照合する。空のハッシュは
 	// 見慣れないものとして扱う。
 	Familiarity(ctx context.Context, tenantID, userID, deviceHash, networkHash string, since time.Time) (Familiarity, error)

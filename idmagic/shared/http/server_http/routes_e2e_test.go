@@ -271,7 +271,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		authenticationModule.RecoveryCodeRepo = recoveryCodes
 	}
 	if opts.signInRisk {
-		authenticationModule.FamiliarSignInPropertyRepo = authentication.NewMemoryModule(nil).FamiliarSignInPropertyRepo
+		authenticationModule.SignInRiskRepo = authentication.NewMemoryModule(nil).SignInRiskRepo
 	}
 	if opts.loginThrottle {
 		limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}

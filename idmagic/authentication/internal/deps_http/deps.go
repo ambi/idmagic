@@ -73,9 +73,9 @@ type Deps struct {
 	// 一括失効に使う。nil なら信頼済みデバイスは存在しないものとして扱う。
 	TrustedDeviceRepo trusteddeviceports.TrustedDeviceRepository
 
-	// FamiliarSignInPropertyRepo は一次認証の時点のサインインのリスクの算出に使う見慣れた性質。
+	// SignInRiskRepo は一次認証の時点のサインインのリスクの算出に使う見慣れた性質。
 	// nil ならリスクを算出せず、サインインポリシーはリスクの規則を条件を満たしたものとして評価する。
-	FamiliarSignInPropertyRepo signinriskports.FamiliarPropertyRepository
+	SignInRiskRepo signinriskports.Repository
 
 	// NotificationPreferenceRepo は本人によるセキュリティ通知の受信設定。
 	// nil なら取得は「すべて有効」を返し、更新は保存できないことを明示して失敗する。
@@ -133,7 +133,7 @@ func (d Deps) NotificationPreferenceDeps() securitynotificationusecases.Preferen
 
 // SignInRiskDeps はサインインのリスクの算出と記録の use case へ渡す依存を組み立てる。
 func (d Deps) SignInRiskDeps() signinriskusecases.Deps {
-	return signinriskusecases.Deps{Repo: d.FamiliarSignInPropertyRepo, SaltStore: d.TenantSaltStore, Emit: d.Emit}
+	return signinriskusecases.Deps{Repo: d.SignInRiskRepo, SaltStore: d.TenantSaltStore, Emit: d.Emit}
 }
 
 // TrustedDeviceDeps は信頼済みデバイスの use case へ渡す依存を組み立てる。

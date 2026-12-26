@@ -129,7 +129,7 @@ func TestRetentionSweepDeletesIdleKnownSignInDevices(t *testing.T) {
 func TestRetentionSweepDeletesIdleFamiliarSignInProperties(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	store := signinriskmemory.NewFamiliarPropertyRepository()
+	store := signinriskmemory.NewRepository()
 	remember := func(hash string, seenAt time.Time) {
 		t.Helper()
 		if err := store.Remember(ctx, "t", "user-1", []signinriskports.FamiliarProperty{

@@ -25,7 +25,7 @@ const FamiliarPropertyLimit = 50
 
 // Deps はリスクの算出と記録の依存。Repo が nil の構成ではリスクを算出しない。
 type Deps struct {
-	Repo signinriskports.FamiliarPropertyRepository
+	Repo signinriskports.Repository
 	// SaltStore は性質のハッシュのテナントごとのソルト。nil ならソルト無しの SHA-256 にする
 	// (セキュリティ通知の端末のハッシュと同じ扱い)。
 	SaltStore auditports.TenantSaltStore

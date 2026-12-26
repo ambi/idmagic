@@ -13,7 +13,7 @@ import (
 
 // Fixture は一つのテナントと、そのテナントの二人の User を持つ。
 type Fixture struct {
-	Repository    signinriskports.FamiliarPropertyRepository
+	Repository    signinriskports.Repository
 	TenantID      string
 	OtherTenantID string
 	UserID        string

@@ -17,7 +17,7 @@ func TestPersistenceContract(t *testing.T) {
 		tenant := pgfixtures.SeedTenant(t, db)
 		other := pgfixtures.SeedTenant(t, db)
 		return testing_contract.Fixture{
-			Repository: &FamiliarPropertyRepository{Pool: db},
+			Repository: &Repository{Pool: db},
 			TenantID:   tenant.ID, OtherTenantID: other.ID,
 			UserID:      pgfixtures.SeedUser(t, users, tenant.ID).ID,
 			OtherUserID: pgfixtures.SeedUser(t, users, tenant.ID).ID,

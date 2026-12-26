@@ -95,7 +95,7 @@ func NewMemoryModule(users userports.UserRepository) Module {
 
 		NotificationPreferenceRepo: securitynotificationmemory.NewPreferenceRepository(),
 		KnownSignInDeviceRepo:      securitynotificationmemory.NewKnownDeviceRepository(),
-		FamiliarSignInPropertyRepo: signinriskmemory.NewFamiliarPropertyRepository(),
+		SignInRiskRepo:             signinriskmemory.NewRepository(),
 		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
 			return sessionmemory.NewLoginAttemptThrottle(configs)
 		},
@@ -124,7 +124,7 @@ func NewPostgresModule(pool postgres.DB, cipher totpports.SecretCipher, usersInT
 
 		NotificationPreferenceRepo: &securitynotificationpostgres.PreferenceRepository{Pool: pool},
 		KnownSignInDeviceRepo:      &securitynotificationpostgres.KnownDeviceRepository{Pool: pool},
-		FamiliarSignInPropertyRepo: &signinriskpostgres.FamiliarPropertyRepository{Pool: pool},
+		SignInRiskRepo:             &signinriskpostgres.Repository{Pool: pool},
 		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
 			return &sessionpostgres.LoginAttemptThrottle{Pool: pool, Configs: configs}
 		},
@@ -208,7 +208,7 @@ func (m Module) RunRetentionSweep(
 	buckets, _ := m.AuthEventBucketStore.(authusecases.AuthEventBucketPurger)
 	sessions, _ := m.SessionStore.(authusecases.SessionPurger)
 	knownDevices, _ := m.KnownSignInDeviceRepo.(authusecases.KnownDevicePurger)
-	familiar, _ := m.FamiliarSignInPropertyRepo.(authusecases.KnownDevicePurger)
+	familiar, _ := m.SignInRiskRepo.(authusecases.KnownDevicePurger)
 	stores := authusecases.RetentionStores{
 		Buckets: buckets, Sessions: sessions, KnownDevices: knownDevices, FamiliarProperties: familiar,
 	}
@@ -307,9 +307,9 @@ func (m Module) httpDeps(d RouteDeps) authhttp.Deps {
 		TrustedDeviceRepo:       m.TrustedDeviceRepo,
 		LoginAttemptThrottle:    m.LoginAttemptThrottle,
 
-		FamiliarSignInPropertyRepo: m.FamiliarSignInPropertyRepo,
-		SentinelPasswordHash:       m.SentinelPasswordHash,
-		TenantSaltStore:            d.TenantSaltStore,
+		SignInRiskRepo:       m.SignInRiskRepo,
+		SentinelPasswordHash: m.SentinelPasswordHash,
+		TenantSaltStore:      d.TenantSaltStore,
 
 		NotificationPreferenceRepo: m.NotificationPreferenceRepo,
 		DefaultSignInPolicyRepo:    d.DefaultSignInPolicyRepo,
