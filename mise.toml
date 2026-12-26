@@ -153,7 +153,7 @@ run = '''
 set -eu
 test "$#" -le 1 || { echo "usage: mise run check-ci-spec -- [base-revision]" >&2; exit 2; }
 # Go の参照検査は CI の Go テスト直後へ置き、そのジョブのビルド結果を利用する。
-mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-repository-tests ::: check-generated-infra
+mise run -c --skip-deps check-spec-inputs ::: check-repository ${1:+"$1"} ::: check-ui-pages ::: check-repository-tests
 '''
 
 [tasks.merge-go-verification]
@@ -370,8 +370,7 @@ mise run -c --skip-deps \
   check-route-reference ::: \
   check-gateway-routes ::: \
   check-ui-pages ::: \
-  check-repository-tests ::: \
-  check-generated-infra
+  check-repository-tests
 '''
 
 # registry の規則は、変更の種類ごとの group で実行する。規則ごとのタスクは置かない。
@@ -1385,63 +1384,6 @@ for dependency_image in "$@"; do
 done
 '''
 
-[tasks.check-generated-infra]
-description = "Check that deployment configuration matches its parameter definitions"
-hide = true
-depends = ["setup-tools"]
-run = "bun run tools/generate-infra/src/main.ts --check"
-
-[tasks.check-cloud-infra]
-description = "Validate and mock-plan a generated Cloud Run or GKE OpenTofu configuration"
-run = '''
-#!/usr/bin/env sh
-set -eu
-case "${1:-}" in
-  cloud-run|gke) config="infra/deploy/$1" ;;
-  *) echo "usage: mise run check-cloud-infra -- <cloud-run|gke>" >&2; exit 2 ;;
-esac
-tofu -chdir="$config" init -backend=false -input=false
-tofu -chdir="$config" validate
-tofu -chdir="$config" test
-'''
-
-[tasks.cloud-tofu]
-description = "Run OpenTofu for the Cloud Run or GKE deployment root"
-run = '''
-#!/usr/bin/env sh
-set -eu
-case "${1:-}" in
-  cloud-run|gke) config="infra/deploy/$1" ;;
-  *) echo "usage: mise run cloud-tofu -- <cloud-run|gke> <init|plan|show|apply|output> [args]" >&2; exit 2 ;;
-esac
-shift
-case "${1:-}" in
-  init|plan|show|output) ;;
-  apply) test "$#" -eq 2 && test -n "$2" && test "${2#-}" = "$2" || { echo "Supply a reviewed saved plan." >&2; exit 2; } ;;
-  *) echo "Choose init, plan, show, apply, or output." >&2; exit 2 ;;
-esac
-tofu -chdir="$config" "$@"
-'''
-
-[tasks.generate-infra]
-description = "Generate deployment configuration from its parameter definitions"
-depends = ["setup-tools"]
-run = "bun run tools/generate-infra/src/main.ts"
-
-[tasks.render-gke]
-description = "Render GKE manifests with an explicit OpenTofu output and digest-pinned release"
-depends = ["setup-tools"]
-run = 'bun run tools/generate-infra/src/render-gke.ts "$@"'
-
-[tasks.build-cloud-schema-image]
-description = "Build the Cloud Run and GKE schema job image for linux/amd64"
-run = '''
-#!/usr/bin/env sh
-set -eu
-test "$#" -eq 1 || { echo "usage: mise run build-cloud-schema-image -- <image-tag>" >&2; exit 2; }
-docker build --platform linux/amd64 -f infra/docker/Dockerfile.schema -t "$1" .
-'''
-
 [tasks.check-k6]
 description = "Parse and inspect the k6 module"
 run = "docker run --rm -v \"$PWD/load/k6:/scripts:ro\" grafana/k6:2.4.0 inspect /scripts/oauth-smoke.js"
@@ -1454,15 +1396,6 @@ set -eu
 overlay=${1:-dev}
 rendered=$(mktemp)
 trap 'rm -f "$rendered"' EXIT HUP INT TERM
-if [ "$overlay" = gke ]; then
-  registry=asia-northeast1-docker.pkg.dev/validation/idmagic
-  digest=sha256:1111111111111111111111111111111111111111111111111111111111111111
-  mise run render-gke -- all tools/generate-infra/testdata/gke-overlay-inputs.json \
-    "$registry/idmagic@$digest" "$registry/idmagic-frontend@$digest" "$registry/schema@$digest" > "$rendered"
-  docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary \
-    -skip BackendConfig,FrontendConfig,ManagedCertificate,PodMonitoring,SecretProviderClass,SecretSync < "$rendered"
-  exit
-fi
 kustomize build "infra/k8s/overlays/$overlay" > "$rendered"
 docker run --rm -i ghcr.io/yannh/kubeconform:v0.8.0 -strict -summary < "$rendered"
 '''
@@ -1518,10 +1451,6 @@ description = "Apply a Kubernetes overlay"
 run = '''
 #!/usr/bin/env sh
 set -eu
-if [ "${1:-dev}" = gke ]; then
-  echo "Render the GKE foundation, schema, and workloads with mise run render-gke before deploying." >&2
-  exit 2
-fi
 rendered=$(mktemp)
 trap 'rm -f "$rendered"' EXIT HUP INT TERM
 kustomize build "infra/k8s/overlays/${1:-dev}" > "$rendered"

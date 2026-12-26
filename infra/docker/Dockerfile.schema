@@ -1,3 +1,0 @@
-# 生成物。infra/parameters.ts と tools/generate-infra を編集し、mise run generate-infra を実行する。
-FROM sqldef/psqldef:3.11.32@sha256:c717b8239df46c18c1bd25029ebdf4059b0a86375f279fceb6566581cf3762ff
-COPY infra/schema/postgres.sql /schema/postgres.sql

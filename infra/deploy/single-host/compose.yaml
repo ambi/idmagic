@@ -1,4 +1,3 @@
-# 生成物。infra/parameters.ts と tools/generate-infra/templates/single-host.compose.yaml.tmpl を編集し、mise run generate-infra を実行する。
 name: idmagic
 
 x-runtime: &runtime

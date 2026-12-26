@@ -1,8 +1,0 @@
-{
-  "public_host": "validation.example.org",
-  "database_ip": "10.187.16.12",
-  "ddl_user": "idmagic_schema",
-  "runtime_database_secret": "projects/idmagic-secrets-testing/secrets/database-url/versions/1",
-  "keyset_secret": "projects/idmagic-secrets-testing/secrets/keyset/versions/2",
-  "ddl_secret": "projects/idmagic-secrets-testing/secrets/schema-password/versions/3"
-}

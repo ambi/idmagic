@@ -2,25 +2,6 @@
 
 この手引きは IdMagic のデプロイ、監視、セキュリティ設定を扱う。
 
-## 構成の生成
-
-複数の構成が使う値と段階ごとの値は [`parameters.ts`](parameters.ts) で編集する。
-対象に固有の構成は[生成器とテンプレート](../tools/generate-infra/)が持つ。
-生成先は単一ホストの Compose と OpenTofu のパラメーター、Cloud Run と GKE の OpenTofu、Kubernetes の定期バッチと GKE 用 overlay である。
-生成物は Git で追跡し、差分をレビューする。
-
-```bash
-mise run generate-infra
-mise run check-generated-infra
-mise run check-single-host
-mise run check-cloud-infra -- cloud-run
-mise run check-cloud-infra -- gke
-mise run check-k8s gke
-```
-
-シークレットの値、リリースのイメージ参照、OpenTofu の状態は適用先で管理する。
-Cloud Run と GKE の適用前に必要な入力と順序は[運用手順](../docs/runbooks/cloud-deployment.md)を参照する。
-
 ## Kubernetes、監視、負荷スモークテスト
 
 Kubernetes のベース構成は API、フロントエンドゲートウェイ、永続ジョブを処理する `worker` を独立した Deployment に分け、PostgreSQL と共通の OTLP 接続先を使用する。`worker` は実行レーンごとの Deployment（`idmagic-worker-{latency-sensitive,default,bulk}`）に分かれ、それぞれがメトリクス専用の Service を持つ。この Service は `/metrics` だけを公開し、アプリケーション用 HTTP エンドポイントは持たない。プラットフォームが参照先の Secret（`idmagic-<environment>-runtime-secrets`、`idmagic-<environment>-worker-secrets`）を作成した後にだけ、レンダリング済みの環境を適用する。シークレットの値、リリースイメージのダイジェスト、クラウド固有のデータベースエンドポイントは、このリポジトリには決して保存しない。

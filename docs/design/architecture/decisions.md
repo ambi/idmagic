@@ -31,7 +31,14 @@
 IaC に OpenTofu を採り、状態はバージョニングした GCS に置く。
 シークレットは状態と初期化データに含めない。
 段階 2 と 3 は指標と移行手順を持つ計画とし、利用するまで構成ファイルを作らない。
+使う時点では製品の構成とクラウド側の仕様が変わっており、先に作っても見直しが要るためである。
+単一ホストと汎用 Kubernetes の設定値は、それぞれの構成ファイルに直接書く。
 Cloudflare は計算リソースに使わず、段階 1 のエッジでも必須にしない。
+
+段階 2 では、Cloud Run の受信を Google Cloud の HTTPS ロードバランサーに集める。
+frontend と API を同じサービスに置くと、API のための公開経路を増やさずに既存のルーティングを使える。
+段階 3 では、GKE 標準の同期で Secret Manager の値を Kubernetes Secret へ反映する。
+同期後の接続 URL と鍵ファイルは、既存のプロセス設定で参照できる。
 
 ### 検討した代替案
 
@@ -43,6 +50,9 @@ Cloudflare は計算リソースに使わず、段階 1 のエッジでも必須
 | 初めから GKE | 不採用。利用者が少ない段階の月額と運用に見合わない |
 | Cloudflare Containers | 不採用。Go は Workers で直接動かず、Containers と外部 PostgreSQL が必要になる。worker が定期的に DB を読むため常時の実行費用が残る |
 | Cloudflare を最初からエッジに置く | 不採用。テスト環境は Caddy だけで TLS を終端できる。自分のドメインと WAF が必要になった時点で追加する |
+| Cloudflare を段階 2 の入口にする | 不採用。Cloud Run への直接到達の防止と、別の管理境界が加わる |
+| 段階 3 の Kubernetes Secret を運用基盤が作る | 不採用。Secret Manager のバージョンの反映を、運用手順で同期することになる |
+| 三段階の構成をすべて先に作り、共通のパラメーターから生成する | 不採用。一度は採ったが、段階 2 と 3 の構成を GCP に適用しないまま、生成処理と検査を保守することになった。生成先が単一ホストと定期バッチだけなら、共有する値は起動コマンドなどに限られ、生成処理を保つ利点が小さい |
 
 2026-12-13 に [OpenTofu の状態保管](https://opentofu.org/docs/language/settings/backends/gcs/)、[Cloudflare Containers の料金](https://developers.cloudflare.com/containers/platform/pricing/)と [Cloud SQL の料金](https://cloud.google.com/sql/pricing)を参照した。
 
@@ -51,47 +61,18 @@ Cloudflare は計算リソースに使わず、段階 1 のエッジでも必須
 段階 1 ではホスト障害と更新中の停止を受容する。
 移行は[測れる条件](../infrastructure/platform.md#段階を上がる条件)で判断し、DB とマスター鍵を一緒に復元する。
 Cloud Run の終了猶予や worker のスケールの制約が変わったら段階 2 と 3 の境界を見直す。
+GKE 標準の同期を使えないクラスターや、別のエッジを共通管理する環境に広げる場合は、シークレットの供給方法とアクセス境界を見直す。
+複数の段階を並行して稼働させ、同じ値の変更が一部の段階に届かなくなったら、値を共有する方法を見直す。
+
+一度作った段階 2 と 3 の構成、生成処理、適用手順は、コミット `6a89b6d91be76abbc49dee11ade1b1a1a0e65c7a` から取り出せる。
+対象は `infra/deploy/cloud-run/`、`infra/deploy/gke/`、`infra/k8s/overlays/gke/`、`infra/parameters.ts`、`tools/generate-infra/`、`docs/runbooks/cloud-deployment.md` である。
+確かめたのは模擬 plan とマニフェストの描画までで、GCP には適用していない。
 
 ### 関連する要件
 
 [品質要件](../../requirements/quality.md)と[復旧設計](../reliability/recovery.md)。
 
 <a id="adr-arch-002"></a>
-
-## デプロイ構成をパラメーターから生成する
-
-### 背景
-
-単一ホスト、Cloud Run、GKE は、PostgreSQL のメジャーバージョンやイメージ名、実行コマンドなどの決定を共有する。
-同じ決定が対象ごとの構成へ分散すると、一部の段階だけに設定の変更が届く。
-
-### 決定
-
-共有値をパラメーター定義に集め、他の構成と差がある場合は段階ごとの値を記す。
-対象固有のリソース構造は Compose、OpenTofu、Kustomize の構成が持つ。
-生成物は構成レビューと適用に使うため Git で追跡し、通常の検査で再生成結果と照合する。
-
-Cloud Run の受信は Google Cloud の HTTPS ロードバランサーに集める。
-frontend と API を同じサービスに置くと、API のための公開経路を増やさずに既存のルーティングを使える。
-GKE では Secret Manager の Kubernetes Secret 同期を使う。
-同期後の接続 URL と鍵ファイルは既存のプロセス設定で参照できる。
-
-### 検討した代替案
-
-設計文書から値を抽出する案では、散文の編集が生成処理の変更になる。
-Kustomize や OpenTofu の中だけで共有する案では、Compose とクラウド構成が同じ値を扱えない。
-Cloudflare を段階 2 の入口にする案には、Cloud Run への直接到達の防止と別の管理境界が加わる。
-GKE で運用基盤が Kubernetes Secret を作る案は、Secret Manager のバージョン反映を運用手順で同期する場合に使える。
-
-### 結果と再検討の条件
-
-適用先固有の値、シークレット、リリースイメージはデプロイ時の入力として管理する。
-GKE 標準の同期を使えないクラスターや、別のエッジを共通管理する環境に広げる場合は、供給方法とアクセス境界を見直す。
-
-### 関連する要件
-
-- [デプロイの不変条件](deployment.md#デプロイの不変条件)
-- [起動時シークレットの供給元](../security/secrets.md#起動時シークレットの供給元)
 
 ## Modular Monolith を採る
 
@@ -286,7 +267,7 @@ VM の再作成を伴わない修正や中断したリリースの切り戻し�
 
 ### 結果と再検討の条件
 
-GKE Autopilot、ネットワーク、Cloud SQL と IAM は OpenTofu で管理する。
+段階 3 では、GKE Autopilot、ネットワーク、Cloud SQL と IAM を OpenTofu で管理する。
 アプリの Deployment、単発の Job、定期処理の CronJob は Kustomize で環境ごとに組み立てる。
 単一ホストを退役させ、運用者が構成する VM がなくなった時点で Ansible も廃止する。
 
