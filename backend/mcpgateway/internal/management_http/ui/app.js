@@ -199,7 +199,7 @@ function ruleRow([name, rule] = ['', {}]) {
   return {
     node: el('div', {},
       field(t('Tool name', 'ツール名'), tool),
-      field(t('Required scopes', '必要なスコープ'), scopes, t('Separate with spaces. When empty, every scope of the upstream is required.', '空白で区切ります。空なら、上流のすべてのスコープを求めます。')),
+      field(t('Required scopes', '必要なスコープ'), scopes, t('Separate with spaces. When empty, every scope of the upstream is required, as for a tool without a rule.', '空白で区切ります。空なら、規則のないツールと同じく、上流のすべてのスコープを求めます。')),
       field(t('Deny when (CEL)', '拒否する条件（CEL）'), deny),
       session.features.approval ? [approve.node, field(t('Require approval when (CEL)', '承認を求める条件（CEL）'), approveWhen)] : null,
       el('p', { class: 'field' }, t('Limits', '上限')), limits.node),
@@ -211,6 +211,9 @@ function ruleRow([name, rule] = ['', {}]) {
       if (session.features.approval && approveWhen.value.trim()) result.require_approval_when = approveWhen.value.trim()
       const counted = limits.read()
       if (counted.length) result.limits = counted
+      if (!Object.keys(result).length) {
+        throw new Error(t(`The rule for "${tool.value.trim()}" sets nothing. Enter scopes, a condition or a limit, or remove the rule.`, `「${tool.value.trim()}」の規則に何も設定されていません。スコープ、条件、上限のどれかを入力するか、規則を取り除いてください。`))
+      }
       return [tool.value.trim(), result]
     },
   }
