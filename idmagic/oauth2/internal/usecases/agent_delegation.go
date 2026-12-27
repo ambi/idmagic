@@ -21,6 +21,12 @@ import (
 type BoundApplicationStatus interface {
 	// BoundApplicationActive は、関連付いた Application が有効か、関連付いた Application がなければ true を返す。
 	BoundApplicationActive(ctx context.Context, tenantID string, bindingType appdomain.ApplicationProtocolType, bindingKey string) (bool, error)
+	ClientApplications
+}
+
+// ClientApplications は、クライアントに関連付いた Application があるかを答える Application の口である。
+type ClientApplications interface {
+	HasApplication(ctx context.Context, tenantID string, bindingType appdomain.ApplicationProtocolType, bindingKey string) (bool, error)
 }
 
 // AgentDelegation は、Agent がユーザーの代理で動いてよいかを判定する (REQ-OAUTH2-122、REQ-OAUTH2-142)。
@@ -95,6 +101,22 @@ func (d AgentDelegation) AllowsAccessTokenUse(ctx context.Context, agent *agentd
 		}
 	}
 	return d.applicationActive(ctx, agent.TenantID, clientID)
+}
+
+// AllowsUnboundUse は、Agent に束縛していないクライアントの、resource 宛てのトークンの使用を続けてよいかを返す。
+// MCP サーバー宛てなら Application への関連付けを求める (REQ-OAUTH2-147)。
+func (d AgentDelegation) AllowsUnboundUse(ctx context.Context, tenantID, clientID, resource string) (bool, error) {
+	if resource == "" || d.Servers == nil {
+		return true, nil
+	}
+	server, err := d.Servers.FindByResource(ctx, tenantID, resource)
+	if err != nil || server == nil {
+		return err == nil, err
+	}
+	if d.Applications == nil {
+		return false, errAgentDelegationUnavailable
+	}
+	return d.Applications.HasApplication(ctx, tenantID, appdomain.ApplicationProtocolOIDC, clientID)
 }
 
 // AllowsRefresh は、リフレッシュトークンの使用を続けてよいかを返す (REQ-OAUTH2-116)。MCP サーバーを指さない

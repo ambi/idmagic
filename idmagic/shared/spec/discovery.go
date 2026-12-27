@@ -67,7 +67,7 @@ func (c *RuntimeContract) BuildDiscoveryDocument(issuer string) (map[string]any,
 	doc["code_challenge_methods_supported"] = []string{string(CodeChallengeMethodS256)}
 	doc["dpop_signing_alg_values_supported"] = []string{"PS256", "ES256"}
 	doc["token_endpoint_auth_methods_supported"] = []string{
-		"client_secret_basic", "client_secret_post", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "federated_jwt",
+		"client_secret_basic", "client_secret_post", "private_key_jwt", "tls_client_auth", "spiffe_jwt", "federated_jwt", "none",
 	}
 	doc["scopes_supported"] = slices.Clone(discoveryScopes)
 	doc["subject_types_supported"] = []string{"public"}

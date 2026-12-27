@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
+	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -37,6 +38,13 @@ func (r *assignedRelations) CheckRelation(_ context.Context, check accessports.R
 	return accessports.RelationDecision{Permitted: true}, nil
 }
 
+// boundClients は、どのクライアントにも Application が関連付いている (true) か、いない (false) 状態を模す。
+type boundClients bool
+
+func (b boundClients) HasApplication(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return bool(b), nil
+}
+
 const docsResource = "https://mcp.example/"
 
 func docsServer(scopes ...string) *oauthdomain.McpResourceServer {
@@ -58,7 +66,7 @@ func TestScopeNarrowerKeepsTheUsersScopes(t *testing.T) {
 		"消えたスコープだけ": {[]string{"removed"}, nil},
 	} {
 		relations := &assignedRelations{scopes: map[string][]string{"user:u1": tc.held}}
-		narrower := ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer("docs.read", "docs.write")), Relations: relations}
+		narrower := ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer("docs.read", "docs.write")), Relations: relations}
 		got, err := narrower.Narrow(narrowContext(), []string{docsResource}, ScopePrincipal{Sub: "u1", ClientID: "app"}, requested)
 		if tc.want == nil {
 			if !errors.Is(err, ErrNotAssigned) {
@@ -79,7 +87,7 @@ func TestScopeNarrowerIntersectsUserAndAgent(t *testing.T) {
 		"Agent が狭い": {"user:u1": {everything}, "agent:a1": {"docs.read"}},
 	} {
 		relations := &assignedRelations{scopes: scopes}
-		narrower := ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer("docs.read", "docs.write")), Relations: relations, RequestingAgentID: "a1"}
+		narrower := ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer("docs.read", "docs.write")), Relations: relations, RequestingAgentID: "a1"}
 		got, err := narrower.Narrow(narrowContext(), []string{docsResource}, ScopePrincipal{Sub: "u1", ClientID: "agent-client"}, []string{"docs.read", "docs.write"})
 		if err != nil || !slices.Equal(got, []string{"docs.read"}) {
 			t.Fatalf("%s: got %v, %v; want only docs.read", name, got, err)
@@ -95,7 +103,7 @@ func TestScopeNarrowerIntersectsUserAndAgent(t *testing.T) {
 //spec:covers REQ-OAUTH2-124: Agent が主体のトークンは Agent の割当で絞り、主体のないクライアントには発行させない。
 func TestScopeNarrowerResolvesThePrincipalLikeTheEvaluation(t *testing.T) {
 	both := []string{"docs.read", "docs.write"}
-	narrower := ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer(both...)), Relations: &assignedRelations{scopes: map[string][]string{
+	narrower := ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer(both...)), Relations: &assignedRelations{scopes: map[string][]string{
 		"agent:a1": {everything}, "agent:a2": {"docs.read"},
 	}}}
 	for name, tc := range map[string]struct {
@@ -116,7 +124,7 @@ func TestScopeNarrowerResolvesThePrincipalLikeTheEvaluation(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-124: スコープを登録していない接続先は「すべて」の割当を持つ主体にだけ発行させる。
 func TestScopeNarrowerRequiresAnAssignmentWithoutRegisteredScopes(t *testing.T) {
-	narrower := ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer()), Relations: &assignedRelations{scopes: map[string][]string{"user:u1": {everything}}}}
+	narrower := ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer()), Relations: &assignedRelations{scopes: map[string][]string{"user:u1": {everything}}}}
 	if got, err := narrower.Narrow(narrowContext(), []string{docsResource}, ScopePrincipal{Sub: "u1"}, nil); err != nil || len(got) != 0 {
 		t.Fatalf("assigned user: got %v, %v", got, err)
 	}
@@ -137,19 +145,19 @@ func TestScopeNarrowerFailsClosedAndSkipsTokensWithoutAudience(t *testing.T) {
 		audiences []string
 		want      error
 	}{
-		"割当を読めない":  {ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer("docs.read")), Relations: failing}, []string{docsResource}, ErrAssignmentsUnavailable},
-		"判定が未配線":   {ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer("docs.read"))}, []string{docsResource}, ErrAssignmentsUnavailable},
-		"登録が未配線":   {ScopeNarrower{Relations: allowed}, []string{docsResource}, ErrAssignmentsUnavailable},
-		"登録にない宛先":  {ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer("docs.read")), Relations: allowed}, []string{"https://other.example/"}, ErrNotAssigned},
-		"無効な接続先":   {ScopeNarrower{Servers: newFakeMcpResourceServerRepo(disabled), Relations: allowed}, []string{docsResource}, ErrNotAssigned},
-		"片方が登録にない": {ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer("docs.read")), Relations: allowed}, []string{docsResource, "https://other.example/"}, ErrNotAssigned},
+		"割当を読めない":  {ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer("docs.read")), Relations: failing}, []string{docsResource}, ErrAssignmentsUnavailable},
+		"判定が未配線":   {ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer("docs.read"))}, []string{docsResource}, ErrAssignmentsUnavailable},
+		"登録が未配線":   {ScopeNarrower{Applications: boundClients(true), Relations: allowed}, []string{docsResource}, ErrAssignmentsUnavailable},
+		"登録にない宛先":  {ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer("docs.read")), Relations: allowed}, []string{"https://other.example/"}, ErrNotAssigned},
+		"無効な接続先":   {ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(disabled), Relations: allowed}, []string{docsResource}, ErrNotAssigned},
+		"片方が登録にない": {ScopeNarrower{Applications: boundClients(true), Servers: newFakeMcpResourceServerRepo(docsServer("docs.read")), Relations: allowed}, []string{docsResource, "https://other.example/"}, ErrNotAssigned},
 	} {
 		if got, err := tc.narrower.Narrow(narrowContext(), tc.audiences, ScopePrincipal{Sub: "u1"}, scopes); !errors.Is(err, tc.want) {
 			t.Errorf("%s: got %v, %v; want %v", name, got, err, tc.want)
 		}
 	}
 	checked := len(failing.checks)
-	got, err := ScopeNarrower{Relations: failing}.Narrow(narrowContext(), nil, ScopePrincipal{Sub: "u1"}, scopes)
+	got, err := ScopeNarrower{Applications: boundClients(true), Relations: failing}.Narrow(narrowContext(), nil, ScopePrincipal{Sub: "u1"}, scopes)
 	if err != nil || !slices.Equal(got, scopes) || len(failing.checks) != checked {
 		t.Fatalf("a token without audience was narrowed: %v, %v", got, err)
 	}
@@ -164,7 +172,7 @@ func TestNarrowIssuanceMarksTheInputAndMapsFailures(t *testing.T) {
 		}
 	}
 	servers := newFakeMcpResourceServerRepo(docsServer("docs.read", "docs.write"))
-	narrower := ScopeNarrower{Servers: servers, Relations: &assignedRelations{scopes: map[string][]string{"user:u1": {"docs.read"}}}}
+	narrower := ScopeNarrower{Applications: boundClients(true), Servers: servers, Relations: &assignedRelations{scopes: map[string][]string{"user:u1": {"docs.read"}}}}
 	in := input("u1")
 	if err := narrower.NarrowIssuance(narrowContext(), &in, "invalid_scope"); err != nil {
 		t.Fatal(err)
@@ -172,7 +180,7 @@ func TestNarrowIssuanceMarksTheInputAndMapsFailures(t *testing.T) {
 	if !in.ScopesNarrowed || !slices.Equal(in.Scopes, []string{"docs.read", oauthdomain.OfflineAccessScope}) {
 		t.Fatalf("in = %+v", in)
 	}
-	failing := ScopeNarrower{Servers: servers, Relations: &assignedRelations{err: errors.New("down")}}
+	failing := ScopeNarrower{Applications: boundClients(true), Servers: servers, Relations: &assignedRelations{err: errors.New("down")}}
 	for name, tc := range map[string]struct {
 		narrower  ScopeNarrower
 		sub, want string
@@ -203,5 +211,48 @@ func TestRequestableScopesConsultsActiveServers(t *testing.T) {
 		if got, err := RequestableScopes(narrowContext(), servers, client, []string{scope}); err != nil || got != want {
 			t.Errorf("%s: got %v, %v; want %v", scope, got, err, want)
 		}
+	}
+}
+
+type failingApplications struct{}
+
+func (failingApplications) HasApplication(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return false, errors.New("down")
+}
+
+//spec:covers REQ-OAUTH2-147: 割当があっても、Agent にもアプリケーションにも結び付かないクライアントには発行せず、結び付きを読めなければ許可へ退避しない
+func TestScopeNarrowerRequiresABoundClient(t *testing.T) {
+	user := ScopePrincipal{Sub: "u1", ClientID: "app"}
+	for name, tc := range map[string]struct {
+		applications ClientApplications
+		agentID      string
+		principal    ScopePrincipal
+		want         error
+		code         string
+	}{
+		"アプリケーションに関連付く": {boundClients(true), "", user, nil, ""},
+		"Agent に束縛":     {boundClients(false), "a1", user, nil, ""},
+		"結び付きがない":       {boundClients(false), "", user, ErrClientNotBound, "invalid_target"},
+		"結び付きを読めない":     {failingApplications{}, "", user, ErrAssignmentsUnavailable, "temporarily_unavailable"},
+		"結び付きが未配線":      {nil, "", user, ErrAssignmentsUnavailable, "temporarily_unavailable"},
+		"主体がクライアント自身":   {boundClients(false), "", ScopePrincipal{Sub: "app", ClientID: "app"}, ErrNotAssigned, "invalid_scope"},
+	} {
+		narrower := ScopeNarrower{
+			Servers:           newFakeMcpResourceServerRepo(docsServer("docs.read")),
+			Relations:         &assignedRelations{scopes: map[string][]string{"user:u1": {everything}, "agent:a1": {everything}}},
+			RequestingAgentID: tc.agentID, Applications: tc.applications,
+		}
+		if _, err := narrower.Narrow(narrowContext(), []string{docsResource}, tc.principal, []string{"docs.read"}); !errors.Is(err, tc.want) {
+			t.Errorf("%s: err=%v, want %v", name, err, tc.want)
+		}
+		in := oauthports.AccessTokenInput{Client: &oauthdomain.OAuth2Client{ClientID: tc.principal.ClientID}, Sub: tc.principal.Sub, Scopes: []string{"docs.read"}, Audiences: []string{docsResource}}
+		err := narrower.NarrowIssuance(narrowContext(), &in, "invalid_scope")
+		oe, _ := errors.AsType[*OAuthError](err)
+		if (tc.code == "") != (err == nil) || oe != nil && oe.Code != tc.code || in.ScopesNarrowed != (tc.want == nil) {
+			t.Errorf("%s: issuance err=%v narrowed=%v, want %q", name, err, in.ScopesNarrowed, tc.code)
+		}
+	}
+	if _, err := (ScopeNarrower{}).Narrow(narrowContext(), nil, user, []string{"openid"}); err != nil {
+		t.Errorf("接続先のない発行: %v", err)
 	}
 }

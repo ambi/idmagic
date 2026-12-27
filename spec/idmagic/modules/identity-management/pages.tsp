@@ -20,7 +20,7 @@ model AdminAgentPages {
     @transition(#{event: "詳細"}, AdminAgentPages.detail) detail: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.list) back: unknown;
   }, ListStates>;
-  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と認証の方法を指定する", content: #["基本情報と、責任者のユーザーまたはグループ", "ユーザーがサインインして使う、ワークロード ID、公開鍵、後で設定するの選択と、選んだ方法の直下の入力", "クライアント ID メタデータ文書の URL と、Claude Code と Codex の URL を入れるボタン、ユーザーの代理でだけ動くことの説明", "トークンの発行に人の承認を求めるかのオンとオフ", "登録済みのワークロード ID 発行元の選択または登録への案内と、発行元の形式に合わせた主体の入力、GitHub のリポジトリの ID の取得", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "段階ごとの進捗と失敗した段階からの再試行", "登録後の、エージェントを動かす環境に設定する値と、トークンを得る設定の例、MCP サーバーを割り当てる画面への導線"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-create", name: "Agent の登録", entry: "Agent 一覧", purpose: "責任者と認証の方法を指定する", content: #["基本情報と、責任者のユーザーまたはグループ", "ユーザーがサインインして使う、ワークロード ID、公開鍵、後で設定するの選択と、選んだ方法の直下の入力", "クライアント ID メタデータ文書の URL と、Claude Code、Codex、VS Code の URL を入れるボタン、ユーザーの代理でだけ動くことの説明", "トークンの発行に人の承認を求めるかのオンとオフ", "登録済みのワークロード ID 発行元の選択または登録への案内と、発行元の形式に合わせた主体の入力、GitHub のリポジトリの ID の取得", "公開鍵の貼り付け、ブラウザーでの生成、JWKS の URL からの取得の選択", "段階ごとの進捗と失敗した段階からの再試行", "登録後の、エージェントを動かす環境に設定する値と、トークンを得る設定の例、MCP サーバーを割り当てる画面への導線"]}) @category(Category.agents)
   create: PageData<{
     @transition(#{event: "MCP サーバーを割り当てる", from: "success"}, AdminAgentPages.resources) assign: unknown;
     @transition(#{...update, event: "登録", result: "Agent、資格情報と関連付けを順に登録し、結果、設定の例と MCP サーバーを割り当てる導線を表示する", toState: "success"}, AdminAgentPages.create) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.IdManagement.Operations.RegisterAgent, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) save: unknown;
@@ -62,7 +62,7 @@ model AdminAgentPages {
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent への MCP サーバーの割り当て", entry: "Agent 詳細または登録の完了", purpose: "Agent が使える MCP サーバーを割り当てる", content: #["MCP サーバーごとの許すスコープ", "未割当の MCP サーバーの追加、スコープの変更と取り消し", "ユーザーの代理で使うにはユーザーの割当も要ることの説明", "Claude Code か Codex に追加するコマンド"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-resources", name: "Agent への MCP サーバーの割り当て", entry: "Agent 詳細または登録の完了", purpose: "Agent が使える MCP サーバーを割り当てる", content: #["MCP サーバーごとの許すスコープ", "未割当の MCP サーバーの追加、スコープの変更と取り消し", "ユーザーの代理で使うにはユーザーの割当も要ることの説明", "Claude Code、Codex、VS Code のいずれかに追加するコマンド"]}) @category(Category.agents)
   resources: PageData<{
     @transition(#{...update, event: "割り当て、範囲の変更または取り消しを確定", result: "その MCP サーバーの割当を置き換えて一覧を更新する"}, AdminAgentPages.resources) @uses(IdMagic.Authorization.Operations.WriteMcpAssignments, IdMagic.Authorization.Operations.ListMcpAssignments) assign: unknown;
     @transition(#{event: "MCP サーバーの画面を開く", data: "MCP サーバーの ID"}, McpResourceServerPages.detail) server: unknown;

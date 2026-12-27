@@ -100,7 +100,7 @@
 - 管理者が追加するとき、IdManagement は、`active` の MCP サーバーのうち、その Agent にまだ割り当てていないものだけを候補に示す。
 - 管理者が追加、範囲の変更、取り消しを確定したとき、IdManagement は、[REQ-OAUTH2-119](../../oauth2/features/admin-access.md) と同じ規則で、一つの差分として書く。
 - IdManagement は、その画面に、ユーザーの代理で使うには、使うユーザーにも同じ MCP サーバーの割当が要ることと、エージェントの Group を通した割当は MCP サーバーの画面で確かめることを示す。
-- 管理者が割当を持つ MCP サーバーを表示したとき、IdManagement は、Claude Code か Codex のメタデータ文書の URL を `client_id` に持つ Agent では、その製品の接続の手順（[REQ-OAUTH2-119](../../oauth2/features/admin-access.md)）を示す。
+- 管理者が割当を持つ MCP サーバーを表示したとき、IdManagement は、Claude Code、Codex、VS Code のいずれかのメタデータ文書の URL を `client_id` に持つ Agent では、その製品の接続の手順（[REQ-OAUTH2-119](../../oauth2/features/admin-access.md)）を示す。
 - 割当の一覧が取得上限に達した場合、IdManagement は、ほかの割当が存在し得ることを示し、取り消しと範囲の変更を確定させない。
 - 操作が失敗した場合、IdManagement は、失敗を表示し、選択を保持する。
 
@@ -309,7 +309,7 @@
 - 管理者がエージェントの登録で公開鍵を使うとき、IdManagement は、REQ-IDMANAGEMENT-104 と同じ三つの渡し方を示し、エージェントの登録、認証用クライアントの作成、紐付けを同じ送信で行う。
 - 管理者がエージェントの登録で鍵を生成するとき、IdManagement は、REQ-IDMANAGEMENT-103 と同じ生成と保存の手順を使う。
 - 管理者がエージェントの登録で認証の方法を選ぶとき、IdManagement は、クライアント ID メタデータ文書の URL、ワークロード ID、公開鍵、後で設定する、を同列の選択肢として示す。
-- 管理者がクライアント ID メタデータ文書の URL を使うとき、IdManagement は、URL の欄と、Claude Code と Codex の公開元が示す URL をその欄に入れるボタンを示し、エージェント、その URL を `client_id` とするクライアント（[REQ-OAUTH2-118](../../oauth2/features/client.md)）、紐付けを、この順に同じ送信で作る。
+- 管理者がクライアント ID メタデータ文書の URL を使うとき、IdManagement は、URL の欄と、Claude Code、Codex、VS Code の公開元が示す URL をその欄に入れるボタンを示し、エージェント、その URL を `client_id` とするクライアント（[REQ-OAUTH2-118](../../oauth2/features/client.md)）、紐付けを、この順に同じ送信で作る。
 - 管理者がクライアント ID メタデータ文書の URL を選んでいる間、IdManagement は、エージェントがサインインしたユーザーの代理でだけ動き、自分の ID ではトークンを得られないことを示す。
 - https でない URL を入力した場合、IdManagement は、送信を受け付けない。
 - 管理者が認証の方法を選んでいる間、IdManagement は、その方法の入力だけを、選んだ選択肢の直下に示す。

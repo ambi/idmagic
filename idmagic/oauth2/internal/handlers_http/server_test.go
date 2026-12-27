@@ -136,6 +136,7 @@ func registerOAuth2Server(e *echo.Echo, d serverDeps) {
 		Deps:                      d.Deps,
 		Authenticator:             authenticator,
 		ApplicationGate:           gate,
+		ApplicationUse:            assignedApplicationUse{},
 		ClientDisplayNameResolver: clientNames{module: module},
 		KeyStore:                  d.KeyStore,
 		TenantRepo:                d.TenantRepo,
@@ -173,6 +174,22 @@ func (g fixedApplicationGate) EvaluateApplicationAccess(
 	context.Context, string, appdomain.ApplicationProtocolType, string, string, policydomain.SignInAuthentication, string,
 ) (appdomain.ApplicationAccessDecision, error) {
 	return g.decision, nil
+}
+
+// assignedApplicationUse は、どのクライアントにも有効な Application が関連付き、利用者に割り当ててある状態を返す。
+// 関連付けのないクライアントの拒否は、組み立て地点のテストが確かめる (REQ-OAUTH2-147)。
+type assignedApplicationUse struct{}
+
+func (assignedApplicationUse) AllowsContinuedUse(context.Context, string, appdomain.ApplicationProtocolType, string, string) (bool, error) {
+	return true, nil
+}
+
+func (assignedApplicationUse) BoundApplicationActive(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return true, nil
+}
+
+func (assignedApplicationUse) HasApplication(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return true, nil
 }
 
 // clientNames は、同意と承認の画面に出すクライアントの表示名を、クライアントの名前から引く。

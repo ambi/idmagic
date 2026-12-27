@@ -163,6 +163,7 @@ describe('AdminAgentCreatePage', () => {
   it.each([
     ['Claude Code', 'https://claude.ai/oauth/claude-code-client-metadata'],
     ['Codex', 'https://chatgpt.com/oauth/codex/client.json'],
+    ['VS Code', 'https://vscode.dev/oauth/client-metadata.json'],
   ])('registers %s by its client metadata document', async (client, metadataURL) => {
     const calls = routedFetch()
     await renderWithRouter(<AdminAgentCreatePage csrfToken="csrf" resourceServers={[server]} />)

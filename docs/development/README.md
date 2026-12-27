@@ -8,6 +8,7 @@ Pull Request の手順は[貢献の手引き](../../CONTRIBUTING.md)を参照す
 - [ローカル開発](local-development.md)で、開発環境の準備、起動、ビルド、生成の手順を確認する。
 - [リポジトリ構成](repository-layout.md)で、ディレクトリごとの役割を調べる。
 - [AI エージェントのガイド](ai-agents/README.md)で、エージェントと MCP サーバーの設定、確認、停止の手順を調べる。
+- [AI クライアントの対応表](ai-agents/clients.md)で、Claude Code などの製品ごとに、接続できるかと設定する値を調べる。
 - [Claude Code で見せるデモ](ai-agents/demo.md)で、割り当てによるアクセスの許可と拒否を 5 分で見せる。
 
 ## 変更の進め方

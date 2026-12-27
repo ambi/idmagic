@@ -41,6 +41,11 @@ func TestBoundApplicationActiveIgnoresAssignments(t *testing.T) {
 		if err != nil || got != want {
 			t.Errorf("%s: active=%v err=%v, want %v", clientID, got, err, want)
 		}
+		// 関連付けの有無は、Application を無効にしても変わらない。
+		has, err := gate.HasApplication(ctx, tenancydomain.DefaultTenantID, appdomain.ApplicationProtocolOIDC, clientID)
+		if err != nil || has != (clientID != "outside-catalog") {
+			t.Errorf("%s: has application=%v err=%v", clientID, has, err)
+		}
 	}
 }
 

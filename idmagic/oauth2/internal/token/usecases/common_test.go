@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
+
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
@@ -95,5 +97,12 @@ func (everyAssignment) CheckRelation(context.Context, accessports.RelationCheck)
 }
 
 func narrowerFor(servers oauthports.McpResourceServerRepository) ScopeNarrower {
-	return ScopeNarrower{Servers: servers, Relations: everyAssignment{}}
+	return ScopeNarrower{Servers: servers, Relations: everyAssignment{}, Applications: everyApplication{}}
+}
+
+// everyApplication は、どのクライアントにも Application が関連付いている状態を模す。
+type everyApplication struct{}
+
+func (everyApplication) HasApplication(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return true, nil
 }

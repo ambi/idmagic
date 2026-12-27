@@ -35,6 +35,10 @@ func (f *fakeApplicationUse) BoundApplicationActive(context.Context, string, app
 	return f.err == nil, f.err
 }
 
+func (f *fakeApplicationUse) HasApplication(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return f.err == nil, f.err
+}
+
 func seedApplicationUseClients(clients *memory.OAuth2ClientRepository) {
 	for _, c := range []*oauthdomain.OAuth2Client{
 		{ClientID: "mcp_client", ClientType: spec.ClientPublic},

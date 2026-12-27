@@ -203,7 +203,7 @@ localhost で待ち受けるので、サンドボックスのある実行環境�
 | 公開クライアントの Agent | 登録に、公開された HTTPS のクライアント ID メタデータ文書が要る。`idmagic/shared/http/server_http/agent_public_client_e2e_test.go` が確かめる |
 | DPoP で束縛したトークン | この手順は Bearer のトークンだけを使う |
 | Envoy の背後のゲートウェイ | `mise run test-envoy-mcp-gateway` が Go SDK で確かめる |
-| MCP クライアントの製品 | Claude Code は[デモ](../../docs/development/ai-agents/demo.md)の手順で人が確かめる。ほかの製品は未確認 |
+| MCP クライアントの製品 | Claude Code は[デモ](../../docs/development/ai-agents/demo.md)の手順で人が確かめる。ほかの製品の結果は[AI クライアントの対応表](../../docs/development/ai-agents/clients.md)に示す |
 | ほかの言語の SDK | 未確認 |
 
 ## 期待する結果にならない場合

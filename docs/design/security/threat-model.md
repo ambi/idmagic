@@ -266,6 +266,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-148 | Elevation of privilege | 個別に止めた外部の主体か、複数の条件に一致する主体が、別の対応付けの Agent として発行を受ける | WorkloadIdentity, OAuth2 | REQ-WORKLOADIDENTITY-029 | `covered` |
 | THREAT-149 | Elevation of privilege | 停止した Agent、所有者のいない Agent、ガードレールを超える Agent に対応付けた外部の主体が、WAG の経路で発行を受ける | OAuth2 | REQ-OAUTH2-146 | `covered` |
 | THREAT-130 | Elevation of privilege | 公開クライアントの Agent（CIMD の AI クライアント）の `client_id` を名乗り、割当のないユーザーがトークンを得るか、Agent に割り当てていない MCP サーバーか `resource` のない要求でトークンを得る。ユーザーのサインインなしに Agent の ID でトークンを得る。割当を取り消した後も発行済みのトークンを使い続ける | IdManagement, OAuth2 | REQ-OAUTH2-122、REQ-OAUTH2-055: 発行と使用時に、有効な MCP サーバーへのユーザーと Agent の両方の段階を確かめ、公開クライアントをユーザーのサインインを経るグラントに限り、読み取りの失敗では拒否する | `covered` |
+| THREAT-150 | Elevation of privilege | 認証なしの動的登録で作ったクライアントにユーザーをサインインさせ、管理者が許可も割当もしていないソフトウェアで MCP サーバーのトークンを得る | OAuth2 | REQ-OAUTH2-147: 発行と使用時に、Agent かアプリケーションへの結び付きを確かめ、読み取りの失敗では拒否する | `covered` |
 | THREAT-128 | Elevation of privilege | 管理者がアプリケーションを無効にするか割り当てを外した後も、利用者の発行済みのアクセストークンとリフレッシュトークンが、Gateway とリソースサーバーを通り続ける | Application, OAuth2 | REQ-APPLICATION-022、REQ-OAUTH2-116 | `covered` |
 | THREAT-066 | Tampering | 取り込みが読み取り専用属性や未対応の操作で内部状態を壊す | Sourcing | REQ-SOURCING-004、RFC7644-PATCH | `covered` |
 | THREAT-067 | Elevation of privilege | 上流が書き込んだ属性が動的な所属を通じて未承認の実効ロールへ波及する | Sourcing, IdManagement | REQ-IDMANAGEMENT-091、REQ-IDMANAGEMENT-092、REQ-IDMANAGEMENT-093: 自動所属からの管理ロールを禁止し、業務ロールは現在の設定への明示委任に限る | `covered` |

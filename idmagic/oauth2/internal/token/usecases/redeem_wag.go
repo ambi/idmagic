@@ -119,7 +119,7 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 		Audiences: []string{in.Resource}, Scopes: scopes, ExpiresAt: now.Unix() + int64(lifetime),
 		WAG: &oauthdomain.WAGIssuance{ProviderID: grant.ProviderID, AgentLinkID: grant.Link.ID, ProviderRevision: grant.ProviderRevision},
 	}
-	narrower := ScopeNarrower{Servers: deps.Servers, Relations: deps.Relations}
+	narrower := ScopeNarrower{Servers: deps.Servers, Relations: deps.Relations, RequestingAgentID: grant.Link.AgentID}
 	if err := narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 		if oe, isOAuth := errors.AsType[*OAuthError](err); isOAuth && oe.Code == "invalid_scope" {
 			return deny("forbidden_scope", "invalid_scope", invalidScope)

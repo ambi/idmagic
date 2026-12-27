@@ -25,6 +25,13 @@ export const MCP_CLIENTS: McpClient[] = [
       `codex mcp login ${commandName(server.name)}`,
     ],
   },
+  {
+    name: 'VS Code',
+    metadataURL: 'https://vscode.dev/oauth/client-metadata.json',
+    commands: (server) => [
+      `code --add-mcp '${JSON.stringify({ name: commandName(server.name), type: 'http', url: server.resource })}'`,
+    ],
+  },
 ]
 
 // commandName は、登録の名前をコマンドの引数に使える名前へ変える。

@@ -4,6 +4,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +17,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -438,6 +440,9 @@ func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in Exc
 		MaxLifetimeSeconds: mcpResourceServer.TokenLifetimeSeconds(),
 	}
 	if err := deps.Narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
+		if oe, ok := errors.AsType[*OAuthError](err); ok && oe.Code == "invalid_target" {
+			emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: now, TenantID: tenantID, ClientID: client.ClientID, Reason: oauthusecases.ClientNotBoundReason})
+		}
 		return nil, err
 	}
 	scopes = input.Scopes

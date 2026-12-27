@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
+	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -19,6 +20,12 @@ var ErrAssignmentsUnavailable = errors.New("assigned scopes: assignments are una
 
 // ErrNotAssigned は、主体と行為者の割当が、要求したスコープを接続先に一つも許さないことを表す (REQ-OAUTH2-124)。
 var ErrNotAssigned = errors.New("assigned scopes: the subject is assigned none of the requested scopes")
+
+// ErrClientNotBound は、要求したクライアントが Agent にもアプリケーションにも結び付いていないことを表す (REQ-OAUTH2-147)。
+var ErrClientNotBound = errors.New("assigned scopes: the client is bound to neither an agent nor an application")
+
+// ClientNotBoundReason は、結び付きのないクライアントの拒否を監査に残す理由である。
+const ClientNotBoundReason = "client_not_bound"
 
 // AssignedScopes は、candidates のうち server に登録され、主体と行為者の全員が現在の割当で持つスコープを返す。
 // assigned は接続先を使えるかを表し、スコープを登録していない接続先では全員が「すべて」の割当を持つことを、
@@ -68,6 +75,27 @@ type ScopeNarrower struct {
 	Servers           oauthports.McpResourceServerRepository
 	Relations         accessports.RelationChecker
 	RequestingAgentID string
+	// Applications は、Agent に束縛していないクライアントに関連付いた Application を確かめる (REQ-OAUTH2-147)。
+	Applications ClientApplications
+}
+
+// RequireBoundClient は、要求したクライアントが Agent かアプリケーションに結び付いていることを確かめ、なければ
+// ErrClientNotBound を、確かめられなければ ErrAssignmentsUnavailable を返す (REQ-OAUTH2-147)。
+func (n ScopeNarrower) RequireBoundClient(ctx context.Context, clientID string) error {
+	if n.RequestingAgentID != "" {
+		return nil
+	}
+	if n.Applications == nil {
+		return ErrAssignmentsUnavailable
+	}
+	bound, err := n.Applications.HasApplication(ctx, tenantports.TenantID(ctx), appdomain.ApplicationProtocolOIDC, clientID)
+	if err != nil {
+		return errors.Join(ErrAssignmentsUnavailable, err)
+	}
+	if !bound {
+		return ErrClientNotBound
+	}
+	return nil
 }
 
 // ScopePrincipal は割当を判定するトークンの主体の材料である。発行の入力と同じ値を渡す。
@@ -92,7 +120,7 @@ func PrincipalOf(in oauthports.AccessTokenInput) ScopePrincipal {
 var protocolScopes = []string{"openid", oauthdomain.OfflineAccessScope}
 
 // Narrow は、scopes を audiences のすべての接続先で主体と行為者の全員が使えるものに絞って返す。audiences が
-// なければ変えない。どれかの接続先が Active でないか、使えるスコープがなければ ErrNotAssigned を、判定を
+// なければ変えない。要求したクライアントに結び付きがなければ ErrClientNotBound を、どれかの接続先が Active でないか、使えるスコープがなければ ErrNotAssigned を、判定を
 // 完了できなければ ErrAssignmentsUnavailable を返す。
 func (n ScopeNarrower) Narrow(ctx context.Context, audiences []string, principal ScopePrincipal, scopes []string) ([]string, error) {
 	if len(audiences) == 0 {
@@ -100,6 +128,12 @@ func (n ScopeNarrower) Narrow(ctx context.Context, audiences []string, principal
 	}
 	if n.Servers == nil {
 		return nil, ErrAssignmentsUnavailable
+	}
+	// 利用者でも Agent でもない主体は割当を持てないので、結び付きによらず割当の不足として拒否する。
+	if _, _, ok := n.principals(principal); ok {
+		if err := n.RequireBoundClient(ctx, principal.ClientID); err != nil {
+			return nil, err
+		}
 	}
 	tenantID := tenantports.TenantID(ctx)
 	registered, denied := map[string]bool{}, map[string]bool{}
@@ -172,14 +206,26 @@ func (n ScopeNarrower) principals(p ScopePrincipal) (accessports.PrincipalRef, [
 	return subject, actors, true
 }
 
+// BindingOAuthError は、RequireBoundClient のエラーをトークンの要求への応答に写す。
+func BindingOAuthError(err error) error {
+	switch {
+	case errors.Is(err, ErrAssignmentsUnavailable):
+		return NewOAuthError("temporarily_unavailable", "The assignments of the resource are unavailable.")
+	case errors.Is(err, ErrClientNotBound):
+		return NewOAuthError("invalid_target", "The client is not allowed to access the resource.")
+	default:
+		return err
+	}
+}
+
 // NarrowIssuance は発行の入力のスコープを絞り、絞り済みの印を付ける (REQ-OAUTH2-124、REQ-OAUTH2-125)。
 // 割当を読めなければ temporarily_unavailable を、接続先を使えなければ emptyCode (トークンの要求では
 // invalid_scope、更新では invalid_grant) の OAuthError を返す。
 func (n ScopeNarrower) NarrowIssuance(ctx context.Context, in *oauthports.AccessTokenInput, emptyCode string) error {
 	narrowed, err := n.Narrow(ctx, in.Audiences, PrincipalOf(*in), in.Scopes)
 	switch {
-	case errors.Is(err, ErrAssignmentsUnavailable):
-		return NewOAuthError("temporarily_unavailable", "The assignments of the resource are unavailable.")
+	case errors.Is(err, ErrAssignmentsUnavailable), errors.Is(err, ErrClientNotBound):
+		return BindingOAuthError(err)
 	case errors.Is(err, ErrNotAssigned):
 		return NewOAuthError(emptyCode, "The subject is assigned none of the requested scopes of the resource.")
 	case err != nil:
