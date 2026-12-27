@@ -27,8 +27,9 @@ func seedPaymentType(repo *oauth2memory.AuthorizationDetailTypeRepository) {
 	})
 }
 
-func authorizeDepsWithTypes() AuthorizeDeps {
-	deps := newAuthorizeDeps(false)
+func authorizeDepsWithTypes(t *testing.T) AuthorizeDeps {
+	t.Helper()
+	deps := newAuthorizeDeps(t, false)
 	types := oauth2memory.NewAuthorizationDetailTypeRepository()
 	seedPaymentType(types)
 	deps.AuthzDetailTypeRepo = types
@@ -40,7 +41,7 @@ func paymentDetail(amount float64, actions ...string) spec.AuthorizationDetail {
 }
 
 func TestAuthorizeStoresValidAuthorizationDetails(t *testing.T) {
-	deps := authorizeDepsWithTypes()
+	deps := authorizeDepsWithTypes(t)
 	in := validAuthorizeInput()
 	in.AuthorizationDetailsRaw = rawDetails(t, []spec.AuthorizationDetail{paymentDetail(100, "initiate")})
 	out, err := Authorize(testing_tenant.Default(context.Background()), deps, in)
@@ -53,7 +54,7 @@ func TestAuthorizeStoresValidAuthorizationDetails(t *testing.T) {
 }
 
 func TestAuthorizeRejectsUnregisteredDetailType(t *testing.T) {
-	deps := authorizeDepsWithTypes()
+	deps := authorizeDepsWithTypes(t)
 	in := validAuthorizeInput()
 	in.AuthorizationDetailsRaw = rawDetails(t, []spec.AuthorizationDetail{{Type: "data_access"}})
 	if _, err := Authorize(testing_tenant.Default(context.Background()), deps, in); err == nil {
@@ -62,7 +63,7 @@ func TestAuthorizeRejectsUnregisteredDetailType(t *testing.T) {
 }
 
 func TestAuthorizeRejectsSchemaViolation(t *testing.T) {
-	deps := authorizeDepsWithTypes()
+	deps := authorizeDepsWithTypes(t)
 	in := validAuthorizeInput()
 	// instructedAmount (required) を欠く → fail-closed。
 	in.AuthorizationDetailsRaw = rawDetails(t, []spec.AuthorizationDetail{{Type: "payment_initiation", Actions: []string{"initiate"}}})
@@ -73,7 +74,7 @@ func TestAuthorizeRejectsSchemaViolation(t *testing.T) {
 
 func TestAuthorizeRejectsDetailsWhenRegistryAbsent(t *testing.T) {
 	// レジストリ未配線で details を要求したら受理しない (fail-closed)。
-	deps := newAuthorizeDeps(false)
+	deps := newAuthorizeDeps(t, false)
 	in := validAuthorizeInput()
 	in.AuthorizationDetailsRaw = rawDetails(t, []spec.AuthorizationDetail{paymentDetail(100, "initiate")})
 	if _, err := Authorize(testing_tenant.Default(context.Background()), deps, in); err == nil {

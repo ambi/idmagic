@@ -10,7 +10,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -23,8 +23,8 @@ func TestCompleteLoginRequiresCompletedAuthenticationAndConsent(t *testing.T) {
 	} {
 		t.Run(string(state), func(t *testing.T) {
 			ctx := tenantContext()
-			requests := memory.NewAuthorizationRequestStore()
-			codes := memory.NewAuthorizationCodeStore()
+			requests := pgstore.NewAuthorizationRequestStore(t)
+			codes := pgstore.NewAuthorizationCodeStore(t)
 			now := time.Now().UTC()
 			req := &oauthdomain.AuthorizationRequest{
 				ID: "11111111-2222-4333-8444-555555555555", TenantID: tenancydomain.DefaultTenantID,
@@ -41,19 +41,23 @@ func TestCompleteLoginRequiresCompletedAuthenticationAndConsent(t *testing.T) {
 			out, err := CompleteLogin(ctx, CompleteLoginDeps{RequestStore: requests, CodeStore: codes}, CompleteLoginInput{
 				RequestID: req.ID, Sub: "user-1", AuthTime: now, AMR: []string{"pwd"}, ACR: "urn:pwd",
 			})
+			after, findErr := requests.Find(ctx, req.ID)
+			if findErr != nil || after == nil {
+				t.Fatalf("要求=%v err=%v", after, findErr)
+			}
 			if state == spec.AuthFlowAuthenticated || state == spec.AuthFlowConsented {
 				if err != nil {
 					t.Fatal(err)
 				}
 				stored, findErr := codes.Find(ctx, out.Code.Code)
-				if findErr != nil || stored == nil || req.State != spec.AuthFlowCodeIssued {
-					t.Fatalf("発行結果=%v state=%s err=%v", stored, req.State, findErr)
+				if findErr != nil || stored == nil || after.State != spec.AuthFlowCodeIssued {
+					t.Fatalf("発行結果=%v state=%s err=%v", stored, after.State, findErr)
 				}
 				return
 			}
 			assertOAuthError(t, err, "invalid_request")
-			if out != nil || req.State != state || req.UserID != nil {
-				t.Fatalf("拒否後に変更: out=%+v req=%+v", out, req)
+			if out != nil || after.State != state || after.UserID != nil {
+				t.Fatalf("拒否後に変更: out=%+v req=%+v", out, after)
 			}
 		})
 	}
@@ -61,8 +65,8 @@ func TestCompleteLoginRequiresCompletedAuthenticationAndConsent(t *testing.T) {
 
 func TestCompleteLogin(t *testing.T) {
 	ctx := tenantContext()
-	requestStore := memory.NewAuthorizationRequestStore()
-	codeStore := memory.NewAuthorizationCodeStore()
+	requestStore := pgstore.NewAuthorizationRequestStore(t)
+	codeStore := pgstore.NewAuthorizationCodeStore(t)
 
 	deps := CompleteLoginDeps{
 		RequestStore: requestStore,

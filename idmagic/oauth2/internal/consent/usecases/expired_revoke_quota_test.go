@@ -5,7 +5,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -13,14 +13,17 @@ import (
 
 // 期限切れは保存した状態ではなく判定なので、保存先が Granted のまま返す期限切れの同意を、
 // 撤回の時刻で Granted ではないと判定する。
-func seededConsentQuota(t *testing.T) (ConsentDeps, *oauth2memory.ConsentRepository, tenantports.QuotaRepository) {
+func seededConsentQuota(t *testing.T) (ConsentDeps, *pgstore.ConsentRepository, tenantports.QuotaRepository) {
 	t.Helper()
 	ctx := tenantContext(quotaTenantID)
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	if err := quotaRepo.CheckAndIncrement(ctx, quotaTenantID, tenancydomain.ResourceConsents, 1); err != nil {
 		t.Fatalf("seed usage: %v", err)
 	}
-	consentRepo := oauth2memory.NewConsentRepository()
+	consentRepo := pgstore.NewConsentRepository(t)
+	pgstore.SeedUsers(t, quotaTenantID, pgstore.ID("user-1"))
+	pgstore.SeedClients(t, quotaTenantID, "client-1")
+	pgstore.SeedAgents(t, quotaTenantID, pgstore.ID("user-1"), pgstore.ID("agent-1"))
 	return ConsentDeps{ConsentRepo: consentRepo, QuotaRepo: quotaRepo}, consentRepo, quotaRepo
 }
 
@@ -31,13 +34,13 @@ func TestRevokeExpiredConsentKeepsConsentQuota(t *testing.T) {
 	grantedAt := time.Date(2025, 7, 5, 12, 0, 0, 0, time.UTC)
 	expiresAt := grantedAt.Add(365 * 24 * time.Hour)
 	if err := consentRepo.Save(ctx, quotaTenantID, &oauthdomain.Consent{
-		UserID: "user-1", ClientID: "client-1", Scopes: []string{"openid"},
+		UserID: pgstore.ID("user-1"), ClientID: "client-1", Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: grantedAt, ExpiresAt: expiresAt,
 	}); err != nil {
 		t.Fatalf("seed consent: %v", err)
 	}
 
-	if err := RevokeConsent(ctx, deps, "user-1", "user-1", "client-1", expiresAt); err != nil {
+	if err := RevokeConsent(ctx, deps, pgstore.ID("user-1"), pgstore.ID("user-1"), "client-1", expiresAt); err != nil {
 		t.Fatal(err)
 	}
 	if got := consentsUsage(t, quotaRepo); got != 1 {
@@ -52,13 +55,13 @@ func TestRevokeExpiredAgentDelegationKeepsConsentQuota(t *testing.T) {
 	grantedAt := time.Date(2025, 7, 5, 12, 0, 0, 0, time.UTC)
 	expiresAt := grantedAt.Add(365 * 24 * time.Hour)
 	if err := consentRepo.SaveAgentDelegation(ctx, quotaTenantID, &oauthdomain.Consent{
-		UserID: "user-1", AgentID: "agent-1", Scopes: []string{"documents:read"},
+		UserID: pgstore.ID("user-1"), AgentID: pgstore.ID("agent-1"), Scopes: []string{"documents:read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: grantedAt, ExpiresAt: expiresAt,
 	}); err != nil {
 		t.Fatalf("seed delegation: %v", err)
 	}
 
-	if err := RevokeAgentDelegation(ctx, deps, "user-1", "agent-1", expiresAt); err != nil {
+	if err := RevokeAgentDelegation(ctx, deps, pgstore.ID("user-1"), pgstore.ID("agent-1"), expiresAt); err != nil {
 		t.Fatal(err)
 	}
 	if got := consentsUsage(t, quotaRepo); got != 1 {

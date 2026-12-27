@@ -1,4 +1,4 @@
-package testing_pgstore
+package testing_rows
 
 import (
 	"crypto/sha256"

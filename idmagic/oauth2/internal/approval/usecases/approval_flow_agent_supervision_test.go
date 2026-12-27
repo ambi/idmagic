@@ -10,6 +10,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	approvalusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -23,14 +24,14 @@ func TestApprovalRecordsTheAgentItPermitted(t *testing.T) {
 	}, t0); err != nil {
 		t.Fatal(err)
 	}
-	records, err := f.store.ListPendingForUser(f.ctx, "alice-id", time.Now().UTC())
+	records, err := f.store.ListPendingForUser(f.ctx, pgstore.ID("alice-id"), time.Now().UTC())
 	if err != nil || len(records) != 1 {
 		t.Fatalf("pending records = %d, err = %v", len(records), err)
 	}
 
 	var events []spec.DomainEvent
 	emit := func(e spec.DomainEvent) { events = append(events, e) }
-	if err := approvalusecases.DecideApproval(f.ctx, f.store, emit, "alice-id", records[0].ID, true, t0.Add(time.Second)); err != nil {
+	if err := approvalusecases.DecideApproval(f.ctx, f.store, emit, pgstore.ID("alice-id"), records[0].ID, true, t0.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -39,7 +40,7 @@ func TestApprovalRecordsTheAgentItPermitted(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if approved.AgentID != "agent-1" {
+		if approved.AgentID != pgstore.ID("agent-1") {
 			t.Fatalf("agentId = %q, want agent-1 (the approval must name the agent it permitted)", approved.AgentID)
 		}
 		return

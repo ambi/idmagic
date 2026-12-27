@@ -4,7 +4,6 @@ import (
 	"context"
 
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
-	clientmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_memory"
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
 )
 
@@ -15,7 +14,7 @@ type allowEveryDocument struct {
 }
 
 func newAllowEveryDocument() allowEveryDocument {
-	return allowEveryDocument{OAuth2ClientRepository: clientmemory.NewClientRepository()}
+	return allowEveryDocument{}
 }
 
 func (r allowEveryDocument) FindByID(_ context.Context, tenantID, clientID string) (*clientdomain.OAuth2Client, error) {

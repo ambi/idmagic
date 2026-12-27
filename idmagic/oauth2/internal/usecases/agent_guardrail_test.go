@@ -11,7 +11,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
@@ -49,7 +49,7 @@ func (failingLimiter) AllowWithin(context.Context, string, string, rlports.RateL
 type guardrailFixture struct {
 	ctx      context.Context
 	now      time.Time
-	policies *oauth2memory.AgentGuardrailPolicyRepository
+	policies *pgstore.AgentGuardrailPolicyRepository
 	signer   *guardrailSigner
 	events   []*oauthdomain.AgentGuardrailEvaluated
 	deps     oauthusecases.AgentGuardrailDeps
@@ -59,21 +59,21 @@ func newGuardrailFixture(t *testing.T) *guardrailFixture {
 	t.Helper()
 	now := time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
 	ctx := testing_tenant.Default(context.Background())
-	module := idmanagement.NewMemoryModule()
-	for _, id := range []string{"alice", "bob"} {
+	module := idmanagement.NewPostgresModule(pgstore.DB(t))
+	for _, id := range []string{pgstore.ID("alice"), pgstore.ID("bob")} {
 		if err := module.UserRepo.Save(ctx, &userdomain.User{ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "x", CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, id := range []string{"a1", "a2"} {
-		if err := module.AgentRepo.Save(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "alice", Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+	for _, id := range []string{pgstore.ID("a1"), pgstore.ID("a2")} {
+		if err := module.AgentRepo.Save(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("alice"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	f := &guardrailFixture{ctx: ctx, now: now, policies: oauth2memory.NewAgentGuardrailPolicyRepository(), signer: &guardrailSigner{}}
+	f := &guardrailFixture{ctx: ctx, now: now, policies: pgstore.NewAgentGuardrailPolicyRepository(t), signer: &guardrailSigner{}}
 	f.deps = oauthusecases.AgentGuardrailDeps{
 		Policies: f.policies, Limiter: ratememory.NewRateLimiter(rlports.RateLimitConfigs{}), AgentRepo: module.AgentRepo, UserRepo: module.UserRepo,
-		ClientID: "agent-app", GrantType: "client_credentials", RequestID: "req-1", RequestingAgentID: "a1", Now: now,
+		ClientID: "agent-app", GrantType: "client_credentials", RequestID: "req-1", RequestingAgentID: pgstore.ID("a1"), Now: now,
 		Emit: func(event spec.DomainEvent) {
 			if evaluated, ok := event.(*oauthdomain.AgentGuardrailEvaluated); ok {
 				f.events = append(f.events, evaluated)
@@ -112,12 +112,12 @@ func rateOf(maxIssuances int) *oauthdomain.AgentGuardrailIssuanceRate {
 //spec:covers REQ-OAUTH2-073, EX-OAUTH2-073-01: 連鎖の Agent のどれかの上限を超えれば拒否する
 func TestGuardedIssuerEvaluatesEveryAgentInTheChain(t *testing.T) {
 	f := newGuardrailFixture(t)
-	f.put(t, "a2", oauthdomain.AgentGuardrailLimits{AllowedResources: []string{"https://a.example"}})
-	_, err := f.sign(oauthports.AccessTokenInput{AgentChain: []string{"a1", "a2"}, Audiences: []string{"https://b.example"}})
+	f.put(t, pgstore.ID("a2"), oauthdomain.AgentGuardrailLimits{AllowedResources: []string{"https://a.example"}})
+	_, err := f.sign(oauthports.AccessTokenInput{AgentChain: []string{pgstore.ID("a1"), pgstore.ID("a2")}, Audiences: []string{"https://b.example"}})
 	if oauthCode(t, err) != "access_denied" || len(f.signer.signed) != 0 {
 		t.Fatalf("err=%v signed=%d", err, len(f.signer.signed))
 	}
-	if len(f.events) != 1 || f.events[0].AgentID != "a2" || f.events[0].Outcome != "denied" || f.events[0].Reasons[0] != oauthdomain.AgentGuardrailReasonResource {
+	if len(f.events) != 1 || f.events[0].AgentID != pgstore.ID("a2") || f.events[0].Outcome != "denied" || f.events[0].Reasons[0] != oauthdomain.AgentGuardrailReasonResource {
 		t.Fatalf("events = %+v", f.events)
 	}
 }
@@ -135,7 +135,7 @@ func TestGuardedIssuerSkipsIssuanceWithoutAgent(t *testing.T) {
 //spec:covers EX-OAUTH2-074-01: 流量の境界の両側
 func TestGuardedIssuerLimitsIssuanceRate(t *testing.T) {
 	f := newGuardrailFixture(t)
-	f.put(t, "a1", oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(2)})
+	f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(2)})
 	for range 2 {
 		if _, err := f.sign(oauthports.AccessTokenInput{}); err != nil {
 			t.Fatal(err)
@@ -156,7 +156,7 @@ func TestGuardedIssuerShortensLifetimeByStrictestLayer(t *testing.T) {
 	f := newGuardrailFixture(t)
 	short, long := 60, 300
 	f.put(t, "", oauthdomain.AgentGuardrailLimits{MaxTokenTTLSeconds: &short})
-	f.put(t, "a1", oauthdomain.AgentGuardrailLimits{MaxTokenTTLSeconds: &long})
+	f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{MaxTokenTTLSeconds: &long})
 	issuer, err := f.sign(oauthports.AccessTokenInput{})
 	if err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestGuardedIssuerDeniesWhenStoresFail(t *testing.T) {
 	})
 	t.Run("counter", func(t *testing.T) {
 		f := newGuardrailFixture(t)
-		f.put(t, "a1", oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(5)})
+		f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(5)})
 		f.deps.Limiter = failingLimiter{}
 		if _, err := f.sign(oauthports.AccessTokenInput{}); oauthCode(t, err) != "access_denied" || len(f.signer.signed) != 0 {
 			t.Fatalf("err=%v", err)
@@ -194,7 +194,7 @@ func TestGuardedIssuerDeniesWhenStoresFail(t *testing.T) {
 //spec:covers EX-OAUTH2-074-04: 他の理由で拒否する要求は流量を消費しない
 func TestGuardedIssuerDoesNotCountDeniedRequests(t *testing.T) {
 	f := newGuardrailFixture(t)
-	f.put(t, "a1", oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(1), AllowedResources: []string{"https://a.example"}})
+	f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(1), AllowedResources: []string{"https://a.example"}})
 	if _, err := f.sign(oauthports.AccessTokenInput{Audiences: []string{"https://b.example"}}); oauthCode(t, err) != "access_denied" {
 		t.Fatalf("err=%v", err)
 	}
@@ -206,7 +206,7 @@ func TestGuardedIssuerDoesNotCountDeniedRequests(t *testing.T) {
 //spec:covers REQ-OAUTH2-076, EX-OAUTH2-076-01, EX-OAUTH2-076-02: 所有者の承認だけが降格した上限を超えられる
 func TestGuardedIssuerWaivesOnlyForOwnerApproval(t *testing.T) {
 	f := newGuardrailFixture(t)
-	f.put(t, "a1", oauthdomain.AgentGuardrailLimits{
+	f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{
 		IssuanceRate: rateOf(1),
 		OnViolation:  oauthdomain.AgentGuardrailOnViolation{IssuanceRate: oauthdomain.AgentGuardrailRequireApproval},
 	})
@@ -219,10 +219,10 @@ func TestGuardedIssuerWaivesOnlyForOwnerApproval(t *testing.T) {
 	if got := f.events[len(f.events)-1].Outcome; got != "approval_required" {
 		t.Fatalf("outcome = %s", got)
 	}
-	if _, err := f.sign(oauthports.AccessTokenInput{Sub: "bob", ApprovalRequestID: "ar"}); oauthCode(t, err) != "access_denied" {
+	if _, err := f.sign(oauthports.AccessTokenInput{Sub: pgstore.ID("bob"), ApprovalRequestID: "ar"}); oauthCode(t, err) != "access_denied" {
 		t.Fatalf("non-owner err=%v", err)
 	}
-	if _, err := f.sign(oauthports.AccessTokenInput{Sub: "alice", ApprovalRequestID: "ar"}); err != nil {
+	if _, err := f.sign(oauthports.AccessTokenInput{Sub: pgstore.ID("alice"), ApprovalRequestID: "ar"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.events[len(f.events)-1].Outcome; got != "approved" {
@@ -236,8 +236,8 @@ func TestGuardedIssuerWaivesOnlyForOwnerApproval(t *testing.T) {
 func TestGuardedIssuerApprovalDoesNotWaiveDeny(t *testing.T) {
 	f := newGuardrailFixture(t)
 	f.put(t, "", oauthdomain.AgentGuardrailLimits{RequireApproval: true})
-	f.put(t, "a1", oauthdomain.AgentGuardrailLimits{AllowedResources: []string{}})
-	if _, err := f.sign(oauthports.AccessTokenInput{Sub: "alice", ApprovalRequestID: "ar", Audiences: []string{"https://a.example"}}); oauthCode(t, err) != "access_denied" {
+	f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{AllowedResources: []string{}})
+	if _, err := f.sign(oauthports.AccessTokenInput{Sub: pgstore.ID("alice"), ApprovalRequestID: "ar", Audiences: []string{"https://a.example"}}); oauthCode(t, err) != "access_denied" {
 		t.Fatalf("err=%v", err)
 	}
 }
@@ -246,7 +246,7 @@ func TestGuardedIssuerApprovalDoesNotWaiveDeny(t *testing.T) {
 func TestGuardedIssuerRecordsAllowedEvaluation(t *testing.T) {
 	f := newGuardrailFixture(t)
 	limits := oauthdomain.AgentGuardrailLimits{AllowedResources: []string{"https://a.example"}}
-	f.put(t, "a1", limits)
+	f.put(t, pgstore.ID("a1"), limits)
 	if _, err := f.sign(oauthports.AccessTokenInput{Audiences: []string{"https://a.example"}}); err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +261,7 @@ func TestGuardedIssuerRecordsAllowedEvaluation(t *testing.T) {
 //spec:covers REQ-OAUTH2-075
 func TestGuardedIssuerPrecheckCountsOnce(t *testing.T) {
 	f := newGuardrailFixture(t)
-	f.put(t, "a1", oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(1)})
+	f.put(t, pgstore.ID("a1"), oauthdomain.AgentGuardrailLimits{IssuanceRate: rateOf(1)})
 	issuer := oauthusecases.IssuerWithAgentGuardrail(f.signer, f.deps)
 	guard := issuer.(oauthports.IssuanceGuard)
 	if err := guard.Precheck(f.ctx, oauthports.AccessTokenInput{}); err != nil {

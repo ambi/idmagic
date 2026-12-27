@@ -2,14 +2,18 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/application"
+	"github.com/jackc/pgx/v5"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	deviceports "github.com/ambi/idmagic/idmagic/oauth2/internal/device/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
@@ -46,20 +50,35 @@ func (g *interleavingGate) EvaluateApplicationAccess(ctx context.Context, tenant
 	return g.ApplicationGate.EvaluateApplicationAccess(ctx, tenantID, protocol, clientID, userID, authn, clientIP)
 }
 
-func allowingGate() deviceports.ApplicationGate {
-	return application.NewMemoryModule().Gate(nil, nil, nil, nil)
+// newApplicationModule は、クライアントを Application へ結ぶ本番の保存先を作る。
+func newApplicationModule(t *testing.T) application.Module {
+	t.Helper()
+	unused := func(context.Context, pgx.Tx, string, string, string) error {
+		return errors.New("デバイスフローのテストでは使わない")
+	}
+	return application.NewPostgresModule(pgstore.DB(t), application.ProtocolLinkers{
+		OIDC: pgstore.LinkApplicationInTx, SAML: unused, WsFed: unused,
+	})
 }
 
-func approveAt(f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
-	_, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, allowingGate(), ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, at)
+func allowingGate(t *testing.T) deviceports.ApplicationGate {
+	t.Helper()
+	return newApplicationModule(t).Gate(nil, nil, nil, nil)
+}
+
+func approveAt(t *testing.T, f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
+	t.Helper()
+	_, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, allowingGate(t), ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, at)
 	return err
 }
 
-func denyAt(f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
-	return DenyUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, auth.UserCode, "user", at)
+func denyAt(t *testing.T, f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
+	t.Helper()
+	return DenyUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, auth.UserCode, pgstore.ID("user"), at)
 }
 
-func pollAt(f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
+func pollAt(t *testing.T, f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
+	t.Helper()
 	_, err := ExchangeDeviceCode(testing_tenant.Default(context.Background()), f.deps, ExchangeDeviceCodeInput{ClientID: "device-client", DeviceCode: auth.DeviceCode}, at)
 	return err
 }
@@ -79,7 +98,7 @@ func TestExchangeDeviceCodeDecidesOnTheLatestRecord(t *testing.T) {
 	cases := []struct {
 		name         string
 		pollAfter    time.Duration
-		between      func(f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error
+		between      func(t *testing.T, f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error
 		wantBetween  string
 		wantError    string
 		wantState    spec.DeviceCodeFlowState
@@ -96,11 +115,12 @@ func TestExchangeDeviceCodeDecidesOnTheLatestRecord(t *testing.T) {
 		},
 		{
 			name: "exchange", pollAfter: 5 * time.Second,
-			between: func(f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
-				if err := approveAt(f, auth, at); err != nil {
+			between: func(t *testing.T, f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
+				t.Helper()
+				if err := approveAt(t, f, auth, at); err != nil {
 					return err
 				}
-				return pollAt(f, auth, at)
+				return pollAt(t, f, auth, at)
 			},
 			wantError: "invalid_grant", wantState: spec.DeviceFlowExchanged, wantInterval: 5, wantIssued: 1,
 		},
@@ -112,7 +132,7 @@ func TestExchangeDeviceCodeDecidesOnTheLatestRecord(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := testing_tenant.Default(context.Background())
-			f := newDeviceFixture()
+			f := newDeviceFixture(t)
 			var events []spec.DomainEvent
 			f.deps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
 			t0 := time.Now().UTC().Truncate(time.Microsecond)
@@ -127,7 +147,7 @@ func TestExchangeDeviceCodeDecidesOnTheLatestRecord(t *testing.T) {
 			polled := t0.Add(tc.pollAfter)
 			store := &interleavingStore{DeviceCodeStore: f.deps.DeviceCodeStore}
 			store.between = func() {
-				if err := tc.between(f, auth, polled); oauthErrorCode(err) != tc.wantBetween || (tc.wantBetween == "" && err != nil) {
+				if err := tc.between(t, f, auth, polled); oauthErrorCode(err) != tc.wantBetween || (tc.wantBetween == "" && err != nil) {
 					t.Fatalf("concurrent operation: %v, want %q", err, tc.wantBetween)
 				}
 			}
@@ -155,19 +175,19 @@ func TestExchangeDeviceCodeDecidesOnTheLatestRecord(t *testing.T) {
 func TestApproveUserCodeDecidesOnTheLatestRecord(t *testing.T) {
 	t.Run("poll during approval", func(t *testing.T) {
 		ctx := testing_tenant.Default(context.Background())
-		f := newDeviceFixture()
+		f := newDeviceFixture(t)
 		t0 := time.Now().UTC().Truncate(time.Microsecond)
 		auth, err := RequestDeviceAuthorization(ctx, f.requestDeps, DeviceAuthorizationInput{ClientID: "device-client"}, t0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		polled := t0.Add(time.Second)
-		gate := &interleavingGate{ApplicationGate: allowingGate(), during: func() {
-			if err := pollAt(f, auth, polled); oauthErrorCode(err) != "authorization_pending" {
+		gate := &interleavingGate{ApplicationGate: allowingGate(t), during: func() {
+			if err := pollAt(t, f, auth, polled); oauthErrorCode(err) != "authorization_pending" {
 				t.Fatalf("concurrent poll: %v", err)
 			}
 		}}
-		if _, err := ApproveUserCode(ctx, f.verifyDeps, gate, ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, polled); err != nil {
+		if _, err := ApproveUserCode(ctx, f.verifyDeps, gate, ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, polled); err != nil {
 			t.Fatal(err)
 		}
 		rec, _ := f.deps.DeviceCodeStore.FindByDeviceCodeHash(ctx, oauthdomain.HashDeviceCode(auth.DeviceCode))
@@ -177,7 +197,7 @@ func TestApproveUserCodeDecidesOnTheLatestRecord(t *testing.T) {
 	})
 	t.Run("denial during approval", func(t *testing.T) {
 		ctx := testing_tenant.Default(context.Background())
-		f := newDeviceFixture()
+		f := newDeviceFixture(t)
 		var events []spec.DomainEvent
 		f.verifyDeps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
 		t0 := time.Now().UTC().Truncate(time.Microsecond)
@@ -185,12 +205,12 @@ func TestApproveUserCodeDecidesOnTheLatestRecord(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		gate := &interleavingGate{ApplicationGate: allowingGate(), during: func() {
-			if err := denyAt(f, auth, t0); err != nil {
+		gate := &interleavingGate{ApplicationGate: allowingGate(t), during: func() {
+			if err := denyAt(t, f, auth, t0); err != nil {
 				t.Fatalf("concurrent deny: %v", err)
 			}
 		}}
-		_, err = ApproveUserCode(ctx, f.verifyDeps, gate, ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, t0)
+		_, err = ApproveUserCode(ctx, f.verifyDeps, gate, ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, t0)
 		if oauthErrorCode(err) != "invalid_request" {
 			t.Fatalf("approve after denial: %v, want invalid_request", err)
 		}
@@ -201,7 +221,7 @@ func TestApproveUserCodeDecidesOnTheLatestRecord(t *testing.T) {
 		if got := eventTypes(events, "DeviceAuthorizationApproved"); got != 0 {
 			t.Fatalf("DeviceAuthorizationApproved = %d, want 0", got)
 		}
-		if err := pollAt(f, auth, t0); oauthErrorCode(err) != "access_denied" {
+		if err := pollAt(t, f, auth, t0); oauthErrorCode(err) != "access_denied" {
 			t.Fatalf("exchange after denial: %v", err)
 		}
 	})

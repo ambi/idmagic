@@ -6,15 +6,17 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
-func parDepsWithResourceServer(servers ...*oauthdomain.McpResourceServer) (PARDeps, *oauth2memory.OAuth2ClientRepository) {
-	clientRepo := oauth2memory.NewClientRepository()
+func parDepsWithResourceServer(t *testing.T, servers ...*oauthdomain.McpResourceServer) (PARDeps, *pgstore.OAuth2ClientRepository) {
+	t.Helper()
+	clientRepo := pgstore.NewClientRepository(t)
 	deps := PARDeps{
 		ClientRepo:            clientRepo,
-		Store:                 oauth2memory.NewPARStore(),
+		Store:                 pgstore.NewPARStore(t),
 		AuthzDetailTypeRepo:   oauth2memory.NewAuthorizationDetailTypeRepository(),
 		McpResourceServerRepo: newFakeMcpResourceServerRepo(servers...),
 	}
@@ -24,7 +26,7 @@ func parDepsWithResourceServer(servers ...*oauthdomain.McpResourceServer) (PARDe
 //spec:covers RFC8707-ALL-PATHS: PAR の経路で、未登録の resource を fail-closed で拒否する。
 func TestPushAuthorizationRequest_unregisteredResource_rejectedFailClosed(t *testing.T) {
 	ctx := tenantContext()
-	deps, clientRepo := parDepsWithResourceServer()
+	deps, clientRepo := parDepsWithResourceServer(t)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1",
 		RedirectURIs: []string{"https://example.com/cb"},
@@ -42,11 +44,11 @@ func TestPushAuthorizationRequest_unregisteredResource_rejectedFailClosed(t *tes
 func TestPushAuthorizationRequest_registeredResource_accepted(t *testing.T) {
 	ctx := tenantContext()
 	rs := &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "rs-1",
+		TenantID: tenancydomain.DefaultTenantID, ID: pgstore.ID("rs-1"),
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
 		Scopes: []string{"docs.read"}, State: oauthdomain.McpResourceServerActive,
 	}
-	deps, clientRepo := parDepsWithResourceServer(rs)
+	deps, clientRepo := parDepsWithResourceServer(t, rs)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1",
 		RedirectURIs: []string{"https://example.com/cb"},

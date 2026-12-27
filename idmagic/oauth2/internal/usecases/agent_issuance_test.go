@@ -1,12 +1,12 @@
 package usecases_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -23,50 +23,49 @@ func TestResolveIssuableAgent_OwnerOffboarding(t *testing.T) {
 	ctx := tenantContext(tenancydomain.DefaultTenantID)
 	now := time.Now().UTC()
 
-	seed := func(t *testing.T, ownerStatus idmdomain.UserStatus, ownerExists bool) oauthusecases.AgentIssuanceDeps {
+	seed := func(t *testing.T, ownerStatus idmdomain.UserStatus) oauthusecases.AgentIssuanceDeps {
 		t.Helper()
-		agentRepo := idmanagement.NewMemoryModule().AgentRepo
-		if err := agentRepo.Save(context.Background(), &agentdomain.Agent{
-			ID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
-			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner_1", Status: idmdomain.AgentStatusActive,
+		module := idmanagement.NewPostgresModule(pgstore.DB(t)) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
+		agentRepo, userRepo := module.AgentRepo, module.UserRepo
+		pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client") //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
+		if err := userRepo.Save(ctx, &userdomain.User{
+			ID: pgstore.ID("owner_1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner_1",
+			Lifecycle: userdomain.UserLifecycle{Status: ownerStatus, StatusChangedAt: &now},
+			CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatalf("seed owner: %v", err)
+		}
+		if err := agentRepo.Save(ctx, &agentdomain.Agent{
+			ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
+			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
 			CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed agent: %v", err)
 		}
-		if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-			AgentID: "agent_1", ClientID: "agent_client", CreatedAt: now,
+		if _, err := agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
+			AgentID: pgstore.ID("agent_1"), ClientID: "agent_client", CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed binding: %v", err)
-		}
-		userRepo := idmanagement.NewMemoryModule().UserRepo
-		if ownerExists {
-			if err := userRepo.Save(context.Background(), &userdomain.User{
-				ID: "owner_1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner_1",
-				Lifecycle: userdomain.UserLifecycle{Status: ownerStatus, StatusChangedAt: &now},
-				CreatedAt: now, UpdatedAt: now,
-			}); err != nil {
-				t.Fatalf("seed owner: %v", err)
-			}
 		}
 		return oauthusecases.AgentIssuanceDeps{AgentRepo: agentRepo, UserRepo: userRepo}
 	}
 
 	t.Run("ActiveOwnerIssues", func(t *testing.T) {
-		agent, err := oauthusecases.ResolveIssuableAgent(ctx, seed(t, idmdomain.UserStatusActive, true), "agent_client")
+		agent, err := oauthusecases.ResolveIssuableAgent(ctx, seed(t, idmdomain.UserStatusActive), "agent_client")
 		if err != nil {
 			t.Fatalf("expected an active owner to allow issuance: %v", err)
 		}
-		if agent == nil || agent.ID != "agent_1" {
+		if agent == nil || agent.ID != pgstore.ID("agent_1") {
 			t.Fatalf("expected the bound agent, got %v", agent)
 		}
 	})
 
 	t.Run("DisabledOwnerRejects", func(t *testing.T) {
-		deps := seed(t, idmdomain.UserStatusDisabled, true)
+		deps := seed(t, idmdomain.UserStatusDisabled)
 		_, err := oauthusecases.ResolveIssuableAgent(ctx, deps, "agent_client")
 		assertInvalidClient(t, err)
 		// 所有者の状態は Agent の status を書き換えない。
-		agent, findErr := deps.AgentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, "agent_1")
+		agent, findErr := deps.AgentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, pgstore.ID("agent_1"))
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -76,12 +75,12 @@ func TestResolveIssuableAgent_OwnerOffboarding(t *testing.T) {
 	})
 
 	t.Run("DeletedOwnerRejects", func(t *testing.T) {
-		_, err := oauthusecases.ResolveIssuableAgent(ctx, seed(t, idmdomain.UserStatusActive, false), "agent_client")
+		_, err := oauthusecases.ResolveIssuableAgent(ctx, seed(t, idmdomain.UserStatusDeleted), "agent_client")
 		assertInvalidClient(t, err)
 	})
 
 	t.Run("UnboundClientIsUnaffected", func(t *testing.T) {
-		agent, err := oauthusecases.ResolveIssuableAgent(ctx, seed(t, idmdomain.UserStatusActive, false), "plain_client")
+		agent, err := oauthusecases.ResolveIssuableAgent(ctx, seed(t, idmdomain.UserStatusDeleted), "plain_client")
 		if err != nil {
 			t.Fatalf("expected a client with no bound agent to be unaffected: %v", err)
 		}
@@ -91,11 +90,11 @@ func TestResolveIssuableAgent_OwnerOffboarding(t *testing.T) {
 	})
 
 	t.Run("DisabledAgentRejects", func(t *testing.T) {
-		deps := seed(t, idmdomain.UserStatusActive, true)
+		deps := seed(t, idmdomain.UserStatusActive)
 		disabled := now
 		if err := deps.AgentRepo.Save(ctx, &agentdomain.Agent{
-			ID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
-			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner_1", Status: idmdomain.AgentStatusDisabled,
+			ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
+			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusDisabled,
 			CreatedAt: now, UpdatedAt: now, DisabledAt: &disabled,
 		}); err != nil {
 			t.Fatal(err)

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
@@ -16,7 +17,6 @@ import (
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	authorizationusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/usecases"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	deviceusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/device/usecases"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -46,7 +46,7 @@ func (*fakeTokenIssuer) AccessTokenTTLSeconds() int { return 600 }
 func (*fakeTokenIssuer) IDTokenTTLSeconds() int     { return 3600 }
 
 func TestAuthorizeCannotResolveAnotherTenantClient(t *testing.T) {
-	clients := oauth2memory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	clients.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "web-app", ClientType: spec.ClientPublic,
 		RedirectURIs:            []string{"https://app.example/callback"},
@@ -56,8 +56,8 @@ func TestAuthorizeCannotResolveAnotherTenantClient(t *testing.T) {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
 		CreatedAt: time.Now().UTC(),
 	})
-	_, err := authorizationusecases.Authorize(tenantContext("acme"), authorizationusecases.AuthorizeDeps{
-		ClientRepo: clients, RequestStore: oauth2memory.NewAuthorizationRequestStore(),
+	_, err := authorizationusecases.Authorize(tenantContext(pgstore.ID("acme")), authorizationusecases.AuthorizeDeps{
+		ClientRepo: clients, RequestStore: pgstore.NewAuthorizationRequestStore(t),
 	}, authorizationusecases.AuthorizeRequestInput{
 		ClientID: "web-app", RedirectURI: "https://app.example/callback",
 		ResponseType: string(spec.ResponseTypeCode), Scope: "openid",
@@ -67,10 +67,10 @@ func TestAuthorizeCannotResolveAnotherTenantClient(t *testing.T) {
 }
 
 func TestAuthorizationCodeCannotCrossTenantBoundary(t *testing.T) {
-	codes := oauth2memory.NewAuthorizationCodeStore()
-	if err := codes.Save(context.Background(), &oauthdomain.AuthorizationCodeRecord{
-		Code: "AC1", TenantID: "acme", AuthorizationRequestID: "7856cb4e-7405-4d24-9c04-475cbb13f6f1",
-		ClientID: "web-app", UserID: "user", RedirectURI: "https://app.example/callback",
+	codes := pgstore.NewAuthorizationCodeStore(t)
+	if err := codes.Save(tenantContext(pgstore.ID("acme")), &oauthdomain.AuthorizationCodeRecord{
+		Code: "AC1", TenantID: pgstore.ID("acme"), AuthorizationRequestID: "7856cb4e-7405-4d24-9c04-475cbb13f6f1",
+		ClientID: "web-app", UserID: pgstore.ID("user"), RedirectURI: "https://app.example/callback",
 		CodeChallenge: "challenge", CodeChallengeMethod: spec.CodeChallengeMethodS256,
 		State: spec.AuthCodeRecordIssued, IssuedAt: time.Now().UTC(),
 		ExpiresAt: time.Now().UTC().Add(time.Minute),
@@ -87,40 +87,46 @@ func TestAuthorizationCodeCannotCrossTenantBoundary(t *testing.T) {
 }
 
 func TestRefreshTokenCannotCrossTenantBoundary(t *testing.T) {
-	clients := oauth2memory.NewClientRepository()
-	clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "web-app", ClientType: spec.ClientPublic,
-		RedirectURIs:            []string{"https://app.example/cb"},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, Scope: "openid",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
-		CreatedAt: time.Now().UTC(),
-	})
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
+	clients := pgstore.NewClientRepository(t)
+	// 同じ client_id を二つのテナントに置けるのは、URL の client_id だけである。
+	// client_id の違いで拒否されると、テナントの境界を確かめたことにならない。
+	const clientID = "https://app.example/client.json"
+	for _, tenantID := range []string{tenancydomain.DefaultTenantID, pgstore.ID("acme")} {
+		clients.Seed(&oauthdomain.OAuth2Client{
+			TenantID: tenantID, ClientID: clientID, ClientType: spec.ClientPublic, MetadataDocument: true,
+			ApplicationID: pgstore.ID("app of " + tenantID),
+			RedirectURIs:  []string{"https://app.example/cb"},
+			GrantTypes:    []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken},
+			ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, Scope: "openid",
+		})
+	}
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	if err := users.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("user"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "hash", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
-	store := oauth2memory.NewRefreshTokenStore()
-	gen, err := oauthdomain.GenerateInitialRefreshToken("web-app", "user", []string{"openid"}, nil, nil, nil, time.Now().UTC(), entropy.Crypto())
+	pgstore.SeedUsers(t, pgstore.ID("acme"), pgstore.ID("acme-user"))
+	store := pgstore.NewRefreshTokenStore(t)
+	gen, err := oauthdomain.GenerateInitialRefreshToken(clientID, pgstore.ID("acme-user"), []string{"openid"}, nil, nil, nil, time.Now().UTC(), entropy.Crypto())
 	if err != nil {
 		t.Fatal(err)
 	}
-	gen.Record.TenantID = "acme" // テナント "acme" 発行
-	if err := store.Save(context.Background(), gen.Record); err != nil {
+	gen.Record.TenantID = pgstore.ID("acme") // テナント "acme" 発行
+	if err := store.Save(tenantContext(pgstore.ID("acme")), gen.Record); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err = tokenusecases.RefreshTokens(tenantContext(tenancydomain.DefaultTenantID), tokenusecases.RefreshDeps{
 		ClientRepo: clients, UserRepo: users, RefreshStore: store,
-	}, tokenusecases.RefreshInput{ClientID: "web-app", RefreshToken: gen.Token}, time.Now().UTC())
+	}, tokenusecases.RefreshInput{ClientID: clientID, RefreshToken: gen.Token}, time.Now().UTC())
 	assertOAuthErrorCode(t, err, "invalid_grant")
 }
 
 func TestDeviceCodeCannotCrossTenantBoundary(t *testing.T) {
-	clients := oauth2memory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	clients.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "tv-app", ClientType: spec.ClientPublic,
 		RedirectURIs:            []string{"https://tv.example/cb"},
@@ -130,20 +136,22 @@ func TestDeviceCodeCannotCrossTenantBoundary(t *testing.T) {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
 		CreatedAt: time.Now().UTC(),
 	})
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
+	if err := users.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("user"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "hash", CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
-	deviceStore := oauth2memory.NewDeviceCodeStore()
+	deviceStore := pgstore.NewDeviceCodeStore(t)
 	deviceCode := "DEVCODE-acme-1234567890"
-	sub := "user"
+	sub := pgstore.ID("user")
 	authTime := now.Unix()
 	rec := &oauthdomain.DeviceAuthorization{
 		DeviceCodeHash:  oauthdomain.HashDeviceCode(deviceCode),
-		TenantID:        "acme", // テナント "acme" 発行
+		TenantID:        pgstore.ID("acme"), // テナント "acme" 発行
 		UserCode:        "ABCD-EFGH",
 		ClientID:        "tv-app",
 		Scopes:          []string{"openid"},
@@ -154,13 +162,13 @@ func TestDeviceCodeCannotCrossTenantBoundary(t *testing.T) {
 		IssuedAt:        now,
 		ExpiresAt:       now.Add(10 * time.Minute),
 	}
-	if err := deviceStore.Save(context.Background(), rec); err != nil {
+	if err := deviceStore.Save(tenantContext(pgstore.ID("acme")), rec); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err := deviceusecases.ExchangeDeviceCode(tenantContext(tenancydomain.DefaultTenantID), deviceusecases.ExchangeDeviceCodeDeps{
 		ClientRepo: clients, UserRepo: users, DeviceCodeStore: deviceStore,
-		RefreshStore: oauth2memory.NewRefreshTokenStore(), TokenIssuer: &fakeTokenIssuer{},
+		RefreshStore: pgstore.NewRefreshTokenStore(t), TokenIssuer: &fakeTokenIssuer{},
 	}, deviceusecases.ExchangeDeviceCodeInput{ClientID: "tv-app", DeviceCode: deviceCode}, now.Add(20*time.Second))
 	assertOAuthErrorCode(t, err, "invalid_grant")
 }

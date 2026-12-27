@@ -7,11 +7,10 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
 	consentusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -24,25 +23,31 @@ func accountConsentCtx() context.Context {
 	)
 }
 
-func saveConsent(t *testing.T, repo *oauth2memory.ConsentRepository, sub, client string, state oauthdomain.ConsentState) {
+func saveConsent(t *testing.T, repo *pgstore.ConsentRepository, sub, client string, state oauthdomain.ConsentState) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := repo.Save(accountConsentCtx(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	consent := &oauthdomain.Consent{
 		UserID: sub, ClientID: client, Scopes: []string{"openid"},
 		State: state, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-	}); err != nil {
+	}
+	if state == oauthdomain.ConsentRevoked {
+		consent.RevokedAt = &now
+	}
+	if err := repo.Save(accountConsentCtx(), tenancydomain.DefaultTenantID, consent); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestListConsentsForSubReturnsOnlyOwnGrantedConsents(t *testing.T) {
 	ctx := accountConsentCtx()
-	repo := oauth2memory.NewConsentRepository()
-	saveConsent(t, repo, "user-alice", "app-1", oauthdomain.ConsentGranted)
-	saveConsent(t, repo, "user-alice", "app-2", oauthdomain.ConsentRevoked)
-	saveConsent(t, repo, "user-bob", "app-3", oauthdomain.ConsentGranted)
+	repo := pgstore.NewConsentRepository(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-alice"), pgstore.ID("user-bob"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "app-1", "app-2", "app-3")
+	saveConsent(t, repo, pgstore.ID("user-alice"), "app-1", oauthdomain.ConsentGranted)
+	saveConsent(t, repo, pgstore.ID("user-alice"), "app-2", oauthdomain.ConsentRevoked)
+	saveConsent(t, repo, pgstore.ID("user-bob"), "app-3", oauthdomain.ConsentGranted)
 
-	got, err := consentusecases.ListConsentsForSub(ctx, consentusecases.ConsentDeps{ConsentRepo: repo}, "user-alice", time.Now().UTC())
+	got, err := consentusecases.ListConsentsForSub(ctx, consentusecases.ConsentDeps{ConsentRepo: repo}, pgstore.ID("user-alice"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,15 +58,17 @@ func TestListConsentsForSubReturnsOnlyOwnGrantedConsents(t *testing.T) {
 
 func TestRevokeConsentSelfMarksRevokedAndEmits(t *testing.T) {
 	ctx := accountConsentCtx()
-	repo := oauth2memory.NewConsentRepository()
-	saveConsent(t, repo, "user-alice", "app-1", oauthdomain.ConsentGranted)
+	repo := pgstore.NewConsentRepository(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-alice"), pgstore.ID("user-bob"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "app-1", "app-2", "app-3")
+	saveConsent(t, repo, pgstore.ID("user-alice"), "app-1", oauthdomain.ConsentGranted)
 
 	var events []spec.DomainEvent
 	deps := consentusecases.ConsentDeps{ConsentRepo: repo, Emit: func(e spec.DomainEvent) { events = append(events, e) }}
-	if err := consentusecases.RevokeConsent(ctx, deps, "user-alice", "user-alice", "app-1", time.Now().UTC()); err != nil {
+	if err := consentusecases.RevokeConsent(ctx, deps, pgstore.ID("user-alice"), pgstore.ID("user-alice"), "app-1", time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := consentusecases.ListConsentsForSub(ctx, deps, "user-alice", time.Now().UTC())
+	got, _ := consentusecases.ListConsentsForSub(ctx, deps, pgstore.ID("user-alice"), time.Now().UTC())
 	if len(got) != 0 {
 		t.Fatalf("revoked consent must not appear in active list: %#v", got)
 	}

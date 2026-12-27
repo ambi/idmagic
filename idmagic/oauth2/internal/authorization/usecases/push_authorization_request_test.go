@@ -11,13 +11,14 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
 func TestPushAuthorizationRequest(t *testing.T) {
 	ctx := tenantContext()
-	clientRepo := oauth2memory.NewClientRepository()
-	parStore := oauth2memory.NewPARStore()
+	clientRepo := pgstore.NewClientRepository(t)
+	parStore := pgstore.NewPARStore(t)
 	authzDetailRepo := oauth2memory.NewAuthorizationDetailTypeRepository()
 
 	var emitted []spec.DomainEvent
@@ -136,7 +137,7 @@ func TestPushAuthorizationRequest(t *testing.T) {
 //
 //spec:covers RFC9126-PAR-REQUEST-URI: request_uri を含む PAR の要求を invalid_request で拒否し、PARStored を出さない。
 func TestPushAuthorizationRequestRejectsARequestURI(t *testing.T) {
-	clientRepo := oauth2memory.NewClientRepository()
+	clientRepo := pgstore.NewClientRepository(t)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1",
 		RedirectURIs:  []string{"https://example.com/cb"},
@@ -145,7 +146,7 @@ func TestPushAuthorizationRequestRejectsARequestURI(t *testing.T) {
 	})
 	var emitted []spec.DomainEvent
 	deps := PARDeps{
-		ClientRepo: clientRepo, Store: oauth2memory.NewPARStore(),
+		ClientRepo: clientRepo, Store: pgstore.NewPARStore(t),
 		AuthzDetailTypeRepo: oauth2memory.NewAuthorizationDetailTypeRepository(),
 		Emit:                func(e spec.DomainEvent) { emitted = append(emitted, e) },
 	}

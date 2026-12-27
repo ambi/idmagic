@@ -7,9 +7,8 @@ import (
 	"testing"
 	"time"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -17,7 +16,7 @@ import (
 )
 
 func TestRegisterClientHashesSecret(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	result, err := RegisterClient(testing_tenant.Default(context.Background()), RegisterClientDeps{ClientRepo: repo}, RegisterClientInput{
 		ClientType:              spec.ClientConfidential,
 		RedirectURIs:            []string{"https://client.example/cb"},
@@ -44,8 +43,8 @@ func TestRegisterClientHashesSecret(t *testing.T) {
 // CreateAdminOAuth2Client calls RegisterClient internally.
 func TestRegisterClient_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	repo := oauth2memory.NewClientRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	repo := pgstore.NewClientRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	limit := 1
 	if err := quotaRepo.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{OAuth2Clients: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
@@ -70,7 +69,7 @@ func TestRegisterClient_rejectsWhenHardQuotaExceeded(t *testing.T) {
 }
 
 func TestRegisterPrivateKeyJWTRequiresInlineJWKS(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	_, err := RegisterClient(testing_tenant.Default(context.Background()), RegisterClientDeps{ClientRepo: repo}, RegisterClientInput{
 		ClientType:              spec.ClientConfidential,
 		RedirectURIs:            []string{"https://client.example/cb"},
@@ -87,12 +86,12 @@ func TestRegisterPrivateKeyJWTRequiresInlineJWKS(t *testing.T) {
 //spec:covers REQ-TENANCY-050: 検証で失敗した登録は oauth2_clients の使用量を残さず、上限いっぱいの正当な登録が成功する。
 func TestRegisterClientRejectedMetadataDoesNotConsumeQuota(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	limit := 1
 	if err := quotaRepo.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{OAuth2Clients: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
-	deps := RegisterClientDeps{ClientRepo: oauth2memory.NewClientRepository(), QuotaRepo: quotaRepo}
+	deps := RegisterClientDeps{ClientRepo: pgstore.NewClientRepository(t), QuotaRepo: quotaRepo}
 	rejected := []RegisterClientInput{
 		// authorization_code の登録に redirect_uris がない。
 		{ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic},
@@ -146,7 +145,7 @@ func TestDefaultRegisteredScope(t *testing.T) {
 //spec:covers REQ-OAUTH2-016: ログアウト用の戻り先は登録した順序のまま保存し、省いた登録は空の一覧にする。
 func TestRegisterClientStoresPostLogoutRedirectURIs(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	deps := RegisterClientDeps{ClientRepo: repo}
 	logoutURIs := []string{"https://client.example/logged-out", "https://client.example/bye"}
 
@@ -187,7 +186,7 @@ func TestRegisterClientRejectsInvalidPostLogoutRedirectURIs(t *testing.T) {
 		"com.example.app:/logged-out",
 	} {
 		t.Run(uri, func(t *testing.T) {
-			repo := oauth2memory.NewClientRepository()
+			repo := pgstore.NewClientRepository(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			_, err := RegisterClient(ctx, RegisterClientDeps{ClientRepo: repo}, RegisterClientInput{
 				ClientType: spec.ClientPublic, RedirectURIs: []string{"https://client.example/cb"},
 				PostLogoutRedirectURIs: []string{"https://client.example/ok", uri},
