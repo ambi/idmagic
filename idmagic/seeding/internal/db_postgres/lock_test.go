@@ -53,7 +53,7 @@ func TestRequestLockSerializesIndependentConnections(t *testing.T) {
 	for {
 		var waiting bool
 		//sql:raw DB のロック待ちを観測し、スケジューラーの速度を判定条件にしない。
-		if err := pgtest.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted)").Scan(&waiting); err != nil {
+		if err := pgtest.Pool.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted AND database = (SELECT oid FROM pg_database WHERE datname = current_database()))").Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 		if waiting {

@@ -5,7 +5,8 @@
 // (ネットワーク遮断された CI、SysV 共有メモリを扱えない macOS のサンドボックス等) では
 // DB 依存テストを失敗にする。PGTEST_ALLOW_SKIP=1 のときだけスキップを許す。
 //
-// 強制終了されたテストバイナリが残した postgres と共有メモリは、次の起動が
+// サーバーの共有と停止の仕組みは shared.go にある。
+// 強制終了された持ち主が残した postgres と共有メモリは、次の起動が
 // reclaimAbandonedInstances で回収する。
 package testing_postgres
 
@@ -26,72 +27,50 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Pool は Main が起動した embedded-postgres への共有接続プール。
-// 起動できなかった場合は nil のままとなり、Require が DB 依存テストを失敗にする。
+// Pool は、Main が共有のサーバーに複製した、このプロセス専用のデータベースへの接続プール。
+// 用意できなかった場合は nil のままとなり、Require が DB 依存テストを失敗にする。
 var Pool *pgxpool.Pool
 
-// Main は embedded-postgres を起動し infra/schema/postgres.sql を投入した上で
-// m.Run() を実行する。呼び出し側の TestMain から os.Exit(pgtest.Main(m)) の形で使う。
+// Main は、テストの実行全体で共有する embedded-postgres に、infra/schema/postgres.sql を
+// 投入済みのデータベースを複製した上で m.Run() を実行する。呼び出し側の TestMain から os.Exit(pgtest.Main(m)) の形で使う。
 func Main(m *testing.M) int {
+	if code, supervised := runSupervisor(); supervised {
+		return code
+	}
 	if err := sysvUnavailable(); err != nil {
 		warn("SysV shared memory is not available here (sandboxed?)", err)
 		return m.Run()
 	}
-	reclaimAbandonedInstances(os.TempDir())
-	pool, cleanup := start()
+	pool, cleanup := startShared()
 	Pool = pool
 	defer cleanup()
 	return m.Run()
 }
 
-func start() (*pgxpool.Pool, func()) {
-	noop := func() {}
-	inst, err := startInstance()
-	if err != nil {
-		warn("embedded-postgres unavailable", err)
-		return nil, noop
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	pool, err := inst.connect(ctx)
-	if err != nil {
-		warn("connect failed", err)
-		return nil, inst.stopAndRemove
-	}
-	if err := loadSchema(ctx, pool); err != nil {
-		warn("schema load failed", err)
-		pool.Close()
-		return nil, inst.stopAndRemove
-	}
-	return pool, func() {
-		pool.Close()
-		inst.stopAndRemove()
-	}
-}
-
 // instance は、このプロセスが持ち主として記録した実行時ディレクトリで動く embedded-postgres である。
 type instance struct {
-	dir string
-	pg  *embeddedpostgres.EmbeddedPostgres
-	dsn string
+	dir  string
+	pg   *embeddedpostgres.EmbeddedPostgres
+	port uint16
+	dsn  string
 }
 
 // startInstance は新しい実行時ディレクトリを作って embedded-postgres を起動する。
 // 失敗した場合は作ったディレクトリを消す。
-func startInstance() (*instance, error) {
+func startInstance(parameters map[string]string) (*instance, error) {
 	instanceDir, err := os.MkdirTemp("", runtimeDirPattern)
 	if err != nil {
 		return nil, fmt.Errorf("cannot create isolated runtime directory: %w", err)
 	}
 	inst := &instance{dir: instanceDir}
-	if err := inst.launch(); err != nil {
+	if err := inst.launch(parameters); err != nil {
 		inst.remove()
 		return nil, err
 	}
 	return inst, nil
 }
 
-func (i *instance) launch() error {
+func (i *instance) launch(parameters map[string]string) error {
 	// 強制終了で後始末が飛んだとき、次の起動がこのディレクトリを回収できるように
 	// 持ち主を残す (reclaimAbandonedInstances)。データの配置は v1 の残骸と共通にする。
 	if err := os.WriteFile(filepath.Join(i.dir, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600); err != nil {
@@ -104,7 +83,8 @@ func (i *instance) launch() error {
 	runtimePath := filepath.Join(i.dir, runtimeSubdir)
 	i.pg = embeddedpostgres.NewDatabase(
 		embeddedpostgres.DefaultConfig().
-			Port(port).
+			Port(uint32(port)).
+			StartParameters(parameters).
 			Storage(embeddedpostgres.Storage{
 				CacheDir: postgresBinariesPath(),
 				WorkDir:  runtimePath,
@@ -116,12 +96,17 @@ func (i *instance) launch() error {
 	if err := i.pg.Start(); err != nil {
 		return err
 	}
-	i.dsn = fmt.Sprintf("postgres://postgres:postgres@localhost:%d/postgres?sslmode=disable", port)
+	i.port = port
+	i.dsn = serverDSN(port, "postgres")
 	return nil
 }
 
-func (i *instance) connect(ctx context.Context) (*pgxpool.Pool, error) {
-	poolConfig, err := pgxpool.ParseConfig(i.dsn)
+func serverDSN(port uint16, database string) string {
+	return fmt.Sprintf("postgres://postgres:postgres@localhost:%d/%s?sslmode=disable", port, database)
+}
+
+func connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
+	poolConfig, err := pgxpool.ParseConfig(dsn)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +178,7 @@ func postgresBinariesPath() string {
 	)
 }
 
-func freePort(ctx context.Context) (uint32, error) {
+func freePort(ctx context.Context) (uint16, error) {
 	l, err := (&net.ListenConfig{}).Listen(ctx, "tcp", "localhost:0")
 	if err != nil {
 		return 0, err
@@ -205,7 +190,7 @@ func freePort(ctx context.Context) (uint32, error) {
 	}
 	// addr.Port は net.Listen("tcp", ...) が割り当てる OS 選択のエフェメラルポートで、
 	// 常に [0, 65535] に収まる (net パッケージの不変条件)。
-	return uint32(addr.Port), nil //nolint:gosec // G115: bounded by TCP port range, see above
+	return uint16(addr.Port), nil //nolint:gosec // G115: bounded by TCP port range, see above
 }
 
 // Require は共有プールを返し、DB を利用できなければテストを失敗にする。
