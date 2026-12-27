@@ -99,6 +99,9 @@ func TestProductionBootstrapCreatesAdminWithoutOverwriting(t *testing.T) {
 	if err != nil || !valid {
 		t.Fatal("ファイル由来のパスワードで検証できなかった")
 	}
+	if !strings.HasPrefix(user.PasswordHash, "$argon2id$v=19$m=19456,t=2,") {
+		t.Fatal("初回管理者のパスワードを本番のコストで保存していない")
+	}
 	secondManifest := strings.NewReplacer(
 		"344d10cb-5faa-4254-9fc8-6fc3f969cc99", "f74f346e-a713-4f22-bf69-f6ae4d6d53a5",
 		"username: initial-admin", "username: second-admin",

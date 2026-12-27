@@ -8,6 +8,7 @@ import (
 	emailConsole "github.com/ambi/idmagic/idmagic/shared/notification/email_console"
 	emailSMTP "github.com/ambi/idmagic/idmagic/shared/notification/email_smtp"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 )
 
 func loadSharedConfigOrFatal(t *testing.T, env map[string]string) SharedConfig {
@@ -143,4 +144,16 @@ func stubEnv(values map[string]string) func(string) string {
 func memoryTestConfig(tb testing.TB) SharedConfig {
 	tb.Helper()
 	return SharedConfig{DataKeyProvider: "static", DataMasterKeysetFile: cleartexttest.KeysetFile(tb)}
+}
+
+// assembleMemoryForTest は、パスワードのハッシュを安いコストで計算するメモリ構成を組み立てる。
+// 本番のコストで保存することは TestProductionBootstrapCreatesAdminWithoutOverwriting が確かめる。
+func assembleMemoryForTest(tb testing.TB) (*Dependencies, error) {
+	tb.Helper()
+	deps, err := assembleMemory(memoryTestConfig(tb))
+	if err != nil {
+		return nil, err
+	}
+	deps.Authentication.PasswordHasher = testing_passwords.NewHasher()
+	return deps, nil
 }

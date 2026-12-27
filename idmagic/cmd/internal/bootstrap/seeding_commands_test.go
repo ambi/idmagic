@@ -13,6 +13,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/seeding"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -238,7 +239,7 @@ func seedDemoSnapshot(t *testing.T, d *Dependencies) []any {
 
 //spec:covers REQ-SEEDING-006, REQ-SEEDING-010: 合成 User も上限で拒否され、上限の引き上げ後に未完了分だけ作成する。
 func TestPerformanceSeedRespectsQuotaAndResumesWithoutDuplicateEvents(t *testing.T) {
-	deps, err := assembleMemory(memoryTestConfig(t))
+	deps, err := assembleMemoryForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -299,7 +300,7 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
         locator: SEED_TOTP_SECRET
         version: v1
 `)
-	deps, err := assembleMemory(memoryTestConfig(t))
+	deps, err := assembleMemoryForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,6 +347,7 @@ func TestSeedPostgresOwnerCommandsConverge(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(deps.Close)
+	deps.Authentication.PasswordHasher = testing_passwords.NewHasher()
 	if deps.SeedRequestLock == nil {
 		t.Fatal("PostgreSQL seed lock is not wired")
 	}
