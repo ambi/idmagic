@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -33,10 +33,10 @@ func (s staticIntrospector) IntrospectAccessToken(
 
 func TestRevokeAccessTokenAddsOwnedJTIToDenylist(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	denylist := memory.NewAccessTokenDenylist()
+	denylist := pgstore.NewAccessTokenDenylist(t)
 	expiresAt := time.Now().Add(time.Minute)
 	err := RevokeToken(ctx, RevokeDeps{
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 		Introspector: staticIntrospector{result: &oauthports.IntrospectionResult{
 			Active: true, JTI: "jti-1", ClientID: "client", Exp: expiresAt.Unix(),
 		}},
@@ -57,9 +57,9 @@ func TestRevokeAccessTokenAddsOwnedJTIToDenylist(t *testing.T) {
 func TestRevokeManagedAccessTokenUpdatesLifecycleRecord(t *testing.T) {
 	revoker := &recordingManagedRevoker{}
 	err := RevokeToken(testing_tenant.Default(context.Background()), RevokeDeps{
-		RefreshStore:        memory.NewRefreshTokenStore(),
+		RefreshStore:        pgstore.NewRefreshTokenStore(t),
 		Introspector:        staticIntrospector{result: &oauthports.IntrospectionResult{Active: true, Managed: true, JTI: "managed-jti", ClientID: "idmagic-api-token", Exp: time.Now().Add(time.Hour).Unix()}},
-		AccessTokenDenylist: memory.NewAccessTokenDenylist(), ManagedTokenRevoker: revoker,
+		AccessTokenDenylist: pgstore.NewAccessTokenDenylist(t), ManagedTokenRevoker: revoker,
 	}, "idmagic-api-token", "jwt", time.Now())
 	if err != nil {
 		t.Fatal(err)
@@ -73,28 +73,33 @@ func TestRevokeManagedAccessTokenUpdatesLifecycleRecord(t *testing.T) {
 // 一括で失効させる。
 func TestRevokeTokensBySidRevokesAllFamiliesAndClients(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	store := memory.NewRefreshTokenStore()
-	sid := "session-1"
-	otherSid := "session-2"
+	store := pgstore.NewRefreshTokenStore(t)
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"), pgstore.ID("user-2"))
+	pgstore.SeedClients(t, pgstore.DefaultTenant, "client-a", "client-b")
+	sid := pgstore.ID("session-1")
+	otherSid := pgstore.ID("session-2")
 
-	genA, err := oauthdomain.GenerateInitialRefreshToken("client-a", "user-1", []string{"openid"}, nil, &sid, nil, time.Now(), entropy.Crypto())
+	genA, err := oauthdomain.GenerateInitialRefreshToken("client-a", pgstore.ID("user-1"), []string{"openid"}, nil, &sid, nil, time.Now(), entropy.Crypto())
 	if err != nil {
 		t.Fatal(err)
 	}
+	genA.Record.TenantID = pgstore.DefaultTenant
 	if err := store.Save(ctx, genA.Record); err != nil {
 		t.Fatal(err)
 	}
-	genB, err := oauthdomain.GenerateInitialRefreshToken("client-b", "user-1", []string{"openid"}, nil, &sid, nil, time.Now(), entropy.Crypto())
+	genB, err := oauthdomain.GenerateInitialRefreshToken("client-b", pgstore.ID("user-1"), []string{"openid"}, nil, &sid, nil, time.Now(), entropy.Crypto())
 	if err != nil {
 		t.Fatal(err)
 	}
+	genB.Record.TenantID = pgstore.DefaultTenant
 	if err := store.Save(ctx, genB.Record); err != nil {
 		t.Fatal(err)
 	}
-	genOther, err := oauthdomain.GenerateInitialRefreshToken("client-a", "user-2", []string{"openid"}, nil, &otherSid, nil, time.Now(), entropy.Crypto())
+	genOther, err := oauthdomain.GenerateInitialRefreshToken("client-a", pgstore.ID("user-2"), []string{"openid"}, nil, &otherSid, nil, time.Now(), entropy.Crypto())
 	if err != nil {
 		t.Fatal(err)
 	}
+	genOther.Record.TenantID = pgstore.DefaultTenant
 	if err := store.Save(ctx, genOther.Record); err != nil {
 		t.Fatal(err)
 	}
@@ -133,9 +138,9 @@ func TestRevokeTokensBySidRevokesAllFamiliesAndClients(t *testing.T) {
 
 func TestRevokeAccessTokenIgnoresOtherClient(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	denylist := memory.NewAccessTokenDenylist()
+	denylist := pgstore.NewAccessTokenDenylist(t)
 	err := RevokeToken(ctx, RevokeDeps{
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 		Introspector: staticIntrospector{result: &oauthports.IntrospectionResult{
 			Active: true, JTI: "jti-1", ClientID: "owner", Exp: time.Now().Add(time.Minute).Unix(),
 		}},

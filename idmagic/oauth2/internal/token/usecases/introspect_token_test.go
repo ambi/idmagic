@@ -10,7 +10,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -29,8 +29,12 @@ func (f *fakeIntrospector) IntrospectAccessToken(ctx context.Context, token stri
 //spec:covers EX-OAUTH2-011-01: 失効済みの access トークンを検査した応答は active=false だけを運び、scope や sub のような他のフィールドを 1 つも含まない。
 func TestIntrospectToken(t *testing.T) {
 	ctx := tenantContext()
-	refreshStore := memory.NewRefreshTokenStore()
-	denylist := memory.NewAccessTokenDenylist()
+	refreshStore := pgstore.NewRefreshTokenStore(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-1"))
+	pgstore.SeedUsers(t, pgstore.ID("another-tenant"), pgstore.ID("foreign-user"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-1")
+	pgstore.SeedClients(t, pgstore.ID("another-tenant"), "foreign-client")
+	denylist := pgstore.NewAccessTokenDenylist(t)
 	introspector := &fakeIntrospector{}
 
 	deps := IntrospectDeps{
@@ -45,10 +49,10 @@ func TestIntrospectToken(t *testing.T) {
 		tokenVal := "refresh-token-val"
 		hash := oauthdomain.HashRefreshToken(tokenVal)
 		rec := &oauthdomain.RefreshTokenRecord{
-			ID:                "rt-1",
+			ID: pgstore.ID("rt-1"), FamilyID: pgstore.ID("family of rt-1"),
 			TenantID:          tenancydomain.DefaultTenantID,
 			ClientID:          "client-1",
-			UserID:            "user-1",
+			UserID:            pgstore.ID("user-1"),
 			Scopes:            []string{"openid", "profile"},
 			IssuedAt:          now.Add(-10 * time.Minute),
 			ExpiresAt:         now.Add(10 * time.Minute),
@@ -60,7 +64,9 @@ func TestIntrospectToken(t *testing.T) {
 				X5TS256: "x5t-val",
 			},
 		}
-		_ = refreshStore.Save(ctx, rec)
+		if err := refreshStore.Save(ctx, rec); err != nil {
+			t.Fatal(err)
+		}
 
 		resp, err := IntrospectToken(ctx, deps, IntrospectInput{Token: tokenVal}, now)
 		if err != nil {
@@ -69,7 +75,7 @@ func TestIntrospectToken(t *testing.T) {
 		if !resp.Active {
 			t.Error("expected active to be true")
 		}
-		if resp.Sub != "user-1" || resp.ClientID != "client-1" || resp.Scope != "openid profile" {
+		if resp.Sub != pgstore.ID("user-1") || resp.ClientID != "client-1" || resp.Scope != "openid profile" {
 			t.Errorf("unexpected resp: %+v", resp)
 		}
 		if resp.CNF == nil || resp.CNF["jkt"] != "jkt-val" || resp.CNF["x5t#S256"] != "x5t-val" {
@@ -78,38 +84,29 @@ func TestIntrospectToken(t *testing.T) {
 	})
 
 	t.Run("RefreshTokenInactiveCases", func(t *testing.T) {
-		tokenVal := "refresh-token-inactive"
-		hash := oauthdomain.HashRefreshToken(tokenVal)
-
-		// 1. Tenant ID Mismatch
-		rec := &oauthdomain.RefreshTokenRecord{
-			ID:                "rt-inactive",
-			TenantID:          "another-tenant",
-			Hash:              hash,
-			AbsoluteExpiresAt: now.Add(24 * time.Hour),
-		}
-		_ = refreshStore.Save(ctx, rec)
-		resp, _ := IntrospectToken(ctx, deps, IntrospectInput{Token: tokenVal}, now)
-		if resp.Active {
-			t.Error("expected inactive for tenant mismatch")
-		}
-
-		// 2. Absolute Expired
-		rec.TenantID = tenancydomain.DefaultTenantID
-		rec.AbsoluteExpiresAt = now.Add(-1 * time.Minute)
-		_ = refreshStore.Save(ctx, rec)
-		resp, _ = IntrospectToken(ctx, deps, IntrospectInput{Token: tokenVal}, now)
-		if resp.Active {
-			t.Error("expected inactive for absolute expired")
-		}
-
-		// 3. Revoked
-		rec.AbsoluteExpiresAt = now.Add(24 * time.Hour)
-		rec.Revoked = true
-		_ = refreshStore.Save(ctx, rec)
-		resp, _ = IntrospectToken(ctx, deps, IntrospectInput{Token: tokenVal}, now)
-		if resp.Active {
-			t.Error("expected inactive for revoked token")
+		for name, change := range map[string]func(*oauthdomain.RefreshTokenRecord){
+			"別のテナント": func(r *oauthdomain.RefreshTokenRecord) {
+				r.TenantID, r.ClientID, r.UserID = pgstore.ID("another-tenant"), "foreign-client", pgstore.ID("foreign-user")
+			},
+			"絶対期限切れ": func(r *oauthdomain.RefreshTokenRecord) { r.AbsoluteExpiresAt = now.Add(-time.Minute) },
+			"失効済み":   func(r *oauthdomain.RefreshTokenRecord) { r.Revoked = true },
+		} {
+			rec := &oauthdomain.RefreshTokenRecord{
+				ID: pgstore.ID(name), FamilyID: pgstore.ID("family of " + name), TenantID: tenancydomain.DefaultTenantID,
+				ClientID: "client-1", UserID: pgstore.ID("user-1"), Scopes: []string{"openid"}, Hash: oauthdomain.HashRefreshToken(name),
+				IssuedAt: now.Add(-10 * time.Minute), ExpiresAt: now.Add(10 * time.Minute), AbsoluteExpiresAt: now.Add(24 * time.Hour),
+			}
+			change(rec)
+			if err := refreshStore.Save(ctx, rec); err != nil {
+				t.Fatal(err)
+			}
+			resp, err := IntrospectToken(ctx, deps, IntrospectInput{Token: name}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if resp.Active {
+				t.Errorf("%s: 有効と判定した", name)
+			}
 		}
 	})
 
@@ -119,7 +116,7 @@ func TestIntrospectToken(t *testing.T) {
 			Active:   true,
 			JTI:      "jti-1",
 			ClientID: "client-1",
-			Sub:      "user-1",
+			Sub:      pgstore.ID("user-1"),
 			Scope:    "openid",
 			Exp:      now.Add(10 * time.Minute).Unix(),
 			Iat:      now.Add(-10 * time.Minute).Unix(),
@@ -146,7 +143,7 @@ func TestIntrospectToken(t *testing.T) {
 	t.Run("AccessTokenRevokedInDenylist", func(t *testing.T) {
 		tokenVal := "access-token-revoked"
 		introspector.result = &oauthports.IntrospectionResult{
-			Active: true, JTI: "jti-revoked", ClientID: "client-1", Sub: "user-1",
+			Active: true, JTI: "jti-revoked", ClientID: "client-1", Sub: pgstore.ID("user-1"),
 			Scope: "openid profile", Exp: now.Add(10 * time.Minute).Unix(),
 			Iat: now.Add(-10 * time.Minute).Unix(),
 		}
@@ -189,17 +186,23 @@ func TestIntrospectToken(t *testing.T) {
 func TestIntrospectTokenSearchesTheRefreshStoreWhateverTheHint(t *testing.T) {
 	ctx := tenantContext()
 	now := time.Now().UTC()
-	refreshStore := memory.NewRefreshTokenStore()
+	refreshStore := pgstore.NewRefreshTokenStore(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-1"))
+	pgstore.SeedUsers(t, pgstore.ID("another-tenant"), pgstore.ID("foreign-user"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-1")
+	pgstore.SeedClients(t, pgstore.ID("another-tenant"), "foreign-client")
 	const tokenVal = "refresh-under-another-hint"
-	_ = refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
-		ID: "rt-hint", TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", UserID: "user-1",
+	if err := refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
+		ID: pgstore.ID("rt-hint"), FamilyID: pgstore.ID("family of rt-hint"), TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", UserID: pgstore.ID("user-1"),
 		Scopes: []string{"openid"}, IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
 		AbsoluteExpiresAt: now.Add(24 * time.Hour), Hash: oauthdomain.HashRefreshToken(tokenVal),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	deps := IntrospectDeps{
 		Introspector:        &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: false}},
 		RefreshStore:        refreshStore,
-		AccessTokenDenylist: memory.NewAccessTokenDenylist(),
+		AccessTokenDenylist: pgstore.NewAccessTokenDenylist(t),
 	}
 
 	for _, hint := range []string{"access_token", "id_token"} {
@@ -208,7 +211,7 @@ func TestIntrospectTokenSearchesTheRefreshStoreWhateverTheHint(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !resp.Active || resp.JTI != "rt-hint" || resp.Sub != "user-1" {
+			if !resp.Active || resp.JTI != pgstore.ID("rt-hint") || resp.Sub != pgstore.ID("user-1") {
 				t.Fatalf("resp = %+v, want the active refresh token rt-hint", resp)
 			}
 		})
@@ -234,14 +237,18 @@ func TestIntrospectTokenSearchesTheRefreshStoreWhateverTheHint(t *testing.T) {
 //spec:covers RFC7662-INTROSPECT: 内省の `token_type` は RFC 7662 §2.2 が RFC 6749 §5.1 を
 func TestIntrospectTokenReportsTheRFC6749PresentationType(t *testing.T) {
 	ctx := tenantContext()
-	refreshStore := memory.NewRefreshTokenStore()
+	refreshStore := pgstore.NewRefreshTokenStore(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-1"))
+	pgstore.SeedUsers(t, pgstore.ID("another-tenant"), pgstore.ID("foreign-user"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-1")
+	pgstore.SeedClients(t, pgstore.ID("another-tenant"), "foreign-client")
 	introspector := &fakeIntrospector{}
 	deps := IntrospectDeps{Introspector: introspector, RefreshStore: refreshStore}
 	now := time.Now().UTC()
 
 	t.Run("制約なしのアクセストークンは Bearer を名乗る", func(t *testing.T) {
 		introspector.result = &oauthports.IntrospectionResult{
-			Active: true, JTI: "jti-plain", ClientID: "client-1", Sub: "user-1",
+			Active: true, JTI: "jti-plain", ClientID: "client-1", Sub: pgstore.ID("user-1"),
 			Scope: "openid", Exp: now.Add(10 * time.Minute).Unix(), Iat: now.Unix(),
 		}
 		resp, err := IntrospectToken(ctx, deps, IntrospectInput{
@@ -257,7 +264,7 @@ func TestIntrospectTokenReportsTheRFC6749PresentationType(t *testing.T) {
 
 	t.Run("DPoP 束縛のアクセストークンは DPoP を名乗る", func(t *testing.T) {
 		introspector.result = &oauthports.IntrospectionResult{
-			Active: true, JTI: "jti-dpop", ClientID: "client-1", Sub: "user-1",
+			Active: true, JTI: "jti-dpop", ClientID: "client-1", Sub: pgstore.ID("user-1"),
 			SenderConstraint: &oauthdomain.SenderConstraint{
 				Type: spec.SenderConstraintDPoP, JKT: "jkt-val",
 			},
@@ -276,10 +283,10 @@ func TestIntrospectTokenReportsTheRFC6749PresentationType(t *testing.T) {
 	t.Run("リフレッシュトークンは提示形式を名乗らない", func(t *testing.T) {
 		tokenVal := "refresh-token-presentation"
 		if err := refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
-			ID:                "rt-presentation",
+			ID: pgstore.ID("rt-presentation"), FamilyID: pgstore.ID("family of rt-presentation"),
 			TenantID:          tenancydomain.DefaultTenantID,
 			ClientID:          "client-1",
-			UserID:            "user-1",
+			UserID:            pgstore.ID("user-1"),
 			Scopes:            []string{"openid"},
 			IssuedAt:          now.Add(-10 * time.Minute),
 			ExpiresAt:         now.Add(10 * time.Minute),

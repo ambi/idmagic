@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
@@ -22,7 +23,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -37,9 +37,9 @@ type refreshFixture struct {
 
 func newRefreshFixture(t *testing.T, sc *oauthdomain.SenderConstraint, now time.Time, ttl time.Duration) refreshFixture {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	refreshStore := oauth2memory.NewRefreshTokenStore()
+	clientRepo := pgstore.NewClientRepository(t)
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	refreshStore := pgstore.NewRefreshTokenStore(t)
 	issuer := &fakeTokenIssuer{}
 
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
@@ -53,17 +53,20 @@ func newRefreshFixture(t *testing.T, sc *oauthdomain.SenderConstraint, now time.
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 	})
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user", PreferredUsername: "alice", PasswordHash: "hash",
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
-	gen, err := oauthdomain.GenerateInitialRefreshToken("client", "user", []string{"openid", "offline_access"}, sc, nil, nil, now, entropy.Crypto())
+	gen, err := oauthdomain.GenerateInitialRefreshToken("client", pgstore.ID("user"), []string{"openid", "offline_access"}, sc, nil, nil, now, entropy.Crypto())
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 期限を上書きして AbsoluteExpiresAt の境界を意図した値に揃える。
 	gen.Record.AbsoluteExpiresAt = now.Add(ttl)
+	gen.Record.TenantID = pgstore.DefaultTenant
 	if err := refreshStore.Save(testing_tenant.Default(context.Background()), gen.Record); err != nil {
 		t.Fatal(err)
 	}
@@ -135,7 +138,7 @@ func TestRefreshTokensAcceptsMatchingDPoPProof(t *testing.T) {
 	sc := &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: "matching-jkt"}
 	f := newRefreshFixture(t, sc, now, time.Hour)
 	// tenant context が無いと FindByID は default を期待するが、Seed では明示せず
-	// oauth2memory.OAuth2ClientRepository が空 tenant_id でマッチするため通る。
+	// pgstore.OAuth2ClientRepository が空 tenant_id でマッチするため通る。
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: f.record.TenantID, Status: tenancydomain.TenantStatusActive}, "", "")
 	res, err := RefreshTokens(
 		ctx,
@@ -209,6 +212,7 @@ func TestRefreshTokensRejectsATokenPresentedByAnotherClient(t *testing.T) {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
+		UpdatedAt:                now,
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -12,7 +12,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -84,19 +84,19 @@ func newIDJAGRedeemFixture(t *testing.T, dpop ...bool) *idJagRedeemFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC().Truncate(time.Second)
-	clients := oauth2memory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: redeemClient, ClientType: spec.ClientConfidential, Scope: "chat.read chat.history", CreatedAt: now})
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "other-client", ClientType: spec.ClientConfidential, Scope: "chat.read", CreatedAt: now})
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "public-client", ClientType: spec.ClientPublic, Scope: "chat.read", CreatedAt: now})
-	users := idmanagement.NewMemoryModule().UserRepo
-	for id, status := range map[string]idmdomain.UserStatus{"local-1": idmdomain.UserStatusActive, "local-suspended": idmdomain.UserStatusDisabled} {
-		if err := users.Save(ctx, &userdomain.User{ID: id, TenantID: kernel.DefaultTenantID, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: status}}); err != nil {
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	for id, status := range map[string]idmdomain.UserStatus{pgstore.ID("local-1"): idmdomain.UserStatusActive, pgstore.ID("local-suspended"): idmdomain.UserStatusDisabled} {
+		if err := users.Save(ctx, &userdomain.User{ID: id, TenantID: kernel.DefaultTenantID, PreferredUsername: id, CreatedAt: now, UpdatedAt: now, Lifecycle: userdomain.UserLifecycle{Status: status}}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	policies := oauth2memory.NewCrossAppAccessPolicyRepository()
+	policies := pgstore.NewCrossAppAccessPolicyRepository(t)
 	if err := policies.CreateRedeemPolicy(ctx, &oauthdomain.CrossAppAccessRedeemPolicy{
-		TenantID: kernel.DefaultTenantID, ID: "p1", ProviderID: "idp", ClientID: redeemClient, Scopes: []string{"chat.read", "chat.history"},
+		TenantID: kernel.DefaultTenantID, ID: pgstore.ID("p1"), ProviderID: "idp", ClientID: redeemClient, Scopes: []string{"chat.read", "chat.history"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -109,13 +109,13 @@ func newIDJAGRedeemFixture(t *testing.T, dpop ...bool) *idJagRedeemFixture {
 				"n": base64.RawURLEncoding.EncodeToString(redeemKey.N.Bytes()),
 				"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(redeemKey.E)).Bytes()),
 			}},
-			subjects: map[string]string{redeemExternal: "local-1", "suspended": "local-suspended", "ghost": "local-ghost"},
+			subjects: map[string]string{redeemExternal: pgstore.ID("local-1"), "suspended": pgstore.ID("local-suspended"), "ghost": pgstore.ID("local-ghost")},
 		},
 		ResourceServers: newFakeMcpResourceServerRepo(
 			&oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "r1", Resource: redeemResource, Name: "chat", DPoPRequired: new(len(dpop) > 0 && dpop[0]), Scopes: []string{"chat.read", "chat.history"}, State: oauthdomain.McpResourceServerActive},
 			&oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "r2", Resource: "https://disabled.example/", Name: "off", Scopes: []string{"chat.read"}, State: oauthdomain.McpResourceServerDisabled},
 		),
-		Replay: oauth2memory.NewClientAssertionReplayStore(), TokenIssuer: f.issuer,
+		Replay: pgstore.NewClientAssertionReplayStore(t), TokenIssuer: f.issuer,
 		Emit: func(event spec.DomainEvent) { f.events = append(f.events, event) },
 	}
 	f.deps.Narrower = narrowerFor(f.deps.ResourceServers)
@@ -141,7 +141,7 @@ func TestRedeemIDJAG_REQ_OAUTH2_069(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 	got := f.issuer.lastInput
-	if got.Sub != "local-1" || len(got.Audiences) != 1 || got.Audiences[0] != redeemResource || got.Client.ClientID != redeemClient || got.Act != nil {
+	if got.Sub != pgstore.ID("local-1") || len(got.Audiences) != 1 || got.Audiences[0] != redeemResource || got.Client.ClientID != redeemClient || got.Act != nil {
 		t.Fatalf("token input = %+v", got)
 	}
 	var redeemed *oauthdomain.IdJagRedeemed
@@ -150,7 +150,7 @@ func TestRedeemIDJAG_REQ_OAUTH2_069(t *testing.T) {
 			redeemed = e
 		}
 	}
-	if redeemed == nil || redeemed.Issuer != redeemIssuer || redeemed.UserID != "local-1" {
+	if redeemed == nil || redeemed.Issuer != redeemIssuer || redeemed.UserID != pgstore.ID("local-1") {
 		t.Fatalf("events = %+v", f.events)
 	}
 }
@@ -227,7 +227,9 @@ func TestRedeemIDJAGRefusals_REQ_OAUTH2_069(t *testing.T) {
 		"no assertion":  {func(t *testing.T, f *idJagRedeemFixture) { t.Helper(); f.in.Assertion = "" }, "invalid_request"},
 		"no redeem policy": {func(t *testing.T, f *idJagRedeemFixture) {
 			t.Helper()
-			f.deps.Policies = oauth2memory.NewCrossAppAccessPolicyRepository()
+			if err := f.deps.Policies.(*pgstore.CrossAppAccessPolicyRepository).DeleteRedeemPolicy(tenantContext(), kernel.DefaultTenantID, pgstore.ID("p1")); err != nil {
+				t.Fatal(err)
+			}
 		}, "access_denied"},
 		"unlinked subject": {func(t *testing.T, f *idJagRedeemFixture) {
 			t.Helper()

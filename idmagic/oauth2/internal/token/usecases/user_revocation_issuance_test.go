@@ -9,7 +9,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/kernel"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
@@ -110,9 +110,9 @@ func TestIssuerAfterUserRevocationWaitsOnlyWithinTheEpochSecond(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-012: 失効と同じ秒の発行を次の秒まで待たせ、失効の前のトークンを止めたまま、失効の後のトークンを有効と判定すること
 func TestTokenIssuedRightAfterUserRevocationStaysActive(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(ctx, &userdomain.User{
-		ID: idJagUser, TenantID: kernel.DefaultTenantID, PreferredUsername: "user",
+		ID: idJagUser, TenantID: kernel.DefaultTenantID, PreferredUsername: "user", CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestTokenIssuedRightAfterUserRevocationStaysActive(t *testing.T) {
 	// 認証器のリセットは秒より細かい時刻でエポックを進める。
 	epoch := time.Date(2026, 11, 7, 6, 22, 53, 258_000_000, time.UTC)
 	epochs := stubUserEpochs{epoch: &ssdomain.UserRevocationEpoch{TenantID: kernel.DefaultTenantID, UserID: idJagUser, Epoch: epoch}}
-	deps := IntrospectDeps{Clients: oauth2memory.NewClientRepository(), Users: users, UserEpochs: epochs}
+	deps := IntrospectDeps{Clients: pgstore.NewClientRepository(t), Users: users, UserEpochs: epochs}
 
 	// 失効の前に同じ秒で発行したトークン。
 	before := epoch.Add(-158 * time.Millisecond).Unix()

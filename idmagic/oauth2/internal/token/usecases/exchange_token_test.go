@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -58,7 +58,7 @@ func (s tokenIntrospector) IntrospectAccessToken(_ context.Context, token string
 
 func newExchangeTokenDeps(t *testing.T, issuer *recordingIssuer, results map[string]*oauthports.IntrospectionResult) ExchangeTokenDeps {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
+	clientRepo := pgstore.NewClientRepository(t)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		ClientID:   "client",
 		ClientType: spec.ClientConfidential,
@@ -87,7 +87,7 @@ func newExchangeTokenDeps(t *testing.T, issuer *recordingIssuer, results map[str
 func TestExchangeTokenBuildsActAndAudience(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read write"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read write"},
 	})
 	res, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
@@ -101,7 +101,7 @@ func TestExchangeTokenBuildsActAndAudience(t *testing.T) {
 	if got := issuer.lastInput.Audiences; len(got) != 1 || got[0] != "https://api.example" {
 		t.Fatalf("aud=%v, want [https://api.example]", got)
 	}
-	if issuer.lastInput.Sub != "user-1" {
+	if issuer.lastInput.Sub != pgstore.ID("user-1") {
 		t.Fatalf("sub=%q, want user-1 (delegation keeps subject sub)", issuer.lastInput.Sub)
 	}
 	act := issuer.lastInput.Act
@@ -135,7 +135,7 @@ func TestExchangeTokenRejectsAccountScopeFromClientSubject(t *testing.T) {
 func TestExchangeTokenNestsExistingActChain(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read", Act: map[string]any{"sub": "svc-a"}},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read", Act: map[string]any{"sub": "svc-a"}},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
@@ -158,7 +158,7 @@ func TestExchangeTokenRejectsExceedingMaxDepth(t *testing.T) {
 	deep := map[string]any{"sub": "a3", "act": map[string]any{"sub": "a2", "act": map[string]any{"sub": "a1"}}}
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read", Act: deep},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read", Act: deep},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
@@ -188,7 +188,7 @@ func TestExchangeTokenEnforcesMayAct(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
 		// may_act.sub != currentActor("client") → 拒否。
-		"subj": {Active: true, Sub: "user-1", Scope: "read", MayAct: map[string]any{"sub": "other"}},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read", MayAct: map[string]any{"sub": "other"}},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
@@ -200,7 +200,7 @@ func TestExchangeTokenEnforcesMayAct(t *testing.T) {
 	// may_act.sub == currentActor → 許可。
 	issuer2 := &recordingIssuer{}
 	deps2 := newExchangeTokenDeps(t, issuer2, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read", MayAct: map[string]any{"sub": "client"}},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read", MayAct: map[string]any{"sub": "client"}},
 	})
 	if _, err := ExchangeToken(testing_tenant.Default(context.Background()), deps2, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
@@ -212,7 +212,7 @@ func TestExchangeTokenEnforcesMayAct(t *testing.T) {
 func TestExchangeTokenCannotWidenScope(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Scope: "read write",
@@ -226,7 +226,7 @@ func TestExchangeTokenCannotWidenScope(t *testing.T) {
 func TestExchangeTokenDownscopes(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read write"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read write"},
 	})
 	res, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Scope: "read",
@@ -244,7 +244,7 @@ func TestExchangeTokenDownscopes(t *testing.T) {
 func TestExchangeTokenRejectsUnregisteredResource(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://unregistered.example"},
@@ -258,7 +258,7 @@ func TestExchangeTokenRejectsUnregisteredResource(t *testing.T) {
 func TestExchangeTokenRejectsDisabledResource(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 	})
 	deps.McpResourceServerRepo = newFakeMcpResourceServerRepo(&oauthdomain.McpResourceServer{
 		TenantID: kernel.DefaultTenantID, ID: "rs-1",
@@ -274,7 +274,7 @@ func TestExchangeTokenRejectsDisabledResource(t *testing.T) {
 func TestExchangeTokenRejectsScopeExceedingResourceAllowlist(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read write"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read write"},
 	})
 	deps.McpResourceServerRepo = newFakeMcpResourceServerRepo(&oauthdomain.McpResourceServer{
 		TenantID: kernel.DefaultTenantID, ID: "rs-1",
@@ -297,7 +297,7 @@ func TestExchangeTokenRequiresSingleResource(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			issuer := &recordingIssuer{}
 			deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-				"subj": {Active: true, Sub: "user-1", Scope: "read"},
+				"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 			})
 			_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 				ClientID: "client", SubjectToken: "subj", Resource: resource,
@@ -312,7 +312,7 @@ func TestExchangeTokenRequiresSingleResource(t *testing.T) {
 func TestExchangeTokenRejectsUnsupportedRequestedTokenType(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
@@ -330,7 +330,7 @@ func TestExchangeTokenUsesAuthorizerPolicyGate(t *testing.T) {
 	issuer := &recordingIssuer{}
 	authorizer := &denyAuthorizer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 	})
 	deps.Authorizer = authorizer
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
@@ -345,7 +345,7 @@ func TestExchangeTokenUsesAuthorizerPolicyGate(t *testing.T) {
 	if authorizer.last.Action != spec.ActionTokenGrantTokenExchange {
 		t.Fatalf("action=%q", authorizer.last.Action)
 	}
-	if authorizer.last.Context.ActorUserID != "client" || authorizer.last.Context.SubjectUserID != "user-1" ||
+	if authorizer.last.Context.ActorUserID != "client" || authorizer.last.Context.SubjectUserID != pgstore.ID("user-1") ||
 		authorizer.last.Context.Audience != "https://api.example" {
 		t.Fatalf("policy context=%+v", authorizer.last.Context)
 	}
@@ -357,7 +357,7 @@ func TestExchangeTokenUsesAuthorizerPolicyGate(t *testing.T) {
 func TestExchangeTokenActorTokenBecomesActor(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj":  {Active: true, Sub: "user-1", Scope: "read"},
+		"subj":  {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 		"actor": {Active: true, Sub: "svc-actor", Scope: "read"},
 	})
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
@@ -391,7 +391,7 @@ func (f fakeWorkloadVerifier) VerifyClientAssertion(context.Context, string, wor
 func TestExchangeTokenWorkloadFederation(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, nil)
-	deps.ClientRepo.(*oauth2memory.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
+	deps.ClientRepo.(*pgstore.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
 		ClientID:   "agent-bound-client",
 		ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
@@ -399,7 +399,7 @@ func TestExchangeTokenWorkloadFederation(t *testing.T) {
 		CreatedAt:  time.Now().UTC(),
 	})
 	deps.WorkloadVerifier = fakeWorkloadVerifier{grant: &workloaddomain.WorkloadIdentityGrant{
-		AgentID: "agent_1", ClientID: "agent-bound-client",
+		AgentID: pgstore.ID("agent_1"), ClientID: "agent-bound-client",
 		TrustBundleID: "bundle_1", BindingID: "binding_1",
 	}}
 
@@ -419,14 +419,14 @@ func TestExchangeTokenWorkloadFederation(t *testing.T) {
 	if issuer.lastInput.Sub != "agent-bound-client" {
 		t.Fatalf("sub=%q, want agent-bound-client", issuer.lastInput.Sub)
 	}
-	if issuer.lastInput.AgentID != "agent_1" {
+	if issuer.lastInput.AgentID != pgstore.ID("agent_1") {
 		t.Fatalf("AgentID=%q, want agent_1", issuer.lastInput.AgentID)
 	}
 	found := false
 	for _, e := range events {
 		if we, ok := e.(*workloaddomain.WorkloadTokenExchanged); ok {
 			found = true
-			if we.AgentID != "agent_1" || we.TrustBundleID != "bundle_1" || we.BindingID != "binding_1" {
+			if we.AgentID != pgstore.ID("agent_1") || we.TrustBundleID != "bundle_1" || we.BindingID != "binding_1" {
 				t.Fatalf("WorkloadTokenExchanged=%+v", we)
 			}
 		}

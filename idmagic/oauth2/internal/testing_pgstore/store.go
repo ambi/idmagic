@@ -125,9 +125,10 @@ func NewClientAssertionReplayStore(tb testing.TB) *ReplayStore {
 }
 
 const seedClients = `INSERT INTO oauth2_clients (tenant_id, client_id, client_type, redirect_uris, grant_types, token_endpoint_auth_method, scope)
-SELECT $1::uuid, id, 'public', '[]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)`
+SELECT $1::uuid, id, 'public', '[]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)
+ON CONFLICT DO NOTHING`
 
-// SeedClients は、外部キーの親になるクライアントの行だけを作る。クライアントの内容を読むテストでは使わない。
+// SeedClients は、外部キーの親になるクライアントの行だけを、まだなければ作る。クライアントの内容を読むテストでは使わない。
 func SeedClients(tb testing.TB, tenantID string, clientIDs ...string) {
 	tb.Helper()
 	//sql:raw 外部キーの親の行だけを、必須の値で作る。
@@ -137,9 +138,10 @@ func SeedClients(tb testing.TB, tenantID string, clientIDs ...string) {
 }
 
 const seedUsers = `INSERT INTO users (id, tenant_id, preferred_username, preferred_username_key, password_hash, roles, created_at, updated_at)
-SELECT id::uuid, $1::uuid, id, id, 'unused', '[]', now(), now() FROM unnest($2::text[]) AS t(id)`
+SELECT id::uuid, $1::uuid, id, id, 'unused', '[]', now(), now() FROM unnest($2::text[]) AS t(id)
+ON CONFLICT DO NOTHING`
 
-// SeedUsers は、外部キーの親になる User の行だけを作る。ID は UUID で渡す。
+// SeedUsers は、外部キーの親になる User の行だけを、まだなければ作る。ID は UUID で渡す。
 func SeedUsers(tb testing.TB, tenantID string, userIDs ...string) {
 	tb.Helper()
 	//sql:raw IdentityManagement のモジュールに依存せず、外部キーの親の行だけを作る。
@@ -149,14 +151,28 @@ func SeedUsers(tb testing.TB, tenantID string, userIDs ...string) {
 }
 
 const seedAgents = `INSERT INTO agents (id, tenant_id, name, kind, owner_user_id, name_key)
-SELECT id::uuid, $1::uuid, id, 'autonomous', $2::uuid, id FROM unnest($3::text[]) AS t(id)`
+SELECT id::uuid, $1::uuid, id, 'autonomous', $2::uuid, id FROM unnest($3::text[]) AS t(id)
+ON CONFLICT DO NOTHING`
 
-// SeedAgents は、外部キーの親になる Agent の行だけを作る。ID は UUID で渡し、所有者は保存済みの User にする。
+// SeedAgents は、外部キーの親になる Agent の行だけを、まだなければ作る。ID は UUID で渡し、所有者は保存済みの User にする。
 func SeedAgents(tb testing.TB, tenantID, ownerUserID string, agentIDs ...string) {
 	tb.Helper()
 	//sql:raw IdentityManagement のモジュールに依存せず、外部キーの親の行だけを作る。
 	if _, err := DB(tb).Exec(tb.Context(), seedAgents, tenantID, ownerUserID, agentIDs); err != nil {
 		tb.Fatalf("seed agents: %v", err)
+	}
+}
+
+const seedSessions = `INSERT INTO authentication_sessions (id, tenant_id, user_id, auth_time, amr, acr, expires_at)
+SELECT id::uuid, $1::uuid, $2::uuid, 0, '{pwd}', 'urn:pwd', now() + interval '1 hour' FROM unnest($3::text[]) AS t(id)
+ON CONFLICT DO NOTHING`
+
+// SeedSessions は、外部キーの親になる認証セッションの行だけを、まだなければ作る。User は保存済みにする。
+func SeedSessions(tb testing.TB, tenantID, userID string, sessionIDs ...string) {
+	tb.Helper()
+	//sql:raw Authentication のモジュールに依存せず、外部キーの親の行だけを作る。
+	if _, err := DB(tb).Exec(tb.Context(), seedSessions, tenantID, userID, sessionIDs); err != nil {
+		tb.Fatalf("seed sessions: %v", err)
 	}
 }
 

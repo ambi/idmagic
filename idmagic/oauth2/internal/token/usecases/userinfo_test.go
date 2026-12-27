@@ -8,6 +8,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -19,9 +20,9 @@ import (
 
 func userInfoFixture(t *testing.T) userports.UserRepository {
 	t.Helper()
-	repo := idmanagement.NewMemoryModule().UserRepo
-	_ = repo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "carol",
+	repo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	if err := repo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "carol",
 		Name: new("Carol Q"), Email: new("carol@example.com"), EmailVerified: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		Attributes: map[string]userdomain.AttributeValue{
@@ -30,7 +31,9 @@ func userInfoFixture(t *testing.T) userports.UserRepository {
 			"department":   {Type: idmdomain.AttributeTypeString, String: new("R&D")},
 		},
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return repo
 }
 
@@ -41,7 +44,7 @@ func resolveBuiltin(_ context.Context, _ string) ([]userdomain.UserAttributeDef,
 func TestUserInfoIncludesAttributeClaimsByScope(t *testing.T) {
 	repo := userInfoFixture(t)
 	res, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{
-		Scopes: []string{"openid", "profile", "phone"}, Sub: "user-1", Active: true, ClientID: "c1",
+		Scopes: []string{"openid", "profile", "phone"}, Sub: pgstore.ID("user-1"), Active: true, ClientID: "c1",
 		ResolveAttributeDefs: resolveBuiltin,
 	})
 	if err != nil {
@@ -70,7 +73,7 @@ func TestUserInfoIncludesAttributeClaimsByScope(t *testing.T) {
 func TestUserInfoOmitsAttributeClaimsWithoutScope(t *testing.T) {
 	repo := userInfoFixture(t)
 	res, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{
-		Scopes: []string{"openid"}, Sub: "user-1", Active: true, ClientID: "c1",
+		Scopes: []string{"openid"}, Sub: pgstore.ID("user-1"), Active: true, ClientID: "c1",
 		ResolveAttributeDefs: resolveBuiltin,
 	})
 	if err != nil {
@@ -104,7 +107,7 @@ func TestUserInfo_ClaimPolicyAddsOverrideClaim(t *testing.T) {
 		},
 	}
 	res, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{
-		Scopes: []string{"openid"}, Sub: "user-1", Active: true, ClientID: "c1",
+		Scopes: []string{"openid"}, Sub: pgstore.ID("user-1"), Active: true, ClientID: "c1",
 		ResolveAttributeDefs: resolveBuiltin, ClaimPolicy: &policy,
 	})
 	if err != nil {
@@ -135,7 +138,7 @@ func TestUserInfo_ClaimPolicyRejectsPrivateAttribute(t *testing.T) {
 		},
 	}
 	_, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{
-		Scopes: []string{"openid"}, Sub: "user-1", Active: true, ClientID: "c1",
+		Scopes: []string{"openid"}, Sub: pgstore.ID("user-1"), Active: true, ClientID: "c1",
 		ResolveAttributeDefs: resolveBuiltin, ClaimPolicy: &policy,
 	})
 	if err == nil {
@@ -146,7 +149,7 @@ func TestUserInfo_ClaimPolicyRejectsPrivateAttribute(t *testing.T) {
 //spec:covers REQ-OAUTH2-013: 未確認のメールアドレスの email_verified を、応答の直列化で省かずに false で返す。
 func TestUserInfoReportsAnUnverifiedEmailAsFalse(t *testing.T) {
 	repo := userInfoFixture(t)
-	user, err := repo.FindBySub(context.Background(), "user-1")
+	user, err := repo.FindBySub(context.Background(), pgstore.ID("user-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +158,7 @@ func TestUserInfoReportsAnUnverifiedEmailAsFalse(t *testing.T) {
 		t.Fatal(err)
 	}
 	res, err := tokenusecases.UserInfo(context.Background(), repo, nil, tokenusecases.UserInfoInput{
-		Scopes: []string{"openid", "email"}, Sub: "user-1", Active: true, ClientID: "c1",
+		Scopes: []string{"openid", "email"}, Sub: pgstore.ID("user-1"), Active: true, ClientID: "c1",
 	})
 	if err != nil {
 		t.Fatal(err)

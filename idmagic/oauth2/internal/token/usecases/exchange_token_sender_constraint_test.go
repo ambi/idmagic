@@ -8,7 +8,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -22,7 +22,7 @@ import (
 func TestExchangeTokenRejectsAnotherKeyWithoutIssuing(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{
 			Type: spec.SenderConstraintDPoP, JKT: "k1",
 		}},
 	})
@@ -55,7 +55,7 @@ func TestExchangeTokenInheritsMTLSConstraint(t *testing.T) {
 	issuer := &recordingIssuer{}
 	subject := &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "c1"}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read", SenderConstraint: subject},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read", SenderConstraint: subject},
 	})
 
 	res, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
@@ -80,12 +80,12 @@ func TestExchangeTokenBindsWorkloadSubjectToTheProof(t *testing.T) {
 	for _, server := range deps.McpResourceServerRepo.(*fakeMcpResourceServerRepo).byResource {
 		server.DPoPRequired = new(true)
 	}
-	deps.ClientRepo.(*oauth2memory.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
+	deps.ClientRepo.(*pgstore.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
 		ClientID: "agent-bound-client", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, Scope: "read", CreatedAt: time.Now().UTC(),
 	})
 	deps.WorkloadVerifier = fakeWorkloadVerifier{grant: &workloaddomain.WorkloadIdentityGrant{
-		AgentID: "agent_1", ClientID: "agent-bound-client", TrustBundleID: "bundle_1", BindingID: "binding_1",
+		AgentID: pgstore.ID("agent_1"), ClientID: "agent-bound-client", TrustBundleID: "bundle_1", BindingID: "binding_1",
 	}}
 
 	res, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{

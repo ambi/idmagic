@@ -70,7 +70,7 @@ func (o rotationOutcome) requireNothingIssued(t *testing.T) {
 	if o.store.child == nil {
 		t.Fatal("組み立て: Rotate まで到達していない")
 	}
-	if got, err := o.store.FindByHash(context.Background(), o.store.child.Hash); err != nil || got != nil {
+	if got, err := o.store.FindByHash(testing_tenant.Default(context.Background()), o.store.child.Hash); err != nil || got != nil {
 		t.Fatalf("新しいリフレッシュトークンを保存した: (%+v, %v)", got, err)
 	}
 }
@@ -115,7 +115,7 @@ func TestRefreshTokensRevokesTheFamilyWhenAConcurrentRotationWins(t *testing.T) 
 	requireInvalidGrant(t, got.err)
 	got.requireNothingIssued(t)
 	for _, hash := range []string{f.record.Hash, winner.Record.Hash} {
-		if rec, err := store.FindByHash(context.Background(), hash); err != nil || rec == nil || !rec.Revoked {
+		if rec, err := store.FindByHash(testing_tenant.Default(context.Background()), hash); err != nil || rec == nil || !rec.Revoked {
 			t.Fatalf("ファミリーの記録 = (%+v, %v)、失効するはず", rec, err)
 		}
 	}
@@ -131,7 +131,7 @@ func TestRefreshTokensKeepsTheFamilyWhenRotationFails(t *testing.T) {
 		t.Fatalf("保存先の障害を返すはず: %v", got.err)
 	}
 	got.requireNothingIssued(t)
-	if rec, err := got.store.FindByHash(context.Background(), f.record.Hash); err != nil || rec == nil || rec.Rotated || rec.Revoked {
+	if rec, err := got.store.FindByHash(testing_tenant.Default(context.Background()), f.record.Hash); err != nil || rec == nil || rec.Rotated || rec.Revoked {
 		t.Fatalf("リフレッシュトークン = (%+v, %v)、Active のまま残るはず", rec, err)
 	}
 }

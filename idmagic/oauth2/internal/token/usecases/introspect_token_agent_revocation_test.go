@@ -5,11 +5,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
@@ -25,25 +27,27 @@ func TestIntrospectToken_AgentRevocationEpoch(t *testing.T) {
 	ctx := tenantContext()
 	now := time.Now().UTC()
 
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	if err := agentRepo.Save(context.Background(), &agentdomain.Agent{
-		ID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user_1"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client")
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	if err := agentRepo.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
+		ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
 		// 無効化でエポックを進めた後に再有効化した Agent である。
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "user_1", Status: idmdomain.AgentStatusActive,
+		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("user_1"), Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
-	if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: "agent_1", ClientID: "agent_client", CreatedAt: now,
+	if _, err := agentRepo.AddBinding(testing_tenant.Default(context.Background()), &agentdomain.AgentCredentialBinding{
+		AgentID: pgstore.ID("agent_1"), ClientID: "agent_client", CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed binding: %v", err)
 	}
 
-	epochRepo := sharedsignals.NewAgentRevocationEpochRepository()
+	epochRepo := sharedsignals.NewPostgresModule(pgstore.DB(t)).RevocationEpochRepo
 	epoch := now
-	if err := epochRepo.Advance(context.Background(), ssdomain.AgentRevocationEpoch{
-		AgentID: "agent_1", TenantID: tenancydomain.DefaultTenantID,
+	if err := epochRepo.Advance(testing_tenant.Default(context.Background()), ssdomain.AgentRevocationEpoch{
+		AgentID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID,
 		Epoch: epoch, Reason: ssdomain.RevocationReasonAgentDisabled, AdvancedAt: epoch,
 	}); err != nil {
 		t.Fatalf("seed epoch: %v", err)
@@ -51,7 +55,7 @@ func TestIntrospectToken_AgentRevocationEpoch(t *testing.T) {
 
 	introspector := &fakeIntrospector{}
 	deps := IntrospectDeps{
-		Introspector: introspector, RefreshStore: memory.NewRefreshTokenStore(),
+		Introspector: introspector, RefreshStore: pgstore.NewRefreshTokenStore(t),
 		AgentRepo: agentRepo, RevocationEpochRepo: epochRepo,
 	}
 

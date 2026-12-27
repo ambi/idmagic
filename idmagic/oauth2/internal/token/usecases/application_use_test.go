@@ -8,7 +8,7 @@ import (
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -39,7 +39,7 @@ func (f *fakeApplicationUse) HasApplication(context.Context, string, appdomain.A
 	return f.err == nil, f.err
 }
 
-func seedApplicationUseClients(clients *memory.OAuth2ClientRepository) {
+func seedApplicationUseClients(clients *pgstore.OAuth2ClientRepository) {
 	for _, c := range []*oauthdomain.OAuth2Client{
 		{ClientID: "mcp_client", ClientType: spec.ClientPublic},
 		{ClientID: "console", ClientType: spec.ClientPublic, FirstParty: true},
@@ -52,7 +52,7 @@ func seedApplicationUseClients(clients *memory.OAuth2ClientRepository) {
 func TestIntrospectToken_ApplicationUseWithdrawn(t *testing.T) {
 	ctx := tenantContext()
 	now := time.Now().UTC()
-	clients := memory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	seedApplicationUseClients(clients)
 	introspector := &fakeIntrospector{}
 	apps := &fakeApplicationUse{withdrawn: map[[2]string]bool{
@@ -62,7 +62,7 @@ func TestIntrospectToken_ApplicationUseWithdrawn(t *testing.T) {
 		{"cimd_client", "alice"}:     true,
 	}}
 	deps := IntrospectDeps{
-		Introspector: introspector, RefreshStore: memory.NewRefreshTokenStore(),
+		Introspector: introspector, RefreshStore: pgstore.NewRefreshTokenStore(t),
 		Clients: clients, Applications: apps,
 	}
 	cases := []struct {
@@ -108,13 +108,13 @@ func TestIntrospectToken_ApplicationUseWithdrawn(t *testing.T) {
 //spec:covers REQ-OAUTH2-116: アプリケーションか割り当てを読めない場合はトークンを有効として返さない
 func TestIntrospectToken_ApplicationUseLookupFailureIsNotActive(t *testing.T) {
 	now := time.Now().UTC()
-	clients := memory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	seedApplicationUseClients(clients)
 	resp, err := IntrospectToken(tenantContext(), IntrospectDeps{
 		Introspector: &fakeIntrospector{result: &oauthports.IntrospectionResult{
 			Active: true, ClientID: "mcp_client", Sub: "alice", Iat: now.Unix(), Exp: now.Add(time.Hour).Unix(),
 		}},
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 		Clients:      clients,
 		Applications: &fakeApplicationUse{err: errors.New("assignments unavailable")},
 	}, IntrospectInput{Token: "t", TokenTypeHint: "access_token"}, now)
@@ -128,7 +128,7 @@ func TestRefreshTokens_ApplicationUseWithdrawn(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 	f := newRefreshFixture(t, nil, now, time.Hour)
-	apps := &fakeApplicationUse{withdrawn: map[[2]string]bool{{"client", "user"}: true}}
+	apps := &fakeApplicationUse{withdrawn: map[[2]string]bool{{"client", pgstore.ID("user")}: true}}
 	f.deps.Applications = apps
 	introspect := func() bool {
 		t.Helper()
@@ -161,7 +161,7 @@ func TestRefreshTokens_ApplicationUseWithdrawn(t *testing.T) {
 	}
 
 	// 割り当てを戻すと、同じリフレッシュトークンがまた通る。
-	delete(apps.withdrawn, [2]string{"client", "user"})
+	delete(apps.withdrawn, [2]string{"client", pgstore.ID("user")})
 	if !introspect() {
 		t.Fatal("割り当てを戻した後のリフレッシュトークンが active=false のまま")
 	}
