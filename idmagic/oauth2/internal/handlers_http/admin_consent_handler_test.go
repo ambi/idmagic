@@ -10,19 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -31,7 +22,7 @@ import (
 //verify:operation GetAdminConsent: 同意の取得、失効の HTTP 応答とテナント内の保存結果
 //verify:operation RevokeAdminConsent: 同意の取得、失効の HTTP 応答とテナント内の保存結果
 func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
-	e, consents, events := newAdminConsentHandler()
+	e, consents, events := newAdminConsentHandler(t)
 	now := time.Now().UTC()
 	data := []struct {
 		tenantID string
@@ -145,7 +136,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-038-01: 同意管理 API は別テナントの同意を公開せず、
 func TestAdminConsentRequiresAdminAndHidesOtherTenant(t *testing.T) {
-	e, consents, _ := newAdminConsentHandler()
+	e, consents, _ := newAdminConsentHandler(t)
 	now := time.Now().UTC()
 	if err := consents.Save(context.Background(), "acme", &oauthdomain.Consent{
 		UserID: "alice", ClientID: "portal", Scopes: []string{"openid"},
@@ -183,31 +174,10 @@ type adminConsentBody struct {
 	ClientName        string `json:"client_name"`
 }
 
-func newAdminConsentHandler() (*echo.Echo, *oauth2memory.ConsentRepository, *[]spec.DomainEvent) {
-	users := idmanagement.NewMemoryModule().UserRepo
-	consents := oauth2memory.NewConsentRepository()
-	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
-		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice-name",
-		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
-	})
-	events := []spec.DomainEvent{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://idp.test",
-
-		Emit: func(event spec.DomainEvent) {
-			events = append(events, event)
-		}, UserRepo: users, OAuth2: oauth2.Module{ConsentRepo: consents},
-		AuthnResolver: authentication.DemoHeaderResolver{},
-	})
-	return e, consents, &events
+func newAdminConsentHandler(t *testing.T) (*echo.Echo, oauthports.ConsentRepository, *[]spec.DomainEvent) {
+	t.Helper()
+	deps := newAdminServerDeps(t)
+	seedUsers(t, deps.UserRepo, activeUser("alice", "alice-name"))
+	events := deps.captureEvents()
+	return newOAuth2Echo(deps), deps.OAuth2.ConsentRepo, events
 }

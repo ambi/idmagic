@@ -20,22 +20,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	consentmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/db_memory"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
-
-	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -51,72 +42,24 @@ const (
 // echo に載せる。撤回だけを直接 use case へ呼ぶと、本人の入口を通ったことにならない。
 type withdrawalFixture struct {
 	e        *echo.Echo
-	consents *consentmemory.ConsentRepository
+	consents oauthports.ConsentRepository
 	signer   *oauth2.JWTSigner
 	emitted  *[]spec.DomainEvent
 }
 
 func newWithdrawalFixture(t *testing.T) *withdrawalFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
-	clients := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret("withdrawal-client-secret")
-	clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: withdrawalClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{withdrawalRedirect},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "openid profile",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: withdrawalUserID, PreferredUsername: "alice",
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
 	// 本物の署名器を使う。撤回の入口はアクセストークンの検証を通るので、偽の
 	// イントロスペクターに差し替えると入口ごと消える。
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(withdrawalIssuer, keyStore)
-
-	consents := consentmemory.NewConsentRepository()
-	emitted := &[]spec.DomainEvent{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     withdrawalIssuer,
-		Emit:       func(event spec.DomainEvent) { *emitted = append(*emitted, event) },
-		TenantRepo: tenants,
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: consents,
-			RequestStore: oauth2memory.NewAuthorizationRequestStore(),
-			CodeStore:    oauth2memory.NewAuthorizationCodeStore(),
-			PARStore:     oauth2memory.NewPARStore(),
-		},
-		IdManagement:      idmanagement.Module{UserRepo: users},
-		AuthnResolver:     &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: withdrawalUserID, AuthTime: now.Unix(), AMR: []string{"pwd"}}},
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-	})
-	return &withdrawalFixture{e: e, consents: consents, signer: signer, emitted: emitted}
+	deps := newServerDeps(t, withdrawalIssuer)
+	emitted := deps.captureEvents()
+	seedUsers(t, deps.UserRepo, activeUser(withdrawalUserID, "alice"))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		withdrawalClientID, "withdrawal-client-secret",
+		testing_client.RedirectURIs(withdrawalRedirect), testing_client.Scope("openid profile"),
+	))
+	deps.AuthnResolver = signedInAs(withdrawalUserID)
+	return &withdrawalFixture{e: newOAuth2Echo(deps), consents: deps.OAuth2.ConsentRepo, signer: deps.signer(t), emitted: emitted}
 }
 
 // grantConsent は撤回の対象になる同意を Granted で置く。

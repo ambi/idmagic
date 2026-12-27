@@ -19,9 +19,7 @@ import (
 	"encoding/json"
 	"io"
 	"maps"
-	"math/big"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strings"
@@ -29,25 +27,14 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
-	"github.com/labstack/echo/v5"
-
-	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
+	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -88,154 +75,64 @@ type tiFixture struct {
 // 解決されるためである。解決器を差し替えると、その配線ごと観測できなくなる。
 func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
 	assertionKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	secretHash := oauthdomain.HashClientSecret(tiClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tiClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{tiRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-			spec.GrantClientCredentials, spec.GrantTokenExchange,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "openid profile offline_access read write idmagic.account idmagic.admin",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	// public クライアントは client_credentials を宣言していても使えない。
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tiPublicClientID, ClientType: spec.ClientPublic,
-		RedirectURIs:             []string{tiRedirectURI},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantClientCredentials},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodNone,
-		Scope:                    "openid read",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	// client_credentials だけを使うクライアント。利用者の主体を要るスコープを登録しないので、
-	// 登録したスコープ全体をそのまま要求として扱える。
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tiM2MClientID, ClientSecretHash: &secretHash,
-		ClientType:               spec.ClientConfidential,
-		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "read write",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tiAssertionClient, ClientType: spec.ClientConfidential,
-		RedirectURIs:            []string{tiRedirectURI},
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		Scope:                   "read",
-		JWKS: map[string]any{"keys": []any{map[string]any{
-			"kty": "RSA", "kid": "assertion-key",
-			"n": base64.RawURLEncoding.EncodeToString(assertionKey.N.Bytes()),
-			"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(assertionKey.PublicKey.E)).Bytes()),
-		}}},
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-
-	hasher := testingpasswords.NewHasher()
-	passwordHash, err := hasher.Hash(tiPassword)
+	// password グラントの拒否が、パスワードの不一致ではなくグラントの不在によると読めるように置く。
+	passwordHash, err := testingpasswords.NewHasher().Hash(tiPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: tiUserID, PreferredUsername: tiUsername, PasswordHash: passwordHash,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
 
-	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-orders", Resource: tiResource, Name: "Orders API",
-		Scopes: []string{"openid", "profile", "offline_access", "read", "write"},
-		State:  oauthdomain.McpResourceServerActive,
-	})
-	// MCP のリソースサーバー。OpenID Connect のスコープも offline_access も登録しない。
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-mcp", Resource: tiMcpResource, Name: "MCP",
-		Scopes: []string{"read", "tools:call"}, State: oauthdomain.McpResourceServerActive,
-	})
-	// どのクライアントにも登録していないスコープだけを持つ MCP のリソースサーバー。
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-mcp-unshared", Resource: tiUnsharedResource, Name: "MCP unshared",
-		Scopes: []string{"tools:call"}, State: oauthdomain.McpResourceServerActive,
-	})
-	// 無効な資源サーバー。登録済みでも `Active` でなければ audience にできない。
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-invoices", Resource: tiOtherResource, Name: "Invoices API",
-		Scopes: []string{"read"}, State: oauthdomain.McpResourceServerDisabled,
-	})
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(tiIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	refreshTokens := oauth2.NewMemoryModule().RefreshStore
-	codes := oauth2.NewMemoryModule().CodeStore
-
+	deps := newServerDeps(t, tiIssuer)
 	events := &eventRecorder{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     tiIssuer,
-		TenantRepo: tenants,
-		Emit:       events.record,
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore: oauth2.NewMemoryModule().RequestStore,
-			CodeStore:    codes,
-			PARStore:     oauth2.NewMemoryModule().PARStore, RefreshStore: refreshTokens,
-			McpResourceServerRepo:      resourceServers,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
-			Authorizer:                 authorizationlocal.Local{},
-		},
-		// 接続先を指す発行はスコープを割当に絞る (REQ-OAUTH2-124)。割当の規則はここの関心ではないので、すべてを許す。
-		RelationChecker:   permittedRelations{},
-		IdManagement:      idmanagement.Module{AgentRepo: boundAgent(t, users, tiAssertionClient)},
-		UserRepo:          users,
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-		AuthnResolver:     sessionManager,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
+	deps.Emit = events.record
+	deps.OAuth2.Authorizer = authorizationlocal.Local{}
+	sessions := deps.useSessions()
+	// 接続先を指す発行はスコープを割当に絞る (REQ-OAUTH2-124)。割当の規則はここの関心ではないので、すべてを許す。
+	deps.RelationChecker = permittedRelations{}
+	deps.IdManagement.AgentRepo = boundAgent(t, deps.UserRepo, tiAssertionClient)
+	seedUsers(t, deps.UserRepo, activeUser(tiUserID, tiUsername, func(u *userdomain.User) { u.PasswordHash = passwordHash }))
+	seedClients(
+		t, deps.OAuth2.ClientRepo,
+		testing_client.Confidential(
+			tiClientID, tiClientSecret,
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantClientCredentials, spec.GrantTokenExchange),
+			testing_client.Scope("openid profile offline_access read write idmagic.account idmagic.admin"),
+		),
+		// public クライアントは client_credentials を宣言していても使えない。
+		testing_client.Public(
+			tiPublicClientID,
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantClientCredentials), testing_client.Scope("openid read"),
+		),
+		// client_credentials だけを使うクライアント。利用者の主体を要るスコープを登録しないので、
+		// 登録したスコープ全体をそのまま要求として扱える。
+		testing_client.Confidential(
+			tiM2MClientID, tiClientSecret,
+			testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope("read write"),
+		),
+		testing_client.PrivateKeyJWT(
+			tiAssertionClient, rsaJWKS("assertion-key", &assertionKey.PublicKey),
+			testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope("read"),
+		),
+	)
+	// 無効な資源サーバー。登録済みでも `Active` でなければ audience にできない。
+	disabled := activeMcpServer("rs-invoices", tiOtherResource, "read")
+	disabled.State = oauthdomain.McpResourceServerDisabled
+	seedMcpServers(
+		t, deps.OAuth2.McpResourceServerRepo,
+		activeMcpServer("rs-orders", tiResource, "openid", "profile", "offline_access", "read", "write"),
+		// MCP のリソースサーバー。OpenID Connect のスコープも offline_access も登録しない。
+		activeMcpServer("rs-mcp", tiMcpResource, "read", "tools:call"),
+		// どのクライアントにも登録していないスコープだけを持つ MCP のリソースサーバー。
+		activeMcpServer("rs-mcp-unshared", tiUnsharedResource, "tools:call"),
+		disabled,
+	)
 	return &tiFixture{
-		base: server.URL + "/realms/default", assertionKey: assertionKey, sessions: sessionManager,
-		tenants: tenants, refreshTokens: refreshTokens, resourceServers: resourceServers, codes: codes, events: events, users: users,
+		base: startOAuth2Server(t, deps).URL + defaultRealmBase, assertionKey: assertionKey, sessions: sessions,
+		tenants: deps.TenantRepo, refreshTokens: deps.OAuth2.RefreshStore, resourceServers: deps.OAuth2.McpResourceServerRepo,
+		codes: deps.OAuth2.CodeStore, events: events, users: deps.UserRepo,
 	}
 }
 

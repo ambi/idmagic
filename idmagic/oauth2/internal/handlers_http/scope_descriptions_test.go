@@ -12,7 +12,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
@@ -25,10 +24,7 @@ import (
 func mcpAdmin(t *testing.T, module oauth2.Module) *echo.Echo {
 	t.Helper()
 	users := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
-	if err := users.Save(t.Context(), &userdomain.User{ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now}); err != nil {
-		t.Fatal(err)
-	}
+	seedUsers(t, users, activeUser("admin", "admin", withRoles("admin")))
 	e := echo.New()
 	registerOAuth2Server(e, serverDeps{Issuer: "http://idp.test", UserRepo: users, OAuth2: module, AuthnResolver: authentication.DemoHeaderResolver{}})
 	return e

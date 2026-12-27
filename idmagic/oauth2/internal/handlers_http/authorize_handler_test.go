@@ -14,19 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -53,65 +45,30 @@ func newAuthorizeTestServer(
 	options ...func(*serverDeps),
 ) (*echo.Echo, *[]spec.DomainEvent) {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	consentRepo := oauth2memory.NewConsentRepository()
-	secretHash := oauthdomain.HashClientSecret(authClientSec)
-	now := time.Now().UTC()
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: authClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{authRedirectURI},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "openid profile",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	// first-party クライアント : consent をスキップする検証用。
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: authFirstPartyClientID, ClientType: spec.ClientPublic,
-		RedirectURIs:             []string{authRedirectURI},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodNone,
-		Scope:                    "openid profile idmagic.admin",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		FirstParty:               true,
-		CreatedAt:                now,
-	})
+	deps := newServerDeps(t, "http://test")
+	emitted := deps.captureEvents()
+	seedClients(
+		t, deps.OAuth2.ClientRepo,
+		testing_client.Confidential(authClientID, authClientSec, testing_client.RedirectURIs(authRedirectURI), testing_client.Scope("openid profile")),
+		// first-party クライアント : consent をスキップする検証用。
+		testing_client.Public(
+			authFirstPartyClientID, testing_client.FirstParty,
+			testing_client.RedirectURIs(authRedirectURI), testing_client.Scope("openid profile idmagic.admin"),
+		),
+	)
 	if authn != nil {
-		_ = userRepo.Save(context.Background(), &userdomain.User{
-			ID: authn.UserID, PreferredUsername: "alice",
-			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-		})
+		seedUsers(t, deps.UserRepo, activeUser(authn.UserID, "alice"))
+		deps.AuthnResolver = &fakeAuthnResolver{ctx: authn}
 	}
 	if consent != nil {
-		_ = consentRepo.Save(context.Background(), tenancydomain.DefaultTenantID, consent)
-	}
-	e := echo.New()
-	emitted := &[]spec.DomainEvent{}
-	deps := serverDeps{
-		Issuer: "http://test",
-		Emit:   func(e spec.DomainEvent) { *emitted = append(*emitted, e) },
-		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, ConsentRepo: consentRepo,
-			RequestStore: oauth2memory.NewAuthorizationRequestStore(), CodeStore: oauth2memory.NewAuthorizationCodeStore(), PARStore: oauth2memory.NewPARStore(),
-		},
-		UserRepo: userRepo,
-	}
-	if authn != nil {
-		deps.AuthnResolver = &fakeAuthnResolver{ctx: authn}
+		if err := deps.OAuth2.ConsentRepo.Save(context.Background(), tenancydomain.DefaultTenantID, consent); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for _, option := range options {
 		option(&deps)
 	}
-	registerOAuth2Server(e, deps)
-	return e, emitted
+	return newOAuth2Echo(deps), emitted
 }
 
 func authorizeQuery(extra url.Values) url.Values {

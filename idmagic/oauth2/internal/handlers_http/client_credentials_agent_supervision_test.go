@@ -12,11 +12,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -25,34 +22,24 @@ import (
 //spec:covers EX-OAUTH2-050-01, EX-OAUTH2-050-02: /token の client_credentials は Supervised な Agent へ unauthorized_client を返してトークンを発行せず、同じ配線で autonomous な Agent には発行する。
 func TestTokenClientCredentials_supervisedAgent_rejected(t *testing.T) {
 	ctx := context.Background()
-	now := time.Now().UTC()
 
 	f := newTokenServer(t)
 	// 共有シークレットのクライアントは区分より前に認証方式で拒否される (REQ-OAUTH2-055)。
 	key := seedPrivateKeyJWTAgentClient(t, f)
-	if err := f.userRepo.Save(ctx, &userdomain.User{
-		ID: "owner-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner-1",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed owner: %v", err)
-	}
-	saveAgent := func(t *testing.T, kind idmdomain.AgentKind) {
+	bindActiveAgent(t, f.userRepo, f.agentRepo, "agent-1", agentClientID)
+	setKind := func(t *testing.T, kind idmdomain.AgentKind) {
 		t.Helper()
-		if err := f.agentRepo.Save(ctx, &agentdomain.Agent{
-			ID: "agent-1", TenantID: tenancydomain.DefaultTenantID, Name: "agent-1",
-			Kind: kind, OwnerUserID: "owner-1", Status: idmdomain.AgentStatusActive,
-			CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatalf("seed agent: %v", err)
+		agent, err := f.agentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, "agent-1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		changed := *agent
+		changed.Kind = kind
+		if err := f.agentRepo.Save(ctx, &changed); err != nil {
+			t.Fatal(err)
 		}
 	}
-	saveAgent(t, idmdomain.AgentKindAutonomous)
-	if _, err := f.agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
-		AgentID: "agent-1", ClientID: agentClientID, CreatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed binding: %v", err)
-	}
+	setKind(t, idmdomain.AgentKindAutonomous)
 
 	requestToken := func(t *testing.T) (int, map[string]any) {
 		t.Helper()
@@ -70,7 +57,7 @@ func TestTokenClientCredentials_supervisedAgent_rejected(t *testing.T) {
 		t.Fatalf("autonomous agent: status=%d body=%v", code, body)
 	}
 
-	saveAgent(t, idmdomain.AgentKindSupervised)
+	setKind(t, idmdomain.AgentKindSupervised)
 	code, body := requestToken(t)
 	if code == http.StatusOK {
 		t.Fatalf("expected a supervised agent to need human approval, got %d %v", code, body)
@@ -80,7 +67,7 @@ func TestTokenClientCredentials_supervisedAgent_rejected(t *testing.T) {
 	}
 
 	// 区分が既知の値でなければ承認が必要な側へ倒す。
-	saveAgent(t, idmdomain.AgentKind("mystery"))
+	setKind(t, idmdomain.AgentKind("mystery"))
 	if code, body := requestToken(t); code == http.StatusOK || body["error"] != "unauthorized_client" {
 		t.Fatalf("expected an unknown kind to fail closed, got %d %v", code, body)
 	}

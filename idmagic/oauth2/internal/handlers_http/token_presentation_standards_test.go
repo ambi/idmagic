@@ -24,30 +24,18 @@ import (
 	"maps"
 	"math/big"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
-	"github.com/labstack/echo/v5"
-
-	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -66,7 +54,6 @@ const (
 	tpUserID         = "user_alice"
 	tpUserEmail      = "alice@example.test"
 	tpUserName       = "Alice Example"
-	tpPassword       = "token-presentation-password-1234"
 	tpVerifier       = "token-presentation-standards-pkce-verifier-0123456789"
 	tpUserInfoPath   = "/userinfo"
 	tpIntrospectPath = "/introspect"
@@ -91,129 +78,36 @@ type tpFixture struct {
 // 配線が無い結果を区別できない。
 func newTokenPresentationFixture(t *testing.T) *tpFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	secretHash := oauthdomain.HashClientSecret(tpClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tpClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{tpRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantClientCredentials,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "openid profile email offline_access read",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	// 他クライアント所有のトークンを作るための 2 つ目のクライアント。
-	otherHash := oauthdomain.HashClientSecret(tpOtherSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tpOtherClientID, ClientSecretHash: &otherHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{tpRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantClientCredentials,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "openid profile offline_access read",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	// 内省を要求するリソースサーバー。トークンを発行しないので、内省の応答が
-	// 「自分が発行したものだから返せた」ではないことがこの分離で読める。
-	rsHash := oauthdomain.HashClientSecret(tpRSSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tpRSClientID, ClientSecretHash: &rsHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{tpRedirectURI},
-		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "read",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	subjectDN := tpMTLSSubjectDN
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: tpMTLSClientID, ClientType: spec.ClientConfidential,
-		RedirectURIs: []string{tpRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantClientCredentials,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodTlsClientAuth,
-		TlsClientAuthSubjectDN:   &subjectDN,
-		Scope:                    "openid profile read",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-
-	hasher := testingpasswords.NewHasher()
-	passwordHash, err := hasher.Hash(tpPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	email := tpUserEmail
-	name := tpUserName
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: tpUserID, PreferredUsername: tpUsername, PasswordHash: passwordHash,
-		Name: &name, Email: &email, EmailVerified: true,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(tpIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-
-	refreshTokens := oauth2.NewMemoryModule().RefreshStore
+	deps := newServerDeps(t, tpIssuer)
 	events := &eventRecorder{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     tpIssuer,
-		TenantRepo: tenants,
-		Emit:       events.record,
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore:               oauth2.NewMemoryModule().RequestStore,
-			CodeStore:                  oauth2.NewMemoryModule().CodeStore,
-			PARStore:                   oauth2.NewMemoryModule().PARStore,
-			RefreshStore:               refreshTokens,
-			McpResourceServerRepo:      oauth2.NewMemoryModule().McpResourceServerRepo,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			DpopReplayStore:            oauth2.NewMemoryModule().DpopReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
-		},
-		UserRepo:          users,
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-		AuthnResolver:     sessionManager,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
+	deps.Emit = events.record
+	sessions := deps.useSessions()
+	name := tpUserName
+	seedUsers(t, deps.UserRepo, activeUser(tpUserID, tpUsername, withVerifiedEmail(tpUserEmail), func(u *userdomain.User) { u.Name = &name }))
+	issuing := testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantClientCredentials)
+	subjectDN := tpMTLSSubjectDN
+	seedClients(
+		t, deps.OAuth2.ClientRepo,
+		testing_client.Confidential(tpClientID, tpClientSecret, issuing, testing_client.Scope("openid profile email offline_access read")),
+		// 他クライアント所有のトークンを作るための 2 つ目のクライアント。
+		testing_client.Confidential(tpOtherClientID, tpOtherSecret, issuing, testing_client.Scope("openid profile offline_access read")),
+		// 内省を要求するリソースサーバー。トークンを発行しないので、内省の応答が
+		// 「自分が発行したものだから返せた」ではないことがこの分離で読める。
+		testing_client.Confidential(
+			tpRSClientID, tpRSSecret,
+			testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope("read"),
+		),
+		testing_client.Confidential(
+			tpMTLSClientID, "",
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantClientCredentials), testing_client.Scope("openid profile read"),
+			func(c *oauthdomain.OAuth2Client) {
+				c.ClientSecretHash = nil
+				c.TokenEndpointAuthMethod, c.TlsClientAuthSubjectDN = oauthdomain.AuthMethodTlsClientAuth, &subjectDN
+			},
+		),
+	)
 	return &tpFixture{
-		base: server.URL + "/realms/default", refreshTokens: refreshTokens, events: events, sessions: sessionManager,
+		base: startOAuth2Server(t, deps).URL + defaultRealmBase, refreshTokens: deps.OAuth2.RefreshStore, events: events, sessions: sessions,
 	}
 }
 

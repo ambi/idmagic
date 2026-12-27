@@ -31,24 +31,12 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
-	"github.com/labstack/echo/v5"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
-	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -64,7 +52,6 @@ const (
 	nigRedirectURI      = "https://console.example/cb"
 	nigUsername         = "alice"
 	nigUserID           = "user_alice"
-	nigPassword         = "non-interactive-password-1234"
 	nigScope            = "openid profile payments"
 	nigDetailType       = spec.ApprovedOperationDetailType
 	nigVerifier         = "non-interactive-grant-standards-pkce-verifier-0123456789"
@@ -101,117 +88,35 @@ type nigFixture struct {
 // 登録簿も配線しておらず、本項目の 8 件の標準要件がその配線ごと観測できないためである。
 func newNonInteractiveGrantFixture(t *testing.T) *nigFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	secretHash := oauthdomain.HashClientSecret(nigClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: nigClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{nigRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-			spec.GrantDeviceCode, spec.GrantCiba,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    nigScope,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	assertionKey := testing_clientauth.NewPrivateKeyJWT(t, nigAssertionClientID)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: nigAssertionClientID, ClientType: spec.ClientConfidential,
-		RedirectURIs: []string{nigRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantDeviceCode, spec.GrantCiba,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS:                     assertionKey.JWKS(),
-		Scope:                    "openid profile",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: nigNoOpenIDClientID, ClientSecretHash: &secretHash,
-		ClientType:               spec.ClientConfidential,
-		GrantTypes:               []spec.GrantType{spec.GrantDeviceCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    "profile",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-
-	hasher := testing_passwords.NewHasher()
-	passwordHash, err := hasher.Hash(nigPassword)
-	if err != nil {
-		t.Fatalf("seed password: %v", err)
-	}
-	email := "alice@example.com"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: nigUserID, PreferredUsername: nigUsername, PasswordHash: passwordHash,
-		Email: &email, EmailVerified: true,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
-	detailTypes := oauth2.NewMemoryModule().AuthzDetailTypeRepo
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	signer := oauth2.NewJWTSigner(nigIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	devices := oauth2.NewMemoryModule().DeviceCodeStore
-	approvals := oauth2.NewMemoryModule().ApprovalRequestStore
-	counted := &nigCountingApprovalStore{ApprovalRequestStore: approvals}
-
+	deps := newServerDeps(t, nigIssuer)
 	events := &eventRecorder{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     nigIssuer,
-		TenantRepo: tenants,
-		Contract:   spec.CurrentRuntimeContract(),
-		Emit:       events.record,
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore:    oauth2.NewMemoryModule().RequestStore,
-			CodeStore:       oauth2.NewMemoryModule().CodeStore,
-			PARStore:        oauth2.NewMemoryModule().PARStore,
-			RefreshStore:    oauth2.NewMemoryModule().RefreshStore,
-			DeviceCodeStore: devices, ApprovalRequestStore: counted,
-			AuthzDetailTypeRepo:        detailTypes,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			// 本番の組み立て (cmd/idmagic/server.go) と同じく、id_token_hint の
-			// 検証器はトークン署名器そのものである。
-			IDTokenHintVerifier: signer,
-		},
-		UserRepo:          users,
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-		AuthnResolver:     sessionManager,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
+	deps.Emit = events.record
+	sessions := deps.useSessions()
+	approvals := deps.OAuth2.ApprovalRequestStore
+	counted := &nigCountingApprovalStore{ApprovalRequestStore: approvals}
+	deps.OAuth2.ApprovalRequestStore = counted
+	seedUsers(t, deps.UserRepo, activeUser(nigUserID, nigUsername, withVerifiedEmail("alice@example.com")))
+	assertionKey := testing_clientauth.NewPrivateKeyJWT(t, nigAssertionClientID)
+	seedClients(
+		t, deps.OAuth2.ClientRepo,
+		testing_client.Confidential(
+			nigClientID, nigClientSecret, testing_client.RedirectURIs(nigRedirectURI),
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantDeviceCode, spec.GrantCiba),
+			testing_client.Scope(nigScope),
+		),
+		testing_client.PrivateKeyJWT(
+			nigAssertionClientID, assertionKey.JWKS(), testing_client.RedirectURIs(nigRedirectURI),
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantDeviceCode, spec.GrantCiba),
+		),
+		testing_client.Confidential(
+			nigNoOpenIDClientID, nigClientSecret,
+			testing_client.Grants(spec.GrantDeviceCode), testing_client.Scope("profile"),
+		),
+	)
+	server := startOAuth2Server(t, deps)
 	return &nigFixture{
-		server: server, base: server.URL + "/realms/default", assertionKey: assertionKey,
-		devices: devices, approvals: approvals, counted: counted, events: events, sessions: sessionManager,
+		server: server, base: server.URL + defaultRealmBase, assertionKey: assertionKey,
+		devices: deps.OAuth2.DeviceCodeStore, approvals: approvals, counted: counted, events: events, sessions: sessions,
 	}
 }
 

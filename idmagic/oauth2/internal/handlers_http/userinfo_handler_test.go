@@ -24,17 +24,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
-
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -48,33 +42,21 @@ type fakeIntrospector struct {
 
 //spec:covers REQ-CLAIMMAPPING-001: UserInfo の HTTP 経路は RP の対応付けだけを公開し、未対応付け属性を漏らさない。
 func TestUserInfoAppliesClientClaimMappingPolicy(t *testing.T) {
-	now := time.Now().UTC()
 	nickname, secret := "ally", "do-not-release"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		Attributes: map[string]userdomain.AttributeValue{
+	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: "user-alice", Scope: "openid", ClientID: "claim-client"}}
+	deps := newUserInfoDeps(t, intro, activeUser("user-alice", "alice", func(user *userdomain.User) {
+		user.Attributes = map[string]userdomain.AttributeValue{
 			"nickname": {Type: idmdomain.AttributeTypeString, String: &nickname},
 			"secret":   {Type: idmdomain.AttributeTypeString, String: &secret},
-		},
-		CreatedAt: now, UpdatedAt: now,
-	})
-	clients := memory.NewClientRepository()
-	clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "claim-client",
-		ClaimPolicy: &claimdomain.ClaimMappingPolicy{
+		}
+	}))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential("claim-client", "secret", func(client *oauthdomain.OAuth2Client) {
+		client.ClaimPolicy = &claimdomain.ClaimMappingPolicy{
 			NameID: claimdomain.NameIdConfiguration{Format: "sub", SourceAttribute: "user_id"},
 			Rules:  []claimdomain.ClaimMappingRule{{ClaimType: "alias", Source: claimdomain.ClaimSourceUserAttribute, SourceKey: "nickname", Required: true}},
-		},
-		CreatedAt: now,
-	})
-	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: "user-alice", Scope: "openid", ClientID: "claim-client"}}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", UserRepo: users, TokenIntrospector: intro,
-		OAuth2: oauth2.Module{ClientRepo: clients},
-	})
+		}
+	}))
+	e := newOAuth2Echo(deps)
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/userinfo", http.NoBody)
 	request.Header.Set("Authorization", "Bearer access-token")
 	response := httptest.NewRecorder()
@@ -157,24 +139,13 @@ func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
 	jwk := rsaJWK(&key.PublicKey)
 	jkt := rsaJWKThumbprint(t, jwk)
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
-		CreatedAt: now, UpdatedAt: now,
-	})
-
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
 		Active: true, Sub: "user_alice", Scope: "openid profile",
 		ClientID:         "demo-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: jkt},
 	}}
 
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", UserRepo: userRepo,
-		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
-		TokenIntrospector: intro,
-	})
+	e := newUserInfoServer(t, intro, nil)
 
 	call := func(authHeader, proof string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/realms/default/userinfo", http.NoBody)
@@ -233,27 +204,15 @@ func TestUserInfoDPoPHTUUsesTenantPrefix(t *testing.T) {
 	jwk := rsaJWK(&key.PublicKey)
 	jkt := rsaJWKThumbprint(t, jwk)
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_bob", PreferredUsername: "bob", TenantID: "acme",
-		CreatedAt: now, UpdatedAt: now,
-	})
-
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
 		Active: true, Sub: "user_bob", Scope: "openid", ClientID: "tenant-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: jkt},
 	}}
 
-	// "acme" テナントを返す TenantRepository をその場で組む。
-	tenantRepo := newSingleTenantRepo()
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     "http://test",
-		TenantRepo: tenantRepo, UserRepo: userRepo,
-		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
-		TokenIntrospector: intro,
-	})
+	deps := newServerDeps(t, "http://test", "acme")
+	deps.TokenIntrospector = intro
+	seedUsers(t, deps.UserRepo, activeUser("user_bob", "bob", func(user *userdomain.User) { user.TenantID = "acme" }))
+	e := newOAuth2Echo(deps)
 
 	htu := "http://test/realms/acme/userinfo"
 	proof := signDPoPProof(t, key, jwk, htu, "jti-acme", "atoken", now)
@@ -267,53 +226,6 @@ func TestUserInfoDPoPHTUUsesTenantPrefix(t *testing.T) {
 		t.Fatalf("tenant-prefixed userinfo status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
-
-// newSingleTenantRepo は指定 ID の Active テナントだけを返す最小の TenantRepository。
-type singleTenantRepo struct {
-	tenant *tenancydomain.Tenant
-}
-
-func newSingleTenantRepo() *singleTenantRepo {
-	now := time.Now().UTC()
-	return &singleTenantRepo{tenant: &tenancydomain.Tenant{
-		ID: "acme", Realm: "acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now,
-	}}
-}
-
-func (r *singleTenantRepo) FindByID(_ context.Context, id string) (*tenancydomain.Tenant, error) {
-	if r.tenant.ID == id {
-		return r.tenant, nil
-	}
-	if id == tenancydomain.DefaultTenantID {
-		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
-	}
-	return nil, nil
-}
-
-func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenancydomain.Tenant, error) {
-	if r.tenant.Realm == realm {
-		return r.tenant, nil
-	}
-	if realm == tenancydomain.DefaultRealm {
-		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
-	}
-	return nil, nil
-}
-
-func (r *singleTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {
-	return []*tenancydomain.Tenant{r.tenant}, nil
-}
-
-func (r *singleTenantRepo) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
-	all, err := r.FindAll(ctx)
-	return tenantports.PageTenants(all, page), err
-}
-
-func (r *singleTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
-func (r *singleTenantRepo) Update(context.Context, string, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
-	panic("unexpected mutation in read-only tenant fixture")
-}
-func (r *singleTenantRepo) Delete(_ context.Context, _ string) error { return nil }
 
 // fakeDenylist は AccessToken denylist を任意の jti セットで再現する。
 type fakeDenylist struct {
@@ -332,25 +244,22 @@ func (f *fakeDenylist) IsRevoked(_ context.Context, jti string, _ time.Time) (bo
 	return f.revoked[jti], nil
 }
 
+// newUserInfoDeps は、アクセストークンの内省結果を intro に固定した依存を返す。
+func newUserInfoDeps(t *testing.T, intro *fakeIntrospector, users ...*userdomain.User) serverDeps {
+	t.Helper()
+	deps := newServerDeps(t, "http://test")
+	deps.TokenIntrospector = intro
+	seedUsers(t, deps.UserRepo, users...)
+	return deps
+}
+
 func newUserInfoServer(t *testing.T, intro *fakeIntrospector, denylist *fakeDenylist) *echo.Echo {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: "alice",
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-	e := echo.New()
-	deps := serverDeps{
-		Issuer: "http://test", UserRepo: userRepo,
-		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
-		TokenIntrospector: intro,
-	}
+	deps := newUserInfoDeps(t, intro, activeUser("user_alice", "alice"))
 	if denylist != nil {
 		deps.OAuth2.AccessTokenDenylist = denylist
 	}
-	registerOAuth2Server(e, deps)
-	return e
+	return newOAuth2Echo(deps)
 }
 
 // assertNoUserInfoClaims は、拒否された UserInfo 応答が主体の識別子とクレームを
@@ -536,24 +445,13 @@ func TestUserInfoDPoPAcceptsES256Proof(t *testing.T) {
 	jwk := ecJWK(t, &key.PublicKey)
 	jkt := ecJWKThumbprint(t, jwk)
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_carol", PreferredUsername: "carol", TenantID: tenancydomain.DefaultTenantID,
-		CreatedAt: now, UpdatedAt: now,
-	})
-
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
 		Active: true, Sub: "user_carol", Scope: "openid profile",
 		ClientID:         "demo-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: jkt},
 	}}
 
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", UserRepo: userRepo,
-		OAuth2:            oauth2.Module{DpopReplayStore: memory.NewDpopReplayStore()},
-		TokenIntrospector: intro,
-	})
+	e := newOAuth2Echo(newUserInfoDeps(t, intro, activeUser("user_carol", "carol")))
 
 	call := func(proof string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/realms/default/userinfo", http.NoBody)
@@ -580,5 +478,3 @@ func TestUserInfoDPoPAcceptsES256Proof(t *testing.T) {
 		t.Fatalf("wrong ES256 jkt: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }
-
-func (r *singleTenantRepo) Discard(context.Context, string) error { return nil }

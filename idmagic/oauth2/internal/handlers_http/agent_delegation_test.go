@@ -15,17 +15,15 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -43,7 +41,7 @@ const (
 
 type delegationFixture struct {
 	e          *echo.Echo
-	consents   *oauth2memory.ConsentRepository
+	consents   oauthports.ConsentRepository
 	quotas     tenantports.QuotaRepository
 	signer     *oauth2.JWTSigner
 	credential *testing_clientauth.PrivateKeyJWT
@@ -61,18 +59,16 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	deps := newServerDeps(t, delegationIssuer)
+	events := deps.captureEvents()
+	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewMemoryModule().QuotaRepo}
+	// 代行のトークンの使用は MCP サーバーの割当も確かめる (REQ-OAUTH2-116)。ここでは割当を持つ状態にする。
+	deps.RelationChecker = permittedRelations{}
+	deps.AuthnResolver = authentication.DemoHeaderResolver{}
 	for _, id := range []string{"owner-1", "alice", "bob", "admin"} {
-		if err := users.Save(ctx, &userdomain.User{
-			ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id,
-			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},
-			Roles:     delegationRoles(id),
-			CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		seedUsers(t, deps.UserRepo, activeUser(id, id, func(u *userdomain.User) { u.Roles = delegationRoles(id) }))
 	}
-	agents := idmanagement.NewMemoryModule().AgentRepo
+	agents := deps.IdManagement.AgentRepo
 	for _, agent := range []*agentdomain.Agent{
 		{ID: delegationAgentID, Name: "Order bot", Status: idmdomain.AgentStatusActive},
 		{ID: "agent-stopped", Name: "Stopped bot", Status: idmdomain.AgentStatusDisabled},
@@ -91,53 +87,13 @@ func newDelegationFixture(t *testing.T) *delegationFixture {
 		t.Fatal(err)
 	}
 	credential := testing_clientauth.NewPrivateKeyJWT(t, delegationClientID)
-	clients := oauth2memory.NewClientRepository()
-	clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: delegationClientID,
-		ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{spec.GrantTokenExchange}, TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS: credential.JWKS(), Scope: "read write", FapiProfile: oauthdomain.FapiNone, CreatedAt: now,
-	})
-	resources := oauth2memory.NewMcpResourceServerRepository()
-	resources.Seed(&oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-orders", Resource: delegationResource, Name: "Orders API", TenantID: tenancydomain.DefaultTenantID,
-		Scopes: []string{"read", "write"}, State: oauthdomain.McpResourceServerActive,
-	})
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(delegationIssuer, keyStore)
-	tenancyModule := tenancy.NewMemoryModule()
-	if err := tenancyModule.TenantRepo.Save(ctx, &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	consents := oauth2memory.NewConsentRepository()
-	events := &[]spec.DomainEvent{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     delegationIssuer,
-		TenantRepo: tenancyModule.TenantRepo,
-		Tenancy:    tenancy.Module{QuotaRepo: tenancyModule.QuotaRepo},
-		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: consents, RefreshStore: oauth2memory.NewRefreshTokenStore(),
-			AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(), McpResourceServerRepo: resources,
-			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
-		},
-		// 代行のトークンの使用は MCP サーバーの割当も確かめる (REQ-OAUTH2-116)。ここでは割当を持つ状態にする。
-		RelationChecker:   permittedRelations{},
-		IdManagement:      idmanagement.Module{AgentRepo: agents, UserRepo: users},
-		UserRepo:          users,
-		AuthnResolver:     authentication.DemoHeaderResolver{},
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-	})
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.PrivateKeyJWT(
+		delegationClientID, credential.JWKS(), testing_client.Grants(spec.GrantTokenExchange), testing_client.Scope("read write"),
+	))
+	seedMcpServers(t, deps.OAuth2.McpResourceServerRepo, activeMcpServer("rs-orders", delegationResource, "read", "write"))
 	return &delegationFixture{
-		e: e, consents: consents, quotas: tenancyModule.QuotaRepo, signer: signer, credential: credential, events: events,
+		e: newOAuth2Echo(deps), consents: deps.OAuth2.ConsentRepo, quotas: deps.Tenancy.QuotaRepo,
+		signer: deps.signer(t), credential: credential, events: events,
 	}
 }
 

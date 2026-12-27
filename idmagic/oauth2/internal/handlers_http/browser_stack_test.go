@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+
 	"github.com/labstack/echo/v5"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -33,12 +35,10 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -178,15 +178,11 @@ func withOAuth2Clients() stackOption {
 		memory := oauth2.NewMemoryModule()
 		s.Clients = memory.ClientRepo
 		s.McpResourceServers = memory.McpResourceServerRepo
-		secretHash := oauthdomain.HashClientSecret(resourceServerSecret)
 		for _, tenantID := range []string{tenancydomain.DefaultTenantID, stackOtherRealm} {
-			_ = s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-				TenantID: tenantID, ClientID: resourceServerClientID, ClientSecretHash: &secretHash,
-				ClientType:              spec.ClientConfidential,
-				TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-				GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-				CreatedAt:               time.Now().UTC(),
-			})
+			seedClients(s.owner, s.Clients, testing_client.Confidential(
+				resourceServerClientID, resourceServerSecret, testing_client.Tenant(tenantID),
+				testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope(""),
+			))
 		}
 		s.deps.OAuth2.ClientRepo = s.Clients
 		s.deps.OAuth2.AuthzDetailTypeRepo = memory.AuthzDetailTypeRepo
@@ -236,22 +232,12 @@ func withBrowserFlow() stackOption {
 		if s.Refresh == nil {
 			withTokenIssuance()(s)
 		}
-		secretHash := oauthdomain.HashClientSecret(browserClientSecret)
 		for _, tenantID := range []string{tenancydomain.DefaultTenantID, stackOtherRealm} {
-			_ = s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-				TenantID: tenantID, ClientID: browserClientID, ClientSecretHash: &secretHash,
-				ClientType:   spec.ClientConfidential,
-				RedirectURIs: []string{browserRedirectURI},
-				GrantTypes: []spec.GrantType{
-					spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-				},
-				ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-				TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-				Scope:                    "openid profile email offline_access account:read account:write",
-				IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-				FapiProfile:              oauthdomain.FapiNone,
-				CreatedAt:                time.Now().UTC(),
-			})
+			seedClients(s.owner, s.Clients, testing_client.Confidential(
+				browserClientID, browserClientSecret, testing_client.Tenant(tenantID), testing_client.RedirectURIs(browserRedirectURI),
+				testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken),
+				testing_client.Scope("openid profile email offline_access account:read account:write"),
+			))
 		}
 		s.passwords["user"] = stackUserPassword
 	}

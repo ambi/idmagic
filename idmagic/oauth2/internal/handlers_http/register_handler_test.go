@@ -9,22 +9,19 @@ import (
 	"strings"
 	"testing"
 
+	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
-
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
-
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
 
 type registerFixture struct {
 	e          *echo.Echo
-	clientRepo *oauth2memory.OAuth2ClientRepository
+	clientRepo oauthports.OAuth2ClientRepository
 	quotaRepo  tenantports.QuotaRepository
 	events     *[]spec.DomainEvent
 }
@@ -42,7 +39,7 @@ func TestRegisterClientRedirectURIFragments(t *testing.T) {
 		{name: "encoded_number_sign", redirect: "https://app.example/cb%23path?x=%23query&y=1", wantStatus: http.StatusCreated},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fix := newRegisterServer()
+			fix := newRegisterServer(t)
 			tenantID := tenancydomain.DefaultTenantID
 			redirectURIs := []string{"https://app.example/another", tc.redirect}
 			payload, err := json.Marshal(map[string][]string{"redirect_uris": redirectURIs})
@@ -100,7 +97,7 @@ func TestRegisterClientRejectsIncompatibleIDTokenAlgorithms(t *testing.T) {
 		{name: "fapi-ps256", alg: "PS256", profile: "fapi_2_security_profile", accept: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			fix := newRegisterServer()
+			fix := newRegisterServer(t)
 			metadata := map[string]any{
 				"redirect_uris":              []string{"https://app.example/cb"},
 				"token_endpoint_auth_method": "tls_client_auth", "tls_client_auth_subject_dn": "CN=rp",
@@ -138,38 +135,18 @@ func TestRegisterClientRejectsIncompatibleIDTokenAlgorithms(t *testing.T) {
 	}
 }
 
-func newRegisterServer() registerFixture {
-	clientRepo := oauth2memory.NewClientRepository()
-	tenantModule := tenancy.NewMemoryModule()
-	events := &[]spec.DomainEvent{}
-	e := echo.New()
-	deps := serverDeps{
-		Issuer:     "http://test",
-		TenantRepo: tenantModule.TenantRepo,
-		Tenancy:    tenantModule,
-		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
-		OAuth2:     oauth2.Module{ClientRepo: clientRepo},
-	}
-	_ = deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID:     tenancydomain.DefaultTenantID,
-		Realm:  tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	})
-
-	registerOAuth2Server(e, deps)
-
-	return registerFixture{
-		e:          e,
-		clientRepo: clientRepo,
-		quotaRepo:  tenantModule.QuotaRepo,
-		events:     events,
-	}
+func newRegisterServer(t *testing.T) registerFixture {
+	t.Helper()
+	deps := newServerDeps(t, "http://test")
+	deps.Tenancy = tenancy.NewMemoryModule()
+	events := deps.captureEvents()
+	return registerFixture{e: newOAuth2Echo(deps), clientRepo: deps.OAuth2.ClientRepo, quotaRepo: deps.Tenancy.QuotaRepo, events: events}
 }
 
 //spec:covers EX-OAUTH2-016-01: 動的クライアント登録は client_id を採番して client_secret と一緒に一度だけ返し、ClientRegistered を発行する。
 //verify:operation RegisterClient: 201 の client ID、secret、認証方式の JSON 応答と不正な要求の 400
 func TestRegisterClientAPI(t *testing.T) {
-	fix := newRegisterServer()
+	fix := newRegisterServer(t)
 
 	t.Run("Register_Succeeds", func(t *testing.T) {
 		payload := `{
@@ -323,7 +300,7 @@ func assertRegisteredEvent(t *testing.T, events []spec.DomainEvent, clientID str
 
 //spec:covers REQ-OAUTH2-016: post_logout_redirect_uris を省いた登録の応答は、null でなく空の配列を返す。
 func TestRegisterClientReturnsEmptyPostLogoutRedirectURIs(t *testing.T) {
-	fix := newRegisterServer()
+	fix := newRegisterServer(t)
 	req := httptest.NewRequest(http.MethodPost, "/realms/default/register", strings.NewReader(`{
 		"client_type": "public",
 		"redirect_uris": ["https://app.example/cb"]
@@ -348,7 +325,7 @@ func TestRegisterClientReturnsEmptyPostLogoutRedirectURIs(t *testing.T) {
 func TestRegisterClientRejectsSsfScopes(t *testing.T) {
 	for _, scope := range []string{"ssf.read", "openid ssf.manage", "ssf.unknown"} {
 		t.Run(scope, func(t *testing.T) {
-			fix := newRegisterServer()
+			fix := newRegisterServer(t)
 			raw, err := json.Marshal(map[string]any{"redirect_uris": []string{"https://app.example/cb"}, "scope": scope})
 			if err != nil {
 				t.Fatal(err)

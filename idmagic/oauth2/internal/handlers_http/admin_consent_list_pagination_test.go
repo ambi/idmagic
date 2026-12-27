@@ -9,16 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/labstack/echo/v5"
 )
@@ -26,25 +19,11 @@ import (
 // newAdminConsentPaginationHandler は既存 newAdminConsentHandler と異なり PaginationCodec を
 // 設定する。既存 helper は Deps.PaginationCodec が nil のままなので cursor pagination の
 // テストには使えない。
-func newAdminConsentPaginationHandler(t *testing.T) (*echo.Echo, *oauth2memory.ConsentRepository) {
+func newAdminConsentPaginationHandler(t *testing.T) (*echo.Echo, oauthports.ConsentRepository) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	consents := oauth2memory.NewConsentRepository()
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:          "http://idp.test",
-		Emit:            func(spec.DomainEvent) {},
-		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:        users,
-		OAuth2:          oauth2.Module{ConsentRepo: consents},
-		AuthnResolver:   authentication.DemoHeaderResolver{},
-	})
-	return e, consents
+	deps := newAdminServerDeps(t)
+	deps.PaginationCodec = support.NewCursorCodec([]byte("test-pagination-secret"))
+	return newOAuth2Echo(deps), deps.OAuth2.ConsentRepo
 }
 
 func adminConsentListPageRequest(e interface {
@@ -58,7 +37,7 @@ func adminConsentListPageRequest(e interface {
 	return response
 }
 
-func seedConsent(t *testing.T, repo *oauth2memory.ConsentRepository, userID, clientID string, now time.Time) {
+func seedConsent(t *testing.T, repo oauthports.ConsentRepository, userID, clientID string, now time.Time) {
 	t.Helper()
 	if err := repo.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: userID, ClientID: clientID, Scopes: []string{"openid"},

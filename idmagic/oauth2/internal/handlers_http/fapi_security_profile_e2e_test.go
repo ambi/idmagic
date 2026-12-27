@@ -13,7 +13,6 @@ package handlers_http_test
 // 変更が緑のまま通ってしまう。
 
 import (
-	"context"
 	stdcrypto "crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -23,27 +22,14 @@ import (
 	"io"
 	"math/big"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v5"
-
-	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 const (
@@ -53,7 +39,6 @@ const (
 	fpScope       = "openid profile read"
 	fpUsername    = "alice"
 	fpUserID      = "user_alice"
-	fpPassword    = "fapi-profile-password-1234"
 	fpVerifier    = "fapi-profile-pkce-verifier-01234567890123456"
 
 	// 2 つのクライアントは `fapi_profile` 以外がすべて同じである。どちらも
@@ -69,94 +54,24 @@ type fpFixture struct {
 
 func newFapiProfileFixture(t *testing.T) *fpFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
 	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwks := map[string]any{"keys": []any{map[string]any{
-		"kty": "RSA", "kid": "fapi-profile-key",
-		"n": base64.RawURLEncoding.EncodeToString(signingKey.N.Bytes()),
-		"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(signingKey.PublicKey.E)).Bytes()),
-	}}}
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	seed := func(clientID string, profile oauthdomain.FapiProfile) {
-		_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-			TenantID: tenancydomain.DefaultTenantID,
-			ClientID: clientID, ClientType: spec.ClientConfidential,
-			RedirectURIs: []string{fpRedirectURI},
-			GrantTypes: []spec.GrantType{
-				spec.GrantAuthorizationCode, spec.GrantClientCredentials,
-			},
-			ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-			TokenEndpointAuthMethod:  oauthdomain.AuthMethodPrivateKeyJwt,
-			Scope:                    fpScope,
-			JWKS:                     jwks,
-			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-			FapiProfile:              profile,
-			CreatedAt:                now,
-			UpdatedAt:                now,
-		})
+	deps := newServerDeps(t, fpIssuer)
+	deps.useSessions()
+	seedUsers(t, deps.UserRepo, activeUser(fpUserID, fpUsername))
+	for clientID, profile := range map[string]oauthdomain.FapiProfile{
+		fpFapiClientID:  oauthdomain.FapiSecurityProfileV2,
+		fpPlainClientID: oauthdomain.FapiNone,
+	} {
+		seedClients(t, deps.OAuth2.ClientRepo, testing_client.PrivateKeyJWT(
+			clientID, rsaJWKS("fapi-profile-key", &signingKey.PublicKey),
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantClientCredentials), testing_client.Scope(fpScope),
+			func(c *oauthdomain.OAuth2Client) { c.FapiProfile = profile },
+		))
 	}
-	seed(fpFapiClientID, oauthdomain.FapiSecurityProfileV2)
-	seed(fpPlainClientID, oauthdomain.FapiNone)
-
-	hasher := testingpasswords.NewHasher()
-	passwordHash, err := hasher.Hash(fpPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: fpUserID, PreferredUsername: fpUsername, PasswordHash: passwordHash,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(fpIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     fpIssuer,
-		TenantRepo: tenants,
-		Contract:   spec.CurrentRuntimeContract(),
-		OAuth2: oauth2.Module{
-			ClientRepo:   clients,
-			ConsentRepo:  oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore: oauth2.NewMemoryModule().RequestStore,
-			CodeStore:    oauth2.NewMemoryModule().CodeStore,
-			PARStore:     oauth2.NewMemoryModule().PARStore,
-			RefreshStore: oauth2.NewMemoryModule().RefreshStore,
-			// DPoP の検証はこのストアが無いと丸ごと飛ばされる。送信者制約を
-			// 観測する標準要件が 1 つも読めなくなるので、必ず渡す。
-			DpopReplayStore:            oauth2.NewMemoryModule().DpopReplayStore,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
-			McpResourceServerRepo:      oauth2.NewMemoryModule().McpResourceServerRepo,
-			TokenIssuer:                signer,
-			TokenIntrospector:          signer,
-		},
-		UserRepo:      users,
-		AuthnResolver: sessionManager,
-		KeyStore:      keyStore,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
-	return &fpFixture{base: server.URL + fpRealmPath, signingKey: signingKey}
+	return &fpFixture{base: startOAuth2Server(t, deps).URL + fpRealmPath, signingKey: signingKey}
 }
 
 // authorize は 1 つのクライアントで `/authorize` を 1 度叩き、状態と本文を返す。

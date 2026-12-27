@@ -5,7 +5,6 @@ package handlers_http_test
 // グラントの分岐より前でその判定を通していることを見る。
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
@@ -13,15 +12,11 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
-	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 const (
@@ -42,52 +37,23 @@ var agentClientGrants = []spec.GrantType{
 // 拒否が認証方式だけから来ることを保つ。
 func seedActiveAgent(t *testing.T, f tokenFixture) {
 	t.Helper()
-	ctx := context.Background()
-	now := time.Now().UTC()
-	if err := f.userRepo.Save(ctx, &userdomain.User{
-		ID: "owner-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner-1",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed owner: %v", err)
-	}
-	if err := f.agentRepo.Save(ctx, &agentdomain.Agent{
-		ID: "agent-1", TenantID: tenancydomain.DefaultTenantID, Name: "agent-1",
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner-1", Status: idmdomain.AgentStatusActive,
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed agent: %v", err)
-	}
-	if _, err := f.agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
-		AgentID: "agent-1", ClientID: agentClientID, CreatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed binding: %v", err)
-	}
+	bindActiveAgent(t, f.userRepo, f.agentRepo, "agent-1", agentClientID)
 }
 
-func seedSharedSecretAgentClient(f tokenFixture, method oauthdomain.TokenEndpointAuthMethod) {
-	hash := oauthdomain.HashClientSecret(agentClientSecret)
-	f.clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: agentClientID, ClientSecretHash: &hash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{"https://app.example/cb"},
-		GrantTypes: agentClientGrants, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: method, Scope: "openid profile",
-		FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	})
+func seedSharedSecretAgentClient(t *testing.T, f tokenFixture, method oauthdomain.TokenEndpointAuthMethod) {
+	t.Helper()
+	seedClients(t, f.clientRepo, testing_client.Confidential(
+		agentClientID, agentClientSecret, testing_client.AuthMethod(method), testing_client.Grants(agentClientGrants...),
+	))
 }
 
 // seedPrivateKeyJWTAgentClient は private_key_jwt のクライアントを作り、その署名鍵を返す。
 func seedPrivateKeyJWTAgentClient(t *testing.T, f tokenFixture) *testing_clientauth.PrivateKeyJWT {
 	t.Helper()
 	credential := testing_clientauth.NewPrivateKeyJWT(t, agentClientID)
-	f.clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: agentClientID,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{"https://app.example/cb"},
-		GrantTypes: agentClientGrants, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS:                    credential.JWKS(), Scope: "openid profile",
-		FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	})
+	seedClients(t, f.clientRepo, testing_client.PrivateKeyJWT(
+		agentClientID, credential.JWKS(), testing_client.Grants(agentClientGrants...),
+	))
 	return credential
 }
 
@@ -141,7 +107,7 @@ func TestAgentBoundSharedSecretClientIsRefusedOnEveryGrant(t *testing.T) {
 		oauthdomain.AuthMethodClientSecretBasic, oauthdomain.AuthMethodClientSecretPost,
 	} {
 		f := newTokenServer(t)
-		seedSharedSecretAgentClient(f, method)
+		seedSharedSecretAgentClient(t, f, method)
 		seedActiveAgent(t, f)
 
 		for grant, form := range grantForms() {
@@ -174,7 +140,7 @@ func TestAgentClientSwitchedToSharedSecretAfterBindingIsRefused(t *testing.T) {
 		t.Fatalf("前提が壊れている: 切り替え前の発行が status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	seedSharedSecretAgentClient(f, oauthdomain.AuthMethodClientSecretPost)
+	seedSharedSecretAgentClient(t, f, oauthdomain.AuthMethodClientSecretPost)
 	after := grantForms()["token_exchange"]
 	after.Set("client_id", agentClientID)
 	after.Set("client_secret", agentClientSecret)

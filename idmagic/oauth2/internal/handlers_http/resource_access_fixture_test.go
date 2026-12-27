@@ -19,6 +19,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -82,17 +83,11 @@ func newResourceAccessFixture(t *testing.T, limiter rlports.RateLimiter, extra .
 
 func (f *resourceAccessFixture) saveResource(t *testing.T, id, resource string, change func(*oauthdomain.McpResourceServer)) {
 	t.Helper()
-	now := time.Now().UTC()
-	server := &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: id, Resource: resource, Name: id,
-		Scopes: []string{"tools:read"}, State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
-	}
+	server := activeMcpServer(id, resource, "tools:read")
 	if change != nil {
 		change(server)
 	}
-	if err := f.McpResourceServers.Save(t.Context(), server); err != nil {
-		t.Fatal(err)
-	}
+	seedMcpServers(t, f.McpResourceServers, server)
 }
 
 // changeResource は登録済みの接続先を書き換える。
@@ -113,14 +108,10 @@ func (f *resourceAccessFixture) addKeyClient(t *testing.T, clientID string) {
 	t.Helper()
 	credential := testing_clientauth.NewPrivateKeyJWT(t, clientID)
 	f.credentials[clientID] = credential
-	if err := f.Clients.Save(t.Context(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ClientType: spec.ClientConfidential,
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials, spec.GrantTokenExchange, spec.GrantCiba},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt, JWKS: credential.JWKS(),
-		Scope: "openid tools:read", FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedClients(t, f.Clients, testing_client.PrivateKeyJWT(
+		clientID, credential.JWKS(),
+		testing_client.Grants(spec.GrantClientCredentials, spec.GrantTokenExchange, spec.GrantCiba), testing_client.Scope("openid tools:read"),
+	))
 }
 
 // addAgent は Agent と、その Agent が使うクライアントを置いて束縛する。
@@ -146,14 +137,9 @@ func (f *resourceAccessFixture) saveAgent(t *testing.T, tenantID, agentID string
 
 func (f *resourceAccessFixture) addSecretClient(t *testing.T, tenantID, clientID, secret string) {
 	t.Helper()
-	now, hash := time.Now().UTC(), oauthdomain.HashClientSecret(secret)
-	if err := f.Clients.Save(t.Context(), &oauthdomain.OAuth2Client{
-		TenantID: tenantID, ClientID: clientID, ClientType: spec.ClientConfidential,
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, ClientSecretHash: &hash,
-		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedClients(t, f.Clients, testing_client.Confidential(
+		clientID, secret, testing_client.Tenant(tenantID), testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope(""),
+	))
 }
 
 func (f *resourceAccessFixture) serve(request *http.Request) (*httptest.ResponseRecorder, map[string]any) {

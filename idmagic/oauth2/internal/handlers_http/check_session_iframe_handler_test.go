@@ -12,13 +12,10 @@ import (
 	"testing"
 	"time"
 
-	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
-
-	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-
 	"github.com/ambi/idmagic/idmagic/authentication"
+	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
-
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"

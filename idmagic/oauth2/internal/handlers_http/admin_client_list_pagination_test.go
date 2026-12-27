@@ -1,7 +1,6 @@
 package handlers_http_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,43 +8,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/labstack/echo/v5"
 )
 
 // newAdminOAuth2ClientPaginationHandler は既存 newAdminOAuth2ClientHandler と異なり
 // PaginationCodec を設定する。既存 helper は Deps.PaginationCodec が nil のままなので
 // cursor pagination のテストには使えない。
-func newAdminOAuth2ClientPaginationHandler(t *testing.T) (*echo.Echo, *oauth2memory.OAuth2ClientRepository) {
+func newAdminOAuth2ClientPaginationHandler(t *testing.T) (*echo.Echo, oauthports.OAuth2ClientRepository) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	clients := oauth2memory.NewClientRepository()
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:          "http://idp.test",
-		Emit:            func(spec.DomainEvent) {},
-		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		UserRepo:        users,
-		OAuth2:          oauth2.Module{ClientRepo: clients},
-		AuthnResolver:   authentication.DemoHeaderResolver{},
-	})
-	return e, clients
+	deps := newAdminServerDeps(t)
+	deps.PaginationCodec = support.NewCursorCodec([]byte("test-pagination-secret"))
+	return newOAuth2Echo(deps), deps.OAuth2.ClientRepo
 }
 
 func adminClientListPageRequest(e interface {
@@ -59,16 +36,9 @@ func adminClientListPageRequest(e interface {
 	return response
 }
 
-func seedOAuth2Client(t *testing.T, repo *oauth2memory.OAuth2ClientRepository, clientID string, now time.Time) {
+func seedOAuth2Client(t *testing.T, repo oauthports.OAuth2ClientRepository, clientID string, now time.Time) {
 	t.Helper()
-	repo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ClientType: spec.ClientPublic,
-		RedirectURIs:            []string{"https://" + clientID + ".example/callback"},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile: oauthdomain.FapiNone, CreatedAt: now,
-	})
+	seedClients(t, repo, testing_client.Public(clientID, func(c *oauthdomain.OAuth2Client) { c.CreatedAt = now }))
 }
 
 func decodeClientListBody(t *testing.T, body []byte) []map[string]any {

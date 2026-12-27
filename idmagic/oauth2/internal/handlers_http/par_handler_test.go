@@ -15,12 +15,9 @@ import (
 	"testing"
 	"time"
 
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
 )
@@ -31,30 +28,16 @@ const (
 	parRedirectURI  = "https://app.example.com/cb"
 )
 
-func newPARTestServer(t *testing.T) *echo.Echo {
+func newPARTestServer(t *testing.T, options ...func(*serverDeps)) *echo.Echo {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret(parClientSecret)
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: parClientID, ClientSecretHash: &secretHash,
-		ClientType:              spec.ClientConfidential,
-		RedirectURIs:            []string{parRedirectURI},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                   "openid profile",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               time.Now().UTC(),
-	})
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", OAuth2: oauth2.Module{
-			ClientRepo: clientRepo,
-			PARStore:   oauth2memory.NewPARStore(), RequestStore: oauth2memory.NewAuthorizationRequestStore(), CodeStore: oauth2memory.NewAuthorizationCodeStore(),
-		},
-	})
-	return e
+	deps := newServerDeps(t, "http://test")
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		parClientID, parClientSecret, testing_client.RedirectURIs(parRedirectURI), testing_client.Scope("openid profile"),
+	))
+	for _, option := range options {
+		option(&deps)
+	}
+	return newOAuth2Echo(deps)
 }
 
 func postPAR(t *testing.T, e *echo.Echo, form url.Values) (status int, requestURI string) {
@@ -140,25 +123,7 @@ func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 	if err := store.Save(context.Background(), rec); err != nil {
 		t.Fatalf("seed PAR: %v", err)
 	}
-	// PARStore を差し替えた Deps で再 Register。
-	e := echo.New()
-	clientRepo := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret(parClientSecret)
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: parClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{parRedirectURI},
-		GrantTypes:    []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, FapiProfile: oauthdomain.FapiNone,
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, Scope: "openid",
-		CreatedAt: time.Now().UTC(),
-	})
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", OAuth2: oauth2.Module{
-			ClientRepo: clientRepo,
-			PARStore:   store, RequestStore: oauth2memory.NewAuthorizationRequestStore(), CodeStore: oauth2memory.NewAuthorizationCodeStore(),
-		},
-	})
+	e := newPARTestServer(t, func(deps *serverDeps) { deps.OAuth2.PARStore = store })
 	out := getAuthorize(e, url.Values{"request_uri": {rec.RequestURI}, "client_id": {parClientID}})
 	if out.Code == http.StatusSeeOther ||
 		!bytes.Contains(out.Body.Bytes(), []byte(`"error":"invalid_request_uri"`)) {
@@ -167,25 +132,8 @@ func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 }
 
 func TestPushAuthorizationRequestUsesOperationContextAfterClientAbort(t *testing.T) {
-	clientRepo := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret(parClientSecret)
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: parClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{parRedirectURI},
-		GrantTypes:    []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, FapiProfile: oauthdomain.FapiNone,
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, Scope: "openid",
-		CreatedAt: time.Now().UTC(),
-	})
 	store := &ctxCheckingPARStore{PARStore: oauth2memory.NewPARStore()}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", OAuth2: oauth2.Module{
-			ClientRepo: clientRepo,
-			PARStore:   store, RequestStore: oauth2memory.NewAuthorizationRequestStore(), CodeStore: oauth2memory.NewAuthorizationCodeStore(),
-		},
-	})
+	e := newPARTestServer(t, func(deps *serverDeps) { deps.OAuth2.PARStore = store })
 
 	form := url.Values{
 		"client_id":             {parClientID},
