@@ -294,6 +294,38 @@ func TestEnvoyDoesNotRetryAfterOnePermit(t *testing.T) {
 	}
 }
 
+//spec:covers REQ-MCPGATEWAY-007, REQ-MCPGATEWAY-042: 実物の Envoy の背後でも、従来のバージョンの要求は許可したものだけが変わらずに上流へ届き、知らない方法は届かない
+func TestEnvoyForwardsPermittedLegacyRequests(t *testing.T) {
+	f := newEnvoyFixture(t)
+	legacy := func(body string) *http.Response {
+		return postBody(t, f.url+"/mcp", "", body, func(r *http.Request) {
+			r.Header.Set("Mcp-Protocol-Version", "2025-11-25")
+			r.Header.Del("Mcp-Method")
+			r.Header.Del("Mcp-Name")
+			r.Header.Set("Mcp-Session-Id", "session-1")
+		})
+	}
+	body := `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"read_document","arguments":{"document_id":"d1"}}}`
+	if response := legacy(body); response.StatusCode != http.StatusOK {
+		t.Fatalf("permitted status = %d", response.StatusCode)
+	}
+	calls := f.upstreamCalls()
+	if len(calls) != 1 || calls[0].body != body || calls[0].headers.Get("Mcp-Session-Id") != "session-1" {
+		t.Fatalf("upstream calls = %+v", calls)
+	}
+	for _, refused := range []string{
+		`{"jsonrpc":"2.0","id":8,"method":"resources/list"}`,
+		`{"jsonrpc":"2.0","method":"notifications/roots/list_changed"}`,
+	} {
+		if response := legacy(refused); response.StatusCode != http.StatusNotFound {
+			t.Fatalf("%s: status = %d", refused, response.StatusCode)
+		}
+	}
+	if len(f.upstreamCalls()) != 1 {
+		t.Fatal("a refused request reached the upstream")
+	}
+}
+
 func toolCallBody(tool, documentID string) string {
 	return fmt.Sprintf(`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":%q,"arguments":{"document_id":%q},`+
 		`"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}`, tool, documentID)

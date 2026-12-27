@@ -53,7 +53,6 @@ export function startDocumentServer(
       });
       return server;
     },
-    { legacy: "reject" },
   );
   const server = Bun.serve({
     hostname: "127.0.0.1", port, idleTimeout: 0,

@@ -445,7 +445,7 @@ func TestProtocolRejections(t *testing.T) {
 	request.Header.Set("Mcp-Protocol-Version", "2025-11-25")
 	response, body = do(t, request)
 	failure, _ := body["error"].(map[string]any)
-	if response.StatusCode != http.StatusBadRequest || errorCode(body) != mcpgatewaydomain.CodeUnsupportedVersion || !strings.Contains(body2string(failure), `"supported":["2026-07-28"]`) {
+	if response.StatusCode != http.StatusBadRequest || errorCode(body) != mcpgatewaydomain.CodeUnsupportedVersion || !strings.Contains(body2string(failure), `"supported":["2026-07-28","2025-11-25","2025-06-18"]`) {
 		t.Fatalf("older: status=%d body=%v", response.StatusCode, body)
 	}
 }

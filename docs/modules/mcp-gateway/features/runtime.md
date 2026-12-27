@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 | --- | --- |
-| 責務 | 2026-07-28 バージョンの MCP の要求の解釈、トークンと DPoP の証明の手元の検証、ツールに必要なスコープによる判定、評価する操作の選択、[Gateway の規則](#gateway-の規則)の評価と上限の数え上げ、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
+| 責務 | MCP の要求の解釈、トークンと DPoP の証明の手元の検証、ツールに必要なスコープによる判定、評価する操作の選択、[Gateway の規則](#gateway-の規則)の評価と上限の数え上げ、[リソースアクセスの評価](../../oauth2/features/resource-access.md)の呼び出し、許可した要求の転送、監査ログと指標 |
 | 行為者 | ゲートウェイを配置する運用者、MCP クライアント、McpGateway |
 | 扱わないもの | トークンの発行、割当、主体の判定と、承認の起票と使用は OAuth2 と AccessControl が扱う。Envoy の `ext_proc` と Envoy の構成での一覧の絞り込みと下流向けのトークンの差し替え、業務処理の成功と結果の回収、mTLS に束縛したトークン |
 
@@ -15,7 +15,8 @@
 この文書の要求の解釈、判定、転送は、どちらの構成にも適用する。
 永続の状態は、管理の構成と上流 OAuth を使う構成だけが、ゲートウェイ専用の DB に持つ。
 IdMagic または設定した IdP の公開鍵、使用済みの DPoP の証明の `jti`、上限の回数だけをプロセスのメモリーに持つ。
-対象は [MCP の 2026-07-28 バージョン](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP に固定する。
+対象は [MCP の 2026-07-28 バージョン](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)の Streamable HTTP と、従来のバージョンの 2025-11-25 と 2025-06-18 の Streamable HTTP である。
+従来のバージョンの扱いは [REQ-MCPGATEWAY-042](#req-mcpgateway-042-従来のバージョンの要求は同じ判定を通し変えずに上流へ送る) に示す。
 配置、IdMagic 側の準備、障害時の運用の手順は [MCP ゲートウェイの導入と運用](../../../runbooks/mcp-gateway.md)が扱う。
 
 ## モデル
@@ -80,7 +81,7 @@ IdMagic の拡張とクレームを使う機能は、この構成では使えな
 ### 評価する操作
 
 ゲートウェイは、`tools/call` を `idmagic_mcp_operation`／`invoke`／ツール名の操作として評価する。
-`server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` は、`idmagic_mcp_method`／`access`／方法名の操作として評価する。
+`server/discover`、`initialize`、`notifications/initialized`、`ping`、`tools/list` と、従来のバージョンの通知の `notifications/cancelled` は、`idmagic_mcp_method`／`access`／方法名の操作として評価する。
 誰にどのスコープを許すかは、IdMagic の割当が決めてトークンに載せる（[REQ-OAUTH2-124](../../oauth2/features/token.md#req-oauth2-124-接続先宛てのトークンは要求したスコープを主体と行為者の現在の割当に絞って発行する)）。どのツールにどのスコープが必要かは、Gateway の規則が決める。
 
 ### Gateway の規則
@@ -210,16 +211,39 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - `Content-Type` が `application/json` でないか、`Content-Encoding` が `identity` 以外の場合、McpGateway は、415 を返す。
 - 本文が `max_body_bytes` を超える場合、McpGateway は、413 を返す。
 - 本文が UTF-8 の JSON として不正か、後続のデータを持つ場合、McpGateway は、400 と JSON-RPC の `-32700` を返す。
-- 本文が配列（JSON-RPC のバッチ）であるか、`jsonrpc` が `2.0` でないか、文字列か数の `id` がないか、文字列の `method` がないか、`params` がオブジェクトでない場合、McpGateway は、400 と JSON-RPC の `-32600` を返す。
+- 本文が配列（JSON-RPC のバッチ）であるか、`jsonrpc` が `2.0` でないか、従来のバージョンの通知でないのに文字列か数の `id` がないか、文字列の `method` がないか、`params` がオブジェクトでない場合、McpGateway は、400 と JSON-RPC の `-32600` を返す。
 - 本文のどの階層のオブジェクトでも、大文字と小文字を区別せずに同じになるキーが複数ある場合、McpGateway は、400 と JSON-RPC の `-32600` を返す。
-- `MCP-Protocol-Version`、`Mcp-Method`、`Mcp-Name` のヘッダーが必要なのにないか、複数あるか、本文の値と一致しない場合、McpGateway は、400 と JSON-RPC の `-32020` を返す。
+- 従来のバージョンでない要求で、`MCP-Protocol-Version`、`Mcp-Method`、`Mcp-Name` のヘッダーが必要なのにないか、複数あるか、本文の値と一致しない場合、McpGateway は、400 と JSON-RPC の `-32020` を返す。
 - `Mcp-Name` が `=?base64?...?=` の形の場合、McpGateway は、復号した値を本文と比べる。
-- `params._meta` の `io.modelcontextprotocol/protocolVersion` が `2026-07-28` でない場合、McpGateway は、400、JSON-RPC の `-32022`、`supported` に `2026-07-28` だけを持つ `data` を返す。
-- [評価する操作](#評価する操作)のどの方法でもない場合、McpGateway は、404 と JSON-RPC の `-32601` を返す。
+- `params._meta` の `io.modelcontextprotocol/protocolVersion` が `2026-07-28` でない場合、McpGateway は、400、JSON-RPC の `-32022`、`supported` に `2026-07-28`、`2025-11-25`、`2025-06-18` を持つ `data` を返す。
+- 従来のバージョンでない要求が[評価する操作](#評価する操作)のどの方法でもない場合、McpGateway は、404 と JSON-RPC の `-32601` を返す。
 - この要件のどれかで拒否した場合、McpGateway は、評価を呼ばず、上流へ送らない。
-- **判断**：バッチ、通知、古いバージョンを通さない。2026-07-28 バージョンは一つの本文に一つの要求だけを許し、通知を定めていない。
+- **判断**：バッチを通さない。受け付けるどのバージョンも、一つの本文に一つのメッセージだけを許す。
 - **判断**：キーの重複を拒否する。JSON の実装ごとに先勝ちと後勝ち、大文字と小文字の扱いが異なり、ゲートウェイと上流で別の方法やツール名に読まれると許可の取り違えになる。
 - **例**：EX-MCPGATEWAY-002-01
+
+#### REQ-MCPGATEWAY-042 従来のバージョンの要求は同じ判定を通し、変えずに上流へ送る
+
+- `params._meta` に `io.modelcontextprotocol/protocolVersion` がなく、`MCP-Protocol-Version` のヘッダーがないか、一つだけあって `2026-07-28` でない要求を受けたとき、McpGateway は、従来のバージョンの要求として扱う。
+- 従来のバージョンの `MCP-Protocol-Version` のヘッダーか、`initialize` の `params.protocolVersion` が `2025-11-25` でも `2025-06-18` でもない場合、McpGateway は、REQ-MCPGATEWAY-002 と同じ `-32022` を返す。
+- 従来のバージョンの `initialize` の `params.protocolVersion` が文字列でないか、`MCP-Protocol-Version` のヘッダーと異なる場合、McpGateway は、400 と JSON-RPC の `-32020` を返す。
+- 従来のバージョンの要求が `Mcp-Method` か `Mcp-Name` のヘッダーを持つ場合、McpGateway は、複数あるか本文の値と一致しなければ、400 と JSON-RPC の `-32020` を返す。
+- 従来のバージョンの、`id` がなく `notifications/` で始まる方法の本文を受けたとき、McpGateway は、通知として扱う。
+- 従来のバージョンの要求を受けたとき、McpGateway は、2026-07-28 の要求と同じトークンの検証、スコープと規則の判定、承認、上限を適用し、許可した本文と `MCP-Protocol-Version`、`Mcp-Session-Id` のヘッダーを変えずに上流へ送る。
+- 従来のバージョンの `tools/call` に人の承認が要る場合、McpGateway は、REQ-MCPGATEWAY-014 の URL を宣言しないクライアントと同じ応答を返す。
+- `mode` が `proxy` で、従来のバージョンの要求が[評価する操作](#評価する操作)のどの方法でもない場合、McpGateway は、上流へ送らず、200 と JSON-RPC の `-32601` を返す。
+- `mode` が `proxy` で、従来のバージョンの通知が[評価する操作](#評価する操作)のどの方法でもない場合、McpGateway は、上流へ送らず、本文のない 202 を返す。
+- `mode` が `envoy_ext_authz` で、従来のバージョンの要求か通知が[評価する操作](#評価する操作)のどの方法でもない場合、McpGateway は、404 と JSON-RPC の `-32601` を返す。
+- 従来のバージョンの `tools/list` に上流が 404 を返した場合、McpGateway は、上流の本文を返さず、本文のない 404 を返す。
+- 上流へ送らずに答える構成で、従来のバージョンの `initialize` を許可したとき、McpGateway は、応答の `protocolVersion` に要求のバージョンを載せる。
+- 上流へ送らずに答える構成で、従来のバージョンの通知を許可したとき、McpGateway は、本文のない 202 を返す。
+- **判断**：要求を 2026-07-28 の形に作り直さない。判定した本文と上流が実行する本文を同じに保ち、従来のバージョンだけに対応する上流も使えるようにする。2026-07-28 だけに対応する上流は、従来のバージョンのクライアントから使えない。
+- **判断**：設定なしで受け付ける。判定は本文の方法、ツール名、引数だけで決まり、バージョンで許可が変わらない。
+- **判断**：2025-03-26 以前で始める接続を受け付けない。確かめた製品が使わず、バッチを含むからである。
+- **判断**：`initialize` の後のヘッダーのない要求を拒否しない。仕様はヘッダーを求めるが、付けない主要な製品がある。バージョンは確かめられないが、判定は本文だけで決まるので、許可の範囲は変わらない。
+- **判断**：知らない方法に 404 を返さない。従来のバージョンのクライアントは 404 をセッションの終わりと読み、接続をやり直す。Envoy は 200 を許可と読むので、`envoy_ext_authz` では 404 を保つ。
+- **判断**：上流からクライアントへの要求（elicitation、sampling）への返答は通さない。返答は方法を持たず、REQ-MCPGATEWAY-002 の `-32600` になる。
+- **例**：EX-MCPGATEWAY-042-01
 
 #### REQ-MCPGATEWAY-003 ゲートウェイが許可した要求だけを上流へ送る
 
@@ -346,7 +370,7 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 #### REQ-MCPGATEWAY-024 REST の上流には選んだ操作だけを既存の認可と認証を通して送る
 
 - REST の上流への要求を受けたとき、McpGateway は、既存のトークン検証、必要なスコープ、Gateway の規則、承認と回数の上限を適用する。
-- 準備操作を許可したとき、McpGateway は、`server/discover` と `initialize` にツールだけの能力と `2026-07-28` のバージョンを返し、`notifications/initialized` と `ping` に空の結果を返し、上流もトークン交換も呼ばない。
+- 準備操作を許可したとき、McpGateway は、`server/discover` と `initialize` にツールだけの能力と、従来のバージョンの要求でなければ `2026-07-28` のバージョンを返し、`ping` と、従来のバージョンの通知でない `notifications/initialized` に空の結果を返し、上流もトークン交換も呼ばない。
 - `tools/list` を許可したとき、McpGateway は、選択した操作のうち必要なスコープをトークンが持つものだけを `tools` に、`ttlMs: 0` と `cacheScope: private` を添えて返し、上流もトークン交換も呼ばない。
 - `tools/list` がカーソルを持つか、`tools/call` が未公開のツールまたはスキーマに合わない引数を指定した場合、McpGateway は、200 と JSON-RPC の `-32602` を返し、上流へ送らない。
 - 有効な `tools/call` を許可したとき、McpGateway は、登録した操作のメソッド、パス、クエリ、JSON 本文から要求を作り、固定の `upstream` へ一回だけ送る。
@@ -376,6 +400,12 @@ MCP クライアントは上流の `resource` を宛先としてトークンを�
 - **前提**：実行に人の承認を求めるツールがあり、承認の API が応答できない。
 - **操作**：承認済みの操作を呼ぶ。
 - **結果**：503 になり、上流のツールは実行されない。
+
+#### EX-MCPGATEWAY-042-01 従来のバージョンのクライアントも、割り当てたツールだけを呼び出せる
+
+- **前提**：トークンが `docs.read` だけを持ち、`read_document` に `docs.read`、`write_document` に `docs.write` が必要である。
+- **操作**：クライアントが `2025-11-25` の `initialize` と `notifications/initialized` の後に、`tools/list`、`read_document`、`write_document` を要求する。
+- **結果**：一覧に `read_document` だけがあり、`read_document` は上流で実行され、`write_document` は 403 で上流に届かない。
 
 #### EX-MCPGATEWAY-007-01 Envoy の背後でも不許可の呼び出しは上流へ届かない
 
@@ -570,6 +600,10 @@ IdMagic はトークンと割当を先に判定するので、規則を偽って
 ゲートウェイは状態を認証付き暗号で保護し、改ざんした状態を評価へ渡さない。
 状態は承認リクエストの識別子を運ぶだけで許可を表さず、許可は IdMagic が参照する評価で利用者、クライアント、Agent、登録、明細、引数を照合して決める。
 承認の URL を MCP クライアントが別人に開かせても、ポータルは本人宛ての承認リクエストだけを判断させる。
+
+従来のバージョンの上流は、`Mcp-Session-Id` で利用者の状態を保つことがある。
+ゲートウェイは要求ごとにトークンで判定するが、セッションの識別子と利用者の対応は確かめない。
+利用者ごとの状態をセッションに置く上流には、`downstream` を指定し、上流がトークンの主体とセッションの対応を確かめる。
 
 `Mcp-Param-*` のヘッダーと本文の一致は、ツールのスキーマを持つ上流が検査する。
 ゲートウェイの判断は本文だけを読むので、ヘッダーの値は判断に影響しない。

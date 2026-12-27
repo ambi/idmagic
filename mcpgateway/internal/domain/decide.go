@@ -17,6 +17,9 @@ const (
 // preparationMethods はツールの呼び出しのほかに評価して転送する方法である (REQ-MCPGATEWAY-003)。
 var preparationMethods = []string{"server/discover", "initialize", "notifications/initialized", "ping", "tools/list"}
 
+// cancelledNotification は、従来のバージョンのクライアントが呼び出しを取り消す通知である (REQ-MCPGATEWAY-042)。
+const cancelledNotification = "notifications/cancelled"
+
 // Operation は評価へ渡す組である。
 type Operation struct {
 	ResourceType string
@@ -48,7 +51,7 @@ type Evaluation struct {
 // 準備の方法は idmagic_mcp_method の access で評価し、誰が使えるかは IdMagic の割当が決める。
 func Decide(message Message) Evaluation {
 	if message.Method != MethodToolsCall {
-		if !slices.Contains(preparationMethods, message.Method) {
+		if !slices.Contains(preparationMethods, message.Method) && (!message.Notification() || message.Method != cancelledNotification) {
 			return Evaluation{Kind: MethodNotFound, Reason: "method_not_supported"}
 		}
 		return Evaluation{Kind: EvaluateAndForward, Operation: Operation{ResourceType: methodResourceType, Relation: methodRelation, ResourceID: message.Method}}
