@@ -187,8 +187,8 @@ model MfaEnrollmentPolicy {
 
 @doc("サインインのポリシーの静的なアクセスの条件。どれも最初の実装で実際に評価できる構造化された条件である。`network_allow_cidrs` はクライアントの IP を許可する CIDR と照合し、`reauth_max_age_seconds` は認証またはステップアップの新しさとして評価する。以前の自由入力のネットワークとデバイスのフィールドは廃止した。")
 model AccessCondition {
-  @doc("クライアントの IP が入ってよい CIDR。空は制限なしを意味する。空でなく、クライアントの IP がどれにも入らないか、IP をまったく判別できないときは、リクエストをフェイルクローズで拒否する。")
-  network_allow_cidrs: string[];
+  @doc("クライアントの IP が入ってよい CIDR。空と省略は制限なしを意味する。空でなく、クライアントの IP がどれにも入らないか、IP をまったく判別できないときは、リクエストをフェイルクローズで拒否する。")
+  network_allow_cidrs?: string[];
   reauth_max_age_seconds?: int64;
   @doc("この規則を適用するサインインのリスクの最小の水準。Authentication が一次認証の時点で算出した水準がこれ以上のときだけ規則を評価する。省略した規則はすべてのサインインに適用する。リスクを評価していない認証では、条件を満たすものとして扱う。")
   min_sign_in_risk?: SignInRiskLevelCondition;
