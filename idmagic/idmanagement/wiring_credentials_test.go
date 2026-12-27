@@ -16,7 +16,7 @@ func TestIdentityRoutesRejectMissingCredentialOperations(t *testing.T) {
 	for _, missing := range []string{"purge", "password", "identity", "revocation"} {
 		t.Run(missing, func(t *testing.T) {
 			deps := idmanagement.RouteDeps{
-				UserCredentials:         authentication.NewMemoryModule(nil).UserCredentials(),
+				UserCredentials:         authentication.Module{}.UserCredentials(),
 				ValidateInitialPassword: authentication.ValidateInitialPassword,
 				AccountIdentity:         authentication.AccountIdentity(&support.Authenticator{}),
 				Reactor:                 ignoreRevocation{},
@@ -36,14 +36,14 @@ func TestIdentityRoutesRejectMissingCredentialOperations(t *testing.T) {
 					t.Fatal("identity routes accepted a missing credential operation")
 				}
 			}()
-			idmanagement.NewMemoryModule().RegisterRoutes(echo.New().Group(""), deps)
+			(idmanagement.Module{}).RegisterRoutes(echo.New().Group(""), deps)
 		})
 	}
 }
 
 // 管理 API の外から User を止める操作は、失効の反応器なしでは組み立てられない。
 func TestStoppingCommandsRejectAMissingRevocationReactor(t *testing.T) {
-	module := idmanagement.NewMemoryModule()
+	module := idmanagement.Module{}
 	emit := func(spec.DomainEvent) error { return nil }
 	for name, build := range map[string]func(){
 		"UserLifecycleCommands": func() { module.UserLifecycleCommands(idmanagement.LifecycleDeps{}, emit, nil, "scim") },

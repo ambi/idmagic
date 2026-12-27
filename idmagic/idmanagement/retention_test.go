@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -19,17 +19,16 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy"
 )
 
-// 成果物の保存時刻はメモリの保存先の時計で決まるので、具体型に触れられるこのディレクトリで確かめる。
 // 保持期限の削除のバッチがこの操作を呼ぶことは bootstrap のテストが確かめる。
 //
 //spec:covers EX-IDMANAGEMENT-080-01: 保持期限の削除のバッチが、IdManagement の成果物ストアから保持期限を過ぎた成果物を消し、新しい成果物を残すこと。
 func TestPurgeExpiredCSVArtifactsKeepsArtifactsWithinRetention(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
-	store := idmmemory.NewCSVArtifactStore()
+	store := pgstore.NewCSVArtifactStore(t)
 	ctx := context.Background()
 	put := func(savedAt time.Time) string {
 		t.Helper()
-		metadata, err := store.PutCSVArtifact(ctx, "tenant-a", savedAt, func(output io.Writer) error {
+		metadata, err := store.PutCSVArtifact(ctx, pgstore.ID("tenant-a"), savedAt, func(output io.Writer) error {
 			_, err := io.WriteString(output, "preferred_username\nalice\n")
 			return err
 		})
@@ -41,21 +40,21 @@ func TestPurgeExpiredCSVArtifactsKeepsArtifactsWithinRetention(t *testing.T) {
 	expired := put(now.Add(-idmusecases.CSVArtifactRetention - time.Hour))
 	fresh := put(now.Add(-time.Hour))
 
-	repo := jobs.NewJobRepository()
-	canceler := jobs.NewCanceler(repo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})
+	repo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
+	canceler := jobs.NewCanceler(repo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {})
 	if _, purged, err := (idmanagement.Module{CSVArtifacts: store}).PurgeExpiredCSVArtifacts(ctx, repo, canceler, now); err != nil || !purged {
 		t.Fatalf("purged=%v err=%v", purged, err)
 	}
-	if _, _, err := store.OpenCSVArtifact(ctx, "tenant-a", expired); !errors.Is(err, idmports.ErrCSVArtifactNotFound) {
+	if _, _, err := store.OpenCSVArtifact(ctx, pgstore.ID("tenant-a"), expired); !errors.Is(err, idmports.ErrCSVArtifactNotFound) {
 		t.Fatalf("保持期限を過ぎた成果物が残った: err=%v", err)
 	}
-	if _, _, err := store.OpenCSVArtifact(ctx, "tenant-a", fresh); err != nil {
+	if _, _, err := store.OpenCSVArtifact(ctx, pgstore.ID("tenant-a"), fresh); err != nil {
 		t.Fatalf("新しい成果物が消えた: %v", err)
 	}
 }
 
 type observedRetentionStore struct {
-	*idmmemory.CSVArtifactStore
+	*pgstore.CSVArtifactStore
 	beforeDelete func()
 }
 
@@ -76,8 +75,8 @@ func TestCSVRetentionCancelsExpiredImportsBeforeDeletingInputs(t *testing.T) {
 				t.Run(string(kind)+"/"+string(status), func(t *testing.T) {
 					ctx := context.Background()
 					now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
-					store := idmmemory.NewCSVArtifactStore()
-					repo := jobs.NewJobRepository()
+					store := pgstore.NewCSVArtifactStore(t)
+					repo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
 					enqueue := func(tenant string, jobKind jobsdomain.JobKind, params map[string]string) *jobsdomain.Job {
 						t.Helper()
 						raw, err := json.Marshal(params)
@@ -99,10 +98,10 @@ func TestCSVRetentionCancelsExpiredImportsBeforeDeletingInputs(t *testing.T) {
 					var expiredID, expiredRef, boundaryID, boundaryRef string
 					for _, expired := range []bool{true, false} {
 						savedAt := now.Add(-30 * 24 * time.Hour)
-						tenant := "boundary-tenant"
+						tenant := pgstore.ID("tenant-b")
 						if expired {
 							savedAt = savedAt.Add(-time.Second)
-							tenant = "expired-tenant"
+							tenant = pgstore.ID("tenant-a")
 						}
 						artifact, err := store.PutCSVArtifact(ctx, tenant, savedAt, func(w io.Writer) error {
 							_, err := io.WriteString(w, "preferred_username,email\nalice,alice@example.com\n")
@@ -135,15 +134,15 @@ func TestCSVRetentionCancelsExpiredImportsBeforeDeletingInputs(t *testing.T) {
 							t.Errorf("削除前の期限切れジョブ=%+v err=%v", job, err)
 						}
 					}}
-					canceler := jobs.NewCanceler(repo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})
+					canceler := jobs.NewCanceler(repo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {})
 					deleted, _, err := (idmanagement.Module{CSVArtifacts: observed}).PurgeExpiredCSVArtifacts(ctx, repo, canceler, now)
 					if err != nil || deleted != 1 {
 						t.Fatalf("deleted=%d err=%v", deleted, err)
 					}
-					if _, _, err := store.OpenCSVArtifact(ctx, "expired-tenant", expiredRef); !errors.Is(err, idmports.ErrCSVArtifactNotFound) {
+					if _, _, err := store.OpenCSVArtifact(ctx, pgstore.ID("tenant-a"), expiredRef); !errors.Is(err, idmports.ErrCSVArtifactNotFound) {
 						t.Fatalf("期限切れの入力が残った: %v", err)
 					}
-					if _, _, err := store.OpenCSVArtifact(ctx, "boundary-tenant", boundaryRef); err != nil {
+					if _, _, err := store.OpenCSVArtifact(ctx, pgstore.ID("tenant-b"), boundaryRef); err != nil {
 						t.Fatal(err)
 					}
 					if job, err := repo.Get(ctx, boundaryID); err != nil || job.Status != status {
@@ -165,17 +164,17 @@ func (c failingRetentionCanceler) Cancel(context.Context, string, time.Time) (*j
 func TestCSVRetentionKeepsInputsWhenCancellationFails(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
-	store := idmmemory.NewCSVArtifactStore()
-	artifact, err := store.PutCSVArtifact(ctx, "tenant", now.Add(-31*24*time.Hour), func(w io.Writer) error { _, err := io.WriteString(w, "alice@example.com"); return err })
+	store := pgstore.NewCSVArtifactStore(t)
+	artifact, err := store.PutCSVArtifact(ctx, pgstore.ID("tenant-a"), now.Add(-31*24*time.Hour), func(w io.Writer) error { _, err := io.WriteString(w, "alice@example.com"); return err })
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := jobs.NewJobRepository()
+	repo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
 	params, err := json.Marshal(map[string]string{"artifact_ref": artifact.Ref})
 	if err != nil {
 		t.Fatal(err)
 	}
-	job, _, err := repo.Enqueue(ctx, jobsports.EnqueueInput{TenantID: "tenant", Kind: jobsdomain.KindUserImportPreview, Lane: jobsdomain.LaneBulk, Params: params, Now: now, RunAt: now})
+	job, _, err := repo.Enqueue(ctx, jobsports.EnqueueInput{TenantID: pgstore.ID("tenant-a"), Kind: jobsdomain.KindUserImportPreview, Lane: jobsdomain.LaneBulk, Params: params, Now: now, RunAt: now})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +183,7 @@ func TestCSVRetentionKeepsInputsWhenCancellationFails(t *testing.T) {
 	if _, _, err := module.PurgeExpiredCSVArtifacts(ctx, repo, failingRetentionCanceler{failure}, now); !errors.Is(err, failure) {
 		t.Fatalf("err=%v", err)
 	}
-	reader, _, err := store.OpenCSVArtifact(ctx, "tenant", artifact.Ref)
+	reader, _, err := store.OpenCSVArtifact(ctx, pgstore.ID("tenant-a"), artifact.Ref)
 	if err != nil {
 		t.Fatalf("取り消しに失敗した入力が消えた: %v", err)
 	}
@@ -193,7 +192,7 @@ func TestCSVRetentionKeepsInputsWhenCancellationFails(t *testing.T) {
 	if err != nil || stored.Status != jobsdomain.StatusQueued {
 		t.Fatalf("job=%+v err=%v", stored, err)
 	}
-	canceler := jobs.NewCanceler(repo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})
+	canceler := jobs.NewCanceler(repo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {})
 	if deleted, _, err := module.PurgeExpiredCSVArtifacts(ctx, repo, canceler, now); err != nil || deleted != 1 {
 		t.Fatalf("再実行: deleted=%d err=%v", deleted, err)
 	}
@@ -203,8 +202,8 @@ func TestCSVRetentionKeepsInputsWhenCancellationFails(t *testing.T) {
 func TestCSVRetentionVisitsEveryPageOfImports(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 22, 12, 0, 0, 0, time.UTC)
-	store := idmmemory.NewCSVArtifactStore()
-	artifact, err := store.PutCSVArtifact(ctx, "tenant", now.Add(-31*24*time.Hour), func(w io.Writer) error { _, err := io.WriteString(w, "alice@example.com"); return err })
+	store := pgstore.NewCSVArtifactStore(t)
+	artifact, err := store.PutCSVArtifact(ctx, pgstore.ID("tenant-a"), now.Add(-31*24*time.Hour), func(w io.Writer) error { _, err := io.WriteString(w, "alice@example.com"); return err })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,18 +211,18 @@ func TestCSVRetentionVisitsEveryPageOfImports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repo := jobs.NewJobRepository()
+	repo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
 	for range 201 {
-		if _, _, err := repo.Enqueue(ctx, jobsports.EnqueueInput{TenantID: "tenant", Kind: jobsdomain.KindUserImportPreview, Lane: jobsdomain.LaneBulk, Params: params, Now: now, RunAt: now}); err != nil {
+		if _, _, err := repo.Enqueue(ctx, jobsports.EnqueueInput{TenantID: pgstore.ID("tenant-a"), Kind: jobsdomain.KindUserImportPreview, Lane: jobsdomain.LaneBulk, Params: params, Now: now, RunAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	other, _, err := repo.Enqueue(ctx, jobsports.EnqueueInput{TenantID: "tenant", Kind: jobsdomain.KindNoopEcho, Lane: jobsdomain.LaneDefault, Params: json.RawMessage(`{}`), Now: now, RunAt: now})
+	other, _, err := repo.Enqueue(ctx, jobsports.EnqueueInput{TenantID: pgstore.ID("tenant-a"), Kind: jobsdomain.KindNoopEcho, Lane: jobsdomain.LaneDefault, Params: json.RawMessage(`{}`), Now: now, RunAt: now})
 	if err != nil {
 		t.Fatal(err)
 	}
 	count := 0
-	canceler := jobs.NewCanceler(repo, tenancy.NewMemoryModule().QuotaRepo, func(event spec.DomainEvent) {
+	canceler := jobs.NewCanceler(repo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(event spec.DomainEvent) {
 		if _, ok := event.(*jobsdomain.JobCanceled); ok {
 			count++
 		}
@@ -231,7 +230,7 @@ func TestCSVRetentionVisitsEveryPageOfImports(t *testing.T) {
 	if deleted, _, err := (idmanagement.Module{CSVArtifacts: store}).PurgeExpiredCSVArtifacts(ctx, repo, canceler, now); err != nil || deleted != 1 {
 		t.Fatalf("deleted=%d err=%v", deleted, err)
 	}
-	all, err := repo.ListByTenantAndKinds(ctx, "tenant", []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 0)
+	all, err := repo.ListByTenantAndKinds(ctx, pgstore.ID("tenant-a"), []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 0)
 	if err != nil || len(all) != 201 {
 		t.Fatalf("jobs=%d err=%v", len(all), err)
 	}
