@@ -39,6 +39,7 @@ import (
 	tokendomain "github.com/ambi/idmagic/idmagic/oauth2/internal/token/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -687,10 +688,7 @@ const refusalTokenHTU = "http://test/realms/default/token"
 //
 //spec:covers EX-OAUTH2-010-02: iat が 60 秒以上古い DPoP 証明を付けた交換は拒否され、
 func TestTokenStaleDPoPProofIssuesNothingAndLeavesCodeUnredeemed(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := rsaJWK(&key.PublicKey)
 	fixture := newRefusalServer(t)
 	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
@@ -716,10 +714,7 @@ func TestTokenStaleDPoPProofIssuesNothingAndLeavesCodeUnredeemed(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-010-03: 同一 jti の DPoP 証明を再使用した 2 回目の交換は拒否され、
 func TestTokenReplayedDPoPJTIIssuesNoSecondToken(t *testing.T) {
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := rsaJWK(&key.PublicKey)
 	fixture := newRefusalServer(t)
 	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
@@ -766,10 +761,7 @@ const refusalAssertionClientID = "fapi-assertion-app"
 // その署名鍵を返す。
 func seedPrivateKeyJWTClient(t *testing.T, fixture *refusalFixture) *rsa.PrivateKey {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	seedClients(t, fixture.clients, testing_client.PrivateKeyJWT(refusalAssertionClientID, rsaJWKS("key-1", &key.PublicKey)))
 	return key
 }

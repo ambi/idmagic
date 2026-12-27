@@ -1,7 +1,6 @@
 package handlers_http_test
 
 import (
-	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
 	"io"
@@ -11,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -24,10 +24,7 @@ type exchDPoPKey struct {
 
 func newExchDPoPKey(t *testing.T) exchDPoPKey {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := resourceTestJWK(&key.PublicKey)
 	return exchDPoPKey{key: key, jwk: jwk, jkt: resourceTestJKT(t, jwk)}
 }

@@ -30,6 +30,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -132,10 +133,7 @@ func signDPoPProof(t *testing.T, key *rsa.PrivateKey, jwk map[string]any, htu, j
 //spec:covers EX-OAUTH2-045-01, EX-OAUTH2-045-02, EX-OAUTH2-045-03: 提示したアクセストークンの ath を持つ proof だけが保護リソースで受理され、ath を欠く proof も別トークンの ath を持つ proof も invalid_token になる。
 func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
 	now := time.Now().UTC()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := rsaJWK(&key.PublicKey)
 	jkt := rsaJWKThumbprint(t, jwk)
 
@@ -184,10 +182,7 @@ func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
 	mustReject("ath of another access token", call("DPoP atoken", otherATHProof))
 
 	// 別鍵で署名された proof → 署名検証は通っても jkt が一致せず invalid_token。
-	attacker, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	attacker := testing_rsa.Key(t)
 	attJWK := rsaJWK(&attacker.PublicKey)
 	attProof := signDPoPProof(t, attacker, attJWK, "http://test/realms/default/userinfo", "jti-attacker", "atoken", now)
 	mustReject("wrong jkt", call("DPoP atoken", attProof))
@@ -197,10 +192,7 @@ func TestUserInfoDPoPHTUUsesTenantPrefix(t *testing.T) {
 	// /realms/{tenant}/userinfo にアクセスした場合、DPoP proof の htu に
 	// テナント prefix が含まれていれば受理される (Phase 1 #3 の回帰防止)。
 	now := time.Now().UTC()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := rsaJWK(&key.PublicKey)
 	jkt := rsaJWKThumbprint(t, jwk)
 
@@ -359,10 +351,7 @@ func TestUserInfoMTLSBoundRequiresMatchingThumbprint(t *testing.T) {
 // router 経由の mTLS 検証テストで X-Client-Certificate ヘッダーに用いる。
 func clientCertificateHeader(t *testing.T, commonName string) string {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: commonName},

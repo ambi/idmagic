@@ -22,6 +22,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/idmagic/oauth2/internal/client/cimd_http"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -33,10 +34,7 @@ import (
 //verify:operation PushAuthorizationRequest: CIMD のクライアント認証と PKCE を含む PAR を実行する。
 func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	const redirect, verifier = "https://client.example/callback", "cimd-pkce-verifier-012345678901234567890123456789"
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwks := map[string]any{"keys": []any{map[string]any{
 		"kty": "RSA", "kid": "cimd-key",
 		"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
@@ -116,10 +114,7 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 		"redirect_uri": {redirect}, "code_verifier": {verifier},
 	}
 	// 誤署名を先に送り、認可コードを消費しないことを正しい鍵による成功で観測する。
-	wrongKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	wrongKey := testing_rsa.Key(t)
 	bad := cimdSignedForm(t, s, "/token", tokenForm, clientID, wrongKey, http.StatusUnauthorized)
 	if bad["error"] != "invalid_client" {
 		t.Fatalf("誤署名の結果=%v", bad)

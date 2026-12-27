@@ -34,6 +34,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -338,10 +339,7 @@ func (f *tpFixture) revokeWithHint(
 // 製品の復号と同じく URL エンコードした PEM を渡す。
 func tpClientCertificate(t *testing.T, commonName string) (header, thumbprint string) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: commonName},
@@ -369,10 +367,7 @@ type tpDPoPProofInput struct {
 // tpDPoPKey は DPoP の鍵と、その JWK およびサムプリント (jkt) を作る。
 func tpDPoPKey(t *testing.T) (*rsa.PrivateKey, map[string]any, string) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := map[string]any{
 		"kty": "RSA",
 		"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),

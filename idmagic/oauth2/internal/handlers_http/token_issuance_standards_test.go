@@ -34,6 +34,7 @@ import (
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
 	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -75,10 +76,7 @@ type tiFixture struct {
 // 解決されるためである。解決器を差し替えると、その配線ごと観測できなくなる。
 func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 	t.Helper()
-	assertionKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	assertionKey := testing_rsa.Key(t)
 	// password グラントの拒否が、パスワードの不一致ではなくグラントの不在によると読めるように置く。
 	passwordHash, err := testingpasswords.NewHasher().Hash(tiPassword)
 	if err != nil {
@@ -893,10 +891,7 @@ func TestClientAssertionVerifiesEveryDeclaredElement(t *testing.T) {
 		t.Fatalf("正しいアサーションが拒否された: status=%d body=%s", status, body)
 	}
 
-	otherKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	otherKey := testing_rsa.Key(t)
 	for name, mutate := range map[string]func(map[string]any){
 		"署名が別の鍵":   func(c map[string]any) { c["__wrong_key"] = otherKey },
 		"iss が別の値": func(c map[string]any) { c["iss"] = "someone-else" },
