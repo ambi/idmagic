@@ -27,6 +27,7 @@ type IntrospectionResponse struct {
 	ClientID      string            `json:"client_id,omitempty"`
 	Sub           string            `json:"sub,omitempty"`
 	PrincipalType string            `json:"principal_type,omitempty"`
+	AgentID       string            `json:"agent_id,omitempty"`
 	Aud           []string          `json:"aud,omitempty"`
 	TokenType     string            `json:"token_type,omitempty"`
 	Exp           int64             `json:"exp,omitempty"`
@@ -39,6 +40,8 @@ type IntrospectionResponse struct {
 	// DelegationMode は自律実行と利用者の代理の区別。リソースサーバーが act と
 	// principal 種別から各自で導出し直さずに済むよう、導出済みの値を返す。
 	DelegationMode oauthdomain.DelegationMode `json:"delegation_mode,omitempty"`
+	// FromWAG は、WAG から発行したトークンの応答を宛先の登録のクライアントにだけ返すための標識で、応答に載せない。
+	FromWAG bool `json:"-"`
 }
 
 type IntrospectDeps struct {
@@ -62,8 +65,8 @@ type IntrospectDeps struct {
 	// Users か Clients が nil なら User の判定を行わない。
 	Users      userports.UserRepository
 	UserEpochs ssports.UserRevocationEpochRepository
-	// WAG は外部ワークロードのトークンが記録した発行元と発行ポリシーの現在の状態を引く (REQ-OAUTH2-114)。
-	// nil なら外部ワークロードのトークンを失効として扱う。
+	// WAG は、WAG から発行したトークンが記録した発行元の現在の状態を引く (REQ-OAUTH2-114)。
+	// nil なら WAG から発行したトークンを失効として扱う。
 	WAG oauthports.WAGTrust
 	// Applications は、トークンのクライアントの Application の状態と利用者の割り当てを引く
 	// (REQ-OAUTH2-116)。nil なら Application の判定を行わない。
@@ -76,6 +79,7 @@ type IntrospectDeps struct {
 // いないかを判定する。主な判定は次のとおりである。
 //
 //   - jti が AccessTokenDenylist に載っている (RFC 7009 の明示的な失効)。
+//   - WAG から発行したトークンの発行元が無効か、発行元か対応付けが発行の後に変わった (REQ-OAUTH2-114)。
 //   - クライアントの Application が無効か、利用者の割り当てがない (REQ-OAUTH2-116)。
 //   - 発行時の Agent (agent_chain と agent_id) のどれかが削除済みか Active でないか、その
 //     revocation epoch が issued_at より後へ前進している (REQ-OAUTH2-012)。
@@ -101,15 +105,11 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 		}
 	}
 	tenantID := tenantports.TenantID(ctx)
-	if r.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
-		// 発行元の無効化と設定の変更は、次の照会から発行済みのトークンにも効かせる。
-		if r.WAG == nil || deps.WAG == nil {
-			return true, nil
-		}
-		current, err := deps.WAG.WAGTokenCurrent(ctx, tenantID, r.WAG.ProviderID, r.WAG.PolicyID, r.WAG.ProviderRevision)
-		return !current, err
-	}
 	issuedAt := time.Unix(r.Iat, 0)
+	if r.WAG != nil {
+		// sub は外部主体の不透明な識別子なので、User とクライアントの判定へ渡さない。
+		return wagTokenRevoked(ctx, deps, tenantID, r, issuedAt)
+	}
 	if revoked, err := userRevoked(ctx, deps, tenantID, r.Sub, issuedAt); err != nil || revoked {
 		return revoked, err
 	}
@@ -119,17 +119,8 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 	if deps.AgentRepo == nil {
 		return false, nil
 	}
-	for _, agentID := range oauthdomain.MergeAgentChain([]string{r.AgentID}, r.AgentChain) {
-		agent, err := deps.AgentRepo.FindByID(ctx, tenantID, agentID)
-		if err != nil {
-			return false, err
-		}
-		if agent == nil || !agent.IsActive() {
-			return true, nil
-		}
-		if revoked, err := epochSupersedes(ctx, deps, tenantID, agentID, issuedAt); err != nil || revoked {
-			return revoked, err
-		}
+	if revoked, err := issuingAgentsRevoked(ctx, deps, tenantID, r, issuedAt); err != nil || revoked {
+		return revoked, err
 	}
 	if withdrawn, err := delegationWithdrawn(ctx, deps, tenantID, r, issuedAt); err != nil || withdrawn {
 		return withdrawn, err
@@ -142,6 +133,37 @@ func AccessTokenIsRevoked(ctx context.Context, deps IntrospectDeps, r *oauthport
 		return false, err
 	}
 	return epochSupersedes(ctx, deps, tenantID, bound.ID, issuedAt)
+}
+
+// wagTokenRevoked は、発行元と対応付けが発行の時から変わらず、対応先の Agent が止まっていないかを
+// 確かめる (REQ-OAUTH2-114)。どちらかを確かめられない配線では失効として扱う。
+func wagTokenRevoked(ctx context.Context, deps IntrospectDeps, tenantID string, r *oauthports.IntrospectionResult, issuedAt time.Time) (bool, error) {
+	if deps.WAG == nil || deps.AgentRepo == nil || r.AgentID == "" || !r.WAG.Valid() {
+		return true, nil
+	}
+	current, err := deps.WAG.WAGTokenCurrent(ctx, tenantID, r.WAG.ProviderID, r.WAG.ProviderRevision)
+	if err != nil || !current {
+		return !current, err
+	}
+	return issuingAgentsRevoked(ctx, deps, tenantID, r, issuedAt)
+}
+
+// issuingAgentsRevoked は、発行時の Agent のどれかが削除済みか Active でないか、その失効エポックが発行より
+// 後にあるかを判定する (REQ-OAUTH2-012)。
+func issuingAgentsRevoked(ctx context.Context, deps IntrospectDeps, tenantID string, r *oauthports.IntrospectionResult, issuedAt time.Time) (bool, error) {
+	for _, agentID := range oauthdomain.MergeAgentChain([]string{r.AgentID}, r.AgentChain) {
+		agent, err := deps.AgentRepo.FindByID(ctx, tenantID, agentID)
+		if err != nil {
+			return false, err
+		}
+		if agent == nil || !agent.IsActive() {
+			return true, nil
+		}
+		if revoked, err := epochSupersedes(ctx, deps, tenantID, agentID, issuedAt); err != nil || revoked {
+			return revoked, err
+		}
+	}
+	return false, nil
 }
 
 // userRevoked は、サブジェクトの User がいないか Active でないか、失効エポックが発行より後にあるかを
@@ -368,8 +390,8 @@ func introspectAccessToken(ctx context.Context, deps IntrospectDeps, token strin
 		// (RFC 7662 §2.2)。制約なしの提示形式は Bearer なので、無条件に代入すると
 		// 失効したトークンの応答まで値を運んでしまう。
 		resp.TokenType = oauthdomain.PresentationTokenType(r.SenderConstraint)
-		if r.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
-			resp.PrincipalType = r.PrincipalType
+		if r.WAG != nil {
+			resp.PrincipalType, resp.AgentID, resp.FromWAG = r.PrincipalType, r.AgentID, true
 		}
 		resp.DelegationMode = oauthdomain.DeriveDelegationMode(oauthdomain.DelegationSubject{
 			Sub: r.Sub, ClientID: r.ClientID, PrincipalType: r.PrincipalType, Act: r.Act,

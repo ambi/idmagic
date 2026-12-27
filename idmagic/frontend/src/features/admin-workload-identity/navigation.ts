@@ -1,3 +1,4 @@
+import { tenantURL } from '../../api'
 import { detailURL } from './AdminWorkloadIdentityShared'
 
 const noticeKey = (bundleID: string) => `idmagic:workload-binding-notice:${detailURL(bundleID)}`
@@ -12,4 +13,8 @@ export function takeBundleNotice(bundleID: string): string {
   const message = sessionStorage.getItem(key) ?? ''
   sessionStorage.removeItem(key)
   return message
+}
+
+export function wagDetailURL(providerID: string): string {
+  return tenantURL(`/admin/workload-identity/wag-providers/${encodeURIComponent(providerID)}`)
 }

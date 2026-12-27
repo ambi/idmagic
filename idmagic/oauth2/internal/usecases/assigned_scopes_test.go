@@ -92,12 +92,11 @@ func TestScopeNarrowerIntersectsUserAndAgent(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-124: Agent が主体のトークンは Agent の割当で、外部ワークロードは発行ポリシーの割当で絞り、主体のないクライアントには発行させない。
+//spec:covers REQ-OAUTH2-124: Agent が主体のトークンは Agent の割当で絞り、主体のないクライアントには発行させない。
 func TestScopeNarrowerResolvesThePrincipalLikeTheEvaluation(t *testing.T) {
-	wag := &oauthdomain.WAGIssuance{ProviderID: "iss", PolicyID: "pol", ProviderRevision: 1}
 	both := []string{"docs.read", "docs.write"}
 	narrower := ScopeNarrower{Servers: newFakeMcpResourceServerRepo(docsServer(both...)), Relations: &assignedRelations{scopes: map[string][]string{
-		"agent:a1": {everything}, "wag_policy:" + wag.PolicySubjectID(): {"docs.read"},
+		"agent:a1": {everything}, "agent:a2": {"docs.read"},
 	}}}
 	for name, tc := range map[string]struct {
 		principal ScopePrincipal
@@ -105,7 +104,7 @@ func TestScopeNarrowerResolvesThePrincipalLikeTheEvaluation(t *testing.T) {
 		err       error
 	}{
 		"Agent":       {ScopePrincipal{Sub: "agent-client", ClientID: "agent-client", AgentID: "a1"}, both, nil},
-		"外部ワークロード":    {ScopePrincipal{Sub: "opaque", ClientID: "c", WAG: wag}, []string{"docs.read"}, nil},
+		"WAG の Agent": {ScopePrincipal{Sub: "wag:opaque", AgentID: "a2", AgentChain: []string{"a2"}}, []string{"docs.read"}, nil},
 		"主体のないクライアント": {ScopePrincipal{Sub: "machine", ClientID: "machine"}, nil, ErrNotAssigned},
 	} {
 		got, err := narrower.Narrow(narrowContext(), []string{docsResource}, tc.principal, both)

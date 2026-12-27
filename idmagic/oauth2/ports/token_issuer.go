@@ -13,9 +13,8 @@ import (
 type AccessTokenInput struct {
 	Client *oauthdomain.OAuth2Client
 	Sub    string
-	// ExternalWorkload は WAG の外部主体に対する発行を表す。
-	ExternalWorkload bool
-	// WAG は外部ワークロードのトークンの発行の根拠で、ExternalWorkload のときに必須である。
+	// WAG は、WAG の交換による発行の根拠である。非 nil のとき、Client を持たず、Sub は外部主体の不透明な識別子、
+	// AgentID は対応先の Agent である。
 	WAG              *oauthdomain.WAGIssuance
 	Scopes           []string
 	SenderConstraint *oauthdomain.SenderConstraint

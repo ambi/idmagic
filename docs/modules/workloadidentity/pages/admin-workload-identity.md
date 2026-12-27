@@ -18,7 +18,7 @@ Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼
 | 利用者 | テナント管理者 |
 | 入口 | Agent 一覧のタブ |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | エージェントとワークロード ID 発行元のタブ、発行者またはトラストドメイン、方式と状態、再取得、登録と詳細 |
+| 表示内容 | エージェントとワークロード ID 発行元のタブ、SPIFFE、OIDC、WAG、Claude Managed Agents の発行元の名前、種類、発行者またはトラストドメインと状態、テナント全体の WAG の受け入れ状態と確認付きの変更、再取得、登録と詳細 |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 
@@ -28,8 +28,9 @@ Agent が動く環境（SPIRE、Kubernetes など）が発行する ID を信頼
 
 | 操作 | 起点 | 契機 | 条件 | API | 結果 | 到達先 | データ |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| refresh | ready | 再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles | ワークロード ID 発行元の一覧を更新する | [ワークロード ID 発行元](admin-workload-identity.md) / ready | 対象の識別子と操作の入力値 |
-| wag | ready | WAG 発行元を管理 | 常時 | UI 内の操作 | 移動先を表示する | [WAG 発行元](admin-wag-providers.md) / ready | なし |
+| refresh | ready | 再取得 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles、IdMagic.WorkloadIdentity.Operations.ListWagProviders、IdMagic.WorkloadIdentity.Operations.GetWagSettings | ワークロード ID 発行元の一覧を更新する | [ワークロード ID 発行元](admin-workload-identity.md) / ready | 対象の識別子と操作の入力値 |
+| wagSettings | ready | WAG の受け入れ状態の変更を確認 | 常時 | IdMagic.WorkloadIdentity.Operations.PutWagSettings | テナント全体の受け入れ状態を更新する | [ワークロード ID 発行元](admin-workload-identity.md) / ready | 対象の識別子と操作の入力値 |
+| wagDetail | ready | WAG の発行元の詳細 | 常時 | UI 内の操作 | 移動先を表示する | [WAG 発行元の詳細](admin-wag-provider-detail.md) / ready | なし |
 | create | ready | 登録 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の登録](admin-workload-trust-bundle-create.md) / ready | なし |
 | detail | ready | 詳細 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の詳細](admin-workload-trust-bundle-detail.md) / ready | なし |
 

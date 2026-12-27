@@ -9,9 +9,13 @@ import (
 )
 
 type Querier interface {
+	AdvanceWAGProviderRevision(ctx context.Context, arg AdvanceWAGProviderRevisionParams) (int64, error)
+	AdvanceWAGProviderRevisionByLink(ctx context.Context, arg AdvanceWAGProviderRevisionByLinkParams) (int64, error)
+	CreateWAGAgentLink(ctx context.Context, arg CreateWAGAgentLinkParams) error
 	CreateWAGProvider(ctx context.Context, arg CreateWAGProviderParams) error
 	DeleteAgentWorkloadBinding(ctx context.Context, arg DeleteAgentWorkloadBindingParams) error
 	DeleteExpiredWAGRedemptions(ctx context.Context, arg DeleteExpiredWAGRedemptionsParams) (int64, error)
+	DeleteWAGAgentLink(ctx context.Context, arg DeleteWAGAgentLinkParams) (*WorkloadWagAgentLink, error)
 	DeleteWorkloadTrustBundle(ctx context.Context, arg DeleteWorkloadTrustBundleParams) error
 	EnsureWAGSettings(ctx context.Context, tenantID string) error
 	FindAgentWorkloadBindingByID(ctx context.Context, arg FindAgentWorkloadBindingByIDParams) (*AgentWorkloadBinding, error)
@@ -22,6 +26,8 @@ type Querier interface {
 	FindWorkloadTrustBundleByIssuer(ctx context.Context, arg FindWorkloadTrustBundleByIssuerParams) (*WorkloadTrustBundle, error)
 	GetWAGSettings(ctx context.Context, tenantID string) (*WorkloadWagSetting, error)
 	ListAgentWorkloadBindingsByTrustBundle(ctx context.Context, arg ListAgentWorkloadBindingsByTrustBundleParams) ([]*AgentWorkloadBinding, error)
+	ListWAGAgentLinks(ctx context.Context, arg ListWAGAgentLinksParams) ([]*WorkloadWagAgentLink, error)
+	ListWAGAgentLinksForSubject(ctx context.Context, arg ListWAGAgentLinksForSubjectParams) ([]*WorkloadWagAgentLink, error)
 	ListWAGProviders(ctx context.Context, tenantID string) ([]*WorkloadWagProvider, error)
 	ListWorkloadTrustBundlesByTenant(ctx context.Context, tenantID string) ([]*WorkloadTrustBundle, error)
 	LockWAGSettingsForProviderCreation(ctx context.Context, tenantID string) error
@@ -36,6 +42,7 @@ type Querier interface {
 	ShareWAGProvider(ctx context.Context, arg ShareWAGProviderParams) (*WorkloadWagProvider, error)
 	ShareWAGSettings(ctx context.Context, tenantID string) (*WorkloadWagSetting, error)
 	UpdateAgentWorkloadBindingMapping(ctx context.Context, arg UpdateAgentWorkloadBindingMappingParams) (*AgentWorkloadBinding, error)
+	UpdateWAGAgentLink(ctx context.Context, arg UpdateWAGAgentLinkParams) (*WorkloadWagAgentLink, error)
 	UpdateWAGProvider(ctx context.Context, arg UpdateWAGProviderParams) (int64, error)
 }
 

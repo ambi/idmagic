@@ -36,10 +36,9 @@ type VerifiedWAGClaims struct {
 }
 
 type WAGProviderUpdate struct {
-	Name     *string
-	Keys     WAGKeySource
-	Policies *[]workloaddomain.WAGPolicy
-	Enabled  *bool
+	Name    *string
+	Keys    WAGKeySource
+	Enabled *bool
 }
 
 type WAGKeySource struct {
@@ -55,11 +54,7 @@ func (s WAG) CreateProvider(ctx context.Context, p workloaddomain.WAGProvider, k
 	if p.Profile == "" {
 		p.Profile = workloaddomain.WAGProfileGeneric
 	}
-	policies, err := workloaddomain.AssignWAGPolicyIDs(nil, p.Policies, spec.NewUUIDv4)
-	if err != nil {
-		return nil, err
-	}
-	p.Policies = policies
+	p = p.WithDefaultIdentityClaim()
 	if err := s.configureProvider(ctx, &p, keys); err != nil {
 		return nil, err
 	}
@@ -81,13 +76,6 @@ func (s WAG) UpdateProvider(ctx context.Context, tenantID, id string, in WAGProv
 	}
 	if in.Name != nil {
 		provider.Name = strings.TrimSpace(*in.Name)
-	}
-	if in.Policies != nil {
-		policies, err := workloaddomain.AssignWAGPolicyIDs(provider.Policies, *in.Policies, spec.NewUUIDv4)
-		if err != nil {
-			return nil, err
-		}
-		provider.Policies = policies
 	}
 	if in.Enabled != nil {
 		provider.Enabled = *in.Enabled
@@ -144,7 +132,8 @@ func (s WAG) WAGEnabled(ctx context.Context, tenantID string) (bool, error) {
 }
 
 // VerifyWAG は登録と署名を確かめ、OAuth2 が発行の判定を行うための情報を返す。
-// 拒否理由は監査にだけ使い、検証前の主体は返さない。
+// 拒否理由は監査にだけ使い、検証前の主体は返さない。検証を通り、対応先だけが決まらなかった拒否では、
+// 監査から対応付けを始められるように検証済みの主体も返す。
 func (s WAG) VerifyWAG(ctx context.Context, tenantID, audience, token string, now time.Time) (workloaddomain.VerifiedWAG, string, error) {
 	settings, err := s.Store.Settings(ctx, tenantID)
 	if err != nil {
@@ -204,18 +193,28 @@ func (s WAG) VerifyWAG(ctx context.Context, tenantID, audience, token string, no
 	if provider.AudienceTenant != "" && claims.Strings["aud_tenant"] != provider.AudienceTenant {
 		return result, "audience_tenant_mismatch", nil
 	}
-	result.ExternalSubject = claims.Subject
+	subject := claims.Strings[provider.IdentityClaim]
+	if subject == "" {
+		return result, "identity_claim_missing", nil
+	}
+	result.ExternalSubject = subject
 	result.JTI = claims.JTI
 	result.ExpiresAt = claims.ExpiresAt
 	result.Claims = claims.Strings
-	result.Policies = provider.Policies
-	return result, "", nil
+	// 発行元より後に読む。間に変わった対応付けは、確定時の設定バージョンの照合が拒否する。
+	links, err := s.Store.LinksForSubject(ctx, tenantID, provider.ID, subject)
+	if err != nil {
+		return workloaddomain.VerifiedWAG{}, "", err
+	}
+	link, reason := workloaddomain.SelectWAGAgentLink(links, subject, claims.Strings)
+	result.Link = link
+	return result, reason, nil
 }
 
-// WAGTokenCurrent は、発行済みのトークンが記録した発行元、設定バージョンと発行ポリシーが今も有効かを答える。
-// テナントの受け入れ、発行元の有効性と設定バージョン、同じ ID のポリシーのどれかが崩れていれば偽を返す。
-func (s WAG) WAGTokenCurrent(ctx context.Context, tenantID, providerID, policyID string, revision int64) (bool, error) {
-	if s.Store == nil || providerID == "" || policyID == "" {
+// WAGTokenCurrent は、発行済みのトークンが記録した発行元と設定バージョンが今も有効かを答える。
+// 対応付けの変更も設定バージョンを進めるので、対応付けは読まない。
+func (s WAG) WAGTokenCurrent(ctx context.Context, tenantID, providerID string, revision int64) (bool, error) {
+	if s.Store == nil || providerID == "" {
 		return false, nil
 	}
 	settings, err := s.Store.Settings(ctx, tenantID)
@@ -223,11 +222,7 @@ func (s WAG) WAGTokenCurrent(ctx context.Context, tenantID, providerID, policyID
 		return false, err
 	}
 	provider, err := s.Store.Find(ctx, tenantID, providerID)
-	if err != nil || provider == nil || !provider.Enabled || provider.Revision != revision {
-		return false, err
-	}
-	_, ok := provider.Policy(policyID)
-	return ok, nil
+	return err == nil && provider != nil && provider.Enabled && provider.Revision == revision, err
 }
 
 func (s WAG) CommitWAG(ctx context.Context, verified workloaddomain.VerifiedWAG, now time.Time) (workloaddomain.WAGCommitResult, error) {

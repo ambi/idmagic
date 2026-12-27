@@ -127,7 +127,7 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 
 ## `management`
 
-経路の数：230
+経路の数：232
 
 | 経路 | メソッド |
 | --- | --- |
@@ -332,6 +332,8 @@ API プロセスが飽和すると、優先度の低いクラスから順にリ�
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/disable` | POST |
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/enable` | POST |
 | `/api/admin/v1/workload-identity/trust-bundles/{trust_bundle_id}/refresh` | POST |
+| `/api/admin/v1/workload-identity/wag-agent-links` | GET, POST |
+| `/api/admin/v1/workload-identity/wag-agent-links/{link_id}` | DELETE, PATCH |
 | `/api/admin/v1/workload-identity/wag-providers` | GET, POST |
 | `/api/admin/v1/workload-identity/wag-providers/{provider_id}` | GET, PATCH |
 | `/api/admin/v1/workload-identity/wag-settings` | GET, PUT |

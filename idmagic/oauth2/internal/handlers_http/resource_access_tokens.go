@@ -5,8 +5,6 @@ import (
 	"errors"
 	"time"
 
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -38,7 +36,7 @@ func (r ResourceAccessTokens) IntrospectAccessToken(ctx context.Context, token s
 	if err != nil {
 		return nil, err
 	}
-	if res == nil || !res.Active || res.Sub == "" || res.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+	if res == nil || !res.Active || res.Sub == "" || res.WAG != nil {
 		return nil, nil //nolint:nilnil // 無効なトークンは nil で表し、拒否の種類は呼び出し元が決める。
 	}
 	revoked, err := tokenusecases.AccessTokenIsRevoked(ctx, r.Revocation, res, time.Now().UTC())

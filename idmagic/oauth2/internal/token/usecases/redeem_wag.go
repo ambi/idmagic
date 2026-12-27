@@ -20,11 +20,15 @@ const wagAccessTokenTTL = 60 * time.Second
 type RedeemWAGDeps struct {
 	Trust   oauthports.WAGTrust
 	Servers oauthports.McpResourceServerRepository
-	// Relations はスコープを発行ポリシーの割当で絞る (REQ-OAUTH2-124)。
+	// Relations はスコープを対応先の Agent の割当で絞る (REQ-OAUTH2-124)。
 	Relations accessports.RelationChecker
-	Issuer    oauthports.TokenIssuer
-	Emit      func(spec.DomainEvent)
-	Now       func() time.Time
+	// Agents は対応先の Agent の状態と所有者を読む。読めない配線では発行しない (REQ-OAUTH2-146)。
+	Agents AgentIssuanceDeps
+	// Guardrails は対応先の Agent のガードレールを評価する。要求したクライアントとグラントはこのユースケースが決める。
+	Guardrails AgentGuardrailDeps
+	Issuer     oauthports.TokenIssuer
+	Emit       func(spec.DomainEvent)
+	Now        func() time.Time
 }
 
 type RedeemWAGInput struct {
@@ -44,7 +48,6 @@ type RedeemWAGOutput struct {
 
 func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (RedeemWAGOutput, error) {
 	now := deps.Now()
-	expiresAt := now.Add(wagAccessTokenTTL)
 	event := oauthdomain.WorkloadAuthorizationGrantExchanged{
 		At: now, TenantID: in.TenantID, Outcome: "denied",
 	}
@@ -69,11 +72,11 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	const invalidGrant = "The workload authorization grant was not accepted."
 	const invalidTarget = "The requested resource is not available for this workload authorization grant."
 	const invalidScope = "The requested scopes are not permitted for this workload authorization grant."
-	if deps.Trust == nil || deps.Servers == nil || deps.Issuer == nil {
+	if deps.Trust == nil || deps.Servers == nil || deps.Issuer == nil || deps.Agents.AgentRepo == nil || deps.Agents.UserRepo == nil {
 		return deny("wag_unavailable", "invalid_grant", invalidGrant)
 	}
 	grant, reason, err := deps.Trust.VerifyWAG(ctx, in.TenantID, in.Audience, in.Assertion, now)
-	event.ProviderID = grant.ProviderID
+	event.ProviderID, event.AgentLinkID, event.AgentID = grant.ProviderID, grant.Link.ID, grant.Link.AgentID
 	if grant.ExternalSubject != "" {
 		event.SubjectID = grant.SubjectID()
 		event.ExternalSubject = grant.ExternalSubject
@@ -84,6 +87,10 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	}
 	if reason != "" {
 		return deny(reason, "invalid_grant", invalidGrant)
+	}
+	if reason, err := rejectLinkedAgent(ctx, deps.Agents, grant, now); err != nil {
+		event.Reason = reason
+		return RedeemWAGOutput{}, err
 	}
 	if event.Resource == "" || in.Resource == in.Audience {
 		return deny("invalid_resource", "invalid_target", invalidTarget)
@@ -99,27 +106,19 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	if server.RequiresDPoP() {
 		return deny("sender_constraint_required", "invalid_target", invalidTarget)
 	}
-	policy, reason := selectWAGPolicy(grant, in.Resource)
-	if reason != "" {
-		return deny(reason, "invalid_target", invalidTarget)
-	}
-	if len(in.Scope) > 32*256 {
-		return deny("forbidden_scope", "invalid_scope", invalidScope)
-	}
-	requested := strings.Fields(in.Scope)
-	if in.Scope == "" {
-		requested = policy.DefaultScopes
-	}
-	scopes, ok := allowedWAGScopes(requested, policy.Scopes, server.Scopes, grant.Claims["scope"])
+	scopes, ok := requestedWAGScopes(in.Scope, server.Scopes)
 	if !ok {
 		return deny("forbidden_scope", "invalid_scope", invalidScope)
 	}
+	guardrails := deps.Guardrails
+	guardrails.ClientID, guardrails.GrantType, guardrails.Now = grant.SubjectID(), string(spec.GrantJWTBearer), now
+	issuer := IssuerWithAgentGuardrail(deps.Issuer, guardrails)
+	lifetime := min(int(wagAccessTokenTTL/time.Second), int(server.TokenLifetimeSeconds()))
 	input := oauthports.AccessTokenInput{
-		ExternalWorkload: true, Sub: grant.SubjectID(), Audiences: []string{in.Resource}, Scopes: scopes,
-		ExpiresAt: expiresAt.Unix(),
-		WAG:       &oauthdomain.WAGIssuance{ProviderID: grant.ProviderID, PolicyID: policy.ID, ProviderRevision: grant.ProviderRevision},
+		Sub: grant.SubjectID(), AgentID: grant.Link.AgentID, AgentChain: []string{grant.Link.AgentID},
+		Audiences: []string{in.Resource}, Scopes: scopes, ExpiresAt: now.Unix() + int64(lifetime),
+		WAG: &oauthdomain.WAGIssuance{ProviderID: grant.ProviderID, AgentLinkID: grant.Link.ID, ProviderRevision: grant.ProviderRevision},
 	}
-	// 発行ポリシーの割当に絞る (REQ-OAUTH2-124)。
 	narrower := ScopeNarrower{Servers: deps.Servers, Relations: deps.Relations}
 	if err := narrower.NarrowIssuance(ctx, &input, "invalid_scope"); err != nil {
 		if oe, isOAuth := errors.AsType[*OAuthError](err); isOAuth && oe.Code == "invalid_scope" {
@@ -128,14 +127,26 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 		event.Reason = "assignment_unavailable"
 		return RedeemWAGOutput{}, err
 	}
-	scopes = input.Scopes
-	accessToken, jti, err := deps.Issuer.SignAccessToken(ctx, input)
+	if signed := grant.Claims["scope"]; signed != "" {
+		asserted := strings.Fields(signed)
+		input.Scopes = slices.DeleteFunc(input.Scopes, func(scope string) bool { return !slices.Contains(asserted, scope) })
+		if len(input.Scopes) == 0 {
+			return deny("forbidden_scope", "invalid_scope", invalidScope)
+		}
+	}
+	accessToken, jti, err := issuer.SignAccessToken(ctx, input)
 	if err != nil {
 		event.Reason = "signing_failed"
+		if _, denied := errors.AsType[*OAuthError](err); denied {
+			event.Reason = "guardrail_rejected"
+		}
 		return RedeemWAGOutput{}, err
 	}
+	scopes = input.Scopes
+	// 発行器は、ガードレールの上限が短ければ有効期間を縮める。
+	expiresAt := now.Unix() + int64(min(lifetime, issuer.AccessTokenTTLSeconds()))
 	commitAt := deps.Now()
-	expiresIn := int(expiresAt.Unix() - commitAt.Unix())
+	expiresIn := int(expiresAt - commitAt.Unix())
 	if expiresIn <= 0 {
 		return deny("issuance_expired", "invalid_grant", invalidGrant)
 	}
@@ -150,41 +161,57 @@ func RedeemWAG(ctx context.Context, deps RedeemWAGDeps, in RedeemWAGInput) (Rede
 	event.JTI = jti
 	event.Scopes = scopes
 	event.Outcome = "issued"
+	emit(deps.Emit, &oauthdomain.AccessTokenIssued{
+		At: now, TenantID: in.TenantID, JTI: jti, ClientID: input.Sub, Scopes: scopes,
+		SenderConstraint: senderConstraintTag(nil), AgentID: input.AgentID,
+	})
 	return RedeemWAGOutput{AccessToken: accessToken, TokenType: "Bearer", ExpiresIn: expiresIn, Scope: strings.Join(scopes, " ")}, nil
 }
 
-func selectWAGPolicy(grant workloaddomain.VerifiedWAG, resource string) (*workloaddomain.WAGPolicy, string) {
-	var selected *workloaddomain.WAGPolicy
-	for i := range grant.Policies {
-		policy := &grant.Policies[i]
-		if policy.Resource != resource || slices.ContainsFunc(policy.Claims, func(match workloaddomain.WAGClaimMatch) bool { return grant.Claims[match.Name] != match.Value }) {
-			continue
-		}
-		if selected != nil {
-			return nil, "ambiguous_policy"
-		}
-		selected = policy
+// rejectLinkedAgent は、対応先の Agent が発行を受けられなければ、監査の理由とエラーを返す (REQ-OAUTH2-146)。
+// Agent の状態と所有者の拒否は、対応先のない拒否と同じ応答にし、対応付けの構成を提示者に区別させない。
+func rejectLinkedAgent(ctx context.Context, deps AgentIssuanceDeps, grant workloaddomain.VerifiedWAG, now time.Time) (string, error) {
+	inactive := NewOAuthError("invalid_grant", "The workload authorization grant was not accepted.")
+	if grant.Link.AgentID == "" {
+		return "agent_inactive", inactive
 	}
-	if selected == nil {
-		return nil, "resource_policy_not_matched"
+	agent, err := deps.AgentRepo.FindByID(ctx, grant.TenantID, grant.Link.AgentID)
+	if err != nil {
+		return "agent_lookup_failed", err
 	}
-	return selected, ""
+	if agent == nil || !agent.IsActive() {
+		return "agent_inactive", inactive
+	}
+	ownerActive, err := AgentOwnerIsActive(ctx, deps.UserRepo, deps.GroupRepo, agent)
+	if err != nil {
+		return "agent_lookup_failed", err
+	}
+	if !ownerActive {
+		return "agent_owner_inactive", inactive
+	}
+	if err := RejectAgentIssuanceWithoutApproval(ctx, deps.Emit, agent, grant.SubjectID(), string(spec.GrantJWTBearer), now); err != nil {
+		return "agent_requires_approval", err
+	}
+	return "", nil
 }
 
-func allowedWAGScopes(requested, allowed, resourceScopes []string, signedScopes string) ([]string, bool) {
-	if len(requested) == 0 || len(requested) > 32 {
+// requestedWAGScopes は、割当に絞る前のスコープを返す。省いた要求は接続先のすべてのスコープを求める。
+// 接続先に登録のないスコープを一つでも求めていれば ok は偽になる。
+func requestedWAGScopes(scope string, registered []string) (scopes []string, ok bool) {
+	requested := strings.Fields(scope)
+	if len(requested) == 0 {
+		return slices.Clone(registered), true
+	}
+	if len(requested) > 32 {
 		return nil, false
 	}
-	asserted := strings.Fields(signedScopes)
-	out := make([]string, 0, len(requested))
-	for _, scope := range requested {
-		if !workloaddomain.ValidWAGScope(scope) || !slices.Contains(allowed, scope) || !slices.Contains(resourceScopes, scope) ||
-			(signedScopes != "" && !slices.Contains(asserted, scope)) {
+	for _, name := range requested {
+		if !slices.Contains(registered, name) {
 			return nil, false
 		}
-		if !slices.Contains(out, scope) {
-			out = append(out, scope)
+		if !slices.Contains(scopes, name) {
+			scopes = append(scopes, name)
 		}
 	}
-	return out, true
+	return scopes, true
 }

@@ -17,6 +17,10 @@ func registerWAGRoutes(g *echo.Group, d Deps) {
 	g.POST("/api/admin/v1/workload-identity/wag-providers", d.handleCreateWAGProvider)
 	g.GET("/api/admin/v1/workload-identity/wag-providers/:provider_id", d.handleGetWAGProvider)
 	g.PATCH("/api/admin/v1/workload-identity/wag-providers/:provider_id", d.handleUpdateWAGProvider)
+	g.GET("/api/admin/v1/workload-identity/wag-agent-links", d.handleListWAGAgentLinks)
+	g.POST("/api/admin/v1/workload-identity/wag-agent-links", d.handleCreateWAGAgentLink)
+	g.PATCH("/api/admin/v1/workload-identity/wag-agent-links/:link_id", d.handleUpdateWAGAgentLink)
+	g.DELETE("/api/admin/v1/workload-identity/wag-agent-links/:link_id", d.handleDeleteWAGAgentLink)
 }
 
 type wagSettingsResponse struct {
@@ -36,16 +40,15 @@ type wagProviderCreateRequest struct {
 	JWKS            map[string]any                    `json:"jwks"`
 	JWKSURI         *string                           `json:"jwks_uri"`
 	DiscoverJWKS    *bool                             `json:"discover_jwks"`
-	Policies        []workloaddomain.WAGPolicy        `json:"policies"`
+	IdentityClaim   string                            `json:"identity_claim"`
 }
 
 type wagProviderUpdateRequest struct {
-	Name         *string                     `json:"name"`
-	JWKS         map[string]any              `json:"jwks"`
-	JWKSURI      *string                     `json:"jwks_uri"`
-	DiscoverJWKS *bool                       `json:"discover_jwks"`
-	Policies     *[]workloaddomain.WAGPolicy `json:"policies"`
-	Enabled      *bool                       `json:"enabled"`
+	Name         *string        `json:"name"`
+	JWKS         map[string]any `json:"jwks"`
+	JWKSURI      *string        `json:"jwks_uri"`
+	DiscoverJWKS *bool          `json:"discover_jwks"`
+	Enabled      *bool          `json:"enabled"`
 }
 
 type wagProviderResponse struct {
@@ -56,7 +59,7 @@ type wagProviderResponse struct {
 	JWKSURI         string                            `json:"jwks_uri,omitempty"`
 	IssuerPartition *workloaddomain.WAGClaimMatch     `json:"issuer_partition,omitempty"`
 	AudienceTenant  string                            `json:"audience_tenant,omitempty"`
-	Policies        []workloaddomain.WAGPolicy        `json:"policies"`
+	IdentityClaim   string                            `json:"identity_claim"`
 	Enabled         bool                              `json:"enabled"`
 }
 
@@ -67,7 +70,7 @@ type wagProvidersResponse struct {
 func toWAGProviderResponse(p workloaddomain.WAGProvider) wagProviderResponse {
 	return wagProviderResponse{
 		ID: p.ID, Name: p.Name, Issuer: p.Issuer, Profile: p.Profile, JWKSURI: p.JWKSURI,
-		IssuerPartition: p.IssuerPartition, AudienceTenant: p.AudienceTenant, Policies: p.Policies, Enabled: p.Enabled,
+		IssuerPartition: p.IssuerPartition, AudienceTenant: p.AudienceTenant, IdentityClaim: p.IdentityClaim, Enabled: p.Enabled,
 	}
 }
 
@@ -147,7 +150,7 @@ func (d Deps) handleCreateWAGProvider(c *echo.Context) error {
 	}
 	provider, err := d.WAG.CreateProvider(c.Request().Context(), workloaddomain.WAGProvider{
 		TenantID: support.RequestTenantID(c), Name: request.Name, Issuer: request.Issuer, Profile: request.Profile,
-		IssuerPartition: request.IssuerPartition, AudienceTenant: request.AudienceTenant, Policies: request.Policies,
+		IssuerPartition: request.IssuerPartition, AudienceTenant: request.AudienceTenant, IdentityClaim: request.IdentityClaim,
 	}, workloadusecases.WAGKeySource{JWKS: request.JWKS, JWKSURI: request.JWKSURI, Discover: request.DiscoverJWKS})
 	if errors.Is(err, workloaddomain.ErrInvalidWAGProvider) || errors.Is(err, workloaddomain.ErrWAGProviderOverlap) {
 		return r.Status400(c, wagInvalidProvider())
@@ -171,7 +174,7 @@ func (d Deps) handleUpdateWAGProvider(c *echo.Context) error {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
 	provider, err := d.WAG.UpdateProvider(c.Request().Context(), support.RequestTenantID(c), c.Param("provider_id"), workloadusecases.WAGProviderUpdate{
-		Name: request.Name, Policies: request.Policies, Enabled: request.Enabled,
+		Name: request.Name, Enabled: request.Enabled,
 		Keys: workloadusecases.WAGKeySource{JWKS: request.JWKS, JWKSURI: request.JWKSURI, Discover: request.DiscoverJWKS},
 	})
 	if errors.Is(err, workloaddomain.ErrInvalidWAGProvider) || errors.Is(err, workloaddomain.ErrWAGProviderChanged) {

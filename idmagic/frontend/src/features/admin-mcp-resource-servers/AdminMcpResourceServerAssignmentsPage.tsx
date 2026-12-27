@@ -21,7 +21,6 @@ export function AdminMcpResourceServerAssignmentsPage({
   users,
   groups,
   agents,
-  wagProviders,
 }: McpServerSubjects & {
   csrfToken: string
   actorUsername?: string
@@ -50,12 +49,7 @@ export function AdminMcpResourceServerAssignmentsPage({
           <McpServerAssignments audience="users" {...shared} users={users} />
         </Card>
         <Card className="p-6">
-          <McpServerAssignments
-            audience="agents"
-            {...shared}
-            agents={agents}
-            wagProviders={wagProviders}
-          />
+          <McpServerAssignments audience="agents" {...shared} agents={agents} />
         </Card>
       </div>
     </AdminShell>

@@ -1,14 +1,17 @@
 import { adminRequest, request } from './core'
 
 export type WagClaimMatch = { name: string; value: string }
-export type WagPolicy = {
-  // 保存済みのポリシーの ID。更新で送り返すと同じポリシーとして保たれる。
-  id?: string
-  resource: string
+// WagAgentLink は発行元の外部主体と Agent の対応付けである。subject があれば個別、なければ claims の条件で、
+// 空の claims は発行元のすべての個体を指す。対応先の Agent を削除すると agent_id がなくなる。
+export type WagAgentLink = {
+  id: string
+  provider_id: string
+  agent_id?: string
+  subject?: string
   claims?: WagClaimMatch[]
-  scopes: string[]
-  default_scopes?: string[]
+  enabled: boolean
 }
+export type WagAgentLinkTarget = { subject: string } | { claims: WagClaimMatch[] }
 export type WagProvider = {
   id: string
   name: string
@@ -17,17 +20,19 @@ export type WagProvider = {
   issuer_partition?: WagClaimMatch
   audience_tenant?: string
   jwks_uri?: string
-  policies: WagPolicy[]
+  identity_claim: string
   enabled: boolean
 }
 export type WagSettings = { enabled: boolean }
-export type WagProviderCreate = Omit<WagProvider, 'id' | 'enabled'> & {
+export type WagProviderCreate = Omit<WagProvider, 'id' | 'enabled' | 'identity_claim'> & {
+  identity_claim?: string
   jwks?: Record<string, unknown>
   discover_jwks?: true
 }
-export type WagProviderUpdate = Partial<
-  Pick<WagProvider, 'name' | 'policies' | 'enabled' | 'jwks_uri'>
-> & { jwks?: Record<string, unknown>; discover_jwks?: true }
+export type WagProviderUpdate = Partial<Pick<WagProvider, 'name' | 'enabled' | 'jwks_uri'>> & {
+  jwks?: Record<string, unknown>
+  discover_jwks?: true
+}
 const providersPath = '/api/admin/v1/workload-identity/wag-providers'
 const settingsPath = '/api/admin/v1/workload-identity/wag-settings'
 const providerPath = (id: string) => `${providersPath}/${encodeURIComponent(id)}`
@@ -57,4 +62,33 @@ export function getWagSettings(): Promise<WagSettings> {
 }
 export function putWagSettings(csrfToken: string, settings: WagSettings): Promise<WagSettings> {
   return request(settingsPath, adminRequest(csrfToken, 'PUT', settings))
+}
+
+const linksPath = '/api/admin/v1/workload-identity/wag-agent-links'
+const linkPath = (id: string) => `${linksPath}/${encodeURIComponent(id)}`
+
+export async function listWagAgentLinks(filter: {
+  provider_id?: string
+  agent_id?: string
+}): Promise<WagAgentLink[]> {
+  const result = await request<{ agent_links: WagAgentLink[] | null }>(
+    `${linksPath}?${new URLSearchParams(filter)}`,
+  )
+  return result.agent_links ?? []
+}
+export function createWagAgentLink(
+  csrfToken: string,
+  input: { provider_id: string; agent_id: string } & WagAgentLinkTarget,
+): Promise<WagAgentLink> {
+  return request(linksPath, adminRequest(csrfToken, 'POST', input))
+}
+export function updateWagAgentLink(
+  csrfToken: string,
+  id: string,
+  input: { agent_id?: string; enabled?: boolean },
+): Promise<WagAgentLink> {
+  return request(linkPath(id), adminRequest(csrfToken, 'PATCH', input))
+}
+export async function deleteWagAgentLink(csrfToken: string, id: string): Promise<void> {
+  await request(linkPath(id), adminRequest(csrfToken, 'DELETE'))
 }

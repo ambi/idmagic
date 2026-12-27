@@ -1,6 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { getWagProvider } from '../../../api/wag'
-import { AdminWagProviderFormPage } from '../../../features/admin-workload-identity/AdminWagProviders'
+import { AdminWagProviderEditPage } from '../../../features/admin-workload-identity/AdminWagProviders'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/admin/workload-identity_/wag-providers_/$
 function WagProviderEditRoute() {
   return (
     <PageMarker kind="admin-wag-provider-edit">
-      <AdminWagProviderFormPage {...Route.useLoaderData()} />
+      <AdminWagProviderEditPage {...Route.useLoaderData()} />
     </PageMarker>
   )
 }

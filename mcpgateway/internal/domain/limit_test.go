@@ -14,10 +14,9 @@ func TestPrincipalLimitSubject(t *testing.T) {
 		principal Principal
 		want      rules.LimitSubject
 	}{
-		"agent":             {Principal{Subject: "client", Type: "agent", AgentID: "a1", AgentChain: []string{"a0"}}, rules.LimitSubject{AgentID: "a1"}},
-		"external workload": {Principal{Subject: "opaque", Type: "external_workload"}, rules.LimitSubject{AgentID: "opaque"}},
-		"user via agent":    {Principal{Subject: "u1", AgentChain: []string{"a1", "a2"}}, rules.LimitSubject{UserID: "u1", AgentID: "a1"}},
-		"user alone":        {Principal{Subject: "u1"}, rules.LimitSubject{UserID: "u1"}},
+		"agent":          {Principal{Subject: "client", Type: "agent", AgentID: "a1", AgentChain: []string{"a0"}}, rules.LimitSubject{AgentID: "a1"}},
+		"user via agent": {Principal{Subject: "u1", AgentChain: []string{"a1", "a2"}}, rules.LimitSubject{UserID: "u1", AgentID: "a1"}},
+		"user alone":     {Principal{Subject: "u1"}, rules.LimitSubject{UserID: "u1"}},
 	}
 	for name, c := range cases {
 		if got := c.principal.LimitSubject(); got != c.want {

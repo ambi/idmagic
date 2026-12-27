@@ -6,7 +6,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
   {
     pageTitle: 'ワークロード ID 発行元',
     pageDescription:
-      'エージェントが動く環境（GitHub Actions、Kubernetes、SPIRE など）が発行した ID を信頼して、鍵を配らずにエージェントを認証します（ワークロード ID フェデレーション）。発行元ごとに、発行者かトラストドメインと、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報で決めます。',
+      'エージェントが動く環境（GitHub Actions、Kubernetes、SPIRE など）が発行した ID を信頼して、鍵を配らずにエージェントを認証します（ワークロード ID フェデレーション）。発行元ごとに、発行者かトラストドメインと、署名の検証に使う鍵の取得元を登録します。どのエージェントとして扱うかは、各エージェントの資格情報か、WAG の発行元の詳細で決めます。',
     registerTrustBundle: '発行元を追加',
     registerTrustBundleTitle: 'ワークロード ID 発行元の追加',
     templateLabel: 'テンプレート',
@@ -18,7 +18,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     reloadAriaLabel: '再読み込み',
 
     tableHeaderName: '名前',
-    tableHeaderProfile: '種別',
+    tableHeaderProfile: '種類',
     tableHeaderTrustDomain: 'トラストドメイン',
     tableHeaderIssuer: '発行者',
     tableHeaderStatus: '状態',
@@ -51,7 +51,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'アテステーショントークンの iss クレームと完全に一致する必要があります。登録後は変更できません。',
     issuerSpiffeHelp:
       '省略すると iss クレームを確かめず、主体の SPIFFE ID のトラストドメインで発行元を探します。SPIRE で jwt_issuer を設定した場合だけ入力します。登録後は変更できません。',
-    profileLabel: '検証の種別',
+    profileLabel: '種類',
     profileOidc: 'OIDC（Kubernetes など）',
     profileSpiffe: 'SPIFFE',
     profileOidcHelp:
@@ -98,7 +98,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     jwksCachedAtLabel: 'JWKS 最終取得',
     createdAtLabel: '作成',
     updatedAtLabel: '更新',
-    profileDetailLabel: '検証の種別',
+    profileDetailLabel: '種類',
     trustDomainDetailLabel: 'トラストドメイン',
     issuerDetailLabel: '発行者',
     issuerNotChecked: '未登録（iss を確かめない）',
@@ -211,7 +211,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
   {
     pageTitle: 'Workload ID issuers',
     pageDescription:
-      'Authenticate agents without distributing keys by trusting the IDs that their environments issue, such as GitHub Actions, Kubernetes, and SPIRE (workload identity federation). For each issuer, register its issuer URL or trust domain and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent.',
+      'Authenticate agents without distributing keys by trusting the IDs that their environments issue, such as GitHub Actions, Kubernetes, and SPIRE (workload identity federation). For each issuer, register its issuer URL or trust domain and where to get the keys that verify signatures. Which agent a workload signs in as is set in the credentials of each agent, or in the details of a WAG issuer.',
     registerTrustBundle: 'Add issuer',
     registerTrustBundleTitle: 'Add a workload ID issuer',
     templateLabel: 'Template',
@@ -257,7 +257,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
       'Must match the iss claim of the attestation token exactly. It cannot be changed after registration.',
     issuerSpiffeHelp:
       'When omitted, the iss claim is not checked and the workload ID issuer is found by the trust domain of the SPIFFE ID in the subject. Enter it only if SPIRE sets jwt_issuer. It cannot be changed after registration.',
-    profileLabel: 'Verification profile',
+    profileLabel: 'Type',
     profileOidc: 'OIDC (Kubernetes and others)',
     profileSpiffe: 'SPIFFE',
     profileOidcHelp:
@@ -304,7 +304,7 @@ export const adminWorkloadIdentityDictionary = defineDictionary(
     jwksCachedAtLabel: 'JWKS fetched',
     createdAtLabel: 'Created',
     updatedAtLabel: 'Updated',
-    profileDetailLabel: 'Verification profile',
+    profileDetailLabel: 'Type',
     trustDomainDetailLabel: 'Trust domain',
     issuerDetailLabel: 'Issuer',
     issuerNotChecked: 'Not registered (iss is not checked)',

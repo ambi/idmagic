@@ -1431,6 +1431,37 @@ func (CreateTenant) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
 
+// CreateWagAgentLink は操作 CreateWagAgentLink が宣言した状態コードの応答だけを書く。
+type CreateWagAgentLink struct{}
+
+func (CreateWagAgentLink) Status201(c *echo.Context, body Body) error {
+	return body.writeWith(c, 201)
+}
+
+func (CreateWagAgentLink) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (CreateWagAgentLink) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (CreateWagAgentLink) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (CreateWagAgentLink) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (CreateWagAgentLink) Status409(c *echo.Context, body Body) error {
+	return body.writeWith(c, 409)
+}
+
+func (CreateWagAgentLink) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
 // CreateWagProvider は操作 CreateWagProvider が宣言した状態コードの応答だけを書く。
 type CreateWagProvider struct{}
 
@@ -1960,6 +1991,25 @@ func (DeleteTenantBrandingAsset) Status401(c *echo.Context, body Body) error {
 
 func (DeleteTenantBrandingAsset) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+// DeleteWagAgentLink は操作 DeleteWagAgentLink が宣言した状態コードの応答だけを書く。
+type DeleteWagAgentLink struct{}
+
+func (DeleteWagAgentLink) Status204(c *echo.Context, body Body) error {
+	return body.writeWith(c, 204)
+}
+
+func (DeleteWagAgentLink) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (DeleteWagAgentLink) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (DeleteWagAgentLink) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
 }
 
 // DeleteWorkloadTrustBundle は操作 DeleteWorkloadTrustBundle が宣言した状態コードの応答だけを書く。
@@ -5543,6 +5593,21 @@ func (ListUserSignInActivity) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
+// ListWagAgentLinks は操作 ListWagAgentLinks が宣言した状態コードの応答だけを書く。
+type ListWagAgentLinks struct{}
+
+func (ListWagAgentLinks) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (ListWagAgentLinks) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (ListWagAgentLinks) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
 // ListWagProviders は操作 ListWagProviders が宣言した状態コードの応答だけを書く。
 type ListWagProviders struct{}
 
@@ -9068,6 +9133,33 @@ func (UpdateUserProfile) Status409(c *echo.Context, body Body) error {
 }
 
 func (UpdateUserProfile) Status422(c *echo.Context, body Body) error {
+	return body.writeWith(c, 422)
+}
+
+// UpdateWagAgentLink は操作 UpdateWagAgentLink が宣言した状態コードの応答だけを書く。
+type UpdateWagAgentLink struct{}
+
+func (UpdateWagAgentLink) Status200(c *echo.Context, body Body) error {
+	return body.writeWith(c, 200)
+}
+
+func (UpdateWagAgentLink) Status400(c *echo.Context, body Body) error {
+	return body.writeWith(c, 400)
+}
+
+func (UpdateWagAgentLink) Status401(c *echo.Context, body Body) error {
+	return body.writeWith(c, 401)
+}
+
+func (UpdateWagAgentLink) Status403(c *echo.Context, body Body) error {
+	return body.writeWith(c, 403)
+}
+
+func (UpdateWagAgentLink) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
+func (UpdateWagAgentLink) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 

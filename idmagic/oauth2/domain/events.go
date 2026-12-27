@@ -362,10 +362,10 @@ type ResourceAccessEvaluated struct {
 	UserID     string   `json:"userId,omitempty"`
 	AgentID    string   `json:"agentId,omitempty"`
 	ActorChain []string `json:"actorChain,omitempty"`
-	// 以下は WAG の外部ワークロードの不透明な主体と、割当の主体にした発行ポリシー (REQ-OAUTH2-115)。
+	// 以下は WAG から発行したトークンの、外部主体の不透明な識別子と発行の根拠 (REQ-OAUTH2-115)。
 	ExternalSubject  string   `json:"externalSubject,omitempty"`
 	WAGProviderID    string   `json:"wagProviderId,omitempty"`
-	WAGPolicyID      string   `json:"wagPolicyId,omitempty"`
+	WAGAgentLinkID   string   `json:"wagAgentLinkId,omitempty"`
 	RequestID        string   `json:"requestId,omitempty"`
 	ResourceServerID string   `json:"resourceServerId"`
 	TokenID          string   `json:"tokenId"`

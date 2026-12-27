@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -16,6 +17,8 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 
+	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
+	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -29,6 +32,9 @@ const (
 	wagScope          = "tools:read"
 	wagSettingsPath   = "/api/admin/v1/workload-identity/wag-settings"
 	wagProvidersPath  = "/api/admin/v1/workload-identity/wag-providers"
+	wagLinksPath      = "/api/admin/v1/workload-identity/wag-agent-links"
+	// wagAgentID は registerProvider が条件の対応付けの対応先にする Agent である。
+	wagAgentID = "wag-agent"
 )
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-OAUTH2-110, REQ-OAUTH2-112, REQ-OAUTH2-113, REQ-OAUTH2-114
@@ -66,7 +72,7 @@ func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testin
 	introspection := requireWAGStatus(t, f.request(wagRealm, http.MethodPost, "/introspect", "application/x-www-form-urlencoded", form.Encode(), func(req *http.Request) {
 		req.SetBasicAuth(stack.ResourceServerClientID, stack.ResourceServerSecret)
 	}), http.StatusOK)
-	if introspection["active"] != true || introspection["principal_type"] != "external_workload" || introspection["sub"] != resourceClaims.Subject || introspection["client_id"] != resourceClaims.Subject {
+	if introspection["active"] != true || introspection["principal_type"] != "agent" || introspection["agent_id"] != wagAgentID || introspection["sub"] != resourceClaims.Subject || introspection["client_id"] != resourceClaims.Subject {
 		t.Fatalf("unexpected introspection response: %+v", introspection)
 	}
 
@@ -83,7 +89,7 @@ func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, value := range []string{provider, resourceClaims.Subject, "workload/one", wagResource, wagScope, "issued", "replayed"} {
+	for _, value := range []string{provider, wagAgentID, resourceClaims.Subject, "workload/one", wagResource, wagScope, "issued", "replayed"} {
 		if !strings.Contains(string(raw), value) {
 			t.Fatalf("audit does not contain %q: %s", value, raw)
 		}
@@ -182,16 +188,13 @@ type wagFixture struct {
 	stack   *stack.Stack
 	key     *ecdsa.PrivateKey
 	cookies map[string]*http.Cookie
-	// servers と policies は realm ごとの登録で、割当を持つ発行ポリシーだけが接続先のトークンを得る。
-	servers  map[string]string
-	policies map[string][]string
 }
 
 func newWAGFixture(t *testing.T, options ...stack.Option) *wagFixture {
 	t.Helper()
 	defaults := []stack.Option{stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(), stack.WithAgentRevocation(), stack.WithAudit(), stack.WithAccessControl()}
 	s := stack.New(t, append(defaults, options...)...)
-	return &wagFixture{t: t, stack: s, key: newWAGKey(t), servers: map[string]string{}, policies: map[string][]string{}, cookies: map[string]*http.Cookie{
+	return &wagFixture{t: t, stack: s, key: newWAGKey(t), cookies: map[string]*http.Cookie{
 		wagRealm: s.AdminSessionCookie(t, wagRealm), stack.OtherRealm: s.AdminSessionCookie(t, stack.OtherRealm),
 	}}
 }
@@ -242,49 +245,71 @@ func (f *wagFixture) setEnabled(realm string, enabled bool) {
 func (f *wagFixture) registerResource(realm string) string {
 	f.t.Helper()
 	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}, "client_id": stack.ResourceServerClientID}), http.StatusCreated)
-	f.servers[realm] = setupString(f.t, server, "id")
-	f.assignPolicies(realm)
-	return f.servers[realm]
+	id := setupString(f.t, server, "id")
+	f.seedAgent(realm, wagAgentID, idmdomain.AgentKindAutonomous)
+	f.assign(realm, id, wagAgentID)
+	return id
 }
 
-// assignPolicies は登録済みの発行ポリシーへ接続先の「すべて」を割り当てる。どちらかがまだなければ何もしない。
-func (f *wagFixture) assignPolicies(realm string) {
+// seedAgent は、レルムの利用者が所有する Agent を、OAuth クライアントの束縛なしで置く。
+func (f *wagFixture) seedAgent(realm, id string, kind idmdomain.AgentKind) {
 	f.t.Helper()
-	if f.servers[realm] == "" || len(f.policies[realm]) == 0 {
-		return
+	owner := stack.UserID
+	if realm != wagRealm {
+		owner = stack.AdminUserID + "@" + realm
 	}
-	writes := []any{}
-	for _, policy := range f.policies[realm] {
-		writes = append(writes, map[string]any{
-			"resource_type": "idmagic_mcp_operation", "resource_id": f.servers[realm], "relation": "use", "subject_type": "wag_policy", "subject_id": policy,
-		})
+	now := time.Now().UTC()
+	if err := f.stack.Agents.Save(f.stack.RealmContext(f.t, realm), &agentdomain.Agent{
+		ID: id, TenantID: f.stack.TenantID(f.t, realm), Name: id, Kind: kind, OwnerUserID: owner,
+		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		f.t.Fatal(err)
 	}
-	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": writes}), http.StatusOK)
 }
 
-// addPolicies は作成した発行元の発行ポリシーを割当の対象に加える。
-func (f *wagFixture) addPolicies(realm string, provider map[string]any) {
+// assign は接続先の割当を Agent に付ける。scopes を省くと「すべて」を付ける。
+func (f *wagFixture) assign(realm, serverID, agentID string, scopes ...string) map[string]any {
 	f.t.Helper()
-	for _, policy := range provider["policies"].([]any) {
-		f.policies[realm] = append(f.policies[realm], provider["id"].(string)+"/"+policy.(map[string]any)["id"].(string))
+	tuple := map[string]any{
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": serverID, "relation": spec.RelationMcpUse,
+		"subject_type": "agent", "subject_id": agentID,
 	}
-	f.assignPolicies(realm)
+	if len(scopes) > 0 {
+		tuple["scopes"] = scopes
+	}
+	requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{tuple}}), http.StatusOK)
+	return tuple
 }
 
-func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) string {
+// link は発行元の外部主体を Agent に対応付け、対応付けの ID を返す。target は subject か claims の一方を持つ。
+func (f *wagFixture) link(realm, provider, agentID string, target map[string]any) string {
 	f.t.Helper()
-	value := map[string]any{
+	body := map[string]any{"provider_id": provider, "agent_id": agentID}
+	maps.Copy(body, target)
+	return setupString(f.t, requireWAGStatus(f.t, f.admin(realm, http.MethodPost, wagLinksPath, body), http.StatusCreated), "id")
+}
+
+func wagEngineering() map[string]any {
+	return map[string]any{"claims": []map[string]string{{"name": "workspace", "value": "engineering"}}}
+}
+
+// createProvider は対応付けのない発行元を登録する。
+func (f *wagFixture) createProvider(realm string, key *ecdsa.PrivateKey) string {
+	f.t.Helper()
+	return setupString(f.t, requireWAGStatus(f.t, f.admin(realm, http.MethodPost, wagProvidersPath, map[string]any{
 		"name": "WAG test provider", "issuer": wagProviderIssuer,
 		"issuer_partition": map[string]string{"name": "tenant", "value": realm}, "audience_tenant": "account-" + realm,
 		"jwks": wagPublicKeys(key),
-		"policies": []map[string]any{{
-			"resource": wagResource, "scopes": []string{wagScope}, "default_scopes": []string{wagScope},
-			"claims": []map[string]string{{"name": "workspace", "value": "engineering"}},
-		}},
-	}
-	provider := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, wagProvidersPath, value), http.StatusCreated)
-	f.addPolicies(realm, provider)
-	return provider["id"].(string)
+	}), http.StatusCreated), "id")
+}
+
+// registerProvider は発行元を登録し、workspace が engineering の個体を wagAgentID に対応付ける。
+func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) string {
+	f.t.Helper()
+	provider := f.createProvider(realm, key)
+	f.seedAgent(realm, wagAgentID, idmdomain.AgentKindAutonomous)
+	f.link(realm, provider, wagAgentID, wagEngineering())
+	return provider
 }
 
 func wagPublicKeys(key *ecdsa.PrivateKey) jose.JSONWebKeySet {

@@ -456,7 +456,7 @@ func (d Deps) handleIntrospect(c *echo.Context) error {
 	if err != nil {
 		return writeOAuthError(c, err)
 	}
-	if resp.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+	if resp.FromWAG {
 		allowed, err := d.canIntrospectWAG(c, clientStub.ID, resp.Aud)
 		if err != nil {
 			return writeOAuthError(c, err)

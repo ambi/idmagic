@@ -3,25 +3,21 @@ import { afterEach, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import {
-  AdminWagProviderFormPage,
-  AdminWagProvidersPage,
   AdminWagProviderDetailPage,
+  AdminWagProviderEditPage,
+  WagProviderForm,
 } from './AdminWagProviders'
+import { WagAcceptanceCard } from './WagAcceptanceCard'
 import { wagDictionary } from './Wag.i18n'
 
 const t = wagDictionary.en
-const newPolicy = {
-  resource: 'https://mcp.example/mcp',
-  scopes: ['tools:read'],
-  default_scopes: ['tools:read'],
-}
 const provider = {
   id: 'provider-1',
   name: 'External workloads',
   issuer: 'https://issuer.example/tenant',
   profile: 'wag' as const,
+  identity_claim: 'sub',
   enabled: true,
-  policies: [{ id: 'policy-1', ...newPolicy }],
 }
 const response = (status: number, body: unknown) => ({
   ok: status < 400,
@@ -29,33 +25,29 @@ const response = (status: number, body: unknown) => ({
   headers: new Headers(),
   json: async () => body,
 })
+const fill = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
 afterEach(() => {
   restoreGlobals()
   sessionStorage.clear()
 })
 
-//spec:covers REQ-WORKLOADIDENTITY-024: 発行元とポリシーを一回で登録し、テナントの受け入れ状態を変えず詳細へ移る。
-it('registers issuer and policies together without enabling tenant acceptance', async () => {
+//spec:covers REQ-WORKLOADIDENTITY-024: 発行元を一回で登録し、テナントの受け入れ状態を変えず詳細へ移る。
+it('registers a generic issuer without enabling tenant acceptance', async () => {
   const fetchMock = mock((_url: string, _init?: RequestInit) =>
     Promise.resolve(response(201, provider)),
   )
   const assign = mock()
   stubGlobal('fetch', fetchMock)
   stubGlobal('location', { assign, pathname: '/', search: '' })
-  await renderWithRouter(<AdminWagProviderFormPage csrfToken="csrf" />)
-  for (const [label, value] of [
-    [t.name, provider.name],
-    [t.issuer, provider.issuer],
-    [t.jwksUri, 'https://issuer.example/keys'],
-    [t.policies, JSON.stringify(provider.policies)],
-  ]) {
-    fireEvent.change(screen.getByLabelText(label), { target: { value } })
-  }
-  // 登録ではポリシーの id を指定させない (REQ-WORKLOADIDENTITY-020)。
+  await renderWithRouter(<WagProviderForm csrfToken="csrf" profile="wag" />)
+  fill(t.name, provider.name)
+  fill(t.issuer, provider.issuer)
+  fill(t.jwksUri, 'https://issuer.example/keys')
+  // 個体を識別しないクレームは選べない (REQ-WORKLOADIDENTITY-020)。
+  fill(t.identityClaim, 'jti')
   expect(screen.getByRole('button', { name: t.register })).toBeDisabled()
-  fireEvent.change(screen.getByLabelText(t.policies), {
-    target: { value: JSON.stringify([newPolicy]) },
-  })
+  fill(t.identityClaim, 'agent')
   fireEvent.click(screen.getByRole('button', { name: t.register }))
   await waitFor(() => expect(assign).toHaveBeenCalled())
   expect(fetchMock.mock.calls).toHaveLength(1)
@@ -67,102 +59,73 @@ it('registers issuer and policies together without enabling tenant acceptance', 
     issuer: provider.issuer,
     profile: 'wag',
     jwks_uri: 'https://issuer.example/keys',
-    policies: [newPolicy],
+    identity_claim: 'agent',
   })
   expect(String(assign.mock.calls[0][0])).toContain('/wag-providers/provider-1')
 })
 
-//spec:covers REQ-WORKLOADIDENTITY-024: 既存の発行ポリシーの ID を保って送信し、拒否されたら入力を保つ。
-it('keeps edited input, saved keys and policy ids when policy update is refused', async () => {
+//spec:covers REQ-WORKLOADIDENTITY-024: Claude Managed Agents の登録では、種類が決めている識別クレームと区別クレームの欄を示さない。
+it('asks only for the fields a Claude Managed Agents issuer needs', async () => {
+  await renderWithRouter(<WagProviderForm csrfToken="csrf" profile="claude_managed_agents" />)
+  expect(screen.getByLabelText(t.audienceTenant)).toBeInTheDocument()
+  expect(screen.queryByLabelText(t.identityClaim)).toBeNull()
+  expect(screen.queryByLabelText(t.partitionName)).toBeNull()
+})
+
+//spec:covers REQ-WORKLOADIDENTITY-024: 編集では種類を変える欄を示さず、拒否されたら入力を保つ。
+it('keeps edited input and saved keys when an update is refused', async () => {
   const fetchMock = mock((_url: string, _init?: RequestInit) =>
     Promise.resolve(
-      response(400, { type: 'urn:idmagic:error:invalid_request', detail: 'Policy refused.' }),
+      response(400, { type: 'urn:idmagic:error:invalid_request', detail: 'Update refused.' }),
     ),
   )
   const assign = mock()
   stubGlobal('fetch', fetchMock)
   stubGlobal('location', { assign, pathname: '/', search: '' })
-  await renderWithRouter(<AdminWagProviderFormPage csrfToken="csrf" provider={provider} />)
-  fireEvent.change(screen.getByLabelText(t.name), { target: { value: 'Updated name' } })
+  await renderWithRouter(<AdminWagProviderEditPage csrfToken="csrf" provider={provider} />)
+  expect(screen.queryByRole('combobox', { name: t.kind })).toBeNull()
+  fill(t.name, 'Updated name')
   fireEvent.click(screen.getByRole('button', { name: t.save }))
-  expect(await screen.findByRole('alert')).toHaveTextContent('Policy refused.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Update refused.')
   expect(screen.getByLabelText(t.name)).toHaveValue('Updated name')
   expect(assign).not.toHaveBeenCalled()
-  const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body))
-  expect(body).toEqual({ name: 'Updated name', policies: provider.policies })
+  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ name: 'Updated name' })
 })
 
 it('changes tenant acceptance only after confirmation and reads the current state again', async () => {
   const fetchMock = mock((_url: string, _init?: RequestInit) =>
     Promise.resolve(response(200, { enabled: true })),
   )
+  const onChange = mock()
   stubGlobal('fetch', fetchMock)
   await renderWithRouter(
-    <AdminWagProvidersPage csrfToken="csrf" providers={[]} settings={{ enabled: false }} />,
+    <WagAcceptanceCard csrfToken="csrf" settings={{ enabled: false }} onChange={onChange} />,
   )
+  fireEvent.click(screen.getByRole('button', { name: t.enableAcceptance }))
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.cancel }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: t.enableAcceptance }))
   expect(fetchMock).not.toHaveBeenCalled()
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.confirm }))
   expect(await screen.findByRole('status')).toHaveTextContent(t.saved)
   expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['PUT', 'GET'])
   expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({ enabled: true })
+  expect(onChange).toHaveBeenCalledWith({ enabled: true })
 })
 
 it('confirms provider disable and displays freshly loaded detail', async () => {
-  const fetchMock = mock((_url: string, _init?: RequestInit) =>
-    Promise.resolve(response(200, { ...provider, enabled: false, name: 'Reloaded provider' })),
-  )
-  stubGlobal('fetch', fetchMock)
+  const requests: string[] = []
+  stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+    if (!url.includes('/wag-providers/')) return response(200, {})
+    requests.push(init?.method ?? 'GET')
+    return response(200, { ...provider, enabled: false, name: 'Reloaded provider' })
+  })
   await renderWithRouter(<AdminWagProviderDetailPage csrfToken="csrf" provider={provider} />)
   fireEvent.click(screen.getByRole('button', { name: t.disable }))
-  expect(fetchMock).not.toHaveBeenCalled()
+  expect(requests).toEqual([])
   expect(screen.getByRole('dialog')).toHaveTextContent(provider.name)
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.confirm }))
-  expect(await screen.findByRole('status')).toHaveTextContent(t.saved)
+  expect(await screen.findByText(t.saved)).toBeInTheDocument()
   expect(screen.getByText('Reloaded provider')).toBeInTheDocument()
-  expect(fetchMock.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['PATCH', 'GET'])
-})
-
-it('does not submit invalid policies and preserves the exact claims in valid policies', async () => {
-  const fetchMock = mock((_url: string, _init?: RequestInit) =>
-    Promise.resolve(response(200, provider)),
-  )
-  stubGlobal('fetch', fetchMock)
-  const assign = mock()
-  stubGlobal('location', { assign, pathname: '/', search: '' })
-  await renderWithRouter(<AdminWagProviderFormPage csrfToken="csrf" provider={provider} />)
-  const policies = screen.getByLabelText(t.policies)
-  for (const value of [
-    '{',
-    '[]',
-    JSON.stringify([{ resource: 'http://mcp.example', scopes: ['read'] }]),
-    JSON.stringify([{ ...provider.policies[0], default_scopes: ['admin'] }]),
-    JSON.stringify([
-      { ...provider.policies[0], claims: [{ name: 'nickname', value: 'display-only' }] },
-    ]),
-  ]) {
-    fireEvent.change(policies, { target: { value } })
-    expect(policies).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByRole('button', { name: t.save })).toBeDisabled()
-    fireEvent.submit(policies.closest('form')!)
-  }
-  expect(fetchMock).not.toHaveBeenCalled()
-  const valid = [{ ...provider.policies[0], claims: [{ name: 'workspace', value: ' exact ' }] }]
-  fireEvent.change(policies, { target: { value: JSON.stringify(valid) } })
-  fireEvent.click(screen.getByRole('button', { name: t.save }))
-  await waitFor(() => expect(assign).toHaveBeenCalled())
-  expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).policies).toEqual(valid)
-})
-
-it('cancelling tenant acceptance does not change the saved state', async () => {
-  const fetchMock = mock()
-  stubGlobal('fetch', fetchMock)
-  await renderWithRouter(
-    <AdminWagProvidersPage csrfToken="csrf" providers={[]} settings={{ enabled: false }} />,
-  )
-  fireEvent.click(screen.getByRole('button', { name: t.enableAcceptance }))
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t.cancel }))
-  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  expect(fetchMock).not.toHaveBeenCalled()
-  expect(screen.getByRole('button', { name: t.enableAcceptance })).toBeInTheDocument()
+  expect(requests).toEqual(['PATCH', 'GET'])
 })

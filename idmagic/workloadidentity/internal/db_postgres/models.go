@@ -40,6 +40,19 @@ type WorkloadTrustBundle struct {
 	JwksCached                []byte
 }
 
+type WorkloadWagAgentLink struct {
+	ID         string
+	TenantID   string
+	ProviderID string
+	AgentID    pgtype.UUID
+	Subject    pgtype.Text
+	Claims     []byte
+	MatchKey   string
+	Enabled    bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
 type WorkloadWagProvider struct {
 	ID              string
 	TenantID        string
@@ -50,7 +63,7 @@ type WorkloadWagProvider struct {
 	AudienceTenant  string
 	Jwks            []byte
 	JwksUri         string
-	Policies        []byte
+	IdentityClaim   string
 	Enabled         bool
 	Revision        int64
 }

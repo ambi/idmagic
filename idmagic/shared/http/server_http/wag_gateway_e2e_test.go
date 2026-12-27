@@ -1,7 +1,7 @@
 package server_http_test
 
-// WAG で得た外部ワークロードのトークンを、独立配布の Gateway と実際の MCP SDK の間で確かめる。
-// 割当は発行ポリシーへ付け、上流での実行回数で許可と拒否を読む。
+// WAG で得た Agent のトークンを、独立配布の Gateway と実際の MCP SDK の間で確かめる。
+// 割当は対応先の Agent へ付け、上流での実行回数で許可と拒否を読む。
 
 import (
 	"context"
@@ -20,7 +20,6 @@ type wagGatewayFixture struct {
 	wag      *wagFixture
 	server   *oauthdomain.McpResourceServer
 	provider string
-	policy   string
 }
 
 func newWAGGatewayFixture(t *testing.T) *wagGatewayFixture {
@@ -35,43 +34,17 @@ func newWAGGatewayFixture(t *testing.T) *wagGatewayFixture {
 		wagRealm: gateway.cookie, stack.OtherRealm: gateway.s.AdminSessionCookie(t, stack.OtherRealm),
 	}}
 	wag.setEnabled(wagRealm, true)
-	created := requireWAGStatus(t, wag.admin(wagRealm, http.MethodPost, wagProvidersPath, wagGatewayProvider(wag, wagRealm)), http.StatusCreated)
-	policies := created["policies"].([]any)
-	f := &wagGatewayFixture{
-		mcpGatewayFixture: gateway, wag: wag, server: server, provider: created["id"].(string),
-		policy: policies[0].(map[string]any)["id"].(string),
-	}
-	if f.policy == "" {
-		t.Fatalf("policy has no id: %+v", created)
-	}
-	return f
+	provider := wag.registerProvider(wagRealm, wag.key)
+	return &wagGatewayFixture{mcpGatewayFixture: gateway, wag: wag, server: server, provider: provider}
 }
 
-func wagGatewayProvider(f *wagFixture, realm string) map[string]any {
-	provider := map[string]any{
-		"name": "Gateway workloads", "issuer": wagProviderIssuer,
-		"issuer_partition": map[string]string{"name": "tenant", "value": realm}, "audience_tenant": "account-" + realm,
-		"jwks": wagPublicKeys(f.key),
-		"policies": []map[string]any{{
-			"resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write"}, "default_scopes": []string{"tools:read"},
-			"claims": []map[string]string{{"name": "workspace", "value": "engineering"}},
-		}},
-	}
-	return provider
-}
-
-// assign は接続先の tools:read を発行ポリシーへ割り当て、取り消しに使う関係を返す。
+// assign は接続先の tools:read を対応先の Agent へ割り当て、取り消しに使う関係を返す。
 func (f *wagGatewayFixture) assign(t *testing.T) map[string]any {
 	t.Helper()
-	tuple := map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID, "relation": "use", "scopes": []string{"tools:read"},
-		"subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
-	}
-	f.writeAssignments(t, map[string]any{"writes": []any{tuple}})
-	return tuple
+	return f.wag.assign(wagRealm, f.server.ID, wagAgentID, "tools:read")
 }
 
-// token は二つのスコープを要求してアクセストークンを得る。スコープは発行ポリシーの割当に絞られる。
+// token は二つのスコープを要求してアクセストークンを得る。スコープは対応先の Agent の割当に絞られる。
 func (f *wagGatewayFixture) token(t *testing.T, jti string) string {
 	t.Helper()
 	assertion := f.wag.assertion(wagRealm, f.wag.key, jti, func(_, claims map[string]any) {
@@ -87,8 +60,8 @@ func (f *wagGatewayFixture) callRead(t *testing.T, token string) int {
 	return response.StatusCode
 }
 
-//spec:covers REQ-OAUTH2-115, REQ-MCPGATEWAY-015, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 発行ポリシーへの割当で一覧と実行を許し、割り当てたスコープを超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
-func TestWAGWorkloadUsesGatewayOperationsAssignedToItsPolicy(t *testing.T) {
+//spec:covers REQ-OAUTH2-115, REQ-MCPGATEWAY-015, REQ-AUTHORIZATION-016, REQ-WORKLOADIDENTITY-020, REQ-MCPGATEWAY-004: 対応先の Agent への割当で一覧と実行を許し、割り当てたスコープを超える操作と交換の許可を拒否して、上流へ提示トークンを渡さない。
+func TestWAGWorkloadUsesGatewayOperationsAssignedToItsAgent(t *testing.T) {
 	t.Parallel()
 	f := newWAGGatewayFixture(t)
 	f.assign(t)
@@ -170,7 +143,7 @@ func TestWAGWorkloadUsesIssuedScopesUntilTokenExpiry(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-062, REQ-OAUTH2-115, REQ-AUTHORIZATION-006, REQ-WORKLOADIDENTITY-020: 別テナントの同じ発行元とポリシーの割当とトークンは Gateway の判定に寄与しない。
+//spec:covers REQ-OAUTH2-062, REQ-OAUTH2-115, REQ-AUTHORIZATION-006, REQ-WORKLOADIDENTITY-020: 別テナントの同じ発行元と Agent の割当とトークンは Gateway の判定に寄与しない。
 func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	t.Parallel()
 	f := newWAGGatewayFixture(t)
@@ -179,26 +152,17 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	other := &wagFixture{t: t, stack: f.s, key: otherKey, cookies: f.wag.cookies}
 	other.setEnabled(stack.OtherRealm, true)
 	otherServer := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write"}}), http.StatusCreated)
-	created := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, wagProvidersPath, wagGatewayProvider(other, stack.OtherRealm)), http.StatusCreated)
-	otherPolicy, _ := created["policies"].([]any)[0].(map[string]any)["id"].(string)
-	if otherPolicy == f.policy {
-		t.Fatal("policy id is shared across tenants")
-	}
-	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": otherServer["id"],
-		"relation": "use", "subject_type": "wag_policy", "subject_id": created["id"].(string) + "/" + otherPolicy,
-	}}}), http.StatusOK)
+	other.registerProvider(stack.OtherRealm, otherKey)
+	other.assign(stack.OtherRealm, otherServer["id"].(string), wagAgentID)
+
 	assertion := other.assertion(stack.OtherRealm, otherKey, "other-tenant", nil)
 	issued := requireWAGStatus(t, other.exchange(stack.OtherRealm, assertion, agentRevocationResource, "tools:read"), http.StatusOK)
 	if status := f.callRead(t, issued["access_token"].(string)); status != http.StatusUnauthorized {
 		t.Fatalf("other tenant token: %d", status)
 	}
 	// 他テナントで同じ主体の文字列へ割り当てても、このテナントの判定は変わらない。
-	otherAssignment := map[string]any{"writes": []any{map[string]any{
-		"resource_type": "idmagic_mcp_operation", "resource_id": f.server.ID,
-		"relation": "use", "subject_type": "wag_policy", "subject_id": f.provider + "/" + f.policy,
-	}}}
-	requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", otherAssignment), http.StatusOK)
+	other.assign(stack.OtherRealm, f.server.ID, wagAgentID)
+
 	if response, _ := f.post(t, "delete_document", gatewayBearer(f.token(t, "cross-assignment"))); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("assignment from another tenant: %d", response.StatusCode)
 	}

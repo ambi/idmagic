@@ -20,6 +20,7 @@ var (
 	ResolveIssuableAgent          = oauthusecases.ResolveIssuableAgent
 	// 承認を記録しない発行経路の区分ゲート (REQ-OAUTH2-050)。
 	ResolveIssuableAgentWithoutApproval = oauthusecases.ResolveIssuableAgentWithoutApproval
+	AgentOwnerIsActive                  = oauthusecases.AgentOwnerIsActive
 	RejectAgentIssuanceWithoutApproval  = oauthusecases.RejectAgentIssuanceWithoutApproval
 	RejectAgentClientWithoutKeyProof    = oauthusecases.RejectAgentClientWithoutKeyProof
 	// 要求したクライアントの Agent を発行するトークンへ記録する (REQ-OAUTH2-012)。

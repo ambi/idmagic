@@ -20,6 +20,7 @@ import { formSchema, requiredText, requiredUrl, scopeText, useFormValidation } f
 import { useDictionary } from '../../lib/i18n'
 import type { AdminAgent, McpResourceServer } from '../../types'
 import { AgentWorkloadBindingsSection } from '../admin-workload-identity/AgentWorkloadBindingsSection'
+import { WagAgentLinksSection } from '../admin-workload-identity/WagAgentLinksSection'
 
 const bindCredentialSchema = formSchema({ clientID: requiredText() })
 
@@ -522,6 +523,7 @@ export function AdminAgentCredentialsPage({
         agent={{ ...agent, client_ids: clientIDs }}
         onChanged={credentials.reload}
       />
+      <WagAgentLinksSection csrfToken={csrfToken} agent={agent} />
       {removing !== null ? (
         <AgentActionConfirmation
           title={t.unbind}

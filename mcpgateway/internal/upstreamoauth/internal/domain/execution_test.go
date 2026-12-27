@@ -16,7 +16,6 @@ func TestAuthorizeMCPSubject(t *testing.T) {
 		{CallerToken{Subject: "u1", ClientID: "c1", AgentID: "a1"}, ""},
 		{CallerToken{Subject: "c1", ClientID: "c1"}, "not_user"},
 		{CallerToken{Subject: "a1", PrincipalType: "agent"}, "not_user"},
-		{CallerToken{Subject: "w1", PrincipalType: "external_workload"}, "not_user"},
 		{CallerToken{}, "not_user"},
 	} {
 		if got := AuthorizeMCPSubject(tc.token); got != tc.want {

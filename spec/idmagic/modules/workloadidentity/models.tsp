@@ -11,23 +11,6 @@ model WagClaimMatch {
   @minLength(1) @maxLength(2048) value: string;
 }
 
-@doc("一つの MCP リソースへのトークン発行の条件とスコープ。")
-model WagIssuancePolicy {
-  @doc("登録の中で一意な発行ポリシーの ID。登録では省き、更新では既存のポリシーを保つときに指定する。")
-  @maxLength(64) id?: string;
-  resource: url;
-  @maxItems(8) claims?: WagClaimMatch[];
-  @minItems(1) @maxItems(32) scopes: string[];
-  @maxItems(32) default_scopes?: string[];
-}
-
-@doc("保存済みの発行ポリシー。")
-model WagIssuancePolicyResponse {
-  ...OmitProperties<WagIssuancePolicy, "id">;
-  @doc("登録の中で一意で、作成後に変わらない発行ポリシーの ID。")
-  id: string;
-}
-
 @doc("外部の WAG 発行元を信頼する管理者からの登録。")
 model WagProviderCreateRequest {
   @minLength(1) @maxLength(100) name: string;
@@ -40,7 +23,8 @@ model WagProviderCreateRequest {
   jwks?: JWKS;
   jwks_uri?: url;
   discover_jwks?: true;
-  @minItems(1) @maxItems(32) policies: WagIssuancePolicy[];
+  @doc("外部のエージェントの個体を識別する署名済み文字列クレームの名前。省くと、`wag` では `sub`、`claude_managed_agents` では `agent_id` になる。登録の後は変えられない。")
+  @minLength(1) @maxLength(100) identity_claim?: string;
 }
 
 @doc("指定した項目で WAG 発行元の信頼登録を更新する。")
@@ -50,7 +34,6 @@ model WagProviderUpdateRequest {
   jwks?: JWKS;
   jwks_uri?: url;
   discover_jwks?: true;
-  @minItems(1) @maxItems(32) policies?: WagIssuancePolicy[];
   enabled?: boolean;
 }
 
@@ -64,7 +47,8 @@ model WagProviderResponse {
   jwks_uri?: url;
   issuer_partition?: WagClaimMatch;
   audience_tenant?: string;
-  policies: WagIssuancePolicyResponse[];
+  @doc("外部のエージェントの個体を識別する署名済みクレームの名前。")
+  identity_claim: string;
   enabled: boolean;
 }
 
@@ -79,6 +63,78 @@ model WagProviderListResponse {
 
 @doc("テナントに対応する WAG 発行元の登録がない。RFC 9457 の Problem Details で、type は urn:idmagic:error:wag_provider_not_found である。")
 model WagProviderNotFoundError is ProblemDetails;
+
+@doc("WAG の外部主体を Agent に対応付ける登録。`subject` と `claims` のどちらか一つを指定する。")
+model WagAgentLinkCreateRequest {
+  provider_id: string;
+  agent_id: string;
+  @doc("識別クレームの値に完全一致する一つの個体を対応付ける。")
+  @minLength(1) @maxLength(1024) subject?: string;
+  @doc("すべてのクレームに完全一致する個体を対応付ける。空の配列は、発行元のすべての個体を対象にする。")
+  @maxItems(8) claims?: WagClaimMatch[];
+}
+
+@doc("対応付けの対応先と有効性の更新。一つ以上の項目を指定する。")
+model WagAgentLinkUpdateRequest {
+  agent_id?: string;
+  enabled?: boolean;
+}
+
+@doc("WAG の外部主体と Agent の対応付け。")
+model WagAgentLinkResponse {
+  id: string;
+  provider_id: string;
+  @doc("対応先の Agent。Agent を削除した対応付けでは省く。")
+  agent_id?: string;
+  @doc("個別の対応付けが指す、識別クレームの値。条件の対応付けでは省く。")
+  subject?: string;
+  @doc("条件の対応付けのクレーム。空の配列は発行元のすべての個体を表す。個別の対応付けでは省く。")
+  claims?: WagClaimMatch[];
+  enabled: boolean;
+  created_at: utcDateTime;
+  updated_at?: utcDateTime;
+}
+
+model WagAgentLinkListResponse {
+  agent_links: WagAgentLinkResponse[];
+}
+
+@doc("テナントに対応付けがない。RFC 9457 の Problem Details で、type は urn:idmagic:error:wag_agent_link_not_found である。")
+model WagAgentLinkNotFoundError is ProblemDetails;
+
+@doc("同じ発行元に、同じ外部主体か同じ条件の対応付けがある。RFC 9457 の Problem Details で、type は urn:idmagic:error:wag_agent_link_conflict である。")
+model WagAgentLinkConflictError is ProblemDetails;
+
+@doc("指定した agent_id が、テナントの Agent へ解決しない。RFC 9457 の Problem Details で、type は urn:idmagic:error:wag_agent_link_agent_not_found である。")
+model WagAgentLinkAgentNotFoundError is ProblemDetails;
+
+@doc("管理者が、WAG の外部主体を Agent に対応付けた。")
+model WAGAgentLinkCreated {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  providerId: string;
+  agentLinkId: string;
+  agentId: string;
+}
+
+@doc("管理者が、WAG の対応付けの対応先か有効性を変えた。")
+model WAGAgentLinkUpdated {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  providerId: string;
+  agentLinkId: string;
+  agentId?: string;
+  enabled: boolean;
+}
+
+@doc("管理者が、WAG の対応付けを削除した。")
+model WAGAgentLinkDeleted {
+  occurredAt: utcDateTime;
+  tenantId: string;
+  providerId: string;
+  agentLinkId: string;
+  agentId?: string;
+}
 
 @doc("同じ信頼設定に同じ主体のパターンの関連付けが存在するため、作成を拒否した。RFC 9457 の Problem Details で、type は urn:idmagic:error:agent_workload_binding_pattern_conflict である。")
 model AgentWorkloadBindingPatternConflictError is ProblemDetails;

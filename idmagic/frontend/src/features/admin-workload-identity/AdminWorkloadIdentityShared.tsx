@@ -4,7 +4,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { Select } from '../../components/ui/select'
 import {
   type FormValidation,
   formSchema,
@@ -291,25 +290,12 @@ export function TrustBundleFormFields({
   )
   return (
     <>
-      <div className="flex flex-col gap-1.5 md:col-span-2">
-        <Label htmlFor="profile" required>
-          {t.profileLabel}
-        </Label>
-        <Select
-          id="profile"
-          value={form.profile}
-          disabled={locked}
-          aria-label={t.profileLabel}
-          options={[
-            { value: 'oidc', label: t.profileOidc },
-            { value: 'spiffe', label: t.profileSpiffe },
-          ]}
-          onValueChange={(value) =>
-            onChange({ ...form, profile: value as WorkloadTrustBundleProfile })
-          }
-        />
-        {help(spiffe ? t.profileSpiffeHelp : t.profileOidcHelp)}
-      </div>
+      {locked ? (
+        <p className="text-sm text-slate-600 md:col-span-2">
+          {t.profileLabel}: {spiffe ? t.profileSpiffe : t.profileOidc}
+        </p>
+      ) : null}
+
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="name" required>
           {t.nameLabel}

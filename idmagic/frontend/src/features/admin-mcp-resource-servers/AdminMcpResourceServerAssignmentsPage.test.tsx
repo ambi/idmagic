@@ -72,7 +72,6 @@ async function renderPage(
       users={users}
       groups={groups}
       agents={agents}
-      wagProviders={[]}
       {...overrides}
     />,
     { locale: 'ja' },
@@ -91,7 +90,6 @@ describe('AdminMcpResourceServerAssignmentsPage', () => {
         assignment({ subject_type: 'group', subject_id: 'g2', subject_relation: 'member' }),
         assignment({ subject_type: 'agent', subject_id: 'a1' }),
         assignment({ subject_type: 'group', subject_id: 'g1', subject_relation: 'member' }),
-        assignment({ subject_type: 'wag_policy', subject_id: 'w1/p1' }),
       ],
     })
     const rows = (region: HTMLElement) =>
@@ -106,7 +104,6 @@ describe('AdminMcpResourceServerAssignmentsPage', () => {
     expect(rows(agentsSection())).toEqual([
       ['エージェント', 'Writer'],
       ['エージェントのグループ', 'Bots'],
-      ['WAG の発行ポリシー', 'w1/p1'],
     ])
     expect(
       within(agentsSection()).getByText(/ユーザーとエージェントの両方の割り当てが要り/),

@@ -22,15 +22,6 @@ type WAGClaimMatch struct {
 	Value string `json:"value"`
 }
 
-type WAGPolicy struct {
-	// ID は登録の中で一意で、作成後に変わらない。Gateway の操作割当が条件に一致する主体の集合を名指す。
-	ID            string          `json:"id,omitempty"`
-	Resource      string          `json:"resource"`
-	Claims        []WAGClaimMatch `json:"claims,omitempty"`
-	Scopes        []string        `json:"scopes"`
-	DefaultScopes []string        `json:"default_scopes,omitempty"`
-}
-
 type WAGProvider struct {
 	ID              string
 	TenantID        string
@@ -41,9 +32,10 @@ type WAGProvider struct {
 	AudienceTenant  string
 	JWKS            map[string]any
 	JWKSURI         string
-	Policies        []WAGPolicy
-	Enabled         bool
-	Revision        int64
+	// IdentityClaim は外部のエージェントの個体を識別する署名済みクレームの名前で、登録後に変わらない。
+	IdentityClaim string
+	Enabled       bool
+	Revision      int64
 }
 
 type WAGProviderProfile string
@@ -53,9 +45,11 @@ const (
 	WAGProfileClaudeManagedAgents WAGProviderProfile = "claude_managed_agents"
 )
 
+const claudeIdentityClaim = "agent_id"
+
 func (p WAGProvider) Validate() error {
 	if strings.TrimSpace(p.Name) == "" || utf8.RuneCountInString(p.Name) > 100 || !ValidWAGResource(p.Issuer) ||
-		len(p.Policies) == 0 || len(p.Policies) > 32 || utf8.RuneCountInString(p.AudienceTenant) > 2048 {
+		utf8.RuneCountInString(p.AudienceTenant) > 2048 || !p.validIdentityClaim() {
 		return ErrInvalidWAGProvider
 	}
 	if p.IssuerPartition != nil && (!p.IssuerPartition.valid() || p.IssuerPartition.Name == "aud_tenant") {
@@ -64,60 +58,31 @@ func (p WAGProvider) Validate() error {
 	switch p.Profile {
 	case WAGProfileGeneric:
 	case WAGProfileClaudeManagedAgents:
-		if p.ClaudeTenant() == "" {
+		if p.ClaudeTenant() == "" || p.IdentityClaim != claudeIdentityClaim {
 			return ErrInvalidWAGProvider
 		}
 	default:
 		return ErrInvalidWAGProvider
 	}
-	ids := make(map[string]struct{}, len(p.Policies))
-	for _, policy := range p.Policies {
-		_, duplicate := ids[policy.ID]
-		if !policy.valid() || policy.ID == "" || duplicate {
-			return ErrInvalidWAGProvider
-		}
-		ids[policy.ID] = struct{}{}
-	}
 	return nil
 }
 
-// AssignWAGPolicyIDs は保存する発行ポリシーへ ID を与える。ID のないポリシーには新しい ID を作り、
-// 指定した ID は current にあるものだけを保つ。除いたポリシーの ID は newID が再び返さない前提で、
-// 古い割当が後から作ったポリシーへ移らない。
-func AssignWAGPolicyIDs(current, next []WAGPolicy, newID func() (string, error)) ([]WAGPolicy, error) {
-	known := make(map[string]struct{}, len(current))
-	for _, policy := range current {
-		known[policy.ID] = struct{}{}
-	}
-	used := make(map[string]struct{}, len(next))
-	out := make([]WAGPolicy, len(next))
-	for i, policy := range next {
-		if policy.ID == "" {
-			id, err := newID()
-			if err != nil {
-				return nil, err
-			}
-			policy.ID = id
-		} else if _, ok := known[policy.ID]; !ok {
-			return nil, ErrInvalidWAGProvider
+// WithDefaultIdentityClaim は、識別クレームを省いた登録にプロファイルのデフォルトを補う。
+func (p WAGProvider) WithDefaultIdentityClaim() WAGProvider {
+	if p.IdentityClaim == "" {
+		p.IdentityClaim = "sub"
+		if p.Profile == WAGProfileClaudeManagedAgents {
+			p.IdentityClaim = claudeIdentityClaim
 		}
-		if _, duplicate := used[policy.ID]; duplicate {
-			return nil, ErrInvalidWAGProvider
-		}
-		used[policy.ID] = struct{}{}
-		out[i] = policy
 	}
-	return out, nil
+	return p
 }
 
-// Policy は ID の発行ポリシーを返す。
-func (p WAGProvider) Policy(id string) (WAGPolicy, bool) {
-	for _, policy := range p.Policies {
-		if policy.ID == id {
-			return policy, true
-		}
-	}
-	return WAGPolicy{}, false
+func (p WAGProvider) validIdentityClaim() bool {
+	name := p.IdentityClaim
+	return name != "" && strings.TrimSpace(name) == name && utf8.RuneCountInString(name) <= 100 &&
+		!slices.Contains([]string{"iss", "aud", "jti", "scope", "aud_tenant", "nickname"}, name) &&
+		(p.IssuerPartition == nil || p.IssuerPartition.Name != name)
 }
 
 // ClaudeTenant は Claude の発行元 URL の最後のパス要素にある顧客識別子を返す。
@@ -140,26 +105,6 @@ func (p WAGProvider) OverlapsIssuer(other WAGProvider) bool {
 func (m WAGClaimMatch) valid() bool {
 	return strings.TrimSpace(m.Name) == m.Name && m.Name != "" && m.Name != "nickname" &&
 		utf8.RuneCountInString(m.Name) <= 100 && strings.TrimSpace(m.Value) != "" && utf8.RuneCountInString(m.Value) <= 2048
-}
-
-func (p WAGPolicy) valid() bool {
-	if !ValidWAGResource(p.Resource) || len(p.Scopes) == 0 || len(p.Scopes) > 32 || len(p.DefaultScopes) > 32 || len(p.Claims) > 8 {
-		return false
-	}
-	seen := make(map[string]struct{}, len(p.Claims))
-	for _, m := range p.Claims {
-		_, duplicate := seen[m.Name]
-		if !m.valid() || duplicate {
-			return false
-		}
-		seen[m.Name] = struct{}{}
-	}
-	for _, scope := range p.Scopes {
-		if !ValidWAGScope(scope) {
-			return false
-		}
-	}
-	return !slices.ContainsFunc(p.DefaultScopes, func(scope string) bool { return !slices.Contains(p.Scopes, scope) })
 }
 
 func ValidWAGResource(raw string) bool {
@@ -185,11 +130,13 @@ type VerifiedWAG struct {
 	ProviderID       string
 	ProviderRevision int64
 	SettingsRevision int64
-	ExternalSubject  string
-	JTI              string
-	ExpiresAt        time.Time
-	Claims           map[string]string
-	Policies         []WAGPolicy
+	// ExternalSubject は、発行元の識別クレームの値である。
+	ExternalSubject string
+	JTI             string
+	ExpiresAt       time.Time
+	Claims          map[string]string
+	// Link は対応先の Agent を決めた対応付けである。決まらなかった検証では空である。
+	Link WAGAgentLink
 }
 
 func (g VerifiedWAG) SubjectID() string {

@@ -1,4 +1,4 @@
-import type { WagPolicy, WagProvider } from '../../api/wag'
+import type { WagAgentLinkTarget, WagClaimMatch, WagProvider } from '../../api/wag'
 import {
   codePointLength,
   formSchema,
@@ -7,6 +7,7 @@ import {
   requiredText,
   requiredUrl,
   rule,
+  text,
   useFormValidation,
   when,
 } from '../../lib/form'
@@ -16,122 +17,68 @@ type Dictionary = typeof wagDictionary.en
 export type WagForm = {
   name: string
   issuer: string
-  profile: WagProvider['profile']
   partitionName: string
   partitionValue: string
   audienceTenant: string
+  identityClaim: string
   source: 'keep' | 'uri' | 'inline' | 'discover'
   jwksUri: string
   jwks: string
-  policies: string
 }
 export function initialWagForm(provider?: WagProvider): WagForm {
   return {
     name: provider?.name ?? '',
     issuer: provider?.issuer ?? '',
-    profile: provider?.profile ?? 'wag',
     partitionName: provider?.issuer_partition?.name ?? '',
     partitionValue: provider?.issuer_partition?.value ?? '',
     audienceTenant: provider?.audience_tenant ?? '',
+    identityClaim: provider?.identity_claim ?? '',
     source: provider ? 'keep' : 'uri',
     jwksUri: provider?.jwks_uri ?? '',
     jwks: '',
-    policies: provider ? JSON.stringify(provider.policies, null, 2) : '',
   }
 }
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
-function validResource(value: unknown): boolean {
-  return (
-    typeof value === 'string' &&
-    new TextEncoder().encode(value).length <= 2048 &&
-    requiredUrl({ https: true, noFragment: true }).safeParse(value).success &&
-    !value.includes('?')
-  )
+function validIssuer(value: string): boolean {
+  return new TextEncoder().encode(value).length <= 2048 && !value.includes('?')
 }
-function validClaim(value: unknown): boolean {
-  return (
-    isRecord(value) &&
-    typeof value.name === 'string' &&
-    value.name.trim() === value.name &&
-    value.name !== 'nickname' &&
-    value.name.length > 0 &&
-    codePointLength(value.name) <= 100 &&
-    typeof value.value === 'string' &&
-    value.value.trim().length > 0 &&
-    codePointLength(value.value) <= 2048
-  )
-}
-function validScope(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length > 0 &&
-    value.length <= 255 &&
-    /^[\x21\x23-\x5B\x5D-\x7E]+$/.test(value)
-  )
-}
-// 既存のポリシーの id は保存した値を送り返して保つ。登録では id を指定させない (REQ-WORKLOADIDENTITY-020)。
-function validPolicyID(value: unknown, creating: boolean): boolean {
-  if (value === undefined) return true
-  return !creating && typeof value === 'string' && value.length > 0 && value.length <= 64
-}
-function validPolicies(value: unknown, creating: boolean): boolean {
-  return (
-    Array.isArray(value) &&
-    value.length > 0 &&
-    value.length <= 32 &&
-    value.every((policy: unknown) => {
-      if (
-        !isRecord(policy) ||
-        !validPolicyID(policy.id, creating) ||
-        !validResource(policy.resource) ||
-        !Array.isArray(policy.scopes) ||
-        policy.scopes.length < 1 ||
-        policy.scopes.length > 32 ||
-        !policy.scopes.every(validScope)
-      )
-        return false
-      if (
-        policy.default_scopes !== undefined &&
-        (!Array.isArray(policy.default_scopes) ||
-          policy.default_scopes.length > 32 ||
-          !policy.default_scopes.every(
-            (scope: unknown) => validScope(scope) && (policy.scopes as string[]).includes(scope),
-          ))
-      )
-        return false
-      return (
-        policy.claims === undefined ||
-        (Array.isArray(policy.claims) &&
-          policy.claims.length <= 8 &&
-          policy.claims.every(validClaim) &&
-          new Set(policy.claims.map((claim) => claim.name)).size === policy.claims.length)
-      )
-    })
-  )
-}
-export function useWagValidation(form: WagForm, creating: boolean, t: Dictionary) {
+
+// 個体を識別しないか、別の用途が決まっているクレームは、識別クレームにできない (REQ-WORKLOADIDENTITY-020)。
+const NOT_IDENTITY_CLAIMS = ['iss', 'aud', 'jti', 'scope', 'aud_tenant', 'nickname']
+
+// useWagValidation は発行元の入力を検査する。creating は登録の画面、generic は汎用の WAG かどうかである。
+export function useWagValidation(form: WagForm, creating: boolean, generic: boolean) {
   return useFormValidation(
     formSchema({
       name: requiredText(100),
       issuer: when(
         creating,
         rule(requiredUrl({ https: true, noFragment: true }), (value) =>
-          validResource(value) ? undefined : { kind: 'invalidUrl' },
+          validIssuer(value) ? undefined : { kind: 'invalidUrl' },
         ),
       ),
       partitionName: when(
-        creating,
+        creating && generic,
         rule(optionalText(100), (value) =>
           value === 'aud_tenant' || value === 'nickname' ? { kind: 'invalid' } : undefined,
         ),
       ),
       partitionValue: when(
-        creating,
+        creating && generic,
         form.partitionName.trim() ? requiredText(2048) : optionalText(2048),
       ),
       audienceTenant: when(creating, optionalText(2048)),
+      identityClaim: when(
+        creating && generic,
+        rule(optionalText(100), (value) =>
+          value !== undefined &&
+          (NOT_IDENTITY_CLAIMS.includes(value) || value === form.partitionName.trim())
+            ? { kind: 'invalid' }
+            : undefined,
+        ),
+      ),
       jwksUri: when(form.source === 'uri', requiredUrl({ https: true })),
       jwks: when(
         form.source === 'inline',
@@ -148,10 +95,71 @@ export function useWagValidation(form: WagForm, creating: boolean, t: Dictionary
             : { kind: 'invalid' },
         ).transform((value) => value as Record<string, unknown>),
       ),
-      policies: rule(requiredJson(), (value) =>
-        validPolicies(value, creating) ? undefined : { kind: 'message', text: t.invalidPolicies },
-      ).transform((value) => value as WagPolicy[]),
     }),
     form,
   )
+}
+
+export type WagLinkForm = {
+  counterpart: string
+  kind: 'subject' | 'claims'
+  subject: string
+  claims: string
+}
+export const emptyWagLinkForm: WagLinkForm = {
+  counterpart: '',
+  kind: 'subject',
+  subject: '',
+  claims: '',
+}
+
+const NOT_CONDITION_CLAIMS = ['nickname', 'iss', 'aud', 'jti', 'scope']
+
+// parseWagClaims は、一行に一つの「クレーム名=値」を条件に変える。値は空白も含めて完全一致で比べるので、
+// 値の前後を削らない。空の入力は、発行元のすべての個体を指す空の条件になる。
+export function parseWagClaims(input: string): WagClaimMatch[] | undefined {
+  const claims: WagClaimMatch[] = []
+  for (const line of input.split(/\r?\n/)) {
+    if (line.trim() === '') continue
+    const at = line.indexOf('=')
+    const name = line.slice(0, at).trim()
+    const value = line.slice(at + 1)
+    if (
+      at < 0 ||
+      name === '' ||
+      codePointLength(name) > 100 ||
+      value.trim() === '' ||
+      codePointLength(value) > 2048 ||
+      NOT_CONDITION_CLAIMS.includes(name) ||
+      claims.some((claim) => claim.name === name)
+    )
+      return undefined
+    claims.push({ name, value })
+  }
+  return claims.length <= 8 ? claims : undefined
+}
+
+export const isEveryIndividual = (form: WagLinkForm) =>
+  form.kind === 'claims' && parseWagClaims(form.claims)?.length === 0
+
+export function useWagLinkValidation(form: WagLinkForm, t: Dictionary) {
+  return useFormValidation(
+    formSchema({
+      counterpart: requiredText(),
+      subject: when(form.kind === 'subject', requiredText(1024)),
+      claims: when(
+        form.kind === 'claims',
+        rule(text(), (value) =>
+          parseWagClaims(value) ? undefined : { kind: 'message', text: t.invalidConditions },
+        ),
+      ),
+    }),
+    { counterpart: form.counterpart, subject: form.subject, claims: form.claims },
+  )
+}
+
+export function wagLinkTarget(form: WagLinkForm): WagAgentLinkTarget {
+  return form.kind === 'subject'
+    ? { subject: form.subject.trim() }
+    : { claims: parseWagClaims(form.claims) ?? [] }
 }

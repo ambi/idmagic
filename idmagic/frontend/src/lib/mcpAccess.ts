@@ -7,11 +7,8 @@ export const MCP_USE_RELATION = 'use'
 export type McpAssignmentRange = 'all' | string[]
 
 // McpSubject は接続先の割当を持てる主体である。Group は成員の集合 (group#member) として割り当て、
-// 成員は判定のたびに現在の所属で決まる。WAG の発行ポリシーは "<発行元 ID>/<発行ポリシー ID>" で
-// 名指し、条件に一致する外部ワークロードの集合を表す (REQ-OAUTH2-115)。
-export type McpSubject = { type: 'agent' | 'user' | 'group' | 'wag_policy'; id: string }
-
-export const WAG_POLICY_SUBJECT_TYPE = 'wag_policy'
+// 成員は判定のたびに現在の所属で決まる。
+export type McpSubject = { type: 'agent' | 'user' | 'group'; id: string }
 
 // parseScopes は、空白かカンマで区切ったスコープの入力を分ける。
 export function parseScopes(scopes: string): string[] {
@@ -43,11 +40,7 @@ export function subjectOfTuple(tuple: RelationTuple): McpSubject | undefined {
     return tuple.subject_relation === 'member' ? { type: 'group', id: tuple.subject_id } : undefined
   }
   if (tuple.subject_relation) return undefined
-  if (
-    tuple.subject_type === 'user' ||
-    tuple.subject_type === 'agent' ||
-    tuple.subject_type === WAG_POLICY_SUBJECT_TYPE
-  ) {
+  if (tuple.subject_type === 'user' || tuple.subject_type === 'agent') {
     return { type: tuple.subject_type, id: tuple.subject_id }
   }
   return undefined

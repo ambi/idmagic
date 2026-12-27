@@ -194,6 +194,8 @@ erDiagram
     }
     workload_wag_providers {
     }
+    workload_wag_agent_links {
+    }
     workload_wag_redemptions {
     }
     agent_workload_bindings {
@@ -215,6 +217,9 @@ erDiagram
     tenants ||--o{ workload_trust_bundles : 信頼束を持つ
     tenants ||--o| workload_wag_settings : WAG の受け入れを設定する
     tenants ||--o{ workload_wag_providers : WAG の発行元を信頼する
+    tenants ||--o{ workload_wag_agent_links : WAG の対応付けを持つ
+    workload_wag_providers ||--o{ workload_wag_agent_links : 外部の主体を対応付ける
+    agents |o--o{ workload_wag_agent_links : 外部の主体に対応付く
     tenants ||--o{ workload_wag_redemptions : WAG の再生を記録する
     tenants ||--o{ agent_workload_bindings : 対応を持つ
     workload_trust_bundles ||--o{ agent_workload_bindings : 主体を許可する
@@ -283,7 +288,8 @@ erDiagram
 | `provisioning_full_resync_tasks` | Provisioning | なし | フル同期と、それが作ったプロビジョニングタスクの対応 |
 | `workload_trust_bundles` | WorkloadIdentity | 非キーカラム | ワークロード ID のトークンを検証する信頼ドメインと鍵 |
 | `workload_wag_settings` | WorkloadIdentity | 単独主キー | テナントの WAG 受け入れ状態と設定版 |
-| `workload_wag_providers` | WorkloadIdentity | 非キーカラム | WAG 発行元の信頼登録、鍵と発行ポリシー |
+| `workload_wag_providers` | WorkloadIdentity | 非キーカラム | WAG 発行元の信頼登録、鍵と識別クレーム |
+| `workload_wag_agent_links` | WorkloadIdentity | 非キーカラム | WAG の外部主体と Agent の対応付け |
 | `workload_wag_redemptions` | WorkloadIdentity | 複合主キーの一部 | 受理した WAG の再生をアサーションの期限まで防ぐ記録 |
 | `agent_workload_bindings` | WorkloadIdentity | 非キーカラム | 信頼ドメインのワークロード主体とエージェントの対応 |
 

@@ -10,7 +10,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 
 `admin-wag-provider-edit`　`/admin/workload-identity/wag-providers/$providerId/edit`
 
-名前、公開鍵の取得元と発行ポリシーを一回で保存する
+名前と公開鍵の取得元を一回で保存する
 
 | 項目 | 内容 |
 | --- | --- |
@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | WAG 発行元の詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 変更できない発行元の識別条件、公開鍵の取得元と既存の鍵を保持する選択、発行ポリシー、保存とキャンセル |
+| 表示内容 | 変更できない発行元の識別条件と識別クレーム、公開鍵の取得元と既存の鍵を保持する選択、保存とキャンセル |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 

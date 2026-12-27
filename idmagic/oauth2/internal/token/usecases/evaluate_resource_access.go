@@ -113,7 +113,7 @@ func EvaluateResourceAccess(ctx context.Context, deps ResourceAccessDeps, in Res
 		event := &oauthdomain.ResourceAccessEvaluated{
 			At: now, TenantID: in.TenantID, RSClientID: in.ClientID, ResourceServerID: server.ID,
 			TokenID: audit.tokenID, UserID: audit.userID, AgentID: audit.agentID, ActorChain: audit.actorChain, RequestID: in.RequestID,
-			ExternalSubject: audit.externalSubject, WAGProviderID: audit.wagProviderID, WAGPolicyID: audit.wagPolicyID,
+			ExternalSubject: audit.externalSubject, WAGProviderID: audit.wagProviderID, WAGAgentLinkID: audit.wagAgentLinkID,
 			ResourceType: in.ResourceType, Relation: in.Relation,
 			Permitted: decision.Permitted, Reasons: decision.Reasons,
 		}
@@ -135,21 +135,21 @@ type evaluationAudit struct {
 	userID     string
 	agentID    string
 	actorChain []string
-	// 以下は外部ワークロードの不透明な主体と、割当の主体にした発行ポリシー (REQ-OAUTH2-115)。
+	// 以下は WAG から発行したトークンの、外部主体の不透明な識別子と発行の根拠 (REQ-OAUTH2-115)。
 	externalSubject string
 	wagProviderID   string
-	wagPolicyID     string
+	wagAgentLinkID  string
 }
 
 func newEvaluationAudit(token *oauthports.IntrospectionResult, subject accessports.PrincipalRef, actors []accessports.PrincipalRef) evaluationAudit {
 	audit := evaluationAudit{tokenID: token.JTI}
-	switch subject.Type {
-	case oauthdomain.PrincipalTypeAgent:
+	if subject.Type == oauthdomain.PrincipalTypeAgent {
 		audit.agentID = subject.ID
-	case oauthdomain.PrincipalTypeWAGPolicy:
-		audit.externalSubject, audit.wagProviderID, audit.wagPolicyID = token.Sub, token.WAG.ProviderID, token.WAG.PolicyID
-	default:
+	} else {
 		audit.userID = subject.ID
+	}
+	if token.WAG != nil {
+		audit.externalSubject, audit.wagProviderID, audit.wagAgentLinkID = token.Sub, token.WAG.ProviderID, token.WAG.AgentLinkID
 	}
 	for _, actor := range actors {
 		audit.actorChain = append(audit.actorChain, actor.ID)
@@ -402,13 +402,6 @@ func htuWithinResource(htu, resource string) bool {
 func principalsFromToken(
 	ctx context.Context, deps ResourceAccessDeps, tenantID string, token *oauthports.IntrospectionResult,
 ) (accessports.PrincipalRef, []accessports.PrincipalRef, bool, error) {
-	// 外部ワークロードは、発行の根拠に記録した発行ポリシーを主体にし、行為者を持たない (REQ-OAUTH2-115)。
-	if token.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
-		if token.WAG == nil || len(token.Act) > 0 {
-			return accessports.PrincipalRef{}, nil, false, nil
-		}
-		return accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeWAGPolicy, ID: token.WAG.PolicySubjectID()}, nil, true, nil
-	}
 	agents := oauthdomain.MergeAgentChain([]string{token.AgentID}, token.AgentChain)
 	var subject accessports.PrincipalRef
 	if token.PrincipalType == oauthdomain.PrincipalTypeAgent && token.AgentID != "" {
