@@ -61,8 +61,8 @@ matchesAny(trimPrefix(attributes["path"] ?? "", "./"), [
   // デモスクリプトが自分で起動したローカルサーバーに対して使う Basic 認証。demo.sh の手順そのものが公開の説明であり、値はデモ用のクライアント資格情報である。
   `^demo\.sh$`,
 
-  // MCP クライアントの手順書を再現するスクリプトが、自分で起動したローカルの IdMagic へログインするときのデモ利用者のパスワード。dev.sh が作るデモ利用者と同じ公開の値であり、リポジトリの外に対して何の権限も持たない。
-  `^examples/mcp-client-walkthrough/walkthrough\.ts$`,
+  // MCP クライアントの試験とデモが、自分で起動したローカルの IdMagic へログインするときのデモ利用者のパスワード。dev.sh が作るデモ利用者と同じ公開の値であり、リポジトリの外に対して何の権限も持たない。
+  `^examples/mcp-client-walkthrough/stack\.ts$`,
 
   // OpenID Connect Core、Discovery と RFC 7517 の例を転記した上流 IdP の記録。値は仕様の本文に公開された例示である。
   `^idmagic/authentication/internal/federation/testing_oidctwin/testdata/oidc\.json$`,

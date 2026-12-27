@@ -15,6 +15,14 @@ export type AgentOptions = {
   fetch?: FetchLike;
 };
 
+/** MCP の 2026-07-28 版だけで話すクライアントを作る。 */
+export function newClient(): Client {
+  return new Client(
+    { name: "idmagic-walkthrough-agent", version: "1.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+  );
+}
+
 export async function connectAgent(options: AgentOptions): Promise<Client> {
   const provider = new PrivateKeyJwtProvider({
     clientId: options.clientId,
@@ -26,10 +34,7 @@ export async function connectAgent(options: AgentOptions): Promise<Client> {
     authProvider: provider,
     fetch: options.fetch,
   });
-  const client = new Client(
-    { name: "idmagic-walkthrough-agent", version: "1.0.0" },
-    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
-  );
+  const client = newClient();
   await client.connect(transport);
   return client;
 }
