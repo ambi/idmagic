@@ -11,16 +11,14 @@ import (
 
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/jobs"
@@ -48,15 +46,15 @@ func (unmanagedImportUsers) SourceManagedUserIDs(_ context.Context, _ string, id
 //verify:operation ApplyAdminUserImport: CSV preview と apply の JSON 応答、問題行と保存したユーザー
 func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 	now := time.Date(2026, 9, 2, 12, 0, 0, 0, time.UTC)
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	users.Seed(&userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
+		ID: pgstore.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobRepo := jobs.NewJobRepository()
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobRepo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
 	hasher := testing_passwords.NewHasher()
-	committer := usermemory.UserImportRowCommitter{Users: users}
+	committer := pgstore.NewUserImportRowCommitter(t, tenancy.NewQuotaRepository)
 
 	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{
@@ -66,7 +64,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{PasswordHasher: hasher},
 			JobRepo:       jobRepo,
-			JobEnqueuer:   jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}),
+			JobEnqueuer:   jobs.NewEnqueuer(jobRepo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}),
 		},
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
@@ -78,7 +76,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 		request.Header.Set("Content-Type", "text/csv")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set("X-Csrf-Token", csrf)
-		request.Header.Set("X-Demo-Sub", "admin")
+		request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 		request.AddCookie(cookie)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
@@ -122,7 +120,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 		Artifacts: artifacts, Jobs: jobRepo, Plan: planDeps,
 		Apply: userusecases.UserImportApplyDeps{
 			Plan: planDeps, Committer: committer, PasswordHasher: hasher,
-			DynamicGroups: groupusecases.DynamicGroupDeps{GroupRepo: groupmemory.NewGroupRepository(), UserRepo: users},
+			DynamicGroups: groupusecases.DynamicGroupDeps{GroupRepo: pgstore.NewGroupRepository(t), UserRepo: users},
 			Emit:          func(spec.DomainEvent) error { return nil },
 		},
 	}
@@ -161,8 +159,8 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 	// 1 つに固定する実装が通ってしまう。
 	document := "id,preferred_username,email,roles\n" +
 		",alice,alice@example.com,support\n" + // 2: created
-		"admin,admin,admin@example.com,admin\n" + // 3: updated
-		"unknown-id,ghost,ghost@example.com,\n" // 4: rejected (target_not_found)
+		pgstore.ID("admin") + ",admin,admin@example.com,admin\n" + // 3: updated
+		pgstore.ID("unknown-id") + ",ghost,ghost@example.com,\n" // 4: rejected (target_not_found)
 
 	previewID := jobID(post("/realms/default/api/admin/v1/users/imports", document))
 	runJob(userusecases.UserImportJobHandler(jobDeps, userusecases.UserImportModePreview))
@@ -174,7 +172,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 	if created, err := users.FindByUsername(context.Background(), tenancydomain.DefaultTenantID, "alice"); err != nil || created != nil {
 		t.Fatalf("プレビューが User を作った: %+v, %v", created, err)
 	}
-	if unchanged, err := users.FindBySub(context.Background(), "admin"); err != nil || unchanged == nil || unchanged.Email != nil {
+	if unchanged, err := users.FindBySub(context.Background(), pgstore.ID("admin")); err != nil || unchanged == nil || unchanged.Email != nil {
 		t.Fatalf("プレビューが既存 User を変えた: %+v, %v", unchanged, err)
 	}
 	// 安定したエラーコードは、行ごとの誤りとして成果物から読める。行番号も付く。

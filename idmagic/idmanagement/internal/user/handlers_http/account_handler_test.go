@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -22,7 +23,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userhttp "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/handlers_http"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
@@ -41,16 +41,16 @@ func newAccountServer(t *testing.T, user *userdomain.User) *echo.Echo {
 // 「自分のデータだけを含む」を名指すために要る。
 func newAccountServerWithRepo(
 	t *testing.T, user *userdomain.User, others ...*userdomain.User,
-) (*echo.Echo, *usermemory.UserRepository) {
+) (*echo.Echo, *pgstore.UserRepository) {
 	t.Helper()
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	if user != nil {
 		userRepo.Seed(user)
 	}
 	for _, other := range others {
 		userRepo.Seed(other)
 	}
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
+	tenantRepo := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	if err := tenantRepo.Save(context.Background(), activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func newAccountServerWithRepo(
 	e := newModuleServer(moduleServer{
 		TenantRepo: tenantRepo,
 		Module: idmanagement.Module{
-			UserRepo: userRepo, AttrSchemaRepo: usermemory.NewTenantUserAttributeSchemaRepository(),
+			UserRepo: userRepo, AttrSchemaRepo: pgstore.NewTenantUserAttributeSchemaRepository(t),
 		},
 		AuthnResolver: resolver,
 	})
@@ -74,7 +74,7 @@ func accountUser() *userdomain.User {
 	now := time.Now().UTC()
 	name := "Dave Q"
 	return &userdomain.User{
-		ID: "user-1", PreferredUsername: "dave", TenantID: tenancydomain.DefaultTenantID, Name: &name,
+		ID: pgstore.ID("user-1"), PreferredUsername: "dave", TenantID: tenancydomain.DefaultTenantID, Name: &name,
 		PasswordHash: "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g",
 		Lifecycle:    userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		Attributes: map[string]userdomain.AttributeValue{
@@ -170,7 +170,7 @@ func accountOtherUser() *userdomain.User {
 	now := time.Now().UTC()
 	name := "Erin R"
 	return &userdomain.User{
-		ID: "user-2", PreferredUsername: "erin", TenantID: tenancydomain.DefaultTenantID, Name: &name,
+		ID: pgstore.ID("user-2"), PreferredUsername: "erin", TenantID: tenancydomain.DefaultTenantID, Name: &name,
 		PasswordHash: "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaGhhc2g",
 		Lifecycle:    userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt:    now, UpdatedAt: now,

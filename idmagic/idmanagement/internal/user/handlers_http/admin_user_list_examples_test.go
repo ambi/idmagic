@@ -16,8 +16,8 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 )
@@ -76,7 +76,7 @@ func TestAdminUserListPagesStablyAcrossAMidListDeletion(t *testing.T) {
 	// admin と regular は fixture が置く。合わせて 6 人になる。
 	for _, name := range []string{"charlie", "delta", "echo", "foxtrot"} {
 		repo.Seed(&userdomain.User{
-			ID: name + "-id", PreferredUsername: name, PasswordHash: "unused",
+			ID: pgstore.ID(name + "-id"), PreferredUsername: name, PasswordHash: "unused",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			CreatedAt: now, UpdatedAt: now,
 		})
@@ -137,9 +137,9 @@ func TestAdminUserListPagesStablyAcrossAMidListDeletion(t *testing.T) {
 
 // deleteAdminListUser は一覧の途中で起きる削除を、他の管理者の操作として起こす。
 // 完全削除は tombstone を残し、一覧の対象からは外れる。
-func deleteAdminListUser(t *testing.T, repo *usermemory.UserRepository, username string) string {
+func deleteAdminListUser(t *testing.T, repo *pgstore.UserRepository, username string) string {
 	t.Helper()
-	user, err := repo.FindByUsername(context.Background(), "", username)
+	user, err := repo.FindByUsername(context.Background(), pgstore.DefaultTenant, username)
 	if err != nil || user == nil {
 		t.Fatalf("FindByUsername(%s) = (%+v, %v)", username, user, err)
 	}
@@ -206,9 +206,9 @@ func (r countFailingUserRepository) CountFiltered(
 //
 //spec:covers REQ-IDMANAGEMENT-005: 正確な件数の取得が失敗したとき、0 件として成功させずリクエスト全体をサーバーエラーで失敗させること。
 func TestAdminUserListFailsTheRequestWhenTheCountCannotBeRead(t *testing.T) {
-	var repo *usermemory.UserRepository
+	var repo *pgstore.UserRepository
 	e, seeded := newAdminUserHandler(t, func(server *testing_server.Server) {
-		repo = server.Module.UserRepo.(*usermemory.UserRepository)
+		repo = server.Module.UserRepo.(*pgstore.UserRepository)
 		server.Module.UserRepo = countFailingUserRepository{
 			UserRepository: repo, err: errAdminUserListCountUnavailable,
 		}

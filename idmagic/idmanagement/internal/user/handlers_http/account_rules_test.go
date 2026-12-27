@@ -17,7 +17,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -30,7 +30,7 @@ import (
 
 type accountRulesServer struct {
 	e      *echo.Echo
-	users  *usermemory.UserRepository
+	users  *pgstore.UserRepository
 	events *[]spec.DomainEvent
 }
 
@@ -45,9 +45,9 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 		"employee_number": {Type: idmdomain.AttributeTypeString, String: new("E-100")},
 		"internal_note":   {Type: idmdomain.AttributeTypeString, String: new("internal")},
 	}
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	users.Seed(user)
-	schemas := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	now := time.Now().UTC()
 	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
@@ -59,7 +59,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	if err := tenants.Save(ctx, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func newAccountRulesServer(t *testing.T) (*accountRulesServer, *userdomain.User)
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		TenantRepo: tenants,
 		Module:     idmanagement.Module{UserRepo: users, AttrSchemaRepo: schemas},
-		Routes:     idmanagement.RouteDeps{LifecycleDeps: idmanagement.LifecycleDeps{ConsentRepo: oauth2.NewMemoryModule().ConsentRepo}},
+		Routes:     idmanagement.RouteDeps{LifecycleDeps: idmanagement.LifecycleDeps{ConsentRepo: oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo}},
 		AuthnResolver: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 			UserID: user.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}},

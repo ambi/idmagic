@@ -9,8 +9,7 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userhttp "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/handlers_http"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -24,21 +23,21 @@ import (
 func TestFederatedUserProvisionerEvaluatesDynamicGroups(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
-	users := usermemory.NewUserRepository()
-	groups := groupmemory.NewGroupRepository()
+	users := pgstore.NewUserRepository(t)
+	groups := pgstore.NewGroupRepository(t)
 	if err := groups.Save(ctx, &groupdomain.Group{
-		ID: "dyn-eng", TenantID: tenancydomain.DefaultTenantID, Name: "dyn-eng",
+		ID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Name: "dyn-eng",
 		MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
-		GroupID: "dyn-eng", TenantID: tenancydomain.DefaultTenantID, Expression: `user.department == "Engineering"`,
+		GroupID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Expression: `user.department == "Engineering"`,
 		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	schemas := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID:   tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{Key: "department", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}},
@@ -55,7 +54,7 @@ func TestFederatedUserProvisionerEvaluatesDynamicGroups(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	members, err := groups.ListMembersByGroup(ctx, tenancydomain.DefaultTenantID, "dyn-eng")
+	members, err := groups.ListMembersByGroup(ctx, tenancydomain.DefaultTenantID, pgstore.ID("dyn-eng"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,9 +66,9 @@ func TestFederatedUserProvisionerEvaluatesDynamicGroups(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-001, REQ-IDMANAGEMENT-091: JIT の組み立てを通したローカル属性への書き込みが、User とイベントを作らずに拒否される。
 func TestFederatedUserProvisionerRejectsLocalAttributes(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	users := usermemory.NewUserRepository()
-	groups := groupmemory.NewGroupRepository()
-	schemas := usermemory.NewTenantUserAttributeSchemaRepository()
+	users := pgstore.NewUserRepository(t)
+	groups := pgstore.NewGroupRepository(t)
+	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	var defs []userdomain.UserAttributeDef
 	if err := json.Unmarshal([]byte(`[{"key":"approval","type":"string","visibility":"admin_readable","write_authority":"local"}]`), &defs); err != nil {
 		t.Fatal(err)
