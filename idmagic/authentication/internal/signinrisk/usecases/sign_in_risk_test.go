@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	"github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/db_memory"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	signinriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -17,13 +18,24 @@ import (
 
 var now = time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC)
 
+var (
+	tenantID = pgstore.ID("tenant-a")
+	aliceID  = pgstore.ID("alice")
+)
+
+func newRepository(t *testing.T) signinriskports.Repository {
+	t.Helper()
+	pgstore.SeedUsers(t, tenantID, aliceID)
+	return pgstore.NewSignInRiskRepository(t)
+}
+
 func attempt(device, ip string) signinriskusecases.Attempt {
-	return signinriskusecases.Attempt{TenantID: "t", UserID: "alice", DeviceID: device, ClientIP: ip, UserAgent: "UA"}
+	return signinriskusecases.Attempt{TenantID: tenantID, UserID: aliceID, DeviceID: device, ClientIP: ip, UserAgent: "UA"}
 }
 
 //spec:covers REQ-AUTHENTICATION-046: 学習の対象の User は低にとどまり、完了したサインインの端末とネットワークは次から見慣れたものになり、別の端末と別のネットワークは medium になる。
 func TestAssessLearnsFromCompletedSignIns(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
+	deps := signinriskusecases.Deps{Repo: newRepository(t)}
 	ctx := context.Background()
 	home := attempt("device-a", "203.0.113.10")
 
@@ -50,7 +62,7 @@ func TestAssessLearnsFromCompletedSignIns(t *testing.T) {
 
 // サインインを完了しなかった試行は、端末とネットワークを見慣れたものにしない。
 func TestAssessDoesNotLearnFromAssessmentAlone(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
+	deps := signinriskusecases.Deps{Repo: newRepository(t)}
 	ctx := context.Background()
 	deps.RememberCompletion(ctx, attempt("device-a", "203.0.113.10"), now)
 	if _, err := deps.Assess(ctx, attempt("attacker", "198.51.100.7"), now); err != nil {
@@ -82,15 +94,15 @@ func TestAssessFailsWhenTheStoreIsUnavailable(t *testing.T) {
 func TestDetectedEmitsOnlyANonNoneRisk(t *testing.T) {
 	var events []spec.DomainEvent
 	deps := signinriskusecases.Deps{Emit: func(e spec.DomainEvent) { events = append(events, e) }}
-	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), "s1", authdomain.SignInRisk{Level: policydomain.SignInRiskNone}, now)
-	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), "s2", authdomain.SignInRisk{
+	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), pgstore.ID("s1"), authdomain.SignInRisk{Level: policydomain.SignInRiskNone}, now)
+	deps.Detected(context.Background(), attempt("d", "203.0.113.1"), pgstore.ID("s2"), authdomain.SignInRisk{
 		Level: policydomain.SignInRiskHigh, Signals: []string{authdomain.SignalIPFailureBurst},
 	}, now)
 	if len(events) != 1 {
 		t.Fatalf("events = %d, want 1", len(events))
 	}
 	detected, ok := events[0].(*authdomain.SignInRiskDetected)
-	if !ok || detected.SessionID != "s2" || detected.RiskLevel != "high" || detected.IP != "203.0.113.1" ||
+	if !ok || detected.SessionID != pgstore.ID("s2") || detected.RiskLevel != "high" || detected.IP != "203.0.113.1" ||
 		!slices.Equal(detected.RiskSignals, []string{"ip_failure_burst"}) {
 		t.Fatalf("event = %+v", events[0])
 	}

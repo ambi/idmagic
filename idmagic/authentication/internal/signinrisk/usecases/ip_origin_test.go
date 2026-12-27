@@ -7,8 +7,9 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	"github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/db_memory"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	signinriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -40,7 +41,7 @@ func assess(t *testing.T, deps signinriskusecases.Deps, a signinriskusecases.Att
 //spec:covers REQ-AUTHENTICATION-046: データを設定した後の最初の完了までは国、ASN、移動の信号を出さず、その後は完了したサインインと比べる。
 func TestAssessComparesTheOriginWithCompletedSignIns(t *testing.T) {
 	ctx := context.Background()
-	deps := signinriskusecases.Deps{Repo: db_memory.NewRepository()}
+	deps := signinriskusecases.Deps{Repo: newRepository(t)}
 	deps.RememberCompletion(ctx, from(authdomain.IPIntelligence{}), now)
 	if got := assess(t, deps, from(tokyo), now); got.Level != policydomain.SignInRiskNone {
 		t.Fatalf("before learning the origin = %+v, want none", got)
@@ -64,14 +65,14 @@ func TestAssessComparesTheOriginWithCompletedSignIns(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-057: 位置は丸めて保存し、匿名の IP からの完了は直前の位置を変えない。
 func TestRememberCompletionKeepsOnlyTheUsersOwnOrigin(t *testing.T) {
 	ctx := context.Background()
-	repo := db_memory.NewRepository()
+	repo := newRepository(t)
 	deps := signinriskusecases.Deps{Repo: repo}
 	deps.RememberCompletion(ctx, from(tokyo), now)
 	proxied := saoPaulo
 	proxied.Anonymous = true
 	deps.RememberCompletion(ctx, from(proxied), now.Add(time.Hour))
 
-	location, err := repo.LastLocation(ctx, "t", "alice", time.Time{})
+	location, err := repo.LastLocation(ctx, tenantID, aliceID, time.Time{})
 	if err != nil || location == nil || location.Latitude != 35.7 || location.Longitude != 139.7 || !location.At.Equal(now) {
 		t.Fatalf("location = (%+v, %v), want the rounded location of the direct sign-in", location, err)
 	}
@@ -90,7 +91,7 @@ func (failingLocations) LastLocation(context.Context, string, string, time.Time)
 
 //spec:covers REQ-AUTHENTICATION-046: 直前の位置を読めない場合はエラーを返し、位置が要らないサインインには影響しない。
 func TestAssessFailsWhenTheLastLocationIsUnavailable(t *testing.T) {
-	deps := signinriskusecases.Deps{Repo: failingLocations{db_memory.NewRepository()}}
+	deps := signinriskusecases.Deps{Repo: failingLocations{newRepository(t)}}
 	if _, err := deps.Assess(context.Background(), from(tokyo), now); err == nil {
 		t.Fatal("Assess must fail when the last location cannot be read")
 	}
@@ -102,12 +103,12 @@ func TestAssessFailsWhenTheLastLocationIsUnavailable(t *testing.T) {
 func TestDetectedKeepsTheCountryForReview(t *testing.T) {
 	ctx := context.Background()
 	var events []spec.DomainEvent
-	repo := db_memory.NewRepository()
+	repo := newRepository(t)
 	deps := signinriskusecases.Deps{Repo: repo, Emit: func(e spec.DomainEvent) { events = append(events, e) }}
 	deps.RememberCompletion(ctx, from(tokyo), now)
 	proxied := authdomain.IPIntelligence{CountryCode: "DE", ASN: 64502, Anonymous: true}
-	deps.Detected(ctx, from(saoPaulo), "s1", assess(t, deps, from(saoPaulo), now), now)
-	deps.Detected(ctx, from(proxied), "s2", assess(t, deps, from(proxied), now), now.Add(time.Second))
+	deps.Detected(ctx, from(saoPaulo), pgstore.ID("s1"), assess(t, deps, from(saoPaulo), now), now)
+	deps.Detected(ctx, from(proxied), pgstore.ID("s2"), assess(t, deps, from(proxied), now), now.Add(time.Second))
 
 	countries := []string{}
 	for _, event := range events {
@@ -118,14 +119,14 @@ func TestDetectedKeepsTheCountryForReview(t *testing.T) {
 	if !slices.Equal(countries, []string{"BR", "DE"}) {
 		t.Fatalf("event countries = %v", countries)
 	}
-	signIns, err := repo.ListPage(ctx, signinriskports.RiskySignInFilter{TenantID: "t"}, nil, 10)
+	signIns, err := repo.ListPage(ctx, signinriskports.RiskySignInFilter{TenantID: tenantID}, nil, 10)
 	if err != nil || len(signIns) != 2 || signIns[0].CountryCode != "DE" || signIns[1].CountryCode != "BR" {
 		t.Fatalf("records = (%+v, %v)", signIns, err)
 	}
 	if signIns[0].Hashes.Country != "" || signIns[0].Hashes.ASN != "" {
 		t.Fatalf("hashes of the anonymous sign-in = %+v, want no country or ASN", signIns[0].Hashes)
 	}
-	if _, err := deps.ConfirmSafe(ctx, "t", signIns[1].ID, "admin", now); err != nil {
+	if _, err := deps.ConfirmSafe(ctx, tenantID, signIns[1].ID, pgstore.ID("admin"), now); err != nil {
 		t.Fatal(err)
 	}
 	if got := assess(t, deps, from(saoPaulo), now.Add(72*time.Hour)); got.Level != policydomain.SignInRiskNone {
