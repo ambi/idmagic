@@ -15,6 +15,7 @@ import (
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
@@ -184,6 +185,9 @@ func (r *JobRepository) Fail(ctx context.Context, jobID, workerID string, outcom
 }
 
 func (r *JobRepository) Cancel(ctx context.Context, jobID string, now time.Time) (*jobsdomain.Job, error) {
+	if !sharedpg.IsUUIDText(jobID) {
+		return nil, jobsports.ErrJobNotFound
+	}
 	row, err := New(r.Pool).CancelJob(ctx, CancelJobParams{ID: jobID, UpdatedAt: now})
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, getErr := New(r.Pool).GetJob(ctx, jobID); errors.Is(getErr, pgx.ErrNoRows) {
@@ -298,6 +302,9 @@ func (r *JobRepository) ListForAdmin(ctx context.Context, filter jobsports.Admin
 const defaultAdminJobPageSize = 50
 
 func (r *JobRepository) Get(ctx context.Context, jobID string) (*jobsdomain.Job, error) {
+	if !sharedpg.IsUUIDText(jobID) {
+		return nil, jobsports.ErrJobNotFound
+	}
 	row, err := New(r.Pool).GetJob(ctx, jobID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, jobsports.ErrJobNotFound
