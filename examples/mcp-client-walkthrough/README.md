@@ -20,6 +20,7 @@ agentgateway と AgentCore Gateway で執行する場合は、[別製品の Gate
 | 割当の縮小 | 管理者が `docs.read` だけへ変更し、既発行のトークンで更新する | 期限までは更新できる |
 | 縮小後の発行 | 新しいクライアントがトークンを取得する | `docs.read` だけを持つ。閲覧は通り、更新は 403 で上流へ届かない |
 | 全撤回後の発行 | 管理者が残る割当も取り消し、新しいクライアントが発行を要求する | IdMagic が 400 と `invalid_scope` で拒否する |
+| 人が使うエージェント | ユーザーのログインと同意で接続し、`docs.read` だけの割り当てに `docs.write` を足し、最後に取り消す。変更のたびにつなぎ直す | 閲覧だけができ、更新は `tools/list` に出ない。足すと更新できる。取り消すと、IdMagic が `access_denied` で認可を拒否する |
 | 停止前のトークン | 管理者が Agent を無効にし、既発行のトークンで閲覧する | 期限までは閲覧できる |
 | 停止後の発行 | 新しいクライアントが発行を要求する | IdMagic が発行を拒否し、MCP サーバーへ届かない |
 | 期限切れ | 記録した同じトークンを、SDK の取り直しを介さず Gateway に送る | Gateway が 401 と `invalid_token` で拒否し、MCP サーバーへ届かない |
@@ -40,6 +41,8 @@ SDK が要求するスコープを増やして取り直しても、IdMagic は�
 | Agent | [`agent.ts`](agent.ts) | `@modelcontextprotocol/client` の `PrivateKeyJwtProvider` だけで接続する |
 | 鍵の作成 | [`keygen.ts`](keygen.ts) | Agent の鍵の組を作る |
 | 再現試験 | [`walkthrough.ts`](walkthrough.ts) | 下の手順を、IdMagic とゲートウェイの実行ファイルと公開の管理 API で順に行う |
+| 起動の部品 | [`stack.ts`](stack.ts) | IdMagic を起動し、ログイン、登録、割り当てを行う。再現試験とデモが共有する |
+| デモ | [`demo.ts`](demo.ts) | [Claude Code で見せるデモ](../../docs/development/ai-agents/demo.md)の環境を起動する |
 
 ゲートウェイと IdMagic は `https://` の URL を求める。
 本番では利用者のリバースプロキシが TLS を終端する。
@@ -177,6 +180,7 @@ mise run test-mcp-client-walkthrough
 管理者として認可コードフローでログインし、管理画面と同じ管理 API で手順 2 から 5 を行い、各操作の結果と MCP サーバーへの到達を確かめる。
 接続先の公開設定でトークンの有効期間を 60 秒にし、発行された JWT の `exp` まで実際に待って期限切れを検査する。
 時計やトークンの署名は書き換えず、期限前に使えた同じトークンを Gateway へ直接再送する。
+人が使うエージェントの流れは、期限を待つ間に、認可コードを使う別の Agent で確かめる。
 Agent が有効なまま期限の前後を比較し、期限後も新しいトークンなら通ることを確かめてから、停止の検査を行う。
 トークンはメモリ内にだけ保持し、出力しない。
 localhost で待ち受けるので、サンドボックスのある実行環境では外で実行する。
@@ -196,10 +200,11 @@ localhost で待ち受けるので、サンドボックスのある実行環境�
 | 範囲 | 理由または担当 |
 | --- | --- |
 | 承認を経た操作の実行 | SDK のクライアントは CIBA で承認付きのトークンを得ない。ゲートウェイでの転送は `idmagic/shared/http/server_http/mcp_gateway_approval_e2e_test.go` が確かめる |
-| 利用者から Agent への委譲 | SDK のクライアントは Agent 自身の `client_credentials` だけを行う |
+| 公開クライアントの Agent | 登録に、公開された HTTPS のクライアント ID メタデータ文書が要る。`idmagic/shared/http/server_http/agent_public_client_e2e_test.go` が確かめる |
 | DPoP で束縛したトークン | この手順は Bearer のトークンだけを使う |
 | Envoy の背後のゲートウェイ | `mise run test-envoy-mcp-gateway` が Go SDK で確かめる |
-| ほかの言語の SDK と、MCP クライアントの製品 | 未確認 |
+| MCP クライアントの製品 | Claude Code は[デモ](../../docs/development/ai-agents/demo.md)の手順で人が確かめる。ほかの製品は未確認 |
+| ほかの言語の SDK | 未確認 |
 
 ## 期待する結果にならない場合
 

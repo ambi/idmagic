@@ -1037,16 +1037,7 @@ run = 'bash scripts/test-kerberos-ad.sh "$@"'
 
 [tasks.test-mcp-client-walkthrough]
 description = "Reproduce the MCP enforcement walkthrough with the official MCP TypeScript SDK client, idmagic-mcp-gateway, and IdMagic"
-run = '''
-#!/usr/bin/env sh
-set -eu
-bin=$(mktemp -d "${TMPDIR:-/tmp}/idmagic-walkthrough-bin.XXXXXX")
-trap 'rm -rf "$bin"' EXIT
-go build -o "$bin/" ./idmagic/cmd/idmagic ./mcpgateway/cmd/idmagic-mcp-gateway
-cd examples/mcp-client-walkthrough
-bun install --frozen-lockfile
-IDMAGIC_BIN="$bin/idmagic" MCP_GATEWAY_BIN="$bin/idmagic-mcp-gateway" bun run walkthrough.ts "$@"
-'''
+run = "bash scripts/run-mcp-example.sh walkthrough.ts"
 
 # ---- UI ----
 
@@ -1215,6 +1206,12 @@ go run ./idmagic/cmd/idmagic-batch "$@"
 description = "Run the OAuth2/OIDC demo"
 raw = true
 run = "./demo.sh"
+
+[tasks.demo-agent]
+description = "Show an AI client gaining and losing access to an MCP server through the admin console"
+depends = ["install-ui", "build-gateway-ui"]
+raw = true
+run = "bash scripts/run-mcp-example.sh demo.ts"
 
 [tasks.demo-ciba]
 description = "Run the interactive CIBA approval demo"

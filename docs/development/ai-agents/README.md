@@ -35,7 +35,9 @@ flowchart LR
 | サーバー側のエージェントが、受け取ったユーザーのトークンで代理実行する | [トークンの交換](../../modules/oauth2/features/token.md)と[本人の付与](../../modules/oauth2/features/consent.md) |
 | 別の認可サーバーのアプリへ、ユーザーの権限で接続する | [トークン](../../modules/oauth2/features/token.md)の ID-JAG |
 
-手元で試すときは、`mise run dev-memory` で起動し、<http://localhost:5173/realms/default/admin> に `alice`、パスワード `demo-password-1234` でログインする。
+割り当てによって Claude Code にできることが変わる様子を見るには、[Claude Code で見せるデモ](demo.md)を使う。
+
+設定を手元で試すときは、`mise run dev-memory` で起動し、<http://localhost:5173/realms/default/admin> に `alice`、パスワード `demo-password-1234` でログインする。
 MCP Gateway は、IdMagic を起動したまま別の端末で `mise run dev-mcp-gateway` を実行すると、管理画面が <http://localhost:8090/t/default/admin> に開く。
 実在の MCP クライアントを含む一通りの流れは `mise run test-mcp-client-walkthrough` が、TLS を含めて起動して確かめる。
 

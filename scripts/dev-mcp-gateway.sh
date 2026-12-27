@@ -15,7 +15,9 @@ GATEWAY_PID=
 SAMPLE_PID=
 
 cleanup() {
-  trap - EXIT INT TERM
+  # 端末の Ctrl-C に続けて呼び出し元の SIGTERM も届き得るので、後始末の途中で止まらないようにする。
+  trap - EXIT
+  trap '' INT TERM
   # 組み込み PostgreSQL は、起動した idmagic-dev-infra が終わるときに止める。
   for pid in "$GATEWAY_PID" "$SAMPLE_PID" "$INFRA_PID"; do
     if [ -n "$pid" ]; then
