@@ -11,7 +11,7 @@
 | --- | --- |
 | 作業の着手 | [開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)、[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)、[型と副作用の設計](docs/development/specification-first-workflow.md#型と副作用の設計)。子節は今回の変更に適用するものだけを読む |
 | 機能と振る舞いの変更 | [同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)、[仕様の漏れを探す観点](docs/development/specification-first-workflow.md#仕様の漏れを探す観点)、[主要ユースケース](docs/development/testing.md#主要ユースケース) |
-| 文書、コメント、UI 文言の執筆または推敲 | [文章の言語](docs/development/writing-language.md)。日本語の文章品質と整形には `japanese-tech-writing` スキルを使う |
+| 文書、コメント、UI 文言の執筆または推敲 | [文章の言語](docs/development/writing-language.md) |
 | コードに含む文章の変更 | [文章の言語](docs/development/writing-language.md) |
 | 画面、フォーム、通知、画面遷移の編集またはレビュー | UI 設計の[ナビゲーション](docs/design/application/user-interface.md#ナビゲーション)、[表示状態](docs/design/application/user-interface.md#表示状態)、[フォームと検証](docs/design/application/user-interface.md#フォームと検証)から、変更する操作の節を読む。画面の構成や遷移を決めるときは[同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)も読む |
 | 本番コード（`idmagic/`、`mcpgateway/`、`idmagic/frontend/src/`）の変更 | [仕様影響の宣言](docs/development/specification-first-workflow.md#仕様影響の宣言)に従って判断と宣言を残す |
