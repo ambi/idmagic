@@ -1,4 +1,4 @@
-// 画面のテストが使う実際の Go の API と、その外側にある相手（SMTP の受信先、Entra のレルム探索）を
+// 画面のテストが使う実際の Go の API と PostgreSQL、その外側にある相手（SMTP の受信先、Entra のレルム探索）を
 // 起動して止める。ブラウザーを使う E2E と、ブラウザーなしのシナリオが同じ起動を共有する。
 import { createHash } from 'node:crypto'
 import { closeSync, openSync, rmSync } from 'node:fs'
@@ -125,10 +125,11 @@ export async function waitForUp(url: string, timeoutMs = 120_000): Promise<void>
 // ここにしか出ない。実行ごとのファイルへ流し、場所は待ちの失敗の本文が述べる。
 export const apiLogPath = join(tmpdir(), `idmagic-e2e-api-${process.pid}.log`)
 let apiLogFd: number | undefined
+let database: Subprocess | undefined
 
 export const healthURL = (apiPort: number) => `http://localhost:${apiPort}/health`
 
-// startAPIStack は API をビルドし、初期データを入れて apiPort で起動する。応答を待つのは呼び出し側である。
+// startAPIStack は PostgreSQL を起動し、API をビルドして、初期データを入れて apiPort で起動する。応答を待つのは呼び出し側である。
 export async function startAPIStack(apiPort: number): Promise<void> {
   await startMailSink()
   const entraRealmDiscoveryURL = startEntraRealmStub()
@@ -138,13 +139,16 @@ export async function startAPIStack(apiPort: number): Promise<void> {
   if (build.exitCode !== 0) {
     throw new Error(`go build failed: ${build.stderr?.toString() ?? ''}`)
   }
+  const databaseURL = await startDatabase()
   goServer = spawn([goBinary], {
     cwd: goDir,
     env: {
       ...process.env,
       ADDR: `:${apiPort}`,
       ISSUER: uiOrigin,
-      PERSISTENCE: 'memory',
+      PERSISTENCE: 'postgres',
+      DATABASE_URL: databaseURL,
+      KEY_PROVIDER: 'local',
       // マスター鍵は常にプロセスの外から渡す (REQ-DATAKEYS-011)。開発専用の鍵である。
       DATA_KEY_PROVIDER: 'static',
       DATA_MASTER_KEYSET_FILE: join(goDir, '..', 'infra', 'docker', 'data-master-keyset.dev.json'),
@@ -183,6 +187,10 @@ export async function startAPIStack(apiPort: number): Promise<void> {
 export async function stopAPIStack(): Promise<void> {
   goServer?.kill(9)
   await goServer?.exited
+  // PostgreSQL は、SIGTERM を受けると止まり、データのディレクトリも消す。
+  database?.kill('SIGTERM')
+  await database?.exited
+  database = undefined
   mailSink?.close()
   entraRealmStub?.stop(true)
   entraRealmStub = undefined
@@ -197,6 +205,35 @@ export async function stopAPIStack(): Promise<void> {
   mailSink = undefined
   mailSinkPort = 0
   sentEmails.length = 0
+}
+
+// startDatabase は、スキーマだけを入れた PostgreSQL を空いているポートで起動し、接続先を返す。
+async function startDatabase(): Promise<string> {
+  const binary = `${goBinary}-dev-infra`
+  const readyFile = `${goBinary}-dev-infra.json`
+  const build = spawnSync(['go', 'build', '-o', binary, './cmd/idmagic-dev-infra'], { cwd: goDir })
+  if (build.exitCode !== 0) {
+    throw new Error(`go build failed: ${build.stderr?.toString() ?? ''}`)
+  }
+  const server = spawn([binary, '-postgres-port', '0', '-ready-file', readyFile], {
+    cwd: resolve(goDir, '..'),
+    stdout: apiLogFd,
+    stderr: apiLogFd,
+  })
+  database = server
+  try {
+    // 初めて動かす環境では PostgreSQL の取得から始まるので、期限は長く取る。
+    const deadline = Date.now() + 120_000
+    while (!(await Bun.file(readyFile).exists())) {
+      if (server.exitCode !== null || Date.now() > deadline) {
+        throw new Error(`PostgreSQL did not start; see ${apiLogPath}`)
+      }
+      await Bun.sleep(BOOT_POLL_INTERVAL_MS)
+    }
+    return (await Bun.file(readyFile).json()).database_url
+  } finally {
+    rmSync(binary, { force: true })
+  }
 }
 
 async function startMailSink(): Promise<void> {

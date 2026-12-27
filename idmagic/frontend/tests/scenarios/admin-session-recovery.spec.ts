@@ -1,5 +1,5 @@
 // dev サーバ再起動後の管理コンソール復旧導線を E2E で固定する。
-// memory persistence で dev サーバを再起動すると、ブラウザには stale な access token
+// 保存先を作り直して dev サーバを再起動すると、ブラウザには stale な access token
 // (sessionStorage) が残る一方、サーバ側の署名鍵/セッションは失われる。管理画面をリロード
 // すると保持トークンでの /api/auth/account が 401 になるが、行き止まりの
 // 「認証を続行できません」ではなく、保持トークンを破棄して再認可し、元の画面
