@@ -24,7 +24,39 @@ func oauthContractJSON(t *testing.T, rec *httptest.ResponseRecorder, status int)
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body == nil {
 		t.Fatalf("JSON=%v err=%v", body, err)
 	}
+	normalizeTimes(body)
 	return body
+}
+
+// normalizeTimes は、応答の日時をマイクロ秒に切り捨てる。作成の応答はアプリケーションの時計から、
+// 参照の応答は保存先から組み立てるので、同じ時刻でも桁が異なる。タイムゾーンはそろえず、UTC でない応答を見逃さない。
+func normalizeTimes(value any) {
+	switch value := value.(type) {
+	case map[string]any:
+		for key, child := range value {
+			text, ok := child.(string)
+			if !ok || !strings.HasSuffix(key, "_at") {
+				normalizeTimes(child)
+				continue
+			}
+			if at, err := time.Parse(time.RFC3339Nano, text); err == nil {
+				value[key] = at.Truncate(time.Microsecond).Format(time.RFC3339Nano)
+			}
+		}
+	case []any:
+		for _, child := range value {
+			normalizeTimes(child)
+		}
+	}
+}
+
+func TestNormalizeTimesDropsOnlyDigitsBelowMicroseconds(t *testing.T) {
+	body := map[string]any{"client": map[string]any{"created_at": "2026-12-27T17:40:13.178910135Z", "name": "2026-12-27T17:40:13.178910135Z"}, "updated_at": "2026-12-27T17:40:13.178910135+09:00"}
+	normalizeTimes(body)
+	want := map[string]any{"client": map[string]any{"created_at": "2026-12-27T17:40:13.17891Z", "name": "2026-12-27T17:40:13.178910135Z"}, "updated_at": "2026-12-27T17:40:13.17891+09:00"}
+	if !reflect.DeepEqual(body, want) {
+		t.Fatalf("normalized = %v, want %v", body, want)
+	}
 }
 
 func oauthContractTime(t *testing.T, body map[string]any, key string) {
