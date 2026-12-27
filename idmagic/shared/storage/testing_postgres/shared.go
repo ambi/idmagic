@@ -127,7 +127,8 @@ func cloneFromSharedServer(ctx context.Context, dir string, linger time.Duration
 	}
 	name := fmt.Sprintf("pgtest_%d_%d", os.Getpid(), time.Now().UnixNano())
 	// データベース名は引数にできない。名前はこの関数が数字だけから作る。
-	if err := execAdmin(ctx, server.DSN, "CREATE DATABASE "+name+" TEMPLATE "+templateDatabase); err != nil {
+	// デフォルトの WAL_LOG は全ページを WAL にも書く。複製は回復させないので、ファイルのコピーで済ませる。
+	if err := execAdmin(ctx, server.DSN, "CREATE DATABASE "+name+" TEMPLATE "+templateDatabase+" STRATEGY FILE_COPY"); err != nil {
 		return nil, fmt.Errorf("cannot clone template database: %w", err)
 	}
 	return &sharedDatabase{adminDSN: server.DSN, name: name, dsn: serverDSN(server.Port, name)}, nil
