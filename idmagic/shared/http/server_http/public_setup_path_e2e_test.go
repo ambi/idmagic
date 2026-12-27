@@ -628,12 +628,11 @@ func TestRegisteredSupervisedAgentRequiresApproval(t *testing.T) {
 	}
 	f.request(t, http.MethodPost, "/api/account/v1/approval-requests/"+setupString(t, approval, "id")+"/decision",
 		map[string]any{"decision": "approve"}, cookie, http.StatusNoContent)
-	// 保留を一度観測したので、公開応答が指定したポーリング間隔を守る。
+	// 間隔の判定は承認前の要求だけに掛かるので、承認後は間隔を待たずに交換できる。
 	interval, ok := started["interval"].(float64)
 	if !ok || interval <= 0 || interval > 10 {
 		t.Fatalf("unexpected polling interval: %v", started)
 	}
-	time.Sleep(time.Duration(interval) * time.Second)
 	issued := f.signedForm(t, key, clientID, "/token", url.Values{
 		"grant_type": {"urn:openid:params:grant-type:ciba"}, "auth_req_id": {authReqID},
 	}, http.StatusOK)

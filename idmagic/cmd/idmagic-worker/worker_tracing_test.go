@@ -213,6 +213,8 @@ func TestRunWorkerExportsSpansOnlyWithOtel(t *testing.T) {
 func TestRunWorkerWithoutACollectorStillRunsJobs(t *testing.T) {
 	stack := newWorkerStack(t, nil)
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	// 送信の再試行を短く打ち切り、終了時の送信の期限まで待たない。
+	t.Setenv("OTEL_BSP_EXPORT_TIMEOUT", "200")
 	t.Setenv("OTEL_BSP_SCHEDULE_DELAY", "10")
 	job := stack.enqueueEcho(stack.tenantCtx, t, `{}`)
 	runWorkerUntil(t, "otel", func() { stack.waitForSuccess(t, job.ID) })

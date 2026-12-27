@@ -55,6 +55,8 @@ func runServerUntil(t *testing.T, observability string, requests func(base strin
 		}
 	}
 	requests(base)
+	// 要求を送っていない接続が残ると、サーバーは終了のときに 5 秒待つ。
+	http.DefaultClient.CloseIdleConnections()
 	if err := syscall.Kill(syscall.Getpid(), syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -121,6 +123,8 @@ func TestRunExportsRequestTracesOnlyWithOtel(t *testing.T) {
 //spec:covers REQ-SYSTEM-040: コレクターへ接続できなくても、API は要求に答え、正常に終わる。
 func TestRunWithoutACollectorStillServesRequests(t *testing.T) {
 	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:1")
+	// 送信の再試行を短く打ち切り、終了時の送信の期限まで待たない。
+	t.Setenv("OTEL_BSP_EXPORT_TIMEOUT", "200")
 	t.Setenv("OTEL_BSP_SCHEDULE_DELAY", "10")
 	runServerUntil(t, "otel", func(base string) {
 		for range 3 {
