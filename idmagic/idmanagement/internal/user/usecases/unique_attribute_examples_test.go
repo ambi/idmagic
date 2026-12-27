@@ -11,7 +11,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -33,7 +33,7 @@ func anchorValue(value string) map[string]userdomain.AttributeValue {
 func TestUniqueAttributeValuesStayUniqueOnEveryWrite(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
-	users, schemas := usermemory.NewUserStore()
+	users, schemas := pgstore.NewUserRepository(t), pgstore.NewTenantUserAttributeSchemaRepository(t)
 	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{
@@ -50,7 +50,7 @@ func TestUniqueAttributeValuesStayUniqueOnEveryWrite(t *testing.T) {
 		UserRepo:                users,
 		AttrSchemaRepo:          schemas,
 		PasswordHasher:          testing_passwords.NewHasher(),
-		PasswordHistoryRepo:     authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo:     authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 		Emit:                    func(spec.DomainEvent) error { return nil },
 	}
 	// 管理者による作成は属性を受け取らないので、作ってから管理者の更新で値を付ける。

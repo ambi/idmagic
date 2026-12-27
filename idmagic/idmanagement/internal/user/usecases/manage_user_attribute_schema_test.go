@@ -6,18 +6,16 @@ import (
 	"testing"
 	"time"
 
-	memory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
-
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 )
 
 func TestGetUserAttributeSchemaReturnsEmptyForUndefinedTenant(t *testing.T) {
-	repo := memory.NewTenantUserAttributeSchemaRepository()
+	repo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	schema, err := GetUserAttributeSchema(context.Background(), repo, tenancydomain.DefaultTenantID)
 	if err != nil {
 		t.Fatal(err)
@@ -30,32 +28,38 @@ func TestGetUserAttributeSchemaReturnsEmptyForUndefinedTenant(t *testing.T) {
 //spec:covers REQ-TENANCY-043: 参照中の属性は書き込み権威を変更できず、省略と upstream の相互変更は同じ分類として許す。
 func TestReferencedAttributeWriteAuthorityCannotChange(t *testing.T) {
 	ctx := context.Background()
-	repo := memory.NewTenantUserAttributeSchemaRepository()
-	groups := groupmemory.NewGroupRepository()
+	repo := pgstore.NewTenantUserAttributeSchemaRepository(t)
+	groups := pgstore.NewGroupRepository(t)
 	now := time.Now().UTC()
 	defs := []userdomain.UserAttributeDef{{Key: "approval", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable}}
-	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, "acme", defs, now); err != nil {
+	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, pgstore.ID("acme"), defs, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: "acme", GroupID: "g", ReferencedAttributes: []string{"approval"}}); err != nil {
+	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("g"), TenantID: pgstore.ID("acme"), Name: "g", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
+		TenantID: pgstore.ID("acme"), GroupID: pgstore.ID("g"), Expression: `user.approval == "yes"`, Version: 1,
+		ReferencedAttributes: []string{"approval"}, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
 		t.Fatal(err)
 	}
 	defs[0].WriteAuthority = userdomain.AttributeAuthorityLocal
-	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, "acme", defs, now); !errors.Is(err, ErrAttributeReferencedByDynamicGroup) {
+	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, pgstore.ID("acme"), defs, now); !errors.Is(err, ErrAttributeReferencedByDynamicGroup) {
 		t.Fatalf("authority change err=%v, want referenced refusal", err)
 	}
-	stored, err := repo.FindByTenant(ctx, "acme")
+	stored, err := repo.FindByTenant(ctx, pgstore.ID("acme"))
 	if err != nil || stored.Attributes[0].WriteAuthority.Effective() != userdomain.AttributeAuthorityUpstream {
 		t.Fatalf("refusal changed schema: %+v, %v", stored, err)
 	}
 	defs[0].WriteAuthority = userdomain.AttributeAuthorityUpstream
-	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, "acme", defs, now); err != nil {
+	if _, err := UpdateUserAttributeSchema(ctx, repo, groups, pgstore.ID("acme"), defs, now); err != nil {
 		t.Fatalf("equivalent classification refused: %v", err)
 	}
 }
 
 func TestUpdateUserAttributeSchemaPersistsCustomDefs(t *testing.T) {
-	repo := memory.NewTenantUserAttributeSchemaRepository()
+	repo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	ctx := context.Background()
 	defs := []userdomain.UserAttributeDef{
 		{Key: "region", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityClaimExposed, ClaimName: new("region")},
@@ -77,7 +81,7 @@ func TestUpdateUserAttributeSchemaPersistsCustomDefs(t *testing.T) {
 }
 
 func TestUpdateUserAttributeSchemaRejectsBuiltinCollision(t *testing.T) {
-	repo := memory.NewTenantUserAttributeSchemaRepository()
+	repo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	defs := []userdomain.UserAttributeDef{
 		{Key: "nickname", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityClaimExposed},
 	}
@@ -87,7 +91,7 @@ func TestUpdateUserAttributeSchemaRejectsBuiltinCollision(t *testing.T) {
 }
 
 func TestUpdateUserAttributeSchemaAllowsEmptyClear(t *testing.T) {
-	repo := memory.NewTenantUserAttributeSchemaRepository()
+	repo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	ctx := context.Background()
 	if _, err := UpdateUserAttributeSchema(ctx, repo, nil, tenancydomain.DefaultTenantID,
 		[]userdomain.UserAttributeDef{{Key: "region", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityAdminReadable}},

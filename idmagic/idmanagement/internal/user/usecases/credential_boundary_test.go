@@ -24,7 +24,7 @@ func TestCreateUserValidatesPasswordBeforeRolesAndHashesAfterRoles(t *testing.T)
 	ctx := testing_tenant.Default(context.Background())
 	for _, invalidPassword := range []bool{true, false} {
 		t.Run(map[bool]string{true: "password", false: "role"}[invalidPassword], func(t *testing.T) {
-			f := newUserRulesFixture(t)
+			f := newUserRulesFixture(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			var calls []string
 			policyError := errors.New("rejected password")
 			f.deps.ValidateInitialPassword = func(context.Context, string) error {
@@ -54,7 +54,7 @@ func TestCreateUserValidatesPasswordBeforeRolesAndHashesAfterRoles(t *testing.T)
 
 func TestDeleteUserRejectsMissingCredentialPurgerBeforeAnonymizing(t *testing.T) {
 	f := newUserRulesFixture(t)
-	user := f.seed("missing-purger", nil)
+	user := f.stored(t, f.seed("missing-purger", nil).ID)
 	f.deps.UserCredentials = nil
 	err := userusecases.DeleteUser(testing_tenant.Default(context.Background()), f.deps, userusecases.DeleteUserInput{
 		ActorUserID: "operator", Sub: user.ID, Now: time.Now().UTC(),

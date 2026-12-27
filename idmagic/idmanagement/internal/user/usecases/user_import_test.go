@@ -11,10 +11,9 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	jobsmemory "github.com/ambi/idmagic/idmagic/jobs"
+	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 )
 
@@ -23,13 +22,13 @@ func TestStartUserImportPreviewRejectsInvalidHeaders(t *testing.T) {
 	for _, column := range []string{"unknown", "preferred_username", "password", "password_hash", "mfa_secret", "token", "recovery_code", "custom:unknown", "custom:nickname"} {
 		t.Run(column, func(t *testing.T) {
 			ctx := importPlannerContext()
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
-			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{defs: userdomain.BuiltinUserAttributeDefs()}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", strings.NewReader("preferred_username,"+column+"\nalice,value\n"), time.Now().UTC())
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{defs: userdomain.BuiltinUserAttributeDefs()}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", strings.NewReader("preferred_username,"+column+"\nalice,value\n"), time.Now().UTC())
 			if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); !ok || csvErr.Code != idmdomain.CSVErrorInvalidHeader || csvErr.Row != 1 || csvErr.Column != column || job != nil {
 				t.Fatalf("job=%v err=%v, want invalid_header for %s", job, err, column)
 			}
-			queued, err := jobs.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
+			queued, err := jobs.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
 			if err != nil || len(queued) != 0 {
 				t.Fatalf("queued=%d err=%v, want no job", len(queued), err)
 			}
@@ -43,16 +42,16 @@ func TestStartUserImportPreviewRejectsInvalidHeaders(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-004: スキーマの照会が失敗した場合は、未検査の CSV を保存も投入もしないこと。
 func TestStartUserImportPreviewDoesNotStoreWhenSchemaFails(t *testing.T) {
 	ctx := importPlannerContext()
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobs := jobsmemory.NewJobRepository()
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 	failure := errors.New("schema unavailable")
 	job, err := StartUserImportPreview(ctx, UserImportStartDeps{
-		SchemaReader: importSchemaReader{err: failure}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs),
+		SchemaReader: importSchemaReader{err: failure}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs),
 	}, "admin", strings.NewReader("preferred_username\nalice\n"), time.Now().UTC())
 	if !errors.Is(err, failure) || job != nil {
 		t.Fatalf("job=%v err=%v, want schema failure", job, err)
 	}
-	queued, err := jobs.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
+	queued, err := jobs.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
 	if err != nil || len(queued) != 0 {
 		t.Fatalf("queued=%d err=%v, want no job", len(queued), err)
 	}
@@ -63,9 +62,9 @@ func TestStartUserImportPreviewDoesNotStoreWhenSchemaFails(t *testing.T) {
 
 func TestStartUserImportPreviewStoresPayloadOutsideJobParams(t *testing.T) {
 	ctx := importPlannerContext()
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobs := jobsmemory.NewJobRepository()
-	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", strings.NewReader("preferred_username\nalice\n"), time.Now().UTC())
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", strings.NewReader("preferred_username\nalice\n"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +75,7 @@ func TestStartUserImportPreviewStoresPayloadOutsideJobParams(t *testing.T) {
 	if err := json.Unmarshal(job.Params, &params); err != nil || params.ArtifactRef == "" || params.SourceSHA256 == "" || params.ByteSize == 0 {
 		t.Fatalf("params=%+v err=%v", params, err)
 	}
-	reader, metadata, err := artifacts.OpenCSVArtifact(ctx, "acme", params.ArtifactRef)
+	reader, metadata, err := artifacts.OpenCSVArtifact(ctx, pgstore.ID("acme"), params.ArtifactRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,15 +87,15 @@ func TestStartUserImportPreviewStoresPayloadOutsideJobParams(t *testing.T) {
 
 func TestUserImportPreviewHandlerStoresSafeErrorsOutsideJobResult(t *testing.T) {
 	ctx := importPlannerContext()
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobs := jobsmemory.NewJobRepository()
-	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", strings.NewReader("preferred_username,email\nalice,not-an-email\n"), time.Now().UTC())
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", strings.NewReader("preferred_username,email\nalice,not-an-email\n"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
 	raw, err := UserImportJobHandler(UserImportJobDeps{
 		Artifacts: artifacts, Jobs: jobs,
-		Plan: UserImportPlanDeps{UserRepo: usermemory.NewUserRepository(), SchemaReader: importSchemaReader{}, OwnershipGuard: perUserImportOwnershipGuard{}},
+		Plan: UserImportPlanDeps{UserRepo: pgstore.NewUserRepository(t), SchemaReader: importSchemaReader{}, OwnershipGuard: perUserImportOwnershipGuard{}},
 	}, UserImportModePreview)(context.Background(), job)
 	if err != nil {
 		t.Fatal(err)
@@ -111,7 +110,7 @@ func TestUserImportPreviewHandlerStoresSafeErrorsOutsideJobResult(t *testing.T) 
 	if result.RejectedRows != 1 || result.ErrorTotal != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	page, err := ReadUserImportErrorRange(ctx, artifacts, "acme", result, 1, 2)
+	page, err := ReadUserImportErrorRange(ctx, artifacts, pgstore.ID("acme"), result, 1, 2)
 	if err != nil || len(page) != 1 || page[0].Code != "invalid_email" || page[0].Column != "email" {
 		t.Fatalf("page=%+v err=%v", page, err)
 	}
@@ -134,9 +133,9 @@ func TestCharacterizeUserImportPreviewOfMalformedFiles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := importPlannerContext()
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
-			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", strings.NewReader(tc.document), time.Now().UTC())
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", strings.NewReader(tc.document), time.Now().UTC())
 			if err != nil {
 				t.Fatalf("StartUserImportPreview: %v", err)
 			}
@@ -149,7 +148,7 @@ func TestCharacterizeUserImportPreviewOfMalformedFiles(t *testing.T) {
 			}
 			raw, err := UserImportJobHandler(UserImportJobDeps{
 				Artifacts: artifacts, Jobs: jobs,
-				Plan: UserImportPlanDeps{UserRepo: usermemory.NewUserRepository(), SchemaReader: importSchemaReader{}, OwnershipGuard: perUserImportOwnershipGuard{}},
+				Plan: UserImportPlanDeps{UserRepo: pgstore.NewUserRepository(t), SchemaReader: importSchemaReader{}, OwnershipGuard: perUserImportOwnershipGuard{}},
 			}, UserImportModePreview)(context.Background(), job)
 			if err != nil {
 				t.Fatalf("preview job failed: %v", err)
@@ -158,7 +157,7 @@ func TestCharacterizeUserImportPreviewOfMalformedFiles(t *testing.T) {
 			if err := json.Unmarshal(raw, &result); err != nil {
 				t.Fatal(err)
 			}
-			page, err := ReadUserImportErrorRange(ctx, artifacts, "acme", result, 1, 10)
+			page, err := ReadUserImportErrorRange(ctx, artifacts, pgstore.ID("acme"), result, 1, 10)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -185,12 +184,12 @@ func TestStartUserImportPreviewRefusesFilesBeyondTheByteLimit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := importPlannerContext()
-			jobs := jobsmemory.NewJobRepository()
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 			policy := idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: tc.maxBytes, MaxFieldBytes: 1 << 10}
-			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: idmmemory.NewCSVArtifactStore(), Jobs: jobs, Enqueuer: testJobEnqueuer(jobs), Policy: policy}, "admin", strings.NewReader(document), time.Now().UTC())
+			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: pgstore.NewCSVArtifactStore(t), Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs), Policy: policy}, "admin", strings.NewReader(document), time.Now().UTC())
 			if tc.wantErr {
 				csvErr, ok := errors.AsType[*idmdomain.CSVError](err)
-				queued, listErr := jobs.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
+				queued, listErr := jobs.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
 				if !ok || csvErr.Code != idmdomain.CSVErrorCSVTooLarge || job != nil || listErr != nil || len(queued) != 0 {
 					t.Fatalf("job=%v err=%v queued=%d, want csv_too_large and no job", job, err, len(queued))
 				}
@@ -233,13 +232,13 @@ func TestStartUserImportPreviewRefusesFilesBeyondTheRowAndFieldLimits(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := importPlannerContext()
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
-			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs), Policy: tc.policy}, "admin", strings.NewReader(tc.document), time.Now().UTC())
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs), Policy: tc.policy}, "admin", strings.NewReader(tc.document), time.Now().UTC())
 			if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); !ok || csvErr.Code != tc.want || job != nil {
 				t.Fatalf("job=%v err=%v, want the submission refused with %q", job, err, tc.want)
 			}
-			queued, err := jobs.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
+			queued, err := jobs.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindUserImportPreview}, 10)
 			if err != nil || len(queued) != 0 {
 				t.Fatalf("queued=%d err=%v, want no preview job", len(queued), err)
 			}
@@ -256,9 +255,9 @@ func TestStartUserImportPreviewRefusesFilesBeyondTheRowAndFieldLimits(t *testing
 //spec:covers REQ-IDMANAGEMENT-004, EX-IDMANAGEMENT-004-02: 実効の上限を超えたファイルの適用のジョブが、行を一つも確定せずに失敗すること。
 func TestUserImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *testing.T) {
 	ctx := importPlannerContext()
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobs := jobsmemory.NewJobRepository()
-	preview, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", strings.NewReader("preferred_username\nalice\nbob\n"), time.Now().UTC())
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	preview, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", strings.NewReader("preferred_username\nalice\nbob\n"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -272,18 +271,18 @@ func TestUserImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *testing.T) {
 	if _, err := jobs.Complete(ctx, preview.ID, "worker", mustJSON(t, UserImportResult{SourceSHA256: params.SourceSHA256}), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	apply, err := StartUserImportApply(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", preview.ID, time.Now().UTC())
+	apply, err := StartUserImportApply(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", preview.ID, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	committer := &importRowCommitter{}
 	_, err = UserImportJobHandler(UserImportJobDeps{
 		Artifacts: artifacts, Jobs: jobs,
 		Apply: UserImportApplyDeps{
 			Plan: importPlannerDeps(repo, perUserImportOwnershipGuard{}), Committer: committer,
-			PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(repo), Emit: discardImportEvents,
+			PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo), Emit: discardImportEvents,
 		},
 		Policy: idmdomain.CSVTransferPolicy{MaxRows: 1, MaxBytes: 1 << 20, MaxFieldBytes: 1 << 10},
 	}, UserImportModeApply)(context.Background(), apply)
@@ -297,13 +296,13 @@ func TestUserImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *testing.T) {
 
 func TestStartUserImportApplyRequiresSucceededSameTenantPreviewAndDigest(t *testing.T) {
 	ctx := importPlannerContext()
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobs := jobsmemory.NewJobRepository()
-	preview, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", strings.NewReader("preferred_username\nalice\n"), time.Now().UTC())
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	preview, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", strings.NewReader("preferred_username\nalice\n"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := StartUserImportApply(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", preview.ID, time.Now().UTC()); !errors.Is(err, ErrUserImportPreviewNotReady) {
+	if _, err := StartUserImportApply(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", preview.ID, time.Now().UTC()); !errors.Is(err, ErrUserImportPreviewNotReady) {
 		t.Fatalf("queued preview err=%v", err)
 	}
 	var params UserImportParams
@@ -315,7 +314,7 @@ func TestStartUserImportApplyRequiresSucceededSameTenantPreviewAndDigest(t *test
 	if _, err := jobs.Complete(ctx, preview.ID, "worker", mustJSON(t, UserImportResult{SourceSHA256: params.SourceSHA256}), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	apply, err := StartUserImportApply(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", preview.ID, time.Now().UTC())
+	apply, err := StartUserImportApply(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", preview.ID, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,8 +330,8 @@ func TestStartUserImportApplyRequiresSucceededSameTenantPreviewAndDigest(t *test
 
 func TestReadUserImportErrorRangeCrossesImmutableArtifactPages(t *testing.T) {
 	ctx := importPlannerContext()
-	artifacts := idmmemory.NewCSVArtifactStore()
-	metadata, err := artifacts.PutCSVArtifactPages(ctx, "acme", time.Now().UTC(), func(emit func([]byte) error) error {
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	metadata, err := artifacts.PutCSVArtifactPages(ctx, pgstore.ID("acme"), time.Now().UTC(), func(emit func([]byte) error) error {
 		for pageNumber := range 3 {
 			page := make([]UserImportRowError, 0, UserImportErrorArtifactPageSize)
 			for index := range UserImportErrorArtifactPageSize {
@@ -356,7 +355,7 @@ func TestReadUserImportErrorRangeCrossesImmutableArtifactPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := UserImportResult{ErrorArtifactRef: metadata.Ref, ErrorArtifactSHA: metadata.SHA256, ErrorTotal: 450}
-	page, err := ReadUserImportErrorRange(ctx, artifacts, "acme", result, 151, 200)
+	page, err := ReadUserImportErrorRange(ctx, artifacts, pgstore.ID("acme"), result, 151, 200)
 	if err != nil {
 		t.Fatal(err)
 	}

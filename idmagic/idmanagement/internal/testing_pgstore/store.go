@@ -169,3 +169,15 @@ func (discardAudit) Append(context.Context, auditports.AuditEventRecord, string)
 
 // DiscardAuditInTx は、書き込みを捨てる監査の書き込み先を返す。
 func DiscardAuditInTx(pgx.Tx) auditports.AuditEventWriter { return discardAudit{} }
+
+const seedClients = `INSERT INTO oauth2_clients (tenant_id, client_id, client_type, redirect_uris, grant_types, token_endpoint_auth_method, scope)
+SELECT $1::uuid, id, 'public', '[]', '["authorization_code"]', 'none', 'openid' FROM unnest($2::text[]) AS t(id)`
+
+// SeedClients は、同意、トークン、Agent の束縛の外部キーの親になるクライアントの行だけを作る。
+func SeedClients(tb testing.TB, tenantID string, clientIDs ...string) {
+	tb.Helper()
+	//sql:raw OAuth2 のモジュールに依存せず、外部キーの親の行だけを作る。
+	if _, err := DB(tb).Exec(tb.Context(), seedClients, tenantID, clientIDs); err != nil {
+		tb.Fatalf("seed clients: %v", err)
+	}
+}

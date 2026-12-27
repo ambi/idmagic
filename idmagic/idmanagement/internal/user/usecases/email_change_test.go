@@ -13,7 +13,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -28,13 +28,13 @@ import (
 //spec:covers EX-IDMANAGEMENT-053-04: 起票が新アドレスへ確認リンクを送ること。
 func TestRequestEmailChangeSendsLinkToNewAddress(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
-	tokenStore := usermemory.NewEmailChangeTokenStore(userRepo)
+	userRepo := pgstore.NewUserRepository(t)
+	tokenStore := pgstore.NewEmailChangeTokenStore(t)
 	sender := &email_memory.NoopEmailSender{}
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	current := "old@example.com"
 	userRepo.Seed(&userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+		ID: pgstore.ID("user-alice"), PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &current, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	})
 	var events []spec.DomainEvent
@@ -42,7 +42,7 @@ func TestRequestEmailChangeSendsLinkToNewAddress(t *testing.T) {
 		UserRepo: userRepo, TokenStore: tokenStore, Notifier: newTestNotifier(sender),
 		Emit:   func(e spec.DomainEvent) { events = append(events, e) },
 		Issuer: "http://idp.test",
-	}, userusecases.RequestEmailChangeInput{Sub: "user-alice", NewEmail: " NEW@Example.COM ", Now: now}); err != nil {
+	}, userusecases.RequestEmailChangeInput{Sub: pgstore.ID("user-alice"), NewEmail: " NEW@Example.COM ", Now: now}); err != nil {
 		t.Fatal(err)
 	}
 	if len(sender.Sent) != 1 || sender.Sent[0].To != "new@example.com" {
@@ -53,7 +53,7 @@ func TestRequestEmailChangeSendsLinkToNewAddress(t *testing.T) {
 		t.Fatalf("unexpected events: %#v", events)
 	}
 	// 起票だけでは User.email は変わらない。
-	stored, _ := userRepo.FindBySub(ctx, "user-alice")
+	stored, _ := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if stored.Email == nil || *stored.Email != current {
 		t.Fatalf("email changed before confirmation: %#v", stored.Email)
 	}
@@ -74,13 +74,13 @@ func TestRequestEmailChangeSendsLinkToNewAddress(t *testing.T) {
 //spec:covers EX-IDMANAGEMENT-017-01, EX-IDMANAGEMENT-017-03: 通常経路と、確定済みのトークンは再利用できない。
 func TestConfirmEmailChangeAppliesEmailAndClearsVerifyAction(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
-	tokenStore := usermemory.NewEmailChangeTokenStore(userRepo)
+	userRepo := pgstore.NewUserRepository(t)
+	tokenStore := pgstore.NewEmailChangeTokenStore(t)
 	sender := &email_memory.NoopEmailSender{}
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	current := "old@example.com"
 	userRepo.Seed(&userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+		ID: pgstore.ID("user-alice"), PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &current, EmailVerified: false, CreatedAt: now, UpdatedAt: now,
 		Lifecycle: userdomain.UserLifecycle{
 			Status:          idmdomain.UserStatusActive,
@@ -89,7 +89,7 @@ func TestConfirmEmailChangeAppliesEmailAndClearsVerifyAction(t *testing.T) {
 	})
 	if err := userusecases.RequestEmailChange(ctx, userusecases.RequestEmailChangeDeps{
 		UserRepo: userRepo, TokenStore: tokenStore, Notifier: newTestNotifier(sender), Issuer: "http://idp.test",
-	}, userusecases.RequestEmailChangeInput{Sub: "user-alice", NewEmail: "new@example.com", Now: now}); err != nil {
+	}, userusecases.RequestEmailChangeInput{Sub: pgstore.ID("user-alice"), NewEmail: "new@example.com", Now: now}); err != nil {
 		t.Fatal(err)
 	}
 	token := tokenFromMessage(t, sender.Sent[0].Text)
@@ -122,7 +122,7 @@ func TestConfirmEmailChangeAppliesEmailAndClearsVerifyAction(t *testing.T) {
 		t.Fatalf("reused token error=%v, want ErrInvalidEmailChangeToken", err)
 	}
 	// 拒否は作用も止める。アドレスは一度目の確定結果のままである。
-	stored, err := userRepo.FindBySub(ctx, "user-alice")
+	stored, err := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,8 +134,8 @@ func TestConfirmEmailChangeAppliesEmailAndClearsVerifyAction(t *testing.T) {
 // emailChangeFixture は発行済みの確認トークンと、確定に必要な配線を組み立てる。
 type emailChangeFixture struct {
 	ctx        context.Context
-	users      *usermemory.UserRepository
-	tokenStore *usermemory.EmailChangeTokenStore
+	users      *pgstore.UserRepository
+	tokenStore *pgstore.EmailChangeTokenStore
 	now        time.Time
 	rawToken   string
 }
@@ -143,18 +143,18 @@ type emailChangeFixture struct {
 func newEmailChangeFixture(t *testing.T) *emailChangeFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	users := usermemory.NewUserRepository()
-	store := usermemory.NewEmailChangeTokenStore(users)
+	users := pgstore.NewUserRepository(t)
+	store := pgstore.NewEmailChangeTokenStore(t)
 	sender := &email_memory.NoopEmailSender{}
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	current := "old@example.com"
 	users.Seed(&userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+		ID: pgstore.ID("user-alice"), PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &current, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	})
 	if err := userusecases.RequestEmailChange(ctx, userusecases.RequestEmailChangeDeps{
 		UserRepo: users, TokenStore: store, Notifier: newTestNotifier(sender), Issuer: "http://idp.test",
-	}, userusecases.RequestEmailChangeInput{Sub: "user-alice", NewEmail: "new@example.com", Now: now}); err != nil {
+	}, userusecases.RequestEmailChangeInput{Sub: pgstore.ID("user-alice"), NewEmail: "new@example.com", Now: now}); err != nil {
 		t.Fatal(err)
 	}
 	return &emailChangeFixture{
@@ -172,7 +172,7 @@ func (f *emailChangeFixture) confirm(token string, at time.Time) error {
 
 func (f *emailChangeFixture) emailHolds(t *testing.T, address string) {
 	t.Helper()
-	stored, err := f.users.FindBySub(f.ctx, "user-alice")
+	stored, err := f.users.FindBySub(f.ctx, pgstore.ID("user-alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +266,7 @@ func TestConfirmEmailChangeRejectsAnEnvelopeWithoutTheNewAddress(t *testing.T) {
 // purposeBlindEmailStore は用途で絞らない保存を模す。Save の用途検査を迂回して、
 // 用途違いのエンベロープが読めた場合に何が起きるかを確かめるためだけに使う。
 type purposeBlindEmailStore struct {
-	*usermemory.EmailChangeTokenStore
+	*pgstore.EmailChangeTokenStore
 	extra    actiontoken.Envelope
 	consumed bool
 }
@@ -298,7 +298,7 @@ func TestConfirmEmailChangeKeepsTheTokenWhenTheAddressWasTaken(t *testing.T) {
 	f := newEmailChangeFixture(t)
 	taken := "new@example.com"
 	f.users.Seed(&userdomain.User{
-		ID: "user-bob", PreferredUsername: "bob", PasswordHash: "unused",
+		ID: pgstore.ID("user-bob"), PreferredUsername: "bob", PasswordHash: "unused",
 		Email: &taken, EmailVerified: true, CreatedAt: f.now, UpdatedAt: f.now,
 	})
 
@@ -315,22 +315,22 @@ func TestConfirmEmailChangeKeepsTheTokenWhenTheAddressWasTaken(t *testing.T) {
 
 func TestRequestEmailChangeRejectsAddressTakenByAnotherUser(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	mine := "mine@example.com"
 	taken := "taken@example.com"
 	userRepo.Seed(&userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+		ID: pgstore.ID("user-alice"), PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &mine, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	})
 	userRepo.Seed(&userdomain.User{
-		ID: "user-bob", PreferredUsername: "bob", PasswordHash: "unused",
+		ID: pgstore.ID("user-bob"), PreferredUsername: "bob", PasswordHash: "unused",
 		Email: &taken, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 	})
 	err := userusecases.RequestEmailChange(ctx, userusecases.RequestEmailChangeDeps{
-		UserRepo: userRepo, TokenStore: usermemory.NewEmailChangeTokenStore(userRepo),
+		UserRepo: userRepo, TokenStore: pgstore.NewEmailChangeTokenStore(t),
 		Notifier: newTestNotifier(&email_memory.NoopEmailSender{}), Issuer: "http://idp.test",
-	}, userusecases.RequestEmailChangeInput{Sub: "user-alice", NewEmail: taken, Now: now})
+	}, userusecases.RequestEmailChangeInput{Sub: pgstore.ID("user-alice"), NewEmail: taken, Now: now})
 	if !errors.Is(err, userusecases.ErrEmailTaken) {
 		t.Fatalf("error=%v, want ErrEmailTaken", err)
 	}
@@ -363,13 +363,13 @@ func newTestNotifier(sender *email_memory.NoopEmailSender) *template.Notifier {
 // 新アドレスは本文に出す必要があるため、new_email が差し込まれることも固定する。
 func TestRequestEmailChangeLocalizesToTheRecipientLocale(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	sender := &email_memory.NoopEmailSender{}
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	current := "old@example.com"
 	locale := "ja"
 	userRepo.Seed(&userdomain.User{
-		ID: "user-hanako", PreferredUsername: "hanako", PasswordHash: "unused",
+		ID: pgstore.ID("user-hanako"), PreferredUsername: "hanako", PasswordHash: "unused",
 		Email: &current, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 		Attributes: map[string]userdomain.AttributeValue{
 			"locale": {Type: idmdomain.AttributeTypeString, String: &locale},
@@ -377,9 +377,9 @@ func TestRequestEmailChangeLocalizesToTheRecipientLocale(t *testing.T) {
 	})
 
 	if err := userusecases.RequestEmailChange(ctx, userusecases.RequestEmailChangeDeps{
-		UserRepo: userRepo, TokenStore: usermemory.NewEmailChangeTokenStore(userRepo),
+		UserRepo: userRepo, TokenStore: pgstore.NewEmailChangeTokenStore(t),
 		Notifier: newTestNotifier(sender), Issuer: "http://idp.test",
-	}, userusecases.RequestEmailChangeInput{Sub: "user-hanako", NewEmail: "new@example.com", Now: now}); err != nil {
+	}, userusecases.RequestEmailChangeInput{Sub: pgstore.ID("user-hanako"), NewEmail: "new@example.com", Now: now}); err != nil {
 		t.Fatal(err)
 	}
 	if len(sender.Sent) != 1 {

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 )
 
@@ -16,11 +16,11 @@ import (
 // from any allowlist, just missing from the merged defs.
 func TestTenantUserCSVSchemaReaderIncludesBuiltinDefs(t *testing.T) {
 	ctx := importPlannerContext()
-	schemaRepo := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemaRepo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	reader := TenantUserCSVSchemaReader{Repository: schemaRepo}
 
 	// No tenant custom schema saved at all.
-	defs, err := reader.EffectiveUserAttributeDefs(ctx, "acme")
+	defs, err := reader.EffectiveUserAttributeDefs(ctx, pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,12 +30,12 @@ func TestTenantUserCSVSchemaReaderIncludesBuiltinDefs(t *testing.T) {
 
 	// A tenant custom schema exists but only defines an unrelated attribute.
 	if err := schemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
-		TenantID:   "acme",
+		TenantID:   pgstore.ID("acme"),
 		Attributes: []userdomain.UserAttributeDef{{Key: "cost_code", Type: idmdomain.AttributeTypeString}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	defs, err = reader.EffectiveUserAttributeDefs(ctx, "acme")
+	defs, err = reader.EffectiveUserAttributeDefs(ctx, pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,10 +58,10 @@ func containsAttrKey(defs []userdomain.UserAttributeDef, key string) bool {
 // export even though the tenant has no matching custom attribute schema.
 func TestExportUserCSVSucceedsWithBuiltinAttributeValue(t *testing.T) {
 	ctx := importPlannerContext()
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice")) // has Attributes["department"] set
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice")) // has Attributes["department"] set
 
-	schemaRepo := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemaRepo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	artifacts := &exportArtifactStore{}
 	result, err := ExportUserCSV(ctx, UserCSVExportDeps{
 		UserRepo:     repo,
@@ -74,7 +74,7 @@ func TestExportUserCSVSucceedsWithBuiltinAttributeValue(t *testing.T) {
 	if result.TotalRows != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	if !bytes.Contains(artifacts.content, []byte("user-alice,alice")) {
+	if !bytes.Contains(artifacts.content, []byte(pgstore.ID("user-alice")+",alice")) {
 		t.Fatalf("csv=%q", artifacts.content)
 	}
 }

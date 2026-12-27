@@ -10,9 +10,8 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -57,19 +56,19 @@ func applyUserImportForTest(
 //
 //spec:covers EX-IDMANAGEMENT-004-08: 1 行の確定が途中で失敗したとき、その行のプロフィール・ロール・必須操作・カスタム属性が一部も保存されず、他の有効な行は適用され続けること。
 func TestApplyUserImportCommitsEachRowAtomicallyAndContinuesAfterFailure(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice"))
-	repo.Seed(importPlannerUser("user-bob", "bob"))
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
+	repo.Seed(importPlannerUser(pgstore.ID("user-bob"), "bob"))
 	committer := &importRowCommitter{failUsername: "bob"}
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      committer,
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(repo),
+		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
 		Emit: discardImportEvents,
 	}
 	csv := "id,email,roles,required_actions,attr:department\n" +
-		"user-alice,new-alice@example.com,admin|support,verify_email,Engineering\n" +
-		"user-bob,new-bob@example.com,admin,update_password,Sales\n"
+		pgstore.ID("user-alice") + ",new-alice@example.com,admin|support,verify_email,Engineering\n" +
+		pgstore.ID("user-bob") + ",new-bob@example.com,admin,update_password,Sales\n"
 
 	summary, rows, err := applyUserImportForTest(importPlannerContext(), deps, csv)
 	if err != nil {
@@ -85,7 +84,7 @@ func TestApplyUserImportCommitsEachRowAtomicallyAndContinuesAfterFailure(t *test
 		t.Fatalf("commits=%d, want 1", len(committer.mutations))
 	}
 	mutation := committer.mutations[0]
-	if mutation.Before == nil || mutation.Before.ID != "user-alice" || mutation.After.ID != "user-alice" {
+	if mutation.Before == nil || mutation.Before.ID != pgstore.ID("user-alice") || mutation.After.ID != pgstore.ID("user-alice") {
 		t.Fatalf("mutation identity=%+v", mutation)
 	}
 	if mutation.After.Email == nil || *mutation.After.Email != "new-alice@example.com" ||
@@ -99,7 +98,7 @@ func TestApplyUserImportCommitsEachRowAtomicallyAndContinuesAfterFailure(t *test
 		t.Fatalf("audit metadata=%+v", mutation)
 	}
 	// 失敗した行は不可分である。4 つの書き込み先のどれにも痕跡が残ってはいけない。
-	bob, err := repo.FindBySub(importPlannerContext(), "user-bob")
+	bob, err := repo.FindBySub(importPlannerContext(), pgstore.ID("user-bob"))
 	if err != nil || bob == nil {
 		t.Fatalf("FindBySub=(%+v,%v)", bob, err)
 	}
@@ -118,12 +117,12 @@ func TestApplyUserImportCommitsEachRowAtomicallyAndContinuesAfterFailure(t *test
 }
 
 func TestApplyUserImportCreateIncludesCredentialHistoryRequiredActionAndQuotaInOneCommit(t *testing.T) {
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	committer := &importRowCommitter{}
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      committer,
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(repo),
+		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
 		Emit: discardImportEvents,
 	}
 
@@ -152,29 +151,28 @@ func TestApplyUserImportCreateIncludesCredentialHistoryRequiredActionAndQuotaInO
 //spec:covers REQ-IDMANAGEMENT-004, REQ-IDMANAGEMENT-089: CSV の適用が、作成、更新、変更なしの各行の User を確定後に動的グループの規則で評価し、規則に一致する User だけを所属させること。
 func TestApplyUserImportEvaluatesDynamicGroups(t *testing.T) {
 	ctx := importPlannerContext()
-	repo := usermemory.NewUserRepository()
-	unchanged := importPlannerUser("user-uma", "uma")
+	repo := pgstore.NewUserRepository(t)
+	unchanged := importPlannerUser(pgstore.ID("user-uma"), "uma")
 	engineering := "Engineering"
 	unchanged.Attributes["department"] = userdomain.AttributeValue{Type: idmdomain.AttributeTypeString, String: &engineering}
 	repo.Seed(unchanged)
-	repo.Seed(importPlannerUser("user-alice", "alice"))
-	groups := groupmemory.NewGroupRepository()
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
+	groups := pgstore.NewGroupRepository(t)
 	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	if err := groups.Save(ctx, &groupdomain.Group{
-		ID: "dyn-eng", TenantID: "acme", Name: "dyn-eng", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
+		ID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Name: "dyn-eng", MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
-		GroupID: "dyn-eng", TenantID: "acme", Expression: `user.department == "Engineering"`,
+		GroupID: pgstore.ID("dyn-eng"), TenantID: pgstore.ID("acme"), Expression: `user.department == "Engineering"`,
 		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	committer := &importRowCommitter{}
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
-		Committer:      committer,
+		Committer:      testUserImportRowCommitter(t),
 		PasswordHasher: importTestHasher{},
 		DynamicGroups:  groupusecases.DynamicGroupDeps{GroupRepo: groups, UserRepo: repo},
 		Emit:           discardImportEvents,
@@ -192,17 +190,20 @@ func TestApplyUserImportEvaluatesDynamicGroups(t *testing.T) {
 	if summary.CreatedRows != 2 || summary.UpdatedRows != 1 || summary.UnchangedRows != 1 {
 		t.Fatalf("summary=%+v", summary)
 	}
-	members, err := groups.ListMembersByGroup(ctx, "acme", "dyn-eng")
+	members, err := groups.ListMembersByGroup(ctx, pgstore.ID("acme"), pgstore.ID("dyn-eng"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	carolID := committer.mutations[0].After.ID
+	carol, err := repo.FindByUsername(ctx, pgstore.ID("acme"), "carol")
+	if err != nil || carol == nil {
+		t.Fatalf("carol = %+v, %v", carol, err)
+	}
 	got := make([]string, 0, len(members))
 	for _, member := range members {
 		got = append(got, member.UserID)
 	}
 	slices.Sort(got)
-	want := []string{carolID, "user-alice", "user-uma"}
+	want := []string{carol.ID, pgstore.ID("user-alice"), pgstore.ID("user-uma")}
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("members=%v, want %v", got, want)
@@ -217,8 +218,9 @@ func containsRequiredAction(actions []idmdomain.RequiredAction, want idmdomain.R
 func discardImportEvents(spec.DomainEvent) error { return nil }
 
 // importDynamicGroups は動的グループの規則を持たないテナントの評価の依存を返す。
-func importDynamicGroups(repo *usermemory.UserRepository) groupusecases.DynamicGroupDeps {
-	return groupusecases.DynamicGroupDeps{GroupRepo: groupmemory.NewGroupRepository(), UserRepo: repo}
+func importDynamicGroups(t *testing.T, repo *pgstore.UserRepository) groupusecases.DynamicGroupDeps {
+	t.Helper()
+	return groupusecases.DynamicGroupDeps{GroupRepo: pgstore.NewGroupRepository(t), UserRepo: repo}
 }
 
 // conflictingRowCommitter は、指定したユーザー名の行の確定を unique の属性の重なりで失敗させる。
@@ -233,16 +235,16 @@ func (c conflictingRowCommitter) CommitUserImportRow(_ context.Context, mutation
 
 //spec:covers REQ-IDMANAGEMENT-004: 適用で unique の属性にほかの User の値を保存する行を、attribute_value_conflict で rejected にし、ほかの行の適用を続けること。
 func TestApplyUserImportRejectsARowWhoseUniqueValueIsTaken(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice"))
-	repo.Seed(importPlannerUser("user-bob", "bob"))
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
+	repo.Seed(importPlannerUser(pgstore.ID("user-bob"), "bob"))
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		Committer:      conflictingRowCommitter{username: "bob"},
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(repo),
+		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
 		Emit: discardImportEvents,
 	}
-	csv := "id,attr:department\nuser-alice,Engineering\nuser-bob,Engineering\n"
+	csv := "id,attr:department\n" + pgstore.ID("user-alice") + ",Engineering\n" + pgstore.ID("user-bob") + ",Engineering\n"
 
 	summary, rows, err := applyUserImportForTest(importPlannerContext(), deps, csv)
 	if err != nil {
@@ -259,17 +261,17 @@ func TestApplyUserImportRejectsARowWhoseUniqueValueIsTaken(t *testing.T) {
 //spec:covers REQ-TENANCY-013: CSV の適用で users の Hard Quota に拒否された行ごとに、テナントと users を載せた QuotaExceeded を一件ずつ発行し、その行を apply_failed にして使用量を上限のままにすること。
 func TestApplyUserImportEmitsQuotaExceededForEachRowRefusedByTheUsersQuota(t *testing.T) {
 	ctx := importPlannerContext()
-	repo := usermemory.NewUserRepository()
-	quota := tenancy.NewMemoryModule().QuotaRepo
+	repo := pgstore.NewUserRepository(t)
+	quota := tenancy.NewQuotaRepository(pgstore.DB(t))
 	limit := 1
-	if err := quota.SetQuota(ctx, "acme", &tenancydomain.TenantQuota{Users: &limit}); err != nil {
+	if err := quota.SetQuota(ctx, pgstore.ID("acme"), &tenancydomain.TenantQuota{Users: &limit}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
-		Committer:      usermemory.UserImportRowCommitter{Users: repo, Quota: quota},
-		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(repo),
+		Committer:      testUserImportRowCommitter(t),
+		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
 		Emit: func(event spec.DomainEvent) error {
 			events = append(events, event)
 			return nil
@@ -294,11 +296,11 @@ func TestApplyUserImportEmitsQuotaExceededForEachRowRefusedByTheUsersQuota(t *te
 	}
 	for _, event := range events {
 		refused, ok := event.(*tenancydomain.QuotaExceeded)
-		if !ok || refused.TenantID != "acme" || refused.Resource != tenancydomain.ResourceUsers || !refused.HardLimit || refused.At.IsZero() {
+		if !ok || refused.TenantID != pgstore.ID("acme") || refused.Resource != tenancydomain.ResourceUsers || !refused.HardLimit || refused.At.IsZero() {
 			t.Fatalf("event=%+v, want a users Hard Quota refusal of acme", event)
 		}
 	}
-	usage, err := quota.GetUsage(ctx, "acme")
+	usage, err := quota.GetUsage(ctx, pgstore.ID("acme"))
 	if err != nil || usage.Users != 1 {
 		t.Fatalf("usage=%+v err=%v, want users=1", usage, err)
 	}

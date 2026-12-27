@@ -6,8 +6,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 )
 
 // 行の判定は新しく加えるロールだけを定義と照らすので、導入前の値を保つ行は通り、定義のない値を加える行だけが
@@ -17,14 +16,14 @@ import (
 func TestUserImportRejectsUndefinedRole(t *testing.T) {
 	ctx := importPlannerContext()
 	now := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
-	definitions := idmmemory.NewRoleDefinitionRepository()
+	definitions := pgstore.NewRoleDefinitionRepository(t)
 	if err := definitions.Create(ctx, idmdomain.RoleDefinition{
-		ID: "role-billing", TenantID: "acme", Name: "billing", CreatedAt: now, UpdatedAt: now,
+		ID: pgstore.ID("role-billing"), TenantID: pgstore.ID("acme"), Name: "billing", CreatedAt: now, UpdatedAt: now,
 	}, func([]idmdomain.RoleDefinition) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
-	users := usermemory.NewUserRepository()
-	legacy := importPlannerUser("user-legacy", "legacy")
+	users := pgstore.NewUserRepository(t)
+	legacy := importPlannerUser(pgstore.ID("user-legacy"), "legacy")
 	legacy.Roles = []string{"old-undefined"}
 	users.Seed(legacy)
 	deps := importPlannerDeps(users, perUserImportOwnershipGuard{})

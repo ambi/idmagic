@@ -8,7 +8,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -21,8 +21,8 @@ import (
 func newRequiredActionFixture(t *testing.T) (context.Context, userusecases.AdminUserDeps, *[]spec.DomainEvent, *userdomain.User) {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
-	historyRepo := authentication.NewMemoryModule(nil).PasswordHistoryRepo
+	userRepo := pgstore.NewUserRepository(t)
+	historyRepo := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	events := &[]spec.DomainEvent{}
 	deps := userusecases.AdminUserDeps{
@@ -100,7 +100,7 @@ func TestUserRequiredActionLeavesNoEventWithoutAChange(t *testing.T) {
 	if err != nil || len(updated.Lifecycle.RequiredActions) != 0 {
 		t.Fatalf("clear = %+v, %v", updated, err)
 	}
-	foreign := tenantports.WithTenantID(ctx, "foreign-tenant")
+	foreign := tenantports.WithTenantID(ctx, pgstore.ID("foreign-tenant"))
 	if _, err := userusecases.SetUserRequiredAction(foreign, deps, "admin", user.ID, idmdomain.RequiredActionUpdatePassword, now); err == nil {
 		t.Fatal("expected the foreign tenant to be refused")
 	}
