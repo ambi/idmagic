@@ -14,6 +14,8 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 const maxBytes = 1 << 20
@@ -25,9 +27,9 @@ type Client struct{ client *http.Client }
 // NewClient はリダイレクトを追わないクライアントを返す。改名したリポジトリの API は新しい名前へ転送し、
 // その ID を入力した名前と組み合わせると、実在しない主体になるためである。
 func NewClient() Client {
-	return Client{client: safehttp.NewClient(safehttp.Config{
+	return Client{client: tracing.Client("github", safehttp.NewClient(safehttp.Config{
 		DialTimeout: 2 * time.Second, TLSTimeout: 2 * time.Second, RequestTimeout: 3 * time.Second,
-	})}
+	}))}
 }
 
 // Find は "<所有者>/<リポジトリ>" の公開リポジトリを返す。名前は GitHub が返した表記にする。

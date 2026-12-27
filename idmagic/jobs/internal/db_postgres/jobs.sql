@@ -4,14 +4,14 @@
 -- Job with the same (tenant_id, dedup_key) already exists; the caller then looks
 -- it up with FindActiveJobByDedupKey. lane is derived by the usecase
 -- from kind's registration, never chosen by the enqueue caller.
-INSERT INTO jobs (id, tenant_id, kind, lane, status, params, attempts, max_attempts, dedup_key, run_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, 'queued', $5, 0, $6, $7, $8, $9, $9)
+INSERT INTO jobs (id, tenant_id, kind, lane, status, params, attempts, max_attempts, dedup_key, run_at, created_at, updated_at, trace_parent)
+VALUES ($1, $2, $3, $4, 'queued', $5, 0, $6, $7, $8, $9, $9, $10)
 ON CONFLICT (tenant_id, dedup_key) WHERE dedup_key IS NOT NULL AND status IN ('queued', 'running')
 DO NOTHING
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at;
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent;
 
 -- name: FindActiveJobByDedupKey :one
-SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE tenant_id = $1 AND dedup_key = $2 AND status IN ('queued', 'running');
 
@@ -38,7 +38,7 @@ UPDATE jobs SET
     updated_at = $1
 FROM claimable
 WHERE jobs.id = claimable.id
-RETURNING jobs.id, jobs.tenant_id, jobs.kind, jobs.lane, jobs.status, jobs.params, jobs.result, jobs.error, jobs.attempts, jobs.max_attempts, jobs.dedup_key, jobs.lease_owner, jobs.lease_expires_at, jobs.run_at, jobs.created_at, jobs.updated_at;
+RETURNING jobs.id, jobs.tenant_id, jobs.kind, jobs.lane, jobs.status, jobs.params, jobs.result, jobs.error, jobs.attempts, jobs.max_attempts, jobs.dedup_key, jobs.lease_owner, jobs.lease_expires_at, jobs.run_at, jobs.created_at, jobs.updated_at, jobs.trace_parent;
 
 -- name: HeartbeatJob :one
 UPDATE jobs SET lease_expires_at = $4, updated_at = $3
@@ -48,7 +48,7 @@ RETURNING lease_expires_at;
 -- name: CompleteJob :one
 UPDATE jobs SET status = 'succeeded', result = $4, lease_owner = NULL, lease_expires_at = NULL, updated_at = $3
 WHERE id = $1 AND lease_owner = $2 AND status = 'running' AND lease_expires_at >= $3
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at;
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent;
 
 -- name: FailJob :one
 -- $4 (next_status) is 'queued' (retry) or 'failed' (dead-letter), decided by the
@@ -61,22 +61,22 @@ UPDATE jobs SET
     lease_expires_at = NULL,
     updated_at = $3
 WHERE id = $1 AND lease_owner = $2 AND status = 'running' AND lease_expires_at >= $3
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at;
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent;
 
 -- name: CancelJob :one
 UPDATE jobs SET status = 'canceled', lease_owner = NULL, lease_expires_at = NULL, updated_at = $2
 WHERE id = $1 AND status IN ('queued', 'running')
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at;
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent;
 
 -- name: GetJob :one
-SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs WHERE id = $1;
 
 -- name: ListJobsByTenantAndKinds :many
 -- a tenant-scoped, kind-filtered listing for feature consumers that
 -- surface their own JobKind's rows to admins (DataExport). Newest first.
 -- NULLIF($3, 0) makes a zero limit mean "no cap".
-SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE tenant_id = $1 AND kind = ANY($2::text[])
 ORDER BY created_at DESC
@@ -100,7 +100,7 @@ GROUP BY lane;
 -- 条件の組み合わせごとに文を分けず 1 文にする。id を継続の組に含めるのは、同じ瞬間に投入された
 -- 2 件がページの境目で落ちたり重複したりしないようにするためである。
 SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key,
-  lease_owner, lease_expires_at, run_at, created_at, updated_at
+  lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE (sqlc.narg(tenant_id)::text IS NULL OR tenant_id = sqlc.narg(tenant_id)::text::uuid)
   AND (sqlc.narg(statuses)::text[] IS NULL OR status = ANY(sqlc.narg(statuses)::text[]))
@@ -114,7 +114,7 @@ LIMIT sqlc.arg(page_limit);
 -- name: ListJobsForAdminBefore :many
 -- prev ページは、基準点より新しい側を古い順の逆走査で limit+1 件だけ読み、呼び出し側が逆順に戻す。
 SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key,
-  lease_owner, lease_expires_at, run_at, created_at, updated_at
+  lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE (sqlc.narg(tenant_id)::text IS NULL OR tenant_id = sqlc.narg(tenant_id)::text::uuid)
   AND (sqlc.narg(statuses)::text[] IS NULL OR status = ANY(sqlc.narg(statuses)::text[]))

@@ -255,4 +255,7 @@ type Job struct {
 	RunAt          time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	// TraceParent は、投入のスパンを指す W3C の traceparent である。業務の入力ではないので、
+	// ハンドラーは使わず、管理 API は返さない。空なら投入のトレースがない。
+	TraceParent string
 }

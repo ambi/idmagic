@@ -76,6 +76,7 @@ func (r *JobRepository) Enqueue(_ context.Context, input jobsports.EnqueueInput)
 		RunAt:       runAt,
 		CreatedAt:   now,
 		UpdatedAt:   now,
+		TraceParent: input.TraceParent,
 	}
 	r.byID[job.ID] = job
 	return copyJob(job), true, nil

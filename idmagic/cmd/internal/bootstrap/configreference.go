@@ -49,6 +49,7 @@ const externallyOwnedConfigNote = `## テナント設定が参照するシーク
 | 変数 | 所有者 | 用途 |
 | --- | --- | --- |
 | ` + "`OTEL_EXPORTER_OTLP_ENDPOINT`" + ` | OpenTelemetry SDK | OBSERVABILITY=otel のときに使う OTLP/HTTP のコレクターのエンドポイント。 |
+| ` + "`OTEL_TRACES_SAMPLER`、`OTEL_TRACES_SAMPLER_ARG`" + ` | OpenTelemetry SDK | トレースの標本化の方式と率。未設定なら、親の判断に従い、親がなければ常に採る。 |
 | ` + "`VITE_DEFAULT_LOCALE`" + ` | フロントエンドのビルド | React のビルドへ埋め込む、起動時のデフォルトの UI ロケール。 |
 | ` + "`VITE_DEMO_LOGIN_ENABLED`" + ` | フロントエンドのビルド | Vite の開発サーバーの外でも、デモ用のログインの近道を表示する。 |
 `

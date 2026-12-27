@@ -25,16 +25,16 @@ func Run(t *testing.T, newFixture NewFixture) {
 	f := newFixture(t)
 	ctx := context.Background()
 	dedup := "contract-dedup"
-	job, created, err := f.Repository.Enqueue(ctx, jobsports.EnqueueInput{TenantID: f.TenantID, Kind: jobsdomain.KindNoopEcho, Lane: jobsdomain.LaneDefault, Params: json.RawMessage(`{"ok":true}`), DedupKey: &dedup, MaxAttempts: 3, RunAt: f.Now, Now: f.Now})
+	job, created, err := f.Repository.Enqueue(ctx, jobsports.EnqueueInput{TenantID: f.TenantID, Kind: jobsdomain.KindNoopEcho, Lane: jobsdomain.LaneDefault, Params: json.RawMessage(`{"ok":true}`), DedupKey: &dedup, MaxAttempts: 3, RunAt: f.Now, Now: f.Now, TraceParent: "first-enqueue"})
 	if err != nil || !created || job == nil || job.Status != jobsdomain.StatusQueued {
 		t.Fatalf("Enqueue = (%+v, %v, %v)", job, created, err)
 	}
-	duplicate, created, err := f.Repository.Enqueue(ctx, jobsports.EnqueueInput{TenantID: f.TenantID, Kind: jobsdomain.KindNoopEcho, Lane: jobsdomain.LaneDefault, Params: json.RawMessage(`{"ok":true}`), DedupKey: &dedup, MaxAttempts: 3, RunAt: f.Now, Now: f.Now})
+	duplicate, created, err := f.Repository.Enqueue(ctx, jobsports.EnqueueInput{TenantID: f.TenantID, Kind: jobsdomain.KindNoopEcho, Lane: jobsdomain.LaneDefault, Params: json.RawMessage(`{"ok":true}`), DedupKey: &dedup, MaxAttempts: 3, RunAt: f.Now, Now: f.Now, TraceParent: "duplicate-enqueue"})
 	if err != nil || created || duplicate == nil || duplicate.ID != job.ID {
 		t.Fatalf("deduplicated Enqueue = (%+v, %v, %v)", duplicate, created, err)
 	}
 	claimed, err := f.Repository.ClaimBatch(ctx, "worker-1", jobsdomain.LaneDefault, 1, time.Minute, f.Now)
-	if err != nil || len(claimed) != 1 || claimed[0].ID != job.ID || claimed[0].Status != jobsdomain.StatusRunning {
+	if err != nil || len(claimed) != 1 || claimed[0].ID != job.ID || claimed[0].Status != jobsdomain.StatusRunning || claimed[0].TraceParent != "first-enqueue" {
 		t.Fatalf("ClaimBatch = (%+v, %v)", claimed, err)
 	}
 	completed, err := f.Repository.Complete(ctx, job.ID, "worker-1", json.RawMessage(`{"done":true}`), f.Now.Add(time.Minute))

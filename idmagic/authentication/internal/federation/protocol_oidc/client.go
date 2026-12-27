@@ -23,6 +23,8 @@ import (
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 const maxResponseBytes = 1 << 20
@@ -352,7 +354,7 @@ func validateRemoteURL(raw string) error {
 }
 
 func safeHTTPClient() *http.Client {
-	return safehttp.NewClient(safehttp.Config{
+	return tracing.Client("upstream_oidc", safehttp.NewClient(safehttp.Config{
 		DialTimeout:    5 * time.Second,
 		RequestTimeout: 10 * time.Second,
 		// Redirects are not allowed: the first hop already exceeds the cap.
@@ -360,7 +362,7 @@ func safeHTTPClient() *http.Client {
 		ValidateURL: func(string) error {
 			return errors.New("upstream redirects are not allowed")
 		},
-	})
+	}))
 }
 
 func unsafeIP(ip net.IP) bool {

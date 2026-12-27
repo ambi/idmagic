@@ -38,7 +38,11 @@ func TestEndpointName(t *testing.T) {
 }
 
 func newTestProvider() *Provider {
-	return &Provider{tracer: otel.Tracer("telemetry_otlp_test"), meter: otel.Meter("telemetry_otlp_test")}
+	endpoints, err := newEndpointInstruments(otel.Meter("telemetry_otlp_test"))
+	if err != nil {
+		panic(err)
+	}
+	return &Provider{tracer: otel.Tracer("telemetry_otlp_test"), endpoints: endpoints, loss: &lossReporter{}}
 }
 
 func TestMiddlewareInstrumentsMatchedEndpoint(t *testing.T) {
@@ -104,9 +108,6 @@ func TestMiddlewareSkipsInstrumentationForUnmatchedPaths(t *testing.T) {
 }
 
 func TestMiddlewareReusesCountersAcrossRequests(t *testing.T) {
-	// The counter/histogram maps are middleware-closure-local, so two
-	// requests to the same endpoint must not panic or error on the second
-	// pass through the memoized-instrument branch.
 	p := newTestProvider()
 	e := echo.New()
 	e.Use(p.Middleware)
@@ -127,7 +128,7 @@ func TestNewCreatesAFunctioningProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.tracer == nil || p.meter == nil || p.traces == nil || p.metrics == nil {
+	if p.tracer == nil || len(p.endpoints) != len(endpointNames) || p.traces == nil || p.metrics == nil {
 		t.Fatal("expected New to populate every Provider field")
 	}
 	// Best-effort shutdown: no OTLP collector is reachable in the test
@@ -141,6 +142,7 @@ func TestShutdownSucceedsWithNoExporters(t *testing.T) {
 	p := &Provider{
 		traces:  sdktrace.NewTracerProvider(),
 		metrics: sdkmetric.NewMeterProvider(),
+		loss:    &lossReporter{},
 	}
 	if err := p.Shutdown(context.Background()); err != nil {
 		t.Fatalf("unexpected error shutting down providers with no exporters: %v", err)

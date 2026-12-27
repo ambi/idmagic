@@ -17,6 +17,7 @@ import (
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/verification_jose"
 
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/labstack/echo/v5"
 )
 
@@ -64,7 +65,7 @@ func (m Module) WAGService() workloadusecases.WAG {
 }
 
 func newWAGRemoteKeys() WAGRemoteKeys {
-	return WAGRemoteKeys{Discover: issuer_metadata.NewWAGClient().Discover, Resolve: tokens_jose.NewWAGKeyResolver().Resolve}
+	return WAGRemoteKeys{Discover: issuer_metadata.NewWAGClient().Discover, Resolve: tokens_jose.NewWAGKeyResolver().WithTransport(tracing.Dependency("workload_grant_jwks")).Resolve}
 }
 
 // TokenVerifier は管理 API と同じ JWKS 供給元を使う、OAuth2 向けの検証器を組み立てる。

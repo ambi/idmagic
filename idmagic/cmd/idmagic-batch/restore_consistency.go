@@ -10,6 +10,7 @@ import (
 	restoredb "github.com/ambi/idmagic/idmagic/cmd/idmagic-batch/internal/restorecheck/db_postgres"
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing_postgres"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 )
 
@@ -79,20 +80,27 @@ func checkRestoreConsistency(ctx context.Context, db restoredb.DBTX) (restoreCon
 // graph: a post-restore check only needs to read PostgreSQL directly and
 // must not depend on unrelated env config (WEBAUTHN_RP_ID etc.) that a
 // restore drill environment may not set.
-func runRestoreConsistencyCheck(ctx context.Context) error {
+func runRestoreConsistencyCheck(ctx context.Context, name string) error {
 	loader := bootstrap.NewConfigLoader(os.Getenv)
 	databaseURL := loader.RequiredSecret("DATABASE_URL")
+	observability := loader.EnumFold("OBSERVABILITY", "noop", "noop", "otel")
 	if err := loader.Err(); err != nil {
 		return fmt.Errorf("load startup configuration: %w", err)
 	}
+	return traceRun(ctx, observability, name, func(ctx context.Context) error {
+		return checkRestoredDatabase(ctx, databaseURL.Value())
+	})
+}
 
-	pool, err := sharedpg.Open(ctx, databaseURL.Value(), sharedpg.DBConfig{
+func checkRestoredDatabase(ctx context.Context, databaseURL string) error {
+	pool, err := sharedpg.Open(ctx, databaseURL, sharedpg.DBConfig{
 		MaxConns:        4,
 		MinConns:        1,
 		MaxConnIdleTime: 30 * time.Second,
 		MaxConnLifetime: 1 * time.Hour,
 		ConnectTimeout:  5 * time.Second,
 		QueryTimeout:    10 * time.Second,
+		Tracer:          tracing_postgres.QueryTracer{},
 	})
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)

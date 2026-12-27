@@ -43,6 +43,13 @@ func NewJWKResolver() *JWKResolver {
 	return r
 }
 
+// WithTransport は、宛先の検査を保ったまま、取得に使う RoundTripper を wrap で包み、同じ解決器を返す。
+// 要求を処理し始める前に、組み立て地点が一度だけ呼ぶ。
+func (r *JWKResolver) WithTransport(wrap func(http.RoundTripper) http.RoundTripper) *JWKResolver {
+	r.client.Transport = wrap(r.client.Transport)
+	return r
+}
+
 func ValidateJWKSURI(raw string) error {
 	parsed, err := url.Parse(raw)
 	if err != nil {

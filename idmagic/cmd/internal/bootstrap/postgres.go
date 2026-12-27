@@ -26,6 +26,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/seeding"
 
 	"github.com/ambi/idmagic/idmagic/shared/events/sinks_console"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing_postgres"
 	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/resilience"
@@ -52,7 +53,9 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	dbBreaker := resilience.NewCircuitBreaker(cfg.DBBreaker) //nolint:contextcheck // Global breaker doesn't rely on request context
 
 	// 2. 接続オープン
-	pool, err := postgres.Open(ctx, cfg.DatabaseURL.Value(), cfg.DB)
+	dbConfig := cfg.DB
+	dbConfig.Tracer = tracing_postgres.QueryTracer{}
+	pool, err := postgres.Open(ctx, cfg.DatabaseURL.Value(), dbConfig)
 	if err != nil {
 		return nil, err
 	}

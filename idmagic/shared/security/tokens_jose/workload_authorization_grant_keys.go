@@ -39,6 +39,12 @@ func NewWAGKeyResolver() *WAGKeyResolver {
 	}
 }
 
+// WithTransport は、JWKResolver.WithTransport と同じである。
+func (r *WAGKeyResolver) WithTransport(wrap func(http.RoundTripper) http.RoundTripper) *WAGKeyResolver {
+	r.client.Transport = wrap(r.client.Transport)
+	return r
+}
+
 func ValidateWAGKeyURI(uri string) error {
 	if len(uri) > 2048 || strings.Contains(uri, "#") {
 		return errors.New("wag: the JWKS URI is invalid")

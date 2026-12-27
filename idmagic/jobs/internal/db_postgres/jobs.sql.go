@@ -15,7 +15,7 @@ import (
 const cancelJob = `-- name: CancelJob :one
 UPDATE jobs SET status = 'canceled', lease_owner = NULL, lease_expires_at = NULL, updated_at = $2
 WHERE id = $1 AND status IN ('queued', 'running')
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 `
 
 type CancelJobParams struct {
@@ -43,6 +43,7 @@ func (q *Queries) CancelJob(ctx context.Context, arg CancelJobParams) (*Job, err
 		&i.RunAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TraceParent,
 	)
 	return &i, err
 }
@@ -65,7 +66,7 @@ UPDATE jobs SET
     updated_at = $1
 FROM claimable
 WHERE jobs.id = claimable.id
-RETURNING jobs.id, jobs.tenant_id, jobs.kind, jobs.lane, jobs.status, jobs.params, jobs.result, jobs.error, jobs.attempts, jobs.max_attempts, jobs.dedup_key, jobs.lease_owner, jobs.lease_expires_at, jobs.run_at, jobs.created_at, jobs.updated_at
+RETURNING jobs.id, jobs.tenant_id, jobs.kind, jobs.lane, jobs.status, jobs.params, jobs.result, jobs.error, jobs.attempts, jobs.max_attempts, jobs.dedup_key, jobs.lease_owner, jobs.lease_expires_at, jobs.run_at, jobs.created_at, jobs.updated_at, jobs.trace_parent
 `
 
 type ClaimJobsParams struct {
@@ -113,6 +114,7 @@ func (q *Queries) ClaimJobs(ctx context.Context, arg ClaimJobsParams) ([]*Job, e
 			&i.RunAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TraceParent,
 		); err != nil {
 			return nil, err
 		}
@@ -127,7 +129,7 @@ func (q *Queries) ClaimJobs(ctx context.Context, arg ClaimJobsParams) ([]*Job, e
 const completeJob = `-- name: CompleteJob :one
 UPDATE jobs SET status = 'succeeded', result = $4, lease_owner = NULL, lease_expires_at = NULL, updated_at = $3
 WHERE id = $1 AND lease_owner = $2 AND status = 'running' AND lease_expires_at >= $3
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 `
 
 type CompleteJobParams struct {
@@ -162,6 +164,7 @@ func (q *Queries) CompleteJob(ctx context.Context, arg CompleteJobParams) (*Job,
 		&i.RunAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TraceParent,
 	)
 	return &i, err
 }
@@ -175,7 +178,7 @@ UPDATE jobs SET
     lease_expires_at = NULL,
     updated_at = $3
 WHERE id = $1 AND lease_owner = $2 AND status = 'running' AND lease_expires_at >= $3
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 `
 
 type FailJobParams struct {
@@ -216,12 +219,13 @@ func (q *Queries) FailJob(ctx context.Context, arg FailJobParams) (*Job, error) 
 		&i.RunAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TraceParent,
 	)
 	return &i, err
 }
 
 const findActiveJobByDedupKey = `-- name: FindActiveJobByDedupKey :one
-SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE tenant_id = $1 AND dedup_key = $2 AND status IN ('queued', 'running')
 `
@@ -251,12 +255,13 @@ func (q *Queries) FindActiveJobByDedupKey(ctx context.Context, arg FindActiveJob
 		&i.RunAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TraceParent,
 	)
 	return &i, err
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs WHERE id = $1
 `
 
@@ -280,6 +285,7 @@ func (q *Queries) GetJob(ctx context.Context, id string) (*Job, error) {
 		&i.RunAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TraceParent,
 	)
 	return &i, err
 }
@@ -310,11 +316,11 @@ func (q *Queries) HeartbeatJob(ctx context.Context, arg HeartbeatJobParams) (pgt
 }
 
 const insertJob = `-- name: InsertJob :one
-INSERT INTO jobs (id, tenant_id, kind, lane, status, params, attempts, max_attempts, dedup_key, run_at, created_at, updated_at)
-VALUES ($1, $2, $3, $4, 'queued', $5, 0, $6, $7, $8, $9, $9)
+INSERT INTO jobs (id, tenant_id, kind, lane, status, params, attempts, max_attempts, dedup_key, run_at, created_at, updated_at, trace_parent)
+VALUES ($1, $2, $3, $4, 'queued', $5, 0, $6, $7, $8, $9, $9, $10)
 ON CONFLICT (tenant_id, dedup_key) WHERE dedup_key IS NOT NULL AND status IN ('queued', 'running')
 DO NOTHING
-RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+RETURNING id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 `
 
 type InsertJobParams struct {
@@ -327,6 +333,7 @@ type InsertJobParams struct {
 	DedupKey    pgtype.Text
 	RunAt       time.Time
 	CreatedAt   time.Time
+	TraceParent pgtype.Text
 }
 
 // ON CONFLICT matches the jobs_tenant_dedup_key_active_idx partial unique index
@@ -345,6 +352,7 @@ func (q *Queries) InsertJob(ctx context.Context, arg InsertJobParams) (*Job, err
 		arg.DedupKey,
 		arg.RunAt,
 		arg.CreatedAt,
+		arg.TraceParent,
 	)
 	var i Job
 	err := row.Scan(
@@ -364,6 +372,7 @@ func (q *Queries) InsertJob(ctx context.Context, arg InsertJobParams) (*Job, err
 		&i.RunAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.TraceParent,
 	)
 	return &i, err
 }
@@ -409,7 +418,7 @@ func (q *Queries) LaneDepths(ctx context.Context) ([]*LaneDepthsRow, error) {
 }
 
 const listJobsByTenantAndKinds = `-- name: ListJobsByTenantAndKinds :many
-SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at
+SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key, lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE tenant_id = $1 AND kind = ANY($2::text[])
 ORDER BY created_at DESC
@@ -451,6 +460,7 @@ func (q *Queries) ListJobsByTenantAndKinds(ctx context.Context, arg ListJobsByTe
 			&i.RunAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TraceParent,
 		); err != nil {
 			return nil, err
 		}
@@ -464,7 +474,7 @@ func (q *Queries) ListJobsByTenantAndKinds(ctx context.Context, arg ListJobsByTe
 
 const listJobsForAdmin = `-- name: ListJobsForAdmin :many
 SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key,
-  lease_owner, lease_expires_at, run_at, created_at, updated_at
+  lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE ($1::text IS NULL OR tenant_id = $1::text::uuid)
   AND ($2::text[] IS NULL OR status = ANY($2::text[]))
@@ -523,6 +533,7 @@ func (q *Queries) ListJobsForAdmin(ctx context.Context, arg ListJobsForAdminPara
 			&i.RunAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TraceParent,
 		); err != nil {
 			return nil, err
 		}
@@ -536,7 +547,7 @@ func (q *Queries) ListJobsForAdmin(ctx context.Context, arg ListJobsForAdminPara
 
 const listJobsForAdminBefore = `-- name: ListJobsForAdminBefore :many
 SELECT id, tenant_id, kind, lane, status, params, result, error, attempts, max_attempts, dedup_key,
-  lease_owner, lease_expires_at, run_at, created_at, updated_at
+  lease_owner, lease_expires_at, run_at, created_at, updated_at, trace_parent
 FROM jobs
 WHERE ($1::text IS NULL OR tenant_id = $1::text::uuid)
   AND ($2::text[] IS NULL OR status = ANY($2::text[]))
@@ -593,6 +604,7 @@ func (q *Queries) ListJobsForAdminBefore(ctx context.Context, arg ListJobsForAdm
 			&i.RunAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.TraceParent,
 		); err != nil {
 			return nil, err
 		}

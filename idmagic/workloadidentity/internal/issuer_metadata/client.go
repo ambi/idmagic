@@ -13,6 +13,8 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 type Client struct{ client *http.Client }
@@ -26,10 +28,10 @@ func NewWAGClient() Client {
 }
 
 func newClient(maxRedirects int) Client {
-	return Client{client: safehttp.NewClient(safehttp.Config{
+	return Client{client: tracing.Client("workload_issuer_metadata", safehttp.NewClient(safehttp.Config{
 		DialTimeout: 2 * time.Second, TLSTimeout: 2 * time.Second, RequestTimeout: 3 * time.Second,
 		MaxRedirects: maxRedirects, ValidateURL: tokens_jose.ValidateJWKSURI,
-	})}
+	}))}
 }
 
 // Discover は候補だけを返す。JWKS 自体の取得と設定の保存は行わない。

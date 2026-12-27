@@ -19,6 +19,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 var errNonPublicDestination = errors.New("delivery_endpoint does not resolve to a public address")
@@ -41,9 +43,11 @@ type HTTPSecurityEventPusher struct {
 
 // NewHTTPSecurityEventPusher builds the production pusher.
 func NewHTTPSecurityEventPusher() *HTTPSecurityEventPusher {
-	return newPusher(func(ctx context.Context, host string) ([]netip.Addr, error) {
+	p := newPusher(func(ctx context.Context, host string) ([]netip.Addr, error) {
 		return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 	})
+	p.Client.Transport = tracing.Transport("security_event_receiver", p.Client.Transport)
+	return p
 }
 
 func newPusher(lookup func(ctx context.Context, host string) ([]netip.Addr, error)) *HTTPSecurityEventPusher {

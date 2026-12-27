@@ -9,6 +9,7 @@ import (
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -45,7 +46,7 @@ func (e enqueuer) Enqueue(ctx context.Context, input jobsports.EnqueueInput, now
 // domain.DefaultMaxAttempts when input.MaxAttempts is unset, defaults RunAt to
 // now when unset, and emits JobEnqueued only when a new Job was actually
 // created (not on a JobHandlerIdempotency dedup hit).
-func Enqueue(ctx context.Context, deps EnqueueDeps, input jobsports.EnqueueInput, now time.Time) (*jobsdomain.Job, error) {
+func Enqueue(ctx context.Context, deps EnqueueDeps, input jobsports.EnqueueInput, now time.Time) (enqueued *jobsdomain.Job, err error) {
 	lane, ok := jobsdomain.LaneFor(input.Kind)
 	if !ok {
 		return nil, fmt.Errorf("jobs: invalid job kind %q", input.Kind)
@@ -61,6 +62,9 @@ func Enqueue(ctx context.Context, deps EnqueueDeps, input jobsports.EnqueueInput
 		input.RunAt = now
 	}
 	input.Now = now
+	ctx, span, traceParent := tracing.StartJobEnqueue(ctx, string(input.Kind), string(lane))
+	defer func() { span.End(err) }()
+	input.TraceParent = traceParent
 
 	// Enqueue runs before the quota check (not after) because whether this
 	// call actually creates a new Job is a JobHandlerIdempotency dedup

@@ -11,13 +11,15 @@ import (
 
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 type Client struct{ httpClient *http.Client }
 
 func NewClient(httpClient *http.Client) *Client {
 	if httpClient == nil {
-		httpClient = safehttp.NewClient(safehttp.Config{
+		httpClient = tracing.Client("backchannel_logout", safehttp.NewClient(safehttp.Config{
 			DialTimeout: 2 * time.Second, TLSTimeout: 2 * time.Second,
 			RequestTimeout: 10 * time.Second, MaxRedirects: 3,
 			ValidateURL: func(raw string) error {
@@ -26,7 +28,7 @@ func NewClient(httpClient *http.Client) *Client {
 				}
 				return nil
 			},
-		})
+		}))
 	}
 	return &Client{httpClient: httpClient}
 }
