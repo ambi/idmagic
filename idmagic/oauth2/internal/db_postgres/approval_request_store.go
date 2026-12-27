@@ -104,6 +104,9 @@ func optionalText(value *string) string {
 }
 
 func (s *ApprovalRequestStore) FindByID(ctx context.Context, id string) (*approvaldomain.ApprovalRequest, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(s.Pool).FindApprovalRequestByID(ctx, FindApprovalRequestByIDParams{ID: id, TenantID: tenantports.TenantID(ctx)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -154,6 +157,9 @@ func (s *ApprovalRequestStore) RecordPoll(ctx context.Context, hash string, now 
 }
 
 func (s *ApprovalRequestStore) Decide(ctx context.Context, id, userID string, event spec.ApprovalRequestEvent, now time.Time) (*approvaldomain.ApprovalRequest, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	next := spec.ApprovalDenied
 	if event == spec.ApprovalEventApprove {
 		next = spec.ApprovalApproved
@@ -201,6 +207,9 @@ func (s *ApprovalRequestStore) Consume(ctx context.Context, hash string, now tim
 }
 
 func (s *ApprovalRequestStore) ClaimUse(ctx context.Context, id string, use approvaldomain.ApprovalUse, now time.Time) (*approvaldomain.ApprovalRequest, bool, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, false, nil
+	}
 	encoded, err := json.Marshal(use)
 	if err != nil {
 		return nil, false, err

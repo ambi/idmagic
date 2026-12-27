@@ -92,6 +92,9 @@ func consentsFromRows[R any](rows []*R, toRow func(*R) consentRow) ([]*oauthdoma
 }
 
 func (r *ConsentRepository) Find(ctx context.Context, tenantID, sub, clientID string) (*oauthdomain.Consent, error) {
+	if !sharedpg.IsUUIDText(sub) {
+		return nil, nil
+	}
 	row, err := oauth2pg.New(r.Pool).GetConsent(ctx, oauth2pg.GetConsentParams{UserID: sub, ClientID: clientText(clientID), TenantID: tenantID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -193,6 +196,9 @@ func (r *ConsentRepository) Save(ctx context.Context, tenantID string, c *oauthd
 }
 
 func (r *ConsentRepository) Revoke(ctx context.Context, tenantID, sub, clientID string, now time.Time) error {
+	if !sharedpg.IsUUIDText(sub) {
+		return nil
+	}
 	return oauth2pg.New(r.Pool).RevokeConsent(ctx, oauth2pg.RevokeConsentParams{TenantID: tenantID, UserID: sub, ClientID: clientText(clientID), RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
 }
 

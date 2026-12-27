@@ -89,6 +89,9 @@ func marshalDownstream(downstream *oauthdomain.McpDownstream) ([]byte, error) {
 func nullableText(value string) pgtype.Text { return pgtype.Text{String: value, Valid: value != ""} }
 
 func (r *McpResourceServerRepository) FindByID(ctx context.Context, tenantID, resourceServerID string) (*oauthdomain.McpResourceServer, error) {
+	if !sharedpg.IsUUIDText(resourceServerID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetMcpResourceServer(ctx, GetMcpResourceServerParams{
 		TenantID: tenantID, ID: resourceServerID,
 	})
@@ -145,6 +148,9 @@ func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.M
 }
 
 func (r *McpResourceServerRepository) Delete(ctx context.Context, tenantID, resourceServerID string) error {
+	if !sharedpg.IsUUIDText(resourceServerID) {
+		return nil
+	}
 	return New(r.Pool).DeleteMcpResourceServer(ctx, DeleteMcpResourceServerParams{
 		TenantID: tenantID, ID: resourceServerID,
 	})
