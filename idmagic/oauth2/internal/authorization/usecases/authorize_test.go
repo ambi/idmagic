@@ -222,7 +222,7 @@ func TestAuthorizeRedirectsOnlyRefusalsAfterTheRedirectURIIsKnown(t *testing.T) 
 			in := validAuthorizeInput()
 			in.StateParam = "opaque-state"
 			tt.mutate(&in)
-			_, err := Authorize(ctx, newAuthorizeDeps(t, false), in)
+			_, err := Authorize(ctx, newAuthorizeDeps(t, false), in) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			var oauthErr *OAuthError
 			if !errors.As(err, &oauthErr) || oauthErr.Code != tt.wantCode {
 				t.Fatalf("err=%v, want %s", err, tt.wantCode)

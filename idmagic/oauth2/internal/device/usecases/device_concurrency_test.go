@@ -116,6 +116,7 @@ func TestExchangeDeviceCodeDecidesOnTheLatestRecord(t *testing.T) {
 		{
 			name: "exchange", pollAfter: 5 * time.Second,
 			between: func(t *testing.T, f deviceFixture, auth *DeviceAuthorizationResponse, at time.Time) error {
+				t.Helper()
 				if err := approveAt(t, f, auth, at); err != nil {
 					return err
 				}

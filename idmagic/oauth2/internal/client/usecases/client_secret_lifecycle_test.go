@@ -74,7 +74,7 @@ func TestIssueClientSecretValidatesExpiryAndActiveLimit(t *testing.T) {
 
 	for _, days := range []int{0, 731} {
 		t.Run("invalid expiry", func(t *testing.T) {
-			repo := pgstore.NewClientRepository(t)
+			repo := pgstore.NewClientRepository(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			client := secretClient(ctx, t, repo, now)
 			_, err := IssueClientSecret(ctx, AdminOAuth2ClientDeps{ClientRepo: repo}, IssueClientSecretInput{
 				ClientID: client.ClientID, ExpiresInDays: days, Now: now,

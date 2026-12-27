@@ -63,9 +63,9 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 
 	seed := func(t *testing.T, kind idmdomain.AgentKind) (oauthusecases.AgentIssuanceDeps, *[]spec.DomainEvent) {
 		t.Helper()
-		module := idmanagement.NewPostgresModule(pgstore.DB(t))
+		module := idmanagement.NewPostgresModule(pgstore.DB(t)) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 		agentRepo, userRepo := module.AgentRepo, module.UserRepo
-		pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client")
+		pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client") //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 		if err := userRepo.Save(ctx, &userdomain.User{
 			ID: pgstore.ID("owner_1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner_1",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},

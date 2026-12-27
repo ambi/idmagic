@@ -186,7 +186,7 @@ func TestRegisterClientRejectsInvalidPostLogoutRedirectURIs(t *testing.T) {
 		"com.example.app:/logged-out",
 	} {
 		t.Run(uri, func(t *testing.T) {
-			repo := pgstore.NewClientRepository(t)
+			repo := pgstore.NewClientRepository(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			_, err := RegisterClient(ctx, RegisterClientDeps{ClientRepo: repo}, RegisterClientInput{
 				ClientType: spec.ClientPublic, RedirectURIs: []string{"https://client.example/cb"},
 				PostLogoutRedirectURIs: []string{"https://client.example/ok", uri},
