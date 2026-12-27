@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -26,14 +26,14 @@ import (
 func newStepUpFixture(t *testing.T, now time.Time) (StepUpDeps, *sessionusecases.SessionManager, *[]spec.DomainEvent) {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("demo-password-1234")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := userRepo.Save(ctx, &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", PasswordHash: hash, MfaEnrolled: true,
+		ID: pgstore.ID("user-1"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash, MfaEnrolled: true,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -42,16 +42,16 @@ func newStepUpFixture(t *testing.T, now time.Time) (StepUpDeps, *sessionusecases
 	if err != nil {
 		t.Fatal(err)
 	}
-	mfaRepo := totpmemory.NewMfaFactorRepository()
+	mfaRepo := pgstore.NewMfaFactorRepository(t)
 	if err := mfaRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user-1", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now.Add(-time.Hour),
+		UserID: pgstore.ID("user-1"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
 	// SessionManager は時刻を受け取らない入口で既定で実時計を使うため、固定 now の
 	// テストでセッションが失効しないよう時計を now に固定する。
-	sessionStore := sessionmemory.NewSessionStore()
+	sessionStore := pgstore.NewSessionRepository(t)
 	sm := sessionusecases.NewSessionManager(sessionStore)
 	sm.Now = func() time.Time { return now }
 	deps := StepUpDeps{
@@ -62,17 +62,16 @@ func newStepUpFixture(t *testing.T, now time.Time) (StepUpDeps, *sessionusecases
 }
 
 func TestCompleteStepUpPasswordRecordsAndEmits(t *testing.T) {
-	t.Parallel()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	deps, sm, events := newStepUpFixture(t, now)
-	authn, err := sm.CreateWithPending(ctx, "user-1", []string{"pwd"}, now.Add(-30*time.Minute), false)
+	authn, err := sm.CreateWithPending(ctx, pgstore.ID("user-1"), []string{"pwd"}, now.Add(-30*time.Minute), false)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if err := CompleteStepUp(ctx, deps, CompleteStepUpInput{
-		Sub: "user-1", SessionID: authn.SessionID, Method: StepUpMethodPassword,
+		Sub: pgstore.ID("user-1"), SessionID: authn.SessionID, Method: StepUpMethodPassword,
 		Password: "demo-password-1234", Now: now,
 	}); err != nil {
 		t.Fatalf("complete step-up: %v", err)
@@ -89,20 +88,19 @@ func TestCompleteStepUpPasswordRecordsAndEmits(t *testing.T) {
 		t.Fatalf("expected 1 event, got %d", len(*events))
 	}
 	completed, ok := (*events)[0].(*authdomain.StepUpCompleted)
-	if !ok || completed.Method != "password" || completed.UserID != "user-1" {
+	if !ok || completed.Method != "password" || completed.UserID != pgstore.ID("user-1") {
 		t.Fatalf("unexpected event %#v", (*events)[0])
 	}
 }
 
 func TestCompleteStepUpWrongPasswordFails(t *testing.T) {
-	t.Parallel()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	deps, sm, _ := newStepUpFixture(t, now)
-	authn, _ := sm.CreateWithPending(ctx, "user-1", []string{"pwd"}, now.Add(-30*time.Minute), false)
+	authn, _ := sm.CreateWithPending(ctx, pgstore.ID("user-1"), []string{"pwd"}, now.Add(-30*time.Minute), false)
 
 	err := CompleteStepUp(ctx, deps, CompleteStepUpInput{
-		Sub: "user-1", SessionID: authn.SessionID, Method: StepUpMethodPassword,
+		Sub: pgstore.ID("user-1"), SessionID: authn.SessionID, Method: StepUpMethodPassword,
 		Password: "wrong-password", Now: now,
 	})
 	if !errors.Is(err, ErrStepUpFailed) {
@@ -115,13 +113,12 @@ func TestCompleteStepUpWrongPasswordFails(t *testing.T) {
 }
 
 func TestCompleteStepUpTOTPSucceeds(t *testing.T) {
-	t.Parallel()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	deps, sm, _ := newStepUpFixture(t, now)
-	authn, _ := sm.CreateWithPending(ctx, "user-1", []string{"pwd"}, now.Add(-30*time.Minute), false)
+	authn, _ := sm.CreateWithPending(ctx, pgstore.ID("user-1"), []string{"pwd"}, now.Add(-30*time.Minute), false)
 
-	factor, err := deps.MfaFactorRepo.Find(ctx, "user-1", spec.MfaFactorTOTP)
+	factor, err := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-1"), spec.MfaFactorTOTP)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +127,7 @@ func TestCompleteStepUpTOTPSucceeds(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := CompleteStepUp(ctx, deps, CompleteStepUpInput{
-		Sub: "user-1", SessionID: authn.SessionID, Method: StepUpMethodTOTP, Code: code, Now: now,
+		Sub: pgstore.ID("user-1"), SessionID: authn.SessionID, Method: StepUpMethodTOTP, Code: code, Now: now,
 	}); err != nil {
 		t.Fatalf("complete TOTP step-up: %v", err)
 	}

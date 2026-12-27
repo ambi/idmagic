@@ -5,14 +5,15 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	securitynotificationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/domain"
 )
 
 //spec:covers REQ-AUTHENTICATION-033: 全種別が返り、必須の種別は mandatory かつ常に有効である。
 func TestGetPreferencesReturnsEveryCategoryWithItsMandatoryFlag(t *testing.T) {
-	t.Parallel()
-	deps := PreferenceDeps{Repo: db_memory.NewPreferenceRepository()}
+	pgstore.SeedUsers(t, testTenant, testSub)
+	deps := PreferenceDeps{Repo: pgstore.NewPreferenceRepository(t)}
 
 	got, err := GetPreferences(context.Background(), deps, testSub)
 	if err != nil {
@@ -36,8 +37,8 @@ func TestGetPreferencesReturnsEveryCategoryWithItsMandatoryFlag(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-033: 必須の種別を含む更新は保存の前に丸ごと拒否する。
 func TestUpdatePreferencesRejectsMandatoryCategoriesWithoutPartialApplication(t *testing.T) {
-	t.Parallel()
-	repo := db_memory.NewPreferenceRepository()
+	pgstore.SeedUsers(t, testTenant, testSub)
+	repo := pgstore.NewPreferenceRepository(t)
 	deps := PreferenceDeps{Repo: repo}
 	ctx := context.Background()
 
@@ -57,8 +58,8 @@ func TestUpdatePreferencesRejectsMandatoryCategoriesWithoutPartialApplication(t 
 
 //spec:covers REQ-AUTHENTICATION-034: 更新は無効化の集合を置き換え、結果をそのまま読み戻せる。
 func TestUpdatePreferencesReplacesTheDisabledSet(t *testing.T) {
-	t.Parallel()
-	deps := PreferenceDeps{Repo: db_memory.NewPreferenceRepository()}
+	pgstore.SeedUsers(t, testTenant, testSub)
+	deps := PreferenceDeps{Repo: pgstore.NewPreferenceRepository(t)}
 	ctx := context.Background()
 
 	got, err := UpdatePreferences(ctx, deps, testSub,
@@ -89,8 +90,6 @@ func TestUpdatePreferencesReplacesTheDisabledSet(t *testing.T) {
 }
 
 func TestUpdatePreferencesFailsLoudlyWithoutAStore(t *testing.T) {
-	t.Parallel()
-
 	_, err := UpdatePreferences(context.Background(), PreferenceDeps{}, testSub, nil, testNow())
 	if !errors.Is(err, ErrPreferencesUnavailable) {
 		t.Fatalf("err = %v, want ErrPreferencesUnavailable rather than a silent success", err)

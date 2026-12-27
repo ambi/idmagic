@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -25,16 +25,19 @@ import (
 
 func newMfaDeps(t *testing.T) (mfausecases.AccountMfaDeps, userports.UserRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	ctx := testing_tenant.Default(context.Background())
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	var events []spec.DomainEvent
 	deps := mfausecases.AccountMfaDeps{
-		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
-		UserRepo:       userRepo, MfaFactorRepo: totpmemory.NewMfaFactorRepository(),
+		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
+		UserRepo:       userRepo, MfaFactorRepo: pgstore.NewMfaFactorRepository(t),
 		Emit:   func(e spec.DomainEvent) { events = append(events, e) },
 		Issuer: "http://idp.test",
 	}
@@ -47,7 +50,7 @@ func TestTOTPEnrollmentConfirmPersistsFactorAndFlag(t *testing.T) {
 	deps, userRepo, events := newMfaDeps(t)
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 
-	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, "user-alice")
+	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,16 +68,16 @@ func TestTOTPEnrollmentConfirmPersistsFactorAndFlag(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := mfausecases.ConfirmTOTPEnrollment(ctx, deps, mfausecases.ConfirmTOTPEnrollmentInput{
-		Sub: "user-alice", Secret: start.Secret, Code: code, Now: now,
+		Sub: pgstore.ID("user-alice"), Secret: start.Secret, Code: code, Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	factor, _ := deps.MfaFactorRepo.Find(ctx, "user-alice", spec.MfaFactorTOTP)
+	factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP)
 	if factor == nil || factor.Secret == nil || *factor.Secret != start.Secret {
 		t.Fatalf("factor not persisted: %#v", factor)
 	}
-	stored, _ := userRepo.FindBySub(ctx, "user-alice")
+	stored, _ := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if !stored.MfaEnrolled {
 		t.Fatal("MfaEnrolled flag not set")
 	}
@@ -87,16 +90,16 @@ func TestTOTPEnrollmentConfirmRejectsWrongCode(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, _, _ := newMfaDeps(t)
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, "user-alice")
+	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := mfausecases.ConfirmTOTPEnrollment(ctx, deps, mfausecases.ConfirmTOTPEnrollmentInput{
-		Sub: "user-alice", Secret: start.Secret, Code: "000000", Now: now,
+		Sub: pgstore.ID("user-alice"), Secret: start.Secret, Code: "000000", Now: now,
 	}); !errors.Is(err, mfausecases.ErrInvalidTOTPCode) {
 		t.Fatalf("error=%v, want ErrInvalidTOTPCode", err)
 	}
-	factor, _ := deps.MfaFactorRepo.Find(ctx, "user-alice", spec.MfaFactorTOTP)
+	factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP)
 	if factor != nil {
 		t.Fatal("factor persisted despite invalid code")
 	}
@@ -106,14 +109,14 @@ func TestTOTPEnrollmentStartRejectsWhenAlreadyEnrolled(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, _, _ := newMfaDeps(t)
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	start, _ := mfausecases.StartTOTPEnrollment(ctx, deps, "user-alice")
+	start, _ := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice"))
 	code, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
 	if err := mfausecases.ConfirmTOTPEnrollment(ctx, deps, mfausecases.ConfirmTOTPEnrollmentInput{
-		Sub: "user-alice", Secret: start.Secret, Code: code, Now: now,
+		Sub: pgstore.ID("user-alice"), Secret: start.Secret, Code: code, Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := mfausecases.StartTOTPEnrollment(ctx, deps, "user-alice"); !errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled) {
+	if _, err := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice")); !errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled) {
 		t.Fatalf("error=%v, want ErrMfaAlreadyEnrolled", err)
 	}
 }
@@ -123,35 +126,35 @@ func TestRemoveTOTPFactorRequiresValidCode(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, userRepo, events := newMfaDeps(t)
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	start, _ := mfausecases.StartTOTPEnrollment(ctx, deps, "user-alice")
+	start, _ := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice"))
 	code, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
 	if err := mfausecases.ConfirmTOTPEnrollment(ctx, deps, mfausecases.ConfirmTOTPEnrollmentInput{
-		Sub: "user-alice", Secret: start.Secret, Code: code, Now: now,
+		Sub: pgstore.ID("user-alice"), Secret: start.Secret, Code: code, Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	// wrong code keeps the factor.
 	if err := mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{
-		Sub: "user-alice", Code: "000000", Now: now,
+		Sub: pgstore.ID("user-alice"), Code: "000000", Now: now,
 	}); !errors.Is(err, mfausecases.ErrInvalidTOTPCode) {
 		t.Fatalf("error=%v, want ErrInvalidTOTPCode", err)
 	}
-	if factor, _ := deps.MfaFactorRepo.Find(ctx, "user-alice", spec.MfaFactorTOTP); factor == nil {
+	if factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP); factor == nil {
 		t.Fatal("factor removed despite invalid code")
 	}
 
 	// valid code removes the factor and clears the flag.
 	removeCode, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
 	if err := mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{
-		Sub: "user-alice", Code: removeCode, Now: now,
+		Sub: pgstore.ID("user-alice"), Code: removeCode, Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if factor, _ := deps.MfaFactorRepo.Find(ctx, "user-alice", spec.MfaFactorTOTP); factor != nil {
+	if factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP); factor != nil {
 		t.Fatal("factor not removed")
 	}
-	stored, _ := userRepo.FindBySub(ctx, "user-alice")
+	stored, _ := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if stored.MfaEnrolled {
 		t.Fatal("MfaEnrolled flag not cleared")
 	}
@@ -173,7 +176,7 @@ func TestRemoveTOTPFactorWhenNoneEnrolled(t *testing.T) {
 	deps, _, _ := newMfaDeps(t)
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 	if err := mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{
-		Sub: "user-alice", Code: "000000", Now: now,
+		Sub: pgstore.ID("user-alice"), Code: "000000", Now: now,
 	}); !errors.Is(err, mfausecases.ErrMfaNotEnrolled) {
 		t.Fatalf("error=%v, want ErrMfaNotEnrolled", err)
 	}
@@ -222,18 +225,18 @@ func TestTOTPEnrollmentAndRemovalKeepADisableMadeWhileTheyRecordTheFlag(t *testi
 	deps.UserRepo = race
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
 
-	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, "user-alice")
+	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, pgstore.ID("user-alice"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	code, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
 	race.armed = true
 	if err := mfausecases.ConfirmTOTPEnrollment(ctx, deps, mfausecases.ConfirmTOTPEnrollmentInput{
-		Sub: "user-alice", Secret: start.Secret, Code: code, Now: now,
+		Sub: pgstore.ID("user-alice"), Secret: start.Secret, Code: code, Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	stored, _ := userRepo.FindBySub(ctx, "user-alice")
+	stored, _ := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if race.armed || stored.Lifecycle.Status != idmdomain.UserStatusDisabled || !stored.MfaEnrolled {
 		t.Fatalf("after enrollment: armed=%v lifecycle=%+v mfa_enrolled=%v, want disabled and enrolled", race.armed, stored.Lifecycle, stored.MfaEnrolled)
 	}
@@ -246,11 +249,11 @@ func TestTOTPEnrollmentAndRemovalKeepADisableMadeWhileTheyRecordTheFlag(t *testi
 	removeCode, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
 	race.armed = true
 	if err := mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{
-		Sub: "user-alice", Code: removeCode, Now: now,
+		Sub: pgstore.ID("user-alice"), Code: removeCode, Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	stored, _ = userRepo.FindBySub(ctx, "user-alice")
+	stored, _ = userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if race.armed || stored.Lifecycle.Status != idmdomain.UserStatusDisabled || stored.MfaEnrolled {
 		t.Fatalf("after removal: armed=%v lifecycle=%+v mfa_enrolled=%v, want disabled and not enrolled", race.armed, stored.Lifecycle, stored.MfaEnrolled)
 	}

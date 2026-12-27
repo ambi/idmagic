@@ -5,6 +5,12 @@ import (
 	"context"
 	"testing"
 
+	federationpg "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_postgres"
+	mfapg "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/db_postgres"
+	securitynotificationpg "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_postgres"
+	sessionpg "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_postgres"
+	webauthnpg "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_postgres"
+
 	recoverypg "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_postgres"
 	signinriskpg "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/db_postgres"
 	totppg "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_postgres"
@@ -54,6 +60,36 @@ func (plaintextCipher) Decrypt(_ context.Context, _, _, _, _, _ string, _ int, c
 func NewTrustedDeviceRepository(tb testing.TB) *trusteddevicepg.TrustedDeviceRepository {
 	tb.Helper()
 	return &trusteddevicepg.TrustedDeviceRepository{Pool: DB(tb)}
+}
+
+func NewMfaEnrollmentBypassRepository(tb testing.TB) *mfapg.MfaEnrollmentBypassRepository {
+	tb.Helper()
+	return &mfapg.MfaEnrollmentBypassRepository{Pool: DB(tb)}
+}
+
+func NewPreferenceRepository(tb testing.TB) *securitynotificationpg.PreferenceRepository {
+	tb.Helper()
+	return &securitynotificationpg.PreferenceRepository{Pool: DB(tb)}
+}
+
+func NewKnownDeviceRepository(tb testing.TB) *securitynotificationpg.KnownDeviceRepository {
+	tb.Helper()
+	return &securitynotificationpg.KnownDeviceRepository{Pool: DB(tb)}
+}
+
+func NewSessionRepository(tb testing.TB) *sessionpg.SessionRepository {
+	tb.Helper()
+	return &sessionpg.SessionRepository{Pool: DB(tb)}
+}
+
+func NewWebAuthnCredentialRepository(tb testing.TB) *webauthnpg.WebAuthnCredentialRepository {
+	tb.Helper()
+	return &webauthnpg.WebAuthnCredentialRepository{Pool: DB(tb)}
+}
+
+func NewFederationReplayStore(tb testing.TB) *federationpg.ReplayStore {
+	tb.Helper()
+	return &federationpg.ReplayStore{Pool: DB(tb)}
 }
 
 const seedUsers = `INSERT INTO users (id, tenant_id, preferred_username, preferred_username_key, password_hash, roles, created_at, updated_at)

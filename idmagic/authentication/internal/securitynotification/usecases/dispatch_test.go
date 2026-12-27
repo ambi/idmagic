@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	"github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_memory"
 	securitynotificationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/domain"
 	securitynotificationports "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/ports"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
@@ -23,9 +24,12 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
+var (
+	testTenant = pgstore.ID("tenant-a")
+	testSub    = pgstore.ID("alice")
+)
+
 const (
-	testTenant  = "tenant-1"
-	testSub     = "alice"
 	testUA      = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 	otherUA     = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36 Edg/128.0.0.0"
 	testAddress = "alice@example.test"
@@ -53,10 +57,10 @@ func testNow() time.Time { return time.Date(2026, 8, 16, 10, 30, 0, 0, time.UTC)
 
 func newTestUser(t *testing.T, verified bool) (userports.UserRepository, *userdomain.User) {
 	t.Helper()
-	repo := idmanagement.NewMemoryModule().UserRepo
+	repo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	email := testAddress
 	user := &userdomain.User{
-		ID: testSub, TenantID: testTenant, PreferredUsername: "alice",
+		ID: testSub, TenantID: testTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &email, EmailVerified: verified,
 		CreatedAt: testNow(), UpdatedAt: testNow(),
 	}
@@ -73,8 +77,8 @@ func newTestDeps(t *testing.T, verified bool) (DispatchDeps, *recordingNotifier,
 	emitter := &recordingEmitter{}
 	return DispatchDeps{
 		UserRepo:     userRepo,
-		Preferences:  db_memory.NewPreferenceRepository(),
-		KnownDevices: db_memory.NewKnownDeviceRepository(),
+		Preferences:  pgstore.NewPreferenceRepository(t),
+		KnownDevices: pgstore.NewKnownDeviceRepository(t),
 		Notifier:     notifier,
 		IssuerResolver: func(context.Context, string) string {
 			return "https://idp.example.test/realms/default"
@@ -92,7 +96,6 @@ func signIn(userAgent string, at time.Time) *authdomain.UserAuthenticated {
 
 //spec:covers REQ-AUTHENTICATION-030, EX-AUTHENTICATION-030-01: 既知でない端末からの最初のサインインだけが検証済みアドレスへ通知を送り AccountSecurityNotificationSent を残すこと、同じ端末の再サインインでは通知を送らず端末の最終利用時刻だけが進むことを固定する。
 func TestDispatchNotifiesOnlyTheFirstSignInFromEachDevice(t *testing.T) {
-	t.Parallel()
 	deps, notifier, emitter := newTestDeps(t, true)
 	ctx := context.Background()
 
@@ -160,7 +163,6 @@ func TestDispatchNotifiesOnlyTheFirstSignInFromEachDevice(t *testing.T) {
 
 // 通知が通知を呼ばない: ディスパッチャー自身のイベントはカタログに無い。
 func TestDispatchIgnoresItsOwnEvent(t *testing.T) {
-	t.Parallel()
 	deps, notifier, _ := newTestDeps(t, true)
 
 	err := Dispatch(context.Background(), deps, &securitynotificationdomain.AccountSecurityNotificationSent{
@@ -177,7 +179,6 @@ func TestDispatchIgnoresItsOwnEvent(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-031, EX-AUTHENTICATION-031-01: パスワード・認証要素・復旧コード・信頼済みデバイスの増減が検証済みアドレスへ通知され、本文の差し込み値が固定の 5 つだけで、生の IP も User-Agent も載らないことを固定する。
 func TestDispatchNotifiesCredentialAndMfaChangesWithoutSensitiveContent(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 
 	events := []spec.DomainEvent{
@@ -231,7 +232,6 @@ func TestDispatchNotifiesCredentialAndMfaChangesWithoutSensitiveContent(t *testi
 
 // なりすましの通知は、操作した管理者ではなく、なりすまされた本人へ届く。
 func TestDispatchSendsImpersonationNoticeToTheTarget(t *testing.T) {
-	t.Parallel()
 	deps, notifier, emitter := newTestDeps(t, true)
 
 	err := Dispatch(context.Background(), deps, &authdomain.SessionImpersonationStarted{
@@ -251,7 +251,6 @@ func TestDispatchSendsImpersonationNoticeToTheTarget(t *testing.T) {
 
 // セッションの終了は、明示的な失効のときだけ通知する。
 func TestDispatchNotifiesOnlyExplicitSessionRevocations(t *testing.T) {
-	t.Parallel()
 	ctx := context.Background()
 
 	for reason, want := range map[spec.SessionEndReason]int{
@@ -274,7 +273,6 @@ func TestDispatchNotifiesOnlyExplicitSessionRevocations(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-031, EX-AUTHENTICATION-031-02: メールの配送に失敗しても資格情報の変更は成立したままで、失敗が呼び出し元へ伝播せず Delivered=false の記録だけが残ることを固定する。
 func TestDispatchReportsDeliveryFailureWithoutFailing(t *testing.T) {
-	t.Parallel()
 	deps, notifier, emitter := newTestDeps(t, true)
 	notifier.failNext = true
 
@@ -293,7 +291,6 @@ func TestDispatchReportsDeliveryFailureWithoutFailing(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-030, EX-AUTHENTICATION-030-02: 検証済みのメールアドレスを持たない利用者には通知を送らず、記録も残さず、それでも端末は既知として記録して認証を成功のまま返すことを固定する。
 func TestDispatchSkipsUsersWithoutAVerifiedAddress(t *testing.T) {
-	t.Parallel()
 	deps, notifier, emitter := newTestDeps(t, false)
 	ctx := context.Background()
 
@@ -314,7 +311,6 @@ func TestDispatchSkipsUsersWithoutAVerifiedAddress(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-034, EX-AUTHENTICATION-034-01: 既知でない端末からのサインイン通知を停止すると以後その通知は届かず、資格情報の変更に対する通知は届き続けることを固定する。
 func TestDispatchHonorsDisabledCategoriesButNotForMandatoryOnes(t *testing.T) {
-	t.Parallel()
 	deps, notifier, _ := newTestDeps(t, true)
 	ctx := context.Background()
 
@@ -343,7 +339,6 @@ func TestDispatchHonorsDisabledCategoriesButNotForMandatoryOnes(t *testing.T) {
 
 // 設定ストアが壊れていても必須でない通知を黙って止めない。
 func TestDispatchSendsWhenThePreferenceStoreFails(t *testing.T) {
-	t.Parallel()
 	deps, notifier, _ := newTestDeps(t, true)
 	deps.Preferences = failingPreferences{}
 
@@ -357,11 +352,10 @@ func TestDispatchSendsWhenThePreferenceStoreFails(t *testing.T) {
 
 // 別テナントの user id を載せたイベントは、宛先を解決できないので何もしない。
 func TestDispatchRefusesToCrossTenantBoundaries(t *testing.T) {
-	t.Parallel()
 	deps, notifier, _ := newTestDeps(t, true)
 
 	err := Dispatch(context.Background(), deps,
-		&authdomain.PasswordChanged{At: testNow(), TenantID: "tenant-2", UserID: testSub})
+		&authdomain.PasswordChanged{At: testNow(), TenantID: pgstore.ID("tenant-b"), UserID: testSub})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -397,14 +391,13 @@ func (failingPreferences) Save(context.Context, securitynotificationdomain.Prefe
 //
 //spec:covers REQ-AUTHENTICATION-032, EX-AUTHENTICATION-032-01: メールアドレスの変更要求の通知が変更前のアドレスへ、確定の通知が変更後のアドレスへ送られることを固定する。
 func TestDispatchSendsTheEmailChangeNoticeToBothAddressesInTurn(t *testing.T) {
-	t.Parallel()
 	const oldAddress, newAddress = "old@example.test", "new@example.test"
 	ctx := context.Background()
 
-	repo := idmanagement.NewMemoryModule().UserRepo
+	repo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	address := oldAddress
 	user := &userdomain.User{
-		ID: testSub, TenantID: testTenant, PreferredUsername: "alice",
+		ID: testSub, TenantID: testTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &address, EmailVerified: true, CreatedAt: testNow(), UpdatedAt: testNow(),
 	}
 	if err := repo.Save(ctx, user); err != nil {
@@ -412,8 +405,8 @@ func TestDispatchSendsTheEmailChangeNoticeToBothAddressesInTurn(t *testing.T) {
 	}
 	notifier := &recordingNotifier{}
 	deps := DispatchDeps{
-		UserRepo: repo, Preferences: db_memory.NewPreferenceRepository(),
-		KnownDevices: db_memory.NewKnownDeviceRepository(), Notifier: notifier,
+		UserRepo: repo, Preferences: pgstore.NewPreferenceRepository(t),
+		KnownDevices: pgstore.NewKnownDeviceRepository(t), Notifier: notifier,
 		IssuerResolver: func(context.Context, string) string {
 			return "https://idp.example.test/realms/default"
 		},
