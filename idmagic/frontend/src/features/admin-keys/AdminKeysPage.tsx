@@ -1,3 +1,4 @@
+import type { AdminKeyResponse } from '../../types'
 import { IconCertificate, IconKey, IconRotateClockwise, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
@@ -12,7 +13,6 @@ import { Toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminKey } from '../../types'
 import { adminKeysDictionary } from './AdminKeysPage.i18n'
 import { xmlFederationKeyURL } from './xmlFederationNavigation'
 
@@ -26,17 +26,17 @@ export function AdminKeysPage({
   actorUsername?: string
   actorRoles: string[]
   actorRealm: string
-  keys: AdminKey[]
+  keys: AdminKeyResponse[]
 }) {
   const [keys, setKeys] = useState(initial)
-  const [selected, setSelected] = useState<AdminKey | null>(
+  const [selected, setSelected] = useState<AdminKeyResponse | null>(
     initial.find((k) => k.active) ?? initial[0] ?? null,
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [confirm, setConfirm] = useState(false)
-  const [disableTarget, setDisableTarget] = useState<AdminKey | null>(null)
+  const [disableTarget, setDisableTarget] = useState<AdminKeyResponse | null>(null)
   const t = useDictionary(adminKeysDictionary)
 
   // per-tenant 鍵になったため、自テナントの管理者 (admin / system_admin) は
@@ -183,12 +183,12 @@ export function SigningKeyTable({
   onSelect,
   onDisable,
 }: {
-  keys: AdminKey[]
+  keys: AdminKeyResponse[]
   selectedKid?: string
   canManage: boolean
   busy: boolean
-  onSelect: (key: AdminKey) => void
-  onDisable: (key: AdminKey) => void
+  onSelect: (key: AdminKeyResponse) => void
+  onDisable: (key: AdminKeyResponse) => void
 }) {
   const t = useDictionary(adminKeysDictionary)
   const { locale } = useLocale()
@@ -252,7 +252,7 @@ export function SigningKeyTable({
   )
 }
 
-export function SigningKeyDetail({ keyItem }: { keyItem: AdminKey | null }) {
+export function SigningKeyDetail({ keyItem }: { keyItem: AdminKeyResponse | null }) {
   const t = useDictionary(adminKeysDictionary)
   const { locale } = useLocale()
   return (

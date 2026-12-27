@@ -1,4 +1,5 @@
-import { type AdminJob, cancelSystemJob, listSystemJobs } from '../../api'
+import type { AdminJobResponse } from '../../types'
+import { cancelSystemJob, listSystemJobs } from '../../api'
 import { SystemShell } from '../../components/SystemShell'
 import { useStepUpGuard } from '../../components/StepUpDialog'
 import { useDictionary } from '../../lib/i18n'
@@ -19,7 +20,7 @@ export function SystemJobsPage({
   initialError,
 }: {
   actorUsername?: string
-  jobs: AdminJob[]
+  jobs: AdminJobResponse[]
   nextCursor?: string
   kinds: string[]
   csrfToken: string

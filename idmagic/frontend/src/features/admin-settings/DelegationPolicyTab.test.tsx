@@ -1,14 +1,14 @@
+import type { AdminSettingsResponse } from '../../types'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { LocaleProvider } from '../../lib/i18n'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import type { AdminSettings } from '../../types'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { DelegationPolicyTab } from './DelegationPolicyTab'
 
 const t = adminSettingsDictionary.en
 
-const settings: AdminSettings = {
+const settings: AdminSettingsResponse = {
   tenant_id: 'tenant-1',
   realm: 'acme',
   display_name: 'Acme',

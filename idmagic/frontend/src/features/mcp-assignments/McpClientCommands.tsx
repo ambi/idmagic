@@ -1,7 +1,7 @@
+import type { McpResourceServerResponse } from '../../types'
 import { CopyableValue } from '../../components/CopyableValue'
 import { useDictionary } from '../../lib/i18n'
 import type { McpClient } from '../../lib/mcpClients'
-import type { McpResourceServer } from '../../types'
 import { mcpAssignmentsDictionary } from './mcpAssignments.i18n'
 
 // McpClientCommands は、MCP サーバーを AI クライアントに追加するコマンドを示す (REQ-OAUTH2-119)。
@@ -10,7 +10,7 @@ export function McpClientCommands({
   server,
 }: {
   client: McpClient
-  server: McpResourceServer
+  server: McpResourceServerResponse
 }) {
   const t = useDictionary(mcpAssignmentsDictionary)
   return (

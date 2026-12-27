@@ -1,3 +1,4 @@
+import type { AdminUserResponse, RoleDefinition } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserCreatePage } from './AdminUserCreatePage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import type { AdminUser, RoleDefinition } from '../../types'
 import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminUsersDictionary.en
@@ -26,8 +26,9 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',

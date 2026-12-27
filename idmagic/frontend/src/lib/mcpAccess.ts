@@ -1,4 +1,4 @@
-import type { RelationTuple } from '../types'
+import type { McpAssignment } from '../types'
 
 export const MCP_OPERATION_TYPE = 'idmagic_mcp_operation'
 export const MCP_USE_RELATION = 'use'
@@ -28,14 +28,14 @@ export function sameRange(a: McpAssignmentRange, b: McpAssignmentRange): boolean
 
 export function subjectFields(
   subject: McpSubject,
-): Pick<RelationTuple, 'subject_type' | 'subject_id' | 'subject_relation'> {
+): Pick<McpAssignment, 'subject_type' | 'subject_id' | 'subject_relation'> {
   return subject.type === 'group'
     ? { subject_type: 'group', subject_id: subject.id, subject_relation: 'member' }
     : { subject_type: subject.type, subject_id: subject.id }
 }
 
 // subjectOfTuple は、割当の関係から主体を読む。Group の成員の集合以外の集合を介した主体は undefined を返す。
-export function subjectOfTuple(tuple: RelationTuple): McpSubject | undefined {
+export function subjectOfTuple(tuple: McpAssignment): McpSubject | undefined {
   if (tuple.subject_type === 'group') {
     return tuple.subject_relation === 'member' ? { type: 'group', id: tuple.subject_id } : undefined
   }
@@ -50,10 +50,11 @@ export function subjectKey(subject: McpSubject): string {
   return `${subject.type}:${subject.id}`
 }
 
-export type McpAssignment = { subject: McpSubject; range: McpAssignmentRange }
+// McpSubjectAssignment は、契約の McpAssignment から読んだ、主体ごとの割当である。
+export type McpSubjectAssignment = { subject: McpSubject; range: McpAssignmentRange }
 
 // mcpAssignments は、接続先に直接付けた割当を返す。割当は主体ごとに一件である。
-export function mcpAssignments(tuples: RelationTuple[], serverID: string): McpAssignment[] {
+export function mcpAssignments(tuples: McpAssignment[], serverID: string): McpSubjectAssignment[] {
   return tuples.flatMap((tuple) => {
     if (
       tuple.resource_type !== MCP_OPERATION_TYPE ||
@@ -71,7 +72,7 @@ export function assignmentTuple(
   serverID: string,
   subject: McpSubject,
   range: McpAssignmentRange,
-): RelationTuple {
+): McpAssignment {
   return {
     resource_type: MCP_OPERATION_TYPE,
     resource_id: serverID,

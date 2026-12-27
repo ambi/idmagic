@@ -1,3 +1,4 @@
+import type { AdminAuditEventResponse } from '../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import {
@@ -7,7 +8,6 @@ import {
   listSystemAuditEvents,
 } from '../../api'
 import { SystemAuditEventsPage } from '../../features/admin-audit-events/SystemAuditEventsPage'
-import type { AdminAuditEvent } from '../../types'
 import { validateAuditEventsSearch } from '../admin/audit_events'
 import { requireSystemAccount } from '../-guards'
 import { PageMarker } from '../-page'
@@ -18,7 +18,7 @@ export const Route = createFileRoute('/system/audit-events')({
   loader: async ({ deps, location }) => {
     const account = await requireSystemAccount(location.pathname, location.searchStr)
     // 検索条件 (URL) に起因する取得失敗はページ全体を壊さず、ページ内のエラー表示に留める。
-    let events: AdminAuditEvent[] = []
+    let events: AdminAuditEventResponse[] = []
     let nextCursor: string | null = null
     let previousCursor: string | null = null
     let lastCursor: string | null = null

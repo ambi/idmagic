@@ -1,3 +1,4 @@
+import type { RoleDefinition, TenantGroupAttributeSchemaResponse } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
@@ -13,7 +14,6 @@ import { Label } from '../../components/ui/label'
 import { useForm } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { RoleDefinition, TenantGroupAttributeSchema } from '../../types'
 import {
   RoleDefinitionPicker,
   useAdminGrantConfirmation,
@@ -30,7 +30,7 @@ export function AdminGroupCreatePage({
 }: {
   csrfToken: string
   actorUsername?: string
-  groupAttributeSchema: TenantGroupAttributeSchema
+  groupAttributeSchema: TenantGroupAttributeSchemaResponse
   roleDefinitions?: RoleDefinition[]
 }) {
   const listPath = tenantURL('/admin/groups')

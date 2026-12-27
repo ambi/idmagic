@@ -1,3 +1,4 @@
+import type { DirectoryConnector } from '../../types'
 import { IconPlus, IconServer } from '@tabler/icons-react'
 import { useState } from 'react'
 import { listDirectoryConnectors } from '../../api/admin'
@@ -5,7 +6,6 @@ import { AdminShell } from '../../components/AdminShell'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { DirectoryConnector } from '../../types'
 import { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 import { connectorStatusLabel, detailURL, newURL } from './presentation'
 

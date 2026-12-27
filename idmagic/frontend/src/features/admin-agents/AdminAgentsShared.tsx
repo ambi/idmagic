@@ -1,11 +1,11 @@
+import type { AgentSummaryResponse } from '../../types'
 import { useState } from 'react'
 import { searchAdminGroups, searchAdminUserOptions } from '../../api/admin'
 import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary, type AdminAgentsDictionary } from './AdminAgentsPage.i18n'
 
-const STATUS_STYLES: Record<AdminAgent['status'], string> = {
+const STATUS_STYLES: Record<AgentSummaryResponse['status'], string> = {
   active: 'bg-emerald-100 text-emerald-700',
   disabled: 'bg-slate-200 text-slate-600',
   killed: 'bg-rose-100 text-rose-700',
@@ -14,7 +14,7 @@ const STATUS_STYLES: Record<AdminAgent['status'], string> = {
 // AgentOwner は Agent の責任者である。User か Group のどちらか一つを指す (REQ-IDMANAGEMENT-073)。
 export type AgentOwner = { type: 'user' | 'group'; id: string }
 
-export function agentOwner(agent: AdminAgent): AgentOwner {
+export function agentOwner(agent: AgentSummaryResponse): AgentOwner {
   return agent.owner_group_id
     ? { type: 'group', id: agent.owner_group_id }
     : { type: 'user', id: agent.owner_user_id ?? '' }
@@ -30,7 +30,7 @@ export function ownerInput(owner: AgentOwner): {
 }
 
 // OwnerLabel は所有者の種類と名前を示す。名前を引けなければ ID のまま示す。
-export function OwnerLabel({ agent, name }: { agent: AdminAgent; name?: string }) {
+export function OwnerLabel({ agent, name }: { agent: AgentSummaryResponse; name?: string }) {
   const t = useDictionary(adminAgentsDictionary)
   const owner = agentOwner(agent)
   if (!owner.id) return <>—</>
@@ -138,8 +138,8 @@ export function ApprovalField({
   disabled,
 }: {
   id: string
-  value: AdminAgent['kind']
-  onChange: (value: AdminAgent['kind']) => void
+  value: AgentSummaryResponse['kind']
+  onChange: (value: AgentSummaryResponse['kind']) => void
   disabled?: boolean
 }) {
   const t = useDictionary(adminAgentsDictionary)
@@ -163,15 +163,15 @@ export function ApprovalField({
   )
 }
 
-export function approvalText(kind: AdminAgent['kind'], t: AdminAgentsDictionary) {
+export function approvalText(kind: AgentSummaryResponse['kind'], t: AdminAgentsDictionary) {
   return kind === 'supervised' ? t.approvalOn : t.approvalOff
 }
 
-function statusLabel(status: AdminAgent['status'], t: AdminAgentsDictionary) {
+function statusLabel(status: AgentSummaryResponse['status'], t: AdminAgentsDictionary) {
   return { active: t.statusActive, disabled: t.statusDisabled, killed: t.statusKilled }[status]
 }
 
-export function StatusBadge({ status }: { status: AdminAgent['status'] }) {
+export function StatusBadge({ status }: { status: AgentSummaryResponse['status'] }) {
   const t = useDictionary(adminAgentsDictionary)
   return (
     <span

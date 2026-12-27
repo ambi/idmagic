@@ -1,3 +1,4 @@
+import type { McpResourceServerResponse } from '../../types'
 import { IconPlus, IconServer2, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, deleteMcpResourceServer, listMcpResourceServers } from '../../api'
@@ -10,7 +11,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
-import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import {
   detailURL,
@@ -27,7 +27,7 @@ export function AdminMcpResourceServersPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  resourceServers: McpResourceServer[]
+  resourceServers: McpResourceServerResponse[]
 }) {
   const [items, setItems] = useState(resourceServers)
   const [selectedID, setSelectedID] = useState(resourceServers[0]?.id ?? '')
@@ -36,10 +36,10 @@ export function AdminMcpResourceServersPage({
   const [notice, setNotice] = useState('')
   const dict = useDictionary(adminMcpResourceServersDictionary)
   const common = useDictionary(commonDictionary)
-  const [target, setTarget] = useState<McpResourceServer | null>(null)
+  const [target, setTarget] = useState<McpResourceServerResponse | null>(null)
   const [busy, setBusy] = useState(false)
 
-  async function handleDelete(resourceServer: McpResourceServer) {
+  async function handleDelete(resourceServer: McpResourceServerResponse) {
     setError('')
     setBusy(true)
     try {

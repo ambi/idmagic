@@ -1,3 +1,4 @@
+import type { AgentSignInPolicyResponse, AgentSummaryResponse, SignInRule } from '../../types'
 import { useState } from 'react'
 import { AuthenticationAPIError, updateAgentSignInPolicy } from '../../api'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
@@ -8,7 +9,6 @@ import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
 import { splitSignInRules } from '../../lib/signInRisk'
-import type { AdminAgent, AgentSignInPolicyView, SignInRule } from '../../types'
 import {
   DefaultPolicyFormPresentation,
   summarizeRules,
@@ -26,9 +26,9 @@ export function AgentSignInPolicySection({
   csrfToken,
   view: initial,
 }: {
-  agent: AdminAgent
+  agent: AgentSummaryResponse
   csrfToken: string
-  view: AgentSignInPolicyView
+  view: AgentSignInPolicyResponse
 }) {
   const t = useDictionary(agentSignInPolicyDictionary)
   const policyText = useDictionary(adminSignInPolicyDictionary)

@@ -1,4 +1,5 @@
-import { type AdminJob, cancelAdminJob, listAdminJobs } from '../../api'
+import type { AdminJobResponse } from '../../types'
+import { cancelAdminJob, listAdminJobs } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { useDictionary } from '../../lib/i18n'
 import { adminJobsDictionary } from './AdminJobsPage.i18n'
@@ -16,7 +17,7 @@ export function AdminJobsPage({
   initialError,
 }: {
   actorUsername?: string
-  jobs: AdminJob[]
+  jobs: AdminJobResponse[]
   nextCursor?: string
   kinds: string[]
   csrfToken: string

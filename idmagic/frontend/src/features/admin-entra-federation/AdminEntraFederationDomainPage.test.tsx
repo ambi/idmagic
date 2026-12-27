@@ -1,12 +1,14 @@
+import type { EntraFederationDomainHttpResponse } from '../../types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
-import type { EntraFederationDomainDetail } from '../../api'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminEntraFederationDomainPage } from './AdminEntraFederationDomainPage'
 import { adminEntraFederationDictionary } from './AdminEntraFederationPage.i18n'
 
-function detail(overrides: Partial<EntraFederationDomainDetail> = {}): EntraFederationDomainDetail {
+function detail(
+  overrides: Partial<EntraFederationDomainHttpResponse> = {},
+): EntraFederationDomainHttpResponse {
   return {
     domain: { domain: 'contoso.com', issuer_uri: 'urn:contoso', entra_tenant_id: 'tenant-guid' },
     profile: {
@@ -14,6 +16,9 @@ function detail(overrides: Partial<EntraFederationDomainDetail> = {}): EntraFede
       entra_tenant_id: 'tenant-guid',
       source_anchor_attribute: 'on_premises_immutable_id',
       immutable_id_attribute: 'entra_immutable_id',
+      passive_logon_uri: 'https://idp.example/wsfed',
+      active_logon_uri: 'https://idp.example/wstrust',
+      metadata_exchange_uri: 'https://idp.example/wstrust/mex',
     },
     reply_url: 'https://login.microsoftonline.com/login.srf',
     powershell: { IssuerUri: 'urn:contoso', PreferredAuthenticationProtocol: 'wsFed' },
@@ -289,6 +294,9 @@ describe('ドメインの解除', () => {
     entra_tenant_id: 'tenant-guid',
     source_anchor_attribute: 'on_premises_immutable_id',
     immutable_id_attribute: 'entra_immutable_id',
+    passive_logon_uri: 'https://idp.example/wsfed',
+    active_logon_uri: 'https://idp.example/wstrust',
+    metadata_exchange_uri: 'https://idp.example/wstrust/mex',
   }
 
   //spec:covers REQ-WSFEDERATION-001: 解除の項目が残るドメイン、Managed への切り替えのコマンド、以前の構成の復元の説明、移行の手順への入口を示し、観測の取り込みなしに解除を要求できること。最後のドメインでは、アプリと割り当てと署名鍵が残ることを示すこと。

@@ -24,7 +24,11 @@ import {
   safeTenantBrandingAssetURL,
   validateTenantBrandingAssetFile,
 } from '../../lib/tenantBranding'
-import type { Branding, SignInAside, TenantBrandingAssetKind } from '../../types'
+import type {
+  TenantBrandingAssetKind,
+  TenantBrandingResponse,
+  TenantSignInAside,
+} from '../../types'
 import { brandingTabDictionary, type BrandingTabDictionary } from './BrandingTab.i18n'
 
 export function brandingSupportURLError(value: string, t: BrandingTabDictionary): string | null {
@@ -54,7 +58,7 @@ export function brandingColorError(value: string, t: BrandingTabDictionary): str
 
 export function BrandingTab({ csrfToken }: { csrfToken: string }) {
   const updateTheme = useUpdateAdminBranding()
-  const [branding, setBranding] = useState<Branding | null>(null)
+  const [branding, setBranding] = useState<TenantBrandingResponse | null>(null)
   const [productName, setProductName] = useState('')
   const [primaryColor, setPrimaryColor] = useState('')
   const [accentColor, setAccentColor] = useState('')
@@ -63,7 +67,7 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
   const [footerLink2Label, setFooterLink2Label] = useState('')
   const [footerLink2URL, setFooterLink2URL] = useState('')
   const [footerText, setFooterText] = useState('')
-  const [asideMode, setAsideMode] = useState<SignInAside['mode']>('default')
+  const [asideMode, setAsideMode] = useState<TenantSignInAside['mode']>('default')
   const [asideTitle, setAsideTitle] = useState('')
   const [asideText, setAsideText] = useState('')
   const [saving, setSaving] = useState(false)
@@ -90,7 +94,7 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
     }
   }, [])
 
-  function applyBranding(next: Branding) {
+  function applyBranding(next: TenantBrandingResponse) {
     updateTheme?.(next)
     setBranding(next)
     setProductName(next.product_name ?? '')
@@ -254,7 +258,7 @@ export function BrandingTab({ csrfToken }: { csrfToken: string }) {
               aria-label={t.signInAsideLabel}
               aria-describedby="branding-sign-in-aside-hint"
               value={asideMode}
-              onValueChange={(value) => setAsideMode(value as SignInAside['mode'])}
+              onValueChange={(value) => setAsideMode(value as TenantSignInAside['mode'])}
               options={[
                 { value: 'default', label: t.signInAsideDefault },
                 { value: 'custom', label: t.signInAsideCustom },
@@ -403,7 +407,7 @@ function AssetUploader({
   label: string
   hint: string
   currentURL?: string
-  onUpdated: (next: Branding) => void
+  onUpdated: (next: TenantBrandingResponse) => void
 }) {
   const [uploading, setUploading] = useState(false)
   const [error, setError] = useState('')

@@ -1,8 +1,8 @@
+import type { AdminKeyResponse } from '../../types'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminKey } from '../../types'
 import type { RolloverSnapshot } from './xmlFederationRollover'
 import { XmlFederationKeyPage } from './XmlFederationKeyPage'
 import { xmlFederationKeyDictionary } from './XmlFederationKeyPage.i18n'
@@ -11,18 +11,20 @@ const t = xmlFederationKeyDictionary.en
 
 afterEach(() => restoreGlobals())
 
-const active: AdminKey = {
+const active: AdminKeyResponse = {
+  usage: 'xml_federation_signing',
+  scope_id: 'default',
   kid: 'kid-active',
   alg: 'RS256',
   active: true,
   prepared: false,
   created_at: '2026-01-01T00:00:00Z',
-  public_jwk: {},
+  public_jwk: { kty: 'RSA', kid: 'kid-active' },
   signing_certificate: 'QUNUSVZF',
   certificate_fingerprint_sha256: 'aa'.repeat(32),
 }
 
-const prepared: AdminKey = {
+const prepared: AdminKeyResponse = {
   ...active,
   kid: 'kid-prepared',
   active: false,
@@ -31,7 +33,10 @@ const prepared: AdminKey = {
   certificate_fingerprint_sha256: 'bb'.repeat(32),
 }
 
-function snapshot(nextThumbprint: string, keys: AdminKey[] = [active, prepared]): RolloverSnapshot {
+function snapshot(
+  nextThumbprint: string,
+  keys: AdminKeyResponse[] = [active, prepared],
+): RolloverSnapshot {
   return {
     keys,
     entraDomains: [

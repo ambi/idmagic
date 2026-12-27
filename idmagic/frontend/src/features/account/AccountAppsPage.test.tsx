@@ -1,10 +1,10 @@
+import type { MyApplication, PortalApplicationCategory } from '../../types'
 import { KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent } from '@testing-library/react'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { AccountAppsPresentation, buildSections } from './AccountAppsPage'
 import { accountAppsDictionary } from './AccountAppsPage.i18n'
-import type { MyApplication, PortalCategory } from '../../types'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui, { locale: 'ja' })
@@ -24,7 +24,7 @@ const appB: MyApplication = {
 }
 
 describe('buildSections', () => {
-  const categories: PortalCategory[] = [{ id: 'cat-1', name: 'カテゴリ1' }]
+  const categories: PortalApplicationCategory[] = [{ id: 'cat-1', name: 'カテゴリ1' }]
 
   it('groups apps by their assigned category, preserving order', async () => {
     const sections = buildSections([appA, appB], categories)

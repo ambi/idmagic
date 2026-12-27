@@ -1,11 +1,11 @@
+import type { AgentSummaryResponse } from '../../types'
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, expect, it, mock, spyOn } from 'bun:test'
 import * as api from '../../api'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent } from '../../types'
 import { AgentAccessMaterials, AgentAccessSection } from './AgentAccessSection'
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 't',
   name: 'Assistant',
@@ -57,6 +57,8 @@ it('shows access materials without claiming an execution decision', async () => 
           resource: 'https://docs.example',
           scopes: ['read', 'write'],
           state: 'active',
+          access_token_ttl_seconds: 300,
+          dpop_bound_access_tokens_required: false,
           created_at: '',
           updated_at: '',
         },
@@ -67,6 +69,8 @@ it('shows access materials without claiming an execution decision', async () => 
           resource: 'https://self.example',
           scopes: [],
           state: 'active',
+          access_token_ttl_seconds: 300,
+          dpop_bound_access_tokens_required: false,
           created_at: '',
           updated_at: '',
         },
@@ -139,6 +143,8 @@ it('shows per-server check states with guidance linking to where each gap is fix
           scopes: ['read'],
           client_id: 'eval-client',
           state: 'active',
+          access_token_ttl_seconds: 300,
+          dpop_bound_access_tokens_required: false,
           created_at: '',
           updated_at: '',
         },
@@ -149,6 +155,8 @@ it('shows per-server check states with guidance linking to where each gap is fix
           resource: 'https://gap.example',
           scopes: ['admin'],
           state: 'disabled',
+          access_token_ttl_seconds: 300,
+          dpop_bound_access_tokens_required: false,
           created_at: '',
           updated_at: '',
         },
@@ -159,6 +167,8 @@ it('shows per-server check states with guidance linking to where each gap is fix
           resource: 'https://other.example',
           scopes: [],
           state: 'active',
+          access_token_ttl_seconds: 300,
+          dpop_bound_access_tokens_required: false,
           created_at: '',
           updated_at: '',
         },

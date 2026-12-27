@@ -1,3 +1,4 @@
+import type { TenantBrandingResponse } from '../types'
 import {
   createContext,
   useContext,
@@ -10,22 +11,21 @@ import {
 } from 'react'
 import { getBranding, tenantBasePath } from '../api'
 import { adminThemeStyle } from '../lib/adminTheme'
-import type { Branding } from '../types'
 
 const AdminThemeContext = createContext<{
-  branding: Branding
+  branding: TenantBrandingResponse
   style?: CSSProperties
-  update?: (branding: Branding) => void
+  update?: (branding: TenantBrandingResponse) => void
 }>({
   branding: {},
 })
 
 export function AdminTheme({ children }: { children: ReactNode }) {
   const realm = tenantBasePath()
-  const [loaded, setLoaded] = useState<{ realm: string; branding: Branding }>()
+  const [loaded, setLoaded] = useState<{ realm: string; branding: TenantBrandingResponse }>()
   const revision = useRef(0)
   const update = useCallback(
-    (branding: Branding) => {
+    (branding: TenantBrandingResponse) => {
       if (tenantBasePath() !== realm) return
       revision.current += 1
       setLoaded({ realm, branding })
@@ -60,7 +60,7 @@ export function AdminTheme({ children }: { children: ReactNode }) {
   )
 }
 
-export function useAdminBranding(): Branding {
+export function useAdminBranding(): TenantBrandingResponse {
   return useContext(AdminThemeContext).branding
 }
 

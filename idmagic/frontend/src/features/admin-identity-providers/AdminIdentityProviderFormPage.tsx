@@ -1,3 +1,4 @@
+import type { IdentityProviderConnection } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
@@ -7,7 +8,6 @@ import {
   previewIdentityProviderMapping,
   tenantURL,
   updateIdentityProviderConnection,
-  type IdentityProviderConnection,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'

@@ -6,14 +6,21 @@ import {
   listWorkloadTrustBundles,
 } from '../../api'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminOAuth2Client, AgentWorkloadBinding, WorkloadTrustBundle } from '../../types'
+import type {
+  AdminOAuth2ClientResponse,
+  AgentWorkloadBindingResponse,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import { agentCredentialListDictionary } from './agentCredentialList.i18n'
 import { jwkThumbprint } from './publicKey'
 
-type CredentialSubject = { binding: AgentWorkloadBinding; bundle: WorkloadTrustBundle }
+type CredentialSubject = {
+  binding: AgentWorkloadBindingResponse
+  bundle: WorkloadTrustBundleResponse
+}
 
 type CredentialDetail = {
-  client?: AdminOAuth2Client
+  client?: AdminOAuth2ClientResponse
   keys: { kid?: string; thumbprint?: string }[]
   subjects: CredentialSubject[]
   lastUsedAt?: string
@@ -21,7 +28,10 @@ type CredentialDetail = {
 
 // ワークロードで認証するクライアントが使う信頼設定の種別。
 const WORKLOAD_PROFILES: Partial<
-  Record<AdminOAuth2Client['token_endpoint_auth_method'], WorkloadTrustBundle['profile']>
+  Record<
+    AdminOAuth2ClientResponse['token_endpoint_auth_method'],
+    WorkloadTrustBundleResponse['profile']
+  >
 > = { spiffe_jwt: 'spiffe', federated_jwt: 'oidc' }
 
 async function loadDetails(

@@ -1,3 +1,4 @@
+import type { UserAttributeDef } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateTenantUserAttributeSchema } from '../../api'
@@ -6,7 +7,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { UserAttributeDef } from '../../types'
 import { adminTenantAttributesDictionary } from './AdminTenantAttributesPage.i18n'
 import {
   AttributeFormFields,

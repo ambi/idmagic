@@ -1,6 +1,6 @@
+import type { WorkloadTrustBundleResponse } from '../../types'
 import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
-import type { WorkloadTrustBundle } from '../../types'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
@@ -44,7 +44,7 @@ const response = (status: number, body: unknown = {}) => ({
   headers: new Headers(),
 })
 
-const bundle: WorkloadTrustBundle = {
+const bundle: WorkloadTrustBundleResponse = {
   id: 'bundle-1',
   tenant_id: 'tenant-a',
   name: 'prod-cluster',

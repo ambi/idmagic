@@ -1,6 +1,6 @@
+import type { SignInRiskLevelCondition, SignInRule } from '../types'
 import { useDictionary } from '../lib/i18n'
 import type { RiskSetting, RiskSettings } from '../lib/signInRisk'
-import type { SignInRiskLevelCondition, SignInRule } from '../types'
 import {
   type SignInRiskRuleDictionary,
   signInRiskRuleDictionary,

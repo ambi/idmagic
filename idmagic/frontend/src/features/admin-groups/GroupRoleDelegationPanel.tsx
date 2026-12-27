@@ -1,10 +1,10 @@
+import type { GroupSummaryResponse } from '../../types'
 import { useState } from 'react'
 import { AuthenticationAPIError, setAdminGroupRoleDelegation } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminGroup } from '../../types'
 import { groupRoleDelegationDictionary } from './GroupRoleDelegationPanel.i18n'
 
 export function GroupRoleDelegationPanel({
@@ -13,7 +13,7 @@ export function GroupRoleDelegationPanel({
   unsavedChanges,
 }: {
   csrfToken: string
-  group: AdminGroup
+  group: GroupSummaryResponse
   unsavedChanges: boolean
 }) {
   const t = useDictionary(groupRoleDelegationDictionary)
@@ -21,13 +21,14 @@ export function GroupRoleDelegationPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const expression = group.dynamic_rule?.expression ?? ''
+  const roles = group.roles ?? []
   const approved =
     delegation?.expression === expression &&
-    JSON.stringify(delegation.roles) === JSON.stringify(group.roles)
+    JSON.stringify(delegation.roles) === JSON.stringify(roles)
   const cannotApprove =
     unsavedChanges ||
-    group.roles.length === 0 ||
-    group.roles.some((role) => role === 'admin' || role === 'system_admin') ||
+    roles.length === 0 ||
+    roles.some((role) => role === 'admin' || role === 'system_admin') ||
     (group.membership_type === 'dynamic' && !group.dynamic_rule)
 
   async function save(revoke: boolean) {
@@ -35,7 +36,7 @@ export function GroupRoleDelegationPanel({
     setError('')
     try {
       const saved = await setAdminGroupRoleDelegation(csrfToken, group.id, {
-        roles: revoke ? [] : group.roles,
+        roles: revoke ? [] : roles,
         expression: revoke ? '' : expression,
       })
       setDelegation(saved.role_delegation)
@@ -54,7 +55,7 @@ export function GroupRoleDelegationPanel({
       <p className="text-sm font-medium" role="status">
         {approved ? t.approved : delegation ? t.stale : t.pending}
       </p>
-      <p className="font-mono text-sm">{group.roles.join(', ') || t.noRoles}</p>
+      <p className="font-mono text-sm">{roles.join(', ') || t.noRoles}</p>
       {group.membership_type === 'dynamic' && (
         <div className="grid gap-2">
           <p className="text-sm">{t.savedRule}</p>

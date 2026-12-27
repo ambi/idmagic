@@ -1,3 +1,4 @@
+import type { TenantDataKeyHealth } from '../../types'
 import { listTenantDataKeyHealth } from '../../api'
 import {
   ProviderStatusBadge,
@@ -5,7 +6,6 @@ import {
   TenantHealthTable,
 } from '../../components/TenantHealthPage'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { TenantDataKeyHealth } from '../../types'
 import { systemDataKeyHealthDictionary } from './SystemDataKeyHealthPage.i18n'
 
 export function SystemDataKeyHealthPage({

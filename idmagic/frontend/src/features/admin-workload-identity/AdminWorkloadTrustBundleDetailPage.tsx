@@ -15,10 +15,10 @@ import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import type {
-  AdminAgent,
-  AdminAuditEvent,
-  AgentWorkloadBinding,
-  WorkloadTrustBundle,
+  AdminAuditEventResponse,
+  AgentSummaryResponse,
+  AgentWorkloadBindingResponse,
+  WorkloadTrustBundleResponse,
 } from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { ConfirmDialog, editURL, listURL, EnabledStatusBadge } from './AdminWorkloadIdentityShared'
@@ -57,10 +57,10 @@ export function AdminWorkloadTrustBundleDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  trustBundle: WorkloadTrustBundle
-  bindings: AgentWorkloadBinding[]
-  agents: AdminAgent[]
-  rejectionEvents: AdminAuditEvent[]
+  trustBundle: WorkloadTrustBundleResponse
+  bindings: AgentWorkloadBindingResponse[]
+  agents: AgentSummaryResponse[]
+  rejectionEvents: AdminAuditEventResponse[]
   rejectionsUnavailable?: boolean
   rejectionsTruncated?: boolean
 }) {

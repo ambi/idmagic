@@ -1,13 +1,13 @@
+import type { AgentSummaryResponse } from '../../types'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { BindingForm } from './BindingForm'
-import type { AdminAgent } from '../../types'
 
 const t = adminWorkloadIdentityDictionary.en
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent',
   tenant_id: 'tenant',
   name: 'Worker',

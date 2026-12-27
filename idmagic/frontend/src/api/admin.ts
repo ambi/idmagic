@@ -1,98 +1,191 @@
 import type {
-  RoleDefinition,
-  AdminOAuth2Client,
-  AgentAccessSummary,
-  AdminAgent,
-  AgentGuardrailPolicySet,
-  AgentInventory,
-  AgentInventoryFinding,
-  AgentObservation,
-  AgentObservationDecision,
-  AdminApplication,
-  AdminApplicationDetail,
-  AdminAuditEvent,
-  SamlServiceProviderSummary,
-  ApplicationCategory,
-  AdminAgentDelegation,
-  AdminConsent,
-  AdminGroup,
-  AdminGroupAgentMember,
-  AdminGroupMember,
-  AdminKey,
-  AdminSessionRecord,
-  AdminSettings,
+  AdminAgentDelegationListResponse,
+  AdminAgentDelegationResponse,
+  AdminApplicationCategoryListResponse,
+  AdminApplicationCategoryRequest,
+  AdminApplicationCategoryResponse,
+  AdminApplicationCreateRequest,
+  AdminApplicationCreateResponse,
+  AdminApplicationDetailResponse,
+  AdminApplicationListResponse,
+  AdminApplicationResponse,
+  AdminApplicationUpdateRequest,
+  AdminAuditEventListResponse,
+  AdminAuditEventResponse,
+  AdminConsentListResponse,
+  AdminConsentResponse,
   AdminIntegrationEndpointCatalog,
-  AdminSamlIDPProfile,
-  ApiToken,
-  ApiTokenScope,
-  TenantKeyHealth,
-  TenantDataKeyHealth,
-  AdminTenant,
-  TenantQuota,
-  AdminUser,
-  AdminUserGroups,
-  ApplicationAssignment,
-  ApplicationStatus,
-  AgentSignInPolicyView,
-  AppSignInPolicyView,
-  TenantDefaultSignInPolicyView,
-  SignInRule,
-  SamlIDPProfileMode,
+  AdminJobResponse,
+  AdminKeyListResponse,
+  AdminKeyResponse,
+  AdminOAuth2ClientCreateResponse,
+  AdminOAuth2ClientResponse,
+  AdminRotateKeyResponse,
+  AdminSettingsResponse,
+  AdminSettingsUpdateRequest,
+  AdminUserCreateRequest,
+  AdminUserListResponse,
+  AdminUserResponse,
+  AdminUserUpdateRequest,
+  AgentAccessSummary,
+  AgentGuardrailPolicySet,
+  AgentInventoryFinding,
+  AgentInventoryResponse,
+  AgentListResponse,
+  AgentObservationDecision,
+  AgentObservationEntry,
+  AgentObservationListResponse,
+  AgentRegisterRequest,
+  AgentSignInPolicyResponse,
+  AgentSummaryResponse,
+  AgentUpdateRequest,
+  AgentWorkloadBindingCreateRequest,
+  AgentWorkloadBindingListResponse,
+  AgentWorkloadBindingPreviewRequest,
+  AgentWorkloadBindingPreviewResponse,
+  AgentWorkloadBindingResponse,
+  ApiTokenMetadata,
+  AppSignInPolicyResponse,
+  ApplicationAssignmentListResponse,
+  ApplicationAssignmentRequest,
+  ApplicationAssignmentResponse,
+  ApplicationFromTemplateRequest,
+  ApplicationFromTemplateResponse,
+  ApplicationIconUploadResponse,
+  ApplicationOidcConfigUpdateRequest,
+  ApplicationSamlConfigUpdateRequest,
+  ApplicationTemplate,
+  ApplicationTemplateListResponse,
+  ApplicationWsFedConfigUpdateRequest,
+  AuditEventSearchOptionsResponse,
+  AuditExport,
+  AuthenticatorResetResponse,
+  AuthenticatorResetTarget,
+  CheckMcpAssignmentHttpResponse,
+  ConfigureEntraFederationHttpRequest,
+  ConfigureEntraFederationHttpResponse,
+  CreateApplicationCategoryHttpResponse,
   CrossAppAccessIssuePolicy,
+  CrossAppAccessIssuePolicyListResponse,
+  CrossAppAccessIssuePolicyRequest,
   CrossAppAccessRedeemPolicy,
-  McpResourceServer,
-  TenantUserAttributeSchema,
-  GroupAttributeDef,
-  TenantGroupAttributeSchema,
-  AttributeValue,
-  NotificationTemplateDetail,
-  NotificationTemplateInput,
-  NotificationTemplateList,
-  NotificationTemplatePreview,
-  NotificationTemplateTestResult,
-  UserAttributeDef,
-  EntraDomainFederation,
-  EntraFederationProfile,
-  EntraFederationVerification,
+  CrossAppAccessRedeemPolicyListResponse,
+  CrossAppAccessRedeemPolicyRequest,
   DataExportJob,
-  UserImportJob,
-  UserImportJobSummary,
-  GroupImportJob,
-  GroupImportJobSummary,
-  GroupMembershipImportJob,
-  GroupMembershipImportJobSummary,
-  WsFedClaimMappingRule,
-  WsFedRelyingParty,
-  WsFedTokenType,
-  AttributeMappingRule,
-  DeprovisionPolicy,
-  GroupPushConfig,
-  MatchingRule,
-  ProvisioningAuthMethod,
-  ProvisioningConnection,
-  ProvisioningConnectionStatus,
-  ProvisioningTask,
-  ProvisioningTaskStatus,
-  ProvisioningFeatureFlags,
-  ProvisioningScope,
-  ProvisioningSourceType,
-  ProvisioningTestConnectionResult,
-  ClientSecretCredentialMetadata,
+  DataExportRequest,
   DirectoryConnector,
-  DirectoryPasswordResult,
   DirectoryConnectorEnrollmentGrant,
+  DirectoryPasswordResponse,
+  EntraFederationDomainHttpResponse,
+  ExecutionLane,
+  ExternalIdentityClaimsPreview,
+  GetGroupHttpResponse,
+  GitHubRepositoryResponse,
+  GroupAttributeDef,
+  GroupCreateRequest,
+  GroupImportJob,
+  GroupImportJobRef,
+  GroupListResponse,
+  GroupMembershipImportJob,
+  GroupMembershipImportJobRef,
+  GroupRoleDelegationRequest,
+  GroupSummaryResponse,
+  GroupUpdateRequest,
+  IPDataSource,
+  IPDataSourceListResponse,
+  IdentityProviderConnection,
+  IdentityProviderConnectionRequest,
+  IdentityProviderConnectionTestResult,
+  IdentityProviderMetadataPreview,
   IngestionRunDetail,
   IngestionRunSummary,
-  WorkloadTrustBundle,
-  WorkloadTrustBundleProfile,
-  WorkloadTrustBundleRefreshResult,
-  AgentWorkloadBinding,
-  CheckAccessInput,
-  FgaCheckResult,
-  RelationTuple,
+  IssueApiTokenHttpRequest,
+  IssueApiTokenHttpResponse,
+  IssueApplicationClientSecretResponse,
+  JobStatus,
+  ListApiTokensHttpResponse,
+  ListDirectoryConnectorsHttpResponse,
+  ListDirectoryIngestionRunsHttpResponse,
+  ListEntraFederationDomainsHttpResponse,
+  ListGroupMemberExportsHttpResponse,
+  ListIdentityProviderConnectionsHttpResponse,
+  ListMcpAssignmentsHttpResponse,
+  ListProvisioningTasksHttpResponse,
+  ListSamlIdentityProviderProfilesHttpResponse,
+  ListSamlServiceProvidersHttpResponse,
+  ListTenantDataKeyHealthHttpResponse,
+  ListTenantKeyHealthHttpResponse,
+  ListTenantProvisioningConnectionsHttpResponse,
+  ListWsFedRelyingPartiesHttpResponse,
+  McpAssignment,
+  McpAssignmentCheckRequest,
+  McpAssignmentCheckResult,
+  McpAssignmentWriteRequest,
+  McpResourceServerListResponse,
+  McpResourceServerRequest,
+  McpResourceServerResponse,
+  McpServerMetadataResponse,
+  MfaEnrollmentBypass,
+  MfaEnrollmentBypassResponse,
+  Microsoft365ApplicationResponse,
+  NotificationTemplateDetail,
+  NotificationTemplateListResponse,
+  NotificationTemplatePreviewResponse,
+  NotificationTemplateTestSendResponse,
+  NotificationTemplateUpdateRequest,
+  PreviewDynamicGroupRuleHttpResponse,
+  PreviewIdentityProviderMappingHttpResponse,
+  ProvisioningConnection,
+  ProvisioningSourceType,
+  ProvisioningTask,
+  ProvisioningTaskStatus,
+  RecordEntraFederationObservationHttpResponse,
+  RegisterProvisioningConnectionHttpRequest,
   RelationTupleFilters,
-  RelationTupleWriteInput,
-  RelationTupleWriteResult,
+  RemoveEntraFederationDomainResponse,
+  RevokeApplicationClientSecretResponse,
+  RiskySignIn,
+  RiskySignInListResponse,
+  RiskySignInState,
+  RoleDefinition,
+  RoleDefinitionCreateRequest,
+  RoleDefinitionListResponse,
+  RotateApplicationClientSecretResponse,
+  SamlIdentityProviderProfileAdminResponse,
+  SamlIdentityProviderProfileRequest,
+  SamlServiceProvider,
+  SessionRecord,
+  SessionRecordListResponse,
+  SignInRule,
+  StartFullResyncHttpResponse,
+  TenantCreateRequest,
+  TenantDataKeyHealth,
+  TenantDefaultSignInPolicyResponse,
+  TenantGroupAttributeSchemaResponse,
+  TenantListResponse,
+  TenantQuota,
+  TenantQuotaUpdateRequest,
+  TenantSigningKey,
+  TenantSummaryResponse,
+  TenantUpdateRequest,
+  TenantUserAttributeSchemaResponse,
+  TestIdentityProviderConnectionHttpResponse,
+  TestProvisioningConnectionHttpResponse,
+  UpdateApplicationCategoryHttpResponse,
+  UpdateProvisioningConnectionHttpRequest,
+  UserAttributeDef,
+  UserGroupsResponse,
+  UserImportJob,
+  UserImportJobRef,
+  UserRisk,
+  WorkloadIssuerMetadataResponse,
+  WorkloadTrustBundleListResponse,
+  WorkloadTrustBundleRefreshResponse,
+  WorkloadTrustBundleRegisterRequest,
+  WorkloadTrustBundleResponse,
+  WorkloadTrustBundleUpdateRequest,
+  WriteMcpAssignmentsHttpResponse,
+  WsFedRelyingParty,
 } from '../types'
 import {
   AuthenticationAPIError,
@@ -105,24 +198,6 @@ import {
   requestPage,
   tenantURL,
 } from './core'
-
-type AdminUserListResponse = { users: AdminUser[]; total_users: number }
-type AdminConsentListResponse = { consents: AdminConsent[] }
-type AdminAuditEventListResponse = { events: AdminAuditEvent[] }
-type AdminKeyListResponse = { keys: AdminKey[] }
-type TenantKeyHealthListResponse = { tenants: TenantKeyHealth[] }
-type TenantDataKeyHealthListResponse = { tenants: TenantDataKeyHealth[] }
-export type AdminRotateKeyResponse = { next: AdminKey; previous?: AdminKey }
-type AdminTenantListResponse = { tenants: AdminTenant[] }
-
-export type CreateAdminUserInput = {
-  preferred_username: string
-  password: string
-  name?: string
-  email?: string
-  email_verified: boolean
-  roles: string[]
-}
 
 // 一覧 API は大規模テナントでのコスト削減のため既定 50 件・最大 200 件の keyset
 // pagination になっている。PICKER_LIST_LIMIT はプライマリの一覧画面ではなく
@@ -162,15 +237,15 @@ type PaginationPageMetadata = {
 }
 
 export type AdminUserPage = PaginationPageMetadata & {
-  users: AdminUser[]
+  users: AdminUserResponse[]
   totalUsers: number
 }
 
-export async function listAdminUsers({ all = false } = {}): Promise<AdminUser[]> {
+export async function listAdminUsers({ all = false } = {}): Promise<AdminUserResponse[]> {
   if (!all)
     return (await request<AdminUserListResponse>(`/api/admin/v1/users?limit=${PICKER_LIST_LIMIT}`))
       .users
-  const users: AdminUser[] = []
+  const users: AdminUserResponse[] = []
   let cursor: string | undefined
   do {
     const page = await listAdminUsersPage({ limit: PICKER_LIST_LIMIT, cursor })
@@ -201,7 +276,7 @@ export async function searchAdminGroupOptions(
   limit: number,
   { manualOnly = false, localOnly = false }: { manualOnly?: boolean; localOnly?: boolean } = {},
 ): Promise<{ value: string; label: string }[]> {
-  const body = await request<{ groups: AdminGroup[] }>(
+  const body = await request<GroupListResponse>(
     `/api/admin/v1/groups${pageQueryString({ query, limit })}`,
   )
   return body.groups
@@ -211,16 +286,17 @@ export async function searchAdminGroupOptions(
 }
 
 // searchAdminGroups は、選択部品の候補の Group を語でテナント全体から検索し、種別を含めて返す。
-export async function searchAdminGroups(query: string, limit: number): Promise<AdminGroup[]> {
+export async function searchAdminGroups(
+  query: string,
+  limit: number,
+): Promise<GroupSummaryResponse[]> {
   return (
-    await request<{ groups: AdminGroup[] }>(
-      `/api/admin/v1/groups${pageQueryString({ query, limit })}`,
-    )
+    await request<GroupListResponse>(`/api/admin/v1/groups${pageQueryString({ query, limit })}`)
   ).groups
 }
 
 // ロールの付与人数は、選択肢向けの先頭 200 件ではなく全ページから数える。
-export async function listAdminRoleUsers(): Promise<AdminUser[]> {
+export async function listAdminRoleUsers(): Promise<AdminUserResponse[]> {
   return listAdminUsers({ all: true })
 }
 
@@ -237,7 +313,7 @@ export async function listAdminUsersPage(params?: {
   )
   return {
     users: page.body.users,
-    totalUsers: page.body.total_users,
+    totalUsers: page.body.total_users ?? page.totalItems,
     hasFirst: page.hasFirst,
     previousCursor: page.previousCursor,
     nextCursor: page.nextCursor,
@@ -249,18 +325,18 @@ export async function listAdminUsersPage(params?: {
   }
 }
 
-export async function getAdminUser(id: string): Promise<AdminUser> {
-  return request<AdminUser>(`/api/admin/v1/users/${encodeURIComponent(id)}`)
+export async function getAdminUser(id: string): Promise<AdminUserResponse> {
+  return request<AdminUserResponse>(`/api/admin/v1/users/${encodeURIComponent(id)}`)
 }
 
 // listRoleDefinitions は組み込みの定義とテナントの定義を名前の昇順で返す (REQ-IDMANAGEMENT-112)。
 export async function listRoleDefinitions(): Promise<RoleDefinition[]> {
-  return (await request<{ roles: RoleDefinition[] }>('/api/admin/v1/roles')).roles
+  return (await request<RoleDefinitionListResponse>('/api/admin/v1/roles')).roles
 }
 
 export async function createRoleDefinition(
   csrfToken: string,
-  input: { name: string; description: string },
+  input: RoleDefinitionCreateRequest,
 ): Promise<RoleDefinition> {
   return request('/api/admin/v1/roles', adminRequest(csrfToken, 'POST', input))
 }
@@ -282,28 +358,17 @@ export async function deleteRoleDefinition(csrfToken: string, id: string): Promi
 
 export async function createAdminUser(
   csrfToken: string,
-  input: CreateAdminUserInput,
-): Promise<AdminUser> {
+  input: AdminUserCreateRequest,
+): Promise<AdminUserResponse> {
   return request('/api/admin/v1/users', adminRequest(csrfToken, 'POST', input))
-}
-
-export type UpdateAdminUserInput = {
-  preferred_username?: string
-  name?: string
-  given_name?: string
-  family_name?: string
-  email?: string
-  email_verified?: boolean
-  roles?: string[]
-  attributes?: AdminUser['attributes']
 }
 
 export async function updateAdminUser(
   csrfToken: string,
   id: string,
-  input: UpdateAdminUserInput,
+  input: AdminUserUpdateRequest,
   snapshot?: object,
-): Promise<AdminUser> {
+): Promise<AdminUserResponse> {
   return request(
     `/api/admin/v1/users/${encodeURIComponent(id)}`,
     conditionalAdminRequest(csrfToken, 'PATCH', input, snapshot),
@@ -314,7 +379,7 @@ export async function setAdminUserRequiredAction(
   csrfToken: string,
   id: string,
   action: string,
-): Promise<AdminUser> {
+): Promise<AdminUserResponse> {
   return request(
     `/api/admin/v1/users/${encodeURIComponent(id)}/required-actions`,
     adminRequest(csrfToken, 'POST', { action }),
@@ -325,7 +390,7 @@ export async function clearAdminUserRequiredAction(
   csrfToken: string,
   id: string,
   action: string,
-): Promise<AdminUser> {
+): Promise<AdminUserResponse> {
   return request(
     `/api/admin/v1/users/${encodeURIComponent(id)}/required-actions/${encodeURIComponent(action)}`,
     adminRequest(csrfToken, 'DELETE'),
@@ -335,7 +400,7 @@ export async function clearAdminUserRequiredAction(
 export async function updateAdminTenantQuota(
   csrfToken: string,
   realm: string,
-  input: TenantQuota,
+  input: TenantQuotaUpdateRequest,
 ): Promise<TenantQuota> {
   return request(
     `/api/admin/v1/tenants/${encodeURIComponent(realm)}/quota`,
@@ -371,7 +436,7 @@ export async function deleteAdminUser(
 }
 
 // restoreAdminUser は削除予約中 (pending_deletion) のユーザーを復元する。
-export async function restoreAdminUser(csrfToken: string, id: string): Promise<AdminUser> {
+export async function restoreAdminUser(csrfToken: string, id: string): Promise<AdminUserResponse> {
   return request(
     `/api/admin/v1/users/${encodeURIComponent(id)}/restore`,
     adminRequest(csrfToken, 'POST'),
@@ -379,10 +444,7 @@ export async function restoreAdminUser(csrfToken: string, id: string): Promise<A
 }
 
 // preview へ CSV を一度だけ送信し、apply は成功した preview ID だけを参照する。
-export async function previewAdminUsers(
-  csrfToken: string,
-  file: File,
-): Promise<UserImportJobSummary> {
+export async function previewAdminUsers(csrfToken: string, file: File): Promise<UserImportJobRef> {
   return request('/api/admin/v1/users/imports', {
     method: 'POST',
     headers: { 'Content-Type': file.type || 'text/csv', 'X-CSRF-Token': csrfToken },
@@ -393,7 +455,7 @@ export async function previewAdminUsers(
 export async function applyAdminUserImport(
   csrfToken: string,
   previewJobId: string,
-): Promise<UserImportJobSummary> {
+): Promise<UserImportJobRef> {
   return request(
     `/api/admin/v1/users/imports/${encodeURIComponent(previewJobId)}/apply`,
     adminRequest(csrfToken, 'POST'),
@@ -413,7 +475,7 @@ export async function getAdminUserImport(jobId: string, cursor?: string) {
 export async function previewAdminGroups(
   csrfToken: string,
   file: File,
-): Promise<GroupImportJobSummary> {
+): Promise<GroupImportJobRef> {
   return request('/api/admin/v1/groups/imports', {
     method: 'POST',
     headers: { 'Content-Type': file.type || 'text/csv', 'X-CSRF-Token': csrfToken },
@@ -424,7 +486,7 @@ export async function previewAdminGroups(
 export async function applyAdminGroupImport(
   csrfToken: string,
   previewJobId: string,
-): Promise<GroupImportJobSummary> {
+): Promise<GroupImportJobRef> {
   return request(
     `/api/admin/v1/groups/imports/${encodeURIComponent(previewJobId)}/apply`,
     adminRequest(csrfToken, 'POST'),
@@ -445,7 +507,7 @@ export async function previewAdminGroupMembers(
   csrfToken: string,
   groupId: string,
   file: File,
-): Promise<GroupMembershipImportJobSummary> {
+): Promise<GroupMembershipImportJobRef> {
   return request(`/api/admin/v1/groups/${encodeURIComponent(groupId)}/members/imports`, {
     method: 'POST',
     headers: { 'Content-Type': file.type || 'text/csv', 'X-CSRF-Token': csrfToken },
@@ -457,7 +519,7 @@ export async function applyAdminGroupMemberImport(
   csrfToken: string,
   groupId: string,
   previewJobId: string,
-): Promise<GroupMembershipImportJobSummary> {
+): Promise<GroupMembershipImportJobRef> {
   return request(
     `/api/admin/v1/groups/${encodeURIComponent(groupId)}/members/imports/${encodeURIComponent(previewJobId)}/apply`,
     adminRequest(csrfToken, 'POST'),
@@ -472,13 +534,8 @@ export async function getAdminGroupMemberImport(groupId: string, jobId: string, 
   )
 }
 
-// 管理者向け CSV データエクスポート (per-type)。各リソース種別ごとに同じ形の
-// start / list / get / file を持つため、base path でパラメタ化した ExportCollection にする。
-export type StartExportInput = { columns: string[]; filter?: Record<string, string> }
-type DataExportListResponse = { exports: DataExportJob[] }
-
 export type ExportCollection = {
-  start: (csrfToken: string, input: StartExportInput) => Promise<DataExportJob>
+  start: (csrfToken: string, input: DataExportRequest) => Promise<DataExportJob>
   list: () => Promise<DataExportJob[]>
   get: (exportId: string) => Promise<DataExportJob>
   cancel: (csrfToken: string, exportId: string) => Promise<DataExportJob>
@@ -489,7 +546,7 @@ export type ExportCollection = {
 function exportCollection(basePath: string): ExportCollection {
   return {
     start: (csrfToken, input) => request(basePath, adminRequest(csrfToken, 'POST', input)),
-    list: async () => (await request<DataExportListResponse>(basePath)).exports,
+    list: async () => (await request<ListGroupMemberExportsHttpResponse>(basePath)).exports,
     get: (exportId) => request(`${basePath}/${encodeURIComponent(exportId)}`),
     cancel: (csrfToken, exportId) =>
       request(
@@ -508,34 +565,21 @@ export function groupMemberExports(groupId: string): ExportCollection {
   return exportCollection(`/api/admin/v1/groups/${encodeURIComponent(groupId)}/members/exports`)
 }
 
-// MCP resource server (RFC 9728 / RFC 8707) の管理 API クライアント。
-export type McpResourceServerInput = {
-  dpop_bound_access_tokens_required?: boolean
-  access_token_ttl_seconds?: number
-  scope_descriptions?: McpResourceServer['scope_descriptions']
-  resource?: string
-  name: string
-  scopes: string[]
-  state?: McpResourceServer['state']
-  // 更新では、空文字列と null が保存済みの値を解除する (REQ-OAUTH2-143)。
-  client_id?: string
-  downstream?: McpResourceServer['downstream'] | null
-}
-
-export async function listMcpResourceServers(): Promise<McpResourceServer[]> {
-  return (
-    await request<{ resource_servers: McpResourceServer[] }>('/api/admin/v1/mcp-resource-servers')
-  ).resource_servers
+export async function listMcpResourceServers(): Promise<McpResourceServerResponse[]> {
+  return (await request<McpResourceServerListResponse>('/api/admin/v1/mcp-resource-servers'))
+    .resource_servers
 }
 
 export async function createMcpResourceServer(
   csrfToken: string,
-  input: McpResourceServerInput,
-): Promise<McpResourceServer> {
+  input: McpResourceServerRequest,
+): Promise<McpResourceServerResponse> {
   return request('/api/admin/v1/mcp-resource-servers', adminRequest(csrfToken, 'POST', input))
 }
 
-export async function getMcpResourceServer(resourceServerID: string): Promise<McpResourceServer> {
+export async function getMcpResourceServer(
+  resourceServerID: string,
+): Promise<McpResourceServerResponse> {
   return request(`/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`)
 }
 
@@ -545,7 +589,7 @@ export async function discoverMcpServerScopes(
   resource: string,
 ): Promise<string[]> {
   return (
-    await request<{ scopes: string[] }>(
+    await request<McpServerMetadataResponse>(
       '/api/admin/v1/mcp-resource-servers/metadata',
       adminRequest(csrfToken, 'POST', { resource }),
     )
@@ -556,8 +600,8 @@ export async function updateMcpResourceServer(
   csrfToken: string,
   resourceServerID: string,
   // 省いた項目は保存済みの値を保つ。
-  input: Partial<Omit<McpResourceServerInput, 'resource'>>,
-): Promise<McpResourceServer> {
+  input: Partial<Omit<McpResourceServerRequest, 'resource'>>,
+): Promise<McpResourceServerResponse> {
   return request(
     `/api/admin/v1/mcp-resource-servers/${encodeURIComponent(resourceServerID)}`,
     adminRequest(csrfToken, 'PATCH', input),
@@ -574,44 +618,10 @@ export async function deleteMcpResourceServer(
   )
 }
 
-// WorkloadIdentity (REQ-WORKLOADIDENTITY-008 / -009) の管理 API クライアント。
-// 信頼バンドルはテナント配下の平坦な集合、バインディングは信頼バンドル配下の子で、
-// 状態変更と削除だけは binding_id をトップレベルに取る (仕様のルート定義どおり)。
-export type WorkloadTrustBundleRegisterInput = {
-  name: string
-  profile: WorkloadTrustBundleProfile
-  trust_domain: string
-  issuer?: string
-  jwks_uri?: string
-  jwks?: Record<string, unknown>
-  accepted_audiences: string[]
-  max_subject_token_ttl_seconds?: number
-}
-
-// profile、issuer、trust_domain は不変のため更新入力に持たせない (登録し直しでのみ変えられる)。
-export type WorkloadTrustBundleUpdateInput = {
-  name?: string
-  jwks_uri?: string
-  jwks?: Record<string, unknown>
-  accepted_audiences?: string[]
-  max_subject_token_ttl_seconds?: number
-}
-
-export type AgentWorkloadBindingCreateInput = {
-  subject_pattern: string
-  agent_id: string
-}
-
-export type AgentWorkloadBindingPreview = {
-  matches: AgentWorkloadBinding[]
-  possible_overlaps: AgentWorkloadBinding[]
-  candidate_matches?: boolean
-}
-
 export async function discoverWorkloadIssuerMetadata(
   csrfToken: string,
   issuer: string,
-): Promise<{ issuer: string; jwks_uri: string }> {
+): Promise<WorkloadIssuerMetadataResponse> {
   return request(
     '/api/admin/v1/workload-identity/issuer-metadata',
     adminRequest(csrfToken, 'POST', { issuer }),
@@ -622,7 +632,7 @@ export async function discoverWorkloadIssuerMetadata(
 export async function findGitHubRepository(
   csrfToken: string,
   repository: string,
-): Promise<{ repository: string; repository_id: number; owner_id: number }> {
+): Promise<GitHubRepositoryResponse> {
   return request(
     '/api/admin/v1/workload-identity/github-repository',
     adminRequest(csrfToken, 'POST', { repository }),
@@ -632,8 +642,8 @@ export async function findGitHubRepository(
 export async function previewAgentWorkloadBindings(
   csrfToken: string,
   trustBundleID: string,
-  input: { subject?: string; subject_pattern?: string; exclude_binding_id?: string },
-): Promise<AgentWorkloadBindingPreview> {
+  input: AgentWorkloadBindingPreviewRequest,
+): Promise<AgentWorkloadBindingPreviewResponse> {
   return request(
     trustBundlePath(trustBundleID, '/bindings/preview'),
     adminRequest(csrfToken, 'POST', input),
@@ -643,8 +653,8 @@ export async function previewAgentWorkloadBindings(
 export async function updateAgentWorkloadBinding(
   csrfToken: string,
   bindingID: string,
-  input: Partial<AgentWorkloadBindingCreateInput>,
-): Promise<AgentWorkloadBinding> {
+  input: Partial<AgentWorkloadBindingCreateRequest>,
+): Promise<AgentWorkloadBindingResponse> {
   return request(bindingPath(bindingID), adminRequest(csrfToken, 'PATCH', input))
 }
 
@@ -659,29 +669,29 @@ function bindingPath(bindingID: string, suffix = ''): string {
   return `${WORKLOAD_BINDINGS}/${encodeURIComponent(bindingID)}${suffix}`
 }
 
-export async function listWorkloadTrustBundles(): Promise<WorkloadTrustBundle[]> {
-  const response = await request<{ trust_bundles: WorkloadTrustBundle[] | null }>(
-    WORKLOAD_TRUST_BUNDLES,
-  )
+export async function listWorkloadTrustBundles(): Promise<WorkloadTrustBundleResponse[]> {
+  const response = await request<WorkloadTrustBundleListResponse>(WORKLOAD_TRUST_BUNDLES)
   return response.trust_bundles ?? []
 }
 
-export async function getWorkloadTrustBundle(trustBundleID: string): Promise<WorkloadTrustBundle> {
-  return request<WorkloadTrustBundle>(trustBundlePath(trustBundleID))
+export async function getWorkloadTrustBundle(
+  trustBundleID: string,
+): Promise<WorkloadTrustBundleResponse> {
+  return request<WorkloadTrustBundleResponse>(trustBundlePath(trustBundleID))
 }
 
 export async function registerWorkloadTrustBundle(
   csrfToken: string,
-  input: WorkloadTrustBundleRegisterInput,
-): Promise<WorkloadTrustBundle> {
+  input: WorkloadTrustBundleRegisterRequest,
+): Promise<WorkloadTrustBundleResponse> {
   return request(WORKLOAD_TRUST_BUNDLES, adminRequest(csrfToken, 'POST', input))
 }
 
 export async function updateWorkloadTrustBundle(
   csrfToken: string,
   trustBundleID: string,
-  input: WorkloadTrustBundleUpdateInput,
-): Promise<WorkloadTrustBundle> {
+  input: WorkloadTrustBundleUpdateRequest,
+): Promise<WorkloadTrustBundleResponse> {
   return request(trustBundlePath(trustBundleID), adminRequest(csrfToken, 'PATCH', input))
 }
 
@@ -709,14 +719,14 @@ export async function deleteWorkloadTrustBundle(
 export async function refreshWorkloadTrustBundleJWKS(
   csrfToken: string,
   trustBundleID: string,
-): Promise<WorkloadTrustBundleRefreshResult> {
+): Promise<WorkloadTrustBundleRefreshResponse> {
   return request(trustBundlePath(trustBundleID, '/refresh'), adminRequest(csrfToken, 'POST'))
 }
 
 export async function listAgentWorkloadBindings(
   trustBundleID: string,
-): Promise<AgentWorkloadBinding[]> {
-  const response = await request<{ bindings: AgentWorkloadBinding[] | null }>(
+): Promise<AgentWorkloadBindingResponse[]> {
+  const response = await request<AgentWorkloadBindingListResponse>(
     trustBundlePath(trustBundleID, '/bindings'),
   )
   return response.bindings ?? []
@@ -725,8 +735,8 @@ export async function listAgentWorkloadBindings(
 export async function createAgentWorkloadBinding(
   csrfToken: string,
   trustBundleID: string,
-  input: AgentWorkloadBindingCreateInput,
-): Promise<AgentWorkloadBinding> {
+  input: AgentWorkloadBindingCreateRequest,
+): Promise<AgentWorkloadBindingResponse> {
   return request(
     trustBundlePath(trustBundleID, '/bindings'),
     adminRequest(csrfToken, 'POST', input),
@@ -754,10 +764,8 @@ export async function deleteAgentWorkloadBinding(
   await request(bindingPath(bindingID), adminRequest(csrfToken, 'DELETE'))
 }
 
-type WsFedRelyingPartyListResponse = { relying_parties: WsFedRelyingParty[] | null }
-
 export async function listWsFedRelyingParties(): Promise<WsFedRelyingParty[]> {
-  const response = await request<WsFedRelyingPartyListResponse>(
+  const response = await request<ListWsFedRelyingPartiesHttpResponse>(
     '/api/admin/v1/wsfed/relying-parties',
   )
   return response.relying_parties ?? []
@@ -770,42 +778,26 @@ export async function deleteWsFedRelyingParty(csrfToken: string, wtrealm: string
   )
 }
 
-export type ConfigureEntraFederationInput = {
-  domain: string
-  issuer_uri?: string
-  source_anchor_attribute: string
-  reply_url?: string
-}
-
-export type ConfigureEntraFederationResponse = {
-  profile: EntraFederationProfile
-  relying_party: WsFedRelyingParty
-  powershell: Record<string, string>
-  commands: { create: string; update: string }
-  known_limitations: { code: 'hybrid_join_not_supported' }[]
-  unfederated_source_users?: { user_count: number; sample_usernames: string[] }
-}
-
 // configureEntraFederation は、Microsoft Entra ID のアプリの連携にドメインを追加するか置き換える。
 export async function configureEntraFederation(
   csrfToken: string,
   applicationID: string,
-  input: ConfigureEntraFederationInput,
-): Promise<ConfigureEntraFederationResponse> {
+  input: ConfigureEntraFederationHttpRequest,
+): Promise<ConfigureEntraFederationHttpResponse> {
   return request(entraDomainsPath(applicationID), adminRequest(csrfToken, 'POST', input))
 }
 
 // Consents 一覧画面はまだ「さらに読み込む」UI に移行しておらず (T007 follow-up)、当面は
 // PICKER_LIST_LIMIT で切り詰めた1ページのみを表示する。
-export async function listAdminConsents(): Promise<AdminConsent[]> {
+export async function listAdminConsents(): Promise<AdminConsentResponse[]> {
   return (
     await request<AdminConsentListResponse>(`/api/admin/v1/consents?limit=${PICKER_LIST_LIMIT}`)
   ).consents
 }
 
-export async function listAdminAgentDelegations(): Promise<AdminAgentDelegation[]> {
+export async function listAdminAgentDelegations(): Promise<AdminAgentDelegationResponse[]> {
   return (
-    await request<{ delegations: AdminAgentDelegation[] }>(
+    await request<AdminAgentDelegationListResponse>(
       `/api/admin/v1/agent-delegations?limit=${PICKER_LIST_LIMIT}`,
     )
   ).delegations
@@ -874,7 +866,7 @@ function auditEventParams(query: AdminAuditEventQuery): URLSearchParams {
 }
 
 export type AdminAuditEventPage = PaginationPageMetadata & {
-  events: AdminAuditEvent[]
+  events: AdminAuditEventResponse[]
 }
 
 // テナントの範囲は経路が決める。監査イベントの検索は 2 本あり、
@@ -923,20 +915,6 @@ export function systemAuditEventsExportURL(query: AdminAuditEventQuery): string 
   return tenantURL(`/api/admin/v1/system/audit-events/export?${params.toString()}`)
 }
 
-export type AuditExport = {
-  id: string
-  status: 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled' | 'expired'
-  scope: 'tenant' | 'system'
-  format: 'json'
-  requested_by: string
-  created_at: string
-  expires_at?: string
-  events?: number
-  byte_size?: number
-  error_code?: string
-  downloadable: boolean
-}
-
 function auditExportClient(base: string) {
   return {
     start: (csrfToken: string, query: AdminAuditEventQuery): Promise<AuditExport> => {
@@ -954,53 +932,20 @@ export type AuditExportClient = ReturnType<typeof auditExportClient>
 export const adminAuditExports = auditExportClient('/api/admin/v1/audit-events/exports')
 export const systemAuditExports = auditExportClient('/api/admin/v1/system/audit-events/exports')
 
-// event.type / outcome / actor.type / delegation.mode を選択式にするための選択肢一覧。
-// UI 側でハードコードせず、Go 側の単一の正 (auditEventCategoryTypes /
-// eventOutcome / DelegationMode) から機械的に取得する。
-export type AdminAuditEventSearchOptions = {
-  event_types: string[]
-  outcomes: string[]
-  actor_types?: string[]
-  delegation_modes?: string[]
-}
-
-export async function listAdminAuditEventSearchOptions(): Promise<AdminAuditEventSearchOptions> {
-  return request<AdminAuditEventSearchOptions>('/api/admin/v1/audit-events/search-options')
-}
-
-// 非同期ジョブの管理 API。参照と取り消しだけで、投入も再試行も持たない。
-export type AdminJobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'canceled'
-export type AdminJobLane = 'latency_sensitive' | 'default' | 'bulk'
-
-// params / result / dedup_key はサーバー側が返さない。投入した文脈が意味を決める
-// 不透明な値であり、個人情報が混ざっていないことを保証できないためである。
-export type AdminJob = {
-  id: string
-  tenant_id: string
-  kind: string
-  lane: AdminJobLane
-  status: AdminJobStatus
-  attempts: number
-  max_attempts: number
-  error?: string
-  progress?: { percent?: number; message?: string; updated_at: string }
-  lease_owner?: string
-  lease_expires_at?: string
-  run_at: string
-  created_at: string
-  updated_at: string
+export async function listAdminAuditEventSearchOptions(): Promise<AuditEventSearchOptionsResponse> {
+  return request<AuditEventSearchOptionsResponse>('/api/admin/v1/audit-events/search-options')
 }
 
 export type AdminJobQuery = {
-  status?: AdminJobStatus[]
+  status?: JobStatus[]
   kind?: string[]
-  lane?: AdminJobLane
+  lane?: ExecutionLane
   limit?: number
   cursor?: string
 }
 
 export type AdminJobPage = {
-  jobs: AdminJob[]
+  jobs: AdminJobResponse[]
   previousCursor: string | null
   nextCursor: string | null
 }
@@ -1020,7 +965,7 @@ function adminJobParams(query: AdminJobQuery): URLSearchParams {
 // 全テナントを扱わせる。
 async function fetchJobPage(base: string, query: AdminJobQuery): Promise<AdminJobPage> {
   const params = adminJobParams(query)
-  const page = await requestCursorPage<{ jobs: AdminJob[] }>(
+  const page = await requestCursorPage<{ jobs: AdminJobResponse[] }>(
     params.size > 0 ? `${base}?${params.toString()}` : base,
   )
   return { jobs: page.body.jobs, previousCursor: page.previousCursor, nextCursor: page.nextCursor }
@@ -1034,25 +979,25 @@ export async function listSystemJobs(query: AdminJobQuery = {}): Promise<AdminJo
   return fetchJobPage('/api/admin/v1/system/jobs', query)
 }
 
-export async function getAdminJob(jobID: string): Promise<AdminJob> {
-  return request<AdminJob>(`/api/admin/v1/jobs/${encodeURIComponent(jobID)}`)
+export async function getAdminJob(jobID: string): Promise<AdminJobResponse> {
+  return request<AdminJobResponse>(`/api/admin/v1/jobs/${encodeURIComponent(jobID)}`)
 }
 
-export async function cancelAdminJob(csrfToken: string, jobID: string): Promise<AdminJob> {
-  return request<AdminJob>(
+export async function cancelAdminJob(csrfToken: string, jobID: string): Promise<AdminJobResponse> {
+  return request<AdminJobResponse>(
     `/api/admin/v1/jobs/${encodeURIComponent(jobID)}/cancel`,
     adminRequest(csrfToken, 'POST'),
   )
 }
 
-export async function cancelSystemJob(csrfToken: string, jobID: string): Promise<AdminJob> {
-  return request<AdminJob>(
+export async function cancelSystemJob(csrfToken: string, jobID: string): Promise<AdminJobResponse> {
+  return request<AdminJobResponse>(
     `/api/admin/v1/system/jobs/${encodeURIComponent(jobID)}/cancel`,
     adminRequest(csrfToken, 'POST'),
   )
 }
 
-export async function listAdminKeys(): Promise<AdminKey[]> {
+export async function listAdminKeys(): Promise<AdminKeyResponse[]> {
   return (await request<AdminKeyListResponse>('/api/admin/v1/keys')).keys
 }
 
@@ -1063,8 +1008,8 @@ export async function rotateTenantSigningKey(csrfToken: string): Promise<AdminRo
   )
 }
 
-export async function disableTenantKey(csrfToken: string, kid: string): Promise<AdminKey> {
-  return request<AdminKey>(
+export async function disableTenantKey(csrfToken: string, kid: string): Promise<AdminKeyResponse> {
+  return request<AdminKeyResponse>(
     `/api/admin/v1/keys/${encodeURIComponent(kid)}/disable`,
     adminRequest(csrfToken, 'POST'),
   )
@@ -1073,7 +1018,7 @@ export async function disableTenantKey(csrfToken: string, kid: string): Promise<
 // 共有 XML 鍵は、WS-* とデフォルトの SAML IdP プロファイルが使う XmlFederationSigning の default スコープである。
 const XML_FEDERATION_KEY_QUERY = '?usage=xml_federation_signing&scope_id=default'
 
-export async function listXmlFederationKeys(): Promise<AdminKey[]> {
+export async function listXmlFederationKeys(): Promise<AdminKeyResponse[]> {
   return (await request<AdminKeyListResponse>(`/api/admin/v1/keys${XML_FEDERATION_KEY_QUERY}`)).keys
 }
 
@@ -1104,44 +1049,31 @@ export async function activateXmlFederationKey(
 export async function cancelPreparedXmlFederationKey(
   csrfToken: string,
   kid: string,
-): Promise<AdminKey> {
-  return request<AdminKey>(
+): Promise<AdminKeyResponse> {
+  return request<AdminKeyResponse>(
     `/api/admin/v1/keys/${encodeURIComponent(kid)}/disable${XML_FEDERATION_KEY_QUERY}`,
     adminRequest(csrfToken, 'POST'),
   )
 }
 
-export async function listSamlServiceProviders(): Promise<SamlServiceProviderSummary[]> {
+export async function listSamlServiceProviders(): Promise<SamlServiceProvider[]> {
   return (
-    (
-      await request<{ service_providers: SamlServiceProviderSummary[] | null }>(
-        '/api/admin/v1/saml/service-providers',
-      )
-    ).service_providers ?? []
+    (await request<ListSamlServiceProvidersHttpResponse>('/api/admin/v1/saml/service-providers'))
+      .service_providers ?? []
   )
 }
 
-export async function listTenantKeyHealth(): Promise<TenantKeyHealth[]> {
-  return (await request<TenantKeyHealthListResponse>('/api/admin/v1/keys/health')).tenants
+export async function listTenantKeyHealth(): Promise<TenantSigningKey[]> {
+  return (await request<ListTenantKeyHealthHttpResponse>('/api/admin/v1/keys/health')).tenants
 }
 
 export async function listTenantDataKeyHealth(): Promise<TenantDataKeyHealth[]> {
-  return (await request<TenantDataKeyHealthListResponse>('/api/admin/v1/data-keys/health')).tenants
+  return (await request<ListTenantDataKeyHealthHttpResponse>('/api/admin/v1/data-keys/health'))
+    .tenants
 }
 
-export type UpdateAdminSettingsInput = {
-  display_name?: string
-  password_policy_override?: AdminSettings['password_policy_override']
-  // 0 でシステム既定へ戻す (省略は現状維持)。
-  max_delegation_depth?: number
-  // 0 で信頼済みデバイスを無効へ戻す (省略は現状維持)。
-  trusted_device_max_age_seconds?: number
-  // 空文字列でシステム既定へ戻す (省略は現状維持)。
-  default_locale?: string
-}
-
-export async function getAdminSettings(): Promise<AdminSettings> {
-  return request<AdminSettings>('/api/admin/v1/settings')
+export async function getAdminSettings(): Promise<AdminSettingsResponse> {
+  return request<AdminSettingsResponse>('/api/admin/v1/settings')
 }
 
 export async function getAdminIntegrationEndpoints(): Promise<AdminIntegrationEndpointCatalog> {
@@ -1150,70 +1082,17 @@ export async function getAdminIntegrationEndpoints(): Promise<AdminIntegrationEn
 
 export async function updateAdminSettings(
   csrfToken: string,
-  input: UpdateAdminSettingsInput,
+  input: AdminSettingsUpdateRequest,
   snapshot?: object,
-): Promise<AdminSettings> {
+): Promise<AdminSettingsResponse> {
   return request(
     '/api/admin/v1/settings',
     conditionalAdminRequest(csrfToken, 'PATCH', input, snapshot),
   )
 }
 
-export type IdentityProviderTokenEndpointAuthMethod = 'client_secret_basic' | 'client_secret_post'
-
-export type IdentityProviderConnection = {
-  id: string
-  tenant_id: string
-  display_name: string
-  protocol: 'oidc' | 'saml'
-  status: 'active' | 'disabled'
-  issuer: string
-  client_id?: string
-  client_secret_configured: boolean
-  authorization_endpoint?: string
-  token_endpoint?: string
-  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod
-  jwks_uri?: string
-  saml_sso_url?: string
-  saml_entity_id?: string
-  saml_signing_certificates?: string[]
-  claim_mapping: {
-    subject: string
-    username: string
-    email?: string
-    email_verified?: string
-    name?: string
-  }
-  linking_policy: 'none' | 'verified_email'
-  jit_provisioning: boolean
-  allowed_email_domains?: string[]
-  metadata_refreshed_at?: string
-  created_at: string
-  updated_at: string
-}
-
-// secret_reference は書き込み専用でクライアントシークレットの実値を受け取る。
-// 未入力なら既存の値を維持する。レスポンス側の型には含まれない
-// (API レスポンスには実値もciphertextも含まれないため IdentityProviderConnection
-// 自体に secret_reference フィールドはない)。
-export type IdentityProviderConnectionInput = Omit<
-  IdentityProviderConnection,
-  | 'id'
-  | 'tenant_id'
-  | 'status'
-  | 'client_secret_configured'
-  | 'metadata_refreshed_at'
-  | 'created_at'
-  | 'updated_at'
-> & { secret_reference?: string }
-
-export type IdentityProviderConnectionTestResult = {
-  success: boolean
-  failures: string[]
-}
-
 export async function listIdentityProviderConnections(): Promise<IdentityProviderConnection[]> {
-  const response = await request<{ connections: IdentityProviderConnection[] }>(
+  const response = await request<ListIdentityProviderConnectionsHttpResponse>(
     '/api/admin/v1/identity-providers',
   )
   return response.connections ?? []
@@ -1221,7 +1100,7 @@ export async function listIdentityProviderConnections(): Promise<IdentityProvide
 
 export async function createIdentityProviderConnection(
   csrfToken: string,
-  input: IdentityProviderConnectionInput,
+  input: IdentityProviderConnectionRequest,
 ): Promise<IdentityProviderConnection> {
   return request('/api/admin/v1/identity-providers', adminRequest(csrfToken, 'POST', input))
 }
@@ -1229,7 +1108,7 @@ export async function createIdentityProviderConnection(
 export async function updateIdentityProviderConnection(
   csrfToken: string,
   providerID: string,
-  input: IdentityProviderConnectionInput,
+  input: IdentityProviderConnectionRequest,
 ): Promise<IdentityProviderConnection> {
   return request(
     `/api/admin/v1/identity-providers/${encodeURIComponent(providerID)}`,
@@ -1248,15 +1127,6 @@ export async function runIdentityProviderAction(
   )
 }
 
-export type IdentityProviderMetadataPreview = {
-  issuer: string
-  authorization_endpoint: string
-  token_endpoint: string
-  jwks_uri: string
-  /** Discovery から選べなかったときは省かれる。 */
-  token_endpoint_auth_method?: IdentityProviderTokenEndpointAuthMethod
-}
-
 export async function previewIdentityProviderMetadata(
   csrfToken: string,
   issuer: string,
@@ -1271,7 +1141,7 @@ export async function testIdentityProviderConnection(
   csrfToken: string,
   providerID: string,
 ): Promise<IdentityProviderConnectionTestResult> {
-  const response = await request<{ result: IdentityProviderConnectionTestResult }>(
+  const response = await request<TestIdentityProviderConnectionHttpResponse>(
     `/api/admin/v1/identity-providers/${encodeURIComponent(providerID)}/test`,
     adminRequest(csrfToken, 'POST'),
   )
@@ -1282,22 +1152,8 @@ export async function previewIdentityProviderMapping(
   csrfToken: string,
   providerID: string,
   claims: Record<string, unknown>,
-): Promise<{
-  subject: string
-  username: string
-  email?: string
-  email_verified: boolean
-  name?: string
-}> {
-  const response = await request<{
-    preview: {
-      subject: string
-      username: string
-      email?: string
-      email_verified: boolean
-      name?: string
-    }
-  }>(
+): Promise<ExternalIdentityClaimsPreview> {
+  const response = await request<PreviewIdentityProviderMappingHttpResponse>(
     `/api/admin/v1/identity-providers/${encodeURIComponent(providerID)}/mapping-preview`,
     adminRequest(csrfToken, 'POST', { claims }),
   )
@@ -1319,8 +1175,8 @@ function notificationTemplatePath(templateKey: string, locale: string): string {
   return `/api/admin/v1/tenant/notification-templates/${encodeURIComponent(templateKey)}/${encodeURIComponent(locale)}`
 }
 
-export async function listNotificationTemplates(): Promise<NotificationTemplateList> {
-  return request<NotificationTemplateList>('/api/admin/v1/tenant/notification-templates')
+export async function listNotificationTemplates(): Promise<NotificationTemplateListResponse> {
+  return request<NotificationTemplateListResponse>('/api/admin/v1/tenant/notification-templates')
 }
 
 export async function getNotificationTemplate(
@@ -1334,7 +1190,7 @@ export async function updateNotificationTemplate(
   csrfToken: string,
   templateKey: string,
   locale: string,
-  input: NotificationTemplateInput,
+  input: NotificationTemplateUpdateRequest,
   snapshot?: object,
 ): Promise<NotificationTemplateDetail> {
   return replaceResource(notificationTemplatePath(templateKey, locale), csrfToken, input, snapshot)
@@ -1356,8 +1212,8 @@ export async function previewNotificationTemplate(
   csrfToken: string,
   templateKey: string,
   locale: string,
-  input: Partial<NotificationTemplateInput>,
-): Promise<NotificationTemplatePreview> {
+  input: Partial<NotificationTemplateUpdateRequest>,
+): Promise<NotificationTemplatePreviewResponse> {
   return request(
     `${notificationTemplatePath(templateKey, locale)}/preview`,
     adminRequest(csrfToken, 'POST', input),
@@ -1369,22 +1225,22 @@ export async function sendTestNotification(
   csrfToken: string,
   templateKey: string,
   locale: string,
-): Promise<NotificationTemplateTestResult> {
+): Promise<NotificationTemplateTestSendResponse> {
   return request(
     `${notificationTemplatePath(templateKey, locale)}/test`,
     adminRequest(csrfToken, 'POST'),
   )
 }
 
-export async function getTenantUserAttributeSchema(): Promise<TenantUserAttributeSchema> {
-  return request<TenantUserAttributeSchema>('/api/admin/v1/tenant/user-attribute-schema')
+export async function getTenantUserAttributeSchema(): Promise<TenantUserAttributeSchemaResponse> {
+  return request<TenantUserAttributeSchemaResponse>('/api/admin/v1/tenant/user-attribute-schema')
 }
 
 export async function updateTenantUserAttributeSchema(
   csrfToken: string,
   attributes: UserAttributeDef[],
   snapshot?: object,
-): Promise<TenantUserAttributeSchema> {
+): Promise<TenantUserAttributeSchemaResponse> {
   return replaceResource(
     '/api/admin/v1/tenant/user-attribute-schema',
     csrfToken,
@@ -1393,15 +1249,15 @@ export async function updateTenantUserAttributeSchema(
   )
 }
 
-export async function getTenantGroupAttributeSchema(): Promise<TenantGroupAttributeSchema> {
-  return request<TenantGroupAttributeSchema>('/api/admin/v1/tenant/group-attribute-schema')
+export async function getTenantGroupAttributeSchema(): Promise<TenantGroupAttributeSchemaResponse> {
+  return request<TenantGroupAttributeSchemaResponse>('/api/admin/v1/tenant/group-attribute-schema')
 }
 
 export async function updateTenantGroupAttributeSchema(
   csrfToken: string,
   attributes: GroupAttributeDef[],
   snapshot?: object,
-): Promise<TenantGroupAttributeSchema> {
+): Promise<TenantGroupAttributeSchemaResponse> {
   return replaceResource(
     '/api/admin/v1/tenant/group-attribute-schema',
     csrfToken,
@@ -1410,11 +1266,11 @@ export async function updateTenantGroupAttributeSchema(
   )
 }
 
-export async function listAdminTenants(): Promise<AdminTenant[]> {
-  const tenants: AdminTenant[] = []
+export async function listAdminTenants(): Promise<TenantSummaryResponse[]> {
+  const tenants: TenantSummaryResponse[] = []
   let cursor: string | undefined
   do {
-    const page = await requestCursorPage<AdminTenantListResponse>(
+    const page = await requestCursorPage<TenantListResponse>(
       cursor
         ? `/api/admin/v1/tenants?cursor=${encodeURIComponent(cursor)}`
         : '/api/admin/v1/tenants',
@@ -1425,32 +1281,22 @@ export async function listAdminTenants(): Promise<AdminTenant[]> {
   return tenants
 }
 
-export async function getAdminTenant(realm: string): Promise<AdminTenant> {
-  return request<AdminTenant>(`/api/admin/v1/tenants/${encodeURIComponent(realm)}`)
-}
-
-export type CreateAdminTenantInput = {
-  realm: string
-  display_name: string
-}
-
-export type UpdateAdminTenantInput = {
-  display_name?: string
-  password_policy_override?: AdminTenant['password_policy_override']
+export async function getAdminTenant(realm: string): Promise<TenantSummaryResponse> {
+  return request<TenantSummaryResponse>(`/api/admin/v1/tenants/${encodeURIComponent(realm)}`)
 }
 
 export async function createAdminTenant(
   csrfToken: string,
-  input: CreateAdminTenantInput,
-): Promise<AdminTenant> {
+  input: TenantCreateRequest,
+): Promise<TenantSummaryResponse> {
   return request('/api/admin/v1/tenants', adminRequest(csrfToken, 'POST', input))
 }
 
 export async function updateAdminTenant(
   csrfToken: string,
   tenantID: string,
-  input: UpdateAdminTenantInput,
-): Promise<AdminTenant> {
+  input: TenantUpdateRequest,
+): Promise<TenantSummaryResponse> {
   return request(
     `/api/admin/v1/tenants/${encodeURIComponent(tenantID)}`,
     adminRequest(csrfToken, 'PATCH', input),
@@ -1471,7 +1317,7 @@ export async function setAdminTenantDisabled(
 export async function setAdminTenantEndpointStyle(
   csrfToken: string,
   tenantID: string,
-  endpointStyle: NonNullable<AdminTenant['endpoint_style']>,
+  endpointStyle: NonNullable<TenantSummaryResponse['endpoint_style']>,
 ): Promise<void> {
   await request(
     `/api/admin/v1/tenants/${encodeURIComponent(tenantID)}/endpoint-style`,
@@ -1479,9 +1325,9 @@ export async function setAdminTenantEndpointStyle(
   )
 }
 
-export async function listAdminGroups({ all = false } = {}): Promise<AdminGroup[]> {
+export async function listAdminGroups({ all = false } = {}): Promise<GroupSummaryResponse[]> {
   if (all) {
-    const groups: AdminGroup[] = []
+    const groups: GroupSummaryResponse[] = []
     let cursor: string | undefined
     do {
       const page = await listAdminGroupsPage({ limit: PICKER_LIST_LIMIT, cursor })
@@ -1490,13 +1336,12 @@ export async function listAdminGroups({ all = false } = {}): Promise<AdminGroup[
     } while (cursor)
     return groups
   }
-  return (
-    await request<{ groups: AdminGroup[] }>(`/api/admin/v1/groups?limit=${PICKER_LIST_LIMIT}`)
-  ).groups
+  return (await request<GroupListResponse>(`/api/admin/v1/groups?limit=${PICKER_LIST_LIMIT}`))
+    .groups
 }
 
 export type AdminGroupPage = PaginationPageMetadata & {
-  groups: AdminGroup[]
+  groups: GroupSummaryResponse[]
 }
 
 // listAdminGroupsPage はグループ一覧画面専用の addressable cursor pagination 専用の関数である。
@@ -1504,7 +1349,7 @@ export async function listAdminGroupsPage(params?: {
   cursor?: string
   limit?: number
 }): Promise<AdminGroupPage> {
-  const page = await requestPage<{ groups: AdminGroup[] }>(
+  const page = await requestPage<GroupListResponse>(
     `/api/admin/v1/groups${pageQueryString(params)}`,
   )
   return {
@@ -1520,27 +1365,12 @@ export async function listAdminGroupsPage(params?: {
   }
 }
 
-export async function getAdminGroup(id: string): Promise<{
-  group: AdminGroup
-  members: AdminGroupMember[]
-  agent_members?: AdminGroupAgentMember[]
-}> {
+export async function getAdminGroup(id: string): Promise<GetGroupHttpResponse> {
   return request(`/api/admin/v1/groups/${encodeURIComponent(id)}`)
 }
 
-export type CreateAdminGroupInput = {
-  name: string
-  description?: string
-  email?: string
-  attributes?: Record<string, AttributeValue>
-  roles?: string[]
-  member_type?: AdminGroup['member_type']
-  membership_type?: AdminGroup['membership_type']
-  dynamic_rule?: { expression: string }
-}
-
 export async function updateDynamicGroupRule(csrfToken: string, id: string, expression: string) {
-  return request<NonNullable<AdminGroup['dynamic_rule']>>(
+  return request<NonNullable<GroupSummaryResponse['dynamic_rule']>>(
     `/api/admin/v1/groups/${encodeURIComponent(id)}/dynamic-rule`,
     adminRequest(csrfToken, 'PUT', { expression }),
   )
@@ -1552,40 +1382,32 @@ export async function previewDynamicGroupRule(
   expression: string,
   userIDs: string[],
 ) {
-  return request<{ results: import('../types').DynamicGroupPreview[] }>(
+  return request<PreviewDynamicGroupRuleHttpResponse>(
     `/api/admin/v1/groups/${encodeURIComponent(id)}/dynamic-rule/preview`,
     adminRequest(csrfToken, 'POST', { expression, user_ids: userIDs }),
   )
 }
 
 export async function setDynamicGroupRuleEnabled(csrfToken: string, id: string, enabled: boolean) {
-  return request<NonNullable<AdminGroup['dynamic_rule']>>(
+  return request<NonNullable<GroupSummaryResponse['dynamic_rule']>>(
     `/api/admin/v1/groups/${encodeURIComponent(id)}/dynamic-rule/${enabled ? 'enable' : 'disable'}`,
     adminRequest(csrfToken, 'POST'),
   )
 }
 
-export type UpdateAdminGroupInput = {
-  name?: string
-  description?: string
-  email?: string
-  attributes?: Record<string, AttributeValue>
-  roles?: string[]
-}
-
 export async function createAdminGroup(
   csrfToken: string,
-  input: CreateAdminGroupInput,
-): Promise<AdminGroup> {
+  input: GroupCreateRequest,
+): Promise<GroupSummaryResponse> {
   return request('/api/admin/v1/groups', adminRequest(csrfToken, 'POST', input))
 }
 
 export async function updateAdminGroup(
   csrfToken: string,
   id: string,
-  input: UpdateAdminGroupInput,
+  input: GroupUpdateRequest,
   snapshot?: object,
-): Promise<AdminGroup> {
+): Promise<GroupSummaryResponse> {
   return request(
     `/api/admin/v1/groups/${encodeURIComponent(id)}`,
     conditionalAdminRequest(csrfToken, 'PATCH', input, snapshot),
@@ -1607,8 +1429,8 @@ export async function deleteAdminGroup(
 export async function setAdminGroupRoleDelegation(
   csrfToken: string,
   id: string,
-  input: { roles: string[]; expression: string },
-): Promise<AdminGroup> {
+  input: GroupRoleDelegationRequest,
+): Promise<GroupSummaryResponse> {
   return request(
     `/api/admin/v1/groups/${encodeURIComponent(id)}/role-delegation`,
     adminRequest(csrfToken, 'PUT', input),
@@ -1660,13 +1482,13 @@ export async function removeAdminGroupMember(
   )
 }
 
-export async function getAdminUserGroups(id: string): Promise<AdminUserGroups> {
+export async function getAdminUserGroups(id: string): Promise<UserGroupsResponse> {
   const base = `/api/admin/v1/users/${encodeURIComponent(id)}/groups`
-  const groups: AdminGroup[] = []
-  let summary: Omit<AdminUserGroups, 'groups'> | undefined
+  const groups: GroupSummaryResponse[] = []
+  let summary: Omit<UserGroupsResponse, 'groups'> | undefined
   let cursor: string | undefined
   do {
-    const page = await requestCursorPage<AdminUserGroups>(
+    const page = await requestCursorPage<UserGroupsResponse>(
       cursor ? `${base}?cursor=${encodeURIComponent(cursor)}` : base,
     )
     const { groups: pageGroups, ...rest } = page.body
@@ -1683,14 +1505,13 @@ export async function getAdminUserGroups(id: string): Promise<AdminUserGroups> {
   }
 }
 
-export async function listAdminAgents(): Promise<AdminAgent[]> {
-  return (
-    await request<{ agents: AdminAgent[] }>(`/api/admin/v1/agents?limit=${PICKER_LIST_LIMIT}`)
-  ).agents
+export async function listAdminAgents(): Promise<AgentSummaryResponse[]> {
+  return (await request<AgentListResponse>(`/api/admin/v1/agents?limit=${PICKER_LIST_LIMIT}`))
+    .agents
 }
 
 export type AdminAgentPage = PaginationPageMetadata & {
-  agents: AdminAgent[]
+  agents: AgentSummaryResponse[]
 }
 
 // listAdminAgentsPage はエージェント一覧画面専用の addressable cursor pagination 専用の関数である。
@@ -1698,7 +1519,7 @@ export async function listAdminAgentsPage(params?: {
   cursor?: string
   limit?: number
 }): Promise<AdminAgentPage> {
-  const page = await requestPage<{ agents: AdminAgent[] }>(
+  const page = await requestPage<AgentListResponse>(
     `/api/admin/v1/agents${pageQueryString(params)}`,
   )
   return {
@@ -1714,8 +1535,8 @@ export async function listAdminAgentsPage(params?: {
   }
 }
 
-export async function getAdminAgent(id: string): Promise<AdminAgent> {
-  return request<AdminAgent>(`/api/admin/v1/agents/${encodeURIComponent(id)}`)
+export async function getAdminAgent(id: string): Promise<AgentSummaryResponse> {
+  return request<AgentSummaryResponse>(`/api/admin/v1/agents/${encodeURIComponent(id)}`)
 }
 
 // getAgentInventory は所有者不在、休眠、未束縛の所見を付けた Agent の棚卸しを返す
@@ -1723,21 +1544,21 @@ export async function getAdminAgent(id: string): Promise<AdminAgent> {
 export async function getAgentInventory(params?: {
   finding?: AgentInventoryFinding
   dormantDays?: number
-}): Promise<AgentInventory> {
+}): Promise<AgentInventoryResponse> {
   const search = new URLSearchParams()
   if (params?.finding) search.set('finding', params.finding)
   if (params?.dormantDays !== undefined) search.set('dormant_days', String(params.dormantDays))
   const query = search.toString()
-  return request<AgentInventory>(`/api/admin/v1/agent-inventory${query ? `?${query}` : ''}`)
+  return request<AgentInventoryResponse>(`/api/admin/v1/agent-inventory${query ? `?${query}` : ''}`)
 }
 
 // listAgentObservations は未確認の観測を候補とともに返す (REQ-IDMANAGEMENT-098)。
 export async function listAgentObservations(params?: {
   decision?: AgentObservationDecision
-}): Promise<AgentObservation[]> {
+}): Promise<AgentObservationEntry[]> {
   const search = new URLSearchParams({ limit: '100' })
   if (params?.decision) search.set('decision', params.decision)
-  const body = await request<{ observations: AgentObservation[] }>(
+  const body = await request<AgentObservationListResponse>(
     `/api/admin/v1/agent-observations?${search.toString()}`,
   )
   return body.observations
@@ -1747,8 +1568,8 @@ export async function confirmAgentObservation(
   csrfToken: string,
   id: string,
   agentID: string,
-): Promise<AgentObservation> {
-  return request<AgentObservation>(
+): Promise<AgentObservationEntry> {
+  return request<AgentObservationEntry>(
     `/api/admin/v1/agent-observations/${encodeURIComponent(id)}/confirm`,
     adminRequest(csrfToken, 'POST', { agent_id: agentID }),
   )
@@ -1757,8 +1578,8 @@ export async function confirmAgentObservation(
 export async function excludeAgentObservation(
   csrfToken: string,
   id: string,
-): Promise<AgentObservation> {
-  return request<AgentObservation>(
+): Promise<AgentObservationEntry> {
+  return request<AgentObservationEntry>(
     `/api/admin/v1/agent-observations/${encodeURIComponent(id)}/exclude`,
     adminRequest(csrfToken, 'POST'),
   )
@@ -1767,43 +1588,25 @@ export async function excludeAgentObservation(
 export async function reopenAgentObservation(
   csrfToken: string,
   id: string,
-): Promise<AgentObservation> {
-  return request<AgentObservation>(
+): Promise<AgentObservationEntry> {
+  return request<AgentObservationEntry>(
     `/api/admin/v1/agent-observations/${encodeURIComponent(id)}/reopen`,
     adminRequest(csrfToken, 'POST'),
   )
 }
 
-export type RegisterAdminAgentInput = {
-  name: string
-  description?: string
-  kind?: AdminAgent['kind']
-  // 所有者は一方だけを送る。登録で両方を省くと、操作した管理者が所有者になる (REQ-IDMANAGEMENT-073)。
-  owner_user_id?: string
-  owner_group_id?: string
-}
-
-export type UpdateAdminAgentInput = {
-  name?: string
-  description?: string
-  kind?: AdminAgent['kind']
-  // 所有者は一方だけを送る。登録で両方を省くと、操作した管理者が所有者になる (REQ-IDMANAGEMENT-073)。
-  owner_user_id?: string
-  owner_group_id?: string
-}
-
 export async function registerAdminAgent(
   csrfToken: string,
-  input: RegisterAdminAgentInput,
-): Promise<AdminAgent> {
+  input: AgentRegisterRequest,
+): Promise<AgentSummaryResponse> {
   return request('/api/admin/v1/agents', adminRequest(csrfToken, 'POST', input))
 }
 
 export async function updateAdminAgent(
   csrfToken: string,
   id: string,
-  input: UpdateAdminAgentInput,
-): Promise<AdminAgent> {
+  input: AgentUpdateRequest,
+): Promise<AgentSummaryResponse> {
   return request(
     `/api/admin/v1/agents/${encodeURIComponent(id)}`,
     adminRequest(csrfToken, 'PATCH', input),
@@ -1856,7 +1659,7 @@ export async function createAdminAgentMetadataClient(
   csrfToken: string,
   input: { metadataURL: string; scope: string },
 ): Promise<string> {
-  const result = await request<{ client: { client_id: string } }>(
+  const result = await request<AdminOAuth2ClientCreateResponse>(
     '/api/admin/v1/clients',
     adminRequest(csrfToken, 'POST', {
       client_id_metadata_document: input.metadataURL,
@@ -1883,7 +1686,7 @@ async function createAdminAgentClient(
   scope: string,
   authentication: Record<string, unknown>,
 ): Promise<string> {
-  const result = await request<{ client: { client_id: string } }>(
+  const result = await request<AdminOAuth2ClientCreateResponse>(
     '/api/admin/v1/clients',
     adminRequest(csrfToken, 'POST', {
       client_name: name,
@@ -1920,101 +1723,24 @@ export async function unbindAdminAgentCredential(
   )
 }
 
-// Application カタログ。種別を選びプロトコル設定もまとめて入力する一括作成 API。
-// backend が OAuth2 client / WS-Fed RP を作成し、Application と binding を一括で作る。
-export type CreateAdminApplicationInput = {
-  name: string
-  type: 'oidc' | 'wsfed' | 'saml' | 'weblink' | 'service'
-  launch_url?: string
-  // OIDC
-  redirect_uris?: string[]
-  client_id_metadata_document?: string
-  // OIDC / service の生成 client 設定。認証方式は作成時に確定し以後不変。
-  scope?: string
-  client_type?: 'public' | 'confidential'
-  token_endpoint_auth_method?: string
-  jwks_uri?: string
-  tls_client_auth_subject_dn?: string
-  // WS-Federation
-  wtrealm?: string
-  reply_urls?: string[]
-  name_id_format?: string
-  name_id_source?: string
-  // SAML 2.0
-  entity_id?: string
-  acs_urls?: string[]
-  slo_url?: string
-  sign_response?: boolean
-  want_authn_requests_signed?: boolean
-  authn_request_signing_certificate_pem?: string
-}
-
-// OIDC を一括作成すると client_secret が一度だけ返る (再表示不可)。
-export type CreateAdminApplicationResult = {
-  application: AdminApplication
-  client_id?: string
-  client_secret?: string
-}
-
-export type UpdateAdminApplicationInput = {
-  name?: string
-  status?: ApplicationStatus
-  launch_url?: string
-}
-
-export type UpdateApplicationOidcInput = {
-  mcp_entitlement_resource_ids?: string[]
-  redirect_uris?: string[]
-  grant_types?: string[]
-  response_types?: string[]
-  scope?: string
-  require_pushed_authorization_requests?: boolean
-  dpop_bound_access_tokens?: boolean
-  sub_source_attribute?: string
-  rules?: WsFedClaimMappingRule[]
-}
-
-export type UpdateApplicationWsFedInput = {
-  reply_urls?: string[]
-  audience?: string
-  token_type?: WsFedTokenType
-  name_id_format?: string
-  name_id_source?: string
-  rules?: WsFedClaimMappingRule[]
-  username_token_identifier?: import('../types').UsernameTokenIdentifier | null
-}
-
-export type UpdateApplicationSamlInput = {
-  idp_profile_id?: string
-  acs_urls?: string[]
-  slo_url?: string
-  audience?: string
-  name_id_format?: string
-  name_id_source?: string
-  sign_assertion?: boolean
-  sign_response?: boolean
-  want_authn_requests_signed?: boolean
-  authn_request_signing_certificate_pem?: string
-  rules?: WsFedClaimMappingRule[]
-}
-
-export async function listSamlIDPProfiles(): Promise<AdminSamlIDPProfile[]> {
-  return (await request<{ profiles: AdminSamlIDPProfile[] }>('/api/admin/v1/saml/idp-profiles'))
-    .profiles
+export async function listSamlIDPProfiles(): Promise<SamlIdentityProviderProfileAdminResponse[]> {
+  return (
+    await request<ListSamlIdentityProviderProfilesHttpResponse>('/api/admin/v1/saml/idp-profiles')
+  ).profiles
 }
 
 export async function createSamlIDPProfile(
   csrfToken: string,
-  input: { name: string; mode: SamlIDPProfileMode },
-): Promise<AdminSamlIDPProfile> {
+  input: SamlIdentityProviderProfileRequest,
+): Promise<SamlIdentityProviderProfileAdminResponse> {
   return request('/api/admin/v1/saml/idp-profiles', adminRequest(csrfToken, 'POST', input))
 }
 
 export async function updateSamlIDPProfile(
   csrfToken: string,
   profileID: string,
-  input: { name: string; mode: SamlIDPProfileMode },
-): Promise<AdminSamlIDPProfile> {
+  input: SamlIdentityProviderProfileRequest,
+): Promise<SamlIdentityProviderProfileAdminResponse> {
   return request(
     `/api/admin/v1/saml/idp-profiles/${encodeURIComponent(profileID)}`,
     adminRequest(csrfToken, 'PUT', input),
@@ -2028,16 +1754,16 @@ export async function deleteSamlIDPProfile(csrfToken: string, profileID: string)
   )
 }
 
-export async function listAdminApplications(): Promise<AdminApplication[]> {
+export async function listAdminApplications(): Promise<AdminApplicationResponse[]> {
   return (
-    await request<{ applications: AdminApplication[] }>(
+    await request<AdminApplicationListResponse>(
       `/api/admin/v1/applications?limit=${PICKER_LIST_LIMIT}`,
     )
   ).applications
 }
 
 export type AdminApplicationPage = PaginationPageMetadata & {
-  applications: AdminApplication[]
+  applications: AdminApplicationResponse[]
 }
 
 // listAdminApplicationsPage はアプリケーション一覧画面専用の addressable cursor pagination 専用の関数である。
@@ -2045,7 +1771,7 @@ export async function listAdminApplicationsPage(params?: {
   cursor?: string
   limit?: number
 }): Promise<AdminApplicationPage> {
-  const page = await requestPage<{ applications: AdminApplication[] }>(
+  const page = await requestPage<AdminApplicationListResponse>(
     `/api/admin/v1/applications${pageQueryString(params)}`,
   )
   return {
@@ -2061,67 +1787,35 @@ export async function listAdminApplicationsPage(params?: {
   }
 }
 
-export async function getAdminApplication(id: string): Promise<AdminApplicationDetail> {
-  return request<AdminApplicationDetail>(`/api/admin/v1/applications/${encodeURIComponent(id)}`)
-}
-
-// 統合テンプレートのカタログ（REQ-APPLICATION-020）。文言は UI の対応言語の組で返る。
-export type ApplicationTemplateText = { ja: string; en: string }
-
-export type ApplicationTemplateInput = {
-  key: string
-  label: ApplicationTemplateText
-  help: ApplicationTemplateText
-  format: 'dns_label' | 'https_url'
-  example: string
-}
-
-export type ApplicationTemplate = {
-  id: string
-  kind: 'template' | 'dedicated_registration'
-  name: string
-  publisher: string
-  description: ApplicationTemplateText
-  protocol?: 'saml'
-  inputs: ApplicationTemplateInput[]
-  saml?: {
-    entity_id: string
-    acs_url: string
-    launch_url?: string
-    name_id_format: string
-    name_id_source: string
-    sign_response: boolean
-    rules: WsFedClaimMappingRule[]
-  }
-  verified_at: string
-  verification: 'documentation' | 'live'
-  sources: string[]
+export async function getAdminApplication(id: string): Promise<AdminApplicationDetailResponse> {
+  return request<AdminApplicationDetailResponse>(
+    `/api/admin/v1/applications/${encodeURIComponent(id)}`,
+  )
 }
 
 export async function listApplicationTemplates(): Promise<ApplicationTemplate[]> {
-  return (
-    await request<{ templates: ApplicationTemplate[] }>('/api/admin/v1/application-templates')
-  ).templates
+  return (await request<ApplicationTemplateListResponse>('/api/admin/v1/application-templates'))
+    .templates
 }
 
 export async function createApplicationFromTemplate(
   csrfToken: string,
-  input: { template_id: string; name?: string; inputs: Record<string, string> },
-): Promise<CreateAdminApplicationResult> {
+  input: ApplicationFromTemplateRequest,
+): Promise<ApplicationFromTemplateResponse> {
   return request('/api/admin/v1/applications/from-template', adminRequest(csrfToken, 'POST', input))
 }
 
 export async function createAdminApplication(
   csrfToken: string,
-  input: CreateAdminApplicationInput,
-): Promise<CreateAdminApplicationResult> {
+  input: AdminApplicationCreateRequest,
+): Promise<AdminApplicationCreateResponse> {
   return request('/api/admin/v1/applications', adminRequest(csrfToken, 'POST', input))
 }
 
 export async function updateApplicationOidcConfig(
   csrfToken: string,
   id: string,
-  input: UpdateApplicationOidcInput,
+  input: ApplicationOidcConfigUpdateRequest,
 ): Promise<void> {
   await request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/oidc`,
@@ -2133,24 +1827,18 @@ export async function rotateApplicationClientSecret(
   csrfToken: string,
   id: string,
   graceDays: number,
-): Promise<{ client_secret: string; grace_until?: string }> {
+): Promise<RotateApplicationClientSecretResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/oidc/rotate-secret`,
     adminRequest(csrfToken, 'POST', { grace_days: graceDays }),
   )
 }
 
-export type IssueApplicationClientSecretResult = {
-  client_secret: string
-  credential: ClientSecretCredentialMetadata
-  credentials: ClientSecretCredentialMetadata[]
-}
-
 export async function issueApplicationClientSecret(
   csrfToken: string,
   id: string,
   expiresInDays: number,
-): Promise<IssueApplicationClientSecretResult> {
+): Promise<IssueApplicationClientSecretResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/oidc/client-secrets`,
     adminRequest(csrfToken, 'POST', { expires_in_days: expiresInDays }),
@@ -2161,7 +1849,7 @@ export async function revokeApplicationClientSecret(
   csrfToken: string,
   id: string,
   credentialID: string,
-): Promise<{ credentials: ClientSecretCredentialMetadata[] }> {
+): Promise<RevokeApplicationClientSecretResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/oidc/client-secrets/${encodeURIComponent(credentialID)}`,
     adminRequest(csrfToken, 'DELETE'),
@@ -2171,7 +1859,7 @@ export async function revokeApplicationClientSecret(
 export async function updateApplicationWsFedConfig(
   csrfToken: string,
   id: string,
-  input: UpdateApplicationWsFedInput,
+  input: ApplicationWsFedConfigUpdateRequest,
 ): Promise<void> {
   await request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/wsfed`,
@@ -2182,7 +1870,7 @@ export async function updateApplicationWsFedConfig(
 export async function updateApplicationSamlConfig(
   csrfToken: string,
   id: string,
-  input: UpdateApplicationSamlInput,
+  input: ApplicationSamlConfigUpdateRequest,
 ): Promise<void> {
   await request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/saml`,
@@ -2193,9 +1881,9 @@ export async function updateApplicationSamlConfig(
 export async function updateAdminApplication(
   csrfToken: string,
   id: string,
-  input: UpdateAdminApplicationInput,
+  input: AdminApplicationUpdateRequest,
   snapshot?: object,
-): Promise<AdminApplication> {
+): Promise<AdminApplicationResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}`,
     conditionalAdminRequest(csrfToken, 'PATCH', input, snapshot),
@@ -2206,11 +1894,11 @@ export async function uploadApplicationIcon(
   csrfToken: string,
   id: string,
   file: File,
-): Promise<AdminApplication> {
+): Promise<AdminApplicationResponse> {
   const form = new FormData()
   form.set('file', file)
   // 本文は multipart なので Content-Type をブラウザーに任せ、Bearer は共通の処理が付ける。
-  const body = await request<{ application?: AdminApplication }>(
+  const body = await request<ApplicationIconUploadResponse>(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/icon`,
     { method: 'POST', headers: { 'X-CSRF-Token': csrfToken }, body: form },
   )
@@ -2223,9 +1911,9 @@ export async function uploadApplicationIcon(
 export async function deleteApplicationIcon(
   csrfToken: string,
   id: string,
-): Promise<AdminApplication> {
+): Promise<AdminApplicationResponse> {
   return (
-    await request<{ application: AdminApplication }>(
+    await request<ApplicationIconUploadResponse>(
       `/api/admin/v1/applications/${encodeURIComponent(id)}/icon`,
       adminRequest(csrfToken, 'DELETE'),
     )
@@ -2249,25 +1937,21 @@ export async function deleteAdminApplication(
 
 // Assignments 一覧はまだ「さらに読み込む」UI に移行しておらず (T007 follow-up)、当面は
 // PICKER_LIST_LIMIT で切り詰めた1ページのみを表示する。
-export async function listApplicationAssignments(id: string): Promise<ApplicationAssignment[]> {
+export async function listApplicationAssignments(
+  id: string,
+): Promise<ApplicationAssignmentResponse[]> {
   return (
-    await request<{ assignments: ApplicationAssignment[] }>(
+    await request<ApplicationAssignmentListResponse>(
       `/api/admin/v1/applications/${encodeURIComponent(id)}/assignments?limit=${PICKER_LIST_LIMIT}`,
     )
   ).assignments
 }
 
-export type AssignApplicationInput = {
-  subject_type: 'user' | 'group'
-  subject_id: string
-  visibility?: 'visible' | 'hidden'
-}
-
 export async function assignApplication(
   csrfToken: string,
   id: string,
-  input: AssignApplicationInput,
-): Promise<ApplicationAssignment> {
+  input: ApplicationAssignmentRequest,
+): Promise<ApplicationAssignmentResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/assignments`,
     adminRequest(csrfToken, 'POST', input),
@@ -2286,8 +1970,8 @@ export async function unassignApplication(
   )
 }
 
-export async function getAppSignInPolicy(id: string): Promise<AppSignInPolicyView> {
-  return await request<AppSignInPolicyView>(
+export async function getAppSignInPolicy(id: string): Promise<AppSignInPolicyResponse> {
+  return await request<AppSignInPolicyResponse>(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/sign-in-policy`,
   )
 }
@@ -2297,8 +1981,8 @@ export async function updateAppSignInPolicy(
   id: string,
   rules: SignInRule[],
   snapshot?: object,
-): Promise<AppSignInPolicyView> {
-  return replaceResource<AppSignInPolicyView>(
+): Promise<AppSignInPolicyResponse> {
+  return replaceResource<AppSignInPolicyResponse>(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/sign-in-policy`,
     csrfToken,
     { rules },
@@ -2306,8 +1990,8 @@ export async function updateAppSignInPolicy(
   )
 }
 
-export async function getAgentSignInPolicy(id: string): Promise<AgentSignInPolicyView> {
-  return request<AgentSignInPolicyView>(
+export async function getAgentSignInPolicy(id: string): Promise<AgentSignInPolicyResponse> {
+  return request<AgentSignInPolicyResponse>(
     `/api/admin/v1/agents/${encodeURIComponent(id)}/sign-in-policy`,
   )
 }
@@ -2318,8 +2002,8 @@ export async function updateAgentSignInPolicy(
   id: string,
   rules: SignInRule[],
   snapshot?: object,
-): Promise<AgentSignInPolicyView> {
-  return replaceResource<AgentSignInPolicyView>(
+): Promise<AgentSignInPolicyResponse> {
+  return replaceResource<AgentSignInPolicyResponse>(
     `/api/admin/v1/agents/${encodeURIComponent(id)}/sign-in-policy`,
     csrfToken,
     { rules },
@@ -2328,16 +2012,16 @@ export async function updateAgentSignInPolicy(
 }
 
 // テナントデフォルトサインインポリシー。
-export async function getTenantDefaultSignInPolicy(): Promise<TenantDefaultSignInPolicyView> {
-  return request<TenantDefaultSignInPolicyView>('/api/admin/v1/default-sign-in-policy')
+export async function getTenantDefaultSignInPolicy(): Promise<TenantDefaultSignInPolicyResponse> {
+  return request<TenantDefaultSignInPolicyResponse>('/api/admin/v1/default-sign-in-policy')
 }
 
 export async function updateTenantDefaultSignInPolicy(
   csrfToken: string,
   rules: SignInRule[],
   snapshot?: object,
-): Promise<TenantDefaultSignInPolicyView> {
-  return replaceResource<TenantDefaultSignInPolicyView>(
+): Promise<TenantDefaultSignInPolicyResponse> {
+  return replaceResource<TenantDefaultSignInPolicyResponse>(
     '/api/admin/v1/default-sign-in-policy',
     csrfToken,
     { rules },
@@ -2345,20 +2029,12 @@ export async function updateTenantDefaultSignInPolicy(
   )
 }
 
-export type MfaEnrollmentBypass = {
-  id: string
-  tenant_id: string
-  user_id: string
-  issued_at: string
-  expires_at: string
-}
-
 export async function issueMfaEnrollmentBypass(
   csrfToken: string,
   userID: string,
 ): Promise<MfaEnrollmentBypass> {
   return (
-    await request<{ bypass: MfaEnrollmentBypass }>(
+    await request<MfaEnrollmentBypassResponse>(
       `/api/admin/v1/users/${encodeURIComponent(userID)}/mfa-enrollment-bypass`,
       adminRequest(csrfToken, 'POST', { expires_in_seconds: 900 }),
     )
@@ -2372,23 +2048,12 @@ export async function revokeMfaEnrollmentBypass(csrfToken: string, userID: strin
   )
 }
 
-// 第2層: 管理者による認証器の緊急リセット。削除のみを行い、
-// 代わりの factor は登録しない。TOTP / WebAuthn が両方無くなった場合だけ
-// reenrollment_required=true になり、単発の enrollment bypass が自動発行される。
-export type AuthenticatorResetTarget = 'totp' | 'webauthn' | 'recovery_code'
-
-export type AuthenticatorResetResult = {
-  mfa_enrolled: boolean
-  reenrollment_required: boolean
-  bypass?: MfaEnrollmentBypass
-}
-
 export async function resetUserAuthenticators(
   csrfToken: string,
   userID: string,
   targets: AuthenticatorResetTarget[],
-): Promise<AuthenticatorResetResult> {
-  return await request<AuthenticatorResetResult>(
+): Promise<AuthenticatorResetResponse> {
+  return await request<AuthenticatorResetResponse>(
     `/api/admin/v1/users/${encodeURIComponent(userID)}/authenticator-reset`,
     adminRequest(csrfToken, 'POST', { targets }),
   )
@@ -2398,9 +2063,9 @@ export async function resetUserAuthenticators(
 // target user's sessions. Unlike self-service /api/account/v1/sessions, these
 // have no `current` marker and session revoke also cascades to that
 // session's refresh tokens server-side (RevokeTokensBySid).
-export async function listAdminUserSessions(userID: string): Promise<AdminSessionRecord[]> {
+export async function listAdminUserSessions(userID: string): Promise<SessionRecord[]> {
   return (
-    await request<{ sessions: AdminSessionRecord[] }>(
+    await request<SessionRecordListResponse>(
       `/api/admin/v1/users/${encodeURIComponent(userID)}/sessions`,
     )
   ).sessions
@@ -2425,34 +2090,8 @@ export async function revokeAllAdminUserSessions(csrfToken: string, userID: stri
 }
 
 const RISKY_SIGN_IN_STATES = ['unreviewed', 'confirmed_safe', 'confirmed_compromised'] as const
-export type RiskySignInState = (typeof RISKY_SIGN_IN_STATES)[number]
-
 export function isRiskySignInState(value: unknown): value is RiskySignInState {
   return RISKY_SIGN_IN_STATES.some((state) => state === value)
-}
-
-export type RiskySignIn = {
-  id: string
-  user_id: string
-  preferred_username?: string
-  detected_at: string
-  risk_level: 'none' | 'low' | 'medium' | 'high'
-  risk_signals: (
-    | 'unfamiliar_device'
-    | 'unfamiliar_network'
-    | 'account_failure_burst'
-    | 'ip_failure_burst'
-    | 'unfamiliar_country'
-    | 'unfamiliar_asn'
-    | 'impossible_travel'
-    | 'anonymous_ip'
-  )[]
-  ip?: string
-  country_code?: string
-  user_agent?: string
-  state: RiskySignInState
-  reviewed_by_user_id?: string
-  reviewed_at?: string
 }
 
 export type RiskySignInPage = PaginationPageMetadata & { signIns: RiskySignIn[] }
@@ -2464,7 +2103,7 @@ export async function listRiskySignInsPage(params: {
   const query = new URLSearchParams()
   if (params.state) query.set('state', params.state)
   if (params.cursor) query.set('cursor', params.cursor)
-  const { body, ...page } = await requestPage<{ risky_sign_ins: RiskySignIn[] }>(
+  const { body, ...page } = await requestPage<RiskySignInListResponse>(
     `/api/admin/v1/risky-sign-ins${query.size > 0 ? `?${query}` : ''}`,
   )
   return { ...page, signIns: body.risky_sign_ins }
@@ -2481,31 +2120,23 @@ export async function confirmRiskySignIn(
   )
 }
 
-export type IPDataSource = { name: string; url: string }
-
 export async function listIPDataSources(): Promise<IPDataSource[]> {
-  return (await request<{ ip_data_sources: IPDataSource[] }>('/api/admin/v1/ip-data-sources'))
-    .ip_data_sources
+  return (await request<IPDataSourceListResponse>('/api/admin/v1/ip-data-sources')).ip_data_sources
 }
 
 // ApplicationCategory の管理。tenant 単位で定義し Application に付与する。
-export async function listApplicationCategories(): Promise<ApplicationCategory[]> {
+export async function listApplicationCategories(): Promise<AdminApplicationCategoryResponse[]> {
   return (
-    await request<{ categories: ApplicationCategory[] }>('/api/admin/v1/application-categories')
+    await request<AdminApplicationCategoryListResponse>('/api/admin/v1/application-categories')
   ).categories
-}
-
-export type ApplicationCategoryInput = {
-  name: string
-  position?: number
 }
 
 export async function createApplicationCategory(
   csrfToken: string,
-  input: ApplicationCategoryInput,
-): Promise<ApplicationCategory> {
+  input: AdminApplicationCategoryRequest,
+): Promise<AdminApplicationCategoryResponse> {
   return (
-    await request<{ category: ApplicationCategory }>(
+    await request<CreateApplicationCategoryHttpResponse>(
       '/api/admin/v1/application-categories',
       adminRequest(csrfToken, 'POST', input),
     )
@@ -2515,10 +2146,10 @@ export async function createApplicationCategory(
 export async function updateApplicationCategory(
   csrfToken: string,
   categoryID: string,
-  input: ApplicationCategoryInput,
-): Promise<ApplicationCategory> {
+  input: AdminApplicationCategoryRequest,
+): Promise<AdminApplicationCategoryResponse> {
   return (
-    await request<{ category: ApplicationCategory }>(
+    await request<UpdateApplicationCategoryHttpResponse>(
       `/api/admin/v1/application-categories/${encodeURIComponent(categoryID)}`,
       adminRequest(csrfToken, 'PATCH', input),
     )
@@ -2539,21 +2170,21 @@ export async function setApplicationCategories(
   csrfToken: string,
   id: string,
   categoryIDs: string[],
-): Promise<AdminApplication> {
+): Promise<AdminApplicationResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(id)}/categories`,
     adminRequest(csrfToken, 'PUT', { category_ids: categoryIDs }),
   )
 }
 
-export async function listApiTokens(): Promise<ApiToken[]> {
-  return (await request<{ tokens: ApiToken[] }>('/api/admin/v1/api-tokens')).tokens
+export async function listApiTokens(): Promise<ApiTokenMetadata[]> {
+  return (await request<ListApiTokensHttpResponse>('/api/admin/v1/api-tokens')).tokens
 }
 
 export async function createApiToken(
   csrfToken: string,
-  input: { description: string; scopes: ApiTokenScope[]; expiry_days: number },
-): Promise<{ token: string; meta: ApiToken }> {
+  input: IssueApiTokenHttpRequest,
+): Promise<IssueApiTokenHttpResponse> {
   return request('/api/admin/v1/api-tokens', adminRequest(csrfToken, 'POST', input))
 }
 
@@ -2564,26 +2195,10 @@ export async function revokeApiToken(csrfToken: string, id: string): Promise<voi
   )
 }
 
-// Provisioning (outbound SCIM): Application 詳細ページの「プロビジョニング」サブルート
-// と、テナント全体の読み取り専用集約ビューが使う管理 API クライアント。
-export type ProvisioningCredentialInput = {
-  auth_method: ProvisioningAuthMethod
-  bearer_token?: string
-  oauth2_token_url?: string
-  oauth2_client_id?: string
-  oauth2_client_secret?: string
-  oauth2_scope?: string
-}
-
-export type RegisterAdminApplicationProvisioningInput = {
-  base_url: string
-  credential: ProvisioningCredentialInput
-}
-
 export async function registerAdminApplicationProvisioning(
   csrfToken: string,
   applicationID: string,
-  input: RegisterAdminApplicationProvisioningInput,
+  input: RegisterProvisioningConnectionHttpRequest,
 ): Promise<ProvisioningConnection> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(applicationID)}/provisioning`,
@@ -2597,26 +2212,10 @@ export async function getAdminApplicationProvisioning(
   return request(`/api/admin/v1/applications/${encodeURIComponent(applicationID)}/provisioning`)
 }
 
-export type UpdateAdminApplicationProvisioningInput = {
-  base_url?: string
-  status?: ProvisioningConnectionStatus
-  credential?: ProvisioningCredentialInput
-  feature_flags?: ProvisioningFeatureFlags
-  scope?: ProvisioningScope
-  group_push?: GroupPushConfig | null
-  attribute_mappings?: AttributeMappingRule[]
-  matching?: MatchingRule
-  deprovision_policy?: DeprovisionPolicy
-  rate_limit_per_minute?: number
-  max_attempts?: number
-  notification_email?: string | null
-  quarantine_after_consecutive_failures?: number
-}
-
 export async function updateAdminApplicationProvisioning(
   csrfToken: string,
   applicationID: string,
-  input: UpdateAdminApplicationProvisioningInput,
+  input: UpdateProvisioningConnectionHttpRequest,
 ): Promise<ProvisioningConnection> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(applicationID)}/provisioning`,
@@ -2637,7 +2236,7 @@ export async function deleteAdminApplicationProvisioning(
 export async function testAdminApplicationProvisioning(
   csrfToken: string,
   applicationID: string,
-): Promise<ProvisioningTestConnectionResult> {
+): Promise<TestProvisioningConnectionHttpResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(applicationID)}/provisioning/test`,
     adminRequest(csrfToken, 'POST'),
@@ -2659,7 +2258,7 @@ export async function provisionOnDemand(
 export async function startAdminApplicationProvisioningFullResync(
   csrfToken: string,
   applicationID: string,
-): Promise<{ enqueued_count: number }> {
+): Promise<StartFullResyncHttpResponse> {
   return request(
     `/api/admin/v1/applications/${encodeURIComponent(applicationID)}/provisioning/full-resync`,
     adminRequest(csrfToken, 'POST'),
@@ -2685,7 +2284,7 @@ export async function listAdminApplicationProvisioningTasks(
   const params = new URLSearchParams({ limit: String(PICKER_LIST_LIMIT) })
   if (status) params.set('status', status)
   return (
-    await request<{ tasks: ProvisioningTask[] }>(
+    await request<ListProvisioningTasksHttpResponse>(
       `/api/admin/v1/applications/${encodeURIComponent(applicationID)}/provisioning/tasks?${params.toString()}`,
     )
   ).tasks
@@ -2713,41 +2312,23 @@ export async function retryAdminApplicationProvisioningTask(
 
 export async function listAdminTenantProvisioningConnections(): Promise<ProvisioningConnection[]> {
   return (
-    await request<{ connections: ProvisioningConnection[] }>(
+    await request<ListTenantProvisioningConnectionsHttpResponse>(
       '/api/admin/v1/provisioning/connections',
     )
   ).connections
-}
-
-// Cross App Access の許可 (REQ-OAUTH2-072) の管理 API クライアント。
-export type CrossAppAccessIssuePolicyInput = {
-  client_id: string
-  audience: string
-  relying_party_client_id: string
-  target_client_id: string
-  resources: string[]
-  scopes: string[]
-  authorization_detail_types?: string[]
-  release_email?: boolean
-}
-
-export type CrossAppAccessRedeemPolicyInput = {
-  provider_id: string
-  client_id: string
-  scopes: string[]
 }
 
 const crossAppAccessIssuePoliciesPath = '/api/admin/v1/cross-app-access/issue-policies'
 const crossAppAccessRedeemPoliciesPath = '/api/admin/v1/cross-app-access/redeem-policies'
 
 export async function listCrossAppAccessIssuePolicies(): Promise<CrossAppAccessIssuePolicy[]> {
-  return (await request<{ policies: CrossAppAccessIssuePolicy[] }>(crossAppAccessIssuePoliciesPath))
+  return (await request<CrossAppAccessIssuePolicyListResponse>(crossAppAccessIssuePoliciesPath))
     .policies
 }
 
 export async function createCrossAppAccessIssuePolicy(
   csrfToken: string,
-  input: CrossAppAccessIssuePolicyInput,
+  input: CrossAppAccessIssuePolicyRequest,
 ): Promise<CrossAppAccessIssuePolicy> {
   return request(crossAppAccessIssuePoliciesPath, adminRequest(csrfToken, 'POST', input))
 }
@@ -2763,14 +2344,13 @@ export async function deleteCrossAppAccessIssuePolicy(
 }
 
 export async function listCrossAppAccessRedeemPolicies(): Promise<CrossAppAccessRedeemPolicy[]> {
-  return (
-    await request<{ policies: CrossAppAccessRedeemPolicy[] }>(crossAppAccessRedeemPoliciesPath)
-  ).policies
+  return (await request<CrossAppAccessRedeemPolicyListResponse>(crossAppAccessRedeemPoliciesPath))
+    .policies
 }
 
 export async function createCrossAppAccessRedeemPolicy(
   csrfToken: string,
-  input: CrossAppAccessRedeemPolicyInput,
+  input: CrossAppAccessRedeemPolicyRequest,
 ): Promise<CrossAppAccessRedeemPolicy> {
   return request(crossAppAccessRedeemPoliciesPath, adminRequest(csrfToken, 'POST', input))
 }
@@ -2793,18 +2373,18 @@ const RELATION_TUPLE_PAGE_LIMIT = 200
 
 export async function listRelationTuples(
   filters: RelationTupleFilters,
-): Promise<{ tuples: RelationTuple[]; consistency: string }> {
+): Promise<ListMcpAssignmentsHttpResponse> {
   const query = new URLSearchParams({ limit: String(RELATION_TUPLE_PAGE_LIMIT) })
   for (const [key, value] of Object.entries(filters)) {
     if (value) query.set(key, value)
   }
-  const tuples: RelationTuple[] = []
+  const tuples: McpAssignment[] = []
   let consistency = ''
   let cursor: string | undefined
   do {
     const params = new URLSearchParams(query)
     if (cursor) params.set('cursor', cursor)
-    const page = await requestCursorPage<{ tuples: RelationTuple[]; consistency: string }>(
+    const page = await requestCursorPage<{ tuples: McpAssignment[]; consistency: string }>(
       `${mcpAssignmentsPath}?${params}`,
     )
     tuples.push(...page.body.tuples)
@@ -2816,17 +2396,17 @@ export async function listRelationTuples(
 
 export async function writeRelationTuples(
   csrfToken: string,
-  input: RelationTupleWriteInput,
-): Promise<RelationTupleWriteResult> {
+  input: McpAssignmentWriteRequest,
+): Promise<WriteMcpAssignmentsHttpResponse> {
   return request(mcpAssignmentsPath, adminRequest(csrfToken, 'POST', input))
 }
 
 export async function checkAccess(
   csrfToken: string,
-  input: CheckAccessInput,
-): Promise<FgaCheckResult> {
+  input: McpAssignmentCheckRequest,
+): Promise<McpAssignmentCheckResult> {
   return (
-    await request<{ result: FgaCheckResult }>(
+    await request<CheckMcpAssignmentHttpResponse>(
       `${mcpAssignmentsPath}/check`,
       adminRequest(csrfToken, 'POST', input),
     )
@@ -2840,7 +2420,7 @@ function directoryConnectorPath(connectorID: string): string {
 }
 
 export async function listDirectoryConnectors(): Promise<DirectoryConnector[]> {
-  const response = await request<{ connectors: DirectoryConnector[] | null }>(DIRECTORY_CONNECTORS)
+  const response = await request<ListDirectoryConnectorsHttpResponse>(DIRECTORY_CONNECTORS)
   return response.connectors ?? []
 }
 
@@ -2915,7 +2495,7 @@ export function testDirectoryDelegation(
   connectorID: string,
   userID: string,
   password: string,
-): Promise<{ result: DirectoryPasswordResult }> {
+): Promise<DirectoryPasswordResponse> {
   return request(
     `${directoryConnectorPath(connectorID)}/delegated-authentication/test`,
     adminRequest(csrfToken, 'POST', { user_id: userID, password }),
@@ -2925,7 +2505,7 @@ export function testDirectoryDelegation(
 export async function listDirectoryIngestionRuns(
   connectorID: string,
 ): Promise<IngestionRunSummary[]> {
-  const response = await request<{ runs: IngestionRunSummary[] | null }>(
+  const response = await request<ListDirectoryIngestionRunsHttpResponse>(
     `${directoryConnectorPath(connectorID)}/ingestion-runs`,
   )
   return response.runs ?? []
@@ -2944,8 +2524,8 @@ export async function getAgentGuardrailPolicy(agentID: string): Promise<AgentGua
   return request(`/api/admin/v1/agents/${encodeURIComponent(agentID)}/guardrail-policy`)
 }
 
-export async function getAdminOAuth2Client(clientID: string): Promise<AdminOAuth2Client> {
-  return request<AdminOAuth2Client>(`/api/admin/v1/clients/${encodeURIComponent(clientID)}`)
+export async function getAdminOAuth2Client(clientID: string): Promise<AdminOAuth2ClientResponse> {
+  return request<AdminOAuth2ClientResponse>(`/api/admin/v1/clients/${encodeURIComponent(clientID)}`)
 }
 
 // allPages はカーソルを最後まで辿る。選択肢を一覧から選ばせる欄では、先頭のページだけを示すと
@@ -2964,15 +2544,15 @@ async function allPages<T, Item>(path: string, items: (body: T) => Item[] | null
   return all
 }
 
-export async function listAllAdminOAuth2Clients(): Promise<AdminOAuth2Client[]> {
-  return allPages<{ clients: AdminOAuth2Client[] }, AdminOAuth2Client>(
+export async function listAllAdminOAuth2Clients(): Promise<AdminOAuth2ClientResponse[]> {
+  return allPages<{ clients: AdminOAuth2ClientResponse[] }, AdminOAuth2ClientResponse>(
     '/api/admin/v1/clients',
     (body) => body.clients,
   )
 }
 
-export async function listAllAdminApplications(): Promise<AdminApplication[]> {
-  return allPages<{ applications: AdminApplication[] }, AdminApplication>(
+export async function listAllAdminApplications(): Promise<AdminApplicationResponse[]> {
+  return allPages<{ applications: AdminApplicationResponse[] }, AdminApplicationResponse>(
     '/api/admin/v1/applications',
     (body) => body.applications,
   )
@@ -2984,49 +2564,14 @@ export async function getAgentAccessSummary(agentID: string): Promise<AgentAcces
   )
 }
 
-export type EntraFederationDomainSummary = EntraDomainFederation & {
-  verification: EntraFederationVerification
-}
-
-export type EntraFederationDomains = {
-  entra_tenant_id: string
-  domains: EntraFederationDomainSummary[]
-}
-
 // listEntraFederationDomains は、Microsoft Entra ID のアプリの Entra のテナント ID と、連携したドメインを返す。
 export async function listEntraFederationDomains(
   applicationID: string,
-): Promise<EntraFederationDomains> {
-  const body = await request<{
-    entra_tenant_id: string
-    domains: EntraFederationDomainSummary[] | null
-  }>(entraDomainsPath(applicationID))
+): Promise<ListEntraFederationDomainsHttpResponse> {
+  const body = await request<ListEntraFederationDomainsHttpResponse>(
+    entraDomainsPath(applicationID),
+  )
   return { entra_tenant_id: body.entra_tenant_id, domains: body.domains ?? [] }
-}
-
-export type EntraCertificateSummary = { sha256_thumbprint: string; not_after: string }
-
-export type EntraPowerShellProcedure = {
-  connect: string
-  connect_read_only: string
-  backup: string
-  compare: string
-  apply: string
-  read_back: string
-}
-
-export type EntraFederationDomainDetail = {
-  domain: EntraDomainFederation
-  profile: EntraFederationProfile
-  reply_url: string
-  powershell: Record<string, string>
-  commands: { create: string; update: string }
-  procedure: EntraPowerShellProcedure
-  scripts: { apply: string; verify: string }
-  certificates: { signing: EntraCertificateSummary; next?: EntraCertificateSummary }
-  verification: EntraFederationVerification
-  known_limitations: { code: 'hybrid_join_not_supported' }[]
-  unfederated_source_users?: { user_count: number; sample_usernames: string[] }
 }
 
 function entraDomainsPath(applicationID: string): string {
@@ -3040,24 +2585,18 @@ function entraDomainPath(applicationID: string, domain: string, suffix = ''): st
 export async function getEntraFederationDomain(
   applicationID: string,
   domain: string,
-): Promise<EntraFederationDomainDetail> {
+): Promise<EntraFederationDomainHttpResponse> {
   return request(entraDomainPath(applicationID, domain))
 }
 
 export async function registerMicrosoft365Application(
   csrfToken: string,
   entraTenantID: string,
-): Promise<{ application_id: string }> {
+): Promise<Microsoft365ApplicationResponse> {
   return request(
     '/api/admin/v1/applications/microsoft-365',
     adminRequest(csrfToken, 'POST', { entra_tenant_id: entraTenantID }),
   )
-}
-
-export type RemoveEntraFederationDomainResponse = {
-  domain: string
-  remaining_domains: string[]
-  confirmed_by: 'realm_discovery' | 'observation'
 }
 
 // removeEntraFederationDomain は一つのドメインを解除する。サーバーが Microsoft のレルム探索で、Entra が
@@ -3076,17 +2615,11 @@ export async function recordEntraFederationObservation(
   applicationID: string,
   domain: string,
   observation: unknown,
-): Promise<{ verification: EntraFederationVerification }> {
+): Promise<RecordEntraFederationObservationHttpResponse> {
   return request(
     entraDomainPath(applicationID, domain, '/observations'),
     adminRequest(csrfToken, 'POST', observation),
   )
-}
-
-export type UserRisk = {
-  level: 'none' | 'low' | 'medium' | 'high'
-  reasons: ('leaked_credentials' | 'admin_confirmed_compromised')[]
-  updated_at?: string
 }
 
 export async function getUserRisk(userID: string): Promise<UserRisk> {

@@ -1,12 +1,12 @@
+import type { AdminConsentResponse } from '../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { listAdminAgentDelegations } from '../../api/admin'
 import { request } from '../../api/core'
 import { AdminConsentsPage } from '../../features/admin-consents/AdminConsentsPage'
-import type { AdminConsent } from '../../types'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
-type AdminConsentListResponse = { consents: AdminConsent[] }
+type AdminConsentListResponse = { consents: AdminConsentResponse[] }
 
 export const Route = createFileRoute('/admin/consents')({
   loader: async ({ location }) => {

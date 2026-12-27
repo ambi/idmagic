@@ -1,10 +1,10 @@
+import type { DynamicGroupRule } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { DynamicRuleEditor } from './DynamicRuleEditor'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
-import type { DynamicGroupRule } from '../../types'
 
 const t = adminGroupsDictionary.en
 

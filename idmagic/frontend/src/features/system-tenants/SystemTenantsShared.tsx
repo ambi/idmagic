@@ -1,3 +1,4 @@
+import type { TenantSummaryResponse } from '../../types'
 import { IconBan, IconCheck } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, setAdminTenantDisabled } from '../../api'
@@ -5,10 +6,9 @@ import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Button } from '../../components/ui/button'
 import { createFormatters, useDictionary } from '../../lib/i18n'
-import type { AdminTenant } from '../../types'
 import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 
-export function StatusBadge({ status }: { status: AdminTenant['status'] }) {
+export function StatusBadge({ status }: { status: TenantSummaryResponse['status'] }) {
   return status === 'active' ? (
     <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
       active
@@ -104,7 +104,7 @@ export function TenantStatusDialog({
   onClose,
   onChanged,
 }: {
-  tenant: AdminTenant
+  tenant: TenantSummaryResponse
   csrfToken: string
   onClose: () => void
   onChanged: (notice: string) => Promise<void> | void
@@ -153,7 +153,7 @@ export function TenantStatusButton({
   busy,
   onClick,
 }: {
-  tenant: AdminTenant
+  tenant: TenantSummaryResponse
   busy: boolean
   onClick: () => void
 }) {

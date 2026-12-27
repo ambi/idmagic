@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminAgentsPage } from './AdminAgentsListPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminAgent } from '../../types'
 
 const t = adminAgentsDictionary.en
 const tCommon = commonDictionary.en
@@ -23,7 +23,7 @@ const response = (status: number, body: unknown = {}, headers: Record<string, st
   }),
 })
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-1',
   name: 'invoice-bot',

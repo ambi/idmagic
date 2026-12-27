@@ -1,3 +1,4 @@
+import type { AdminSettingsResponse } from '../../types'
 import { IconPencil } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { AuthenticationAPIError, updateAdminSettings } from '../../api'
@@ -10,7 +11,6 @@ import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { formSchema, integerInRange, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminSettings } from '../../types'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { ReadSetting } from './AdminSettingsShared'
 
@@ -44,8 +44,8 @@ export function TrustedDeviceTab({
   onSaved,
 }: {
   csrfToken: string
-  settings: AdminSettings
-  onSaved: (next: AdminSettings) => void
+  settings: AdminSettingsResponse
+  onSaved: (next: AdminSettingsResponse) => void
 }) {
   const t = useDictionary(adminSettingsDictionary)
   const ceilingDays = daysFromSeconds(settings.trusted_device_max_age_seconds_ceiling)

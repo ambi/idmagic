@@ -1,3 +1,4 @@
+import type { AccountSession, UserSignInActivity } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -9,7 +10,6 @@ import {
   accountActivityMethodSummary,
   formatAccountActivityDateTime,
 } from './AccountActivityPage'
-import type { AccountSession, AccountSignInActivity } from '../../types'
 import { accountActivityDictionary } from './AccountActivityPage.i18n'
 
 const t = accountActivityDictionary.en
@@ -159,7 +159,7 @@ describe('SessionsSection', () => {
 })
 
 describe('ActivityHistorySection', () => {
-  const activity: AccountSignInActivity = {
+  const activity: UserSignInActivity = {
     occurred_at: '2026-01-01T00:00:00Z',
     amr: ['pwd', 'otp'],
   }

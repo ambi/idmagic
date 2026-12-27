@@ -1,8 +1,8 @@
+import type { TenantBrandingResponse } from '../types'
 import type { CSSProperties } from 'react'
-import type { Branding } from '../types'
 import { isValidHexColor } from './tenantBranding'
 
-export function adminThemeStyle(branding: Branding): CSSProperties {
+export function adminThemeStyle(branding: TenantBrandingResponse): CSSProperties {
   const primary = validColor(branding.primary_color, '#020617')
   const accent = validColor(branding.accent_color, '#0f6f65')
   const surface = `#${channels(accent)

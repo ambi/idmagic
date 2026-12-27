@@ -1,3 +1,11 @@
+import type {
+  AdminUserResponse,
+  AttributeValue,
+  GroupSummaryResponse,
+  SessionRecord,
+  UserAttributeDef,
+  UserGroupsResponse,
+} from '../../types'
 import {
   IconDeviceLaptop,
   IconShield,
@@ -29,14 +37,6 @@ import {
 } from '../../lib/i18n/domainLabels.i18n'
 import { attributeGroupKey, attributeGroupTitle, cn } from '../../lib/utils'
 import { REQUIRED_ACTIONS, requiredActionLabel } from '../../types'
-import type {
-  AdminGroup,
-  AdminSessionRecord,
-  AdminUser,
-  AdminUserGroups,
-  AttributeValue,
-  UserAttributeDef,
-} from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import { daysUntil, formatDateTime, RoleList } from './AdminUsersPrimitives'
 
@@ -77,7 +77,7 @@ export function UserRequiredActionsSection({
   busy,
   onToggle,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   busy: boolean
   onToggle?: (action: string, present: boolean) => void
 }) {
@@ -157,13 +157,13 @@ const sectionHeadingClassName: Record<SectionVariant, string> = {
 // UserGroups は ListUserGroups の結果を、ロールの節とグループの節が共有する形で持つ。
 // グループの所属を変えるとロールの出どころも変わるため、両方の節が同じ取得を読む。
 export type UserGroups = {
-  data: AdminUserGroups | null
+  data: UserGroupsResponse | null
   error: string
   reload: () => Promise<void>
 }
 
 export function useUserGroups(userId: string): UserGroups {
-  const [data, setData] = useState<AdminUserGroups | null>(null)
+  const [data, setData] = useState<UserGroupsResponse | null>(null)
   const [error, setError] = useState('')
   const t = useDictionary(adminUsersDictionary)
 
@@ -196,7 +196,7 @@ export type UserRoleRow = {
 // 下書きでは、取得時の role_sources.direct が保存前の変更を反映しないためである。
 export function userRoleRows(
   directRoles: string[],
-  data: AdminUserGroups | null,
+  data: UserGroupsResponse | null,
   otherRoles: string[] = [],
 ): UserRoleRow[] {
   const sources = new Map(data?.role_sources?.map((source) => [source.role, source]))
@@ -221,7 +221,7 @@ function groupURL(groupId: string) {
 
 // membershipKindLabel は所属の種類を示す。外部から同期したグループは種類に関わらず
 // 利用者の画面から外せないため、取り込み元を動的な規則より先に判定する。
-function membershipKindLabel(group: AdminGroup, t: AdminUsersDictionary) {
+function membershipKindLabel(group: GroupSummaryResponse, t: AdminUsersDictionary) {
   if (group.scim_source) return t.membershipExternal.replace('{source}', group.scim_source)
   return group.membership_type === 'dynamic' ? t.membershipDynamic : t.membershipManual
 }
@@ -260,11 +260,11 @@ export function UserRolesSection({
   user,
   groups,
   variant = 'section',
-  directRoles = user.roles,
+  directRoles = user.roles ?? [],
   onRemoveDirectRole,
   children,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   groups: UserGroups
   variant?: SectionVariant
   directRoles?: string[]
@@ -352,7 +352,7 @@ export function UserGroupsSection({
   variant = 'section',
   allowEditing = true,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   csrfToken: string
   groups: UserGroups
   variant?: SectionVariant
@@ -437,7 +437,7 @@ export function UserGroupsSection({
                 </span>
               </span>
               <span className="flex items-center gap-2">
-                <RoleList roles={group.roles} />
+                <RoleList roles={group.roles ?? []} />
                 {allowEditing ? (
                   <Button
                     type="button"
@@ -524,7 +524,7 @@ function AdminSessionRow({
   busy,
   onRevoke,
 }: {
-  session: AdminSessionRecord
+  session: SessionRecord
   busy: boolean
   onRevoke?: () => void
 }) {
@@ -567,12 +567,12 @@ export function UserSessionsSection({
   variant = 'section',
   allowEditing = true,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   csrfToken: string
   variant?: SectionVariant
   allowEditing?: boolean
 }) {
-  const [sessions, setSessions] = useState<AdminSessionRecord[] | null>(null)
+  const [sessions, setSessions] = useState<SessionRecord[] | null>(null)
   const [error, setError] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [busyAll, setBusyAll] = useState(false)
@@ -684,7 +684,7 @@ export function UserSessionsSection({
 
 // PendingDeletionNotice は削除予約中のユーザーに、猶予残日数と自動完全削除の
 // 予定を伝える amber バナー。復元動線 (メニューの「アカウントを復元」) を促す。
-export function PendingDeletionNotice({ user }: { user: AdminUser }) {
+export function PendingDeletionNotice({ user }: { user: AdminUserResponse }) {
   const remaining = daysUntil(user.purge_after)
   const t = useDictionary(adminUsersDictionary)
   const { locale } = useLocale()

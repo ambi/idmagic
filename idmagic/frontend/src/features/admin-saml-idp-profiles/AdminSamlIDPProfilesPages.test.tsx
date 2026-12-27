@@ -1,8 +1,8 @@
+import type { SamlIdentityProviderProfileAdminResponse } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminSamlIDPProfile } from '../../types'
 import { AdminSamlIDPProfileCreatePage } from './AdminSamlIDPProfileCreatePage'
 import { AdminSamlIDPProfileDetailPage } from './AdminSamlIDPProfileDetailPage'
 import { AdminSamlIDPProfileEditPage } from './AdminSamlIDPProfileEditPage'
@@ -18,7 +18,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const defaultProfile: AdminSamlIDPProfile = {
+const defaultProfile: SamlIdentityProviderProfileAdminResponse = {
   profile: {
     tenant_id: 'tenant-1',
     profile_id: 'default',
@@ -37,7 +37,7 @@ const defaultProfile: AdminSamlIDPProfile = {
   service_provider_count: 2,
 }
 
-const partnerProfile: AdminSamlIDPProfile = {
+const partnerProfile: SamlIdentityProviderProfileAdminResponse = {
   ...defaultProfile,
   profile: {
     ...defaultProfile.profile,

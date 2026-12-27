@@ -1,7 +1,7 @@
+import type { AgentInventoryFinding } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { getAgentInventory, listAgentObservations } from '../../../api'
 import { AdminAgentInventoryPage } from '../../../features/admin-agents/AdminAgentInventoryPage'
-import type { AgentInventoryFinding } from '../../../types'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 

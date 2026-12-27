@@ -1,3 +1,8 @@
+import type {
+  AdminApplicationResponse,
+  ProvisioningAuthMethod,
+  ProvisioningCredentialInput,
+} from '../../types'
 import { IconCloudUpload } from '@tabler/icons-react'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -9,13 +14,11 @@ import {
   provisioningDictionary,
   type ProvisioningDictionary,
 } from './AdminApplicationProvisioning.i18n'
-import type { AdminApplication, ProvisioningAuthMethod } from '../../types'
-import type { ProvisioningCredentialInput } from '../../api'
 
 // service (M2M) アプリはログイン画面・利用者を持たないため、対象範囲 (scope) が
 // 常に空集合になり出す意味を持たない。Application 詳細ページの導線ボタンとして
 // 提供し、ページ側の行数予算 (ui-page-lines) を圧迫しないよう単独 export にする。
-export function ProvisioningNavButton({ app }: { app: AdminApplication }) {
+export function ProvisioningNavButton({ app }: { app: AdminApplicationResponse }) {
   const t = useDictionary(provisioningDictionary)
   if (app.kind === 'service') return null
   return (

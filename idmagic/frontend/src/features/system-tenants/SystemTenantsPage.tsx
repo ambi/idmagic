@@ -1,3 +1,4 @@
+import type { TenantSummaryResponse } from '../../types'
 import { IconEye, IconPencil, IconPlus, IconRefresh } from '@tabler/icons-react'
 import { useState } from 'react'
 import { listAdminTenants } from '../../api'
@@ -7,7 +8,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminTenant } from '../../types'
 import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 import {
   StatusBadge,
@@ -27,10 +27,10 @@ export function SystemTenantsPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  tenants: AdminTenant[]
+  tenants: TenantSummaryResponse[]
 }) {
   const [tenants, setTenants] = useState(initial)
-  const [statusTarget, setStatusTarget] = useState<AdminTenant | null>(null)
+  const [statusTarget, setStatusTarget] = useState<TenantSummaryResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -99,9 +99,9 @@ export function TenantTable({
   busy,
   onChangeStatus,
 }: {
-  tenants: AdminTenant[]
+  tenants: TenantSummaryResponse[]
   busy: boolean
-  onChangeStatus: (tenant: AdminTenant) => void
+  onChangeStatus: (tenant: TenantSummaryResponse) => void
 }) {
   const t = useDictionary(systemTenantsDictionary)
   if (tenants.length === 0) {

@@ -18,7 +18,7 @@ import {
   when,
 } from '../../lib/form'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { WorkloadTrustBundle, WorkloadTrustBundleProfile } from '../../types'
+import type { WorkloadTrustBundleProfile, WorkloadTrustBundleResponse } from '../../types'
 import { type Dictionary, parseAudiences, parseInlineJwks } from './presentation'
 
 export function listURL(): string {
@@ -69,7 +69,7 @@ export const emptyBundleForm: BundleFormState = {
 
 // toBundleForm は既存の信頼バンドルを編集フォームへ写す。inline JWKS の本体は API が
 // 返さないため、jwks は常に空から始まる (空のまま送れば現状維持になる)。
-export function toBundleForm(bundle: WorkloadTrustBundle): BundleFormState {
+export function toBundleForm(bundle: WorkloadTrustBundleResponse): BundleFormState {
   return {
     name: bundle.name,
     profile: bundle.profile,

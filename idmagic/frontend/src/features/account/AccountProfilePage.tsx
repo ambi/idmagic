@@ -1,3 +1,4 @@
+import type { AccountProfileResponse } from '../../types'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateAccountProfile } from '../../api'
 import { useDictionary } from '../../lib/i18n'
@@ -8,7 +9,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import type { AccountProfile } from '../../types'
 import {
   type AttributeDraft,
   draftFromProfile,
@@ -26,7 +26,7 @@ export function AccountProfilePage({
   isAdmin,
 }: {
   csrfToken: string
-  profile: AccountProfile
+  profile: AccountProfileResponse
   isAdmin: boolean
 }) {
   const t = useDictionary(accountProfileDictionary)
@@ -50,7 +50,7 @@ export function AccountProfilePresentation({
   notice,
   onDismissNotice,
 }: {
-  profile: AccountProfile
+  profile: AccountProfileResponse
   isAdmin: boolean
   notice: string
   onDismissNotice: () => void
@@ -126,7 +126,7 @@ export function AccountProfileEditPage({
   isAdmin,
 }: {
   csrfToken: string
-  profile: AccountProfile
+  profile: AccountProfileResponse
   isAdmin: boolean
 }) {
   const t = useDictionary(accountProfileDictionary)
@@ -142,7 +142,7 @@ export function AccountProfileEditPage({
     setSaving(true)
     setError('')
     try {
-      const nextAttributes: AccountProfile['attributes'] = {}
+      const nextAttributes: AccountProfileResponse['attributes'] = {}
       for (const def of profile.editable_attributes) {
         const value = textToValue(def, attributes[def.key] ?? '')
         if (value) {
@@ -196,7 +196,7 @@ export function AccountProfileEditPresentation({
   onAttributeChange,
   onSubmit,
 }: {
-  profile: AccountProfile
+  profile: AccountProfileResponse
   isAdmin: boolean
   name: string
   givenName: string

@@ -1,14 +1,16 @@
+import type { GroupSummaryResponse } from '../../types'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminGroup } from '../../types'
 import { GroupRoleDelegationPanel } from './GroupRoleDelegationPanel'
 import { groupRoleDelegationDictionary } from './GroupRoleDelegationPanel.i18n'
 
 const t = groupRoleDelegationDictionary.en
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'automatic',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant',
   name: 'Automatic',
   roles: ['catalog:read'],
@@ -63,7 +65,7 @@ it('shows stale approval and disables approval while editing roles', async () =>
       group={{
         ...group,
         role_delegation: {
-          roles: group.roles,
+          roles: group.roles ?? [],
           expression: 'old expression',
           approved_by: 'admin',
           approved_at: group.created_at,

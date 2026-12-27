@@ -1,3 +1,9 @@
+import type {
+  AgentInventoryEntry,
+  AgentInventoryFinding,
+  AgentInventoryResponse,
+  AgentObservationEntry,
+} from '../../types'
 import { IconArrowLeft, IconRobot } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { tenantURL } from '../../api'
@@ -8,12 +14,6 @@ import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
-import type {
-  AgentInventory,
-  AgentInventoryEntry,
-  AgentInventoryFinding,
-  AgentObservation,
-} from '../../types'
 import { adminAgentInventoryDictionary } from './AdminAgentInventoryPage.i18n'
 import { OwnerLabel, StatusBadge } from './AdminAgentsShared'
 import { AgentObservationsPanel } from './AgentObservationsPanel'
@@ -63,9 +63,9 @@ export function AdminAgentInventoryPage({
   onFilter,
 }: {
   actorUsername?: string
-  inventory: AgentInventory
+  inventory: AgentInventoryResponse
   csrfToken: string
-  observations: AgentObservation[]
+  observations: AgentObservationEntry[]
   finding?: AgentInventoryFinding
   onFilter: (filter: { finding?: AgentInventoryFinding; dormantDays?: number }) => void
 }) {

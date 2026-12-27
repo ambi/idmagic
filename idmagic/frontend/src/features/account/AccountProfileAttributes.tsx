@@ -1,3 +1,4 @@
+import type { AccountProfileResponse, AttributeValue, UserAttributeDef } from '../../types'
 import type { ReactNode } from 'react'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -7,13 +8,12 @@ import {
   type DomainLabelsDictionary,
 } from '../../lib/i18n/domainLabels.i18n'
 import { attributeGroupKey, attributeGroupTitle, attributeLabel } from '../../lib/utils'
-import type { AccountProfile, AttributeValue, UserAttributeDef } from '../../types'
 import { accountProfileDictionary } from './AccountProfilePage.i18n'
 
 // 編集フォーム上の属性値は文字列で保持し、保存時に AttributeValue へ整形する。
 export type AttributeDraft = Record<string, string>
 
-export function draftFromProfile(profile: AccountProfile): AttributeDraft {
+export function draftFromProfile(profile: AccountProfileResponse): AttributeDraft {
   const draft: AttributeDraft = {}
   for (const def of profile.editable_attributes) {
     const value = profile.attributes[def.key]
@@ -97,7 +97,7 @@ export function ProfileAttributeGroups({
   values,
 }: {
   defs: UserAttributeDef[]
-  values: AccountProfile['attributes']
+  values: AccountProfileResponse['attributes']
 }) {
   const accountT = useDictionary(accountProfileDictionary)
   const { locale } = useLocale()

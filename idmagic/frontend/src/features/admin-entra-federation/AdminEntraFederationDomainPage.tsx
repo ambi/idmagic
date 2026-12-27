@@ -1,8 +1,8 @@
+import type { EntraFederationDomainHttpResponse, EntraFederationVerification } from '../../types'
 import { IconArrowLeft, IconCopy, IconKey, IconPencil, IconUnlink } from '@tabler/icons-react'
 import { type ChangeEvent, type FormEvent, type ReactNode, useState } from 'react'
 import {
   AuthenticationAPIError,
-  type EntraFederationDomainDetail,
   recordEntraFederationObservation,
   removeEntraFederationDomain,
 } from '../../api'
@@ -18,7 +18,6 @@ import { formSchema, requiredJson, useForm } from '../../lib/form'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import type { Locale } from '../../lib/i18n/locale'
-import type { EntraFederationVerification } from '../../types'
 import {
   adminEntraFederationDictionary,
   type AdminEntraFederationDictionary,
@@ -50,7 +49,7 @@ export function AdminEntraFederationDomainPage({
   csrfToken: string
   actorUsername?: string
   applicationID: string
-  detail: EntraFederationDomainDetail
+  detail: EntraFederationDomainHttpResponse
   // assigned は、アプリに割り当てが一つ以上あるかである。ないまま適用すると全員が締め出される。
   assigned?: boolean
 }) {
@@ -340,7 +339,7 @@ function RemovalSection({
 }: {
   csrfToken: string
   applicationID: string
-  detail: EntraFederationDomainDetail
+  detail: EntraFederationDomainHttpResponse
   onCopy: (value: string) => Promise<void>
 }) {
   const t = useDictionary(adminEntraFederationDictionary)

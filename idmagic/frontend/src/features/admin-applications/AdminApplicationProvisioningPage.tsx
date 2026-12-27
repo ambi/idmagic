@@ -1,3 +1,4 @@
+import type { GroupSummaryResponse, ProvisioningConnection } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AdminShell } from '../../components/AdminShell'
@@ -10,7 +11,6 @@ import { TasksPanel } from './AdminApplicationProvisioningTasks'
 import { OnDemandAndResyncPanel } from './AdminApplicationProvisioningOnDemand'
 import { ConnectionSettingsForm } from './AdminApplicationProvisioningSettings'
 import { ConnectionStatusPanel, TestConnectionPanel } from './AdminApplicationProvisioningStatus'
-import type { AdminGroup, ProvisioningConnection } from '../../types'
 
 export function AdminApplicationProvisioningPage({
   csrfToken,
@@ -25,7 +25,7 @@ export function AdminApplicationProvisioningPage({
   applicationID: string
   applicationName: string
   initialConnection: ProvisioningConnection | null
-  groups?: AdminGroup[]
+  groups?: GroupSummaryResponse[]
 }) {
   const t = useDictionary(provisioningDictionary)
   const [connection, setConnection] = useState(initialConnection)

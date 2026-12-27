@@ -1,10 +1,10 @@
+import type { AdminAuditEventResponse } from '../../types'
 import { listAdminAuditEvents } from '../../api'
-import type { AdminAuditEvent } from '../../types'
 
 const RECENT_REJECTION_LIMIT = 50
 
 export type RejectionWindow = {
-  events: AdminAuditEvent[]
+  events: AdminAuditEventResponse[]
   unavailable: boolean
   // truncated は取得窓を使い切ったこと、すなわち「これより古い拒否がまだある」ことを表す。
   truncated: boolean

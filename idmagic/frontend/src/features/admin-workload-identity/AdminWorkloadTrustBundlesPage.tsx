@@ -1,12 +1,17 @@
 import { IconPlus, IconShieldCheck } from '@tabler/icons-react'
 import { useState } from 'react'
 import { listWorkloadTrustBundles } from '../../api/admin'
-import { getWagSettings, listWagProviders, type WagProvider, type WagSettings } from '../../api/wag'
+import { getWagSettings, listWagProviders } from '../../api/wag'
 import { AdminShell } from '../../components/AdminShell'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminAuditEvent, WorkloadTrustBundle } from '../../types'
+import type {
+  AdminAuditEventResponse,
+  WagProviderResponse,
+  WagSettings,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import { AgentsTabs } from '../admin-agents/AgentsTabs'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { wagDictionary } from './Wag.i18n'
@@ -31,10 +36,10 @@ export function AdminWorkloadTrustBundlesPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  trustBundles: WorkloadTrustBundle[]
-  wagProviders: WagProvider[]
+  trustBundles: WorkloadTrustBundleResponse[]
+  wagProviders: WagProviderResponse[]
   wagSettings: WagSettings
-  rejectionEvents: AdminAuditEvent[]
+  rejectionEvents: AdminAuditEventResponse[]
   rejectionsUnavailable?: boolean
   rejectionsTruncated?: boolean
 }) {

@@ -1,3 +1,4 @@
+import type { GroupMemberResponse, GroupSummaryResponse } from '../../types'
 import {
   IconAlertTriangle,
   IconTrash,
@@ -23,7 +24,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminGroup, AdminGroupMember } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 import { GroupAgentMembersSection } from './GroupAgentMembersSection'
 
@@ -37,7 +37,7 @@ export function GroupDetailCard({
   allowEditing = true,
   onDeleted,
 }: {
-  group: AdminGroup | null
+  group: GroupSummaryResponse | null
   csrfToken: string
   busy: boolean
   detailHref?: string
@@ -186,7 +186,7 @@ export function GroupDetailCard({
             {t.rolesLabel}
           </dt>
           <dd className="mt-1 flex flex-wrap gap-1.5">
-            {group.roles.length > 0 ? (
+            {group.roles?.length ? (
               group.roles.map((role) => (
                 <span
                   key={role}
@@ -234,7 +234,7 @@ export function GroupDetailCard({
 // メンバーの追加・除外の操作 UI は出さず、読み取り表示のみとする。実際のメンバー
 // 編集は専用の編集画面 (allowEditing=true) から行う (policy #1)。
 type MembersSectionProps = {
-  group: AdminGroup
+  group: GroupSummaryResponse
   csrfToken: string
   allowEditing?: boolean
 }
@@ -249,7 +249,7 @@ export function GroupMembersSection(props: MembersSectionProps) {
 }
 
 function GroupUserMembersSection({ group, csrfToken, allowEditing = true }: MembersSectionProps) {
-  const [members, setMembers] = useState<AdminGroupMember[]>([])
+  const [members, setMembers] = useState<GroupMemberResponse[]>([])
   const [addSub, setAddSub] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

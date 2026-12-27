@@ -1,8 +1,8 @@
+import type { DirectoryConnector, IngestionRunSummary } from '../../types'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { DirectoryConnector, IngestionRunSummary } from '../../types'
 import { AdminDirectoryConnectorDetailPage } from './AdminDirectoryConnectorDetailPage'
 import { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 
@@ -21,6 +21,7 @@ const connector = (overrides: Partial<DirectoryConnector> = {}): DirectoryConnec
   status: 'active',
   created_at: '2026-10-31T00:00:00Z',
   key_id: 'kid-1',
+  delegated_authentication_enabled: false,
   accidental_deletion_count_threshold: 500,
   accidental_deletion_percent_threshold: 20,
   ...overrides,

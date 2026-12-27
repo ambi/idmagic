@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse } from '../../types'
 import { IconListSearch, IconPlus, IconRobot } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { AuthenticationAPIError, listAdminAgentsPage, tenantURL } from '../../api'
@@ -9,7 +10,6 @@ import { PageNavigation, type PageNavigationData } from '../../components/ui/pag
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminAgent } from '../../types'
 import { AgentDetailCard } from './AdminAgentDetailCard'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { approvalText, OwnerLabel, StatusBadge } from './AdminAgentsShared'
@@ -33,7 +33,7 @@ export function AdminAgentsPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  agents: AdminAgent[]
+  agents: AgentSummaryResponse[]
   pagination?: PageNavigationData
   cursor?: string
   hasFirst?: boolean

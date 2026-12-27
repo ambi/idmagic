@@ -1,5 +1,6 @@
+import type { AuditExport } from '../../types'
 import { useEffect, useState } from 'react'
-import type { AdminAuditEventsSearchParams, AuditExport, AuditExportClient } from '../../api'
+import type { AdminAuditEventsSearchParams, AuditExportClient } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'

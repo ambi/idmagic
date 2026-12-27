@@ -7,7 +7,11 @@ import { AdminAgentCreatePage } from './AdminAgentCreatePage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { workloadIdentityFieldsDictionary } from './workloadIdentityFields.i18n'
-import type { AdminAgent, McpResourceServer, WorkloadTrustBundle } from '../../types'
+import type {
+  AgentSummaryResponse,
+  McpResourceServerResponse,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 
 const t = adminAgentsDictionary.en
 
@@ -17,7 +21,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-1',
   name: 'invoice-bot',
@@ -31,13 +35,15 @@ const agent: AdminAgent = {
 const flow = agentCreateFlowDictionary.en
 const wi = workloadIdentityFieldsDictionary.en
 
-const server: McpResourceServer = {
+const server: McpResourceServerResponse = {
   tenant_id: 'tenant-1',
   id: 'server-1',
   resource: 'https://docs.example/mcp',
   name: 'Docs MCP',
   scopes: ['mcp'],
   state: 'active',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 }
@@ -573,11 +579,11 @@ async function startWorkload(name: string) {
   fireEvent.click(screen.getByLabelText(wi.methodLabel))
 }
 
-function trustBundle(patch: Partial<WorkloadTrustBundle>): WorkloadTrustBundle {
+function trustBundle(patch: Partial<WorkloadTrustBundleResponse>): WorkloadTrustBundleResponse {
   return githubBundle({ name: 'Provider', issuer: undefined, ...patch })
 }
 
-function githubBundle(patch: Partial<WorkloadTrustBundle>): WorkloadTrustBundle {
+function githubBundle(patch: Partial<WorkloadTrustBundleResponse>): WorkloadTrustBundleResponse {
   return {
     id: 'tb-gh',
     tenant_id: 'tenant-1',
@@ -608,7 +614,7 @@ function fillGitHub() {
 // workloadFetch は登録の各段階に応答し、呼び出しを記録する。bundles は一覧が返す信頼設定である。
 // github を省くと、GitHub のリポジトリの取得を失敗させる。
 function workloadFetch(
-  bundles: WorkloadTrustBundle[] | (() => WorkloadTrustBundle[]),
+  bundles: WorkloadTrustBundleResponse[] | (() => WorkloadTrustBundleResponse[]),
   github?: Record<string, unknown>,
 ) {
   const calls: { method: string; url: string; body?: Record<string, unknown> }[] = []

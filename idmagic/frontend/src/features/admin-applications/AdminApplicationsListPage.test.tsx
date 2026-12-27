@@ -1,3 +1,4 @@
+import type { AdminApplicationResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminApplicationsPage } from './AdminApplicationsListPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminApplication } from '../../types'
 
 const t = adminApplicationsDictionary.en
 const tCommon = commonDictionary.en
@@ -23,7 +23,7 @@ const response = (status: number, body: unknown = {}, headers: Record<string, st
   }),
 })
 
-const app: AdminApplication = {
+const app: AdminApplicationResponse = {
   id: 'app-1',
   name: 'Payroll',
   kind: 'federated',

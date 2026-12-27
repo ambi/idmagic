@@ -1,3 +1,4 @@
+import type { AgentSignInPolicyResponse, AgentSummaryResponse } from '../../types'
 import {
   IconArrowLeft,
   IconDotsVertical,
@@ -27,7 +28,6 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent, AgentSignInPolicyView } from '../../types'
 import { AgentDetailCard } from './AdminAgentDetailCard'
 import { AgentAccessSection } from './AgentAccessSection'
 import { AgentSignInPolicySection } from './AgentSignInPolicySection'
@@ -45,10 +45,10 @@ export function AdminAgentDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  agent: AdminAgent
+  agent: AgentSummaryResponse
   // 所有者の名前。引けなければ省き、ID のまま表示する。
   ownerName?: string
-  signInPolicy: AgentSignInPolicyView
+  signInPolicy: AgentSignInPolicyResponse
 }) {
   const [agent, setAgent] = useState(initialAgent)
   const [confirmDelete, setConfirmDelete] = useState(false)

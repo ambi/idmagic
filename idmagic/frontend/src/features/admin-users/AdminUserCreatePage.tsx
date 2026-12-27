@@ -1,3 +1,4 @@
+import type { RoleDefinition } from '../../types'
 import { IconArrowLeft, IconUserPlus } from '@tabler/icons-react'
 import { type ChangeEvent, type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, createAdminUser, tenantURL } from '../../api'
@@ -17,7 +18,6 @@ import {
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { RoleDefinition } from '../../types'
 import {
   RoleDefinitionPicker,
   useAdminGrantConfirmation,

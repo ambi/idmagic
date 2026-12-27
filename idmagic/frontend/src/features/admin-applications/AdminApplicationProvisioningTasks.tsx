@@ -1,3 +1,4 @@
+import type { ProvisioningTask, ProvisioningTaskStatus } from '../../types'
 import { IconRefresh } from '@tabler/icons-react'
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -16,7 +17,6 @@ import {
   type ProvisioningDictionary,
 } from './AdminApplicationProvisioning.i18n'
 import { formatDate } from './AdminApplicationProvisioningShared'
-import type { ProvisioningTask, ProvisioningTaskStatus } from '../../types'
 
 function taskStatusOptions(t: ProvisioningDictionary) {
   return [

@@ -1,5 +1,6 @@
+import type { AdminJobResponse } from '../../types'
 import { createFileRoute } from '@tanstack/react-router'
-import { type AdminJob, AuthenticationAPIError, listSystemJobs } from '../../api'
+import { AuthenticationAPIError, listSystemJobs } from '../../api'
 import { SystemJobsPage } from '../../features/admin-jobs/SystemJobsPage'
 import { jobKindsOf } from '../admin/jobs'
 import { requireSystemAccount } from '../-guards'
@@ -10,7 +11,7 @@ export const Route = createFileRoute('/system/jobs')({
     const account = await requireSystemAccount(location.pathname, location.searchStr)
     // 一覧の取得失敗はページ全体を壊さず、ページ内のエラー表示に留める。
     // 認証そのものの失敗は requireSystemAccount 側が扱う。
-    let jobs: AdminJob[] = []
+    let jobs: AdminJobResponse[] = []
     let nextCursor: string | undefined
     let initialError = ''
     try {

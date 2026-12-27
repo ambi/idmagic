@@ -1,15 +1,17 @@
+import type { McpAssignment } from '../types'
 import { describe, expect, it } from 'bun:test'
-import type { RelationTuple } from '../types'
 import { assignmentTuple, MCP_OPERATION_TYPE, mcpAssignments, sameRange } from './mcpAccess'
 
-const tuple = (patch: Partial<RelationTuple> = {}): RelationTuple => ({
-  resource_type: MCP_OPERATION_TYPE,
-  resource_id: 's1',
-  relation: 'use',
-  subject_type: 'user',
-  subject_id: 'u1',
-  ...patch,
-})
+// 契約にない関係の値も渡し、直接の割当だけを読むことを確かめる。
+const tuple = (patch: Partial<Record<keyof McpAssignment, unknown>> = {}) =>
+  ({
+    resource_type: MCP_OPERATION_TYPE,
+    resource_id: 's1',
+    relation: 'use',
+    subject_type: 'user',
+    subject_id: 'u1',
+    ...patch,
+  }) as McpAssignment
 
 describe('MCP server assignments', () => {
   it('reads the direct assignments of one server with their range', () => {

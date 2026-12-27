@@ -1,3 +1,4 @@
+import type { McpAssignment, McpResourceServerResponse } from '../../types'
 import { IconArrowLeft, IconPencil, IconUsersGroup } from '@tabler/icons-react'
 import { AdminShell } from '../../components/AdminShell'
 import { CopyableValue } from '../../components/CopyableValue'
@@ -6,7 +7,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
-import type { McpResourceServer, RelationTuple } from '../../types'
 import { McpClientCommands } from '../mcp-assignments/McpClientCommands'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
@@ -27,8 +27,8 @@ export function AdminMcpResourceServerDetailPage({
   ...assignments
 }: McpServerSubjects & {
   actorUsername?: string
-  server: McpResourceServer
-  tuples: RelationTuple[]
+  server: McpResourceServerResponse
+  tuples: McpAssignment[]
   truncated: boolean
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)

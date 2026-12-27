@@ -1,3 +1,8 @@
+import type {
+  AdminApplicationDetailResponse,
+  AdminApplicationResponse,
+  AppSignInPolicyResponse,
+} from '../../types'
 import { afterEach, beforeEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent } from '@testing-library/react'
@@ -7,7 +12,6 @@ import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.
 import { AdminApplicationEditPage } from './AdminApplicationEditPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { ENTRA_REALM } from '../admin-entra-federation/entraNavigation'
-import type { AdminApplication, AdminApplicationDetail } from '../../types'
 
 const t = adminApplicationsDictionary.en
 const risk = signInRiskRuleDictionary.en
@@ -18,7 +22,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const app: AdminApplication = {
+const app: AdminApplicationResponse = {
   id: 'app-1',
   name: 'Payroll',
   kind: 'federated',
@@ -32,7 +36,17 @@ const app: AdminApplication = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const detail: AdminApplicationDetail = { application: app }
+const inheritedPolicy: AppSignInPolicyResponse = {
+  policy: { application_id: 'app-1', rules: [], created_at: '', updated_at: '' },
+  tenant_default: { tenant_id: 'tenant-1', rules: [], created_at: '', updated_at: '' },
+  effective_rules: [],
+  weaker_than_default: false,
+}
+
+const detail: AdminApplicationDetailResponse = {
+  application: app,
+  sign_in_policy: inheritedPolicy,
+}
 
 describe('AdminApplicationEditPage', () => {
   const originalLocation = window.location
@@ -67,7 +81,8 @@ describe('AdminApplicationEditPage', () => {
       Promise.resolve(response(200, { assignments: [], categories: [], groups: [], users: [] })),
     )
     stubGlobal('fetch', fetchMock)
-    const oidcDetail: AdminApplicationDetail = {
+    const oidcDetail: AdminApplicationDetailResponse = {
+      sign_in_policy: inheritedPolicy,
       application: app,
       oidc: {
         client_id: 'client-1',
@@ -84,6 +99,7 @@ describe('AdminApplicationEditPage', () => {
         secret_credentials: [],
         sub_source_attribute: '',
         rules: [],
+        mcp_entitlement_resource_ids: [],
       },
     }
     await renderWithRouter(<AdminApplicationEditPage csrfToken="csrf" detail={oidcDetail} />)
@@ -127,6 +143,7 @@ describe('AdminApplicationEditPage', () => {
       <AdminApplicationEditPage
         csrfToken="csrf"
         detail={{
+          sign_in_policy: inheritedPolicy,
           application: app,
           oidc: {
             client_id: 'client-1',
@@ -153,6 +170,8 @@ describe('AdminApplicationEditPage', () => {
           resource: `https://${id}.example/mcp`,
           scopes: [],
           state: 'active',
+          access_token_ttl_seconds: 300,
+          dpop_bound_access_tokens_required: false,
           created_at: app.created_at,
           updated_at: app.updated_at,
         }))}
@@ -187,7 +206,8 @@ describe('AdminApplicationEditPage', () => {
   //spec:covers EX-APPLICATION-002-01: 編集画面は `client_id` を通常の OIDC 設定フォームの中に置き、
   // 資格情報の節を同じ保存フォームの外の最上位カードとして分ける。
   it('places client secret management outside the settings form in its own top-level card', async () => {
-    const oidcDetail: AdminApplicationDetail = {
+    const oidcDetail: AdminApplicationDetailResponse = {
+      sign_in_policy: inheritedPolicy,
       application: app,
       oidc: {
         client_id: 'client-1',
@@ -210,6 +230,7 @@ describe('AdminApplicationEditPage', () => {
         ],
         sub_source_attribute: '',
         rules: [],
+        mcp_entitlement_resource_ids: [],
       },
     }
     await renderWithRouter(<AdminApplicationEditPage csrfToken="csrf" detail={oidcDetail} />)
@@ -241,11 +262,12 @@ describe('AdminApplicationEditPage for Microsoft 365', () => {
       <AdminApplicationEditPage
         csrfToken="csrf"
         detail={{
+          sign_in_policy: inheritedPolicy,
           application: { ...app, protocol: { type: 'wsfed', wtrealm: ENTRA_REALM } },
           wsfed: {
             wtrealm: ENTRA_REALM,
             reply_urls: [],
-          } as unknown as AdminApplicationDetail['wsfed'],
+          } as unknown as AdminApplicationDetailResponse['wsfed'],
         }}
       />,
     )
@@ -284,11 +306,12 @@ describe('AdminApplicationEditPage for Microsoft 365', () => {
       <AdminApplicationEditPage
         csrfToken="csrf"
         detail={{
+          sign_in_policy: inheritedPolicy,
           application: { ...app, protocol: { type: 'wsfed', wtrealm: ENTRA_REALM } },
           wsfed: {
             wtrealm: ENTRA_REALM,
             reply_urls: [],
-          } as unknown as AdminApplicationDetail['wsfed'],
+          } as unknown as AdminApplicationDetailResponse['wsfed'],
         }}
         userAttributes={[attribute, { ...attribute, key: 'editable', editable_by_user: true }]}
         directoryConnectors={[
@@ -321,11 +344,10 @@ describe('AdminApplicationEditPage for Microsoft 365', () => {
       Promise.resolve(response(200, { assignments: [], categories: [], groups: [], users: [] })),
     )
     stubGlobal('fetch', fetchMock)
-    const policyDetail: AdminApplicationDetail = {
+    const policyDetail: AdminApplicationDetailResponse = {
       application: app,
       sign_in_policy: {
         policy: {
-          tenant_id: 't',
           application_id: 'app-1',
           created_at: '2026-01-01T00:00:00Z',
           updated_at: '2026-01-01T00:00:00Z',

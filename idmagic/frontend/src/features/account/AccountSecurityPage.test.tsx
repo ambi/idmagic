@@ -1,3 +1,9 @@
+import type {
+  AccountSecurityResponse,
+  RecoveryCodeStatus,
+  TOTPEnrollmentStart,
+  WebAuthnCredentialSummary,
+} from '../../types'
 import { describe, it, expect, beforeAll, afterAll, afterEach, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
@@ -18,12 +24,6 @@ const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui)
 const t = accountSecurityDictionary.en
 const commonT = commonDictionary.en
-import type {
-  AccountSecurity,
-  RecoveryCodeStatus,
-  TotpEnrollmentStart,
-  WebAuthnCredentialSummary,
-} from '../../types'
 
 const response = (status: number, body: unknown = {}) => ({
   ok: status >= 200 && status < 300,
@@ -52,7 +52,7 @@ describe('formatAccountSecurityDateTime', () => {
 })
 
 describe('TotpEnrollmentForm', () => {
-  const enrollment: TotpEnrollmentStart = {
+  const enrollment: TOTPEnrollmentStart = {
     secret: 'SECRET123',
     otpauth_uri: 'otpauth://totp/test',
     account_name: 'taro',
@@ -250,13 +250,13 @@ describe('RecoveryCodesPanel', () => {
 })
 
 describe('AccountSecurityPage', () => {
-  const security: AccountSecurity = {
+  const security: AccountSecurityResponse = {
     totp_enrolled: false,
     factors: [],
     webauthn_credentials: [],
     recovery_codes: { total: 0, remaining: 0 },
   }
-  const enrollment: TotpEnrollmentStart = {
+  const enrollment: TOTPEnrollmentStart = {
     secret: 'SECRET123',
     otpauth_uri: 'otpauth://totp/test',
     account_name: 'taro',
@@ -422,6 +422,7 @@ describe('AccountSecurityPage', () => {
         security={security}
         linkedIdentities={[
           {
+            tenant_id: 'tenant-1',
             provider_id: 'contoso',
             local_user_id: 'user-taro',
             linked_at: '2026-07-27T10:00:00Z',
@@ -526,7 +527,7 @@ describe('AccountSecurityPage', () => {
 })
 
 describe('AccountSecurityPage notification preferences', () => {
-  const security: AccountSecurity = {
+  const security: AccountSecurityResponse = {
     totp_enrolled: false,
     factors: [],
     webauthn_credentials: [],

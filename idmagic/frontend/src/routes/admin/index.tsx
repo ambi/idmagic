@@ -1,12 +1,12 @@
+import type { AdminOAuth2ClientResponse, AdminSettingsResponse } from '../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { listAdminConsents, listAdminUsers } from '../../api'
 import { request } from '../../api/core'
 import { AdminDashboardPage } from '../../features/admin-dashboard/AdminDashboardPage'
-import type { AdminOAuth2Client, AdminSettings } from '../../types'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
-type AdminOAuth2ClientListResponse = { clients: AdminOAuth2Client[] }
+type AdminOAuth2ClientListResponse = { clients: AdminOAuth2ClientResponse[] }
 
 // Dashboard タイル用の一覧 API はどれも大規模テナントで全件取得できない。
 // userCount/clientCount は settings.usage (tenant usage summary、専用の集計クエリ) を優先し、
@@ -22,7 +22,7 @@ export const Route = createFileRoute('/admin/')({
       listAdminUsers(),
       request<AdminOAuth2ClientListResponse>('/api/admin/v1/clients?limit=200'),
       listAdminConsents(),
-      request<AdminSettings>('/api/admin/v1/settings'),
+      request<AdminSettingsResponse>('/api/admin/v1/settings'),
     ])
     const activeUserCount = users.filter((u) => !u.disabled_at).length
     return {

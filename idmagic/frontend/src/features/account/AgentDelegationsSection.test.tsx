@@ -1,16 +1,16 @@
+import type { AccountAgentDelegationResponse } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
-import type { AccountAgentDelegation } from '../../types'
 import { AgentDelegationsSection } from './AgentDelegationsSection'
 import { agentDelegationsDictionary } from './AgentDelegationsSection.i18n'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui, { locale: 'ja' })
 
-const delegation: AccountAgentDelegation = {
+const delegation: AccountAgentDelegationResponse = {
   agent_id: 'agent-1',
   agent_name: 'Order bot',
   owner_name: 'owner',

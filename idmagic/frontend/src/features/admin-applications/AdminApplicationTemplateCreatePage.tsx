@@ -1,11 +1,7 @@
+import type { ApplicationTemplate, ApplicationTemplateInput } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
-import {
-  type ApplicationTemplate,
-  type ApplicationTemplateInput,
-  createApplicationFromTemplate,
-  listApplicationTemplates,
-} from '../../api'
+import { createApplicationFromTemplate, listApplicationTemplates } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'

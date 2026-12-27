@@ -1,6 +1,6 @@
+import type { AdminUserResponse, AgentSummaryResponse, GroupSummaryResponse } from '../../types'
 import { useDictionary } from '../../lib/i18n'
 import { type McpSubject, subjectKey } from '../../lib/mcpAccess'
-import type { AdminAgent, AdminGroup, AdminUser } from '../../types'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
 
 // AssignmentAudience は一覧の区分である。users は「使えるユーザー」（ユーザーと人の Group）、
@@ -9,9 +9,9 @@ export type AssignmentAudience = 'users' | 'agents'
 
 // McpServerSubjects は、割当の主体の名前と種別を引く一覧である。
 export type McpServerSubjects = {
-  users: AdminUser[]
-  groups: AdminGroup[]
-  agents: AdminAgent[]
+  users: AdminUserResponse[]
+  groups: GroupSummaryResponse[]
+  agents: AgentSummaryResponse[]
 }
 
 // useMcpServerSubjects は、割当の主体を一覧の区分に分け、種類と名前を表示の文言にする。

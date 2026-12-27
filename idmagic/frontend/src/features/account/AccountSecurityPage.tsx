@@ -1,3 +1,15 @@
+import type {
+  AccountNotificationCategoryPreference,
+  AccountNotificationPreferences,
+  AccountSecurityResponse,
+  AccountTrustedDevice,
+  AccountTrustedDeviceListResponse,
+  LinkedExternalIdentity,
+  RecoveryCodeStatus,
+  SecurityNotificationCategory,
+  TOTPEnrollmentStart,
+  WebAuthnCredentialSummary,
+} from '../../types'
 import {
   IconAlertTriangle,
   IconArrowRight,
@@ -27,12 +39,6 @@ import {
   startTotpEnrollment,
   tenantURL,
   updateNotificationPreferences,
-  type AccountNotificationCategoryPreference,
-  type AccountNotificationPreferences,
-  type AccountTrustedDevice,
-  type AccountTrustedDevices,
-  type LinkedIdentity,
-  type SecurityNotificationCategory,
 } from '../../api'
 import { AccountShell } from '../../components/AccountShell'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
@@ -42,12 +48,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import type {
-  AccountSecurity,
-  RecoveryCodeStatus,
-  TotpEnrollmentStart,
-  WebAuthnCredentialSummary,
-} from '../../types'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { accountSecurityDictionary } from './AccountSecurityPage.i18n'
 import { LinkedIdentitiesCard } from './LinkedIdentitiesCard'
@@ -69,14 +69,14 @@ export function AccountSecurityPage({
   csrfToken: string
   username: string
   isAdmin: boolean
-  security: AccountSecurity
-  linkedIdentities?: LinkedIdentity[]
-  trustedDevices?: AccountTrustedDevices
+  security: AccountSecurityResponse
+  linkedIdentities?: LinkedExternalIdentity[]
+  trustedDevices?: AccountTrustedDeviceListResponse
   notificationPreferences?: AccountNotificationPreferences
 }) {
   const t = useDictionary(accountSecurityDictionary)
   const [enrolled, setEnrolled] = useState(security.totp_enrolled)
-  const [enrollment, setEnrollment] = useState<TotpEnrollmentStart | null>(null)
+  const [enrollment, setEnrollment] = useState<TOTPEnrollmentStart | null>(null)
   const [enrollCode, setEnrollCode] = useState('')
   const [removeCode, setRemoveCode] = useState('')
   const [busy, setBusy] = useState(false)
@@ -91,7 +91,7 @@ export function AccountSecurityPage({
   )
   const [generatedCodes, setGeneratedCodes] = useState<string[] | null>(null)
   // 記憶済みデバイス。max_age_seconds が 0 のテナントでは節ごと出さない。
-  const [trustedDevices, setTrustedDevices] = useState<AccountTrustedDevices>(
+  const [trustedDevices, setTrustedDevices] = useState<AccountTrustedDeviceListResponse>(
     initialTrustedDevices ?? { devices: [], max_age_seconds: 0 },
   )
   // セキュリティ通知の受信設定。必須の種別はサーバーが mandatory を付けて返す。
@@ -421,7 +421,7 @@ export function TotpEnrollmentForm({
   onCancel,
   onEnrollCodeChange,
 }: {
-  enrollment: TotpEnrollmentStart
+  enrollment: TOTPEnrollmentStart
   enrollCode: string
   busy: boolean
   onConfirm: (event: FormEvent<HTMLFormElement>) => void
@@ -542,7 +542,7 @@ function TotpCard({
   onRemove,
 }: {
   enrolled: boolean
-  enrollment: TotpEnrollmentStart | null
+  enrollment: TOTPEnrollmentStart | null
   enrollCode: string
   removeCode: string
   busy: boolean

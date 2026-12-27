@@ -1,3 +1,4 @@
+import type { McpAssignment } from '../../types'
 import { useRef, useState } from 'react'
 import { writeRelationTuples } from '../../api'
 import {
@@ -8,10 +9,9 @@ import {
   subjectKey,
   subjectOfTuple,
 } from '../../lib/mcpAccess'
-import type { RelationTuple } from '../../types'
 
 // useMcpAssignments は、画面が持つ割当と、一つの差分として書く操作をまとめる (REQ-OAUTH2-119)。
-export function useMcpAssignments(csrfToken: string, initial: RelationTuple[]) {
+export function useMcpAssignments(csrfToken: string, initial: McpAssignment[]) {
   const [tuples, setTuples] = useState(initial)
   const [busy, setBusy] = useState(false)
   const running = useRef(false)

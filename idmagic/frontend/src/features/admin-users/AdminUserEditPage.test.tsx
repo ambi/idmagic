@@ -1,10 +1,14 @@
+import type {
+  AdminUserResponse,
+  RoleDefinition,
+  TenantUserAttributeSchemaResponse,
+} from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserEditPage } from './AdminUserEditPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import type { AdminUser, RoleDefinition, TenantUserAttributeSchema } from '../../types'
 import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminUsersDictionary.en
@@ -30,7 +34,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const emptySchema: TenantUserAttributeSchema = {
+const emptySchema: TenantUserAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   builtin: [],
   attributes: [],
@@ -38,8 +42,9 @@ const emptySchema: TenantUserAttributeSchema = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',
@@ -188,7 +193,7 @@ describe('AdminUserEditPage', () => {
     await waitFor(() => expect(window.location.assign).toHaveBeenCalledWith('/admin/users/user-1'))
     const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH')
     expect(JSON.parse(String(patch?.[1]?.body))).toEqual({
-      roles: ['admin', 'receipts', ...user.roles].sort(),
+      roles: ['admin', 'receipts', ...(user.roles ?? [])].sort(),
     })
   })
 

@@ -1,4 +1,4 @@
-import type { AdminKey, EntraFederationVerification } from '../../types'
+import type { AdminKeyResponse, EntraFederationVerification } from '../../types'
 
 // RolloverEntraDomain は、共有 XML 鍵を信頼する一つの Entra のドメインと、その照合の記録である。
 export type RolloverEntraDomain = {
@@ -13,7 +13,7 @@ export type RolloverEntraDomain = {
 export type RolloverTrust = { id: string; kind: 'wsfed' | 'saml'; label: string }
 
 export type RolloverSnapshot = {
-  keys: AdminKey[]
+  keys: AdminKeyResponse[]
   entraDomains: RolloverEntraDomain[]
   trusts: RolloverTrust[]
 }
@@ -26,21 +26,24 @@ export type ActivationBlocker =
   | { kind: 'trust_unconfirmed'; trust: RolloverTrust }
   | { kind: 'overall_unconfirmed' }
 
-export function activeKey(keys: AdminKey[]): AdminKey | undefined {
+export function activeKey(keys: AdminKeyResponse[]): AdminKeyResponse | undefined {
   return keys.find((key) => key.active)
 }
 
-export function preparedKey(keys: AdminKey[]): AdminKey | undefined {
+export function preparedKey(keys: AdminKeyResponse[]): AdminKeyResponse | undefined {
   return keys.find((key) => key.prepared && !key.active)
 }
 
-export function verifyingKeys(keys: AdminKey[]): AdminKey[] {
+export function verifyingKeys(keys: AdminKeyResponse[]): AdminKeyResponse[] {
   return keys.filter((key) => !key.active && !key.prepared)
 }
 
 // entraConfirmsPrepared は、ドメインの照合が一致し、比べた次の証明書が今の準備済みの鍵であることを確かめる。
 // 一致の状態だけを見ると、取り消した以前の準備済みの鍵で照合した記録を確認済みとして扱ってしまう。
-export function entraConfirmsPrepared(domain: RolloverEntraDomain, prepared: AdminKey): boolean {
+export function entraConfirmsPrepared(
+  domain: RolloverEntraDomain,
+  prepared: AdminKeyResponse,
+): boolean {
   const expected = prepared.certificate_fingerprint_sha256?.toLowerCase()
   return (
     domain.verification.status === 'matched' &&

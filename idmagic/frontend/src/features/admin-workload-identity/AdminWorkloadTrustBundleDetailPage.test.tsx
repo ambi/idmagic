@@ -1,6 +1,10 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
-import type { AdminAgent, AgentWorkloadBinding, WorkloadTrustBundle } from '../../types'
+import type {
+  AgentSummaryResponse,
+  AgentWorkloadBindingResponse,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
@@ -15,7 +19,7 @@ const response = (status: number, body: unknown = {}) => ({
   headers: new Headers(),
 })
 
-const bundle: WorkloadTrustBundle = {
+const bundle: WorkloadTrustBundleResponse = {
   id: 'bundle-1',
   tenant_id: 'tenant-a',
   name: 'prod-cluster',
@@ -30,7 +34,7 @@ const bundle: WorkloadTrustBundle = {
   created_at: '2026-08-16T00:00:00Z',
 }
 
-const binding: AgentWorkloadBinding = {
+const binding: AgentWorkloadBindingResponse = {
   id: 'binding-1',
   tenant_id: 'tenant-a',
   trust_bundle_id: 'bundle-1',
@@ -40,7 +44,7 @@ const binding: AgentWorkloadBinding = {
   created_at: '2026-08-16T00:00:00Z',
 }
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-a',
   name: 'checkout-bot',

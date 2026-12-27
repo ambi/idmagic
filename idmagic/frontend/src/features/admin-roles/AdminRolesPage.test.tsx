@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
-import type { AdminRole, AdminUser, RoleDefinition } from '../../types'
+import type { AdminRolePolicy, AdminUserResponse, RoleDefinition } from '../../types'
 import { AdminRolesPage } from './AdminRolesPage'
 import { adminRolesDictionary } from './AdminRolesPage.i18n'
 
@@ -28,7 +28,7 @@ const definitions = [
   definition('billing', 'Reads invoices'),
 ]
 
-const adminPolicy: AdminRole = {
+const adminPolicy: AdminRolePolicy = {
   name: 'admin',
   description: 'Tenant administrator',
   aliases: [],
@@ -42,8 +42,9 @@ const adminPolicy: AdminRole = {
   ],
 }
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',

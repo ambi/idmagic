@@ -1,5 +1,5 @@
+import type { McpResourceServerResponse } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
-import type { McpResourceServer } from '../../types'
 import { allowedRange } from './agentScopes'
 
 const originalFetch = globalThis.fetch
@@ -7,7 +7,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-const server = { id: 's1', scopes: ['docs.read', 'docs.write'] } as McpResourceServer
+const server = { id: 's1', scopes: ['docs.read', 'docs.write'] } as McpResourceServerResponse
 
 // stubCheck は判定の API を、確かめるスコープ（省けば「すべて」）ごとの結果で答える。
 function stubCheck(permitted: (scope?: string) => boolean) {

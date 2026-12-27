@@ -1,10 +1,10 @@
+import type { GroupAttributeDef } from '../../types'
 import { useState } from 'react'
 import { getTenantGroupAttributeSchema, updateTenantGroupAttributeSchema } from '../../api/admin'
 import { AuthenticationAPIError, tenantURL } from '../../api/core'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary } from '../../lib/i18n'
-import type { GroupAttributeDef } from '../../types'
 import { adminTenantGroupAttributesDictionary } from './AdminTenantGroupAttributesPage.i18n'
 import { AttributeEditorDialog } from './AdminTenantGroupAttributesPage'
 

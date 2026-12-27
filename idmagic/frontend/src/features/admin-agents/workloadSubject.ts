@@ -1,4 +1,4 @@
-import type { WorkloadTrustBundle } from '../../types'
+import type { WorkloadTrustBundleResponse } from '../../types'
 
 // SubjectFormat は、選んだ信頼設定の発行元に合わせた主体の組み立て方である (REQ-IDMANAGEMENT-119)。
 // custom は主体のパターンをそのまま入力する。
@@ -38,13 +38,13 @@ export const emptySubjectValues: SubjectValues = {
 
 // isGitHubCom は、発行元が github.com の GitHub Actions かを返す。GitHub Enterprise Server の ID は
 // GitHub の公開 API では分からない (REQ-IDMANAGEMENT-119)。
-export function isGitHubCom(bundle: WorkloadTrustBundle): boolean {
+export function isGitHubCom(bundle: WorkloadTrustBundleResponse): boolean {
   return bundle.issuer === 'https://token.actions.githubusercontent.com'
 }
 
 // defaultSubjectFormat は信頼設定から形式の初期値を決める。Kubernetes の発行者はクラスターごとに
 // 異なり URL から見分けられないので、管理者に選ばせる。
-export function defaultSubjectFormat(bundle: WorkloadTrustBundle): SubjectFormat {
+export function defaultSubjectFormat(bundle: WorkloadTrustBundleResponse): SubjectFormat {
   if (bundle.profile === 'spiffe') return 'spiffe'
   if (isGitHubCom(bundle)) return 'github'
   if (bundle.issuer === 'https://gitlab.com') return 'gitlab'

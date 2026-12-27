@@ -1,15 +1,17 @@
+import type {
+  AdminAuditEventResponse,
+  AuditEventSearchOptionsResponse,
+  IPDataSource,
+} from '../../types'
 import {
-  type AdminAuditEventSearchOptions,
   type AdminAuditEventsSearchParams,
   adminAuditExports,
-  type IPDataSource,
   listAdminAuditEvents,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { IPDataAttribution } from '../../components/IPDataAttribution'
 import type { PageNavigationData } from '../../components/ui/page-navigation'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAuditEvent } from '../../types'
 import { adminAuditEventsDictionary } from './AdminAuditEventsPage.i18n'
 import { AuditEventsBrowser } from './AuditEventsBrowser'
 
@@ -33,12 +35,12 @@ export function AdminAuditEventsPage({
 }: {
   csrfToken?: string
   actorUsername?: string
-  events: AdminAuditEvent[]
+  events: AdminAuditEventResponse[]
   pagination?: Omit<PageNavigationData, 'nextCursor' | 'previousCursor'>
   previousCursor?: string | null
   nextCursor: string | null
   search?: AdminAuditEventsSearchParams
-  searchOptions?: AdminAuditEventSearchOptions
+  searchOptions?: AuditEventSearchOptionsResponse
   onSearch?: (search: AdminAuditEventsSearchParams) => void
   onPage?: (cursor: string | null) => void
   cursorReset?: boolean

@@ -1,15 +1,15 @@
+import type { AgentSummaryResponse, McpAssignment, McpResourceServerResponse } from '../../types'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, mock, test } from 'bun:test'
 import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent, McpResourceServer } from '../../types'
 import { mcpAssignmentsDictionary } from '../mcp-assignments/mcpAssignments.i18n'
 import { AdminAgentResourcesPage } from './AdminAgentResourcesPage'
 import { agentResourcesDictionary } from './agentResources.i18n'
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'a1',
   tenant_id: 't',
   name: 'Assistant',
@@ -19,17 +19,19 @@ const agent: AdminAgent = {
   client_ids: ['auth-client'],
   created_at: '',
 }
-const server: McpResourceServer = {
+const server: McpResourceServerResponse = {
   id: 's1',
   tenant_id: 't',
   name: 'Documents',
   resource: 'https://docs.example',
   scopes: ['read', 'write'],
   state: 'active',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
   created_at: '',
   updated_at: '',
 }
-const assignment = (subjectID = 'a1', scopes?: string[]) => ({
+const assignment = (subjectID = 'a1', scopes?: string[]): McpAssignment => ({
   resource_type: 'idmagic_mcp_operation',
   resource_id: 's1',
   relation: 'use',
@@ -38,8 +40,15 @@ const assignment = (subjectID = 'a1', scopes?: string[]) => ({
   ...(scopes ? { scopes } : {}),
 })
 
-const second: McpResourceServer = { ...server, id: 's2', name: 'Calendar' }
-const disabled: McpResourceServer = { ...second, id: 's3', name: 'Archive', state: 'disabled' }
+const second: McpResourceServerResponse = { ...server, id: 's2', name: 'Calendar' }
+const disabled: McpResourceServerResponse = {
+  ...second,
+  id: 's3',
+  name: 'Archive',
+  state: 'disabled',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
+}
 const t = agentResourcesDictionary.en
 const labels = mcpAssignmentsDictionary.en
 
@@ -62,7 +71,10 @@ function captureWrites(status = 200) {
   return bodies
 }
 
-const renderPage = (tuples: ReturnType<typeof assignment>[], patch: Partial<AdminAgent> = {}) =>
+const renderPage = (
+  tuples: ReturnType<typeof assignment>[],
+  patch: Partial<AgentSummaryResponse> = {},
+) =>
   renderWithRouter(
     <AdminAgentResourcesPage
       csrfToken="csrf"

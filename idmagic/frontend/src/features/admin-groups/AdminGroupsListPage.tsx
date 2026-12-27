@@ -1,3 +1,4 @@
+import type { GroupSummaryResponse } from '../../types'
 import { IconFileExport, IconFileImport, IconUsersGroup, IconUsersPlus } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { AuthenticationAPIError, listAdminGroupsPage, tenantURL } from '../../api'
@@ -9,7 +10,6 @@ import { PageNavigation, type PageNavigationData } from '../../components/ui/pag
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminGroup } from '../../types'
 import { GroupDetailCard } from './AdminGroupDetailCard'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
@@ -31,7 +31,7 @@ export function AdminGroupsPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  groups: AdminGroup[]
+  groups: GroupSummaryResponse[]
   pagination?: PageNavigationData
   cursor?: string
   hasFirst?: boolean
@@ -155,7 +155,7 @@ export function AdminGroupsPage({
                     ) : null}
                   </td>
                   <td className="px-4 py-3 text-xs text-slate-600">
-                    {t.rolesCount.replace('{count}', String(group.roles.length))}
+                    {t.rolesCount.replace('{count}', String(group.roles?.length ?? 0))}
                   </td>
                   <td className="px-4 py-3 text-right text-xs text-slate-600">
                     {group.member_count}

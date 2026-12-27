@@ -1,3 +1,4 @@
+import type { ApplicationClientSecretCredentialMetadata } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { ClientSecretRotationPanel } from './ClientSecretRotationPanel'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import type { ClientSecretCredentialMetadata } from '../../types'
 
 const t = adminApplicationsDictionary.en
 const ja = adminApplicationsDictionary.ja
@@ -15,7 +15,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const credentials: ClientSecretCredentialMetadata[] = [
+const credentials: ApplicationClientSecretCredentialMetadata[] = [
   {
     credential_id: 'active-credential',
     created_at: '2026-07-01T00:00:00Z',

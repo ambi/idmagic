@@ -1,5 +1,5 @@
+import type { IdentityProviderConnection } from '../../types'
 import { Select } from '@/components/ui/select'
-import type { IdentityProviderConnection } from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { Input } from '../../components/ui/input'
 import type { AdminIdentityProvidersDictionary } from './AdminIdentityProvidersPage.i18n'

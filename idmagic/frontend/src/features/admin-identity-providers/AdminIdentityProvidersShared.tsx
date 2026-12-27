@@ -1,9 +1,6 @@
+import type { IdentityProviderConnection, IdentityProviderConnectionTestResult } from '../../types'
 import { IconAlertTriangle, IconCircleCheck, IconX } from '@tabler/icons-react'
-import {
-  AuthenticationAPIError,
-  type IdentityProviderConnection,
-  type IdentityProviderConnectionTestResult,
-} from '../../api'
+import { AuthenticationAPIError } from '../../api'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'

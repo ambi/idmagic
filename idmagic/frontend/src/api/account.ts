@@ -1,34 +1,40 @@
 import type {
-  AccountAgentDelegation,
-  AccountConsent,
-  AccountProfile,
-  AccountSecurity,
+  AccountAgentDelegationListResponse,
+  AccountAgentDelegationResponse,
+  AccountApprovalRequest,
+  AccountApprovalRequestListResponse,
+  AccountConsentListResponse,
+  AccountConsentResponse,
+  AccountNotificationPreferences,
+  AccountProfileResponse,
+  AccountProfileUpdateRequest,
+  AccountSecurityResponse,
   AccountSession,
-  AccountSignInActivity,
   AccountSummary,
-  DelegableAgent,
-  MyApplication,
-  PortalCategory,
-  TotpEnrollmentStart,
+  AccountTrustedDeviceListResponse,
+  DelegableAgentListResponse,
+  DelegableAgentResponse,
+  LinkedExternalIdentity,
+  ListLinkedExternalIdentitiesHttpResponse,
+  MyApplicationListResponse,
+  MyApplicationOrderResponse,
+  RecoveryCodesResponse,
+  SecurityNotificationCategory,
+  TOTPEnrollmentStart,
+  UserSignInActivity,
+  UserSignInActivityResponse,
 } from '../types'
 import { adminRequest, request, responseAPIError, StepUpRequiredError, tenantURL } from './core'
 import { createPasskey } from './webauthn'
 
-export type UpdateAccountProfileInput = {
-  name?: string
-  given_name?: string
-  family_name?: string
-  attributes?: AccountProfile['attributes']
-}
-
-export async function getAccountProfile(): Promise<AccountProfile> {
-  return request<AccountProfile>('/api/account/v1/profile')
+export async function getAccountProfile(): Promise<AccountProfileResponse> {
+  return request<AccountProfileResponse>('/api/account/v1/profile')
 }
 
 export async function updateAccountProfile(
   csrfToken: string,
-  input: UpdateAccountProfileInput,
-): Promise<AccountProfile> {
+  input: AccountProfileUpdateRequest,
+): Promise<AccountProfileResponse> {
   return request('/api/account/v1/profile', adminRequest(csrfToken, 'PATCH', input))
 }
 
@@ -47,26 +53,12 @@ export async function exportAccountData(): Promise<unknown> {
   return request<unknown>('/api/account/v1/data-export')
 }
 
-export async function listAccountConsents(): Promise<AccountConsent[]> {
-  return (await request<{ consents: AccountConsent[] }>('/api/account/v1/consents')).consents
-}
-
-export type AccountApprovalRequest = {
-  tool_name?: string
-  id: string
-  client_id: string
-  client_name: string
-  agent_name?: string
-  resource_server_name?: string
-  scopes: string[]
-  authorization_details?: Array<Record<string, unknown> & { type: string }>
-  binding_message?: string
-  requested_at: string
-  expires_at: string
+export async function listAccountConsents(): Promise<AccountConsentResponse[]> {
+  return (await request<AccountConsentListResponse>('/api/account/v1/consents')).consents
 }
 
 export async function listMyApprovalRequests(): Promise<AccountApprovalRequest[]> {
-  const body = await request<{ approval_requests: AccountApprovalRequest[] }>(
+  const body = await request<AccountApprovalRequestListResponse>(
     '/api/account/v1/approval-requests',
   )
   return body.approval_requests ?? []
@@ -90,19 +82,12 @@ export async function revokeAccountConsent(csrfToken: string, clientId: string):
   )
 }
 
-export async function getAccountSecurity(): Promise<AccountSecurity> {
-  return request<AccountSecurity>('/api/account/v1/security')
+export async function getAccountSecurity(): Promise<AccountSecurityResponse> {
+  return request<AccountSecurityResponse>('/api/account/v1/security')
 }
 
-export type LinkedIdentity = {
-  provider_id: string
-  local_user_id: string
-  linked_at: string
-  last_login_at?: string
-}
-
-export async function listLinkedIdentities(): Promise<LinkedIdentity[]> {
-  const response = await request<{ identities: LinkedIdentity[] }>(
+export async function listLinkedIdentities(): Promise<LinkedExternalIdentity[]> {
+  const response = await request<ListLinkedExternalIdentitiesHttpResponse>(
     '/api/account/v1/linked-identities',
   )
   return response.identities ?? []
@@ -115,9 +100,8 @@ export async function unlinkIdentity(csrfToken: string, providerId: string): Pro
   )
 }
 
-export async function getSignInActivity(): Promise<AccountSignInActivity[]> {
-  return (await request<{ activities: AccountSignInActivity[] }>('/api/account/v1/signin-activity'))
-    .activities
+export async function getSignInActivity(): Promise<UserSignInActivity[]> {
+  return (await request<UserSignInActivityResponse>('/api/account/v1/signin-activity')).activities
 }
 
 export async function listAccountSessions(): Promise<AccountSession[]> {
@@ -163,7 +147,7 @@ export function isStepUpRequired(cause: unknown): cause is StepUpRequiredError {
   return cause instanceof StepUpRequiredError
 }
 
-export async function startTotpEnrollment(csrfToken: string): Promise<TotpEnrollmentStart> {
+export async function startTotpEnrollment(csrfToken: string): Promise<TOTPEnrollmentStart> {
   return request('/api/account/v1/mfa/totp/enroll/start', adminRequest(csrfToken, 'POST'))
 }
 
@@ -206,12 +190,7 @@ export async function removePasskey(csrfToken: string, credentialId: string): Pr
   )
 }
 
-export type RecoveryCodesResult = {
-  codes: string[]
-  generated_at: string
-}
-
-export async function generateRecoveryCodes(csrfToken: string): Promise<RecoveryCodesResult> {
+export async function generateRecoveryCodes(csrfToken: string): Promise<RecoveryCodesResponse> {
   return request('/api/account/v1/mfa/recovery-codes/generate', adminRequest(csrfToken, 'POST'))
 }
 
@@ -232,23 +211,14 @@ export async function confirmEmailChange(csrfToken: string, token: string): Prom
   throw await responseAPIError(response)
 }
 
-// 利用者ポータルの割当済みアプリ一覧とカテゴリ定義。visible 割当のみ返り、
-// categories は管理者定義のセクション見出しを position 昇順で含む。
-export type MyPortal = {
-  applications: MyApplication[]
-  categories: PortalCategory[]
-}
-
-export async function listMyApplications(): Promise<MyPortal> {
-  const body = await request<{ applications: MyApplication[]; categories: PortalCategory[] }>(
-    '/api/account/v1/applications',
-  )
+export async function listMyApplications(): Promise<MyApplicationListResponse> {
+  const body = await request<MyApplicationListResponse>('/api/account/v1/applications')
   return { applications: body.applications, categories: body.categories ?? [] }
 }
 
 // 利用者ごとの手動並び順。未保存なら空配列が返る。
 export async function getMyApplicationOrder(): Promise<string[]> {
-  return (await request<{ application_ids: string[] }>('/api/account/v1/applications/order'))
+  return (await request<MyApplicationOrderResponse>('/api/account/v1/applications/order'))
     .application_ids
 }
 
@@ -257,31 +227,14 @@ export async function reorderMyApplications(
   applicationIds: string[],
 ): Promise<string[]> {
   return (
-    await request<{ application_ids: string[] }>(
+    await request<MyApplicationOrderResponse>(
       '/api/account/v1/applications/order',
       adminRequest(csrfToken, 'PUT', { application_ids: applicationIds }),
     )
   ).application_ids
 }
 
-// 信頼済みデバイス (remember this device) の self-service 管理。
-// selector も verifier も返らず、識別と表示に必要な属性だけを扱う。
-export type AccountTrustedDevice = {
-  id: string
-  current: boolean
-  label?: string
-  created_at: string
-  last_used_at: string
-  expires_at: string
-}
-
-export type AccountTrustedDevices = {
-  devices: AccountTrustedDevice[]
-  // max_age_seconds が 0 ならテナントが機能を無効にしており、UI は記憶の導線を出さない。
-  max_age_seconds: number
-}
-
-export async function listTrustedDevices(): Promise<AccountTrustedDevices> {
+export async function listTrustedDevices(): Promise<AccountTrustedDeviceListResponse> {
   return request('/api/account/v1/trusted-devices')
 }
 
@@ -294,27 +247,6 @@ export async function revokeTrustedDevice(csrfToken: string, id: string): Promis
 
 export async function revokeAllTrustedDevices(csrfToken: string): Promise<void> {
   await request('/api/account/v1/trusted-devices/revoke-all', adminRequest(csrfToken, 'POST'))
-}
-
-// セキュリティ通知の種別。バックエンドのカタログと同じ並びで返るので、
-// UI 側で並べ替えない。
-export type SecurityNotificationCategory =
-  | 'new_device_sign_in'
-  | 'credential_change'
-  | 'mfa_change'
-  | 'contact_change'
-  | 'session_revoked'
-  | 'impersonation'
-
-export type AccountNotificationCategoryPreference = {
-  category: SecurityNotificationCategory
-  // mandatory な種別は本人が止められない。UI はトグルを操作不能にして理由を示す。
-  mandatory: boolean
-  enabled: boolean
-}
-
-export type AccountNotificationPreferences = {
-  categories: AccountNotificationCategoryPreference[]
 }
 
 export async function getNotificationPreferences(): Promise<AccountNotificationPreferences> {
@@ -333,22 +265,20 @@ export async function updateNotificationPreferences(
   )
 }
 
-export async function listAccountAgentDelegations(): Promise<{
-  delegations: AccountAgentDelegation[]
-}> {
+export async function listAccountAgentDelegations(): Promise<AccountAgentDelegationListResponse> {
   return request('/api/account/v1/agent-delegations')
 }
 
-export async function listDelegableAgents(): Promise<DelegableAgent[]> {
-  return (await request<{ agents: DelegableAgent[] }>('/api/account/v1/delegable-agents')).agents
+export async function listDelegableAgents(): Promise<DelegableAgentResponse[]> {
+  return (await request<DelegableAgentListResponse>('/api/account/v1/delegable-agents')).agents
 }
 
 export async function grantAccountAgentDelegation(
   csrfToken: string,
   agentId: string,
   scopes: string[],
-): Promise<AccountAgentDelegation> {
-  return request<AccountAgentDelegation>(
+): Promise<AccountAgentDelegationResponse> {
+  return request<AccountAgentDelegationResponse>(
     '/api/account/v1/agent-delegations',
     adminRequest(csrfToken, 'POST', { agent_id: agentId, scopes }),
   )

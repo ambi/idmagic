@@ -1,11 +1,7 @@
+import type { WagProviderResponse } from '../../types'
 import { type FormEvent, useEffect, useState } from 'react'
 import { AuthenticationAPIError, tenantURL } from '../../api'
-import {
-  createWagProvider,
-  getWagProvider,
-  updateWagProvider,
-  type WagProvider,
-} from '../../api/wag'
+import { createWagProvider, getWagProvider, updateWagProvider } from '../../api/wag'
 import { AdminShell } from '../../components/AdminShell'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
@@ -28,14 +24,14 @@ const errorMessage = (cause: unknown, fallback: string) =>
 
 type Actor = { csrfToken: string; actorUsername?: string }
 
-const kindLabel = (profile: WagProvider['profile'], t: typeof wagDictionary.en) =>
+const kindLabel = (profile: WagProviderResponse['profile'], t: typeof wagDictionary.en) =>
   profile === 'wag' ? t.generic : t.claude
 
 export function AdminWagProviderEditPage({
   csrfToken,
   actorUsername,
   provider,
-}: Actor & { provider: WagProvider }) {
+}: Actor & { provider: WagProviderResponse }) {
   const t = useDictionary(wagDictionary)
   return (
     <AdminShell
@@ -58,8 +54,8 @@ export function WagProviderForm({
   provider,
 }: {
   csrfToken: string
-  profile: WagProvider['profile']
-  provider?: WagProvider
+  profile: WagProviderResponse['profile']
+  provider?: WagProviderResponse
 }) {
   const t = useDictionary(wagDictionary)
   const generic = profile === 'wag'
@@ -221,7 +217,7 @@ export function AdminWagProviderDetailPage({
   csrfToken,
   actorUsername,
   provider: initialProvider,
-}: Actor & { provider: WagProvider }) {
+}: Actor & { provider: WagProviderResponse }) {
   const t = useDictionary(wagDictionary)
   const [provider, setProvider] = useState(initialProvider)
   const [confirm, setConfirm] = useState(false)

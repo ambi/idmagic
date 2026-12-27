@@ -1,3 +1,4 @@
+import type { AccountSummary } from '../../types'
 import {
   IconAlertTriangle,
   IconClockHour4,
@@ -10,7 +11,7 @@ import { AccountShell } from '../../components/AccountShell'
 import { Card } from '../../components/ui/card'
 import { createFormatters, useDictionary, useFormatters } from '../../lib/i18n'
 import { domainLabelsDictionary } from '../../lib/i18n/domainLabels.i18n'
-import { requiredActionLabel, type AccountSummary } from '../../types'
+import { requiredActionLabel } from '../../types'
 import { accountHomeDictionary } from './AccountHomePage.i18n'
 
 export function formatAccountSummaryDateTime(

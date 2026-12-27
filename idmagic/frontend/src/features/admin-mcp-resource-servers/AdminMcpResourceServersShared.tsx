@@ -17,7 +17,7 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
-import type { McpResourceServer, ScopeDescriptions } from '../../types'
+import type { McpResourceServerResponse, ScopeDescriptions } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 
 export function listURL(): string {
@@ -41,7 +41,7 @@ export function newURL(): string {
   return tenantURL('/admin/mcp-resource-servers/new')
 }
 
-export function McpResourceServerStatus({ state }: { state: McpResourceServer['state'] }) {
+export function McpResourceServerStatus({ state }: { state: McpResourceServerResponse['state'] }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   return (
     <span
@@ -192,7 +192,7 @@ export type ExchangeValues = {
   downstream_scopes: string
 }
 
-export function exchangeValues(server?: McpResourceServer): ExchangeValues {
+export function exchangeValues(server?: McpResourceServerResponse): ExchangeValues {
   return {
     client_id: server?.client_id ?? '',
     downstream_resource: server?.downstream?.resource ?? '',
@@ -228,7 +228,7 @@ type ExchangeData = {
 }
 
 // exchangeInput は、保存済みの値から変えた項目だけを返す。空にした項目は解除の値で送る。
-export function exchangeInput(data: ExchangeData, server?: McpResourceServer) {
+export function exchangeInput(data: ExchangeData, server?: McpResourceServerResponse) {
   const downstream = data.downstream_resource
     ? { resource: data.downstream_resource, scopes: data.downstream_scopes }
     : null

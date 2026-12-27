@@ -1,9 +1,9 @@
+import type { SignInRule } from '../../types'
 import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { LocaleProvider } from '../../lib/i18n'
 import { chooseSelectValue } from '../../test/select'
-import type { SignInRule } from '../../types'
 import { DefaultPolicyFormPresentation } from './AdminSignInPolicyPage'
 import { adminSignInPolicyDictionary } from './AdminSignInPolicyPage.i18n'
 

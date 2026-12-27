@@ -1,12 +1,12 @@
+import type { AdminUserResponse, UserRisk } from '../../types'
 import { IconAlertTriangle, IconClock } from '@tabler/icons-react'
 import { useState } from 'react'
-import { AuthenticationAPIError, clearUserRisk, type UserRisk } from '../../api'
+import { AuthenticationAPIError, clearUserRisk } from '../../api'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { StepUpCancelledError } from '../../components/StepUpDialog'
 import { Button } from '../../components/ui/button'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminUser } from '../../types'
 import { DetailRow, formatDateTime } from './AdminUsersPrimitives'
 import { userRiskDictionary } from './UserRiskSection.i18n'
 
@@ -16,7 +16,7 @@ export function UserRiskSection({
   csrfToken,
   initial,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   csrfToken: string
   initial: UserRisk
 }) {

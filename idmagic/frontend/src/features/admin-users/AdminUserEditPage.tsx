@@ -1,3 +1,9 @@
+import type {
+  AdminUserResponse,
+  AdminUserUpdateRequest,
+  RoleDefinition,
+  TenantUserAttributeSchemaResponse,
+} from '../../types'
 import { IconAlertTriangle, IconArrowLeft, IconShield } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import {
@@ -6,7 +12,6 @@ import {
   getAdminUser,
   setAdminUserRequiredAction,
   tenantURL,
-  type UpdateAdminUserInput,
   updateAdminUser,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -30,7 +35,6 @@ const editUserSchema = formSchema({
   email: text(LENGTH.email),
 })
 import { cn } from '../../lib/utils'
-import type { AdminUser, RoleDefinition, TenantUserAttributeSchema } from '../../types'
 import {
   RoleDefinitionPicker,
   useAdminGrantConfirmation,
@@ -95,8 +99,8 @@ export function AdminUserEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  user: AdminUser
-  schema: TenantUserAttributeSchema
+  user: AdminUserResponse
+  schema: TenantUserAttributeSchemaResponse
   roleDefinitions?: RoleDefinition[]
 }) {
   const attributeDefs = [...schema.builtin, ...schema.attributes]
@@ -129,7 +133,7 @@ export function AdminUserEditPage({
     }
   }
 
-  async function persist(input: UpdateAdminUserInput) {
+  async function persist(input: AdminUserUpdateRequest) {
     setBusy(true)
     setError('')
     try {
@@ -156,7 +160,8 @@ export function AdminUserEditPage({
   const [email, setEmail] = useState(initialEmail)
   const [emailVerified, setEmailVerified] = useState(initialEmailVerified)
   const [emailVerifiedTouched, setEmailVerifiedTouched] = useState(false)
-  const [roles, setRoles] = useState(user.roles)
+  const initialRoles = user.roles ?? []
+  const [roles, setRoles] = useState(initialRoles)
   const [attrDraft, setAttrDraft] = useState<Record<string, string>>(initialAttrDraft)
   const [confirming, setConfirming] = useState(false)
 
@@ -188,8 +193,8 @@ export function AdminUserEditPage({
     effectiveEmailVerified !== initialEmailVerified ||
     attributesChanged
   const nextRoles = [...roles].sort()
-  const addedRoles = nextRoles.filter((role) => !user.roles.includes(role))
-  const removedRoles = user.roles.filter((role) => !nextRoles.includes(role))
+  const addedRoles = nextRoles.filter((role) => !initialRoles.includes(role))
+  const removedRoles = initialRoles.filter((role) => !nextRoles.includes(role))
   const rolesChanged = addedRoles.length > 0 || removedRoles.length > 0
   const changed = profileChanged || rolesChanged
 
@@ -205,7 +210,7 @@ export function AdminUserEditPage({
       setConfirming(true)
       return
     }
-    const input: UpdateAdminUserInput = {}
+    const input: AdminUserUpdateRequest = {}
     if (data.preferred_username !== initialUsername) {
       input.preferred_username = data.preferred_username
     }
@@ -220,7 +225,7 @@ export function AdminUserEditPage({
     // admin は属性バッグ全体を置換するため、ドラフトから完全な map を再構成する。
     if (attributesChanged) input.attributes = attributeMapFromDraft(attrDraft, attributeDefs)
     const proceed = () => void persist(input)
-    if (rolesChanged) adminGuard.confirmIfNeeded(user.roles, nextRoles, proceed)
+    if (rolesChanged) adminGuard.confirmIfNeeded(initialRoles, nextRoles, proceed)
     else proceed()
   }
 

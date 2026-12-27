@@ -1,3 +1,4 @@
+import type { GroupSummaryResponse } from '../../types'
 import { IconArrowLeft, IconDotsVertical, IconPencil, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, deleteAdminGroup, tenantURL } from '../../api'
@@ -11,7 +12,6 @@ import {
   DropdownMenuTrigger,
 } from '../../components/ui/dropdown-menu'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminGroup } from '../../types'
 import { GroupDetailCard } from './AdminGroupDetailCard'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
@@ -23,7 +23,7 @@ export function AdminGroupDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  group: AdminGroup
+  group: GroupSummaryResponse
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)

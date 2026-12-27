@@ -1,3 +1,4 @@
+import type { MyApplication, PortalApplicationCategory } from '../../types'
 import {
   closestCenter,
   DndContext,
@@ -24,7 +25,6 @@ import { AuthenticationAPIError } from '../../api/core'
 import { AccountShell } from '../../components/AccountShell'
 import { Card } from '../../components/ui/card'
 import { safeApplicationIconURL } from '../../lib/applicationIcon'
-import type { MyApplication, PortalCategory } from '../../types'
 import { useDictionary } from '../../lib/i18n'
 import { accountAppsDictionary } from './AccountAppsPage.i18n'
 
@@ -157,7 +157,7 @@ export type Section = { key: string; name: string; apps: MyApplication[] }
 // 1 アプリは付与された各カテゴリに現れ、カテゴリ未付与のアプリは末尾の「その他」へ集める。
 export function buildSections(
   apps: MyApplication[],
-  categories: PortalCategory[],
+  categories: PortalApplicationCategory[],
   other = accountAppsDictionary.ja.other,
 ): Section[] {
   const sections: Section[] = categories.map((category) => ({
@@ -182,7 +182,7 @@ export function AccountAppsPage({
 }: {
   username: string
   applications: MyApplication[]
-  categories: PortalCategory[]
+  categories: PortalApplicationCategory[]
   csrfToken: string
   isAdmin: boolean
 }) {
@@ -286,7 +286,7 @@ export function AccountAppsPresentation({
   username: string
   isAdmin: boolean
   order: MyApplication[]
-  categories: PortalCategory[]
+  categories: PortalApplicationCategory[]
   activeApp: MyApplication | null | undefined
   saving: boolean
   error: string | null

@@ -1,3 +1,4 @@
+import type { AdminSettingsResponse } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconPencil } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
@@ -12,7 +13,6 @@ import { Toast } from '../../components/ui/toast'
 import { formSchema, requiredText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AdminSettings } from '../../types'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { ReadSetting } from './AdminSettingsShared'
 
@@ -24,8 +24,8 @@ export function GeneralTab({
   onSaved,
 }: {
   csrfToken: string
-  settings: AdminSettings
-  onSaved: (next: AdminSettings) => void
+  settings: AdminSettingsResponse
+  onSaved: (next: AdminSettingsResponse) => void
 }) {
   const [displayName, setDisplayName] = useState(settings.display_name)
   // 空文字列は「システムの既定に従う」。API 側も空文字列で未設定へ戻す。

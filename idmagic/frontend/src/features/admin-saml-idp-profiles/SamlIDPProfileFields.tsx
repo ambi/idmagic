@@ -1,8 +1,8 @@
+import type { SamlIdentityProviderProfileAdminResponse } from '../../types'
 import { IconCopy } from '@tabler/icons-react'
 import { Button } from '../../components/ui/button'
 import { Label } from '../../components/ui/label'
 import { formSchema, requiredText } from '../../lib/form'
-import type { AdminSamlIDPProfile } from '../../types'
 import type { adminSamlIDPProfilesDictionary } from './AdminSamlIDPProfilesPage.i18n'
 
 type Dictionary = (typeof adminSamlIDPProfilesDictionary)['en']
@@ -41,7 +41,13 @@ function CopyableField({
   )
 }
 
-export function SamlIDPProfileFields({ entry, t }: { entry: AdminSamlIDPProfile; t: Dictionary }) {
+export function SamlIDPProfileFields({
+  entry,
+  t,
+}: {
+  entry: SamlIdentityProviderProfileAdminResponse
+  t: Dictionary
+}) {
   return (
     <div className="grid gap-4">
       <CopyableField label={t.entityId} value={entry.entity_id} copyLabel={t.copy} />

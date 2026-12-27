@@ -1,11 +1,11 @@
+import type { TenantUserAttributeSchemaResponse, UserAttributeDef } from '../../types'
 import { describe, it, expect } from 'bun:test'
 import { screen } from '@testing-library/react'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { AdminTenantAttributesPage } from './AdminTenantAttributesPage'
 import { adminTenantAttributesDictionary } from './AdminTenantAttributesPage.i18n'
-import type { TenantUserAttributeSchema, UserAttributeDef } from '../../types'
 
-const schema: TenantUserAttributeSchema = {
+const schema: TenantUserAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   builtin: [],
   attributes: [],

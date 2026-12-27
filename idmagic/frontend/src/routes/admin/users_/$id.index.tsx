@@ -1,8 +1,8 @@
+import type { TenantUserAttributeSchemaResponse } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { getAdminUser, getUserRisk } from '../../../api/admin'
 import { request } from '../../../api/core'
 import { AdminUserDetailPage } from '../../../features/admin-users/AdminUserDetailPage'
-import type { TenantUserAttributeSchema } from '../../../types'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
@@ -12,7 +12,7 @@ export const Route = createFileRoute('/admin/users_/$id/')({
     const [user, risk, schema] = await Promise.all([
       getAdminUser(params.id),
       getUserRisk(params.id),
-      request<TenantUserAttributeSchema>('/api/admin/v1/tenant/user-attribute-schema'),
+      request<TenantUserAttributeSchemaResponse>('/api/admin/v1/tenant/user-attribute-schema'),
     ])
     return {
       csrfToken: account.csrf_token,

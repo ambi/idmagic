@@ -1,3 +1,4 @@
+import type { AdminConsentResponse } from '../../types'
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
@@ -8,9 +9,8 @@ import {
   NameWithId,
 } from './AdminConsentsPage'
 import { adminConsentsDictionary } from './AdminConsentsPage.i18n'
-import type { AdminConsent } from '../../types'
 
-const consent: AdminConsent = {
+const consent: AdminConsentResponse = {
   user_id: 'user-1',
   preferred_username: 'taro',
   client_id: 'client-1',

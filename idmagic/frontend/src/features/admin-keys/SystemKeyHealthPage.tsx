@@ -1,3 +1,4 @@
+import type { TenantSigningKey } from '../../types'
 import { listTenantKeyHealth } from '../../api'
 import {
   ProviderStatusBadge,
@@ -5,7 +6,6 @@ import {
   TenantHealthTable,
 } from '../../components/TenantHealthPage'
 import { useDictionary } from '../../lib/i18n'
-import type { TenantKeyHealth } from '../../types'
 import { systemKeyHealthDictionary } from './SystemKeyHealthPage.i18n'
 
 export function SystemKeyHealthPage({
@@ -13,7 +13,7 @@ export function SystemKeyHealthPage({
   tenants,
 }: {
   actorUsername?: string
-  tenants: TenantKeyHealth[]
+  tenants: TenantSigningKey[]
 }) {
   return (
     <TenantHealthPage
@@ -28,7 +28,7 @@ export function SystemKeyHealthPage({
   )
 }
 
-export function KeyHealthTable({ tenants }: { tenants: TenantKeyHealth[] }) {
+export function KeyHealthTable({ tenants }: { tenants: TenantSigningKey[] }) {
   const t = useDictionary(systemKeyHealthDictionary)
   return (
     <TenantHealthTable

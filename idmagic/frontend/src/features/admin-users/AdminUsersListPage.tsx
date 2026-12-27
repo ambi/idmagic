@@ -1,3 +1,4 @@
+import type { AdminUserResponse } from '../../types'
 import {
   IconAdjustments,
   IconBan,
@@ -34,7 +35,6 @@ import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { cn } from '../../lib/utils'
-import type { AdminUser } from '../../types'
 import { DeleteUserDialog, DisableUserDialog } from './AdminUserDialogs'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import {
@@ -71,7 +71,7 @@ export function AdminUsersPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  users: AdminUser[]
+  users: AdminUserResponse[]
   pagination?: PageNavigationData
   previousCursor?: string | null
   nextCursor: string | null
@@ -135,7 +135,7 @@ export function AdminUsersPage({
     }
   }
 
-  async function handleDisabled(user: AdminUser) {
+  async function handleDisabled(user: AdminUserResponse) {
     const disabled = !user.disabled_at
     await run(
       async () => {
@@ -149,7 +149,7 @@ export function AdminUsersPage({
 
   // 無効化は破壊的なので確認ダイアログを挟む。再有効化はアクセス回復のみで
   // 誤操作リスクが低いため即時実行する (片側非対称)。
-  function requestDisable(user: AdminUser) {
+  function requestDisable(user: AdminUserResponse) {
     if (user.disabled_at) {
       void handleDisabled(user)
     } else {
@@ -157,7 +157,7 @@ export function AdminUsersPage({
     }
   }
 
-  async function handleDelete(user: AdminUser) {
+  async function handleDelete(user: AdminUserResponse) {
     await run(async () => {
       await deleteAdminUser(csrfToken, user.id, undefined, user)
       setShowDelete(false)
@@ -165,7 +165,7 @@ export function AdminUsersPage({
     }, t.userDeleteScheduledNotice)
   }
 
-  async function handlePurge(user: AdminUser) {
+  async function handlePurge(user: AdminUserResponse) {
     await run(async () => {
       await deleteAdminUser(csrfToken, user.id, { purge: true }, user)
       setShowPurge(false)
@@ -173,14 +173,14 @@ export function AdminUsersPage({
     }, t.userPurgedNotice)
   }
 
-  async function handleRestore(user: AdminUser) {
+  async function handleRestore(user: AdminUserResponse) {
     await run(async () => {
       await restoreAdminUser(csrfToken, user.id)
       await refresh(user.id)
     }, t.userRestoredNotice)
   }
 
-  function selectUser(user: AdminUser) {
+  function selectUser(user: AdminUserResponse) {
     setSelectedUserId(user.id)
   }
 
@@ -332,7 +332,7 @@ export function AdminUsersPage({
                         </div>
                       </td>
                       <td className="px-5 py-4">
-                        <RoleList roles={user.effective_roles ?? user.roles} />
+                        <RoleList roles={user.effective_roles ?? user.roles ?? []} />
                       </td>
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-2 text-xs text-slate-600">
@@ -444,7 +444,7 @@ function UserDetails({
   onRestore,
   onPurge,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   csrfToken: string
   busy: boolean
   editHref: string

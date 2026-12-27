@@ -1,3 +1,9 @@
+import type {
+  NotificationTemplateDetail,
+  NotificationTemplateKey,
+  NotificationTemplatePreviewResponse,
+  NotificationTemplateSummary,
+} from '../../types'
 import { IconPencil } from '@tabler/icons-react'
 import { useCallback, useEffect, useState } from 'react'
 import {
@@ -21,12 +27,6 @@ import { formSchema, optionalText, requiredText, useFormValidation } from '../..
 import { useDictionary } from '../../lib/i18n'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { LENGTH } from '../../lib/lengthLimits'
-import type {
-  NotificationTemplateDetail,
-  NotificationTemplateKey,
-  NotificationTemplatePreview,
-  NotificationTemplateSummary,
-} from '../../types'
 import {
   type NotificationTemplatesTabDictionary,
   notificationTemplatesTabDictionary,
@@ -89,7 +89,7 @@ export function NotificationTemplatesTab({ csrfToken }: { csrfToken: string }) {
   const [summaries, setSummaries] = useState<NotificationTemplateSummary[]>([])
   const [detail, setDetail] = useState<NotificationTemplateDetail | null>(null)
   const [draft, setDraft] = useState<EditorState | null>(null)
-  const [preview, setPreview] = useState<NotificationTemplatePreview | null>(null)
+  const [preview, setPreview] = useState<NotificationTemplatePreviewResponse | null>(null)
   const [busy, setBusy] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
   const [error, setError] = useState('')
@@ -348,7 +348,7 @@ function Editor({
   t: NotificationTemplatesTabDictionary
   detail: NotificationTemplateDetail
   draft: EditorState
-  preview: NotificationTemplatePreview | null
+  preview: NotificationTemplatePreviewResponse | null
   busy: boolean
   onChange: (next: EditorState) => void
   onBack: () => void

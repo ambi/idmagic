@@ -1,3 +1,4 @@
+import type { AdminApplicationResponse } from '../../types'
 import { IconApps, IconExternalLink, IconPlus, IconTrash } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import {
@@ -26,7 +27,6 @@ import {
   ReadOnlyField,
   StatusBadge,
 } from './AdminApplicationsShared'
-import type { AdminApplication } from '../../types'
 
 export function AdminApplicationsPage({
   csrfToken,
@@ -46,7 +46,7 @@ export function AdminApplicationsPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  applications: AdminApplication[]
+  applications: AdminApplicationResponse[]
   pagination?: PageNavigationData
   cursor?: string
   hasFirst?: boolean
@@ -193,7 +193,7 @@ function ApplicationSummaryCard({
   busy,
   onDelete,
 }: {
-  app: AdminApplication | null
+  app: AdminApplicationResponse | null
   busy: boolean
   onDelete: (id: string) => void
 }) {

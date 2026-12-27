@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse, McpResourceServerResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
@@ -6,7 +7,6 @@ import { AdminAgentEditPage } from './AdminAgentEditPage'
 import { AdminAgentCredentialsPage } from './AdminAgentCredentialsPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { parsePublicKey } from './publicKey'
-import type { AdminAgent, McpResourceServer } from '../../types'
 
 const t = adminAgentsDictionary.en
 
@@ -16,7 +16,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-1',
   name: 'invoice-bot',
@@ -118,7 +118,11 @@ describe('AdminAgentCredentialsPage', () => {
         csrfToken="csrf"
         agent={agent}
         resourceServers={[
-          { id: 'rs-1', name: 'Docs', scopes: ['tools:read'] } as unknown as McpResourceServer,
+          {
+            id: 'rs-1',
+            name: 'Docs',
+            scopes: ['tools:read'],
+          } as unknown as McpResourceServerResponse,
         ]}
       />,
     )

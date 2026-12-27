@@ -1,15 +1,15 @@
+import type { AgentObservationEntry, AgentSummaryResponse } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, expect, it, mock, spyOn } from 'bun:test'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import * as api from '../../api'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent, AgentObservation } from '../../types'
 import { AgentObservationsPanel } from './AgentObservationsPanel'
 import { agentObservationsDictionary } from './AgentObservationsPanel.i18n'
 
 const t = agentObservationsDictionary.en
 
-const agent = (id: string): AdminAgent => ({
+const agent = (id: string): AgentSummaryResponse => ({
   id,
   tenant_id: 'tenant-1',
   name: id,
@@ -20,7 +20,7 @@ const agent = (id: string): AdminAgent => ({
   created_at: '2026-01-01T00:00:00Z',
 })
 
-const observation = (overrides: Partial<AgentObservation>): AgentObservation => ({
+const observation = (overrides: Partial<AgentObservationEntry>): AgentObservationEntry => ({
   id: 'observation-1',
   issuer: 'https://discovery.example',
   subject: 'svc-1',

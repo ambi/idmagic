@@ -157,7 +157,7 @@ lint のアナライザー別のログが必要なら、`GL_DEBUG=goanalysis/ana
 flowchart LR
   TypeSpec[spec/**/*.tsp] --> OpenAPI[製品ごとの OpenAPI]
   OpenAPI --> Contract[生成された経路メタデータ]
-  OpenAPI --> GatewayTypes[MCP Gateway の画面の型]
+  OpenAPI --> ConsoleTypes[IdMagic と MCP Gateway の画面の型]
   Canonical[docs/**/*.md] --> Site[site/]
   Config[起動時設定の宣言] --> ConfigReference[設定リファレンス]
   SQL[SQL クエリとスキーマ] --> SQLC[sqlc 生成コード]
@@ -166,7 +166,7 @@ flowchart LR
 
 | 変更した入力 | 再生成 |
 | --- | --- |
-| TypeSpec または一次情報の Markdown | `mise run build-site`。TypeSpec の操作を変えたときは `mise run generate-contract` も実行する |
+| TypeSpec または一次情報の Markdown | `mise run build-site`。TypeSpec の操作か、要求と応答のモデルを変えたときは `mise run generate-contract` も実行する |
 | 起動時設定の宣言 | `mise run generate-config-reference` |
 | SQL または sqlc のクエリ | `mise run generate-sqlc` |
 | フロントエンドの経路 | `mise run generate-routes` |

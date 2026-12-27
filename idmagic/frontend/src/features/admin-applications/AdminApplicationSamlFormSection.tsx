@@ -1,3 +1,4 @@
+import type { ClaimMappingRule, SamlIdentityProviderProfileAdminResponse } from '../../types'
 import { IconWorldShare } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
 import { createSamlIDPProfile } from '../../api'
@@ -5,7 +6,6 @@ import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
-import type { AdminSamlIDPProfile, WsFedClaimMappingRule } from '../../types'
 import {
   ClaimReleaseAttributesPreview,
   ClaimRulesEditor,
@@ -29,7 +29,7 @@ type Props = {
   csrfToken: string
   applicationName: string
   entityID: string
-  initialProfiles: AdminSamlIDPProfile[]
+  initialProfiles: SamlIdentityProviderProfileAdminResponse[]
   initialProfileID: string
   disabled: boolean
   acs: string
@@ -41,7 +41,7 @@ type Props = {
   signResponse: boolean
   wantSignedRequests: boolean
   signingCertificate: string
-  rules: WsFedClaimMappingRule[]
+  rules: ClaimMappingRule[]
   onProfileChange: (profileID: string) => void
   onACSChange: (value: string) => void
   onSLOChange: (value: string) => void
@@ -52,7 +52,7 @@ type Props = {
   onSignResponseChange: (value: boolean) => void
   onWantSignedRequestsChange: (value: boolean) => void
   onSigningCertificateChange: (value: string) => void
-  onRulesChange: (rules: WsFedClaimMappingRule[]) => void
+  onRulesChange: (rules: ClaimMappingRule[]) => void
   onError: (message: string) => void
   t: AdminApplicationsDictionary
 }

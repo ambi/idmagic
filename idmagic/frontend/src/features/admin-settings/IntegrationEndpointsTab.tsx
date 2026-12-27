@@ -1,10 +1,13 @@
+import type {
+  AdminIntegrationEndpointCatalog,
+  SamlIdentityProviderProfileAdminResponse,
+} from '../../types'
 import { IconCopy, IconDownload, IconSettings } from '@tabler/icons-react'
 import { tenantURL } from '../../api'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminIntegrationEndpointCatalog, AdminSamlIDPProfile } from '../../types'
 import { adminSettingsDictionary, type AdminSettingsDictionary } from './AdminSettingsPage.i18n'
 
 function EndpointField({
@@ -72,7 +75,7 @@ export function IntegrationEndpointsTab({
   initialSamlIDPProfiles = [],
 }: {
   catalog: AdminIntegrationEndpointCatalog
-  initialSamlIDPProfiles?: AdminSamlIDPProfile[]
+  initialSamlIDPProfiles?: SamlIdentityProviderProfileAdminResponse[]
 }) {
   const t = useDictionary(adminSettingsDictionary)
 

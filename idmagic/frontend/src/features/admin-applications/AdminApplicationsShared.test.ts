@@ -1,7 +1,7 @@
+import type { AdminApplicationResponse, SignInRule } from '../../types'
 import { describe, expect, it } from 'bun:test'
 import { AuthenticationAPIError } from '../../api'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
-import type { AdminApplication, SignInRule } from '../../types'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import {
   appRuleFromInputs,
@@ -37,7 +37,7 @@ describe('kindLabel', () => {
         kind: 'federated',
         status: 'active',
         protocol: { type: 'wsfed', wtrealm },
-      }) as AdminApplication
+      }) as AdminApplicationResponse
     expect(kindLabel(app('urn:federation:MicrosoftOnline'), t)).toBe(t.entraIdKindLabel)
     expect(kindLabel(app('urn:example:rp'), t)).toBe(t.wsfedTypeLabel)
   })

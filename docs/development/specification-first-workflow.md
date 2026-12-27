@@ -136,7 +136,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 仕様を変えたら、`mise run check-spec` を通してから派生物を再生成する。
 
 - `mise run build-site` で、OpenAPI のモジュールごとのタグと `site/index.html` ができることを確かめる。
-- TypeSpec の操作を追加、削除、変更したら `mise run generate-contract` を実行し、書き換わった `idmagic/shared/spec/operations_gen.go` を変更と一緒にコミットする。
+- TypeSpec の操作か、要求と応答のモデルを変えたら `mise run generate-contract` を実行し、書き換わった `idmagic/shared/spec/operations_gen.go` と画面の型（`idmagic/frontend/src/contract.gen.ts` など）を変更と一緒にコミットする。画面の要求と応答の型は手で書かず、この生成した型を使う。
 - `mise run check-rule -- published-api-compat` で、公開状態に応じた互換性を検査する。
   ベースラインは、リリースの手順の `mise run update-api-baseline` でだけ更新する。
 - `spec/*/generated/` と `site/` は追跡しない派生ビューであり、コミットしない。

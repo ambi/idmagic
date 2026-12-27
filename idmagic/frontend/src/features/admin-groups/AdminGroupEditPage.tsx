@@ -1,3 +1,9 @@
+import type {
+  GroupSummaryResponse,
+  RoleDefinition,
+  TenantGroupAttributeSchemaResponse,
+  TenantUserAttributeSchemaResponse,
+} from '../../types'
 import { IconArrowLeft, IconAlertTriangle } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateAdminGroup } from '../../api'
@@ -12,12 +18,6 @@ import { Label } from '../../components/ui/label'
 import { useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type {
-  AdminGroup,
-  RoleDefinition,
-  TenantGroupAttributeSchema,
-  TenantUserAttributeSchema,
-} from '../../types'
 import {
   RoleDefinitionPicker,
   useAdminGrantConfirmation,
@@ -43,9 +43,9 @@ export function AdminGroupEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  group: AdminGroup
-  schema: TenantUserAttributeSchema
-  groupAttributeSchema: TenantGroupAttributeSchema
+  group: GroupSummaryResponse
+  schema: TenantUserAttributeSchemaResponse
+  groupAttributeSchema: TenantGroupAttributeSchemaResponse
   roleDefinitions?: RoleDefinition[]
 }) {
   const detailPath = tenantURL(`/admin/groups/${encodeURIComponent(group.id)}`)

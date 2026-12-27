@@ -1,3 +1,8 @@
+import type {
+  AdminUserResponse,
+  ApplicationAssignmentResponse,
+  GroupSummaryResponse,
+} from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import {
@@ -10,7 +15,6 @@ import {
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AssignmentList, AssignmentManager } from './AdminApplicationAssignments'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import type { AdminGroup, AdminUser, ApplicationAssignment } from '../../types'
 
 const t = adminApplicationsDictionary.en
 
@@ -20,8 +24,9 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',
@@ -32,8 +37,10 @@ const user: AdminUser = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   roles: [],
@@ -41,7 +48,7 @@ const group: AdminGroup = {
   created_at: '2026-01-01T00:00:00Z',
 }
 
-const assignment: ApplicationAssignment = {
+const assignment: ApplicationAssignmentResponse = {
   subject_type: 'user',
   subject_id: 'user-1',
   visibility: 'visible',

@@ -1,8 +1,8 @@
+import type { AgentSignInPolicyResponse, AgentSummaryResponse, SignInRule } from '../../types'
 import { afterEach, expect, mock, test } from 'bun:test'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent, AgentSignInPolicyView, SignInRule } from '../../types'
 import { adminSignInPolicyDictionary } from '../admin-sign-in-policy/AdminSignInPolicyPage.i18n'
 import { agentSignInPolicyDictionary } from './agentSignInPolicy.i18n'
 import { AgentSignInPolicySection } from './AgentSignInPolicySection'
@@ -10,7 +10,7 @@ import { AgentSignInPolicySection } from './AgentSignInPolicySection'
 const t = agentSignInPolicyDictionary.en
 const policyText = adminSignInPolicyDictionary.en
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-1',
   name: 'Claude Code',
@@ -29,8 +29,8 @@ const rule = (strength: 'password' | 'mfa', reauth?: number): SignInRule => ({
   condition: { reauth_max_age_seconds: reauth },
 })
 
-const view = (own: SignInRule[], weaker = false): AgentSignInPolicyView => ({
-  policy: { agent_id: agent.id, rules: own },
+const view = (own: SignInRule[], weaker = false): AgentSignInPolicyResponse => ({
+  policy: { agent_id: agent.id, rules: own, created_at: '', updated_at: '' },
   tenant_default: { tenant_id: 't', rules: [rule('mfa')], created_at: '', updated_at: '' },
   effective_rules: own.length > 0 ? own : [rule('mfa')],
   weaker_than_default: weaker,
@@ -53,7 +53,7 @@ function respond(status: number, body: unknown) {
   return bodies
 }
 
-const render = (initial: AgentSignInPolicyView) =>
+const render = (initial: AgentSignInPolicyResponse) =>
   renderWithRouter(<AgentSignInPolicySection agent={agent} csrfToken="csrf" view={initial} />)
 
 afterEach(() => restoreGlobals())

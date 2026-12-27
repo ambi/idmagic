@@ -1,10 +1,10 @@
+import type { IngestionRunDetail, IngestionRunSummary } from '../../types'
 import { Fragment, useEffect, useState } from 'react'
 import { AuthenticationAPIError, getDirectoryIngestionRun } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useFormatters } from '../../lib/i18n'
-import type { IngestionRunDetail, IngestionRunSummary } from '../../types'
 import { type Dictionary, hiddenFailureCount, itemErrorLabel, runStatusLabel } from './presentation'
 
 const CELL = 'whitespace-nowrap px-3 py-2.5'
@@ -171,7 +171,7 @@ function RunFailures({
           </tr>
         </thead>
         <tbody>
-          {(state.run.failures ?? []).map((failure) => (
+          {state.run.failures.map((failure) => (
             <tr
               key={`${failure.batch_id}/${failure.kind}/${failure.external_id}`}
               className="border-t border-slate-200 text-slate-700"

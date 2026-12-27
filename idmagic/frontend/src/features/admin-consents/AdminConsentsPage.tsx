@@ -1,3 +1,4 @@
+import type { AdminAgentDelegationResponse, AdminConsentResponse } from '../../types'
 import { IconBan } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { AuthenticationAPIError, listAdminConsents, revokeAdminConsent } from '../../api'
@@ -8,11 +9,13 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminAgentDelegation, AdminConsent } from '../../types'
 import { AdminAgentDelegationsSection } from './AdminAgentDelegationsSection'
 import { adminConsentsDictionary } from './AdminConsentsPage.i18n'
 
-export function filterAdminConsents(consents: AdminConsent[], query: string): AdminConsent[] {
+export function filterAdminConsents(
+  consents: AdminConsentResponse[],
+  query: string,
+): AdminConsentResponse[] {
   const needle = query.trim().toLowerCase()
   if (!needle) return consents
   return consents.filter((consent) =>
@@ -35,22 +38,22 @@ export function AdminConsentsPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  consents: AdminConsent[]
-  delegations?: AdminAgentDelegation[]
+  consents: AdminConsentResponse[]
+  delegations?: AdminAgentDelegationResponse[]
 }) {
   const [consents, setConsents] = useState(initial)
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<AdminConsent | null>(initial[0] ?? null)
+  const [selected, setSelected] = useState<AdminConsentResponse | null>(initial[0] ?? null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [confirmTarget, setConfirmTarget] = useState<AdminConsent | null>(null)
+  const [confirmTarget, setConfirmTarget] = useState<AdminConsentResponse | null>(null)
   const t = useDictionary(adminConsentsDictionary)
   const { locale } = useLocale()
 
   const filtered = useMemo(() => filterAdminConsents(consents, query), [consents, query])
 
-  async function refresh(preferred?: AdminConsent) {
+  async function refresh(preferred?: AdminConsentResponse) {
     const next = await listAdminConsents()
     setConsents(next)
     const match = preferred
@@ -73,7 +76,7 @@ export function AdminConsentsPage({
     }
   }
 
-  async function handleRevoke(target: AdminConsent) {
+  async function handleRevoke(target: AdminConsentResponse) {
     await run(async () => {
       await revokeAdminConsent(csrfToken, target.user_id, target.client_id)
       await refresh(target)
@@ -250,14 +253,14 @@ export function NameWithId({ name, id }: { name: string; id: string }) {
   )
 }
 
-export function ConsentStateBadge({ state }: { state: AdminConsent['state'] }) {
+export function ConsentStateBadge({ state }: { state: AdminConsentResponse['state'] }) {
   const t = useDictionary(adminConsentsDictionary)
-  const variants: Record<AdminConsent['state'], string> = {
+  const variants: Record<AdminConsentResponse['state'], string> = {
     granted: 'bg-emerald-50 text-emerald-700',
     revoked: 'bg-rose-50 text-rose-700',
     expired: 'bg-amber-50 text-amber-700',
   }
-  const labels: Record<AdminConsent['state'], string> = {
+  const labels: Record<AdminConsentResponse['state'], string> = {
     granted: t.stateGranted,
     revoked: t.stateRevoked,
     expired: t.stateExpired,

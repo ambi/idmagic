@@ -1,3 +1,4 @@
+import type { DirectoryConnector, IngestionRunSummary } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
@@ -10,7 +11,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { DirectoryConnector, IngestionRunSummary } from '../../types'
 import { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 import { EnrollmentTokenNotice } from './EnrollmentTokenNotice'
 import { IngestionRunsCard } from './IngestionRunsCard'

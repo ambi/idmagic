@@ -1,4 +1,10 @@
-import type { BrowserFlowResponse } from '../types'
+import type {
+  BrowserFlowResponse,
+  DiscoverIdentityProvidersHttpResponse,
+  ExternalIdentityProviderSummary,
+  NegotiateAvailability,
+  TOTPEnrollmentStart,
+} from '../types'
 import {
   adminRequest,
   apiErrorCode,
@@ -16,14 +22,8 @@ import { getCurrentLocale } from '../lib/i18n/currentLocale'
 
 const uiFallback = () => commonDictionary[getCurrentLocale()].networkError
 
-export type FederatedLoginProvider = {
-  id: string
-  display_name: string
-  protocol: 'oidc' | 'saml'
-}
-
-export async function listFederatedLoginProviders(): Promise<FederatedLoginProvider[]> {
-  const response = await request<{ providers: FederatedLoginProvider[] }>(
+export async function listFederatedLoginProviders(): Promise<ExternalIdentityProviderSummary[]> {
+  const response = await request<DiscoverIdentityProvidersHttpResponse>(
     '/api/auth/federation/providers',
   )
   return response.providers ?? []
@@ -44,8 +44,6 @@ export async function login(
     body: JSON.stringify({ username, password, return_to: returnTo }),
   })
 }
-
-export type NegotiateAvailability = { enabled: boolean; automatic: boolean }
 
 export function getNegotiateAvailability(): Promise<NegotiateAvailability> {
   return request('/api/auth/negotiate')
@@ -143,14 +141,7 @@ export async function submitRecoveryCode(
   })
 }
 
-export type MfaEnrollmentStart = {
-  secret: string
-  otpauth_uri: string
-  account_name: string
-  issuer: string
-}
-
-export async function startMfaEnrollment(csrfToken: string): Promise<MfaEnrollmentStart> {
+export async function startMfaEnrollment(csrfToken: string): Promise<TOTPEnrollmentStart> {
   return request('/api/auth/mfa/enrollment/totp/start', {
     method: 'POST',
     headers: { 'X-CSRF-Token': csrfToken },

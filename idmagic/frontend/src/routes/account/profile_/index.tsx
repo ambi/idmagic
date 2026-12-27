@@ -1,14 +1,14 @@
+import type { AccountProfileResponse } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { request } from '../../../api/core'
 import { AccountProfilePage } from '../../../features/account/AccountProfilePage'
-import type { AccountProfile } from '../../../types'
 import { hasAdminRole, requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
 export const Route = createFileRoute('/account/profile_/')({
   loader: async ({ location }) => {
     const account = await requirePortalAccount('account', location.pathname, location.searchStr)
-    const profile = await request<AccountProfile>('/api/account/v1/profile')
+    const profile = await request<AccountProfileResponse>('/api/account/v1/profile')
     return {
       csrfToken: account.csrf_token,
       profile,

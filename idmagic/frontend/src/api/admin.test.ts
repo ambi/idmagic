@@ -1,6 +1,6 @@
+import type { ApiTokenMetadata } from '../types'
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../test/globals'
-import type { ApiToken } from '../types'
 import * as adminAPI from './admin'
 import {
   addAdminGroupMember,
@@ -140,6 +140,8 @@ describe('admin API client', () => {
       name: 'Example MCP',
       scopes: ['docs.read'],
       state: 'active' as const,
+      access_token_ttl_seconds: 300,
+      dpop_bound_access_tokens_required: false,
       created_at: '2026-07-20T00:00:00Z',
       updated_at: '2026-07-20T00:00:00Z',
     }
@@ -343,11 +345,10 @@ describe('admin API client', () => {
   })
 
   it('API token 管理契約を scopes 付きで新 endpoint へ送受信する', async () => {
-    const token: ApiToken = {
+    const token: ApiTokenMetadata = {
       id: 'token/a b',
       jti: 'jti/a b',
       user_id: 'user-1',
-      client_id: 'client-1',
       description: 'SCIM',
       scopes: ['scim:users:read'],
       audience: 'https://idmagic.example/api/admin/v1',

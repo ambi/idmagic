@@ -1,3 +1,4 @@
+import type { GroupSummaryResponse, McpAssignment, McpResourceServerResponse } from '../../types'
 import { useState } from 'react'
 import { searchAdminGroups, searchAdminUserOptions } from '../../api'
 import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
@@ -5,7 +6,6 @@ import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
 import { type McpAssignmentRange, type McpSubject, subjectKey } from '../../lib/mcpAccess'
-import type { AdminGroup, McpResourceServer, RelationTuple } from '../../types'
 import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
 import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
 import { adminMcpResourceServerDetailDictionary } from './AdminMcpResourceServerDetailPage.i18n'
@@ -28,9 +28,9 @@ export function McpServerAssignments({
 }: Partial<McpServerSubjects> & {
   audience: AssignmentAudience
   csrfToken: string
-  server: McpResourceServer
-  groups: AdminGroup[]
-  tuples: RelationTuple[]
+  server: McpResourceServerResponse
+  groups: GroupSummaryResponse[]
+  tuples: McpAssignment[]
   truncated: boolean
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)

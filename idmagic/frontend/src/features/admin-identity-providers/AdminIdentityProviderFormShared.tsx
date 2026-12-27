@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react'
 import type {
   IdentityProviderConnection,
-  IdentityProviderConnectionInput,
+  IdentityProviderConnectionRequest,
   IdentityProviderTokenEndpointAuthMethod,
-} from '../../api'
+} from '../../types'
+import type { ReactNode } from 'react'
 import { FieldError } from '../../components/FieldError'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
@@ -65,7 +65,7 @@ export const emptyForm: FormState = {
   allowedDomains: '',
 }
 
-export function inputFrom(form: FormState): IdentityProviderConnectionInput {
+export function inputFrom(form: FormState): IdentityProviderConnectionRequest {
   return {
     display_name: form.displayName.trim(),
     protocol: form.protocol,

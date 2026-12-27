@@ -1,3 +1,4 @@
+import type { TenantSignInAside } from '../types'
 import { render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, mock } from 'bun:test'
 import type { ReactElement } from 'react'
@@ -15,7 +16,6 @@ import { StatusPage } from '../features/auth-flow/StatusPage'
 import { TotpPage } from '../features/auth-flow/TotpPage'
 import { LocaleProvider } from '../lib/i18n'
 import { restoreGlobals, stubGlobal } from '../test/globals'
-import type { SignInAside } from '../types'
 import { shellDictionary } from './shell.i18n'
 
 const shellT = shellDictionary.en
@@ -62,7 +62,7 @@ const pages: { name: string; page: ReactElement; fallback: { title: string; text
 ]
 
 // 製品名も同じ応答で届くので、その表示をブランド設定の反映が済んだ合図に使う。
-async function renderBranded(page: ReactElement, aside?: SignInAside) {
+async function renderBranded(page: ReactElement, aside?: TenantSignInAside) {
   stubGlobal(
     'fetch',
     mock((url: string) =>

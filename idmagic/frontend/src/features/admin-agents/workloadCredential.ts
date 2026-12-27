@@ -1,3 +1,4 @@
+import type { WorkloadTrustBundleResponse } from '../../types'
 import { useCallback, useEffect, useState } from 'react'
 import {
   bindAdminAgentCredential,
@@ -5,7 +6,6 @@ import {
   createAgentWorkloadBinding,
   listWorkloadTrustBundles,
 } from '../../api'
-import type { WorkloadTrustBundle } from '../../types'
 
 // WorkloadClientMethod は、鍵を持たずワークロードのトークンで認証するクライアントの方式である。
 export type WorkloadClientMethod = 'spiffe_jwt' | 'federated_jwt'
@@ -67,10 +67,10 @@ export async function prepareWorkloadCredential(
 // useWorkloadTrustBundles は有効な信頼設定を読む。無効な信頼設定はトークンを検証しないので、
 // 対応先に使わない。profile を渡すと、その種別だけに絞る。
 export function useWorkloadTrustBundles(
-  profile: WorkloadTrustBundle['profile'] | undefined,
+  profile: WorkloadTrustBundleResponse['profile'] | undefined,
   enabled: boolean,
 ) {
-  const [bundles, setBundles] = useState<WorkloadTrustBundle[]>()
+  const [bundles, setBundles] = useState<WorkloadTrustBundleResponse[]>()
   const [failed, setFailed] = useState(false)
   const reload = useCallback(async () => {
     setFailed(false)

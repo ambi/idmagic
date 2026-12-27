@@ -1,3 +1,4 @@
+import type { WorkloadTrustBundleResponse } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateWorkloadTrustBundle } from '../../api'
@@ -6,7 +7,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { WorkloadTrustBundle } from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import {
   detailURL,
@@ -25,7 +25,7 @@ export function AdminWorkloadTrustBundleEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  trustBundle: WorkloadTrustBundle
+  trustBundle: WorkloadTrustBundleResponse
 }) {
   const [form, setForm] = useState(() => toBundleForm(trustBundle))
   const [error, setError] = useState('')

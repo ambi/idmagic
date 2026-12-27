@@ -1,7 +1,7 @@
+import type { IdentityProviderConnection } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import type { IdentityProviderConnection } from '../../api'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminIdentityProviderEditPage } from './AdminIdentityProviderFormPage'

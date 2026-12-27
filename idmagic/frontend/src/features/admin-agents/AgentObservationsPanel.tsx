@@ -11,11 +11,11 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
 import type {
-  AdminAgent,
-  AgentObservation,
   AgentObservationDecision,
+  AgentObservationEntry,
   AgentObservationMatchReason,
   AgentObservationState,
+  AgentSummaryResponse,
 } from '../../types'
 import { agentObservationsDictionary } from './AgentObservationsPanel.i18n'
 
@@ -64,8 +64,8 @@ export function AgentObservationsPanel({
   observations: initial,
 }: {
   csrfToken: string
-  agents: AdminAgent[]
-  observations: AgentObservation[]
+  agents: AgentSummaryResponse[]
+  observations: AgentObservationEntry[]
 }) {
   const t = useDictionary(agentObservationsDictionary)
   const [decision, setDecision] = useState<AgentObservationDecision>('pending')

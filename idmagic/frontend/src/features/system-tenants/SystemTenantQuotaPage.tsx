@@ -1,3 +1,4 @@
+import type { TenantSummaryResponse } from '../../types'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateAdminTenantQuota } from '../../api'
 import { FieldError } from '../../components/FieldError'
@@ -10,7 +11,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { formSchema, optionalNonNegativeInteger, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminTenant } from '../../types'
 import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 import {
   QUOTA_KEYS,
@@ -28,7 +28,7 @@ const quotaSchema = formSchema(
   >,
 )
 
-function quotaForm(tenant: AdminTenant): Record<QuotaKey, string> {
+function quotaForm(tenant: TenantSummaryResponse): Record<QuotaKey, string> {
   return Object.fromEntries(
     QUOTA_KEYS.map((key) => [key, tenant.quota?.[key]?.toString() ?? '']),
   ) as Record<QuotaKey, string>
@@ -42,7 +42,7 @@ export function SystemTenantQuotaPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  tenant: AdminTenant
+  tenant: TenantSummaryResponse
 }) {
   const t = useDictionary(systemTenantsDictionary)
   const [quota, setQuota] = useState(() => quotaForm(tenant))

@@ -1,6 +1,7 @@
+import type { RiskySignIn } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import type { RiskySignIn, RiskySignInPage } from '../../api'
+import type { RiskySignInPage } from '../../api'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { chooseSelectValue } from '../../test/select'

@@ -2,11 +2,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { listAdminRoleUsers, listRoleDefinitions } from '../../api/admin'
 import { request } from '../../api/core'
 import { AdminRolesPage } from '../../features/admin-roles/AdminRolesPage'
-import type { AdminRole } from '../../types'
+import type { AdminRolePolicy } from '../../types'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
-type AdminRoleListResponse = { roles: AdminRole[] }
+type AdminRoleListResponse = { roles: AdminRolePolicy[] }
 
 export const Route = createFileRoute('/admin/roles')({
   loader: async ({ location }) => {

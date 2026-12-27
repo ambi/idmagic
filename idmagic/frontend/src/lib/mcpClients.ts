@@ -1,4 +1,4 @@
-import type { McpResourceServer } from '../types'
+import type { McpResourceServerResponse } from '../types'
 
 // McpClient は、人がサインインして使う AI クライアントである。metadataURL は、そのクライアントが client_id に使う
 // クライアント ID メタデータ文書の URL で、公開元が示す値である。
@@ -6,7 +6,7 @@ export type McpClient = {
   name: string
   metadataURL: string
   // commands は、MCP サーバーを追加してサインインするコマンドを、実行する順に返す。
-  commands: (server: Pick<McpResourceServer, 'name' | 'resource'>) => string[]
+  commands: (server: Pick<McpResourceServerResponse, 'name' | 'resource'>) => string[]
 }
 
 export const MCP_CLIENTS: McpClient[] = [

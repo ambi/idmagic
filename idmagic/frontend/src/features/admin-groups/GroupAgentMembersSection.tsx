@@ -1,3 +1,4 @@
+import type { GroupAgentMemberResponse, GroupSummaryResponse } from '../../types'
 import { IconUserMinus, IconUserPlus } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import {
@@ -12,7 +13,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { RemoteSearchSelect } from '../../components/ui/combobox'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminGroup, AdminGroupAgentMember } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
 // GroupAgentMembersSection は、エージェントの Group の成員を一覧し、追加と除外をする (REQ-IDMANAGEMENT-117)。
@@ -22,11 +22,11 @@ export function GroupAgentMembersSection({
   csrfToken,
   allowEditing = true,
 }: {
-  group: AdminGroup
+  group: GroupSummaryResponse
   csrfToken: string
   allowEditing?: boolean
 }) {
-  const [members, setMembers] = useState<AdminGroupAgentMember[]>([])
+  const [members, setMembers] = useState<GroupAgentMemberResponse[]>([])
   const [addID, setAddID] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

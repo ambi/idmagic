@@ -1,11 +1,11 @@
+import type { AdminKeyResponse } from '../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { request } from '../../api/core'
 import { AdminKeysPage } from '../../features/admin-keys/AdminKeysPage'
-import type { AdminKey } from '../../types'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
-type AdminKeyListResponse = { keys: AdminKey[] }
+type AdminKeyListResponse = { keys: AdminKeyResponse[] }
 
 export const Route = createFileRoute('/admin/keys')({
   loader: async ({ location }) => {

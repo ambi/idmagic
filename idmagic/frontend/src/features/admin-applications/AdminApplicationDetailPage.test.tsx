@@ -1,3 +1,9 @@
+import type {
+  AdminApplicationDetailResponse,
+  AdminApplicationResponse,
+  AppSignInPolicyResponse,
+  ListEntraFederationDomainsHttpResponse,
+} from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, within } from '@testing-library/react'
@@ -6,8 +12,6 @@ import { AdminApplicationDetailPage } from './AdminApplicationDetailPage'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { editURL } from './AdminApplicationsShared'
 import { ENTRA_REALM, entraDomainURL } from '../admin-entra-federation/entraNavigation'
-import type { EntraFederationDomains } from '../../api'
-import type { AdminApplication, AdminApplicationDetail } from '../../types'
 
 const t = adminApplicationsDictionary.en
 
@@ -23,7 +27,7 @@ const assignmentFetch = mock((url: string) => {
   return Promise.resolve(response(200, { groups: [] }))
 })
 
-const app: AdminApplication = {
+const app: AdminApplicationResponse = {
   id: 'app-1',
   name: 'Payroll',
   kind: 'federated',
@@ -37,7 +41,17 @@ const app: AdminApplication = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const detail: AdminApplicationDetail = { application: app }
+const inheritedPolicy: AppSignInPolicyResponse = {
+  policy: { application_id: 'app-1', rules: [], created_at: '', updated_at: '' },
+  tenant_default: { tenant_id: 'tenant-1', rules: [], created_at: '', updated_at: '' },
+  effective_rules: [],
+  weaker_than_default: false,
+}
+
+const detail: AdminApplicationDetailResponse = {
+  application: app,
+  sign_in_policy: inheritedPolicy,
+}
 
 const integrationEndpoints = {
   issuer: 'https://idp.example/realms/acme',
@@ -92,7 +106,7 @@ describe('AdminApplicationDetailPage', () => {
     await renderWithRouter(
       <AdminApplicationDetailPage
         csrfToken="csrf"
-        detail={{ application: { ...app, deletion_protected: true } }}
+        detail={{ ...detail, application: { ...app, deletion_protected: true } }}
         integrationEndpoints={integrationEndpoints}
       />,
     )
@@ -123,7 +137,8 @@ describe('AdminApplicationDetailPage', () => {
   // IdMagic の Discovery URL を示し、`client_id` を表示し、クライアントシークレットは表示しない。
   it('shows OIDC RP setup guidance separately from registered application settings', async () => {
     stubGlobal('fetch', assignmentFetch)
-    const oidcDetail: AdminApplicationDetail = {
+    const oidcDetail: AdminApplicationDetailResponse = {
+      sign_in_policy: inheritedPolicy,
       application: app,
       oidc: {
         client_id: 'client-1',
@@ -135,11 +150,12 @@ describe('AdminApplicationDetailPage', () => {
         scope: 'openid profile email',
         require_pushed_authorization_requests: false,
         dpop_bound_access_tokens: false,
-        fapi_profile: '',
+        fapi_profile: 'none',
         client_secret_rotatable: true,
         secret_credentials: [],
         sub_source_attribute: 'user_id',
         rules: [],
+        mcp_entitlement_resource_ids: [],
       },
     }
     await renderWithRouter(
@@ -167,7 +183,8 @@ describe('AdminApplicationDetailPage', () => {
   it('shows SAML SP setup guidance and certificate download', async () => {
     stubGlobal('fetch', assignmentFetch)
     const samlApp = { ...app, protocol: { type: 'saml' as const, entity_id: 'https://sp.example' } }
-    const samlDetail: AdminApplicationDetail = {
+    const samlDetail: AdminApplicationDetailResponse = {
+      sign_in_policy: inheritedPolicy,
       application: samlApp,
       saml: {
         idp_profile_id: 'default',
@@ -229,16 +246,17 @@ describe('AdminApplicationDetailPage', () => {
 describe('AdminApplicationDetailPage for Microsoft 365', () => {
   afterEach(() => restoreGlobals())
 
-  const microsoft365: AdminApplicationDetail = {
+  const microsoft365: AdminApplicationDetailResponse = {
+    sign_in_policy: inheritedPolicy,
     application: {
       ...app,
       id: 'm365-app',
       name: 'Microsoft 365',
       protocol: { type: 'wsfed', wtrealm: ENTRA_REALM },
     },
-    wsfed: { wtrealm: ENTRA_REALM } as AdminApplicationDetail['wsfed'],
+    wsfed: { wtrealm: ENTRA_REALM } as AdminApplicationDetailResponse['wsfed'],
   }
-  const contoso: EntraFederationDomains['domains'][number] = {
+  const contoso: ListEntraFederationDomainsHttpResponse['domains'][number] = {
     domain: 'contoso.com',
     issuer_uri: 'urn:contoso',
     verification: { status: 'matched' },

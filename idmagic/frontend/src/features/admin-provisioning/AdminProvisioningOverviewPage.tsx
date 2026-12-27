@@ -1,3 +1,4 @@
+import type { AdminApplicationResponse, ProvisioningConnection } from '../../types'
 import { provisioningDictionary } from '../admin-applications/AdminApplicationProvisioning.i18n'
 import { provisioningURL } from '../admin-applications/AdminApplicationsShared'
 import { AdminShell } from '../../components/AdminShell'
@@ -5,7 +6,6 @@ import { useState } from 'react'
 import { listAdminTenantProvisioningConnections } from '../../api/admin'
 import { Card } from '../../components/ui/card'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminApplication, ProvisioningConnection } from '../../types'
 
 function formatDate(value: string | null | undefined, locale: string, unknown: string): string {
   if (!value) return unknown
@@ -19,7 +19,7 @@ export function AdminProvisioningOverviewPage({
 }: {
   actorUsername?: string
   connections: ProvisioningConnection[]
-  applications: AdminApplication[]
+  applications: AdminApplicationResponse[]
 }) {
   const t = useDictionary(provisioningDictionary)
   const [connections, setConnections] = useState(initial)

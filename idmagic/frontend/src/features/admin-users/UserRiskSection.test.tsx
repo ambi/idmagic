@@ -1,16 +1,16 @@
+import type { AdminUserResponse, UserRisk } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import type { UserRisk } from '../../api'
 import { LocaleProvider } from '../../lib/i18n'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
-import type { AdminUser } from '../../types'
 import { UserRiskSection } from './UserRiskSection'
 import { userRiskDictionary } from './UserRiskSection.i18n'
 
 const t = userRiskDictionary.en
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   email_verified: true,
   mfa_enrolled: false,

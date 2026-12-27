@@ -1,5 +1,5 @@
+import type { WorkloadTrustBundleResponse } from '../../types'
 import { describe, expect, it } from 'bun:test'
-import type { WorkloadTrustBundle } from '../../types'
 import {
   defaultSubjectFormat,
   emptySubjectValues,
@@ -10,7 +10,7 @@ import {
   tokenExample,
 } from './workloadSubject'
 
-const bundle = (patch: Partial<WorkloadTrustBundle>): WorkloadTrustBundle => ({
+const bundle = (patch: Partial<WorkloadTrustBundleResponse>): WorkloadTrustBundleResponse => ({
   id: 'tb-1',
   tenant_id: 'tenant-1',
   name: 'Provider',

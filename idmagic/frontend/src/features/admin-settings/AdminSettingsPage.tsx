@@ -1,3 +1,8 @@
+import type {
+  AdminIntegrationEndpointCatalog,
+  AdminSettingsResponse,
+  SamlIdentityProviderProfileAdminResponse,
+} from '../../types'
 import {
   IconDeviceLaptop,
   IconLink,
@@ -12,11 +17,6 @@ import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
-import type {
-  AdminIntegrationEndpointCatalog,
-  AdminSamlIDPProfile,
-  AdminSettings,
-} from '../../types'
 import { adminSettingsDictionary, type AdminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { BrandingTab } from './BrandingTab'
 import { DelegationPolicyTab } from './DelegationPolicyTab'
@@ -105,9 +105,9 @@ export function AdminSettingsPage({
   actorUsername?: string
   actorRoles: string[]
   actorRealm: string
-  settings: AdminSettings
+  settings: AdminSettingsResponse
   integrationEndpoints: AdminIntegrationEndpointCatalog
-  samlIDPProfiles?: AdminSamlIDPProfile[]
+  samlIDPProfiles?: SamlIdentityProviderProfileAdminResponse[]
 }) {
   const [settings, setSettings] = useState(initial)
   const [active, setActive] = useState<TabKey>(() =>

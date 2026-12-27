@@ -1,10 +1,10 @@
-import { expect, it } from 'bun:test'
 import type {
   AgentAccessSummary,
-  AdminAgent,
   AgentGuardrailPolicySet,
-  McpResourceServer,
+  AgentSummaryResponse,
+  McpResourceServerResponse,
 } from '../../types'
+import { expect, it } from 'bun:test'
 import {
   type AgentRangeResult,
   CONNECTION_CHECK_ITEMS,
@@ -13,7 +13,7 @@ import {
   type ConnectionCheckItem,
 } from './mcpConnectionCheck'
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 't',
   name: 'Assistant',
@@ -32,7 +32,7 @@ const summary = (clients: AgentAccessSummary['clients']): AgentAccessSummary => 
 
 const boundClient = { client_id: 'c1', scopes: ['read'], missing: false }
 
-const server = (overrides: Partial<McpResourceServer> = {}): McpResourceServer => ({
+const server = (overrides: Partial<McpResourceServerResponse> = {}): McpResourceServerResponse => ({
   id: 'srv-1',
   tenant_id: 't',
   name: 'Docs',
@@ -40,16 +40,18 @@ const server = (overrides: Partial<McpResourceServer> = {}): McpResourceServer =
   scopes: [],
   client_id: 'eval-client',
   state: 'active',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
   created_at: '',
   updated_at: '',
   ...overrides,
 })
 
 function check(overrides: {
-  agent?: AdminAgent
+  agent?: AgentSummaryResponse
   summary?: AgentAccessSummary
   guardrails?: AgentGuardrailPolicySet
-  servers?: McpResourceServer[]
+  servers?: McpResourceServerResponse[]
   range?: AgentRangeResult
   now?: Date
 }) {

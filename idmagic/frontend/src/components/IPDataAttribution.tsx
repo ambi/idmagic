@@ -1,4 +1,4 @@
-import type { IPDataSource } from '../api'
+import type { IPDataSource } from '../types'
 import { useDictionary } from '../lib/i18n'
 import { ipDataAttributionDictionary } from './IPDataAttribution.i18n'
 

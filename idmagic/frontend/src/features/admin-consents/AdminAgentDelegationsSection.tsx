@@ -1,6 +1,6 @@
+import type { AdminAgentDelegationResponse } from '../../types'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { AdminAgentDelegation } from '../../types'
 import { adminConsentsDictionary } from './AdminConsentsPage.i18n'
 import { ConsentStateBadge, NameWithId } from './AdminConsentsPage'
 
@@ -8,7 +8,7 @@ import { ConsentStateBadge, NameWithId } from './AdminConsentsPage'
 export function AdminAgentDelegationsSection({
   delegations,
 }: {
-  delegations: AdminAgentDelegation[]
+  delegations: AdminAgentDelegationResponse[]
 }) {
   const t = useDictionary(adminConsentsDictionary)
   const { formatDate } = useFormatters()

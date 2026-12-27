@@ -1,6 +1,6 @@
+import type { AdminIntegrationEndpointCatalog } from '../../types'
 import { AdminShell } from '../../components/AdminShell'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminIntegrationEndpointCatalog } from '../../types'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { ApiTokensTab } from './ApiTokensTab'
 
