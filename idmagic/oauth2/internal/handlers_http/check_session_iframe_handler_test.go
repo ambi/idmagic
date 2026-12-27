@@ -12,17 +12,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
 
-func newCheckSessionIframeServer() (*echo.Echo, sessionports.SessionStore) {
-	store := authentication.NewMemoryModule(nil).SessionStore
+func newCheckSessionIframeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore) {
+	t.Helper()
+	store := newSessionStore(t)
 	sm := authentication.Module{SessionStore: store}.NewSessionManager()
 	e := echo.New()
 	registerOAuth2Server(e, serverDeps{
@@ -36,7 +40,7 @@ func newCheckSessionIframeServer() (*echo.Echo, sessionports.SessionStore) {
 //
 //spec:covers OIDC-SESSION-MGMT-CHECK-IFRAME: RP の postMessage を受ける iframe が、
 func TestCheckSessionIframe_noSession_respondsChanged(t *testing.T) {
-	e, _ := newCheckSessionIframeServer()
+	e, _ := newCheckSessionIframeServer(t)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/session/check", http.NoBody)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -63,14 +67,15 @@ func TestCheckSessionIframe_noSession_respondsChanged(t *testing.T) {
 
 //spec:covers OIDC-SESSION-MGMT-CHECK-IFRAME: 有効な OP セッションを unchanged として返すことを固定する。
 func TestCheckSessionIframe_validSession_respondsUnchanged(t *testing.T) {
-	e, store := newCheckSessionIframeServer()
+	e, store := newCheckSessionIframeServer(t)
 	sess := &sessiondomain.LoginSession{
-		ID: "sess-1", TenantID: tenancydomain.DefaultTenantID, UserID: "user-1",
+		ID: pgstore.ID("sess-1"), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("user-1"),
 		AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		ACR:       authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: time.Now().Add(time.Hour),
 	}
-	if err := store.Save(context.Background(), sess); err != nil {
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, sess.UserID)
+	if err := store.Save(testing_tenant.Default(context.Background()), sess); err != nil {
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/session/check", http.NoBody)

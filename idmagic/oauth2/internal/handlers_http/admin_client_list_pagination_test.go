@@ -10,6 +10,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/labstack/echo/v5"
@@ -30,7 +31,7 @@ func adminClientListPageRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
@@ -133,7 +134,7 @@ func TestAdminOAuth2ClientListRejectsCursorFromAnotherTenant(t *testing.T) {
 	e, _ := newAdminOAuth2ClientPaginationHandler(t)
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
-		TenantID: "some-other-tenant", QueryHash: "ListAdminOAuth2Clients",
+		TenantID: pgstore.ID("some-other-tenant"), QueryHash: "ListAdminOAuth2Clients",
 		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
 	})
 	if err != nil {

@@ -29,6 +29,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	devicedomain "github.com/ambi/idmagic/idmagic/oauth2/internal/device/domain"
 	deviceports "github.com/ambi/idmagic/idmagic/oauth2/internal/device/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -39,9 +40,10 @@ const (
 	endpointClientSecret = "front-app-secret"
 	endpointFapiClientID = "fapi-app"
 	endpointRedirectURI  = "https://front.example/cb"
-	endpointUserID       = "user-front"
 	endpointChallenge    = "abcdef0123456789abcdef0123456789abcdef0123ab"
 )
+
+var endpointUserID = pgstore.ID("user-front")
 
 // countingCodeStore などは、拒否がレコードを作らなかったことを保存ポートで数える。
 // レコードの中身ではなく「書き込みが試みられたか」を読むので、識別子を知らなくても

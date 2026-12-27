@@ -13,6 +13,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -25,7 +26,7 @@ import (
 //verify:operation BackchannelAuthenticate: 200 の auth_req_id、期限、interval と pending 状態、および不正な secret の拒否
 func TestBackchannelAuthenticateCreatesPendingRequest(t *testing.T) {
 	deps := newServerDeps(t, "http://test")
-	seedUsers(t, deps.UserRepo, activeUser("alice-id", "alice"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("alice-id"), "alice"))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
 		"agent-app", "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid payments.write"),
 	))
@@ -69,11 +70,11 @@ func TestBackchannelAuthenticateCreatesPendingRequest(t *testing.T) {
 func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 	deps := newServerDeps(t, "http://test")
 	events := deps.captureEvents()
-	seedUsers(t, deps.UserRepo, activeUser("alice-id", "alice"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("alice-id"), "alice"))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
 		"agent-app", "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid"),
 	))
-	deps.AuthnResolver = &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: "alice-id", AuthTime: time.Now().Unix(), StepUpAt: time.Now().Unix()}}
+	deps.AuthnResolver = &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: pgstore.ID("alice-id"), AuthTime: time.Now().Unix(), StepUpAt: time.Now().Unix()}}
 	store, e := deps.OAuth2.ApprovalRequestStore, newOAuth2Echo(deps)
 
 	startForm := url.Values{"login_hint": {"alice"}, "scope": {"openid"}}
@@ -92,7 +93,7 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 		t.Fatalf("backchannel response=%+v err=%v", started, err)
 	}
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	pending, err := store.ListPendingForUser(ctx, "alice-id", time.Now().UTC())
+	pending, err := store.ListPendingForUser(ctx, pgstore.ID("alice-id"), time.Now().UTC())
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("pending approvals=%#v err=%v", pending, err)
 	}
@@ -137,7 +138,7 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 	if err != nil || consumed.State != spec.ApprovalConsumed {
 		t.Fatalf("state after the exchange=%v err=%v", consumed.State, err)
 	}
-	if consumed.UserID != "alice-id" {
+	if consumed.UserID != pgstore.ID("alice-id") {
 		t.Fatalf("consumed user=%q, want the approving user", consumed.UserID)
 	}
 	assertEventEmitted(t, *events, "AccessTokenIssued")
@@ -157,7 +158,8 @@ type approvalHandlerFixture struct {
 func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 	t.Helper()
 	deps := newServerDeps(t, "http://test")
-	seedUsers(t, deps.UserRepo, activeUser("alice", "alice"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("alice"), "alice"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent-app")
 	store := deps.OAuth2.ApprovalRequestStore
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	now := time.Now().UTC()
@@ -166,14 +168,14 @@ func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 		t.Fatal(err)
 	}
 	if err := store.Save(ctx, &approvaldomain.ApprovalRequest{
-		ID: id, ClientID: "agent-app", UserID: "alice", Scopes: []string{"openid"},
+		ID: id, ClientID: "agent-app", UserID: pgstore.ID("alice"), Scopes: []string{"openid"},
 		State: spec.ApprovalPending, AuthReqIDHash: approvaldomain.HashAuthReqID("secret"),
 		IntervalSeconds: 5, RequestedAt: now, ExpiresAt: now.Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-		UserID: "alice", AuthTime: now.Unix(), StepUpAt: now.Unix(),
+		UserID: pgstore.ID("alice"), AuthTime: now.Unix(), StepUpAt: now.Unix(),
 	}}
 	deps.AuthnResolver = authn
 	return approvalHandlerFixture{e: newOAuth2Echo(deps), store: store, authn: authn, id: id}

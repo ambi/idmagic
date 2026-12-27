@@ -3,7 +3,6 @@ package handlers_http_test
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -12,9 +11,13 @@ import (
 	"testing"
 	"time"
 
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -25,7 +28,6 @@ type consentStateStore struct {
 	oauthports.AuthorizationRequestStore
 	id     string
 	states []spec.AuthorizationCodeFlowState
-	share  bool
 }
 
 //spec:covers REQ-OAUTH2-008: 同意待ち以外、別テナント、期限切れ、主体の不一致、未完了の認証では、同意とコードとイベントを作らない。
@@ -45,24 +47,24 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 		{name: "rejected", state: spec.AuthFlowRejected},
 		{name: "expired", state: spec.AuthFlowExpired},
 		{name: "foreign_tenant", state: spec.AuthFlowConsentPending, change: func(req *oauthdomain.AuthorizationRequest, _ *authdomain.AuthenticationContext) {
-			req.TenantID = "foreign"
+			req.TenantID = pgstore.ID("foreign-tenant")
 		}},
 		{name: "deadline", state: spec.AuthFlowConsentPending, change: func(req *oauthdomain.AuthorizationRequest, _ *authdomain.AuthenticationContext) {
 			req.ExpiresAt = time.Now().Add(-time.Minute)
 		}},
 		{name: "different_subject", state: spec.AuthFlowConsentPending, change: func(_ *oauthdomain.AuthorizationRequest, authn *authdomain.AuthenticationContext) {
-			authn.UserID = "bob"
+			authn.UserID = pgstore.ID("bob")
 		}, problem: "authentication_required"},
 		{name: "pending_session", state: spec.AuthFlowConsentPending, change: func(_ *oauthdomain.AuthorizationRequest, authn *authdomain.AuthenticationContext) {
 			authn.AuthenticationPending = true
 		}, problem: "authentication_required"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
-			requests := &consentStateStore{AuthorizationRequestStore: oauth2memory.NewAuthorizationRequestStore()}
-			codes := &countingCodeStore{AuthorizationCodeStore: oauth2memory.NewAuthorizationCodeStore()}
-			consents := oauth2memory.NewConsentRepository()
-			authn := &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+			ctx := testing_tenant.Default(context.Background())
+			requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
+			codes := &countingCodeStore{AuthorizationCodeStore: pgstore.NewAuthorizationCodeStore(t)}
+			consents := pgstore.NewConsentRepository(t)
+			authn := &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 			e, events := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) {
 				d.OAuth2.RequestStore, d.OAuth2.CodeStore, d.OAuth2.ConsentRepo = requests, codes, consents
 			})
@@ -75,7 +77,11 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 			if tc.change != nil {
 				tc.change(req, authn)
 			}
-			if err := requests.Save(ctx, req); err != nil {
+			// 同じ ID の要求は一つしかないので、元の行を消してから、要求のテナントに保存する。
+			if _, err := pgstore.DB(t).Exec(ctx, "DELETE FROM oauth2_authorization_requests WHERE id = $1", req.ID); err != nil {
+				t.Fatal(err)
+			}
+			if err := requests.Save(tenantports.WithTenantID(ctx, req.TenantID), req); err != nil {
 				t.Fatal(err)
 			}
 			requests.states = nil
@@ -96,7 +102,7 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 			if result.Code != http.StatusUnauthorized || !strings.Contains(result.Body.String(), want) {
 				t.Fatalf("拒否 status=%d body=%s, want 401 %s", result.Code, result.Body, want)
 			}
-			consent, err := consents.Find(ctx, tenancydomain.DefaultTenantID, "alice", authClientID)
+			consent, err := consents.Find(ctx, tenancydomain.DefaultTenantID, pgstore.ID("alice"), authClientID)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -114,7 +120,7 @@ func (s *consentStateStore) Save(ctx context.Context, req *oauthdomain.Authoriza
 
 func (s *consentStateStore) Find(ctx context.Context, id string) (*oauthdomain.AuthorizationRequest, error) {
 	req, err := s.AuthorizationRequestStore.Find(ctx, id)
-	if err != nil || req == nil || s.share {
+	if err != nil || req == nil {
 		return req, err
 	}
 	detached := *req
@@ -133,12 +139,12 @@ func (s *consentStateStore) UpdateState(ctx context.Context, id string, state sp
 func TestAuthorizationConsentStateProgression(t *testing.T) {
 	for _, action := range []string{"allow", "deny"} {
 		t.Run(action, func(t *testing.T) {
-			ctx := context.Background()
-			requests := &consentStateStore{AuthorizationRequestStore: oauth2memory.NewAuthorizationRequestStore()}
-			codes := &countingCodeStore{AuthorizationCodeStore: oauth2memory.NewAuthorizationCodeStore()}
-			consents := oauth2memory.NewConsentRepository()
+			ctx := testing_tenant.Default(context.Background())
+			requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
+			codes := &countingCodeStore{AuthorizationCodeStore: pgstore.NewAuthorizationCodeStore(t)}
+			consents := pgstore.NewConsentRepository(t)
 			authn := &authdomain.AuthenticationContext{
-				UserID: "alice", SessionID: "session-alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}, ACR: "urn:pwd",
+				UserID: pgstore.ID("alice"), SessionID: "session-alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}, ACR: "urn:pwd",
 			}
 			e, events := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) {
 				d.OAuth2.RequestStore, d.OAuth2.CodeStore, d.OAuth2.ConsentRepo = requests, codes, consents
@@ -232,22 +238,17 @@ func TestAuthorizationConsentStateProgression(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-008, REQ-OAUTH2-005: 同意済みの継続では prompt=consent を再適用せず、同意した主体と同じセッションにだけコードを発行する。
 func TestConsentedAuthorizationResumesWithoutRequestingConsentAgain(t *testing.T) {
-	for _, tc := range []struct {
-		subject string
-		share   bool
-	}{
-		{subject: "alice"}, {subject: "bob"}, {subject: "alice", share: true}, {subject: "bob", share: true},
-	} {
-		t.Run(fmt.Sprintf("%s/shared=%t", tc.subject, tc.share), func(t *testing.T) {
-			ctx := context.Background()
-			requests := &consentStateStore{AuthorizationRequestStore: oauth2memory.NewAuthorizationRequestStore(), share: tc.share}
-			authn := &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+	for name, subject := range map[string]string{"同意した本人": pgstore.ID("alice"), "別の利用者": pgstore.ID("bob")} {
+		t.Run(name, func(t *testing.T) {
+			ctx := testing_tenant.Default(context.Background())
+			requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
+			authn := &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 			e, _ := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) { d.OAuth2.RequestStore = requests })
 			response := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"consent"}}))
 			if err := requests.UpdateState(ctx, requests.id, spec.AuthFlowConsented); err != nil {
 				t.Fatal(err)
 			}
-			if err := requests.AttachAuthentication(ctx, requests.id, tc.subject, authn.AuthTime, authn.AMR, "", ""); err != nil {
+			if err := requests.AttachAuthentication(ctx, requests.id, subject, authn.AuthTime, authn.AMR, "", ""); err != nil {
 				t.Fatal(err)
 			}
 			requests.states = nil
@@ -264,12 +265,12 @@ func TestConsentedAuthorizationResumesWithoutRequestingConsentAgain(t *testing.T
 			if result.Code != http.StatusFound {
 				t.Fatalf("同意済みの再開 status=%d redirect=%s body=%s", result.Code, redirect, result.Body)
 			}
-			if tc.subject != authn.UserID {
+			if subject != authn.UserID {
 				if redirect.Query().Get("error") != "invalid_request" || redirect.Query().Get("code") != "" || len(requests.states) != 0 {
 					t.Fatalf("他人の同意で発行した: redirect=%s states=%v", redirect, requests.states)
 				}
 				stored, err := requests.Find(ctx, requests.id)
-				if err != nil || stored.UserID == nil || *stored.UserID != tc.subject {
+				if err != nil || stored.UserID == nil || *stored.UserID != subject {
 					t.Fatalf("拒否後の主体=%+v err=%v", stored, err)
 				}
 				return

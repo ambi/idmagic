@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -26,10 +28,15 @@ import (
 )
 
 const (
-	consentUserID     = "alice"
-	consentOtherUser  = "bob"
 	consentClientID   = "portal"
 	consentOtherRealm = "acme"
+)
+
+var (
+	consentUserID    = pgstore.ID("alice")
+	consentOtherUser = pgstore.ID("bob")
+	// consentOtherTenantID は consentOtherRealm のテナントの ID である。
+	consentOtherTenantID = pgstore.ID(consentOtherRealm)
 )
 
 type consentRefusalFixture struct {
@@ -38,13 +45,14 @@ type consentRefusalFixture struct {
 	signer   *oauth2.JWTSigner
 }
 
-func newConsentRefusalFixture(t *testing.T) *consentRefusalFixture {
+// newConsentRefusalFixture は、alice を ownerTenantID に、bob を default テナントに置く。
+func newConsentRefusalFixture(t *testing.T, ownerTenantID string) *consentRefusalFixture {
 	t.Helper()
 	// 本物の署名器を使う。トークンのテナント束縛は iss の照合として
 	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと
 	// 消えてしまう。
 	deps := newServerDeps(t, "http://idp.test", consentOtherRealm)
-	seedUsers(t, deps.UserRepo, activeUser(consentUserID, consentUserID), activeUser(consentOtherUser, consentOtherUser))
+	seedUsers(t, deps.UserRepo, activeUser(consentUserID, "alice", func(user *userdomain.User) { user.TenantID = ownerTenantID }), activeUser(consentOtherUser, "bob"))
 	// クライアントの保存先を外す。あると、利用者がそのテナントにいないトークンも invalid_token になり、
 	// テナント束縛による拒否と見分けられない。
 	deps.OAuth2.ClientRepo = nil
@@ -75,13 +83,13 @@ func realmOf(tenantID string) string {
 	if tenantID == tenancydomain.DefaultTenantID {
 		return tenancydomain.DefaultRealm
 	}
-	return tenantID
+	return consentOtherRealm
 }
 
 func (f *consentRefusalFixture) seedConsent(t *testing.T, tenantID, userID string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenantID, &oauthdomain.Consent{
+	if err := saveConsent(t, f.consents, tenantID, &oauthdomain.Consent{
 		UserID: userID, ClientID: consentClientID, Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -119,7 +127,7 @@ func (f *consentRefusalFixture) consentState(t *testing.T, tenantID string) oaut
 //
 //spec:covers EX-OAUTH2-002-02: account:read だけのトークンによる同意撤回は拒否され、
 func TestRevokeAccountConsentWithReadOnlyScopeLeavesConsentGranted(t *testing.T) {
-	fixture := newConsentRefusalFixture(t)
+	fixture := newConsentRefusalFixture(t, tenancydomain.DefaultTenantID)
 	fixture.seedConsent(t, tenancydomain.DefaultTenantID, consentUserID)
 
 	readOnly := fixture.issueToken(t, tenancydomain.DefaultTenantID, consentUserID, "account:read")
@@ -155,7 +163,7 @@ func TestRevokeAccountConsentWithReadOnlyScopeLeavesConsentGranted(t *testing.T)
 //spec:covers EX-OAUTH2-002-03: トークンのテナントまたは user_id が操作対象と一致しない撤回は
 func TestRevokeAccountConsentAcrossUserAndTenantLeavesConsentGranted(t *testing.T) {
 	t.Run("別ユーザーのトークン", func(t *testing.T) {
-		fixture := newConsentRefusalFixture(t)
+		fixture := newConsentRefusalFixture(t, tenancydomain.DefaultTenantID)
 		fixture.seedConsent(t, tenancydomain.DefaultTenantID, consentUserID)
 
 		// bob のトークンで alice の同意 (同じ client_id) の撤回を試みる。
@@ -171,8 +179,8 @@ func TestRevokeAccountConsentAcrossUserAndTenantLeavesConsentGranted(t *testing.
 	})
 
 	t.Run("別テナントのレルム", func(t *testing.T) {
-		fixture := newConsentRefusalFixture(t)
-		fixture.seedConsent(t, consentOtherRealm, consentUserID)
+		fixture := newConsentRefusalFixture(t, consentOtherTenantID)
+		fixture.seedConsent(t, consentOtherTenantID, consentUserID)
 
 		// default テナントで発行したトークンを acme のレルムへ提示する。
 		// トークンのテナント束縛は iss の照合なので、拒否の種別が invalid_token で
@@ -188,16 +196,18 @@ func TestRevokeAccountConsentAcrossUserAndTenantLeavesConsentGranted(t *testing.
 			t.Fatalf("テナント束縛ではない理由で拒否された: status=%d body=%s",
 				response.Code, response.Body.String())
 		}
-		if state := fixture.consentState(t, consentOtherRealm); state != oauthdomain.ConsentGranted {
+		if state := fixture.consentState(t, consentOtherTenantID); state != oauthdomain.ConsentGranted {
 			t.Fatalf("拒否されたのに別テナントの同意が %s になった", state)
 		}
 
-		// 対照: 同じ acme のレルムで発行したトークンは、少なくとも
-		// トークンのテナント判定は通過する (その先の主体解決で止まる)。
-		sameTenantToken := fixture.issueToken(t, consentOtherRealm, consentUserID,
+		// 対照: 同じ acme のレルムで発行したトークンでは撤回できる。
+		sameTenantToken := fixture.issueToken(t, consentOtherTenantID, consentUserID,
 			"account:read account:consents:write")
-		if body := fixture.revoke(consentOtherRealm, sameTenantToken).Body.String(); strings.Contains(body, "invalid_token") {
-			t.Fatalf("前提が壊れている: 同一テナントのトークンまで invalid_token になった: %s", body)
+		if accepted := fixture.revoke(consentOtherRealm, sameTenantToken); accepted.Code != http.StatusNoContent {
+			t.Fatalf("前提が壊れている: 同じテナントのトークンで status=%d body=%s", accepted.Code, accepted.Body.String())
+		}
+		if state := fixture.consentState(t, consentOtherTenantID); state != oauthdomain.ConsentRevoked {
+			t.Fatalf("前提が壊れている: 撤回後の状態が %s", state)
 		}
 	})
 }
@@ -223,7 +233,7 @@ func (f *consentRefusalFixture) listConsents(realm, token string) *httptest.Resp
 //
 //spec:covers EX-OAUTH2-002-01: active User に固定された API access トークンについて、
 func TestAccountConsentScopesAllowOnlyTheOwnersReadAndRevoke(t *testing.T) {
-	fixture := newConsentRefusalFixture(t)
+	fixture := newConsentRefusalFixture(t, tenancydomain.DefaultTenantID)
 	fixture.seedConsent(t, tenancydomain.DefaultTenantID, consentUserID)
 	fixture.seedConsent(t, tenancydomain.DefaultTenantID, consentOtherUser)
 

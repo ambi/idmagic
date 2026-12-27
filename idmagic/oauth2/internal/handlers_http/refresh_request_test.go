@@ -19,7 +19,6 @@ import (
 //spec:covers REQ-OAUTH2-006, RFC6749-REFRESH-SCOPE, RFC6749-REFRESH-SCOPE-RETAINED, EX-OAUTH2-006-03: scope を絞った発行と次の交換での元の付与の保持、範囲外の拒否後の未消費を観測する。
 //verify:operation Token: refresh_token の要求、成功時の scope と aud、拒否の本文と 400 を検証する。
 func TestRefreshRequestScopesAreBoundedByTheOriginalGrant(t *testing.T) {
-	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	for _, tc := range []struct {
 		name, scope, want string
@@ -57,7 +56,6 @@ func TestRefreshRequestScopesAreBoundedByTheOriginalGrant(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-006, REQ-OAUTH2-054, RFC8707-MCP-RESOURCE-BINDING, RFC8707-REFRESH-RESOURCE, RFC8707-ALL-PATHS, EX-OAUTH2-006-04: 元の有効な対象の再指定と省略、対象の追加と変更、未登録、無効、複数指定の拒否と親の未消費を観測する。
 func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
-	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	ctx := testing_tenant.Default(t.Context())
 	other, err := f.resourceServers.FindByResource(ctx, tenancydomain.DefaultTenantID, tiOtherResource)
@@ -141,7 +139,6 @@ func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-006: 認証から時間が経った後のリフレッシュで、アクセストークンと次の記録が元の auth_time、amr、acr を保ち、値のない記録からは載せないことを観測する。
 func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
-	t.Parallel()
 	f := newTokenIssuanceFixture(t)
 	ctx := testing_tenant.Default(t.Context())
 	authenticatedAt := time.Now().Add(-time.Hour).Unix()
@@ -181,6 +178,10 @@ func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
 		token := f.mustToken(t, f.codeExchangeForm(f.authorizationCode(t, nil), nil)).RefreshToken //nolint:contextcheck // 認可コードはテナントの文脈を持たないブラウザーの要求で取る。
 		legacy := f.refreshRecord(ctx, t, token)
 		legacy.AuthTime, legacy.AMR, legacy.ACR = nil, nil, nil
+		// リフレッシュトークンの保存は追加だけなので、置き換える前に消す。
+		if err := f.refreshTokens.DeleteAllForSub(ctx, legacy.UserID); err != nil {
+			t.Fatal(err)
+		}
 		if err := f.refreshTokens.Save(ctx, legacy); err != nil {
 			t.Fatal(err)
 		}

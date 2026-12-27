@@ -29,6 +29,10 @@ import (
 	"time"
 	"uuid"
 
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2"
@@ -36,6 +40,7 @@ import (
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	devicedomain "github.com/ambi/idmagic/idmagic/oauth2/internal/device/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	tokendomain "github.com/ambi/idmagic/idmagic/oauth2/internal/token/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
@@ -49,15 +54,20 @@ import (
 )
 
 const (
-	refusalClientID     = "web-app"
+	// refusalClientID は、二つのテナントに同じ client_id のクライアントを置けるように、メタデータ文書の URL にする。
+	// 登録したクライアントの client_id は、テナントをまたいで一意である。
+	refusalClientID     = "https://web-app.example/client"
 	refusalClientSecret = "web-app-secret"
 	refusalRedirectURI  = "https://app.example/cb"
-	refusalUserID       = "user-alice"
 	refusalVerifier     = "verifier-verifier-verifier-verifier-0123456789"
-	refusalOtherTenant  = "acme"
 	refusalOtherRealm   = "acme"
 	// refusalOtherOnlyClientID は acme にだけ登録するクライアント。
 	refusalOtherOnlyClientID = "acme-only-app"
+)
+
+var (
+	refusalUserID      = pgstore.ID("user-alice")
+	refusalOtherTenant = pgstore.ID(refusalOtherRealm)
 )
 
 // refusalFixture は拒否の効果を読み直すための保存層を、組み立てたサーバと一緒に保持する。
@@ -76,12 +86,13 @@ type refusalFixture struct {
 
 func newRefusalServer(t *testing.T, options ...func(*serverDeps)) *refusalFixture {
 	t.Helper()
-	deps := newServerDeps(t, "http://test", refusalOtherTenant)
+	deps := newServerDeps(t, "http://test", refusalOtherRealm)
 	events := deps.captureEvents()
 	for _, tenantID := range []string{tenancydomain.DefaultTenantID, refusalOtherTenant} {
 		seedClients(t, deps.OAuth2.ClientRepo, refusalClient(
 			refusalClientID, "openid profile offline_access", testing_client.Tenant(tenantID),
 			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantClientCredentials, spec.GrantDeviceCode),
+			func(c *oauthdomain.OAuth2Client) { c.MetadataDocument = true },
 		))
 		seedUsers(t, deps.UserRepo, activeUser(refusalUserFor(tenantID), "alice", func(u *userdomain.User) { u.TenantID = tenantID }))
 	}
@@ -108,15 +119,15 @@ func refusalUserFor(tenantID string) string {
 	if tenantID == tenancydomain.DefaultTenantID {
 		return refusalUserID
 	}
-	return refusalUserID + "-" + tenantID
+	return pgstore.ID("user-alice of " + tenantID)
 }
 
 // seedAuthorizationCode は交換可能な認可コードを 1 本置く。
 // /authorize を通す代わりに保存層へ直接置くのは、確かめたい拒否が /token 側にあり、
 // 認可コードの出所はその前提でしかないためである。
-func seedAuthorizationCode(t *testing.T, fixture *refusalFixture, tenantID, code string, scopes []string) {
+func seedAuthorizationCode(t *testing.T, fixture *refusalFixture, tenantID, code string, scopes []string, changes ...func(*authorizationdomain.AuthorizationCodeRecord)) {
 	t.Helper()
-	seedAuthorizationCodeFor(t, fixture, tenantID, code, refusalClientID, scopes)
+	seedAuthorizationCodeFor(t, fixture, tenantID, code, refusalClientID, scopes, changes...)
 }
 
 func seedAuthorizationCodeFor(
@@ -124,12 +135,13 @@ func seedAuthorizationCodeFor(
 	fixture *refusalFixture,
 	tenantID, code, clientID string,
 	scopes []string,
+	changes ...func(*authorizationdomain.AuthorizationCodeRecord),
 ) {
 	t.Helper()
 	challenge := sha256.Sum256([]byte(refusalVerifier))
 	now := time.Now().UTC()
 	record := &authorizationdomain.AuthorizationCodeRecord{
-		Code: code, TenantID: tenantID, AuthorizationRequestID: "req-" + code,
+		Code: code, TenantID: tenantID, AuthorizationRequestID: pgstore.ID("req-" + code),
 		ClientID: clientID, UserID: refusalUserFor(tenantID), Scopes: scopes,
 		RedirectURI:         refusalRedirectURI,
 		CodeChallenge:       base64.RawURLEncoding.EncodeToString(challenge[:]),
@@ -138,7 +150,10 @@ func seedAuthorizationCodeFor(
 		State:               spec.AuthCodeRecordIssued,
 		IssuedAt:            now, ExpiresAt: now.Add(time.Minute),
 	}
-	if err := fixture.codes.Save(context.Background(), record); err != nil {
+	for _, change := range changes {
+		change(record)
+	}
+	if err := fixture.codes.Save(tenantports.WithTenantID(context.Background(), tenantID), record); err != nil {
 		t.Fatalf("認可コードの保存: %v", err)
 	}
 }
@@ -158,7 +173,7 @@ func seedRefreshToken(
 		Scopes:   []string{"openid", "offline_access"},
 		IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: absoluteExpiresAt,
 	}
-	if err := fixture.refreshes.Save(context.Background(), record); err != nil {
+	if err := fixture.refreshes.Save(testing_tenant.Default(context.Background()), record); err != nil {
 		t.Fatalf("リフレッシュトークンの保存: %v", err)
 	}
 	return record
@@ -329,7 +344,7 @@ func TestTokenForClientWithoutRefreshGrantIssuesNoRefreshToken(t *testing.T) {
 			}
 		}
 	}
-	code, err := fixture.codes.Find(context.Background(), "AC1")
+	code, err := fixture.codes.Find(testing_tenant.Default(context.Background()), "AC1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -381,7 +396,7 @@ func TestTokenRefreshBeyondAbsoluteLifetimeIssuesNothing(t *testing.T) {
 	assertOAuthError(t, response, "invalid_grant")
 	assertNoTokenIssued(t, response.Body.Bytes())
 
-	stored, err := fixture.refreshes.FindByHash(context.Background(), oauthdomain.HashRefreshToken("RT1"))
+	stored, err := fixture.refreshes.FindByHash(testing_tenant.Default(context.Background()), oauthdomain.HashRefreshToken("RT1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -471,7 +486,7 @@ func seedApprovedDeviceCode(t *testing.T, fixture *refusalFixture, tenantID, dev
 		State: spec.DeviceFlowApproved, UserID: &userID, AuthTime: &authTime,
 		IntervalSeconds: 5, IssuedAt: now, ExpiresAt: now.Add(10 * time.Minute),
 	}
-	if err := fixture.devices.Save(context.Background(), record); err != nil {
+	if err := fixture.devices.Save(tenantports.WithTenantID(context.Background(), tenantID), record); err != nil {
 		t.Fatalf("device_code の保存: %v", err)
 	}
 }
@@ -561,19 +576,19 @@ func TestTokenRateLimitRefusalIssuesNothingAndLeavesCodeUnredeemed(t *testing.T)
 	}
 	assertNoTokenIssued(t, refused.Body.Bytes())
 
-	// 閾値を外せば同じ認可コードで交換できる。レート制限が副作用まで止めた証拠になる。
-	allowed := newRefusalServer(t)
-	seedAuthorizationCode(t, allowed, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
-	if response := postTokenForm(t, allowed, tenancydomain.DefaultRealm,
-		codeExchangeForm("AC1", refusalClientID, refusalClientSecret)); response.Code != http.StatusOK {
-		t.Fatalf("前提が壊れている: 閾値なしの交換が status=%d body=%s", response.Code, response.Body.String())
-	}
-	redeemed, err := fixture.codes.Find(context.Background(), "AC1")
+	redeemed, err := fixture.codes.Find(testing_tenant.Default(context.Background()), "AC1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if redeemed == nil || redeemed.State != spec.AuthCodeRecordIssued {
 		t.Fatalf("レート制限の拒否が認可コードの状態を変えた: %#v", redeemed)
+	}
+
+	// 閾値を外せば同じ認可コードで交換できる。レート制限が副作用まで止めた証拠になる。
+	allowed := newRefusalServer(t)
+	if response := postTokenForm(t, allowed, tenancydomain.DefaultRealm,
+		codeExchangeForm("AC1", refusalClientID, refusalClientSecret)); response.Code != http.StatusOK {
+		t.Fatalf("前提が壊れている: 閾値なしの交換が status=%d body=%s", response.Code, response.Body.String())
 	}
 }
 
@@ -592,7 +607,7 @@ func TestTokenRateLimitFailsClosedWhenSharedCounterIsUnreachable(t *testing.T) {
 		t.Fatalf("status=%d body=%s、期待はフェイルクローズの 429", refused.Code, refused.Body.String())
 	}
 	assertNoTokenIssued(t, refused.Body.Bytes())
-	stored, err := fixture.codes.Find(context.Background(), "AC1")
+	stored, err := fixture.codes.Find(testing_tenant.Default(context.Background()), "AC1")
 	if err != nil {
 		t.Fatal(err)
 	}

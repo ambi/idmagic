@@ -9,17 +9,18 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
 
-func newProtectedResourceMetadataHandler(required ...bool) *echo.Echo {
-	servers := oauth2memory.NewMcpResourceServerRepository()
+func newProtectedResourceMetadataHandler(t *testing.T, required ...bool) *echo.Echo {
+	t.Helper()
+	servers := pgstore.NewMcpResourceServerRepository(t)
 	server := &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "rs-1",
+		TenantID: tenancydomain.DefaultTenantID, ID: pgstore.ID("rs-1"),
 		Resource: "https://mcp.example.com/tools/github", Name: "GitHub MCP Tools",
 		Scopes: []string{"docs.read", "docs.write"}, State: oauthdomain.McpResourceServerActive,
 	}
@@ -38,7 +39,7 @@ func newProtectedResourceMetadataHandler(required ...bool) *echo.Echo {
 
 //verify:operation GetProtectedResourceMetadata: resource クエリと 200 本文の resource、authorization_servers、scopes_supported を照合する。
 func TestProtectedResourceMetadata_registeredResource_returnsMetadata(t *testing.T) {
-	e := newProtectedResourceMetadataHandler()
+	e := newProtectedResourceMetadataHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/.well-known/oauth-protected-resource?resource=https://mcp.example.com/tools/github", http.NoBody)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -71,7 +72,7 @@ func TestProtectedResourceMetadata_registeredResource_returnsMetadata(t *testing
 
 //spec:covers REQ-OAUTH2-137: 不要の設定をメタデータから省略せず false として返す。
 func TestProtectedResourceMetadataBearer(t *testing.T) {
-	e := newProtectedResourceMetadataHandler(false)
+	e := newProtectedResourceMetadataHandler(t, false)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/.well-known/oauth-protected-resource?resource=https://mcp.example.com/tools/github", http.NoBody)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -87,7 +88,7 @@ func TestProtectedResourceMetadataBearer(t *testing.T) {
 }
 
 func TestProtectedResourceMetadata_missingResourceParam_returnsRealmAPI(t *testing.T) {
-	e := newProtectedResourceMetadataHandler()
+	e := newProtectedResourceMetadataHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/.well-known/oauth-protected-resource", http.NoBody)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
@@ -108,7 +109,7 @@ func TestProtectedResourceMetadata_missingResourceParam_returnsRealmAPI(t *testi
 
 //verify:operation GetProtectedResourceMetadata: 未登録 resource の拒否状態コードと OAuth のエラー本文を照合する。
 func TestProtectedResourceMetadata_unregisteredResource_rejected(t *testing.T) {
-	e := newProtectedResourceMetadataHandler()
+	e := newProtectedResourceMetadataHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/.well-known/oauth-protected-resource?resource=https://mcp.example.com/unknown", http.NoBody)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)

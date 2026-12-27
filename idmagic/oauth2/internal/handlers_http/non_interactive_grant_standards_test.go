@@ -33,6 +33,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -51,11 +52,12 @@ const (
 	nigNoOpenIDClientID = "non-interactive-no-openid-client"
 	nigRedirectURI      = "https://console.example/cb"
 	nigUsername         = "alice"
-	nigUserID           = "user_alice"
 	nigScope            = "openid profile payments"
 	nigDetailType       = spec.ApprovedOperationDetailType
 	nigVerifier         = "non-interactive-grant-standards-pkce-verifier-0123456789"
 )
+
+var nigUserID = pgstore.ID("user_alice")
 
 // nigCountingApprovalStore は保存された承認要求を数える。「拒否した要求は起票しない」を、
 // 保存そのものの回数で読む。保存層を後から覗く形にすると、保存して削除した実装と
@@ -91,7 +93,7 @@ func newNonInteractiveGrantFixture(t *testing.T) *nigFixture {
 	deps := newServerDeps(t, nigIssuer)
 	events := &eventRecorder{}
 	deps.Emit = events.record
-	sessions := deps.useSessions()
+	sessions := deps.useSessions(t)
 	approvals := deps.OAuth2.ApprovalRequestStore
 	counted := &nigCountingApprovalStore{ApprovalRequestStore: approvals}
 	deps.OAuth2.ApprovalRequestStore = counted
@@ -286,6 +288,10 @@ func (f *nigFixture) advanceApprovalClock(t *testing.T, authReqID string, d time
 		polled := rec.LastPolledAt.Add(-d)
 		rec.LastPolledAt = &polled
 	}
+	// 承認要求の保存は追加だけなので、置き換える前に消す。
+	if err := f.approvals.DeleteAllForSub(ctx, rec.UserID); err != nil {
+		t.Fatal(err)
+	}
 	if err := f.approvals.Save(ctx, rec); err != nil {
 		t.Fatal(err)
 	}
@@ -417,7 +423,6 @@ func assertGrantRefused(t *testing.T, what string, status int, body map[string]a
 //spec:covers RFC8628-DEVICE-AUTHORIZATION (optional):
 //spec:covers EX-OAUTH2-027-01: 起票の応答は device_code・user_code・verification_uri・interval を運び、承認後の交換が access_token と id_token を返し、3 つのイベントが順に発行される。
 func TestDeviceAuthorizationIssuesCodesAndTakesTheResourceOwnerDecision(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	browser, _ := fixture.signIn(t)
 
@@ -474,7 +479,6 @@ func TestDeviceAuthorizationIssuesCodesAndTakesTheResourceOwnerDecision(t *testi
 //
 //spec:covers RFC8628-SCOPE-DEFAULT, RFC8628-SCOPE-DEFAULT-UNREGISTERED: scope を省いたデバイス認可は openid の記録を作り、openid を登録していないクライアントの省略は invalid_scope でデバイスコードを返さない。
 func TestDeviceAuthorizationDefaultsAnOmittedScopeToOpenID(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 
 	status, body := fixture.postForm(t, "/device_authorization", url.Values{}, true)
@@ -505,7 +509,6 @@ func TestDeviceAuthorizationDefaultsAnOmittedScopeToOpenID(t *testing.T) {
 //spec:covers RFC8628-POLLING:
 //spec:covers EX-OAUTH2-027-02, EX-OAUTH2-027-03, EX-OAUTH2-027-04: 承認前は authorization_pending、間隔より短い再試行は slow_down、expires_in 超過は expired_token になる。
 func TestDeviceCodePollingSemantics(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 
 	issued := fixture.requestDeviceAuthorization(t)
@@ -553,7 +556,6 @@ func TestDeviceCodePollingSemantics(t *testing.T) {
 //
 //spec:covers CIBA-CORE-BACKCHANNEL-REQUEST (optional), CIBA-CORE-UNKNOWN-USER (optional):
 func TestBackchannelAuthenticationRequestResolvesExactlyOneHintForAnAuthenticatedClient(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 
 	// 対照: 認証済みクライアントの正しい要求は 3 つの値を返す。
@@ -621,7 +623,6 @@ func TestBackchannelAuthenticationRequestResolvesExactlyOneHintForAnAuthenticate
 //
 //spec:covers CIBA-CORE-POLL-MODE (optional):
 func TestCibaPollModeSemanticsAndSingleUseExchange(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	browser, csrf := fixture.signIn(t)
 
@@ -687,7 +688,6 @@ func TestCibaPollModeSemanticsAndSingleUseExchange(t *testing.T) {
 //
 //spec:covers CIBA-CORE-BINDING-MESSAGE (optional):
 func TestApprovalListCarriesBindingMessageWithTheRequestItBinds(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	browser, _ := fixture.signIn(t)
 
@@ -734,7 +734,6 @@ func TestApprovalListCarriesBindingMessageWithTheRequestItBinds(t *testing.T) {
 //
 //spec:covers CIBA-CORE-PING-PUSH (excluded) / CIBA-CORE-USER-CODE (excluded):
 func TestPingPushDeliveryAndUserCodeAreNotOffered(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	browser, csrf := fixture.signIn(t)
 
@@ -815,7 +814,6 @@ func TestPingPushDeliveryAndUserCodeAreNotOffered(t *testing.T) {
 //
 //spec:covers CIBA-CORE-SIGNED-REQUEST (excluded):
 func TestSignedBackchannelRequestObjectIsNotAccepted(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	browser, _ := fixture.signIn(t)
 
@@ -863,7 +861,6 @@ func TestSignedBackchannelRequestObjectIsNotAccepted(t *testing.T) {
 //
 //spec:covers RFC7591-NO-STORE, OIDC-CORE-USERINFO-NO-STORE, RFC8628-NO-STORE, CIBA-CORE-NO-STORE, RFC9126-NO-STORE, RFC7662-NO-STORE, RFC7009-NO-STORE: 七つの入口の成功とエラーの応答が、no-store と no-cache を一つずつ持つ。
 func TestCredentialResponsesForbidCaching(t *testing.T) {
-	t.Parallel()
 	fixture := newNonInteractiveGrantFixture(t)
 	type sent struct {
 		status int

@@ -19,8 +19,8 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	oauth2http "github.com/ambi/idmagic/idmagic/oauth2/internal/handlers_http"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -117,16 +117,16 @@ func TestResourceDPoPProofBindsToPresentedAccessToken(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
 			req.Header.Set("Authorization", "DPoP "+accessToken)
 			req.Header.Set("DPoP", resourceTestDPoPProof(t, key, jwk, http.MethodGet, "https://idp.test"+path, tc.name, tc.ath, now))
-			req = req.WithContext(tenantports.WithTenant(req.Context(), &tenancydomain.Tenant{ID: "acme"}, resourceTestRealmAPI, "/realms/acme"))
+			req = req.WithContext(tenantports.WithTenant(req.Context(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, resourceTestRealmAPI, "/realms/acme"))
 			c := e.NewContext(req, httptest.NewRecorder())
 			a := support.Authenticator{AccessTokens: oauth2http.ResourceAccessTokens{
 				Introspector: resourceTestIntrospector{result: &oauthports.IntrospectionResult{
-					Active: true, Sub: "user-1", Scope: "account:read", Aud: []string{resourceTestRealmAPI},
+					Active: true, Sub: pgstore.ID("user-1"), Scope: "account:read", Aud: []string{resourceTestRealmAPI},
 					SenderConstraint: &oauthdomain.SenderConstraint{
 						Type: spec.SenderConstraintDPoP, JKT: resourceTestJKT(t, jwk),
 					},
 				}},
-				DpopReplayStore: oauth2memory.NewDpopReplayStore(),
+				DpopReplayStore: pgstore.NewDpopReplayStore(t),
 			}}
 
 			got, err := a.Authenticate(c)
@@ -134,7 +134,7 @@ func TestResourceDPoPProofBindsToPresentedAccessToken(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got == nil || got.Subject() != "user-1" {
+				if got == nil || got.Subject() != pgstore.ID("user-1") {
 					t.Fatalf("authn=%+v", got)
 				}
 				return
@@ -156,29 +156,31 @@ func TestResolveAuthnContextAppliesRevocation(t *testing.T) {
 	now := time.Now().UTC()
 	const clientID = "agent_client"
 
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("owner_1"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, clientID)
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
 	if err := agentRepo.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
-		ID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner_1", Status: idmdomain.AgentStatusKilled,
+		ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
+		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusKilled,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	if _, err := agentRepo.AddBinding(testing_tenant.Default(context.Background()), &agentdomain.AgentCredentialBinding{
-		AgentID: "agent_1", ClientID: clientID, CreatedAt: now,
+		AgentID: pgstore.ID("agent_1"), ClientID: clientID, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed binding: %v", err)
 	}
 
-	epochRepo := sharedsignals.NewAgentRevocationEpochRepository()
+	epochRepo := sharedsignals.NewPostgresModule(pgstore.DB(t)).RevocationEpochRepo
 	if err := epochRepo.Advance(testing_tenant.Default(context.Background()), ssdomain.AgentRevocationEpoch{
-		AgentID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Epoch: now,
+		AgentID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Epoch: now,
 		Reason: ssdomain.RevocationReasonAgentKilled, AdvancedAt: now,
 	}); err != nil {
 		t.Fatalf("seed epoch: %v", err)
 	}
 
-	denylist := oauth2memory.NewAccessTokenDenylist()
+	denylist := pgstore.NewAccessTokenDenylist(t)
 	if err := denylist.Add(testing_tenant.Default(context.Background()), "jti-denied", now.Add(time.Hour)); err != nil {
 		t.Fatalf("seed denylist: %v", err)
 	}
@@ -191,21 +193,21 @@ func TestResolveAuthnContextAppliesRevocation(t *testing.T) {
 		{
 			name: "issued before the agent revocation epoch",
 			result: &oauthports.IntrospectionResult{
-				Active: true, Sub: "user-1", Scope: "idmagic.admin", JTI: "jti-1",
+				Active: true, Sub: pgstore.ID("user-1"), Scope: "idmagic.admin", JTI: "jti-1",
 				ClientID: clientID, Iat: now.Add(-time.Minute).Unix(),
 			},
 		},
 		{
 			name: "jti on the access token denylist",
 			result: &oauthports.IntrospectionResult{
-				Active: true, Sub: "user-1", Scope: "idmagic.admin", JTI: "jti-denied",
+				Active: true, Sub: pgstore.ID("user-1"), Scope: "idmagic.admin", JTI: "jti-denied",
 				ClientID: clientID, Iat: now.Add(time.Minute).Unix(),
 			},
 		},
 		{
 			name: "issued after the agent revocation epoch",
 			result: &oauthports.IntrospectionResult{
-				Active: true, Sub: "user-1", Scope: "idmagic.admin", JTI: "jti-2",
+				Active: true, Sub: pgstore.ID("user-1"), Scope: "idmagic.admin", JTI: "jti-2",
 				ClientID: clientID, Iat: now.Add(time.Minute).Unix(),
 			},
 			authenticated: true,
@@ -213,7 +215,7 @@ func TestResolveAuthnContextAppliesRevocation(t *testing.T) {
 		{
 			name: "client bound to no agent",
 			result: &oauthports.IntrospectionResult{
-				Active: true, Sub: "user-1", Scope: "idmagic.admin", JTI: "jti-3",
+				Active: true, Sub: pgstore.ID("user-1"), Scope: "idmagic.admin", JTI: "jti-3",
 				ClientID: "plain_client", Iat: now.Add(-time.Hour).Unix(),
 			},
 			authenticated: true,
@@ -237,7 +239,7 @@ func TestResolveAuthnContextAppliesRevocation(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if got == nil || got.Subject() != "user-1" {
+				if got == nil || got.Subject() != pgstore.ID("user-1") {
 					t.Fatalf("authn=%+v", got)
 				}
 				return

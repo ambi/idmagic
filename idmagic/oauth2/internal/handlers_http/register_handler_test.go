@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -138,7 +139,7 @@ func TestRegisterClientRejectsIncompatibleIDTokenAlgorithms(t *testing.T) {
 func newRegisterServer(t *testing.T) registerFixture {
 	t.Helper()
 	deps := newServerDeps(t, "http://test")
-	deps.Tenancy = tenancy.NewMemoryModule()
+	deps.Tenancy = tenancy.NewPostgresModule(pgstore.DB(t))
 	events := deps.captureEvents()
 	return registerFixture{e: newOAuth2Echo(deps), clientRepo: deps.OAuth2.ClientRepo, quotaRepo: deps.Tenancy.QuotaRepo, events: events}
 }

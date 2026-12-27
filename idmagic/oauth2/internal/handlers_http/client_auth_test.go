@@ -20,7 +20,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -28,8 +28,9 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func clientAuthServer(method oauthdomain.TokenEndpointAuthMethod) *echo.Echo {
-	repo := oauth2memory.NewClientRepository()
+func clientAuthServer(t *testing.T, method oauthdomain.TokenEndpointAuthMethod) *echo.Echo {
+	t.Helper()
+	repo := pgstore.NewClientRepository(t)
 	repo.Seed(testing_client.Confidential("client", "secret", testing_client.AuthMethod(method), func(c *oauthdomain.OAuth2Client) {
 		// 方式が使わない資格情報は登録しない。別の方式の照合で通ったのではないと読めるようにする。
 		switch method {
@@ -61,7 +62,7 @@ func clientAuthServer(method oauthdomain.TokenEndpointAuthMethod) *echo.Echo {
 
 func TestTLSClientAuthentication(t *testing.T) {
 	header := clientCertificateHeader(t, "client")
-	e := clientAuthServer(oauthdomain.AuthMethodTlsClientAuth)
+	e := clientAuthServer(t, oauthdomain.AuthMethodTlsClientAuth)
 	form := url.Values{"client_id": {"client"}}
 	req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -92,7 +93,7 @@ func clientCertificateHeader(t *testing.T, commonName string) string {
 
 func TestClientAuthenticationMethods(t *testing.T) {
 	t.Run("basic succeeds only when declared", func(t *testing.T) {
-		e := clientAuthServer(oauthdomain.AuthMethodClientSecretBasic)
+		e := clientAuthServer(t, oauthdomain.AuthMethodClientSecretBasic)
 		req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(url.Values{}.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		req.SetBasicAuth("client", "secret")
@@ -102,7 +103,7 @@ func TestClientAuthenticationMethods(t *testing.T) {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
 
-		e = clientAuthServer(oauthdomain.AuthMethodClientSecretPost)
+		e = clientAuthServer(t, oauthdomain.AuthMethodClientSecretPost)
 		rec = httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 		if rec.Code == http.StatusOK {
@@ -118,7 +119,7 @@ func TestClientAuthenticationMethods(t *testing.T) {
 			{oauthdomain.AuthMethodClientSecretPost, url.Values{"client_id": {"client"}, "client_secret": {"secret"}}},
 			{oauthdomain.AuthMethodNone, url.Values{"client_id": {"client"}}},
 		} {
-			e := clientAuthServer(tc.method)
+			e := clientAuthServer(t, tc.method)
 			req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(tc.form.Encode()))
 			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			rec := httptest.NewRecorder()
@@ -130,7 +131,7 @@ func TestClientAuthenticationMethods(t *testing.T) {
 	})
 
 	t.Run("mixed methods are rejected", func(t *testing.T) {
-		e := clientAuthServer(oauthdomain.AuthMethodClientSecretBasic)
+		e := clientAuthServer(t, oauthdomain.AuthMethodClientSecretBasic)
 		form := url.Values{"client_id": {"client"}, "client_secret": {"secret"}}
 		req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -145,7 +146,7 @@ func TestClientAuthenticationMethods(t *testing.T) {
 	// 混在の判定も方式名を大文字と小文字を区別せずに照合する。区別すると、小文字の
 	// basic は数えられず、client_secret_post だけの要求として通ってしまう。
 	t.Run("mixed methods with a lowercase scheme are rejected", func(t *testing.T) {
-		e := clientAuthServer(oauthdomain.AuthMethodClientSecretPost)
+		e := clientAuthServer(t, oauthdomain.AuthMethodClientSecretPost)
 		form := url.Values{"client_id": {"client"}, "client_secret": {"secret"}}
 		req := httptest.NewRequest(http.MethodPost, "/test", strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -159,7 +160,7 @@ func TestClientAuthenticationMethods(t *testing.T) {
 }
 
 func TestClientAuthenticationFailuresAreUniform(t *testing.T) {
-	e := clientAuthServer(oauthdomain.AuthMethodClientSecretBasic)
+	e := clientAuthServer(t, oauthdomain.AuthMethodClientSecretBasic)
 	request := func(clientID, secret string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/test", http.NoBody)
 		req.SetBasicAuth(clientID, secret)
@@ -180,7 +181,7 @@ func TestClientAuthenticationFailuresAreUniform(t *testing.T) {
 		}
 	}
 
-	postServer := clientAuthServer(oauthdomain.AuthMethodClientSecretPost)
+	postServer := clientAuthServer(t, oauthdomain.AuthMethodClientSecretPost)
 	req := httptest.NewRequest(http.MethodPost, "/test", http.NoBody)
 	req.SetBasicAuth("client", "secret")
 	rec := httptest.NewRecorder()
@@ -192,7 +193,7 @@ func TestClientAuthenticationFailuresAreUniform(t *testing.T) {
 
 func TestClientAuthenticationUsesAnyActiveCredentialOnly(t *testing.T) {
 	now := time.Now().UTC()
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	// 移行前の単一のハッシュは持たせず、資格情報の一覧だけで照合させる。
 	repo.Seed(testing_client.Confidential("client", "", func(c *oauthdomain.OAuth2Client) { c.ClientSecretHash = nil }))
 	future := now.Add(time.Hour)
@@ -212,8 +213,8 @@ func TestClientAuthenticationUsesAnyActiveCredentialOnly(t *testing.T) {
 	}
 	for _, credential := range credentials {
 		if err := repo.SaveClientSecretCredential(testing_tenant.Default(t.Context()), oauthdomain.ClientSecretCredential{
-			ID: credential.id, ClientID: "client",
-			SecretHash: oauthdomain.HashClientSecret(credential.secret), CreatedAt: now.Add(-time.Hour),
+			ID: pgstore.ID(credential.id), ClientID: "client",
+			SecretHash: oauthdomain.HashClientSecret(credential.secret), CreatedAt: now.Add(-2 * time.Hour),
 			ExpiresAt: credential.expiresAt, RevokedAt: credential.revokedAt,
 		}); err != nil {
 			t.Fatal(err)
@@ -251,11 +252,11 @@ func TestPrivateKeyJWTAuthentication(t *testing.T) {
 		"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
 		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
 	}
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	repo.Seed(testing_client.PrivateKeyJWT("private-client", map[string]any{"keys": []any{jwk}}))
 	deps := Deps{
 		Issuer: "https://idp.example", ClientRepo: repo,
-		ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
+		ClientAssertionReplayStore: pgstore.NewClientAssertionReplayStore(t),
 	}
 	e := echo.New()
 	e.Use(testing_tenant.ResolveDefault)

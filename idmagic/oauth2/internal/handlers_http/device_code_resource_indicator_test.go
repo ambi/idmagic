@@ -17,8 +17,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/application"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	deviceusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/device/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -33,7 +33,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo oauthports.
 	deps := newServerDeps(t, "http://test")
 	deps.RelationChecker = permittedRelations{}
 	deps.OAuth2.McpResourceServerRepo = mcpResourceServerRepo
-	seedUsers(t, deps.UserRepo, activeUser("user-1", "alice"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("user-1"), "alice"))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(
 		"device-client-2", testing_client.Grants(spec.GrantDeviceCode), testing_client.Scope("openid"),
 	))
@@ -46,7 +46,9 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo oauthports.
 	if err != nil {
 		t.Fatalf("RequestDeviceAuthorization: %v", err)
 	}
-	if _, err := deviceusecases.ApproveUserCode(testing_tenant.Default(t.Context()), deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: deviceStore}, application.NewMemoryModule().Gate(nil, nil, nil, nil), deviceusecases.ApproveUserCodeInput{UserCode: authOut.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user-1"}}, time.Now().UTC()); err != nil {
+	if _, err := deviceusecases.ApproveUserCode(testing_tenant.Default(t.Context()), deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: deviceStore}, application.NewPostgresModule(pgstore.DB(t), application.ProtocolLinkers{
+		OIDC: pgstore.LinkApplicationInTx, SAML: pgstore.LinkApplicationInTx, WsFed: pgstore.LinkApplicationInTx,
+	}).Gate(nil, nil, nil, nil), deviceusecases.ApproveUserCodeInput{UserCode: authOut.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user-1")}}, time.Now().UTC()); err != nil {
 		t.Fatalf("ApproveUserCode: %v", err)
 	}
 	return newOAuth2Echo(deps), authOut.DeviceCode
@@ -54,7 +56,7 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo oauthports.
 
 //spec:covers RFC8707-ALL-PATHS: device_code の経路で、未登録の resource を invalid_target で拒否する。
 func TestTokenDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *testing.T) {
-	e, deviceCode := newApprovedDeviceCodeServer(t, oauth2memory.NewMcpResourceServerRepository())
+	e, deviceCode := newApprovedDeviceCodeServer(t, pgstore.NewMcpResourceServerRepository(t))
 	form := url.Values{
 		"grant_type":  {"urn:ietf:params:oauth:grant-type:device_code"},
 		"client_id":   {"device-client-2"},
@@ -77,7 +79,7 @@ func TestTokenDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *testing
 }
 
 func TestTokenDeviceCode_registeredResource_boundAudience(t *testing.T) {
-	repo := oauth2memory.NewMcpResourceServerRepository()
+	repo := pgstore.NewMcpResourceServerRepository(t)
 	seedMcpServers(t, repo, activeMcpServer("rs-1", "https://mcp.example.com/tools", "openid"))
 	e, deviceCode := newApprovedDeviceCodeServer(t, repo)
 	form := url.Values{

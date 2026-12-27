@@ -20,6 +20,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -29,14 +30,18 @@ import (
 )
 
 const (
-	resourceAccessURI       = "https://mcp.resource-access.example/"
-	resourceAccessAgentID   = "A1"
-	resourceAccessClientID  = "agent-client-a1"
-	resourceAccessPeerAgent = "B1"
-	resourceAccessPeer      = "agent-client-b1"
+	resourceAccessURI      = "https://mcp.resource-access.example/"
+	resourceAccessClientID = "agent-client-a1"
+	resourceAccessPeer     = "agent-client-b1"
 	// evaluatorClientID は、接続先の登録に結んだ、承認を求めるクライアントである。
-	evaluatorClientID     = "rs-gateway-client"
+	// evaluatorClientID は、二つのテナントに同じ client_id のクライアントを置けるように、メタデータ文書の URL にする。
+	evaluatorClientID     = "https://rs-gateway.example/client"
 	evaluatorClientSecret = "rs-gateway-client-secret"
+)
+
+var (
+	resourceAccessAgentID   = pgstore.ID("A1")
+	resourceAccessPeerAgent = pgstore.ID("B1")
 )
 
 // permittedRelations は、接続先の割当の判定としてどの主体にも許可を返す。割当から判断を導く規則は
@@ -50,10 +55,10 @@ func (permittedRelations) CheckRelation(context.Context, accessports.RelationChe
 // withAgents は Agent の保存先、承認リクエスト、発行の上限、接続先の割当の判断、流量制限を配線する。
 func withAgents(agents agentports.AgentRepository, limiter rlports.RateLimiter) stackOption {
 	return func(s *oauthStack) {
-		memory := oauth2.NewMemoryModule()
+		stores := oauth2.NewPostgresModule(pgstore.DB(s.owner))
 		s.deps.IdManagement.AgentRepo = agents
-		s.deps.OAuth2.ApprovalRequestStore = memory.ApprovalRequestStore
-		s.deps.OAuth2.AgentGuardrailPolicies = memory.AgentGuardrailPolicies
+		s.deps.OAuth2.ApprovalRequestStore = stores.ApprovalRequestStore
+		s.deps.OAuth2.AgentGuardrailPolicies = stores.AgentGuardrailPolicies
 		s.deps.RelationChecker = permittedRelations{}
 		s.deps.RateLimiter = limiter
 	}
@@ -70,7 +75,7 @@ type resourceAccessFixture struct {
 
 func newResourceAccessFixture(t *testing.T, limiter rlports.RateLimiter, extra ...stackOption) *resourceAccessFixture {
 	t.Helper()
-	f := &resourceAccessFixture{agents: idmanagement.NewMemoryModule().AgentRepo, credentials: map[string]*testing_clientauth.PrivateKeyJWT{}}
+	f := &resourceAccessFixture{agents: idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo, credentials: map[string]*testing_clientauth.PrivateKeyJWT{}}
 	f.oauthStack = newOAuthStack(t, append([]stackOption{
 		withOAuth2Clients(), withAuthorizationCodeFlow(), withTokenIssuance(), withAgents(f.agents, limiter),
 	}, extra...)...)
@@ -139,6 +144,7 @@ func (f *resourceAccessFixture) addSecretClient(t *testing.T, tenantID, clientID
 	t.Helper()
 	seedClients(t, f.Clients, testing_client.Confidential(
 		clientID, secret, testing_client.Tenant(tenantID), testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope(""),
+		func(c *oauthdomain.OAuth2Client) { c.MetadataDocument = strings.HasPrefix(clientID, "https://") },
 	))
 }
 
@@ -181,7 +187,7 @@ func (f *resourceAccessFixture) evaluate(t *testing.T, clientID, secret string, 
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, stackIssuer+"/realms/default/resource-access/approval", strings.NewReader(values.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(clientID, secret)
+	request.SetBasicAuth(url.QueryEscape(clientID), url.QueryEscape(secret))
 	for _, change := range mutate {
 		change(request)
 	}

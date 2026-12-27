@@ -20,7 +20,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
@@ -52,15 +52,15 @@ func TestUserInfoInternalErrors(t *testing.T) {
 				logging.SetDefault(logging.New(&logs, slog.LevelError, "test", ""))
 				t.Cleanup(func() { logging.SetDefault(previous) })
 				now := time.Now().UTC()
-				users := idmanagement.NewMemoryModule().UserRepo
+				users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 				user := &userdomain.User{
-					ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
+					ID: pgstore.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 					Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 				}
 				if err := users.Save(t.Context(), user); err != nil {
 					t.Fatal(err)
 				}
-				clients := memory.NewClientRepository()
+				clients := pgstore.NewClientRepository(t)
 				client := &oauthdomain.OAuth2Client{
 					TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", CreatedAt: now,
 					ClaimPolicy: &claimdomain.ClaimMappingPolicy{

@@ -9,7 +9,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 )
 
@@ -29,8 +29,8 @@ func (r *conflictingMcpRepo) SaveIfUnchanged(ctx context.Context, m *oauthdomain
 
 //spec:covers REQ-OAUTH2-052: 読み取り後の競合で、古いスコープとメタデータを保存しない。
 func TestMcpCatalogConcurrentUpdateCannotRestoreRemovedScope(t *testing.T) {
-	repo := &conflictingMcpRepo{McpResourceServerRepository: db_memory.NewMcpResourceServerRepository()}
-	e := newAdminMcpResourceServerHandlerWith(t, oauth2.NewMemoryModule().ClientRepo, repo)
+	repo := &conflictingMcpRepo{McpResourceServerRepository: pgstore.NewMcpResourceServerRepository(t)}
+	e := newAdminMcpResourceServerHandlerWith(t, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo, repo)
 	csrf, cookie := adminCSRF(t, e)
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
 	var server oauthdomain.McpResourceServer

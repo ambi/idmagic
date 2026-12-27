@@ -1,7 +1,6 @@
 package handlers_http_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -31,7 +31,7 @@ func adminConsentListPageRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
@@ -39,7 +39,7 @@ func adminConsentListPageRequest(e interface {
 
 func seedConsent(t *testing.T, repo oauthports.ConsentRepository, userID, clientID string, now time.Time) {
 	t.Helper()
-	if err := repo.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := saveConsent(t, repo, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: userID, ClientID: clientID, Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 	}); err != nil {
@@ -62,7 +62,7 @@ func TestAdminConsentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newAdminConsentPaginationHandler(t)
 	now := time.Now().UTC()
 	for _, userID := range []string{"charlie", "delta", "echo"} {
-		seedConsent(t, repo, userID, "client-1", now)
+		seedConsent(t, repo, pgstore.ID(userID), "client-1", now)
 	}
 
 	resp := adminConsentListPageRequest(e, "/api/admin/v1/consents?limit=2")
@@ -77,7 +77,7 @@ func TestAdminConsentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminConsentListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newAdminConsentPaginationHandler(t)
-	seedConsent(t, repo, "solo", "client-1", time.Now().UTC())
+	seedConsent(t, repo, pgstore.ID("solo"), "client-1", time.Now().UTC())
 
 	resp := adminConsentListPageRequest(e, "/api/admin/v1/consents?limit=200")
 	if resp.Code != http.StatusOK {
@@ -92,7 +92,7 @@ func TestAdminConsentListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, repo := newAdminConsentPaginationHandler(t)
 	now := time.Now().UTC()
 	for _, userID := range []string{"charlie", "delta", "echo"} {
-		seedConsent(t, repo, userID, "client-1", now)
+		seedConsent(t, repo, pgstore.ID(userID), "client-1", now)
 	}
 
 	first := adminConsentListPageRequest(e, "/api/admin/v1/consents?limit=2")
@@ -139,7 +139,7 @@ func TestAdminConsentListRejectsCursorFromAnotherTenant(t *testing.T) {
 	e, _ := newAdminConsentPaginationHandler(t)
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
-		TenantID: "some-other-tenant", QueryHash: "ListAdminConsents",
+		TenantID: pgstore.ID("some-other-tenant"), QueryHash: "ListAdminConsents",
 		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
 	})
 	if err != nil {

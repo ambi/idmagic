@@ -119,7 +119,6 @@ func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ t
 //spec:covers REQ-OAUTH2-062: 上限までの許可、429 の本文と再試行指示、超過後の評価と業務作用の不実行
 //verify:operation ApproveResourceAccess: 429 の本文、no-store と Retry-After、窓の上限と復帰
 func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
-	t.Parallel()
 	limiter := newResourceAccessLimiter(2)
 	f := newResourceAccessFixture(t, limiter)
 	token := f.approvedToken(t)
@@ -150,7 +149,6 @@ func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062: 入力不正と認証失敗は予算を消費せず、不許可の評価は消費し、提示トークンや資源では予算を分けない
 func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(2))
 	token := f.approvedToken(t)
 	if w, _ := f.evaluate(t, evaluatorClientID, "wrong", evalForm(token)); w.Code != http.StatusUnauthorized {
@@ -179,7 +177,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 	if w, _ := f.evaluate(t, "another-gatewayClient", evaluatorClientSecret, evalForm(token)); w.Code != http.StatusForbidden {
 		t.Fatalf("別クライアント: %d %s", w.Code, w.Body.String())
 	}
-	f.addSecretClient(t, stackOtherRealm, evaluatorClientID, evaluatorClientSecret)
+	f.addSecretClient(t, stackOtherTenantID, evaluatorClientID, evaluatorClientSecret)
 	if w, _ := f.evaluate(t, evaluatorClientID, evaluatorClientSecret, evalForm(token), func(r *http.Request) { r.URL.Path = "/realms/acme/resource-access/approval" }); w.Code != http.StatusForbidden {
 		t.Fatalf("別テナント: %d %s", w.Code, w.Body.String())
 	}
@@ -187,7 +185,6 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-063: 超過で止めた要求の DPoP 証明は次の窓で一度だけ使える
 func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
-	t.Parallel()
 	limiter := newResourceAccessLimiter(1)
 	f := newResourceAccessFixture(t, limiter)
 	f.requireDPoP(t)
@@ -229,7 +226,6 @@ func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: カウンターの障害と未配線で業務処理と評価イベントを起こさない
 //verify:operation ApproveResourceAccess: カウンター障害時の 429 と未配線時の 503 のエラー本文
 func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
-	t.Parallel()
 	for _, unavailable := range []bool{false, true} {
 		t.Run(fmt.Sprint(unavailable), func(t *testing.T) {
 			var limiter rlports.RateLimiter
@@ -273,7 +269,6 @@ func requireReason(t *testing.T, body map[string]any, reason string) {
 
 //spec:covers REQ-OAUTH2-062: 別のテナントのトークンの拒否
 func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token, _, err := f.Signer.SignAccessToken(f.RealmContext(t, stackOtherRealm), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: resourceAccessClientID}, Sub: resourceAccessClientID,
@@ -289,7 +284,6 @@ func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 応答の再利用の禁止、許可の内容、申告した主体を使わないこと
 //verify:operation ApproveResourceAccess: 許可と不許可の本文、no-store、拒否の状態コード
 func TestEvaluateResourceAccessContract(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token, _, err := f.Signer.SignAccessToken(f.RealmContext(t, "default"), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: resourceAccessClientID}, Sub: resourceAccessClientID,
@@ -333,7 +327,6 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 }
 
 func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token := f.approvedToken(t)
 	for _, path := range []string{"/resource-access/evaluate", "/resource-access/tools"} {
@@ -350,7 +343,6 @@ func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-062: audience の不一致、未束縛のクライアント、Disabled の登録
 func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	f.saveResource(t, "mcp-other", otherResourceURI, nil)
 	other := f.resourceToken(t, otherResourceURI)
@@ -373,7 +365,6 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-063: 証明の欠落、鍵の不一致、再利用、htu の範囲、正しい証明の許可
 func TestEvaluateRequiresSenderProof(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	f.requireDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
@@ -426,7 +417,6 @@ func (routeLimitsOpen) Allow(context.Context, string, string, time.Time) (rlport
 
 //spec:covers REQ-OAUTH2-062: 廃止した gateway_rule は、値の形によらず 400 で拒否する。
 func TestApprovalEndpointRejectsRemovedRuleResults(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token := f.resourceToken(t, resourceAccessURI)
 	for name, raw := range map[string]string{
@@ -449,7 +439,6 @@ func TestApprovalEndpointRejectsRemovedRuleResults(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-093: PEP の資格情報と他人の承認 ID で他人の承認を起票または消費できない。
 func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	ctx := f.RealmContext(t, "default")
 	userToken := f.userToken(t, stackUserID)
@@ -497,7 +486,6 @@ func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-093: approval_start の真偽値以外と UUID でない approval_request_id を 400 の invalid_request で拒否すること
 func TestEvaluationRejectsMalformedApprovalInputs(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	token := f.userToken(t, stackUserID)
 	for name, change := range map[string]func(url.Values){
@@ -525,7 +513,6 @@ func TestEvaluationRejectsMalformedApprovalInputs(t *testing.T) {
 
 //spec:covers RFC8693-SUBJECT-TOKEN: イントロスペクションの失効判定を通らない subject_token
 func TestTokenExchangeRejectsRevokedSubjectToken(t *testing.T) {
-	t.Parallel()
 	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
 	f.addAgent(t, resourceAccessPeerAgent, resourceAccessPeer)
 	subject := f.resourceToken(t, resourceAccessURI)

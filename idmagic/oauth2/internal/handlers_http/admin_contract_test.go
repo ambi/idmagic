@@ -11,6 +11,7 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/labstack/echo/v5"
 )
 
@@ -102,7 +103,7 @@ func TestOAuthAdminHTTPContractsRefuseNonAdmin(t *testing.T) {
 	} {
 		csrf, cookie := adminCSRF(t, request.server)
 		req := httptest.NewRequest(request.method, "/realms/default"+request.path, http.NoBody)
-		req.Header.Set("X-Demo-Sub", "regular")
+		req.Header.Set("X-Demo-Sub", pgstore.ID("regular"))
 		req.Header.Set("Origin", "http://idp.test")
 		req.Header.Set("X-Csrf-Token", csrf)
 		req.AddCookie(cookie)

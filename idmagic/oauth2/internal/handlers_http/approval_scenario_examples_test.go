@@ -20,6 +20,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -57,14 +58,14 @@ func newApprovalScenarioFixture(t *testing.T) *approvalScenarioFixture {
 		context.Background(),
 		&tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	deps := newServerDeps(t, "http://test")
-	seedUsers(t, deps.UserRepo, activeUser("alice-id", "alice"), activeUser("bob-id", "bob"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("alice-id"), "alice"), activeUser(pgstore.ID("bob-id"), "bob"))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
 		approvalScenarioClientID, "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid payments.write"),
 		func(c *oauthdomain.OAuth2Client) { c.ClientName = new(approvalScenarioClientName) },
 	))
 	agent := &agentdomain.Agent{
-		ID: "agent-1", TenantID: tenancydomain.DefaultTenantID, Name: approvalScenarioAgentName,
-		Kind: idmdomain.AgentKindSupervised, OwnerUserID: "alice-id",
+		ID: pgstore.ID("agent-1"), TenantID: tenancydomain.DefaultTenantID, Name: approvalScenarioAgentName,
+		Kind: idmdomain.AgentKindSupervised, OwnerUserID: pgstore.ID("alice-id"),
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := deps.IdManagement.AgentRepo.Save(ctx, agent); err != nil {
@@ -75,19 +76,19 @@ func newApprovalScenarioFixture(t *testing.T) *approvalScenarioFixture {
 	fixture := &approvalScenarioFixture{
 		store: store, events: deps.captureEvents(), ctx: ctx, now: now,
 		authn: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-			UserID: "alice-id", AuthTime: now.Unix(), StepUpAt: now.Unix(),
+			UserID: pgstore.ID("alice-id"), AuthTime: now.Unix(), StepUpAt: now.Unix(),
 		}},
 	}
 	fixture.aliceRequestID = seedApprovalRequest(ctx, t, store, approvalSeed{
-		userID: "alice-id", agentID: &agent.ID, authReqID: "alice-secret",
+		userID: pgstore.ID("alice-id"), agentID: &agent.ID, authReqID: "alice-secret",
 		binding: approvalScenarioBinding, requestedAt: now, expiresAt: now.Add(5 * time.Minute),
 	})
 	fixture.bobRequestID = seedApprovalRequest(ctx, t, store, approvalSeed{
-		userID: "bob-id", authReqID: "bob-secret",
+		userID: pgstore.ID("bob-id"), authReqID: "bob-secret",
 		requestedAt: now, expiresAt: now.Add(5 * time.Minute),
 	})
 	fixture.expiredRequestID = seedApprovalRequest(ctx, t, store, approvalSeed{
-		userID: "alice-id", authReqID: "expired-secret",
+		userID: pgstore.ID("alice-id"), authReqID: "expired-secret",
 		requestedAt: now.Add(-time.Hour), expiresAt: now.Add(-time.Minute),
 	})
 	deps.AuthnResolver = fixture.authn

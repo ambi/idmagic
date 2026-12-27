@@ -11,10 +11,11 @@ import (
 	"testing"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
 )
 
-const guardrailPolicyPath = "/api/admin/v1/agents/" + resourceAccessAgentID + "/guardrail-policy"
+var guardrailPolicyPath = "/api/admin/v1/agents/" + resourceAccessAgentID + "/guardrail-policy"
 
 // guardrailFixture は、管理者の API アクセストークンでガードレールを保存し、Agent のトークンを発行する。
 type guardrailFixture struct {
@@ -46,7 +47,6 @@ func (f *guardrailFixture) admin(t *testing.T, method, path string, body any) (i
 
 //spec:covers REQ-OAUTH2-073, REQ-OAUTH2-074: 保存したポリシーが正式な /token の発行を止める
 func TestAgentGuardrailLimitsIssuanceThroughToken(t *testing.T) {
-	t.Parallel()
 	f := newGuardrailFixture(t)
 	clientID := resourceAccessClientID
 	if status, body := f.admin(t, http.MethodPut, guardrailPolicyPath, map[string]any{
@@ -72,7 +72,6 @@ func TestAgentGuardrailLimitsIssuanceThroughToken(t *testing.T) {
 //verify:operation PutAdminAgentGuardrailPolicy: 保存の応答とバージョン、400、404、409
 //verify:operation DeleteAdminAgentGuardrailPolicy: 削除の 204 と取得への反映
 func TestAdminAgentGuardrailPolicy(t *testing.T) {
-	t.Parallel()
 	f := newGuardrailFixture(t)
 	status, saved := f.admin(t, http.MethodPut, guardrailPolicyPath, map[string]any{"expected_version": "", "require_approval": true})
 	if status != http.StatusOK || saved["version"] == "" {
@@ -96,11 +95,11 @@ func TestAdminAgentGuardrailPolicy(t *testing.T) {
 	if status, body := f.admin(t, http.MethodGet, guardrailPolicyPath, nil); status != http.StatusOK || body["agent"] != nil {
 		t.Fatalf("get after delete status=%d body=%v", status, body)
 	}
-	f.saveAgent(t, stackOtherRealm, "other-agent")
-	if status, body := f.admin(t, http.MethodPut, "/api/admin/v1/agents/other-agent/guardrail-policy", map[string]any{"expected_version": ""}); status != http.StatusNotFound {
+	f.saveAgent(t, stackOtherTenantID, pgstore.ID("other-agent"))
+	if status, body := f.admin(t, http.MethodPut, "/api/admin/v1/agents/"+pgstore.ID("other-agent")+"/guardrail-policy", map[string]any{"expected_version": ""}); status != http.StatusNotFound {
 		t.Fatalf("other tenant status=%d body=%v", status, body)
 	}
-	if status, body := f.admin(t, http.MethodGet, "/api/admin/v1/agents/other-agent/guardrail-policy", nil); status != http.StatusNotFound {
+	if status, body := f.admin(t, http.MethodGet, "/api/admin/v1/agents/"+pgstore.ID("other-agent")+"/guardrail-policy", nil); status != http.StatusNotFound {
 		t.Fatalf("other tenant get status=%d body=%v", status, body)
 	}
 }
@@ -110,7 +109,6 @@ func TestAdminAgentGuardrailPolicy(t *testing.T) {
 //verify:operation PutAdminAgentGuardrailDefault: 既定の保存と 403
 //verify:operation DeleteAdminAgentGuardrailDefault: 既定の削除の 204
 func TestAdminAgentGuardrailScopesAndTenantDefault(t *testing.T) {
-	t.Parallel()
 	f := newGuardrailFixture(t)
 	admin := f.adminToken
 	f.adminToken = f.IssueApiToken(t, apitokendomain.ScopeAgentsRead)

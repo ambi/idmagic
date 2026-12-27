@@ -29,6 +29,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -44,8 +45,8 @@ type fakeIntrospector struct {
 //spec:covers REQ-CLAIMMAPPING-001: UserInfo の HTTP 経路は RP の対応付けだけを公開し、未対応付け属性を漏らさない。
 func TestUserInfoAppliesClientClaimMappingPolicy(t *testing.T) {
 	nickname, secret := "ally", "do-not-release"
-	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: "user-alice", Scope: "openid", ClientID: "claim-client"}}
-	deps := newUserInfoDeps(t, intro, activeUser("user-alice", "alice", func(user *userdomain.User) {
+	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: pgstore.ID("user-alice"), Scope: "openid", ClientID: "claim-client"}}
+	deps := newUserInfoDeps(t, intro, activeUser(pgstore.ID("user-alice"), "alice", func(user *userdomain.User) {
 		user.Attributes = map[string]userdomain.AttributeValue{
 			"nickname": {Type: idmdomain.AttributeTypeString, String: &nickname},
 			"secret":   {Type: idmdomain.AttributeTypeString, String: &secret},
@@ -138,7 +139,7 @@ func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
 	jkt := rsaJWKThumbprint(t, jwk)
 
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, Sub: "user_alice", Scope: "openid profile",
+		Active: true, Sub: pgstore.ID("user_alice"), Scope: "openid profile",
 		ClientID:         "demo-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: jkt},
 	}}
@@ -197,13 +198,13 @@ func TestUserInfoDPoPHTUUsesTenantPrefix(t *testing.T) {
 	jkt := rsaJWKThumbprint(t, jwk)
 
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, Sub: "user_bob", Scope: "openid", ClientID: "tenant-client",
+		Active: true, Sub: pgstore.ID("user_bob"), Scope: "openid", ClientID: "tenant-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: jkt},
 	}}
 
 	deps := newServerDeps(t, "http://test", "acme")
 	deps.TokenIntrospector = intro
-	seedUsers(t, deps.UserRepo, activeUser("user_bob", "bob", func(user *userdomain.User) { user.TenantID = "acme" }))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("user_bob"), "bob", func(user *userdomain.User) { user.TenantID = pgstore.ID("acme") }))
 	e := newOAuth2Echo(deps)
 
 	htu := "http://test/realms/acme/userinfo"
@@ -247,7 +248,7 @@ func newUserInfoDeps(t *testing.T, intro *fakeIntrospector, users ...*userdomain
 
 func newUserInfoServer(t *testing.T, intro *fakeIntrospector, denylist *fakeDenylist) *echo.Echo {
 	t.Helper()
-	deps := newUserInfoDeps(t, intro, activeUser("user_alice", "alice"))
+	deps := newUserInfoDeps(t, intro, activeUser(pgstore.ID("user_alice"), "alice"))
 	if denylist != nil {
 		deps.OAuth2.AccessTokenDenylist = denylist
 	}
@@ -277,7 +278,7 @@ func assertNoUserInfoClaims(t *testing.T, body []byte) {
 //spec:covers EX-OAUTH2-013-02: openid スコープを持たないトークンの UserInfo は拒否され、
 func TestUserInfoRejectsTokenWithoutOpenIDScope(t *testing.T) {
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, Sub: "user_alice", Scope: "profile", ClientID: "demo-client",
+		Active: true, Sub: pgstore.ID("user_alice"), Scope: "profile", ClientID: "demo-client",
 	}}
 	e := newUserInfoServer(t, intro, nil)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/userinfo", http.NoBody)
@@ -301,7 +302,7 @@ func TestUserInfoRejectsRevokedAccessTokenWithBearerChallenge(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		t.Run(method, func(t *testing.T) {
 			intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-				Active: true, Sub: "user_alice", Scope: "openid", ClientID: "demo-client",
+				Active: true, Sub: pgstore.ID("user_alice"), Scope: "openid", ClientID: "demo-client",
 				JTI: "revoked-jti",
 			}}
 			denylist := &fakeDenylist{revoked: map[string]bool{"revoked-jti": true}}
@@ -329,7 +330,7 @@ func TestUserInfoRejectsRevokedAccessTokenWithBearerChallenge(t *testing.T) {
 //spec:covers EX-OAUTH2-029-02: mTLS バインドされたアクセストークンを別の証明書で提示すると
 func TestUserInfoMTLSBoundRequiresMatchingThumbprint(t *testing.T) {
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, Sub: "user_alice", Scope: "openid", ClientID: "demo-client",
+		Active: true, Sub: pgstore.ID("user_alice"), Scope: "openid", ClientID: "demo-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{
 			Type: spec.SenderConstraintMTLS, X5TS256: "expected-thumbprint-not-matching-any-real-cert",
 		},
@@ -435,12 +436,12 @@ func TestUserInfoDPoPAcceptsES256Proof(t *testing.T) {
 	jkt := ecJWKThumbprint(t, jwk)
 
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, Sub: "user_carol", Scope: "openid profile",
+		Active: true, Sub: pgstore.ID("user_carol"), Scope: "openid profile",
 		ClientID:         "demo-client",
 		SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: jkt},
 	}}
 
-	e := newOAuth2Echo(newUserInfoDeps(t, intro, activeUser("user_carol", "carol")))
+	e := newOAuth2Echo(newUserInfoDeps(t, intro, activeUser(pgstore.ID("user_carol"), "carol")))
 
 	call := func(proof string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodGet, "/realms/default/userinfo", http.NoBody)

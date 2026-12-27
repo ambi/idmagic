@@ -22,7 +22,7 @@ type OAuth2ClientRepository struct {
 // 補った値は client に残るので、読み出した値と比べられる。
 func (r *OAuth2ClientRepository) Seed(client *oauthdomain.OAuth2Client) {
 	r.tb.Helper()
-	fillRequired(client)
+	FillRequired(client)
 	if err := r.Save(context.Background(), client); err != nil {
 		r.tb.Fatalf("seed client %s: %v", client.ClientID, err)
 	}
@@ -52,7 +52,8 @@ func seedOwningApplication(tb testing.TB, client *oauthdomain.OAuth2Client) {
 	}
 }
 
-func fillRequired(client *oauthdomain.OAuth2Client) {
+// FillRequired は、テストが指定しない必須の項目を補う。
+func FillRequired(client *oauthdomain.OAuth2Client) {
 	setDefault(&client.TenantID, DefaultTenant)
 	setDefault(&client.ClientType, spec.ClientConfidential)
 	if client.ClientType == spec.ClientPublic {
