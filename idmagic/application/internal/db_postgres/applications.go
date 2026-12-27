@@ -147,6 +147,9 @@ func (r *ApplicationRepository) Count(ctx context.Context, tenantID string) (int
 }
 
 func (r *ApplicationRepository) FindByID(ctx context.Context, tenantID, applicationID string) (*appdomain.Application, error) {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetApplicationByID(ctx, GetApplicationByIDParams{
 		TenantID: tenantID, ID: applicationID,
 	})
@@ -312,6 +315,9 @@ func (s *ApplicationIconStore) Save(ctx context.Context, icon *appdomain.Applica
 }
 
 func (s *ApplicationIconStore) Find(ctx context.Context, tenantID, applicationID, id string) (*appdomain.ApplicationIcon, error) {
+	if !sharedpg.IsUUIDText(applicationID) || !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(s.Pool).GetApplicationIcon(ctx, GetApplicationIconParams{
 		TenantID: tenantID, ApplicationID: applicationID, ID: id,
 	})
@@ -516,6 +522,9 @@ func (r *ApplicationCategoryRepository) ListAll(ctx context.Context, tenantID st
 }
 
 func (r *ApplicationCategoryRepository) FindByID(ctx context.Context, tenantID, categoryID string) (*appdomain.ApplicationCategory, error) {
+	if !sharedpg.IsUUIDText(categoryID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetApplicationCategoryByID(ctx, GetApplicationCategoryByIDParams{
 		TenantID: tenantID, ID: categoryID,
 	})
