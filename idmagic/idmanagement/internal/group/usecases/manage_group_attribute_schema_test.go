@@ -6,16 +6,15 @@ import (
 	"testing"
 	"time"
 
-	memory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 )
 
 func TestGetGroupAttributeSchemaReturnsEmptyForUndefinedTenant(t *testing.T) {
-	repo := memory.NewTenantGroupAttributeSchemaRepository()
+	repo := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 	schema, err := GetGroupAttributeSchema(context.Background(), repo, tenancydomain.DefaultTenantID)
 	if err != nil {
 		t.Fatal(err)
@@ -26,7 +25,7 @@ func TestGetGroupAttributeSchemaReturnsEmptyForUndefinedTenant(t *testing.T) {
 }
 
 func TestUpdateGroupAttributeSchemaPersistsCustomDefs(t *testing.T) {
-	repo := memory.NewTenantGroupAttributeSchemaRepository()
+	repo := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 	ctx := context.Background()
 	defs := []groupdomain.GroupAttributeDef{
 		{Key: "cost_center", Type: idmdomain.AttributeTypeString},
@@ -48,7 +47,7 @@ func TestUpdateGroupAttributeSchemaPersistsCustomDefs(t *testing.T) {
 }
 
 func TestUpdateGroupAttributeSchemaRejectsDuplicateKey(t *testing.T) {
-	repo := memory.NewTenantGroupAttributeSchemaRepository()
+	repo := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 	defs := []groupdomain.GroupAttributeDef{
 		{Key: "cost_center", Type: idmdomain.AttributeTypeString},
 		{Key: "cost_center", Type: idmdomain.AttributeTypeNumber},
@@ -61,7 +60,7 @@ func TestUpdateGroupAttributeSchemaRejectsDuplicateKey(t *testing.T) {
 }
 
 func TestUpdateGroupAttributeSchemaAllowsEmptyClear(t *testing.T) {
-	repo := memory.NewTenantGroupAttributeSchemaRepository()
+	repo := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 	ctx := context.Background()
 	if _, err := UpdateGroupAttributeSchema(ctx, repo, tenancydomain.DefaultTenantID,
 		[]groupdomain.GroupAttributeDef{{Key: "cost_center", Type: idmdomain.AttributeTypeString}},

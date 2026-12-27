@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,21 +20,22 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	jobsmemory "github.com/ambi/idmagic/idmagic/jobs"
+	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
+var (
+	engineeringID = pgstore.ID("group-engineering")
+	salesID       = pgstore.ID("group-sales")
+)
+
 const (
 	membershipTenant = tenancydomain.DefaultTenantID
-	engineeringID    = "group-engineering"
-	salesID          = "group-sales"
 )
 
 // membershipOwnership は所有権ガードの答え方を 1 つの型で表す。判定不能は Group と
@@ -89,8 +91,8 @@ func (c *recordingMembershipCommitter) CommitGroupMembershipImportRow(
 type membershipFixture struct {
 	t          *testing.T
 	ctx        context.Context
-	groups     *groupmemory.GroupRepository
-	users      *usermemory.UserRepository
+	groups     *pgstore.GroupRepository
+	users      *pgstore.UserRepository
 	committer  *recordingMembershipCommitter
 	planDeps   groupusecases.GroupMembershipImportPlanDeps
 	applyDeps  groupusecases.GroupMembershipImportApplyDeps
@@ -102,14 +104,14 @@ func newMembershipFixture(t *testing.T, membershipType groupdomain.GroupMembersh
 	t.Helper()
 	now := time.Date(2026, 9, 6, 9, 0, 0, 0, time.UTC)
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: membershipTenant}, "", "")
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	for _, username := range []string{"alice", "bob", "carol", "dave"} {
 		users.Seed(&userdomain.User{
-			ID: "user-" + username, TenantID: membershipTenant, PreferredUsername: username,
+			ID: pgstore.ID("user-" + username), TenantID: membershipTenant, PreferredUsername: username,
 			PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 		})
 	}
-	groups := groupmemory.NewGroupRepository()
+	groups := pgstore.NewGroupRepository(t)
 	for _, group := range []*groupdomain.Group{
 		{
 			ID: engineeringID, TenantID: membershipTenant, Name: "engineering", Roles: []string{"catalog:read"},
@@ -124,7 +126,7 @@ func newMembershipFixture(t *testing.T, membershipType groupdomain.GroupMembersh
 			t.Fatal(err)
 		}
 	}
-	seed := []string{"user-alice", "user-carol"}
+	seed := []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}
 	for _, userID := range seed {
 		if _, err := groups.AddMember(ctx, &groupdomain.GroupMember{
 			GroupID: engineeringID, UserID: userID, Source: groupdomain.MembershipSourceManual, CreatedAt: now,
@@ -132,7 +134,7 @@ func newMembershipFixture(t *testing.T, membershipType groupdomain.GroupMembersh
 			t.Fatal(err)
 		}
 	}
-	committer := &recordingMembershipCommitter{delegate: groupmemory.NewGroupMembershipImportRowCommitter(groups)}
+	committer := &recordingMembershipCommitter{delegate: pgstore.NewGroupMembershipImportRowCommitter(t)}
 	planDeps := groupusecases.GroupMembershipImportPlanDeps{
 		GroupRepo: groups, UserRepo: users,
 		GroupOwnershipGuard: ownership, UserOwnershipGuard: ownership,
@@ -161,7 +163,7 @@ func (f *membershipFixture) apply(document string) (groupusecases.GroupMembershi
 	f.t.Helper()
 	return groupusecases.ApplyGroupMembershipImport(
 		f.ctx, f.applyDeps, engineeringID, strings.NewReader(document), idmdomain.DefaultCSVTransferPolicy(),
-		"user-admin", time.Date(2026, 9, 6, 10, 0, 0, 0, time.UTC), nil)
+		pgstore.ID("user-admin"), time.Date(2026, 9, 6, 10, 0, 0, 0, time.UTC), nil)
 }
 
 func (f *membershipFixture) memberIDs(groupID string) []string {
@@ -187,16 +189,9 @@ func (f *membershipFixture) assertMembersUnchanged() {
 	}
 }
 
+// sameStrings は、順序を問わずに同じ値の並びかを比べる。
 func sameStrings(got, want []string) bool {
-	if len(got) != len(want) {
-		return false
-	}
-	for i := range got {
-		if got[i] != want[i] {
-			return false
-		}
-	}
-	return true
+	return slices.Equal(slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want)))
 }
 
 func rowCodes(rows []groupdomain.GroupMembershipImportRowPlan) []string {
@@ -218,9 +213,9 @@ func rowCodes(rows []groupdomain.GroupMembershipImportRowPlan) []string {
 func TestGroupMembershipImportPreviewThenApplyAddsAndReleasesOnlyTheDeclaredRows(t *testing.T) {
 	f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
 	document := "user_id,preferred_username,membership_state\n" +
-		"user-bob,bob,present\n" +
-		"user-alice,alice,absent\n" +
-		"user-carol,carol,present\n"
+		pgstore.ID("user-bob") + ",bob,present\n" +
+		pgstore.ID("user-alice") + ",alice,absent\n" +
+		pgstore.ID("user-carol") + ",carol,present\n"
 
 	summary, rows, err := f.plan(document)
 	if err != nil {
@@ -241,7 +236,7 @@ func TestGroupMembershipImportPreviewThenApplyAddsAndReleasesOnlyTheDeclaredRows
 	if applied.AddedRows != 1 || applied.RemovedRows != 1 || applied.UnchangedRows != 1 {
 		t.Fatalf("applied = %+v", applied)
 	}
-	if got := f.memberIDs(engineeringID); !sameStrings(got, []string{"user-bob", "user-carol"}) {
+	if got := f.memberIDs(engineeringID); !sameStrings(got, []string{pgstore.ID("user-bob"), pgstore.ID("user-carol")}) {
 		t.Fatalf("membership = %v, want bob added and alice released", got)
 	}
 	if len(f.committer.mutations) != 2 {
@@ -249,16 +244,16 @@ func TestGroupMembershipImportPreviewThenApplyAddsAndReleasesOnlyTheDeclaredRows
 			len(f.committer.mutations))
 	}
 	add, release := f.committer.mutations[0], f.committer.mutations[1]
-	if add.Release || add.UserID != "user-bob" || add.AuditEventType != "GroupMemberAdded" ||
+	if add.Release || add.UserID != pgstore.ID("user-bob") || add.AuditEventType != "GroupMemberAdded" ||
 		add.Member == nil || add.Member.Source != groupdomain.MembershipSourceManual {
 		t.Fatalf("the add mutation is %+v", add)
 	}
-	if !release.Release || release.UserID != "user-alice" || release.AuditEventType != "GroupMemberRemoved" ||
+	if !release.Release || release.UserID != pgstore.ID("user-alice") || release.AuditEventType != "GroupMemberRemoved" ||
 		release.Member != nil {
 		t.Fatalf("the release mutation is %+v", release)
 	}
 	for _, mutation := range f.committer.mutations {
-		if mutation.GroupID != engineeringID || mutation.TenantID != membershipTenant || mutation.ActorUserID != "user-admin" {
+		if mutation.GroupID != engineeringID || mutation.TenantID != membershipTenant || mutation.ActorUserID != pgstore.ID("user-admin") {
 			t.Fatalf("a mutation escaped its group, tenant, or actor: %+v", mutation)
 		}
 	}
@@ -271,14 +266,14 @@ func TestGroupMembershipImportPreviewThenApplyAddsAndReleasesOnlyTheDeclaredRows
 func TestGroupMembershipImportLeavesRowsTheFileDoesNotName(t *testing.T) {
 	f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
 	// alice の行だけを含むファイル。carol はファイルに現れない。
-	applied, err := f.apply("user_id,membership_state\nuser-alice,present\n")
+	applied, err := f.apply("user_id,membership_state\n" + pgstore.ID("user-alice") + ",present\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if applied.TotalRows != 1 || applied.RemovedRows != 0 || applied.UnchangedRows != 1 {
 		t.Fatalf("applied = %+v, want the single named row planned as unchanged", applied)
 	}
-	if got := f.memberIDs(engineeringID); !sameStrings(got, []string{"user-alice", "user-carol"}) {
+	if got := f.memberIDs(engineeringID); !sameStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}) {
 		t.Fatalf("membership = %v, want the unnamed member kept", got)
 	}
 	if len(f.committer.mutations) != 0 {
@@ -290,7 +285,7 @@ func TestGroupMembershipImportLeavesRowsTheFileDoesNotName(t *testing.T) {
 //
 //spec:covers REQ-IDMANAGEMENT-031 / EX-IDMANAGEMENT-031-01, EX-IDMANAGEMENT-031-02, EX-IDMANAGEMENT-031-03, EX-IDMANAGEMENT-031-04, EX-IDMANAGEMENT-031-05: 上位の権威が所有する所属は、
 func TestGroupMembershipImportFailsClosedForDynamicAndSourceManagedAuthorities(t *testing.T) {
-	document := "user_id,membership_state\nuser-bob,present\nuser-alice,absent\n"
+	document := "user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n" + pgstore.ID("user-alice") + ",absent\n"
 
 	t.Run("動的グループはファイル全体を拒否する", func(t *testing.T) {
 		f := newMembershipFixture(t, groupdomain.GroupMembershipDynamic, membershipOwnership{})
@@ -354,7 +349,7 @@ func TestGroupMembershipImportFailsClosedForDynamicAndSourceManagedAuthorities(t
 
 	t.Run("外部所有の User はその行だけを拒否する", func(t *testing.T) {
 		f := newMembershipFixture(t, groupdomain.GroupMembershipManual,
-			membershipOwnership{managedUsers: map[string]bool{"user-bob": true}})
+			membershipOwnership{managedUsers: map[string]bool{pgstore.ID("user-bob"): true}})
 		applied, err := f.apply(document)
 		if err != nil {
 			t.Fatal(err)
@@ -362,7 +357,7 @@ func TestGroupMembershipImportFailsClosedForDynamicAndSourceManagedAuthorities(t
 		if applied.RejectedRows != 1 || applied.RemovedRows != 1 {
 			t.Fatalf("applied = %+v, want the owned row refused and the local row applied", applied)
 		}
-		if got := f.memberIDs(engineeringID); !sameStrings(got, []string{"user-carol"}) {
+		if got := f.memberIDs(engineeringID); !sameStrings(got, []string{pgstore.ID("user-carol")}) {
 			t.Fatalf("membership = %v, want bob refused and alice released", got)
 		}
 	})
@@ -371,19 +366,19 @@ func TestGroupMembershipImportFailsClosedForDynamicAndSourceManagedAuthorities(t
 		f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
 		ruleVersion := int64(1)
 		if _, err := f.groups.AddMember(f.ctx, &groupdomain.GroupMember{
-			GroupID: engineeringID, UserID: "user-dave", Source: groupdomain.MembershipSourceDynamicRule,
+			GroupID: engineeringID, UserID: pgstore.ID("user-dave"), Source: groupdomain.MembershipSourceDynamicRule,
 			RuleVersion: &ruleVersion, CreatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatal(err)
 		}
-		_, rows, err := f.plan("user_id,membership_state\nuser-dave,present\n")
+		_, rows, err := f.plan("user_id,membership_state\n" + pgstore.ID("user-dave") + ",present\n")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if got := rowCodes(rows); !sameStrings(got, []string{"dynamic_membership"}) {
 			t.Fatalf("plan for a rule-owned membership = %v", got)
 		}
-		_, rows, err = f.plan("user_id,membership_state\nuser-dave,absent\n")
+		_, rows, err = f.plan("user_id,membership_state\n" + pgstore.ID("user-dave") + ",absent\n")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -413,7 +408,7 @@ func assertMembershipFileRefusal(t *testing.T, err error, want idmdomain.CSVErro
 func TestGroupMembershipImportRefusesUnusableRowsWithoutTouchingMembership(t *testing.T) {
 	t.Run("membership_state 列が無いファイルは受理しない", func(t *testing.T) {
 		f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-		_, _, err := f.plan("user_id,preferred_username\nuser-bob,bob\n")
+		_, _, err := f.plan("user_id,preferred_username\n" + pgstore.ID("user-bob") + ",bob\n")
 		assertMembershipFileRefusal(t, err, idmdomain.CSVErrorInvalidHeader)
 		var csvErr *idmdomain.CSVError
 		_ = errors.As(err, &csvErr)
@@ -426,15 +421,15 @@ func TestGroupMembershipImportRefusesUnusableRowsWithoutTouchingMembership(t *te
 	t.Run("行ごとの拒否", func(t *testing.T) {
 		f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
 		document := "group_id,group_name,user_id,preferred_username,membership_state\n" +
-			",,user-bob,bob,\n" + // 空セルは丸めない
-			",,user-bob,bob,maybe\n" + // 未知の値も丸めない
+			",," + pgstore.ID("user-bob") + ",bob,\n" + // 空セルは丸めない
+			",," + pgstore.ID("user-bob") + ",bob,maybe\n" + // 未知の値も丸めない
 			",,,,present\n" + // 識別子が無い
-			",,user-bob,carol,present\n" + // id と username が食い違う
+			",," + pgstore.ID("user-bob") + ",carol,present\n" + // id と username が食い違う
 			",,user-nobody,,present\n" + // 解決できない
-			"group-sales,,user-bob,bob,present\n" + // 別グループの id
-			",Sales,user-bob,bob,absent\n" + // 別グループの name
-			",,user-alice,alice,absent\n" + // ここだけ通る
-			",,user-alice,alice,present\n" // 同じ User の 2 度目
+			pgstore.ID("group-sales") + ",," + pgstore.ID("user-bob") + ",bob,present\n" + // 別グループの id
+			",Sales," + pgstore.ID("user-bob") + ",bob,absent\n" + // 別グループの name
+			",," + pgstore.ID("user-alice") + ",alice,absent\n" + // ここだけ通る
+			",," + pgstore.ID("user-alice") + ",alice,present\n" // 同じ User の 2 度目
 		_, rows, err := f.plan(document)
 		if err != nil {
 			t.Fatal(err)
@@ -456,7 +451,7 @@ func TestGroupMembershipImportRefusesUnusableRowsWithoutTouchingMembership(t *te
 		f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
 		// `source` と `created_at` に何を書いても、行操作は変わらない。
 		_, rows, err := f.plan(
-			"user_id,membership_state,source,created_at\nuser-alice,present,dynamic_rule,2001-01-01T00:00:00Z\n")
+			"user_id,membership_state,source,created_at\n" + pgstore.ID("user-alice") + ",present,dynamic_rule,2001-01-01T00:00:00Z\n")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -464,7 +459,7 @@ func TestGroupMembershipImportRefusesUnusableRowsWithoutTouchingMembership(t *te
 			t.Fatalf("plan = %v, want the read-only cells ignored", got)
 		}
 		// 同じ `group_name` を大小まちまちに書いても、対象は同じ Group である。
-		_, rows, err = f.plan("group_name,user_id,membership_state\nENGINEERING,user-alice,present\n")
+		_, rows, err = f.plan("group_name,user_id,membership_state\nENGINEERING," + pgstore.ID("user-alice") + ",present\n")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -487,13 +482,13 @@ func TestGroupMembershipImportRefusesFilesBeyondTheTransferPolicy(t *testing.T) 
 		{
 			name:     "行数の上限",
 			policy:   idmdomain.CSVTransferPolicy{MaxRows: 1, MaxBytes: 1 << 20, MaxFieldBytes: 1 << 10},
-			document: "user_id,membership_state\nuser-alice,present\nuser-bob,present\n",
+			document: "user_id,membership_state\n" + pgstore.ID("user-alice") + ",present\n" + pgstore.ID("user-bob") + ",present\n",
 			want:     idmdomain.CSVErrorTooManyRows,
 		},
 		{
 			name:     "byte 数の上限",
 			policy:   idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: 24, MaxFieldBytes: 1 << 10},
-			document: "user_id,membership_state\nuser-alice,present\nuser-bob,present\n",
+			document: "user_id,membership_state\n" + pgstore.ID("user-alice") + ",present\n" + pgstore.ID("user-bob") + ",present\n",
 			want:     idmdomain.CSVErrorCSVTooLarge,
 		},
 		{
@@ -530,7 +525,7 @@ func TestGroupMembershipImportRefusesFilesBeyondTheTransferPolicy(t *testing.T) 
 //spec:covers EX-IDMANAGEMENT-030-03: 生成結果が転送ポリシーを超えるエクスポートは
 func TestGroupMembershipExportFailsRatherThanWriteAnUnimportableArtifact(t *testing.T) {
 	f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-	artifacts := newMembershipArtifactStore()
+	artifacts := newMembershipArtifactStore(t)
 	_, err := groupusecases.ExportGroupMembershipCSV(f.ctx, groupusecases.GroupMembershipCSVExportDeps{
 		GroupRepo: f.groups, UserRepo: f.users, Artifacts: artifacts,
 	}, engineeringID, groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: 32, MaxFieldBytes: 1 << 10}, time.Now().UTC())
@@ -557,7 +552,7 @@ func TestGroupMembershipExportFailsRatherThanWriteAnUnimportableArtifact(t *test
 //spec:covers EX-IDMANAGEMENT-029-09: 適用は古い計画を実行せず、現在の所属から
 func TestGroupMembershipImportApplyReplansAgainstCurrentState(t *testing.T) {
 	f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-	document := "user_id,membership_state\nuser-bob,present\nuser-alice,absent\n"
+	document := "user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n" + pgstore.ID("user-alice") + ",absent\n"
 
 	summary, _, err := f.plan(document)
 	if err != nil {
@@ -568,11 +563,11 @@ func TestGroupMembershipImportApplyReplansAgainstCurrentState(t *testing.T) {
 	}
 	// プレビューのあとで、別経路が同じ 2 件を先に反映してしまう。
 	if _, err := f.groups.AddMember(f.ctx, &groupdomain.GroupMember{
-		GroupID: engineeringID, UserID: "user-bob", Source: groupdomain.MembershipSourceManual, CreatedAt: time.Now().UTC(),
+		GroupID: engineeringID, UserID: pgstore.ID("user-bob"), Source: groupdomain.MembershipSourceManual, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.groups.RemoveMember(f.ctx, membershipTenant, engineeringID, "user-alice"); err != nil {
+	if _, err := f.groups.RemoveMember(f.ctx, membershipTenant, engineeringID, pgstore.ID("user-alice")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -593,16 +588,16 @@ func TestGroupMembershipImportApplyReplansAgainstCurrentState(t *testing.T) {
 //spec:covers EX-IDMANAGEMENT-029-10: 1 行の確定が失敗しても、その行だけが拒否になり、
 func TestGroupMembershipImportKeepsRowsAppliedWhenALaterRowFails(t *testing.T) {
 	f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-	f.committer.failFor = map[string]bool{"user-dave": true}
+	f.committer.failFor = map[string]bool{pgstore.ID("user-dave"): true}
 
-	applied, err := f.apply("user_id,membership_state\nuser-bob,present\nuser-dave,present\n")
+	applied, err := f.apply("user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n" + pgstore.ID("user-dave") + ",present\n")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if applied.AddedRows != 1 || applied.RejectedRows != 1 {
 		t.Fatalf("applied = %+v, want the first row kept and the second refused", applied)
 	}
-	if got := f.memberIDs(engineeringID); !sameStrings(got, []string{"user-alice", "user-bob", "user-carol"}) {
+	if got := f.memberIDs(engineeringID); !sameStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-bob"), pgstore.ID("user-carol")}) {
 		t.Fatalf("membership = %v, want bob kept and dave absent", got)
 	}
 }
@@ -619,20 +614,21 @@ func TestGroupMembershipImportTenThousandMembershipsRoundTripAsUnchanged(t *test
 	// 数式の引き金、既存のアポストロフィー、カンマ、引用符、改行を含む利用者名も、
 	// 可逆な変換で往復する。
 	usernames := map[string]string{}
+	var ids, names []string
 	for i := range 10_000 {
 		id := membershipUserID(i)
 		usernames[id] = membershipHostileUsername(i, id)
-		f.users.Seed(&userdomain.User{
-			ID: id, TenantID: membershipTenant, PreferredUsername: usernames[id],
-			PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
-		})
-		if _, err := f.groups.AddMember(f.ctx, &groupdomain.GroupMember{
-			GroupID: engineeringID, UserID: id, Source: groupdomain.MembershipSourceManual, CreatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		ids, names = append(ids, id), append(names, usernames[id])
 	}
-	artifacts := newMembershipArtifactStore()
+	if _, err := pgstore.DB(t).Exec(f.ctx, `INSERT INTO users (id,tenant_id,preferred_username,password_hash,created_at,updated_at,preferred_username_key)
+		SELECT id::uuid,$3,name,'unused',$4,$4,lower(name) FROM unnest($1::text[],$2::text[]) AS u(id,name)`, ids, names, membershipTenant, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pgstore.DB(t).Exec(f.ctx, `INSERT INTO group_members (group_id,user_id,source,created_at)
+		SELECT $2,id::uuid,'manual',$3 FROM unnest($1::text[]) AS u(id)`, ids, engineeringID, now); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := newMembershipArtifactStore(t)
 	schema := groupdomain.NewGroupMembershipCSVSchema()
 	export, err := groupusecases.ExportGroupMembershipCSV(f.ctx, groupusecases.GroupMembershipCSVExportDeps{
 		GroupRepo: f.groups, UserRepo: f.users, Artifacts: artifacts,
@@ -704,14 +700,15 @@ func assertMembershipUsernamesSurviveTheRoundTrip(t *testing.T, document string,
 }
 
 func membershipUserID(i int) string {
-	return fmt.Sprintf("user-bulk-%05d", i)
+	return fmt.Sprintf("00000000-0000-4000-9000-%012d", i)
 }
 
-func newMembershipArtifactStore() *idmmemory.CSVArtifactStore {
-	return idmmemory.NewCSVArtifactStore()
+func newMembershipArtifactStore(t *testing.T) *pgstore.CSVArtifactStore {
+	t.Helper()
+	return pgstore.NewCSVArtifactStore(t)
 }
 
-func membershipArtifactContent(t *testing.T, artifacts *idmmemory.CSVArtifactStore, ref string) string {
+func membershipArtifactContent(t *testing.T, artifacts *pgstore.CSVArtifactStore, ref string) string {
 	t.Helper()
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: membershipTenant}, "", "")
 	reader, _, err := artifacts.OpenCSVArtifact(ctx, membershipTenant, ref)
@@ -739,23 +736,23 @@ func TestStartGroupMembershipImportPreviewRefusesFilesBeyondTheRowAndFieldLimits
 		{
 			name:     "行数の上限",
 			policy:   idmdomain.CSVTransferPolicy{MaxRows: 1, MaxBytes: 1 << 20, MaxFieldBytes: 1 << 10},
-			document: "user_id,membership_state\nuser-bob,present\nuser-dave,present\n",
+			document: "user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n" + pgstore.ID("user-dave") + ",present\n",
 			want:     idmdomain.CSVErrorTooManyRows,
 		},
 		{
 			name:     "項目長の上限",
 			policy:   idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: 1 << 20, MaxFieldBytes: 16},
-			document: "user_id,membership_state\nuser-bob,present\n" + strings.Repeat("x", 64) + ",present\n",
+			document: "user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n" + strings.Repeat("x", 64) + ",present\n",
 			want:     idmdomain.CSVErrorFieldTooLarge,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 			job, err := groupusecases.StartGroupMembershipImportPreview(f.ctx,
-				groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs), Policy: tc.policy},
-				"user-admin", engineeringID, strings.NewReader(tc.document), time.Now().UTC())
+				groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs), Policy: tc.policy},
+				pgstore.ID("user-admin"), engineeringID, strings.NewReader(tc.document), time.Now().UTC())
 			if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); !ok || csvErr.Code != tc.want || job != nil {
 				t.Fatalf("job=%v err=%v, want the submission refused with %q", job, err, tc.want)
 			}
@@ -776,11 +773,11 @@ func TestStartGroupMembershipImportPreviewRefusesFilesBeyondTheRowAndFieldLimits
 //spec:covers REQ-IDMANAGEMENT-029, EX-IDMANAGEMENT-029-02: 実効の上限を超えたファイルの適用のジョブが、行を一つも確定せずに失敗すること。
 func TestGroupMembershipImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *testing.T) {
 	f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobs := jobsmemory.NewJobRepository()
-	startDeps := groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}
-	preview, err := groupusecases.StartGroupMembershipImportPreview(f.ctx, startDeps, "user-admin", engineeringID,
-		strings.NewReader("user_id,membership_state\nuser-bob,present\nuser-dave,present\n"), time.Now().UTC())
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	startDeps := groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}
+	preview, err := groupusecases.StartGroupMembershipImportPreview(f.ctx, startDeps, pgstore.ID("user-admin"), engineeringID,
+		strings.NewReader("user_id,membership_state\n"+pgstore.ID("user-bob")+",present\n"+pgstore.ID("user-dave")+",present\n"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -798,7 +795,7 @@ func TestGroupMembershipImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *tes
 	if _, err := jobs.Complete(f.ctx, preview.ID, "worker", result, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	apply, err := groupusecases.StartGroupMembershipImportApply(f.ctx, startDeps, "user-admin", engineeringID, preview.ID, time.Now().UTC())
+	apply, err := groupusecases.StartGroupMembershipImportApply(f.ctx, startDeps, pgstore.ID("user-admin"), engineeringID, preview.ID, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -821,7 +818,7 @@ func TestGroupMembershipImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *tes
 //
 //spec:covers REQ-IDMANAGEMENT-029, EX-IDMANAGEMENT-029-02: max_bytes ちょうどのメンバーシップの CSV をすべて保存し、1 byte 超えるファイルの投入を csv_too_large で拒否してジョブを作らないこと。
 func TestStartGroupMembershipImportPreviewRefusesFilesBeyondTheByteLimit(t *testing.T) {
-	document := "user_id,membership_state\nuser-bob,present\n"
+	document := "user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n"
 	for _, tc := range []struct {
 		name     string
 		maxBytes int
@@ -832,11 +829,11 @@ func TestStartGroupMembershipImportPreviewRefusesFilesBeyondTheByteLimit(t *test
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-			jobs := jobsmemory.NewJobRepository()
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 			policy := idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: tc.maxBytes, MaxFieldBytes: 1 << 10}
 			job, err := groupusecases.StartGroupMembershipImportPreview(f.ctx,
-				groupusecases.GroupMembershipImportStartDeps{Artifacts: idmmemory.NewCSVArtifactStore(), Jobs: jobs, Enqueuer: testJobEnqueuer(jobs), Policy: policy},
-				"user-admin", engineeringID, strings.NewReader(document), time.Now().UTC())
+				groupusecases.GroupMembershipImportStartDeps{Artifacts: pgstore.NewCSVArtifactStore(t), Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs), Policy: policy},
+				pgstore.ID("user-admin"), engineeringID, strings.NewReader(document), time.Now().UTC())
 			if tc.wantErr {
 				csvErr, ok := errors.AsType[*idmdomain.CSVError](err)
 				queued, listErr := jobs.ListByTenantAndKinds(f.ctx, membershipTenant, []jobsdomain.JobKind{jobsdomain.KindGroupMembershipImportPreview}, 10)
@@ -861,13 +858,13 @@ func TestStartGroupMembershipImportPreviewRejectsInvalidHeaders(t *testing.T) {
 	for _, header := range []string{"user_id", "user_id,membership_state,unknown", "user_id,membership_state,user_id", "user_id,membership_state,password", "user_id,membership_state,password_hash", "user_id,membership_state,custom:unknown"} {
 		t.Run(header, func(t *testing.T) {
 			f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
-			job, err := groupusecases.StartGroupMembershipImportPreview(f.ctx, groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", engineeringID, strings.NewReader(header+"\n"), time.Now().UTC())
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := groupusecases.StartGroupMembershipImportPreview(f.ctx, groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", engineeringID, strings.NewReader(header+"\n"), time.Now().UTC())
 			if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); !ok || csvErr.Code != idmdomain.CSVErrorInvalidHeader || csvErr.Row != 1 || job != nil {
 				t.Fatalf("job=%v err=%v, want invalid_header", job, err)
 			}
-			queued, err := jobs.ListByTenantAndKinds(f.ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindGroupMembershipImportPreview}, 10)
+			queued, err := jobs.ListByTenantAndKinds(f.ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindGroupMembershipImportPreview}, 10)
 			if err != nil || len(queued) != 0 {
 				t.Fatalf("queued=%d err=%v, want no job", len(queued), err)
 			}
@@ -888,18 +885,18 @@ func TestCharacterizeGroupMembershipImportPreviewOfMalformedFiles(t *testing.T) 
 	}{
 		{
 			name:      "途中の行の構文の誤り",
-			document:  "user_id,membership_state\nuser-bob,present\n\"user-dave\nunterminated",
+			document:  "user_id,membership_state\n" + pgstore.ID("user-bob") + ",present\n\"" + pgstore.ID("user-dave") + "\nunterminated",
 			wantError: groupusecases.GroupMembershipImportRowError{Row: 3, Code: "invalid_csv"},
 			wantAdded: 1,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newMembershipFixture(t, groupdomain.GroupMembershipManual, membershipOwnership{})
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 			job, err := groupusecases.StartGroupMembershipImportPreview(f.ctx,
-				groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)},
-				"user-admin", engineeringID, strings.NewReader(tc.document), time.Now().UTC())
+				groupusecases.GroupMembershipImportStartDeps{Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)},
+				pgstore.ID("user-admin"), engineeringID, strings.NewReader(tc.document), time.Now().UTC())
 			if err != nil {
 				t.Fatalf("StartGroupMembershipImportPreview: %v", err)
 			}
@@ -938,7 +935,7 @@ func TestGroupMembershipImportStopsPlanningAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(f.ctx)
 	defer cancel()
 	rows := 0
-	_, err := groupusecases.PlanGroupMembershipImport(ctx, f.planDeps, engineeringID, strings.NewReader("user_id,membership_state\nuser-bob,present\nuser-dave,present\n"), idmdomain.DefaultCSVTransferPolicy(), func(groupdomain.GroupMembershipImportRowPlan) error {
+	_, err := groupusecases.PlanGroupMembershipImport(ctx, f.planDeps, engineeringID, strings.NewReader("user_id,membership_state\n"+pgstore.ID("user-bob")+",present\n"+pgstore.ID("user-dave")+",present\n"), idmdomain.DefaultCSVTransferPolicy(), func(groupdomain.GroupMembershipImportRowPlan) error {
 		rows++
 		cancel()
 		return nil

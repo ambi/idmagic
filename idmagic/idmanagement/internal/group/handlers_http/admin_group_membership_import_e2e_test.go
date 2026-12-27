@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
@@ -21,11 +22,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -60,10 +58,10 @@ func unmanagedMembershipMap(ids []string) map[string]bool {
 type membershipImportHarness struct {
 	t         *testing.T
 	echo      *echo.Echo
-	groups    *groupmemory.GroupRepository
-	users     *usermemory.UserRepository
+	groups    *pgstore.GroupRepository
+	users     *pgstore.UserRepository
 	jobs      jobsports.JobRepository
-	artifacts *idmmemory.CSVArtifactStore
+	artifacts *pgstore.CSVArtifactStore
 	jobDeps   groupusecases.GroupMembershipImportJobDeps
 	csrfToken string
 	cookie    *http.Cookie
@@ -72,45 +70,45 @@ type membershipImportHarness struct {
 func newMembershipImportHarness(t *testing.T, membershipType groupdomain.GroupMembershipType) *membershipImportHarness {
 	t.Helper()
 	now := time.Date(2026, 9, 6, 12, 0, 0, 0, time.UTC)
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	for _, username := range []string{"admin", "alice", "bob", "carol"} {
 		var roles []string
 		if username == "admin" {
 			roles = []string{"admin"}
 		}
 		users.Seed(&userdomain.User{
-			ID: "user-" + username, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: username,
+			ID: pgstore.ID("user-" + username), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: username,
 			PasswordHash: "unused", Roles: roles, CreatedAt: now, UpdatedAt: now,
 		})
 	}
-	groups := groupmemory.NewGroupRepository()
+	groups := pgstore.NewGroupRepository(t)
 	ctx := context.Background()
 	if err := groups.Save(ctx, &groupdomain.Group{
-		ID: "group-engineering", TenantID: tenancydomain.DefaultTenantID, Name: "engineering",
+		ID: pgstore.ID("group-engineering"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering",
 		Roles: []string{"catalog:read"}, MembershipType: membershipType, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := groups.Save(ctx, &groupdomain.Group{
-		ID: "group-sales", TenantID: tenancydomain.DefaultTenantID, Name: "sales",
+		ID: pgstore.ID("group-sales"), TenantID: tenancydomain.DefaultTenantID, Name: "sales",
 		Roles: []string{"invoice:read"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddMember(ctx, &groupdomain.GroupMember{
-		GroupID: "group-engineering", UserID: "user-alice", Source: groupdomain.MembershipSourceManual, CreatedAt: now,
+		GroupID: pgstore.ID("group-engineering"), UserID: pgstore.ID("user-alice"), Source: groupdomain.MembershipSourceManual, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := groups.AddMember(ctx, &groupdomain.GroupMember{
-		GroupID: "group-engineering", UserID: "user-carol", Source: groupdomain.MembershipSourceManual, CreatedAt: now,
+		GroupID: pgstore.ID("group-engineering"), UserID: pgstore.ID("user-carol"), Source: groupdomain.MembershipSourceManual, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	artifacts := idmmemory.NewCSVArtifactStore()
-	jobRepo := jobs.NewJobRepository()
-	committer := groupmemory.NewGroupMembershipImportRowCommitter(groups)
+	artifacts := pgstore.NewCSVArtifactStore(t)
+	jobRepo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
+	committer := pgstore.NewGroupMembershipImportRowCommitter(t)
 	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, CSVArtifacts: artifacts,
@@ -119,7 +117,7 @@ func newMembershipImportHarness(t *testing.T, membershipType groupdomain.GroupMe
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{PasswordHasher: testing_passwords.NewHasher()},
 			JobRepo:       jobRepo,
-			JobEnqueuer:   jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}),
+			JobEnqueuer:   jobs.NewEnqueuer(jobRepo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}),
 		},
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
@@ -151,7 +149,7 @@ func (h *membershipImportHarness) post(path, body string) *httptest.ResponseReco
 	request.Header.Set("Content-Type", "text/csv")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", h.csrfToken)
-	request.Header.Set("X-Demo-Sub", "user-admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("user-admin"))
 	request.AddCookie(h.cookie)
 	response := httptest.NewRecorder()
 	h.echo.ServeHTTP(response, request)
@@ -222,8 +220,8 @@ func (h *membershipImportHarness) memberIDs(groupID string) []string {
 func (h *membershipImportHarness) result(jobID string) groupusecases.GroupMembershipImportResult {
 	h.t.Helper()
 	request := httptest.NewRequest(http.MethodGet,
-		"/realms/default/api/admin/v1/groups/group-engineering/members/imports/"+jobID, http.NoBody)
-	request.Header.Set("X-Demo-Sub", "user-admin")
+		"/realms/default/api/admin/v1/groups/"+pgstore.ID("group-engineering")+"/members/imports/"+jobID, http.NoBody)
+	request.Header.Set("X-Demo-Sub", pgstore.ID("user-admin"))
 	request.AddCookie(h.cookie)
 	response := httptest.NewRecorder()
 	h.echo.ServeHTTP(response, request)
@@ -247,7 +245,7 @@ func defaultMembershipPolicy() idmdomain.CSVTransferPolicy {
 	return idmdomain.DefaultCSVTransferPolicy()
 }
 
-func membershipArtifactBody(t *testing.T, artifacts *idmmemory.CSVArtifactStore, ref string) string {
+func membershipArtifactBody(t *testing.T, artifacts *pgstore.CSVArtifactStore, ref string) string {
 	t.Helper()
 	reader, _, err := artifacts.OpenCSVArtifact(membershipExportContext(), tenancydomain.DefaultTenantID, ref)
 	if err != nil {
@@ -281,11 +279,11 @@ func equalStrings(got, want []string) bool {
 //verify:operation ApplyAdminGroupMemberImport: CSV preview と apply の JSON 応答、問題行と保存した所属
 func TestE2EGroupMembershipImportPreviewThenApplyThroughTheAdminRoutes(t *testing.T) {
 	h := newMembershipImportHarness(t, groupdomain.GroupMembershipManual)
-	base := "/realms/default/api/admin/v1/groups/group-engineering/members/imports"
+	base := "/realms/default/api/admin/v1/groups/" + pgstore.ID("group-engineering") + "/members/imports"
 	// bob を追加し、alice を外す。carol は CSV に現れないので変更されない。
 	document := "user_id,preferred_username,membership_state\n" +
-		"user-bob,bob,present\n" +
-		"user-alice,alice,absent\n"
+		pgstore.ID("user-bob") + ",bob,present\n" +
+		pgstore.ID("user-alice") + ",alice,absent\n"
 
 	previewID := h.acceptedJobID(h.post(base, document))
 	h.runJob(groupusecases.GroupMembershipImportModePreview)
@@ -293,7 +291,7 @@ func TestE2EGroupMembershipImportPreviewThenApplyThroughTheAdminRoutes(t *testin
 	if preview.AddedRows != 1 || preview.RemovedRows != 1 || preview.UnchangedRows != 0 || preview.RejectedRows != 0 {
 		t.Fatalf("preview counts = %+v, want 1 added / 1 removed / 0 unchanged / 0 rejected", preview)
 	}
-	if got := h.memberIDs("group-engineering"); !equalStrings(got, []string{"user-alice", "user-carol"}) {
+	if got := h.memberIDs(pgstore.ID("group-engineering")); !equalStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}) {
 		t.Fatalf("the preview changed membership: %v", got)
 	}
 
@@ -303,7 +301,7 @@ func TestE2EGroupMembershipImportPreviewThenApplyThroughTheAdminRoutes(t *testin
 	if applied.AddedRows != 1 || applied.RemovedRows != 1 || applied.RejectedRows != 0 {
 		t.Fatalf("apply counts = %+v, want 1 added / 1 removed / 0 rejected", applied)
 	}
-	if got := h.memberIDs("group-engineering"); !equalStrings(got, []string{"user-bob", "user-carol"}) {
+	if got := h.memberIDs(pgstore.ID("group-engineering")); !equalStrings(got, []string{pgstore.ID("user-bob"), pgstore.ID("user-carol")}) {
 		t.Fatalf("membership after apply = %v, want bob added, alice released, carol untouched", got)
 	}
 }
@@ -315,18 +313,18 @@ func TestE2EGroupMembershipImportPreviewThenApplyThroughTheAdminRoutes(t *testin
 func TestE2EGroupMembershipImportRefusesAPreviewFromAnotherGroup(t *testing.T) {
 	h := newMembershipImportHarness(t, groupdomain.GroupMembershipManual)
 	previewID := h.acceptedJobID(h.post(
-		"/realms/default/api/admin/v1/groups/group-engineering/members/imports",
-		"user_id,membership_state\nuser-alice,absent\n"))
+		"/realms/default/api/admin/v1/groups/"+pgstore.ID("group-engineering")+"/members/imports",
+		"user_id,membership_state\n"+pgstore.ID("user-alice")+",absent\n"))
 	h.runJob(groupusecases.GroupMembershipImportModePreview)
 
-	response := h.post("/realms/default/api/admin/v1/groups/group-sales/members/imports/"+previewID+"/apply", "")
+	response := h.post("/realms/default/api/admin/v1/groups/"+pgstore.ID("group-sales")+"/members/imports/"+previewID+"/apply", "")
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("status=%d body=%s, want 404", response.Code, response.Body.String())
 	}
-	if got := h.memberIDs("group-engineering"); !equalStrings(got, []string{"user-alice", "user-carol"}) {
+	if got := h.memberIDs(pgstore.ID("group-engineering")); !equalStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}) {
 		t.Fatalf("the refused apply changed the preview's group: %v", got)
 	}
-	if got := h.memberIDs("group-sales"); len(got) != 0 {
+	if got := h.memberIDs(pgstore.ID("group-sales")); len(got) != 0 {
 		t.Fatalf("the refused apply changed the path's group: %v", got)
 	}
 }
@@ -336,11 +334,11 @@ func TestE2EGroupMembershipImportRefusesAPreviewFromAnotherGroup(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-030 / EX-IDMANAGEMENT-030-01: 無編集のエクスポートは全行 `unchanged` になり、
 func TestE2EGroupMembershipExportRoundTripsAsUnchangedThroughTheAdminRoutes(t *testing.T) {
 	h := newMembershipImportHarness(t, groupdomain.GroupMembershipManual)
-	base := "/realms/default/api/admin/v1/groups/group-engineering/members/imports"
+	base := "/realms/default/api/admin/v1/groups/" + pgstore.ID("group-engineering") + "/members/imports"
 
 	export, err := groupusecases.ExportGroupMembershipCSV(membershipExportContext(), groupusecases.GroupMembershipCSVExportDeps{
 		GroupRepo: h.groups, UserRepo: h.users, Artifacts: h.artifacts,
-	}, "group-engineering", groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), defaultMembershipPolicy(), time.Now().UTC())
+	}, pgstore.ID("group-engineering"), groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), defaultMembershipPolicy(), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -371,7 +369,7 @@ func TestE2EGroupMembershipExportRoundTripsAsUnchangedThroughTheAdminRoutes(t *t
 		t.Fatal("the apply job id is empty")
 	}
 	h.runJob(groupusecases.GroupMembershipImportModeApply)
-	if got := h.memberIDs("group-engineering"); !equalStrings(got, []string{"user-alice", "user-carol"}) {
+	if got := h.memberIDs(pgstore.ID("group-engineering")); !equalStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}) {
 		t.Fatalf("applying half of a split export released the other half: %v", got)
 	}
 }
@@ -381,15 +379,15 @@ func TestE2EGroupMembershipExportRoundTripsAsUnchangedThroughTheAdminRoutes(t *t
 //spec:covers REQ-IDMANAGEMENT-031 / EX-IDMANAGEMENT-031-01: 動的グループはファイル全体を拒否する。判定が
 func TestE2EGroupMembershipImportRefusesADynamicGroupThroughTheAdminRoutes(t *testing.T) {
 	h := newMembershipImportHarness(t, groupdomain.GroupMembershipDynamic)
-	base := "/realms/default/api/admin/v1/groups/group-engineering/members/imports"
+	base := "/realms/default/api/admin/v1/groups/" + pgstore.ID("group-engineering") + "/members/imports"
 
-	previewID := h.acceptedJobID(h.post(base, "user_id,membership_state\nuser-bob,present\n"))
+	previewID := h.acceptedJobID(h.post(base, "user_id,membership_state\n"+pgstore.ID("user-bob")+",present\n"))
 	h.runJob(groupusecases.GroupMembershipImportModePreview)
 	preview := h.result(previewID)
 	if preview.AddedRows != 0 || preview.RemovedRows != 0 || preview.ErrorTotal != 1 {
 		t.Fatalf("preview = %+v, want the whole file refused with one error", preview)
 	}
-	if got := h.memberIDs("group-engineering"); !equalStrings(got, []string{"user-alice", "user-carol"}) {
+	if got := h.memberIDs(pgstore.ID("group-engineering")); !equalStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}) {
 		t.Fatalf("the refusal changed membership: %v", got)
 	}
 
@@ -398,7 +396,7 @@ func TestE2EGroupMembershipImportRefusesADynamicGroupThroughTheAdminRoutes(t *te
 	if applied := h.result(applyID); applied.AddedRows != 0 || applied.RemovedRows != 0 {
 		t.Fatalf("apply = %+v, want no membership change", applied)
 	}
-	if got := h.memberIDs("group-engineering"); !equalStrings(got, []string{"user-alice", "user-carol"}) {
+	if got := h.memberIDs(pgstore.ID("group-engineering")); !equalStrings(got, []string{pgstore.ID("user-alice"), pgstore.ID("user-carol")}) {
 		t.Fatalf("the refused apply changed membership: %v", got)
 	}
 }

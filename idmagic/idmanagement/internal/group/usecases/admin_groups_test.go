@@ -10,41 +10,40 @@ import (
 	"time"
 
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
-
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
 func newGroupDeps(t *testing.T) (groupusecases.AdminGroupDeps, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Date(2026, 6, 19, 12, 0, 0, 0, time.UTC)
 	userRepo.Seed(&userdomain.User{
-		ID: "user_alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
+		ID: pgstore.ID("user_alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "x", Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	})
 	userRepo.Seed(&userdomain.User{
-		ID: "user_other", TenantID: "acme", PreferredUsername: "other",
+		ID: pgstore.ID("user_other"), TenantID: pgstore.ID("acme"), PreferredUsername: "other",
 		PasswordHash: "x", Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	})
 	events := &[]spec.DomainEvent{}
 	deps := groupusecases.AdminGroupDeps{
-		GroupRepo:           groupmemory.NewGroupRepository(),
+		GroupRepo:           pgstore.NewGroupRepository(t),
 		UserRepo:            userRepo,
 		Emit:                func(e spec.DomainEvent) error { *events = append(*events, e); return nil },
-		QuotaRepo:           tenancy.NewMemoryModule().QuotaRepo,
-		GroupAttrSchemaRepo: groupmemory.NewTenantGroupAttributeSchemaRepository(),
+		QuotaRepo:           tenancy.NewQuotaRepository(pgstore.DB(t)),
+		GroupAttrSchemaRepo: pgstore.NewTenantGroupAttributeSchemaRepository(t),
 		RoleDefinitions:     idmtestcontract.CommonDefinedRoles(),
 	}
 	return deps, events
@@ -92,15 +91,15 @@ func TestGroupCreateAddMemberEffectiveRoles(t *testing.T) {
 		t.Fatalf("expected name conflict, got %v", err)
 	}
 
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
 	// 冪等: 再追加では event は増えない
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
 
-	view, err := groupusecases.UserGroups(ctx, deps, "user_alice", groupusecases.UserGroupPage{})
+	view, err := groupusecases.UserGroups(ctx, deps, pgstore.ID("user_alice"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +120,7 @@ func TestGroupCreateAddMemberEffectiveRoles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(members) != 1 || members[0].UserID != "user_alice" {
+	if len(members) != 1 || members[0].UserID != pgstore.ID("user_alice") {
 		t.Fatalf("再登録で所属が %d 件になった: %+v", len(members), members)
 	}
 }
@@ -137,7 +136,7 @@ func TestListGetUpdateAndRemoveGroupMember(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -174,10 +173,10 @@ func TestListGetUpdateAndRemoveGroupMember(t *testing.T) {
 	}
 
 	*events = (*events)[:0]
-	if err := groupusecases.RemoveMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.RemoveMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.RemoveMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.RemoveMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(eventTypes(*events), []string{"GroupMemberRemoved"}) {
@@ -221,7 +220,7 @@ func TestUpdateGroupValidationErrors(t *testing.T) {
 		t.Fatal("expected invalid role error")
 	}
 	if _, err := groupusecases.UpdateGroup(ctx, deps, groupusecases.UpdateGroupInput{
-		ActorUserID: "operator", ID: "ghost", Name: &dupe,
+		ActorUserID: "operator", ID: pgstore.ID("ghost"), Name: &dupe,
 	}); !errors.Is(err, groupusecases.ErrGroupNotFound) {
 		t.Fatalf("expected ErrGroupNotFound, got %v", err)
 	}
@@ -301,7 +300,7 @@ func TestAddMemberRejectsCrossTenantUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_other", now); !errors.Is(err, idmusecases.ErrUserNotFound) {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_other"), now); !errors.Is(err, idmusecases.ErrUserNotFound) {
 		t.Fatalf("expected ErrUserNotFound for cross-tenant user, got %v", err)
 	}
 	members, err := deps.GroupRepo.ListMembersByGroup(ctx, tenancydomain.DefaultTenantID, group.ID)
@@ -323,7 +322,7 @@ func TestDeleteGroupCascadesMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]
@@ -365,10 +364,10 @@ func TestCreateGroupKeepsTheReservedRoleInsideTheControlPlane(t *testing.T) {
 	if !slices.Equal(group.Roles, []string{idmusecases.ReservedRoleSystemAdmin}) {
 		t.Fatalf("roles=%v", group.Roles)
 	}
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", now); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), now); err != nil {
 		t.Fatal(err)
 	}
-	view, err := groupusecases.UserGroups(ctx, deps, "user_alice", groupusecases.UserGroupPage{})
+	view, err := groupusecases.UserGroups(ctx, deps, pgstore.ID("user_alice"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +379,7 @@ func TestCreateGroupKeepsTheReservedRoleInsideTheControlPlane(t *testing.T) {
 	}
 
 	// 対照: 制御面以外のテナントでは同じ付与が拒否され、Group も残らない。
-	foreign := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
+	foreign := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, "", "")
 	foreignDeps, foreignEvents := newGroupDeps(t)
 	if _, err := groupusecases.CreateGroup(foreign, foreignDeps, groupusecases.CreateGroupInput{
 		ActorUserID: "operator", Name: "escalation",
@@ -388,7 +387,7 @@ func TestCreateGroupKeepsTheReservedRoleInsideTheControlPlane(t *testing.T) {
 	}); !errors.Is(err, idmusecases.ErrReservedRole) {
 		t.Fatalf("err=%v, want ErrReservedRole", err)
 	}
-	groups, err := foreignDeps.GroupRepo.ListAll(foreign, "acme")
+	groups, err := foreignDeps.GroupRepo.ListAll(foreign, pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,36 +8,33 @@ package usecases
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"io"
 	"strings"
 	"testing"
 	"time"
 
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 func groupImportContext() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, "", "")
 }
 
 type groupImportFixture struct {
 	ctx       context.Context
-	groupRepo *groupmemory.GroupRepository
-	userRepo  *usermemory.UserRepository
-	artifacts *idmmemory.CSVArtifactStore
+	groupRepo *pgstore.GroupRepository
+	userRepo  *pgstore.UserRepository
+	artifacts *pgstore.CSVArtifactStore
 	committer *recordingGroupImportCommitter
 	plan      GroupImportPlanDeps
 	apply     GroupImportApplyDeps
@@ -49,12 +46,12 @@ func newGroupImportFixture(t *testing.T) *groupImportFixture {
 	t.Helper()
 	f := &groupImportFixture{
 		ctx:       groupImportContext(),
-		groupRepo: groupmemory.NewGroupRepository(),
-		userRepo:  usermemory.NewUserRepository(),
-		artifacts: idmmemory.NewCSVArtifactStore(),
+		groupRepo: pgstore.NewGroupRepository(t),
+		userRepo:  pgstore.NewUserRepository(t),
+		artifacts: pgstore.NewCSVArtifactStore(t),
 		now:       time.Date(2026, 8, 29, 9, 0, 0, 0, time.UTC),
 	}
-	f.committer = &recordingGroupImportCommitter{inner: groupmemory.NewGroupImportRowCommitter(f.groupRepo, nil)}
+	f.committer = &recordingGroupImportCommitter{inner: testGroupImportRowCommitter(t)}
 	// 所有権ガードを省くと計画器は fail-closed に全行を拒否する。既定では
 	// 「どの Group も外部管理でない」ガードを配線し、拒否を見たいテストだけが
 	// 差し替える。
@@ -92,7 +89,7 @@ func (c *recordingGroupImportCommitter) CommitGroupImportRow(ctx context.Context
 func (f *groupImportFixture) seedGroup(t *testing.T, id, name string, membership groupdomain.GroupMembershipType, roles ...string) *groupdomain.Group {
 	t.Helper()
 	group := &groupdomain.Group{
-		ID: id, TenantID: "acme", Name: name, Roles: roles,
+		ID: pgstore.ID(id), TenantID: pgstore.ID("acme"), Name: name, Roles: roles,
 		MembershipType: membership, CreatedAt: f.now, UpdatedAt: f.now,
 	}
 	if err := f.groupRepo.Save(f.ctx, group); err != nil {
@@ -104,14 +101,14 @@ func (f *groupImportFixture) seedGroup(t *testing.T, id, name string, membership
 func (f *groupImportFixture) seedMember(t *testing.T, groupID, userID string) {
 	t.Helper()
 	user := &userdomain.User{
-		ID: userID, TenantID: "acme", PreferredUsername: userID, PasswordHash: "hash",
+		ID: pgstore.ID(userID), TenantID: pgstore.ID("acme"), PreferredUsername: userID, PasswordHash: "hash",
 		Roles: []string{}, CreatedAt: f.now, UpdatedAt: f.now,
 	}
 	if err := f.userRepo.Save(f.ctx, user); err != nil {
 		t.Fatalf("seed user %q: %v", userID, err)
 	}
 	if _, err := f.groupRepo.AddMember(f.ctx, &groupdomain.GroupMember{
-		GroupID: groupID, UserID: userID, Source: groupdomain.MembershipSourceManual, CreatedAt: f.now,
+		GroupID: pgstore.ID(groupID), UserID: pgstore.ID(userID), Source: groupdomain.MembershipSourceManual, CreatedAt: f.now,
 	}); err != nil {
 		t.Fatalf("seed member %q: %v", userID, err)
 	}
@@ -132,7 +129,7 @@ func (f *groupImportFixture) exportCSV(t *testing.T) string {
 	if err != nil {
 		t.Fatalf("export: %v", err)
 	}
-	reader, _, err := f.artifacts.OpenCSVArtifact(f.ctx, "acme", result.Artifact.Ref)
+	reader, _, err := f.artifacts.OpenCSVArtifact(f.ctx, pgstore.ID("acme"), result.Artifact.Ref)
 	if err != nil {
 		t.Fatalf("open artifact: %v", err)
 	}
@@ -231,7 +228,7 @@ func TestGroupImportRefusesMembershipTypeChangeAndLeavesTheGroupUntouched(t *tes
 	f.seedGroup(t, "group-1", "engineering", groupdomain.GroupMembershipManual, "catalog:read")
 	f.seedMember(t, "group-1", "alice")
 
-	document := "id,name,roles,membership_type\ngroup-1,engineering,catalog:read|invoice:read,dynamic\n"
+	document := "id,name,roles,membership_type\n" + pgstore.ID("group-1") + ",engineering,catalog:read|invoice:read,dynamic\n"
 	summary, rows := f.preview(t, document)
 	if summary.RejectedRows != 1 {
 		t.Fatalf("summary = %+v, want the row rejected", summary)
@@ -245,7 +242,7 @@ func TestGroupImportRefusesMembershipTypeChangeAndLeavesTheGroupUntouched(t *tes
 	if applied.RejectedRows != 1 || applied.UpdatedRows != 0 {
 		t.Fatalf("apply summary = %+v, want the row rejected and nothing updated", applied)
 	}
-	after, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+	after, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 	if err != nil || after == nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -257,8 +254,8 @@ func TestGroupImportRefusesMembershipTypeChangeAndLeavesTheGroupUntouched(t *tes
 	}
 	// 具体例は membership も変わらないと言う。membership_type を dynamic へ倒す実装は
 	// 手動の所属を捨てるので、ロールだけを見るテストでは見分けが付かない。
-	members, err := f.groupRepo.ListMembersByGroup(f.ctx, "acme", "group-1")
-	if err != nil || len(members) != 1 || members[0].UserID != "alice" {
+	members, err := f.groupRepo.ListMembersByGroup(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
+	if err != nil || len(members) != 1 || members[0].UserID != pgstore.ID("alice") {
 		t.Fatalf("memberships = %+v, %v; want the refusal to leave them alone", members, err)
 	}
 }
@@ -269,7 +266,7 @@ func TestGroupImportRefusesMembershipTypeChangeAndLeavesTheGroupUntouched(t *tes
 //spec:covers EX-IDMANAGEMENT-026-08: 外部の取り込み元が管理する Group と所有権を判定できない Group が fail-closed に rejected になり、値が 1 つも書き換わらないこと。
 func TestGroupImportRefusesSourceManagedGroupsFailClosed(t *testing.T) {
 	for name, guard := range map[string]groupSourceGuardStub{
-		"source managed":       {managed: map[string]bool{"group-1": true}},
+		"source managed":       {managed: map[string]bool{pgstore.ID("group-1"): true}},
 		"ownership unknowable": {err: io.ErrUnexpectedEOF},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -278,12 +275,12 @@ func TestGroupImportRefusesSourceManagedGroupsFailClosed(t *testing.T) {
 			f.plan.OwnershipGuard = guard
 			f.apply.Plan = f.plan
 
-			document := "id,name,roles\ngroup-1,engineering,catalog:read|invoice:read\n"
+			document := "id,name,roles\n" + pgstore.ID("group-1") + ",engineering,catalog:read|invoice:read\n"
 			applied := f.applyCSV(t, document)
 			if applied.RejectedRows != 1 {
 				t.Fatalf("summary = %+v, want the row rejected", applied)
 			}
-			after, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+			after, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 			if err != nil || after == nil {
 				t.Fatalf("read back: %v", err)
 			}
@@ -305,8 +302,8 @@ func TestGroupImportDeletesOnlyTheRowsThatAskForIt(t *testing.T) {
 	f.seedMember(t, "group-1", "alice")
 
 	document := "id,name,roles,lifecycle_action\n" +
-		"group-1,engineering,catalog:read,delete\n" +
-		"group-2,sales,invoice:read|catalog:read,\n" +
+		pgstore.ID("group-1") + ",engineering,catalog:read,delete\n" +
+		pgstore.ID("group-2") + ",sales,invoice:read|catalog:read,\n" +
 		",marketing,catalog:read,\n"
 
 	summary, rows := f.preview(t, document)
@@ -319,10 +316,10 @@ func TestGroupImportDeletesOnlyTheRowsThatAskForIt(t *testing.T) {
 	if action := rowByNumber(t, rows, 2).Action; action != groupdomain.GroupImportDeleted {
 		t.Fatalf("row 2 action = %q, want deleted", action)
 	}
-	if _, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1"); err != nil {
+	if _, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1")); err != nil {
 		t.Fatalf("preview must not touch the repository: %v", err)
 	}
-	if before, _ := f.groupRepo.FindByID(f.ctx, "acme", "group-1"); before == nil {
+	if before, _ := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1")); before == nil {
 		t.Fatal("preview deleted a group; a preview causes no side effects")
 	}
 
@@ -330,10 +327,10 @@ func TestGroupImportDeletesOnlyTheRowsThatAskForIt(t *testing.T) {
 	if applied.DeletedRows != 1 || applied.UpdatedRows != 1 || applied.CreatedRows != 1 {
 		t.Fatalf("apply summary = %+v", applied)
 	}
-	if gone, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1"); err != nil || gone != nil {
+	if gone, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1")); err != nil || gone != nil {
 		t.Fatalf("group-1 = %+v, %v; want deleted", gone, err)
 	}
-	members, err := f.groupRepo.ListMembersByGroup(f.ctx, "acme", "group-1")
+	members, err := f.groupRepo.ListMembersByGroup(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 	if err != nil || len(members) != 0 {
 		t.Fatalf("memberships = %+v, %v; want released by cascade", members, err)
 	}
@@ -348,17 +345,17 @@ func TestGroupImportDeletesOnlyTheRowsThatAskForIt(t *testing.T) {
 	if deletion == nil {
 		t.Fatal("no delete mutation reached the commit boundary")
 	}
-	if len(deletion.RemovedMemberships) != 1 || deletion.RemovedMemberships[0] != "alice" {
+	if len(deletion.RemovedMemberships) != 1 || deletion.RemovedMemberships[0] != pgstore.ID("alice") {
 		t.Fatalf("removed memberships = %v, want [alice] released in the same transaction", deletion.RemovedMemberships)
 	}
 	if !deletion.ReleasesGroupQuota || deletion.AuditEventType != "GroupDeleted" {
 		t.Fatalf("delete mutation = %+v, want the quota release and the audit record in the same write set", deletion)
 	}
-	kept, err := f.groupRepo.FindByID(f.ctx, "acme", "group-2")
+	kept, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-2"))
 	if err != nil || kept == nil || len(kept.Roles) != 2 {
 		t.Fatalf("group-2 = %+v, %v; want the update applied beside the deletion", kept, err)
 	}
-	all, err := f.groupRepo.ListAll(f.ctx, "acme")
+	all, err := f.groupRepo.ListAll(f.ctx, pgstore.ID("acme"))
 	if err != nil || len(all) != 2 {
 		t.Fatalf("groups = %+v, %v; want sales and marketing", all, err)
 	}
@@ -373,9 +370,9 @@ func TestGroupImportRefusesConflictingAndUnresolvableDeletions(t *testing.T) {
 	f.seedGroup(t, "group-2", "sales", groupdomain.GroupMembershipManual, "invoice:read")
 
 	document := "id,name,roles,lifecycle_action\n" +
-		"group-1,engineering,catalog:read|invoice:read,delete\n" +
+		pgstore.ID("group-1") + ",engineering,catalog:read|invoice:read,delete\n" +
 		",ghost,catalog:read,delete\n" +
-		"group-2,sales,invoice:read,purge\n"
+		pgstore.ID("group-2") + ",sales,invoice:read,purge\n"
 
 	_, rows := f.preview(t, document)
 	for number, want := range map[int]idmdomain.CSVErrorCode{
@@ -390,14 +387,14 @@ func TestGroupImportRefusesConflictingAndUnresolvableDeletions(t *testing.T) {
 	}
 
 	f.applyCSV(t, document)
-	survivor, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+	survivor, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 	if err != nil || survivor == nil {
 		t.Fatalf("group-1 = %+v, %v; a refused deletion must leave the group", survivor, err)
 	}
 	if len(survivor.Roles) != 1 {
 		t.Fatalf("roles = %v; a refused row must not apply its update either", survivor.Roles)
 	}
-	all, err := f.groupRepo.ListAll(f.ctx, "acme")
+	all, err := f.groupRepo.ListAll(f.ctx, pgstore.ID("acme"))
 	if err != nil || len(all) != 2 {
 		t.Fatalf("groups = %+v, %v; an unresolvable delete must not create one", all, err)
 	}
@@ -425,9 +422,11 @@ func (g groupSourceGuardStub) SourceManagedGroupIDs(_ context.Context, _ string,
 //spec:covers EX-IDMANAGEMENT-027-01: 10,000 Group を全 import 互換列でエクスポートし、無編集のまま preview すると全行 unchanged になること。
 func TestGroupImportTenThousandGroupsRoundTripAsUnchanged(t *testing.T) {
 	f := newGroupImportFixture(t)
-	for index := range 10_000 {
-		f.seedGroup(t, fmt.Sprintf("group-%05d", index), fmt.Sprintf("team-%05d", index),
-			groupdomain.GroupMembershipManual, "catalog:read", "invoice:read")
+	first := f.seedGroup(t, "group-00000", "team-00000", groupdomain.GroupMembershipManual, "catalog:read", "invoice:read")
+	if _, err := pgstore.DB(t).Exec(f.ctx, `INSERT INTO groups (id,tenant_id,name,description,email,attributes,roles,membership_type,created_at,updated_at,name_key,upstream_managed,role_delegation,member_type)
+		SELECT gen_random_uuid(),tenant_id,'team-'||lpad(n::text,5,'0'),description,email,attributes,roles,membership_type,created_at,updated_at,'team-'||lpad(n::text,5,'0'),upstream_managed,role_delegation,member_type
+		FROM groups, generate_series(1,9999) n WHERE id = $1`, first.ID); err != nil {
+		t.Fatal(err)
 	}
 
 	document := f.exportCSV(t)
@@ -451,12 +450,12 @@ func TestGroupImportTenThousandGroupsRoundTripAsUnchanged(t *testing.T) {
 //spec:covers REQ-TENANCY-013: CSV の適用で groups の Hard Quota に拒否された行ごとに、テナントと groups を載せた QuotaExceeded を一件ずつ発行し、その行を apply_failed にして Group を作らず、使用量を上限のままにすること。
 func TestApplyGroupImportEmitsQuotaExceededForEachRowRefusedByTheGroupsQuota(t *testing.T) {
 	f := newGroupImportFixture(t)
-	quota := tenancy.NewMemoryModule().QuotaRepo
+	quota := tenancy.NewQuotaRepository(pgstore.DB(t))
 	limit := 1
-	if err := quota.SetQuota(f.ctx, "acme", &tenancydomain.TenantQuota{Groups: &limit}); err != nil {
+	if err := quota.SetQuota(f.ctx, pgstore.ID("acme"), &tenancydomain.TenantQuota{Groups: &limit}); err != nil {
 		t.Fatal(err)
 	}
-	f.apply.Committer = groupmemory.NewGroupImportRowCommitter(f.groupRepo, quota)
+	f.apply.Committer = testGroupImportRowCommitter(t)
 
 	var rows []groupdomain.GroupImportRowPlan
 	summary, err := ApplyGroupImport(f.ctx, f.apply, strings.NewReader("name\nalpha\nbeta\ngamma\n"), idmdomain.DefaultCSVTransferPolicy(),
@@ -480,11 +479,11 @@ func TestApplyGroupImportEmitsQuotaExceededForEachRowRefusedByTheGroupsQuota(t *
 	}
 	for _, event := range f.events {
 		refused, ok := event.(*tenancydomain.QuotaExceeded)
-		if !ok || refused.TenantID != "acme" || refused.Resource != tenancydomain.ResourceGroups || !refused.HardLimit || refused.At.IsZero() {
+		if !ok || refused.TenantID != pgstore.ID("acme") || refused.Resource != tenancydomain.ResourceGroups || !refused.HardLimit || refused.At.IsZero() {
 			t.Fatalf("event=%+v, want a groups Hard Quota refusal of acme", event)
 		}
 	}
-	usage, err := quota.GetUsage(f.ctx, "acme")
+	usage, err := quota.GetUsage(f.ctx, pgstore.ID("acme"))
 	if err != nil || usage.Groups != 1 {
 		t.Fatalf("usage=%+v err=%v, want groups=1", usage, err)
 	}

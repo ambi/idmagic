@@ -98,6 +98,9 @@ func applicationTenant(t *testing.T, f Fixture) {
 	if got := findApplication(t, f, f.TenantB, app.ID); got != nil {
 		t.Fatalf("別のテナントの FindByID = %+v", got)
 	}
+	if got := findApplication(t, f, f.TenantA, "missing"); got != nil {
+		t.Fatalf("UUID でない ID の FindByID = %+v", got)
+	}
 	if got, err := f.Applications.FindByProtocol(ctx, f.TenantB, appdomain.ApplicationProtocolOIDC, f.ClientID); err != nil || got != nil {
 		t.Fatalf("別のテナントの FindByProtocol = (%+v, %v)", got, err)
 	}
@@ -201,7 +204,7 @@ func applicationRemoveCategory(t *testing.T, f Fixture) {
 
 // iconStore は、アイコンの内容を読み戻し、別のテナントから引けず、アプリケーションごとに消せることを確かめる。
 //
-//spec:covers REQ-APPLICATION-008, EX-APPLICATION-008-03: アイコンの種類、大きさ、内容を読み戻し、別のテナントからは見つからず、アプリケーションの削除で消えること。
+//spec:covers REQ-APPLICATION-008, EX-APPLICATION-008-03: アイコンの種類、大きさ、内容を読み戻し、別のテナントからも、UUID でない ID でも見つからず、アプリケーションの削除で消えること。
 func iconStore(t *testing.T, f Fixture) {
 	t.Helper()
 	ctx := context.Background()
@@ -222,6 +225,12 @@ func iconStore(t *testing.T, f Fixture) {
 	testing_roundtrip.AssertEqual(t, *icon, *got)
 	if leaked, err := f.Icons.Find(ctx, f.TenantB, app.ID, icon.ID); err != nil || leaked != nil {
 		t.Fatalf("別のテナントの Find = (%+v, %v)", leaked, err)
+	}
+	// ID は URL から届くので、UUID でない値も存在しない ID として扱う。
+	for _, id := range [][2]string{{app.ID, "missing"}, {"missing", icon.ID}} {
+		if missing, err := f.Icons.Find(ctx, f.TenantA, id[0], id[1]); err != nil || missing != nil {
+			t.Fatalf("存在しない ID %v の Find = (%+v, %v)", id, missing, err)
+		}
 	}
 	if err := f.Icons.DeleteByApplication(ctx, f.TenantB, app.ID); err != nil {
 		t.Fatalf("別のテナントの DeleteByApplication: %v", err)

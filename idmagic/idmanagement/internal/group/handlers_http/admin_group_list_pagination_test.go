@@ -8,6 +8,7 @@ import (
 	"time"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -16,7 +17,7 @@ func adminGroupListRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
@@ -27,7 +28,7 @@ func TestAdminGroupListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	now := time.Now().UTC()
 	for _, name := range []string{"Charlie", "Delta", "Echo"} {
 		_ = repo.Save(t.Context(), &groupdomain.Group{
-			ID: name + "-id", TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{},
+			ID: pgstore.ID(name + "-id"), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		})
 	}
@@ -50,7 +51,7 @@ func TestAdminGroupListSecondPageExposesPreviousDirection(t *testing.T) {
 	now := time.Now().UTC()
 	for _, name := range []string{"Charlie", "Delta", "Echo"} {
 		_ = repo.Save(t.Context(), &groupdomain.Group{
-			ID: name + "-id", TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{},
+			ID: pgstore.ID(name + "-id"), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{},
 			CreatedAt: now, UpdatedAt: now,
 		})
 	}

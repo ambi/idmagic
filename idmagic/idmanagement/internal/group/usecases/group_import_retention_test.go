@@ -11,7 +11,8 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
-	"github.com/ambi/idmagic/idmagic/jobs"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 )
 
@@ -26,18 +27,18 @@ func TestGroupCSVImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 			f := newGroupImportFixture(t)
 			created := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 			boundary := created.Add(30 * 24 * time.Hour)
-			repo := jobs.NewJobRepository()
-			groupDeps := GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(repo)}
-			memberDeps := GroupMembershipImportStartDeps{Artifacts: f.artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(repo)}
+			repo := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			groupDeps := GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(t, repo)}
+			memberDeps := GroupMembershipImportStartDeps{Artifacts: f.artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(t, repo)}
 			startPreview := func() (*jobsdomain.Job, error) {
 				if membership {
-					return StartGroupMembershipImportPreview(f.ctx, memberDeps, "admin", "group-a", strings.NewReader("user_id,membership_state\nuser-a,present\n"), created)
+					return StartGroupMembershipImportPreview(f.ctx, memberDeps, "admin", pgstore.ID("group-a"), strings.NewReader("user_id,membership_state\nuser-a,present\n"), created)
 				}
 				return StartGroupImportPreview(f.ctx, groupDeps, "admin", strings.NewReader("name\nsales\n"), created)
 			}
 			startApply := func(id string, now time.Time) (*jobsdomain.Job, error) {
 				if membership {
-					return StartGroupMembershipImportApply(f.ctx, memberDeps, "admin", "group-a", id, now)
+					return StartGroupMembershipImportApply(f.ctx, memberDeps, "admin", pgstore.ID("group-a"), id, now)
 				}
 				return StartGroupImportApply(f.ctx, groupDeps, "admin", id, now)
 			}
@@ -54,7 +55,7 @@ func TestGroupCSVImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 			if _, err := repo.ClaimBatch(f.ctx, "worker", jobsdomain.LaneBulk, 1, time.Minute, created); err != nil {
 				t.Fatal(err)
 			}
-			raw, err := json.Marshal(map[string]string{"source_sha256": params.SourceSHA256, "group_id": "group-a"})
+			raw, err := json.Marshal(map[string]string{"source_sha256": params.SourceSHA256, "group_id": pgstore.ID("group-a")})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,7 +77,7 @@ func TestGroupCSVImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 			if membership {
 				applyKind = jobsdomain.KindGroupMembershipImportApply
 			}
-			queued, err := repo.ListByTenantAndKinds(f.ctx, "acme", []jobsdomain.JobKind{applyKind}, 0)
+			queued, err := repo.ListByTenantAndKinds(f.ctx, pgstore.ID("acme"), []jobsdomain.JobKind{applyKind}, 0)
 			if err != nil || len(queued) != 1 {
 				t.Fatalf("適用ジョブ=%v err=%v", queued, err)
 			}

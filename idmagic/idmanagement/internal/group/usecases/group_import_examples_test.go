@@ -21,9 +21,9 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
-	jobsmemory "github.com/ambi/idmagic/idmagic/jobs"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -34,7 +34,7 @@ import (
 // 「`Group` は変更されない」を、特定の 1 件ではなく集合として読む。
 func (f *groupImportFixture) groupSnapshot(t *testing.T) []string {
 	t.Helper()
-	groups, err := f.groupRepo.ListAll(f.ctx, "acme")
+	groups, err := f.groupRepo.ListAll(f.ctx, pgstore.ID("acme"))
 	if err != nil {
 		t.Fatalf("ListAll: %v", err)
 	}
@@ -59,9 +59,9 @@ func TestGroupImportPreviewReportsEveryVerdictThenApplyWritesOnlyTheValidRows(t 
 
 	document := "id,name,roles,membership_type,lifecycle_action\n" +
 		",marketing,catalog:read,,\n" + // 2: created
-		"group-1,engineering,catalog:read|invoice:read,,\n" + // 3: updated
-		"group-2,sales,invoice:read,,\n" + // 4: unchanged
-		"group-3,ops,ops:read,,delete\n" + // 5: deleted
+		pgstore.ID("group-1") + ",engineering,catalog:read|invoice:read,,\n" + // 3: updated
+		pgstore.ID("group-2") + ",sales,invoice:read,,\n" + // 4: unchanged
+		pgstore.ID("group-3") + ",ops,ops:read,,delete\n" + // 5: deleted
 		"unknown-id,ghost,catalog:read,,\n" // 6: rejected (target_not_found)
 
 	before := f.groupSnapshot(t)
@@ -119,7 +119,7 @@ func equalGroupSnapshots(left, right []string) bool {
 //
 //spec:covers EX-IDMANAGEMENT-026-02: 実効 CsvTransferPolicy の max_bytes / max_rows / max_field_bytes を超えた Group CSV の投入が、それぞれの安定コードでファイルごと拒否されること。
 func TestGroupImportRefusesFilesBeyondTheTransferPolicy(t *testing.T) {
-	document := "id,name,roles\ngroup-1,engineering,catalog:read\ngroup-2,sales,invoice:read\n"
+	document := "id,name,roles\n" + pgstore.ID("group-1") + ",engineering,catalog:read\n" + pgstore.ID("group-2") + ",sales,invoice:read\n"
 	for _, tc := range []struct {
 		name     string
 		policy   idmdomain.CSVTransferPolicy
@@ -141,7 +141,7 @@ func TestGroupImportRefusesFilesBeyondTheTransferPolicy(t *testing.T) {
 		{
 			name:     "項目長の上限",
 			policy:   idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: 1 << 20, MaxFieldBytes: 8},
-			document: "id,name,roles\ngroup-1," + strings.Repeat("x", 64) + ",catalog:read\n",
+			document: "id,name,roles\n" + pgstore.ID("group-1") + "," + strings.Repeat("x", 64) + ",catalog:read\n",
 			want:     idmdomain.CSVErrorFieldTooLarge,
 		},
 	} {
@@ -203,14 +203,14 @@ func TestGroupImportOneFailingRowIsAtomicAndDoesNotStopTheOthers(t *testing.T) {
 	}
 
 	document := "id,name,roles,email\n" +
-		"group-1,engineering,catalog:read|invoice:read,eng@example.test\n" +
-		"group-2,sales,invoice:read|catalog:read,sales@example.test\n"
+		pgstore.ID("group-1") + ",engineering,catalog:read|invoice:read,eng@example.test\n" +
+		pgstore.ID("group-2") + ",sales,invoice:read|catalog:read,sales@example.test\n"
 	applied := f.applyCSV(t, document)
 	if applied.RejectedRows != 1 || applied.UpdatedRows != 1 {
 		t.Fatalf("apply summary = %+v, want 1 rejected and 1 updated", applied)
 	}
 
-	failed, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+	failed, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 	if err != nil || failed == nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -218,7 +218,7 @@ func TestGroupImportOneFailingRowIsAtomicAndDoesNotStopTheOthers(t *testing.T) {
 	if len(failed.Roles) != 1 || failed.Roles[0] != "catalog:read" || failed.Email != nil {
 		t.Fatalf("失敗した行の一部が保存された: roles=%v email=%v", failed.Roles, failed.Email)
 	}
-	survived, err := f.groupRepo.FindByID(f.ctx, "acme", "group-2")
+	survived, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-2"))
 	if err != nil || survived == nil {
 		t.Fatalf("read back: %v", err)
 	}
@@ -253,7 +253,7 @@ func TestGroupCSVExportFailsRatherThanWriteAnUnimportableArtifact(t *testing.T) 
 		f.seedGroup(t, "group-"+string(rune('a'+i)), "team-"+string(rune('a'+i)),
 			groupdomain.GroupMembershipManual, "catalog:read")
 	}
-	artifacts := &countingCSVArtifactStore{CSVArtifactStore: idmmemory.NewCSVArtifactStore()}
+	artifacts := &countingCSVArtifactStore{CSVArtifactStore: pgstore.NewCSVArtifactStore(t)}
 	deps := GroupCSVExportDeps{
 		GroupRepo: f.groupRepo, SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts,
 	}
@@ -275,7 +275,7 @@ func TestGroupCSVExportFailsRatherThanWriteAnUnimportableArtifact(t *testing.T) 
 
 // countingCSVArtifactStore は成功して保存された成果物の数を数える。
 type countingCSVArtifactStore struct {
-	*idmmemory.CSVArtifactStore
+	*pgstore.CSVArtifactStore
 	stored int
 }
 
@@ -302,7 +302,7 @@ func TestGroupImportRejectsEachKindOfInvalidValueWithoutTouchingTheGroup(t *test
 	}{
 		{
 			name:     "roles",
-			document: "id,roles\ngroup-1,catalog:read||invoice:read\n",
+			document: "id,roles\n" + pgstore.ID("group-1") + ",catalog:read||invoice:read\n",
 			want:     "invalid_roles",
 		},
 		{
@@ -312,12 +312,12 @@ func TestGroupImportRejectsEachKindOfInvalidValueWithoutTouchingTheGroup(t *test
 		},
 		{
 			name:     "email",
-			document: "id,email\ngroup-1,not-an-address\n",
+			document: "id,email\n" + pgstore.ID("group-1") + ",not-an-address\n",
 			want:     "invalid_email",
 		},
 		{
 			name:     "custom:<key>",
-			document: "id,custom:headcount\ngroup-1,not-a-number\n",
+			document: "id,custom:headcount\n" + pgstore.ID("group-1") + ",not-a-number\n",
 			want:     "invalid_attribute",
 		},
 	} {
@@ -342,7 +342,7 @@ func TestGroupImportRejectsEachKindOfInvalidValueWithoutTouchingTheGroup(t *test
 			if after := f.groupSnapshot(t); !equalGroupSnapshots(before, after) {
 				t.Fatalf("拒否が Group を変えた: before=%v after=%v", before, after)
 			}
-			stored, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+			stored, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 			if err != nil || stored == nil {
 				t.Fatal(err)
 			}
@@ -372,7 +372,7 @@ func (typedGroupAttributeSchemaStub) EffectiveGroupAttributeDefs(
 //spec:covers EX-IDMANAGEMENT-028-05: 外部の取り込み元が管理する Group、および所有権を判定できない Group への削除行が fail-closed に拒否され、Group が残ること。
 func TestGroupImportRefusesDeletingSourceManagedGroups(t *testing.T) {
 	for name, guard := range map[string]groupSourceGuardStub{
-		"source managed":       {managed: map[string]bool{"group-1": true}},
+		"source managed":       {managed: map[string]bool{pgstore.ID("group-1"): true}},
 		"ownership unknowable": {err: errors.New("the source registry is unreachable")},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -382,16 +382,16 @@ func TestGroupImportRefusesDeletingSourceManagedGroups(t *testing.T) {
 			f.plan.OwnershipGuard = guard
 			f.apply.Plan = f.plan
 
-			document := "id,name,lifecycle_action\ngroup-1,engineering,delete\n"
+			document := "id,name,lifecycle_action\n" + pgstore.ID("group-1") + ",engineering,delete\n"
 			applied := f.applyCSV(t, document)
 			if applied.RejectedRows != 1 || applied.DeletedRows != 0 {
 				t.Fatalf("apply summary = %+v, want the deletion refused", applied)
 			}
-			survivor, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+			survivor, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 			if err != nil || survivor == nil {
 				t.Fatalf("拒否された削除が Group を消した: %+v, %v", survivor, err)
 			}
-			members, err := f.groupRepo.ListMembersByGroup(f.ctx, "acme", "group-1")
+			members, err := f.groupRepo.ListMembersByGroup(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 			if err != nil || len(members) != 1 {
 				t.Fatalf("拒否された削除が所属を外した: %+v, %v", members, err)
 			}
@@ -406,16 +406,16 @@ func TestGroupImportRefusesDeletingSourceManagedGroups(t *testing.T) {
 //spec:covers EX-IDMANAGEMENT-026-05: 存在しない / queued / failed / 別テナント / ダイジェスト不一致のプレビューを指す適用が拒否され、適用のジョブも Group の変更も残さないこと。
 func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 	ctx := groupImportContext()
-	otherCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "other"}, "", "")
+	otherCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("other")}, "", "")
 
 	for _, tc := range []struct {
 		name    string
-		arrange func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string)
+		arrange func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string)
 		wantErr error
 	}{
 		{
 			name: "存在しない",
-			arrange: func(t *testing.T, _ *idmmemory.CSVArtifactStore, _ jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, _ *pgstore.CSVArtifactStore, _ jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return ctx, "no-such-preview"
 			},
@@ -423,7 +423,7 @@ func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "queued のまま",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return ctx, startGroupImportPreviewForTest(t, artifacts, jobs).ID
 			},
@@ -431,7 +431,7 @@ func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "failed で終わっている",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				preview := startGroupImportPreviewForTest(t, artifacts, jobs)
 				claimGroupImportJob(t, jobs)
@@ -446,7 +446,7 @@ func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "別テナントに属する",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return otherCtx, succeededGroupImportPreview(t, artifacts, jobs, true)
 			},
@@ -454,7 +454,7 @@ func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "ダイジェストが一致しない",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return ctx, succeededGroupImportPreview(t, artifacts, jobs, false)
 			},
@@ -462,20 +462,20 @@ func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
+			artifacts := pgstore.NewCSVArtifactStore(t)              //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			applyCtx, previewID := tc.arrange(t, artifacts, jobs)
 
 			//nolint:contextcheck // arrange が返す文脈は、越境を起こすためにわざと別テナントである
 			_, err := StartGroupImportApply(
-				applyCtx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "operator", previewID, time.Now().UTC(),
+				applyCtx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "operator", previewID, time.Now().UTC(),
 			)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
 			}
 			// 拒否が適用のジョブを作っていないこと。作ってから失敗させる実装と区別する。
 			applyJobs, err := jobs.ListByTenantAndKinds(
-				ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindGroupImportApply}, 100,
+				ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindGroupImportApply}, 100,
 			)
 			if err != nil {
 				t.Fatalf("ListByTenantAndKinds: %v", err)
@@ -488,11 +488,11 @@ func TestStartGroupImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 }
 
 func startGroupImportPreviewForTest(
-	t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository,
+	t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository,
 ) *jobsdomain.Job {
 	t.Helper()
 	preview, err := StartGroupImportPreview(
-		groupImportContext(), GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "operator",
+		groupImportContext(), GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "operator",
 		strings.NewReader("name,roles\nsales,catalog:read\n"), time.Now().UTC(),
 	)
 	if err != nil {
@@ -514,7 +514,7 @@ func claimGroupImportJob(t *testing.T, jobs jobsports.JobRepository) {
 // succeededGroupImportPreview は成功したプレビューを建てて id を返す。matchingDigest が
 // false のとき、結果が運ぶ SHA-256 を投入時のものとずらす。
 func succeededGroupImportPreview(
-	t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository, matchingDigest bool,
+	t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository, matchingDigest bool,
 ) string {
 	t.Helper()
 	preview := startGroupImportPreviewForTest(t, artifacts, jobs)
@@ -564,13 +564,13 @@ func TestStartGroupImportPreviewRefusesFilesBeyondTheRowAndFieldLimits(t *testin
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := groupImportContext()
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmemory.NewJobRepository()
-			job, err := StartGroupImportPreview(ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs), Policy: tc.policy}, "operator", strings.NewReader(tc.document), time.Now().UTC())
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := StartGroupImportPreview(ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs), Policy: tc.policy}, "operator", strings.NewReader(tc.document), time.Now().UTC())
 			if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); !ok || csvErr.Code != tc.want || job != nil {
 				t.Fatalf("job=%v err=%v, want the submission refused with %q", job, err, tc.want)
 			}
-			queued, err := jobs.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
+			queued, err := jobs.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
 			if err != nil || len(queued) != 0 {
 				t.Fatalf("queued=%d err=%v, want no preview job", len(queued), err)
 			}
@@ -587,8 +587,8 @@ func TestStartGroupImportPreviewRefusesFilesBeyondTheRowAndFieldLimits(t *testin
 //spec:covers REQ-IDMANAGEMENT-026, EX-IDMANAGEMENT-026-02: 実効の上限を超えたファイルの適用のジョブが、行を一つも確定せずに失敗すること。
 func TestGroupImportJobFailsWithoutApplyingAFileBeyondTheLimits(t *testing.T) {
 	f := newGroupImportFixture(t)
-	jobs := jobsmemory.NewJobRepository()
-	startDeps := GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	startDeps := GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}
 	preview, err := StartGroupImportPreview(f.ctx, startDeps, "operator",
 		strings.NewReader("name,roles\nsales,catalog:read\nops,catalog:read\n"), time.Now().UTC())
 	if err != nil {
@@ -643,12 +643,12 @@ func TestStartGroupImportPreviewRefusesFilesBeyondTheByteLimit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := groupImportContext()
-			jobs := jobsmemory.NewJobRepository()
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 			policy := idmdomain.CSVTransferPolicy{MaxRows: 100, MaxBytes: tc.maxBytes, MaxFieldBytes: 1 << 10}
-			job, err := StartGroupImportPreview(ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: idmmemory.NewCSVArtifactStore(), Jobs: jobs, Enqueuer: testJobEnqueuer(jobs), Policy: policy}, "operator", strings.NewReader(document), time.Now().UTC())
+			job, err := StartGroupImportPreview(ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: pgstore.NewCSVArtifactStore(t), Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs), Policy: policy}, "operator", strings.NewReader(document), time.Now().UTC())
 			if tc.wantErr {
 				csvErr, ok := errors.AsType[*idmdomain.CSVError](err)
-				queued, listErr := jobs.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
+				queued, listErr := jobs.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
 				if !ok || csvErr.Code != idmdomain.CSVErrorCSVTooLarge || job != nil || listErr != nil || len(queued) != 0 {
 					t.Fatalf("job=%v err=%v queued=%d, want csv_too_large and no job", job, err, len(queued))
 				}
@@ -670,12 +670,12 @@ func TestStartGroupImportPreviewRejectsInvalidHeaders(t *testing.T) {
 	for _, column := range []string{"unknown", "name", "password", "password_hash", "custom:unknown"} {
 		t.Run(column, func(t *testing.T) {
 			f := newGroupImportFixture(t)
-			jobs := jobsmemory.NewJobRepository()
-			job, err := StartGroupImportPreview(f.ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "operator", strings.NewReader("name,"+column+"\nsales,value\n"), time.Now().UTC())
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := StartGroupImportPreview(f.ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "operator", strings.NewReader("name,"+column+"\nsales,value\n"), time.Now().UTC())
 			if csvErr, ok := errors.AsType[*idmdomain.CSVError](err); !ok || csvErr.Code != idmdomain.CSVErrorInvalidHeader || csvErr.Column != column || job != nil {
 				t.Fatalf("job=%v err=%v, want invalid_header for %s", job, err, column)
 			}
-			queued, err := jobs.ListByTenantAndKinds(f.ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
+			queued, err := jobs.ListByTenantAndKinds(f.ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
 			if err != nil || len(queued) != 0 {
 				t.Fatalf("queued=%d err=%v, want no job", len(queued), err)
 			}
@@ -689,15 +689,15 @@ func TestStartGroupImportPreviewRejectsInvalidHeaders(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-026: スキーマの照会が失敗した場合は、未検査の CSV を保存も投入もしないこと。
 func TestStartGroupImportPreviewDoesNotStoreWhenSchemaFails(t *testing.T) {
 	f := newGroupImportFixture(t)
-	jobs := jobsmemory.NewJobRepository()
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 	failure := errors.New("schema unavailable")
 	job, err := StartGroupImportPreview(f.ctx, GroupImportStartDeps{
-		SchemaReader: groupAttributeSchemaStub{err: failure}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs),
+		SchemaReader: groupAttributeSchemaStub{err: failure}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs),
 	}, "admin", strings.NewReader("name\nsales\n"), time.Now().UTC())
 	if !errors.Is(err, failure) || job != nil {
 		t.Fatalf("job=%v err=%v, want schema failure", job, err)
 	}
-	queued, err := jobs.ListByTenantAndKinds(f.ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
+	queued, err := jobs.ListByTenantAndKinds(f.ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindGroupImportPreview}, 10)
 	if err != nil || len(queued) != 0 {
 		t.Fatalf("queued=%d err=%v, want no job", len(queued), err)
 	}
@@ -723,8 +723,8 @@ func TestCharacterizeGroupImportPreviewOfMalformedFiles(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newGroupImportFixture(t)
-			jobs := jobsmemory.NewJobRepository()
-			job, err := StartGroupImportPreview(f.ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "operator", strings.NewReader(tc.document), time.Now().UTC())
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+			job, err := StartGroupImportPreview(f.ctx, GroupImportStartDeps{SchemaReader: groupAttributeSchemaStub{}, Artifacts: f.artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "operator", strings.NewReader(tc.document), time.Now().UTC())
 			if err != nil {
 				t.Fatalf("StartGroupImportPreview: %v", err)
 			}
@@ -743,7 +743,7 @@ func TestCharacterizeGroupImportPreviewOfMalformedFiles(t *testing.T) {
 			if err := json.Unmarshal(raw, &result); err != nil {
 				t.Fatal(err)
 			}
-			page, err := ReadGroupImportErrorRange(f.ctx, f.artifacts, "acme", result, 1, 10)
+			page, err := ReadGroupImportErrorRange(f.ctx, f.artifacts, pgstore.ID("acme"), result, 1, 10)
 			if err != nil {
 				t.Fatal(err)
 			}

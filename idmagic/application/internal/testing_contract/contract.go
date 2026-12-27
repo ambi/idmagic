@@ -78,6 +78,9 @@ func categories(t *testing.T, f Fixture) {
 	if leaked, err := f.Categories.FindByID(ctx, f.TenantB, f.CategoryA); err != nil || leaked != nil {
 		t.Fatalf("other tenant FindByID = (%+v, %v)", leaked, err)
 	}
+	if missing, err := f.Categories.FindByID(ctx, f.TenantA, "missing"); err != nil || missing != nil {
+		t.Fatalf("UUID でない ID の FindByID = (%+v, %v)", missing, err)
+	}
 	found.Name = "mutated"
 	again, err := f.Categories.FindByID(ctx, f.TenantA, f.CategoryA)
 	if err != nil || again == nil || again.Name != "Beta" {

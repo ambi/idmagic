@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -21,9 +22,9 @@ import (
 //spec:covers REQ-IDMANAGEMENT-092: 動的な所属を持つ行の管理ロールを invalid_roles で拒否し、業務ロールだけの行を受け付ける。
 func TestGroupImportRefusesAutomaticAdministrativeRoles(t *testing.T) {
 	f := newGroupImportFixture(t)
-	f.seedGroup(t, "dynamic", "engineering", groupdomain.GroupMembershipDynamic, "catalog:read")
+	f.seedGroup(t, "dynamic-group", "engineering", groupdomain.GroupMembershipDynamic, "catalog:read")
 	for _, role := range []string{"admin", "system_admin"} {
-		rows := planRows(t, f, "id,roles\ndynamic,"+role+"\n")
+		rows := planRows(t, f, "id,roles\n"+pgstore.ID("dynamic-group")+","+role+"\n")
 		got := rowByNumber(t, rows, 2)
 		if got.Error == nil || got.Error.Code != "invalid_roles" || got.Error.Column != "roles" {
 			t.Fatalf("role=%s row=%+v", role, got)
@@ -52,7 +53,7 @@ func TestGroupImportPlannerResolvesByIDThenName(t *testing.T) {
 	f.seedGroup(t, "group-2", "sales", groupdomain.GroupMembershipManual)
 	f.seedGroup(t, "group-3", "ops", groupdomain.GroupMembershipManual)
 
-	rows := planRows(t, f, "id,name\ngroup-1,platform\ngroup-3,sales\n,ops\n,fresh\nunknown-id,x\n")
+	rows := planRows(t, f, "id,name\n"+pgstore.ID("group-1")+",platform\n"+pgstore.ID("group-3")+",sales\n,ops\n,fresh\nunknown-id,x\n")
 	if got := rowByNumber(t, rows, 2); got.Action != groupdomain.GroupImportUpdate {
 		t.Fatalf("rename row = %+v, want updated", got)
 	}
@@ -78,7 +79,7 @@ func TestGroupImportPlannerRefusesDuplicateTargetsWithinOneFile(t *testing.T) {
 	f := newGroupImportFixture(t)
 	f.seedGroup(t, "group-1", "engineering", groupdomain.GroupMembershipManual)
 
-	rows := planRows(t, f, "id,name\ngroup-1,engineering\ngroup-1,engineering\n,fresh\n,fresh\n")
+	rows := planRows(t, f, "id,name\n"+pgstore.ID("group-1")+",engineering\n"+pgstore.ID("group-1")+",engineering\n,fresh\n,fresh\n")
 	if got := rowByNumber(t, rows, 3); got.Error == nil || got.Error.Code != "duplicate_target" {
 		t.Fatalf("row 3 = %+v, want duplicate_target", got.Error)
 	}
@@ -99,13 +100,13 @@ func TestGroupImportPlannerHonoursColumnPresence(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	rows := planRows(t, f, "id,created_at,updated_at\ngroup-1,2001-01-01T00:00:00Z,2001-01-01T00:00:00Z\n")
+	rows := planRows(t, f, "id,created_at,updated_at\n"+pgstore.ID("group-1")+",2001-01-01T00:00:00Z,2001-01-01T00:00:00Z\n")
 	planned := rowByNumber(t, rows, 2)
 	if planned.Action != groupdomain.GroupImportUnchanged {
 		t.Fatalf("read-only-only row = %+v, want unchanged", planned)
 	}
 
-	rows = planRows(t, f, "id,description,roles\ngroup-1,,\n")
+	rows = planRows(t, f, "id,description,roles\n"+pgstore.ID("group-1")+",,\n")
 	planned = rowByNumber(t, rows, 2)
 	if planned.Action != groupdomain.GroupImportUpdate {
 		t.Fatalf("clearing row = %+v, want updated", planned)
@@ -126,13 +127,13 @@ func TestGroupImportPlannerValidatesTheDynamicRuleAsAFinalState(t *testing.T) {
 	f := newGroupImportFixture(t)
 	f.plan.SchemaRepo = ruleSchemaRepo{}
 	f.seedGroup(t, "manual-group", "engineering", groupdomain.GroupMembershipManual)
-	f.seedGroup(t, "dynamic-group", "sales", groupdomain.GroupMembershipDynamic)
-	f.seedGroup(t, "other-dynamic-group", "support", groupdomain.GroupMembershipDynamic)
+	f.seedGroup(t, "dynamic-sales", "sales", groupdomain.GroupMembershipDynamic)
+	f.seedGroup(t, "dynamic-support", "support", groupdomain.GroupMembershipDynamic)
 
 	rows := planRows(t, f, "id,dynamic_rule_expression,dynamic_rule_enabled\n"+
-		"manual-group,\"user.department == \"\"Eng\"\"\",false\n"+
-		"dynamic-group,,true\n"+
-		"other-dynamic-group,\"user.unknown_attribute == \"\"x\"\"\",false\n")
+		pgstore.ID("manual-group")+",\"user.department == \"\"Eng\"\"\",false\n"+
+		pgstore.ID("dynamic-sales")+",,true\n"+
+		pgstore.ID("dynamic-support")+",\"user.unknown_attribute == \"\"x\"\"\",false\n")
 	for number, want := range map[int]idmdomain.CSVErrorCode{2: "invalid_dynamic_rule", 3: "invalid_dynamic_rule", 4: "invalid_dynamic_rule"} {
 		got := rowByNumber(t, rows, number)
 		if got.Error == nil || got.Error.Code != want {
@@ -142,12 +143,12 @@ func TestGroupImportPlannerValidatesTheDynamicRuleAsAFinalState(t *testing.T) {
 
 	// 有効化の列だけを与えた行も、維持された式 (ここでは規則が無いので空) と
 	// 組み合わせた最終状態として検証する。列ごとに見ると通ってしまう組み合わせである。
-	rows = planRows(t, f, "id,dynamic_rule_enabled\ndynamic-group,true\n")
+	rows = planRows(t, f, "id,dynamic_rule_enabled\n"+pgstore.ID("dynamic-sales")+",true\n")
 	if got := rowByNumber(t, rows, 2); got.Error == nil || got.Error.Code != "invalid_dynamic_rule" {
 		t.Fatalf("enabling a rule that has no expression = %+v, want invalid_dynamic_rule", got.Error)
 	}
 
-	rows = planRows(t, f, "id,dynamic_rule_expression,dynamic_rule_enabled\ndynamic-group,\"user.department == \"\"Eng\"\"\",true\n")
+	rows = planRows(t, f, "id,dynamic_rule_expression,dynamic_rule_enabled\n"+pgstore.ID("dynamic-sales")+",\"user.department == \"\"Eng\"\"\",true\n")
 	planned := rowByNumber(t, rows, 2)
 	if planned.Action != groupdomain.GroupImportUpdate || planned.Rule == nil {
 		t.Fatalf("row = %+v, want an updated row carrying a rule", planned)
@@ -163,12 +164,12 @@ func TestGroupImportPlannerValidatesTheDynamicRuleAsAFinalState(t *testing.T) {
 	// enabled=true と組み合わせて検証されたうえで受理される。
 	f.seedGroup(t, "ruled-group", "ops", groupdomain.GroupMembershipDynamic)
 	if err := f.groupRepo.SaveDynamicRule(f.ctx, &groupdomain.DynamicGroupRule{
-		GroupID: "ruled-group", TenantID: "acme", Expression: `user.department == "Ops"`,
+		GroupID: pgstore.ID("ruled-group"), TenantID: pgstore.ID("acme"), Expression: `user.department == "Ops"`,
 		Enabled: true, Version: 1, CreatedAt: f.now, UpdatedAt: f.now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	rows = planRows(t, f, "id,dynamic_rule_expression\nruled-group,\"user.department == \"\"Platform\"\"\"\n")
+	rows = planRows(t, f, "id,dynamic_rule_expression\n"+pgstore.ID("ruled-group")+",\"user.department == \"\"Platform\"\"\"\n")
 	planned = rowByNumber(t, rows, 2)
 	if planned.Action != groupdomain.GroupImportUpdate || planned.Rule == nil || !planned.Rule.Enabled {
 		t.Fatalf("row = %+v, want the retained enabled=true carried into the final state", planned)
@@ -201,7 +202,7 @@ func TestGroupImportPlannerChoosesMembershipTypeOnlyAtCreation(t *testing.T) {
 func TestGroupImportApplyReplansAgainstCurrentState(t *testing.T) {
 	f := newGroupImportFixture(t)
 	group := f.seedGroup(t, "group-1", "engineering", groupdomain.GroupMembershipManual, "catalog:read")
-	document := "id,name,roles\ngroup-1,engineering,catalog:read|invoice:read\n"
+	document := "id,name,roles\n" + pgstore.ID("group-1") + ",engineering,catalog:read|invoice:read\n"
 
 	summary, _ := f.preview(t, document)
 	if summary.UpdatedRows != 1 {
@@ -234,7 +235,7 @@ func (ruleSchemaRepo) Update(context.Context, string, func(*userdomain.TenantUse
 
 func (ruleSchemaRepo) FindByTenant(context.Context, string) (*userdomain.TenantUserAttributeSchema, error) {
 	department := userdomain.UserAttributeDef{Key: "department", Type: idmdomain.AttributeTypeString}
-	return &userdomain.TenantUserAttributeSchema{TenantID: "acme", Attributes: []userdomain.UserAttributeDef{department}}, nil
+	return &userdomain.TenantUserAttributeSchema{TenantID: pgstore.ID("acme"), Attributes: []userdomain.UserAttributeDef{department}}, nil
 }
 
 func (ruleSchemaRepo) Save(context.Context, *userdomain.TenantUserAttributeSchema) error {
@@ -265,12 +266,12 @@ func TestGroupImportPlannerAppliesEmailAndCustomAttributes(t *testing.T) {
 	}
 
 	// 列が無ければ維持する。
-	if got := rowByNumber(t, planRows(t, f, "id\ngroup-1\n"), 2); got.Action != groupdomain.GroupImportUnchanged {
+	if got := rowByNumber(t, planRows(t, f, "id\n"+pgstore.ID("group-1")+"\n"), 2); got.Action != groupdomain.GroupImportUnchanged {
 		t.Fatalf("row without the columns = %+v, want unchanged", got)
 	}
 
 	// 値を書けば更新する。
-	rows := planRows(t, f, "id,email,custom:cost_center\ngroup-1,Sales@Example.test,CC-200\n")
+	rows := planRows(t, f, "id,email,custom:cost_center\n"+pgstore.ID("group-1")+",Sales@Example.test,CC-200\n")
 	planned := rowByNumber(t, rows, 2)
 	if planned.Action != groupdomain.GroupImportUpdate {
 		t.Fatalf("row = %+v, want updated", planned)
@@ -283,7 +284,7 @@ func TestGroupImportPlannerAppliesEmailAndCustomAttributes(t *testing.T) {
 	}
 
 	// 存在する空セルは消す。
-	rows = planRows(t, f, "id,email,custom:cost_center\ngroup-1,,\n")
+	rows = planRows(t, f, "id,email,custom:cost_center\n"+pgstore.ID("group-1")+",,\n")
 	planned = rowByNumber(t, rows, 2)
 	if planned.Action != groupdomain.GroupImportUpdate || planned.Group.Email != nil {
 		t.Fatalf("clearing row = %+v, want the email cleared", planned)
@@ -293,14 +294,14 @@ func TestGroupImportPlannerAppliesEmailAndCustomAttributes(t *testing.T) {
 	}
 
 	// 不正な値は行を拒否し、保存済みの値には触れない。
-	if got := rowByNumber(t, planRows(t, f, "id,email\ngroup-1,not-an-address\n"), 2); got.Error == nil || got.Error.Code != "invalid_email" {
+	if got := rowByNumber(t, planRows(t, f, "id,email\n"+pgstore.ID("group-1")+",not-an-address\n"), 2); got.Error == nil || got.Error.Code != "invalid_email" {
 		t.Fatalf("malformed email = %+v, want invalid_email", got.Error)
 	}
-	if got := rowByNumber(t, planRows(t, f, "id,custom:cost_center\ngroup-1,\"a\nb\"\n"), 2); got.Action != groupdomain.GroupImportUpdate {
+	if got := rowByNumber(t, planRows(t, f, "id,custom:cost_center\n"+pgstore.ID("group-1")+",\"a\nb\"\n"), 2); got.Action != groupdomain.GroupImportUpdate {
 		t.Fatalf("a quoted multi-line custom value = %+v, want it accepted verbatim", got)
 	}
-	f.applyCSV(t, "id,email\ngroup-1,not-an-address\n")
-	after, err := f.groupRepo.FindByID(f.ctx, "acme", "group-1")
+	f.applyCSV(t, "id,email\n"+pgstore.ID("group-1")+",not-an-address\n")
+	after, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-1"))
 	if err != nil || after == nil {
 		t.Fatal(err)
 	}
@@ -320,7 +321,7 @@ func TestGroupImportPlannerRefusesUndeclaredCustomColumns(t *testing.T) {
 	f := newGroupImportFixture(t)
 	f.seedGroup(t, "group-1", "engineering", groupdomain.GroupMembershipManual)
 
-	_, err := PlanGroupImport(f.ctx, f.plan, strings.NewReader("id,custom:unknown\ngroup-1,x\n"),
+	_, err := PlanGroupImport(f.ctx, f.plan, strings.NewReader("id,custom:unknown\n"+pgstore.ID("group-1")+",x\n"),
 		idmdomain.DefaultCSVTransferPolicy(), nil)
 	csvErr, ok := errors.AsType[*idmdomain.CSVError](err)
 	if !ok || csvErr.Code != idmdomain.CSVErrorInvalidHeader {
@@ -339,7 +340,7 @@ func TestGroupImportPlannerRefusesTheReservedRole(t *testing.T) {
 	f.seedGroup(t, "group-engineering", "engineering", groupdomain.GroupMembershipManual, "catalog:read")
 
 	document := "id,name,description,roles\n" +
-		"group-engineering,engineering,escalation path,system_admin\n"
+		pgstore.ID("group-engineering") + ",engineering,escalation path,system_admin\n"
 
 	rows := planRows(t, f, document)
 	if len(rows) != 1 {
@@ -356,7 +357,7 @@ func TestGroupImportPlannerRefusesTheReservedRole(t *testing.T) {
 	if summary := f.applyCSV(t, document); summary.RejectedRows != 1 || summary.UpdatedRows != 0 {
 		t.Fatalf("apply summary=%+v", summary)
 	}
-	stored, err := f.groupRepo.FindByID(f.ctx, "acme", "group-engineering")
+	stored, err := f.groupRepo.FindByID(f.ctx, pgstore.ID("acme"), pgstore.ID("group-engineering"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -369,7 +370,7 @@ func TestGroupImportPlannerRefusesTheReservedRole(t *testing.T) {
 
 	// 対照: 予約ロール以外の名前なら同じ行が通り、description も入る。
 	accepted := "id,name,description,roles\n" +
-		"group-engineering,engineering,escalation path,catalog:write\n"
+		pgstore.ID("group-engineering") + ",engineering,escalation path,catalog:write\n"
 	if summary := f.applyCSV(t, accepted); summary.UpdatedRows != 1 {
 		t.Fatalf("前提が壊れている: 通常ロールの適用 summary=%+v", summary)
 	}
