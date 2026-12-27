@@ -4,13 +4,14 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 )
 
 //spec:covers REQ-APPLICATION-006, REQ-APPLICATION-007: カタログの関連付け、クレームの部分更新と削除は対象クライアントだけを変更する。
@@ -34,34 +35,30 @@ func TestCatalogOperationsPreserveUnchangedClientState(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			repo := db_memory.NewClientRepository()
-			client := &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client", Scope: "openid", ClaimPolicy: tc.policy, McpEntitlementResourceIDs: []string{"server"}}
-			other := &oauthdomain.OAuth2Client{TenantID: "other", ClientID: "client", ApplicationID: "other-app"}
-			if err := repo.Save(ctx, client); err != nil {
-				t.Fatal(err)
-			}
-			if err := repo.Save(ctx, other); err != nil {
-				t.Fatal(err)
-			}
+			repo := pgstore.NewClientRepository(t)
+			client := &oauthdomain.OAuth2Client{TenantID: pgstore.ID("tenant-a"), ClientID: "client", ApplicationID: pgstore.ID("app"), Scope: "openid", ClaimPolicy: tc.policy, McpEntitlementResourceIDs: []string{"server"}}
+			other := &oauthdomain.OAuth2Client{TenantID: pgstore.ID("tenant-b"), ClientID: "other-client", ApplicationID: pgstore.ID("other-app")}
+			repo.Seed(client)
+			repo.Seed(other)
 			a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: repo}}
-			if err := a.BindApplication(ctx, "tenant", "client", "app"); err != nil {
+			if err := a.BindApplication(ctx, pgstore.ID("tenant-a"), "client", pgstore.ID("app")); err != nil {
 				t.Fatal(err)
 			}
 			now := time.Date(2026, 10, 18, 12, 0, 0, 0, time.UTC)
-			if err := a.UpdateClaims(ctx, "tenant", "client", clientports.ClientClaimUpdate{SubSourceAttribute: tc.sub, Rules: tc.rules, Now: now}); err != nil {
+			if err := a.UpdateClaims(ctx, pgstore.ID("tenant-a"), "client", clientports.ClientClaimUpdate{SubSourceAttribute: tc.sub, Rules: tc.rules, Now: now}); err != nil {
 				t.Fatal(err)
 			}
-			got, _ := repo.FindByID(ctx, "tenant", "client")
-			if got.ApplicationID != "app" || got.Scope != "openid" || got.UpdatedAt != now || got.ClaimPolicy.NameID.SourceAttribute != tc.wantSub || got.ClaimPolicy.NameID.Format != tc.wantFormat || !reflect.DeepEqual(got.ClaimPolicy.Rules, tc.wantRules) || !reflect.DeepEqual(got.McpEntitlementResourceIDs, client.McpEntitlementResourceIDs) {
+			got, _ := repo.FindByID(ctx, pgstore.ID("tenant-a"), "client")
+			if got.ApplicationID != pgstore.ID("app") || got.Scope != "openid" || !got.UpdatedAt.Equal(now) || got.ClaimPolicy.NameID.SourceAttribute != tc.wantSub || got.ClaimPolicy.NameID.Format != tc.wantFormat || !slices.EqualFunc(got.ClaimPolicy.Rules, tc.wantRules, func(a, b claimdomain.ClaimMappingRule) bool { return reflect.DeepEqual(a, b) }) || !reflect.DeepEqual(got.McpEntitlementResourceIDs, client.McpEntitlementResourceIDs) {
 				t.Fatalf("client=%+v policy=%+v", got, got.ClaimPolicy)
 			}
-			if err := a.DeleteForApplication(ctx, "tenant", "client"); err != nil {
+			if err := a.DeleteForApplication(ctx, pgstore.ID("tenant-a"), "client"); err != nil {
 				t.Fatal(err)
 			}
-			if got, _ := repo.FindByID(ctx, "tenant", "client"); got != nil {
+			if got, _ := repo.FindByID(ctx, pgstore.ID("tenant-a"), "client"); got != nil {
 				t.Fatal("client was not deleted")
 			}
-			if got, _ := repo.FindByID(ctx, "other", "client"); !reflect.DeepEqual(got, other) {
+			if got, _ := repo.FindByID(ctx, pgstore.ID("tenant-b"), "other-client"); !reflect.DeepEqual(got, other) {
 				t.Fatalf("other tenant changed: %+v", got)
 			}
 		})
@@ -70,16 +67,14 @@ func TestCatalogOperationsPreserveUnchangedClientState(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-080: Catalog の公開操作からも組み込みクライアントは削除できない。
 func TestCatalogDeletionProtectsFirstPartyClient(t *testing.T) {
-	repo := db_memory.NewClientRepository()
-	client := &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client", FirstParty: true, ApplicationID: "app"}
-	if err := repo.Save(t.Context(), client); err != nil {
-		t.Fatal(err)
-	}
+	repo := pgstore.NewClientRepository(t)
+	client := &oauthdomain.OAuth2Client{TenantID: pgstore.ID("tenant-a"), ClientID: "client", FirstParty: true, ApplicationID: pgstore.ID("app")}
+	repo.Seed(client)
 	a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: repo}}
-	if err := a.DeleteForApplication(t.Context(), "tenant", "client"); !errors.Is(err, clientports.ErrFirstPartyClientProtected) {
+	if err := a.DeleteForApplication(t.Context(), pgstore.ID("tenant-a"), "client"); !errors.Is(err, clientports.ErrFirstPartyClientProtected) {
 		t.Fatalf("delete: %v", err)
 	}
-	stored, err := repo.FindByID(t.Context(), "tenant", "client")
+	stored, err := repo.FindByID(t.Context(), pgstore.ID("tenant-a"), "client")
 	if err != nil || !reflect.DeepEqual(stored, client) {
 		t.Fatalf("stored=%+v err=%v", stored, err)
 	}
@@ -123,32 +118,30 @@ func (r catalogFailureRepository) Delete(ctx context.Context, tenantID, clientID
 
 func TestCatalogOperationsPreserveMissingAndStoreFailures(t *testing.T) {
 	ctx := context.Background()
-	repo := db_memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: repo}}
-	if err := a.BindApplication(ctx, "tenant", "missing", "app"); err != nil {
+	if err := a.BindApplication(ctx, pgstore.ID("tenant-a"), "missing", pgstore.ID("app")); err != nil {
 		t.Fatalf("missing binding: %v", err)
 	}
-	if err := a.UpdateClaims(ctx, "tenant", "missing", clientports.ClientClaimUpdate{}); !errors.Is(err, clientports.ErrCatalogClientNotFound) {
+	if err := a.UpdateClaims(ctx, pgstore.ID("tenant-a"), "missing", clientports.ClientClaimUpdate{}); !errors.Is(err, clientports.ErrCatalogClientNotFound) {
 		t.Fatalf("missing claims: %v", err)
 	}
 	failure := errors.New("store failed")
-	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client"}); err != nil {
-		t.Fatal(err)
-	}
+	repo.Seed(&oauthdomain.OAuth2Client{TenantID: pgstore.ID("tenant-a"), ClientID: "client"})
 	for _, failing := range []catalogFailureRepository{
 		{OAuth2ClientRepository: repo, findErr: failure},
 		{OAuth2ClientRepository: repo, saveErr: failure},
 	} {
 		a := ClientAdministration{Deps: AdminOAuth2ClientDeps{ClientRepo: failing}}
-		if err := a.BindApplication(ctx, "tenant", "client", "app"); !errors.Is(err, failure) {
+		if err := a.BindApplication(ctx, pgstore.ID("tenant-a"), "client", pgstore.ID("app")); !errors.Is(err, failure) {
 			t.Fatalf("bind: %v", err)
 		}
-		if err := a.UpdateClaims(ctx, "tenant", "client", clientports.ClientClaimUpdate{}); !errors.Is(err, failure) {
+		if err := a.UpdateClaims(ctx, pgstore.ID("tenant-a"), "client", clientports.ClientClaimUpdate{}); !errors.Is(err, failure) {
 			t.Fatalf("claims: %v", err)
 		}
 	}
 	a.Deps.ClientRepo = catalogFailureRepository{OAuth2ClientRepository: repo, deleteErr: failure}
-	if err := a.DeleteForApplication(ctx, "tenant", "client"); !errors.Is(err, failure) {
+	if err := a.DeleteForApplication(ctx, pgstore.ID("tenant-a"), "client"); !errors.Is(err, failure) {
 		t.Fatalf("delete: %v", err)
 	}
 }

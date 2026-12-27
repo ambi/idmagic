@@ -17,6 +17,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	approvalusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -24,7 +25,6 @@ import (
 //
 //spec:covers EX-OAUTH2-041-02, EX-OAUTH2-041-03, EX-OAUTH2-041-04, EX-OAUTH2-041-05: 起票の形式検査が返すエラー種別を、具体例が名指す区別のまま固定し、承認要求を残さない。
 func TestStartApprovalRefusesMalformedRequestWithTheDeclaredError(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name  string
 		input approvalusecases.StartApprovalInput
@@ -74,7 +74,6 @@ func TestStartApprovalRefusesMalformedRequestWithTheDeclaredError(t *testing.T) 
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
 			f := newApprovalFixture(t)
 			input := test.input
 			input.ClientID = "agent-app"
@@ -91,7 +90,6 @@ func TestStartApprovalRefusesMalformedRequestWithTheDeclaredError(t *testing.T) 
 //
 //spec:covers EX-OAUTH2-041-06, EX-OAUTH2-041-07: 解決できない、別テナントの、非 active な login_hint の起票は unknown_user_id で拒否され、承認要求は残らない。
 func TestStartApprovalRefusesUnresolvableLoginHint(t *testing.T) {
-	t.Parallel()
 	tests := []struct {
 		name string
 		hint string
@@ -102,7 +100,6 @@ func TestStartApprovalRefusesUnresolvableLoginHint(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
 			f := newApprovalFixture(t)
 			seedNeighbourUsers(t, f)
 			_, err := approvalusecases.StartApproval(f.ctx, f.startDeps, approvalusecases.StartApprovalInput{
@@ -120,7 +117,6 @@ func TestStartApprovalRefusesUnresolvableLoginHint(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-041-08: クライアントの許可 scope に含まれない scope の起票は invalid_scope で拒否され、承認要求は残らない。
 func TestStartApprovalRefusesScopeTheClientMayNotRequest(t *testing.T) {
-	t.Parallel()
 	f := newApprovalFixture(t)
 	_, err := approvalusecases.StartApproval(f.ctx, f.startDeps, approvalusecases.StartApprovalInput{
 		ClientID: "agent-app", LoginHint: "alice", Scope: "openid accounts.transfer",
@@ -135,7 +131,6 @@ func TestStartApprovalRefusesScopeTheClientMayNotRequest(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-042-03: expires_at を過ぎた承認要求の交換は expired_token で拒否され、トークンは発行されず、記録は Expired へ確定する。
 func TestApprovalExchangeExpiresTheRequestItRefuses(t *testing.T) {
-	t.Parallel()
 	f := newApprovalFixture(t)
 	t0 := time.Now().UTC()
 	started, err := approvalusecases.StartApproval(f.ctx, f.startDeps, approvalusecases.StartApprovalInput{
@@ -145,7 +140,7 @@ func TestApprovalExchangeExpiresTheRequestItRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, err := f.store.ListPendingForUser(f.ctx, "alice-id", time.Now().UTC())
+	records, err := f.store.ListPendingForUser(f.ctx, pgstore.ID("alice-id"), time.Now().UTC())
 	if err != nil || len(records) != 1 {
 		t.Fatalf("pending records = %d, err = %v", len(records), err)
 	}
@@ -173,22 +168,26 @@ func seedNeighbourUsers(t *testing.T, f approvalFixture) {
 	t.Helper()
 	repo := f.startDeps.UserRepo
 	now := time.Now().UTC()
-	_ = repo.Save(context.Background(), &userdomain.User{
-		ID: "bob-id", TenantID: "tenant-b", PreferredUsername: "bob",
+	if err := repo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("bob-id"), TenantID: pgstore.ID("tenant-b"), PreferredUsername: "bob",
 		CreatedAt: now, UpdatedAt: now,
-	})
-	_ = repo.Save(context.Background(), &userdomain.User{
-		ID: "carol-id", TenantID: "tenant-a", PreferredUsername: "carol",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("carol-id"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "carol",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled},
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // assertNoApprovalRequested は、起票が拒否されたあとに承認要求が 1 件も残っていないことを
 // 確かめる。拒否の応答だけを読むテストは、要求を保存してから拒否する実装を通してしまう。
 func assertNoApprovalRequested(t *testing.T, f approvalFixture) {
 	t.Helper()
-	for _, userID := range []string{"alice-id", "bob-id", "carol-id"} {
+	for _, userID := range []string{pgstore.ID("alice-id"), pgstore.ID("bob-id"), pgstore.ID("carol-id")} {
 		records, err := f.store.ListPendingForUser(f.ctx, userID, time.Now().UTC())
 		if err != nil {
 			t.Fatalf("ListPendingForUser(%s): %v", userID, err)

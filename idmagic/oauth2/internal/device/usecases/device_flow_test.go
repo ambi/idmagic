@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
@@ -19,7 +19,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -31,16 +30,18 @@ type deviceFixture struct {
 	verifyDeps  VerifyUserCodeDeps
 }
 
-func newDeviceFixture() deviceFixture {
-	return newDeviceFixtureWithGrants(spec.GrantDeviceCode, spec.GrantRefreshToken)
+func newDeviceFixture(t *testing.T) deviceFixture {
+	t.Helper()
+	return newDeviceFixtureWithGrants(t, spec.GrantDeviceCode, spec.GrantRefreshToken)
 }
 
 // newDeviceFixtureWithGrants は、"device-client" に grants だけを許可した fixture を返す。
-func newDeviceFixtureWithGrants(grants ...spec.GrantType) deviceFixture {
-	clientRepo := oauth2memory.NewClientRepository()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	deviceStore := oauth2memory.NewDeviceCodeStore()
-	refreshStore := oauth2memory.NewRefreshTokenStore()
+func newDeviceFixtureWithGrants(t *testing.T, grants ...spec.GrantType) deviceFixture {
+	t.Helper()
+	clientRepo := pgstore.NewClientRepository(t)
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	deviceStore := pgstore.NewDeviceCodeStore(t)
+	refreshStore := pgstore.NewRefreshTokenStore(t)
 	now := time.Now().UTC()
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		ClientID: "device-client", ClientType: spec.ClientPublic,
@@ -55,10 +56,12 @@ func newDeviceFixtureWithGrants(grants ...spec.GrantType) deviceFixture {
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 	})
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user", PreferredUsername: "alice", PasswordHash: "hash",
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return deviceFixture{
 		requestDeps: DeviceAuthorizationDeps{
 			ClientRepo: clientRepo, DeviceCodeStore: deviceStore,
@@ -73,7 +76,7 @@ func newDeviceFixtureWithGrants(grants ...spec.GrantType) deviceFixture {
 }
 
 func TestDeviceFlowPollingAndReplay(t *testing.T) {
-	f := newDeviceFixture()
+	f := newDeviceFixture(t)
 	t0 := time.Now().UTC()
 	auth, err := RequestDeviceAuthorization(
 		testing_tenant.Default(context.Background()),
@@ -91,7 +94,7 @@ func TestDeviceFlowPollingAndReplay(t *testing.T) {
 	if _, err := ExchangeDeviceCode(testing_tenant.Default(context.Background()), f.deps, input, t0.Add(time.Second)); oauthErrorCode(err) != "slow_down" {
 		t.Fatalf("fast poll: %v", err)
 	}
-	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, application.NewMemoryModule().Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, t0.Add(2*time.Second)); err != nil {
+	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, newApplicationModule(t).Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, t0.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	out, err := ExchangeDeviceCode(testing_tenant.Default(context.Background()), f.deps, input, t0.Add(11*time.Second))
@@ -107,7 +110,7 @@ func TestDeviceFlowPollingAndReplay(t *testing.T) {
 }
 
 func TestDeviceAuthorizationRejectsUndeclaredScope(t *testing.T) {
-	f := newDeviceFixture()
+	f := newDeviceFixture(t)
 	_, err := RequestDeviceAuthorization(
 		testing_tenant.Default(context.Background()),
 		f.requestDeps,
@@ -120,7 +123,7 @@ func TestDeviceAuthorizationRejectsUndeclaredScope(t *testing.T) {
 }
 
 func TestDeviceFlowDeny(t *testing.T) {
-	f := newDeviceFixture()
+	f := newDeviceFixture(t)
 	t0 := time.Now().UTC()
 	ctx := tenantContext(tenancydomain.DefaultTenantID)
 
@@ -139,7 +142,7 @@ func TestDeviceFlowDeny(t *testing.T) {
 	f.verifyDeps.Emit = func(e spec.DomainEvent) {
 		emitted = append(emitted, e)
 	}
-	err = DenyUserCode(ctx, f.verifyDeps, auth.UserCode, "user", t0)
+	err = DenyUserCode(ctx, f.verifyDeps, auth.UserCode, pgstore.ID("user"), t0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,19 +157,19 @@ func TestDeviceFlowDeny(t *testing.T) {
 	}
 
 	// 存在しないUserCodeの拒否
-	err = DenyUserCode(ctx, f.verifyDeps, "ABCD-EFGH", "user", t0)
+	err = DenyUserCode(ctx, f.verifyDeps, "ABCD-EFGH", pgstore.ID("user"), t0)
 	if oauthErrorCode(err) != "invalid_request" {
 		t.Errorf("expected invalid_request error, got %v", err)
 	}
 
 	// すでに拒否済みのものを再度拒否しようとすると遷移エラー
-	err = DenyUserCode(ctx, f.verifyDeps, auth.UserCode, "user", t0)
+	err = DenyUserCode(ctx, f.verifyDeps, auth.UserCode, pgstore.ID("user"), t0)
 	if oauthErrorCode(err) != "invalid_request" {
 		t.Errorf("expected invalid_request error, got %v", err)
 	}
 
 	// ZeroTime での呼び出しパス
-	err = DenyUserCode(ctx, f.verifyDeps, "ABCD-EFGH", "user", time.Time{})
+	err = DenyUserCode(ctx, f.verifyDeps, "ABCD-EFGH", pgstore.ID("user"), time.Time{})
 	if err == nil {
 		t.Error("expected error for non-existent code, got nil")
 	}
@@ -179,7 +182,7 @@ func approveDeviceCode(t *testing.T, f deviceFixture, scope string, at time.Time
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, application.NewMemoryModule().Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, at); err != nil {
+	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, newApplicationModule(t).Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: auth.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, at); err != nil {
 		t.Fatal(err)
 	}
 	return auth.DeviceCode
@@ -201,7 +204,7 @@ func TestExchangeDeviceCodeIssuesARefreshTokenOnlyForOfflineAccess(t *testing.T)
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newDeviceFixtureWithGrants(tc.grants...)
+			f := newDeviceFixtureWithGrants(t, tc.grants...)
 			var emitted []spec.DomainEvent
 			f.deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
 			now := time.Now().UTC()
@@ -239,7 +242,7 @@ func TestExchangeDeviceCodeIssuesARefreshTokenOnlyForOfflineAccess(t *testing.T)
 			if err != nil || stored == nil {
 				t.Fatalf("refresh record: %v %v", stored, err)
 			}
-			if stored.ClientID != "device-client" || stored.UserID != "user" || strings.Join(stored.Scopes, " ") != tc.scope {
+			if stored.ClientID != "device-client" || stored.UserID != pgstore.ID("user") || strings.Join(stored.Scopes, " ") != tc.scope {
 				t.Fatalf("refresh record = %+v", stored)
 			}
 			if strings.Join(types, ",") != "AccessTokenIssued,RefreshTokenIssued" {
@@ -269,7 +272,7 @@ func TestDenyUserCodeRefusesAnExpiredUserCode(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newDeviceFixture()
+			f := newDeviceFixture(t)
 			ctx := tenantContext(tenancydomain.DefaultTenantID)
 			t0 := time.Now().UTC()
 			auth, err := RequestDeviceAuthorization(ctx, f.requestDeps, DeviceAuthorizationInput{ClientID: "device-client", Scope: "openid"}, t0)
@@ -279,7 +282,7 @@ func TestDenyUserCodeRefusesAnExpiredUserCode(t *testing.T) {
 			var emitted []spec.DomainEvent
 			f.verifyDeps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
 
-			err = DenyUserCode(ctx, f.verifyDeps, auth.UserCode, "user", t0.Add(tc.after))
+			err = DenyUserCode(ctx, f.verifyDeps, auth.UserCode, pgstore.ID("user"), t0.Add(tc.after))
 			if oauthErrorCode(err) != tc.wantError || (tc.wantError == "" && err != nil) {
 				t.Fatalf("err = %v, want %q", err, tc.wantError)
 			}

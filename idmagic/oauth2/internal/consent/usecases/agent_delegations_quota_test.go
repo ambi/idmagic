@@ -11,7 +11,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	consentports "github.com/ambi/idmagic/idmagic/oauth2/consent/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 )
 
@@ -38,16 +38,18 @@ func (r *failFirstDelegationSave) SaveAgentDelegation(ctx context.Context, tenan
 
 //spec:covers REQ-TENANCY-050: 保存に失敗した Agent への代行の付与は consents の使用量を残さず、保存できた付与は一つ残す。
 func TestGrantAgentDelegationReleasesQuotaWhenSaveFails(t *testing.T) {
-	const tenantID = quotaTenantID
+	tenantID := quotaTenantID
 	ctx := tenantContext(tenantID)
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	deps := AgentDelegationDeps{
-		ConsentRepo: &failFirstDelegationSave{ConsentRepository: oauth2memory.NewConsentRepository()},
+		ConsentRepo: &failFirstDelegationSave{ConsentRepository: pgstore.NewConsentRepository(t)},
 		QuotaRepo:   quotaRepo,
 		Agents:      activeAgents{},
 	}
+	pgstore.SeedUsers(t, tenantID, pgstore.ID("alice"))
+	pgstore.SeedAgents(t, tenantID, pgstore.ID("alice"), pgstore.ID("agent-1"))
 	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
-	in := AgentDelegationGrant{Sub: "alice", AgentID: "agent-1", Scopes: []string{"documents:read"}}
+	in := AgentDelegationGrant{Sub: pgstore.ID("alice"), AgentID: pgstore.ID("agent-1"), Scopes: []string{"documents:read"}}
 
 	if _, err := GrantAgentDelegation(ctx, deps, in, now); !errors.Is(err, errConsentSave) {
 		t.Fatalf("GrantAgentDelegation with a failing save = %v, want %v", err, errConsentSave)

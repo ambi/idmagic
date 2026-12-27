@@ -1,24 +1,25 @@
 package usecases
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
-
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-func newAuthorizeDeps(requirePAR bool) AuthorizeDeps {
-	repo := oauth2memory.NewClientRepository()
+func newAuthorizeDeps(t *testing.T, requirePAR bool) AuthorizeDeps {
+	t.Helper()
+	repo := pgstore.NewClientRepository(t)
 	repo.Seed(&oauthdomain.OAuth2Client{
 		ClientID: "client", ClientType: spec.ClientPublic,
 		RedirectURIs: []string{"https://client.example/cb"},
@@ -34,7 +35,7 @@ func newAuthorizeDeps(requirePAR bool) AuthorizeDeps {
 		CreatedAt:                          time.Now(),
 	})
 	return AuthorizeDeps{
-		ClientRepo: repo, RequestStore: oauth2memory.NewAuthorizationRequestStore(),
+		ClientRepo: repo, RequestStore: pgstore.NewAuthorizationRequestStore(t),
 	}
 }
 
@@ -72,14 +73,18 @@ func TestAuthorizePKCEPolicy(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := testing_tenant.Default(t.Context())
-			deps := newAuthorizeDeps(false)
+			deps := newAuthorizeDeps(t, false)
 			client, err := deps.ClientRepo.FindByID(ctx, tenantports.TenantID(ctx), "client")
 			if err != nil || client == nil {
 				t.Fatalf("client=%+v err=%v", client, err)
 			}
-			client.ClientType, client.FapiProfile, client.RequirePKCE = tt.clientType, tt.fapi, tt.required
+			client.ClientType, client.FapiProfile, client.RequirePKCE = tt.clientType, cmp.Or(tt.fapi, oauthdomain.FapiNone), tt.required
 			if tt.clientType == spec.ClientConfidential && !tt.unauthenticated {
 				client.TokenEndpointAuthMethod = oauthdomain.AuthMethodClientSecretBasic
+				if tt.fapi == oauthdomain.FapiSecurityProfileV2 {
+					client.TokenEndpointAuthMethod = oauthdomain.AuthMethodPrivateKeyJwt
+					client.JWKS = map[string]any{"keys": []any{map[string]any{"kty": "RSA", "kid": "unused", "n": "AQAB", "e": "AQAB"}}}
+				}
 			}
 			if err := deps.ClientRepo.Save(ctx, client); err != nil {
 				t.Fatal(err)
@@ -106,19 +111,19 @@ func TestAuthorizePKCEPolicy(t *testing.T) {
 func TestAuthorizeRejectsUndeclaredScope(t *testing.T) {
 	in := validAuthorizeInput()
 	in.Scope = "openid admin"
-	if _, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(false), in); err == nil {
+	if _, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(t, false), in); err == nil {
 		t.Fatal("expected invalid_scope")
 	}
 }
 
 func TestAuthorizeRequiresPARWhenConfigured(t *testing.T) {
 	in := validAuthorizeInput()
-	if _, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(true), in); err == nil {
+	if _, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(t, true), in); err == nil {
 		t.Fatal("expected PAR requirement rejection")
 	}
 	in.ParUsed = true
 	in.ParRequestURI = "urn:ietf:params:oauth:request_uri:test"
-	if _, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(true), in); err != nil {
+	if _, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(t, true), in); err != nil {
 		t.Fatalf("PAR request rejected: %v", err)
 	}
 }
@@ -128,7 +133,7 @@ func TestAuthorizePersistsPromptAndMaxAge(t *testing.T) {
 	in.Prompt = "login"
 	maxAge := 30
 	in.MaxAge = &maxAge
-	out, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(false), in)
+	out, err := Authorize(testing_tenant.Default(context.Background()), newAuthorizeDeps(t, false), in)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,8 +148,9 @@ func TestAuthorizePersistsPromptAndMaxAge(t *testing.T) {
 // newFapi2AuthorizeDeps は プロファイルの選択だけが違うクライアントを 1 件置く。
 // RequirePushedAuthorizationRequests は false のままなので、PAR が必須になった
 // 場合その理由はプロファイルの選択しかない。
-func newFapi2AuthorizeDeps(profile oauthdomain.FapiProfile) AuthorizeDeps {
-	repo := oauth2memory.NewClientRepository()
+func newFapi2AuthorizeDeps(t *testing.T, profile oauthdomain.FapiProfile) AuthorizeDeps {
+	t.Helper()
+	repo := pgstore.NewClientRepository(t)
 	repo.Seed(&oauthdomain.OAuth2Client{
 		ClientID: "client", ClientType: spec.ClientConfidential,
 		RedirectURIs:                       []string{"https://client.example/cb"},
@@ -158,7 +164,7 @@ func newFapi2AuthorizeDeps(profile oauthdomain.FapiProfile) AuthorizeDeps {
 		CreatedAt:                          time.Now(),
 	})
 	return AuthorizeDeps{
-		ClientRepo: repo, RequestStore: oauth2memory.NewAuthorizationRequestStore(),
+		ClientRepo: repo, RequestStore: pgstore.NewAuthorizationRequestStore(t),
 	}
 }
 
@@ -168,7 +174,7 @@ func newFapi2AuthorizeDeps(profile oauthdomain.FapiProfile) AuthorizeDeps {
 //spec:covers FAPI2-PAR-PKCE: プロファイルを選択しただけのクライアントが、PAR を経由しない
 func TestAuthorizeRequiresPARFromFapi2Clients(t *testing.T) {
 	in := validAuthorizeInput()
-	if _, err := Authorize(testing_tenant.Default(context.Background()), newFapi2AuthorizeDeps(oauthdomain.FapiSecurityProfileV2), in); err == nil {
+	if _, err := Authorize(testing_tenant.Default(context.Background()), newFapi2AuthorizeDeps(t, oauthdomain.FapiSecurityProfileV2), in); err == nil {
 		t.Fatal("プロファイルを選んだクライアントの PAR 無しリクエストが通った")
 	}
 
@@ -176,14 +182,14 @@ func TestAuthorizeRequiresPARFromFapi2Clients(t *testing.T) {
 	// ごと通さない実装と区別できない。
 	in.ParUsed = true
 	in.ParRequestURI = "urn:ietf:params:oauth:request_uri:test"
-	if _, err := Authorize(testing_tenant.Default(context.Background()), newFapi2AuthorizeDeps(oauthdomain.FapiSecurityProfileV2), in); err != nil {
+	if _, err := Authorize(testing_tenant.Default(context.Background()), newFapi2AuthorizeDeps(t, oauthdomain.FapiSecurityProfileV2), in); err != nil {
 		t.Fatalf("PAR 経由の FAPI クライアントが拒否された: %v", err)
 	}
 
 	// 対照: プロファイル以外がすべて同じクライアントは PAR 無しで通る。ここが落ちる
 	// なら、制約は FAPI ではなく全クライアントに掛かっている (FAPI2-PROFILE-SELECTION)。
 	control := validAuthorizeInput()
-	if _, err := Authorize(testing_tenant.Default(context.Background()), newFapi2AuthorizeDeps(oauthdomain.FapiNone), control); err != nil {
+	if _, err := Authorize(testing_tenant.Default(context.Background()), newFapi2AuthorizeDeps(t, oauthdomain.FapiNone), control); err != nil {
 		t.Fatalf("プロファイルを選んでいないクライアントまで PAR を求められた: %v", err)
 	}
 }
@@ -216,7 +222,7 @@ func TestAuthorizeRedirectsOnlyRefusalsAfterTheRedirectURIIsKnown(t *testing.T) 
 			in := validAuthorizeInput()
 			in.StateParam = "opaque-state"
 			tt.mutate(&in)
-			_, err := Authorize(ctx, newAuthorizeDeps(false), in)
+			_, err := Authorize(ctx, newAuthorizeDeps(t, false), in)
 			var oauthErr *OAuthError
 			if !errors.As(err, &oauthErr) || oauthErr.Code != tt.wantCode {
 				t.Fatalf("err=%v, want %s", err, tt.wantCode)

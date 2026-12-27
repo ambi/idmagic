@@ -31,9 +31,9 @@ import (
 	"testing"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	authorizationmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/db_memory"
 	authorizationusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/usecases"
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -578,7 +578,7 @@ func TestResolvedClientIDMetadataDocumentIsCachedRegardlessOfHTTPCacheHeaders(t 
 func TestAuthorizationRequestRedirectURIMustBeListedInTheFetchedDocument(t *testing.T) {
 	host := newMetadataHost(t, validDocument)
 	repository, _ := host.resolution()
-	store := &countingRequestStore{AuthorizationRequestStore: authorizationmemory.NewAuthorizationRequestStore()}
+	store := &countingRequestStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
 	deps := authorizationusecases.AuthorizeDeps{ClientRepo: repository, RequestStore: store}
 
 	request := func(redirectURI string) authorizationusecases.AuthorizeRequestInput {
@@ -641,7 +641,7 @@ func TestCIMDLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 		}`
 	})
 	repository, _ := host.resolution()
-	store := &countingRequestStore{AuthorizationRequestStore: authorizationmemory.NewAuthorizationRequestStore()}
+	store := &countingRequestStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
 	deps := authorizationusecases.AuthorizeDeps{ClientRepo: repository, RequestStore: store}
 
 	request := func(redirectURI string) authorizationusecases.AuthorizeRequestInput {
@@ -689,7 +689,7 @@ func TestCIMDLoopbackRedirectURIMayUseAnyPort(t *testing.T) {
 // countingRequestStore は保存の回数を数える。拒否したリクエストが保存されて
 // いないことを、保存そのものの回数で読む。
 type countingRequestStore struct {
-	*authorizationmemory.AuthorizationRequestStore
+	*pgstore.AuthorizationRequestStore
 	saves atomic.Int64
 }
 

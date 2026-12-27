@@ -12,10 +12,9 @@ import (
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
-	"github.com/ambi/idmagic/idmagic/application"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
@@ -28,9 +27,9 @@ func (everyAssignment) CheckRelation(context.Context, accessports.RelationCheck)
 
 // newApprovedDeviceFixture は device_flow_test.go の newDeviceFixture と同様の
 // client/user を持ち、offline_access を含めて user_code 承認済みの device_code をあらかじめ用意する。
-func newApprovedDeviceFixture(t *testing.T, mcpResourceServerRepo *oauth2memory.McpResourceServerRepository) (deviceFixture, string) {
+func newApprovedDeviceFixture(t *testing.T, mcpResourceServerRepo *pgstore.McpResourceServerRepository) (deviceFixture, string) {
 	t.Helper()
-	f := newDeviceFixture()
+	f := newDeviceFixture(t)
 	f.deps.McpResourceServerRepo = mcpResourceServerRepo
 	f.deps.Narrower = ScopeNarrower{Servers: mcpResourceServerRepo, Relations: everyAssignment{}, Applications: everyApplication{}}
 
@@ -41,14 +40,14 @@ func newApprovedDeviceFixture(t *testing.T, mcpResourceServerRepo *oauth2memory.
 	if err != nil {
 		t.Fatalf("RequestDeviceAuthorization: %v", err)
 	}
-	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, application.NewMemoryModule().Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: out.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, now); err != nil {
+	if _, err := ApproveUserCode(testing_tenant.Default(context.Background()), f.verifyDeps, newApplicationModule(t).Gate(nil, nil, nil, nil), ApproveUserCodeInput{UserCode: out.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, now); err != nil {
 		t.Fatalf("ApproveUserCode: %v", err)
 	}
 	return f, out.DeviceCode
 }
 
 func TestExchangeDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *testing.T) {
-	f, deviceCode := newApprovedDeviceFixture(t, oauth2memory.NewMcpResourceServerRepository())
+	f, deviceCode := newApprovedDeviceFixture(t, pgstore.NewMcpResourceServerRepository(t))
 	_, err := ExchangeDeviceCode(testing_tenant.Default(context.Background()), f.deps, ExchangeDeviceCodeInput{
 		ClientID: "device-client", DeviceCode: deviceCode,
 		Resource: []string{"https://mcp.example.com/unknown"},
@@ -60,9 +59,9 @@ func TestExchangeDeviceCode_unregisteredResource_rejectedAsInvalidTarget(t *test
 func TestDeviceResourceDPoPPolicy(t *testing.T) {
 	for _, required := range []bool{true, false} {
 		t.Run(map[bool]string{true: "required", false: "bearer"}[required], func(t *testing.T) {
-			repo := oauth2memory.NewMcpResourceServerRepository()
+			repo := pgstore.NewMcpResourceServerRepository(t)
 			resource := "https://mcp.example.com/tools"
-			repo.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: resource, Scopes: []string{"openid"}, State: oauthdomain.McpResourceServerActive, DPoPRequired: &required})
+			repo.Seed(&oauthdomain.McpResourceServer{ID: pgstore.ID("tools"), Resource: resource, Scopes: []string{"openid"}, State: oauthdomain.McpResourceServerActive, DPoPRequired: &required})
 			f, code := newApprovedDeviceFixture(t, repo)
 			in := ExchangeDeviceCodeInput{ClientID: "device-client", DeviceCode: code, Resource: []string{resource}}
 			ctx := testing_tenant.Default(t.Context())
@@ -88,9 +87,9 @@ func TestDeviceResourceDPoPPolicy(t *testing.T) {
 }
 
 func TestExchangeDeviceCode_registeredResource_boundAudienceAndRefreshRecord(t *testing.T) {
-	repo := oauth2memory.NewMcpResourceServerRepository()
+	repo := pgstore.NewMcpResourceServerRepository(t)
 	repo.Seed(&oauthdomain.McpResourceServer{
-		ID: "rs-1", Resource: "https://mcp.example.com/tools", DPoPRequired: new(false),
+		ID: pgstore.ID("rs-1"), Resource: "https://mcp.example.com/tools", DPoPRequired: new(false),
 		Name: "Tools", Scopes: []string{"openid", "offline_access"}, State: oauthdomain.McpResourceServerActive,
 	})
 	f, deviceCode := newApprovedDeviceFixture(t, repo)
@@ -119,7 +118,7 @@ func TestExchangeDeviceCode_registeredResource_boundAudienceAndRefreshRecord(t *
 }
 
 func TestExchangeDeviceCode_noResource_unaffected(t *testing.T) {
-	f, deviceCode := newApprovedDeviceFixture(t, oauth2memory.NewMcpResourceServerRepository())
+	f, deviceCode := newApprovedDeviceFixture(t, pgstore.NewMcpResourceServerRepository(t))
 	out, err := ExchangeDeviceCode(testing_tenant.Default(context.Background()), f.deps, ExchangeDeviceCodeInput{
 		ClientID: "device-client", DeviceCode: deviceCode,
 	}, time.Now().UTC())

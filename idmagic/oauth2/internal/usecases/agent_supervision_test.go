@@ -6,7 +6,10 @@ import (
 	"testing"
 	"time"
 
+	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -36,7 +39,7 @@ func TestAgentRequiresHumanApproval(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			agent := &agentdomain.Agent{ID: "agent_1", Kind: tc.kind}
+			agent := &agentdomain.Agent{ID: pgstore.ID("agent_1"), Kind: tc.kind}
 			if got := oauthusecases.AgentRequiresHumanApproval(agent); got != tc.want {
 				t.Fatalf("kind %q: expected %v, got %v", tc.kind, tc.want, got)
 			}
@@ -60,26 +63,27 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 
 	seed := func(t *testing.T, kind idmdomain.AgentKind) (oauthusecases.AgentIssuanceDeps, *[]spec.DomainEvent) {
 		t.Helper()
-		agentRepo := idmanagement.NewMemoryModule().AgentRepo
-		if err := agentRepo.Save(context.Background(), &agentdomain.Agent{
-			ID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
-			Kind: kind, OwnerUserID: "owner_1", Status: idmdomain.AgentStatusActive,
-			CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatalf("seed agent: %v", err)
-		}
-		if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-			AgentID: "agent_1", ClientID: "agent_client", CreatedAt: now,
-		}); err != nil {
-			t.Fatalf("seed binding: %v", err)
-		}
-		userRepo := idmanagement.NewMemoryModule().UserRepo
-		if err := userRepo.Save(context.Background(), &userdomain.User{
-			ID: "owner_1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner_1",
+		module := idmanagement.NewPostgresModule(pgstore.DB(t))
+		agentRepo, userRepo := module.AgentRepo, module.UserRepo
+		pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client")
+		if err := userRepo.Save(ctx, &userdomain.User{
+			ID: pgstore.ID("owner_1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner_1",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},
 			CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed owner: %v", err)
+		}
+		if err := agentRepo.Save(ctx, &agentdomain.Agent{
+			ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
+			Kind: kind, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
+			CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatalf("seed agent: %v", err)
+		}
+		if _, err := agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
+			AgentID: pgstore.ID("agent_1"), ClientID: "agent_client", CreatedAt: now,
+		}); err != nil {
+			t.Fatalf("seed binding: %v", err)
 		}
 		events := &[]spec.DomainEvent{}
 		return oauthusecases.AgentIssuanceDeps{
@@ -102,14 +106,15 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected AgentApprovalRequired, got %T", (*events)[0])
 		}
-		if required.AgentID != "agent_1" || required.ClientID != "agent_client" ||
+		if required.AgentID != pgstore.ID("agent_1") || required.ClientID != "agent_client" ||
 			required.Kind != string(idmdomain.AgentKindSupervised) || required.GrantType != "client_credentials" {
 			t.Fatalf("audit event lost the grounds of the decision: %+v", required)
 		}
 	})
 
 	t.Run("UnknownKindRecordsTheValueAsRead", func(t *testing.T) {
-		deps, events := seed(t, idmdomain.AgentKind("mystery"))
+		deps, events := seed(t, idmdomain.AgentKindAutonomous)
+		deps.AgentRepo = unknownKindAgents{deps.AgentRepo}
 		if _, err := oauthusecases.ResolveIssuableAgentWithoutApproval(ctx, deps, "agent_client", "client_credentials", now); err == nil {
 			t.Fatal("expected an unknown kind to fail closed")
 		}
@@ -125,7 +130,7 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 		if err != nil {
 			t.Fatalf("expected an autonomous agent to be unaffected: %v", err)
 		}
-		if agent == nil || agent.ID != "agent_1" {
+		if agent == nil || agent.ID != pgstore.ID("agent_1") {
 			t.Fatalf("expected the bound agent, got %v", agent)
 		}
 		if len(*events) != 0 {
@@ -140,4 +145,16 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 			t.Fatalf("expected a client with no bound agent to be unaffected, got %v %v", agent, err)
 		}
 	})
+}
+
+// unknownKindAgents は、保存先が未知の区分をそのまま返した場合を作る。
+// PostgreSQL の保存先は読み取り時に未知の区分をエラーにするので、行を書いてもこの判定まで届かない。
+type unknownKindAgents struct{ agentports.AgentRepository }
+
+func (r unknownKindAgents) FindByClientID(ctx context.Context, tenantID, clientID string) (*agentdomain.Agent, error) {
+	agent, err := r.AgentRepository.FindByClientID(ctx, tenantID, clientID)
+	if agent != nil {
+		agent.Kind = "mystery"
+	}
+	return agent, err
 }

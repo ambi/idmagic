@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -41,7 +42,7 @@ func TestAuthorizationDetailsRefusalEmitsRejected(t *testing.T) {
 		}
 	}
 
-	authorizeDeps := newAuthorizeDeps(false)
+	authorizeDeps := newAuthorizeDeps(t, false)
 	authorizeDeps.AuthzDetailTypeRepo = types
 	authorizeDeps.Emit = record
 	authorize := func(raw, clientID string) error {
@@ -72,13 +73,13 @@ func TestAuthorizationDetailsRefusalEmitsRejected(t *testing.T) {
 		}
 	})
 
-	clientRepo := oauth2memory.NewClientRepository()
+	clientRepo := pgstore.NewClientRepository(t)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "par-client",
 		RedirectURIs: []string{"https://example.com/cb"}, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode},
 		ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode},
 	})
-	parDeps := PARDeps{ClientRepo: clientRepo, Store: oauth2memory.NewPARStore(), AuthzDetailTypeRepo: types, Emit: record}
+	parDeps := PARDeps{ClientRepo: clientRepo, Store: pgstore.NewPARStore(t), AuthzDetailTypeRepo: types, Emit: record}
 	push := func(raw string) error {
 		emitted = nil
 		_, err := PushAuthorizationRequest(ctx, parDeps, PARInput{

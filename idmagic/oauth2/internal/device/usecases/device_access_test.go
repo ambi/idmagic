@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	deviceports "github.com/ambi/idmagic/idmagic/oauth2/internal/device/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -22,36 +22,42 @@ func TestApproveUserCodeEnforcesApplicationAccess(t *testing.T) {
 	for _, condition := range []string{"unassigned", "disabled", "assigned", "hidden", "outside catalog", "assignment in another tenant"} {
 		t.Run(condition, func(t *testing.T) {
 			ctx := testing_tenant.Default(t.Context())
-			f := newDeviceFixture()
+			f := newDeviceFixture(t)
 			now := time.Now().UTC()
 			issued, err := RequestDeviceAuthorization(ctx, f.requestDeps, DeviceAuthorizationInput{ClientID: "device-client", Scope: "openid"}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
 			before, _ := f.verifyDeps.DeviceCodeStore.FindByUserCode(ctx, oauthdomain.NormalizeUserCode(issued.UserCode))
-			app := application.NewMemoryModule()
+			app := newApplicationModule(t)
 			record := &appdomain.Application{
-				TenantID: before.TenantID, ID: "app", Name: "Device", Kind: appdomain.ApplicationFederated,
+				TenantID: before.TenantID, ID: pgstore.ID("app"), Name: "Device", Kind: appdomain.ApplicationFederated,
 				Status: appdomain.ApplicationActive, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: before.ClientID}, CreatedAt: now, UpdatedAt: now,
 			}
 			if condition == "disabled" {
 				record.Status = appdomain.ApplicationDisabled
 			}
 			if condition != "outside catalog" {
-				if err := app.Repo.Save(ctx, record); err != nil {
+				if err := app.Repo.Create(ctx, record); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if condition != "unassigned" {
+			if condition != "unassigned" && condition != "outside catalog" {
 				assignment := &appdomain.ApplicationAssignment{
 					TenantID: before.TenantID, ApplicationID: record.ID,
-					SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "user", Visibility: appdomain.AssignmentVisible, CreatedAt: now,
+					SubjectType: appdomain.AssignmentSubjectUser, SubjectID: pgstore.ID("user"), Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 				}
 				if condition == "hidden" {
 					assignment.Visibility = appdomain.AssignmentHidden
 				}
 				if condition == "assignment in another tenant" {
-					assignment.TenantID = "other"
+					// 割り当てのテナントは Application から決まるので、別のテナントの Application に割り当てる。
+					foreign := *record
+					foreign.TenantID, foreign.ID = pgstore.ID("tenant-b"), pgstore.ID("foreign-app")
+					if err := app.Repo.Save(ctx, &foreign); err != nil {
+						t.Fatal(err)
+					}
+					assignment.TenantID, assignment.ApplicationID = foreign.TenantID, foreign.ID
 				}
 				if err := app.AssignmentRepo.Save(ctx, assignment); err != nil {
 					t.Fatal(err)
@@ -60,7 +66,7 @@ func TestApproveUserCodeEnforcesApplicationAccess(t *testing.T) {
 			var events []spec.DomainEvent
 			f.verifyDeps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
 			decision, err := ApproveUserCode(ctx, f.verifyDeps, app.Gate(nil, nil, nil, nil), ApproveUserCodeInput{
-				UserCode: issued.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}, ClientIP: "203.0.113.7",
+				UserCode: issued.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}, ClientIP: "203.0.113.7",
 			}, now)
 			wantAllowed := condition == "assigned" || condition == "hidden" || condition == "outside catalog"
 			if err != nil || decision.Allowed != wantAllowed {
@@ -78,7 +84,7 @@ func TestApproveUserCodeEnforcesApplicationAccess(t *testing.T) {
 				}
 				return
 			}
-			if after.State != spec.DeviceFlowApproved || after.UserID == nil || *after.UserID != "user" || len(events) != 1 || events[0].EventType() != "DeviceAuthorizationApproved" {
+			if after.State != spec.DeviceFlowApproved || after.UserID == nil || *after.UserID != pgstore.ID("user") || len(events) != 1 || events[0].EventType() != "DeviceAuthorizationApproved" {
 				t.Fatalf("approved record=%+v events=%v", after, events)
 			}
 			tokens, err := ExchangeDeviceCode(ctx, f.deps, ExchangeDeviceCodeInput{ClientID: "device-client", DeviceCode: issued.DeviceCode}, now)
@@ -101,31 +107,31 @@ func TestApproveUserCodeRefusesWhenAccessCannotBeEvaluated(t *testing.T) {
 	for _, condition := range []string{"missing gate", "gate failure", "foreign tenant", "expired"} {
 		t.Run(condition, func(t *testing.T) {
 			ctx := testing_tenant.Default(t.Context())
-			f := newDeviceFixture()
+			f := newDeviceFixture(t)
 			now := time.Now().UTC()
 			issued, err := RequestDeviceAuthorization(ctx, f.requestDeps, DeviceAuthorizationInput{ClientID: "device-client"}, now)
 			if err != nil {
 				t.Fatal(err)
 			}
 			before, _ := f.verifyDeps.DeviceCodeStore.FindByUserCode(ctx, oauthdomain.NormalizeUserCode(issued.UserCode))
-			var gate deviceports.ApplicationGate = application.NewMemoryModule().Gate(nil, nil, nil, nil)
+			var gate deviceports.ApplicationGate = newApplicationModule(t).Gate(nil, nil, nil, nil)
 			switch condition {
 			case "missing gate":
 				gate = nil
 			case "gate failure":
 				gate = failingApplicationGate{err: failure}
 			case "foreign tenant":
-				ctx = tenantContext("other")
+				ctx = tenantContext(pgstore.ID("tenant-b"))
 			case "expired":
 				now = now.Add(oauthdomain.DeviceCodeTTL + time.Second)
 			}
 			var events []spec.DomainEvent
 			f.verifyDeps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
-			decision, err := ApproveUserCode(ctx, f.verifyDeps, gate, ApproveUserCodeInput{UserCode: issued.UserCode, Authn: &authdomain.AuthenticationContext{UserID: "user"}}, now)
+			decision, err := ApproveUserCode(ctx, f.verifyDeps, gate, ApproveUserCodeInput{UserCode: issued.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user")}}, now)
 			if err == nil || decision.Allowed || (condition == "gate failure" && !errors.Is(err, failure)) {
 				t.Fatalf("decision=%+v err=%v", decision, err)
 			}
-			after, _ := f.verifyDeps.DeviceCodeStore.FindByUserCode(ctx, before.UserCode)
+			after, _ := f.verifyDeps.DeviceCodeStore.FindByUserCode(testing_tenant.Default(t.Context()), before.UserCode)
 			if !reflect.DeepEqual(before, after) || len(events) != 0 {
 				t.Fatalf("refused approval changed record=%+v events=%v", after, events)
 			}

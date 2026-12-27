@@ -7,15 +7,15 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-func secretClient(ctx context.Context, t *testing.T, repo *oauthmemory.OAuth2ClientRepository, now time.Time) *oauthdomain.OAuth2Client {
+func secretClient(ctx context.Context, t *testing.T, repo *pgstore.OAuth2ClientRepository, now time.Time) *oauthdomain.OAuth2Client {
 	t.Helper()
 	hash := oauthdomain.HashClientSecret("legacy-secret")
 	client := &oauthdomain.OAuth2Client{
-		TenantID: "default", ClientID: "client", ClientSecretHash: &hash,
+		TenantID: pgstore.DefaultTenant, ClientID: "client", ClientSecretHash: &hash,
 		ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
 		IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone,
@@ -28,12 +28,12 @@ func secretClient(ctx context.Context, t *testing.T, repo *oauthmemory.OAuth2Cli
 }
 
 func TestIssueClientSecretAddsExpiringCredentialWithoutChangingExisting(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 	legacy := oauthdomain.ClientSecretCredential{
-		ID: "legacy", ClientID: client.ClientID,
+		ID: pgstore.ID("legacy"), ClientID: client.ClientID,
 		SecretHash: *client.ClientSecretHash, CreatedAt: client.CreatedAt,
 	}
 	if err := repo.SaveClientSecretCredential(ctx, legacy); err != nil {
@@ -69,12 +69,12 @@ func TestIssueClientSecretAddsExpiringCredentialWithoutChangingExisting(t *testi
 }
 
 func TestIssueClientSecretValidatesExpiryAndActiveLimit(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
 
 	for _, days := range []int{0, 731} {
 		t.Run("invalid expiry", func(t *testing.T) {
-			repo := oauthmemory.NewClientRepository()
+			repo := pgstore.NewClientRepository(t)
 			client := secretClient(ctx, t, repo, now)
 			_, err := IssueClientSecret(ctx, AdminOAuth2ClientDeps{ClientRepo: repo}, IssueClientSecretInput{
 				ClientID: client.ClientID, ExpiresInDays: days, Now: now,
@@ -85,12 +85,12 @@ func TestIssueClientSecretValidatesExpiryAndActiveLimit(t *testing.T) {
 		})
 	}
 
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 	future := now.Add(time.Hour)
 	for _, id := range []string{"one", "two"} {
 		if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
-			ID: id, ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret(id),
+			ID: pgstore.ID(id), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret(id),
 			CreatedAt: now.Add(-time.Hour), ExpiresAt: &future,
 		}); err != nil {
 			t.Fatal(err)
@@ -105,9 +105,9 @@ func TestIssueClientSecretValidatesExpiryAndActiveLimit(t *testing.T) {
 }
 
 func TestIssueClientSecretBackfillsLegacyCredential(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 
 	result, err := IssueClientSecret(ctx, AdminOAuth2ClientDeps{ClientRepo: repo}, IssueClientSecretInput{
@@ -123,14 +123,12 @@ func TestIssueClientSecretBackfillsLegacyCredential(t *testing.T) {
 }
 
 func TestIssueClientSecretRejectsNonSecretClient(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 	client.TokenEndpointAuthMethod = oauthdomain.AuthMethodPrivateKeyJwt
-	if err := repo.Save(ctx, client); err != nil {
-		t.Fatal(err)
-	}
+	repo.Seed(client)
 
 	_, err := IssueClientSecret(ctx, AdminOAuth2ClientDeps{ClientRepo: repo}, IssueClientSecretInput{
 		ClientID: client.ClientID, ExpiresInDays: 90, Now: now,
@@ -141,12 +139,12 @@ func TestIssueClientSecretRejectsNonSecretClient(t *testing.T) {
 }
 
 func TestRevokeClientSecretIsScopedAndIdempotent(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	client := secretClient(ctx, t, repo, now)
 	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
-		ID: "old", ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"), CreatedAt: now.Add(-time.Hour),
+		ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"), CreatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +152,7 @@ func TestRevokeClientSecretIsScopedAndIdempotent(t *testing.T) {
 	deps := AdminOAuth2ClientDeps{ClientRepo: repo, Emit: func(event spec.DomainEvent) { events = append(events, event) }}
 
 	result, err := RevokeClientSecret(ctx, deps, RevokeClientSecretInput{
-		ActorUserID: "admin", ClientID: client.ClientID, CredentialID: "old", Now: now,
+		ActorUserID: "admin", ClientID: client.ClientID, CredentialID: pgstore.ID("old"), Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -166,12 +164,12 @@ func TestRevokeClientSecretIsScopedAndIdempotent(t *testing.T) {
 		t.Fatalf("events=%d, want 1", len(events))
 	}
 	event, ok := events[0].(*oauthdomain.ClientSecretRevoked)
-	if !ok || event.CredentialID != "old" || event.ClientID != client.ClientID {
+	if !ok || event.CredentialID != pgstore.ID("old") || event.ClientID != client.ClientID {
 		t.Fatalf("unexpected event: %#v", events[0])
 	}
 
 	if _, err := RevokeClientSecret(ctx, deps, RevokeClientSecretInput{
-		ActorUserID: "admin", ClientID: client.ClientID, CredentialID: "old", Now: now.Add(time.Minute),
+		ActorUserID: "admin", ClientID: client.ClientID, CredentialID: pgstore.ID("old"), Now: now.Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("idempotent revoke failed: %v", err)
 	}

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_memory"
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -22,15 +22,15 @@ func (f *stubFetcher) Fetch(_ context.Context, _ string) (*clientdomain.OAuth2Cl
 }
 
 func TestClientRepositoryWithCIMD_RegisteredClientTakesPriorityOverFetch(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	repo.Seed(&clientdomain.OAuth2Client{
-		TenantID: "default", ClientID: "registered-client",
+		TenantID: pgstore.DefaultTenant, ClientID: "registered-client",
 		GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode},
 	})
 	fetcher := &stubFetcher{}
 	decorated := &ClientRepositoryWithCIMD{OAuth2ClientRepository: repo, Fetcher: fetcher}
 
-	client, err := decorated.FindByID(t.Context(), "default", "registered-client")
+	client, err := decorated.FindByID(t.Context(), pgstore.DefaultTenant, "registered-client")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -43,11 +43,11 @@ func TestClientRepositoryWithCIMD_RegisteredClientTakesPriorityOverFetch(t *test
 }
 
 func TestClientRepositoryWithCIMD_NonURLUnknownClientIDReturnsNotFoundWithoutFetch(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	fetcher := &stubFetcher{}
 	decorated := &ClientRepositoryWithCIMD{OAuth2ClientRepository: repo, Fetcher: fetcher}
 
-	client, err := decorated.FindByID(t.Context(), "default", "unknown-opaque-id")
+	client, err := decorated.FindByID(t.Context(), pgstore.DefaultTenant, "unknown-opaque-id")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -61,7 +61,7 @@ func TestClientRepositoryWithCIMD_NonURLUnknownClientIDReturnsNotFoundWithoutFet
 
 //spec:covers REQ-OAUTH2-118: 許可のない URL は取得せず、未知の client_id として拒否のイベントを発行すること
 func TestClientRepositoryWithCIMD_UnallowedURLIsRejectedWithoutFetch(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	const url = "https://app.example.com/oauth/client-metadata.json"
 	fetcher := &stubFetcher{client: &clientdomain.OAuth2Client{ClientID: url}}
 	var emitted []spec.DomainEvent
@@ -70,7 +70,7 @@ func TestClientRepositoryWithCIMD_UnallowedURLIsRejectedWithoutFetch(t *testing.
 		Emit: func(e spec.DomainEvent) { emitted = append(emitted, e) },
 	}
 
-	client, err := decorated.FindByID(t.Context(), "default", url)
+	client, err := decorated.FindByID(t.Context(), pgstore.DefaultTenant, url)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -90,11 +90,11 @@ func TestClientRepositoryWithCIMD_UnallowedURLIsRejectedWithoutFetch(t *testing.
 
 //spec:covers REQ-OAUTH2-118: 許可した URL は文書から解決し、スコープの上限とアプリケーションを許可の行から得ること
 func TestClientRepositoryWithCIMD_AllowedURLResolvesDocumentUnderAdministratorScope(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	const url = "https://app.example.com/oauth/client-metadata.json"
 	repo.Seed(&clientdomain.OAuth2Client{
-		TenantID: "tenant-a", ClientID: url, MetadataDocument: true,
-		Scope: "mcp offline_access", ApplicationID: "app-1",
+		TenantID: pgstore.ID("tenant-a"), ClientID: url, MetadataDocument: true,
+		Scope: "mcp offline_access", ApplicationID: pgstore.ID("app-1"),
 	})
 	resolved := &clientdomain.OAuth2Client{
 		ClientID: url, Scope: "openid admin:users",
@@ -108,7 +108,7 @@ func TestClientRepositoryWithCIMD_AllowedURLResolvesDocumentUnderAdministratorSc
 		Emit: func(e spec.DomainEvent) { emitted = append(emitted, e) },
 	}
 
-	client, err := decorated.FindByID(t.Context(), "tenant-a", url)
+	client, err := decorated.FindByID(t.Context(), pgstore.ID("tenant-a"), url)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestClientRepositoryWithCIMD_AllowedURLResolvesDocumentUnderAdministratorSc
 	if client.Scope != "mcp offline_access" {
 		t.Errorf("Scope = %q, want the administrator's ceiling, not the document's", client.Scope)
 	}
-	if client.ApplicationID != "app-1" || client.TenantID != "tenant-a" || !client.MetadataDocument {
+	if client.ApplicationID != pgstore.ID("app-1") || client.TenantID != pgstore.ID("tenant-a") || !client.MetadataDocument {
 		t.Errorf("ApplicationID=%q TenantID=%q MetadataDocument=%v, want the allowance's values",
 			client.ApplicationID, client.TenantID, client.MetadataDocument)
 	}
@@ -140,9 +140,9 @@ func TestClientRepositoryWithCIMD_AllowedURLResolvesDocumentUnderAdministratorSc
 }
 
 func TestClientRepositoryWithCIMD_FetchFailureIsTreatedAsNotFound(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	const url = "https://app.example.com/oauth/client-metadata.json"
-	repo.Seed(&clientdomain.OAuth2Client{TenantID: "default", ClientID: url, ApplicationID: "allowed-application", MetadataDocument: true, Scope: "mcp"})
+	repo.Seed(&clientdomain.OAuth2Client{TenantID: pgstore.DefaultTenant, ClientID: url, ApplicationID: pgstore.ID("allowed-application"), MetadataDocument: true, Scope: "mcp"})
 	fetcher := &stubFetcher{err: errors.New("fetch client id metadata document: status 404")}
 	var emitted []spec.DomainEvent
 	decorated := &ClientRepositoryWithCIMD{
@@ -150,7 +150,7 @@ func TestClientRepositoryWithCIMD_FetchFailureIsTreatedAsNotFound(t *testing.T) 
 		Emit: func(e spec.DomainEvent) { emitted = append(emitted, e) },
 	}
 
-	client, err := decorated.FindByID(t.Context(), "default", url)
+	client, err := decorated.FindByID(t.Context(), pgstore.DefaultTenant, url)
 	if err != nil {
 		t.Fatalf("expected fetch failure to surface as not-found (nil, nil), got error: %v", err)
 	}
@@ -166,11 +166,11 @@ func TestClientRepositoryWithCIMD_FetchFailureIsTreatedAsNotFound(t *testing.T) 
 }
 
 func TestClientRepositoryWithCIMD_EmbeddedMethodsDelegateUnchanged(t *testing.T) {
-	repo := oauth2memory.NewClientRepository()
-	repo.Seed(&clientdomain.OAuth2Client{TenantID: "default", ClientID: "c1"})
+	repo := pgstore.NewClientRepository(t)
+	repo.Seed(&clientdomain.OAuth2Client{TenantID: pgstore.DefaultTenant, ClientID: "c1"})
 	decorated := &ClientRepositoryWithCIMD{OAuth2ClientRepository: repo, Fetcher: &stubFetcher{}}
 
-	all, err := decorated.FindAll(t.Context(), "default")
+	all, err := decorated.FindAll(t.Context(), pgstore.DefaultTenant)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}

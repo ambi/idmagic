@@ -12,17 +12,17 @@ import (
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
 func TestDeleteAdminOAuth2ClientRejectsApplicationOwnedClient(t *testing.T) {
-	ctx := tenantContext("acme")
-	repo := oauth2memory.NewClientRepository()
+	ctx := tenantContext(pgstore.ID("acme"))
+	repo := pgstore.NewClientRepository(t)
 	repo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: "acme", ClientID: "client-1", ApplicationID: "app-1",
+		TenantID: pgstore.ID("acme"), ClientID: "client-1", ApplicationID: pgstore.ID("app-1"),
 		ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 	})
@@ -35,7 +35,7 @@ func TestDeleteAdminOAuth2ClientRejectsApplicationOwnedClient(t *testing.T) {
 
 func TestAdminOAuth2Client(t *testing.T) {
 	ctx := tenantContext(tenancydomain.DefaultTenantID)
-	clientRepo := oauth2memory.NewClientRepository()
+	clientRepo := pgstore.NewClientRepository(t)
 	var emitted []spec.DomainEvent
 	emitFunc := func(e spec.DomainEvent) {
 		emitted = append(emitted, e)
@@ -145,7 +145,7 @@ func TestAdminOAuth2Client(t *testing.T) {
 		// 別テナントからは同じ client を更新できない。所有権の確認が抜けると、
 		// テナント境界を越えた設定変更がそのまま通ってしまう。
 		otherTenant := tenantports.WithTenant(ctx, &tenancydomain.Tenant{
-			ID: "another-tenant", DisplayName: "another-tenant",
+			ID: pgstore.ID("another-tenant"), DisplayName: "another-tenant",
 			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
 		}, "https://idp.example/realms/another-tenant", "/realms/another-tenant")
 		if _, err := UpdateAdminOAuth2Client(otherTenant, deps, upIn); !errors.Is(err, ErrClientNotFound) {

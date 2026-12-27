@@ -12,10 +12,10 @@ import (
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
-	clientmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_memory"
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -70,7 +70,7 @@ func testClient(id string) *clientdomain.OAuth2Client {
 //spec:covers REQ-OAUTH2-025, EX-OAUTH2-025-01: ローカルログアウト後に、backchannel_logout_uri を登録した参加済み RP ごとの LogoutNotification とジョブを作る。
 func TestStartBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "https://idp.example", "/realms/default")
-	clients := clientmemory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	first := testClient("00000000-0000-4000-8000-000000000001")
 	first.BackChannelLogoutURI = new("https://rp-1.example/logout")
 	second := testClient("00000000-0000-4000-8000-000000000002")
@@ -114,7 +114,7 @@ func TestStartBackChannelLogout_REQ_OAUTH2_025(t *testing.T) {
 //spec:covers OIDC-BACKCHANNEL-REPLAY: 1 度のログアウトが作る通知どうしで jti が重複せず、
 func TestStartBackChannelLogoutIssuesUniqueJTI_OIDC_BACKCHANNEL_REPLAY(t *testing.T) {
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "https://idp.example", "/realms/default")
-	clients := clientmemory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	sessions := &clientSessionStore{}
 	for _, id := range []string{"00000000-0000-4000-8000-000000000001", "00000000-0000-4000-8000-000000000002"} {
 		client := testClient(id)
@@ -144,7 +144,7 @@ func TestStartBackChannelLogoutIssuesUniqueJTI_OIDC_BACKCHANNEL_REPLAY(t *testin
 
 //spec:covers OIDC-FRONTCHANNEL-IFRAME, OIDC-FRONTCHANNEL-SESSION-PARAMETERS: session_required に従って RP iframe の送信先を算出する。
 func TestFrontChannelLogoutTargets_OIDC_FRONTCHANNEL_IFRAME(t *testing.T) {
-	clients := clientmemory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	withSession := testClient("00000000-0000-4000-8000-000000000001")
 	withSession.FrontChannelLogoutURI = new("https://rp.example/logout?existing=value")
 	withSession.FrontChannelLogoutSessionRequired = true
@@ -250,7 +250,7 @@ func TestBackChannelLogoutRedeliveredJobDoesNotResendTheNotification(t *testing.
 	}
 	jobs := jobsmodule.NewJobRepository()
 	dedupKey := "logout-notification:notification-1"
-	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}).Enqueue(ctx, jobsports.EnqueueInput{
+	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}).Enqueue(ctx, jobsports.EnqueueInput{
 		TenantID: tenancydomain.DefaultTenantID, Kind: logoutdomain.KindBackChannelLogoutDelivery, Params: params, DedupKey: &dedupKey,
 	}, time.Now().UTC())
 	if err != nil {

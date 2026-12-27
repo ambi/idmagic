@@ -5,10 +5,9 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
@@ -21,8 +20,10 @@ import (
 // re-revoke) must not double-decrement.
 func TestRevokeConsent_decrementsQuotaUsage(t *testing.T) {
 	ctx := tenantContext(tenancydomain.DefaultTenantID)
-	consentRepo := oauth2memory.NewConsentRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	consentRepo := pgstore.NewConsentRepository(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-1"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-1")
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	now := time.Date(2026, 7, 5, 12, 0, 0, 0, time.UTC)
 	limit := 1
 	if err := quotaRepo.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Consents: &limit}); err != nil {
@@ -32,14 +33,14 @@ func TestRevokeConsent_decrementsQuotaUsage(t *testing.T) {
 		t.Fatalf("seed usage: %v", err)
 	}
 	if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "user-1", ClientID: "client-1", Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
+		UserID: pgstore.ID("user-1"), ClientID: "client-1", Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.Add(365 * 24 * time.Hour),
 	}); err != nil {
 		t.Fatalf("seed consent: %v", err)
 	}
 	deps := ConsentDeps{ConsentRepo: consentRepo, QuotaRepo: quotaRepo}
 
-	if err := RevokeConsent(ctx, deps, "admin-1", "user-1", "client-1", now); err != nil {
+	if err := RevokeConsent(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-1"), "client-1", now); err != nil {
 		t.Fatal(err)
 	}
 	if err := quotaRepo.CheckAndIncrement(ctx, tenancydomain.DefaultTenantID, tenancydomain.ResourceConsents, 1); err != nil {
@@ -47,7 +48,7 @@ func TestRevokeConsent_decrementsQuotaUsage(t *testing.T) {
 	}
 
 	// 冪等な再 Revoke は二重減算しない (usage は 1 のまま = 上限に達している)。
-	if err := RevokeConsent(ctx, deps, "admin-1", "user-1", "client-1", now); err != nil {
+	if err := RevokeConsent(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-1"), "client-1", now); err != nil {
 		t.Fatal(err)
 	}
 	if err := quotaRepo.CheckAndIncrement(ctx, tenancydomain.DefaultTenantID, tenancydomain.ResourceConsents, 1); err == nil {
@@ -57,7 +58,9 @@ func TestRevokeConsent_decrementsQuotaUsage(t *testing.T) {
 
 func TestAdminConsents(t *testing.T) {
 	ctx := tenantContext(tenancydomain.DefaultTenantID)
-	consentRepo := oauth2memory.NewConsentRepository()
+	consentRepo := pgstore.NewConsentRepository(t)
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("user-1"))
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-1")
 	var emitted []spec.DomainEvent
 	emitFunc := func(e spec.DomainEvent) {
 		emitted = append(emitted, e)
@@ -82,11 +85,13 @@ func TestAdminConsents(t *testing.T) {
 
 		// 1つ保存
 		consent := &oauthdomain.Consent{
-			UserID:   "user-1",
+			UserID:   pgstore.ID("user-1"),
 			ClientID: "client-1",
-			Scopes:   []string{"openid"},
+			Scopes:   []string{"openid"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 		}
-		_ = consentRepo.Save(ctx, tenancydomain.DefaultTenantID, consent)
+		if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, consent); err != nil {
+			t.Fatal(err)
+		}
 
 		list, err = ListConsents(ctx, deps, "", "", 100)
 		if err != nil {
@@ -95,23 +100,23 @@ func TestAdminConsents(t *testing.T) {
 		if len(list) != 1 {
 			t.Fatalf("expected 1 consent, got %d", len(list))
 		}
-		if list[0].UserID != "user-1" {
+		if list[0].UserID != pgstore.ID("user-1") {
 			t.Errorf("expected UserID 'user-1', got %q", list[0].UserID)
 		}
 	})
 
 	t.Run("GetConsent", func(t *testing.T) {
 		// 正常
-		consent, err := GetConsent(ctx, deps, "user-1", "client-1")
+		consent, err := GetConsent(ctx, deps, pgstore.ID("user-1"), "client-1")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if consent.UserID != "user-1" || consent.ClientID != "client-1" {
+		if consent.UserID != pgstore.ID("user-1") || consent.ClientID != "client-1" {
 			t.Errorf("mismatched consent values: %+v", consent)
 		}
 
 		// 存在しない
-		_, err = GetConsent(ctx, deps, "user-none", "client-none")
+		_, err = GetConsent(ctx, deps, pgstore.ID("user-none"), "client-none")
 		if !errors.Is(err, ErrConsentNotFound) {
 			t.Errorf("expected ErrConsentNotFound, got %v", err)
 		}
@@ -120,13 +125,13 @@ func TestAdminConsents(t *testing.T) {
 	t.Run("RevokeConsent", func(t *testing.T) {
 		emitted = nil
 		// 正常Revoke
-		err := RevokeConsent(ctx, deps, "admin-1", "user-1", "client-1", now)
+		err := RevokeConsent(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-1"), "client-1", now)
 		if err != nil {
 			t.Fatal(err)
 		}
 
 		// 状態が Revoked に変化していることの確認
-		consent, err := GetConsent(ctx, deps, "user-1", "client-1")
+		consent, err := GetConsent(ctx, deps, pgstore.ID("user-1"), "client-1")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -145,12 +150,12 @@ func TestAdminConsents(t *testing.T) {
 		if !ok {
 			t.Fatalf("expected ConsentRevokedEvent, got %T", emitted[0])
 		}
-		if ev.ActorUserID != "admin-1" || ev.UserID != "user-1" || ev.ClientID != "client-1" {
+		if ev.ActorUserID != pgstore.ID("admin-1") || ev.UserID != pgstore.ID("user-1") || ev.ClientID != "client-1" {
 			t.Errorf("unexpected event content: %+v", ev)
 		}
 
 		// 存在しないConsentのRevokeはErrConsentNotFoundになる
-		err = RevokeConsent(ctx, deps, "admin-1", "user-none", "client-none", now)
+		err = RevokeConsent(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-none"), "client-none", now)
 		if !errors.Is(err, ErrConsentNotFound) {
 			t.Errorf("expected ErrConsentNotFound for non-existing consent, got %v", err)
 		}

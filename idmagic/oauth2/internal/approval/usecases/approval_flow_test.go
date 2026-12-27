@@ -10,12 +10,12 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	approvalmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/db_memory"
 	approvalusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/usecases"
 	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
@@ -28,7 +28,6 @@ import (
 
 //spec:covers REQ-OAUTH2-041: CIBA requires exactly one hint and an openid scope.
 func TestValidateStartApprovalInputRejectsMalformedCIBARequest(t *testing.T) {
-	t.Parallel()
 	tests := []approvalusecases.StartApprovalInput{
 		{LoginHint: "alice", Scope: "profile"},
 		{Scope: "openid"},
@@ -51,22 +50,23 @@ func (n *recordingNotifier) Notify(_ context.Context, notification notificationp
 }
 
 func TestStartApprovalNotificationUsesFallbacksWithoutAgentOrBindingMessage(t *testing.T) {
-	t.Parallel()
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
-	clientRepo := oauthmemory.NewClientRepository()
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("tenant-a")}, "", "")
+	clientRepo := pgstore.NewClientRepository(t)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: "tenant-a", ClientID: "demo-client", ClientType: spec.ClientConfidential,
+		TenantID: pgstore.ID("tenant-a"), ClientID: "demo-client", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid",
 	})
 	email := "alice@example.com"
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "alice-id", TenantID: "tenant-a", PreferredUsername: "alice", Email: &email,
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("alice-id"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice", Email: &email,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	notifier := &recordingNotifier{}
 	_, err := approvalusecases.StartApproval(ctx, approvalusecases.StartApprovalDeps{
-		ClientRepo: clientRepo, UserRepo: userRepo, Store: approvalmemory.NewApprovalRequestStore(),
+		ClientRepo: clientRepo, UserRepo: userRepo, Store: pgstore.NewApprovalRequestStore(t),
 		Notifier: notifier, ApprovalURL: "https://idp.example/account/approvals",
 	}, approvalusecases.StartApprovalInput{ClientID: "demo-client", LoginHint: "alice", Scope: "openid"}, time.Now().UTC())
 	if err != nil {
@@ -103,7 +103,7 @@ func (*recordingTokenIssuer) IDTokenTTLSeconds() int     { return 300 }
 
 type approvalFixture struct {
 	ctx          context.Context
-	store        *approvalmemory.ApprovalRequestStore
+	store        *pgstore.ApprovalRequestStore
 	startDeps    approvalusecases.StartApprovalDeps
 	exchangeDeps approvalusecases.ExchangeApprovalDeps
 	issuer       *recordingTokenIssuer
@@ -112,33 +112,35 @@ type approvalFixture struct {
 
 func newApprovalFixture(t *testing.T) approvalFixture {
 	t.Helper()
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
-	clientRepo := oauthmemory.NewClientRepository()
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("tenant-a")}, "", "")
+	clientRepo := pgstore.NewClientRepository(t)
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: "tenant-a", ClientID: "agent-app", ClientType: spec.ClientConfidential,
+		TenantID: pgstore.ID("tenant-a"), ClientID: "agent-app", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid payments.write",
 	})
 	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: "tenant-a", ClientID: "other-app", ClientType: spec.ClientConfidential,
+		TenantID: pgstore.ID("tenant-a"), ClientID: "other-app", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid",
 	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "alice-id", TenantID: "tenant-a", PreferredUsername: "alice",
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("alice-id"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice",
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
-	store := approvalmemory.NewApprovalRequestStore()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store := pgstore.NewApprovalRequestStore(t)
 	issuer := &recordingTokenIssuer{}
 	detailTypes := oauthmemory.NewAuthorizationDetailTypeRepository()
 	detailTypes.Seed(&oauthdomain.AuthorizationDetailType{
-		TenantID: "tenant-a", Type: "payment_initiation", State: oauthdomain.DetailTypeEnabled,
+		TenantID: pgstore.ID("tenant-a"), Type: "payment_initiation", State: oauthdomain.DetailTypeEnabled,
 		Schema: oauthdomain.AuthorizationDetailsSchema{}, DisplayTemplate: "Payment request",
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	})
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
 	agent := &agentdomain.Agent{
-		ID: "agent-1", TenantID: "tenant-a", Name: "Expense Agent",
-		Kind: idmdomain.AgentKindSupervised, OwnerUserID: "alice-id",
+		ID: pgstore.ID("agent-1"), TenantID: pgstore.ID("tenant-a"), Name: "Expense Agent",
+		Kind: idmdomain.AgentKindSupervised, OwnerUserID: pgstore.ID("alice-id"),
 		Status: idmdomain.AgentStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := agentRepo.Save(ctx, agent); err != nil {
@@ -182,11 +184,11 @@ func TestApprovalFlowPollingDecisionAndReplay(t *testing.T) {
 	if _, err := approvalusecases.ExchangeApproval(f.ctx, f.exchangeDeps, exchange, t0.Add(time.Second)); approvalOAuthErrorCode(err) != "slow_down" {
 		t.Fatalf("fast poll: %v", err)
 	}
-	records, err := f.store.ListPendingForUser(f.ctx, "alice-id", time.Now().UTC())
+	records, err := f.store.ListPendingForUser(f.ctx, pgstore.ID("alice-id"), time.Now().UTC())
 	if err != nil || len(records) != 1 {
 		t.Fatalf("pending records = %d, err = %v", len(records), err)
 	}
-	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, "alice-id", records[0].ID, true, t0.Add(2*time.Second)); err != nil {
+	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, pgstore.ID("alice-id"), records[0].ID, true, t0.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	result, err := approvalusecases.ExchangeApproval(f.ctx, f.exchangeDeps, exchange, t0.Add(11*time.Second))
@@ -196,7 +198,7 @@ func TestApprovalFlowPollingDecisionAndReplay(t *testing.T) {
 	if result.AccessToken == "" || result.IDToken == "" || result.Scope != "openid payments.write" {
 		t.Fatalf("unexpected token response: %+v", result)
 	}
-	if f.issuer.accessInput.Sub != "alice-id" || f.issuer.accessInput.AgentID != "" || !slices.Equal(f.issuer.accessInput.AgentChain, []string{"agent-1"}) || len(f.issuer.accessInput.AuthorizationDetails) != 1 {
+	if f.issuer.accessInput.Sub != pgstore.ID("alice-id") || f.issuer.accessInput.AgentID != "" || !slices.Equal(f.issuer.accessInput.AgentChain, []string{pgstore.ID("agent-1")}) || len(f.issuer.accessInput.AuthorizationDetails) != 1 {
 		t.Fatalf("unexpected access token input: %+v", f.issuer.accessInput)
 	}
 	if _, err := approvalusecases.ExchangeApproval(f.ctx, f.exchangeDeps, exchange, t0.Add(12*time.Second)); approvalOAuthErrorCode(err) != "invalid_grant" {
@@ -227,8 +229,8 @@ func TestApprovalExchangeRejectsDeniedRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, _ := f.store.ListPendingForUser(f.ctx, "alice-id", time.Now().UTC())
-	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, "alice-id", records[0].ID, false, t0.Add(time.Second)); err != nil {
+	records, _ := f.store.ListPendingForUser(f.ctx, pgstore.ID("alice-id"), time.Now().UTC())
+	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, pgstore.ID("alice-id"), records[0].ID, false, t0.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	_, err = approvalusecases.ExchangeApproval(f.ctx, f.exchangeDeps, approvalusecases.ExchangeApprovalInput{
@@ -259,11 +261,11 @@ func TestApprovalExchangeFailsClosedAfterAgentKill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, _ := f.store.ListPendingForUser(f.ctx, "alice-id", time.Now().UTC())
-	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, "alice-id", records[0].ID, true, t0.Add(time.Second)); err != nil {
+	records, _ := f.store.ListPendingForUser(f.ctx, pgstore.ID("alice-id"), time.Now().UTC())
+	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, pgstore.ID("alice-id"), records[0].ID, true, t0.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	agent, err := f.agentRepo.FindByID(f.ctx, "tenant-a", "agent-1")
+	agent, err := f.agentRepo.FindByID(f.ctx, pgstore.ID("tenant-a"), pgstore.ID("agent-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,7 +298,7 @@ func TestApprovalExchangeRejectsOtherClientAndTenant(t *testing.T) {
 	}, t0); approvalOAuthErrorCode(err) != "invalid_grant" {
 		t.Fatalf("other client: %v", err)
 	}
-	otherTenant := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-b"}, "", "")
+	otherTenant := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("tenant-b")}, "", "")
 	if _, err := approvalusecases.ExchangeApproval(otherTenant, f.exchangeDeps, approvalusecases.ExchangeApprovalInput{
 		ClientID: "agent-app", AuthReqID: started.AuthReqID,
 	}, t0); approvalOAuthErrorCode(err) != "invalid_grant" {
@@ -314,8 +316,8 @@ func TestApprovalExchangeConcurrentConsume(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	records, _ := f.store.ListPendingForUser(f.ctx, "alice-id", time.Now().UTC())
-	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, "alice-id", records[0].ID, true, t0.Add(time.Second)); err != nil {
+	records, _ := f.store.ListPendingForUser(f.ctx, pgstore.ID("alice-id"), time.Now().UTC())
+	if err := approvalusecases.DecideApproval(f.ctx, f.store, nil, pgstore.ID("alice-id"), records[0].ID, true, t0.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
 

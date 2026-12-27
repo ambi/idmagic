@@ -1,7 +1,6 @@
 package usecases_test
 
 import (
-	"context"
 	"encoding/json"
 	"reflect"
 	"testing"
@@ -11,6 +10,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -24,16 +24,18 @@ func TestRejectAgentClientWithoutKeyProof(t *testing.T) {
 	ctx := tenantContext(tenancydomain.DefaultTenantID)
 	now := time.Now().UTC()
 
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	if err := agentRepo.Save(context.Background(), &agentdomain.Agent{
-		ID: "agent_1", TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner_1", Status: idmdomain.AgentStatusActive,
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent_client")
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("owner_1"))
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	if err := agentRepo.Save(ctx, &agentdomain.Agent{
+		ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
+		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
-	if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: "agent_1", ClientID: "agent_client", CreatedAt: now,
+	if _, err := agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
+		AgentID: pgstore.ID("agent_1"), ClientID: "agent_client", CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed binding: %v", err)
 	}
@@ -99,7 +101,7 @@ func TestRejectAgentClientWithoutKeyProof(t *testing.T) {
 				t.Fatalf("event=%T, want *AgentClientAuthenticationRejected", events[0])
 			}
 			want := oauthdomain.AgentClientAuthenticationRejected{
-				At: now, TenantID: tenancydomain.DefaultTenantID, AgentID: "agent_1", ClientID: "agent_client",
+				At: now, TenantID: tenancydomain.DefaultTenantID, AgentID: pgstore.ID("agent_1"), ClientID: "agent_client",
 				TokenEndpointAuthMethod: string(tc.method), GrantType: "client_credentials",
 			}
 			if *rejected != want {
@@ -116,7 +118,7 @@ func TestRejectAgentClientWithoutKeyProof(t *testing.T) {
 				t.Fatal(err)
 			}
 			wantPayload := map[string]any{
-				"tenantId": tenancydomain.DefaultTenantID, "agentId": "agent_1", "clientId": "agent_client",
+				"tenantId": tenancydomain.DefaultTenantID, "agentId": pgstore.ID("agent_1"), "clientId": "agent_client",
 				"tokenEndpointAuthMethod": string(tc.method), "grantType": "client_credentials",
 			}
 			if !reflect.DeepEqual(payload, wantPayload) {

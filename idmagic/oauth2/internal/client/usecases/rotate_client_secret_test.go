@@ -6,20 +6,20 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
 func TestRotateClientSecretReplacesCurrentCredentialWithOverlap(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC)
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	oldHash := oauthdomain.HashClientSecret("old")
-	client := &oauthdomain.OAuth2Client{TenantID: "default", ClientID: "client", ClientSecretHash: &oldHash, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now}
+	client := &oauthdomain.OAuth2Client{TenantID: pgstore.DefaultTenant, ClientID: "client", ClientSecretHash: &oldHash, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now}
 	if err := repo.Save(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: "old", ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
+	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -43,16 +43,16 @@ func TestRotateClientSecretReplacesCurrentCredentialWithOverlap(t *testing.T) {
 }
 
 func TestRotateClientSecretRejectsWhenTwoCredentialsAreActive(t *testing.T) {
-	ctx := tenantContext("default")
+	ctx := tenantContext(pgstore.DefaultTenant)
 	now := time.Date(2026, 7, 18, 12, 0, 0, 0, time.UTC)
-	repo := oauthmemory.NewClientRepository()
+	repo := pgstore.NewClientRepository(t)
 	oldHash := oauthdomain.HashClientSecret("old")
-	client := &oauthdomain.OAuth2Client{TenantID: "default", ClientID: "client", ClientSecretHash: &oldHash, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now}
+	client := &oauthdomain.OAuth2Client{TenantID: pgstore.DefaultTenant, ClientID: "client", ClientSecretHash: &oldHash, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, IDTokenSignedResponseAlg: "PS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now}
 	if err := repo.Save(ctx, client); err != nil {
 		t.Fatal(err)
 	}
 	for _, credentialID := range []string{"first", "second"} {
-		if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: credentialID, ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
+		if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{ID: pgstore.ID(credentialID), ClientID: client.ClientID, SecretHash: oldHash, CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}

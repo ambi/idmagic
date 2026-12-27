@@ -8,7 +8,7 @@ import (
 
 	consentports "github.com/ambi/idmagic/idmagic/oauth2/consent/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -25,7 +25,7 @@ func (failConsentSave) Save(context.Context, string, *oauthdomain.Consent) error
 }
 
 // quotaTenantID は使用量を観測するテストのテナントである。
-const quotaTenantID = "acme"
+var quotaTenantID = pgstore.ID("acme")
 
 func consentsUsage(t *testing.T, repo tenantports.QuotaRepository) int {
 	t.Helper()
@@ -38,16 +38,16 @@ func consentsUsage(t *testing.T, repo tenantports.QuotaRepository) int {
 
 //spec:covers REQ-TENANCY-050: 保存に失敗した同意の付与は consents の使用量を残さない。
 func TestGrantConsentReleasesQuotaWhenSaveFails(t *testing.T) {
-	const tenantID = quotaTenantID
+	tenantID := quotaTenantID
 	ctx := tenantContext(tenantID)
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	deps := ConsentDeps{
-		ConsentRepo: failConsentSave{ConsentRepository: oauth2memory.NewConsentRepository()},
+		ConsentRepo: failConsentSave{ConsentRepository: pgstore.NewConsentRepository(t)},
 		QuotaRepo:   quotaRepo,
 	}
 	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 	if _, err := GrantConsent(ctx, deps, tenantID, ConsentGrant{
-		UserID: "alice", ClientID: "app", Scopes: []string{"openid"},
+		UserID: pgstore.ID("alice"), ClientID: "app", Scopes: []string{"openid"},
 	}, now); !errors.Is(err, errConsentSave) {
 		t.Fatalf("GrantConsent with a failing save = %v, want %v", err, errConsentSave)
 	}
@@ -59,14 +59,16 @@ func TestGrantConsentReleasesQuotaWhenSaveFails(t *testing.T) {
 // 保存は (テナント, 利用者, クライアント) の upsert なので、付与済みの同意の再付与は使用量を増やさず、
 // 撤回済みの同意の再付与は一つ使う。
 func TestGrantConsentConsumesQuotaOnlyForNewOrRevokedConsents(t *testing.T) {
-	const tenantID = quotaTenantID
+	tenantID := quotaTenantID
 	ctx := tenantContext(tenantID)
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
-	deps := ConsentDeps{ConsentRepo: oauth2memory.NewConsentRepository(), QuotaRepo: quotaRepo}
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
+	deps := ConsentDeps{ConsentRepo: pgstore.NewConsentRepository(t), QuotaRepo: quotaRepo}
+	pgstore.SeedUsers(t, tenantID, pgstore.ID("alice"))
+	pgstore.SeedClients(t, tenantID, "app")
 	now := time.Date(2026, 11, 13, 9, 0, 0, 0, time.UTC)
 	grant := func(scopes ...string) {
 		t.Helper()
-		if _, err := GrantConsent(ctx, deps, tenantID, ConsentGrant{UserID: "alice", ClientID: "app", Scopes: scopes}, now); err != nil {
+		if _, err := GrantConsent(ctx, deps, tenantID, ConsentGrant{UserID: pgstore.ID("alice"), ClientID: "app", Scopes: scopes}, now); err != nil {
 			t.Fatalf("GrantConsent: %v", err)
 		}
 	}
@@ -76,7 +78,7 @@ func TestGrantConsentConsumesQuotaOnlyForNewOrRevokedConsents(t *testing.T) {
 	if got := consentsUsage(t, quotaRepo); got != 1 {
 		t.Fatalf("consents usage after re-consenting a granted consent = %d, want 1", got)
 	}
-	if err := RevokeConsent(ctx, deps, "operator", "alice", "app", now); err != nil {
+	if err := RevokeConsent(ctx, deps, pgstore.ID("operator"), pgstore.ID("alice"), "app", now); err != nil {
 		t.Fatalf("RevokeConsent: %v", err)
 	}
 	grant("openid")

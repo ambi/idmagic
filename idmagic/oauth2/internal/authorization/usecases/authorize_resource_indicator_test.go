@@ -5,19 +5,21 @@ import (
 	"testing"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/kernel"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
-func authorizeDepsWithResourceServer(servers ...*oauthdomain.McpResourceServer) AuthorizeDeps {
-	deps := newAuthorizeDeps(false)
+func authorizeDepsWithResourceServer(t *testing.T, servers ...*oauthdomain.McpResourceServer) AuthorizeDeps {
+	t.Helper()
+	deps := newAuthorizeDeps(t, false)
 	deps.McpResourceServerRepo = newFakeMcpResourceServerRepo(servers...)
 	return deps
 }
 
 func TestAuthorize_noResource_unaffected(t *testing.T) {
 	in := validAuthorizeInput()
-	out, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(), in)
+	out, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(t), in)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -28,13 +30,13 @@ func TestAuthorize_noResource_unaffected(t *testing.T) {
 
 func TestAuthorize_registeredActiveResource_boundOnRequest(t *testing.T) {
 	rs := &oauthdomain.McpResourceServer{
-		TenantID: kernel.DefaultTenantID, ID: "rs-1",
+		TenantID: kernel.DefaultTenantID, ID: pgstore.ID("rs-1"),
 		Resource: "https://mcp.example.com/tools", Name: "Tools",
 		Scopes: []string{"openid"}, State: oauthdomain.McpResourceServerActive,
 	}
 	in := validAuthorizeInput()
 	in.Resource = []string{"https://mcp.example.com/tools"}
-	out, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(rs), in)
+	out, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(t, rs), in)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -47,13 +49,13 @@ func TestAuthorize_registeredActiveResource_boundOnRequest(t *testing.T) {
 func TestAuthorize_unregisteredResource_rejectedFailClosed(t *testing.T) {
 	in := validAuthorizeInput()
 	in.Resource = []string{"https://mcp.example.com/unknown"}
-	_, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(), in)
+	_, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(t), in)
 	assertOAuthError(t, err, "invalid_target")
 }
 
 func TestAuthorize_multipleResources_rejectedFailClosed(t *testing.T) {
 	in := validAuthorizeInput()
 	in.Resource = []string{"https://mcp.example.com/a", "https://mcp.example.com/b"}
-	_, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(), in)
+	_, err := Authorize(testing_tenant.Default(context.Background()), authorizeDepsWithResourceServer(t), in)
 	assertOAuthError(t, err, "invalid_target")
 }
