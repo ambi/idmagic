@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -29,7 +30,9 @@ type ExchangeCodeDeps struct {
 	RequestStore          oauthports.AuthorizationRequestStore
 	CodeStore             oauthports.AuthorizationCodeStore
 	McpResourceServerRepo oauthports.McpResourceServerRepository
-	RefreshStore          oauthports.RefreshTokenStore
+	// Narrower は、接続先に束縛したコードのクライアントの結び付きを確かめる (REQ-OAUTH2-147)。
+	Narrower     ScopeNarrower
+	RefreshStore oauthports.RefreshTokenStore
 	// AccessTokenDenylist は再提示で最初のアクセストークンを失効させる。nil なら失効させない。
 	AccessTokenDenylist oauthports.AccessTokenDenylist
 	TokenIssuer         oauthports.TokenIssuer
@@ -142,6 +145,15 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	accessConstraint, bindingErr := ResourceAccessTokenConstraint(resourceServer, client, sc)
 	if bindingErr != nil {
 		return nil, bindingErr
+	}
+	// 認可の後に結び付きを外したクライアントへ発行しない。コードを使用済みにする前に確かめる (REQ-OAUTH2-147)。
+	if rec.Resource != nil {
+		if err := deps.Narrower.RequireBoundClient(ctx, client.ClientID); err != nil {
+			if errors.Is(err, oauthusecases.ErrClientNotBound) {
+				emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: now, TenantID: tenantID, ClientID: in.ClientID, Reason: oauthusecases.ClientNotBoundReason})
+			}
+			return nil, oauthusecases.BindingOAuthError(err)
+		}
 	}
 	redeemed, err := deps.CodeStore.Redeem(ctx, in.Code, now)
 	if err != nil {

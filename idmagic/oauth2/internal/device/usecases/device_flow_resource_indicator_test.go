@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
+
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	"github.com/ambi/idmagic/idmagic/application"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -30,7 +32,7 @@ func newApprovedDeviceFixture(t *testing.T, mcpResourceServerRepo *oauth2memory.
 	t.Helper()
 	f := newDeviceFixture()
 	f.deps.McpResourceServerRepo = mcpResourceServerRepo
-	f.deps.Narrower = ScopeNarrower{Servers: mcpResourceServerRepo, Relations: everyAssignment{}}
+	f.deps.Narrower = ScopeNarrower{Servers: mcpResourceServerRepo, Relations: everyAssignment{}, Applications: everyApplication{}}
 
 	now := time.Now().UTC()
 	out, err := RequestDeviceAuthorization(testing_tenant.Default(context.Background()), f.requestDeps, DeviceAuthorizationInput{
@@ -131,4 +133,11 @@ func TestExchangeDeviceCode_noResource_unaffected(t *testing.T) {
 	if out.AccessToken == "" {
 		t.Fatal("access token missing")
 	}
+}
+
+// everyApplication は、どのクライアントにも Application が関連付いている状態を模す。
+type everyApplication struct{}
+
+func (everyApplication) HasApplication(context.Context, string, appdomain.ApplicationProtocolType, string) (bool, error) {
+	return true, nil
 }

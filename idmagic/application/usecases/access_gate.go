@@ -108,6 +108,16 @@ func (g *AccessGate) BoundApplicationActive(ctx context.Context, tenantID string
 	return app == nil || app.Status == appdomain.ApplicationActive, nil
 }
 
+// HasApplication は、binding が Application に関連付いているかを、Application の状態によらず返す。保存先がなければ、
+// 関連付いていないものとして扱う。読み取りの失敗は error として返す。
+func (g *AccessGate) HasApplication(ctx context.Context, tenantID string, bindingType appdomain.ApplicationProtocolType, bindingKey string) (bool, error) {
+	if g.ApplicationRepo == nil {
+		return false, nil
+	}
+	app, err := g.ApplicationRepo.FindByProtocol(ctx, tenantID, bindingType, bindingKey)
+	return err == nil && app != nil, err
+}
+
 // assignmentGate は、アプリケーションが有効で subject (本人 + 所属グループ) が割り当てを持つかを
 // 確かめ、拒否の理由を返す。空文字列は通過を表す。
 func (g *AccessGate) assignmentGate(ctx context.Context, tenantID string, app *appdomain.Application, sub string) (string, error) {

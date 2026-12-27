@@ -235,7 +235,7 @@ type ResourceScopedTokenIssued struct {
 func (e *ResourceScopedTokenIssued) EventType() string     { return "ResourceScopedTokenIssued" }
 func (e *ResourceScopedTokenIssued) OccurredAt() time.Time { return e.At }
 
-// ResourceAudienceRejected は RFC 8707 — resource indicator が未登録・Disabled・複数指定
+// ResourceAudienceRejected は RFC 8707 — クライアントに結び付きがないか (REQ-OAUTH2-147)、resource indicator が未登録・Disabled・複数指定
 // のため fail-closed で拒否した。Authorize/PAR/Token(authorization_code) 経路が
 // 対象。token-exchange の拒否は TokenExchangeRejected.reason で表現する。
 type ResourceAudienceRejected struct {

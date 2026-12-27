@@ -21,6 +21,7 @@ import (
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 // テナント、署名鍵、初期管理者とそのセッションだけを基盤として置く。
@@ -294,7 +295,7 @@ func TestRegisteredAutonomousAgentUsesResourceAuthorization(t *testing.T) {
 //spec:covers REQ-OAUTH2-060, REQ-OAUTH2-062: 管理 API で作成した利用者のトークンは、本人の付与後だけ Agent に委譲でき、主体と行為者を保持し、両者の関係を評価する。
 func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	t.Parallel()
-	f := newPublicSetupPath(t, stack.WithAccessControl())
+	f := newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithAccessControl())
 	userID := f.user(t, "public-delegator")
 	clientID, key := f.keyClient(t, "read", "urn:ietf:params:oauth:grant-type:token-exchange")
 	agentID := f.agent(t, userID, clientID, "autonomous")
@@ -303,6 +304,7 @@ func TestRegisteredAgentRequiresUserDelegation(t *testing.T) {
 	f.relation(t, "writes", "user", userID)
 	f.relation(t, "writes", "agent", agentID)
 	browserClient, browserKey := f.keyClient(t, "openid read", "authorization_code")
+	bindClientToApplication(t, f.s, tenancydomain.DefaultTenantID, browserClient, userID)
 	// 接続先のスコープは宛先に結び付くので、本人のトークンを接続先宛てに取り、代行の付与にも含める。
 	code, cookie := f.login(t, "public-delegator", browserClient, "read", map[string]string{"resource": setupResource})
 	subject := f.signedForm(t, browserKey, browserClient, "/token", url.Values{

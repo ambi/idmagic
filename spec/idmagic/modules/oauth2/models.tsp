@@ -2001,13 +2001,13 @@ model WorkloadAuthorizationGrantExchanged {
 }
 
 
-@doc("RFC 8707：リソースインジケーターが未登録、無効、または複数回指定されていたので、リクエストをフェイルクローズで拒否した。authorize、PAR、token（authorization_code）の経路を対象とする。トークン交換での拒否は `TokenExchangeRejected.reason` で表し、このイベントは発行しない。")
+@doc("RFC 8707：リソースインジケーターが未登録、無効、または複数回指定されていたか、クライアントが Agent にもアプリケーションにも結び付いていないので（REQ-OAUTH2-147）、リクエストをフェイルクローズで拒否した。authorize、PAR、token（authorization_code、refresh_token、device_code）の経路を対象とする。トークン交換での拒否は `TokenExchangeRejected.reason` で表し、このイベントは発行しない。")
 model ResourceAudienceRejected {
   occurredAt: utcDateTime;
   @doc("拒否が行われたテナント。")
   tenantId: string;
   clientId: string;
-  @doc("拒否した理由。たとえば `invalid_target`。")
+  @doc("拒否した理由。たとえば `invalid_target`、`client_not_bound`。")
   reason: string;
 }
 

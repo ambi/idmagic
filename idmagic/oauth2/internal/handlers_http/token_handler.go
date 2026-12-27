@@ -76,7 +76,7 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 
 // scopeNarrower は、要求したクライアントの Agent を行為者に含めてスコープを割当に絞る部品を返す (REQ-OAUTH2-124)。
 func (d Deps) scopeNarrower(requestingAgentID string) oauthusecases.ScopeNarrower {
-	return oauthusecases.ScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
+	return oauthusecases.ScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID, Applications: d.ApplicationUse}
 }
 
 func (d Deps) tokenExchangeDeps(requestingAgentID string) tokenusecases.ExchangeTokenDeps {
@@ -178,8 +178,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			RequestStore: d.RequestStore, CodeStore: d.CodeStore,
 			RefreshStore: d.RefreshStore, AccessTokenDenylist: d.AccessTokenDenylist,
 			TokenIssuer: d.TokenIssuer, ClientSessionStore: d.ClientSessionStore,
-			McpResourceServerRepo: d.McpResourceServerRepo,
-			Emit:                  d.Emit, ResolveAttributeDefs: d.effectiveUserAttributeDefs,
+			McpResourceServerRepo: d.McpResourceServerRepo, Narrower: d.scopeNarrower(requestingAgentID),
+			Emit: d.Emit, ResolveAttributeDefs: d.effectiveUserAttributeDefs,
 		}, tokenusecases.ExchangeCodeInput{
 			ClientID: clientStub.ID, Code: c.Request().PostFormValue("code"),
 			CodeVerifier: c.Request().PostFormValue("code_verifier"),

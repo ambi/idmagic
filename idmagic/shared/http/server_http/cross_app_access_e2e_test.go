@@ -48,7 +48,7 @@ type xaaFixture struct {
 
 func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	t.Helper()
-	s := stack.New(t, append([]stack.Option{stack.WithCrossAppAccess(), stack.WithAccessControl()}, extra...)...)
+	s := stack.New(t, append([]stack.Option{stack.WithCrossAppAccess(), stack.WithApplicationApi(), stack.WithAccessControl()}, extra...)...)
 	ctx := context.Background()
 	now := time.Now().UTC()
 	otherTenant := s.TenantID(t, stack.OtherRealm)
@@ -112,6 +112,7 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	}
 	accessToken, _ := body["access_token"].(string)
 	f := &xaaFixture{s: s, idToken: idToken, access: accessToken, issuer: issuer, audience: s.Browser(t, stack.OtherRealm)}
+	bindClientToApplication(t, s, otherTenant, stack.BrowserClientID, xaaLocalUser)
 	// 償還したトークンの主体は連携先の利用者なので、その利用者に接続先を割り当てる。
 	if assigned := f.admin(t, stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
 		"resource_type": "idmagic_mcp_operation", "resource_id": "22222222-2222-4222-8222-222222222222", "relation": "use", "subject_type": "user", "subject_id": xaaLocalUser,

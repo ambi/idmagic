@@ -46,6 +46,15 @@ func applicationUseWithdrawn(ctx context.Context, apps ApplicationUse, delegatio
 		allowed, err := delegation.AllowsAccessTokenUse(ctx, agent, clientID, sub, resource)
 		return err == nil && !allowed, err
 	}
+	return unboundUseWithdrawn(ctx, apps, delegation, tenantID, clientID, sub, resource)
+}
+
+// unboundUseWithdrawn は、Agent に束縛していないクライアントのトークンの使用を止めるかを、クライアントの結び付き
+// (REQ-OAUTH2-147) と利用者の割り当てで判定する。
+func unboundUseWithdrawn(ctx context.Context, apps ApplicationUse, delegation AgentDelegation, tenantID, clientID, sub, resource string) (bool, error) {
+	if allowed, err := delegation.AllowsUnboundUse(ctx, tenantID, clientID, resource); err != nil || !allowed {
+		return err == nil, err
+	}
 	return applicationWithdrawn(ctx, apps, tenantID, clientID, sub)
 }
 
@@ -72,7 +81,7 @@ func refreshApplicationWithdrawn(ctx context.Context, apps ApplicationUse, deleg
 		allowed, err := delegation.AllowsRefresh(ctx, agent, client.ClientID, sub, resource)
 		return err == nil && !allowed, err
 	}
-	return applicationWithdrawn(ctx, apps, tenantID, client.ClientID, sub)
+	return unboundUseWithdrawn(ctx, apps, delegation, tenantID, client.ClientID, sub, resource)
 }
 
 // tokenResource は、resource indicator で一つの接続先へ束縛したトークンの接続先を返す。

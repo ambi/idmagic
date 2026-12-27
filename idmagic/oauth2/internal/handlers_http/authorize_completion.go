@@ -266,6 +266,7 @@ func (d Deps) issueCode(
 
 // narrowAuthorizationScopes は、接続先を指す認可の要求のスコープを、認証した利用者と要求したクライアントの
 // Agent の現在の割当に絞って要求に保存する (REQ-OAUTH2-124)。同意の画面と認可コードは絞った範囲を使う。
+// Agent にもアプリケーションにも結び付かないクライアントには access_denied を返す (REQ-OAUTH2-147)。
 // 何も残らなければ、割当のない Agent の代理には access_denied を (REQ-OAUTH2-122)、ほかには invalid_scope を
 // 返す。stop が true のときは、返した遷移で認可を終える。
 func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.AuthorizationRequest, userID string) (authorizationNext, bool, error) {
@@ -281,11 +282,19 @@ func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.Au
 	if agent != nil {
 		requestingAgentID = agent.ID
 	}
-	narrower := oauthusecases.ScopeNarrower{Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, RequestingAgentID: requestingAgentID}
+	narrower := d.scopeNarrower(requestingAgentID)
 	requested := strings.Fields(req.Scope)
 	narrowed, err := narrower.Narrow(ctx, []string{*req.Resource}, oauthusecases.ScopePrincipal{Sub: userID, ClientID: req.ClientID}, requested)
 	if errors.Is(err, oauthusecases.ErrAssignmentsUnavailable) {
 		return respondNext(authorizationErrorResponse(req, iss, "temporarily_unavailable", "The assignments of the resource are unavailable.")), true, nil
+	}
+	if errors.Is(err, oauthusecases.ErrClientNotBound) {
+		if d.Emit != nil {
+			d.Emit(&oauthdomain.ResourceAudienceRejected{
+				At: time.Now().UTC(), TenantID: req.TenantID, ClientID: req.ClientID, Reason: oauthusecases.ClientNotBoundReason,
+			})
+		}
+		return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The client is not allowed to access the resource.")), true, nil
 	}
 	if errors.Is(err, oauthusecases.ErrNotAssigned) {
 		if agent != nil {

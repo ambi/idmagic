@@ -111,8 +111,8 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 		deps: ExchangeCodeDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo, CodeStore: codeStore,
 			RefreshStore: refreshStore, AccessTokenDenylist: denylist, TokenIssuer: issuer,
-			McpResourceServerRepo: servers,
-			Emit:                  func(event spec.DomainEvent) { *events = append(*events, event) },
+			McpResourceServerRepo: servers, Narrower: narrowerFor(servers),
+			Emit: func(event spec.DomainEvent) { *events = append(*events, event) },
 		},
 		codeStore: codeStore, refreshStore: refreshStore, denylist: denylist, code: code, issuer: issuer,
 		events: events,
