@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test'
 import {
   mergeShardReports,
+  heaviestFirst,
   parseShard,
   shardPackages,
   type ShardReport,
@@ -63,6 +64,17 @@ describe('Go の全体テストの分割', () => {
     const size = (name: string) => ({ 'm/b': 90, 'm/d': 80 })[name] ?? 1
     expect(shardPackages(packages, { index: 1, count: 2 }, size)).toEqual(['m/b', 'm/a', 'm/e'])
     expect(shardPackages(packages, { index: 2, count: 2 }, size)).toEqual(['m/d', 'm/c'])
+  })
+
+  it('テストコードの大きいパッケージから始め、同じ大きさは名前の順にする', () => {
+    const size = (name: string) => ({ 'm/b': 90, 'm/d': 80 })[name] ?? 1
+    expect(heaviestFirst([...packages].reverse(), size)).toEqual([
+      'm/b',
+      'm/d',
+      'm/a',
+      'm/c',
+      'm/e',
+    ])
   })
 
   it('範囲外と不正な分割の指定を拒否する', () => {

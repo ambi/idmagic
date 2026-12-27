@@ -429,3 +429,69 @@ test('一致必須の指定ではテストイベントがない成功を拒否�
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test('複数のパッケージは、指定の形式によらずテストコードの大きい順に始める', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'idmagic-verification-order-'))
+  try {
+    for (const directory of ['bin', 'docs', 'spec', 'idmagic/small', 'idmagic/large'])
+      await mkdir(join(root, directory), { recursive: true })
+    await writeFile(join(root, 'go.mod'), 'module example\n')
+    await writeFile(join(root, '.gitignore'), '.verification/\nbin/\n')
+    await writeFile(join(root, 'idmagic/small/a_test.go'), 'package small\n')
+    await writeFile(
+      join(root, 'idmagic/large/a_test.go'),
+      `package large\n${'// 大きい\n'.repeat(9)}`,
+    )
+    const event = JSON.stringify({ Action: 'pass', Package: 'example/idmagic/small' })
+    await writeFile(
+      join(root, 'bin/go'),
+      `#!/bin/sh
+if [ "$1" = list ]; then
+  printf '%s\\n' example/idmagic/small example/idmagic/large
+else
+  printf '%s\\n' "$*" >> "$GO_CALLS"
+  printf '%s\\n' '${event}'
+fi
+`,
+      { mode: 0o755 },
+    )
+    for (const args of [
+      ['init', '-q'],
+      ['add', '.'],
+      ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'x'],
+    ])
+      expect(Bun.spawnSync(['git', ...args], { cwd: root }).exitCode).toBe(0)
+    const calls = join(root, 'bin/go-calls.txt')
+    for (const patterns of [
+      ['./...'],
+      ['./idmagic/small', './idmagic/large'],
+      ['example/idmagic/small', 'example/idmagic/large'],
+    ]) {
+      const child = Bun.spawnSync(
+        [
+          process.execPath,
+          runner,
+          '--report',
+          '.verification/order.json',
+          '--',
+          '-race',
+          ...patterns,
+        ],
+        {
+          cwd: root,
+          env: {
+            ...process.env,
+            PATH: `${join(root, 'bin')}:${process.env.PATH}`,
+            GO_CALLS: calls,
+          },
+        },
+      )
+      expect(child.exitCode, child.stderr.toString()).toBe(0)
+    }
+    expect((await Bun.file(calls).text()).trim().split('\n')).toEqual(
+      Array(3).fill('test -json -race example/idmagic/large example/idmagic/small'),
+    )
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

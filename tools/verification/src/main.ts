@@ -23,12 +23,10 @@ import {
   parseGoEvents,
 } from './evidence.ts'
 import { changedFiles, verificationInput } from './input.ts'
-import { parseShard, shardPackages } from './shard.ts'
+import { heaviestFirst, parseShard, shardPackages } from './shard.ts'
 
-/** go test と同じ並びを go list から得る。パッケージ名以外の引数は分割の対象を曖昧にするので受け取らない。 */
+/** go test と同じ対象を go list から得る。 */
 function listPackages(patterns: string[]): string[] {
-  if (patterns.length === 0 || patterns.some((pattern) => pattern.startsWith('-')))
-    throw new Error('--shard accepts only package patterns after --')
   const child = Bun.spawnSync(['go', 'list', ...patterns], { cwd: snapshot.root, stderr: 'pipe' })
   if (child.exitCode !== 0) throw new Error(`go list failed: ${child.stderr.toString()}`)
   return child.stdout.toString().split('\n').filter(Boolean).sort()
@@ -62,24 +60,36 @@ const requireDB =
 // 実行し直すには clean-test-cache を使い、CI は GOFLAGS=-count=1 で再利用を止める。
 const goArguments = args.slice(separator + 1)
 const command = ['go', 'test', '-json', ...goArguments]
-const allPackages = shard ? listPackages(goArguments) : []
-const input = await verificationInput(snapshot, full ? baseRevision : undefined, 'test-execution')
-const files = await repositoryGoFiles(snapshot, true)
 const modulePath = (await snapshot.read('go.mod'))
   .split('\n')
   .find((line) => line.startsWith('module '))
   ?.slice(7)
   .trim()
 if (!modulePath) throw new Error('go.mod declares no module path')
+const patterns = goArguments.filter(
+  (argument) => argument.startsWith('./') || argument.startsWith(`${modulePath}/`),
+)
+// パッケージ名以外の引数は分割の対象を曖昧にするので受け取らない。
+if (shard && (patterns.length === 0 || patterns.length !== goArguments.length))
+  throw new Error('--shard accepts only package patterns after --')
+// 一つのパッケージは並べ替えようがない。build tag は go list の対象も変えるので、並べ替えない。
+const reorder =
+  !shard &&
+  (patterns.length > 1 || patterns.some((pattern) => pattern.endsWith('/...'))) &&
+  !goArguments.some((argument) => /^--?tags\b/.test(argument))
+const allPackages = shard || reorder ? listPackages(patterns) : []
+const input = await verificationInput(snapshot, full ? baseRevision : undefined, 'test-execution')
+const files = await repositoryGoFiles(snapshot, true)
 const testSizes = new Map<string, number>()
 for (const file of files) {
   if (!file.path.endsWith('_test.go')) continue
   const name = `${modulePath}/${dirname(file.path)}`
   testSizes.set(name, (testSizes.get(name) ?? 0) + file.source.length)
 }
+const testSize = (name: string) => testSizes.get(name) ?? 0
 const selectedPackages = shard
-  ? shardPackages(allPackages, shard, (name) => testSizes.get(name) ?? 0)
-  : []
+  ? shardPackages(allPackages, shard, testSize)
+  : heaviestFirst(allPackages, testSize)
 let ids: string[] = []
 let changed = new Set<string>()
 const checks = full
@@ -130,7 +140,17 @@ const dbPackages = [
 
 await mkdir(dirname(reportPath), { recursive: true })
 // Go の鍵に入らない入力へ依存するテストは、この値を読んで毎回の実行に結果を結び付ける。
-const child = Bun.spawn(shard ? ['go', 'test', '-json', ...selectedPackages] : command, {
+const execution =
+  shard || reorder
+    ? [
+        'go',
+        'test',
+        '-json',
+        ...goArguments.filter((argument) => !patterns.includes(argument)),
+        ...selectedPackages,
+      ]
+    : command
+const child = Bun.spawn(execution, {
   cwd: snapshot.root,
   env: { ...process.env, VERIFICATION_RUN_ID: crypto.randomUUID() },
   stdout: 'pipe',
