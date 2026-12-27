@@ -88,10 +88,15 @@ func seedUser(t *testing.T, db sharedpg.DB, tenantID string) *userdomain.User {
 // は本パッケージへ依存しないため、そのまま import して再利用できる。
 func seedClient(t *testing.T, db sharedpg.DB, tenantID string) *oauthdomain.OAuth2Client {
 	t.Helper()
+	return seedClientWithID(t, db, tenantID, newUUID(t))
+}
+
+func seedClientWithID(t *testing.T, db sharedpg.DB, tenantID, clientID string) *oauthdomain.OAuth2Client {
+	t.Helper()
 	now := testClock()
 	client := &oauthdomain.OAuth2Client{
 		TenantID:                 tenantID,
-		ClientID:                 newUUID(t),
+		ClientID:                 clientID,
 		ClientType:               spec.ClientConfidential,
 		ClientSecretHash:         new("secret-hash"),
 		RedirectURIs:             []string{"https://client.example/cb"},
