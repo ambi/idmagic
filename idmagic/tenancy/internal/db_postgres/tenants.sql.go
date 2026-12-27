@@ -114,7 +114,7 @@ func (q *Queries) FindTenantByRealm(ctx context.Context, realm string) (*Tenant,
 
 const listTenantsPageAfter = `-- name: ListTenantsPageAfter :many
 SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
-WHERE ($1::text IS NULL OR id > $1::text)
+WHERE ($1::text IS NULL OR id > $1::text::uuid)
 ORDER BY id
 LIMIT $2
 `
@@ -161,7 +161,7 @@ func (q *Queries) ListTenantsPageAfter(ctx context.Context, arg ListTenantsPageA
 
 const listTenantsPageBefore = `-- name: ListTenantsPageBefore :many
 SELECT id,realm,display_name,status,default_locale,endpoint_style,password_policy_override,password_policy_updated_at,max_delegation_depth,trusted_device_max_age_seconds,created_at,updated_at,disabled_at FROM tenants
-WHERE ($1::text IS NULL OR id < $1::text)
+WHERE ($1::text IS NULL OR id < $1::text::uuid)
 ORDER BY id DESC
 LIMIT $2
 `

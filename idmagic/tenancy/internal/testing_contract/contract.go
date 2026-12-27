@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -32,6 +33,7 @@ func Run(t *testing.T, newFixture NewFixture) {
 		{"往復", roundTrip},
 		{"更新", update},
 		{"作成の取り消し", discard},
+		{"一覧のページ", listPage},
 	} {
 		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
 	}
@@ -157,4 +159,60 @@ func discard(t *testing.T, f Fixture) {
 	if got, err := f.Repository.FindByRealm(ctx, f.Tenant.Realm); err != nil || got != nil {
 		t.Fatalf("取り消したテナントの FindByRealm = (%+v, %v)", got, err)
 	}
+}
+
+// listPage は、一覧のページが ID の昇順で返り、前後のページが基準点を含まずに隣り合うことを確かめる。
+// 保存先にはほかのテナントもあり得るので、全件の並びの中の位置で比べる。
+//
+//spec:covers REQ-TENANCY-026: テナントの一覧を ID の昇順のページに分け、件数の上限までを返し、基準点の次のページと前のページを読めること。
+func listPage(t *testing.T, f Fixture) {
+	t.Helper()
+	ctx := context.Background()
+	for range 5 {
+		id, err := spec.NewUUIDv4()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tenant := *f.Tenant
+		tenant.ID, tenant.Realm = id, "page-"+id[:8]
+		if err := f.Repository.Save(ctx, &tenant); err != nil {
+			t.Fatalf("Save: %v", err)
+		}
+	}
+	tenants, err := f.Repository.FindAll(ctx)
+	if err != nil {
+		t.Fatalf("FindAll: %v", err)
+	}
+	ids := tenantIDs(tenants)
+	last := len(ids) - 1
+	for _, tc := range []struct {
+		name string
+		page tenantports.TenantPage
+		want []string
+	}{
+		{"最初のページ", tenantports.TenantPage{Limit: 2}, ids[:2]},
+		{"次のページ", tenantports.TenantPage{AfterID: ids[1], Limit: 2}, ids[2:4]},
+		{"最後のページ", tenantports.TenantPage{AfterID: ids[last-1], Limit: 2}, ids[last:]},
+		{"末尾の先", tenantports.TenantPage{AfterID: ids[last], Limit: 2}, nil},
+		{"前のページ", tenantports.TenantPage{AfterID: ids[3], Backward: true, Limit: 2}, ids[1:3]},
+		{"先頭に届く前のページ", tenantports.TenantPage{AfterID: ids[1], Backward: true, Limit: 2}, ids[:1]},
+		{"先頭の前", tenantports.TenantPage{AfterID: ids[0], Backward: true, Limit: 2}, nil},
+	} {
+		got, err := f.Repository.ListPage(ctx, tc.page)
+		if err != nil {
+			t.Errorf("%s: ListPage: %v", tc.name, err)
+			continue
+		}
+		if !slices.Equal(tenantIDs(got), tc.want) {
+			t.Errorf("%s: ListPage = %v, want %v", tc.name, tenantIDs(got), tc.want)
+		}
+	}
+}
+
+func tenantIDs(tenants []*tenancydomain.Tenant) []string {
+	var ids []string
+	for _, tenant := range tenants {
+		ids = append(ids, tenant.ID)
+	}
+	return ids
 }
