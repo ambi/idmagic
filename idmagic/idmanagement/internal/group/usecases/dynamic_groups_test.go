@@ -11,65 +11,64 @@ import (
 	"time"
 
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 func TestDynamicGroupRuleReconcilesMembership(t *testing.T) {
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
-	groups := groupmemory.NewGroupRepository()
-	users := usermemory.NewUserRepository()
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, "", "")
+	groups := pgstore.NewGroupRepository(t)
+	users := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	department := "Engineering"
-	group := &groupdomain.Group{ID: "g1", TenantID: "acme", Name: "engineering", MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
+	group := &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
 	if err := groups.Save(ctx, group); err != nil {
 		t.Fatal(err)
 	}
-	user := &userdomain.User{ID: "u1", TenantID: "acme", PreferredUsername: "alice", PasswordHash: "x", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, Attributes: map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: &department}}, CreatedAt: now, UpdatedAt: now}
+	user := &userdomain.User{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", PasswordHash: "x", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, Attributes: map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: &department}}, CreatedAt: now, UpdatedAt: now}
 	if err := users.Save(ctx, user); err != nil {
 		t.Fatal(err)
 	}
 	deps := groupusecases.DynamicGroupDeps{GroupRepo: groups, UserRepo: users}
-	rule, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", "g1", `user.department == "Engineering"`, now)
+	rule, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", pgstore.ID("g1"), `user.department == "Engineering"`, now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", "g1", true, now); err != nil {
+	if _, err = groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", pgstore.ID("g1"), true, now); err != nil {
 		t.Fatal(err)
 	}
-	members, _ := groups.ListMembersByGroup(ctx, "acme", "g1")
+	members, _ := groups.ListMembersByGroup(ctx, pgstore.ID("acme"), pgstore.ID("g1"))
 	if len(members) != 1 || members[0].Source != groupdomain.MembershipSourceDynamicRule || members[0].RuleVersion == nil || *members[0].RuleVersion == rule.Version {
 		t.Fatalf("unexpected members: %+v", members)
 	}
-	if err := groupusecases.AddMember(ctx, groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}, "admin", "g1", "u1", now); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
+	if err := groupusecases.AddMember(ctx, groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}, "admin", pgstore.ID("g1"), pgstore.ID("u1"), now); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
 		t.Fatalf("manual add err=%v", err)
 	}
 }
 
 // dynamicFixtureGroupID は dynamicRuleFixture が建てる動的グループ。
-const dynamicFixtureGroupID = "g1"
+var dynamicFixtureGroupID = pgstore.ID("g1")
 
 // dynamicRuleFixture は動的規則の具体例が要る「揃った母集団」を建てる。
 // Engineering の有効な User、Sales の有効な User、Engineering だが無効な User の 3 人を
 // 置く。**1 人しか居ない母集団では、全員を入れる実装と規則を評価する実装が同じ結果になる。**
 func dynamicRuleFixture(
 	t *testing.T,
-) (context.Context, groupusecases.DynamicGroupDeps, *groupmemory.GroupRepository, *usermemory.UserRepository) {
+) (context.Context, groupusecases.DynamicGroupDeps, *pgstore.GroupRepository, *pgstore.UserRepository) {
 	t.Helper()
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
-	groups := groupmemory.NewGroupRepository()
-	users := usermemory.NewUserRepository()
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, "", "")
+	groups := pgstore.NewGroupRepository(t)
+	users := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	if err := groups.Save(ctx, &groupdomain.Group{
-		ID: "g1", TenantID: "acme", Name: "engineering",
+		ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering",
 		MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{"catalog:read"},
 		RoleDelegation: &groupdomain.GroupRoleDelegation{Roles: []string{"catalog:read"}, Expression: `user.department == "Engineering"`, ApprovedBy: "admin", ApprovedAt: now},
 		CreatedAt:      now, UpdatedAt: now,
@@ -80,12 +79,12 @@ func dynamicRuleFixture(
 		id, department string
 		status         idmdomain.UserStatus
 	}{
-		{"u_eng", "Engineering", idmdomain.UserStatusActive},
-		{"u_sales", "Sales", idmdomain.UserStatusActive},
-		{"u_eng_disabled", "Engineering", idmdomain.UserStatusDisabled},
+		{pgstore.ID("u_eng"), "Engineering", idmdomain.UserStatusActive},
+		{pgstore.ID("u_sales"), "Sales", idmdomain.UserStatusActive},
+		{pgstore.ID("u_eng_disabled"), "Engineering", idmdomain.UserStatusDisabled},
 	} {
 		if err := users.Save(ctx, &userdomain.User{
-			ID: seed.id, TenantID: "acme", PreferredUsername: seed.id, PasswordHash: "x",
+			ID: seed.id, TenantID: pgstore.ID("acme"), PreferredUsername: seed.id, PasswordHash: "x",
 			Lifecycle: userdomain.UserLifecycle{Status: seed.status},
 			Attributes: map[string]userdomain.AttributeValue{
 				"department": {Type: idmdomain.AttributeTypeString, String: new(seed.department)},
@@ -101,10 +100,10 @@ func dynamicRuleFixture(
 // dynamicMemberIDs は動的規則を由来として在籍している User の id を返す。
 // 対象は dynamicRuleFixture が建てる唯一のグループである。
 func dynamicMemberIDs(
-	ctx context.Context, t *testing.T, groups *groupmemory.GroupRepository,
+	ctx context.Context, t *testing.T, groups *pgstore.GroupRepository,
 ) []string {
 	t.Helper()
-	members, err := groups.ListMembersByGroup(ctx, "acme", dynamicFixtureGroupID)
+	members, err := groups.ListMembersByGroup(ctx, pgstore.ID("acme"), dynamicFixtureGroupID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,29 +128,29 @@ func TestDynamicGroupRuleAdmitsOnlyMatchingActiveUsers(t *testing.T) {
 	now := time.Now().UTC()
 
 	if _, err := groupusecases.UpdateDynamicGroupRule(
-		ctx, deps, "admin", "g1", `user.department == "Engineering"`, now,
+		ctx, deps, "admin", pgstore.ID("g1"), `user.department == "Engineering"`, now,
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", "g1", true, now); err != nil {
+	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", pgstore.ID("g1"), true, now); err != nil {
 		t.Fatal(err)
 	}
 
 	// Sales は条件に合わず、無効な Engineering は「有効な User」でない。
-	if ids := dynamicMemberIDs(ctx, t, groups); !slices.Equal(ids, []string{"u_eng"}) {
+	if ids := dynamicMemberIDs(ctx, t, groups); !slices.Equal(ids, []string{pgstore.ID("u_eng")}) {
 		t.Fatalf("members = %v, want [u_eng]", ids)
 	}
 
 	// 実効ロールがその所属を参照していること。
 	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}
-	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
+	view, err := groupusecases.UserGroups(ctx, adminDeps, pgstore.ID("u_eng"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Contains(view.EffectiveRoles, "catalog:read") {
 		t.Fatalf("u_eng の実効ロール = %v", view.EffectiveRoles)
 	}
-	sales, err := groupusecases.UserGroups(ctx, adminDeps, "u_sales", groupusecases.UserGroupPage{})
+	sales, err := groupusecases.UserGroups(ctx, adminDeps, pgstore.ID("u_sales"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,21 +170,21 @@ func TestPreviewDynamicGroupRuleReturnsVerdictsWithoutAttributeValues(t *testing
 
 	// 先に別の規則で u_sales を入れておく。これが無いと remove の判定が出ない。
 	if _, err := groupusecases.UpdateDynamicGroupRule(
-		ctx, deps, "admin", "g1", `user.department == "Sales"`, now,
+		ctx, deps, "admin", pgstore.ID("g1"), `user.department == "Sales"`, now,
 	); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", "g1", true, now); err != nil {
+	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", pgstore.ID("g1"), true, now); err != nil {
 		t.Fatal(err)
 	}
 	before := dynamicMemberIDs(ctx, t, groups)
-	if !slices.Equal(before, []string{"u_sales"}) {
+	if !slices.Equal(before, []string{pgstore.ID("u_sales")}) {
 		t.Fatalf("前提が壊れている: members = %v", before)
 	}
 
 	previews, err := groupusecases.PreviewDynamicGroupRule(
-		ctx, deps, "g1", `user.department == "Engineering"`,
-		[]string{"u_eng", "u_sales", "u_eng_disabled"},
+		ctx, deps, pgstore.ID("g1"), `user.department == "Engineering"`,
+		[]string{pgstore.ID("u_eng"), pgstore.ID("u_sales"), pgstore.ID("u_eng_disabled")},
 	)
 	if err != nil {
 		t.Fatal(err)
@@ -194,9 +193,9 @@ func TestPreviewDynamicGroupRuleReturnsVerdictsWithoutAttributeValues(t *testing
 		matched bool
 		change  string
 	}{
-		"u_eng":          {matched: true, change: "add"},
-		"u_sales":        {matched: false, change: "remove"},
-		"u_eng_disabled": {matched: false, change: "unchanged"},
+		pgstore.ID("u_eng"):          {matched: true, change: "add"},
+		pgstore.ID("u_sales"):        {matched: false, change: "remove"},
+		pgstore.ID("u_eng_disabled"): {matched: false, change: "unchanged"},
 	}
 	if len(previews) != len(want) {
 		t.Fatalf("previews = %+v", previews)
@@ -232,7 +231,7 @@ func TestPreviewDynamicGroupRuleReturnsVerdictsWithoutAttributeValues(t *testing
 // 評価失敗は CEL の実行時エラーで起きる。規則が参照する属性を 1 つも持たない User が
 // その形になり (activation にキーが無い)、規則の評価は `no such key` で落ちる。
 type evaluationFailingUserRepository struct {
-	*usermemory.UserRepository
+	*pgstore.UserRepository
 	failing *userdomain.User
 }
 
@@ -257,16 +256,16 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	adminDeps := groupusecases.AdminGroupDeps{GroupRepo: groups, UserRepo: users, RoleDefinitions: idmtestcontract.CommonDefinedRoles()}
 
 	if _, err := groupusecases.UpdateDynamicGroupRule(
-		ctx, deps, "admin", "g1", `user.department == "Engineering"`, now,
+		ctx, deps, "admin", pgstore.ID("g1"), `user.department == "Engineering"`, now,
 	); err != nil {
 		t.Fatal(err)
 	}
-	enabled, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", "g1", true, now)
+	enabled, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", pgstore.ID("g1"), true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	enabledVersion := enabled.Version
-	view, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
+	view, err := groupusecases.UserGroups(ctx, adminDeps, pgstore.ID("u_eng"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,9 +278,9 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 	// 「バージョンが上がってから再評価が終わるまで」という具体例の言う瞬間が消える。
 	// production は job を挟むので、こちらが本来の形である。
 	deferred := deps
-	deferred.Jobs = testJobEnqueuer(jobsmodule.NewJobRepository())
+	deferred.Jobs = testJobEnqueuer(t, jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo)
 	updated, err := groupusecases.UpdateDynamicGroupRule(
-		ctx, deferred, "admin", "g1", `user.department == "Engineering" || user.department == "Sales"`,
+		ctx, deferred, "admin", pgstore.ID("g1"), `user.department == "Engineering" || user.department == "Sales"`,
 		now.Add(time.Hour),
 	)
 	if err != nil {
@@ -294,7 +293,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatalf("バージョンが %d から %d へ戻った", enabledVersion, updated.Version)
 	}
 	// 「直ちに実効ロールから除外される」。再評価を待たずに落ちること。
-	stale, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
+	stale, err := groupusecases.UserGroups(ctx, adminDeps, pgstore.ID("u_eng"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,14 +301,14 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatalf("バージョンが上がったのに旧バージョンの所属が実効ロールに残った: %v", stale.EffectiveRoles)
 	}
 	// 変更した式へ再承認する。以下では所属のバージョンだけによる権限の除外と復元を検査する。
-	if _, err := groupusecases.SetGroupRoleDelegation(ctx, adminDeps, groupusecases.SetGroupRoleDelegationInput{ActorUserID: "admin", GroupID: "g1", Roles: []string{"catalog:read"}, Expression: updated.Expression, Now: now.Add(time.Hour)}); err != nil {
+	if _, err := groupusecases.SetGroupRoleDelegation(ctx, adminDeps, groupusecases.SetGroupRoleDelegationInput{ActorUserID: "admin", GroupID: pgstore.ID("g1"), Roles: []string{"catalog:read"}, Expression: updated.Expression, Now: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 
 	// 評価できない User を 1 人混ぜて再評価する。規則が読む department を持たない
 	// User は、CEL の activation にそのキーが無いため実行時エラーになる。
 	failing := &userdomain.User{
-		ID: "u_broken", TenantID: "acme", PreferredUsername: "u_broken", PasswordHash: "x",
+		ID: pgstore.ID("u_broken"), TenantID: pgstore.ID("acme"), PreferredUsername: pgstore.ID("u_broken"), PasswordHash: "x",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	}
@@ -323,12 +322,12 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		t.Fatalf("評価失敗が %d 件、want 1 (result=%+v)", result.Errors, result)
 	}
 	// 「新しいバージョンのメンバーシップを得ない」。
-	if ids := dynamicMemberIDs(ctx, t, groups); slices.Contains(ids, "u_broken") {
+	if ids := dynamicMemberIDs(ctx, t, groups); slices.Contains(ids, pgstore.ID("u_broken")) {
 		t.Fatalf("評価に失敗した User が所属を得た: %v", ids)
 	}
 	// 再評価は旧バージョンの行を書き直す。**バージョンまで見るのが要点である。** 旧バージョンの行を
 	// 「有効」と読む実装は、除外されたままの所属を残して誰にも権限を戻さない。
-	members, err := groups.ListMembersByGroup(ctx, "acme", dynamicFixtureGroupID)
+	members, err := groups.ListMembersByGroup(ctx, pgstore.ID("acme"), dynamicFixtureGroupID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -338,7 +337,7 @@ func TestDynamicGroupRuleVersionBumpDropsStaleMembershipAndFailuresGrantNothing(
 		}
 	}
 	// 権限が戻っていること。除外されたままでは再評価した意味が無い。
-	restored, err := groupusecases.UserGroups(ctx, adminDeps, "u_eng", groupusecases.UserGroupPage{})
+	restored, err := groupusecases.UserGroups(ctx, adminDeps, pgstore.ID("u_eng"), groupusecases.UserGroupPage{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +371,7 @@ func TestEnablingADynamicRuleAdvancesTheVersionMonotonically(t *testing.T) {
 		t.Fatalf("有効化でバージョンが %d から %d へ戻った", saved.Version, enabled.Version)
 	}
 	// 所属はそのバージョンで書かれている。バージョンが食い違えば実効ロールから外れる。
-	members, err := groups.ListMembersByGroup(ctx, "acme", dynamicFixtureGroupID)
+	members, err := groups.ListMembersByGroup(ctx, pgstore.ID("acme"), dynamicFixtureGroupID)
 	if err != nil || len(members) != 1 {
 		t.Fatalf("members = %+v, %v", members, err)
 	}
@@ -393,9 +392,9 @@ func TestPreviewDynamicGroupRuleBoundsTheSelectionAndReportsEvaluationErrors(t *
 	// 100 件までは受理し、101 件で拒否する。境界そのものを見る。
 	ids := make([]string, 0, 101)
 	for i := range 101 {
-		id := fmt.Sprintf("bulk-%03d", i)
+		id := pgstore.ID(fmt.Sprintf("bulk-%03d", i))
 		if err := users.Save(ctx, &userdomain.User{
-			ID: id, TenantID: "acme", PreferredUsername: id, PasswordHash: "x",
+			ID: id, TenantID: pgstore.ID("acme"), PreferredUsername: id, PasswordHash: "x",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			Attributes: map[string]userdomain.AttributeValue{
 				"department": {Type: idmdomain.AttributeTypeString, String: new("Sales")},
@@ -419,25 +418,25 @@ func TestPreviewDynamicGroupRuleBoundsTheSelectionAndReportsEvaluationErrors(t *
 
 	// 規則が読む属性を持たない User は、評価が実行時に落ちる。判定ではなく誤りとして返る。
 	if err := users.Save(ctx, &userdomain.User{
-		ID: "u_broken_preview", TenantID: "acme", PreferredUsername: "u_broken_preview",
+		ID: pgstore.ID("u_broken_preview"), TenantID: pgstore.ID("acme"), PreferredUsername: pgstore.ID("u_broken_preview"),
 		PasswordHash: "x", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	previews, err := groupusecases.PreviewDynamicGroupRule(
-		ctx, deps, dynamicFixtureGroupID, expression, []string{"u_eng", "u_broken_preview"},
+		ctx, deps, dynamicFixtureGroupID, expression, []string{pgstore.ID("u_eng"), pgstore.ID("u_broken_preview")},
 	)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, preview := range previews {
 		switch preview.UserID {
-		case "u_eng":
+		case pgstore.ID("u_eng"):
 			if preview.ErrorCode != nil {
 				t.Fatalf("評価できる User に error_code が付いた: %+v", preview)
 			}
-		case "u_broken_preview":
+		case pgstore.ID("u_broken_preview"):
 			if preview.ErrorCode == nil {
 				t.Fatalf("評価に失敗した User に error_code が無い: %+v", preview)
 			}

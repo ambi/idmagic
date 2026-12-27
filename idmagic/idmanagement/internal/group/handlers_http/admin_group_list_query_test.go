@@ -11,6 +11,7 @@ import (
 	"time"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -37,7 +38,7 @@ func TestListGroupsFiltersByQueryAcrossTheTenant(t *testing.T) {
 	now := time.Now().UTC()
 	save := func(tenantID, id, name, email string) {
 		t.Helper()
-		group := &groupdomain.Group{ID: id, TenantID: tenantID, Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
+		group := &groupdomain.Group{ID: pgstore.ID(id), TenantID: tenantID, Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
 		if email != "" {
 			group.Email = &email
 		}
@@ -51,7 +52,7 @@ func TestListGroupsFiltersByQueryAcrossTheTenant(t *testing.T) {
 	save(tenancydomain.DefaultTenantID, "group-zulu", "Zulu Sales", "")
 	save(tenancydomain.DefaultTenantID, "group-ops", "Operations", "oncall@example.test")
 	save(tenancydomain.DefaultTenantID, "group-percent", "100% Club", "")
-	save("00000000-0000-4000-8000-0000000000ff", "group-foreign-zulu", "Zulu Sales Foreign", "")
+	save(pgstore.ID("foreign-tenant"), "group-foreign-zulu", "Zulu Sales Foreign", "")
 
 	cases := []struct {
 		query string
@@ -59,7 +60,7 @@ func TestListGroupsFiltersByQueryAcrossTheTenant(t *testing.T) {
 	}{
 		{query: "  zulu  ", want: []string{"Zulu Sales"}},
 		{query: "ONCALL@", want: []string{"Operations"}},
-		{query: "group-charlie", want: []string{"Charlie"}},
+		{query: pgstore.ID("group-charlie"), want: []string{"Charlie"}},
 		{query: "%", want: []string{"100% Club"}},
 		{query: "_", want: []string{}},
 		{query: "   ", want: []string{"100% Club", "Alpha", "Bravo", "Charlie", "Operations", "Zulu Sales"}},
@@ -89,7 +90,7 @@ func TestListGroupsRejectsACursorIssuedForAnotherQuery(t *testing.T) {
 	now := time.Now().UTC()
 	for _, name := range []string{"Sales East", "Sales North", "Sales West"} {
 		if err := repo.Save(t.Context(), &groupdomain.Group{
-			ID: "group-" + strings.ReplaceAll(strings.ToLower(name), " ", "-"), TenantID: tenancydomain.DefaultTenantID,
+			ID: pgstore.ID("group-" + strings.ReplaceAll(strings.ToLower(name), " ", "-")), TenantID: tenancydomain.DefaultTenantID,
 			Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("save %s: %v", name, err)

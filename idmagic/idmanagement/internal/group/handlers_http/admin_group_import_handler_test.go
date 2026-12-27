@@ -15,19 +15,18 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/tenancy"
 
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	httpdeps "github.com/ambi/idmagic/idmagic/idmanagement/internal/deps_http"
 	grouphttp "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/handlers_http"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -35,11 +34,11 @@ import (
 )
 
 func TestGetAdminGroupImportUsesManagementCursorPaginationForArtifactErrors(t *testing.T) {
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
 	tenantID := tenancydomain.DefaultTenantID
-	repo.Seed(&userdomain.User{ID: "admin", TenantID: tenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now})
-	artifacts := idmmemory.NewCSVArtifactStore()
+	repo.Seed(&userdomain.User{ID: pgstore.ID("admin"), TenantID: tenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now})
+	artifacts := pgstore.NewCSVArtifactStore(t)
 	errorArtifact, err := artifacts.PutCSVArtifactPages(testing_tenant.Default(context.Background()), tenantID, time.Now().UTC(), func(emit func([]byte) error) error {
 		for pageNumber := range 3 {
 			page := make([]groupusecases.GroupImportRowError, 0, groupusecases.GroupImportErrorArtifactPageSize)
@@ -63,8 +62,8 @@ func TestGetAdminGroupImportUsesManagementCursorPaginationForArtifactErrors(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := jobsmodule.NewJobRepository()
-	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}).Enqueue(testing_tenant.Default(context.Background()), jobsports.EnqueueInput{
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}).Enqueue(testing_tenant.Default(context.Background()), jobsports.EnqueueInput{
 		TenantID: tenantID, Kind: jobsdomain.KindGroupImportPreview, Params: []byte(`{"source_sha256":"source"}`), MaxAttempts: 1,
 	}, now)
 	if err != nil {
@@ -132,12 +131,12 @@ func TestGetAdminGroupImportUsesManagementCursorPaginationForArtifactErrors(t *t
 // scenario REQ-IDMANAGEMENT-026: 別テナントのジョブ ID は解決せず、その拒否は
 // エラー一覧も結果も返さない。
 func TestGetAdminGroupImportRefusesAnotherTenantsJob(t *testing.T) {
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	now := time.Date(2026, 8, 29, 12, 0, 0, 0, time.UTC)
-	repo.Seed(&userdomain.User{ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now})
-	jobs := jobsmodule.NewJobRepository()
-	foreign, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}).Enqueue(testing_tenant.Default(context.Background()), jobsports.EnqueueInput{
-		TenantID: "other-tenant", Kind: jobsdomain.KindGroupImportPreview, Params: []byte(`{"source_sha256":"source"}`), MaxAttempts: 1,
+	repo.Seed(&userdomain.User{ID: pgstore.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now})
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	foreign, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}).Enqueue(testing_tenant.Default(context.Background()), jobsports.EnqueueInput{
+		TenantID: pgstore.ID("other-tenant"), Kind: jobsdomain.KindGroupImportPreview, Params: []byte(`{"source_sha256":"source"}`), MaxAttempts: 1,
 	}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -148,7 +147,7 @@ func TestGetAdminGroupImportRefusesAnotherTenantsJob(t *testing.T) {
 	d := httpdeps.Deps{
 		Issuer: "http://idp.test", PaginationCodec: support.NewCursorCodec([]byte("group-import-tenant-test-secret")),
 		Authenticator: &support.Authenticator{Principals: httpdeps.Principals{Users: repo}, Sessions: authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}.SessionAuthentications()},
-		UserRepo:      repo, JobRepo: jobs, CSVArtifacts: idmmemory.NewCSVArtifactStore(),
+		UserRepo:      repo, JobRepo: jobs, CSVArtifacts: pgstore.NewCSVArtifactStore(t),
 	}
 	e.GET("/api/admin/v1/groups/imports/:job_id", func(c *echo.Context) error { return grouphttp.HandleGetAdminGroupImport(d, c) })
 
@@ -164,7 +163,7 @@ func TestGetAdminGroupImportRefusesAnotherTenantsJob(t *testing.T) {
 func getGroupImportResultPage(t *testing.T, e *echo.Echo, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, target, http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response

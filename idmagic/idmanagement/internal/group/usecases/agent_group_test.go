@@ -10,18 +10,18 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 var agentGroupNow = time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
 
-func seedAgents(t *testing.T, agents *agentmemory.AgentRepository, list ...*agentdomain.Agent) {
+func seedAgents(t *testing.T, agents *pgstore.AgentRepository, list ...*agentdomain.Agent) {
 	t.Helper()
 	for _, agent := range list {
-		agent.Kind, agent.OwnerUserID, agent.CreatedAt, agent.UpdatedAt = idmdomain.AgentKindAutonomous, "user_alice", agentGroupNow, agentGroupNow
+		agent.Kind, agent.OwnerUserID, agent.CreatedAt, agent.UpdatedAt = idmdomain.AgentKindAutonomous, pgstore.ID("user_alice"), agentGroupNow, agentGroupNow
 		if agent.Status == "" {
 			agent.Status = idmdomain.AgentStatusActive
 		}
@@ -37,30 +37,30 @@ func TestAgentGroupHoldsOnlyAgents(t *testing.T) {
 	deps, events := newGroupDeps(t)
 	notifier := &recordingGroupNotifier{}
 	deps.ProvisioningNotifier = notifier
-	agents := agentmemory.NewAgentRepository()
+	agents := pgstore.NewAgentRepository(t)
 	deps.AgentRepo = agents
 	seedAgents(t, agents,
-		&agentdomain.Agent{ID: "agent-bot", TenantID: tenancydomain.DefaultTenantID, Name: "Bot"},
-		&agentdomain.Agent{ID: "agent-killed", TenantID: tenancydomain.DefaultTenantID, Name: "Killed", Status: idmdomain.AgentStatusKilled},
-		&agentdomain.Agent{ID: "agent-other", TenantID: "acme", Name: "Other"},
+		&agentdomain.Agent{ID: pgstore.ID("agent-bot"), TenantID: tenancydomain.DefaultTenantID, Name: "Bot"},
+		&agentdomain.Agent{ID: pgstore.ID("agent-killed"), TenantID: tenancydomain.DefaultTenantID, Name: "Killed", Status: idmdomain.AgentStatusKilled},
+		&agentdomain.Agent{ID: pgstore.ID("agent-other"), TenantID: pgstore.ID("acme"), Name: "Other"},
 	)
 
 	group, err := groupusecases.CreateGroup(ctx, deps, groupusecases.CreateGroupInput{ActorUserID: "operator", Name: "bots", MemberType: groupdomain.GroupMemberAgent, Now: agentGroupNow})
 	if err != nil || group.MemberType != groupdomain.GroupMemberAgent || group.MembershipType != groupdomain.GroupMembershipManual {
 		t.Fatalf("create = (%+v, %v)", group, err)
 	}
-	if err := groupusecases.AddAgentMember(ctx, deps, "operator", group.ID, "agent-bot", agentGroupNow); err != nil {
+	if err := groupusecases.AddAgentMember(ctx, deps, "operator", group.ID, pgstore.ID("agent-bot"), agentGroupNow); err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.AddAgentMember(ctx, deps, "operator", group.ID, "agent-bot", agentGroupNow); err != nil {
+	if err := groupusecases.AddAgentMember(ctx, deps, "operator", group.ID, pgstore.ID("agent-bot"), agentGroupNow); err != nil {
 		t.Fatalf("repeated add: %v", err)
 	}
-	for _, missing := range []string{"agent-killed", "agent-other", "agent-none"} {
+	for _, missing := range []string{pgstore.ID("agent-killed"), pgstore.ID("agent-other"), pgstore.ID("agent-none")} {
 		if err := groupusecases.AddAgentMember(ctx, deps, "operator", group.ID, missing, agentGroupNow); !errors.Is(err, groupusecases.ErrAgentNotFound) {
 			t.Fatalf("add %s: %v, want agent not found", missing, err)
 		}
 	}
-	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, "user_alice", agentGroupNow); !errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
+	if err := groupusecases.AddMember(ctx, deps, "operator", group.ID, pgstore.ID("user_alice"), agentGroupNow); !errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
 		t.Fatalf("user into agent group: %v", err)
 	}
 	roles := []string{"auditor"}
@@ -68,13 +68,13 @@ func TestAgentGroupHoldsOnlyAgents(t *testing.T) {
 		t.Fatalf("roles on agent group: %v", err)
 	}
 	members, err := groupusecases.GroupAgentMembers(ctx, deps, group)
-	if err != nil || len(members) != 1 || members[0].AgentID != "agent-bot" || members[0].Name != "Bot" || members[0].Status != idmdomain.AgentStatusActive {
+	if err != nil || len(members) != 1 || members[0].AgentID != pgstore.ID("agent-bot") || members[0].Name != "Bot" || members[0].Status != idmdomain.AgentStatusActive {
 		t.Fatalf("members = (%+v, %v)", members, err)
 	}
-	if err := groupusecases.RemoveAgentMember(ctx, deps, "operator", group.ID, "agent-bot", agentGroupNow); err != nil {
+	if err := groupusecases.RemoveAgentMember(ctx, deps, "operator", group.ID, pgstore.ID("agent-bot"), agentGroupNow); err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.RemoveAgentMember(ctx, deps, "operator", group.ID, "agent-bot", agentGroupNow); err != nil {
+	if err := groupusecases.RemoveAgentMember(ctx, deps, "operator", group.ID, pgstore.ID("agent-bot"), agentGroupNow); err != nil {
 		t.Fatalf("repeated remove: %v", err)
 	}
 	if got, want := eventTypes(*events), []string{"GroupCreated", "GroupAgentMemberAdded", "GroupAgentMemberRemoved"}; !slices.Equal(got, want) {
@@ -88,7 +88,7 @@ func TestAgentGroupHoldsOnlyAgents(t *testing.T) {
 	if err != nil || people.MemberType != groupdomain.GroupMemberUser {
 		t.Fatalf("default member type = (%+v, %v)", people, err)
 	}
-	if err := groupusecases.AddAgentMember(ctx, deps, "operator", people.ID, "agent-bot", agentGroupNow); !errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
+	if err := groupusecases.AddAgentMember(ctx, deps, "operator", people.ID, pgstore.ID("agent-bot"), agentGroupNow); !errors.Is(err, groupusecases.ErrGroupMemberTypeMismatch) {
 		t.Fatalf("agent into user group: %v", err)
 	}
 }

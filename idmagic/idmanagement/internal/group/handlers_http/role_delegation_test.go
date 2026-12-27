@@ -11,6 +11,7 @@ import (
 	"time"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -21,7 +22,7 @@ func TestGroupRoleDelegationHTTPContract(t *testing.T) {
 	csrf, cookie := adminCSRF(t, e)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	g := &groupdomain.Group{ID: "automatic", TenantID: tenancydomain.DefaultTenantID, Name: "automatic", MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{"catalog:read"}, CreatedAt: now, UpdatedAt: now}
+	g := &groupdomain.Group{ID: pgstore.ID("automatic"), TenantID: tenancydomain.DefaultTenantID, Name: "automatic", MembershipType: groupdomain.GroupMembershipDynamic, Roles: []string{"catalog:read"}, CreatedAt: now, UpdatedAt: now}
 	if err := repo.Save(ctx, g); err != nil {
 		t.Fatal(err)
 	}
@@ -29,13 +30,13 @@ func TestGroupRoleDelegationHTTPContract(t *testing.T) {
 	if err := repo.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: g.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.AddMember(ctx, &groupdomain.GroupMember{GroupID: g.ID, UserID: "alice", Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: new(int64(1)), CreatedAt: now}); err != nil {
+	if _, err := repo.AddMember(ctx, &groupdomain.GroupMember{GroupID: g.ID, UserID: pgstore.ID("alice"), Source: groupdomain.MembershipSourceDynamicRule, RuleVersion: new(int64(1)), CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	path := "/api/admin/v1/groups/automatic/role-delegation"
+	path := "/api/admin/v1/groups/" + pgstore.ID("automatic") + "/role-delegation"
 	assertRoles := func(want []string) {
 		t.Helper()
-		groups, err := repo.ListGroupsByUser(ctx, g.TenantID, "alice")
+		groups, err := repo.ListGroupsByUser(ctx, g.TenantID, pgstore.ID("alice"))
 		if err != nil || len(groups) != 1 || !slices.Equal(groups[0].Roles, want) {
 			t.Fatalf("groups=%+v err=%v want=%v", groups, err, want)
 		}
@@ -68,7 +69,7 @@ func TestGroupRoleDelegationHTTPContract(t *testing.T) {
 	if err := json.Unmarshal(res.Body.Bytes(), &approved); err != nil {
 		t.Fatal(err)
 	}
-	if approved.RoleDelegation == nil || approved.RoleDelegation.ApprovedBy != "admin" || approved.RoleDelegation.Expression != expression || !slices.Equal(approved.RoleDelegation.Roles, g.Roles) || approved.RoleDelegation.ApprovedAt.IsZero() {
+	if approved.RoleDelegation == nil || approved.RoleDelegation.ApprovedBy != pgstore.ID("admin") || approved.RoleDelegation.Expression != expression || !slices.Equal(approved.RoleDelegation.Roles, g.Roles) || approved.RoleDelegation.ApprovedAt.IsZero() {
 		t.Fatalf("approval=%+v", approved.RoleDelegation)
 	}
 	assertRoles(g.Roles)
@@ -78,17 +79,17 @@ func TestGroupRoleDelegationHTTPContract(t *testing.T) {
 	}
 	assertRoles(nil)
 	foreign := *g
-	foreign.ID, foreign.TenantID = "foreign", "another-tenant"
+	foreign.ID, foreign.TenantID = pgstore.ID("foreign"), pgstore.ID("another-tenant")
 	if err := repo.Save(ctx, &foreign); err != nil {
 		t.Fatal(err)
 	}
-	res = adminJSONRequest(t, e, http.MethodPut, "/api/admin/v1/groups/foreign/role-delegation", csrf, cookie, map[string]any{"roles": g.Roles, "expression": expression})
+	res = adminJSONRequest(t, e, http.MethodPut, "/api/admin/v1/groups/"+pgstore.ID("foreign")+"/role-delegation", csrf, cookie, map[string]any{"roles": g.Roles, "expression": expression})
 	if res.Code != http.StatusNotFound || !strings.Contains(res.Body.String(), "group_not_found") {
 		t.Fatalf("foreign status=%d body=%s", res.Code, res.Body)
 	}
 	// 業務ロールへの委任があっても、一般利用者自身は承認できない。
 	request := httptest.NewRequest(http.MethodPut, defaultRealmPath(path), strings.NewReader(`{"roles":[],"expression":""}`))
-	request.Header.Set("X-Demo-Sub", "alice")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("alice"))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)

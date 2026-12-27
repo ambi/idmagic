@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -20,7 +21,6 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -114,17 +114,17 @@ func TestUpdateGroupWithoutChangesHasNoEffect(t *testing.T) {
 func memberDepsWithUsers(t *testing.T) (groupusecases.AdminGroupDeps, *[]spec.DomainEvent, string) {
 	t.Helper()
 	deps, events := newGroupDeps(t)
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	for id, status := range map[string]idmdomain.UserStatus{
 		"disabled": idmdomain.UserStatusDisabled, "pending": idmdomain.UserStatusPendingDeletion,
 		"deleted": idmdomain.UserStatusDeleted, "active": idmdomain.UserStatusActive,
 	} {
 		users.Seed(&userdomain.User{
-			ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "x",
+			ID: pgstore.ID(id), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "x",
 			Lifecycle: userdomain.UserLifecycle{Status: status}, CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow,
 		})
 	}
-	users.Seed(&userdomain.User{ID: "foreign", TenantID: "acme", PreferredUsername: "foreign", PasswordHash: "x", CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow})
+	users.Seed(&userdomain.User{ID: pgstore.ID("foreign"), TenantID: pgstore.ID("acme"), PreferredUsername: "foreign", PasswordHash: "x", CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow})
 	deps.UserRepo = users
 	group, err := groupusecases.CreateGroup(testing_tenant.Default(context.Background()), deps, groupusecases.CreateGroupInput{ActorUserID: "operator", Name: "engineering", Now: groupRulesNow})
 	if err != nil {
@@ -152,12 +152,12 @@ func memberIDs(t *testing.T, deps groupusecases.AdminGroupDeps, groupID string) 
 func TestAddMemberAcceptsDisabledAndPendingDeletionUsers(t *testing.T) {
 	deps, events, groupID := memberDepsWithUsers(t)
 	ctx := testing_tenant.Default(context.Background())
-	for _, id := range []string{"disabled", "pending"} {
+	for _, id := range []string{pgstore.ID("disabled"), pgstore.ID("pending")} {
 		if err := groupusecases.AddMember(ctx, deps, "operator", groupID, id, groupRulesNow); err != nil {
 			t.Fatalf("%s: err=%v, want added", id, err)
 		}
 	}
-	if got := memberIDs(t, deps, groupID); !slices.Equal(got, []string{"disabled", "pending"}) {
+	if got := memberIDs(t, deps, groupID); !slices.Equal(got, []string{pgstore.ID("disabled"), pgstore.ID("pending")}) {
 		t.Fatalf("members=%v", got)
 	}
 	if got := eventTypes(*events); !slices.Equal(got, []string{"GroupMemberAdded", "GroupMemberAdded"}) {
@@ -169,7 +169,7 @@ func TestAddMemberAcceptsDisabledAndPendingDeletionUsers(t *testing.T) {
 func TestAddMemberRefusesDeletedForeignAndUnknownUsers(t *testing.T) {
 	deps, events, groupID := memberDepsWithUsers(t)
 	ctx := testing_tenant.Default(context.Background())
-	for _, id := range []string{"deleted", "foreign", "nobody"} {
+	for _, id := range []string{pgstore.ID("deleted"), pgstore.ID("foreign"), pgstore.ID("missing")} {
 		if err := groupusecases.AddMember(ctx, deps, "operator", groupID, id, groupRulesNow); !errors.Is(err, idmusecases.ErrUserNotFound) {
 			t.Fatalf("%s: err=%v, want ErrUserNotFound", id, err)
 		}
@@ -177,14 +177,14 @@ func TestAddMemberRefusesDeletedForeignAndUnknownUsers(t *testing.T) {
 	if got := memberIDs(t, deps, groupID); len(got) != 0 {
 		t.Fatalf("拒否した追加がメンバーシップを作った: %v", got)
 	}
-	if err := groupusecases.AddMember(ctx, deps, "operator", groupID, "active", groupRulesNow); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", groupID, pgstore.ID("active"), groupRulesNow); err != nil {
 		t.Fatal(err)
 	}
 	*events = nil
-	if err := groupusecases.AddMember(ctx, deps, "operator", groupID, "active", groupRulesNow); err != nil {
+	if err := groupusecases.AddMember(ctx, deps, "operator", groupID, pgstore.ID("active"), groupRulesNow); err != nil {
 		t.Fatal(err)
 	}
-	if err := groupusecases.RemoveMember(ctx, deps, "operator", groupID, "disabled", groupRulesNow); err != nil {
+	if err := groupusecases.RemoveMember(ctx, deps, "operator", groupID, pgstore.ID("disabled"), groupRulesNow); err != nil {
 		t.Fatal(err)
 	}
 	if len(*events) != 0 {
@@ -196,10 +196,10 @@ func TestAddMemberRefusesDeletedForeignAndUnknownUsers(t *testing.T) {
 func TestAddMemberKeepsTheCommittedChangeWhenNotificationFails(t *testing.T) {
 	deps, events, groupID := memberDepsWithUsers(t)
 	deps.ProvisioningNotifier = &recordingGroupNotifier{err: errors.New("provisioning outage")}
-	if err := groupusecases.AddMember(testing_tenant.Default(context.Background()), deps, "operator", groupID, "active", groupRulesNow); err == nil {
+	if err := groupusecases.AddMember(testing_tenant.Default(context.Background()), deps, "operator", groupID, pgstore.ID("active"), groupRulesNow); err == nil {
 		t.Fatalf("err=nil, want the notification failure")
 	}
-	if got := memberIDs(t, deps, groupID); !slices.Equal(got, []string{"active"}) {
+	if got := memberIDs(t, deps, groupID); !slices.Equal(got, []string{pgstore.ID("active")}) {
 		t.Fatalf("members=%v, want [active]", got)
 	}
 	if got := eventTypes(*events); !slices.Equal(got, []string{"GroupMemberAdded"}) {
@@ -220,14 +220,14 @@ func TestDynamicRuleExpressionConstraints(t *testing.T) {
 			t.Fatalf("%s: err=%v, want ErrInvalidDynamicGroupRule", expression, err)
 		}
 	}
-	if rule, _ := groups.FindDynamicRule(ctx, "acme", dynamicFixtureGroupID); rule != nil {
+	if rule, _ := groups.FindDynamicRule(ctx, pgstore.ID("acme"), dynamicFixtureGroupID); rule != nil {
 		t.Fatalf("拒否した保存が規則を作った: %+v", rule)
 	}
 }
 
 func reconcileJobs(t *testing.T, jobs jobsports.JobRepository) []groupusecases.DynamicGroupReconcileParams {
 	t.Helper()
-	listed, err := jobs.ListByTenantAndKinds(testing_tenant.Default(context.Background()), "acme", []jobsdomain.JobKind{jobsdomain.KindDynamicGroupReconcile}, 100)
+	listed, err := jobs.ListByTenantAndKinds(testing_tenant.Default(context.Background()), pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindDynamicGroupReconcile}, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,8 +243,8 @@ func reconcileJobs(t *testing.T, jobs jobsports.JobRepository) []groupusecases.D
 //spec:covers EX-IDMANAGEMENT-066-01, EX-IDMANAGEMENT-066-02: 初めて保存した規則が無効でバージョン 1、有効化でバージョン 2 となって再評価を予約し、有効な規則の式の保存が有効のままバージョン 3 にして再評価を予約すること。
 func TestDynamicRuleVersionsAndScheduling(t *testing.T) {
 	ctx, deps, _, _ := dynamicRuleFixture(t)
-	jobs := jobsmodule.NewJobRepository()
-	deps.Jobs = testJobEnqueuer(jobs)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	deps.Jobs = testJobEnqueuer(t, jobs)
 	saved, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", dynamicFixtureGroupID, `user.department == "Engineering"`, groupRulesNow)
 	if err != nil || saved.Enabled || saved.Version != 1 {
 		t.Fatalf("saved=%+v err=%v, want disabled v1", saved, err)
@@ -277,10 +277,10 @@ func TestDynamicRuleVersionsAndScheduling(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-066: 手動グループへの規則の保存を ErrDynamicMembershipManaged で拒否し、規則のない Group の有効化を ErrInvalidDynamicGroupRule で拒否すること。
 func TestDynamicRuleRefusesManualGroupsAndMissingRules(t *testing.T) {
 	ctx, deps, groups, _ := dynamicRuleFixture(t)
-	if err := groups.Save(ctx, &groupdomain.Group{ID: "manual", TenantID: "acme", Name: "manual", MembershipType: groupdomain.GroupMembershipManual, CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow}); err != nil {
+	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("manual"), TenantID: pgstore.ID("acme"), Name: "manual", MembershipType: groupdomain.GroupMembershipManual, CreatedAt: groupRulesNow, UpdatedAt: groupRulesNow}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", "manual", `user.department == "Engineering"`, groupRulesNow); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
+	if _, err := groupusecases.UpdateDynamicGroupRule(ctx, deps, "admin", pgstore.ID("manual"), `user.department == "Engineering"`, groupRulesNow); !errors.Is(err, groupusecases.ErrDynamicMembershipManaged) {
 		t.Fatalf("err=%v, want ErrDynamicMembershipManaged", err)
 	}
 	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", dynamicFixtureGroupID, true, groupRulesNow); !errors.Is(err, groupusecases.ErrInvalidDynamicGroupRule) {
@@ -299,7 +299,7 @@ func TestDynamicRuleMatchesOnlyActiveUsers(t *testing.T) {
 		idmdomain.UserStatusActive: true, idmdomain.UserStatusDisabled: false, idmdomain.UserStatusPendingDeletion: false,
 	} {
 		matched, err := compiled.Evaluate(userdomain.User{
-			ID: "u", Lifecycle: userdomain.UserLifecycle{Status: status},
+			ID: pgstore.ID("u"), Lifecycle: userdomain.UserLifecycle{Status: status},
 			Attributes: map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: &engineering}},
 		})
 		if err != nil || matched != want {
@@ -320,8 +320,8 @@ func TestDisablingADynamicRuleRemovesEveryMembershipImmediately(t *testing.T) {
 	if got := dynamicMemberIDs(ctx, t, groups); len(got) != 2 {
 		t.Fatalf("前提が壊れている: members=%v", got)
 	}
-	jobs := jobsmodule.NewJobRepository()
-	deps.Jobs = testJobEnqueuer(jobs)
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	deps.Jobs = testJobEnqueuer(t, jobs)
 	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", dynamicFixtureGroupID, false, groupRulesNow); err != nil {
 		t.Fatal(err)
 	}
@@ -344,7 +344,7 @@ func TestStaleReconcileJobLeavesMembershipUntouched(t *testing.T) {
 	}
 	// 再評価すれば所属が変わる状態を作る。所属が変わらない母集団では、古いジョブを
 	// 実行してしまう実装も同じ結果になる。
-	sales, err := users.FindBySub(ctx, "u_sales")
+	sales, err := users.FindBySub(ctx, pgstore.ID("u_sales"))
 	if err != nil || sales == nil {
 		t.Fatalf("FindBySub=(%v,%v)", sales, err)
 	}
@@ -359,17 +359,17 @@ func TestStaleReconcileJobLeavesMembershipUntouched(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := groupusecases.DynamicGroupReconcileHandler(deps)(ctx, &jobsdomain.Job{TenantID: "acme", Params: params}); err != nil {
+		if _, err := groupusecases.DynamicGroupReconcileHandler(deps)(ctx, &jobsdomain.Job{TenantID: pgstore.ID("acme"), Params: params}); err != nil {
 			t.Fatalf("バージョン %d のジョブ: err=%v, want success", version, err)
 		}
 	}
 	run(1)
-	if after := dynamicMemberIDs(ctx, t, groups); !slices.Equal(after, []string{"u_eng"}) {
+	if after := dynamicMemberIDs(ctx, t, groups); !slices.Equal(after, []string{pgstore.ID("u_eng")}) {
 		t.Fatalf("古いジョブが所属を変えた: %v", after)
 	}
 	// 対照: 現在のバージョンのジョブは同じ状態から所属を変える。
 	run(2)
-	if after := dynamicMemberIDs(ctx, t, groups); !slices.Equal(after, []string{"u_eng", "u_sales"}) {
+	if after := dynamicMemberIDs(ctx, t, groups); !slices.Equal(after, []string{pgstore.ID("u_eng"), pgstore.ID("u_sales")}) {
 		t.Fatalf("現在のバージョンのジョブ: members=%v, want [u_eng u_sales]", after)
 	}
 }
@@ -385,7 +385,7 @@ func TestDynamicMembershipChangesEmitOnlyTheEvaluationSummary(t *testing.T) {
 	if _, err := groupusecases.SetDynamicGroupRuleEnabled(ctx, deps, "admin", dynamicFixtureGroupID, true, groupRulesNow); err != nil {
 		t.Fatal(err)
 	}
-	if got := dynamicMemberIDs(ctx, t, groups); !slices.Equal(got, []string{"u_eng"}) {
+	if got := dynamicMemberIDs(ctx, t, groups); !slices.Equal(got, []string{pgstore.ID("u_eng")}) {
 		t.Fatalf("members=%v, want [u_eng]", got)
 	}
 	var evaluated []*idmdomain.DynamicMembershipEvaluated
@@ -401,7 +401,7 @@ func TestDynamicMembershipChangesEmitOnlyTheEvaluationSummary(t *testing.T) {
 		t.Fatalf("DynamicMembershipEvaluated=%+v, want one with added=1 removed=0", evaluated)
 	}
 	// 二度目の再評価は、在籍を外して入れ直さず変化なしとして数える。
-	rule, err := groups.FindDynamicRule(ctx, "acme", dynamicFixtureGroupID)
+	rule, err := groups.FindDynamicRule(ctx, pgstore.ID("acme"), dynamicFixtureGroupID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +419,7 @@ func TestDynamicRulePreviewLimitsAndUnknownUsers(t *testing.T) {
 	ctx, deps, _, _ := dynamicRuleFixture(t)
 	many := make([]string, 101)
 	for i := range many {
-		many[i] = "u_eng"
+		many[i] = pgstore.ID("u_eng")
 	}
 	if _, err := groupusecases.PreviewDynamicGroupRule(ctx, deps, dynamicFixtureGroupID, `user.department == "Engineering"`, many); !errors.Is(err, groupusecases.ErrInvalidDynamicGroupRule) {
 		t.Fatalf("101 件: err=%v, want ErrInvalidDynamicGroupRule", err)
@@ -427,13 +427,14 @@ func TestDynamicRulePreviewLimitsAndUnknownUsers(t *testing.T) {
 	if _, err := groupusecases.PreviewDynamicGroupRule(ctx, deps, dynamicFixtureGroupID, `user.department == "Engineering"`, many[:100]); err != nil {
 		t.Fatalf("100 件: err=%v, want accepted", err)
 	}
-	results, err := groupusecases.PreviewDynamicGroupRule(ctx, deps, dynamicFixtureGroupID, `user.department == "Engineering"`, []string{"u_eng", "nobody"})
+	results, err := groupusecases.PreviewDynamicGroupRule(ctx, deps, dynamicFixtureGroupID, `user.department == "Engineering"`, []string{pgstore.ID("u_eng"), pgstore.ID("missing")})
 	if !errors.Is(err, idmusecases.ErrUserNotFound) || results != nil {
 		t.Fatalf("results=%+v err=%v, want no results and ErrUserNotFound", results, err)
 	}
 }
 
 // testJobEnqueuer は、repo へジョブを作り、上限のないクォータで数え、イベントを捨てる投入器を返す。
-func testJobEnqueuer(repo jobsports.JobRepository) jobsports.Enqueuer {
-	return jobsmodule.NewEnqueuer(repo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})
+func testJobEnqueuer(t *testing.T, repo jobsports.JobRepository) jobsports.Enqueuer {
+	t.Helper()
+	return jobsmodule.NewEnqueuer(repo, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {})
 }

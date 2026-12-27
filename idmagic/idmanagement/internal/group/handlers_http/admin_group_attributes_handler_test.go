@@ -11,10 +11,9 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -22,14 +21,14 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func newAdminGroupHandlerWithAttrSchema(t *testing.T) (*echo.Echo, *groupmemory.TenantGroupAttributeSchemaRepository) {
+func newAdminGroupHandlerWithAttrSchema(t *testing.T) (*echo.Echo, *pgstore.TenantGroupAttributeSchemaRepository) {
 	t.Helper()
-	userRepo := usermemory.NewUserRepository()
-	groupRepo := groupmemory.NewGroupRepository()
-	schemaRepo := groupmemory.NewTenantGroupAttributeSchemaRepository()
+	userRepo := pgstore.NewUserRepository(t)
+	groupRepo := pgstore.NewGroupRepository(t)
+	schemaRepo := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 	now := time.Now().UTC()
 	userRepo.Seed(&userdomain.User{
-		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
+		ID: pgstore.ID("admin"), PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	e := newModuleServer(moduleServer{
