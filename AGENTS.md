@@ -80,6 +80,24 @@ ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-
 
 ## issue の進め方
 
-作業は GitHub の issue で管理し、`.agents/skills/` の skills（`new-issue`、`work-on-issue`、`merge-without-pr`、`spec-change`、`update-design`）で進める。
+作業は issue で管理し、`.agents/skills/` の `new-issue` で登録し、`work-on-issue` で進める。コミット、`main` への直接取り込み、Pull Request の作成、仕様と設計文書の更新も `work-on-issue` で行う。
+起票まで頼まれたときだけ GitHub に出し、それ以外はローカル issue に登録して止める。
 skill は手順だけを持ち、規則は上の表の開発文書と設計文書が持つ。
 skill と文書は、作業の中で食い違いや不足に気付いたらこのリポジトリで直す。
+
+## 開発プロセスの設定
+
+`new-issue` と `work-on-issue` が参照する値である。
+
+| 設定項目 | 値 |
+| --- | --- |
+| 基準ブランチ、マージ方式 | `main`、merge commit |
+| 開発記録の言語 | issue、Pull Request、マージコミットは日本語、通常のコミットは英語 |
+| リモート issue の管理先 | GitHub Issues（https://github.com/ambi/idmagic/issues）。GitHub Project と issue の写しは使わない |
+| ローカル issue | `.issues/local/` に置き、Git で追跡しない |
+| ラベルと状態 | [issue の分類](docs/development/specification-first-workflow.md#issue-の分類) |
+| 判断記録 | 複数のアーキテクチャ文書に作用する判断は `docs/design/architecture/decisions.md`、一つのモジュールに閉じる判断はそのモジュールの `decisions.md` |
+
+skills の上流は [ambi/skills](https://github.com/ambi/skills) である。
+上流の `docs/development/` と `docs/http-api.md` は写さず、このリポジトリの[仕様先行の開発ワークフロー](docs/development/specification-first-workflow.md)、[テスト方針](docs/development/testing.md)、[コーディングスタイル](docs/development/coding-style.md)、[設計ガイドライン](docs/design/application/design-guidelines.md)、[API ガイドライン](docs/design/application/api-guidelines.md)を使う。
+マージコミットの本文は、上流の短い形式を採らず、Pull Request の説明と同じ形式にする。
