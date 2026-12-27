@@ -116,7 +116,11 @@ export function ConnectionSettingsForm({
         deprovision_policy: policy,
         rate_limit_per_minute: Number.parseInt(rateLimit, 10) || 0,
         max_attempts: Number.parseInt(maxAttempts, 10) || 1,
-        notification_email: notificationEmail || undefined,
+        // API は省略と null を変更なしとして扱うので、消すときは空文字列を送る。
+        notification_email:
+          notificationEmail === (connection.notification_email ?? '')
+            ? undefined
+            : notificationEmail,
         quarantine_after_consecutive_failures: Number.parseInt(quarantineThreshold, 10) || 1,
         credential: rotateCredential ? credentialInputFrom(authMethod, credFields) : undefined,
       })

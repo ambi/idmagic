@@ -86,6 +86,27 @@ describe('ConnectionSettingsForm group push consolidation', () => {
     expect(body.feature_flags.push_groups).toBe(true)
   })
 
+  it('sends an empty notification email to clear the saved one', async () => {
+    const notified = { ...connection, notification_email: 'alerts@example.com' }
+    stubGlobal('fetch', mock().mockResolvedValue(response(200, connection)))
+    await renderWithRouter(
+      <ConnectionSettingsForm
+        csrfToken="csrf"
+        applicationID="app-1"
+        connection={notified}
+        onSaved={() => {}}
+      />,
+    )
+
+    fireEvent.change(screen.getByDisplayValue('alerts@example.com'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: t.saveButton }))
+
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    const init = (fetch as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0]?.[1] as RequestInit
+    expect(JSON.parse(init.body as string)).toHaveProperty('notification_email', '')
+  })
+
   it('explains the display-name source and selects explicit groups by name', async () => {
     const explicitConnection: ProvisioningConnection = {
       ...connection,
