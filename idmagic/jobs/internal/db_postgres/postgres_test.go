@@ -528,8 +528,14 @@ func TestGet_NotFound(t *testing.T) {
 	pool := pgtest.Require(t)
 	resetJobsTable(t, pool)
 	r := &postgres.JobRepository{Pool: pool}
-	if _, err := r.Get(context.Background(), "00000000-0000-0000-0000-000000000000"); !errors.Is(err, jobsports.ErrJobNotFound) {
-		t.Errorf("Get() error = %v, want ErrJobNotFound", err)
+	// UUID でない ID は URL からそのまま届く。どちらも存在しないジョブとして扱う。
+	for _, id := range []string{"00000000-0000-0000-0000-000000000000", "missing"} {
+		if _, err := r.Get(context.Background(), id); !errors.Is(err, jobsports.ErrJobNotFound) {
+			t.Errorf("Get(%q) error = %v, want ErrJobNotFound", id, err)
+		}
+		if _, err := r.Cancel(context.Background(), id, time.Now()); !errors.Is(err, jobsports.ErrJobNotFound) {
+			t.Errorf("Cancel(%q) error = %v, want ErrJobNotFound", id, err)
+		}
 	}
 }
 

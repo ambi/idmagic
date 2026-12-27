@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 )
@@ -18,7 +19,7 @@ func adminUserListRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
@@ -51,7 +52,7 @@ func TestAdminUserListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
 		repo.Seed(&userdomain.User{
-			ID: name + "-id", PreferredUsername: name, PasswordHash: "unused",
+			ID: pgstore.ID(name + "-id"), PreferredUsername: name, PasswordHash: "unused",
 			CreatedAt: now, UpdatedAt: now,
 		})
 	}
@@ -106,7 +107,7 @@ func TestAdminUserListNextPageContinuesWithoutOverlap(t *testing.T) {
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
 		repo.Seed(&userdomain.User{
-			ID: name + "-id", PreferredUsername: name, PasswordHash: "unused",
+			ID: pgstore.ID(name + "-id"), PreferredUsername: name, PasswordHash: "unused",
 			CreatedAt: now, UpdatedAt: now,
 		})
 	}
@@ -144,7 +145,7 @@ func TestAdminUserListPreviousLinkReturnsPriorPage(t *testing.T) {
 	e, repo := newAdminUserHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
-		repo.Seed(&userdomain.User{ID: name + "-id", PreferredUsername: name, PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
+		repo.Seed(&userdomain.User{ID: pgstore.ID(name + "-id"), PreferredUsername: name, PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
 	}
 	first := adminUserListRequest(e, "/api/admin/v1/users?limit=2")
 	second := adminUserListRequest(e, linkURLForRel(t, first.Header().Get("Link"), "next"))
@@ -176,7 +177,7 @@ func TestAdminUserListSearchAndStatusApplyBeforePaging(t *testing.T) {
 	e, repo := newAdminUserHandler(t)
 	now := time.Now().UTC()
 	repo.Seed(&userdomain.User{
-		ID: "alice-id", PreferredUsername: "alice", Name: new("Alice Example"),
+		ID: pgstore.ID("alice-id"), PreferredUsername: "alice", Name: new("Alice Example"),
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})
 
@@ -203,7 +204,7 @@ func TestAdminUserListLastLinkReturnsOnlyRemainder(t *testing.T) {
 	e, repo := newAdminUserHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
-		repo.Seed(&userdomain.User{ID: name + "-id", PreferredUsername: name, PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
+		repo.Seed(&userdomain.User{ID: pgstore.ID(name + "-id"), PreferredUsername: name, PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
 	}
 	first := adminUserListRequest(e, "/api/admin/v1/users?limit=2")
 	last := adminUserListRequest(e, linkURLForRel(t, first.Header().Get("Link"), "last"))
@@ -232,7 +233,7 @@ func TestAdminUserListRejectsCursorAfterQueryChanges(t *testing.T) {
 	e, repo := newAdminUserHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
-		repo.Seed(&userdomain.User{ID: name + "-id", PreferredUsername: name, PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
+		repo.Seed(&userdomain.User{ID: pgstore.ID(name + "-id"), PreferredUsername: name, PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
 	}
 	first := adminUserListRequest(e, "/api/admin/v1/users?query=a&limit=1")
 	nextURL, err := url.Parse(linkURLForRel(t, first.Header().Get("Link"), "next"))

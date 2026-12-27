@@ -11,6 +11,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -27,7 +28,7 @@ func (n *authorityNotifications) NotifyUserMutation(context.Context, string, str
 //spec:covers REQ-IDMANAGEMENT-091: 公開の取り込み操作はローカル属性の追加、変更と削除を無作用で拒否し、保持したままの上流属性の変更は受け付ける。
 func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	m := idmanagement.NewMemoryModule()
+	m := idmanagement.NewPostgresModule(pgstore.DB(t))
 	now := time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC)
 	var defs []userdomain.UserAttributeDef
 	if err := json.Unmarshal([]byte(`[
@@ -36,7 +37,7 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 	]`), &defs); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{TenantID: "default", Attributes: defs, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := m.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{TenantID: pgstore.DefaultTenant, Attributes: defs, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	var events []spec.DomainEvent
@@ -50,13 +51,13 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 		return userdomain.AttributeValue{Type: idmdomain.AttributeTypeString, String: new(s)}
 	}
 	input := &userdomain.User{
-		TenantID: "default", PreferredUsername: "alice", CreatedAt: now, UpdatedAt: now,
+		TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", CreatedAt: now, UpdatedAt: now,
 		Attributes: map[string]userdomain.AttributeValue{"approval": value("approved")},
 	}
 	if got, err := commands.CreateUser(ctx, input); !errors.Is(err, idmanagement.ErrSourceInvalidAttribute) || got != nil {
 		t.Fatalf("local creation = %+v, %v; want no user and attribute refusal", got, err)
 	}
-	if saved, err := m.UserRepo.FindByUsername(ctx, "default", "alice"); err != nil || saved != nil || len(events) != 0 || notifications.calls != 0 {
+	if saved, err := m.UserRepo.FindByUsername(ctx, pgstore.DefaultTenant, "alice"); err != nil || saved != nil || len(events) != 0 || notifications.calls != 0 {
 		t.Fatalf("refused creation left state or effects: user=%+v err=%v events=%d notifications=%d", saved, err, len(events), notifications.calls)
 	}
 	input.Attributes = map[string]userdomain.AttributeValue{"cost_center": value("100")}

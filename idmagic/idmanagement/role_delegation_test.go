@@ -9,6 +9,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -23,7 +24,7 @@ func TestAutomaticMembershipNeedsRoleDelegation(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			ctx := testing_tenant.Default(context.Background())
-			m := idmanagement.NewMemoryModule()
+			m := idmanagement.NewPostgresModule(pgstore.DB(t))
 			now := time.Date(2026, 10, 26, 0, 0, 0, 0, time.UTC)
 			commands := m.SourceCommands(idmanagement.LifecycleDeps{AttrSchemaRepo: m.AttrSchemaRepo}, "scim", nil)
 			group, err := commands.CreateGroup(ctx, &groupdomain.Group{
@@ -33,7 +34,7 @@ func TestAutomaticMembershipNeedsRoleDelegation(t *testing.T) {
 				t.Fatal(err)
 			}
 			if dynamic {
-				group.ID = "dynamic-sales"
+				group.ID = pgstore.ID("dynamic-sales")
 				group.Name = "dynamic-sales"
 				group.MembershipType = groupdomain.GroupMembershipDynamic
 				group.UpstreamManaged = false

@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -71,7 +72,7 @@ func putUserAttributeSchema(t *testing.T, e *echo.Echo, path string, body any) *
 
 //verify:operation GetTenantUserAttributeSchema: 200 JSON は自身の tenant_id、空のカスタム属性と組み込み属性の一覧を返す。
 func TestUserAttributeSchemaGetReturnsBuiltinForUndefinedTenant(t *testing.T) {
-	e, _, _ := newUserAttributeSchemaServer(t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"))
+	e, _, _ := newUserAttributeSchemaServer(t, settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"}), activeTenant("acme", "Acme"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/tenant/user-attribute-schema", http.NoBody))
 	if rec.Code != http.StatusOK {
@@ -81,7 +82,7 @@ func TestUserAttributeSchemaGetReturnsBuiltinForUndefinedTenant(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.TenantID != "acme" || len(body.Attributes) != 0 {
+	if body.TenantID != pgstore.ID("acme") || len(body.Attributes) != 0 {
 		t.Fatalf("expected empty custom attributes, got %+v", body)
 	}
 	if len(body.Builtin) == 0 {
@@ -91,7 +92,7 @@ func TestUserAttributeSchemaGetReturnsBuiltinForUndefinedTenant(t *testing.T) {
 
 //verify:operation GetTenantUserAttributeSchema: 非管理者には 403 access_denied の Problem Details を返す。
 func TestUserAttributeSchemaGetRejectsNonAdmin(t *testing.T) {
-	e, _, _ := newUserAttributeSchemaServer(t, settingsActor("alice", "acme", nil), activeTenant("acme", "Acme"))
+	e, _, _ := newUserAttributeSchemaServer(t, settingsActor(pgstore.ID("alice"), pgstore.ID("acme"), nil), activeTenant("acme", "Acme"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/tenant/user-attribute-schema", http.NoBody))
 	if rec.Code != http.StatusForbidden {
@@ -104,7 +105,7 @@ func TestUserAttributeSchemaGetRejectsNonAdmin(t *testing.T) {
 //verify:operation UpdateTenantUserAttributeSchema: PUT は 200 のテナント、カスタム属性、組み込み属性、作成と更新時刻を返し、保存とイベントを確認する。
 func TestUserAttributeSchemaPutPersistsAndEmitsEvent(t *testing.T) {
 	e, schemaRepo, events := newUserAttributeSchemaServer(
-		t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"),
+		t, settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"}), activeTenant("acme", "Acme"),
 	)
 	rec := putUserAttributeSchema(t, e, "/realms/acme/api/admin/v1/tenant/user-attribute-schema", map[string]any{
 		"attributes": []map[string]any{
@@ -118,10 +119,10 @@ func TestUserAttributeSchemaPutPersistsAndEmitsEvent(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.TenantID != "acme" || len(body.Attributes) != 1 || body.Attributes[0].Key != "region" || body.Attributes[0].Type != "string" || !body.Attributes[0].EditableByUser || len(body.Builtin) == 0 || body.CreatedAt.IsZero() || body.UpdatedAt.IsZero() {
+	if body.TenantID != pgstore.ID("acme") || len(body.Attributes) != 1 || body.Attributes[0].Key != "region" || body.Attributes[0].Type != "string" || !body.Attributes[0].EditableByUser || len(body.Builtin) == 0 || body.CreatedAt.IsZero() || body.UpdatedAt.IsZero() {
 		t.Fatalf("updated schema=%+v", body)
 	}
-	stored, err := schemaRepo.FindByTenant(context.Background(), "acme")
+	stored, err := schemaRepo.FindByTenant(context.Background(), pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +143,7 @@ func TestUserAttributeSchemaPutPersistsAndEmitsEvent(t *testing.T) {
 //verify:operation UpdateTenantUserAttributeSchema: 組み込み属性との衝突は 422 invalid_attribute_schema の Problem Details で拒否する。
 func TestUserAttributeSchemaPutRejectsBuiltinCollision(t *testing.T) {
 	e, _, _ := newUserAttributeSchemaServer(
-		t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"),
+		t, settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"}), activeTenant("acme", "Acme"),
 	)
 	rec := putUserAttributeSchema(t, e, "/realms/acme/api/admin/v1/tenant/user-attribute-schema", map[string]any{
 		"attributes": []map[string]any{
@@ -159,7 +160,7 @@ func TestUserAttributeSchemaPutRejectsBuiltinCollision(t *testing.T) {
 }
 
 func memberWithBadge(id, tenantID, badge string) *userdomain.User {
-	u := settingsActor(id, tenantID, nil)
+	u := settingsActor(pgstore.ID(id), tenantID, nil)
 	value := badge
 	u.Attributes = map[string]userdomain.AttributeValue{"badge": {Type: "string", String: &value}}
 	return u
@@ -168,9 +169,9 @@ func memberWithBadge(id, tenantID, badge string) *userdomain.User {
 //spec:covers REQ-TENANCY-002: 削除されていない二人の User が同じ値を持つ属性を unique に変える保存を 409 と attribute_values_not_unique で拒否してスキーマを変えず、値が重ならない属性は unique にできること。
 //verify:operation UpdateTenantUserAttributeSchema: 値が重なる属性を unique にする保存は 409 attribute_values_not_unique の Problem Details で拒否し、スキーマを変えない。
 func TestUserAttributeSchemaPutRejectsUniqueOverSharedValues(t *testing.T) {
-	actor := settingsActor("admin", "acme", []string{"admin"})
+	actor := settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"})
 	e, schemaRepo, events := newUserAttributeSchemaServerWithUsers(t, actor, []*userdomain.User{
-		actor, memberWithBadge("alice", "acme", "B-1"), memberWithBadge("bob", "acme", "B-1"),
+		actor, memberWithBadge("alice", pgstore.ID("acme"), "B-1"), memberWithBadge("bob", pgstore.ID("acme"), "B-1"),
 	}, activeTenant("acme", "Acme"))
 	const path = "/realms/acme/api/admin/v1/tenant/user-attribute-schema"
 	badge := func(unique bool) map[string]any {
@@ -185,7 +186,7 @@ func TestUserAttributeSchemaPutRejectsUniqueOverSharedValues(t *testing.T) {
 
 	rec := putUserAttributeSchema(t, e, path, badge(true))
 	assertSchemaProblem(t, rec, http.StatusConflict, "attribute_values_not_unique")
-	stored, err := schemaRepo.FindByTenant(context.Background(), "acme")
+	stored, err := schemaRepo.FindByTenant(context.Background(), pgstore.ID("acme"))
 	if err != nil || stored == nil || stored.Attributes[0].Unique {
 		t.Fatalf("refused schema was stored: (%+v, %v)", stored, err)
 	}

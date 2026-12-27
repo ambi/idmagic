@@ -11,19 +11,16 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/jobs"
@@ -38,28 +35,32 @@ import (
 
 type exportTestHandler struct {
 	echo      *echo.Echo
-	users     *usermemory.UserRepository
-	groups    *groupmemory.GroupRepository
+	users     *pgstore.UserRepository
+	groups    *pgstore.GroupRepository
 	jobRepo   jobsports.JobRepository
-	artifacts *idmmemory.CSVArtifactStore
+	artifacts *pgstore.CSVArtifactStore
 }
 
 func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server)) exportTestHandler {
 	t.Helper()
-	users := usermemory.NewUserRepository()
-	groups := groupmemory.NewGroupRepository()
-	jobRepo := jobs.NewJobRepository()
-	artifacts := idmmemory.NewCSVArtifactStore()
+	users := pgstore.NewUserRepository(t)
+	groups := pgstore.NewGroupRepository(t)
+	jobRepo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
+	artifacts := pgstore.NewCSVArtifactStore(t)
 	now := time.Now().UTC()
 	email := "alice@example.com"
-	users.Seed(&userdomain.User{ID: "admin", PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now})
-	users.Seed(&userdomain.User{ID: "u1", PreferredUsername: "alice", PasswordHash: "unused", Email: &email, TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now})
-	_ = groups.Save(context.Background(), &groupdomain.Group{ID: "g1", TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now})
-	_, _ = groups.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: "g1", UserID: "u1", Source: groupdomain.MembershipSourceManual, CreatedAt: now})
+	users.Seed(&userdomain.User{ID: pgstore.ID("admin"), PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now})
+	users.Seed(&userdomain.User{ID: pgstore.ID("u1"), PreferredUsername: "alice", PasswordHash: "unused", Email: &email, TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now})
+	if err := groups.Save(context.Background(), &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := groups.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: pgstore.ID("g1"), UserID: pgstore.ID("u1"), Source: groupdomain.MembershipSourceManual, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
 
 	server := moduleServer{
 		Module: idmanagement.Module{
-			UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(), CSVArtifacts: artifacts,
+			UserRepo: users, GroupRepo: groups, AgentRepo: pgstore.NewAgentRepository(t), CSVArtifacts: artifacts,
 		},
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{PasswordHasher: testing_passwords.NewHasher()},
@@ -74,7 +75,7 @@ func newExportTestHandler(t *testing.T, options ...func(*testing_server.Server))
 	// 投入器と取り消しは、オプションが差し替えたクォータを使うように、オプションの適用後に作る。
 	quotas := server.Routes.QuotaRepo
 	if quotas == nil {
-		quotas = tenancy.NewMemoryModule().QuotaRepo
+		quotas = tenancy.NewQuotaRepository(pgstore.DB(t))
 	}
 	server.Routes.JobEnqueuer = jobs.NewEnqueuer(jobRepo, quotas, func(spec.DomainEvent) {})
 	server.Routes.JobCanceler = jobs.NewCanceler(jobRepo, quotas, func(spec.DomainEvent) {})
@@ -136,7 +137,7 @@ func TestDataExportHTTPRejectsAnUnavailableJobService(t *testing.T) {
 	}{
 		{"users", "/api/admin/v1/users/exports", "preferred_username"},
 		{"groups", "/api/admin/v1/groups/exports", "name"},
-		{"members", "/api/admin/v1/groups/g1/members/exports", "user_id"},
+		{"members", "/api/admin/v1/groups/" + pgstore.ID("g1") + "/members/exports", "user_id"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var requested []spec.DomainEvent
@@ -187,9 +188,9 @@ func TestDataExportHTTP_GroupCustomColumns(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
-			schemas := groupmemory.NewTenantGroupAttributeSchemaRepository()
+			schemas := pgstore.NewTenantGroupAttributeSchemaRepository(t)
 			now := time.Now().UTC()
-			for tenantID, key := range map[string]string{tenancydomain.DefaultTenantID: "cost_center", "other": "other_only"} {
+			for tenantID, key := range map[string]string{tenancydomain.DefaultTenantID: "cost_center", pgstore.ID("other-tenant"): "other_only"} {
 				if err := schemas.Save(ctx, &groupdomain.TenantGroupAttributeSchema{
 					TenantID: tenantID, CreatedAt: now, UpdatedAt: now,
 					Attributes: []groupdomain.GroupAttributeDef{{Key: key, Type: idmdomain.AttributeTypeString}},
@@ -230,7 +231,7 @@ func TestDataExportHTTP_GroupCustomColumns(t *testing.T) {
 			if err := json.Unmarshal(response.Body.Bytes(), &started); err != nil {
 				t.Fatal(err)
 			}
-			if started.ID == "" || started.Status != "queued" || started.Target != "group" || started.Format != "csv" || started.RequestedBy != "admin" || !slices.Equal(started.RequestedColumns, tc.columns) {
+			if started.ID == "" || started.Status != "queued" || started.Target != "group" || started.Format != "csv" || started.RequestedBy != pgstore.ID("admin") || !slices.Equal(started.RequestedColumns, tc.columns) {
 				t.Fatalf("unexpected start body: %s", response.Body.String())
 			}
 			queued, err := h.jobRepo.ClaimBatch(ctx, "w1", jobsdomain.LaneBulk, 10, time.Minute, now.Add(time.Minute))
@@ -242,10 +243,10 @@ func TestDataExportHTTP_GroupCustomColumns(t *testing.T) {
 			if err := json.Unmarshal(job.Params, &params); err != nil {
 				t.Fatal(err)
 			}
-			if job.ID != started.ID || job.Kind != idmusecases.KindDataExport || job.TenantID != tenancydomain.DefaultTenantID || params.Target != "group" || params.ActorUserID != "admin" || !slices.Equal(params.Columns, tc.columns) {
+			if job.ID != started.ID || job.Kind != idmusecases.KindDataExport || job.TenantID != tenancydomain.DefaultTenantID || params.Target != "group" || params.ActorUserID != pgstore.ID("admin") || !slices.Equal(params.Columns, tc.columns) {
 				t.Fatalf("job=%+v params=%+v, want requested group columns", job, params)
 			}
-			if len(events) != 1 || events[0].ExportID != started.ID || events[0].TenantID != tenancydomain.DefaultTenantID || events[0].ActorUserID != "admin" || events[0].Target != "group" || !slices.Equal(events[0].RequestedColumns, tc.columns) {
+			if len(events) != 1 || events[0].ExportID != started.ID || events[0].TenantID != tenancydomain.DefaultTenantID || events[0].ActorUserID != pgstore.ID("admin") || events[0].Target != "group" || !slices.Equal(events[0].RequestedColumns, tc.columns) {
 				t.Fatalf("requested events=%+v, want one event with requested columns", events)
 			}
 		})
@@ -320,7 +321,7 @@ func TestDataExportHTTP_GroupMemberFlow(t *testing.T) {
 	csrf, cookie := adminCSRF(t, e)
 
 	// Member export is nested under a specific group; group_id comes from the path.
-	start := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups/g1/members/exports", csrf, cookie, map[string]any{
+	start := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups/"+pgstore.ID("g1")+"/members/exports", csrf, cookie, map[string]any{
 		"columns": []string{"user_id", "source"},
 	})
 	if start.Code != http.StatusAccepted {
@@ -345,7 +346,7 @@ func TestDataExportHTTP_GroupMemberFlow(t *testing.T) {
 	}
 
 	h.runExportJob(t, started.ID)
-	dl := adminJSONRequest(t, e, http.MethodGet, "/api/admin/v1/groups/g1/members/exports/"+started.ID+"/file", csrf, cookie, nil)
+	dl := adminJSONRequest(t, e, http.MethodGet, "/api/admin/v1/groups/"+pgstore.ID("g1")+"/members/exports/"+started.ID+"/file", csrf, cookie, nil)
 	if dl.Code != http.StatusOK {
 		t.Fatalf("member download status=%d body=%s", dl.Code, dl.Body.String())
 	}
@@ -370,7 +371,7 @@ func TestDataExportHTTP_RejectsInvalidColumns(t *testing.T) {
 // クライアントが再試行すべきかは code だけで判断できなければならない。
 // 両者が `quota_exceeded` を共有していると、その判断ができない。
 func TestDataExportHTTP_ActiveJobCeilingHasItsOwnCode(t *testing.T) {
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	none := 0
 	if err := quotaRepo.SetQuota(context.Background(), tenancydomain.DefaultTenantID,
 		&tenancydomain.TenantQuota{ActiveJobs: &none}); err != nil {
@@ -420,7 +421,7 @@ func TestDataExportHTTP_RequiresAdmin(t *testing.T) {
 	h := newExportTestHandler(t)
 	// A non-admin authenticated user must be denied (u1 is a regular user).
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/users/exports", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "u1")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("u1"))
 	resp := httptest.NewRecorder()
 	h.echo.ServeHTTP(resp, request)
 	if resp.Code == http.StatusOK {

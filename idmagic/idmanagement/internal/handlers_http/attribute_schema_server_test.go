@@ -12,6 +12,7 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -35,13 +36,13 @@ func newAttributeSchemaServer(
 	t *testing.T, actor *userdomain.User, users []*userdomain.User, tenants ...*tenancydomain.Tenant,
 ) *attributeSchemaServer {
 	t.Helper()
-	module := idmanagement.NewMemoryModule()
+	module := idmanagement.NewPostgresModule(pgstore.DB(t))
 	for _, user := range users {
 		if err := module.UserRepo.Save(context.Background(), user); err != nil {
 			t.Fatal(err)
 		}
 	}
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
+	tenantRepo := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range tenants {
 		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
 			t.Fatal(err)
@@ -79,14 +80,15 @@ func settingsActor(sub, tenantID string, roles []string) *userdomain.User {
 	}
 }
 
-func activeTenant(id, displayName string) *tenancydomain.Tenant {
-	realm := id
-	if id == tenancydomain.DefaultTenantID {
-		realm = tenancydomain.DefaultRealm
+// activeTenant は、realm から決まる ID の有効なテナントを返す。
+func activeTenant(realm, displayName string) *tenancydomain.Tenant {
+	id := pgstore.ID(realm)
+	if realm == tenancydomain.DefaultRealm {
+		id = tenancydomain.DefaultTenantID
 	}
 	return &tenancydomain.Tenant{
 		ID: id, Realm: realm, DisplayName: displayName, Status: tenancydomain.TenantStatusActive,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 }
 

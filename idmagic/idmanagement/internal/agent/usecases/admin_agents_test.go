@@ -45,7 +45,7 @@ func newAgentDeps(t *testing.T) (agentusecases.AdminAgentDeps, *[]spec.DomainEve
 			RedirectURIs:             []string{"https://app.example/cb"},
 			GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
 			TokenEndpointAuthMethod:  method,
-			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: now,
+			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,
 		}
 		if method == oauthdomain.AuthMethodPrivateKeyJwt {
 			client.JWKS = testing_clientauth.NewPrivateKeyJWT(t, clientID).JWKS()

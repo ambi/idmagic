@@ -40,11 +40,8 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -65,29 +62,33 @@ import (
 )
 
 const (
-	idmRefusalIssuer      = "http://idp.test"
-	idmRefusalOtherTenant = "acme"
+	idmRefusalIssuer = "http://idp.test"
+	// idmRefusalOtherRealm は、別テナントの公開レルム名。
+	idmRefusalOtherRealm = "acme"
 	// idmRefusalCSRF は二重送信 CSRF が成立する任意の値。
 	idmRefusalCSRF = "idm-refusal-csrf-token"
+)
 
+var (
+	idmRefusalOtherTenant = pgstore.ID("acme")
 	// idmRefusalAdmin は自テナントで管理 API を通せる操作者。
-	idmRefusalAdmin = "admin-default"
+	idmRefusalAdmin = pgstore.ID("admin-default")
 	// idmRefusalForeignAdmin は別テナントで正当な管理者。
-	idmRefusalForeignAdmin = "admin-acme"
+	idmRefusalForeignAdmin = pgstore.ID("admin-acme")
 	// idmRefusalForeignMember は別テナントの利用者。越境したカーソルが 2 ページ目を
 	// 持つために要る。1 件しか居ないテナントは next のカーソルを発行しない。
-	idmRefusalForeignMember = "user-acme"
+	idmRefusalForeignMember = pgstore.ID("user-acme")
 	// idmRefusalAlice は拒否が動かしてはならない属性とメンバーシップを持つ利用者。
-	idmRefusalAlice = "user-alice"
+	idmRefusalAlice = pgstore.ID("user-alice")
 	// idmRefusalBob はロールを 1 つも持たない利用者。管理 API のロール境界を名指す。
-	idmRefusalBob = "user-bob"
+	idmRefusalBob = pgstore.ID("user-bob")
 
 	// idmRefusalManualGroup は手動メンバーシップのグループ。alice が所属する。
-	idmRefusalManualGroup = "group-engineering"
+	idmRefusalManualGroup = pgstore.ID("group-engineering")
 	// idmRefusalDynamicGroup は動的メンバーシップのグループ。手動操作の拒否がここに宿る。
-	idmRefusalDynamicGroup = "group-dynamic"
+	idmRefusalDynamicGroup = pgstore.ID("group-dynamic")
 	// idmRefusalAgent は在籍している Agent。キルと削除の拒否の対象。
-	idmRefusalAgent = "agent-batch"
+	idmRefusalAgent = pgstore.ID("agent-batch")
 )
 
 // idmRefusalFixture は拒否の効果を読み直すための保存層を、組み立てたサーバと一緒に持つ。
@@ -96,15 +97,15 @@ const (
 // 越境された側の資源が無傷であることまで確かめて初めて意味を持つ。
 type idmRefusalFixture struct {
 	e           *echo.Echo
-	users       *usermemory.UserRepository
-	schemas     *usermemory.TenantUserAttributeSchemaRepository
-	groups      *groupmemory.GroupRepository
-	agents      *agentmemory.AgentRepository
+	users       *pgstore.UserRepository
+	schemas     *pgstore.TenantUserAttributeSchemaRepository
+	groups      *pgstore.GroupRepository
+	agents      *pgstore.AgentRepository
 	jobs        jobsports.JobRepository
 	jobClock    *backdatingJobRepository
-	artifacts   *idmmemory.CSVArtifactStore
+	artifacts   *pgstore.CSVArtifactStore
 	sessions    sessionports.SessionStore
-	emailTokens *usermemory.EmailChangeTokenStore
+	emailTokens *pgstore.EmailChangeTokenStore
 	emails      *emailmemory.NoopEmailSender
 	// identities は管理 API とアカウント API に提示する API アクセストークンである。
 	// トークンの発行、署名、テナントへの束縛は ApiTokens が持ち、それに依る拒否は組み立て地点の
@@ -129,12 +130,15 @@ const (
 	idmRefusalSecretClient = "client-secret"
 )
 
+// idmRefusalClientJWKS は、鍵の所有を証明する方式で登録するための公開鍵。この鍵で認証はしない。
+var idmRefusalClientJWKS = map[string]any{"keys": []any{map[string]any{"kty": "RSA", "kid": "unused", "n": "AQAB", "e": "AQAB"}}}
+
 func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)) *idmRefusalFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	users, schemas := usermemory.NewUserStore()
+	users, schemas := pgstore.NewUserRepository(t), pgstore.NewTenantUserAttributeSchemaRepository(t)
 	for _, seed := range []struct {
 		id, tenantID string
 		roles        []string
@@ -155,7 +159,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		})
 	}
 
-	groups := groupmemory.NewGroupRepository()
+	groups := pgstore.NewGroupRepository(t)
 	for _, group := range []*groupdomain.Group{
 		{
 			ID: idmRefusalManualGroup, TenantID: tenancydomain.DefaultTenantID, Name: "engineering",
@@ -178,7 +182,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		t.Fatal(err)
 	}
 
-	agents := agentmemory.NewAgentRepository()
+	agents := pgstore.NewAgentRepository(t)
 	if err := agents.Save(ctx, &agentdomain.Agent{
 		ID: idmRefusalAgent, TenantID: tenancydomain.DefaultTenantID, Name: "batch-agent",
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: idmRefusalAdmin,
@@ -187,17 +191,17 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		t.Fatal(err)
 	}
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive},
-		{ID: idmRefusalOtherTenant, Realm: idmRefusalOtherTenant, Status: tenancydomain.TenantStatusActive},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", CreatedAt: now, UpdatedAt: now, Status: tenancydomain.TenantStatusActive},
+		{ID: idmRefusalOtherTenant, Realm: idmRefusalOtherRealm, DisplayName: "Acme", CreatedAt: now, UpdatedAt: now, Status: tenancydomain.TenantStatusActive},
 	} {
 		if err := tenants.Save(ctx, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	jobRepo := jobs.NewJobRepository()
+	jobRepo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
 	fixture := &idmRefusalFixture{
 		e:           echo.New(),
 		users:       users,
@@ -206,14 +210,14 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		agents:      agents,
 		jobs:        jobRepo,
 		jobClock:    &backdatingJobRepository{JobRepository: jobRepo},
-		artifacts:   idmmemory.NewCSVArtifactStore(),
-		sessions:    authentication.NewMemoryModule(nil).SessionStore,
-		emailTokens: usermemory.NewEmailChangeTokenStore(users),
+		artifacts:   pgstore.NewCSVArtifactStore(t),
+		sessions:    authentication.NewPostgresModule(pgstore.DB(t), nil, nil).SessionStore,
+		emailTokens: pgstore.NewEmailChangeTokenStore(t),
 		emails:      &emailmemory.NoopEmailSender{},
 		identities:  testing_http.NewIdentities(),
 		events:      &[]spec.DomainEvent{},
-		consents:    oauth2.NewMemoryModule().ConsentRepo,
-		clients:     oauth2.NewMemoryModule().ClientRepo,
+		consents:    oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo,
+		clients:     oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo,
 	}
 	for _, seed := range []struct {
 		tenantID, clientID string
@@ -223,19 +227,25 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		{idmRefusalOtherTenant, idmRefusalForeignClient, oauthdomain.AuthMethodPrivateKeyJwt},
 		{tenancydomain.DefaultTenantID, idmRefusalSecretClient, oauthdomain.AuthMethodClientSecretBasic},
 	} {
-		if err := fixture.clients.Save(ctx, &oauthdomain.OAuth2Client{
+		client := &oauthdomain.OAuth2Client{
 			TenantID: seed.tenantID, ClientID: seed.clientID, ClientType: spec.ClientConfidential,
 			GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
 			TokenEndpointAuthMethod:  seed.method,
-			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-			CreatedAt:                now,
-		}); err != nil {
+			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
+			CreatedAt: now, UpdatedAt: now,
+		}
+		if seed.method == oauthdomain.AuthMethodPrivateKeyJwt {
+			client.JWKS = idmRefusalClientJWKS
+		} else {
+			client.ClientSecretHash = new(oauthdomain.HashClientSecret("secret"))
+		}
+		if err := fixture.clients.Save(ctx, client); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	sessionManager := authentication.Module{SessionStore: fixture.sessions}.NewSessionManager()
-	jobQuotas := tenancy.NewMemoryModule().QuotaRepo
+	jobQuotas := tenancy.NewQuotaRepository(pgstore.DB(t))
 	server := moduleServer{
 		Issuer: idmRefusalIssuer,
 		// カーソルの署名鍵は組み立ての一部である。テナントと絞り込みは付随データとして
@@ -246,7 +256,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 		Module: idmanagement.Module{
 			UserRepo: users, GroupRepo: groups, AgentRepo: agents,
 			CSVArtifacts: fixture.artifacts, EmailChangeTokenStore: fixture.emailTokens,
-			AttrSchemaRepo: schemas, GroupAttrSchemaRepo: groupmemory.NewTenantGroupAttributeSchemaRepository(),
+			AttrSchemaRepo: schemas, GroupAttrSchemaRepo: pgstore.NewTenantGroupAttributeSchemaRepository(t),
 			RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
 		Routes: idmanagement.RouteDeps{
@@ -255,7 +265,7 @@ func newIdmRefusalServer(t *testing.T, configure ...func(*testing_server.Server)
 				PasswordHasher: testing_passwords.NewHasher(),
 				// 管理 API の作成は履歴の追記まで進む。拒否だけを見ていた間は届かなかった
 				// 経路なので未配線だったが、通常経路を通すと nil 参照で落ちる。
-				PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+				PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 			},
 			ClientRepo:  fixture.clients,
 			EmailSender: fixture.emails,
@@ -281,7 +291,7 @@ func idmRealmFor(tenantID string) string {
 	if tenantID == tenancydomain.DefaultTenantID {
 		return tenancydomain.DefaultRealm
 	}
-	return tenantID
+	return idmRefusalOtherRealm
 }
 
 // seedSession は指定した利用者のログインセッションを保存し、その id を返す。
@@ -289,6 +299,7 @@ func (f *idmRefusalFixture) seedSession(
 	t *testing.T, id, tenantID, userID string, mutate ...func(*sessiondomain.LoginSession),
 ) string {
 	t.Helper()
+	id = pgstore.ID(id)
 	now := time.Now().UTC()
 	session := &sessiondomain.LoginSession{
 		ID: id, TenantID: tenantID, UserID: userID,

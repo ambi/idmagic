@@ -215,7 +215,7 @@ func Open(ctx context.Context, databaseURL string, cfg DBConfig) (*pgxpool.Pool,
 	config.MaxConnLifetime = cfg.MaxConnLifetime
 
 	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
-		RegisterUUIDAsText(conn)
+		RegisterTypes(conn)
 		//sql:raw 接続ごとのセッション設定である。起動パラメーターにすると、許可したもの以外を拒否する PgBouncer などの前段で接続できなくなる。
 		_, err := conn.Exec(ctx, "SET statement_timeout = '5s'; SET idle_in_transaction_session_timeout = '30s'")
 		return err
@@ -240,15 +240,22 @@ func Open(ctx context.Context, databaseURL string, cfg DBConfig) (*pgxpool.Pool,
 	return pool, nil
 }
 
-// RegisterUUIDAsText は uuid OID に text codec を登録し、UUID 列を Go の string として
-// read/write できるようにする。内部生成 id 列は UUID 型だが Go 側では string で
-// 扱うため、接続確立時にこれを登録する。エンコードは text を渡し PostgreSQL が uuid として
-// 解釈する。接続プールを構築する全経路 (本番の Open と test harness) で呼ぶ。
-func RegisterUUIDAsText(conn *pgx.Conn) {
+// RegisterTypes は、DB の値を Go の値として読み書きする形を接続に登録する。接続プールを
+// 構築する全経路 (本番の Open と test harness) で呼ぶ。
+//
+// 内部生成の ID の列は UUID 型だが、Go 側では string で扱う。エンコードは text を渡し、
+// PostgreSQL が uuid として解釈する。時刻は UTC で読む。登録しないとサーバーのタイムゾーンになり、
+// そのまま API の応答に載る。
+func RegisterTypes(conn *pgx.Conn) {
 	conn.TypeMap().RegisterType(&pgtype.Type{
 		Name:  "uuid",
 		OID:   pgtype.UUIDOID,
 		Codec: pgtype.TextCodec{},
+	})
+	conn.TypeMap().RegisterType(&pgtype.Type{
+		Name:  "timestamptz",
+		OID:   pgtype.TimestamptzOID,
+		Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC},
 	})
 }
 

@@ -11,10 +11,9 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	httpdeps "github.com/ambi/idmagic/idmagic/idmanagement/internal/deps_http"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userhttp "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/handlers_http"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -31,11 +30,11 @@ import (
 )
 
 func TestGetAdminUserImportUsesManagementCursorPaginationForArtifactErrors(t *testing.T) {
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	now := time.Date(2026, 8, 10, 12, 0, 0, 0, time.UTC)
 	tenantID := tenancydomain.DefaultTenantID
-	repo.Seed(&userdomain.User{ID: "admin", TenantID: tenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now})
-	artifacts := idmmemory.NewCSVArtifactStore()
+	repo.Seed(&userdomain.User{ID: pgstore.ID("admin"), TenantID: tenantID, PreferredUsername: "admin", PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now})
+	artifacts := pgstore.NewCSVArtifactStore(t)
 	errorArtifact, err := artifacts.PutCSVArtifactPages(testing_tenant.Default(context.Background()), tenantID, time.Now().UTC(), func(emit func([]byte) error) error {
 		for pageNumber := range 3 {
 			page := make([]userusecases.UserImportRowError, 0, userusecases.UserImportErrorArtifactPageSize)
@@ -59,8 +58,8 @@ func TestGetAdminUserImportUsesManagementCursorPaginationForArtifactErrors(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := jobsmodule.NewJobRepository()
-	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}).Enqueue(testing_tenant.Default(context.Background()), jobsports.EnqueueInput{
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
+	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}).Enqueue(testing_tenant.Default(context.Background()), jobsports.EnqueueInput{
 		TenantID: tenantID, Kind: jobsdomain.KindUserImportPreview, Params: []byte(`{"source_sha256":"source"}`), MaxAttempts: 1,
 	}, now)
 	if err != nil {
@@ -117,7 +116,7 @@ func TestGetAdminUserImportUsesManagementCursorPaginationForArtifactErrors(t *te
 func getImportResultPage(t *testing.T, e *echo.Echo, target string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, target, http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response

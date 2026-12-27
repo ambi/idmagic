@@ -21,6 +21,7 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/testing_statematrix"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -28,13 +29,14 @@ import (
 
 const agentLifecycleSource = "../../testdata/AgentLifecycle.statemachine.json"
 
-const (
-	agentLifecycleTarget = "agent-lifecycle-model"
+// agentLifecycleDescription は更新の操作が送る説明。条件はこれと同じか違う値を準備する。
+const agentLifecycleDescription = "after"
+
+var (
+	agentLifecycleTarget = pgstore.ID("agent-lifecycle-model")
 	// agentLifecycleOwner は対象の Agent の所有者。管理者と分けるのは、所有者の停止が
 	// 操作する管理者のセッションを止めないためである。
-	agentLifecycleOwner = "agent-lifecycle-owner"
-	// agentLifecycleDescription は更新の操作が送る説明。条件はこれと同じか違う値を準備する。
-	agentLifecycleDescription = "after"
+	agentLifecycleOwner = pgstore.ID("agent-lifecycle-owner")
 )
 
 // agentLifecycleOperation は、状態遷移表の操作の列の一つを起こす手順と、その遷移が発行するイベントである。

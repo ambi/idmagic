@@ -11,9 +11,12 @@ import (
 
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 
+	grouppg "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_postgres"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/jobs"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/tenancy"
 
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -90,7 +93,8 @@ func TestGroupCSVImportHTTPContracts(t *testing.T) {
 	deps := groupusecases.GroupImportJobDeps{
 		Artifacts: f.artifacts, Jobs: f.jobs, Plan: plan,
 		Apply: groupusecases.GroupImportApplyDeps{
-			Plan: plan, Committer: groupmemory.NewGroupImportRowCommitter(f.groups, nil),
+			Plan: plan, Committer: grouppg.NewGroupImportCommitter(pgstore.DB(t), tenancy.QuotaRepositoryInTx,
+				jobs.NewEnqueuerInTx, func(spec.DomainEvent) {}, pgstore.DiscardAuditInTx),
 			Emit: func(spec.DomainEvent) error { return nil },
 		},
 	}

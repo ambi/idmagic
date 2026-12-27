@@ -17,7 +17,7 @@ import (
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -67,13 +67,9 @@ type observationFixture struct {
 func newObservationFixture(t *testing.T) *observationFixture {
 	t.Helper()
 	f := newIdmRefusalServer(t, func(s *testing_server.Server) {
-		agents, ok := s.Module.AgentRepo.(*agentmemory.AgentRepository)
-		if !ok {
-			t.Fatalf("AgentRepo=%T", s.Module.AgentRepo)
-		}
-		s.Module.AgentObservationRepo = agentmemory.NewAgentObservationRepository(agents)
+		s.Module.AgentObservationRepo = pgstore.NewAgentObservationRepository(t)
 		s.Routes.WorkloadSubjects = noWorkloadSubjects{}
-		s.Routes.AgentActivity = agentActivity{"used": time.Now().UTC()}
+		s.Routes.AgentActivity = agentActivity{pgstore.ID("used"): time.Now().UTC()}
 	})
 	return &observationFixture{
 		idmRefusalFixture: f,
@@ -91,7 +87,7 @@ func (f *observationFixture) request(t *testing.T, token, method, path string, b
 func (f *observationFixture) saveAgent(t *testing.T, id, tenantID string, createdAt time.Time) {
 	t.Helper()
 	if err := f.agents.Save(context.Background(), &agentdomain.Agent{
-		ID: id, TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
+		ID: pgstore.ID(id), TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: idmRefusalAdmin, Status: idmdomain.AgentStatusActive, CreatedAt: createdAt, UpdatedAt: createdAt,
 	}); err != nil {
 		t.Fatal(err)
@@ -168,7 +164,6 @@ func (f *observationFixture) agentSnapshot(t *testing.T) string {
 //spec:covers REQ-IDMANAGEMENT-099: 確認、別の決定の拒否、同じ確認の無作用、Agent の削除による解除
 //spec:covers REQ-IDMANAGEMENT-100: 除外と再開
 func TestAgentObservationImportAndConfirmGrantNothing(t *testing.T) {
-	t.Parallel()
 	f := newObservationFixture(t)
 	f.seedAgent(t, "known")
 	f.seedAgent(t, "other")
@@ -193,11 +188,11 @@ func TestAgentObservationImportAndConfirmGrantNothing(t *testing.T) {
 	confirm := func(agentID string) *httptest.ResponseRecorder {
 		return f.request(t, f.writer, http.MethodPost, path+"/confirm", map[string]any{"agent_id": agentID})
 	}
-	if recorder := confirm("known"); recorder.Code != http.StatusOK {
+	if recorder := confirm(pgstore.ID("known")); recorder.Code != http.StatusOK {
 		t.Fatalf("confirm status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	confirmed := f.list(t, "?decision=confirmed")["svc-1"]
-	if confirmed.State != "confirmed" || confirmed.ConfirmedAgentID != "known" {
+	if confirmed.State != "confirmed" || confirmed.ConfirmedAgentID != pgstore.ID("known") {
 		t.Fatalf("確認後の観測=%+v", confirmed)
 	}
 	if got := f.agentSnapshot(t); got != before {
@@ -205,20 +200,20 @@ func TestAgentObservationImportAndConfirmGrantNothing(t *testing.T) {
 	}
 
 	inventory := decodeConfirmedObservations(t, f.request(t, f.reader, http.MethodGet, agentInventoryPath, nil))
-	if !slices.Equal(inventory["known"], []string{"svc-1"}) || len(inventory["other"]) != 0 {
+	if !slices.Equal(inventory[pgstore.ID("known")], []string{"svc-1"}) || len(inventory[pgstore.ID("other")]) != 0 {
 		t.Fatalf("棚卸しの確認した観測=%v", inventory)
 	}
 
-	if recorder := confirm("known"); recorder.Code != http.StatusOK {
+	if recorder := confirm(pgstore.ID("known")); recorder.Code != http.StatusOK {
 		t.Fatalf("同じ確認 status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
-	if recorder := confirm("other"); recorder.Code != http.StatusConflict {
+	if recorder := confirm(pgstore.ID("other")); recorder.Code != http.StatusConflict {
 		t.Fatalf("別の確認 status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	if recorder := f.request(t, f.writer, http.MethodPost, path+"/exclude", nil); recorder.Code != http.StatusConflict {
 		t.Fatalf("確認済みの除外 status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
-	if got := f.list(t, "")["svc-1"].ConfirmedAgentID; got != "known" {
+	if got := f.list(t, "")["svc-1"].ConfirmedAgentID; got != pgstore.ID("known") {
 		t.Fatalf("拒否の後の確認先=%q", got)
 	}
 	if recorder := confirm("missing-agent"); recorder.Code != http.StatusConflict {
@@ -237,7 +232,7 @@ func TestAgentObservationImportAndConfirmGrantNothing(t *testing.T) {
 	if recorder := f.request(t, f.writer, http.MethodPost, path+"/exclude", nil); recorder.Code != http.StatusOK {
 		t.Fatalf("exclude status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
-	if recorder := confirm("known"); recorder.Code != http.StatusConflict {
+	if recorder := confirm(pgstore.ID("known")); recorder.Code != http.StatusConflict {
 		t.Fatalf("除外済みの確認 status=%d body=%s", recorder.Code, recorder.Body.String())
 	}
 	f.importBatch(t, observationInput("svc-1", now.Add(time.Minute)))
@@ -252,10 +247,10 @@ func TestAgentObservationImportAndConfirmGrantNothing(t *testing.T) {
 		if recorder := f.request(t, f.writer, http.MethodPost, path+"/reopen", nil); recorder.Code != http.StatusOK {
 			t.Fatalf("reopen status=%d", recorder.Code)
 		}
-		if recorder := confirm("other"); recorder.Code != http.StatusOK {
+		if recorder := confirm(pgstore.ID("other")); recorder.Code != http.StatusOK {
 			t.Fatalf("confirm status=%d", recorder.Code)
 		}
-		if recorder := f.request(t, f.writer, http.MethodDelete, "/api/admin/v1/agents/other", nil); recorder.Code != http.StatusNoContent {
+		if recorder := f.request(t, f.writer, http.MethodDelete, "/api/admin/v1/agents/"+pgstore.ID("other"), nil); recorder.Code != http.StatusNoContent {
 			t.Fatalf("delete status=%d body=%s", recorder.Code, recorder.Body.String())
 		}
 		if got := f.list(t, "")["svc-1"]; got.State != "unregistered" || got.ConfirmedAgentID != "" {
@@ -297,7 +292,6 @@ func decodeConfirmedObservations(t *testing.T, recorder *httptest.ResponseRecord
 //spec:covers REQ-IDMANAGEMENT-095: 専用のスコープのトークンだけが取り込め、取り込みのトークンは一覧と決定に届かない
 //spec:covers REQ-IDMANAGEMENT-025: agent-observations:import は取り込みだけを許可する
 func TestAgentObservationImportAuthorization(t *testing.T) {
-	t.Parallel()
 	f := newObservationFixture(t)
 	f.seedAgent(t, "known")
 	now := time.Now().UTC()
@@ -335,7 +329,7 @@ func TestAgentObservationImportAuthorization(t *testing.T) {
 			body         any
 		}{
 			{http.MethodGet, "/api/admin/v1/agent-observations", nil},
-			{http.MethodPost, "/api/admin/v1/agent-observations/" + id + "/confirm", map[string]any{"agent_id": "known"}},
+			{http.MethodPost, "/api/admin/v1/agent-observations/" + id + "/confirm", map[string]any{"agent_id": pgstore.ID("known")}},
 			{http.MethodPost, "/api/admin/v1/agent-observations/" + id + "/exclude", nil},
 			{http.MethodPost, "/api/admin/v1/agent-observations/" + id + "/reopen", nil},
 			{http.MethodGet, "/api/admin/v1/agents", nil},
@@ -350,7 +344,7 @@ func TestAgentObservationImportAuthorization(t *testing.T) {
 			t.Errorf("reader status=%d", recorder.Code)
 		}
 		f.saveAgent(t, "foreign", idmRefusalOtherTenant, now)
-		recorder := f.request(t, f.writer, http.MethodPost, "/api/admin/v1/agent-observations/"+id+"/confirm", map[string]any{"agent_id": "foreign"})
+		recorder := f.request(t, f.writer, http.MethodPost, "/api/admin/v1/agent-observations/"+id+"/confirm", map[string]any{"agent_id": pgstore.ID("foreign")})
 		if recorder.Code != http.StatusNotFound {
 			t.Errorf("foreign agent status=%d body=%s", recorder.Code, recorder.Body.String())
 		}
@@ -359,7 +353,6 @@ func TestAgentObservationImportAuthorization(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-096: 上限の両側、不正な項目は全件を拒否し、一件も保存しない
 func TestAgentObservationBatchLimitsRejectWholeBatch(t *testing.T) {
-	t.Parallel()
 	f := newObservationFixture(t)
 	now := time.Now().UTC()
 	const importPath = "/api/admin/v1/agent-observations/import"
@@ -413,7 +406,6 @@ func decodeProblemType(t *testing.T, recorder *httptest.ResponseRecorder) string
 //verify:operation ExcludeAgentObservation: 決定後の応答本文、404 の Problem Details と状態コード
 //verify:operation ReopenAgentObservation: 戻した後の応答本文、404 の Problem Details と状態コード
 func TestAgentObservationHTTPContracts(t *testing.T) {
-	t.Parallel()
 	f := newObservationFixture(t)
 	f.seedAgent(t, "known")
 	now := time.Now().UTC().Truncate(time.Second)
@@ -478,11 +470,11 @@ func TestAgentObservationHTTPContracts(t *testing.T) {
 		}
 	}
 	const missing = base + "/00000000-0000-4000-8000-000000000000"
-	expectProblem(f.request(t, f.writer, http.MethodPost, missing+"/confirm", map[string]any{"agent_id": "known"}), http.StatusNotFound, "agent_observation_not_found")
+	expectProblem(f.request(t, f.writer, http.MethodPost, missing+"/confirm", map[string]any{"agent_id": pgstore.ID("known")}), http.StatusNotFound, "agent_observation_not_found")
 	expectProblem(f.request(t, f.writer, http.MethodPost, missing+"/exclude", nil), http.StatusNotFound, "agent_observation_not_found")
 	expectProblem(f.request(t, f.writer, http.MethodPost, missing+"/reopen", nil), http.StatusNotFound, "agent_observation_not_found")
 	expectProblem(f.request(t, f.writer, http.MethodPost, base+"/"+id+"/confirm", map[string]any{"agent_id": "absent"}), http.StatusNotFound, "agent_not_found")
-	expectState(f.request(t, f.writer, http.MethodPost, base+"/"+id+"/confirm", map[string]any{"agent_id": "known"}), "confirmed")
+	expectState(f.request(t, f.writer, http.MethodPost, base+"/"+id+"/confirm", map[string]any{"agent_id": pgstore.ID("known")}), "confirmed")
 	expectProblem(f.request(t, f.writer, http.MethodPost, base+"/"+id+"/exclude", nil), http.StatusConflict, "agent_observation_already_decided")
 	expectState(f.request(t, f.writer, http.MethodPost, base+"/"+id+"/reopen", nil), "unregistered")
 	expectState(f.request(t, f.writer, http.MethodPost, base+"/"+id+"/exclude", nil), "excluded")
@@ -494,13 +486,12 @@ const agentInventoryPath = "/api/admin/v1/agent-inventory"
 
 //spec:covers REQ-IDMANAGEMENT-094: 所見による絞り込み、dormant_days の範囲、スコープとテナントの境界
 func TestAgentInventoryFiltersWithinTheTenant(t *testing.T) {
-	t.Parallel()
 	f := newObservationFixture(t)
 	longAgo := time.Now().UTC().Add(-200 * 24 * time.Hour)
 	// クライアントは一つの Agent にだけ束縛できる。
 	for id, clientID := range map[string]string{"used": idmRefusalClient, "unused": idmRefusalSecretClient} {
 		f.saveAgent(t, id, tenancydomain.DefaultTenantID, longAgo)
-		if _, err := f.agents.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: id, ClientID: clientID, CreatedAt: longAgo}); err != nil {
+		if _, err := f.agents.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: pgstore.ID(id), ClientID: clientID, CreatedAt: longAgo}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -534,9 +525,9 @@ func TestAgentInventoryFiltersWithinTheTenant(t *testing.T) {
 		query string
 		want  []string
 	}{
-		"別のテナントの Agent を返さない":       {"", []string{idmRefusalAgent, "bare", "unused", "used"}},
-		"未束縛で絞り込む":                  {"?finding=unbound", []string{idmRefusalAgent, "bare"}},
-		"休眠で絞り込む":                   {"?finding=dormant", []string{"unused"}},
+		"別のテナントの Agent を返さない":       {"", sortedIDs(idmRefusalAgent, pgstore.ID("bare"), pgstore.ID("unused"), pgstore.ID("used"))},
+		"未束縛で絞り込む":                  {"?finding=unbound", sortedIDs(idmRefusalAgent, pgstore.ID("bare"))},
+		"休眠で絞り込む":                   {"?finding=dormant", []string{pgstore.ID("unused")}},
 		"dormant_days を延ばすと休眠でなくなる": {"?finding=dormant&dormant_days=365", []string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -562,4 +553,9 @@ func TestAgentInventoryFiltersWithinTheTenant(t *testing.T) {
 			}
 		})
 	}
+}
+
+func sortedIDs(ids ...string) []string {
+	slices.Sort(ids)
+	return ids
 }

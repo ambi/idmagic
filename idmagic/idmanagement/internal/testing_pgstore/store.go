@@ -7,6 +7,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,8 +18,10 @@ import (
 	grouppg "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_postgres"
 	userpg "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_postgres"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 type (
@@ -162,6 +165,18 @@ func NewGroupMembershipImportRowCommitter(tb testing.TB) groupports.GroupMembers
 	tb.Helper()
 	return grouppg.NewGroupMembershipImportRowCommitter(DB(tb), DiscardAuditInTx)
 }
+
+// NewUserImportRowCommitter は、CSV の User の行を本番と同じトランザクションで確定し、監査とパスワードの履歴を捨てる。
+// quotasInTx には tenancy.QuotaRepositoryInTx を渡す。
+func NewUserImportRowCommitter(tb testing.TB, quotasInTx func(pgx.Tx) tenantports.QuotaRepository) userports.UserImportRowCommitter {
+	tb.Helper()
+	return userpg.NewUserImportCommitter(DB(tb), quotasInTx, DiscardAuditInTx,
+		func(pgx.Tx) userports.PasswordHistoryWriter { return discardPasswordHistory{} })
+}
+
+type discardPasswordHistory struct{}
+
+func (discardPasswordHistory) Add(context.Context, string, string, time.Time) error { return nil }
 
 type discardAudit struct{}
 

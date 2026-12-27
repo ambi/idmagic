@@ -39,7 +39,7 @@ func TestJobHandlersRequireAnEventSink(t *testing.T) {
 			t.Fatal("missing event sink did not panic")
 		}
 	}()
-	idmanagement.NewMemoryModule().RegisterJobHandlers(importHandlers{}, idmanagement.JobHandlerDeps{})
+	(idmanagement.Module{}).RegisterJobHandlers(importHandlers{}, idmanagement.JobHandlerDeps{})
 }
 
 //spec:covers REQ-JOBS-002

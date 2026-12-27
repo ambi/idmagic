@@ -14,14 +14,12 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	"github.com/ambi/idmagic/idmagic/oauth2"
@@ -37,7 +35,7 @@ import (
 func TestAdminUserAPIRequiresAdminRole(t *testing.T) {
 	e, _ := newAdminUserHandler(t)
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/users", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("regular"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
@@ -48,7 +46,7 @@ func TestAdminUserAPIRequiresAdminRole(t *testing.T) {
 func TestAdminUserAPIIsAvailableUnderAPIPath(t *testing.T) {
 	e, _ := newAdminUserHandler(t)
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/users", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -234,7 +232,7 @@ func TestAdminUserAPIDeletesUserWithCascade(t *testing.T) {
 
 	// Listing no longer shows the user.
 	list := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/users", http.NoBody)
-	list.Header.Set("X-Demo-Sub", "admin")
+	list.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	listResp := httptest.NewRecorder()
 	e.ServeHTTP(listResp, list)
 	if strings.Contains(listResp.Body.String(), created.ID) {
@@ -293,14 +291,14 @@ func TestAdminUserAPISoftDeletesAndRestores(t *testing.T) {
 func TestAdminUserAPIRejectsSelfDelete(t *testing.T) {
 	e, repo := newAdminUserHandler(t)
 	csrf, cookie := adminCSRF(t, e)
-	resp := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/users/admin", csrf, cookie, nil)
+	resp := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/users/"+pgstore.ID("admin"), csrf, cookie, nil)
 	if resp.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}
 	if !strings.Contains(resp.Body.String(), "urn:idmagic:error:self_delete_forbidden") {
 		t.Fatalf("unexpected body=%s", resp.Body.String())
 	}
-	admin, err := repo.FindBySubIncludingDeleted(context.Background(), "admin")
+	admin, err := repo.FindBySubIncludingDeleted(context.Background(), pgstore.ID("admin"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,19 +313,19 @@ func TestAdminUserAPIRejectsSelfDelete(t *testing.T) {
 func newAdminUserHandler(
 	t *testing.T,
 	options ...func(*testing_server.Server),
-) (*echo.Echo, *usermemory.UserRepository) {
+) (*echo.Echo, *pgstore.UserRepository) {
 	t.Helper()
-	repo := usermemory.NewUserRepository()
-	history := authentication.NewMemoryModule(nil).PasswordHistoryRepo
+	repo := pgstore.NewUserRepository(t)
+	history := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	now := time.Now().UTC()
 	for _, user := range []*userdomain.User{
 		{
-			ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
+			ID: pgstore.ID("admin"), PreferredUsername: "admin", PasswordHash: "unused",
 			Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 		},
 		{
-			ID: "regular", PreferredUsername: "regular", PasswordHash: "unused",
+			ID: pgstore.ID("regular"), PreferredUsername: "regular", PasswordHash: "unused",
 			CreatedAt: now, UpdatedAt: now,
 		},
 	} {
@@ -336,15 +334,15 @@ func newAdminUserHandler(
 	server := moduleServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: idmanagement.Module{
-			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupmemory.NewGroupRepository(),
-			EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(repo),
+			UserRepo: repo, AgentRepo: pgstore.NewAgentRepository(t), GroupRepo: pgstore.NewGroupRepository(t),
+			EmailChangeTokenStore: pgstore.NewEmailChangeTokenStore(t),
 			RoleDefinitions:       idmtestcontract.CommonDefinedRoles(),
 		},
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{
-				ConsentRepo: oauth2.NewMemoryModule().ConsentRepo, PasswordHasher: hasher, PasswordHistoryRepo: history,
+				ConsentRepo: oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo, PasswordHasher: hasher, PasswordHistoryRepo: history,
 			},
-			ClientRepo:  oauth2.NewMemoryModule().ClientRepo,
+			ClientRepo:  oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo,
 			EmailSender: mockEmailSender{},
 		},
 		AuthnResolver: authentication.DemoHeaderResolver{},
@@ -385,7 +383,7 @@ func adminJSONRequest(
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
