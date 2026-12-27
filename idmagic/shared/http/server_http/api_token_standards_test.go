@@ -24,6 +24,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 
 	"github.com/labstack/echo/v5"
 
@@ -554,10 +555,7 @@ func TestManagedApiTokenIsSignedWithTheTenantAccessTokenKey(t *testing.T) {
 	}
 
 	// 同じ claim を、同じ kid を名乗る別の鍵で署名したトークンは届かない。
-	foreign, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	foreign := testing_rsa.Key(t)
 	_, claims := decodeJWT(t, literal)
 	forged, err := tokensjose.SignPS256(foreign, active.Kid, map[string]string{"typ": "at+jwt"}, claims)
 	if err != nil {
@@ -685,10 +683,7 @@ type dpopProofInput struct {
 
 func newApiTokenDPoPKey(t *testing.T) (*rsa.PrivateKey, map[string]any, string) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := map[string]any{
 		"kty": "RSA",
 		"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),

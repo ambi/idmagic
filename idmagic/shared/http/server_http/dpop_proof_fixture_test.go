@@ -13,6 +13,8 @@ import (
 	"math/big"
 	"testing"
 	"time"
+
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 )
 
 // tpDPoPProofInput は DPoP proof の 1 要素だけを崩すために、証明のすべての要素を
@@ -26,10 +28,7 @@ type tpDPoPProofInput struct {
 // tpDPoPKey は DPoP の鍵と、その JWK およびサムプリント (jkt) を作る。
 func tpDPoPKey(t *testing.T) (*rsa.PrivateKey, map[string]any, string) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := map[string]any{
 		"kty": "RSA",
 		"n":   base64.RawURLEncoding.EncodeToString(key.N.Bytes()),

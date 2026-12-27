@@ -1,7 +1,6 @@
 package testing_oidctwin
 
 import (
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -20,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/testing_httprecord"
 )
@@ -139,10 +139,7 @@ func (tw *Twin) InjectFaults(path string, faults ...Fault) {
 
 func (tw *Twin) newKey(tb testing.TB) signingKey {
 	tb.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		tb.Fatalf("generate twin signing key: %v", err)
-	}
+	key := testing_rsa.Key(tb)
 	tw.mu.Lock()
 	defer tw.mu.Unlock()
 	tw.issued++

@@ -27,6 +27,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -424,10 +425,7 @@ func TestCrossAppAccessKeyRotation_REQ_SIGNINGKEYS_013(t *testing.T) {
 
 func xaaDPoPKey(t *testing.T) (*rsa.PrivateKey, map[string]any, string) {
 	t.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	e := base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.E)).Bytes())
 	n := base64.RawURLEncoding.EncodeToString(key.N.Bytes())
 	// RFC 7638 の正規形。キーを辞書順に並べた JSON の SHA-256 である。

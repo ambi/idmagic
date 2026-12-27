@@ -15,6 +15,8 @@ import (
 	"net/url"
 	"testing"
 	"time"
+
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 )
 
 const (
@@ -30,10 +32,7 @@ type PrivateKeyJWT struct {
 
 func NewPrivateKeyJWT(tb testing.TB, clientID string) *PrivateKeyJWT {
 	tb.Helper()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		tb.Fatal(err)
-	}
+	key := testing_rsa.Key(tb)
 	return &PrivateKeyJWT{clientID: clientID, key: key}
 }
 

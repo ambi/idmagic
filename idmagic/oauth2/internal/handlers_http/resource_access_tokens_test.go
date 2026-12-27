@@ -24,6 +24,7 @@ import (
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensjose "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
@@ -94,10 +95,7 @@ func resourceTestJKT(t *testing.T, jwk map[string]any) string {
 //spec:covers REQ-OAUTH2-045: a DPoP proof at a protected resource is bound to the presented access
 func TestResourceDPoPProofBindsToPresentedAccessToken(t *testing.T) {
 	now := time.Now().UTC()
-	key, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	key := testing_rsa.Key(t)
 	jwk := resourceTestJWK(&key.PublicKey)
 	const (
 		path        = "/realms/acme/api/account/v1/profile"

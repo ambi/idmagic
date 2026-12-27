@@ -29,6 +29,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -54,10 +55,7 @@ type fpFixture struct {
 
 func newFapiProfileFixture(t *testing.T) *fpFixture {
 	t.Helper()
-	signingKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	signingKey := testing_rsa.Key(t)
 	deps := newServerDeps(t, fpIssuer)
 	deps.useSessions()
 	seedUsers(t, deps.UserRepo, activeUser(fpUserID, fpUsername))

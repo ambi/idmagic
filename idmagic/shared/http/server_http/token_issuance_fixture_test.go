@@ -6,7 +6,6 @@ package server_http_test
 
 import (
 	"context"
-	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
 	"encoding/base64"
@@ -26,6 +25,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
@@ -85,10 +85,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
-	assertionKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
-	}
+	assertionKey := testing_rsa.Key(t)
 
 	clients := oauth2.NewMemoryModule().ClientRepo
 	secretHash := oauthdomain.HashClientSecret(tiClientSecret)
