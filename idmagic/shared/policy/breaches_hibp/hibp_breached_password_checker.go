@@ -19,6 +19,8 @@ import (
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 // HIBP Range API への接続パラメータ。
@@ -76,7 +78,7 @@ func WithHibpMeter(meter metric.Meter) HibpOption {
 func NewHibpBreachedPasswordChecker(version string, opts ...HibpOption) *HibpBreachedPasswordChecker {
 	cfg := hibpConfig{
 		endpoint: hibpDefaultEndpoint,
-		client:   &http.Client{Timeout: hibpDefaultTimeout},
+		client:   &http.Client{Timeout: hibpDefaultTimeout, Transport: tracing.Transport("breached_passwords", nil)},
 		meter:    otel.Meter("idmagic"),
 		now:      time.Now,
 	}

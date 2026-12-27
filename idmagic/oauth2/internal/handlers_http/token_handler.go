@@ -23,6 +23,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 // handleToken dispatches by grant_type and records the token issuance golden
@@ -34,7 +36,10 @@ import (
 func (d Deps) handleToken(c *echo.Context) error {
 	grantType := c.Request().PostFormValue("grant_type")
 	start := time.Now()
+	ctx, span := tracing.StartOperation(c.Request().Context(), "oauth2.issue_token")
+	c.SetRequest(c.Request().WithContext(ctx))
 	err := d.dispatchToken(c)
+	span.End(err)
 	if d.Metrics != nil {
 		outcome := "error"
 		if response, ok := c.Response().(*echo.Response); ok && response.Status >= 200 && response.Status < 300 {

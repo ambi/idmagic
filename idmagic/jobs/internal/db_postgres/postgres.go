@@ -65,6 +65,7 @@ func jobFromRow(row *Job) *jobsdomain.Job {
 		RunAt:          row.RunAt,
 		CreatedAt:      row.CreatedAt,
 		UpdatedAt:      row.UpdatedAt,
+		TraceParent:    row.TraceParent.String,
 	}
 }
 
@@ -93,6 +94,7 @@ func (r *JobRepository) Enqueue(ctx context.Context, input jobsports.EnqueueInpu
 		DedupKey:    dedup,
 		RunAt:       runAt,
 		CreatedAt:   now,
+		TraceParent: pgtype.Text{String: input.TraceParent, Valid: input.TraceParent != ""},
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		// ON CONFLICT DO NOTHING: an active Job already holds this dedup key.

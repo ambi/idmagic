@@ -5679,6 +5679,11 @@
           "type": "timestamp with time zone",
           "nullable": false,
           "default": "now()"
+        },
+        {
+          "name": "trace_parent",
+          "type": "text",
+          "nullable": true
         }
       ],
       "indexes": [

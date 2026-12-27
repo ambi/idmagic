@@ -14,6 +14,8 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 // RequestTimeout は一回の要求の期限である。取得全体の期限は呼び出し元の context が決める。
@@ -48,7 +50,8 @@ func (f *Fetcher) AllowLoopbackHTTP() *Fetcher {
 	}}
 	allowed := *f
 	allowed.loopback = &http.Client{
-		Timeout: RequestTimeout, Transport: &http.Transport{DialContext: dialer.DialContext},
+		Timeout:       RequestTimeout,
+		Transport:     tracing.Transport("mcp_metadata", &http.Transport{DialContext: dialer.DialContext}),
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	return &allowed
@@ -58,10 +61,10 @@ func (f *Fetcher) AllowLoopbackHTTP() *Fetcher {
 // safehttp のクライアントを使う。テストだけが接続先を差し替える。
 func NewFetcher(client *http.Client) *Fetcher {
 	if client == nil {
-		client = safehttp.NewClient(safehttp.Config{
+		client = tracing.Client("mcp_metadata", safehttp.NewClient(safehttp.Config{
 			DialTimeout: 5 * time.Second, TLSTimeout: 5 * time.Second, RequestTimeout: RequestTimeout,
 			ValidateURL: oauthdomain.ValidateMcpUpstreamURL,
-		})
+		}))
 	}
 	cloned := *client
 	cloned.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

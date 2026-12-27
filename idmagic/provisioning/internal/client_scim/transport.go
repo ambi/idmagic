@@ -7,6 +7,8 @@ import (
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 // newSafeHTTPClient builds an http.Client that re-resolves the target host and
@@ -17,7 +19,7 @@ import (
 // which uses this; tests inject a plain http.Client (e.g.
 // httptest.Server.Client()) instead.
 func newSafeHTTPClient() *http.Client {
-	return safehttp.NewClient(safehttp.Config{
+	return tracing.Client("scim_target", safehttp.NewClient(safehttp.Config{
 		DialTimeout:    3 * time.Second,
 		TLSTimeout:     3 * time.Second,
 		RequestTimeout: 10 * time.Second,
@@ -29,5 +31,5 @@ func newSafeHTTPClient() *http.Client {
 			}
 			return provisioningdomain.ValidateOutboundBaseURL(u.Scheme + "://" + u.Host)
 		},
-	})
+	}))
 }

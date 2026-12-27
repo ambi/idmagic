@@ -27,6 +27,8 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 // LoginThrottleMetrics は、試行の制限の判定を指標へ記録する。
@@ -62,6 +64,15 @@ var _ signinports.PasswordAuthenticator = PasswordAuthentication{}
 // 失敗の記録に失敗したときは、拒否の理由とエラーの両方を返す。呼び出し側はエラーを返す前に、
 // 確定した失敗として結果の指標を記録できる。
 func (p PasswordAuthentication) AuthenticatePassword(
+	ctx context.Context, in signinports.PasswordAttempt,
+) (signinports.PasswordOutcome, error) {
+	ctx, span := tracing.StartOperation(ctx, "authentication.password")
+	outcome, err := p.authenticatePassword(ctx, in)
+	span.End(err)
+	return outcome, err
+}
+
+func (p PasswordAuthentication) authenticatePassword(
 	ctx context.Context, in signinports.PasswordAttempt,
 ) (signinports.PasswordOutcome, error) {
 	user, err := p.resolvePasswordUser(ctx, in)

@@ -11,6 +11,7 @@ import (
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/resilience"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -170,13 +171,15 @@ func (rn *Runner) execute(ctx context.Context, job *jobsdomain.Job) {
 	// テナントの Job を実行するので、Job ごとに固定しなければハンドラーはどのテナントの範囲で
 	// 動くかを決められず、テナントを読んだ時点で tenantports.TenantID が panic する。
 	ctx = tenantports.WithTenantID(ctx, job.TenantID)
+	ctx, span := tracing.StartJobRun(ctx, string(job.Kind), string(job.Lane), job.Attempts, job.TraceParent)
+	defer span.End(nil)
 	execCtx, cancelExecution := context.WithCancelCause(ctx)
 	defer cancelExecution(nil)
 	go rn.heartbeatLoop(execCtx, job, cancelExecution)
 
 	handler, err := rn.deps.Handlers.Lookup(job.Kind)
 	if err != nil {
-		rn.fail(execCtx, job, err)
+		rn.fail(execCtx, span, job, err)
 		return
 	}
 	// 実行時間は取得待ちの時間と別に測る。滞留が長いのか処理が重いのかは、
@@ -187,15 +190,16 @@ func (rn *Runner) execute(ctx context.Context, job *jobsdomain.Job) {
 	if errors.Is(context.Cause(execCtx), jobsports.ErrJobLeaseLost) {
 		// Job はもうこの worker のものではない。取り消しなら終端に、リースの失効なら
 		// 別の worker の手にあるので、完了も失敗も報告しない。
+		span.SetJobOutcome("lease_lost")
 		return
 	}
 	if err != nil {
 		rn.jobsMetrics().RecordJobDuration(rn.cfg.Lane, "failed", elapsed)
-		rn.fail(execCtx, job, err)
+		rn.fail(execCtx, span, job, err)
 		return
 	}
 	rn.jobsMetrics().RecordJobDuration(rn.cfg.Lane, "succeeded", elapsed)
-	rn.complete(execCtx, job, result)
+	rn.complete(execCtx, span, job, result)
 }
 
 // heartbeatLoop はリースを延長し続ける。リースを失ったと分かったら（取り消し、
@@ -223,26 +227,38 @@ func (rn *Runner) heartbeatLoop(ctx context.Context, job *jobsdomain.Job, abando
 	}
 }
 
-func (rn *Runner) complete(ctx context.Context, job *jobsdomain.Job, result json.RawMessage) {
+func (rn *Runner) complete(ctx context.Context, span tracing.Span, job *jobsdomain.Job, result json.RawMessage) {
 	now := rn.deps.Now()
 	updated, err := rn.deps.Repo.Complete(ctx, job.ID, rn.cfg.WorkerID, result, now)
 	if err != nil {
 		if !errors.Is(err, jobsports.ErrJobLeaseLost) {
 			logging.Warn(ctx, "jobs: complete failed", "job_id", job.ID, "error", err)
 		}
+		recordUnsettled(span, err)
 		return
 	}
+	span.SetJobOutcome("succeeded")
 	decrementActiveJobsQuota(ctx, rn.deps.QuotaRepo, updated.TenantID)
 	emit(rn.deps.Emit, &jobsdomain.JobSucceeded{At: now, JobID: updated.ID, TenantID: updated.TenantID})
 	rn.jobsMetrics().RecordJobOutcome(rn.cfg.Lane, "succeeded")
 	rn.deps.Handlers.notifySettlement(ctx, updated)
 }
 
+// recordUnsettled は、結果を保存できなかった実行を記録する。リースを失った実行は別の worker が引き継ぐ。
+func recordUnsettled(span tracing.Span, err error) {
+	if errors.Is(err, jobsports.ErrJobLeaseLost) {
+		span.SetJobOutcome("lease_lost")
+		return
+	}
+	span.SetJobOutcome("unsettled")
+	span.Fail(tracing.ErrorClass(err))
+}
+
 // fail decides retry vs. dead-letter (JobDeadLetterOnMaxAttempts) from the
 // Job's Attempts as of the claim that is failing, computes backoff via
 // domain.NextRetryRunAt when retrying, and emits JobFailed (always) plus
 // JobRetried (only when a retry was scheduled).
-func (rn *Runner) fail(ctx context.Context, job *jobsdomain.Job, handlerErr error) {
+func (rn *Runner) fail(ctx context.Context, span tracing.Span, job *jobsdomain.Job, handlerErr error) {
 	now := rn.deps.Now()
 	terminal := job.Attempts >= job.MaxAttempts
 	outcome := jobsports.FailOutcome{Error: handlerErr.Error()}
@@ -258,7 +274,14 @@ func (rn *Runner) fail(ctx context.Context, job *jobsdomain.Job, handlerErr erro
 		if !errors.Is(err, jobsports.ErrJobLeaseLost) {
 			logging.Warn(ctx, "jobs: fail failed", "job_id", job.ID, "error", err)
 		}
+		recordUnsettled(span, err)
 		return
+	}
+	span.Fail(tracing.ErrorClass(handlerErr))
+	if terminal {
+		span.SetJobOutcome("dead_lettered")
+	} else {
+		span.SetJobOutcome("retried")
 	}
 
 	if terminal {

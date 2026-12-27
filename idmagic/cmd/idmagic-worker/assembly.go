@@ -12,6 +12,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/provisioning"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -70,24 +71,24 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 
 	// 同じ Tx の捕捉は成功したが直後の投入に失敗したプロビジョニングタスクを、Jobs へ渡し直す。
 	dispatch := deps.Provisioning.Dispatcher(enqueuer, emit)
-	go periodic(ctx, s.ProvisioningDispatch, true, s.Now, "provisioning task dispatch failed", func(now time.Time) error {
+	go periodic(ctx, s.ProvisioningDispatch, true, s.Now, "provisioning-dispatch", "provisioning task dispatch failed", func(ctx context.Context, now time.Time) error {
 		_, err := dispatch(ctx, 100, now)
 		return err
 	})
 	// イベント同期が作らなかった差分を周期ごとにプロビジョニングタスクにする (REQ-PLATFORM-003)。
 	// 起動直後の大きな差分を避けるため、最初の周期を待ってから始める。
 	reconcile := deps.Provisioning.Reconciler(deps.IdManagement.UserRepo, deps.Application.AssignmentRepo, emit, deps.Notification.Notifier)
-	go periodic(ctx, s.ProvisioningReconcile, false, s.Now, "provisioning reconciliation failed", func(now time.Time) error {
+	go periodic(ctx, s.ProvisioningReconcile, false, s.Now, "provisioning-reconcile", "provisioning reconciliation failed", func(ctx context.Context, now time.Time) error {
 		_, err := reconcile(ctx, provisioningReconcileLimit, now)
 		return err
 	})
 	// 揮発性ストアの期限切れ行を回収する。正しさは読み取りの expires_at の述語が保つので、失敗しても次の周期に任せる。
-	go periodic(ctx, s.EphemeralSweep, true, s.Now, "ephemeral sweep failed", func(now time.Time) error {
+	go periodic(ctx, s.EphemeralSweep, true, s.Now, "ephemeral-sweep", "ephemeral sweep failed", func(ctx context.Context, now time.Time) error {
 		return bootstrap.RunEphemeralSweepOnce(ctx, deps, now)
 	})
 	// 送信する Security Event Token の配送を、配送自身の試行回数と次の試行時刻に従って進める。
 	deliver := deps.SharedSignals.DeliveryProcessor(deps.SecurityEventDeliverySources(), emitErr)
-	go periodic(ctx, s.SharedSignalsDelivery, true, s.Now, "security event delivery processing failed", func(now time.Time) error {
+	go periodic(ctx, s.SharedSignalsDelivery, true, s.Now, "security-event-delivery", "security event delivery processing failed", func(ctx context.Context, now time.Time) error {
 		_, err := deliver(ctx, now, 100)
 		return err
 	})
@@ -95,13 +96,16 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 }
 
 // periodic は、interval ごとに tick を呼び、ctx が終わると戻る。runFirst なら起動直後にも一度呼ぶ。
-// 失敗は警告として記録し、次の周期で再び試す。
-func periodic(ctx context.Context, interval time.Duration, runFirst bool, now func() time.Time, failure string, tick func(time.Time) error) {
+// 失敗は警告として記録し、次の周期で再び試す。一回の実行を、name のスパンを起点とする一つのトレースにする。
+func periodic(ctx context.Context, interval time.Duration, runFirst bool, now func() time.Time, name, failure string, tick func(context.Context, time.Time) error) {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	run := func() {
-		if err := tick(now().UTC()); err != nil {
-			logging.Warn(ctx, failure, "error", err)
+		runCtx, span := tracing.StartRun(ctx, "worker "+name)
+		err := tick(runCtx, now().UTC())
+		span.End(err)
+		if err != nil {
+			logging.Warn(runCtx, failure, "error", err)
 		}
 	}
 	if runFirst {

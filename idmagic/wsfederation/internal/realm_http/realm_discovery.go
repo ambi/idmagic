@@ -18,6 +18,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 const (
@@ -55,14 +57,15 @@ func New(rawURL string) (Discovery, error) {
 	}
 	switch {
 	case endpoint.Scheme == "https":
-		return Discovery{endpoint: endpoint, client: safehttp.NewClient(safehttp.Config{
+		return Discovery{endpoint: endpoint, client: tracing.Client("entra_realm_discovery", safehttp.NewClient(safehttp.Config{
 			DialTimeout: dialTimeout, TLSTimeout: tlsTimeout, RequestTimeout: requestTimeout,
 			// MaxRedirects が 0 なので、どのリダイレクトにも従わない。ValidateURL は最初の要求にも働く。
 			MaxRedirects: 0, ValidateURL: requireHTTPS,
-		})}, nil
+		}))}, nil
 	case endpoint.Scheme == "http" && isLoopback(endpoint.Hostname()):
 		return Discovery{endpoint: endpoint, client: &http.Client{
 			Timeout:       requestTimeout,
+			Transport:     tracing.Transport("entra_realm_discovery", nil),
 			CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirects are not followed") },
 		}}, nil
 	}

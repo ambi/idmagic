@@ -25,7 +25,7 @@ import (
 	httpsupport "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	metricsPrometheus "github.com/ambi/idmagic/idmagic/shared/observability/metrics_prometheus"
-	telemetryOTLP "github.com/ambi/idmagic/idmagic/shared/observability/telemetry_otlp"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	passwordsArgon2id "github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -65,6 +65,12 @@ func Run() error {
 	logging.SetDefault(logging.New(os.Stdout, logLevel, serviceName, buildInfo.Version))
 	logger := logging.Default()
 	bootstrap.LogFeatureWarnings(context.Background(), shared.Features)
+
+	telemetry, stopTelemetry, err := bootstrap.StartTelemetry(context.Background(), shared.Observability, serviceName)
+	if err != nil {
+		return err
+	}
+	defer stopTelemetry()
 
 	deps, err := bootstrap.Assemble(context.Background(), shared)
 	if err != nil {
@@ -107,7 +113,7 @@ func Run() error {
 	authorizer := bootstrap.AssembleAuthorizer(shared)
 	sessionManager := deps.Authentication.NewSessionManager()
 	tokenSigner := oauth2signing.NewJWTSigner(issuer, deps.SigningKeys.KeyStore)
-	jwkResolver := tokensJOSE.NewJWKResolver()
+	jwkResolver := tokensJOSE.NewJWKResolver().WithTransport(tracing.Dependency("jwks"))
 	managedTokenIntrospector := apitoken.New(
 		deps.ApiTokens.Repo,
 		apitoken.WithTokenIntrospector(tokenSigner),
@@ -166,6 +172,9 @@ func Run() error {
 	// 自前生成する。信頼できる境界プロキシが所有・消毒している構成でのみ
 	// REQUEST_ID_TRUST_INBOUND=true で受信値の再利用を許可する。
 	e.Use(httpsupport.RequestIDMiddleware(api.RequestIDTrustInbound))
+	if telemetry != nil {
+		e.Use(telemetry.Middleware)
+	}
 	e.Use(httpsupport.LoggingMiddleware())
 	e.Use(httpsupport.RecoverMiddleware(logger))
 	// SecurityResponseHeaders / FrameAncestorsPolicy objectives:
@@ -177,14 +186,6 @@ func Run() error {
 	e.Use(httpsupport.MetricsMiddleware(appMetrics))
 	hardening := api.Hardening
 	e.Use(middleware.BodyLimit(hardening.MaxBodyBytes))
-	var otelProvider *telemetryOTLP.Provider
-	if runtime.Observability == "otel" {
-		otelProvider, err = telemetryOTLP.New(ctx, api.OTelServiceName, version.Get().Version)
-		if err != nil {
-			return fmt.Errorf("initialize OpenTelemetry: %w", err)
-		}
-		e.Use(otelProvider.Middleware)
-	}
 	// セキュリティ通知の本文に載せるアカウント画面の URL は、テナントの正規ロケーション
 	// 配下でなければならない。正規ロケーションの組み立ては HTTP 層が所有するので、
 	// issuer と親ドメインを知っているこのプロセスが解決器を差し込む。
@@ -317,11 +318,6 @@ func Run() error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if otelProvider != nil {
-		if err := otelProvider.Shutdown(shutdownCtx); err != nil {
-			logger.Error(shutdownCtx, "shutdown OpenTelemetry failed", "error", err)
-		}
-	}
 	if err := appMetrics.Shutdown(shutdownCtx); err != nil {
 		logger.Error(shutdownCtx, "shutdown metrics failed", "error", err)
 	}

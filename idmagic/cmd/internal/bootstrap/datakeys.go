@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_openbao"
@@ -20,6 +21,7 @@ func selectMasterKeyProvider(cfg SharedConfig) (envelope_crypto.MasterKeyProvide
 	switch cfg.DataKeyProvider {
 	case "openbao":
 		engine := envelope_openbao.NewHTTPTransitEngine(cfg.OpenBaoAddr, cfg.OpenBaoToken.Value(), cfg.OpenBaoTransitMount)
+		tracing.Client("data_key_transit", engine.Client)
 		return envelope_openbao.NewOpenBaoMasterKeyProvider(engine, cfg.OpenBaoDataKeyPrefix), nil
 	case "static":
 		keysetJSON, err := os.ReadFile(cfg.DataMasterKeysetFile)

@@ -47,6 +47,12 @@ func RunWorker() error {
 	logger := logging.Default()
 	bootstrap.LogFeatureWarnings(context.Background(), shared.Features)
 
+	_, stopTelemetry, err := bootstrap.StartTelemetry(context.Background(), shared.Observability, serviceName)
+	if err != nil {
+		return err
+	}
+	defer stopTelemetry()
+
 	deps, err := bootstrap.Assemble(context.Background(), shared)
 	if err != nil {
 		return fmt.Errorf("assemble dependencies: %w", err)

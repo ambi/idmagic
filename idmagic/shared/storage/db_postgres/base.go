@@ -49,6 +49,8 @@ type DBConfig struct {
 	MaxConnLifetime time.Duration
 	ConnectTimeout  time.Duration
 	QueryTimeout    time.Duration
+	// Tracer は、接続ごとの問い合わせの観測に使う。nil なら観測しない。
+	Tracer pgx.QueryTracer
 }
 
 // DB は pgxpool.Pool の主要なクエリメソッドを抽象化するインターフェース。
@@ -206,6 +208,7 @@ func Open(ctx context.Context, databaseURL string, cfg DBConfig) (*pgxpool.Pool,
 		return nil, err
 	}
 
+	config.ConnConfig.Tracer = cfg.Tracer
 	config.MaxConns = cfg.MaxConns
 	config.MinConns = cfg.MinConns
 	config.MaxConnIdleTime = cfg.MaxConnIdleTime

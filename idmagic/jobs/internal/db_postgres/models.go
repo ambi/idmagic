@@ -27,4 +27,5 @@ type Job struct {
 	RunAt          time.Time
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	TraceParent    pgtype.Text
 }

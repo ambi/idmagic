@@ -19,16 +19,19 @@ import (
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	"github.com/ambi/idmagic/idmagic/datakeys"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext"
 	"github.com/ambi/idmagic/idmagic/shared/version"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
+const serviceName = "idmagic-batch"
+
 const usage = "usage: idmagic-batch <retention-sweep|signing-key-lifecycle|data-key-lifecycle|data-key-reencryption-sweep|restore-consistency-check|generate-data-master-keyset> [flags]"
 
 func main() {
 	buildInfo := version.Get()
-	logging.SetDefault(logging.New(os.Stdout, slog.LevelInfo, "idmagic-batch", buildInfo.Version))
+	logging.SetDefault(logging.New(os.Stdout, slog.LevelInfo, serviceName, buildInfo.Version))
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	if err := run(ctx, os.Args[1:], launch{loader: bootstrap.NewConfigLoader(os.Getenv), assemble: bootstrap.Assemble}); err != nil {
 		stop()
@@ -63,7 +66,7 @@ func run(ctx context.Context, args []string, in launch) error {
 		if len(args) != 1 {
 			return errors.New("retention-sweep accepts no flags")
 		}
-		return withDependencies(ctx, in, func(deps *bootstrap.Dependencies) error {
+		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
 			return bootstrap.RunRetentionSweepOnce(ctx, deps, time.Now().UTC())
 		})
 	case "signing-key-lifecycle":
@@ -71,7 +74,7 @@ func run(ctx context.Context, args []string, in launch) error {
 		if err != nil {
 			return err
 		}
-		return withDependencies(ctx, in, func(deps *bootstrap.Dependencies) error {
+		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
 			return runSigningKeyLifecycle(ctx, deps, cfg, time.Now().UTC())
 		})
 	case "data-key-lifecycle":
@@ -79,21 +82,21 @@ func run(ctx context.Context, args []string, in launch) error {
 		if err != nil {
 			return err
 		}
-		return withDependencies(ctx, in, func(deps *bootstrap.Dependencies) error {
+		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
 			return runDataKeyLifecycle(ctx, deps, cfg, time.Now().UTC())
 		})
 	case "data-key-reencryption-sweep":
 		if len(args) != 1 {
 			return errors.New("data-key-reencryption-sweep accepts no flags")
 		}
-		return withDependencies(ctx, in, func(deps *bootstrap.Dependencies) error {
+		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
 			return runDataKeyReencryptionSweep(ctx, deps, time.Now().UTC())
 		})
 	case "restore-consistency-check":
 		if len(args) != 1 {
 			return errors.New("restore-consistency-check accepts no flags")
 		}
-		return runRestoreConsistencyCheck(ctx)
+		return runRestoreConsistencyCheck(ctx, args[0])
 	case "generate-data-master-keyset":
 		if len(args) != 1 {
 			return errors.New("generate-data-master-keyset accepts no flags")
@@ -209,18 +212,34 @@ func runDataKeyReencryptionSweep(ctx context.Context, deps *bootstrap.Dependenci
 	return nil
 }
 
-func withDependencies(ctx context.Context, in launch, fn func(*bootstrap.Dependencies) error) error {
+// withDependencies は、設定を検証し、依存を組み立て、name のバッチとして fn を一度実行する。
+func withDependencies(ctx context.Context, name string, in launch, fn func(context.Context, *bootstrap.Dependencies) error) error {
 	shared := bootstrap.LoadSharedConfig(in.loader)
 	if err := in.loader.Err(); err != nil {
 		return fmt.Errorf("load startup configuration: %w", err)
 	}
 	bootstrap.LogFeatureWarnings(ctx, shared.Features)
-	deps, err := in.assemble(ctx, shared)
+	return traceRun(ctx, shared.Observability, name, func(ctx context.Context) error {
+		deps, err := in.assemble(ctx, shared)
+		if err != nil {
+			return err
+		}
+		defer deps.Close()
+		return fn(ctx, deps)
+	})
+}
+
+// traceRun は、fn の一回の実行を一つのトレースにし、終わりに残りのスパンを送る。
+func traceRun(ctx context.Context, observability, name string, fn func(context.Context) error) error {
+	_, stopTelemetry, err := bootstrap.StartTelemetry(ctx, observability, serviceName)
 	if err != nil {
 		return err
 	}
-	defer deps.Close()
-	return fn(deps)
+	defer stopTelemetry()
+	ctx, span := tracing.StartRun(ctx, "batch "+name)
+	err = fn(ctx)
+	span.End(err)
+	return err
 }
 
 func runSigningKeyLifecycle(ctx context.Context, deps *bootstrap.Dependencies, cfg signingKeyLifecycleConfig, now time.Time) error {

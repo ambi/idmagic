@@ -15,6 +15,8 @@ import (
 
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
+
+	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 )
 
 const maxDocumentBytes = 1 << 16 // 64 KiB; CIMD documents are small, fixed-shape JSON.
@@ -36,12 +38,12 @@ type Fetcher struct {
 // non-public IP targets (shared dialer from shared/security/safehttp, the
 // same hardening tokens_jose.JWKResolver uses for jwks_uri).
 func NewFetcher() *Fetcher {
-	return NewFetcherWithClient(safehttp.NewClient(safehttp.Config{
+	return NewFetcherWithClient(tracing.Client("client_metadata", safehttp.NewClient(safehttp.Config{
 		DialTimeout:    2 * time.Second,
 		TLSTimeout:     2 * time.Second,
 		RequestTimeout: 3 * time.Second,
 		ValidateURL:    validateClientIDURL,
-	}))
+	})))
 }
 
 // NewFetcherWithClient lets tests exercise Fetch's status/size/cache logic

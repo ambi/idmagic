@@ -47,6 +47,9 @@ type EnqueueInput struct {
 	RunAt       time.Time
 	// Now is the enqueue time, required. A zero RunAt defaults to it.
 	Now time.Time
+	// TraceParent is set by usecases.Enqueue from its own span; callers of the
+	// usecase cannot set it. The repository just persists what it is given.
+	TraceParent string
 }
 
 // FailOutcome is the caller's decision for how JobRepository.Fail resolves a
