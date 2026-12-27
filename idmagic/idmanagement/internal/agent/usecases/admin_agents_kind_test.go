@@ -10,6 +10,7 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 )
 
 // registeredAgentKinds は保存されている Agent の区分を名前つきで返す。
@@ -37,7 +38,7 @@ func TestRegisterAgentRequiresAKind(t *testing.T) {
 	t.Run("OmittedIsRejected", func(t *testing.T) {
 		deps, _ := newAgentDeps(t)
 		_, err := agentusecases.RegisterAgent(defaultTenantCtx(), deps, agentusecases.RegisterAgentInput{
-			ActorUserID: "operator", Name: "deploy-bot", Now: now,
+			ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 		})
 		if !errors.Is(err, agentusecases.ErrAgentKindRequired) {
 			t.Fatalf("expected ErrAgentKindRequired, got %v", err)
@@ -51,7 +52,7 @@ func TestRegisterAgentRequiresAKind(t *testing.T) {
 	t.Run("UnknownValueIsRejectedNotRounded", func(t *testing.T) {
 		deps, _ := newAgentDeps(t)
 		_, err := agentusecases.RegisterAgent(defaultTenantCtx(), deps, agentusecases.RegisterAgentInput{
-			ActorUserID: "operator", Name: "deploy-bot", Kind: idmdomain.AgentKind("mystery"), Now: now,
+			ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Kind: idmdomain.AgentKind("mystery"), Now: now,
 		})
 		if !errors.Is(err, agentusecases.ErrAgentKindInvalid) {
 			t.Fatalf("expected ErrAgentKindInvalid, got %v", err)
@@ -65,7 +66,7 @@ func TestRegisterAgentRequiresAKind(t *testing.T) {
 	t.Run("DeclaredKindIsKept", func(t *testing.T) {
 		deps, _ := newAgentDeps(t)
 		agent, err := agentusecases.RegisterAgent(defaultTenantCtx(), deps, agentusecases.RegisterAgentInput{
-			ActorUserID: "operator", Name: "deploy-bot", Kind: idmdomain.AgentKindSupervised, Now: now,
+			ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Kind: idmdomain.AgentKindSupervised, Now: now,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -82,14 +83,14 @@ func TestUpdateAgentRejectsAnUnknownKind(t *testing.T) {
 	now := time.Date(2026, 8, 22, 12, 0, 0, 0, time.UTC)
 
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
-		ActorUserID: "operator", Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous, Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous, Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	unknown := idmdomain.AgentKind("mystery")
 	if _, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, Kind: &unknown, Now: now.Add(time.Hour),
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, Kind: &unknown, Now: now.Add(time.Hour),
 	}); !errors.Is(err, agentusecases.ErrAgentKindInvalid) {
 		t.Fatalf("expected ErrAgentKindInvalid, got %v", err)
 	}
