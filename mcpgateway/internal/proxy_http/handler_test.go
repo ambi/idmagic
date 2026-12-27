@@ -67,13 +67,18 @@ type harness struct {
 	received  *atomic.Value
 	audit     *bytes.Buffer
 	metrics   *Metrics
-	// 監査記録は応答を返したあとの defer で書かれるので、読む前に処理中の要求の終わりを待つ。
+	// 監査記録と指標は応答を返したあとの defer で書かれるので、読む前に処理中の要求の終わりを待つ。
 	inflight sync.WaitGroup
 }
 
 func (h *harness) auditLog() string {
 	h.inflight.Wait()
 	return h.audit.String()
+}
+
+func (h *harness) requestCount(method, tool, outcome string) float64 {
+	h.inflight.Wait()
+	return testutil.ToFloat64(h.metrics.requests.WithLabelValues(method, tool, outcome))
 }
 
 func newHarness(t *testing.T, upstream http.HandlerFunc, change func(*Options)) *harness {
@@ -375,7 +380,7 @@ func TestToolWithoutRuleUsesLocalPermit(t *testing.T) {
 	if h.evaluator.calls.Load() != 0 {
 		t.Fatal("normal call reached the approval endpoint")
 	}
-	if got := testutil.ToFloat64(h.metrics.requests.WithLabelValues("tools/call", mcpgatewaydomain.UnmappedTool, outcomeForwarded)); got != 1 {
+	if got := h.requestCount("tools/call", mcpgatewaydomain.UnmappedTool, outcomeForwarded); got != 1 {
 		t.Fatalf("metric = %v", got)
 	}
 }
@@ -623,7 +628,7 @@ func TestEnvoyExtAuthzAnswersWithoutForwarding(t *testing.T) {
 	if !strings.Contains(h.auditLog(), `"outcome":"permitted"`) {
 		t.Fatalf("audit = %s", h.auditLog())
 	}
-	if got := testutil.ToFloat64(h.metrics.requests.WithLabelValues("tools/call", "read", "permitted")); got != 1 {
+	if got := h.requestCount("tools/call", "read", "permitted"); got != 1 {
 		t.Fatalf("permitted requests = %v", got)
 	}
 }
