@@ -59,6 +59,9 @@ func (r *CrossAppAccessPolicyRepository) ListIssuePolicies(ctx context.Context, 
 }
 
 func (r *CrossAppAccessPolicyRepository) FindIssuePolicy(ctx context.Context, tenantID, id string) (*oauthdomain.CrossAppAccessIssuePolicy, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetCrossAppAccessIssuePolicy(ctx, GetCrossAppAccessIssuePolicyParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -102,6 +105,9 @@ func (r *CrossAppAccessPolicyRepository) CreateIssuePolicy(ctx context.Context, 
 }
 
 func (r *CrossAppAccessPolicyRepository) DeleteIssuePolicy(ctx context.Context, tenantID, id string) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).DeleteCrossAppAccessIssuePolicy(ctx, DeleteCrossAppAccessIssuePolicyParams{TenantID: tenantID, ID: id})
 }
 
@@ -122,6 +128,9 @@ func (r *CrossAppAccessPolicyRepository) ListRedeemPolicies(ctx context.Context,
 }
 
 func (r *CrossAppAccessPolicyRepository) FindRedeemPolicy(ctx context.Context, tenantID, id string) (*oauthdomain.CrossAppAccessRedeemPolicy, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetCrossAppAccessRedeemPolicy(ctx, GetCrossAppAccessRedeemPolicyParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -162,5 +171,8 @@ func (r *CrossAppAccessPolicyRepository) CreateRedeemPolicy(ctx context.Context,
 }
 
 func (r *CrossAppAccessPolicyRepository) DeleteRedeemPolicy(ctx context.Context, tenantID, id string) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).DeleteCrossAppAccessRedeemPolicy(ctx, DeleteCrossAppAccessRedeemPolicyParams{TenantID: tenantID, ID: id})
 }
