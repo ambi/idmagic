@@ -9,12 +9,40 @@ import (
 	"crypto/rsa"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 )
 
-var (
+// Pool は、一度生成した鍵を順番に並べて持つ。ゼロ値のまま使える。
+// 鍵が重なってはならない相手どうしは、別の Pool を使う。
+type Pool struct {
 	mu        sync.Mutex
 	generated []*rsa.PrivateKey
+}
+
+// Source は鍵の供給元を返す。一つの供給元は呼び出しごとに別の鍵を返し、別の供給元は同じ鍵を同じ順に返す。
+// 鍵は、どれかの供給元が初めて求めたときにだけ生成する。
+func (p *Pool) Source() func() (*rsa.PrivateKey, error) {
+	var next atomic.Int64
+	return func() (*rsa.PrivateKey, error) { return p.at(int(next.Add(1) - 1)) }
+}
+
+func (p *Pool) at(index int) (*rsa.PrivateKey, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for len(p.generated) <= index {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return nil, err
+		}
+		p.generated = append(p.generated, key)
+	}
+	return p.generated[index], nil
+}
+
+var (
+	shared Pool
+	mu     sync.Mutex
 	// used は、最上位のテストごとに、渡した鍵の数を持つ。
 	used = map[string]int{}
 )
@@ -25,15 +53,12 @@ func Key(tb testing.TB) *rsa.PrivateKey {
 	tb.Helper()
 	root, _, _ := strings.Cut(tb.Name(), "/")
 	mu.Lock()
-	defer mu.Unlock()
 	index := used[root]
 	used[root]++
-	for len(generated) <= index {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			tb.Fatal(err)
-		}
-		generated = append(generated, key)
+	mu.Unlock()
+	key, err := shared.at(index)
+	if err != nil {
+		tb.Fatal(err)
 	}
-	return generated[index]
+	return key
 }

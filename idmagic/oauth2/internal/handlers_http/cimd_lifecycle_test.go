@@ -1,7 +1,6 @@
 package handlers_http_test
 
 import (
-	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -19,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/idmagic/oauth2/internal/client/cimd_http"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -58,17 +57,15 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	}))
 	t.Cleanup(host.Close)
 	clientID = host.URL + "/client.json"
-	registered := oauth2.NewMemoryModule().ClientRepo
-	if err := registered.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ApplicationID: "allowed-application", MetadataDocument: true, Scope: "openid profile offline_access",
-	}); err != nil {
-		t.Fatal(err)
-	}
+	registered := pgstore.NewClientRepository(t)
+	registered.Seed(&oauthdomain.OAuth2Client{
+		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ApplicationID: pgstore.ID("allowed-application"), MetadataDocument: true, Scope: "openid profile offline_access",
+	})
 	repository := &cimdhttp.ClientRepositoryWithCIMD{OAuth2ClientRepository: registered, Fetcher: cimdhttp.NewFetcherWithClient(host.Client())}
 	s := newOAuthStack(t, withAuthorizationCodeFlow(), withTokenIssuance(), withAccountApi(),
 		withOAuth2ClientRepository(repository))
 	// 利用者の作成は IdManagement が持つので、管理 API を通さずに保存先へ置く。
-	s.AddSignInUser(t, activeUser("cimd-user-id", "cimd-user"), "cimd-password-1234567")
+	s.AddSignInUser(t, activeUser(pgstore.ID("cimd-user-id"), "cimd-user"), "cimd-password-1234567")
 	browser := s.Browser(t, "default")
 	query := browserAuthorizationQuery(verifier, map[string]string{
 		"client_id": clientID, "redirect_uri": redirect, "scope": "openid profile offline_access",
@@ -137,9 +134,9 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	if rejected["error"] != "invalid_grant" {
 		t.Fatalf("失効した refresh の結果=%v", rejected)
 	}
-	stored, err := registered.FindByID(t.Context(), "default", clientID)
-	if err != nil || stored != nil || fetches.Load() != 1 {
-		t.Fatalf("未登録とキャッシュの結果: stored=%v err=%v fetches=%d", stored, err, fetches.Load())
+	stored, err := registered.FindByID(t.Context(), tenancydomain.DefaultTenantID, clientID)
+	if err != nil || stored == nil || stored.JWKS != nil || fetches.Load() != 1 {
+		t.Fatalf("文書の内容を保存しないことと、キャッシュの結果: stored=%+v err=%v fetches=%d", stored, err, fetches.Load())
 	}
 }
 

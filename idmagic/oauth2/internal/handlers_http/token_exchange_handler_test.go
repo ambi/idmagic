@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -67,7 +68,7 @@ func (v *recordingWorkloadVerifier) VerifyWorkloadToken(_ context.Context, tenan
 	if tenantID != tenancydomain.DefaultTenantID || clientID != exchClientID || subjectToken != "external-jwt-svid" {
 		return nil, fmt.Errorf("unexpected workload verification input: tenant=%q client=%q token=%q", tenantID, clientID, subjectToken)
 	}
-	return &workloaddomain.WorkloadIdentityGrant{AgentID: "agent-" + exchClientID, ClientID: exchClientID, TrustBundleID: "prod-cluster", BindingID: "checkout-binding"}, nil
+	return &workloaddomain.WorkloadIdentityGrant{AgentID: pgstore.ID("agent-" + exchClientID), ClientID: exchClientID, TrustBundleID: "prod-cluster", BindingID: "checkout-binding"}, nil
 }
 
 func (v *recordingWorkloadVerifier) VerifyClientAssertion(context.Context, string, workloaddomain.WorkloadTrustBundleProfile, string, string, string, time.Time) (*workloaddomain.WorkloadClientAuthentication, error) {

@@ -9,11 +9,15 @@ import (
 	"testing"
 	"time"
 
+	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -27,16 +31,16 @@ type agentIssuanceFixture struct {
 	key    *testing_clientauth.PrivateKeyJWT
 }
 
-func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
+// newAgentIssuanceFixture は、key で認証するクライアントを Agent に束縛する。鍵の生成は遅いので、呼び出し側が使い回す。
+func newAgentIssuanceFixture(t *testing.T, key *testing_clientauth.PrivateKeyJWT) agentIssuanceFixture {
 	t.Helper()
-	agents := idmanagement.NewMemoryModule().AgentRepo
+	agents := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
 	f := newRefusalServer(t, func(d *serverDeps) {
 		d.IdManagement.AgentRepo = agents
 		// 代理のグラントは割当のある MCP サーバーを指す (REQ-OAUTH2-122)。
 		seedMcpServers(t, d.OAuth2.McpResourceServerRepo, activeMcpServer("rs-issuance", agentIssuanceResource, "openid", "offline_access"))
 		d.RelationChecker = permittedRelations{}
 	})
-	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	client, err := f.clients.FindByID(context.Background(), tenancydomain.DefaultTenantID, refusalClientID)
 	if err != nil || client == nil {
 		t.Fatalf("client=%v err=%v", client, err)
@@ -48,7 +52,7 @@ func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 	fixture := agentIssuanceFixture{refusalFixture: f, agents: agents, key: key}
 	fixture.setState(t, idmdomain.AgentStatusActive, "active")
 	if _, err := agents.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: "agent-issuance", ClientID: refusalClientID, CreatedAt: time.Now().UTC(),
+		AgentID: pgstore.ID("agent-issuance"), ClientID: refusalClientID, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -58,21 +62,16 @@ func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 // 所有者はトークンの利用者と分け、利用者の無効化による拒否で隠れないようにする。
 func (f agentIssuanceFixture) setState(t *testing.T, status idmdomain.AgentStatus, ownerState string) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
-	ownerID := "issuance-owner"
-	if ownerState == "missing" {
-		ownerID = "missing-owner"
-	} else {
-		ownerStatus := idmdomain.UserStatusActive
-		if ownerState == "disabled" {
-			ownerStatus = idmdomain.UserStatusDisabled
-		}
-		seedUsers(t, f.users, activeUser(ownerID, ownerID, withStatus(ownerStatus)))
-	}
+	const ownerID = "issuance-owner"
+	ownerStatus := map[string]idmdomain.UserStatus{
+		"active": idmdomain.UserStatusActive, "disabled": idmdomain.UserStatusDisabled, "deleted": idmdomain.UserStatusDeleted,
+	}[ownerState]
+	seedUsers(t, f.users, activeUser(pgstore.ID(ownerID), ownerID, withStatus(ownerStatus)))
 	if err := f.agents.Save(ctx, &agentdomain.Agent{
-		ID: "agent-issuance", TenantID: tenancydomain.DefaultTenantID, Name: "issuance",
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: ownerID, Status: status,
+		ID: pgstore.ID("agent-issuance"), TenantID: tenancydomain.DefaultTenantID, Name: "issuance",
+		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID(ownerID), Status: status,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -89,15 +88,10 @@ func (f agentIssuanceFixture) grant(t *testing.T, grant spec.GrantType, credenti
 	t.Helper()
 	switch grant {
 	case spec.GrantAuthorizationCode:
-		seedAuthorizationCode(t, f.refusalFixture, tenancydomain.DefaultTenantID, credential, []string{"openid", "offline_access"})
-		record, err := f.codes.Find(context.Background(), credential)
-		if err != nil || record == nil {
-			t.Fatalf("code=%v err=%v", record, err)
-		}
-		record.Resource = new(agentIssuanceResource)
-		if err := f.codes.Save(context.Background(), record); err != nil {
-			t.Fatal(err)
-		}
+		seedAuthorizationCode(t, f.refusalFixture, tenancydomain.DefaultTenantID, credential, []string{"openid", "offline_access"},
+			func(record *authorizationdomain.AuthorizationCodeRecord) {
+				record.Resource = new(agentIssuanceResource)
+			})
 		return url.Values{
 			"grant_type": {string(grant)}, "code": {credential},
 			"redirect_uri": {refusalRedirectURI}, "code_verifier": {refusalVerifier},
@@ -116,6 +110,7 @@ func (f agentIssuanceFixture) grant(t *testing.T, grant spec.GrantType, credenti
 //spec:covers REQ-OAUTH2-046, EX-OAUTH2-046-05, EX-OAUTH2-046-06, EX-OAUTH2-046-07: 有効な各グラントでも Agent と所有者の停止後は 401 invalid_client となり、資格情報と Agent を変えず、発行イベントを出さない。状態を戻すと同じ資格情報で発行できる。
 //verify:operation Token: 認可コード、リフレッシュ、デバイスコードの成功 JSON と停止後の 401 invalid_client の JSON 応答
 func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
+	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	for _, grant := range []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantDeviceCode} {
 		for _, state := range []struct {
 			name  string
@@ -125,10 +120,10 @@ func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
 			{"disabled-agent", idmdomain.AgentStatusDisabled, "active"},
 			{"killed-agent", idmdomain.AgentStatusKilled, "active"},
 			{"disabled-owner", idmdomain.AgentStatusActive, "disabled"},
-			{"missing-owner", idmdomain.AgentStatusActive, "missing"},
+			{"deleted-owner", idmdomain.AgentStatusActive, "deleted"},
 		} {
 			t.Run(string(grant)+"/"+state.name, func(t *testing.T) {
-				f := newAgentIssuanceFixture(t)
+				f := newAgentIssuanceFixture(t, key)
 				// リフレッシュは保存値の捏造を避け、実際の認可コード交換から取得する。
 				initial := oauthContractJSON(t, f.post(t, f.grant(t, spec.GrantAuthorizationCode, "initial")), http.StatusOK)
 				refresh, ok := initial["refresh_token"].(string)
@@ -152,8 +147,8 @@ func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
 				}
 				form := f.grant(t, grant, credential)
 				f.setState(t, state.agent, state.owner)
-				ctx := context.Background()
-				before, err := f.agents.FindByID(ctx, tenancydomain.DefaultTenantID, "agent-issuance")
+				ctx := testing_tenant.Default(context.Background())
+				before, err := f.agents.FindByID(ctx, tenancydomain.DefaultTenantID, pgstore.ID("agent-issuance"))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -164,7 +159,7 @@ func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
 				if len(*f.events) != eventsBefore {
 					t.Fatalf("refusal emitted events: %v", (*f.events)[eventsBefore:])
 				}
-				after, err := f.agents.FindByID(ctx, tenancydomain.DefaultTenantID, "agent-issuance")
+				after, err := f.agents.FindByID(ctx, tenancydomain.DefaultTenantID, pgstore.ID("agent-issuance"))
 				if err != nil || !reflect.DeepEqual(before, after) {
 					t.Fatalf("agent changed: before=%+v after=%+v err=%v", before, after, err)
 				}
@@ -197,8 +192,9 @@ func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-046: 全グラントで Agent と所有者の停止を資格情報の検証より先に拒否し、トークンを返さない。
 func TestStoppedAgentIsRefusedBeforeEveryGrant(t *testing.T) {
+	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	for _, owner := range []string{"active", "disabled"} {
-		f := newAgentIssuanceFixture(t)
+		f := newAgentIssuanceFixture(t, key)
 		status := idmdomain.AgentStatusActive
 		if owner == "active" {
 			status = idmdomain.AgentStatusDisabled

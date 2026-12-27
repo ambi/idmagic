@@ -14,17 +14,21 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
+	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 )
 
@@ -81,7 +85,7 @@ func TestAdminOAuth2ClientCRUD(t *testing.T) {
 	oauthContractTime(t, clientBody, "created_at")
 
 	get := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/clients/"+created.Client.ClientID, http.NoBody)
-	get.Header.Set("X-Demo-Sub", "admin")
+	get.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	getResponse := httptest.NewRecorder()
 	e.ServeHTTP(getResponse, get)
 	if getResponse.Code != http.StatusOK {
@@ -170,9 +174,9 @@ func TestAdminClientCreationPreservesRequestedIDTokenAlgorithm(t *testing.T) {
 //spec:covers EX-OAUTH2-035-01: 管理 API が返すのは所属テナントのクライアントだけで、別テナントに同じ client_id があっても参照できない。
 func TestAdminOAuth2ClientCannotCrossTenantBoundary(t *testing.T) {
 	e, clients, _ := newAdminOAuth2ClientHandler(t)
-	seedClients(t, clients, testing_client.Public("portal", testing_client.Tenant("acme")))
+	seedClients(t, clients, testing_client.Public("portal", testing_client.Tenant(pgstore.ID("acme"))))
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/clients/portal", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusNotFound {
@@ -180,7 +184,7 @@ func TestAdminOAuth2ClientCannotCrossTenantBoundary(t *testing.T) {
 	}
 
 	request = httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/clients", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("regular"))
 	response = httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
@@ -195,7 +199,7 @@ func TestAdminOAuth2ClientCannotCrossTenantBoundary(t *testing.T) {
 //spec:covers EX-OAUTH2-035-02: 別テナントの管理者による参照、更新、削除は、存在しない client_id と同じ 404 client_not_found の本文で拒否され、acme の portal は変更も削除もされず、Admin イベントも発行されない。
 func TestAdminOAuth2ClientOfAnotherTenantIsAnsweredAsNonexistent(t *testing.T) {
 	e, clients, events := newAdminOAuth2ClientHandler(t)
-	portal := testing_client.Public("portal", testing_client.Tenant("acme"))
+	portal := testing_client.Public("portal", testing_client.Tenant(pgstore.ID("acme")))
 	seedClients(t, clients, portal)
 	csrf, cookie := adminCSRF(t, e)
 
@@ -228,7 +232,7 @@ func TestAdminOAuth2ClientOfAnotherTenantIsAnsweredAsNonexistent(t *testing.T) {
 		}
 	}
 
-	stored, err := clients.FindByID(context.Background(), "acme", "portal")
+	stored, err := clients.FindByID(context.Background(), pgstore.ID("acme"), "portal")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,14 +298,14 @@ func newAdminOAuth2ClientHandler(
 	t *testing.T,
 ) (*echo.Echo, oauthports.OAuth2ClientRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	clients := oauth2memory.NewClientRepository()
+	clients := pgstore.NewClientRepository(t)
 	e, events := newAdminOAuth2ClientHandlerUsingRepository(t, clients)
 	return e, clients, events
 }
 
 func newAdminOAuth2ClientHandlerUsingRepository(t *testing.T, clients clientports.OAuth2ClientRepository) (*echo.Echo, *[]spec.DomainEvent) {
 	t.Helper()
-	return newAdminOAuth2ClientHandlerUsingModule(t, oauth2.Module{ClientRepo: clients}.WithMemoryClientDeletion(nil, nil), tenancy.Module{})
+	return newAdminOAuth2ClientHandlerUsingModule(t, withClientDeletion(t, oauth2.Module{ClientRepo: clients}, idmanagement.DeleteClientBindingsInTx), tenancy.Module{})
 }
 
 func newAdminOAuth2ClientHandlerUsingModule(t *testing.T, module oauth2.Module, tenancyModule tenancy.Module) (*echo.Echo, *[]spec.DomainEvent) {
@@ -312,15 +316,12 @@ func newAdminOAuth2ClientHandlerUsingModule(t *testing.T, module oauth2.Module, 
 	return newOAuth2Echo(deps), events
 }
 
-type failingClientDeletion struct {
-	clientports.OAuth2ClientRepository
-	err error
-}
-
-func (r failingClientDeletion) Delete(context.Context, string, string) error { return r.err }
-
-func (r failingClientDeletion) Update(context.Context, string, string, func(*oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error)) (*oauthdomain.OAuth2Client, error) {
-	return nil, r.err
+// withClientDeletion は、本番と同じクライアントの削除を組み立てる。deleteBindings は Agent の束縛を消す操作である。
+func withClientDeletion(t *testing.T, module oauth2.Module, deleteBindings func(context.Context, pgx.Tx, string, string) error) oauth2.Module {
+	t.Helper()
+	return module.WithPostgresClientDeletion(pgstore.DB(t), oauth2.PostgresClientDeletionParticipants{
+		DeleteBindingsInTx: deleteBindings, QuotaInTx: tenancy.QuotaRepositoryInTx,
+	})
 }
 
 //spec:covers REQ-SYSTEM-023: 保存先から返る内部障害を、クライアント削除の実経路が公開しない。
@@ -331,10 +332,12 @@ func TestClientDeletionDoesNotDiscloseDependencyErrors(t *testing.T) {
 		errors.New("runtime: private-marker\ngoroutine 42\n/internal/library.go:123"),
 		fmt.Errorf("dependency failed: %w", errors.New("private-marker: driver library error at 10.0.0.5:5432")),
 	} {
-		repo := oauth2memory.NewClientRepository()
+		repo := pgstore.NewClientRepository(t)
 		client := &oauthdomain.OAuth2Client{TenantID: tenancydomain.DefaultTenantID, ClientID: "client"}
 		repo.Seed(client)
-		e, events := newAdminOAuth2ClientHandlerUsingRepository(t, failingClientDeletion{OAuth2ClientRepository: repo, err: failure})
+		e, events := newAdminOAuth2ClientHandlerUsingModule(t, withClientDeletion(t, oauth2.Module{ClientRepo: repo}, func(context.Context, pgx.Tx, string, string) error {
+			return failure
+		}), tenancy.Module{})
 		csrf, cookie := adminCSRF(t, e)
 		response := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/clients/client", csrf, cookie, nil)
 		if response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "urn:idmagic:error:internal_server_error") {
@@ -381,16 +384,16 @@ func TestFirstPartyClientDeletionIsRefused(t *testing.T) {
 //spec:covers REQ-OAUTH2-035, REQ-TENANCY-036: 管理 API で利用された単独のクライアントを消すと、同意と束縛も消え、使用量が減る。
 //verify:operation DeleteAdminOAuth2Client: 同意を持つ単独のクライアントの削除は 204 となり、同意、束縛、使用量を片付けて一度だけイベントを発行する。
 func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
-	ctx := context.Background()
+	ctx := testing_tenant.Default(context.Background())
 	tenantID := tenancydomain.DefaultTenantID
 	now := time.Now().UTC()
-	clients := oauth2memory.NewClientRepository()
-	consents := oauth2memory.NewConsentRepository()
-	tenancyModule := tenancy.NewMemoryModule()
+	clients := pgstore.NewClientRepository(t)
+	consents := pgstore.NewConsentRepository(t)
+	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))
 	quota := tenancyModule.QuotaRepo
 	client := &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: "used-client"}
 	seedClients(t, clients, client)
-	if err := consents.Save(ctx, tenantID, &oauthdomain.Consent{UserID: "user-1", ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
+	if err := saveConsent(t, consents, tenantID, &oauthdomain.Consent{UserID: pgstore.ID("user-1"), ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	for _, resource := range []string{tenancydomain.ResourceOAuth2Clients, tenancydomain.ResourceConsents} {
@@ -403,12 +406,10 @@ func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
 		t.Fatal(err)
 	}
 	unbound := []string{}
-	module := oauth2.Module{ClientRepo: clients, ConsentRepo: consents}.WithMemoryClientDeletion(
-		func(_ context.Context, tenantID, clientID string) error {
-			unbound = append(unbound, tenantID+"/"+clientID)
-			return nil
-		}, quota,
-	)
+	module := withClientDeletion(t, oauth2.Module{ClientRepo: clients, ConsentRepo: consents}, func(_ context.Context, _ pgx.Tx, tenantID, clientID string) error {
+		unbound = append(unbound, tenantID+"/"+clientID)
+		return nil
+	})
 	e, events := newAdminOAuth2ClientHandlerUsingModule(t, module, tenancyModule)
 	csrf, cookie := adminCSRF(t, e)
 
@@ -420,7 +421,7 @@ func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
 	if stored, err := clients.FindByID(ctx, tenantID, client.ClientID); err != nil || stored != nil {
 		t.Fatalf("client=%+v error=%v", stored, err)
 	}
-	if stored, err := consents.Find(ctx, tenantID, "user-1", client.ClientID); err != nil || stored != nil {
+	if stored, err := consents.Find(ctx, tenantID, pgstore.ID("user-1"), client.ClientID); err != nil || stored != nil {
 		t.Fatalf("consent=%+v error=%v", stored, err)
 	}
 	if !reflect.DeepEqual(unbound, []string{tenantID + "/" + client.ClientID}) {
@@ -443,16 +444,16 @@ func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-035: Application が所有するクライアントの削除は、同意と使用量を変えずに 409 で拒否する。
 func TestAdminClientDeletionOfApplicationOwnedClientKeepsItsState(t *testing.T) {
-	ctx := context.Background()
+	ctx := testing_tenant.Default(context.Background())
 	tenantID := tenancydomain.DefaultTenantID
 	now := time.Now().UTC()
-	clients := oauth2memory.NewClientRepository()
-	consents := oauth2memory.NewConsentRepository()
-	tenancyModule := tenancy.NewMemoryModule()
-	client := &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: "owned-client", ApplicationID: "app-1"}
-	seedClients(t, clients, client)
-	consent := &oauthdomain.Consent{UserID: "user-1", ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
-	if err := consents.Save(ctx, tenantID, consent); err != nil {
+	clients := pgstore.NewClientRepository(t)
+	consents := pgstore.NewConsentRepository(t)
+	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))
+	client := &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: "owned-client", ApplicationID: pgstore.ID("app-1")}
+	clients.Seed(client)
+	consent := &oauthdomain.Consent{UserID: pgstore.ID("user-1"), ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
+	if err := saveConsent(t, consents, tenantID, consent); err != nil {
 		t.Fatal(err)
 	}
 	if err := tenancyModule.QuotaRepo.CheckAndIncrement(ctx, tenantID, tenancydomain.ResourceOAuth2Clients, 1); err != nil {
@@ -462,7 +463,7 @@ func TestAdminClientDeletionOfApplicationOwnedClientKeepsItsState(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	module := oauth2.Module{ClientRepo: clients, ConsentRepo: consents}.WithMemoryClientDeletion(nil, tenancyModule.QuotaRepo)
+	module := withClientDeletion(t, oauth2.Module{ClientRepo: clients, ConsentRepo: consents}, idmanagement.DeleteClientBindingsInTx)
 	e, events := newAdminOAuth2ClientHandlerUsingModule(t, module, tenancyModule)
 	csrf, cookie := adminCSRF(t, e)
 
@@ -471,7 +472,7 @@ func TestAdminClientDeletionOfApplicationOwnedClientKeepsItsState(t *testing.T) 
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "application_owned_protocol") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	if stored, err := consents.Find(ctx, tenantID, "user-1", client.ClientID); err != nil || stored == nil {
+	if stored, err := consents.Find(ctx, tenantID, pgstore.ID("user-1"), client.ClientID); err != nil || stored == nil {
 		t.Fatalf("consent=%+v error=%v", stored, err)
 	}
 	if after, err := tenancyModule.QuotaRepo.GetUsage(ctx, tenantID); err != nil || *after != *before || len(*events) != 0 {

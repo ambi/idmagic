@@ -23,6 +23,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -33,10 +34,11 @@ import (
 
 const (
 	withdrawalIssuer   = "http://idp.test"
-	withdrawalUserID   = "user_alice"
 	withdrawalClientID = "withdrawal-client"
 	withdrawalRedirect = "https://app.example.com/cb"
 )
+
+var withdrawalUserID = pgstore.ID("user_alice")
 
 // withdrawalFixture は本番と同じ組み立てで /authorize と本人向けの同意撤回 API を 1 つの
 // echo に載せる。撤回だけを直接 use case へ呼ぶと、本人の入口を通ったことにならない。
@@ -66,7 +68,7 @@ func newWithdrawalFixture(t *testing.T) *withdrawalFixture {
 func (f *withdrawalFixture) grantConsent(t *testing.T) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	if err := saveConsent(t, f.consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: withdrawalUserID, ClientID: withdrawalClientID,
 		Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.Add(time.Hour),

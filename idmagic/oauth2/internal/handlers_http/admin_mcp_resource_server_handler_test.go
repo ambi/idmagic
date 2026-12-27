@@ -14,7 +14,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -24,7 +24,7 @@ import (
 
 func newAdminMcpResourceServerHandler(t *testing.T) *echo.Echo {
 	t.Helper()
-	return newAdminMcpResourceServerHandlerWith(t, oauth2.NewMemoryModule().ClientRepo)
+	return newAdminMcpResourceServerHandlerWith(t, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo)
 }
 
 func newAdminMcpResourceServerHandlerWith(t *testing.T, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
@@ -78,7 +78,7 @@ func TestAdminCreatesAndListsMcpResourceServer(t *testing.T) {
 	}
 
 	listReq := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
-	listReq.Header.Set("X-Demo-Sub", "admin")
+	listReq.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	listRes := httptest.NewRecorder()
 	e.ServeHTTP(listRes, listReq)
 	if listRes.Code != http.StatusOK {
@@ -187,7 +187,7 @@ func TestAdminMcpResourceServerFollowsTheDeclaredDPoPRequirement(t *testing.T) {
 				}
 				return recorder.Result(), nil
 			})}
-			e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewMemoryModule().ClientRepo)
+			e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo)
 			csrf, cookie := adminCSRF(t, e)
 			created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, map[string]any{"resource": resource, "name": "GitHub"})
 			var body map[string]any
@@ -213,13 +213,13 @@ func TestAdminDiscoversLoopbackMcpServerScopesOnlyInDevelopment(t *testing.T) {
 		"http://localhost:5173": http.StatusOK,
 		"https://idp.example":   http.StatusBadRequest,
 	} {
-		e := newAdminMcpResourceServerHandlerAt(t, issuer, nil, oauth2.NewMemoryModule().ClientRepo)
+		e := newAdminMcpResourceServerHandlerAt(t, issuer, nil, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo)
 		csrf, cookie := adminCSRF(t, e)
 		request := httptest.NewRequest(http.MethodPost, "/realms/default/api/admin/v1/mcp-resource-servers/metadata", strings.NewReader(`{"resource":"`+origin+`/mcp"}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", issuer)
 		request.Header.Set("X-Csrf-Token", csrf)
-		request.Header.Set("X-Demo-Sub", "admin")
+		request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 		request.AddCookie(cookie)
 		answer := httptest.NewRecorder()
 		e.ServeHTTP(answer, request)
@@ -276,7 +276,7 @@ func TestAdminDiscoversMcpServerScopes(t *testing.T) {
 				_, _ = recorder.WriteString(tc.body)
 				return recorder.Result(), nil
 			})}
-			e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewMemoryModule().ClientRepo)
+			e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo)
 			csrf, cookie := adminCSRF(t, e)
 			answer := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers/metadata", csrf, cookie, tc.request)
 			var body map[string]any
@@ -307,11 +307,11 @@ func TestAdminMcpResourceServerKeepsTheDPoPRequirement(t *testing.T) {
 		reads++
 		return nil, errors.New("unreachable")
 	})}
-	servers := oauth2memory.NewMcpResourceServerRepository()
+	servers := pgstore.NewMcpResourceServerRepository(t)
 	legacy := activeMcpServer("legacy", "https://legacy.example/mcp")
 	legacy.DPoPRequired = nil
 	seedMcpServers(t, servers, legacy)
-	e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewMemoryModule().ClientRepo, servers)
+	e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo, servers)
 	csrf, cookie := adminCSRF(t, e)
 	path := "/api/admin/v1/mcp-resource-servers"
 	send := func(method, path string, payload map[string]any, status int) map[string]any {
@@ -333,8 +333,8 @@ func TestAdminMcpResourceServerKeepsTheDPoPRequirement(t *testing.T) {
 			t.Fatalf("explicit %v: created=%v renamed=%v", required, created, renamed)
 		}
 	}
-	if legacy := send(http.MethodPatch, path+"/legacy", map[string]any{"name": "Renamed"}, http.StatusOK); legacy["dpop_bound_access_tokens_required"] != true {
-		t.Fatalf("legacy=%v", legacy)
+	if updated := send(http.MethodPatch, path+"/"+legacy.ID, map[string]any{"name": "Renamed"}, http.StatusOK); updated["dpop_bound_access_tokens_required"] != true {
+		t.Fatalf("legacy=%v", updated)
 	}
 	if reads != 0 {
 		t.Fatalf("read the metadata %d times", reads)
@@ -354,7 +354,7 @@ func TestAdminRejectsDuplicateResource(t *testing.T) {
 		t.Fatalf("expected 409 for duplicate resource, got %d body=%s", second.Code, second.Body.String())
 	}
 	listReq := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
-	listReq.Header.Set("X-Demo-Sub", "admin")
+	listReq.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	listRes := httptest.NewRecorder()
 	e.ServeHTTP(listRes, listReq)
 	var list struct {
@@ -425,7 +425,7 @@ func TestAdminDeletesMcpResourceServer(t *testing.T) {
 func assertMcpResourceServerAbsent(t *testing.T, e *echo.Echo, id string) {
 	t.Helper()
 	getReq := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers/"+id, http.NoBody)
-	getReq.Header.Set("X-Demo-Sub", "admin")
+	getReq.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	getRes := httptest.NewRecorder()
 	e.ServeHTTP(getRes, getReq)
 	if getRes.Code != http.StatusNotFound {
@@ -436,7 +436,7 @@ func assertMcpResourceServerAbsent(t *testing.T, e *echo.Echo, id string) {
 func TestAdminMcpResourceServerRequiresAdmin(t *testing.T) {
 	e := newAdminMcpResourceServerHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
-	req.Header.Set("X-Demo-Sub", "regular")
+	req.Header.Set("X-Demo-Sub", pgstore.ID("regular"))
 	res := httptest.NewRecorder()
 	e.ServeHTTP(res, req)
 	if res.Code == http.StatusOK {
@@ -491,15 +491,13 @@ func TestAdminMcpResourceServerRefusesRulesAndRemovedFields(t *testing.T) {
 //verify:operation CreateAdminMcpResourceServer: client_id と downstream の受理と拒否の状態コードと本文
 //verify:operation UpdateAdminMcpResourceServer: client_id と downstream の維持、解除、拒否の状態コードと本文
 func TestAdminMcpResourceServerExchangeSettings(t *testing.T) {
-	clients := oauth2.NewMemoryModule().ClientRepo
+	clients := oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo
 	for _, client := range []*oauthdomain.OAuth2Client{
 		{TenantID: tenancydomain.DefaultTenantID, ClientID: "gateway", ClientType: spec.ClientConfidential},
 		{TenantID: tenancydomain.DefaultTenantID, ClientID: "public", ClientType: spec.ClientPublic},
-		{TenantID: "acme", ClientID: "acme-gateway", ClientType: spec.ClientConfidential},
+		{TenantID: pgstore.ID("acme"), ClientID: "acme-gateway", ClientType: spec.ClientConfidential},
 	} {
-		if err := clients.Save(t.Context(), client); err != nil {
-			t.Fatal(err)
-		}
+		seedClients(t, clients, client)
 	}
 	e := newAdminMcpResourceServerHandlerWith(t, clients)
 	csrf, cookie := adminCSRF(t, e)
@@ -567,14 +565,14 @@ func TestAdminMcpResourceServerExchangeSettings(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-143: 登録に結んだクライアントが消えた後も、クライアントを変えない更新は成り立つ。
 func TestAdminMcpResourceServerOutlivesItsClient(t *testing.T) {
-	servers := oauth2memory.NewMcpResourceServerRepository()
+	servers := pgstore.NewMcpResourceServerRepository(t)
 	orphan := activeMcpServer("orphan", "https://orphan.example/mcp")
 	orphan.ClientID = "deleted-client"
 	seedMcpServers(t, servers, orphan)
-	e := newAdminMcpResourceServerHandlerWith(t, oauth2.NewMemoryModule().ClientRepo, servers)
+	e := newAdminMcpResourceServerHandlerWith(t, oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo, servers)
 	csrf, cookie := adminCSRF(t, e)
 	for _, payload := range []map[string]any{{"name": "Renamed"}, {"client_id": "deleted-client"}, {"client_id": ""}} {
-		if got := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/orphan", csrf, cookie, payload); got.Code != http.StatusOK {
+		if got := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/"+orphan.ID, csrf, cookie, payload); got.Code != http.StatusOK {
 			t.Fatalf("%v: status=%d body=%s", payload, got.Code, got.Body)
 		}
 	}
@@ -609,7 +607,7 @@ func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
 func listMcpResourceServers(t *testing.T, e *echo.Echo) []map[string]any {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	recorder := httptest.NewRecorder()
 	e.ServeHTTP(recorder, request)
 	var list struct {

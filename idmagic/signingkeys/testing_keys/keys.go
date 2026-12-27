@@ -10,11 +10,10 @@ package testing_keys
 import (
 	"context"
 	"crypto/rsa"
-	"sync"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
-	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_jose"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -37,35 +36,9 @@ func NewDefaultTenantKeyStore(otherTenantIDs ...string) (*keys_memory.InMemoryKe
 	return store, nil
 }
 
-var (
-	mu        sync.Mutex
-	generated []*rsa.PrivateKey
-)
+// pool は、クライアントの役の鍵を渡す testing_rsa.Key と鍵を共有しない。
+var pool testing_rsa.Pool
 
 // Source は、新しい鍵置き場に渡す鍵の供給元を返す。
 // 一つの供給元は呼び出しごとに別の鍵を返し、別の供給元は同じ鍵を同じ順に返す。
-// 鍵は、どれかの供給元が初めて求めたときにだけ生成する。
-func Source() func() (*rsa.PrivateKey, error) {
-	next := 0
-	var cursor sync.Mutex
-	return func() (*rsa.PrivateKey, error) {
-		cursor.Lock()
-		index := next
-		next++
-		cursor.Unlock()
-		return keyAt(index)
-	}
-}
-
-func keyAt(index int) (*rsa.PrivateKey, error) {
-	mu.Lock()
-	defer mu.Unlock()
-	for len(generated) <= index {
-		key, err := keys_jose.GenerateRSAKey()
-		if err != nil {
-			return nil, err
-		}
-		generated = append(generated, key)
-	}
-	return generated[index], nil
-}
+func Source() func() (*rsa.PrivateKey, error) { return pool.Source() }

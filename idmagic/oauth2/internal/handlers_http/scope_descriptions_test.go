@@ -9,12 +9,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
-	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -23,8 +25,8 @@ import (
 
 func mcpAdmin(t *testing.T, module oauth2.Module) *echo.Echo {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	seedUsers(t, users, activeUser("admin", "admin", withRoles("admin")))
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	seedUsers(t, users, activeUser(pgstore.ID("admin"), "admin", withRoles("admin")))
 	e := echo.New()
 	registerOAuth2Server(e, serverDeps{Issuer: "http://idp.test", UserRepo: users, OAuth2: module, AuthnResolver: authentication.DemoHeaderResolver{}})
 	return e
@@ -45,7 +47,7 @@ func jsonBody(t *testing.T, response *httptest.ResponseRecorder, status int) map
 func adminGet(t *testing.T, e *echo.Echo, path string) map[string]any {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/realms/default"+path, http.NoBody)
-	req.Header.Set("X-Demo-Sub", "admin")
+	req.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, req)
 	return jsonBody(t, response, 200)
@@ -53,7 +55,7 @@ func adminGet(t *testing.T, e *echo.Echo, path string) map[string]any {
 
 //spec:covers REQ-OAUTH2-145: スコープの説明を保存し、スコープを減らした更新では残りだけを保ち、不正な説明では登録を変えない。
 func TestScopeDescriptionRegistration(t *testing.T) {
-	e := mcpAdmin(t, oauth2.NewMemoryModule())
+	e := mcpAdmin(t, oauth2.NewPostgresModule(pgstore.DB(t)))
 	csrf, cookie := adminCSRF(t, e)
 	path := "/api/admin/v1/mcp-resource-servers"
 	payload := validMcpResourceServerPayload()
@@ -92,21 +94,21 @@ func TestScopeDescriptionRegistration(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-008: resource を指定した同意へだけ、その接続先が持つスコープの説明が届く。
 func TestConsentScopeDescriptions(t *testing.T) {
-	module := oauth2.NewMemoryModule()
+	module := oauth2.NewPostgresModule(pgstore.DB(t))
 	admin := mcpAdmin(t, module)
 	csrf, cookie := adminCSRF(t, admin)
 	payload := validMcpResourceServerPayload()
 	payload["scopes"] = []string{"openid"}
 	payload["scope_descriptions"] = map[string]any{"openid": map[string]any{"ja": "本人の確認"}}
 	jsonBody(t, adminJSONRequest(t, admin, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
-	requests := &consentStateStore{AuthorizationRequestStore: oauthmemory.NewAuthorizationRequestStore()}
-	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: "alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *serverDeps) {
+	requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
+	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *serverDeps) {
 		d.OAuth2.RequestStore = requests
 		d.OAuth2.McpResourceServerRepo = module.McpResourceServerRepo
 		d.OAuth2.AuthzDetailTypeRepo = module.AuthzDetailTypeRepo
 	})
 	auth := runAuthorize(t, e, authorizeQuery(nil))
-	req, err := requests.Find(t.Context(), requests.id)
+	req, err := requests.Find(testing_tenant.Default(t.Context()), requests.id)
 	if err != nil || req == nil {
 		t.Fatalf("同意待ち=%v %v", req, err)
 	}
@@ -122,7 +124,7 @@ func TestConsentScopeDescriptions(t *testing.T) {
 	}
 	resource := payload["resource"].(string)
 	req.Resource = &resource
-	if err := requests.Save(t.Context(), req); err != nil {
+	if err := requests.Save(testing_tenant.Default(t.Context()), req); err != nil {
 		t.Fatal(err)
 	}
 	response = httptest.NewRecorder()
@@ -136,7 +138,7 @@ func TestConsentScopeDescriptions(t *testing.T) {
 //spec:covers REQ-OAUTH2-043: 本人の承認一覧へ、対象のツールの名前を運ぶ。
 func TestApprovalToolName(t *testing.T) {
 	ctx := tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
-	module := oauth2.NewMemoryModule()
+	module := oauth2.NewPostgresModule(pgstore.DB(t))
 	e := mcpAdmin(t, module)
 	csrf, cookie := adminCSRF(t, e)
 	payload := validMcpResourceServerPayload()
@@ -147,7 +149,8 @@ func TestApprovalToolName(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	request := &approvaldomain.ApprovalRequest{ID: id, UserID: "admin", ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
+	request := &approvaldomain.ApprovalRequest{ID: id, UserID: pgstore.ID("admin"), ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, request.ClientID)
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {
 		t.Fatal(err)
 	}

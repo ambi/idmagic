@@ -13,6 +13,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -39,11 +40,11 @@ func tenantContext(id string) context.Context {
 func newDeviceServer(t *testing.T, options ...func(*serverDeps)) deviceFixture {
 	t.Helper()
 	deps := newServerDeps(t, "http://test")
-	seedUsers(t, deps.UserRepo, activeUser("user-1", "alice"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("user-1"), "alice"))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(
 		"device-client", testing_client.Grants(spec.GrantDeviceCode), testing_client.Scope("openid profile"),
 	))
-	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: "user-1"}}
+	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: pgstore.ID("user-1")}}
 	deps.AuthnResolver = authn
 	for _, option := range options {
 		option(&deps)

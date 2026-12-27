@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -21,6 +23,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -34,10 +37,11 @@ import (
 const (
 	delegationIssuer   = "http://idp.test"
 	delegationClientID = "agent-app"
-	delegationAgentID  = "agent-1"
 	delegationResource = "https://api.example/orders"
 	delegationBase     = "/realms/default"
 )
+
+var delegationAgentID = pgstore.ID("agent-1")
 
 type delegationFixture struct {
 	e          *echo.Echo
@@ -49,7 +53,7 @@ type delegationFixture struct {
 }
 
 func delegationRoles(id string) []string {
-	if id == "admin" {
+	if id == pgstore.ID("admin") {
 		return []string{"admin"}
 	}
 	return nil
@@ -57,39 +61,39 @@ func delegationRoles(id string) []string {
 
 func newDelegationFixture(t *testing.T) *delegationFixture {
 	t.Helper()
-	ctx := context.Background()
+	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 	deps := newServerDeps(t, delegationIssuer)
 	events := deps.captureEvents()
-	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewMemoryModule().QuotaRepo}
+	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewQuotaRepository(pgstore.DB(t))}
 	// 代行のトークンの使用は MCP サーバーの割当も確かめる (REQ-OAUTH2-116)。ここでは割当を持つ状態にする。
 	deps.RelationChecker = permittedRelations{}
 	deps.AuthnResolver = authentication.DemoHeaderResolver{}
-	for _, id := range []string{"owner-1", "alice", "bob", "admin"} {
+	for _, id := range []string{pgstore.ID("owner-1"), pgstore.ID("alice"), pgstore.ID("bob"), pgstore.ID("admin")} {
 		seedUsers(t, deps.UserRepo, activeUser(id, id, func(u *userdomain.User) { u.Roles = delegationRoles(id) }))
 	}
 	agents := deps.IdManagement.AgentRepo
 	for _, agent := range []*agentdomain.Agent{
 		{ID: delegationAgentID, Name: "Order bot", Status: idmdomain.AgentStatusActive},
-		{ID: "agent-stopped", Name: "Stopped bot", Status: idmdomain.AgentStatusDisabled},
+		{ID: pgstore.ID("agent-stopped"), Name: "Stopped bot", Status: idmdomain.AgentStatusDisabled},
 	} {
 		agent.TenantID = tenancydomain.DefaultTenantID
 		agent.Kind = idmdomain.AgentKindAutonomous
-		agent.OwnerUserID = "owner-1"
+		agent.OwnerUserID = pgstore.ID("owner-1")
 		agent.CreatedAt, agent.UpdatedAt = now, now
 		if err := agents.Save(ctx, agent); err != nil {
 			t.Fatal(err)
 		}
 	}
+	credential := testing_clientauth.NewPrivateKeyJWT(t, delegationClientID)
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.PrivateKeyJWT(
+		delegationClientID, credential.JWKS(), testing_client.Grants(spec.GrantTokenExchange), testing_client.Scope("read write"),
+	))
 	if _, err := agents.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
 		AgentID: delegationAgentID, ClientID: delegationClientID, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	credential := testing_clientauth.NewPrivateKeyJWT(t, delegationClientID)
-	seedClients(t, deps.OAuth2.ClientRepo, testing_client.PrivateKeyJWT(
-		delegationClientID, credential.JWKS(), testing_client.Grants(spec.GrantTokenExchange), testing_client.Scope("read write"),
-	))
 	seedMcpServers(t, deps.OAuth2.McpResourceServerRepo, activeMcpServer("rs-orders", delegationResource, "read", "write"))
 	return &delegationFixture{
 		e: newOAuth2Echo(deps), consents: deps.OAuth2.ConsentRepo, quotas: deps.Tenancy.QuotaRepo,
@@ -180,13 +184,13 @@ func (f *delegationFixture) consentUsage(t *testing.T) int {
 //spec:covers REQ-OAUTH2-060: 付与のない Agent の交換と付与を超えるスコープの交換は invalid_grant で拒否し、付与の範囲の交換だけが発行されて last_used_at を残す
 func TestExchangeRequiresTheUsersDelegationGrant(t *testing.T) {
 	f := newDelegationFixture(t)
-	subject := f.subjectToken(t, "alice", "read write")
+	subject := f.subjectToken(t, pgstore.ID("alice"), "read write")
 
 	if code, body := f.exchange(t, subject, "read"); code != http.StatusBadRequest || body["error"] != "invalid_grant" {
 		t.Fatalf("exchange without a grant status=%d body=%v", code, body)
 	}
 
-	f.grant(t, "alice", "read")
+	f.grant(t, pgstore.ID("alice"), "read")
 	if code, body := f.exchange(t, subject, "read write"); code != http.StatusBadRequest || body["error"] != "invalid_grant" {
 		t.Fatalf("exchange beyond the grant status=%d body=%v", code, body)
 	}
@@ -194,7 +198,7 @@ func TestExchangeRequiresTheUsersDelegationGrant(t *testing.T) {
 	if code != http.StatusOK || body["access_token"] == "" {
 		t.Fatalf("exchange within the grant status=%d body=%v", code, body)
 	}
-	stored, err := f.consents.FindAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, "alice", delegationAgentID)
+	stored, err := f.consents.FindAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, pgstore.ID("alice"), delegationAgentID)
 	if err != nil || stored == nil || stored.LastUsedAt == nil {
 		t.Fatalf("grant after use=%+v err=%v", stored, err)
 	}
@@ -205,12 +209,12 @@ func TestExchangeRejectsAnExpiredDelegationGrant(t *testing.T) {
 	f := newDelegationFixture(t)
 	now := time.Now().UTC()
 	if err := f.consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice", AgentID: delegationAgentID, Scopes: []string{"read"},
+		UserID: pgstore.ID("alice"), AgentID: delegationAgentID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if code, body := f.exchange(t, f.subjectToken(t, "alice", "read"), "read"); code != http.StatusBadRequest || body["error"] != "invalid_grant" {
+	if code, body := f.exchange(t, f.subjectToken(t, pgstore.ID("alice"), "read"), "read"); code != http.StatusBadRequest || body["error"] != "invalid_grant" {
 		t.Fatalf("exchange with an expired grant status=%d body=%v", code, body)
 	}
 }
@@ -218,10 +222,10 @@ func TestExchangeRejectsAnExpiredDelegationGrant(t *testing.T) {
 //spec:covers REQ-OAUTH2-061: 撤回した本人の代行トークンだけが即座に active=false になり、同じ Agent の他の利用者のトークンは active=true のままで、エポックを進める RevocationEpochAdvanced も出ない
 func TestRevocationStopsOnlyThatUsersDelegation(t *testing.T) {
 	f := newDelegationFixture(t)
-	f.grant(t, "alice", "read")
-	f.grant(t, "bob", "read")
+	f.grant(t, pgstore.ID("alice"), "read")
+	f.grant(t, pgstore.ID("bob"), "read")
 	tokens := map[string]string{}
-	for _, sub := range []string{"alice", "bob"} {
+	for _, sub := range []string{pgstore.ID("alice"), pgstore.ID("bob")} {
 		code, body := f.exchange(t, f.subjectToken(t, sub, "read"), "read")
 		if code != http.StatusOK {
 			t.Fatalf("%s exchange status=%d body=%v", sub, code, body)
@@ -232,15 +236,15 @@ func TestRevocationStopsOnlyThatUsersDelegation(t *testing.T) {
 		}
 	}
 
-	revoked := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations/"+delegationAgentID+"/revoke", "alice", "")
+	revoked := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations/"+delegationAgentID+"/revoke", pgstore.ID("alice"), "")
 	if revoked.Code != http.StatusNoContent {
 		t.Fatalf("revoke status=%d body=%s", revoked.Code, revoked.Body.String())
 	}
 
-	if f.introspectActive(t, tokens["alice"]) {
+	if f.introspectActive(t, tokens[pgstore.ID("alice")]) {
 		t.Fatal("the revoked user's token stayed active")
 	}
-	if !f.introspectActive(t, tokens["bob"]) {
+	if !f.introspectActive(t, tokens[pgstore.ID("bob")]) {
 		t.Fatal("another user's token stopped with the revocation")
 	}
 	for _, event := range *f.events {
@@ -253,8 +257,8 @@ func TestRevocationStopsOnlyThatUsersDelegation(t *testing.T) {
 //spec:covers REQ-OAUTH2-061: 再付与は granted_at より前に発行したトークンを復活させない
 func TestRegrantDoesNotReviveEarlierTokens(t *testing.T) {
 	f := newDelegationFixture(t)
-	f.grant(t, "alice", "read")
-	code, body := f.exchange(t, f.subjectToken(t, "alice", "read"), "read")
+	f.grant(t, pgstore.ID("alice"), "read")
+	code, body := f.exchange(t, f.subjectToken(t, pgstore.ID("alice"), "read"), "read")
 	if code != http.StatusOK {
 		t.Fatalf("exchange status=%d body=%v", code, body)
 	}
@@ -263,7 +267,7 @@ func TestRegrantDoesNotReviveEarlierTokens(t *testing.T) {
 	// 撤回と再付与を、発行より後の秒に起きたことにする。
 	now := time.Now().UTC()
 	if err := f.consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice", AgentID: delegationAgentID, Scopes: []string{"read"},
+		UserID: pgstore.ID("alice"), AgentID: delegationAgentID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(2 * time.Second), ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -278,14 +282,14 @@ func TestGrantRejectsBearerTokens(t *testing.T) {
 	f := newDelegationFixture(t)
 	request := httptest.NewRequest(http.MethodPost, delegationBase+"/api/account/v1/agent-delegations",
 		strings.NewReader(`{"agent_id":"`+delegationAgentID+`","scopes":["read"]}`))
-	request.Header.Set("Authorization", "Bearer "+f.subjectToken(t, "alice", "account:write"))
+	request.Header.Set("Authorization", "Bearer "+f.subjectToken(t, pgstore.ID("alice"), "account:write"))
 	request.Header.Set("Content-Type", "application/json")
 	response := httptest.NewRecorder()
 	f.e.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden || !strings.Contains(response.Body.String(), "access_denied") {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 	}
-	stored, err := f.consents.FindAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, "alice", delegationAgentID)
+	stored, err := f.consents.FindAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, pgstore.ID("alice"), delegationAgentID)
 	if err != nil || stored != nil {
 		t.Fatalf("grant=%+v err=%v", stored, err)
 	}
@@ -296,9 +300,9 @@ func TestGrantRejectsBearerTokens(t *testing.T) {
 //verify:operation GrantMyAgentDelegation: 201 の付与と 400、404 の拒否
 func TestGrantValidatesTheAgentAndTheInput(t *testing.T) {
 	f := newDelegationFixture(t)
-	listed := f.session(t, http.MethodGet, "/api/account/v1/delegable-agents", "alice", "")
+	listed := f.session(t, http.MethodGet, "/api/account/v1/delegable-agents", pgstore.ID("alice"), "")
 	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), `"Order bot"`) ||
-		!strings.Contains(listed.Body.String(), `"owner-1"`) || strings.Contains(listed.Body.String(), "Stopped bot") {
+		!strings.Contains(listed.Body.String(), `"`+pgstore.ID("owner-1")+`"`) || strings.Contains(listed.Body.String(), "Stopped bot") {
 		t.Fatalf("delegable status=%d body=%s", listed.Code, listed.Body.String())
 	}
 	tooFar := time.Now().UTC().Add(366 * 24 * time.Hour).Format(time.RFC3339)
@@ -308,13 +312,13 @@ func TestGrantValidatesTheAgentAndTheInput(t *testing.T) {
 		status int
 		code   string
 	}{
-		"no scopes":   {`{"agent_id":"agent-1","scopes":[" "]}`, http.StatusBadRequest, "invalid_request"},
-		"past expiry": {`{"agent_id":"agent-1","scopes":["read"],"expires_at":"` + past + `"}`, http.StatusBadRequest, "invalid_request"},
-		"too far":     {`{"agent_id":"agent-1","scopes":["read"],"expires_at":"` + tooFar + `"}`, http.StatusBadRequest, "invalid_request"},
+		"no scopes":   {`{"agent_id":"` + delegationAgentID + `","scopes":[" "]}`, http.StatusBadRequest, "invalid_request"},
+		"past expiry": {`{"agent_id":"` + delegationAgentID + `","scopes":["read"],"expires_at":"` + past + `"}`, http.StatusBadRequest, "invalid_request"},
+		"too far":     {`{"agent_id":"` + delegationAgentID + `","scopes":["read"],"expires_at":"` + tooFar + `"}`, http.StatusBadRequest, "invalid_request"},
 		"unknown":     {`{"agent_id":"ghost","scopes":["read"]}`, http.StatusNotFound, "agent_not_found"},
-		"stopped":     {`{"agent_id":"agent-stopped","scopes":["read"]}`, http.StatusNotFound, "agent_not_found"},
+		"stopped":     {`{"agent_id":"` + pgstore.ID("agent-stopped") + `","scopes":["read"]}`, http.StatusNotFound, "agent_not_found"},
 	} {
-		response := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations", "alice", want.body)
+		response := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations", pgstore.ID("alice"), want.body)
 		if response.Code != want.status || !strings.Contains(response.Body.String(), want.code) {
 			t.Errorf("%s: status=%d body=%s", name, response.Code, response.Body.String())
 		}
@@ -330,37 +334,37 @@ func TestGrantValidatesTheAgentAndTheInput(t *testing.T) {
 func TestDelegationSharesTheConsentQuotaAndLifecycle(t *testing.T) {
 	f := newDelegationFixture(t)
 	revokePath := "/api/account/v1/agent-delegations/" + delegationAgentID + "/revoke"
-	if response := f.session(t, http.MethodPost, revokePath, "alice", ""); response.Code != http.StatusNotFound ||
+	if response := f.session(t, http.MethodPost, revokePath, pgstore.ID("alice"), ""); response.Code != http.StatusNotFound ||
 		!strings.Contains(response.Body.String(), "consent_not_found") {
 		t.Fatalf("revoke without a grant status=%d body=%s", response.Code, response.Body.String())
 	}
 
-	f.grant(t, "alice", "read")
-	f.grant(t, "alice", "read write")
+	f.grant(t, pgstore.ID("alice"), "read")
+	f.grant(t, pgstore.ID("alice"), "read write")
 	if got := f.consentUsage(t); got != 1 {
 		t.Fatalf("usage after grant and replacement=%d, want 1", got)
 	}
-	listed := f.session(t, http.MethodGet, "/api/account/v1/agent-delegations", "alice", "")
+	listed := f.session(t, http.MethodGet, "/api/account/v1/agent-delegations", pgstore.ID("alice"), "")
 	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), `"agent_name":"Order bot"`) ||
 		!strings.Contains(listed.Body.String(), `"write"`) {
 		t.Fatalf("list status=%d body=%s", listed.Code, listed.Body.String())
 	}
-	if other := f.session(t, http.MethodGet, "/api/account/v1/agent-delegations", "bob", ""); strings.Contains(other.Body.String(), "Order bot") {
+	if other := f.session(t, http.MethodGet, "/api/account/v1/agent-delegations", pgstore.ID("bob"), ""); strings.Contains(other.Body.String(), "Order bot") {
 		t.Fatalf("another user's list=%s", other.Body.String())
 	}
 
 	for range 2 {
-		if response := f.session(t, http.MethodPost, revokePath, "alice", ""); response.Code != http.StatusNoContent {
+		if response := f.session(t, http.MethodPost, revokePath, pgstore.ID("alice"), ""); response.Code != http.StatusNoContent {
 			t.Fatalf("revoke status=%d body=%s", response.Code, response.Body.String())
 		}
 		if got := f.consentUsage(t); got != 0 {
 			t.Fatalf("usage after revoke=%d, want 0", got)
 		}
 	}
-	if listed := f.session(t, http.MethodGet, "/api/account/v1/agent-delegations", "alice", ""); strings.Contains(listed.Body.String(), "Order bot") {
+	if listed := f.session(t, http.MethodGet, "/api/account/v1/agent-delegations", pgstore.ID("alice"), ""); strings.Contains(listed.Body.String(), "Order bot") {
 		t.Fatalf("revoked grant is still listed: %s", listed.Body.String())
 	}
-	f.grant(t, "alice", "read")
+	f.grant(t, pgstore.ID("alice"), "read")
 	if got := f.consentUsage(t); got != 1 {
 		t.Fatalf("usage after re-grant=%d, want 1", got)
 	}
@@ -369,8 +373,8 @@ func TestDelegationSharesTheConsentQuotaAndLifecycle(t *testing.T) {
 //spec:covers REQ-OAUTH2-058: 代行の付与は接続済みアプリの一覧に混ざらない
 func TestDelegationStaysOutOfConnectedApps(t *testing.T) {
 	f := newDelegationFixture(t)
-	f.grant(t, "alice", "read")
-	listed := f.session(t, http.MethodGet, "/api/account/v1/consents", "alice", "")
+	f.grant(t, pgstore.ID("alice"), "read")
+	listed := f.session(t, http.MethodGet, "/api/account/v1/consents", pgstore.ID("alice"), "")
 	if listed.Code != http.StatusOK || strings.Contains(listed.Body.String(), delegationAgentID) {
 		t.Fatalf("connected apps status=%d body=%s", listed.Code, listed.Body.String())
 	}
@@ -380,25 +384,27 @@ func TestDelegationStaysOutOfConnectedApps(t *testing.T) {
 //verify:operation ListAdminAgentDelegations: テナント内の付与の一覧と権限の拒否
 func TestAdminReadsTenantDelegationsOnly(t *testing.T) {
 	f := newDelegationFixture(t)
-	ctx := context.Background()
+	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
-	f.grant(t, "alice", "read")
-	f.grant(t, "bob", "read")
-	if response := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations/"+delegationAgentID+"/revoke", "bob", ""); response.Code != http.StatusNoContent {
+	f.grant(t, pgstore.ID("alice"), "read")
+	f.grant(t, pgstore.ID("bob"), "read")
+	if response := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations/"+delegationAgentID+"/revoke", pgstore.ID("bob"), ""); response.Code != http.StatusNoContent {
 		t.Fatalf("revoke status=%d", response.Code)
 	}
-	if err := f.consents.SaveAgentDelegation(ctx, "acme", &oauthdomain.Consent{
-		UserID: "carol", AgentID: "agent-acme", Scopes: []string{"read"},
+	pgstore.SeedUsers(t, pgstore.ID("acme"), pgstore.ID("carol"))
+	pgstore.SeedAgents(t, pgstore.ID("acme"), pgstore.ID("carol"), pgstore.ID("agent-acme"))
+	if err := f.consents.SaveAgentDelegation(ctx, pgstore.ID("acme"), &oauthdomain.Consent{
+		UserID: pgstore.ID("carol"), AgentID: pgstore.ID("agent-acme"), Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	path := "/api/admin/v1/agent-delegations"
-	if denied := f.session(t, http.MethodGet, path, "alice", ""); denied.Code != http.StatusForbidden {
+	if denied := f.session(t, http.MethodGet, path, pgstore.ID("alice"), ""); denied.Code != http.StatusForbidden {
 		t.Fatalf("non-admin status=%d body=%s", denied.Code, denied.Body.String())
 	}
-	listed := f.session(t, http.MethodGet, path, "admin", "")
+	listed := f.session(t, http.MethodGet, path, pgstore.ID("admin"), "")
 	if listed.Code != http.StatusOK {
 		t.Fatalf("list status=%d body=%s", listed.Code, listed.Body.String())
 	}
@@ -412,13 +418,13 @@ func TestAdminReadsTenantDelegationsOnly(t *testing.T) {
 	if err := json.Unmarshal(listed.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if len(body.Delegations) != 2 || body.Delegations[0].UserID != "alice" || body.Delegations[0].State != oauthdomain.ConsentGranted ||
-		body.Delegations[1].UserID != "bob" || body.Delegations[1].State != oauthdomain.ConsentRevoked ||
+	if len(body.Delegations) != 2 || body.Delegations[0].UserID != pgstore.ID("alice") || body.Delegations[0].State != oauthdomain.ConsentGranted ||
+		body.Delegations[1].UserID != pgstore.ID("bob") || body.Delegations[1].State != oauthdomain.ConsentRevoked ||
 		body.Delegations[0].AgentName != "Order bot" {
 		t.Fatalf("delegations=%+v", body.Delegations)
 	}
 	for _, method := range []string{http.MethodPost, http.MethodDelete} {
-		if response := f.session(t, method, path, "admin", `{}`); response.Code == http.StatusOK || response.Code == http.StatusCreated || response.Code == http.StatusNoContent {
+		if response := f.session(t, method, path, pgstore.ID("admin"), `{}`); response.Code == http.StatusOK || response.Code == http.StatusCreated || response.Code == http.StatusNoContent {
 			t.Fatalf("%s on the admin list status=%d", method, response.Code)
 		}
 	}

@@ -21,6 +21,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	cryptoadapter "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
@@ -46,7 +47,7 @@ func newHintTestServer(t *testing.T) hintTestServer {
 	deps := newServerDeps(t, "http://test"+defaultRealmBase)
 	deps.Issuer = "http://test"
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(hintClientID, testing_client.Scope("openid")))
-	sessionStore := authentication.NewMemoryModule(nil).SessionStore
+	sessionStore := newSessionStore(t)
 	deps.LoginSessions = authentication.Module{SessionManager: authentication.Module{SessionStore: sessionStore}.NewSessionManager()}.LogoutSessions(nil)
 	return hintTestServer{
 		e: newOAuth2Echo(deps), signer: deps.signer(t), keyStore: deps.KeyStore,
@@ -57,8 +58,9 @@ func newHintTestServer(t *testing.T) hintTestServer {
 func (s hintTestServer) seedSession(t *testing.T, sid string) {
 	t.Helper()
 	now := time.Now().UTC()
+	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("alice"))
 	if err := s.sessionStore.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
-		ID: sid, TenantID: tenancydomain.DefaultTenantID, UserID: "alice", AuthTime: now.Unix(),
+		ID: sid, TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"), AuthTime: now.Unix(),
 		AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -70,11 +72,12 @@ func (s hintTestServer) seedSession(t *testing.T, sid string) {
 func (s hintTestServer) seedRefreshToken(t *testing.T, clientID, sid string) {
 	t.Helper()
 	rec := &oauthdomain.RefreshTokenRecord{
-		ID: clientID + "-rt", Hash: "hash-" + clientID, FamilyID: clientID + "-fam",
-		ClientID: clientID, UserID: "alice", Scopes: []string{"openid", "offline_access"},
+		TenantID: tenancydomain.DefaultTenantID, ID: pgstore.ID(clientID + "-rt"), Hash: "hash-" + clientID, FamilyID: pgstore.ID(clientID + "-fam"),
+		ClientID: clientID, UserID: pgstore.ID("alice"), Scopes: []string{"openid", "offline_access"},
 		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
 		Sid: &sid,
 	}
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, clientID)
 	if err := s.refreshStore.Save(testing_tenant.Default(context.Background()), rec); err != nil {
 		t.Fatal(err)
 	}
@@ -127,11 +130,11 @@ func (s hintTestServer) signExpiredIDTokenHint(t *testing.T, clientID, sub, sid 
 //spec:covers EX-OAUTH2-024-01: id_token_hint の sid が示す LoginSession が失効し、同じ sid を持つ全クライアントの RefreshTokenRecord が Revoked へ遷移する。
 func TestEndSessionWithValidIDTokenHintRevokesSessionAndAllClientTokens(t *testing.T) {
 	s := newHintTestServer(t)
-	sid := "session-hint-1"
+	sid := pgstore.ID("session-hint-1")
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
 	s.seedRefreshToken(t, "other-app", sid)
-	hint := s.signIDTokenHint(t, hintClientID, "alice", sid)
+	hint := s.signIDTokenHint(t, hintClientID, pgstore.ID("alice"), sid)
 
 	q := url.Values{"id_token_hint": {hint}}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/end_session?"+q.Encode(), http.NoBody)
@@ -177,10 +180,10 @@ func assertSessionAndTokensSurvived(t *testing.T, s hintTestServer, sid string) 
 //spec:covers EX-OAUTH2-024-06: sid が示す LoginSession の主体と sub が違う id_token_hint は、組み立てた
 func TestEndSessionRejectsIDTokenHintForAnotherSubject(t *testing.T) {
 	s := newHintTestServer(t)
-	sid := "session-hint-other-subject"
+	sid := pgstore.ID("session-hint-other-subject")
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
-	hint := s.signIDTokenHint(t, hintClientID, "mallory", sid)
+	hint := s.signIDTokenHint(t, hintClientID, pgstore.ID("mallory"), sid)
 
 	q := url.Values{"client_id": {hintClientID}, "id_token_hint": {hint}}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/end_session?"+q.Encode(), http.NoBody)
@@ -196,10 +199,10 @@ func TestEndSessionRejectsIDTokenHintForAnotherSubject(t *testing.T) {
 //spec:covers OIDC-LOGOUT-ID-TOKEN-HINT: client_id パラメーターと矛盾するヒントを拒否することを固定する。
 func TestEndSessionRejectsIDTokenHintAudienceMismatch(t *testing.T) {
 	s := newHintTestServer(t)
-	sid := "session-hint-2"
+	sid := pgstore.ID("session-hint-2")
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
-	hint := s.signIDTokenHint(t, hintClientID, "alice", sid)
+	hint := s.signIDTokenHint(t, hintClientID, pgstore.ID("alice"), sid)
 
 	q := url.Values{"client_id": {"other-app"}, "id_token_hint": {hint}}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/end_session?"+q.Encode(), http.NoBody)
@@ -216,7 +219,7 @@ func TestEndSessionRejectsIDTokenHintAudienceMismatch(t *testing.T) {
 //spec:covers EX-OAUTH2-024-03: IdMagic の署名鍵で検証できない id_token_hint は拒否され、
 func TestEndSessionRejectsIDTokenHintFromOtherIssuer(t *testing.T) {
 	s := newHintTestServer(t)
-	sid := "session-hint-3"
+	sid := pgstore.ID("session-hint-3")
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
 
@@ -226,7 +229,7 @@ func TestEndSessionRejectsIDTokenHintFromOtherIssuer(t *testing.T) {
 	}
 	otherSigner := oauth2.NewJWTSigner("http://not-this-idp", otherKS)
 	forged, err := otherSigner.SignIDToken(testing_tenant.Default(context.Background()), oauthports.IDTokenInput{
-		Client: &oauthdomain.OAuth2Client{ClientID: hintClientID}, User: &userdomain.User{ID: "alice"},
+		Client: &oauthdomain.OAuth2Client{ClientID: hintClientID}, User: &userdomain.User{ID: pgstore.ID("alice")},
 		Scopes: []string{"openid"}, Sid: sid,
 	})
 	if err != nil {
@@ -249,9 +252,9 @@ func TestEndSessionRejectsIDTokenHintFromOtherIssuer(t *testing.T) {
 //spec:covers EX-OAUTH2-024-04: exp を過ぎた id_token_hint は、exp 切れだけを理由に拒否されず、sid による LoginSession の解決と失効が成立する。
 func TestEndSessionAcceptsExpiredIDTokenHint(t *testing.T) {
 	s := newHintTestServer(t)
-	sid := "session-hint-4"
+	sid := pgstore.ID("session-hint-4")
 	s.seedSession(t, sid)
-	hint := s.signExpiredIDTokenHint(t, hintClientID, "alice", sid)
+	hint := s.signExpiredIDTokenHint(t, hintClientID, pgstore.ID("alice"), sid)
 
 	q := url.Values{"id_token_hint": {hint}}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/end_session?"+q.Encode(), http.NoBody)

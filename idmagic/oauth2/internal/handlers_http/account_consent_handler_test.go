@@ -15,6 +15,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -32,7 +33,7 @@ func newAccountConsentFixture(t *testing.T) *accountConsentFixture {
 	t.Helper()
 	deps := newServerDeps(t, "http://idp.test")
 	deps.AuthnResolver = authentication.DemoHeaderResolver{}
-	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewMemoryModule().QuotaRepo}
+	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewQuotaRepository(pgstore.DB(t))}
 	return &accountConsentFixture{e: newOAuth2Echo(deps), users: deps.UserRepo, consents: deps.OAuth2.ConsentRepo, quotas: deps.Tenancy.QuotaRepo}
 }
 
@@ -44,9 +45,13 @@ func (f *accountConsentFixture) seedUser(t *testing.T, sub string) {
 func (f *accountConsentFixture) seedConsent(t *testing.T, sub, clientID string, state oauthdomain.ConsentState) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := f.consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	var revokedAt *time.Time
+	if state == oauthdomain.ConsentRevoked {
+		revokedAt = &now
+	}
+	if err := saveConsent(t, f.consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: sub, ClientID: clientID, Scopes: []string{"openid"},
-		State: state, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
+		State: state, RevokedAt: revokedAt, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +72,7 @@ func (f *accountConsentFixture) revokeConsent(t *testing.T) *httptest.ResponseRe
 	t.Helper()
 	csrf, cookie := adminCSRF(t, f.e)
 	request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/api/account/v1/consents/client-1/revoke"), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "alice")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("alice"))
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
 	request.AddCookie(cookie)
@@ -112,10 +117,10 @@ func TestHandleListAccountConsentsRequiresAuthentication(t *testing.T) {
 //verify:operation ListMyConsents: 200 の JSON 応答に許可済みの同意だけが含まれること
 func TestHandleListAccountConsentsReturnsGrantedConsentsOnly(t *testing.T) {
 	f := newAccountConsentFixture(t)
-	f.seedUser(t, "alice")
-	f.seedConsent(t, "alice", "client-granted", oauthdomain.ConsentGranted)
-	f.seedConsent(t, "alice", "client-revoked", oauthdomain.ConsentRevoked)
-	body := oauthContractJSON(t, f.list("alice"), http.StatusOK)
+	f.seedUser(t, pgstore.ID("alice"))
+	f.seedConsent(t, pgstore.ID("alice"), "client-granted", oauthdomain.ConsentGranted)
+	f.seedConsent(t, pgstore.ID("alice"), "client-revoked", oauthdomain.ConsentRevoked)
+	body := oauthContractJSON(t, f.list(pgstore.ID("alice")), http.StatusOK)
 	consents, ok := body["consents"].([]any)
 	if !ok || len(consents) != 1 {
 		t.Fatalf("consents=%v", body)
@@ -135,14 +140,14 @@ func TestHandleListAccountConsentsReturnsGrantedConsentsOnly(t *testing.T) {
 //verify:operation RevokeMyConsent: CSRF 拒否の 403 Problem Details
 func TestHandleRevokeAccountConsentRequiresBrowserVerification(t *testing.T) {
 	f := newAccountConsentFixture(t)
-	f.seedUser(t, "alice")
-	f.seedConsent(t, "alice", "some-client", oauthdomain.ConsentGranted)
+	f.seedUser(t, pgstore.ID("alice"))
+	f.seedConsent(t, pgstore.ID("alice"), "some-client", oauthdomain.ConsentGranted)
 	request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/api/account/v1/consents/some-client/revoke"), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "alice")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("alice"))
 	response := httptest.NewRecorder()
 	f.e.ServeHTTP(response, request)
 	oauthContractProblem(t, response, http.StatusForbidden, "invalid_origin")
-	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, "alice", "some-client")
+	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, pgstore.ID("alice"), "some-client")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,10 +159,10 @@ func TestHandleRevokeAccountConsentRequiresBrowserVerification(t *testing.T) {
 //verify:operation RevokeMyConsent: 204 の空本文と保存した同意の失効
 func TestHandleRevokeAccountConsentSucceeds(t *testing.T) {
 	f := newAccountConsentFixture(t)
-	f.seedUser(t, "alice")
-	f.seedConsent(t, "alice", "client-1", oauthdomain.ConsentGranted)
+	f.seedUser(t, pgstore.ID("alice"))
+	f.seedConsent(t, pgstore.ID("alice"), "client-1", oauthdomain.ConsentGranted)
 	accountConsentEmpty(t, f.revokeConsent(t))
-	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, "alice", "client-1")
+	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, pgstore.ID("alice"), "client-1")
 	if err != nil || stored == nil || stored.State != oauthdomain.ConsentRevoked || stored.RevokedAt == nil {
 		t.Fatalf("revoked consent=%+v err=%v", stored, err)
 	}
@@ -166,8 +171,8 @@ func TestHandleRevokeAccountConsentSucceeds(t *testing.T) {
 //spec:covers REQ-OAUTH2-032: 本人が Granted の同意を撤回すると consents の使用量が 1 減り、ほかの同意の分は残る
 func TestHandleRevokeAccountConsentReleasesConsentQuota(t *testing.T) {
 	f := newAccountConsentFixture(t)
-	f.seedUser(t, "alice")
-	f.seedGrantedConsents(t, "alice", "client-1", "client-2")
+	f.seedUser(t, pgstore.ID("alice"))
+	f.seedGrantedConsents(t, pgstore.ID("alice"), "client-1", "client-2")
 
 	accountConsentEmpty(t, f.revokeConsent(t))
 
@@ -179,8 +184,8 @@ func TestHandleRevokeAccountConsentReleasesConsentQuota(t *testing.T) {
 //spec:covers REQ-OAUTH2-032: 撤回済みの同意をもう一度撤回しても consents の使用量は変わらない
 func TestHandleRevokeAccountConsentAgainKeepsConsentQuota(t *testing.T) {
 	f := newAccountConsentFixture(t)
-	f.seedUser(t, "alice")
-	f.seedGrantedConsents(t, "alice", "client-1", "client-2")
+	f.seedUser(t, pgstore.ID("alice"))
+	f.seedGrantedConsents(t, pgstore.ID("alice"), "client-1", "client-2")
 	accountConsentEmpty(t, f.revokeConsent(t))
 	usageAfterFirst := f.consentUsage(t)
 
@@ -195,11 +200,11 @@ func TestHandleRevokeAccountConsentAgainKeepsConsentQuota(t *testing.T) {
 //verify:operation RevokeMyConsent: 同意がないときの 404 Problem Details
 func TestHandleRevokeAccountConsentWithoutConsentReturnsNotFound(t *testing.T) {
 	f := newAccountConsentFixture(t)
-	f.seedUser(t, "alice")
-	f.seedUser(t, "bob")
-	f.seedConsent(t, "bob", "client-1", oauthdomain.ConsentGranted)
+	f.seedUser(t, pgstore.ID("alice"))
+	f.seedUser(t, pgstore.ID("bob"))
+	f.seedConsent(t, pgstore.ID("bob"), "client-1", oauthdomain.ConsentGranted)
 	oauthContractProblem(t, f.revokeConsent(t), http.StatusNotFound, "consent_not_found")
-	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, "bob", "client-1")
+	stored, err := f.consents.Find(context.Background(), tenancydomain.DefaultTenantID, pgstore.ID("bob"), "client-1")
 	if err != nil || stored == nil || stored.State != oauthdomain.ConsentGranted {
 		t.Fatalf("other user's consent=%+v err=%v", stored, err)
 	}

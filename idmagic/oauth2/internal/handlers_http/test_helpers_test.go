@@ -9,6 +9,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 )
 
@@ -47,7 +48,7 @@ func adminJSONRequest(
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)

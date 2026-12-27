@@ -4,14 +4,16 @@ import (
 	"crypto/rsa"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 )
 
 // 起動のたびにデフォルトのテナントの鍵を用意するので、作成済みなら RSA の鍵生成を払わない。
 func TestProvisionDoesNotGenerateAKeyForAnExistingSet(t *testing.T) {
-	db := pgtest.Require(t)
+	db := testing_rows.DB(t)
 	ctx := newContractTenant(t, db)
-	store, err := NewKeyStore(ctx, db)
+	store, err := newTestKeyStore(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}

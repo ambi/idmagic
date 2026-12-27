@@ -279,7 +279,7 @@ func TestPushedAuthorizationRequestIsConsumedOnceAndIssuesACode(t *testing.T) {
 
 	// 使い終えた記録が Used へ確定する。応答だけでは、記録を残したまま 2 回目も
 	// 受け付ける実装と区別できない。
-	record, err := s.PAR.Find(t.Context(), requestURI)
+	record, err := s.PAR.Find(s.RealmContext(t, tenancydomain.DefaultRealm), requestURI)
 	if err != nil || record == nil {
 		t.Fatalf("PAR レコードが見つからない: record=%v err=%v", record, err)
 	}

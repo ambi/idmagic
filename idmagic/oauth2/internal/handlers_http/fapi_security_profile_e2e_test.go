@@ -29,6 +29,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -39,7 +40,6 @@ const (
 	fpRedirectURI = "https://app.example/cb"
 	fpScope       = "openid profile read"
 	fpUsername    = "alice"
-	fpUserID      = "user_alice"
 	fpVerifier    = "fapi-profile-pkce-verifier-01234567890123456"
 
 	// 2 つのクライアントは `fapi_profile` 以外がすべて同じである。どちらも
@@ -47,6 +47,8 @@ const (
 	fpFapiClientID  = "fapi-profile-selected-client"
 	fpPlainClientID = "fapi-profile-unselected-client"
 )
+
+var fpUserID = pgstore.ID("user_alice")
 
 type fpFixture struct {
 	base       string
@@ -57,7 +59,7 @@ func newFapiProfileFixture(t *testing.T) *fpFixture {
 	t.Helper()
 	signingKey := testing_rsa.Key(t)
 	deps := newServerDeps(t, fpIssuer)
-	deps.useSessions()
+	deps.useSessions(t)
 	seedUsers(t, deps.UserRepo, activeUser(fpUserID, fpUsername))
 	for clientID, profile := range map[string]oauthdomain.FapiProfile{
 		fpFapiClientID:  oauthdomain.FapiSecurityProfileV2,
@@ -270,7 +272,6 @@ func fpAccessTokenClaims(t *testing.T, body string) map[string]any {
 //
 //spec:covers FAPI2-PAR-PKCE: プロファイルを選んだクライアントの認可リクエストが PAR 経由に
 func TestFapi2ClientCannotStartAnAuthorizationRequestWithoutPAR(t *testing.T) {
-	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 
 	status, body := fixture.authorize(t, fpFapiClientID)
@@ -295,7 +296,6 @@ func TestFapi2ClientCannotStartAnAuthorizationRequestWithoutPAR(t *testing.T) {
 //
 //spec:covers FAPI2-CLIENT-AUTH: プロファイルを選んだクライアントが共有シークレットで認証
 func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testing.T) {
-	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 	jwks := map[string]any{"keys": []any{map[string]any{
 		"kty": "RSA", "kid": "registered-key",
@@ -368,7 +368,6 @@ func TestRegisterRefusesAFapi2ClientThatAuthenticatesWithASharedSecret(t *testin
 //
 //spec:covers FAPI2-SENDER-CONSTRAINT: プロファイルを選んだクライアントが、送信者制約の証拠を
 func TestFapi2ClientCannotObtainAnUnconstrainedAccessToken(t *testing.T) {
-	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 
 	status, body := fixture.tokenWithoutProof(t, fpFapiClientID)
@@ -400,7 +399,6 @@ func TestFapi2ClientCannotObtainAnUnconstrainedAccessToken(t *testing.T) {
 //
 //spec:covers FAPI2-PROFILE-SELECTION: 追加制約がプロファイルを選んだクライアントだけに掛かる
 func TestNonFapi2ClientKeepsWorkingWithoutTheProfileConstraints(t *testing.T) {
-	t.Parallel()
 	fixture := newFapiProfileFixture(t)
 
 	// PAR を経由しない認可リクエストが通る。

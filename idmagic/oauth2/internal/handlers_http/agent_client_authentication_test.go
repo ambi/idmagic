@@ -15,6 +15,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -37,7 +38,7 @@ var agentClientGrants = []spec.GrantType{
 // 拒否が認証方式だけから来ることを保つ。
 func seedActiveAgent(t *testing.T, f tokenFixture) {
 	t.Helper()
-	bindActiveAgent(t, f.userRepo, f.agentRepo, "agent-1", agentClientID)
+	bindActiveAgent(t, f.userRepo, f.agentRepo, pgstore.ID("agent-1"), agentClientID)
 }
 
 func seedSharedSecretAgentClient(t *testing.T, f tokenFixture, method oauthdomain.TokenEndpointAuthMethod) {
@@ -174,7 +175,7 @@ func TestAgentBoundPrivateKeyJWTClientObtainsAnAgentToken(t *testing.T) {
 	if err := json.Unmarshal(payload, &claims); err != nil {
 		t.Fatal(err)
 	}
-	if claims["agent_id"] != "agent-1" {
+	if claims["agent_id"] != pgstore.ID("agent-1") {
 		t.Fatalf("agent_id=%v, want agent-1", claims["agent_id"])
 	}
 }

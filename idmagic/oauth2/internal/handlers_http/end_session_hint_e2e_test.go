@@ -25,6 +25,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -63,18 +64,19 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 		c.PostLogoutRedirectURIs = []string{"https://rp.example/logged-out"}
 	}))
 
-	sessionStore := authentication.NewMemoryModule(nil).SessionStore
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("alice"), "alice"))
+	sessionStore := newSessionStore(t)
 	sessionManager := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
 	deps.AuthnResolver = sessionManager
 	deps.LoginSessions = authentication.Module{SessionManager: sessionManager}.LogoutSessions(nil)
-	authenticated, err := sessionManager.Create(testing_tenant.Default(context.Background()), "alice", []string{"pwd"}, time.Now().UTC())
+	authenticated, err := sessionManager.Create(testing_tenant.Default(context.Background()), pgstore.ID("alice"), []string{"pwd"}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
 	sid := authenticated.SessionID
 	if err := deps.OAuth2.RefreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
-		ID: "hint-e2e-rt", Hash: hintE2ERefresh, FamilyID: "hint-e2e-fam", TenantID: tenancydomain.DefaultTenantID,
-		ClientID: hintE2EClientID, UserID: "alice", Scopes: []string{"openid", "offline_access"},
+		ID: pgstore.ID("hint-e2e-rt"), Hash: hintE2ERefresh, FamilyID: pgstore.ID("hint-e2e-fam"), TenantID: tenancydomain.DefaultTenantID,
+		ClientID: hintE2EClientID, UserID: pgstore.ID("alice"), Scopes: []string{"openid", "offline_access"},
 		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
 		Sid: &sid,
 	}); err != nil {
@@ -156,9 +158,8 @@ func (f hintE2EFixture) assertNothingRevoked(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-024: 完全な id_token_hint はこの配線で通る。拒否のテストが
 func TestEndSessionAcceptsCompleteIDTokenHint(t *testing.T) {
-	t.Parallel()
 	fixture := newHintE2EFixture(t)
-	response := fixture.endSessionWithHint(t, fixture.signHint(t, "alice", fixture.sessionID))
+	response := fixture.endSessionWithHint(t, fixture.signHint(t, pgstore.ID("alice"), fixture.sessionID))
 
 	if response.status != http.StatusSeeOther {
 		t.Fatalf("status=%d body=%s, want 303", response.status, response.body)
@@ -185,14 +186,13 @@ func TestEndSessionAcceptsCompleteIDTokenHint(t *testing.T) {
 //
 //spec:covers OIDC-LOGOUT-ID-TOKEN-HINT: 検証済みヒントの `sid` と `aud` がログアウト対象の
 func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *testing.T) {
-	t.Parallel()
 	fixture := newHintE2EFixture(t)
-	other, err := fixture.manager.Create(testing_tenant.Default(context.Background()), "alice", []string{"pwd"}, time.Now().UTC())
+	other, err := fixture.manager.Create(testing_tenant.Default(context.Background()), pgstore.ID("alice"), []string{"pwd"}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
 	query := url.Values{
-		"id_token_hint":            {fixture.signHint(t, "alice", fixture.sessionID)},
+		"id_token_hint":            {fixture.signHint(t, pgstore.ID("alice"), fixture.sessionID)},
 		"post_logout_redirect_uri": {"https://rp.example/logged-out"},
 	}
 	response := fixture.endSession(t, other.SessionID, query)
@@ -220,9 +220,8 @@ func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *te
 //
 //spec:covers REQ-OAUTH2-024 / EX-OAUTH2-024-05: `sid` を持たない ID Token を id_token_hint に
 func TestEndSessionRefusesIDTokenHintWithoutSid(t *testing.T) {
-	t.Parallel()
 	fixture := newHintE2EFixture(t)
-	response := fixture.endSessionWithHint(t, fixture.signHint(t, "alice", ""))
+	response := fixture.endSessionWithHint(t, fixture.signHint(t, pgstore.ID("alice"), ""))
 
 	if response.status != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s, want 400", response.status, response.body)
@@ -235,7 +234,6 @@ func TestEndSessionRefusesIDTokenHintWithoutSid(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-024 / EX-OAUTH2-024-06: `sid` が示す LoginSession の主体と違う `sub` を持つ
 func TestEndSessionRefusesIDTokenHintForAnotherSubject(t *testing.T) {
-	t.Parallel()
 	fixture := newHintE2EFixture(t)
 	response := fixture.endSessionWithHint(t, fixture.signHint(t, "mallory", fixture.sessionID))
 
@@ -251,7 +249,6 @@ func TestEndSessionRefusesIDTokenHintForAnotherSubject(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-016 REQ-OAUTH2-023 OIDC-LOGOUT-REDIRECT
 func TestDynamicallyRegisteredLogoutRedirect(t *testing.T) {
-	t.Parallel()
 	const (
 		authorizationRedirect = "https://registered-rp.example/callback"
 		logoutRedirect        = "https://registered-rp.example/logged-out"
@@ -284,7 +281,7 @@ func TestDynamicallyRegisteredLogoutRedirect(t *testing.T) {
 		!slices.Equal(registered.PostLogoutRedirectURIs, []string{logoutRedirect}) {
 		t.Fatalf("status=%d registered=%+v", response.StatusCode, registered)
 	}
-	hint := fixture.signHintFor(t, registered.ClientID, "alice", fixture.sessionID)
+	hint := fixture.signHintFor(t, registered.ClientID, pgstore.ID("alice"), fixture.sessionID)
 
 	rejected := fixture.endSession(t, fixture.sessionID, url.Values{
 		"id_token_hint": {hint}, "post_logout_redirect_uri": {authorizationRedirect}, "state": {"s1"},

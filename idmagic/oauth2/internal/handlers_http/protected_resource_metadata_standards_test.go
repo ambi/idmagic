@@ -26,6 +26,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -37,7 +38,6 @@ const (
 	mdClientSecret = "metadata-standards-client-secret"
 	mdRedirectURI  = "https://app.example/cb"
 	mdUsername     = "alice"
-	mdUserID       = "user_alice"
 	mdVerifier     = "metadata-standards-pkce-verifier-01234567890123"
 	mdScope        = "openid profile email"
 
@@ -47,6 +47,8 @@ const (
 	mdResourceB        = "https://reports.example/mcp"
 	mdDisabledResource = "https://retired.example/mcp"
 )
+
+var mdUserID = pgstore.ID("user_alice")
 
 var (
 	mdScopesA = []string{"tools:read", "tools:write"}
@@ -68,7 +70,7 @@ type mdFixture struct {
 func newMetadataFixture(t *testing.T) *mdFixture {
 	t.Helper()
 	deps := newServerDeps(t, mdIssuer)
-	sessions := deps.useSessions()
+	sessions := deps.useSessions(t)
 	seedUsers(t, deps.UserRepo, activeUser(mdUserID, mdUsername, withVerifiedEmail("alice@example.test")))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
 		mdClientID, mdClientSecret,
@@ -330,7 +332,6 @@ const mdRealmIssuer = mdIssuer + mdRealmPath
 //
 //spec:covers RFC9728-WELL-KNOWN (required): `/.well-known/oauth-protected-resource` で `resource` を
 func TestProtectedResourceMetadataIsFetchedFromTheWellKnownPathByResource(t *testing.T) {
-	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	metadata := fixture.protectedResourceMetadata(t, url.Values{"resource": {mdResourceA}})
@@ -361,7 +362,6 @@ func TestProtectedResourceMetadataIsFetchedFromTheWellKnownPathByResource(t *tes
 //spec:covers RFC9728-METADATA (required): 登録済みの `McpResourceServer` ごとに、対象リソースに
 //spec:covers REQ-OAUTH2-126: 接続先の scopes_supported は登録のスコープを返す
 func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *testing.T) {
-	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	for _, testCase := range []struct {
@@ -415,7 +415,6 @@ func TestProtectedResourceMetadataIsDerivedFromEachRegisteredResourceServer(t *t
 //
 //spec:covers RFC9728-IDMAGIC-API (required): `resource` が未指定であれば、realm の IdMagic API に
 func TestProtectedResourceMetadataWithoutAResourceDescribesTheRealmApi(t *testing.T) {
-	t.Parallel()
 	fixture := newMetadataFixture(t)
 
 	metadata := fixture.protectedResourceMetadata(t, nil)
@@ -458,7 +457,6 @@ func TestProtectedResourceMetadataWithoutAResourceDescribesTheRealmApi(t *testin
 //spec:covers RFC9728-CHALLENGE (required): ベアラー保護リソースの `401 invalid_token` と
 //spec:covers EX-OAUTH2-044-01, EX-OAUTH2-044-02: 401 と 403 の WWW-Authenticate は、error と必要なスコープ、および辿れる resource_metadata URL を引用符付きの auth-param として運ぶ。
 func TestBearerChallengesPointAtTheRealmProtectedResourceMetadata(t *testing.T) {
-	t.Parallel()
 	fixture := newMetadataFixture(t)
 	tokens := fixture.tokens(t)
 

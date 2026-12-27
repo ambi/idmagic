@@ -15,9 +15,13 @@ import (
 	"testing"
 	"time"
 
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
+	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	"github.com/labstack/echo/v5"
 )
@@ -103,10 +107,10 @@ func TestPushAuthorizationRequestRoundTripsToAuthorize(t *testing.T) {
 func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 	// PAR record を tenant=acme で保存して、/authorize は default tenant (bare 経路) に
 	// 投げる。handleAuthorize は consumed.TenantID != support.RequestTenantID(c) を理由に拒否する。
-	store := oauth2memory.NewPARStore()
+	store := pgstore.NewPARStore(t)
 	// 別テナントの PAR レコードを直接 store に保存。
 	rec := &oauthdomain.PARRecord{
-		TenantID:   "acme",
+		TenantID:   pgstore.ID("acme"),
 		RequestURI: "urn:ietf:params:oauth:request_uri:cross-tenant",
 		ClientID:   parClientID,
 		Parameters: map[string]string{
@@ -120,7 +124,7 @@ func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 		IssuedAt:  time.Now().UTC(),
 		ExpiresAt: time.Now().UTC().Add(time.Minute),
 	}
-	if err := store.Save(context.Background(), rec); err != nil {
+	if err := store.Save(tenantports.WithTenantID(context.Background(), rec.TenantID), rec); err != nil {
 		t.Fatalf("seed PAR: %v", err)
 	}
 	e := newPARTestServer(t, func(deps *serverDeps) { deps.OAuth2.PARStore = store })
@@ -132,8 +136,10 @@ func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 }
 
 func TestPushAuthorizationRequestUsesOperationContextAfterClientAbort(t *testing.T) {
-	store := &ctxCheckingPARStore{PARStore: oauth2memory.NewPARStore()}
-	e := newPARTestServer(t, func(deps *serverDeps) { deps.OAuth2.PARStore = store })
+	store := &ctxCheckingPARStore{PARStore: pgstore.NewPARStore(t)}
+	// クライアントの認証を終えた後、保存する前に接続が切れる。
+	limiter := &cancelingRateLimiter{}
+	e := newPARTestServer(t, func(deps *serverDeps) { deps.OAuth2.PARStore, deps.RateLimiter = store, limiter })
 
 	form := url.Values{
 		"client_id":             {parClientID},
@@ -144,7 +150,8 @@ func TestPushAuthorizationRequestUsesOperationContextAfterClientAbort(t *testing
 		"code_challenge_method": {"S256"},
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
+	defer cancel()
+	limiter.cancel = cancel
 	req := httptest.NewRequest(http.MethodPost, "/realms/default/par", strings.NewReader(form.Encode())).WithContext(ctx)
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.SetBasicAuth(parClientID, parClientSecret)
@@ -159,8 +166,19 @@ func TestPushAuthorizationRequestUsesOperationContextAfterClientAbort(t *testing
 	}
 }
 
+// cancelingRateLimiter は、流量制限を確かめる時点で要求の文脈を取り消す。
+type cancelingRateLimiter struct {
+	stubRateLimiter
+	cancel context.CancelFunc
+}
+
+func (l *cancelingRateLimiter) Allow(ctx context.Context, policyID, key string, now time.Time) (rlports.RateLimitResult, error) {
+	l.cancel()
+	return l.stubRateLimiter.Allow(ctx, policyID, key, now)
+}
+
 type ctxCheckingPARStore struct {
-	*oauth2memory.PARStore
+	*pgstore.PARStore
 	saveCtxErr error
 }
 

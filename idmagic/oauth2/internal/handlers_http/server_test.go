@@ -28,7 +28,7 @@ import (
 // serverDeps は、OAuth2 の経路だけを組み立てる入力である。
 //
 // OAuth2 以外のモジュールの経路は組み立てない。相手のモジュールのポートは、保存先なら所有する
-// モジュールのメモリ実装を、判断なら決まった判断を返すダブルを渡す。ほかのモジュールと結線した
+// モジュールの保存先の実装を、判断なら決まった判断を返すダブルを渡す。ほかのモジュールと結線した
 // 振る舞いは、組み立て地点のテストが確かめる。
 type serverDeps struct {
 	support.Deps
@@ -54,7 +54,7 @@ type serverDeps struct {
 	SignIn signInSteps
 	// LoginSessions はログアウトが終わらせるログインセッションである。nil ならセッションを持たない。
 	LoginSessions loginSessions
-	// RelationChecker は接続先の割当の確認である。AccessControl のメモリ実装を渡す。nil なら確かめない。
+	// RelationChecker は接続先の割当の確認である。permittedRelations を渡す。nil なら確かめない。
 	RelationChecker accessports.RelationChecker
 	// ApiTokens は管理 API が受ける API アクセストークンと、その主体である。発行と検証は ApiTokens
 	// モジュールが持つので、置いたトークンをそのまま受けるダブルを渡す。nil なら、Bearer は OAuth2 の

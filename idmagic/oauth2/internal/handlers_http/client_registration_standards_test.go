@@ -24,6 +24,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -39,9 +40,10 @@ const (
 	cpRedirectURI  = "https://app.example/cb"
 	cpScope        = "openid profile email"
 	cpUsername     = "alice"
-	cpUserID       = "user_alice"
 	cpVerifier     = "client-profile-standards-verifier-0123456789"
 )
+
+var cpUserID = pgstore.ID("user_alice")
 
 type cpFixture struct {
 	base string
@@ -53,7 +55,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	t.Helper()
 	deps := newServerDeps(t, cpIssuer)
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
-	tenancyModule := tenancy.NewMemoryModule()
+	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))
 	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +66,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	signer := oauth2.NewJWTSigner(cpIssuer, keyStore)
 	deps.TenantRepo, deps.KeyStore, deps.TokenIssuer, deps.TokenIntrospector = tenancyModule.TenantRepo, keyStore, signer, signer
 	deps.OAuth2.IDTokenHintVerifier = signer
-	sessions := deps.useSessions()
+	sessions := deps.useSessions(t)
 	seedUsers(t, deps.UserRepo, activeUser(cpUserID, cpUsername, withVerifiedEmail("alice@example.test")))
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
 		cpClientID, cpClientSecret,
@@ -163,7 +165,6 @@ func cpClaims(t *testing.T, token string) map[string]any {
 //
 //spec:covers RFC7591-REGISTER (optional): クライアントメタデータを受け取り、`client_id` と
 func TestDynamicRegistrationReturnsAClientIdentityThatActuallyWorks(t *testing.T) {
-	t.Parallel()
 	fixture := newClientProfileFixture(t)
 
 	metadata := map[string]any{

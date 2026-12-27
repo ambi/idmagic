@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -29,7 +30,7 @@ func newIntrospectServer(t *testing.T, intro *fakeIntrospector, denylist *fakeDe
 	deps := newServerDeps(t, "http://test")
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(introClientID, introSecret, testing_client.Grants(spec.GrantClientCredentials)))
 	// 内省は利用者の状態も確かめる。active=false の理由が、トークンの側だけにあるようにする。
-	seedUsers(t, deps.UserRepo, activeUser("user_alice", "alice"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("user_alice"), "alice"))
 	deps.TokenIntrospector = intro
 	if denylist != nil {
 		deps.OAuth2.AccessTokenDenylist = denylist
@@ -56,7 +57,7 @@ func postIntrospect(t *testing.T, e *echo.Echo, token string) (int, map[string]a
 
 func TestIntrospectReturnsActiveTrueWithClaims(t *testing.T) {
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-active", ClientID: "demo-client", Sub: "user_alice",
+		Active: true, JTI: "jti-active", ClientID: "demo-client", Sub: pgstore.ID("user_alice"),
 		Scope: "openid profile",
 		Exp:   time.Now().Add(time.Hour).Unix(), Iat: time.Now().Unix(),
 	}}
@@ -77,7 +78,7 @@ func TestIntrospectReturnsActiveTrueWithClaims(t *testing.T) {
 
 func TestIntrospectReturnsActiveFalseAloneForRevokedToken(t *testing.T) {
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-revoked", ClientID: "demo-client", Sub: "user_alice",
+		Active: true, JTI: "jti-revoked", ClientID: "demo-client", Sub: pgstore.ID("user_alice"),
 		Scope: "openid",
 	}}
 	denylist := &fakeDenylist{revoked: map[string]bool{"jti-revoked": true}}

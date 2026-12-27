@@ -43,7 +43,6 @@ func (s *tokenMetricsSpy) recorded() []tokenIssuanceCall {
 }
 
 func TestTokenMetricsRecordSuccessfulClientCredentialsGrant(t *testing.T) {
-	t.Parallel()
 	spy := &tokenMetricsSpy{}
 	f := newTokenServer(t, func(d *serverDeps) { d.Metrics = spy })
 

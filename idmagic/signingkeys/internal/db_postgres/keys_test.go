@@ -7,6 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
+	sharedpostgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -18,7 +23,7 @@ import (
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func TestKeyStoreRotateAndLookup(t *testing.T) {
-	db := pgtest.Require(t)
+	db := testing_rows.DB(t)
 	// signing_keys.tenant_id は tenants(id) を参照するため対象 tenant を用意する。
 	now := pgtest.Now()
 	defaultTenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
@@ -27,7 +32,7 @@ func TestKeyStoreRotateAndLookup(t *testing.T) {
 	}
 	ctx := tenantports.WithTenant(context.Background(), defaultTenant, "", "")
 
-	store, err := NewKeyStore(ctx, db)
+	store, err := newTestKeyStore(ctx, db)
 	if err != nil {
 		t.Fatalf("new key store: %v", err)
 	}
@@ -99,4 +104,16 @@ func TestKeyStoreRotateAndLookup(t *testing.T) {
 	if rotations != 1 {
 		t.Fatalf("concurrent due rotations = %d, want 1", rotations)
 	}
+}
+
+var testKeys testing_rsa.Pool
+
+// newTestKeyStore は、生成済みの鍵を使い回す鍵置き場を返す。一つの鍵置き場の中では鍵が重ならない。
+func newTestKeyStore(ctx context.Context, db sharedpostgres.DB) (*KeyStore, error) {
+	store, err := NewKeyStore(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+	store.newKey = testKeys.Source()
+	return store, nil
 }

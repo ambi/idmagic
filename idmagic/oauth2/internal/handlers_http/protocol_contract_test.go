@@ -9,6 +9,7 @@ import (
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/labstack/echo/v5"
 )
 
@@ -87,7 +88,7 @@ func TestTokenEndpointsHTTPContractsRefuseClientAuthentication(t *testing.T) {
 //verify:operation UserInfo: GET・POST の 200 JSON 応答の sub と preferred_username
 //verify:operation PostUserInfo: GET・POST の 200 JSON 応答の sub と preferred_username
 func TestUserInfoHTTPContracts(t *testing.T) {
-	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: "user_alice", Scope: "openid profile", ClientID: "contract-client"}}
+	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: true, Sub: pgstore.ID("user_alice"), Scope: "openid profile", ClientID: "contract-client"}}
 	e := newUserInfoServer(t, intro, nil)
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		req := httptest.NewRequest(method, "/realms/default/userinfo", http.NoBody)
@@ -95,7 +96,7 @@ func TestUserInfoHTTPContracts(t *testing.T) {
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 		body := oauthContractJSON(t, rec, http.StatusOK)
-		if body["sub"] != "user_alice" || body["preferred_username"] != "alice" {
+		if body["sub"] != pgstore.ID("user_alice") || body["preferred_username"] != "alice" {
 			t.Fatalf("%s userinfo=%v", method, body)
 		}
 	}

@@ -3,7 +3,8 @@ package db_postgres
 import (
 	"testing"
 
-	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	contract "github.com/ambi/idmagic/idmagic/signingkeys/internal/testing_contract"
 )
 
@@ -11,9 +12,9 @@ import (
 func TestOIDCSigningKeyContract(t *testing.T) {
 	contract.RunRS256Usages(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
-		db := pgtest.Require(t)
+		db := testing_rows.DB(t)
 		ctx := newContractTenant(t, db)
-		store, err := NewKeyStore(ctx, db)
+		store, err := newTestKeyStore(ctx, db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -25,9 +26,9 @@ func TestOIDCSigningKeyContract(t *testing.T) {
 func TestProvisionContract(t *testing.T) {
 	contract.RunProvision(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
-		db := pgtest.Require(t)
+		db := testing_rows.DB(t)
 		ctx := newContractTenant(t, db)
-		store, err := NewKeyStore(ctx, db)
+		store, err := newTestKeyStore(ctx, db)
 		if err != nil {
 			t.Fatal(err)
 		}

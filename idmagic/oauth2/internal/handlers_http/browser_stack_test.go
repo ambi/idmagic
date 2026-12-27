@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	"github.com/labstack/echo/v5"
 
@@ -45,17 +46,23 @@ import (
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
-// 基盤が用意する主体とレルム。テストが自分で seed しなくても、テナント境界を
+// 基盤が用意する利用者。
+var (
+	stackAdminUserID = pgstore.ID("admin-1")
+	stackUserID      = pgstore.ID("user-1")
+	// stackOtherTenantID は stackOtherRealm のテナントの ID である。
+	stackOtherTenantID = pgstore.ID(stackOtherRealm)
+)
+
+// 基盤が用意するレルムとクライアント。テストが自分で seed しなくても、テナント境界を
 // またぐ観測が 1 行で書けるようにしてある。
 const (
-	stackIssuer      = "https://idp.example"
-	stackAdminUserID = "admin-1"
-	stackUserID      = "user-1"
-	// stackOtherRealm はレルム越えの提示を観測するための 2 つ目のテナント。id と realm は
-	// 同じ文字列にしてある。
+	stackIssuer = "https://idp.example"
+	// stackOtherRealm はレルム越えの提示を観測するための 2 つ目のテナント。id は
+	// stackOtherTenantID である。
 	stackOtherRealm = "acme"
 
-	// resourceServerClientID と resourceServerSecret は、withOAuth2Clients が両テナントへ
+	// resourceServerClientID と resourceServerSecret は、withOAuth2Clients が既定のテナントへ
 	// seed する confidential クライアント。`/introspect` と `/revoke` はクライアント認証を
 	// 要求するので、これが無いとトークンの状態を製品の入口から読めない。
 	resourceServerClientID = "resource-server"
@@ -175,17 +182,15 @@ func withOAuth2ClientRepository(repository oauthports.OAuth2ClientRepository) st
 // withOAuth2Clients は OAuth2 クライアントと、その管理 API が読み書きする保存先を配線する。
 func withOAuth2Clients() stackOption {
 	return func(s *oauthStack) {
-		memory := oauth2.NewMemoryModule()
-		s.Clients = memory.ClientRepo
-		s.McpResourceServers = memory.McpResourceServerRepo
-		for _, tenantID := range []string{tenancydomain.DefaultTenantID, stackOtherRealm} {
-			seedClients(s.owner, s.Clients, testing_client.Confidential(
-				resourceServerClientID, resourceServerSecret, testing_client.Tenant(tenantID),
-				testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope(""),
-			))
-		}
+		stores := oauth2.NewPostgresModule(pgstore.DB(s.owner))
+		s.Clients = stores.ClientRepo
+		s.McpResourceServers = stores.McpResourceServerRepo
+		seedClients(s.owner, s.Clients, testing_client.Confidential(
+			resourceServerClientID, resourceServerSecret,
+			testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope(""),
+		))
 		s.deps.OAuth2.ClientRepo = s.Clients
-		s.deps.OAuth2.AuthzDetailTypeRepo = memory.AuthzDetailTypeRepo
+		s.deps.OAuth2.AuthzDetailTypeRepo = stores.AuthzDetailTypeRepo
 		s.deps.OAuth2.McpResourceServerRepo = s.McpResourceServers
 	}
 }
@@ -196,17 +201,17 @@ func withAuthorizationCodeFlow() stackOption {
 		if s.Clients == nil {
 			withOAuth2Clients()(s)
 		}
-		memory := oauth2.NewMemoryModule()
+		stores := oauth2.NewPostgresModule(pgstore.DB(s.owner))
 		if s.Consents == nil {
-			s.Consents = memory.ConsentRepo
+			s.Consents = stores.ConsentRepo
 			s.deps.OAuth2.ConsentRepo = s.Consents
 		}
-		s.Codes = memory.CodeStore
-		s.PAR = memory.PARStore
-		s.deps.OAuth2.RequestStore = memory.RequestStore
+		s.Codes = stores.CodeStore
+		s.PAR = stores.PARStore
+		s.deps.OAuth2.RequestStore = stores.RequestStore
 		s.deps.OAuth2.CodeStore = s.Codes
 		s.deps.OAuth2.PARStore = s.PAR
-		s.Sessions = authentication.NewMemoryModule(s.Users).NewSessionManager()
+		s.Sessions = authentication.Module{SessionStore: newSessionStore(s.owner)}.NewSessionManager()
 		s.deps.AuthnResolver = s.Sessions
 		s.deps.LoginSessions = authentication.Module{SessionManager: s.Sessions}.LogoutSessions(s.Events.record)
 	}
@@ -215,12 +220,12 @@ func withAuthorizationCodeFlow() stackOption {
 // withTokenIssuance はトークンを発行して提示できるようにする。
 func withTokenIssuance() stackOption {
 	return func(s *oauthStack) {
-		memory := oauth2.NewMemoryModule()
-		s.Refresh = memory.RefreshStore
+		stores := oauth2.NewPostgresModule(pgstore.DB(s.owner))
+		s.Refresh = stores.RefreshStore
 		s.deps.OAuth2.RefreshStore = s.Refresh
-		s.deps.OAuth2.AccessTokenDenylist = memory.AccessTokenDenylist
-		s.deps.OAuth2.DpopReplayStore = memory.DpopReplayStore
-		s.deps.OAuth2.ClientAssertionReplayStore = memory.ClientAssertionReplayStore
+		s.deps.OAuth2.AccessTokenDenylist = stores.AccessTokenDenylist
+		s.deps.OAuth2.DpopReplayStore = stores.DpopReplayStore
+		s.deps.OAuth2.ClientAssertionReplayStore = stores.ClientAssertionReplayStore
 	}
 }
 
@@ -232,13 +237,11 @@ func withBrowserFlow() stackOption {
 		if s.Refresh == nil {
 			withTokenIssuance()(s)
 		}
-		for _, tenantID := range []string{tenancydomain.DefaultTenantID, stackOtherRealm} {
-			seedClients(s.owner, s.Clients, testing_client.Confidential(
-				browserClientID, browserClientSecret, testing_client.Tenant(tenantID), testing_client.RedirectURIs(browserRedirectURI),
-				testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken),
-				testing_client.Scope("openid profile email offline_access account:read account:write"),
-			))
-		}
+		seedClients(s.owner, s.Clients, testing_client.Confidential(
+			browserClientID, browserClientSecret, testing_client.RedirectURIs(browserRedirectURI),
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken),
+			testing_client.Scope("openid profile email offline_access account:read account:write"),
+		))
 		s.passwords["user"] = stackUserPassword
 	}
 }
@@ -247,7 +250,7 @@ func withBrowserFlow() stackOption {
 func withAccountApi() stackOption {
 	return func(s *oauthStack) {
 		if s.Consents == nil {
-			s.Consents = oauth2.NewMemoryModule().ConsentRepo
+			s.Consents = oauth2.NewPostgresModule(pgstore.DB(s.owner)).ConsentRepo
 			s.deps.OAuth2.ConsentRepo = s.Consents
 		}
 	}
@@ -282,15 +285,15 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-			DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created,
+			DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 		{
-			ID: stackOtherRealm, Realm: stackOtherRealm,
-			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created,
+			ID: stackOtherTenantID, Realm: stackOtherRealm,
+			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
 		if err := tenants.Save(context.Background(), tenant); err != nil {
@@ -301,7 +304,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 		}
 	}
 
-	idmModule := idmanagement.NewMemoryModule()
+	idmModule := idmanagement.NewPostgresModule(pgstore.DB(t))
 	users := idmModule.UserRepo
 	for _, user := range []*userdomain.User{
 		{ID: stackAdminUserID, PreferredUsername: "admin", Roles: []string{"admin"}},
@@ -311,7 +314,9 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 		user.PasswordHash = "unused"
 		user.Lifecycle = userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}
 		user.CreatedAt, user.UpdatedAt = created, created
-		_ = users.Save(context.Background(), user)
+		if err := users.Save(context.Background(), user); err != nil {
+			t.Fatalf("seed user %s: %v", user.PreferredUsername, err)
+		}
 	}
 
 	signer := oauth2.NewJWTSigner(stackIssuer, keyStore)

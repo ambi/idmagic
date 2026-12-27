@@ -11,6 +11,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -31,28 +32,28 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 		{
 			tenantID: tenancydomain.DefaultTenantID,
 			consent: oauthdomain.Consent{
-				UserID: "alice", ClientID: "portal",
+				UserID: pgstore.ID("alice"), ClientID: "portal",
 				Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted,
 				GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 			},
 		},
 		{
-			tenantID: "acme",
+			tenantID: pgstore.ID("acme"),
 			consent: oauthdomain.Consent{
-				UserID: "alice", ClientID: "portal",
+				UserID: pgstore.ID("acme-alice"), ClientID: "acme-portal",
 				Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 				GrantedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 			},
 		},
 	}
 	for _, item := range data {
-		if err := consents.Save(context.Background(), item.tenantID, &item.consent); err != nil {
+		if err := saveConsent(t, consents, item.tenantID, &item.consent); err != nil {
 			t.Fatal(err)
 		}
 	}
 
 	listRequest := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/consents", http.NoBody)
-	listRequest.Header.Set("X-Demo-Sub", "admin")
+	listRequest.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	listResponse := httptest.NewRecorder()
 	e.ServeHTTP(listResponse, listRequest)
 	if listResponse.Code != http.StatusOK {
@@ -64,7 +65,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 	if err := json.Unmarshal(listResponse.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	if len(list.Consents) != 1 || list.Consents[0].UserID != "alice" {
+	if len(list.Consents) != 1 || list.Consents[0].UserID != pgstore.ID("alice") {
 		t.Fatalf("cross-tenant consent leaked: %+v", list.Consents)
 	}
 	// client_name は解決名なし (client repo 未配線) のため client_id へフォールバックし、
@@ -77,16 +78,16 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 	}
 
 	getRequest := httptest.NewRequest(
-		http.MethodGet, "/realms/default/api/admin/v1/consents/alice/portal", http.NoBody,
+		http.MethodGet, "/realms/default/api/admin/v1/consents/"+pgstore.ID("alice")+"/portal", http.NoBody,
 	)
-	getRequest.Header.Set("X-Demo-Sub", "admin")
+	getRequest.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	getResponse := httptest.NewRecorder()
 	e.ServeHTTP(getResponse, getRequest)
 	if getResponse.Code != http.StatusOK {
 		t.Fatalf("get status=%d body=%s", getResponse.Code, getResponse.Body.String())
 	}
 	get := oauthContractJSON(t, getResponse, http.StatusOK)
-	if get["user_id"] != "alice" || get["preferred_username"] != "alice-name" || get["client_id"] != "portal" || get["client_name"] != "portal" || get["state"] != "granted" || !reflect.DeepEqual(get["scopes"], []any{"openid", "profile"}) {
+	if get["user_id"] != pgstore.ID("alice") || get["preferred_username"] != "alice-name" || get["client_id"] != "portal" || get["client_name"] != "portal" || get["state"] != "granted" || !reflect.DeepEqual(get["scopes"], []any{"openid", "profile"}) {
 		t.Fatalf("consent=%v", get)
 	}
 	oauthContractTime(t, get, "granted_at")
@@ -94,7 +95,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 
 	csrf, cookie := adminCSRF(t, e)
 	revokeResponse := adminJSONRequest(
-		t, e, http.MethodDelete, "/api/admin/v1/consents/alice/portal", csrf, cookie, nil,
+		t, e, http.MethodDelete, "/api/admin/v1/consents/"+pgstore.ID("alice")+"/portal", csrf, cookie, nil,
 	)
 	if revokeResponse.Code != http.StatusNoContent {
 		t.Fatalf("revoke status=%d body=%s", revokeResponse.Code, revokeResponse.Body.String())
@@ -102,7 +103,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 	if revokeResponse.Body.Len() != 0 {
 		t.Fatalf("204 body=%s", revokeResponse.Body.String())
 	}
-	revoked, err := consents.Find(context.Background(), tenancydomain.DefaultTenantID, "alice", "portal")
+	revoked, err := consents.Find(context.Background(), tenancydomain.DefaultTenantID, pgstore.ID("alice"), "portal")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 		t.Fatalf("events=%v", *events)
 	}
 	event, ok := (*events)[0].(*oauthdomain.ConsentRevokedEvent)
-	if !ok || event.ActorUserID != "admin" {
+	if !ok || event.ActorUserID != pgstore.ID("admin") {
 		t.Fatalf("event=%+v", (*events)[0])
 	}
 
@@ -121,7 +122,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 	// 付与の経路が後から足されても誰も気づかない。
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodPatch} {
 		created := adminJSONRequest(
-			t, e, method, "/api/admin/v1/consents/alice/portal", csrf, cookie,
+			t, e, method, "/api/admin/v1/consents/"+pgstore.ID("alice")+"/portal", csrf, cookie,
 			map[string]any{"scopes": []string{"openid", "profile", "email"}},
 		)
 		if created.Code != http.StatusNotFound && created.Code != http.StatusMethodNotAllowed {
@@ -138,28 +139,28 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 func TestAdminConsentRequiresAdminAndHidesOtherTenant(t *testing.T) {
 	e, consents, _ := newAdminConsentHandler(t)
 	now := time.Now().UTC()
-	if err := consents.Save(context.Background(), "acme", &oauthdomain.Consent{
-		UserID: "alice", ClientID: "portal", Scopes: []string{"openid"},
+	if err := saveConsent(t, consents, pgstore.ID("acme"), &oauthdomain.Consent{
+		UserID: pgstore.ID("acme-alice"), ClientID: "portal", Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/consents/alice/portal", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/consents/"+pgstore.ID("acme-alice")+"/portal", http.NoBody)
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusNotFound {
 		t.Fatalf("cross-tenant status=%d body=%s", response.Code, response.Body.String())
 	}
-	for _, leak := range []string{"alice", "portal", "granted"} {
+	for _, leak := range []string{pgstore.ID("acme-alice"), "portal", "granted"} {
 		if strings.Contains(response.Body.String(), leak) {
 			t.Fatalf("拒否された応答が別テナントの同意 %q を含む: %s", leak, response.Body.String())
 		}
 	}
 
 	request = httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/consents", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("regular"))
 	response = httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusForbidden {
@@ -177,7 +178,7 @@ type adminConsentBody struct {
 func newAdminConsentHandler(t *testing.T) (*echo.Echo, oauthports.ConsentRepository, *[]spec.DomainEvent) {
 	t.Helper()
 	deps := newAdminServerDeps(t)
-	seedUsers(t, deps.UserRepo, activeUser("alice", "alice-name"))
+	seedUsers(t, deps.UserRepo, activeUser(pgstore.ID("alice"), "alice-name"))
 	events := deps.captureEvents()
 	return newOAuth2Echo(deps), deps.OAuth2.ConsentRepo, events
 }
