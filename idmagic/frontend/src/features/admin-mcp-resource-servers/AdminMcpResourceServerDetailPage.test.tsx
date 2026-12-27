@@ -32,7 +32,6 @@ const renderPage = () =>
       users={[{ id: 'u1', preferred_username: 'alice' }] as AdminUser[]}
       groups={[] as AdminGroup[]}
       agents={[{ id: 'a1', name: 'Writer' }] as AdminAgent[]}
-      wagProviders={[]}
     />,
     { locale: 'ja' },
   )

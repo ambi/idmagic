@@ -4,10 +4,9 @@ union McpAssignmentSubject {
   "agent",
   "user",
   "group",
-  "wag_policy",
 }
 
-@doc("接続先の利用を利用者、Group、Agent または WAG 発行ポリシーに割り当てる。")
+@doc("接続先の利用を利用者、Group または Agent に割り当てる。")
 model McpAssignment {
   resource_type: "idmagic_mcp_operation";
   @minLength(1)
@@ -39,7 +38,7 @@ model McpAssignmentCheckRequest {
   @maxLength(256)
   resource_id: string;
   relation: "use";
-  subject_type: "agent" | "user" | "wag_policy";
+  subject_type: "agent" | "user";
   @minLength(1)
   @maxLength(256)
   subject_id: string;

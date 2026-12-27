@@ -165,3 +165,37 @@ type WorkloadClientAuthenticated struct {
 
 func (e *WorkloadClientAuthenticated) EventType() string     { return "WorkloadClientAuthenticated" }
 func (e *WorkloadClientAuthenticated) OccurredAt() time.Time { return e.At }
+
+type WAGAgentLinkCreated struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	ProviderID  string    `json:"providerId"`
+	AgentLinkID string    `json:"agentLinkId"`
+	AgentID     string    `json:"agentId"`
+}
+
+func (e *WAGAgentLinkCreated) EventType() string     { return "WAGAgentLinkCreated" }
+func (e *WAGAgentLinkCreated) OccurredAt() time.Time { return e.At }
+
+type WAGAgentLinkUpdated struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	ProviderID  string    `json:"providerId"`
+	AgentLinkID string    `json:"agentLinkId"`
+	AgentID     string    `json:"agentId,omitempty"`
+	Enabled     bool      `json:"enabled"`
+}
+
+func (e *WAGAgentLinkUpdated) EventType() string     { return "WAGAgentLinkUpdated" }
+func (e *WAGAgentLinkUpdated) OccurredAt() time.Time { return e.At }
+
+type WAGAgentLinkDeleted struct {
+	At          time.Time `json:"-"`
+	TenantID    string    `json:"tenantId"`
+	ProviderID  string    `json:"providerId"`
+	AgentLinkID string    `json:"agentLinkId"`
+	AgentID     string    `json:"agentId,omitempty"`
+}
+
+func (e *WAGAgentLinkDeleted) EventType() string     { return "WAGAgentLinkDeleted" }
+func (e *WAGAgentLinkDeleted) OccurredAt() time.Time { return e.At }

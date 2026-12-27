@@ -1133,8 +1133,10 @@ model IntrospectionResponse {
   scope?: string;
   client_id?: string;
   sub?: string;
-  @doc("WAG で発行された有効なトークンの外部ワークロード主体の種別。")
-  principal_type?: "external_workload";
+  @doc("WAG から発行した有効なトークンの主体の種別。`sub` は外部の個体を表す不透明な識別子で、主体の Agent は `agent_id` が示す。")
+  principal_type?: "agent";
+  @doc("WAG から発行した有効なトークンの、対応先の Agent の ID。")
+  agent_id?: string;
   aud?: Audience;
   exp?: int64;
   iat?: int64;
@@ -1985,6 +1987,10 @@ model WorkloadAuthorizationGrantExchanged {
   occurredAt: utcDateTime;
   tenantId: string;
   providerId?: string;
+  @doc("対応先の Agent を決めた対応付け。")
+  agentLinkId?: string;
+  @doc("対応先の Agent。決まらずに拒否したときは省く。")
+  agentId?: string;
   workloadSubjectId?: string;
   externalSubject?: string;
   resource?: string;

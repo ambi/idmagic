@@ -17,8 +17,8 @@ IdMagic は SPIRE のサーバーやエージェントを同梱、運用せず�
 GitHub Actions の主体を組み立てる入力支援では、公開リポジトリの ID を GitHub の公開 API から読む。
 候補の取得は設定の登録と分け、接続先の保護は JWKS の取得と共通にする。
 
-WAG では、専用の信頼登録を使って外部ワークロードを検証する。
-登録と発行ポリシーの管理、および再生記録の確定は WorkloadIdentity が担い、OAuth2 は検証済みの主体とポリシーに基づいて発行を判断する。
+WAG では、専用の信頼登録を使って外部の主体を検証し、登録済みの Agent に対応付ける。
+登録と対応付けの管理、対応先の決定、再生記録の確定は WorkloadIdentity が担う。OAuth2 は、対応先の Agent の状態、割当、ガードレールに基づいて発行を判断する。
 
 ## 機能一覧
 
@@ -26,7 +26,7 @@ WAG では、専用の信頼登録を使って外部ワークロードを検証�
 | --- | --- |
 | [信頼設定と関連付けの管理](features/trust-configuration.md) | 信頼設定と関連付けの登録、更新、無効化と再有効化、削除、JWKS の再取得、発行者情報の読み込み、パターンの試行 |
 | [アテステーションの交換](features/attestation-exchange.md) | 外部のアテステーションの検証と、対応先の `Agent` の一意な特定 |
-| [WAG の発行元の信頼](features/workload-authorization-grant.md) | 外部ワークロードの発行元の信頼登録と WAG の検証 |
+| [WAG の発行元の信頼とエージェントへの対応付け](features/workload-authorization-grant.md) | WAG の発行元の信頼登録、WAG の検証、外部の主体の Agent への対応付け |
 
 ## 文書
 

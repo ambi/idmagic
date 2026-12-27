@@ -34,7 +34,8 @@ type IntrospectionResult struct {
 	// AgentChain は発行時に権限を支えた Agent (agent_chain claim, REQ-OAUTH2-012)。
 	// 失効判定は現在の束縛ではなく、この集合と AgentID の Agent を読む。
 	AgentChain []string
-	// WAG は外部ワークロードのトークンが記録した発行の根拠 (REQ-OAUTH2-110)。
+	// WAG は、WAG から発行したトークンが記録した発行の根拠 (REQ-OAUTH2-110)。形が正しくなければ空の値を持ち、
+	// 失効の判定が無効にする。
 	WAG *oauthdomain.WAGIssuance
 	// ApprovalRequestID は CIBA の承認から発行したトークンの承認リクエスト (REQ-OAUTH2-065)。
 	ApprovalRequestID string

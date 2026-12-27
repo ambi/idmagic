@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | Agent 詳細 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | 紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と発行元、最終のトークン発行、既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択、公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択、SPIFFE ID と、そのトラストドメインを検証するワークロード ID 発行元の表示または登録への案内、ワークロード ID 発行元との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明、作成後の関連付けの部分失敗、解除の確認と関連するリソースサーバー |
+| 表示内容 | 紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と発行元、最終のトークン発行、既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択、公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択、SPIFFE ID と、そのトラストドメインを検証するワークロード ID 発行元の表示または登録への案内、ワークロード ID 発行元との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明、WAG の外部主体との対応付けの一覧、追加、有効性の変更と削除、作成後の関連付けの部分失敗、解除の確認と関連するリソースサーバー |
 
 利用手順は[IdManagement のページ一覧](README.md)にまとめる。
 
@@ -34,6 +34,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | trustBundles | ready | ワークロード ID 発行元を管理 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元](../../workloadidentity/pages/admin-workload-identity.md) / ready | なし |
 | registerProvider | ready | ワークロード ID 発行元を追加 | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元の登録](../../workloadidentity/pages/admin-workload-trust-bundle-create.md) / ready | なし |
 | workloadBindings | ready | ワークロードの関連付けを試行、追加、編集、有効化、無効化または削除 | 常時 | IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings、IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.UpdateAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding、IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding | 一致を表示し、保存した関連付けを再取得する | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
+| wagAgentLinks | ready | WAG の対応付けを追加、有効化、無効化または削除 | 常時 | IdMagic.WorkloadIdentity.Operations.ListWagProviders、IdMagic.WorkloadIdentity.Operations.ListWagAgentLinks、IdMagic.WorkloadIdentity.Operations.CreateWagAgentLink、IdMagic.WorkloadIdentity.Operations.UpdateWagAgentLink、IdMagic.WorkloadIdentity.Operations.DeleteWagAgentLink | 保存した対応付けを再取得する | [Agent の資格情報](admin-agent-credentials.md) / ready | 対象の識別子と操作の入力値 |
 | resourceServer | ready | リソースサーバーを登録 | 常時 | UI 内の操作 | 移動先を表示する | [MCP サーバーの登録](../../oauth2/pages/admin-mcp-resource-server-create.md) / ready | なし |
 | back | ready | 戻る | 常時 | UI 内の操作 | 移動先を表示する | [Agent 詳細](admin-agent-detail.md) / ready | なし |
 

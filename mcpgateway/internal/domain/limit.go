@@ -8,8 +8,7 @@ import (
 )
 
 const (
-	principalTypeAgent            = "agent"
-	principalTypeExternalWorkload = "external_workload"
+	principalTypeAgent = "agent"
 	// limitSweepInterval は窓を過ぎた回数を忘れる間隔である。
 	limitSweepInterval = time.Minute
 )
@@ -27,12 +26,8 @@ type Principal struct {
 
 // LimitSubject は上限の単位の値を、回数の上限の表に従って導く (REQ-MCPGATEWAY-021)。
 func (p Principal) LimitSubject() rules.LimitSubject {
-	switch p.Type {
-	case principalTypeAgent:
+	if p.Type == principalTypeAgent {
 		return rules.LimitSubject{AgentID: p.AgentID}
-	case principalTypeExternalWorkload:
-		// 外部ワークロードは自律して振る舞う主体なので、Agent の単位をその不透明な主体で数える。
-		return rules.LimitSubject{AgentID: p.Subject}
 	}
 	subject := rules.LimitSubject{UserID: p.Subject, AgentID: p.AgentID}
 	if subject.AgentID == "" && len(p.AgentChain) > 0 {

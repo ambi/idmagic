@@ -78,12 +78,77 @@ op CreateWagProvider(@body body: IdMagic.Contract.WagProviderCreateRequest): Wag
 @get
 op GetWagProvider(@path provider_id: string): WagProviderSuccess | WagProviderNotFoundResponse | WagAdminErrors;
 
-@doc("管理者が WAG 発行元の公開鍵、発行ポリシーまたは有効性を更新する。")
+@doc("管理者が WAG 発行元の名前、公開鍵または有効性を更新する。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
 @TypeSpec.OpenAPI.operationId("UpdateWagProvider")
 @route("/api/admin/v1/workload-identity/wag-providers/{provider_id}")
 @patch
 op UpdateWagProvider(@path provider_id: string, @body body: IdMagic.Contract.WagProviderUpdateRequest): WagProviderSuccess | WagInvalidRequestResponse | WagProviderNotFoundResponse | WagAdminWriteErrors;
+
+model WagAgentLinksSuccess {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.WagAgentLinkListResponse;
+}
+
+model WagAgentLinkSuccess {
+  @statusCode statusCode: 200;
+  @body body: IdMagic.Contract.WagAgentLinkResponse;
+}
+
+model WagAgentLinkCreatedResponse {
+  @statusCode statusCode: 201;
+  @body body: IdMagic.Contract.WagAgentLinkResponse;
+}
+
+model WagAgentLinkDeletedResponse {
+  @statusCode statusCode: 204;
+}
+
+model WagAgentLinkNotFoundResponse {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WagAgentLinkNotFoundError;
+}
+
+model WagAgentLinkConflictResponse {
+  @statusCode statusCode: 409;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WagAgentLinkConflictError;
+}
+
+model WagAgentLinkAgentNotFoundResponse {
+  @statusCode statusCode: 422;
+  @header contentType: "application/problem+json";
+  @body body: IdMagic.Contract.WagAgentLinkAgentNotFoundError;
+}
+
+@doc("管理者が、WAG の外部主体と Agent の対応付けを一覧する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:read"])
+@TypeSpec.OpenAPI.operationId("ListWagAgentLinks")
+@route("/api/admin/v1/workload-identity/wag-agent-links")
+@get
+op ListWagAgentLinks(@query provider_id?: string, @query agent_id?: string): WagAgentLinksSuccess | WagAdminErrors;
+
+@doc("管理者が、WAG の外部主体を登録済みの Agent に対応付ける。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("CreateWagAgentLink")
+@route("/api/admin/v1/workload-identity/wag-agent-links")
+@post
+op CreateWagAgentLink(@body body: IdMagic.Contract.WagAgentLinkCreateRequest): WagAgentLinkCreatedResponse | WagInvalidRequestResponse | WagProviderNotFoundResponse | WagAgentLinkConflictResponse | WagAgentLinkAgentNotFoundResponse | WagAdminWriteErrors;
+
+@doc("管理者が、WAG の対応付けの対応先か有効性を更新する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("UpdateWagAgentLink")
+@route("/api/admin/v1/workload-identity/wag-agent-links/{link_id}")
+@patch
+op UpdateWagAgentLink(@path link_id: string, @body body: IdMagic.Contract.WagAgentLinkUpdateRequest): WagAgentLinkSuccess | WagInvalidRequestResponse | WagAgentLinkNotFoundResponse | WagAgentLinkAgentNotFoundResponse | WagAdminWriteErrors;
+
+@doc("管理者が、WAG の対応付けを削除する。")
+@TypeSpec.OpenAPI.extension("x-api-token-scopes", #["workload-identity:write"])
+@TypeSpec.OpenAPI.operationId("DeleteWagAgentLink")
+@route("/api/admin/v1/workload-identity/wag-agent-links/{link_id}")
+@delete
+op DeleteWagAgentLink(@path link_id: string): WagAgentLinkDeletedResponse | WagAgentLinkNotFoundResponse | WagAdminWriteErrors;
 
 model UpdateAgentWorkloadBindingSuccess_200 {
   @statusCode statusCode: 200;

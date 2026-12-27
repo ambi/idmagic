@@ -61,8 +61,6 @@ const PAGE_TITLES_JA: Record<string, string> = {
   'admin-mcp-resource-server-edit': `MCP サーバーを編集 | ${ADMIN}`,
   'admin-cross-app-access-new-issue': `発行の許可を追加 | ${ADMIN}`,
   'admin-cross-app-access-new-redeem': `受け入れの許可を追加 | ${ADMIN}`,
-  'admin-wag-providers': `WAG 発行元 | ${ADMIN}`,
-  'admin-wag-provider-create': `WAG 発行元の登録 | ${ADMIN}`,
   'admin-wag-provider-detail': `WAG 発行元の詳細 | ${ADMIN}`,
   'admin-wag-provider-edit': `WAG 発行元の編集 | ${ADMIN}`,
   'admin-workload-identity': `ワークロード ID 発行元 | ${ADMIN}`,
@@ -124,8 +122,6 @@ const PAGE_TITLES_JA: Record<string, string> = {
 const PAGE_TITLES_EN: Record<string, string> = {
   ...Object.fromEntries(Object.keys(PAGE_TITLES_JA).map((kind) => [kind, `${kind} | ${BRAND}`])),
   ...navTitles(adminNavPageLabels('en'), `${BRAND} Admin Console`),
-  'admin-wag-providers': `WAG providers | ${BRAND} Admin Console`,
-  'admin-wag-provider-create': `Register WAG provider | ${BRAND} Admin Console`,
   'admin-wag-provider-detail': `WAG provider details | ${BRAND} Admin Console`,
   'admin-wag-provider-edit': `Edit WAG provider | ${BRAND} Admin Console`,
   'admin-directory-delegated-authentication': `Delegated authentication | ${BRAND} Admin Console`,

@@ -262,7 +262,9 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-124 | Spoofing | 他テナントの発行元の署名鍵か他テナント宛ての WAG で、入口のテナントが保護する MCP リソースへの資格情報が発行される | OAuth2, WorkloadIdentity | REQ-WORKLOADIDENTITY-021、REQ-OAUTH2-110 | `covered` |
 | THREAT-125 | Spoofing | 同じ WAG が複数回受理されるか、無効になった発行元の判断が発行に使われる | OAuth2, WorkloadIdentity | REQ-OAUTH2-111 | `covered` |
 | THREAT-126 | Elevation of privilege | WAG の署名検証用の外向き接続で内部サービスに到達するか、同じ issuer に属する別の顧客の WAG を受理する | WorkloadIdentity | REQ-WORKLOADIDENTITY-022、REQ-WORKLOADIDENTITY-023 | `covered` |
-| THREAT-127 | Elevation of privilege | 外部ワークロードが、割り当てのない操作、別の発行ポリシーへの割り当て、または無効化や変更後の発行元の判断で、Gateway を通じて MCP の操作を実行するか、人の承認やトークン交換の権限を得る | OAuth2, AccessControl, WorkloadIdentity | REQ-OAUTH2-114、REQ-OAUTH2-115、REQ-WORKLOADIDENTITY-020 | `covered` |
+| THREAT-127 | Elevation of privilege | 外部の基盤で動くエージェントが、対応先の Agent に割り当てのない操作、または無効化や変更後の発行元と対応付けの判断で、Gateway を通じて MCP の操作を実行するか、人の承認やトークン交換の権限を得る | OAuth2, AccessControl, WorkloadIdentity | REQ-OAUTH2-110、REQ-OAUTH2-114、REQ-OAUTH2-115、REQ-WORKLOADIDENTITY-028 | `covered` |
+| THREAT-148 | Elevation of privilege | 個別に止めた外部の主体か、複数の条件に一致する主体が、別の対応付けの Agent として発行を受ける | WorkloadIdentity, OAuth2 | REQ-WORKLOADIDENTITY-029 | `covered` |
+| THREAT-149 | Elevation of privilege | 停止した Agent、所有者のいない Agent、ガードレールを超える Agent に対応付けた外部の主体が、WAG の経路で発行を受ける | OAuth2 | REQ-OAUTH2-146 | `covered` |
 | THREAT-130 | Elevation of privilege | 公開クライアントの Agent（CIMD の AI クライアント）の `client_id` を名乗り、割当のないユーザーがトークンを得るか、Agent に割り当てていない MCP サーバーか `resource` のない要求でトークンを得る。ユーザーのサインインなしに Agent の ID でトークンを得る。割当を取り消した後も発行済みのトークンを使い続ける | IdManagement, OAuth2 | REQ-OAUTH2-122、REQ-OAUTH2-055: 発行と使用時に、有効な MCP サーバーへのユーザーと Agent の両方の段階を確かめ、公開クライアントをユーザーのサインインを経るグラントに限り、読み取りの失敗では拒否する | `covered` |
 | THREAT-128 | Elevation of privilege | 管理者がアプリケーションを無効にするか割り当てを外した後も、利用者の発行済みのアクセストークンとリフレッシュトークンが、Gateway とリソースサーバーを通り続ける | Application, OAuth2 | REQ-APPLICATION-022、REQ-OAUTH2-116 | `covered` |
 | THREAT-066 | Tampering | 取り込みが読み取り専用属性や未対応の操作で内部状態を壊す | Sourcing | REQ-SOURCING-004、RFC7644-PATCH | `covered` |

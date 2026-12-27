@@ -1193,11 +1193,27 @@ CREATE TABLE workload_wag_providers (
     audience_tenant TEXT NOT NULL DEFAULT '',
     jwks JSONB NOT NULL,
     jwks_uri TEXT NOT NULL DEFAULT '',
-    policies JSONB NOT NULL,
+    identity_claim TEXT NOT NULL CHECK (char_length(identity_claim) BETWEEN 1 AND 100),
     enabled BOOLEAN NOT NULL DEFAULT TRUE,
     revision BIGINT NOT NULL DEFAULT 1
 );
 CREATE INDEX workload_wag_providers_tenant_issuer_idx ON workload_wag_providers (tenant_id, issuer);
+
+CREATE TABLE workload_wag_agent_links (
+    id UUID PRIMARY KEY,
+    tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
+    provider_id UUID NOT NULL REFERENCES workload_wag_providers(id) ON DELETE CASCADE,
+    agent_id UUID REFERENCES agents(id) ON DELETE SET NULL,
+    subject TEXT CHECK (octet_length(subject) BETWEEN 1 AND 1024),
+    claims JSONB,
+    match_key TEXT NOT NULL CHECK (octet_length(match_key) = 43),
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT workload_wag_agent_links_provider_match_key UNIQUE (provider_id, match_key),
+    CONSTRAINT workload_wag_agent_links_subject_or_claims CHECK ((subject IS NULL) <> (claims IS NULL))
+);
+CREATE INDEX workload_wag_agent_links_agent_idx ON workload_wag_agent_links (agent_id);
 
 CREATE TABLE workload_wag_redemptions (
     tenant_id UUID NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,

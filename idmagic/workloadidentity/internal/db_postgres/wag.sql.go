@@ -8,10 +8,81 @@ package db_postgres
 import (
 	"context"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advanceWAGProviderRevision = `-- name: AdvanceWAGProviderRevision :execrows
+UPDATE workload_wag_providers SET revision = revision + 1 WHERE tenant_id = $1 AND id = $2
+`
+
+type AdvanceWAGProviderRevisionParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) AdvanceWAGProviderRevision(ctx context.Context, arg AdvanceWAGProviderRevisionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceWAGProviderRevision, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const advanceWAGProviderRevisionByLink = `-- name: AdvanceWAGProviderRevisionByLink :execrows
+UPDATE workload_wag_providers SET revision = revision + 1
+WHERE id = (SELECT l.provider_id FROM workload_wag_agent_links AS l WHERE l.tenant_id = $1 AND l.id = $2)
+`
+
+type AdvanceWAGProviderRevisionByLinkParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) AdvanceWAGProviderRevisionByLink(ctx context.Context, arg AdvanceWAGProviderRevisionByLinkParams) (int64, error) {
+	result, err := q.db.Exec(ctx, advanceWAGProviderRevisionByLink, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const createWAGAgentLink = `-- name: CreateWAGAgentLink :exec
+INSERT INTO workload_wag_agent_links (id, tenant_id, provider_id, agent_id, subject, claims, match_key, enabled, created_at, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+`
+
+type CreateWAGAgentLinkParams struct {
+	ID         string
+	TenantID   string
+	ProviderID string
+	AgentID    pgtype.UUID
+	Subject    pgtype.Text
+	Claims     []byte
+	MatchKey   string
+	Enabled    bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) CreateWAGAgentLink(ctx context.Context, arg CreateWAGAgentLinkParams) error {
+	_, err := q.db.Exec(ctx, createWAGAgentLink,
+		arg.ID,
+		arg.TenantID,
+		arg.ProviderID,
+		arg.AgentID,
+		arg.Subject,
+		arg.Claims,
+		arg.MatchKey,
+		arg.Enabled,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const createWAGProvider = `-- name: CreateWAGProvider :exec
-INSERT INTO workload_wag_providers (id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision)
+INSERT INTO workload_wag_providers (id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, identity_claim, enabled, revision)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 `
 
@@ -25,7 +96,7 @@ type CreateWAGProviderParams struct {
 	AudienceTenant  string
 	Jwks            []byte
 	JwksUri         string
-	Policies        []byte
+	IdentityClaim   string
 	Enabled         bool
 	Revision        int64
 }
@@ -41,7 +112,7 @@ func (q *Queries) CreateWAGProvider(ctx context.Context, arg CreateWAGProviderPa
 		arg.AudienceTenant,
 		arg.Jwks,
 		arg.JwksUri,
-		arg.Policies,
+		arg.IdentityClaim,
 		arg.Enabled,
 		arg.Revision,
 	)
@@ -71,6 +142,33 @@ func (q *Queries) DeleteExpiredWAGRedemptions(ctx context.Context, arg DeleteExp
 	return result.RowsAffected(), nil
 }
 
+const deleteWAGAgentLink = `-- name: DeleteWAGAgentLink :one
+DELETE FROM workload_wag_agent_links WHERE tenant_id = $1 AND id = $2 RETURNING id, tenant_id, provider_id, agent_id, subject, claims, match_key, enabled, created_at, updated_at
+`
+
+type DeleteWAGAgentLinkParams struct {
+	TenantID string
+	ID       string
+}
+
+func (q *Queries) DeleteWAGAgentLink(ctx context.Context, arg DeleteWAGAgentLinkParams) (*WorkloadWagAgentLink, error) {
+	row := q.db.QueryRow(ctx, deleteWAGAgentLink, arg.TenantID, arg.ID)
+	var i WorkloadWagAgentLink
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ProviderID,
+		&i.AgentID,
+		&i.Subject,
+		&i.Claims,
+		&i.MatchKey,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
 const ensureWAGSettings = `-- name: EnsureWAGSettings :exec
 INSERT INTO workload_wag_settings (tenant_id) VALUES ($1) ON CONFLICT DO NOTHING
 `
@@ -81,7 +179,7 @@ func (q *Queries) EnsureWAGSettings(ctx context.Context, tenantID string) error 
 }
 
 const findWAGProvider = `-- name: FindWAGProvider :one
-SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, identity_claim, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2
 `
 
 type FindWAGProviderParams struct {
@@ -102,7 +200,7 @@ func (q *Queries) FindWAGProvider(ctx context.Context, arg FindWAGProviderParams
 		&i.AudienceTenant,
 		&i.Jwks,
 		&i.JwksUri,
-		&i.Policies,
+		&i.IdentityClaim,
 		&i.Enabled,
 		&i.Revision,
 	)
@@ -110,7 +208,7 @@ func (q *Queries) FindWAGProvider(ctx context.Context, arg FindWAGProviderParams
 }
 
 const findWAGProvidersByIssuer = `-- name: FindWAGProvidersByIssuer :many
-SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND issuer = $2 ORDER BY id
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, identity_claim, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND issuer = $2 ORDER BY id
 `
 
 type FindWAGProvidersByIssuerParams struct {
@@ -137,7 +235,7 @@ func (q *Queries) FindWAGProvidersByIssuer(ctx context.Context, arg FindWAGProvi
 			&i.AudienceTenant,
 			&i.Jwks,
 			&i.JwksUri,
-			&i.Policies,
+			&i.IdentityClaim,
 			&i.Enabled,
 			&i.Revision,
 		); err != nil {
@@ -162,8 +260,95 @@ func (q *Queries) GetWAGSettings(ctx context.Context, tenantID string) (*Workloa
 	return &i, err
 }
 
+const listWAGAgentLinks = `-- name: ListWAGAgentLinks :many
+SELECT id, tenant_id, provider_id, agent_id, subject, claims, match_key, enabled, created_at, updated_at FROM workload_wag_agent_links
+WHERE tenant_id = $1
+    AND ($2::uuid IS NULL OR provider_id = $2)
+    AND ($3::uuid IS NULL OR agent_id = $3)
+ORDER BY created_at, id
+`
+
+type ListWAGAgentLinksParams struct {
+	TenantID   string
+	ProviderID pgtype.UUID
+	AgentID    pgtype.UUID
+}
+
+func (q *Queries) ListWAGAgentLinks(ctx context.Context, arg ListWAGAgentLinksParams) ([]*WorkloadWagAgentLink, error) {
+	rows, err := q.db.Query(ctx, listWAGAgentLinks, arg.TenantID, arg.ProviderID, arg.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkloadWagAgentLink
+	for rows.Next() {
+		var i WorkloadWagAgentLink
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ProviderID,
+			&i.AgentID,
+			&i.Subject,
+			&i.Claims,
+			&i.MatchKey,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listWAGAgentLinksForSubject = `-- name: ListWAGAgentLinksForSubject :many
+SELECT id, tenant_id, provider_id, agent_id, subject, claims, match_key, enabled, created_at, updated_at FROM workload_wag_agent_links
+WHERE tenant_id = $1 AND provider_id = $2 AND (subject = $3::text OR claims IS NOT NULL)
+`
+
+type ListWAGAgentLinksForSubjectParams struct {
+	TenantID        string
+	ProviderID      string
+	ExternalSubject string
+}
+
+func (q *Queries) ListWAGAgentLinksForSubject(ctx context.Context, arg ListWAGAgentLinksForSubjectParams) ([]*WorkloadWagAgentLink, error) {
+	rows, err := q.db.Query(ctx, listWAGAgentLinksForSubject, arg.TenantID, arg.ProviderID, arg.ExternalSubject)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []*WorkloadWagAgentLink
+	for rows.Next() {
+		var i WorkloadWagAgentLink
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ProviderID,
+			&i.AgentID,
+			&i.Subject,
+			&i.Claims,
+			&i.MatchKey,
+			&i.Enabled,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, &i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWAGProviders = `-- name: ListWAGProviders :many
-SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 ORDER BY id
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, identity_claim, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 ORDER BY id
 `
 
 func (q *Queries) ListWAGProviders(ctx context.Context, tenantID string) ([]*WorkloadWagProvider, error) {
@@ -185,7 +370,7 @@ func (q *Queries) ListWAGProviders(ctx context.Context, tenantID string) ([]*Wor
 			&i.AudienceTenant,
 			&i.Jwks,
 			&i.JwksUri,
-			&i.Policies,
+			&i.IdentityClaim,
 			&i.Enabled,
 			&i.Revision,
 		); err != nil {
@@ -257,7 +442,7 @@ func (q *Queries) SetWAGSettings(ctx context.Context, arg SetWAGSettingsParams) 
 }
 
 const shareWAGProvider = `-- name: ShareWAGProvider :one
-SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, policies, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2 FOR SHARE
+SELECT id, tenant_id, name, issuer, profile, issuer_partition, audience_tenant, jwks, jwks_uri, identity_claim, enabled, revision FROM workload_wag_providers WHERE tenant_id = $1 AND id = $2 FOR SHARE
 `
 
 type ShareWAGProviderParams struct {
@@ -278,7 +463,7 @@ func (q *Queries) ShareWAGProvider(ctx context.Context, arg ShareWAGProviderPara
 		&i.AudienceTenant,
 		&i.Jwks,
 		&i.JwksUri,
-		&i.Policies,
+		&i.IdentityClaim,
 		&i.Enabled,
 		&i.Revision,
 	)
@@ -296,17 +481,55 @@ func (q *Queries) ShareWAGSettings(ctx context.Context, tenantID string) (*Workl
 	return &i, err
 }
 
+const updateWAGAgentLink = `-- name: UpdateWAGAgentLink :one
+UPDATE workload_wag_agent_links
+SET agent_id = COALESCE($4, agent_id), enabled = COALESCE($5, enabled), updated_at = $3
+WHERE tenant_id = $1 AND id = $2
+RETURNING id, tenant_id, provider_id, agent_id, subject, claims, match_key, enabled, created_at, updated_at
+`
+
+type UpdateWAGAgentLinkParams struct {
+	TenantID  string
+	ID        string
+	UpdatedAt time.Time
+	AgentID   pgtype.UUID
+	Enabled   pgtype.Bool
+}
+
+func (q *Queries) UpdateWAGAgentLink(ctx context.Context, arg UpdateWAGAgentLinkParams) (*WorkloadWagAgentLink, error) {
+	row := q.db.QueryRow(ctx, updateWAGAgentLink,
+		arg.TenantID,
+		arg.ID,
+		arg.UpdatedAt,
+		arg.AgentID,
+		arg.Enabled,
+	)
+	var i WorkloadWagAgentLink
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ProviderID,
+		&i.AgentID,
+		&i.Subject,
+		&i.Claims,
+		&i.MatchKey,
+		&i.Enabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return &i, err
+}
+
 const updateWAGProvider = `-- name: UpdateWAGProvider :execrows
 UPDATE workload_wag_providers
-SET name = $1, jwks = $2, jwks_uri = $3, policies = $4, enabled = $5, revision = revision + 1
-WHERE tenant_id = $6 AND id = $7 AND revision = $8
+SET name = $1, jwks = $2, jwks_uri = $3, enabled = $4, revision = revision + 1
+WHERE tenant_id = $5 AND id = $6 AND revision = $7
 `
 
 type UpdateWAGProviderParams struct {
 	Name     string
 	Jwks     []byte
 	JwksUri  string
-	Policies []byte
 	Enabled  bool
 	TenantID string
 	ID       string
@@ -318,7 +541,6 @@ func (q *Queries) UpdateWAGProvider(ctx context.Context, arg UpdateWAGProviderPa
 		arg.Name,
 		arg.Jwks,
 		arg.JwksUri,
-		arg.Policies,
 		arg.Enabled,
 		arg.TenantID,
 		arg.ID,

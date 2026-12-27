@@ -4,6 +4,7 @@ import type { WorkloadTrustBundle } from '../../types'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
+import { wagDictionary } from './Wag.i18n'
 import { AdminWorkloadTrustBundleCreatePage } from './AdminWorkloadTrustBundleCreatePage'
 import { AdminWorkloadTrustBundleEditPage } from './AdminWorkloadTrustBundleEditPage'
 
@@ -147,6 +148,27 @@ describe('AdminWorkloadTrustBundleCreatePage', () => {
     expect(screen.getByLabelText(t.nameLabel)).toHaveValue('')
   })
 
+  //spec:covers REQ-WORKLOADIDENTITY-024: 一つの登録画面で種類を選ばせ、WAG の種類ではその入力欄だけを示し、戻すと元の入力欄を示す。
+  it('offers every issuer kind and shows only the fields of the chosen one', async () => {
+    const wag = wagDictionary.en
+    await renderWithRouter(<AdminWorkloadTrustBundleCreatePage csrfToken="csrf" />)
+    const chooseKind = async (name: string) => {
+      fireEvent.click(screen.getByRole('combobox', { name: t.profileLabel }))
+      const option = await screen.findByRole('option', { name })
+      fireEvent.pointerDown(option)
+      fireEvent.click(option)
+    }
+    await chooseKind(wag.claude)
+    expect(await screen.findByText(wag.claudeHelp)).toBeInTheDocument()
+    expect(screen.queryByLabelText(t.trustDomainLabel)).toBeNull()
+    expect(screen.queryByText(t.templateLabel)).toBeNull()
+    await chooseKind(wag.generic)
+    expect(await screen.findByLabelText(wag.identityClaim)).toBeInTheDocument()
+    await chooseKind(t.profileOidc)
+    expect(await screen.findByLabelText(t.trustDomainLabel)).toBeInTheDocument()
+    expect(screen.queryByLabelText(wag.identityClaim)).toBeNull()
+  })
+
   it('registers a SPIFFE bundle without an issuer, which the profile makes optional', async () => {
     const fetchMock = mock((_url: string, _init: RequestInit) =>
       Promise.resolve(response(201, { ...bundle, profile: 'spiffe', issuer: undefined })),
@@ -266,7 +288,7 @@ describe('AdminWorkloadTrustBundleEditPage', () => {
       <AdminWorkloadTrustBundleEditPage csrfToken="csrf" trustBundle={bundle} />,
     )
 
-    expect(screen.getByRole('combobox', { name: t.profileLabel })).toBeDisabled()
+    expect(screen.queryByRole('combobox', { name: t.profileLabel })).toBeNull()
     expect(screen.getByLabelText(t.issuerLabel)).toBeDisabled()
     expect(screen.getByLabelText(t.trustDomainLabel)).toBeDisabled()
     expect(screen.getByLabelText(t.nameLabel)).not.toBeDisabled()

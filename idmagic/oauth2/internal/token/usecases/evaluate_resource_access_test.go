@@ -415,29 +415,16 @@ func TestEvaluationAuditNamesThePrincipals(t *testing.T) {
 	}
 }
 
-//spec:covers REQ-OAUTH2-115: 外部ワークロードは発行ポリシーを主体にし、利用者や Agent として記録しない
-func TestEvaluationAuditNamesTheExternalWorkloadAndPolicy(t *testing.T) {
-	token := &oauthports.IntrospectionResult{
-		JTI: "j", Sub: "wag:opaque", PrincipalType: oauthdomain.PrincipalTypeExternalWorkload,
-		WAG: &oauthdomain.WAGIssuance{ProviderID: "p1", PolicyID: "pol1", ProviderRevision: 3},
-	}
+//spec:covers REQ-OAUTH2-115: WAG から発行したトークンの評価は Agent を主体にし、外部主体と発行の根拠も監査に残す
+func TestEvaluationAuditNamesTheLinkedAgentAndExternalSubject(t *testing.T) {
+	token := wagAgentToken("wag:opaque")
 	subject, actors, resolved, err := principalsFromToken(context.Background(), ResourceAccessDeps{}, "t1", token)
-	if err != nil || !resolved || subject.Type != oauthdomain.PrincipalTypeWAGPolicy || subject.ID != "p1/pol1" || len(actors) != 0 {
+	if err != nil || !resolved || subject != (accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeAgent, ID: "A1"}) || len(actors) != 0 {
 		t.Fatalf("subject=%+v actors=%v resolved=%v err=%v", subject, actors, resolved, err)
 	}
 	audit := newEvaluationAudit(token, subject, actors)
-	if audit.userID != "" || audit.agentID != "" || audit.externalSubject != "wag:opaque" || audit.wagProviderID != "p1" || audit.wagPolicyID != "pol1" {
+	if audit.userID != "" || audit.agentID != "A1" || audit.externalSubject != "wag:opaque" || audit.wagProviderID != "p1" || audit.wagAgentLinkID != "l1" {
 		t.Fatalf("audit = %+v", audit)
-	}
-	for name, change := range map[string]func(*oauthports.IntrospectionResult){
-		"no issuance": func(r *oauthports.IntrospectionResult) { r.WAG = nil },
-		"act":         func(r *oauthports.IntrospectionResult) { r.Act = map[string]any{"sub": "someone"} },
-	} {
-		unresolved := *token
-		change(&unresolved)
-		if _, _, resolved, err := principalsFromToken(context.Background(), ResourceAccessDeps{}, "t1", &unresolved); resolved || err != nil {
-			t.Fatalf("%s: resolved=%v err=%v", name, resolved, err)
-		}
 	}
 }
 

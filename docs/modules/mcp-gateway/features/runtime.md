@@ -153,10 +153,10 @@ rules:
 
 `by` の単位の値は、ゲートウェイが検証したトークンのクレームから導く。
 
-| `by` の単位 | `principal_type` が `agent` | `principal_type` が `external_workload` | それ以外 |
-| --- | --- | --- | --- |
-| `agent` | `agent_id` | `sub` | `agent_id`、なければ `agent_chain` の先頭。どちらもなければ値がない |
-| `user` | 値がない | 値がない | `sub` |
+| `by` の単位 | `principal_type` が `agent` | それ以外 |
+| --- | --- | --- |
+| `agent` | `agent_id` | `agent_id`、なければ `agent_chain` の先頭。どちらもなければ値がない |
+| `user` | 値がない | `sub` |
 
 単位の値がない呼び出しには、その上限を適用しない。
 

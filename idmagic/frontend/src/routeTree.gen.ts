@@ -94,7 +94,6 @@ import { Route as AdminUsersImportRouteImport } from './routes/admin/users_/impo
 import { Route as AdminUsersNewRouteImport } from './routes/admin/users_/new'
 import { Route as AdminWorkloadIdentityTrustBundleIdRouteImport } from './routes/admin/workload-identity_/$trustBundleId'
 import { Route as AdminWorkloadIdentityNewRouteImport } from './routes/admin/workload-identity_/new'
-import { Route as AdminWorkloadIdentityWagProvidersRouteImport } from './routes/admin/workload-identity_/wag-providers'
 import { Route as SystemTenantsRealmRouteImport } from './routes/system/tenants_/$realm'
 import { Route as AdminAgentsAgentIdIndexRouteImport } from './routes/admin/agents_/$agentId.index'
 import { Route as AdminAgentsAgentIdCredentialsRouteImport } from './routes/admin/agents_/$agentId.credentials'
@@ -121,7 +120,6 @@ import { Route as AdminUsersIdEditRouteImport } from './routes/admin/users_/$id.
 import { Route as AdminWorkloadIdentityTrustBundleIdIndexRouteImport } from './routes/admin/workload-identity_/$trustBundleId.index'
 import { Route as AdminWorkloadIdentityTrustBundleIdEditRouteImport } from './routes/admin/workload-identity_/$trustBundleId.edit'
 import { Route as AdminWorkloadIdentityWagProvidersProviderIdRouteImport } from './routes/admin/workload-identity_/wag-providers_.$providerId'
-import { Route as AdminWorkloadIdentityWagProvidersNewRouteImport } from './routes/admin/workload-identity_/wag-providers_.new'
 import { Route as SystemTenantsRealmIndexRouteImport } from './routes/system/tenants_/$realm.index'
 import { Route as SystemTenantsRealmEditRouteImport } from './routes/system/tenants_/$realm.edit'
 import { Route as SystemTenantsRealmEndpointStyleRouteImport } from './routes/system/tenants_/$realm.endpoint-style'
@@ -575,12 +573,6 @@ const AdminWorkloadIdentityNewRoute =
     path: '/workload-identity/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
-const AdminWorkloadIdentityWagProvidersRoute =
-  AdminWorkloadIdentityWagProvidersRouteImport.update({
-    id: '/workload-identity_/wag-providers',
-    path: '/workload-identity/wag-providers',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
 const SystemTenantsRealmRoute = SystemTenantsRealmRouteImport.update({
   id: '/tenants_/$realm',
   path: '/tenants/$realm',
@@ -728,12 +720,6 @@ const AdminWorkloadIdentityWagProvidersProviderIdRoute =
   AdminWorkloadIdentityWagProvidersProviderIdRouteImport.update({
     id: '/workload-identity_/wag-providers_/$providerId',
     path: '/workload-identity/wag-providers/$providerId',
-    getParentRoute: () => AdminRouteRoute,
-  } as any)
-const AdminWorkloadIdentityWagProvidersNewRoute =
-  AdminWorkloadIdentityWagProvidersNewRouteImport.update({
-    id: '/workload-identity_/wag-providers_/new',
-    path: '/workload-identity/wag-providers/new',
     getParentRoute: () => AdminRouteRoute,
   } as any)
 const SystemTenantsRealmIndexRoute = SystemTenantsRealmIndexRouteImport.update({
@@ -903,7 +889,6 @@ export interface FileRoutesByFullPath {
   '/admin/users/new': typeof AdminUsersNewRoute
   '/admin/workload-identity/$trustBundleId': typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   '/admin/workload-identity/new': typeof AdminWorkloadIdentityNewRoute
-  '/admin/workload-identity/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
   '/system/tenants/$realm': typeof SystemTenantsRealmRouteWithChildren
   '/account/profile/': typeof AccountProfileIndexRoute
   '/admin/agents/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
@@ -924,7 +909,6 @@ export interface FileRoutesByFullPath {
   '/admin/users/$id/edit': typeof AdminUsersIdEditRoute
   '/admin/workload-identity/$trustBundleId/edit': typeof AdminWorkloadIdentityTrustBundleIdEditRoute
   '/admin/workload-identity/wag-providers/$providerId': typeof AdminWorkloadIdentityWagProvidersProviderIdRoute
-  '/admin/workload-identity/wag-providers/new': typeof AdminWorkloadIdentityWagProvidersNewRoute
   '/system/tenants/$realm/edit': typeof SystemTenantsRealmEditRoute
   '/system/tenants/$realm/endpoint-style': typeof SystemTenantsRealmEndpointStyleRoute
   '/system/tenants/$realm/quota': typeof SystemTenantsRealmQuotaRoute
@@ -1023,7 +1007,6 @@ export interface FileRoutesByTo {
   '/admin/users/import': typeof AdminUsersImportRoute
   '/admin/users/new': typeof AdminUsersNewRoute
   '/admin/workload-identity/new': typeof AdminWorkloadIdentityNewRoute
-  '/admin/workload-identity/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
   '/admin/agents/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
   '/admin/agents/$agentId/edit': typeof AdminAgentsAgentIdEditRoute
   '/admin/agents/$agentId/resources': typeof AdminAgentsAgentIdResourcesRoute
@@ -1041,7 +1024,6 @@ export interface FileRoutesByTo {
   '/admin/users/$id/edit': typeof AdminUsersIdEditRoute
   '/admin/workload-identity/$trustBundleId/edit': typeof AdminWorkloadIdentityTrustBundleIdEditRoute
   '/admin/workload-identity/wag-providers/$providerId': typeof AdminWorkloadIdentityWagProvidersProviderIdRoute
-  '/admin/workload-identity/wag-providers/new': typeof AdminWorkloadIdentityWagProvidersNewRoute
   '/system/tenants/$realm/edit': typeof SystemTenantsRealmEditRoute
   '/system/tenants/$realm/endpoint-style': typeof SystemTenantsRealmEndpointStyleRoute
   '/system/tenants/$realm/quota': typeof SystemTenantsRealmQuotaRoute
@@ -1150,7 +1132,6 @@ export interface FileRoutesById {
   '/admin/users_/new': typeof AdminUsersNewRoute
   '/admin/workload-identity_/$trustBundleId': typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   '/admin/workload-identity_/new': typeof AdminWorkloadIdentityNewRoute
-  '/admin/workload-identity_/wag-providers': typeof AdminWorkloadIdentityWagProvidersRoute
   '/system/tenants_/$realm': typeof SystemTenantsRealmRouteWithChildren
   '/account/profile_/': typeof AccountProfileIndexRoute
   '/admin/agents_/$agentId/credentials': typeof AdminAgentsAgentIdCredentialsRoute
@@ -1171,7 +1152,6 @@ export interface FileRoutesById {
   '/admin/users_/$id/edit': typeof AdminUsersIdEditRoute
   '/admin/workload-identity_/$trustBundleId/edit': typeof AdminWorkloadIdentityTrustBundleIdEditRoute
   '/admin/workload-identity_/wag-providers_/$providerId': typeof AdminWorkloadIdentityWagProvidersProviderIdRoute
-  '/admin/workload-identity_/wag-providers_/new': typeof AdminWorkloadIdentityWagProvidersNewRoute
   '/system/tenants_/$realm/edit': typeof SystemTenantsRealmEditRoute
   '/system/tenants_/$realm/endpoint-style': typeof SystemTenantsRealmEndpointStyleRoute
   '/system/tenants_/$realm/quota': typeof SystemTenantsRealmQuotaRoute
@@ -1281,7 +1261,6 @@ export interface FileRouteTypes {
     | '/admin/users/new'
     | '/admin/workload-identity/$trustBundleId'
     | '/admin/workload-identity/new'
-    | '/admin/workload-identity/wag-providers'
     | '/system/tenants/$realm'
     | '/account/profile/'
     | '/admin/agents/$agentId/credentials'
@@ -1302,7 +1281,6 @@ export interface FileRouteTypes {
     | '/admin/users/$id/edit'
     | '/admin/workload-identity/$trustBundleId/edit'
     | '/admin/workload-identity/wag-providers/$providerId'
-    | '/admin/workload-identity/wag-providers/new'
     | '/system/tenants/$realm/edit'
     | '/system/tenants/$realm/endpoint-style'
     | '/system/tenants/$realm/quota'
@@ -1401,7 +1379,6 @@ export interface FileRouteTypes {
     | '/admin/users/import'
     | '/admin/users/new'
     | '/admin/workload-identity/new'
-    | '/admin/workload-identity/wag-providers'
     | '/admin/agents/$agentId/credentials'
     | '/admin/agents/$agentId/edit'
     | '/admin/agents/$agentId/resources'
@@ -1419,7 +1396,6 @@ export interface FileRouteTypes {
     | '/admin/users/$id/edit'
     | '/admin/workload-identity/$trustBundleId/edit'
     | '/admin/workload-identity/wag-providers/$providerId'
-    | '/admin/workload-identity/wag-providers/new'
     | '/system/tenants/$realm/edit'
     | '/system/tenants/$realm/endpoint-style'
     | '/system/tenants/$realm/quota'
@@ -1527,7 +1503,6 @@ export interface FileRouteTypes {
     | '/admin/users_/new'
     | '/admin/workload-identity_/$trustBundleId'
     | '/admin/workload-identity_/new'
-    | '/admin/workload-identity_/wag-providers'
     | '/system/tenants_/$realm'
     | '/account/profile_/'
     | '/admin/agents_/$agentId/credentials'
@@ -1548,7 +1523,6 @@ export interface FileRouteTypes {
     | '/admin/users_/$id/edit'
     | '/admin/workload-identity_/$trustBundleId/edit'
     | '/admin/workload-identity_/wag-providers_/$providerId'
-    | '/admin/workload-identity_/wag-providers_/new'
     | '/system/tenants_/$realm/edit'
     | '/system/tenants_/$realm/endpoint-style'
     | '/system/tenants_/$realm/quota'
@@ -2186,13 +2160,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminWorkloadIdentityNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
-    '/admin/workload-identity_/wag-providers': {
-      id: '/admin/workload-identity_/wag-providers'
-      path: '/workload-identity/wag-providers'
-      fullPath: '/admin/workload-identity/wag-providers'
-      preLoaderRoute: typeof AdminWorkloadIdentityWagProvidersRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
     '/system/tenants_/$realm': {
       id: '/system/tenants_/$realm'
       path: '/tenants/$realm'
@@ -2373,13 +2340,6 @@ declare module '@tanstack/react-router' {
       path: '/workload-identity/wag-providers/$providerId'
       fullPath: '/admin/workload-identity/wag-providers/$providerId'
       preLoaderRoute: typeof AdminWorkloadIdentityWagProvidersProviderIdRouteImport
-      parentRoute: typeof AdminRouteRoute
-    }
-    '/admin/workload-identity_/wag-providers_/new': {
-      id: '/admin/workload-identity_/wag-providers_/new'
-      path: '/workload-identity/wag-providers/new'
-      fullPath: '/admin/workload-identity/wag-providers/new'
-      preLoaderRoute: typeof AdminWorkloadIdentityWagProvidersNewRouteImport
       parentRoute: typeof AdminRouteRoute
     }
     '/system/tenants_/$realm/': {
@@ -2706,7 +2666,6 @@ interface AdminRouteRouteChildren {
   AdminUsersNewRoute: typeof AdminUsersNewRoute
   AdminWorkloadIdentityTrustBundleIdRoute: typeof AdminWorkloadIdentityTrustBundleIdRouteWithChildren
   AdminWorkloadIdentityNewRoute: typeof AdminWorkloadIdentityNewRoute
-  AdminWorkloadIdentityWagProvidersRoute: typeof AdminWorkloadIdentityWagProvidersRoute
   AdminApplicationsEntraIdNewRoute: typeof AdminApplicationsEntraIdNewRoute
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute: typeof AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute
   AdminMcpResourceServersResourceServerIdAssignmentsRoute: typeof AdminMcpResourceServersResourceServerIdAssignmentsRoute
@@ -2716,7 +2675,6 @@ interface AdminRouteRouteChildren {
   AdminTenantAttributesNewRoute: typeof AdminTenantAttributesNewRoute
   AdminTenantGroup_attributesNewRoute: typeof AdminTenantGroup_attributesNewRoute
   AdminWorkloadIdentityWagProvidersProviderIdRoute: typeof AdminWorkloadIdentityWagProvidersProviderIdRoute
-  AdminWorkloadIdentityWagProvidersNewRoute: typeof AdminWorkloadIdentityWagProvidersNewRoute
   AdminMcpResourceServersResourceServerIdIndexRoute: typeof AdminMcpResourceServersResourceServerIdIndexRoute
   AdminApplicationsTemplatesTemplateIdNewRoute: typeof AdminApplicationsTemplatesTemplateIdNewRoute
   AdminWorkloadIdentityWagProvidersProviderIdEditRoute: typeof AdminWorkloadIdentityWagProvidersProviderIdEditRoute
@@ -2775,8 +2733,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminWorkloadIdentityTrustBundleIdRoute:
     AdminWorkloadIdentityTrustBundleIdRouteWithChildren,
   AdminWorkloadIdentityNewRoute: AdminWorkloadIdentityNewRoute,
-  AdminWorkloadIdentityWagProvidersRoute:
-    AdminWorkloadIdentityWagProvidersRoute,
   AdminApplicationsEntraIdNewRoute: AdminApplicationsEntraIdNewRoute,
   AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute:
     AdminDirectoryConnectorsConnectorIdDelegatedAuthenticationRoute,
@@ -2791,8 +2747,6 @@ const AdminRouteRouteChildren: AdminRouteRouteChildren = {
   AdminTenantGroup_attributesNewRoute: AdminTenantGroup_attributesNewRoute,
   AdminWorkloadIdentityWagProvidersProviderIdRoute:
     AdminWorkloadIdentityWagProvidersProviderIdRoute,
-  AdminWorkloadIdentityWagProvidersNewRoute:
-    AdminWorkloadIdentityWagProvidersNewRoute,
   AdminMcpResourceServersResourceServerIdIndexRoute:
     AdminMcpResourceServersResourceServerIdIndexRoute,
   AdminApplicationsTemplatesTemplateIdNewRoute:

@@ -18,7 +18,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | 利用者 | テナント管理者 |
 | 入口 | ワークロード ID 発行元 |
 | 利用条件 | 対象テナントの管理権限で参照し、操作の認可は API が判断する。 |
-| 表示内容 | GitHub Actions、GitLab CI、Kubernetes、SPIFFE のテンプレートの選択、OIDC と SPIFFE の方式、OIDC の発行者、SPIFFE のトラストドメイン、署名の検証に使う鍵の、URL からの取得か貼り付けかの選択と、選んだ方の入力、SPIFFE の発行者と最大有効期間の詳細設定、発行者メタデータの取得候補 |
+| 表示内容 | OIDC、SPIFFE、WAG、Claude Managed Agents の種類の選択、GitHub Actions、GitLab CI、Kubernetes、SPIFFE のテンプレートの選択、OIDC の発行者、SPIFFE のトラストドメイン、署名の検証に使う鍵の、URL からの取得か貼り付けかの選択と、選んだ方の入力、SPIFFE の発行者と最大有効期間の詳細設定、発行者メタデータの取得候補、WAG の発行者、区別クレーム、aud_tenant、識別クレームと公開鍵の取得元 |
 
 利用手順は[WorkloadIdentity のページ一覧](README.md)にまとめる。
 
@@ -30,6 +30,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | discover | ready | メタデータを取得 | 常時 | IdMagic.WorkloadIdentity.Operations.DiscoverWorkloadIssuerMetadata | 発行者の設定候補を表示する | [ワークロード ID 発行元の登録](admin-workload-trust-bundle-create.md) / ready | 対象の識別子と操作の入力値 |
 | save | ready | 登録 | 作成が成功 | IdMagic.WorkloadIdentity.Operations.RegisterWorkloadTrustBundle | 一覧へ戻る | [ワークロード ID 発行元](admin-workload-identity.md) / ready | なし |
+| saveWag | ready | WAG の発行元を登録 | 作成が成功 | IdMagic.WorkloadIdentity.Operations.CreateWagProvider | 詳細を再取得し成功を通知する | [WAG 発行元の詳細](admin-wag-provider-detail.md) / ready | なし |
 | cancel | ready | キャンセル | 常時 | UI 内の操作 | 移動先を表示する | [ワークロード ID 発行元](admin-workload-identity.md) / ready | なし |
 
 ## 表示状態

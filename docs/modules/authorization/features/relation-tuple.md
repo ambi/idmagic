@@ -14,7 +14,7 @@
 
 割当は、接続先の登録 ID（`resource_id`）、関係 `use`、主体の組である。
 割当は、許すスコープの範囲（`scopes`）を持つ。省いた割当は「すべて」を表し、値を持つ割当は選んだスコープだけを表す。
-主体は個別の `user`、`agent`、`wag_policy` か、Group の成員（`group#member`）である。
+主体は個別の `user`、`agent` か、Group の成員（`group#member`）である。
 割当はテナントの中で一意な組であり、同じ組の再書き込みはスコープの範囲を置き換える。
 組み込みの型以外の関係タプルは書き込めない。
 
@@ -30,7 +30,7 @@
 - 既に存在する組の追加を受けたとき、AccessControl は、その組を重複させずに、スコープの範囲を受けた値へ置き換える。
 - 割当を一覧したとき、AccessControl は、選んだスコープを持つ割当にだけ `scopes` を載せる。
 - 管理者が割当を書き込むか一覧したとき、AccessControl は、要求の本文の識別子によらず、呼び出し元のテナントで解決した `tenant_id` の割当だけを読み書きする。
-- 組み込みの型 `idmagic_mcp_operation` でないか、関係が `use` でないか、`scopes` が空の一覧か重複か RFC 6749 のスコープの文字以外を含むか 100 件を超えるか、主体が個別の `user`、`agent`、`wag_policy` か `group#member` でない組か、同じ組を二度追加するか追加と削除の両方に含む差分を受けた場合、AccessControl は、422 と `relation_tuple_invalid` で拒否し、1 件も適用しない。
+- 組み込みの型 `idmagic_mcp_operation` でないか、関係が `use` でないか、`scopes` が空の一覧か重複か RFC 6749 のスコープの文字以外を含むか 100 件を超えるか、主体が個別の `user`、`agent` か `group#member` でない組か、同じ組を二度追加するか追加と削除の両方に含む差分を受けた場合、AccessControl は、422 と `relation_tuple_invalid` で拒否し、1 件も適用しない。
 - **判断**：空の `scopes` を拒否する。空を「すべて」と読むと、最後のスコープを外した操作が権限を広げる。
 - **例**：EX-AUTHORIZATION-002-01、EX-AUTHORIZATION-002-02、EX-AUTHORIZATION-002-04
 
@@ -68,7 +68,7 @@
 
 Agent ごとに操作を選ぶ割当の画面は、接続先の画面で主体へ割り当てる操作に置き換えた。
 
-#### REQ-AUTHORIZATION-019 管理コンソールは接続先の操作を利用者、Group と WAG 発行ポリシーへ割り当てる (superseded by REQ-OAUTH2-119)
+#### REQ-AUTHORIZATION-019 管理コンソールは接続先の操作を利用者と Group へ割り当てる (superseded by REQ-OAUTH2-119)
 
 操作ごとの割当と対象の範囲は、接続先の画面で主体へ割り当てる操作に置き換えた。
 

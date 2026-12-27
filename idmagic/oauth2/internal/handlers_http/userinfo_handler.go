@@ -8,8 +8,6 @@ import (
 	"strings"
 	"time"
 
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
 	claimports "github.com/ambi/idmagic/idmagic/claimmapping/ports"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
@@ -47,7 +45,7 @@ func (d Deps) handleUserInfo(c *echo.Context) error {
 	if err != nil {
 		return writeUserInfoError(c, err)
 	}
-	if !intro.Active || intro.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+	if !intro.Active || intro.WAG != nil {
 		return writeUserInfoError(c, tokenusecases.NewOAuthError("invalid_token", "The token is invalid."))
 	}
 	if d.AccessTokenDenylist != nil && intro.JTI != "" {

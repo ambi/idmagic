@@ -185,7 +185,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		if err != nil {
 			return nil, err
 		}
-		if subject == nil || !subject.Active || subject.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		if subject == nil || !subject.Active || subject.WAG != nil {
 			return reject("", NewOAuthError("invalid_grant", "The subject_token is invalid or expired."))
 		}
 		if rebinding {
@@ -236,7 +236,7 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		if err != nil {
 			return nil, err
 		}
-		if actor == nil || !actor.Active || actor.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
+		if actor == nil || !actor.Active || actor.WAG != nil {
 			return reject("", NewOAuthError("invalid_grant", "actor_token is invalid or revoked"))
 		}
 		currentActorSub = actor.Sub

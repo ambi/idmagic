@@ -23,7 +23,7 @@ func TestWAGRedemptionIsSingleUseAndBoundToTheCurrentTrust(t *testing.T) {
 	}
 	provider := workloaddomain.WAGProvider{
 		ID: pgfixtures.NewUUID(t), TenantID: ten.ID, Name: "WAG concurrency fixture", Issuer: "https://provider.example.test",
-		Profile: workloaddomain.WAGProfileGeneric, Enabled: true, Revision: 1,
+		Profile: workloaddomain.WAGProfileGeneric, IdentityClaim: "sub", Enabled: true, Revision: 1,
 	}
 	if err := repo.Create(ctx, provider); err != nil {
 		t.Fatal(err)
@@ -86,7 +86,7 @@ func TestWAGProviderPersistsTheRemoteKeySource(t *testing.T) {
 	repo := &WAGRepository{Pool: db}
 	provider := workloaddomain.WAGProvider{
 		ID: pgfixtures.NewUUID(t), TenantID: tenant.ID, Name: "Claude WAG", Issuer: "https://identity.example.test/issuers/iss_sample",
-		Profile: workloaddomain.WAGProfileClaudeManagedAgents, JWKSURI: "https://keys.example.test/jwks",
+		Profile: workloaddomain.WAGProfileClaudeManagedAgents, JWKSURI: "https://keys.example.test/jwks", IdentityClaim: "agent_id",
 		Enabled: true, Revision: 1,
 	}
 	if err := repo.Create(t.Context(), provider); err != nil {

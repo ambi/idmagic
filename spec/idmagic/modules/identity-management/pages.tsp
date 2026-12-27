@@ -50,7 +50,7 @@ model AdminAgentPages {
     @transition(#{...update, event: "保存を再試行", condition: "保存が失敗", result: "入力を保って再試行する"}, AdminAgentPages.edit) retry: unknown;
     @transition(#{event: "キャンセル"}, AdminAgentPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-agent-credentials", name: "Agent の資格情報", entry: "Agent 詳細", purpose: "認証に使う資格情報を作成または関連付ける", content: #["紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と発行元、最終のトークン発行", "既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択", "公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証するワークロード ID 発行元の表示または登録への案内", "ワークロード ID 発行元との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明", "作成後の関連付けの部分失敗", "解除の確認と関連するリソースサーバー"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-agent-credentials", name: "Agent の資格情報", entry: "Agent 詳細", purpose: "認証に使う資格情報を作成または関連付ける", content: #["紐付け済みの資格情報の認証方式、公開鍵のサムプリントか JWKS の URL、主体と発行元、最終のトークン発行", "既存の資格情報と、新規の公開鍵を使う・SPIFFE ID を使うの選択", "公開鍵の貼り付け、ブラウザーでの生成と秘密鍵のダウンロード、JWKS の URL からの取得の選択", "SPIFFE ID と、そのトラストドメインを検証するワークロード ID 発行元の表示または登録への案内", "ワークロード ID 発行元との関連付けの追加・編集と一致の試行、OIDC の関連付けは鍵による認証に加える条件であることの説明", "WAG の外部主体との対応付けの一覧、追加、有効性の変更と削除", "作成後の関連付けの部分失敗", "解除の確認と関連するリソースサーバー"]}) @category(Category.agents)
   credentials: PageData<{
     @transition(#{...update, event: "作成または関連付け", result: "資格情報を登録し Agent へ関連付けて再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential) bind: unknown;
     @transition(#{...update, event: "SPIFFE ID で作成", result: "クライアント、束縛と関連付けを順に作り、失敗した段階から再試行できるようにする"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.ListWorkloadTrustBundles, IdMagic.OAuth2.Operations.CreateAdminOAuth2Client, IdMagic.IdManagement.Operations.BindAgentCredential, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding) workloadCredential: unknown;
@@ -58,6 +58,7 @@ model AdminAgentPages {
     @transition(#{event: "ワークロード ID 発行元を管理"}, WorkloadIdentityPages.list) trustBundles: unknown;
     @transition(#{event: "ワークロード ID 発行元を追加"}, WorkloadIdentityPages.create) registerProvider: unknown;
     @transition(#{...update, event: "ワークロードの関連付けを試行、追加、編集、有効化、無効化または削除", result: "一致を表示し、保存した関連付けを再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.PreviewAgentWorkloadBindings, IdMagic.WorkloadIdentity.Operations.CreateAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.UpdateAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.EnableAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.DisableAgentWorkloadBinding, IdMagic.WorkloadIdentity.Operations.DeleteAgentWorkloadBinding) workloadBindings: unknown;
+    @transition(#{...update, event: "WAG の対応付けを追加、有効化、無効化または削除", result: "保存した対応付けを再取得する"}, AdminAgentPages.credentials) @uses(IdMagic.WorkloadIdentity.Operations.ListWagProviders, IdMagic.WorkloadIdentity.Operations.ListWagAgentLinks, IdMagic.WorkloadIdentity.Operations.CreateWagAgentLink, IdMagic.WorkloadIdentity.Operations.UpdateWagAgentLink, IdMagic.WorkloadIdentity.Operations.DeleteWagAgentLink) wagAgentLinks: unknown;
     @transition(#{event: "リソースサーバーを登録"}, McpResourceServerPages.create) resourceServer: unknown;
     @transition(#{event: "戻る"}, AdminAgentPages.detail) back: unknown;
   }>;

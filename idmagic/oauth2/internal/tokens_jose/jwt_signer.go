@@ -75,10 +75,10 @@ func (s *JWTSigner) SignLogoutToken(ctx context.Context, in logoutports.LogoutTo
 func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTokenInput) (string, string, error) {
 	var clientID string
 	switch {
-	case in.ExternalWorkload:
+	case in.WAG != nil:
 		if in.Client != nil || !strings.HasPrefix(in.Sub, "wag:") || len(in.Audiences) != 1 || in.Audiences[0] == "" || in.ExpiresAt <= 0 ||
-			in.WAG == nil || !in.WAG.Valid() {
-			return "", "", errors.New("wag: an external workload requires an explicit subject, audience, expiry and issuance")
+			!in.WAG.Valid() || in.AgentID == "" || !slices.Equal(in.AgentChain, []string{in.AgentID}) {
+			return "", "", errors.New("wag: the issuance requires an explicit subject, linked agent, audience, expiry and basis")
 		}
 		clientID = in.Sub
 	case in.Client != nil:
@@ -165,8 +165,7 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 		claims["agent_id"] = in.AgentID
 		claims["principal_type"] = oauthdomain.PrincipalTypeAgent
 	}
-	if in.ExternalWorkload {
-		claims["principal_type"] = oauthdomain.PrincipalTypeExternalWorkload
+	if in.WAG != nil {
 		claims[oauthdomain.WAGIssuanceClaim] = in.WAG.Claim()
 	}
 	// 発行時に権限を支えた Agent。失効判定が現在の束縛ではなくこの集合を読む (REQ-OAUTH2-012)。
@@ -327,12 +326,13 @@ func (s *JWTSigner) IntrospectAccessToken(ctx context.Context, token string) (*o
 	if expF, _ := payload["exp"].(float64); int64(expF) < nowUnix() {
 		return &oauthports.IntrospectionResult{Active: false}, nil
 	}
-	if payload["principal_type"] == oauthdomain.PrincipalTypeExternalWorkload {
+	issuance := oauthdomain.ParseWAGIssuance(payload)
+	if issuance != nil {
 		if expiresAt, _ := payload["exp"].(float64); int64(expiresAt) <= nowUnix() {
 			return &oauthports.IntrospectionResult{Active: false}, nil
 		}
 	}
-	res := &oauthports.IntrospectionResult{Active: true}
+	res := &oauthports.IntrospectionResult{Active: true, WAG: issuance}
 	if v, ok := payload["token_use"].(string); ok && v == "managed_api_token" {
 		res.Managed = true
 	}
@@ -370,9 +370,6 @@ func (s *JWTSigner) IntrospectAccessToken(ctx context.Context, token string) (*o
 	res.Aud = normalizeAudience(payload["aud"])
 	if v, ok := payload["principal_type"].(string); ok {
 		res.PrincipalType = v
-	}
-	if issuance, ok := oauthdomain.ParseWAGIssuance(payload[oauthdomain.WAGIssuanceClaim]); ok && res.PrincipalType == oauthdomain.PrincipalTypeExternalWorkload {
-		res.WAG = &issuance
 	}
 	if v, ok := payload["agent_id"].(string); ok {
 		res.AgentID = v

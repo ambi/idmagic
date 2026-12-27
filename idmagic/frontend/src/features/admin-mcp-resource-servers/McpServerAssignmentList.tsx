@@ -30,7 +30,7 @@ export function McpServerAssignmentList({
   const t = useDictionary(adminMcpResourceServerDetailDictionary)
   const labels = useDictionary(mcpAssignmentsDictionary)
   const forAgents = audience === 'agents'
-  const { kindLabels, nameOf, inAudience } = useMcpServerSubjects({ audience, server, ...subjects })
+  const { kindLabels, nameOf, inAudience } = useMcpServerSubjects({ audience, ...subjects })
   const assignments = mcpAssignments(tuples, server.id).filter((item) => inAudience(item.subject))
   const headingID = `${audience}-assignments`
   return (
@@ -39,9 +39,6 @@ export function McpServerAssignmentList({
         {forAgents ? t.agentsHeading : t.usersHeading}
       </h2>
       <p className="text-sm text-slate-600">{forAgents ? t.agentsHelp : t.usersHelp}</p>
-      {forAgents && subjects.wagProviders === null ? (
-        <Alert variant="destructive">{t.wagNamesUnavailable}</Alert>
-      ) : null}
       {truncated ? <Alert variant="destructive">{t.listTruncated}</Alert> : null}
       {assignments.length === 0 ? (
         <p className="text-sm">{forAgents ? t.agentsEmpty : t.usersEmpty}</p>

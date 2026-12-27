@@ -77,7 +77,6 @@ type ScopePrincipal struct {
 	ClientID   string
 	AgentID    string
 	AgentChain []string
-	WAG        *oauthdomain.WAGIssuance
 }
 
 // PrincipalOf は発行の入力から割当を判定する主体の材料を作る。
@@ -85,9 +84,6 @@ func PrincipalOf(in oauthports.AccessTokenInput) ScopePrincipal {
 	principal := ScopePrincipal{Sub: in.Sub, AgentID: in.AgentID, AgentChain: in.AgentChain}
 	if in.Client != nil {
 		principal.ClientID = in.Client.ClientID
-	}
-	if in.ExternalWorkload {
-		principal.WAG = in.WAG
 	}
 	return principal
 }
@@ -154,11 +150,8 @@ func (n ScopeNarrower) NarrowFor(ctx context.Context, server *oauthdomain.McpRes
 }
 
 // principals は評価と同じ規則で、主体と行為者の Agent を導く (resource-access の主体と行為者の表)。
-// 利用者でも Agent でも発行ポリシーでもない主体なら ok は false で、割当を持てない。
+// 利用者でも Agent でもない主体なら ok は false で、割当を持てない。
 func (n ScopeNarrower) principals(p ScopePrincipal) (accessports.PrincipalRef, []accessports.PrincipalRef, bool) {
-	if p.WAG != nil {
-		return accessports.PrincipalRef{Type: oauthdomain.PrincipalTypeWAGPolicy, ID: p.WAG.PolicySubjectID()}, nil, true
-	}
 	agents := oauthdomain.MergeAgentChain([]string{p.AgentID}, p.AgentChain, []string{n.RequestingAgentID})
 	var subject accessports.PrincipalRef
 	switch {

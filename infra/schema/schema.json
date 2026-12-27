@@ -13741,6 +13741,183 @@
       ]
     },
     {
+      "name": "public.workload_wag_agent_links",
+      "type": "BASE TABLE",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tenant_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "provider_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "agent_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "subject",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "claims",
+          "type": "jsonb",
+          "nullable": true
+        },
+        {
+          "name": "match_key",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        {
+          "name": "workload_wag_agent_links_agent_idx",
+          "def": "CREATE INDEX workload_wag_agent_links_agent_idx ON public.workload_wag_agent_links USING btree (agent_id)",
+          "table": "public.workload_wag_agent_links",
+          "columns": [
+            "agent_id"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_pkey",
+          "def": "CREATE UNIQUE INDEX workload_wag_agent_links_pkey ON public.workload_wag_agent_links USING btree (id)",
+          "table": "public.workload_wag_agent_links",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_provider_match_key",
+          "def": "CREATE UNIQUE INDEX workload_wag_agent_links_provider_match_key ON public.workload_wag_agent_links USING btree (provider_id, match_key)",
+          "table": "public.workload_wag_agent_links",
+          "columns": [
+            "provider_id",
+            "match_key"
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "name": "workload_wag_agent_links_agent_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE SET NULL",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "public.agents",
+          "columns": [
+            "agent_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_match_key_check",
+          "type": "CHECK",
+          "def": "CHECK ((octet_length(match_key) = 43))",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "",
+          "columns": [
+            "match_key"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_pkey",
+          "type": "PRIMARY KEY",
+          "def": "PRIMARY KEY (id)",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "",
+          "columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_provider_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (provider_id) REFERENCES workload_wag_providers(id) ON DELETE CASCADE",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "public.workload_wag_providers",
+          "columns": [
+            "provider_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_provider_match_key",
+          "type": "UNIQUE",
+          "def": "UNIQUE (provider_id, match_key)",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "",
+          "columns": [
+            "provider_id",
+            "match_key"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_subject_check",
+          "type": "CHECK",
+          "def": "CHECK (((octet_length(subject) >= 1) AND (octet_length(subject) <= 1024)))",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "",
+          "columns": [
+            "subject"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_subject_or_claims",
+          "type": "CHECK",
+          "def": "CHECK (((subject IS NULL) <> (claims IS NULL)))",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "",
+          "columns": [
+            "subject",
+            "claims"
+          ]
+        },
+        {
+          "name": "workload_wag_agent_links_tenant_id_fkey",
+          "type": "FOREIGN KEY",
+          "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE",
+          "table": "public.workload_wag_agent_links",
+          "referenced_table": "public.tenants",
+          "columns": [
+            "tenant_id"
+          ],
+          "referenced_columns": [
+            "id"
+          ]
+        }
+      ]
+    },
+    {
       "name": "public.workload_wag_providers",
       "type": "BASE TABLE",
       "columns": [
@@ -13793,8 +13970,8 @@
           "default": "''::text"
         },
         {
-          "name": "policies",
-          "type": "jsonb",
+          "name": "identity_claim",
+          "type": "text",
           "nullable": false
         },
         {
@@ -13830,6 +14007,16 @@
         }
       ],
       "constraints": [
+        {
+          "name": "workload_wag_providers_identity_claim_check",
+          "type": "CHECK",
+          "def": "CHECK (((char_length(identity_claim) >= 1) AND (char_length(identity_claim) <= 100)))",
+          "table": "public.workload_wag_providers",
+          "referenced_table": "",
+          "columns": [
+            "identity_claim"
+          ]
+        },
         {
           "name": "workload_wag_providers_issuer_check",
           "type": "CHECK",
@@ -16298,6 +16485,45 @@
       ],
       "parent_cardinality": "exactly_one",
       "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT"
+    },
+    {
+      "table": "public.workload_wag_agent_links",
+      "columns": [
+        "agent_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.agents",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "zero_or_one",
+      "def": "FOREIGN KEY (agent_id) REFERENCES agents(id) ON DELETE SET NULL"
+    },
+    {
+      "table": "public.workload_wag_agent_links",
+      "columns": [
+        "provider_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.workload_wag_providers",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (provider_id) REFERENCES workload_wag_providers(id) ON DELETE CASCADE"
+    },
+    {
+      "table": "public.workload_wag_agent_links",
+      "columns": [
+        "tenant_id"
+      ],
+      "cardinality": "zero_or_more",
+      "parent_table": "public.tenants",
+      "parent_columns": [
+        "id"
+      ],
+      "parent_cardinality": "exactly_one",
+      "def": "FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE"
     },
     {
       "table": "public.workload_wag_providers",

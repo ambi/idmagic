@@ -7,6 +7,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/labstack/echo/v5"
 )
 
@@ -31,6 +32,11 @@ func (d Deps) handleWAG(c *echo.Context) error {
 	defer cancel()
 	out, err := tokenusecases.RedeemWAG(ctx, tokenusecases.RedeemWAGDeps{
 		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, Issuer: d.TokenIssuer, Emit: d.Emit, Now: time.Now,
+		Agents: tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, Emit: d.Emit},
+		Guardrails: tokenusecases.AgentGuardrailDeps{
+			Policies: d.AgentGuardrailPolicies, Limiter: d.RateLimiter, AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo,
+			Emit: d.Emit, RequestID: logging.RequestIDFromContext(ctx),
+		},
 	}, tokenusecases.RedeemWAGInput{
 		TenantID: tenantID, Audience: support.RequestIssuer(c, d.Issuer), Assertion: request.PostFormValue("assertion"),
 		Resource: request.PostFormValue("resource"), Scope: request.PostFormValue("scope"),

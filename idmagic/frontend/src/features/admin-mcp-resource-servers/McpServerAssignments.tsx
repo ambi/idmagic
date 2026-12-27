@@ -1,16 +1,10 @@
 import { useState } from 'react'
 import { searchAdminGroups, searchAdminUserOptions } from '../../api'
-import { Alert } from '../../components/ui/alert'
 import { RemoteSearchSelect, type SearchSelectOption } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
-import {
-  type McpAssignmentRange,
-  type McpSubject,
-  WAG_POLICY_SUBJECT_TYPE,
-  subjectKey,
-} from '../../lib/mcpAccess'
+import { type McpAssignmentRange, type McpSubject, subjectKey } from '../../lib/mcpAccess'
 import type { AdminGroup, McpResourceServer, RelationTuple } from '../../types'
 import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
 import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
@@ -22,7 +16,6 @@ import {
 } from './mcpServerSubjects'
 
 // McpServerAssignments は、MCP サーバーを一方の区分の主体へ割り当てる (REQ-OAUTH2-119)。
-// wagProviders が null なら発行ポリシーを取得できなかった。
 export function McpServerAssignments({
   audience,
   csrfToken,
@@ -32,7 +25,6 @@ export function McpServerAssignments({
   users = [],
   groups,
   agents = [],
-  wagProviders = [],
 }: Partial<McpServerSubjects> & {
   audience: AssignmentAudience
   csrfToken: string
@@ -49,18 +41,14 @@ export function McpServerAssignments({
   // 名前を引く一覧は先頭のページだけなので、この画面で割り当てた主体は選んだ名前で表示する。
   const [chosenNames, setChosenNames] = useState<Map<string, string>>(new Map())
 
-  const { wagOptions, kindLabels, inAudience, nameOf } = useMcpServerSubjects({
+  const { kindLabels, inAudience, nameOf } = useMcpServerSubjects({
     audience,
-    server,
     users,
     groups,
     agents,
-    wagProviders,
     chosenNames,
   })
-  const kinds: McpSubject['type'][] = forAgents
-    ? ['agent', 'group', ...(wagProviders === null ? [] : ([WAG_POLICY_SUBJECT_TYPE] as const))]
-    : ['user', 'group']
+  const kinds: McpSubject['type'][] = forAgents ? ['agent', 'group'] : ['user', 'group']
 
   const assignments = assignmentsOf(server.id).filter((item) => inAudience(item.subject))
   const subjects = new Map(assignments.map((item) => [subjectKey(item.subject), item.subject]))
@@ -83,11 +71,6 @@ export function McpServerAssignments({
         return agents
           .filter((agent) => agent.status === 'active' && agent.name.toLowerCase().includes(needle))
           .map((agent) => ({ value: agent.id, label: agent.name }))
-          .filter(unassigned)
-          .slice(0, limit)
-      default:
-        return wagOptions
-          .filter((option) => option.label.toLowerCase().includes(needle))
           .filter(unassigned)
           .slice(0, limit)
     }
@@ -115,9 +98,6 @@ export function McpServerAssignments({
         {forAgents ? t.agentsHeading : t.usersHeading}
       </h2>
       <p className="text-sm text-slate-600">{forAgents ? t.agentsHelp : t.usersHelp}</p>
-      {forAgents && wagProviders === null ? (
-        <Alert variant="destructive">{t.wagUnavailable}</Alert>
-      ) : null}
       <McpAssignmentPanel
         id={audience}
         leadingColumns={[t.subjectKind, t.subjectName]}

@@ -11,8 +11,7 @@
 | User | 人 | ブラウザーのログインセッション、またはポータルが提示する OAuth アクセストークン |
 | ApiToken | テナント運用または本人のアカウント操作のための機械アクセス | `ApiTokens` が発行し、所属テナントと本人を主体に持つ JWT |
 | Client | 登録済みの連携アプリケーション | `client_secret_basic`、`client_secret_post`、`private_key_jwt`、`tls_client_auth`、`self_signed_tls_client_auth` |
-| Agent | 自律的に動く実行主体 | クライアント資格情報、または外部のアテステーション (`WorkloadIdentity`) |
-| 外部ワークロード | WAG 発行元の管理下で自身として動く主体 | 対象の MCP リソースに宛先を限った [WAG のアクセストークン](../../modules/oauth2/features/workload-authorization-grant.md) |
+| Agent | 自律的に動く実行主体。外部の基盤で動くエージェントは、登録済みの Agent に対応付けて扱う | クライアント資格情報、外部のアテステーション、または外部の発行元が署名した WAG (`WorkloadIdentity`) |
 | DirectoryConnector | 閉域のディレクトリから取り込む実行単位 | 登録した公開鍵で署名した短命の JWT (`Sourcing`) |
 | 運用者 | プロセスを起動できる実行環境 | 権限ではなく実行環境そのものが境界 (`Seeding`) |
 
@@ -140,7 +139,7 @@ RFC 9470 で MFA を求めるリソースサーバーの再認可が往復しな
 - MCP の割当は接続先の登録 ID へ、使えるスコープの範囲とともに束縛し、Gateway の規則がツールに必要なスコープを決める。必要なスコープを決めていないツールには、登録のすべてのスコープを求める。同名ツールと同名スコープが別の接続先にあっても割当を共有せず、削除後の同名再登録でも古い割当を使わない。組み込みの型のツールは対象を読まず、対象別の型を宣言したツールは接続先の割当を根拠にその対象別の検査を省略しない（[REQ-OAUTH2-083](../../modules/oauth2/features/resource-access.md)）
 - Agent の判定では、エージェントの Group（`member_type=agent`）への割当だけを Group 経由の根拠にし、人の Group への割当を根拠にしない。エージェントの Group は手動の所属だけで、ロールと下流への通知を持たない（[REQ-AUTHORIZATION-016](../../modules/authorization/features/check.md)、[REQ-IDMANAGEMENT-117](../../modules/identity-management/features/group.md)）
 - Agent がユーザーの代理で得るトークンは、`resource` で指した有効な MCP サーバーに、ユーザーと Agent の両方が割当を持つときだけ発行し、イントロスペクションとリフレッシュでも同じ確認を繰り返す。アプリケーションの割り当ては根拠にしない。鍵を持たない公開クライアントの Agent は、ユーザーの代理でだけ動ける。確認に必要な読み取りが失敗したら拒否する（[REQ-OAUTH2-122](../../modules/oauth2/features/authorization.md)、[REQ-OAUTH2-055](../../modules/oauth2/features/token.md)）
-- 外部ワークロードの MCP の操作割当は、個々のワークロードではなく、トークンに記録した発行ポリシー（`wag_policy:<発行元 ID>/<発行ポリシー ID>`）を主体に持つ。発行ポリシーは代行者のない主体として評価し、Group を経由しない。発行元とポリシーが現在も有効かは OAuth2 がトークンの検証で確かめ、AccessControl は IdManagement の主体の状態を確かめない（[REQ-OAUTH2-115](../../modules/oauth2/features/resource-access.md)、[REQ-OAUTH2-114](../../modules/oauth2/features/workload-authorization-grant.md)）
+- 外部の基盤で動くエージェントが WAG で得るトークンは、対応先の Agent を主体に持ち、Agent への割当で判定する。発行元と対応付けが現在も有効かと、Agent の状態は、OAuth2 がトークンの検証で確かめる。WAG から発行したトークンは、承認の起票とトークン交換に使えない（[REQ-OAUTH2-114](../../modules/oauth2/features/workload-authorization-grant.md)、[REQ-OAUTH2-115](../../modules/oauth2/features/resource-access.md)）
 - 判断に必要な情報が得られない場合は拒否する。判定を返せない場合、事実が欠けている場合、ストアへ到達できない場合のいずれも、許可へ退避しない
 - 権限の有無自体を漏らさない。権限のない対象と存在しない対象は同じレスポンスにする
 - 権限は下流の呼び出しへ自動的に伝播しない。代行は明示的な交換を経て、要求する権限が元の権限の部分集合であることを求める

@@ -26,10 +26,7 @@ func (c RelationChecker) CheckRelation(ctx context.Context, check accessports.Re
 	if check.ResourceType != spec.ResourceTypeMcpOperation {
 		return accessports.RelationDecision{Reasons: []string{reasonAssignmentNotSupported}}, nil
 	}
-	// WAG の発行ポリシーは IdManagement の主体ではない。発行元とポリシーの現在性は、OAuth2 が
-	// トークンの失効の判定で確かめてから渡す (REQ-OAUTH2-114)。割当は組み込みの型にだけ書ける。
-	policySubject := check.Subject.Type == accessdomain.WAGPolicySubjectType
-	if !policySubject && !c.Deps.resolvePrincipalActive(ctx, check.TenantID, check.Subject.Type, check.Subject.ID) {
+	if !c.Deps.resolvePrincipalActive(ctx, check.TenantID, check.Subject.Type, check.Subject.ID) {
 		return accessports.RelationDecision{Reasons: []string{reasonSubjectInactive}}, nil
 	}
 	actors := make([]Actor, 0, len(check.Actors))

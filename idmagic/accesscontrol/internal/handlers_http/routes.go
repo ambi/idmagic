@@ -265,7 +265,7 @@ func (d Deps) handleCheckMcpAssignment(c *echo.Context) error {
 	if !isMcpAssignment(req.ResourceType, req.Relation) || req.ResourceID == "" || req.SubjectID == "" {
 		return r.Status400(c, contract.Problem("invalid_request", "The target, relation and subject are required."))
 	}
-	if req.SubjectType != "agent" && req.SubjectType != "user" && req.SubjectType != accessdomain.WAGPolicySubjectType {
+	if req.SubjectType != "agent" && req.SubjectType != "user" {
 		return r.Status400(c, contract.Problem("invalid_request", "The subject type is not supported for this check."))
 	}
 	actors := make([]accessports.PrincipalRef, 0, len(req.ActorChain))

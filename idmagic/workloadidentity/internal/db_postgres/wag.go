@@ -60,7 +60,7 @@ func (r *WAGRepository) Create(ctx context.Context, provider workloaddomain.WAGP
 	if err != nil {
 		return err
 	}
-	keys, policies, err := encodeWAGProviderSettings(provider)
+	keys, err := json.Marshal(provider.JWKS)
 	if err != nil {
 		return err
 	}
@@ -83,18 +83,18 @@ func (r *WAGRepository) Create(ctx context.Context, provider workloaddomain.WAGP
 			ID: provider.ID, TenantID: provider.TenantID, Name: provider.Name, Issuer: provider.Issuer,
 			Profile: string(provider.Profile), IssuerPartition: partition, AudienceTenant: provider.AudienceTenant,
 			Jwks: keys, JwksUri: provider.JWKSURI,
-			Policies: policies, Enabled: provider.Enabled, Revision: provider.Revision,
+			IdentityClaim: provider.IdentityClaim, Enabled: provider.Enabled, Revision: provider.Revision,
 		})
 	})
 }
 
 func (r *WAGRepository) Update(ctx context.Context, provider workloaddomain.WAGProvider) (bool, error) {
-	keys, policies, err := encodeWAGProviderSettings(provider)
+	keys, err := json.Marshal(provider.JWKS)
 	if err != nil {
 		return false, err
 	}
 	count, err := New(r.Pool).UpdateWAGProvider(ctx, UpdateWAGProviderParams{
-		Name: provider.Name, Jwks: keys, JwksUri: provider.JWKSURI, Policies: policies, Enabled: provider.Enabled,
+		Name: provider.Name, Jwks: keys, JwksUri: provider.JWKSURI, Enabled: provider.Enabled,
 		TenantID: provider.TenantID, ID: provider.ID, Revision: provider.Revision,
 	})
 	return count == 1, err
@@ -146,15 +146,6 @@ func (r *WAGRepository) DeleteExpiredBatch(ctx context.Context, cutoff time.Time
 	return int(count), err
 }
 
-func encodeWAGProviderSettings(provider workloaddomain.WAGProvider) (keys, policies []byte, err error) {
-	keys, err = json.Marshal(provider.JWKS)
-	if err != nil {
-		return nil, nil, err
-	}
-	policies, err = json.Marshal(provider.Policies)
-	return keys, policies, err
-}
-
 func wagProvidersFromRows(rows []*WorkloadWagProvider, err error) ([]workloaddomain.WAGProvider, error) {
 	if err != nil {
 		return nil, err
@@ -173,7 +164,7 @@ func wagProvidersFromRows(rows []*WorkloadWagProvider, err error) ([]workloaddom
 func wagProviderFromRow(row *WorkloadWagProvider) (*workloaddomain.WAGProvider, error) {
 	provider := &workloaddomain.WAGProvider{
 		ID: row.ID, TenantID: row.TenantID, Name: row.Name, Issuer: row.Issuer, AudienceTenant: row.AudienceTenant,
-		Profile: workloaddomain.WAGProviderProfile(row.Profile), JWKSURI: row.JwksUri, Enabled: row.Enabled, Revision: row.Revision,
+		Profile: workloaddomain.WAGProviderProfile(row.Profile), JWKSURI: row.JwksUri, IdentityClaim: row.IdentityClaim, Enabled: row.Enabled, Revision: row.Revision,
 	}
 	if len(row.IssuerPartition) != 0 {
 		if err := json.Unmarshal(row.IssuerPartition, &provider.IssuerPartition); err != nil {
@@ -181,9 +172,6 @@ func wagProviderFromRow(row *WorkloadWagProvider) (*workloaddomain.WAGProvider, 
 		}
 	}
 	if err := json.Unmarshal(row.Jwks, &provider.JWKS); err != nil {
-		return nil, err
-	}
-	if err := json.Unmarshal(row.Policies, &provider.Policies); err != nil {
 		return nil, err
 	}
 	return provider, nil

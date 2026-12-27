@@ -2,33 +2,34 @@ import { defineDictionary } from '../../lib/i18n'
 
 export const wagDictionary = defineDictionary(
   {
-    title: 'WAG 発行元',
-    manage: 'WAG 発行元を管理',
     description:
-      '外部ワークロードを自身の主体として受け入れます。既存の Agent への関連付けとは別の信頼登録です。',
-    registerTitle: 'WAG 発行元の登録',
+      '外部の基盤が署名した Workload Authorization Grant（WAG）を信頼し、その基盤で動くエージェントを、登録したエージェントに対応付けます。',
     editTitle: 'WAG 発行元の編集',
     detailTitle: 'WAG 発行元の詳細',
-    registerProvider: 'WAG 発行元を登録',
     register: '登録',
     save: '保存',
     saving: '保存中…',
     saved: 'WAG の設定を保存しました。',
     failed: 'WAG の設定を保存できませんでした。',
     back: '一覧に戻る',
-    backWorkload: 'ワークロード ID 発行元に戻る',
     cancel: 'キャンセル',
-    detail: '詳細',
     edit: '編集',
     name: '名前',
     issuer: '発行元（issuer）',
-    profile: '検証プロファイル',
+    kind: '種類',
+    genericHelp: 'WAG を発行する基盤を、発行者と署名の検証に使う公開鍵で信頼します。',
+    claudeHelp:
+      'Claude Managed Agents が発行する WAG を信頼します。個体は agent_id クレームで見分けます。',
     generic: '汎用 WAG',
     claude: 'Claude Managed Agents',
     partitionName: '発行元を区別するクレーム名',
     partitionValue: '発行元を区別するクレーム値',
     audienceTenant: '受け入れ先（aud_tenant）',
-    immutable: 'issuer、検証プロファイル、区別クレームと aud_tenant は登録後に変更できません。',
+    identityClaim: '個体を見分けるクレーム名',
+    identityClaimHelp:
+      '署名済みの文字列クレームを指定します。省略すると sub を使います。個別の対応付けは、このクレームの値で個体を指します。',
+    immutable:
+      '発行元（issuer）、種類、区別クレーム、受け入れ先（aud_tenant）、個体を見分けるクレームは、登録後に変更できません。',
     keySource: '公開鍵の取得元',
     keep: '現在の取得元を保持',
     uri: 'JWKS URI を指定',
@@ -39,16 +40,59 @@ export const wagDictionary = defineDictionary(
     keyHelp:
       '署名の検証に使う公開鍵だけを指定してください。秘密鍵は貼り付けないでください。Discovery は保存時に取得します。',
     inlineStored: '登録済みの公開 JWKS（内容は API から返りません）',
-    policies: '発行ポリシー（JSON）',
-    policiesHelp:
-      '1〜32 件の配列を入力してください。各項目には HTTPS の resource、許可する scopes、任意の default_scopes と claims（name と value の完全一致条件）を指定します。デフォルトスコープは許可スコープ内に限ります。保存済みのポリシーの id はゲートウェイの操作の割り当てが参照するので、変えずに残してください。id を除くと新しいポリシーとして保存します。',
-    invalidPolicies:
-      '宛先、スコープ、クレーム条件を確認してください。1〜32 件の有効なポリシーが必要です。',
+    links: 'エージェントへの対応付け',
+    linksHelpProvider:
+      'この発行元の個体を、どのエージェントとして扱うかを決めます。個別の対応付けを条件より優先します。どれにも一致しない個体と、二つ以上の条件に一致する個体は拒否します。',
+    linksHelpAgent:
+      '外部の基盤で動く個体を、クライアントや鍵を登録せずに、このエージェントとして扱います。割り当て、停止、ガードレール、監査はこのエージェントのものを使います。',
+    linksLoading: '対応付けを読み込んでいます…',
+    linksLoadFailed: '対応付けを読み込めませんでした。',
+    retry: '再試行',
+    linksEmpty: '対応付けはまだありません。',
+    linkKind: '選び方',
+    linkIndividual: '個別',
+    linkCondition: '条件',
+    linkTarget: '対象',
+    linkEvery: '発行元のすべての個体',
+    linkAgent: 'エージェント',
+    linkProvider: 'WAG 発行元',
+    linkAgentDeleted: 'なし（エージェントは削除済み）',
+    addLink: '対応付けを追加',
+    selectAgent: 'エージェントを選択',
+    selectProvider: '発行元を選択',
+    noProviders: 'WAG 発行元がまだありません。',
+    addProvider: 'WAG の発行元を登録',
+    individualValue: '個体の値（{claim} クレーム）',
+    individualValueHelp: '値が完全に一致する一つの個体だけを対象にします。',
+    conditions: '条件（1 行に一つの「クレーム名=値」）',
+    conditionsHelp:
+      '署名済みの文字列クレームのすべてに完全一致する個体を対象にします。8 個まで指定できます。',
+    invalidConditions:
+      '1 行に一つずつ「クレーム名=値」の形で、8 個まで入力してください。同じ名前は重ねられず、nickname、iss、aud、jti、scope は使えません。',
+    everyWarning:
+      '条件が空なので、この発行元が署名したすべての個体を、選んだエージェントとして扱います。',
+    linkSaved: '対応付けを保存しました。',
+    linkDeleted: '対応付けを削除しました。',
+    linkFailed: '対応付けを変更できませんでした。',
+    delete: '削除',
+    disableLinkTitle: '対応付けを無効にしますか？',
+    disableLinkMessage: '「{target}」の個体を拒否します。発行済みのトークンも無効になります。',
+    deleteLinkTitle: '対応付けを削除しますか？',
+    deleteLinkMessage: '「{target}」の対応付けを削除します。発行済みのトークンも無効になります。',
+    deleteIndividualWarning:
+      '条件の対応付けに一致する個体は、削除の後、その条件のエージェントとして動けるようになります。この個体を止めるには、削除せずに無効にしてください。',
+    unlinked: '対応先のない個体',
+    unlinkedHelp: '直近の交換のうち、対応付けがないために拒否した、署名を検証済みの個体です。',
+    unlinkedEmpty: '直近の交換に、対応先のない個体はありません。',
+    unlinkedUnavailable:
+      '直近の交換の記録を読めないため、対応先のない個体を示せません。対応付けの操作は使えます。',
+    linkThis: '対応付ける',
+
     acceptance: 'テナント全体の WAG 受け入れ',
     enableAcceptance: 'WAG の受け入れを有効化',
     disableAcceptance: 'WAG の受け入れを無効化',
     acceptanceHelp:
-      '発行元を登録しても受け入れは有効になりません。有効な発行元とポリシーに一致する WAG だけを交換します。',
+      'WAG の発行元を登録しても、受け入れは有効になりません。受け入れが有効な間、有効な発行元の WAG を、エージェントに対応付けた個体にだけ交換します。',
     enabled: '有効',
     disabled: '無効',
     status: '状態',
@@ -60,40 +104,39 @@ export const wagDictionary = defineDictionary(
       'このテナント全体の WAG 受け入れを「{state}」にします。発行元ごとの設定は保持します。後から元の状態へ変更できます。',
     confirmProvider: '「{name}」を「{state}」にします。後から元の状態へ変更できます。',
     lifetimeHelp:
-      '無効化すると以後のトークン発行を拒否します。IdMagic のゲートウェイを通る操作は次の評価から拒否されます。トークンを直接検証する MCP サーバーでは、発行済みのアクセストークンを有効期限まで使えます。',
-    empty: 'WAG 発行元はまだありません。発行元を登録してください。',
+      '無効化すると、以後のトークンの発行を拒否し、発行済みのトークンはイントロスペクションで無効になります。トークンを直接検証するサーバー（IdMagic のゲートウェイを含む）では、有効期限（最長 60 秒）まで使えます。',
     audit: '監査イベントを確認',
-    currentTenant: '現在のテナント',
   },
   {
-    title: 'WAG providers',
-    manage: 'Manage WAG providers',
     description:
-      'Accept external workloads acting as themselves. These trust registrations are separate from bindings to existing Agents.',
-    registerTitle: 'Register WAG provider',
+      'Trust Workload Authorization Grants (WAGs) signed by an external platform, and link the agents running there to registered agents.',
     editTitle: 'Edit WAG provider',
     detailTitle: 'WAG provider details',
-    registerProvider: 'Register WAG provider',
     register: 'Register',
     save: 'Save',
     saving: 'Saving…',
     saved: 'The WAG settings have been saved.',
     failed: "Couldn't save the WAG settings.",
     back: 'Back to list',
-    backWorkload: 'Back to workload ID issuers',
     cancel: 'Cancel',
-    detail: 'Details',
     edit: 'Edit',
     name: 'Name',
     issuer: 'Issuer',
-    profile: 'Verification profile',
+    kind: 'Type',
+    genericHelp:
+      'Trust a platform that issues WAGs, by its issuer and the public keys that verify its signatures.',
+    claudeHelp:
+      'Trust WAGs issued by Claude Managed Agents. Individuals are told apart by the agent_id claim.',
     generic: 'Generic WAG',
     claude: 'Claude Managed Agents',
     partitionName: 'Issuer partition claim name',
     partitionValue: 'Issuer partition claim value',
     audienceTenant: 'Recipient tenant (aud_tenant)',
+    identityClaim: 'Claim that identifies an individual',
+    identityClaimHelp:
+      'Name a signed string claim. If omitted, sub is used. Individual links refer to an individual by the value of this claim.',
     immutable:
-      'Issuer, verification profile, partition claim and aud_tenant cannot be changed after registration.',
+      'Issuer, type, partition claim, aud_tenant and the identity claim cannot be changed after registration.',
     keySource: 'Public key source',
     keep: 'Keep current key source',
     uri: 'Specify JWKS URI',
@@ -104,16 +147,62 @@ export const wagDictionary = defineDictionary(
     keyHelp:
       'Supply only public signing keys. Do not paste private keys. Discovery is performed when saving.',
     inlineStored: 'Registered public JWKS (the API does not return its contents)',
-    policies: 'Issuance policies (JSON)',
-    policiesHelp:
-      'Enter an array of 1–32 policies. Each policy has an HTTPS resource, allowed scopes, optional default_scopes and claims (exact name and value matches). Default scopes must be among the allowed scopes. Keep the id of a saved policy unchanged, because Gateway operation assignments refer to it. A policy without an id is saved as a new policy.',
-    invalidPolicies:
-      'Check resources, scopes and claim conditions. Between 1 and 32 valid policies are required.',
+    links: 'Links to agents',
+    linksHelpProvider:
+      'Decide which agent each individual from this issuer acts as. Individual links take precedence over conditions. Individuals that match no link, or more than one condition, are refused.',
+    linksHelpAgent:
+      'Treat individuals running on an external platform as this agent, without registering a client or key. The assignments, stopping, guardrails and audit of this agent apply.',
+    linksLoading: 'Loading links…',
+    linksLoadFailed: "Couldn't load the links.",
+    retry: 'Retry',
+    linksEmpty: 'No links yet.',
+    linkKind: 'Selected by',
+    linkIndividual: 'Individual',
+    linkCondition: 'Condition',
+    linkTarget: 'Target',
+    linkEvery: 'Every individual from the issuer',
+    linkAgent: 'Agent',
+    linkProvider: 'WAG provider',
+    linkAgentDeleted: 'None (the agent was deleted)',
+    addLink: 'Add link',
+    selectAgent: 'Select an agent',
+    selectProvider: 'Select a provider',
+    noProviders: 'No WAG providers yet.',
+    addProvider: 'Register a WAG provider',
+    individualValue: 'Individual value ({claim} claim)',
+    individualValueHelp: 'Matches only the one individual with exactly this value.',
+    conditions: 'Conditions (one claim=value per line)',
+    conditionsHelp:
+      'Matches individuals whose signed string claims equal all of these values. Up to 8 conditions.',
+    invalidConditions:
+      'Enter up to 8 conditions, one claim=value per line. Names cannot repeat, and nickname, iss, aud, jti and scope cannot be used.',
+    everyWarning:
+      'No conditions are set, so every individual this issuer signs for will act as the selected agent.',
+    linkSaved: 'The link has been saved.',
+    linkDeleted: 'The link has been deleted.',
+    linkFailed: "Couldn't change the link.",
+    delete: 'Delete',
+    disableLinkTitle: 'Disable this link?',
+    disableLinkMessage:
+      'Individuals matching “{target}” will be refused. Tokens already issued also become inactive.',
+    deleteLinkTitle: 'Delete this link?',
+    deleteLinkMessage:
+      'The link for “{target}” will be deleted. Tokens already issued also become inactive.',
+    deleteIndividualWarning:
+      'If this individual matches a condition link, it can act as that agent after the deletion. To stop the individual, disable the link instead of deleting it.',
+    unlinked: 'Individuals without an agent',
+    unlinkedHelp:
+      'Individuals with verified signatures that were refused in recent exchanges because no link matched.',
+    unlinkedEmpty: 'No individuals without an agent in recent exchanges.',
+    unlinkedUnavailable:
+      "Couldn't read recent exchanges, so individuals without an agent aren't shown. You can still manage links.",
+    linkThis: 'Link',
+
     acceptance: 'Tenant-wide WAG acceptance',
     enableAcceptance: 'Enable WAG acceptance',
     disableAcceptance: 'Disable WAG acceptance',
     acceptanceHelp:
-      'Registering a provider does not enable acceptance. Only WAGs matching an enabled provider and its policies can be exchanged.',
+      'Registering a WAG provider does not enable acceptance. While acceptance is enabled, WAGs from enabled providers are exchanged only for individuals linked to an agent.',
     enabled: 'Enabled',
     disabled: 'Disabled',
     status: 'Status',
@@ -125,9 +214,7 @@ export const wagDictionary = defineDictionary(
       'Set WAG acceptance for this entire tenant to “{state}”. Provider settings will be kept. You can change it back later.',
     confirmProvider: 'Set “{name}” to “{state}”. You can change it back later.',
     lifetimeHelp:
-      'Disabling rejects future token issuance. Operations through the IdMagic Gateway are refused from the next evaluation. MCP servers that verify tokens directly accept already issued access tokens until they expire.',
-    empty: 'No WAG providers yet. Register a provider.',
+      'Disabling rejects future token issuance, and tokens already issued become inactive on introspection. Servers that verify tokens directly, including the IdMagic Gateway, accept them until they expire (60 seconds at most).',
     audit: 'View audit events',
-    currentTenant: 'Current tenant',
   },
 )
