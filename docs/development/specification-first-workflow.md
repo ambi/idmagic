@@ -5,8 +5,8 @@
 このワークフローは、少数の定まった形式を使い、製品の振る舞い、現在の設計、実装、検証を一致させる。
 独自の仕様言語、網羅的な登録簿、独立した判断記録より、担当を直接示すこと、ビューを生成すること、対象を絞った検査を優先する。
 
-作業の単位は GitHub の issue、完了の記録は Pull Request の説明（取り込んだマージコミットの本文）である。
-起票、着手、取り込みの手順はリポジトリの skills（`.agents/skills/` の `new-issue`、`work-on-issue`、`merge-without-pr`）が定め、規則と理由はこの文書と開発文書が持つ。
+作業の単位は GitHub の issue または手元のローカル issue、完了の記録は Pull Request の説明（取り込んだマージコミットの本文）である。
+起票、着手、取り込みの手順はリポジトリの skills（`.agents/skills/` の `new-issue` と `work-on-issue`）が定め、規則と理由はこの文書と開発文書が持つ。
 この文書は IdMagic の開発サイクルと証拠の規則、仕様文書は[仕様フォーマット](../formats/specification-format.md)で扱う。
 どの文書も通読を前提とせず、必要な節を読む。
 独自の形式を維持し、OpenSpec CLI は採用しない。
@@ -22,16 +22,16 @@
 | 段階 | スキル | ゲート |
 |---|---|---|
 | 一つの変更を定義する | `new-issue` | issue の本文と状態のラベル |
-| 仕様を先に変更する | `spec-change` | `mise run check-spec` |
+| 仕様を先に変更する | `work-on-issue` の「実装前の仕様の確認」 | `mise run check-spec` |
 | 重要な問いを解決し、証拠の計画を確定する | `work-on-issue` | issue の設計と判断 |
 | 選択した故障を検出する境界で RED を確認する | `work-on-issue` | 観測可能な境界の最小テスト |
 | GREEN にして、必要な内部の振る舞いと外側のアダプターをリファクタリングする | `work-on-issue` | 各境界の局所テスト |
-| 構造変更時に現在の設計を同期する | `update-design` | `mise run check-boundaries` |
+| 構造変更時に現在の設計を同期する | `work-on-issue` の「変更に伴う文書の更新」 | `mise run check-boundaries` |
 | 派生ビューを再生成する | `build-site` | `mise run check-rule -- published-api-compat` |
 | 実装と検証範囲をレビューする | `code-review` | リスクに応じて選んだ証拠、[変更に応じた最終検査](#最終検査の選択) |
-| 完了を記録して取り込む | `commit`、`merge-without-pr` または Pull Request | Pull Request の説明（またはマージコミットの本文）、[最終検査](#最終検査の選択) |
+| 完了を記録して取り込む | `work-on-issue` のコミット、直接取り込みまたは Pull Request | Pull Request の説明（またはマージコミットの本文）、[最終検査](#最終検査の選択) |
 
-判断の要らない小さな直し（依存の更新、壊れたテストの修正など）は、issue を起票せず、Pull Request または `merge-without-pr` の取り込みだけで行う。
+判断の要らない小さな直し（依存の更新、壊れたテストの修正など）は、issue を起票せず、Pull Request または直接の取り込みだけで行う。
 
 既存バージョン API の互換性と利用者向け告知の要求は、[公開状態](release.md#公開状態と日常開発)に従う。
 初回公開前も、現在仕様との整合と主要ユースケースの証拠を検証する。
@@ -54,7 +54,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 | 種類 | 下の表の `kind:*` |
 | 優先度 | `priority:p1`（次に着手する）、`priority:p2`（予定に入れる）、`priority:p3`（余裕があれば） |
 | リスク | `risk:low`、`risk:medium`、`risk:high`、`risk:critical`。[証拠の要件](#証拠の要件)の段階に対応する |
-| 状態 | `draft`（範囲や完了条件が固まっていない、または問いが残る）、`waiting`（ほかの人の回答や外部の事情を待ち、こちらから進められない）、`ready`（着手できる） |
+| 状態 | `draft`（範囲や完了条件が固まっていない、または問いが残る）、`waiting`（ほかの人の回答や外部の事情を待ち、こちらから進められない）、`ready`（着手できる）。ローカル issue ではラベルではなくファイルの `status` に書く |
 | 人手 | `manual`（人の判断、権限、手作業が要る）。人が済ませたら外す |
 
 種類は、issue の成果が何を変えるかで一つ選ぶ。
@@ -120,7 +120,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 
 ### 仕様と設計を変えるときの IdMagic の配置と生成
 
-`spec-change` と `update-design` は、次の配置と生成に従う。
+`work-on-issue` で仕様と設計文書を更新するときは、次の配置と生成に従う。
 読む節は [AGENTS.md の表](../../AGENTS.md#作業ごとの参照先)から選ぶ。
 
 | 対象 | 置き場所と手順 |
@@ -180,7 +180,7 @@ GitHub のデフォルトのラベル（`bug`、`enhancement`、`documentation` 
 
 - 起票で設計の代替案を書くとき。
 - 着手するとき。起票時に調べていない判断があるか、起票時の調査が古ければ調べ直す。製品の振る舞いは版ごとに変わる。
-- `spec-change` で、製品が保つ値を要件に書くとき。
+- 実装の前に、製品が保つ値を要件に書くとき。
 - 利用者に方針の選択を求める前。推奨する案は調査の結果を根拠にし、調べずに推奨しない。
 
 商用のサービスと OSS の両方から、主要な製品を 2〜3 件以上選ぶ。
@@ -543,7 +543,7 @@ rebase せずに通すと、検査の後に `main` が進んでいる見込み�
 ほかの人と共有している push 済みのブランチは rebase せず、`main` をマージしてから通す。
 
 複数のブランチを続けて取り込むときは、すべて取り込んだ結果で一度だけ通し、ブランチごとに繰り返さない。
-同じツリーかの確かめ方と、`main` が進んでいたときの差分の起点は `merge-without-pr` が定める。
+同じツリーかの確かめ方と、`main` が進んでいたときの差分の起点は、`work-on-issue` の直接取り込みの手順が定める。
 集約検査を命じるのはこの節だけにし、skill はこの節を参照する。
 複数の skill がそれぞれの条件で命じると、続けて使ったときに同じツリーを二度検査するためである。
 
@@ -635,7 +635,7 @@ issue の設計に、入力の参照、適用した D1〜D8、候補ごとの制
 手順が相談を求める条件（入力の不足、相反する利点、保証を変えうる未決事項）に当たれば、エージェントは候補と問いを利用者へ示し、推測で確定しない。
 
 規範要素の担当も移す場合は、`REQ-<MODULE>-NNN` のシナリオを改番せず、廃止と後継の指定によって移し、以前の識別子を解決できる状態に保つ。
-`update-design` を使って責務表、`structure.md`、テーブルの所有を更新し、`mise run check-boundaries`、`mise run check-spec` をゲートとして実行する。
+`work-on-issue` の「変更に伴う文書の更新」に従って責務表、`structure.md`、テーブルの所有を更新し、`mise run check-boundaries`、`mise run check-spec` をゲートとして実行する。
 宣言を変えると形式上の違反は消えるので、ゲートを通ったことを境界が妥当であることの証拠にしない。
 
 ## 記録とコミット
@@ -653,7 +653,7 @@ TypeSpec の宣言は、直前のデコレーターから宣言の終わりま�
 
 1. `git log --oneline <直前の正式コミット>..HEAD` で、対象がすべてチェックポイントであることを確認する。
 2. `git reset --soft <直前の正式コミット>` でステージ済みの変更へ戻す。対話的 rebase は使わない。
-3. `commit` スキルで正式な Conventional Commit を作る。
+3. `work-on-issue` のコミットの手順で正式な Conventional Commit を作る。
 
 `git log --oneline <base>..HEAD` に `checkpoint` の件名がないことを確認し、ブランチとコミットを報告する。
 明示した指示があるまで push しない。
