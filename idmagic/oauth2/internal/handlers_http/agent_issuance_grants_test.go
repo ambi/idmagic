@@ -31,7 +31,8 @@ type agentIssuanceFixture struct {
 	key    *testing_clientauth.PrivateKeyJWT
 }
 
-func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
+// newAgentIssuanceFixture は、key で認証するクライアントを Agent に束縛する。鍵の生成は遅いので、呼び出し側が使い回す。
+func newAgentIssuanceFixture(t *testing.T, key *testing_clientauth.PrivateKeyJWT) agentIssuanceFixture {
 	t.Helper()
 	agents := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
 	f := newRefusalServer(t, func(d *serverDeps) {
@@ -40,7 +41,6 @@ func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 		seedMcpServers(t, d.OAuth2.McpResourceServerRepo, activeMcpServer("rs-issuance", agentIssuanceResource, "openid", "offline_access"))
 		d.RelationChecker = permittedRelations{}
 	})
-	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	client, err := f.clients.FindByID(context.Background(), tenancydomain.DefaultTenantID, refusalClientID)
 	if err != nil || client == nil {
 		t.Fatalf("client=%v err=%v", client, err)
@@ -110,6 +110,7 @@ func (f agentIssuanceFixture) grant(t *testing.T, grant spec.GrantType, credenti
 //spec:covers REQ-OAUTH2-046, EX-OAUTH2-046-05, EX-OAUTH2-046-06, EX-OAUTH2-046-07: 有効な各グラントでも Agent と所有者の停止後は 401 invalid_client となり、資格情報と Agent を変えず、発行イベントを出さない。状態を戻すと同じ資格情報で発行できる。
 //verify:operation Token: 認可コード、リフレッシュ、デバイスコードの成功 JSON と停止後の 401 invalid_client の JSON 応答
 func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
+	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	for _, grant := range []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantDeviceCode} {
 		for _, state := range []struct {
 			name  string
@@ -122,7 +123,7 @@ func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
 			{"deleted-owner", idmdomain.AgentStatusActive, "deleted"},
 		} {
 			t.Run(string(grant)+"/"+state.name, func(t *testing.T) {
-				f := newAgentIssuanceFixture(t)
+				f := newAgentIssuanceFixture(t, key)
 				// リフレッシュは保存値の捏造を避け、実際の認可コード交換から取得する。
 				initial := oauthContractJSON(t, f.post(t, f.grant(t, spec.GrantAuthorizationCode, "initial")), http.StatusOK)
 				refresh, ok := initial["refresh_token"].(string)
@@ -191,8 +192,9 @@ func TestStoppedAgentCannotExchangeValidGrants(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-046: 全グラントで Agent と所有者の停止を資格情報の検証より先に拒否し、トークンを返さない。
 func TestStoppedAgentIsRefusedBeforeEveryGrant(t *testing.T) {
+	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
 	for _, owner := range []string{"active", "disabled"} {
-		f := newAgentIssuanceFixture(t)
+		f := newAgentIssuanceFixture(t, key)
 		status := idmdomain.AgentStatusActive
 		if owner == "active" {
 			status = idmdomain.AgentStatusDisabled

@@ -5,6 +5,8 @@ import (
 	"testing"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	contract "github.com/ambi/idmagic/idmagic/signingkeys/internal/testing_contract"
@@ -17,14 +19,14 @@ import (
 func TestPreparedKeyContract(t *testing.T) {
 	contract.Run(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
-		db := pgtest.Require(t)
+		db := testing_rows.DB(t)
 		now := pgtest.Now()
 		tenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
 		if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {
 			t.Fatal(err)
 		}
 		ctx := tenantports.WithTenant(context.Background(), tenant, "", "")
-		store, err := NewKeyStore(ctx, db)
+		store, err := newTestKeyStore(ctx, db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -36,9 +38,9 @@ func TestPreparedKeyContract(t *testing.T) {
 func TestKeyScopesContract(t *testing.T) {
 	contract.RunKeyScopes(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
-		db := pgtest.Require(t)
+		db := testing_rows.DB(t)
 		ctx := newContractTenant(t, db)
-		store, err := NewKeyStore(ctx, db)
+		store, err := newTestKeyStore(ctx, db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,8 +48,7 @@ func TestKeyScopesContract(t *testing.T) {
 	})
 }
 
-// newContractTenant は、パッケージ内のテストが共有するデータベースに、ほかのテストの鍵を見ない
-// 新しいテナントを保存し、その文脈を返す。
+// newContractTenant は、新しいテナントを保存し、その文脈を返す。
 func newContractTenant(t *testing.T, db postgres.DB) context.Context {
 	t.Helper()
 	now := pgtest.Now()
@@ -63,9 +64,9 @@ func newContractTenant(t *testing.T, db postgres.DB) context.Context {
 func TestDisableKeyContract(t *testing.T) {
 	contract.RunDisable(t, func(t *testing.T) contract.Fixture {
 		t.Helper()
-		db := pgtest.Require(t)
+		db := testing_rows.DB(t)
 		ctx := newContractTenant(t, db)
-		store, err := NewKeyStore(ctx, db)
+		store, err := newTestKeyStore(ctx, db)
 		if err != nil {
 			t.Fatal(err)
 		}

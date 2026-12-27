@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -38,17 +40,18 @@ type fakeTransit struct {
 	keys     map[string][]*rsa.PrivateKey // name -> versions (1-indexed)
 	healthy  bool
 	signCall int
+	newKey   func() (*rsa.PrivateKey, error)
 }
 
 func newFakeTransit() *fakeTransit {
-	return &fakeTransit{keys: map[string][]*rsa.PrivateKey{}, healthy: true}
+	return &fakeTransit{keys: map[string][]*rsa.PrivateKey{}, healthy: true, newKey: testing_keys.Source()}
 }
 
 func (f *fakeTransit) EnsureKey(_ context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if len(f.keys[name]) == 0 {
-		priv, err := rsa.GenerateKey(rand.Reader, 2048)
+		priv, err := f.newKey()
 		if err != nil {
 			return err
 		}
@@ -60,7 +63,7 @@ func (f *fakeTransit) EnsureKey(_ context.Context, name string) error {
 func (f *fakeTransit) RotateKey(_ context.Context, name string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	priv, err := rsa.GenerateKey(rand.Reader, 2048)
+	priv, err := f.newKey()
 	if err != nil {
 		return err
 	}

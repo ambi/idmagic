@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_vault"
@@ -16,7 +18,7 @@ import (
 
 //spec:covers REQ-SIGNINGKEYS-007: Vault の公開状態はコミットされた更新だけを共有し、失敗した更新を残さないこと。
 func TestVaultStateStoreCommitsOnlySuccessfulUpdates(t *testing.T) {
-	db := pgtest.Require(t)
+	db := testing_rows.DB(t)
 	now := pgtest.Now()
 	tenant := &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
 	if err := tenancy.NewPostgresModule(db).TenantRepo.Save(context.Background(), tenant); err != nil {

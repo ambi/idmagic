@@ -24,11 +24,12 @@ const seedTenants = `INSERT INTO tenants (id, realm, display_name, status, creat
 SELECT id::uuid, 'realm-' || n, 'Test', 'active', now(), now()
 FROM unnest($1::text[]) WITH ORDINALITY AS t(id, n)`
 
-// deleteRowsStatement は、全テーブルの行を消す文を作る。
+// deleteRowsStatement は、全テーブルの行を消す文を作る。一度も書き込まれず、ファイルが空のままのテーブルは省く。
 // 空のテーブルにも時間がかかる TRUNCATE は使わない。外部キーの検査を止めるので、消す順序は問わない。
 const deleteRowsStatement = `SELECT 'BEGIN; SET LOCAL session_replication_role = replica; ' ||
-	string_agg('DELETE FROM ' || quote_ident(tablename), ';') || '; COMMIT'
-FROM pg_tables WHERE schemaname = 'public'`
+	string_agg('DELETE FROM ' || quote_ident(relname), ';') || '; COMMIT'
+FROM pg_class
+WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND pg_relation_size(oid) > 0`
 
 var (
 	mu    sync.Mutex
