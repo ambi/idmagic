@@ -9,8 +9,8 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -44,20 +44,21 @@ func (failingObservations) ListConfirmed(context.Context, string) ([]*agentdomai
 	return nil, errInventorySource
 }
 
-func inventoryObservations() agentports.AgentObservationRepository {
-	return agentmemory.NewAgentObservationRepository(agentmemory.NewAgentRepository())
+func inventoryObservations(t *testing.T) agentports.AgentObservationRepository {
+	t.Helper()
+	return pgstore.NewAgentObservationRepository(t)
 }
 
 func seedInventoryAgent(t *testing.T, deps agentusecases.AdminAgentDeps, owner string, now time.Time) {
 	t.Helper()
 	ctx := context.Background()
 	if err := deps.AgentRepo.Save(ctx, &agentdomain.Agent{
-		ID: "a1", TenantID: tenancydomain.DefaultTenantID, Name: "a1", Kind: idmdomain.AgentKindAutonomous,
+		ID: pgstore.ID("a1"), TenantID: tenancydomain.DefaultTenantID, Name: "a1", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deps.AgentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: "a1", ClientID: "c1", CreatedAt: now}); err != nil {
+	if _, err := deps.AgentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: pgstore.ID("a1"), ClientID: "svc_client", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -72,13 +73,13 @@ func TestListAgentInventoryFailsWhenASourceCannotBeRead(t *testing.T) {
 		"クライアントの読み取りの失敗": func(d *agentusecases.AdminAgentDeps) { d.ClientRepo = stubClients{err: errInventorySource} },
 		"監査の未配線":         func(d *agentusecases.AdminAgentDeps) { d.Activity = nil },
 		"クライアントの未配線":     func(d *agentusecases.AdminAgentDeps) { d.ClientRepo = nil },
-		"観測の読み取りの失敗":     func(d *agentusecases.AdminAgentDeps) { d.Observations = failingObservations{inventoryObservations()} },
+		"観測の読み取りの失敗":     func(d *agentusecases.AdminAgentDeps) { d.Observations = failingObservations{d.Observations} },
 		"観測の未配線":         func(d *agentusecases.AdminAgentDeps) { d.Observations = nil },
 	} {
 		t.Run(name, func(t *testing.T) {
 			deps, _ := newAgentDeps(t)
-			deps.Activity, deps.ClientRepo, deps.Observations = stubActivity{}, stubClients{exists: true}, inventoryObservations()
-			seedInventoryAgent(t, deps, "owner", now)
+			deps.Activity, deps.ClientRepo, deps.Observations = stubActivity{}, stubClients{exists: true}, inventoryObservations(t)
+			seedInventoryAgent(t, deps, pgstore.ID("operator"), now)
 			breakSource(&deps)
 			if entries, err := agentusecases.ListAgentInventory(defaultTenantCtx(), deps, agentusecases.InventoryFilter{}, now); err == nil {
 				t.Fatalf("読めない材料があるのに一覧を返した: %+v", entries)
@@ -93,13 +94,13 @@ func TestListAgentInventoryFailsWhenASourceCannotBeRead(t *testing.T) {
 func TestListAgentInventoryTreatsOwnerInAnotherTenantAsMissing(t *testing.T) {
 	now := time.Date(2026, 10, 30, 12, 0, 0, 0, time.UTC)
 	deps, _ := newAgentDeps(t)
-	deps.Activity, deps.ClientRepo, deps.Observations = stubActivity{}, stubClients{exists: true}, inventoryObservations()
+	deps.Activity, deps.ClientRepo, deps.Observations = stubActivity{}, stubClients{exists: true}, inventoryObservations(t)
 	if err := deps.UserRepo.Save(context.Background(), &userdomain.User{
-		ID: "foreign-owner", PreferredUsername: "foreign", PasswordHash: "unused", TenantID: "other-tenant", CreatedAt: now, UpdatedAt: now,
+		ID: pgstore.ID("foreign-owner"), PreferredUsername: "foreign", PasswordHash: "unused", TenantID: pgstore.ID("other-tenant"), CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	seedInventoryAgent(t, deps, "foreign-owner", now)
+	seedInventoryAgent(t, deps, pgstore.ID("foreign-owner"), now)
 
 	entries, err := agentusecases.ListAgentInventory(defaultTenantCtx(), deps, agentusecases.InventoryFilter{}, now)
 	if err != nil {

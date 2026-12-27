@@ -10,7 +10,8 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -35,11 +36,12 @@ type observationFixture struct {
 
 func newObservationUsecaseFixture(t *testing.T, agentIDs ...string) observationFixture {
 	t.Helper()
-	agents := agentmemory.NewAgentRepository()
+	agents := pgstore.NewAgentRepository(t)
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
+	pgstore.NewUserRepository(t).Seed(&userdomain.User{ID: pgstore.ID("owner"), PreferredUsername: "owner", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
 	for _, id := range agentIDs {
-		if err := agents.Save(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner", Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := agents.Save(ctx, &agentdomain.Agent{ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -49,7 +51,7 @@ func newObservationUsecaseFixture(t *testing.T, agentIDs ...string) observationF
 		ctx: ctx, mu: mu, events: events, now: now,
 		deps: AdminAgentDeps{
 			Revocation: ignoreRevocation{},
-			AgentRepo:  agents, Observations: agentmemory.NewAgentObservationRepository(agents),
+			AgentRepo:  agents, Observations: pgstore.NewAgentObservationRepository(t),
 			WorkloadSubjects: stubWorkloadSubjects{},
 			Emit: func(event spec.DomainEvent) error {
 				mu.Lock()
@@ -132,8 +134,8 @@ func TestViewObservationsFailsClosed(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-099: 候補でない Agent の確認をイベントで区別する
 func TestConfirmRecordsWhetherAgentWasACandidate(t *testing.T) {
-	f := newObservationUsecaseFixture(t, "candidate", "stranger")
-	f.deps.WorkloadSubjects = stubWorkloadSubjects{agentIDs: []string{"candidate"}}
+	f := newObservationUsecaseFixture(t, pgstore.ID("candidate"), pgstore.ID("stranger"))
+	f.deps.WorkloadSubjects = stubWorkloadSubjects{agentIDs: []string{pgstore.ID("candidate")}}
 	reasons := func(id, agentID string) []string {
 		t.Helper()
 		if _, err := ConfirmAgentMatch(f.ctx, f.deps, "actor", id, agentID, f.now); err != nil {
@@ -145,21 +147,21 @@ func TestConfirmRecordsWhetherAgentWasACandidate(t *testing.T) {
 		}
 		return event.Reasons
 	}
-	if got := reasons(f.importOne(t, "one", f.now), "candidate"); len(got) != 1 || got[0] != "workload_binding" {
+	if got := reasons(f.importOne(t, "one", f.now), pgstore.ID("candidate")); len(got) != 1 || got[0] != "workload_binding" {
 		t.Errorf("候補の根拠=%v", got)
 	}
-	if got := reasons(f.importOne(t, "two", f.now), "stranger"); len(got) != 0 {
+	if got := reasons(f.importOne(t, "two", f.now), pgstore.ID("stranger")); len(got) != 0 {
 		t.Errorf("候補でない Agent の根拠=%v", got)
 	}
 }
 
 //spec:covers REQ-IDMANAGEMENT-099: 並行する確認は一方だけが確定し、負けた側は先の決定を上書きしない
 func TestConcurrentConfirmDecidesOnce(t *testing.T) {
-	f := newObservationUsecaseFixture(t, "a", "b")
+	f := newObservationUsecaseFixture(t, pgstore.ID("a"), pgstore.ID("b"))
 	id := f.importOne(t, "svc", f.now)
 	var wg sync.WaitGroup
 	results := make([]error, 2)
-	for i, agentID := range []string{"a", "b"} {
+	for i, agentID := range []string{pgstore.ID("a"), pgstore.ID("b")} {
 		wg.Go(func() { _, results[i] = ConfirmAgentMatch(f.ctx, f.deps, "actor", id, agentID, f.now) })
 	}
 	wg.Wait()
@@ -190,7 +192,7 @@ func TestConcurrentConfirmDecidesOnce(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-100: 同じ除外と未決定の再開はイベントを出さない
 func TestExcludeAndReopenAreIdempotent(t *testing.T) {
-	f := newObservationUsecaseFixture(t, "a")
+	f := newObservationUsecaseFixture(t, pgstore.ID("a"))
 	id := f.importOne(t, "svc", f.now)
 	baseline := len(*f.events)
 	if _, err := ReopenObservation(f.ctx, f.deps, "actor", id, f.now); err != nil {
@@ -207,13 +209,13 @@ func TestExcludeAndReopenAreIdempotent(t *testing.T) {
 	if len(*f.events) != baseline+1 {
 		t.Fatalf("除外のイベント=%v", *f.events)
 	}
-	if _, err := ConfirmAgentMatch(f.ctx, f.deps, "actor", id, "a", f.now); !errors.Is(err, ErrObservationAlreadyDecided) {
+	if _, err := ConfirmAgentMatch(f.ctx, f.deps, "actor", id, pgstore.ID("a"), f.now); !errors.Is(err, ErrObservationAlreadyDecided) {
 		t.Fatalf("除外済みの確認 err=%v", err)
 	}
-	if _, err := ExcludeObservation(f.ctx, f.deps, "actor", "missing", f.now); !errors.Is(err, ErrObservationNotFound) {
+	if _, err := ExcludeObservation(f.ctx, f.deps, "actor", pgstore.ID("missing"), f.now); !errors.Is(err, ErrObservationNotFound) {
 		t.Fatalf("未知の観測の除外 err=%v", err)
 	}
-	if _, err := ReopenObservation(f.ctx, f.deps, "actor", "missing", f.now); !errors.Is(err, ErrObservationNotFound) {
+	if _, err := ReopenObservation(f.ctx, f.deps, "actor", pgstore.ID("missing"), f.now); !errors.Is(err, ErrObservationNotFound) {
 		t.Fatalf("未知の観測の再開 err=%v", err)
 	}
 }

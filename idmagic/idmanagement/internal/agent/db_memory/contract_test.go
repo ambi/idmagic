@@ -14,7 +14,7 @@ import (
 func TestPersistenceContract(t *testing.T) {
 	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
 		now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-		return testing_contract.Fixture{Repository: NewAgentRepository(), TenantID: "tenant-contract", Agent: &agentdomain.Agent{ID: "agent-contract", TenantID: "tenant-contract", Name: "contract-agent", Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "user-contract", Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}}
+		return testing_contract.Fixture{Repository: NewAgentRepository(), SeedClient: func(*testing.T, string) {}, TenantID: "tenant-contract", Agent: &agentdomain.Agent{ID: "agent-contract", TenantID: "tenant-contract", Name: "contract-agent", Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "user-contract", Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}}
 	})
 }
 

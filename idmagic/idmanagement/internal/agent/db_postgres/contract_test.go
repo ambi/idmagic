@@ -10,6 +10,7 @@ import (
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 )
 
+//spec:covers REQ-IDMANAGEMENT-074: URL の client_id を持つクライアントに束縛した Agent を見つけること
 //spec:covers REQ-IDMANAGEMENT-099: urn 形式の Agent の ID を存在しない Agent として返すこと
 func TestPersistenceContract(t *testing.T) {
 	db := pgtest.Require(t)
@@ -17,7 +18,10 @@ func TestPersistenceContract(t *testing.T) {
 	owner := seedUser(t, db, tenant.ID)
 	testing_contract.Run(t, func(*testing.T) testing_contract.Fixture {
 		now := testClock()
-		return testing_contract.Fixture{Repository: &AgentRepository{Pool: db}, TenantID: tenant.ID, Agent: &agentdomain.Agent{ID: newUUID(t), TenantID: tenant.ID, Name: uniqueID("contract-agent"), Kind: idmdomain.AgentKindAutonomous, OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}}
+		return testing_contract.Fixture{Repository: &AgentRepository{Pool: db}, SeedClient: func(t *testing.T, id string) {
+			t.Helper()
+			seedClientWithID(t, db, tenant.ID, id)
+		}, TenantID: tenant.ID, Agent: &agentdomain.Agent{ID: newUUID(t), TenantID: tenant.ID, Name: uniqueID("contract-agent"), Kind: idmdomain.AgentKindAutonomous, OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}}
 	})
 }
 

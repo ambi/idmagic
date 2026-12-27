@@ -15,6 +15,8 @@ type Fixture struct {
 	Repository agentports.AgentRepository
 	TenantID   string
 	Agent      *agentdomain.Agent
+	// SeedClient は、束縛の親になるクライアントを保存する。
+	SeedClient func(t *testing.T, clientID string)
 }
 
 type NewFixture func(t *testing.T) Fixture
@@ -40,6 +42,15 @@ func Run(t *testing.T, newFixture NewFixture) {
 	byClient, err := f.Repository.FindByClientID(ctx, f.TenantID, "00000000-0000-0000-0000-0000000000ff")
 	if err != nil || byClient != nil {
 		t.Fatalf("FindByClientID missing = (%+v, %v)", byClient, err)
+	}
+	// Client ID Metadata Document のクライアントは、URL を client_id に使う。
+	const urlClientID = "https://client.example/metadata.json"
+	f.SeedClient(t, urlClientID)
+	if added, err := f.Repository.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: f.Agent.ID, ClientID: urlClientID, CreatedAt: f.Agent.CreatedAt}); err != nil || !added {
+		t.Fatalf("AddBinding(URL client) = (%v, %v)", added, err)
+	}
+	if bound, err := f.Repository.FindByClientID(ctx, f.TenantID, urlClientID); err != nil || bound == nil || bound.ID != f.Agent.ID {
+		t.Fatalf("FindByClientID(URL client) = (%+v, %v), want the bound agent", bound, err)
 	}
 	all, err := f.Repository.ListAll(ctx, f.TenantID)
 	if err != nil || len(all) != 1 || all[0].ID != f.Agent.ID {

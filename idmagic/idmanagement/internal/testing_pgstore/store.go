@@ -25,6 +25,10 @@ type (
 	GroupRepository                      = grouppg.GroupRepository
 	TenantGroupAttributeSchemaRepository = grouppg.TenantGroupAttributeSchemaRepository
 	AgentRepository                      = agentpg.AgentRepository
+	AgentObservationRepository           = agentpg.AgentObservationRepository
+	TenantUserAttributeSchemaRepository  = userpg.TenantUserAttributeSchemaRepository
+	EmailChangeTokenStore                = userpg.EmailChangeTokenStore
+	RoleDefinitionRepository             = idmpg.RoleDefinitionRepository
 	CSVArtifactStore                     = idmpg.CSVArtifactStore
 )
 
@@ -126,6 +130,26 @@ func NewUserRepository(tb testing.TB) *UserRepository {
 func NewAgentRepository(tb testing.TB) *AgentRepository {
 	tb.Helper()
 	return &AgentRepository{Pool: DB(tb)}
+}
+
+func NewAgentObservationRepository(tb testing.TB) *AgentObservationRepository {
+	tb.Helper()
+	return &AgentObservationRepository{Pool: DB(tb)}
+}
+
+func NewTenantUserAttributeSchemaRepository(tb testing.TB) *TenantUserAttributeSchemaRepository {
+	tb.Helper()
+	return &TenantUserAttributeSchemaRepository{Pool: DB(tb)}
+}
+
+func NewEmailChangeTokenStore(tb testing.TB) *EmailChangeTokenStore {
+	tb.Helper()
+	return &EmailChangeTokenStore{Pool: DB(tb)}
+}
+
+func NewRoleDefinitionRepository(tb testing.TB) *RoleDefinitionRepository {
+	tb.Helper()
+	return &RoleDefinitionRepository{Pool: DB(tb)}
 }
 
 func NewCSVArtifactStore(tb testing.TB) *CSVArtifactStore {

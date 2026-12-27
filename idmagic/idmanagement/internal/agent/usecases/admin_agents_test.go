@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -17,12 +18,10 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -32,8 +31,8 @@ import (
 
 func newAgentDeps(t *testing.T) (agentusecases.AdminAgentDeps, *[]spec.DomainEvent) {
 	t.Helper()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	userRepo := usermemory.NewUserRepository()
+	clientRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	// svc_client は Agent に束縛できる方式、secret_client は束縛できない方式のクライアントである
 	// (REQ-IDMANAGEMENT-074)。
@@ -41,36 +40,45 @@ func newAgentDeps(t *testing.T) (agentusecases.AdminAgentDeps, *[]spec.DomainEve
 		"svc_client":    oauthdomain.AuthMethodPrivateKeyJwt,
 		"secret_client": oauthdomain.AuthMethodClientSecretBasic,
 	} {
-		_ = clientRepo.Save(testing_tenant.Default(context.Background()), &oauthdomain.OAuth2Client{
+		client := &oauthdomain.OAuth2Client{
 			TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ClientType: spec.ClientConfidential,
 			RedirectURIs:             []string{"https://app.example/cb"},
 			GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
 			TokenEndpointAuthMethod:  method,
 			IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: now,
-		})
+		}
+		if method == oauthdomain.AuthMethodPrivateKeyJwt {
+			client.JWKS = testing_clientauth.NewPrivateKeyJWT(t, clientID).JWKS()
+		} else {
+			secret := oauthdomain.HashClientSecret("secret")
+			client.ClientSecretHash = &secret
+		}
+		if err := clientRepo.Save(testing_tenant.Default(context.Background()), client); err != nil {
+			t.Fatal(err)
+		}
 	}
 	userRepo.Seed(&userdomain.User{
-		ID: "operator", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "operator",
+		ID: pgstore.ID("operator"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "operator",
 		PasswordHash: "hash", CreatedAt: now, UpdatedAt: now,
 	})
 	userRepo.Seed(&userdomain.User{
-		ID: "user_new", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user-new",
+		ID: pgstore.ID("user_new"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user-new",
 		PasswordHash: "hash", CreatedAt: now, UpdatedAt: now,
 	})
 	userRepo.Seed(&userdomain.User{
-		ID: "acme_owner", TenantID: "acme", PreferredUsername: "acme-owner",
+		ID: pgstore.ID("acme_owner"), TenantID: pgstore.ID("acme"), PreferredUsername: "acme-owner",
 		PasswordHash: "hash", CreatedAt: now, UpdatedAt: now,
 	})
 	events := &[]spec.DomainEvent{}
 	deps := agentusecases.AdminAgentDeps{
 		Revocation: ignoreRevocation{},
-		AgentRepo:  agentmemory.NewAgentRepository(),
+		AgentRepo:  pgstore.NewAgentRepository(t),
 		ClientRepo: clientRepo,
 		UserRepo:   userRepo,
 		Emit:       func(e spec.DomainEvent) error { *events = append(*events, e); return nil },
-		QuotaRepo:  tenancy.NewMemoryModule().QuotaRepo,
+		QuotaRepo:  tenancy.NewQuotaRepository(pgstore.DB(t)),
 		// GroupMemberships はエージェントの Group の所属を保つ。削除が所属を消すことを確かめるのに使う。
-		GroupMemberships: groupmemory.NewGroupRepository(),
+		GroupMemberships: pgstore.NewGroupRepository(t),
 	}
 	return deps, events
 }
@@ -110,12 +118,12 @@ func TestRegisterAgentNameUniquenessAndOwnerDefault(t *testing.T) {
 
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if agent.OwnerUserID != "operator" {
+	if agent.OwnerUserID != pgstore.ID("operator") {
 		t.Fatalf("owner_sub default = %q, want operator", agent.OwnerUserID)
 	}
 	// status だけが既定を持つ。kind は呼び出し側が宣言したものがそのまま残る。
@@ -126,7 +134,7 @@ func TestRegisterAgentNameUniquenessAndOwnerDefault(t *testing.T) {
 	// 名前一意性 (大文字小文字無視)
 	if _, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "Deploy-Bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "Deploy-Bot", Now: now,
 	}); !errors.Is(err, agentusecases.ErrAgentNameConflict) {
 		t.Fatalf("expected name conflict, got %v", err)
 	}
@@ -145,13 +153,13 @@ func TestRegisterAgent_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	if _, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	}); err != nil {
 		t.Fatalf("first RegisterAgent: %v", err)
 	}
 	_, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "build-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "build-bot", Now: now,
 	})
 	var qErr *tenancydomain.QuotaExceededError
 	if !errors.As(err, &qErr) {
@@ -178,17 +186,17 @@ func TestDeleteAgent_decrementsQuotaUsage(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := agentusecases.DeleteAgent(ctx, deps, "operator", agent.ID, now); err != nil {
+	if err := agentusecases.DeleteAgent(ctx, deps, pgstore.ID("operator"), agent.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "build-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "build-bot", Now: now,
 	}); err != nil {
 		t.Fatalf("expected register to succeed after delete freed quota, got %v", err)
 	}
@@ -200,12 +208,12 @@ func TestListAgentsAndUpdateDetails(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := agentusecases.BindCredential(ctx, deps, "operator", agent.ID, "svc_client", now); err != nil {
+	if err := agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), agent.ID, "svc_client", now); err != nil {
 		t.Fatal(err)
 	}
 
@@ -222,7 +230,7 @@ func TestListAgentsAndUpdateDetails(t *testing.T) {
 	desc := "  deploy automation  "
 	kind := idmdomain.AgentKindAutonomous
 	updated, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, Name: &newName, Description: &desc, Kind: &kind, Now: now.Add(time.Hour),
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, Name: &newName, Description: &desc, Kind: &kind, Now: now.Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -235,7 +243,7 @@ func TestListAgentsAndUpdateDetails(t *testing.T) {
 	}
 
 	again, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, Now: now.Add(2 * time.Hour),
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, Now: now.Add(2 * time.Hour),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +260,7 @@ func TestAgentInputValidationErrors(t *testing.T) {
 
 	if _, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: " ", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: " ", Now: now,
 	}); !errors.Is(err, agentusecases.ErrAgentNameEmpty) {
 		t.Fatalf("expected ErrAgentNameEmpty, got %v", err)
 	}
@@ -264,7 +272,7 @@ func TestAgentInputValidationErrors(t *testing.T) {
 	}
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -272,18 +280,18 @@ func TestAgentInputValidationErrors(t *testing.T) {
 
 	blankName := " "
 	if _, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, Name: &blankName,
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, Name: &blankName,
 	}); !errors.Is(err, agentusecases.ErrAgentNameEmpty) {
 		t.Fatalf("expected ErrAgentNameEmpty, got %v", err)
 	}
 	blankOwner := " "
 	if _, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, OwnerUserID: &blankOwner,
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, OwnerUserID: &blankOwner,
 	}); !errors.Is(err, agentusecases.ErrAgentOwnerRequired) {
 		t.Fatalf("expected ErrAgentOwnerRequired, got %v", err)
 	}
 	if _, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: "ghost", Name: &blankName,
+		ActorUserID: pgstore.ID("operator"), ID: "ghost", Name: &blankName,
 	}); !errors.Is(err, agentusecases.ErrAgentNotFound) {
 		t.Fatalf("expected ErrAgentNotFound, got %v", err)
 	}
@@ -291,7 +299,7 @@ func TestAgentInputValidationErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after == nil || after.Name != "deploy-bot" || after.OwnerUserID != "operator" {
+	if after == nil || after.Name != "deploy-bot" || after.OwnerUserID != pgstore.ID("operator") {
 		t.Fatalf("rejected updates changed the agent: %+v", after)
 	}
 	if len(*events) != 1 {
@@ -304,12 +312,12 @@ func TestGetAgentRejectsCrossTenant(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(defaultTenantCtx(), deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherCtx := tenantCtx("acme")
+	otherCtx := tenantCtx(pgstore.ID("acme"))
 	if _, err := agentusecases.GetAgent(otherCtx, deps, agent.ID); !errors.Is(err, agentusecases.ErrAgentNotFound) {
 		t.Fatalf("expected ErrAgentNotFound cross-tenant, got %v", err)
 	}
@@ -321,21 +329,21 @@ func TestSetAgentDisabledThenEnable(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]
 
-	disabled, err := agentusecases.SetAgentDisabled(ctx, deps, "operator", agent.ID, true, now)
+	disabled, err := agentusecases.SetAgentDisabled(ctx, deps, pgstore.ID("operator"), agent.ID, true, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if disabled.Status != idmdomain.AgentStatusDisabled || disabled.DisabledAt == nil || disabled.IsActive() {
 		t.Fatalf("disabled agent unexpected: %+v", disabled)
 	}
-	enabled, err := agentusecases.SetAgentDisabled(ctx, deps, "operator", agent.ID, false, now)
+	enabled, err := agentusecases.SetAgentDisabled(ctx, deps, pgstore.ID("operator"), agent.ID, false, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -353,14 +361,14 @@ func TestKillAgentIsIrreversible(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]
 
-	killed, err := agentusecases.KillAgent(ctx, deps, "operator", agent.ID, now)
+	killed, err := agentusecases.KillAgent(ctx, deps, pgstore.ID("operator"), agent.ID, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,14 +376,14 @@ func TestKillAgentIsIrreversible(t *testing.T) {
 		t.Fatalf("killed agent unexpected: %+v", killed)
 	}
 	// 再 kill / enable / update は reject
-	if _, err := agentusecases.KillAgent(ctx, deps, "operator", agent.ID, now); !errors.Is(err, agentusecases.ErrAgentKilled) {
+	if _, err := agentusecases.KillAgent(ctx, deps, pgstore.ID("operator"), agent.ID, now); !errors.Is(err, agentusecases.ErrAgentKilled) {
 		t.Fatalf("expected ErrAgentKilled on re-kill, got %v", err)
 	}
-	if _, err := agentusecases.SetAgentDisabled(ctx, deps, "operator", agent.ID, false, now); !errors.Is(err, agentusecases.ErrAgentKilled) {
+	if _, err := agentusecases.SetAgentDisabled(ctx, deps, pgstore.ID("operator"), agent.ID, false, now); !errors.Is(err, agentusecases.ErrAgentKilled) {
 		t.Fatalf("expected ErrAgentKilled on enable-after-kill, got %v", err)
 	}
 	if _, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, Name: new("x"),
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, Name: new("x"),
 	}); !errors.Is(err, agentusecases.ErrAgentKilled) {
 		t.Fatalf("expected ErrAgentKilled on update-after-kill, got %v", err)
 	}
@@ -390,7 +398,7 @@ func TestUpdateAgentOwnerChangeEmitsOwnerChanged(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -398,12 +406,12 @@ func TestUpdateAgentOwnerChangeEmitsOwnerChanged(t *testing.T) {
 	*events = (*events)[:0]
 
 	updated, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, OwnerUserID: new("user_new"), Now: now,
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, OwnerUserID: new(pgstore.ID("user_new")), Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.OwnerUserID != "user_new" {
+	if updated.OwnerUserID != pgstore.ID("user_new") {
 		t.Fatalf("owner not changed: %q", updated.OwnerUserID)
 	}
 	if !slices.Equal(agentEventTypes(*events), []string{"AgentUpdated", "AgentOwnerChanged"}) {
@@ -417,7 +425,7 @@ func TestRegisterAndUpdateAgentRejectUnknownOwner(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	if _, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", OwnerUserID: "ghost", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", OwnerUserID: "ghost", Now: now,
 	}); !errors.Is(err, agentusecases.ErrAgentOwnerNotFound) {
 		t.Fatalf("expected ErrAgentOwnerNotFound on register, got %v", err)
 	}
@@ -430,13 +438,13 @@ func TestRegisterAndUpdateAgentRejectUnknownOwner(t *testing.T) {
 	}
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-		ActorUserID: "operator", ID: agent.ID, OwnerUserID: new("ghost"), Now: now,
+		ActorUserID: pgstore.ID("operator"), ID: agent.ID, OwnerUserID: new("ghost"), Now: now,
 	}); !errors.Is(err, agentusecases.ErrAgentOwnerNotFound) {
 		t.Fatalf("expected ErrAgentOwnerNotFound on update, got %v", err)
 	}
@@ -444,7 +452,7 @@ func TestRegisterAndUpdateAgentRejectUnknownOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if after == nil || after.OwnerUserID != "operator" {
+	if after == nil || after.OwnerUserID != pgstore.ID("operator") {
 		t.Fatalf("rejected owner update changed the agent: %+v", after)
 	}
 	if len(*events) != 1 {
@@ -458,22 +466,22 @@ func TestBindUnbindCredentialAndFindByClientID(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]
 
-	if err := agentusecases.BindCredential(ctx, deps, "operator", agent.ID, "svc_client", now); err != nil {
+	if err := agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), agent.ID, "svc_client", now); err != nil {
 		t.Fatal(err)
 	}
 	// 冪等再束縛は event を増やさない
-	if err := agentusecases.BindCredential(ctx, deps, "operator", agent.ID, "svc_client", now); err != nil {
+	if err := agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), agent.ID, "svc_client", now); err != nil {
 		t.Fatal(err)
 	}
 	// 未知 client は reject
-	if err := agentusecases.BindCredential(ctx, deps, "operator", agent.ID, "ghost", now); !errors.Is(err, agentusecases.ErrAgentClientNotFound) {
+	if err := agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), agent.ID, "ghost", now); !errors.Is(err, agentusecases.ErrAgentClientNotFound) {
 		t.Fatalf("expected ErrAgentClientNotFound, got %v", err)
 	}
 
@@ -493,7 +501,7 @@ func TestBindUnbindCredentialAndFindByClientID(t *testing.T) {
 		t.Fatalf("client_ids = %v", view.ClientIDs)
 	}
 
-	if err := agentusecases.UnbindCredential(ctx, deps, "operator", agent.ID, "svc_client", now); err != nil {
+	if err := agentusecases.UnbindCredential(ctx, deps, pgstore.ID("operator"), agent.ID, "svc_client", now); err != nil {
 		t.Fatal(err)
 	}
 	found, err = deps.AgentRepo.FindByClientID(ctx, tenancydomain.DefaultTenantID, "svc_client")
@@ -515,10 +523,10 @@ func TestBindUnbindCredentialAndFindByClientID(t *testing.T) {
 func TestBindCredentialRejectsClientOfAnotherTenant(t *testing.T) {
 	deps, events := newAgentDeps(t)
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
-	acme := tenantCtx("acme")
+	acme := tenantCtx(pgstore.ID("acme"))
 	agent, err := agentusecases.RegisterAgent(acme, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "batch-agent", OwnerUserID: "acme_owner", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "batch-agent", OwnerUserID: pgstore.ID("acme_owner"), Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -526,7 +534,7 @@ func TestBindCredentialRejectsClientOfAnotherTenant(t *testing.T) {
 	*events = (*events)[:0]
 
 	// svc_client は default テナントのクライアントである。
-	if err := agentusecases.BindCredential(acme, deps, "operator", agent.ID, "svc_client", now); !errors.Is(err, agentusecases.ErrAgentClientNotFound) {
+	if err := agentusecases.BindCredential(acme, deps, pgstore.ID("operator"), agent.ID, "svc_client", now); !errors.Is(err, agentusecases.ErrAgentClientNotFound) {
 		t.Fatalf("expected ErrAgentClientNotFound, got %v", err)
 	}
 	view, err := agentusecases.GetAgent(acme, deps, agent.ID)
@@ -547,14 +555,14 @@ func TestBindCredentialRejectsSharedSecretClient(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "batch-agent", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "batch-agent", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]
 
-	err = agentusecases.BindCredential(ctx, deps, "operator", agent.ID, "secret_client", now)
+	err = agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), agent.ID, "secret_client", now)
 	if !errors.Is(err, agentusecases.ErrAgentClientAuthMethodNotAllowed) {
 		t.Fatalf("expected ErrAgentClientAuthMethodNotAllowed, got %v", err)
 	}
@@ -573,22 +581,22 @@ func TestBindCredentialRejectsClientAlreadyBoundToAnotherAgent(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	first, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	second, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "report-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "report-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := agentusecases.BindCredential(ctx, deps, "operator", first.ID, "svc_client", now); err != nil {
+	if err := agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), first.ID, "svc_client", now); err != nil {
 		t.Fatal(err)
 	}
-	if err := agentusecases.BindCredential(ctx, deps, "operator", second.ID, "svc_client", now); !errors.Is(err, agentusecases.ErrAgentClientBound) {
+	if err := agentusecases.BindCredential(ctx, deps, pgstore.ID("operator"), second.ID, "svc_client", now); !errors.Is(err, agentusecases.ErrAgentClientBound) {
 		t.Fatalf("expected ErrAgentClientBound, got %v", err)
 	}
 }
@@ -599,13 +607,13 @@ func TestDeleteAgentEmitsAgentDeleted(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	*events = (*events)[:0]
-	if err := agentusecases.DeleteAgent(ctx, deps, "operator", agent.ID, now); err != nil {
+	if err := agentusecases.DeleteAgent(ctx, deps, pgstore.ID("operator"), agent.ID, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := agentusecases.GetAgent(ctx, deps, agent.ID); !errors.Is(err, agentusecases.ErrAgentNotFound) {
@@ -622,15 +630,15 @@ func TestDeleteKilledAgentIsRejected(t *testing.T) {
 	now := time.Date(2026, 6, 22, 12, 0, 0, 0, time.UTC)
 	agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
 		Kind:        idmdomain.AgentKindAutonomous,
-		ActorUserID: "operator", Name: "deploy-bot", Now: now,
+		ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := agentusecases.KillAgent(ctx, deps, "operator", agent.ID, now); err != nil {
+	if _, err := agentusecases.KillAgent(ctx, deps, pgstore.ID("operator"), agent.ID, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := agentusecases.DeleteAgent(ctx, deps, "operator", agent.ID, now); !errors.Is(err, agentusecases.ErrAgentKilled) {
+	if err := agentusecases.DeleteAgent(ctx, deps, pgstore.ID("operator"), agent.ID, now); !errors.Is(err, agentusecases.ErrAgentKilled) {
 		t.Fatalf("expected ErrAgentKilled, got %v", err)
 	}
 	found, err := agentusecases.GetAgent(ctx, deps, agent.ID)

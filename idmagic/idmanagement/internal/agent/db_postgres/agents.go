@@ -270,10 +270,7 @@ func (r *AgentRepository) RemoveBinding(ctx context.Context, tenantID, agentID, 
 }
 
 func (r *AgentRepository) FindByClientID(ctx context.Context, tenantID, clientID string) (*agentdomain.Agent, error) {
-	// 外部の登録 ID を照合に使うので、UUID でない値は束縛のないものと同じに扱う。
-	if !sharedpg.IsUUIDText(clientID) {
-		return nil, nil
-	}
+	// client_id の列は TEXT である。URL の client_id もあるので、UUID の形かどうかで絞り込まない。
 	row, err := New(r.Pool).FindAgentByClientID(ctx, FindAgentByClientIDParams{TenantID: tenantID, ClientID: clientID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

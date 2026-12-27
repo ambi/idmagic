@@ -13,6 +13,7 @@ import (
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -87,7 +88,7 @@ func TestAgentWritesKeepAStateChangeMadeMeanwhile(t *testing.T) {
 			name: "update keeps an owner offboarding disable", meanwhile: offboarded,
 			write: func(ctx context.Context, deps agentusecases.AdminAgentDeps, id string) error {
 				_, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-					ActorUserID: "operator", ID: id, Description: &updatedDescription, Now: now,
+					ActorUserID: pgstore.ID("operator"), ID: id, Description: &updatedDescription, Now: now,
 				})
 				return err
 			},
@@ -97,7 +98,7 @@ func TestAgentWritesKeepAStateChangeMadeMeanwhile(t *testing.T) {
 			name: "update is refused after a kill", meanwhile: killed,
 			write: func(ctx context.Context, deps agentusecases.AdminAgentDeps, id string) error {
 				_, err := agentusecases.UpdateAgent(ctx, deps, agentusecases.UpdateAgentInput{
-					ActorUserID: "operator", ID: id, Description: &updatedDescription, Now: now,
+					ActorUserID: pgstore.ID("operator"), ID: id, Description: &updatedDescription, Now: now,
 				})
 				return err
 			},
@@ -106,7 +107,7 @@ func TestAgentWritesKeepAStateChangeMadeMeanwhile(t *testing.T) {
 		{
 			name: "enable is refused after a kill", meanwhile: killed,
 			write: func(ctx context.Context, deps agentusecases.AdminAgentDeps, id string) error {
-				_, err := agentusecases.SetAgentDisabled(ctx, deps, "operator", id, false, now)
+				_, err := agentusecases.SetAgentDisabled(ctx, deps, pgstore.ID("operator"), id, false, now)
 				return err
 			},
 			wantErr: agentusecases.ErrAgentKilled, wantStatus: idmdomain.AgentStatusKilled,
@@ -114,7 +115,7 @@ func TestAgentWritesKeepAStateChangeMadeMeanwhile(t *testing.T) {
 		{
 			name: "kill keeps an update", meanwhile: describedAs(edited),
 			write: func(ctx context.Context, deps agentusecases.AdminAgentDeps, id string) error {
-				_, err := agentusecases.KillAgent(ctx, deps, "operator", id, now)
+				_, err := agentusecases.KillAgent(ctx, deps, pgstore.ID("operator"), id, now)
 				return err
 			},
 			wantStatus: idmdomain.AgentStatusKilled, wantDesc: &edited,
@@ -125,7 +126,7 @@ func TestAgentWritesKeepAStateChangeMadeMeanwhile(t *testing.T) {
 				return agentusecases.DisableAgentsOwnedBy(ctx, agentusecases.AgentOwnerDeps{
 					Revocation: ignoreRevocation{},
 					AgentRepo:  deps.AgentRepo, Emit: deps.Emit,
-				}, tenancydomain.DefaultTenantID, "operator", "operator", now)
+				}, tenancydomain.DefaultTenantID, pgstore.ID("operator"), pgstore.ID("operator"), now)
 			},
 			wantStatus: idmdomain.AgentStatusDisabled, wantDesc: &edited,
 		},
@@ -134,7 +135,7 @@ func TestAgentWritesKeepAStateChangeMadeMeanwhile(t *testing.T) {
 			ctx := testing_tenant.Default(context.Background())
 			deps, _ := newAgentDeps(t)
 			agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
-				Kind: idmdomain.AgentKindAutonomous, ActorUserID: "operator", Name: "deploy-bot", Now: now,
+				Kind: idmdomain.AgentKindAutonomous, ActorUserID: pgstore.ID("operator"), Name: "deploy-bot", Now: now,
 			})
 			if err != nil {
 				t.Fatal(err)
@@ -173,7 +174,7 @@ func TestOwnerOffboardingSkipsAnAgentKilledMeanwhile(t *testing.T) {
 	var ids []string
 	for _, name := range []string{"first-bot", "second-bot"} {
 		agent, err := agentusecases.RegisterAgent(ctx, deps, agentusecases.RegisterAgentInput{
-			Kind: idmdomain.AgentKindAutonomous, ActorUserID: "operator", Name: name, Now: now,
+			Kind: idmdomain.AgentKindAutonomous, ActorUserID: pgstore.ID("operator"), Name: name, Now: now,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -187,7 +188,7 @@ func TestOwnerOffboardingSkipsAnAgentKilledMeanwhile(t *testing.T) {
 		Revocation: ignoreRevocation{},
 		AgentRepo:  race, Emit: deps.Emit,
 	},
-		tenancydomain.DefaultTenantID, "operator", "operator", now); err != nil {
+		tenancydomain.DefaultTenantID, pgstore.ID("operator"), pgstore.ID("operator"), now); err != nil {
 		t.Fatal(err)
 	}
 
