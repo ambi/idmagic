@@ -1,9 +1,9 @@
+import type { EntraDomainFederation, ListEntraFederationDomainsHttpResponse } from '../../types'
 import { IconArrowLeft, IconKey, IconPlus, IconWorldShare } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import {
   AuthenticationAPIError,
   configureEntraFederation,
-  type EntraFederationDomains,
   registerMicrosoft365Application,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -25,7 +25,6 @@ import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import type { Locale } from '../../lib/i18n/locale'
-import type { EntraDomainFederation } from '../../types'
 import { newURL } from '../admin-applications/AdminApplicationsShared'
 import {
   adminEntraFederationDictionary,
@@ -78,7 +77,7 @@ export function Microsoft365Federation({
   assigned,
 }: {
   applicationID: string
-  federation: EntraFederationDomains
+  federation: ListEntraFederationDomainsHttpResponse
   // assigned は、アプリに割り当てが一つ以上あるかである。
   assigned: boolean
 }) {

@@ -1,7 +1,10 @@
 import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
-import type { WagProvider } from '../../api/wag'
-import type { AdminAuditEvent, WorkloadTrustBundle } from '../../types'
+import type {
+  AdminAuditEventResponse,
+  WagProviderResponse,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { adminAgentsDictionary } from '../admin-agents/AdminAgentsPage.i18n'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
@@ -11,7 +14,7 @@ import { wagDictionary } from './Wag.i18n'
 const t = adminWorkloadIdentityDictionary.en
 const agentsText = adminAgentsDictionary.en
 
-const bundle: WorkloadTrustBundle = {
+const bundle: WorkloadTrustBundleResponse = {
   id: 'bundle-1',
   tenant_id: 'tenant-a',
   name: 'prod-cluster',
@@ -27,7 +30,7 @@ const bundle: WorkloadTrustBundle = {
   jwks_cached_at: '2026-08-16T02:00:00Z',
 }
 
-const wagProvider: WagProvider = {
+const wagProvider: WagProviderResponse = {
   id: 'wag-1',
   name: 'Platform',
   issuer: 'https://platform.example',
@@ -36,7 +39,7 @@ const wagProvider: WagProvider = {
   enabled: true,
 }
 
-const rejection: AdminAuditEvent = {
+const rejection: AdminAuditEventResponse = {
   id: 'event-1',
   tenant_id: 'tenant-a',
   type: 'WorkloadAttestationRejected',

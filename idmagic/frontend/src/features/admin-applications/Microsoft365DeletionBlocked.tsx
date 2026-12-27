@@ -1,7 +1,7 @@
+import type { ListEntraFederationDomainsHttpResponse } from '../../types'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { entraDomainURL } from '../admin-entra-federation/entraNavigation'
-import type { EntraFederationDomains } from '../../api'
 import type { AdminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { editURL } from './AdminApplicationsShared'
 
@@ -14,7 +14,7 @@ export function Microsoft365DeletionBlocked({
   t,
 }: {
   applicationID: string
-  federation?: EntraFederationDomains
+  federation?: ListEntraFederationDomainsHttpResponse
   onDismiss: () => void
   t: AdminApplicationsDictionary
 }) {

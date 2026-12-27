@@ -1,3 +1,4 @@
+import type { AdminKeyResponse } from '../../types'
 import { IconArrowLeft, IconCopy, IconKey, IconRotateClockwise, IconX } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
 import {
@@ -18,7 +19,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminKey } from '../../types'
 import { EntraVerificationStatusBadge } from '../admin-entra-federation/EntraVerificationStatusBadge'
 import { entraDomainURL } from '../admin-entra-federation/entraNavigation'
 import {
@@ -383,13 +383,13 @@ function blockerText(t: XmlFederationKeyDictionary, blocker: ActivationBlocker):
   }
 }
 
-function keyState(t: XmlFederationKeyDictionary, key: AdminKey): string {
+function keyState(t: XmlFederationKeyDictionary, key: AdminKeyResponse): string {
   if (key.active) return t.stateActive
   if (key.prepared) return t.statePrepared
   return t.stateVerifying
 }
 
-function KeyTable({ keys }: { keys: AdminKey[] }) {
+function KeyTable({ keys }: { keys: AdminKeyResponse[] }) {
   const t = useDictionary(xmlFederationKeyDictionary)
   const { locale } = useLocale()
   const time = (value?: string) => (value ? new Date(value).toLocaleString(locale) : '')
@@ -477,7 +477,7 @@ function ImpactSection({ snapshot }: { snapshot: RolloverSnapshot }) {
   )
 }
 
-function AfterSection({ keys }: { keys: AdminKey[] }) {
+function AfterSection({ keys }: { keys: AdminKeyResponse[] }) {
   const t = useDictionary(xmlFederationKeyDictionary)
   const { locale } = useLocale()
   const previous = verifyingKeys(keys)

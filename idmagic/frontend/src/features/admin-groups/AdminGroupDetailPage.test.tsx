@@ -1,10 +1,10 @@
+import type { GroupSummaryResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminGroupDetailPage } from './AdminGroupDetailPage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
-import type { AdminGroup } from '../../types'
 
 const t = adminGroupsDictionary.en
 
@@ -14,8 +14,10 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   description: 'Engineering team',

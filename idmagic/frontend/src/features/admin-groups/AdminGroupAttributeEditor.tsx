@@ -1,7 +1,7 @@
+import type { AttributeValue, GroupAttributeDef, GroupSummaryResponse } from '../../types'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminGroup, AttributeValue, GroupAttributeDef } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
 // AttributeValue <-> text draft の変換は admin-users の AdminUserAttributeEditor と
@@ -44,7 +44,7 @@ function textToAttributeValue(def: GroupAttributeDef, text: string): AttributeVa
 }
 
 export function groupAttributeDraft(
-  group: Pick<AdminGroup, 'attributes'>,
+  group: Pick<GroupSummaryResponse, 'attributes'>,
   defs: GroupAttributeDef[],
 ): Record<string, string> {
   const draft: Record<string, string> = {}

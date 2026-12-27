@@ -1,6 +1,7 @@
+import type { LinkedExternalIdentity } from '../../types'
 import { IconLink, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
-import { AuthenticationAPIError, unlinkIdentity, type LinkedIdentity } from '../../api'
+import { AuthenticationAPIError, unlinkIdentity } from '../../api'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -14,7 +15,7 @@ export function LinkedIdentitiesCard({
   initialIdentities,
 }: {
   csrfToken: string
-  initialIdentities: LinkedIdentity[]
+  initialIdentities: LinkedExternalIdentity[]
 }) {
   const t = useDictionary(accountSecurityDictionary)
   const { formatDateTime } = useFormatters()

@@ -1,3 +1,4 @@
+import type { AdminAuditEventResponse } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { useState } from 'react'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
@@ -10,7 +11,6 @@ import { commonDictionary } from '../../lib/i18n/common.i18n'
 import { friendlyEventName } from './eventNames'
 import { SystemAuditEventsPage } from './SystemAuditEventsPage'
 import type { AdminAuditEventsSearchParams } from '../../api'
-import type { AdminAuditEvent } from '../../types'
 
 const t = adminAuditEventsDictionary.en
 const tCommon = commonDictionary.en
@@ -28,7 +28,7 @@ const response = (status: number, body: unknown = {}, headers: Record<string, st
   }),
 })
 
-const event: AdminAuditEvent = {
+const event: AdminAuditEventResponse = {
   id: 'evt-1',
   tenant_id: 'tenant-1',
   type: 'UserAuthenticated',
@@ -36,7 +36,7 @@ const event: AdminAuditEvent = {
   payload: { foo: 'bar' },
 }
 
-const previousEvent: AdminAuditEvent = {
+const previousEvent: AdminAuditEventResponse = {
   ...event,
   id: 'evt-previous',
   type: 'AuthenticationFailed',
@@ -399,7 +399,7 @@ describe('AdminAuditEventsPage', () => {
       mock(() => Promise.resolve(response(200, { events: [] }))),
     )
     const onSearch = mock()
-    const exchanged: AdminAuditEvent = {
+    const exchanged: AdminAuditEventResponse = {
       id: 'evt-exchanged',
       tenant_id: 'tenant-1',
       type: 'TokenExchanged',

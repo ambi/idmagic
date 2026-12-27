@@ -1,3 +1,4 @@
+import type { SamlIdentityProviderProfileAdminResponse } from '../../types'
 import { IconArrowLeft, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import { listSamlIDPProfiles } from '../../api/admin'
@@ -6,7 +7,6 @@ import { AdminShell } from '../../components/AdminShell'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminSamlIDPProfile } from '../../types'
 import { adminSamlIDPProfilesDictionary } from './AdminSamlIDPProfilesPage.i18n'
 
 export function AdminSamlIDPProfilesListPage({
@@ -14,7 +14,7 @@ export function AdminSamlIDPProfilesListPage({
   profiles: initial,
 }: {
   actorUsername?: string
-  profiles: AdminSamlIDPProfile[]
+  profiles: SamlIdentityProviderProfileAdminResponse[]
 }) {
   const t = useDictionary(adminSamlIDPProfilesDictionary)
   const [profiles, setProfiles] = useState(initial)

@@ -1,13 +1,13 @@
+import type { AgentSummaryResponse } from '../../types'
 import { screen } from '@testing-library/react'
 import { expect, test } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent } from '../../types'
 import { AgentDetailCard } from './AdminAgentDetailCard'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 
 const t = adminAgentsDictionary.en
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent/1',
   tenant_id: 'tenant-1',
   name: 'docs-assistant',

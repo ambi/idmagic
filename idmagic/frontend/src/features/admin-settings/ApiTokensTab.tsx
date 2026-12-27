@@ -19,7 +19,13 @@ import {
   useFormValidation,
 } from '../../lib/form'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { AdminIntegrationEndpointCatalog, ApiToken, ApiTokenScope } from '../../types'
+import type {
+  AdminIntegrationEndpointCatalog,
+  ApiTokenMetadata,
+  ApiTokenScope,
+  IssueApiTokenHttpResponse,
+  ListApiTokensHttpResponse,
+} from '../../types'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { ApiTokenScopePicker } from './ApiTokenScopePicker'
 
@@ -48,7 +54,7 @@ export function ApiTokensTab({
   personal?: boolean
   screen?: 'list' | 'create'
 }) {
-  const [tokens, setTokens] = useState<ApiToken[]>([])
+  const [tokens, setTokens] = useState<ApiTokenMetadata[]>([])
   const [loading, setLoading] = useState(screen !== 'create')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -58,7 +64,7 @@ export function ApiTokensTab({
   const [generatedToken, setGeneratedToken] = useState('')
   const [creating, setCreating] = useState(screen === 'create')
   const [busy, setBusy] = useState(false)
-  const [pendingRevoke, setPendingRevoke] = useState<ApiToken | null>(null)
+  const [pendingRevoke, setPendingRevoke] = useState<ApiTokenMetadata | null>(null)
   const t = useDictionary(adminSettingsDictionary)
   const schema = useMemo(() => tokenSchema(personal), [personal])
   const validation = useFormValidation(schema, { description: tokenDesc, expiryDays: tokenExpiry })
@@ -67,7 +73,7 @@ export function ApiTokensTab({
   const basePath = personal ? '/account/api-tokens' : '/admin/api-tokens'
   const personalAPI = '/api/account/v1/api-tokens'
   const listTokens = async () =>
-    personal ? (await request<{ tokens: ApiToken[] }>(personalAPI)).tokens : listApiTokens()
+    personal ? (await request<ListApiTokensHttpResponse>(personalAPI)).tokens : listApiTokens()
   async function refresh() {
     setTokens(await listTokens())
   }
@@ -108,10 +114,7 @@ export function ApiTokensTab({
       }
       const res = personal
         ? await guard(() =>
-            request<{ token: string; meta: ApiToken }>(
-              personalAPI,
-              adminRequest(csrfToken, 'POST', input),
-            ),
+            request<IssueApiTokenHttpResponse>(personalAPI, adminRequest(csrfToken, 'POST', input)),
           )
         : await createApiToken(csrfToken, input)
       setGeneratedToken(res.token)

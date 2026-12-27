@@ -1,6 +1,6 @@
+import type { AdminJobResponse } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
-import type { AdminJob } from '../../api'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminJobsPage } from './AdminJobsPage'
@@ -15,7 +15,7 @@ const response = (status: number, body: unknown = {}) => ({
   headers: new Headers(),
 })
 
-function job(overrides: Partial<AdminJob> = {}): AdminJob {
+function job(overrides: Partial<AdminJobResponse> = {}): AdminJobResponse {
   return {
     id: 'job-1',
     tenant_id: 'acme',
@@ -31,7 +31,7 @@ function job(overrides: Partial<AdminJob> = {}): AdminJob {
   }
 }
 
-function renderPage(jobs: AdminJob[]) {
+function renderPage(jobs: AdminJobResponse[]) {
   return renderWithRouter(
     <AdminJobsPage
       actorUsername="admin"

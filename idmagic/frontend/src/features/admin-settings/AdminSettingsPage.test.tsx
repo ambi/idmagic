@@ -1,3 +1,4 @@
+import type { AdminSettingsResponse } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -7,7 +8,6 @@ import { shellDictionary } from '../../components/shell.i18n'
 import { AdminSettingsPage } from './AdminSettingsPage'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { notificationTemplatesTabDictionary } from './NotificationTemplatesTab.i18n'
-import type { AdminSettings } from '../../types'
 
 const t = adminSettingsDictionary.en
 
@@ -17,7 +17,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const settings: AdminSettings = {
+const settings: AdminSettingsResponse = {
   tenant_id: 'tenant-1',
   realm: 'acme',
   display_name: 'Acme',

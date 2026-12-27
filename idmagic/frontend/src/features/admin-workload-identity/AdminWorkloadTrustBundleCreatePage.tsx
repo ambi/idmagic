@@ -1,3 +1,4 @@
+import type { WagProviderResponse, WorkloadTrustBundleProfile } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, registerWorkloadTrustBundle } from '../../api'
@@ -8,8 +9,6 @@ import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
-import type { WagProvider } from '../../api/wag'
-import type { WorkloadTrustBundleProfile } from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import {
   listURL,
@@ -33,7 +32,7 @@ export function AdminWorkloadTrustBundleCreatePage({
 }) {
   const [form, setForm] = useState(() => templateForm('none', ''))
   // wagProfile は WAG の種類を選んでいる間だけ値を持つ。ほかの種類は form.profile が持つ。
-  const [wagProfile, setWagProfile] = useState<WagProvider['profile']>()
+  const [wagProfile, setWagProfile] = useState<WagProviderResponse['profile']>()
   const [template, setTemplate] = useState<TrustBundleTemplate | 'none'>('none')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)

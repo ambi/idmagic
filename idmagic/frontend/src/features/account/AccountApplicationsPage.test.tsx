@@ -1,3 +1,4 @@
+import type { AccountConsentResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
@@ -7,7 +8,6 @@ import {
   AccountApplicationsPresentation,
   formatAccountConsentDate,
 } from './AccountApplicationsPage'
-import type { AccountConsent } from '../../types'
 import { accountApplicationsDictionary } from './AccountApplicationsPage.i18n'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
@@ -41,11 +41,11 @@ describe('formatAccountConsentDate', () => {
 })
 
 describe('AccountApplicationsPresentation', () => {
-  const consent: AccountConsent = {
+  const consent: AccountConsentResponse = {
     client_id: 'client-1',
     client_name: 'Example App',
     scopes: ['openid', 'profile'],
-    state: 'active',
+    state: 'granted',
     granted_at: '2026-01-01T00:00:00Z',
     expires_at: '2027-01-01T00:00:00Z',
   }
@@ -91,7 +91,11 @@ describe('AccountApplicationsPresentation', () => {
 
   it('names each revoke button after its application so they can be told apart', async () => {
     const onRevoke = mock()
-    const other: AccountConsent = { ...consent, client_id: 'client-2', client_name: 'Other App' }
+    const other: AccountConsentResponse = {
+      ...consent,
+      client_id: 'client-2',
+      client_name: 'Other App',
+    }
     await renderWithRouter(
       <AccountApplicationsPresentation
         {...baseProps}
@@ -115,11 +119,11 @@ describe('AccountApplicationsPresentation', () => {
 })
 
 describe('AccountApplicationsPage', () => {
-  const consent: AccountConsent = {
+  const consent: AccountConsentResponse = {
     client_id: 'client-1',
     client_name: 'Example App',
     scopes: ['openid', 'profile'],
-    state: 'active',
+    state: 'granted',
     granted_at: '2026-01-01T00:00:00Z',
     expires_at: '2027-01-01T00:00:00Z',
   }

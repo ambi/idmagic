@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { renderTypes, type TypedOpenAPIDocument } from './typescript.ts'
+import { renderModels, renderTypes, type TypedOpenAPIDocument } from './typescript.ts'
 
 const reference = { $ref: '#/components/schemas/Contract.Item' }
 const document: TypedOpenAPIDocument = {
@@ -57,4 +57,77 @@ test('表せない形と、接頭辞の外の経路と、重なる名前を拒�
       '/',
     ),
   ).toThrow('two schemas are named X')
+})
+
+test('対象の経路の要求と成功の応答がたどる型だけを作る', () => {
+  const object = (properties: object) => ({ type: 'object', properties })
+  const json = (name: string) => ({
+    content: { 'application/json': { schema: { $ref: `#/components/schemas/${name}` } } },
+  })
+  const source = renderModels(
+    {
+      paths: {
+        '/api/items': {
+          post: {
+            requestBody: json('A.Input'),
+            responses: { 200: json('A.Item'), 400: json('A.Problem') },
+          },
+        },
+        '/token': { post: { responses: { 200: json('A.Token') } } },
+      },
+      components: {
+        schemas: {
+          'A.Input': object({ value: { description: '任意の JSON の値' } }),
+          'A.Item': {
+            type: 'object',
+            allOf: [{ $ref: '#/components/schemas/A.Base' }],
+            properties: { next: { $ref: '#/components/schemas/A.Item' } },
+          },
+          'A.Base': object({ labels: { type: 'object', additionalProperties: {} } }),
+          'A.Problem': object({}),
+          'A.Token': object({}),
+        },
+      },
+    } as TypedOpenAPIDocument,
+    (path) => path.startsWith('/api/'),
+  )
+  expect(source).toContain('export type Input = {\n  value?: unknown\n}\n')
+  expect(source).toContain('export type Item = Base & {\n  next?: Item\n}\n')
+  expect(source).toContain('export type Base = {\n  labels?: Record<string, unknown>\n}\n')
+  expect(source).not.toContain('Problem')
+  expect(source).not.toContain('Token')
+})
+
+test('要求に使う型では、デフォルト値のある項目を省ける', () => {
+  const settings = {
+    type: 'object',
+    required: ['name', 'enabled'],
+    properties: { name: { type: 'string' }, enabled: { type: 'boolean', default: true } },
+  }
+  const body = (name: string) => ({
+    content: { 'application/json': { schema: { $ref: `#/components/schemas/${name}` } } },
+  })
+  const source = renderModels(
+    {
+      paths: {
+        '/a': { put: { requestBody: body('A.Input'), responses: { 200: body('A.Output') } } },
+      },
+      components: { schemas: { 'A.Input': settings, 'A.Output': settings } },
+    },
+    () => true,
+  )
+  expect(source).toContain('export type Input = {\n  name: string\n  enabled?: boolean\n}\n')
+  expect(source).toContain('export type Output = {\n  name: string\n  enabled: boolean\n}\n')
+})
+
+test('固定の項目と任意の項目を併せ持つ形と、対象の経路がない指定を拒否する', () => {
+  const mixed = {
+    type: 'object',
+    properties: { id: { type: 'string' } },
+    additionalProperties: { type: 'string' },
+  }
+  expect(() => renderTypes({ components: { schemas: { A: mixed } } }, '/')).toThrow(
+    'unsupported schema',
+  )
+  expect(() => renderModels(document, () => false)).toThrow('no operation')
 })

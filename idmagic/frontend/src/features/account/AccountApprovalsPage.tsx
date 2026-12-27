@@ -1,10 +1,7 @@
+import type { AccountApprovalRequest } from '../../types'
 import { IconChecklist, IconCheck, IconX } from '@tabler/icons-react'
 import { useState } from 'react'
-import {
-  AuthenticationAPIError,
-  decideMyApprovalRequest,
-  type AccountApprovalRequest,
-} from '../../api'
+import { AuthenticationAPIError, decideMyApprovalRequest } from '../../api'
 import { AccountShell } from '../../components/AccountShell'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'

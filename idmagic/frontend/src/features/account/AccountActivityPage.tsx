@@ -1,3 +1,4 @@
+import type { AccountSession, UserSignInActivity } from '../../types'
 import {
   IconDeviceDesktop,
   IconDeviceLaptop,
@@ -12,7 +13,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
-import type { AccountSession, AccountSignInActivity } from '../../types'
 import { createFormatters, useDictionary, useFormatters } from '../../lib/i18n'
 import { accountActivityDictionary } from './AccountActivityPage.i18n'
 
@@ -85,7 +85,7 @@ function SessionRow({
   )
 }
 
-function ActivityRow({ activity }: { activity: AccountSignInActivity }) {
+function ActivityRow({ activity }: { activity: UserSignInActivity }) {
   const t = useDictionary(accountActivityDictionary)
   const { formatDateTime } = useFormatters()
   return (
@@ -113,7 +113,7 @@ export function AccountActivityPage({
 }: {
   csrfToken: string
   username: string
-  activities: AccountSignInActivity[]
+  activities: UserSignInActivity[]
   sessions: AccountSession[]
   isAdmin: boolean
 }) {
@@ -241,7 +241,7 @@ export function SessionsSection({
   )
 }
 
-export function ActivityHistorySection({ activities }: { activities: AccountSignInActivity[] }) {
+export function ActivityHistorySection({ activities }: { activities: UserSignInActivity[] }) {
   const t = useDictionary(accountActivityDictionary)
   return (
     <section className="flex flex-col gap-3">

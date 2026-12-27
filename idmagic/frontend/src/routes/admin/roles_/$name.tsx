@@ -2,11 +2,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { listAdminRoleUsers, listRoleDefinitions } from '../../../api/admin'
 import { AuthenticationAPIError, request } from '../../../api/core'
 import { AdminRoleDetailPage } from '../../../features/admin-roles/AdminRolesPage'
-import type { AdminRole } from '../../../types'
+import type { AdminRolePolicy } from '../../../types'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
-type AdminRoleListResponse = { roles: AdminRole[] }
+type AdminRoleListResponse = { roles: AdminRolePolicy[] }
 
 export const Route = createFileRoute('/admin/roles_/$name')({
   loader: async ({ location, params }) => {
@@ -19,7 +19,7 @@ export const Route = createFileRoute('/admin/roles_/$name')({
     const definition = definitions.find((item) => item.name === params.name)
     if (!definition) throw new AuthenticationAPIError('Role not found.', 'not_found')
     const usernames = users
-      .filter((user) => user.roles.includes(params.name))
+      .filter((user) => user.roles?.includes(params.name))
       .map((user) => user.preferred_username)
     return {
       actorUsername: account.preferred_username,

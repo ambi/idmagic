@@ -1,6 +1,6 @@
+import type { AdminApplicationResponse } from '../../types'
 import { IconArrowLeft, IconPencil, IconTrash } from '@tabler/icons-react'
 import { Button } from '../../components/ui/button'
-import type { AdminApplication } from '../../types'
 import { ProvisioningNavButton } from './AdminApplicationProvisioningShared'
 import type { AdminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { editURL, listURL } from './AdminApplicationsShared'
@@ -11,7 +11,7 @@ export function AdminApplicationDetailActions({
   onDelete,
   t,
 }: {
-  app: AdminApplication
+  app: AdminApplicationResponse
   busy: boolean
   onDelete: () => void
   t: AdminApplicationsDictionary

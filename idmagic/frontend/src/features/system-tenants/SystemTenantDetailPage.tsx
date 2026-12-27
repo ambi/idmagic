@@ -1,3 +1,4 @@
+import type { TenantSummaryResponse } from '../../types'
 import { IconArrowLeft, IconPencil, IconRoute } from '@tabler/icons-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
@@ -6,7 +7,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type { AdminTenant } from '../../types'
 import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 import {
   formatDate,
@@ -31,7 +31,7 @@ export function SystemTenantDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  tenant: AdminTenant
+  tenant: TenantSummaryResponse
 }) {
   const t = useDictionary(systemTenantsDictionary)
   const { locale } = useLocale()

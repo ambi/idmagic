@@ -1,15 +1,14 @@
+import type { AgentSummaryResponse, WagAgentLinkResponse, WagProviderResponse } from '../../types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it } from 'bun:test'
-import type { WagAgentLink, WagProvider } from '../../api/wag'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent } from '../../types'
 import { WagAgentLinksSection } from './WagAgentLinksSection'
 import { wagDictionary } from './Wag.i18n'
 import { parseWagClaims } from './wagForm'
 
 const t = wagDictionary.en
-const provider: WagProvider = {
+const provider: WagProviderResponse = {
   id: 'p1',
   name: 'Platform',
   issuer: 'https://issuer.example',
@@ -17,19 +16,21 @@ const provider: WagProvider = {
   identity_claim: 'agent_id',
   enabled: true,
 }
-const agent = { id: 'a1', name: 'Writer', status: 'active' } as AdminAgent
-const individual: WagAgentLink = {
+const agent = { id: 'a1', name: 'Writer', status: 'active' } as AgentSummaryResponse
+const individual: WagAgentLinkResponse = {
   id: 'l1',
   provider_id: 'p1',
   agent_id: 'a1',
   subject: 'agent_1',
   enabled: true,
+  created_at: '2026-01-01T00:00:00Z',
 }
-const everyone: WagAgentLink = {
+const everyone: WagAgentLinkResponse = {
   id: 'l2',
   provider_id: 'p1',
   claims: [],
   enabled: false,
+  created_at: '2026-01-01T00:00:00Z',
 }
 const refusal = (externalSubject: string, reason = 'agent_not_linked', providerId = 'p1') => ({
   id: externalSubject,
@@ -40,7 +41,7 @@ const refusal = (externalSubject: string, reason = 'agent_not_linked', providerI
 afterEach(restoreGlobals)
 
 // serve は対応付けの API を保存先のように答え、変更の要求を記録する。events が undefined なら監査は失敗する。
-function serve(initial: WagAgentLink[], events?: ReturnType<typeof refusal>[]) {
+function serve(initial: WagAgentLinkResponse[], events?: ReturnType<typeof refusal>[]) {
   let links = initial
   const changes: { method: string; url: string; body?: Record<string, unknown> }[] = []
   stubGlobal('fetch', async (input: string, init?: RequestInit) => {
@@ -57,7 +58,7 @@ function serve(initial: WagAgentLink[], events?: ReturnType<typeof refusal>[]) {
         links = links.map((link) => (url.endsWith(link.id) ? { ...link, ...body } : link))
         return Response.json(links[0])
       }
-      const created = { id: 'l9', enabled: true, ...body } as WagAgentLink
+      const created = { id: 'l9', enabled: true, ...body } as WagAgentLinkResponse
       links = [...links, created]
       return Response.json(created, { status: 201 })
     }

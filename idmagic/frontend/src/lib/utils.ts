@@ -1,6 +1,6 @@
+import type { UserAttributeDef } from '../types'
 import { type ClassNameValue, twMerge } from 'tailwind-merge'
 import type { DomainLabelsDictionary } from './i18n/domainLabels.i18n'
-import type { UserAttributeDef } from '../types'
 import type { Locale } from './i18n'
 import { builtinAttributesDictionary } from './i18n/builtinAttributes.i18n'
 

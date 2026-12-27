@@ -1,20 +1,32 @@
+import type {
+  AdminUserResponse,
+  AgentSummaryResponse,
+  GroupSummaryResponse,
+  McpAssignment,
+  McpResourceServerResponse,
+} from '../../types'
 import { screen, within } from '@testing-library/react'
 import { expect, it } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent, AdminGroup, AdminUser, McpResourceServer } from '../../types'
 import { AdminMcpResourceServerDetailPage } from './AdminMcpResourceServerDetailPage'
 
-const server: McpResourceServer = {
+const server: McpResourceServerResponse = {
   id: 's1',
   tenant_id: 't',
   name: 'Team Docs',
   resource: 'https://idmagic.example/realms/t/mcp/s1',
   scopes: ['docs.read', 'docs.write'],
   state: 'active',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
   created_at: '',
   updated_at: '',
 }
-const assignment = (subject_type: string, subject_id: string, scopes?: string[]) => ({
+const assignment = (
+  subject_type: McpAssignment['subject_type'],
+  subject_id: string,
+  scopes?: string[],
+): McpAssignment => ({
   resource_type: 'idmagic_mcp_operation',
   resource_id: 's1',
   relation: 'use',
@@ -29,9 +41,9 @@ const renderPage = () =>
       server={server}
       tuples={[assignment('user', 'u1', ['docs.read']), assignment('agent', 'a1')]}
       truncated={false}
-      users={[{ id: 'u1', preferred_username: 'alice' }] as AdminUser[]}
-      groups={[] as AdminGroup[]}
-      agents={[{ id: 'a1', name: 'Writer' }] as AdminAgent[]}
+      users={[{ id: 'u1', preferred_username: 'alice' }] as AdminUserResponse[]}
+      groups={[] as GroupSummaryResponse[]}
+      agents={[{ id: 'a1', name: 'Writer' }] as AgentSummaryResponse[]}
     />,
     { locale: 'ja' },
   )

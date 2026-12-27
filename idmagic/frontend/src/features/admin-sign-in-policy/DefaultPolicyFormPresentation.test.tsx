@@ -1,9 +1,9 @@
+import type { SignInRule } from '../../types'
 import { describe, it, expect, mock } from 'bun:test'
 import { render, screen, fireEvent } from '@testing-library/react'
 import { LocaleProvider } from '../../lib/i18n'
 import { DefaultPolicyFormPresentation } from './AdminSignInPolicyPage'
 import { adminSignInPolicyDictionary } from './AdminSignInPolicyPage.i18n'
-import type { SignInRule } from '../../types'
 
 const t = adminSignInPolicyDictionary.en
 

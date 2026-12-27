@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse } from '../../types'
 import { IconRobot, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, deleteAdminAgent, tenantURL } from '../../api'
@@ -8,7 +9,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { approvalText, OwnerLabel, StatusBadge } from './AdminAgentsShared'
 import { agentResourcesDictionary } from './agentResources.i18n'
@@ -35,7 +35,7 @@ export function AgentDetailCard({
   ownerName,
   onDeleted,
 }: {
-  agent: AdminAgent | null
+  agent: AgentSummaryResponse | null
   csrfToken: string
   busy: boolean
   detailHref?: string

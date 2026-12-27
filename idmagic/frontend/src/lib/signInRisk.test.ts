@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'bun:test'
 import type { SignInRule } from '../types'
+import { describe, expect, it } from 'bun:test'
 import {
   preservedRules,
   type RiskSettings,

@@ -1,10 +1,10 @@
+import type {
+  AdminApplicationDetailResponse,
+  AdminIntegrationEndpointCatalog,
+  SamlIdentityProviderProfileAdminResponse,
+} from '../../types'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import type {
-  AdminApplicationDetail,
-  AdminIntegrationEndpointCatalog,
-  AdminSamlIDPProfile,
-} from '../../types'
 import { CopyableField } from './AdminApplicationsShared'
 import type { AdminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 
@@ -14,9 +14,9 @@ export function IdMagicSetupCard({
   samlIDPProfile,
   t,
 }: {
-  detail: AdminApplicationDetail
+  detail: AdminApplicationDetailResponse
   integrationEndpoints: AdminIntegrationEndpointCatalog
-  samlIDPProfile?: AdminSamlIDPProfile
+  samlIDPProfile?: SamlIdentityProviderProfileAdminResponse
   t: AdminApplicationsDictionary
 }) {
   if (!detail.oidc && !detail.saml) return null

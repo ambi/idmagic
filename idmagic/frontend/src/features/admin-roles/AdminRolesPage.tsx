@@ -33,7 +33,12 @@ import { formSchema, requiredText, rule, text, useForm } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { cn } from '../../lib/utils'
-import type { AdminRole, AdminUser, RoleDefinition } from '../../types'
+import type {
+  AdminRolePolicy,
+  AdminUserResponse,
+  ListAdminRolePoliciesHttpResponse,
+  RoleDefinition,
+} from '../../types'
 import { adminRolesDictionary } from './AdminRolesPage.i18n'
 
 const ROLE_NAME_MAX = 120
@@ -47,8 +52,8 @@ function hasOnlyRoleNameCharacters(name: string) {
 
 type RoleData = {
   definitions: RoleDefinition[]
-  policies: AdminRole[]
-  users: AdminUser[]
+  policies: AdminRolePolicy[]
+  users: AdminUserResponse[]
 }
 
 // AdminRolesPage はロールの定義の一覧と、作成・説明の編集・削除を扱う (REQ-IDMANAGEMENT-112 から 115)。
@@ -62,8 +67,8 @@ export function AdminRolesPage({
   actorUsername?: string
   csrfToken: string
   definitions: RoleDefinition[]
-  policies: AdminRole[]
-  users: AdminUser[]
+  policies: AdminRolePolicy[]
+  users: AdminUserResponse[]
 }) {
   const [data, setData] = useState<RoleData>({
     definitions: initialDefinitions,
@@ -87,7 +92,7 @@ export function AdminRolesPage({
       Object.fromEntries(
         definitions.map((definition) => [
           definition.name,
-          users.filter((user) => user.roles.includes(definition.name)).length,
+          users.filter((user) => user.roles?.includes(definition.name)).length,
         ]),
       ),
     [definitions, users],
@@ -100,7 +105,7 @@ export function AdminRolesPage({
   async function refreshData() {
     const [nextDefinitions, nextPolicies, nextUsers] = await Promise.all([
       listRoleDefinitions(),
-      request<{ roles: AdminRole[] }>('/api/admin/v1/policy/roles'),
+      request<ListAdminRolePoliciesHttpResponse>('/api/admin/v1/policy/roles'),
       listAdminRoleUsers(),
     ])
     setData({ definitions: nextDefinitions, policies: nextPolicies.roles, users: nextUsers })
@@ -269,7 +274,7 @@ export function AdminRolesPage({
                 policy={policyByName[selected.name]}
                 count={roleCounts[selected.name] ?? 0}
                 usernames={users
-                  .filter((user) => user.roles.includes(selected.name))
+                  .filter((user) => user.roles?.includes(selected.name))
                   .map((user) => user.preferred_username)}
                 showEndpoints={false}
               />
@@ -462,7 +467,7 @@ export function AdminRoleDetailPage({
 }: {
   actorUsername?: string
   definition: RoleDefinition
-  policy?: AdminRole
+  policy?: AdminRolePolicy
   count: number
   usernames: string[]
 }) {
@@ -498,7 +503,7 @@ function RoleDetails({
   showEndpoints = true,
 }: {
   definition: RoleDefinition
-  policy?: AdminRole
+  policy?: AdminRolePolicy
   count: number
   usernames: string[]
   showEndpoints?: boolean

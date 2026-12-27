@@ -1,4 +1,5 @@
-import type { WagAgentLinkTarget, WagClaimMatch, WagProvider } from '../../api/wag'
+import type { JWKS, WagClaimMatch, WagProviderResponse } from '../../types'
+import type { WagAgentLinkTarget } from '../../api/wag'
 import {
   codePointLength,
   formSchema,
@@ -25,7 +26,7 @@ export type WagForm = {
   jwksUri: string
   jwks: string
 }
-export function initialWagForm(provider?: WagProvider): WagForm {
+export function initialWagForm(provider?: WagProviderResponse): WagForm {
   return {
     name: provider?.name ?? '',
     issuer: provider?.issuer ?? '',
@@ -93,7 +94,7 @@ export function useWagValidation(form: WagForm, creating: boolean, generic: bool
           )
             ? undefined
             : { kind: 'invalid' },
-        ).transform((value) => value as Record<string, unknown>),
+        ).transform((value) => value as JWKS),
       ),
     }),
     form,

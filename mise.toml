@@ -275,7 +275,7 @@ hide = true
 run = "go run ./idmagic/cmd/idmagic-gateway-routes"
 
 [tasks.check-generated-contract]
-description = "Compile TypeSpec, then check runtime route metadata and the MCP Gateway console types against it"
+description = "Compile TypeSpec, then check runtime route metadata and the console types against it"
 hide = true
 depends = ["compile-spec"]
 dir = "tools"
@@ -324,7 +324,7 @@ description = "Print a new master keyset for DATA_KEY_PROVIDER=static to stdout"
 run = "go run ./idmagic/cmd/idmagic-batch generate-data-master-keyset"
 
 [tasks.generate-contract]
-description = "Compile TypeSpec, then generate runtime route metadata and the MCP Gateway console types from the OpenAPI"
+description = "Compile TypeSpec, then generate runtime route metadata and the console types from the OpenAPI"
 depends = ["compile-spec"]
 dir = "tools"
 run = "bun run generate-contract/src/main.ts"

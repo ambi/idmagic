@@ -1,5 +1,5 @@
-import { tenantURL } from '../../api'
 import type { DirectoryConnector, IngestionRunDetail, IngestionRunSummary } from '../../types'
+import { tenantURL } from '../../api'
 import type { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 
 export type Dictionary = (typeof adminDirectoryConnectorsDictionary)['en']
@@ -35,7 +35,7 @@ export function enrollmentExpired(connector: DirectoryConnector, now: Date): boo
 
 // hiddenFailureCount は API の上限 100 件で切られた失敗の数を求める。
 export function hiddenFailureCount(run: IngestionRunDetail): number {
-  return Math.max(0, run.counts.failed - (run.failures?.length ?? 0))
+  return Math.max(0, run.counts.failed - run.failures.length)
 }
 
 const RUN_STATUS_KEYS: Record<IngestionRunSummary['status'], keyof Dictionary> = {

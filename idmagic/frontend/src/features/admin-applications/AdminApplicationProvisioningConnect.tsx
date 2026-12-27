@@ -1,3 +1,4 @@
+import type { ProvisioningAuthMethod, ProvisioningConnection } from '../../types'
 import { type FormEvent, useState } from 'react'
 import { registerAdminApplicationProvisioning } from '../../api'
 import { FieldError } from '../../components/FieldError'
@@ -15,7 +16,6 @@ import {
   credentialInputFrom,
   emptyCredentialFields,
 } from './AdminApplicationProvisioningShared'
-import type { ProvisioningAuthMethod, ProvisioningConnection } from '../../types'
 
 // SCIM の接続先は provisioning/domain の ValidateOutboundBaseURL と同じく、userinfo とフラグメントの
 // ない https の URL である。名前の解決と接続の時点の検査はサーバーが行う。

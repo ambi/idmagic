@@ -1,7 +1,7 @@
+import type { WorkloadTrustBundleResponse } from '../../types'
 import { Alert } from '../../components/ui/alert'
 import { Card } from '../../components/ui/card'
 import { useLocale } from '../../lib/i18n'
-import type { WorkloadTrustBundle } from '../../types'
 import {
   displayNameForID,
   formatDateTime,
@@ -25,7 +25,7 @@ export function AttestationRejectionsCard({
   rejections: AttestationRejection[]
   unavailable: boolean
   truncated?: boolean
-  trustBundles?: WorkloadTrustBundle[]
+  trustBundles?: WorkloadTrustBundleResponse[]
   t: Dictionary
 }) {
   const { locale } = useLocale()

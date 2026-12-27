@@ -1,3 +1,8 @@
+import type {
+  AdminUserResponse,
+  ApplicationAssignmentResponse,
+  GroupSummaryResponse,
+} from '../../types'
 import { IconUserPlus, IconX } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
 import {
@@ -19,16 +24,15 @@ import {
   type AdminApplicationsDictionary,
 } from './AdminApplicationsPage.i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
-import type { AdminGroup, AdminUser, ApplicationAssignment } from '../../types'
 
 function useAssignmentData(
   appID: string,
   onError: (msg: string) => void,
   t: AdminApplicationsDictionary,
 ) {
-  const [assignments, setAssignments] = useState<ApplicationAssignment[]>([])
-  const [users, setUsers] = useState<AdminUser[]>([])
-  const [groups, setGroups] = useState<AdminGroup[]>([])
+  const [assignments, setAssignments] = useState<ApplicationAssignmentResponse[]>([])
+  const [users, setUsers] = useState<AdminUserResponse[]>([])
+  const [groups, setGroups] = useState<GroupSummaryResponse[]>([])
   const [loaded, setLoaded] = useState(false)
 
   useEffect(() => {
@@ -50,16 +54,22 @@ function useAssignmentData(
   return { assignments, setAssignments, users, groups, loaded }
 }
 
-function useDisplayName(users: AdminUser[], groups: AdminGroup[]) {
+function useDisplayName(users: AdminUserResponse[], groups: GroupSummaryResponse[]) {
   const userName = useMemo(() => new Map(users.map((u) => [u.id, u.preferred_username])), [users])
   const groupName = useMemo(() => new Map(groups.map((g) => [g.id, g.name])), [groups])
-  return (a: ApplicationAssignment): string => {
+  return (a: ApplicationAssignmentResponse): string => {
     if (a.subject_type === 'user') return userName.get(a.subject_id) ?? a.subject_id
     return groupName.get(a.subject_id) ?? a.subject_id
   }
 }
 
-function AssignmentChip({ a, displayName }: { a: ApplicationAssignment; displayName: string }) {
+function AssignmentChip({
+  a,
+  displayName,
+}: {
+  a: ApplicationAssignmentResponse
+  displayName: string
+}) {
   const t = useDictionary(adminApplicationsDictionary)
   return (
     <span className="flex items-center gap-2">
@@ -129,7 +139,7 @@ export function AssignmentManager({
   const subjectID = subject?.value ?? ''
   // 名前を引く一覧は先頭のページだけなので、この画面で割り当てた対象は選んだ名前で表示する。
   const [chosenNames, setChosenNames] = useState<Map<string, string>>(new Map())
-  const displayName = (a: ApplicationAssignment) =>
+  const displayName = (a: ApplicationAssignmentResponse) =>
     chosenNames.get(`${a.subject_type}:${a.subject_id}`) ?? listedName(a)
   const [busy, setBusy] = useState(false)
 
@@ -180,7 +190,7 @@ export function AssignmentManager({
     }
   }
 
-  async function remove(a: ApplicationAssignment) {
+  async function remove(a: ApplicationAssignmentResponse) {
     try {
       await unassignApplication(csrfToken, appID, a.subject_type, a.subject_id)
       setAssignments((current) =>

@@ -11,7 +11,7 @@ import { Input } from '../../components/ui/input'
 import { useDictionary } from '../../lib/i18n'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
-import type { AdminApplication, ApplicationCategory } from '../../types'
+import type { AdminApplicationCategoryResponse, AdminApplicationResponse } from '../../types'
 
 // カテゴリ (定義の管理 + アプリへの付与)
 export function CategoryManager({
@@ -19,11 +19,11 @@ export function CategoryManager({
   csrfToken,
   onError,
 }: {
-  app: AdminApplication
+  app: AdminApplicationResponse
   csrfToken: string
   onError: (msg: string) => void
 }) {
-  const [categories, setCategories] = useState<ApplicationCategory[]>([])
+  const [categories, setCategories] = useState<AdminApplicationCategoryResponse[]>([])
   const [assigned, setAssigned] = useState<Set<string>>(new Set(app.category_ids))
   const [newName, setNewName] = useState('')
   const [busy, setBusy] = useState(false)

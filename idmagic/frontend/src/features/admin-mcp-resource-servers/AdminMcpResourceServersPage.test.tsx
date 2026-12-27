@@ -1,18 +1,20 @@
+import type { McpResourceServerResponse } from '../../types'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
-import type { McpResourceServer } from '../../types'
 import { chooseDisplayLanguage } from '../../test/displayLanguage'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AdminMcpResourceServersPage } from './AdminMcpResourceServersPage'
 
-const resourceServer: McpResourceServer = {
+const resourceServer: McpResourceServerResponse = {
   tenant_id: 'tenant-1',
   id: 'resource-server-1',
   resource: 'https://mcp.example.com',
   name: 'Example MCP',
   scopes: ['docs.read', 'docs.write'],
   state: 'active',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
   created_at: '2026-07-20T00:00:00Z',
   updated_at: '2026-07-20T00:00:00Z',
 }
@@ -69,7 +71,7 @@ describe('AdminMcpResourceServersPage', () => {
   })
 })
 
-const servers: McpResourceServer[] = [
+const servers: McpResourceServerResponse[] = [
   {
     tenant_id: 'default',
     created_at: '',
@@ -78,6 +80,8 @@ const servers: McpResourceServer[] = [
     name: 'Documents',
     resource: 'https://docs.example/mcp',
     state: 'active',
+    access_token_ttl_seconds: 300,
+    dpop_bound_access_tokens_required: false,
     scopes: ['docs'],
     client_id: 'docs-client',
   },
@@ -89,6 +93,8 @@ const servers: McpResourceServer[] = [
     name: 'Archive',
     resource: 'https://archive.example/mcp',
     state: 'disabled',
+    access_token_ttl_seconds: 300,
+    dpop_bound_access_tokens_required: false,
     scopes: ['archive'],
     client_id: 'archive-client',
   },

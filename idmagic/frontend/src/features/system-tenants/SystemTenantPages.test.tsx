@@ -1,9 +1,9 @@
+import type { TenantSummaryResponse } from '../../types'
 import { chooseSelectValue } from '../../test/select'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminTenant } from '../../types'
 import { SystemTenantCreatePage } from './SystemTenantCreatePage'
 import { SystemTenantDetailPage } from './SystemTenantDetailPage'
 import { SystemTenantEditPage } from './SystemTenantEditPage'
@@ -14,7 +14,7 @@ import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 const t = systemTenantsDictionary.en
 
 // realm と内部 ID を変えておき、画面が realm で要求することを区別できるようにする。
-const tenant: AdminTenant = {
+const tenant: TenantSummaryResponse = {
   id: 'tenant-1',
   realm: 'acme',
   display_name: 'Acme',

@@ -1,3 +1,4 @@
+import type { ProvisioningSourceType } from '../../types'
 import { type FormEvent, useState } from 'react'
 import {
   provisionOnDemand,
@@ -14,7 +15,6 @@ import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
-import type { ProvisioningSourceType } from '../../types'
 
 export function OnDemandAndResyncPanel({
   csrfToken,

@@ -1,3 +1,4 @@
+import type { AccountAgentDelegationResponse, DelegableAgentResponse } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconRobot, IconTrash } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
@@ -13,7 +14,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { AccountAgentDelegation, DelegableAgent } from '../../types'
 import { agentDelegationsDictionary } from './AgentDelegationsSection.i18n'
 
 export function AgentDelegationsSection({
@@ -22,8 +22,8 @@ export function AgentDelegationsSection({
   delegableAgents,
 }: {
   csrfToken: string
-  delegations: AccountAgentDelegation[]
-  delegableAgents: DelegableAgent[]
+  delegations: AccountAgentDelegationResponse[]
+  delegableAgents: DelegableAgentResponse[]
 }) {
   const t = useDictionary(agentDelegationsDictionary)
   const { formatDate } = useFormatters()
@@ -65,7 +65,7 @@ export function AgentDelegationsSection({
     })
   }
 
-  function handleRevoke(delegation: AccountAgentDelegation) {
+  function handleRevoke(delegation: AccountAgentDelegationResponse) {
     void run(delegation.agent_id, t.revokeFailed, async () => {
       await revokeAccountAgentDelegation(csrfToken, delegation.agent_id)
       setDelegations((current) => current.filter((item) => item.agent_id !== delegation.agent_id))

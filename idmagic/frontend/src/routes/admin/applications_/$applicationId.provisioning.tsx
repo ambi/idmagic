@@ -1,3 +1,4 @@
+import type { ProvisioningConnection } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import {
   AuthenticationAPIError,
@@ -8,7 +9,6 @@ import {
 import { AdminApplicationProvisioningPage } from '../../../features/admin-applications/AdminApplicationProvisioningPage'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
-import type { ProvisioningConnection } from '../../../types'
 
 export const Route = createFileRoute('/admin/applications_/$applicationId/provisioning')({
   loader: async ({ location, params }) => {

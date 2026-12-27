@@ -1,8 +1,8 @@
+import type { TenantBrandingResponse } from '../../src/types'
 import { adminSettingsDictionary } from '../../src/features/admin-settings/AdminSettingsPage.i18n'
 import { brandingTabDictionary } from '../../src/features/admin-settings/BrandingTab.i18n'
 import { shellDictionary } from '../../src/components/shell.i18n'
 import { expect, test } from 'bun:test'
-import type { Branding } from '../../src/types'
 import {
   authorizePath,
   clickButtonByText,
@@ -22,7 +22,7 @@ import {
 //spec:covers REQ-TENANCY-052: 管理画面から認証画面の側面を変更し、テナントの文言と非表示の両方でログイン画面と同意画面を開く。
 test('Tenant branding controls the sign-in aside', async () => {
   const admin = await openWebView({ width: 1280, height: 960 })
-  let original: Branding['sign_in_aside']
+  let original: TenantBrandingResponse['sign_in_aside']
   let changed = false
   try {
     await navigateAndLogin(admin, '/admin/settings', 'admin-settings')
@@ -119,7 +119,7 @@ test('Tenant branding controls the sign-in aside', async () => {
 //spec:covers REQ-FRONTEND-005, REQ-TENANCY-004: 管理 API の保存からブラウザーの配色、ロゴ、ポータル、focus とシステム画面の隔離までを観測する。
 test('saved branding themes admin pages and leaves the system console unchanged', async () => {
   let view = await openWebView({ width: 1280, height: 960 })
-  let restore: { branding: Branding; token: string; csrf: string } | undefined
+  let restore: { branding: TenantBrandingResponse; token: string; csrf: string } | undefined
   try {
     await navigateAndLogin(view, '/admin', 'admin-dashboard')
     restore = await view.evaluate(`(async () => {

@@ -1,3 +1,4 @@
+import type { GroupAttributeDef, TenantGroupAttributeSchemaResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
@@ -5,9 +6,8 @@ import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminTenantGroupAttributesPage } from './AdminTenantGroupAttributesPage'
 import { AdminTenantGroupAttributeCreatePage } from './AdminTenantGroupAttributeCreatePage'
 import { adminTenantGroupAttributesDictionary } from './AdminTenantGroupAttributesPage.i18n'
-import type { GroupAttributeDef, TenantGroupAttributeSchema } from '../../types'
 
-const schema: TenantGroupAttributeSchema = {
+const schema: TenantGroupAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   attributes: [],
   created_at: '2026-01-01T00:00:00Z',

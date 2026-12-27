@@ -1,3 +1,4 @@
+import type { DynamicGroupPreviewResult, DynamicGroupRule, UserAttributeDef } from '../../types'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
@@ -19,7 +20,6 @@ import { Select } from '../../components/ui/select'
 import { formSchema, requiredText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { DynamicGroupPreview, DynamicGroupRule, UserAttributeDef } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
 const dynamicRuleSchema = formSchema({ expression: requiredText(LENGTH.expression) })
@@ -85,7 +85,7 @@ export function DynamicRuleEditor({
   const [advancedExpression, setAdvancedExpression] = useState(initialRule?.expression ?? '')
   const [previewUsers, setPreviewUsers] = useState<SearchSelectOption[]>([])
   const previewUserIDs = previewUsers.map((user) => user.value)
-  const [preview, setPreview] = useState<DynamicGroupPreview[]>([])
+  const [preview, setPreview] = useState<DynamicGroupPreviewResult[]>([])
   const [ruleBusy, setRuleBusy] = useState(false)
   const [ruleError, setRuleError] = useState('')
 

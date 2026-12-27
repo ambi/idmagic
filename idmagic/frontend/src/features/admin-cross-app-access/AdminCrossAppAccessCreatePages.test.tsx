@@ -1,9 +1,12 @@
+import type {
+  AdminApplicationResponse,
+  AdminOAuth2ClientResponse,
+  IdentityProviderConnection,
+} from '../../types'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
-import type { IdentityProviderConnection } from '../../api/admin'
 import { chooseSelectValue, selectOptionValues } from '../../test/select'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminApplication, AdminOAuth2Client } from '../../types'
 import {
   AdminCrossAppAccessNewIssuePage,
   AdminCrossAppAccessNewRedeemPage,
@@ -19,11 +22,11 @@ afterEach(() => {
 const clients = [
   { client_id: 'agent-client', client_name: 'Agent', client_type: 'confidential' },
   { client_id: 'spa', client_name: 'Browser app', client_type: 'public' },
-] as AdminOAuth2Client[]
+] as AdminOAuth2ClientResponse[]
 const applications = [
   { id: 'app-1', name: 'Chat', protocol: { type: 'oidc', client_id: 'chat-rp' } },
   { id: 'app-2', name: 'Payroll', protocol: { type: 'saml', entity_id: 'payroll' } },
-] as AdminApplication[]
+] as AdminApplicationResponse[]
 const providers = [
   { id: 'idp-1', display_name: 'Corporate', protocol: 'oidc' },
   { id: 'idp-2', display_name: 'Legacy', protocol: 'saml' },

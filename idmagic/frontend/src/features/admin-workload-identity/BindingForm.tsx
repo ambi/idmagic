@@ -1,9 +1,5 @@
 import { type FormEvent, useState } from 'react'
-import {
-  AuthenticationAPIError,
-  previewAgentWorkloadBindings,
-  type AgentWorkloadBindingPreview,
-} from '../../api'
+import { AuthenticationAPIError, previewAgentWorkloadBindings } from '../../api'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -12,7 +8,11 @@ import { Label } from '../../components/ui/label'
 import { formSchema, requiredText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AdminAgent, AgentWorkloadBinding } from '../../types'
+import type {
+  AgentSummaryResponse,
+  AgentWorkloadBindingPreviewResponse,
+  AgentWorkloadBindingResponse,
+} from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import { displayNameForID } from './presentation'
 
@@ -29,9 +29,9 @@ export function BindingForm({
 }: {
   csrfToken: string
   trustBundleID: string
-  agent: AdminAgent
-  agents: AdminAgent[]
-  binding?: AgentWorkloadBinding
+  agent: AgentSummaryResponse
+  agents: AgentSummaryResponse[]
+  binding?: AgentWorkloadBindingResponse
   onSave: (pattern: string) => Promise<void>
   busy?: boolean
   saveLabel: string
@@ -40,7 +40,7 @@ export function BindingForm({
   const t = useDictionary(adminWorkloadIdentityDictionary)
   const [pattern, setPattern] = useState(binding?.subject_pattern ?? '')
   const [subject, setSubject] = useState('')
-  const [preview, setPreview] = useState<AgentWorkloadBindingPreview | null>(null)
+  const [preview, setPreview] = useState<AgentWorkloadBindingPreviewResponse | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState('')
   const [reviewedPattern, setReviewedPattern] = useState('')

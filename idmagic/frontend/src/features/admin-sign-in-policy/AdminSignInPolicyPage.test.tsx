@@ -1,9 +1,9 @@
+import type { TenantDefaultSignInPolicy } from '../../types'
 import { describe, it, expect } from 'bun:test'
 import { screen } from '@testing-library/react'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { AdminSignInPolicyPage } from './AdminSignInPolicyPage'
 import { adminSignInPolicyDictionary } from './AdminSignInPolicyPage.i18n'
-import type { TenantDefaultSignInPolicy } from '../../types'
 
 const policy: TenantDefaultSignInPolicy = {
   tenant_id: 'tenant-1',

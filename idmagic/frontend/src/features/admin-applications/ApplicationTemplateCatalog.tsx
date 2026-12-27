@@ -1,5 +1,6 @@
+import type { ApplicationTemplate } from '../../types'
 import { useEffect, useState } from 'react'
-import { type ApplicationTemplate, listApplicationTemplates, tenantURL } from '../../api'
+import { listApplicationTemplates, tenantURL } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { ENTRA_ID_REGISTER_PATH } from '../admin-entra-federation/entraNavigation'

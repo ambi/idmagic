@@ -1,13 +1,13 @@
+import type { TenantBrandingResponse } from '../types'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { getBranding } from '../api'
-import type { Branding } from '../types'
 
 // useTenantBranding は hosted UI (login / consent / device / account portal) が
 // 消費する branding を取得する。取得に失敗しても例外を投げず、
 // 呼び出し側は空の Branding (システム既定) を使い続ける — branding の解決失敗で
 // 画面自体を止めない。
-export function useTenantBranding(): Branding {
-  const [branding, setBranding] = useState<Branding>({})
+export function useTenantBranding(): TenantBrandingResponse {
+  const [branding, setBranding] = useState<TenantBrandingResponse>({})
   useEffect(() => {
     let cancelled = false
     getBranding()
@@ -26,7 +26,7 @@ export function useTenantBranding(): Branding {
 
 // tenantBrandStyle は primary/accent color を CSS custom properties としてのみ
 // 注入する (任意プロパティ名・任意宣言は受け付けない)。
-export function tenantBrandStyle(branding: Branding): CSSProperties {
+export function tenantBrandStyle(branding: TenantBrandingResponse): CSSProperties {
   const style: Record<string, string> = {}
   if (branding.primary_color) style['--tenant-brand-primary'] = branding.primary_color
   if (branding.accent_color) style['--tenant-brand-accent'] = branding.accent_color

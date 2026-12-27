@@ -1,3 +1,17 @@
+import type {
+  AdminApplicationDetailResponse,
+  ApplicationStatus,
+  ClaimMappingRule,
+  DirectoryConnector,
+  GrantType,
+  McpResourceServerResponse,
+  RequiredAuthnStrength,
+  ResponseType,
+  SamlIdentityProviderProfileAdminResponse,
+  SignInRule,
+  UserAttributeDef,
+  WsFedTokenType,
+} from '../../types'
 import { IconArrowLeft, IconKey, IconTrash, IconUpload, IconWorldShare } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -78,18 +92,6 @@ import {
   TOKEN_TYPE_SAML11,
   wsfedTokenTypeOptions,
 } from './AdminApplicationsShared'
-import type {
-  AdminApplicationDetail,
-  AdminSamlIDPProfile,
-  ApplicationStatus,
-  RequiredAuthnStrength,
-  SignInRule,
-  WsFedClaimMappingRule,
-  WsFedTokenType,
-  McpResourceServer,
-  DirectoryConnector,
-  UserAttributeDef,
-} from '../../types'
 
 export function AdminApplicationEditPage({
   csrfToken,
@@ -102,9 +104,9 @@ export function AdminApplicationEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  detail: AdminApplicationDetail
-  samlIDPProfiles?: AdminSamlIDPProfile[]
-  entitlementConnections?: McpResourceServer[]
+  detail: AdminApplicationDetailResponse
+  samlIDPProfiles?: SamlIdentityProviderProfileAdminResponse[]
+  entitlementConnections?: McpResourceServerResponse[]
   userAttributes?: UserAttributeDef[]
   directoryConnectors?: DirectoryConnector[]
 }) {
@@ -131,7 +133,7 @@ export function AdminApplicationEditPage({
   const [oidcSubSource, setOidcSubSource] = useState(
     detail.oidc?.sub_source_attribute || DEFAULT_NAMEID_SOURCE,
   )
-  const [oidcRules, setOidcRules] = useState<WsFedClaimMappingRule[]>(detail.oidc?.rules ?? [])
+  const [oidcRules, setOidcRules] = useState<ClaimMappingRule[]>(detail.oidc?.rules ?? [])
   const [entitlementResourceIDs, setEntitlementResourceIDs] = useState(
     detail.oidc?.mcp_entitlement_resource_ids ?? [],
   )
@@ -146,7 +148,7 @@ export function AdminApplicationEditPage({
   const [nameIDSource, setNameIDSource] = useState(
     detail.wsfed?.name_id_source || DEFAULT_NAMEID_SOURCE,
   )
-  const [wsfedRules, setWsfedRules] = useState<WsFedClaimMappingRule[]>(detail.wsfed?.rules ?? [])
+  const [wsfedRules, setWsfedRules] = useState<ClaimMappingRule[]>(detail.wsfed?.rules ?? [])
   const [usernameTokenAttribute, setUsernameTokenAttribute] = useState(
     detail.wsfed?.username_token_identifier?.attribute_key ?? '',
   )
@@ -171,7 +173,7 @@ export function AdminApplicationEditPage({
   const [samlSigningCert, setSamlSigningCert] = useState(
     detail.saml?.authn_request_signing_certificate_pem ?? '',
   )
-  const [samlRules, setSamlRules] = useState<WsFedClaimMappingRule[]>(detail.saml?.rules ?? [])
+  const [samlRules, setSamlRules] = useState<ClaimMappingRule[]>(detail.saml?.rules ?? [])
   const signInView = detail.sign_in_policy
   const { base: initialSignInRule, rest: otherSignInRules } = splitSignInRules(
     signInView?.policy?.rules,
@@ -344,8 +346,9 @@ export function AdminApplicationEditPage({
           await updateApplicationOidcConfig(csrfToken, app.id, {
             redirect_uris: redirectsChanged ? nextRedirects : undefined,
             scope: scopeChanged ? nextScope : undefined,
-            grant_types: grantsChanged ? nextGrants : undefined,
-            response_types: responsesChanged ? nextResponses : undefined,
+            // 自由入力なので、契約の値かどうかは API が確かめる。
+            grant_types: grantsChanged ? (nextGrants as GrantType[]) : undefined,
+            response_types: responsesChanged ? (nextResponses as ResponseType[]) : undefined,
             require_pushed_authorization_requests: parChanged ? requirePAR : undefined,
             dpop_bound_access_tokens: dpopChanged ? dpopBound : undefined,
             sub_source_attribute: subSourceChanged ? oidcSubSource.trim() : undefined,

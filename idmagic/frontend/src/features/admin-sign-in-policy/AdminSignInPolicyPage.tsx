@@ -1,3 +1,11 @@
+import type {
+  AdminApplicationResponse,
+  AppSignInPolicyResponse,
+  RequiredAuthnStrength,
+  SignInRule,
+  TenantDefaultSignInPolicy,
+  TenantDefaultSignInPolicyResponse,
+} from '../../types'
 import { IconPencil } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateTenantDefaultSignInPolicy } from '../../api'
@@ -31,14 +39,6 @@ import {
   riskSettingsOf,
   splitSignInRules,
 } from '../../lib/signInRisk'
-import type {
-  AdminApplication,
-  AppSignInPolicyView,
-  RequiredAuthnStrength,
-  SignInRule,
-  TenantDefaultSignInPolicy,
-  TenantDefaultSignInPolicyView,
-} from '../../types'
 import {
   adminSignInPolicyDictionary,
   type AdminSignInPolicyDictionary,
@@ -53,14 +53,17 @@ function strengthOptions(t: AdminSignInPolicyDictionary): SelectOption[] {
 
 // アプリ単位のサインインポリシー一覧行。上書きの有無・警告・実効ポリシーを総合表示する。
 export type SignInPolicyAppRow = {
-  application: AdminApplication
-  view: AppSignInPolicyView
+  application: AdminApplicationResponse
+  view: AppSignInPolicyResponse
 }
 
 // 内部ルール名。UI には表示しないが、保存契約上ルールには名前が要る。
 const DEFAULT_RULE_NAME = 'tenant-default'
 
-function strengthLabel(strength: RequiredAuthnStrength, t: AdminSignInPolicyDictionary): string {
+function strengthLabel(
+  strength: RequiredAuthnStrength | undefined,
+  t: AdminSignInPolicyDictionary,
+): string {
   return strength === 'mfa' ? t.strengthMfaLabel : t.strengthPasswordLabel
 }
 
@@ -429,7 +432,7 @@ function DefaultPolicyForm({
   // rule 以外の規則。リスクの規則は編集欄に写し、編集欄で表せないものは保存のときに残す。
   otherRules?: SignInRule[]
   onCancel: () => void
-  onSaved: (next: TenantDefaultSignInPolicyView) => void
+  onSaved: (next: TenantDefaultSignInPolicyResponse) => void
 }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

@@ -1,17 +1,11 @@
+import type { AdminJobResponse, ExecutionLane, JobStatus } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconRefresh, IconSearch, IconX } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { ResourceListToolbar } from '../../components/ResourceListToolbar'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
 import { StepUpCancelledError } from '../../components/StepUpDialog'
-import {
-  type AdminJob,
-  type AdminJobLane,
-  type AdminJobPage,
-  type AdminJobQuery,
-  type AdminJobStatus,
-  AuthenticationAPIError,
-} from '../../api'
+import { type AdminJobPage, type AdminJobQuery, AuthenticationAPIError } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -26,30 +20,30 @@ import type { AdminJobsDictionary } from './AdminJobsPage.i18n'
 // 決め、この部品は結果を描くだけである。テナント側とシステム側で同じ表と同じ状態遷移を
 // 使いながら、範囲の決定を経路の側に残すための境界である。
 export type JobsBrowserProps = {
-  jobs: AdminJob[]
+  jobs: AdminJobResponse[]
   nextCursor?: string
   // kinds は登録済みの JobKind 一覧。UI で固定せず、読み込んだジョブから導く。
   kinds: string[]
   t: AdminJobsDictionary
   listJobs: (query: AdminJobQuery) => Promise<AdminJobPage>
-  cancelJob: (job: AdminJob) => Promise<AdminJob>
+  cancelJob: (job: AdminJobResponse) => Promise<AdminJobResponse>
   // confirmCancel は取り消し前の確認。対象テナントを再掲するかどうかは呼び出し側が決める。
-  confirmCancel?: (job: AdminJob) => boolean
+  confirmCancel?: (job: AdminJobResponse) => boolean
   // tenantColumn は一覧に対象テナントの列を常時出すかどうか。横断一覧では必須である。
   tenantColumn?: boolean
   initialError?: string
 }
 
-const STATUSES: AdminJobStatus[] = ['queued', 'running', 'succeeded', 'failed', 'canceled']
-const LANES: AdminJobLane[] = ['latency_sensitive', 'default', 'bulk']
+const STATUSES: JobStatus[] = ['queued', 'running', 'succeeded', 'failed', 'canceled']
+const LANES: ExecutionLane[] = ['latency_sensitive', 'default', 'bulk']
 
 // 終端に達したジョブは取り消せない。UI で隠すのは認可判定ではないので、
 // サーバー側も同じ条件を fail-closed で確かめる。
-function isCancelable(job: AdminJob): boolean {
+function isCancelable(job: AdminJobResponse): boolean {
   return job.status === 'queued' || job.status === 'running'
 }
 
-export function statusLabel(status: AdminJobStatus, t: AdminJobsDictionary): string {
+export function statusLabel(status: JobStatus, t: AdminJobsDictionary): string {
   return {
     queued: t.statusQueued,
     running: t.statusRunning,
@@ -59,7 +53,7 @@ export function statusLabel(status: AdminJobStatus, t: AdminJobsDictionary): str
   }[status]
 }
 
-export function laneLabel(lane: AdminJobLane, t: AdminJobsDictionary): string {
+export function laneLabel(lane: ExecutionLane, t: AdminJobsDictionary): string {
   return {
     latency_sensitive: t.laneLatencySensitive,
     default: t.laneDefault,
@@ -68,7 +62,7 @@ export function laneLabel(lane: AdminJobLane, t: AdminJobsDictionary): string {
 }
 
 // 状態は運用者が一覧を走査して異常を拾うための最初の手がかりなので、色で区別する。
-const STATUS_BADGE: Record<AdminJobStatus, string> = {
+const STATUS_BADGE: Record<JobStatus, string> = {
   queued: 'bg-slate-100 text-slate-700',
   running: 'bg-blue-50 text-blue-700',
   succeeded: 'bg-emerald-50 text-emerald-700',
@@ -89,12 +83,12 @@ export function JobsBrowser({
 }: JobsBrowserProps) {
   const [jobs, setJobs] = useState(initial)
   const [nextCursor, setNextCursor] = useState(initialNextCursor)
-  const [selected, setSelected] = useState<AdminJob | null>(initial[0] ?? null)
-  const [status, setStatus] = useState<AdminJobStatus | ''>('')
+  const [selected, setSelected] = useState<AdminJobResponse | null>(initial[0] ?? null)
+  const [status, setStatus] = useState<JobStatus | ''>('')
   const [kind, setKind] = useState('')
-  const [lane, setLane] = useState<AdminJobLane | ''>('')
+  const [lane, setLane] = useState<ExecutionLane | ''>('')
   const [busy, setBusy] = useState(false)
-  const [cancelTarget, setCancelTarget] = useState<AdminJob | null>(null)
+  const [cancelTarget, setCancelTarget] = useState<AdminJobResponse | null>(null)
   const [error, setError] = useState(initialError ?? '')
   const [notice, setNotice] = useState('')
   const { locale } = useLocale()
@@ -139,7 +133,7 @@ export function JobsBrowser({
     }
   }
 
-  async function handleCancel(job: AdminJob) {
+  async function handleCancel(job: AdminJobResponse) {
     if (confirmCancel && !confirmCancel(job)) return
     setBusy(true)
     setError('')
@@ -197,7 +191,7 @@ export function JobsBrowser({
             <Select
               aria-label={t.statusFieldLabel}
               value={status}
-              onValueChange={(next) => setStatus(next as AdminJobStatus | '')}
+              onValueChange={(next) => setStatus(next as JobStatus | '')}
               options={[
                 { value: '', label: t.anyOption },
                 ...STATUSES.map((value) => ({ value: value, label: statusLabel(value, t) })),
@@ -219,7 +213,7 @@ export function JobsBrowser({
             <Select
               aria-label={t.laneFieldLabel}
               value={lane}
-              onValueChange={(next) => setLane(next as AdminJobLane | '')}
+              onValueChange={(next) => setLane(next as ExecutionLane | '')}
               options={[
                 { value: '', label: t.anyOption },
                 ...LANES.map((value) => ({ value: value, label: laneLabel(value, t) })),

@@ -1,3 +1,7 @@
+import type {
+  SamlIdentityProviderProfileAdminResponse,
+  SamlIdentityProviderProfileMode,
+} from '../../types'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateSamlIDPProfile } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
@@ -10,8 +14,6 @@ import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminSamlIDPProfile } from '../../types'
-import type { SamlIDPProfileMode } from '../../types'
 import { adminSamlIDPProfilesDictionary } from './AdminSamlIDPProfilesPage.i18n'
 import { profileFormSchema } from './SamlIDPProfileFields'
 
@@ -22,10 +24,10 @@ export function AdminSamlIDPProfileEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  entry: AdminSamlIDPProfile
+  entry: SamlIdentityProviderProfileAdminResponse
 }) {
   const [name, setName] = useState(entry.profile.name)
-  const [mode, setMode] = useState<SamlIDPProfileMode>(entry.profile.mode)
+  const [mode, setMode] = useState<SamlIdentityProviderProfileMode>(entry.profile.mode)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const t = useDictionary(adminSamlIDPProfilesDictionary)
@@ -85,7 +87,7 @@ export function AdminSamlIDPProfileEditPage({
               <Label>{t.sharingMode}</Label>
               <Select
                 value={mode}
-                onValueChange={(value) => setMode(value as SamlIDPProfileMode)}
+                onValueChange={(value) => setMode(value as SamlIdentityProviderProfileMode)}
                 options={[
                   { value: 'shared', label: t.shared },
                   { value: 'dedicated', label: t.dedicated },

@@ -1,3 +1,4 @@
+import type { GetEmailVerificationContextHttpResponse } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { request } from '../../../api/core'
 import { EmailVerifyPage } from '../../../features/auth-flow/EmailVerifyPage'
@@ -5,7 +6,9 @@ import { PageMarker } from '../../-page'
 
 export const Route = createFileRoute('/account/email/verify')({
   loader: async ({ location }) => {
-    const ctx = await request<{ csrf_token: string }>('/api/account/v1/email/verify-context')
+    const ctx = await request<GetEmailVerificationContextHttpResponse>(
+      '/api/account/v1/email/verify-context',
+    )
     const token = new URLSearchParams(location.searchStr).get('token') ?? ''
     return { csrfToken: ctx.csrf_token, token }
   },

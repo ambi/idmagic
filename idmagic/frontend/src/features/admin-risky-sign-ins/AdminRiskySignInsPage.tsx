@@ -1,13 +1,11 @@
+import type { IPDataSource, RiskySignIn, RiskySignInState } from '../../types'
 import { IconShieldCheck } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import {
   AuthenticationAPIError,
   confirmRiskySignIn,
-  type IPDataSource,
   listRiskySignInsPage,
-  type RiskySignIn,
   type RiskySignInPage,
-  type RiskySignInState,
   tenantURL,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'

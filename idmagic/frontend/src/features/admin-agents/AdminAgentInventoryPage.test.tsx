@@ -1,13 +1,13 @@
+import type { AgentInventoryResponse, AgentSummaryResponse } from '../../types'
 import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent, AgentInventory } from '../../types'
 import { AdminAgentInventoryPage } from './AdminAgentInventoryPage'
 import { adminAgentInventoryDictionary } from './AdminAgentInventoryPage.i18n'
 
 const t = adminAgentInventoryDictionary.en
 
-const agent = (id: string): AdminAgent => ({
+const agent = (id: string): AgentSummaryResponse => ({
   id,
   tenant_id: 'tenant-1',
   name: id,
@@ -18,7 +18,7 @@ const agent = (id: string): AdminAgent => ({
   created_at: '2026-01-01T00:00:00Z',
 })
 
-const inventory: AgentInventory = {
+const inventory: AgentInventoryResponse = {
   dormant_days: 90,
   agents: [
     {

@@ -1,3 +1,4 @@
+import type { AccountProfileResponse, AttributeValue, UserAttributeDef } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
@@ -10,7 +11,6 @@ import {
   valueToText,
 } from './AccountProfilePage'
 import { EditableAttributeGroups } from './AccountProfileAttributes'
-import type { AccountProfile, AttributeValue, UserAttributeDef } from '../../types'
 
 const renderWithRouter = (ui: Parameters<typeof renderWithRouterBase>[0]) =>
   renderWithRouterBase(ui, { locale: 'ja' })
@@ -88,25 +88,25 @@ describe('textToValue', () => {
 describe('draftFromProfile', () => {
   it('builds a text draft from editable attribute values', () => {
     const value: AttributeValue = { type: 'string', string: 'Taro' }
-    const profile: Partial<AccountProfile> = {
+    const profile: Partial<AccountProfileResponse> = {
       editable_attributes: [stringDef],
       attributes: { nickname: value },
     }
-    expect(draftFromProfile(profile as AccountProfile)).toEqual({ nickname: 'Taro' })
+    expect(draftFromProfile(profile as AccountProfileResponse)).toEqual({ nickname: 'Taro' })
   })
 
   it('uses an empty string for attributes without a value', () => {
-    const profile: Partial<AccountProfile> = {
+    const profile: Partial<AccountProfileResponse> = {
       editable_attributes: [stringDef],
       attributes: {},
     }
-    expect(draftFromProfile(profile as AccountProfile)).toEqual({ nickname: '' })
+    expect(draftFromProfile(profile as AccountProfileResponse)).toEqual({ nickname: '' })
   })
 })
 
 describe('AccountProfilePresentation', () => {
-  const profile: AccountProfile = {
-    sub: 'user-1',
+  const profile: AccountProfileResponse = {
+    id: 'user-1',
     preferred_username: 'taro',
     name: 'Taro Yamada',
     email: 'taro@example.com',
@@ -195,8 +195,8 @@ describe('EditableAttributeGroups', () => {
 
 describe('AccountProfileEditPage', () => {
   const originalLocation = window.location
-  const profile: AccountProfile = {
-    sub: 'user-1',
+  const profile: AccountProfileResponse = {
+    id: 'user-1',
     preferred_username: 'taro',
     name: 'Taro Yamada',
     email: 'taro@example.com',

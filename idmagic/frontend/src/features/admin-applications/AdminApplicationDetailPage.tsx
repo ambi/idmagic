@@ -1,3 +1,10 @@
+import type {
+  AdminApplicationDetailResponse,
+  AdminIntegrationEndpointCatalog,
+  ListEntraFederationDomainsHttpResponse,
+  McpResourceServerResponse,
+  SamlIdentityProviderProfileAdminResponse,
+} from '../../types'
 import { IconExternalLink, IconKey, IconTrash, IconWorldShare } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
@@ -35,13 +42,6 @@ import {
   UriList,
   wsfedTokenTypeOptions,
 } from './AdminApplicationsShared'
-import type { EntraFederationDomains } from '../../api'
-import type {
-  AdminApplicationDetail,
-  AdminIntegrationEndpointCatalog,
-  AdminSamlIDPProfile,
-  McpResourceServer,
-} from '../../types'
 
 export function AdminApplicationDetailPage({
   csrfToken,
@@ -55,14 +55,14 @@ export function AdminApplicationDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  detail: AdminApplicationDetail
+  detail: AdminApplicationDetailResponse
   integrationEndpoints: AdminIntegrationEndpointCatalog
-  samlIDPProfiles?: AdminSamlIDPProfile[]
+  samlIDPProfiles?: SamlIdentityProviderProfileAdminResponse[]
   // entraFederation は、Microsoft Entra ID のアプリの Entra のテナントと連携したドメインである。
-  entraFederation?: EntraFederationDomains
+  entraFederation?: ListEntraFederationDomainsHttpResponse
   // entraAssigned は、Microsoft Entra ID のアプリに割り当てが一つ以上あるかである。
   entraAssigned?: boolean
-  entitlementConnections?: McpResourceServer[]
+  entitlementConnections?: McpResourceServerResponse[]
 }) {
   const app = detail.application
   const microsoft365 = detail.wsfed?.wtrealm === ENTRA_REALM

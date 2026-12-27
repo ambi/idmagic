@@ -1,10 +1,10 @@
+import type { GroupSummaryResponse, ProvisioningConnection } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { ConnectionSettingsForm } from './AdminApplicationProvisioningSettings'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
-import type { AdminGroup, ProvisioningConnection } from '../../types'
 
 const t = provisioningDictionary.en
 
@@ -32,7 +32,6 @@ const connection: ProvisioningConnection = {
     push_groups: false,
   },
   scope: 'assigned_only',
-  group_push: null,
   attribute_mappings: [],
   matching: { conflict_match_attribute: 'externalId' },
   deprovision_policy: {
@@ -40,12 +39,9 @@ const connection: ProvisioningConnection = {
     on_delete: 'deactivate',
     on_group_deleted_or_unassigned: 'none',
     grace_period_days: 0,
-    accidental_deletion_count_threshold: null,
-    accidental_deletion_percent_threshold: null,
   },
   rate_limit_per_minute: 60,
   max_attempts: 5,
-  notification_email: null,
   quarantine_after_consecutive_failures: 5,
   health: 'ok',
   consecutive_failure_count: 0,
@@ -53,8 +49,10 @@ const connection: ProvisioningConnection = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   roles: [],
@@ -86,6 +84,27 @@ describe('ConnectionSettingsForm group push consolidation', () => {
     const init = call[1] as RequestInit
     const body = JSON.parse(init.body as string) as { feature_flags: { push_groups: boolean } }
     expect(body.feature_flags.push_groups).toBe(true)
+  })
+
+  it('sends an empty notification email to clear the saved one', async () => {
+    const notified = { ...connection, notification_email: 'alerts@example.com' }
+    stubGlobal('fetch', mock().mockResolvedValue(response(200, connection)))
+    await renderWithRouter(
+      <ConnectionSettingsForm
+        csrfToken="csrf"
+        applicationID="app-1"
+        connection={notified}
+        onSaved={() => {}}
+      />,
+    )
+
+    fireEvent.change(screen.getByDisplayValue('alerts@example.com'), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: t.saveButton }))
+
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    const init = (fetch as unknown as { mock: { calls: unknown[][] } }).mock
+      .calls[0]?.[1] as RequestInit
+    expect(JSON.parse(init.body as string)).toHaveProperty('notification_email', '')
   })
 
   it('explains the display-name source and selects explicit groups by name', async () => {

@@ -1,11 +1,11 @@
-import type { McpAssignmentRange } from '../../lib/mcpAccess'
 import type {
   AgentAccessSummary,
-  AdminAgent,
   AgentGuardrailPolicy,
   AgentGuardrailPolicySet,
-  McpResourceServer,
+  AgentSummaryResponse,
+  McpResourceServerResponse,
 } from '../../types'
+import type { McpAssignmentRange } from '../../lib/mcpAccess'
 
 // MCP 接続の確認項目 (REQ-OAUTH2-094)。IdMagic が保存値と割当の判定だけで求める三項目で、
 // MCP サーバーへの到達を要する確認と、ツールの単位の確認（ツールは Gateway の規則にある）は含まない。
@@ -36,7 +36,7 @@ export type AgentRangeResult = McpAssignmentRange | null | 'unknown'
 // McpConnectionCheck は一つの接続先の確認結果である。不足のない項目は空の配列を持つ。
 // range は判定で Agent が持つ範囲で、割当の項目に許されたスコープを示すのに使う。
 export type McpConnectionCheck = {
-  server: McpResourceServer
+  server: McpResourceServerResponse
   range: Exclude<AgentRangeResult, null>
   items: Record<ConnectionCheckItem, ConnectionCheckGap[]>
 }
@@ -58,7 +58,7 @@ const GUARDRAIL_GAPS = {
 function guardrailDeniedGaps(
   layer: keyof typeof GUARDRAIL_GAPS,
   policy: AgentGuardrailPolicy | undefined,
-  server: McpResourceServer,
+  server: McpResourceServerResponse,
   now: Date,
 ): ConnectionCheckGap[] {
   if (!policy) return []
@@ -93,10 +93,10 @@ export function checkMcpConnections({
   ranges,
   now = new Date(),
 }: {
-  agent: AdminAgent
+  agent: AgentSummaryResponse
   summary: AgentAccessSummary
   guardrails: AgentGuardrailPolicySet
-  resourceServers: McpResourceServer[]
+  resourceServers: McpResourceServerResponse[]
   ranges: Record<string, AgentRangeResult>
   now?: Date
 }): McpConnectionCheck[] {

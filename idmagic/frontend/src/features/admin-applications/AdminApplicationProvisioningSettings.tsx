@@ -1,3 +1,15 @@
+import type {
+  AttributeMappingRule,
+  DeprovisionPolicy,
+  GroupPushConfig,
+  GroupSummaryResponse,
+  ProvisioningAuthMethod,
+  ProvisioningConnection,
+  ProvisioningFeatureFlags,
+  ProvisioningGroupDisplayNameSource,
+  ProvisioningGroupSelection,
+  ProvisioningScope,
+} from '../../types'
 import { type FormEvent, useState } from 'react'
 import { searchAdminGroupOptions, updateAdminApplicationProvisioning } from '../../api'
 import { Alert } from '../../components/ui/alert'
@@ -15,29 +27,13 @@ import {
   credentialInputFrom,
   emptyCredentialFields,
 } from './AdminApplicationProvisioningShared'
-import type {
-  AttributeMappingRule,
-  DeprovisionPolicy,
-  GroupPushConfig,
-  ProvisioningAuthMethod,
-  ProvisioningConnection,
-  ProvisioningFeatureFlags,
-  ProvisioningGroupDisplayNameSource,
-  ProvisioningGroupSelection,
-  ProvisioningScope,
-  AdminGroup,
-} from '../../types'
 
-function defaultDeprovisionPolicy(): DeprovisionPolicy {
-  return {
-    on_unassign: 'deactivate',
-    on_delete: 'deactivate',
-    on_group_deleted_or_unassigned: 'none',
-    grace_period_days: 0,
-    accidental_deletion_count_threshold: null,
-    accidental_deletion_percent_threshold: null,
-  }
-}
+const DEFAULT_DEPROVISION_POLICY = {
+  on_unassign: 'deactivate',
+  on_delete: 'deactivate',
+  on_group_deleted_or_unassigned: 'none',
+  grace_period_days: 0,
+} as const satisfies DeprovisionPolicy
 
 export function ConnectionSettingsForm({
   csrfToken,
@@ -49,7 +45,7 @@ export function ConnectionSettingsForm({
   csrfToken: string
   applicationID: string
   connection: ProvisioningConnection
-  groups?: AdminGroup[]
+  groups?: GroupSummaryResponse[]
   onSaved: (conn: ProvisioningConnection) => void
 }) {
   const t = useDictionary(provisioningDictionary)
@@ -71,7 +67,7 @@ export function ConnectionSettingsForm({
     connection.matching.conflict_match_attribute,
   )
   const [policy, setPolicy] = useState<DeprovisionPolicy>(
-    connection.deprovision_policy ?? defaultDeprovisionPolicy(),
+    connection.deprovision_policy ?? DEFAULT_DEPROVISION_POLICY,
   )
   const [rateLimit, setRateLimit] = useState(String(connection.rate_limit_per_minute))
   const [maxAttempts, setMaxAttempts] = useState(String(connection.max_attempts))
@@ -114,13 +110,17 @@ export function ConnectionSettingsForm({
               explicit_group_ids: groupPush.explicit_group_ids,
               display_name_source: groupPush.display_name_source,
             }
-          : null,
+          : undefined,
         attribute_mappings: attributeMappings,
         matching: { conflict_match_attribute: conflictMatchAttribute },
         deprovision_policy: policy,
         rate_limit_per_minute: Number.parseInt(rateLimit, 10) || 0,
         max_attempts: Number.parseInt(maxAttempts, 10) || 1,
-        notification_email: notificationEmail || null,
+        // API は省略と null を変更なしとして扱うので、消すときは空文字列を送る。
+        notification_email:
+          notificationEmail === (connection.notification_email ?? '')
+            ? undefined
+            : notificationEmail,
         quarantine_after_consecutive_failures: Number.parseInt(quarantineThreshold, 10) || 1,
         credential: rotateCredential ? credentialInputFrom(authMethod, credFields) : undefined,
       })
@@ -300,7 +300,7 @@ function GroupPushSection({
   setGroupPushEnabled: (v: boolean) => void
   groupPush: GroupPushConfig
   setGroupPush: (v: GroupPushConfig) => void
-  groups: AdminGroup[]
+  groups: GroupSummaryResponse[]
 }) {
   const t = useDictionary(provisioningDictionary)
   // groups は先頭のページだけを持つ。この画面で選んだグループは選んだ名前で表示する。
@@ -330,7 +330,7 @@ function GroupPushSection({
           <div className="grid gap-1.5">
             <Label>{t.groupSelectionFieldLabel}</Label>
             <Select
-              value={groupPush.selection}
+              value={groupPush.selection ?? 'assigned_groups'}
               onValueChange={(v) =>
                 setGroupPush({ ...groupPush, selection: v as ProvisioningGroupSelection })
               }
@@ -428,7 +428,7 @@ function DeprovisionPolicySection({
         <div className="grid gap-1.5">
           <Label>{t.onUnassignFieldLabel}</Label>
           <Select
-            value={policy.on_unassign}
+            value={policy.on_unassign ?? DEFAULT_DEPROVISION_POLICY.on_unassign}
             onValueChange={(v) =>
               setPolicy({ ...policy, on_unassign: v as DeprovisionPolicy['on_unassign'] })
             }
@@ -442,7 +442,7 @@ function DeprovisionPolicySection({
         <div className="grid gap-1.5">
           <Label>{t.onDeleteFieldLabel}</Label>
           <Select
-            value={policy.on_delete}
+            value={policy.on_delete ?? DEFAULT_DEPROVISION_POLICY.on_delete}
             onValueChange={(v) =>
               setPolicy({ ...policy, on_delete: v as DeprovisionPolicy['on_delete'] })
             }
@@ -491,7 +491,7 @@ function DeprovisionPolicySection({
               setPolicy({
                 ...policy,
                 accidental_deletion_count_threshold:
-                  e.target.value === '' ? null : Number.parseInt(e.target.value, 10),
+                  e.target.value === '' ? undefined : Number.parseInt(e.target.value, 10),
               })
             }
           />
@@ -507,7 +507,7 @@ function DeprovisionPolicySection({
               setPolicy({
                 ...policy,
                 accidental_deletion_percent_threshold:
-                  e.target.value === '' ? null : Number.parseInt(e.target.value, 10),
+                  e.target.value === '' ? undefined : Number.parseInt(e.target.value, 10),
               })
             }
           />

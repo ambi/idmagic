@@ -1,3 +1,4 @@
+import type { TOTPEnrollmentStart } from '../../types'
 import { IconAlertCircle, IconArrowRight, IconShieldLock } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import {
@@ -5,7 +6,6 @@ import {
   confirmMfaEnrollment,
   continueBrowserFlow,
   startMfaEnrollment,
-  type MfaEnrollmentStart,
 } from '../../api'
 import { AuthShell } from '../../components/AuthShell'
 import { Alert } from '../../components/ui/alert'
@@ -40,7 +40,7 @@ export function MfaEnrollmentPage({
   returnTo?: string
 }) {
   const t = useDictionary(mfaEnrollmentPageDictionary)
-  const [enrollment, setEnrollment] = useState<MfaEnrollmentStart>()
+  const [enrollment, setEnrollment] = useState<TOTPEnrollmentStart>()
   const [code, setCode] = useState('')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)

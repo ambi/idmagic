@@ -1,3 +1,11 @@
+import type {
+  AdminUserResponse,
+  AttributeValue,
+  AuthenticatorResetTarget,
+  TenantUserAttributeSchemaResponse,
+  UserAttributeDef,
+  UserRisk,
+} from '../../types'
 import {
   IconAlertTriangle,
   IconArrowLeft,
@@ -19,7 +27,6 @@ import {
 } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
-  type AuthenticatorResetTarget,
   AuthenticationAPIError,
   deleteAdminUser,
   getAdminUser,
@@ -29,7 +36,6 @@ import {
   revokeMfaEnrollmentBypass,
   setAdminUserDisabled,
   tenantURL,
-  type UserRisk,
 } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Alert } from '../../components/ui/alert'
@@ -46,12 +52,6 @@ import {
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { domainLabelsDictionary } from '../../lib/i18n/domainLabels.i18n'
 import { attributeLabel } from '../../lib/utils'
-import type {
-  AdminUser,
-  AttributeValue,
-  TenantUserAttributeSchema,
-  UserAttributeDef,
-} from '../../types'
 import { DeleteUserDialog, DisableUserDialog, ResetAuthenticatorDialog } from './AdminUserDialogs'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import {
@@ -85,9 +85,9 @@ export function AdminUserDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  user: AdminUser
+  user: AdminUserResponse
   risk: UserRisk
-  schema: TenantUserAttributeSchema
+  schema: TenantUserAttributeSchemaResponse
 }) {
   const [user, setUser] = useState(initialUser)
   const [showDelete, setShowDelete] = useState(false)
@@ -521,7 +521,7 @@ function AttributeGroup({
 }: {
   title: string
   defs: UserAttributeDef[]
-  user: AdminUser
+  user: AdminUserResponse
 }) {
   const t = useDictionary(adminUsersDictionary)
   const { locale } = useLocale()

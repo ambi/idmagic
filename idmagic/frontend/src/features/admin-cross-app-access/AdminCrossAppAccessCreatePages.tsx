@@ -1,3 +1,9 @@
+import type {
+  AdminApplicationResponse,
+  AdminOAuth2ClientResponse,
+  CrossAppAccessIssuePolicyRequest,
+  IdentityProviderConnection,
+} from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, type ReactNode, useState } from 'react'
 import {
@@ -14,8 +20,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select, type SelectOption } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
-import type { IdentityProviderConnection } from '../../api/admin'
-import type { AdminApplication, AdminOAuth2Client } from '../../types'
 import { adminCrossAppAccessDictionary } from './AdminCrossAppAccessPage.i18n'
 
 function listURL() {
@@ -104,7 +108,7 @@ function Picker({
 }
 
 // clientOptions は機密クライアントだけを示す。ID-JAG の要求と償還はクライアントの認証を要する。
-function clientOptions(clients: AdminOAuth2Client[]): SelectOption[] {
+function clientOptions(clients: AdminOAuth2ClientResponse[]): SelectOption[] {
   return clients
     .filter((client) => client.client_type === 'confidential')
     .map((client) => ({
@@ -181,8 +185,8 @@ export function AdminCrossAppAccessNewIssuePage({
   clients,
   applications,
 }: {
-  clients: AdminOAuth2Client[]
-  applications: AdminApplication[]
+  clients: AdminOAuth2ClientResponse[]
+  applications: AdminApplicationResponse[]
   csrfToken: string
   actorUsername?: string
 }) {
@@ -209,7 +213,10 @@ export function AdminCrossAppAccessNewIssuePage({
           target_client_id: targetClient,
           resources: parseList(resources),
           scopes: parseList(scopes),
-          authorization_detail_types: parseList(detailTypes),
+          // 自由入力なので、契約の値かどうかは API が確かめる。
+          authorization_detail_types: parseList(
+            detailTypes,
+          ) as CrossAppAccessIssuePolicyRequest['authorization_detail_types'],
           release_email: releaseEmail,
         })
       }
@@ -309,7 +316,7 @@ export function AdminCrossAppAccessNewRedeemPage({
   clients,
   providers,
 }: {
-  clients: AdminOAuth2Client[]
+  clients: AdminOAuth2ClientResponse[]
   providers: IdentityProviderConnection[]
   csrfToken: string
   actorUsername?: string

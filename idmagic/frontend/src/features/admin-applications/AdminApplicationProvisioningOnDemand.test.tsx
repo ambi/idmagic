@@ -1,3 +1,4 @@
+import type { AdminUserResponse, GroupSummaryResponse } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { OnDemandAndResyncPanel } from './AdminApplicationProvisioningOnDemand'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminGroup, AdminUser } from '../../types'
 
 const t = provisioningDictionary.en
 
@@ -15,8 +15,9 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',
@@ -27,8 +28,10 @@ const user: AdminUser = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   roles: [],

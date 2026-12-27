@@ -1,3 +1,4 @@
+import type { DataExportJob, DataExportStatus } from '../../types'
 import { IconArrowLeft, IconClock, IconDownload, IconFileExport, IconX } from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
 import { type ExportCollection, getTenantUserAttributeSchema, tenantURL } from '../../api'
@@ -7,7 +8,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useFormatters, useLocale } from '../../lib/i18n'
 import { attributeDisplayName } from '../../lib/utils'
-import type { DataExportJob, DataExportStatus } from '../../types'
 import { dataExportDictionary } from './DataExportPage.i18n'
 import { EXPORT_COLUMNS, type ExportColumn, type ExportTarget } from './dataExportColumns'
 

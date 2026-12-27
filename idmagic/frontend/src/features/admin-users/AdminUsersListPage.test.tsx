@@ -1,3 +1,4 @@
+import type { AdminUserResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, within } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUsersPage } from './AdminUsersListPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminUser } from '../../types'
 
 const t = adminUsersDictionary.en
 const tCommon = commonDictionary.en
@@ -23,8 +23,9 @@ const response = (status: number, body: unknown = {}, headers: Record<string, st
   }),
 })
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',

@@ -1,8 +1,8 @@
+import type { IdentityProviderConnection } from '../../types'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { IdentityProviderConnection } from '../../api'
 import { AdminIdentityProvidersPage } from './AdminIdentityProvidersPage'
 import { identityProvidersDictionary } from './AdminIdentityProvidersPage.i18n'
 

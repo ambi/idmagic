@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'bun:test'
-import type { AdminAgent, AdminAuditEvent, WorkloadTrustBundle } from '../../types'
+import type {
+  AdminAuditEventResponse,
+  AgentSummaryResponse,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import { adminWorkloadIdentityDictionary as dict } from './AdminWorkloadIdentityPage.i18n'
 import {
   attestationRejections,
@@ -17,7 +21,7 @@ import {
   rejectionsForTrustBundle,
 } from './presentation'
 
-const bundle: WorkloadTrustBundle = {
+const bundle: WorkloadTrustBundleResponse = {
   id: 'bundle-1',
   tenant_id: 'tenant-a',
   name: 'prod-cluster',
@@ -32,7 +36,7 @@ const bundle: WorkloadTrustBundle = {
   created_at: '2026-08-16T00:00:00Z',
 }
 
-function auditEvent(payload: Record<string, unknown>, id = 'event-1'): AdminAuditEvent {
+function auditEvent(payload: Record<string, unknown>, id = 'event-1'): AdminAuditEventResponse {
   return {
     id,
     tenant_id: 'tenant-a',
@@ -203,7 +207,7 @@ describe('bindingConfirmation', () => {
   })
 })
 
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'agent-1',
   tenant_id: 'tenant-a',
   name: 'checkout-bot',

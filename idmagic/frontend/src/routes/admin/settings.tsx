@@ -1,8 +1,8 @@
+import type { AdminSettingsResponse } from '../../types'
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { request } from '../../api/core'
 import { getAdminIntegrationEndpoints, listSamlIDPProfiles } from '../../api/admin'
 import { AdminSettingsPage } from '../../features/admin-settings/AdminSettingsPage'
-import type { AdminSettings } from '../../types'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
@@ -12,7 +12,7 @@ export const Route = createFileRoute('/admin/settings')({
     if (new URLSearchParams(location.searchStr).get('tab') === 'api-tokens')
       throw redirect({ to: '/admin/api-tokens' })
     const [settings, integrationEndpoints, samlIDPProfiles] = await Promise.all([
-      request<AdminSettings>('/api/admin/v1/settings'),
+      request<AdminSettingsResponse>('/api/admin/v1/settings'),
       getAdminIntegrationEndpoints(),
       listSamlIDPProfiles(),
     ])

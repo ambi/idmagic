@@ -1,3 +1,4 @@
+import type { IdentityProviderConnection, IdentityProviderConnectionTestResult } from '../../types'
 import { IconNetwork, IconPlus } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
@@ -5,8 +6,6 @@ import {
   runIdentityProviderAction,
   tenantURL,
   testIdentityProviderConnection,
-  type IdentityProviderConnection,
-  type IdentityProviderConnectionTestResult,
 } from '../../api'
 import { AdminPaneActions } from '../../components/AdminPaneActions'
 import { AdminShell } from '../../components/AdminShell'

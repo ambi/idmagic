@@ -1,8 +1,8 @@
+import type { TenantUserAttributeSchemaResponse } from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { getAdminUser, listRoleDefinitions } from '../../../api/admin'
 import { request } from '../../../api/core'
 import { AdminUserEditPage } from '../../../features/admin-users/AdminUserEditPage'
-import type { TenantUserAttributeSchema } from '../../../types'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
@@ -11,7 +11,7 @@ export const Route = createFileRoute('/admin/users_/$id/edit')({
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
     const [user, schema, roleDefinitions] = await Promise.all([
       getAdminUser(params.id),
-      request<TenantUserAttributeSchema>('/api/admin/v1/tenant/user-attribute-schema'),
+      request<TenantUserAttributeSchemaResponse>('/api/admin/v1/tenant/user-attribute-schema'),
       listRoleDefinitions(),
     ])
     return {

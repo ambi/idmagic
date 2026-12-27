@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { CategoryManager } from './AdminApplicationCategories'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
-import type { AdminApplication, ApplicationCategory } from '../../types'
+import type { AdminApplicationCategoryResponse, AdminApplicationResponse } from '../../types'
 
 const t = adminApplicationsDictionary.en
 
@@ -14,7 +14,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const app: AdminApplication = {
+const app: AdminApplicationResponse = {
   id: 'app-1',
   name: 'Payroll',
   kind: 'federated',
@@ -28,7 +28,7 @@ const app: AdminApplication = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const category: ApplicationCategory = {
+const category: AdminApplicationCategoryResponse = {
   id: 'cat-1',
   name: 'Finance',
   position: 0,

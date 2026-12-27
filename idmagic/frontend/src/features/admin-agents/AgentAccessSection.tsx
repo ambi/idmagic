@@ -1,3 +1,10 @@
+import type {
+  AgentAccessSummary,
+  AgentGuardrailPolicy,
+  AgentGuardrailPolicySet,
+  AgentSummaryResponse,
+  McpResourceServerResponse,
+} from '../../types'
 import { useEffect, useState } from 'react'
 import {
   getAgentAccessSummary,
@@ -11,13 +18,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { allowedRange } from './agentScopes'
 import { useDictionary, useLocale } from '../../lib/i18n'
-import type {
-  AgentAccessSummary,
-  AdminAgent,
-  AgentGuardrailPolicy,
-  AgentGuardrailPolicySet,
-  McpResourceServer,
-} from '../../types'
 import { registeredScopes } from '../mcp-assignments/McpAssignmentRangeField'
 import { agentAccessDictionary } from './AgentAccessSection.i18n'
 import {
@@ -32,7 +32,7 @@ import {
 type AgentAccessData = {
   summary: AgentAccessSummary
   guardrails: AgentGuardrailPolicySet
-  resourceServers: McpResourceServer[]
+  resourceServers: McpResourceServerResponse[]
   ranges: Record<string, AgentRangeResult>
 }
 
@@ -40,7 +40,7 @@ type AgentAccessData = {
 // 一つの判定の失敗は節全体を止めず、その接続先に 'unknown' を置く。
 async function loadAgentRanges(
   csrfToken: string,
-  servers: McpResourceServer[],
+  servers: McpResourceServerResponse[],
   agentID: string,
 ): Promise<Record<string, AgentRangeResult>> {
   const entries = await Promise.all(
@@ -70,7 +70,13 @@ async function loadAgentAccess(csrfToken: string, agentID: string): Promise<Agen
 
 // AgentAccessSection は Agent 詳細に権限の材料を示す (REQ-IDMANAGEMENT-106)。材料は詳細とは別に読み、
 // 読み取りの失敗を節の中に留めて、停止などの操作を使えるままにする。一部だけが読めた材料は示さない。
-export function AgentAccessSection({ agent, csrfToken }: { agent: AdminAgent; csrfToken: string }) {
+export function AgentAccessSection({
+  agent,
+  csrfToken,
+}: {
+  agent: AgentSummaryResponse
+  csrfToken: string
+}) {
   const t = useDictionary(agentAccessDictionary)
   const [data, setData] = useState<AgentAccessData>()
   const [failed, setFailed] = useState(false)
@@ -119,7 +125,7 @@ export function AgentAccessMaterials({
   guardrails,
   resourceServers,
   ranges,
-}: AgentAccessData & { agent: AdminAgent }) {
+}: AgentAccessData & { agent: AgentSummaryResponse }) {
   const t = useDictionary(agentAccessDictionary)
   const { locale } = useLocale()
   const date = (value: string) => new Date(value).toLocaleString(locale)
@@ -232,7 +238,7 @@ function McpServersCard({
   checks,
   total,
 }: {
-  agent: AdminAgent
+  agent: AgentSummaryResponse
   checks: McpConnectionCheck[]
   total: number
 }) {

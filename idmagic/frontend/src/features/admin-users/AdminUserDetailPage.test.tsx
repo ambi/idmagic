@@ -1,10 +1,14 @@
+import type {
+  AdminUserResponse,
+  GroupSummaryResponse,
+  TenantUserAttributeSchemaResponse,
+} from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminUserDetailPage } from './AdminUserDetailPage'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
-import type { AdminGroup, AdminUser, TenantUserAttributeSchema } from '../../types'
 
 const t = adminUsersDictionary.en
 
@@ -14,7 +18,7 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const emptySchema: TenantUserAttributeSchema = {
+const emptySchema: TenantUserAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   builtin: [],
   attributes: [],
@@ -22,8 +26,9 @@ const emptySchema: TenantUserAttributeSchema = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',
@@ -75,10 +80,16 @@ describe('AdminUserDetailPage', () => {
 
   //spec:covers REQ-IDMANAGEMENT-108: ロールを一つの一覧で出どころとともに示し、グループに所属の種類を添える
   it('shows each role once with its sources and each group with its membership kind', async () => {
-    const group = (id: string, name: string, extra: Partial<AdminGroup> = {}): AdminGroup => ({
+    const group = (
+      id: string,
+      name: string,
+      extra: Partial<GroupSummaryResponse> = {},
+    ): GroupSummaryResponse => ({
       id,
       tenant_id: 'tenant-1',
       name,
+      member_type: 'user',
+      membership_type: 'manual',
       roles: [],
       member_count: 1,
       created_at: '2026-01-01T00:00:00Z',

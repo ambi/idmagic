@@ -1,13 +1,13 @@
+import type { McpResourceServerResponse } from '../../types'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import { AdminMcpResourceServerEditPage } from './AdminMcpResourceServerEditPage'
 
 const t = adminMcpResourceServersDictionary.en
-const resourceServer: McpResourceServer = {
+const resourceServer: McpResourceServerResponse = {
   tenant_id: 'tenant-1',
   id: 'resource-server-1',
   resource: 'https://mcp.example.com',

@@ -1,3 +1,4 @@
+import type { DirectoryConnector, DirectoryPasswordResult } from '../../types'
 import { useState, type FormEvent } from 'react'
 import {
   configureDirectoryDelegation,
@@ -13,7 +14,6 @@ import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
-import type { DirectoryConnector, DirectoryPasswordResult } from '../../types'
 import { delegatedAuthenticationDictionary } from './DelegatedAuthenticationPage.i18n'
 import { detailURL } from './presentation'
 

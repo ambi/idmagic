@@ -1,9 +1,9 @@
+import type { AdminUserResponse, AttributeValue, UserAttributeDef } from '../../types'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { domainLabelsDictionary } from '../../lib/i18n/domainLabels.i18n'
 import { attributeLabel } from '../../lib/utils'
-import type { AdminUser, AttributeValue, UserAttributeDef } from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import { attributeValueToText, groupedAttributeDefs } from './AdminUsersShared'
 
@@ -29,7 +29,7 @@ function textToAttributeValue(def: UserAttributeDef, text: string): AttributeVal
 }
 
 export function attributeDraftFromUser(
-  user: AdminUser,
+  user: AdminUserResponse,
   defs: UserAttributeDef[],
 ): Record<string, string> {
   const draft: Record<string, string> = {}

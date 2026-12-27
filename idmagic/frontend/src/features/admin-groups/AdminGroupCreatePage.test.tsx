@@ -1,3 +1,8 @@
+import type {
+  GroupSummaryResponse,
+  RoleDefinition,
+  TenantGroupAttributeSchemaResponse,
+} from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { chooseSelectValue } from '../../test/select'
@@ -5,7 +10,6 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { AdminGroupCreatePage } from './AdminGroupCreatePage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
-import type { AdminGroup, RoleDefinition, TenantGroupAttributeSchema } from '../../types'
 import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminGroupsDictionary.en
@@ -26,8 +30,10 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   description: 'Engineering team',
@@ -36,7 +42,7 @@ const group: AdminGroup = {
   created_at: '2026-01-01T00:00:00Z',
 }
 
-const groupAttributeSchema: TenantGroupAttributeSchema = {
+const groupAttributeSchema: TenantGroupAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   attributes: [],
   created_at: '2026-01-01T00:00:00Z',

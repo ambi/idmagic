@@ -1,3 +1,4 @@
+import type { TokenEndpointAuthMethod } from '../../types'
 import { IconArrowLeft, IconCheck } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useState } from 'react'
 import { createAdminApplication } from '../../api'
@@ -59,7 +60,7 @@ export function AdminApplicationCreatePage({
   const [redirectURIs, setRedirectURIs] = useState('')
   const [scope, setScope] = useState('')
   const [clientType, setClientType] = useState<'confidential' | 'public'>('confidential')
-  const [authMethod, setAuthMethod] = useState('client_secret_basic')
+  const [authMethod, setAuthMethod] = useState<TokenEndpointAuthMethod>('client_secret_basic')
   const [jwksURI, setJwksURI] = useState('')
   const [tlsSubjectDN, setTlsSubjectDN] = useState('')
   const [wtrealm, setWtrealm] = useState('')
@@ -375,7 +376,9 @@ export function AdminApplicationCreatePage({
                           <Label>{t.authMethodFieldLabel}</Label>
                           <Select
                             value={authMethod}
-                            onValueChange={setAuthMethod}
+                            onValueChange={(value) =>
+                              setAuthMethod(value as TokenEndpointAuthMethod)
+                            }
                             options={AUTH_METHODS}
                             className="w-full"
                           />

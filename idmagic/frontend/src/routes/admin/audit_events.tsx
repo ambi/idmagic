@@ -1,3 +1,4 @@
+import type { AdminAuditEventResponse } from '../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import {
@@ -9,7 +10,6 @@ import {
   listIPDataSources,
 } from '../../api'
 import { AdminAuditEventsPage } from '../../features/admin-audit-events/AdminAuditEventsPage'
-import type { AdminAuditEvent } from '../../types'
 import { requirePortalAccount } from '../-guards'
 import { PageMarker } from '../-page'
 
@@ -66,7 +66,7 @@ export const Route = createFileRoute('/admin/audit_events')({
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
     // 検索条件 (URL) に起因する取得失敗 (例: 不正な値による 4xx) はページ全体を壊さず、
     // ページ内のエラー表示に留める。認証そのものの失敗は requirePortalAccount 側で扱う。
-    let events: AdminAuditEvent[] = []
+    let events: AdminAuditEventResponse[] = []
     let nextCursor: string | null = null
     let previousCursor: string | null = null
     let lastCursor: string | null = null

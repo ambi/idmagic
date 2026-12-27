@@ -1,8 +1,8 @@
+import type { AccountSummary } from '../../types'
 import { describe, it, expect } from 'bun:test'
 import { screen } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AccountHomePage, formatAccountSummaryDateTime } from './AccountHomePage'
-import type { AccountSummary } from '../../types'
 
 describe('formatAccountSummaryDateTime', () => {
   it('returns 記録なし for undefined values', async () => {
@@ -21,7 +21,7 @@ describe('formatAccountSummaryDateTime', () => {
 
 describe('AccountHomePage', () => {
   const summary: AccountSummary = {
-    sub: 'user-1',
+    id: 'user-1',
     preferred_username: 'taro',
     name: 'Taro Yamada',
     email: 'taro@example.com',

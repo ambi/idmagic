@@ -1,3 +1,4 @@
+import type { AdminSettingsResponse } from '../../types'
 import { IconPencil } from '@tabler/icons-react'
 import { type FormEvent, type ReactNode, useMemo, useState } from 'react'
 import { AuthenticationAPIError, updateAdminSettings } from '../../api'
@@ -10,7 +11,6 @@ import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { formSchema, integerInRange, rule, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminSettings } from '../../types'
 import { adminSettingsDictionary } from './AdminSettingsPage.i18n'
 import { ReadSetting } from './AdminSettingsShared'
 
@@ -31,8 +31,8 @@ export function PasswordPolicyTab({
   onSaved,
 }: {
   csrfToken: string
-  settings: AdminSettings
-  onSaved: (next: AdminSettings) => void
+  settings: AdminSettingsResponse
+  onSaved: (next: AdminSettingsResponse) => void
 }) {
   const override = settings.password_policy_override
   const defaults = settings.password_policy_defaults
@@ -75,7 +75,7 @@ export function PasswordPolicyTab({
     setError('')
     setNotice('')
     try {
-      const policy: NonNullable<AdminSettings['password_policy_override']> = {}
+      const policy: NonNullable<AdminSettingsResponse['password_policy_override']> = {}
       if (data.minLength !== undefined) policy.min_length = data.minLength
       if (data.maxLength !== undefined) policy.max_length = data.maxLength
       if (data.historyDepth !== undefined) policy.history_depth = data.historyDepth

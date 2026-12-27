@@ -1,14 +1,14 @@
+import type {
+  AdminUserResponse,
+  AgentSummaryResponse,
+  GroupSummaryResponse,
+  McpAssignment,
+  McpResourceServerResponse,
+} from '../../types'
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { chooseSelectValue } from '../../test/select'
-import type {
-  AdminAgent,
-  AdminGroup,
-  AdminUser,
-  McpResourceServer,
-  RelationTuple,
-} from '../../types'
 import { AdminMcpResourceServerAssignmentsPage } from './AdminMcpResourceServerAssignmentsPage'
 
 const originalFetch = globalThis.fetch
@@ -16,26 +16,28 @@ afterEach(() => {
   globalThis.fetch = originalFetch
 })
 
-const server: McpResourceServer = {
+const server: McpResourceServerResponse = {
   id: 's1',
   tenant_id: 't',
   name: 'Team Docs',
   resource: 'https://idmagic.example/realms/t/mcp/s1',
   scopes: ['docs.read', 'docs.write'],
   state: 'active',
+  access_token_ttl_seconds: 300,
+  dpop_bound_access_tokens_required: false,
   created_at: '',
   updated_at: '',
 }
-const users = [{ id: 'u1', preferred_username: 'alice', status: 'active' }] as AdminUser[]
+const users = [{ id: 'u1', preferred_username: 'alice', status: 'active' }] as AdminUserResponse[]
 const groups = [
   { id: 'g1', name: 'Bots', member_type: 'agent', roles: [], member_count: 0 },
   { id: 'g2', name: 'Editors', member_type: 'user', roles: [], member_count: 0 },
-] as unknown as AdminGroup[]
+] as unknown as GroupSummaryResponse[]
 const agents = [
   { id: 'a1', name: 'Writer', status: 'active' },
   { id: 'a2', name: 'Reviewer', status: 'active' },
-] as AdminAgent[]
-const assignment = (subject: Partial<RelationTuple> = {}): RelationTuple => ({
+] as AgentSummaryResponse[]
+const assignment = (subject: Partial<McpAssignment> = {}): McpAssignment => ({
   resource_type: 'idmagic_mcp_operation',
   resource_id: 's1',
   relation: 'use',

@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse, McpAssignment, McpResourceServerResponse } from '../../types'
 import { useState } from 'react'
 import { tenantURL } from '../../api'
 import { RELATION_TUPLE_LIST_LIMIT } from '../../api/admin'
@@ -8,7 +9,6 @@ import { SearchableSelect } from '../../components/ui/combobox'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
-import type { AdminAgent, McpResourceServer, RelationTuple } from '../../types'
 import { McpAssignmentPanel } from '../mcp-assignments/McpAssignmentPanel'
 import { McpClientCommands } from '../mcp-assignments/McpClientCommands'
 import { useMcpAssignments } from '../mcp-assignments/useMcpAssignments'
@@ -25,9 +25,9 @@ export function AdminAgentResourcesPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  agent: AdminAgent
-  resourceServers: McpResourceServer[]
-  tuples: RelationTuple[]
+  agent: AgentSummaryResponse
+  resourceServers: McpResourceServerResponse[]
+  tuples: McpAssignment[]
 }) {
   const t = useDictionary(agentResourcesDictionary)
   const { busy, apply, assignmentsOf } = useMcpAssignments(csrfToken, tuples)

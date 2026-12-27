@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse, WagAgentLinkResponse, WagProviderResponse } from '../../types'
 import { type FormEvent, useCallback, useEffect, useState } from 'react'
 import { AuthenticationAPIError, listAdminAgents, listAdminAuditEvents, tenantURL } from '../../api'
 import {
@@ -6,8 +7,6 @@ import {
   listWagAgentLinks,
   listWagProviders,
   updateWagAgentLink,
-  type WagAgentLink,
-  type WagProvider,
 } from '../../api/wag'
 import { FieldError } from '../../components/FieldError'
 import { Alert } from '../../components/ui/alert'
@@ -18,7 +17,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent } from '../../types'
 import { ConfirmDialog, newURL } from './AdminWorkloadIdentityShared'
 import { wagDetailURL } from './navigation'
 import { wagDictionary } from './Wag.i18n'
@@ -32,12 +30,14 @@ import {
 
 const RECENT_EXCHANGE_LIMIT = 50
 
-type Owner = { provider: WagProvider; agent?: never } | { agent: AdminAgent; provider?: never }
+type Owner =
+  | { provider: WagProviderResponse; agent?: never }
+  | { agent: AgentSummaryResponse; provider?: never }
 
 type Loaded = {
-  links: WagAgentLink[]
-  agents: AdminAgent[]
-  providers: WagProvider[]
+  links: WagAgentLinkResponse[]
+  agents: AgentSummaryResponse[]
+  providers: WagProviderResponse[]
   // unlinked は対応先がなく拒否した外部主体で、undefined は記録を読めなかったことを表す。
   unlinked?: string[]
 }
@@ -92,7 +92,10 @@ export function WagAgentLinksSection({
   const [data, setData] = useState<Loaded>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [form, setForm] = useState<WagLinkForm>(emptyWagLinkForm)
-  const [pending, setPending] = useState<{ action: 'disable' | 'delete'; link: WagAgentLink }>()
+  const [pending, setPending] = useState<{
+    action: 'disable' | 'delete'
+    link: WagAgentLinkResponse
+  }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -108,7 +111,7 @@ export function WagAgentLinksSection({
   }, [providerID, agentID])
   useEffect(() => void load(), [load])
 
-  const targetName = (link: WagAgentLink) =>
+  const targetName = (link: WagAgentLinkResponse) =>
     link.subject ??
     (link.claims?.map((claim) => `${claim.name}=${claim.value}`).join(', ') || t.linkEvery)
 
@@ -171,7 +174,7 @@ export function WagAgentLinksSection({
   const selectedProvider = provider ?? data.providers.find(({ id }) => id === form.counterpart)
   const linked = new Set(data.links.map(({ subject }) => subject))
   const unlinked = data.unlinked?.filter((subject) => !linked.has(subject))
-  const counterpart = (link: WagAgentLink) => {
+  const counterpart = (link: WagAgentLinkResponse) => {
     if (agent) {
       const name = data.providers.find(({ id }) => id === link.provider_id)?.name
       return <a href={wagDetailURL(link.provider_id)}>{name ?? link.provider_id}</a>

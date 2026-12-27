@@ -1,6 +1,7 @@
+import type { WagSettings } from '../../types'
 import { useState } from 'react'
 import { AuthenticationAPIError } from '../../api'
-import { getWagSettings, putWagSettings, type WagSettings } from '../../api/wag'
+import { getWagSettings, putWagSettings } from '../../api/wag'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'

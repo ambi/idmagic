@@ -9,7 +9,11 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { useDictionary } from '../../lib/i18n'
-import type { ApiToken, DirectoryConnectorEnrollmentGrant, UserAttributeDef } from '../../types'
+import type {
+  ApiTokenMetadata,
+  DirectoryConnectorEnrollmentGrant,
+  UserAttributeDef,
+} from '../../types'
 import { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 import { EnrollmentTokenNotice } from './EnrollmentTokenNotice'
 import { detailURL, listURL } from './presentation'
@@ -22,7 +26,7 @@ export function AdminDirectoryConnectorCreatePage({
 }: {
   csrfToken: string
   actorUsername?: string
-  tokens?: Pick<ApiToken, 'id' | 'description' | 'scopes' | 'revoked_at' | 'expires_at'>[]
+  tokens?: Pick<ApiTokenMetadata, 'id' | 'description' | 'scopes' | 'revoked_at' | 'expires_at'>[]
   attributes?: Pick<UserAttributeDef, 'key' | 'label' | 'type' | 'multi_valued'>[]
 }) {
   const [displayName, setDisplayName] = useState('')

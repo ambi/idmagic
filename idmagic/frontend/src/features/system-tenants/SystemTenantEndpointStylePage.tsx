@@ -1,3 +1,4 @@
+import type { TenantSummaryResponse } from '../../types'
 import { Select } from '@/components/ui/select'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, setAdminTenantEndpointStyle } from '../../api'
@@ -9,11 +10,10 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminTenant } from '../../types'
 import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 import { tenantDetailURL, tenantPath } from './SystemTenantsShared'
 
-type EndpointStyle = NonNullable<AdminTenant['endpoint_style']>
+type EndpointStyle = NonNullable<TenantSummaryResponse['endpoint_style']>
 
 // SystemTenantEndpointStylePage は正規ロケーションを切り替える。
 // 切替は発行者、RP ID、Cookie の範囲を変えるため、保存の前に確認を経る（REQ-FRONTEND-004）。
@@ -24,7 +24,7 @@ export function SystemTenantEndpointStylePage({
 }: {
   csrfToken: string
   actorUsername?: string
-  tenant: AdminTenant
+  tenant: TenantSummaryResponse
 }) {
   const t = useDictionary(systemTenantsDictionary)
   const current = tenant.endpoint_style ?? 'path'

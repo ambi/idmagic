@@ -1,8 +1,11 @@
+import type {
+  TenantGroupAttributeSchemaResponse,
+  TenantUserAttributeSchemaResponse,
+} from '../../../types'
 import { createFileRoute } from '@tanstack/react-router'
 import { getAdminGroup, listRoleDefinitions } from '../../../api/admin'
 import { request } from '../../../api/core'
 import { AdminGroupEditPage } from '../../../features/admin-groups/AdminGroupEditPage'
-import type { TenantGroupAttributeSchema, TenantUserAttributeSchema } from '../../../types'
 import { requirePortalAccount } from '../../-guards'
 import { PageMarker } from '../../-page'
 
@@ -11,8 +14,8 @@ export const Route = createFileRoute('/admin/groups_/$groupId/edit')({
     const account = await requirePortalAccount('admin', location.pathname, location.searchStr)
     const [{ group }, schema, groupAttributeSchema, roleDefinitions] = await Promise.all([
       getAdminGroup(params.groupId),
-      request<TenantUserAttributeSchema>('/api/admin/v1/tenant/user-attribute-schema'),
-      request<TenantGroupAttributeSchema>('/api/admin/v1/tenant/group-attribute-schema'),
+      request<TenantUserAttributeSchemaResponse>('/api/admin/v1/tenant/user-attribute-schema'),
+      request<TenantGroupAttributeSchemaResponse>('/api/admin/v1/tenant/group-attribute-schema'),
       listRoleDefinitions(),
     ])
     return {

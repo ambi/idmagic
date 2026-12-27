@@ -1,6 +1,6 @@
+import type { UserAttributeDef } from '../../types'
 import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, render, screen } from '@testing-library/react'
-import type { UserAttributeDef } from '../../types'
 import { AdminAttributeField } from './AdminUserAttributeEditor'
 
 function def(overrides: Partial<UserAttributeDef> = {}): UserAttributeDef {

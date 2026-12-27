@@ -1,5 +1,10 @@
 import { createFormatters, type Locale } from '../../lib/i18n'
-import type { AdminAgent, AdminAuditEvent, WorkloadTrustBundle } from '../../types'
+import type {
+  AdminAuditEventResponse,
+  AgentSummaryResponse,
+  JWKS,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import type { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 
 export type Dictionary = (typeof adminWorkloadIdentityDictionary)['en']
@@ -41,7 +46,7 @@ export type AttestationRejection = {
 
 // attestationRejections は監査イベントの payload を表示可能な行へ写す。専用の読み取り API は
 // 作らず、WorkloadAttestationRejected を type 完全一致で引いた監査検索の結果をそのまま渡す。
-export function attestationRejections(events: AdminAuditEvent[]): AttestationRejection[] {
+export function attestationRejections(events: AdminAuditEventResponse[]): AttestationRejection[] {
   const rejections: AttestationRejection[] = []
   for (const event of events) {
     const reason = event.payload.reason
@@ -69,7 +74,7 @@ export function rejectionsForTrustBundle(
 
 // jwksSource は鍵素材の出どころを 1 行で示す。inline JWKS の本体は API が返さないため、
 // 設定済みであるという事実だけを名前で示す。
-export function jwksSource(bundle: WorkloadTrustBundle, t: Dictionary): string {
+export function jwksSource(bundle: WorkloadTrustBundleResponse, t: Dictionary): string {
   // 両方を持つ古い設定では、検証はインラインの鍵を使うので、そちらを示す。
   if (bundle.has_inline_jwks) return t.jwksSourceInline
   if (bundle.jwks_uri) return bundle.jwks_uri
@@ -90,7 +95,7 @@ export type Confirmation = { title: string; message: string }
 // 消すため、影響を受ける件数を必ず本文へ埋め込む。件数は詳細画面が読み込み済みのものを使う。
 export function bundleConfirmation(
   action: 'delete' | 'disable',
-  bundle: WorkloadTrustBundle,
+  bundle: WorkloadTrustBundleResponse,
   bindingCount: number,
   t: Dictionary,
 ): Confirmation {
@@ -128,7 +133,10 @@ export function displayNameForID(id: string, named: { id: string; name: string }
 // multipleCredentialBindings は、対応先の Agent が複数の資格情報バインディングを持つかを返す。
 // 交換は最初のバインディングを採るが、これは仕様に無い挙動なので、規則を決めないまま画面で
 // 見えるようにする。
-export function multipleCredentialBindings(agentID: string, agents: AdminAgent[]): boolean {
+export function multipleCredentialBindings(
+  agentID: string,
+  agents: AgentSummaryResponse[],
+): boolean {
   return (agents.find((agent) => agent.id === agentID)?.client_ids.length ?? 0) > 1
 }
 
@@ -136,7 +144,7 @@ export function parseAudiences(input: string): string[] {
   return input.split(/[\s,]+/).filter(Boolean)
 }
 
-export type InlineJwksResult = { ok: true; value?: Record<string, unknown> } | { ok: false }
+export type InlineJwksResult = { ok: true; value?: JWKS } | { ok: false }
 
 // parseInlineJwks は入力欄の文字列を JWKS オブジェクトへ変換する。空欄は「インライン JWKS を
 // 使わない」であって誤りではない。JSON として読めても オブジェクトでないものは受け付けない。
@@ -146,17 +154,17 @@ export function parseInlineJwks(input: string): InlineJwksResult {
   try {
     const parsed: unknown = JSON.parse(trimmed)
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return { ok: false }
-    return { ok: true, value: parsed as Record<string, unknown> }
+    return { ok: true, value: parsed as JWKS }
   } catch {
     return { ok: false }
   }
 }
 
-export function profileLabel(bundle: WorkloadTrustBundle, t: Dictionary): string {
+export function profileLabel(bundle: WorkloadTrustBundleResponse, t: Dictionary): string {
   return bundle.profile === 'spiffe' ? t.profileSpiffe : t.profileOidc
 }
 
 // issuerLabel は発行者を省いた spiffe の信頼バンドルで、iss を確かめないことを示す。
-export function issuerLabel(bundle: WorkloadTrustBundle, t: Dictionary): string {
+export function issuerLabel(bundle: WorkloadTrustBundleResponse, t: Dictionary): string {
   return bundle.issuer ?? t.issuerNotChecked
 }

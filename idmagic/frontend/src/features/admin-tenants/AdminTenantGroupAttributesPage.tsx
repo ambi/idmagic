@@ -1,3 +1,8 @@
+import type {
+  AttributeType,
+  GroupAttributeDef,
+  TenantGroupAttributeSchemaResponse,
+} from '../../types'
 import { useMemo, useState } from 'react'
 import { updateTenantGroupAttributeSchema } from '../../api'
 import { getTenantGroupAttributeSchema } from '../../api/admin'
@@ -9,7 +14,6 @@ import { Select } from '../../components/ui/select'
 import { formSchema, optionalText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AttributeType, GroupAttributeDef, TenantGroupAttributeSchema } from '../../types'
 import { ATTRIBUTE_TYPES, attributeKey, Toggle } from './AdminTenantAttributesShared'
 import { adminTenantGroupAttributesDictionary } from './AdminTenantGroupAttributesPage.i18n'
 import {
@@ -34,7 +38,7 @@ export function AdminTenantGroupAttributesPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  schema: TenantGroupAttributeSchema
+  schema: TenantGroupAttributeSchemaResponse
 }) {
   const t = useDictionary(adminTenantGroupAttributesDictionary)
   return (
@@ -131,7 +135,7 @@ export function AttributeEditorDialog({
         <Toggle
           id="group-attr-required"
           label={t.requiredToggle}
-          checked={draft.required}
+          checked={Boolean(draft.required)}
           onChange={(checked) => patch({ required: checked })}
         />
       </div>

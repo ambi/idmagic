@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse, McpResourceServerResponse } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useMemo, useRef, useState } from 'react'
 import {
@@ -27,7 +28,6 @@ import {
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { MCP_CLIENTS } from '../../lib/mcpClients'
-import type { AdminAgent, McpResourceServer } from '../../types'
 import { agentCreateFlowDictionary } from './agentCreateFlow.i18n'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { type AgentOwner, ApprovalField, OwnerFields, ownerInput } from './AdminAgentsShared'
@@ -65,7 +65,7 @@ export function AdminAgentCreatePage({
 }: {
   csrfToken: string
   actorUsername?: string
-  resourceServers?: McpResourceServer[]
+  resourceServers?: McpResourceServerResponse[]
 }) {
   const listPath = tenantURL('/admin/agents')
   const t = useDictionary(adminAgentsDictionary)
@@ -74,7 +74,7 @@ export function AdminAgentCreatePage({
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
   const [owner, setOwner] = useState<AgentOwner>({ type: 'user', id: '' })
-  const [kind, setKind] = useState<AdminAgent['kind']>('autonomous')
+  const [kind, setKind] = useState<AgentSummaryResponse['kind']>('autonomous')
   const [method, setMethod] = useState<AuthMethod>('metadata')
   const [metadataURL, setMetadataURL] = useState('')
   const [keySource, setKeySource] = useState<KeySource>('paste')

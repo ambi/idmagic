@@ -1,6 +1,6 @@
+import type { AttributeValue, UserAttributeDef } from '../../types'
 import { describe, expect, it } from 'bun:test'
 import { domainLabelsDictionary } from '../../lib/i18n/domainLabels.i18n'
-import type { AttributeValue, UserAttributeDef } from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 import {
   attributeValueToText,

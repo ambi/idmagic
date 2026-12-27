@@ -1,7 +1,7 @@
+import type { McpAssignment, McpResourceServerResponse } from '../../types'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary } from '../../lib/i18n'
 import { mcpAssignments, subjectKey } from '../../lib/mcpAccess'
-import type { McpResourceServer, RelationTuple } from '../../types'
 import {
   McpAssignmentRangeNotes,
   registeredScopes,
@@ -23,8 +23,8 @@ export function McpServerAssignmentList({
   ...subjects
 }: McpServerSubjects & {
   audience: AssignmentAudience
-  server: McpResourceServer
-  tuples: RelationTuple[]
+  server: McpResourceServerResponse
+  tuples: McpAssignment[]
   truncated: boolean
 }) {
   const t = useDictionary(adminMcpResourceServerDetailDictionary)

@@ -1,3 +1,4 @@
+import type { McpResourceServerResponse } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateMcpResourceServer } from '../../api'
@@ -13,7 +14,6 @@ import { formSchema, optionalList, requiredText, useFormValidation } from '../..
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
 import { parseScopes } from '../../lib/mcpAccess'
-import type { McpResourceServer } from '../../types'
 import { adminMcpResourceServersDictionary } from './AdminMcpResourceServersPage.i18n'
 import {
   detailURL,
@@ -39,7 +39,7 @@ export function AdminMcpResourceServerEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  resourceServer: McpResourceServer
+  resourceServer: McpResourceServerResponse
 }) {
   const t = useDictionary(adminMcpResourceServersDictionary)
   const [form, setForm] = useState({
@@ -119,7 +119,7 @@ export function AdminMcpResourceServerEditPage({
             <Select
               id="state"
               value={state}
-              onValueChange={(next) => setState(next as McpResourceServer['state'])}
+              onValueChange={(next) => setState(next as McpResourceServerResponse['state'])}
               options={[
                 { value: 'active', label: t.statusActive },
                 { value: 'disabled', label: t.statusDisabled },
@@ -159,6 +159,6 @@ export function AdminMcpResourceServerEditPage({
 }
 
 // scopesInput は、スコープを変えたときだけ送る。
-function scopesInput(server: McpResourceServer, scopes: string[]) {
+function scopesInput(server: McpResourceServerResponse, scopes: string[]) {
   return scopes.join(' ') === server.scopes.join(' ') ? {} : { scopes }
 }

@@ -17,7 +17,11 @@ import { Label } from '../../components/ui/label'
 import { Select } from '../../components/ui/select'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent, AgentWorkloadBinding, WorkloadTrustBundle } from '../../types'
+import type {
+  AgentSummaryResponse,
+  AgentWorkloadBindingResponse,
+  WorkloadTrustBundleResponse,
+} from '../../types'
 import { adminWorkloadIdentityDictionary } from './AdminWorkloadIdentityPage.i18n'
 import {
   ConfirmDialog,
@@ -33,20 +37,20 @@ export function AgentWorkloadBindingsSection({
   csrfToken,
   onChanged,
 }: {
-  agent: AdminAgent
+  agent: AgentSummaryResponse
   csrfToken: string
   // onChanged は、関連付けを変えた後に、同じ画面の資格情報の一覧を読み直させる。
   onChanged?: () => void
 }) {
   const t = useDictionary(adminWorkloadIdentityDictionary)
-  const [bundles, setBundles] = useState<WorkloadTrustBundle[]>()
-  const [agents, setAgents] = useState<AdminAgent[]>([])
-  const [bindings, setBindings] = useState<AgentWorkloadBinding[]>([])
+  const [bundles, setBundles] = useState<WorkloadTrustBundleResponse[]>()
+  const [agents, setAgents] = useState<AgentSummaryResponse[]>([])
+  const [bindings, setBindings] = useState<AgentWorkloadBindingResponse[]>([])
   const [selectedBundle, setSelectedBundle] = useState('')
-  const [editing, setEditing] = useState<AgentWorkloadBinding>()
+  const [editing, setEditing] = useState<AgentWorkloadBindingResponse>()
   const [pending, setPending] = useState<{
     action: 'disable' | 'delete'
-    binding: AgentWorkloadBinding
+    binding: AgentWorkloadBindingResponse
   }>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -102,7 +106,7 @@ export function AgentWorkloadBindingsSection({
 
   async function changeStatus(
     action: 'enable' | 'disable' | 'delete',
-    binding: AgentWorkloadBinding,
+    binding: AgentWorkloadBindingResponse,
   ) {
     setBusy(true)
     setPending(undefined)

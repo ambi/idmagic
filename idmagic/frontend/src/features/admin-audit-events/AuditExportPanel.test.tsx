@@ -1,7 +1,8 @@
+import type { AuditExport } from '../../types'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AuditExport, AuditExportClient } from '../../api'
+import type { AuditExportClient } from '../../api'
 import { AuditExportPanel } from './AuditExportPanel'
 import { cleanup } from '@testing-library/react'
 

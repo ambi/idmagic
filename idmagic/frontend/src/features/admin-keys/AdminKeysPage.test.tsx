@@ -1,3 +1,4 @@
+import type { AdminKeyResponse } from '../../types'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
@@ -14,13 +15,15 @@ function renderEn(ui: Parameters<typeof render>[0]) {
   return render(<LocaleProvider initialLocale="en">{ui}</LocaleProvider>)
 }
 
-const key = {
+const key: AdminKeyResponse = {
+  usage: 'signing',
+  scope_id: 'default',
+  prepared: false,
   kid: 'kid-1',
-  provider: 'local',
   alg: 'RS256',
   active: true,
   created_at: '2026-01-01T00:00:00Z',
-  public_jwk: { kty: 'RSA' },
+  public_jwk: { kty: 'RSA', kid: 'kid-1' },
 }
 
 describe('AdminKeysPage', () => {

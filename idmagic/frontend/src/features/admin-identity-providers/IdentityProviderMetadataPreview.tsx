@@ -1,8 +1,6 @@
+import type { IdentityProviderMetadataPreview as Metadata } from '../../types'
 import { useState } from 'react'
-import {
-  previewIdentityProviderMetadata,
-  type IdentityProviderMetadataPreview as Metadata,
-} from '../../api'
+import { previewIdentityProviderMetadata } from '../../api'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { useDictionary } from '../../lib/i18n'

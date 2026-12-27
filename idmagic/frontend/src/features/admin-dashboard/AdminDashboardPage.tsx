@@ -1,3 +1,4 @@
+import type { TenantQuota, TenantUsage } from '../../types'
 import {
   IconArrowRight,
   IconCheckupList,
@@ -9,7 +10,6 @@ import { tenantURL } from '../../api'
 import { AdminShell } from '../../components/AdminShell'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { TenantQuota, TenantUsage } from '../../types'
 import { adminDashboardDictionary } from './AdminDashboardPage.i18n'
 
 export function AdminDashboardPage({

@@ -934,6 +934,13 @@ model GroupListResponse {
 model GroupMemberResponse {
   user_id: string;
   preferred_username: string;
+
+  @doc("メンバーになった経路。手で加えたか、動的グループの規則による。")
+  source: GroupMembershipSource;
+
+  @doc("規則によるメンバーのとき、そのメンバーを決めた規則のバージョン。手で加えたメンバーでは省く。")
+  rule_version?: int64;
+
   created_at: utcDateTime;
 }
 

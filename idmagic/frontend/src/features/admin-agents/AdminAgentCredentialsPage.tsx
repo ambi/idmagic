@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse, McpResourceServerResponse } from '../../types'
 import { type FormEvent, useRef, useState } from 'react'
 import {
   AuthenticationAPIError,
@@ -18,7 +19,6 @@ import { Label } from '../../components/ui/label'
 import { Toast } from '../../components/ui/toast'
 import { formSchema, requiredText, requiredUrl, scopeText, useFormValidation } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminAgent, McpResourceServer } from '../../types'
 import { AgentWorkloadBindingsSection } from '../admin-workload-identity/AgentWorkloadBindingsSection'
 import { WagAgentLinksSection } from '../admin-workload-identity/WagAgentLinksSection'
 
@@ -65,8 +65,8 @@ export function AdminAgentCredentialsPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  agent: AdminAgent
-  resourceServers?: McpResourceServer[]
+  agent: AgentSummaryResponse
+  resourceServers?: McpResourceServerResponse[]
 }) {
   const t = useDictionary(adminAgentsDictionary)
   const flow = useDictionary(credentialFlowDictionary)

@@ -1,3 +1,4 @@
+import type { AdminAuditEventResponse, AuditEventSearchOptionsResponse } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconPlus, IconRefresh, IconSearch, IconTrash } from '@tabler/icons-react'
 import { type FormEvent, useEffect, useState } from 'react'
@@ -5,7 +6,6 @@ import { ResourceListToolbar } from '../../components/ResourceListToolbar'
 import {
   type AdminAuditEventCategory,
   type AdminAuditEventPage,
-  type AdminAuditEventSearchOptions,
   type AdminAuditEventsSearchParams,
   AuthenticationAPIError,
   type AuditExportClient,
@@ -19,7 +19,6 @@ import { PageNavigation, type PageNavigationData } from '../../components/ui/pag
 import { Toast } from '../../components/ui/toast'
 import { createFormatters, useDictionary, useLocale } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminAuditEvent } from '../../types'
 import { friendlyEventName } from './eventNames'
 import {
   adminAuditEventsDictionary,
@@ -180,7 +179,7 @@ type DelegationChain = {
   agentId?: string
 }
 
-function delegationChainOf(event: AdminAuditEvent | null): DelegationChain | undefined {
+function delegationChainOf(event: AdminAuditEventResponse | null): DelegationChain | undefined {
   const payload = event?.payload as Record<string, unknown> | undefined
   if (!payload) return undefined
   const raw = payload.actorChain
@@ -243,12 +242,12 @@ export function AuditEventsBrowser({
   cursorReset = false,
   initialError,
 }: {
-  events: AdminAuditEvent[]
+  events: AdminAuditEventResponse[]
   pagination?: Omit<PageNavigationData, 'nextCursor' | 'previousCursor'>
   previousCursor?: string | null
   nextCursor: string | null
   search?: AdminAuditEventsSearchParams
-  searchOptions?: AdminAuditEventSearchOptions
+  searchOptions?: AuditEventSearchOptionsResponse
   listEvents: (query: AdminAuditEventsSearchParams) => Promise<AdminAuditEventPage>
   exportClient: AuditExportClient
   csrfToken: string
@@ -261,7 +260,7 @@ export function AuditEventsBrowser({
 }) {
   const [events, setEvents] = useState(initial)
   const [page, setPage] = useState(pagination)
-  const [selected, setSelected] = useState<AdminAuditEvent | null>(initial[0] ?? null)
+  const [selected, setSelected] = useState<AdminAuditEventResponse | null>(initial[0] ?? null)
   const [after, setAfter] = useState(isoToDatetimeLocal(search?.after))
   const [before, setBefore] = useState(isoToDatetimeLocal(search?.before))
   const [limit, setLimit] = useState(search?.limit !== undefined ? String(search.limit) : '100')

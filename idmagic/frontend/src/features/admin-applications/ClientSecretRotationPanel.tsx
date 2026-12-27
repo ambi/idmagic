@@ -1,3 +1,4 @@
+import type { ApplicationClientSecretCredentialMetadata } from '../../types'
 import { Select } from '@/components/ui/select'
 import { IconKey } from '@tabler/icons-react'
 import { useState } from 'react'
@@ -6,7 +7,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Label } from '../../components/ui/label'
 import { useDictionary, useFormatters } from '../../lib/i18n'
-import type { ClientSecretCredentialMetadata } from '../../types'
 import { adminApplicationsDictionary } from './AdminApplicationsPage.i18n'
 import { CopyableField, messageOf } from './AdminApplicationsShared'
 
@@ -20,7 +20,7 @@ export function ClientSecretRotationPanel({
 }: {
   applicationID: string
   csrfToken: string
-  initialCredentials: ClientSecretCredentialMetadata[]
+  initialCredentials: ApplicationClientSecretCredentialMetadata[]
   onError: (message: string) => void
 }) {
   const [credentials, setCredentials] = useState(initialCredentials)
@@ -35,13 +35,13 @@ export function ClientSecretRotationPanel({
   const activeCount = credentials.filter((credential) => credential.status === 'active').length
   const atLimit = activeCount >= 2
 
-  function statusLabel(status: ClientSecretCredentialMetadata['status']): string {
+  function statusLabel(status: ApplicationClientSecretCredentialMetadata['status']): string {
     if (status === 'revoked') return t.secretStatusRevoked
     if (status === 'expired') return t.secretStatusExpired
     return t.secretStatusActive
   }
 
-  function statusClass(status: ClientSecretCredentialMetadata['status']): string {
+  function statusClass(status: ApplicationClientSecretCredentialMetadata['status']): string {
     if (status === 'active') return 'bg-emerald-100 text-emerald-800'
     if (status === 'expired') return 'bg-amber-100 text-amber-800'
     return 'bg-slate-200 text-slate-700'

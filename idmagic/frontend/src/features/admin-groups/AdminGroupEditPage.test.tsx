@@ -1,16 +1,16 @@
+import type {
+  AdminUserResponse,
+  GroupSummaryResponse,
+  RoleDefinition,
+  TenantGroupAttributeSchemaResponse,
+  TenantUserAttributeSchemaResponse,
+} from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminGroupEditPage } from './AdminGroupEditPage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
-import type {
-  AdminGroup,
-  AdminUser,
-  RoleDefinition,
-  TenantGroupAttributeSchema,
-  TenantUserAttributeSchema,
-} from '../../types'
 import { roleDefinitionPickerDictionary } from '../admin-roles/RoleDefinitionPicker.i18n'
 
 const t = adminGroupsDictionary.en
@@ -25,7 +25,7 @@ const roleDefinition = (name: string): RoleDefinition => ({
   updated_at: '2026-12-09T00:00:00Z',
 })
 
-const schema: TenantUserAttributeSchema = {
+const schema: TenantUserAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   attributes: [],
   builtin: [],
@@ -33,7 +33,7 @@ const schema: TenantUserAttributeSchema = {
   updated_at: '2026-01-01T00:00:00Z',
 }
 
-const groupAttributeSchema: TenantGroupAttributeSchema = {
+const groupAttributeSchema: TenantGroupAttributeSchemaResponse = {
   tenant_id: 'tenant-1',
   attributes: [],
   created_at: '2026-01-01T00:00:00Z',
@@ -46,8 +46,10 @@ const response = (status: number, body: unknown = {}) => ({
   json: mock().mockResolvedValue(body),
 })
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   description: 'Engineering team',
@@ -56,8 +58,9 @@ const group: AdminGroup = {
   created_at: '2026-01-01T00:00:00Z',
 }
 
-const user: AdminUser = {
+const user: AdminUserResponse = {
   id: 'user-1',
+  status: 'active',
   preferred_username: 'taro',
   name: 'Taro Yamada',
   email: 'taro@example.com',
@@ -206,7 +209,7 @@ describe('AdminGroupEditPage', () => {
 
 //spec:covers REQ-IDMANAGEMENT-117: エージェントの Group では Agent の成員を示し、停止済みとすでに成員の Agent を除いて追加する。ロールの欄は出さない。
 it('lists and adds agent members of an agent group', async () => {
-  const agentGroup: AdminGroup = { ...group, roles: [], member_type: 'agent' }
+  const agentGroup: GroupSummaryResponse = { ...group, roles: [], member_type: 'agent' }
   const agents = [
     { id: 'agent-1', name: 'Writer', status: 'active' },
     { id: 'agent-2', name: 'Reviewer', status: 'active' },

@@ -1,3 +1,4 @@
+import type { AttrVisibility, AttributeType, UserAttributeDef } from '../../types'
 import { Select } from '@/components/ui/select'
 import { useMemo } from 'react'
 import { tenantURL } from '../../api'
@@ -13,7 +14,6 @@ import {
   useFormValidation,
 } from '../../lib/form'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AttributeType, AttrVisibility, UserAttributeDef } from '../../types'
 import type { AdminTenantAttributesDictionary } from './AdminTenantAttributesPage.i18n'
 
 export const ATTRIBUTE_TYPES: AttributeType[] = [
@@ -240,13 +240,13 @@ export function AttributeFormFields({
         <Toggle
           id="attr-required"
           label={t.requiredToggle}
-          checked={draft.required}
+          checked={Boolean(draft.required)}
           onChange={(checked) => onChange({ required: checked })}
         />
         <Toggle
           id="attr-editable"
           label={t.editableByUserToggle}
-          checked={draft.editable_by_user}
+          checked={Boolean(draft.editable_by_user)}
           onChange={(checked) => onChange({ editable_by_user: checked })}
         />
         {draft.type === 'string' ? (
@@ -268,7 +268,7 @@ export function AttributeFormFields({
         <Toggle
           id="attr-pii"
           label={t.piiToggle}
-          checked={draft.pii}
+          checked={Boolean(draft.pii)}
           onChange={(checked) => onChange({ pii: checked })}
         />
       </div>

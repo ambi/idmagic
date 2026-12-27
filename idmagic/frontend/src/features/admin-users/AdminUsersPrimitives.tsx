@@ -1,3 +1,4 @@
+import type { AdminUserResponse } from '../../types'
 import type { IconUser, IconUsers } from '@tabler/icons-react'
 import type { ComponentProps, ReactNode } from 'react'
 import { Card } from '../../components/ui/card'
@@ -5,7 +6,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { createFormatters, useDictionary } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
-import type { AdminUser } from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 
 export function Metric({
@@ -38,7 +38,7 @@ export function Metric({
   )
 }
 
-export function UserAvatar({ user, large = false }: { user: AdminUser; large?: boolean }) {
+export function UserAvatar({ user, large = false }: { user: AdminUserResponse; large?: boolean }) {
   const label = (user.name || user.preferred_username).slice(0, 2).toUpperCase()
   return (
     <span
@@ -77,7 +77,7 @@ export function RoleList({ roles }: { roles: string[] }) {
 export type UserLifecycleStatus = 'active' | 'disabled' | 'pending_deletion'
 
 // userLifecycleStatus は status を最優先で解釈し、旧 disabled_at にもフォールバックする。
-export function userLifecycleStatus(user: AdminUser): UserLifecycleStatus {
+export function userLifecycleStatus(user: AdminUserResponse): UserLifecycleStatus {
   if (user.status === 'pending_deletion') return 'pending_deletion'
   if (user.status === 'disabled' || user.disabled_at) return 'disabled'
   return 'active'

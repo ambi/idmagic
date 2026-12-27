@@ -1,3 +1,4 @@
+import type { ExternalIdentityProviderSummary } from '../../types'
 import {
   IconAlertCircle,
   IconArrowRight,
@@ -16,7 +17,6 @@ import {
   getNegotiateAvailability,
   loginWithNegotiate,
   login,
-  type FederatedLoginProvider,
 } from '../../api'
 import { AuthShell } from '../../components/AuthShell'
 import { Alert } from '../../components/ui/alert'
@@ -34,7 +34,7 @@ export function LoginPage({ csrfToken, returnTo }: { csrfToken: string; returnTo
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [providers, setProviders] = useState<FederatedLoginProvider[]>([])
+  const [providers, setProviders] = useState<ExternalIdentityProviderSummary[]>([])
   const [windowsAvailable, setWindowsAvailable] = useState(false)
   const [checkingWindows, setCheckingWindows] = useState(false)
   const windowsAttempted = useRef(false)

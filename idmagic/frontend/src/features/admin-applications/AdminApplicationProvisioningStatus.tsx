@@ -1,3 +1,4 @@
+import type { ProvisioningConnection } from '../../types'
 import { useState } from 'react'
 import { resumeAdminApplicationProvisioning, testAdminApplicationProvisioning } from '../../api'
 import { Alert } from '../../components/ui/alert'
@@ -7,7 +8,6 @@ import { useDictionary, useLocale } from '../../lib/i18n'
 import { messageOf, SectionTitle } from './AdminApplicationsShared'
 import { provisioningDictionary } from './AdminApplicationProvisioning.i18n'
 import { formatDate } from './AdminApplicationProvisioningShared'
-import type { ProvisioningConnection } from '../../types'
 
 export function ConnectionStatusPanel({
   csrfToken,

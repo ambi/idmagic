@@ -1,6 +1,6 @@
+import type { AccountApprovalRequest } from '../../types'
 import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, screen } from '@testing-library/react'
-import type { AccountApprovalRequest } from '../../api'
 import { renderWithRouter as renderWithRouterBase } from '../../test/renderWithRouter'
 import { accountApprovalsDictionary } from './AccountApprovalsPage.i18n'
 import { AccountApprovalsPresentation } from './AccountApprovalsPage'
@@ -14,7 +14,9 @@ const approvalRequest: AccountApprovalRequest = {
   client_name: 'Expense Agent',
   agent_name: 'Travel Assistant',
   scopes: ['openid', 'payments.write'],
-  authorization_details: [{ type: 'payment_initiation', amount: '5000', currency: 'JPY' }],
+  authorization_details: [
+    { type: 'payment_initiation', fields: { amount: '5000', currency: 'JPY' } },
+  ],
   binding_message: 'Trip W-123',
   requested_at: '2026-08-14T00:00:00Z',
   expires_at: '2026-08-14T00:05:00Z',

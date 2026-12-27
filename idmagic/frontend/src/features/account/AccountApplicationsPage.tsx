@@ -1,3 +1,8 @@
+import type {
+  AccountAgentDelegationResponse,
+  AccountConsentResponse,
+  DelegableAgentResponse,
+} from '../../types'
 import { IconApps, IconTrash } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
 import { AuthenticationAPIError, revokeAccountConsent } from '../../api'
@@ -6,7 +11,6 @@ import { Alert } from '../../components/ui/alert'
 import { Toast } from '../../components/ui/toast'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
-import type { AccountAgentDelegation, AccountConsent, DelegableAgent } from '../../types'
 import { createFormatters, useDictionary, useFormatters } from '../../lib/i18n'
 import { accountApplicationsDictionary } from './AccountApplicationsPage.i18n'
 import { AgentDelegationsSection } from './AgentDelegationsSection'
@@ -29,18 +33,18 @@ export function AccountApplicationsPage({
 }: {
   csrfToken: string
   username: string
-  consents: AccountConsent[]
+  consents: AccountConsentResponse[]
   isAdmin: boolean
-  delegations?: AccountAgentDelegation[]
-  delegableAgents?: DelegableAgent[]
+  delegations?: AccountAgentDelegationResponse[]
+  delegableAgents?: DelegableAgentResponse[]
 }) {
   const t = useDictionary(accountApplicationsDictionary)
-  const [consents, setConsents] = useState<AccountConsent[]>(initial)
+  const [consents, setConsents] = useState<AccountConsentResponse[]>(initial)
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
 
-  async function handleRevoke(consent: AccountConsent) {
+  async function handleRevoke(consent: AccountConsentResponse) {
     const clientId = consent.client_id
     setPending(clientId)
     setError('')
@@ -88,13 +92,13 @@ export function AccountApplicationsPresentation({
   children,
 }: {
   username: string
-  consents: AccountConsent[]
+  consents: AccountConsentResponse[]
   isAdmin: boolean
   pending: string
   error: string
   notice: string
   onDismissNotice: () => void
-  onRevoke: (consent: AccountConsent) => void
+  onRevoke: (consent: AccountConsentResponse) => void
   children?: ReactNode
 }) {
   const t = useDictionary(accountApplicationsDictionary)

@@ -1,3 +1,4 @@
+import type { CrossAppAccessIssuePolicy, CrossAppAccessRedeemPolicy } from '../../types'
 import { IconPlus, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import {
@@ -16,7 +17,6 @@ import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
-import type { CrossAppAccessIssuePolicy, CrossAppAccessRedeemPolicy } from '../../types'
 import { adminCrossAppAccessDictionary } from './AdminCrossAppAccessPage.i18n'
 
 // AdminCrossAppAccessPage はCross App Access の許可の一覧と削除である。作成は専用ルートに置く。

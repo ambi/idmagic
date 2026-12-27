@@ -1,8 +1,8 @@
+import type { UserImportResult } from '../../types'
 import { applyAdminUserImport, getAdminUserImport, previewAdminUsers, tenantURL } from '../../api'
 import { CsvImportPage } from '../../components/CsvImportPage'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary } from '../../lib/i18n'
-import type { UserImportResult } from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 
 type Dictionary = typeof adminUsersDictionary.ja
@@ -11,6 +11,7 @@ const TEMPLATE =
   'id,preferred_username,name,given_name,family_name,email,email_verified,roles,required_actions,mfa_enrolled,status,created_at,updated_at\n'
 
 const EMPTY_RESULT: UserImportResult = {
+  source_sha256: '',
   total_rows: 0,
   created_rows: 0,
   updated_rows: 0,

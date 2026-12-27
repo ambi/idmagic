@@ -1,3 +1,4 @@
+import type { GroupSummaryResponse } from '../../types'
 import { afterEach, describe, it, expect, mock } from 'bun:test'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { screen, fireEvent } from '@testing-library/react'
@@ -5,7 +6,6 @@ import { renderWithRouter } from '../../test/renderWithRouter'
 import { AdminGroupsPage } from './AdminGroupsListPage'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
-import type { AdminGroup } from '../../types'
 
 const t = adminGroupsDictionary.en
 const tCommon = commonDictionary.en
@@ -23,8 +23,10 @@ const response = (status: number, body: unknown = {}, headers: Record<string, st
   }),
 })
 
-const group: AdminGroup = {
+const group: GroupSummaryResponse = {
   id: 'group-1',
+  member_type: 'user',
+  membership_type: 'manual',
   tenant_id: 'tenant-1',
   name: 'Engineering',
   description: 'Engineering team',

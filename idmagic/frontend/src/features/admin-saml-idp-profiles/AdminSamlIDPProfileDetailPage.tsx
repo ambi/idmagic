@@ -1,3 +1,4 @@
+import type { SamlIdentityProviderProfileAdminResponse } from '../../types'
 import { IconArrowLeft, IconPencil, IconTrash } from '@tabler/icons-react'
 import { useState } from 'react'
 import { AuthenticationAPIError, deleteSamlIDPProfile, tenantURL } from '../../api'
@@ -6,7 +7,6 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
 import { useDictionary } from '../../lib/i18n'
-import type { AdminSamlIDPProfile } from '../../types'
 import { adminSamlIDPProfilesDictionary } from './AdminSamlIDPProfilesPage.i18n'
 import { SamlIDPProfileFields } from './SamlIDPProfileFields'
 
@@ -17,7 +17,7 @@ export function AdminSamlIDPProfileDetailPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  entry: AdminSamlIDPProfile
+  entry: SamlIdentityProviderProfileAdminResponse
 }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [busy, setBusy] = useState(false)

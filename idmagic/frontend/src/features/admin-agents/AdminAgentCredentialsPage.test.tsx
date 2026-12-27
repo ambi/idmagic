@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, mock } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { AdminAgent, WorkloadTrustBundle } from '../../types'
+import type { AgentSummaryResponse, WorkloadTrustBundleResponse } from '../../types'
 import { AdminAgentCredentialsPage } from './AdminAgentCredentialsPage'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import { agentCredentialListDictionary } from './agentCredentialList.i18n'
@@ -17,7 +17,7 @@ afterEach(() => {
 const t = adminAgentsDictionary.en
 const spiffe = spiffeCredentialDictionary.en
 const flow = agentCreateFlowDictionary.en
-const spiffeBundle: WorkloadTrustBundle = {
+const spiffeBundle: WorkloadTrustBundleResponse = {
   id: 'tb-1',
   tenant_id: 't',
   name: 'SPIRE',
@@ -29,7 +29,7 @@ const spiffeBundle: WorkloadTrustBundle = {
   status: 'enabled',
   created_at: '',
 }
-const agent: AdminAgent = {
+const agent: AgentSummaryResponse = {
   id: 'a1',
   tenant_id: 't',
   name: 'Assistant',
@@ -79,7 +79,7 @@ it('retries binding without creating another client', async () => {
 })
 
 // spiffeFetch は SPIFFE ID の作成の各段階に応答し、呼び出しを記録する。関連付けが失敗を返す回数を指定できる。
-function spiffeFetch(bundles: WorkloadTrustBundle[], failBinding = 0) {
+function spiffeFetch(bundles: WorkloadTrustBundleResponse[], failBinding = 0) {
   const requests: { method: string; url: string; body: Record<string, unknown> | undefined }[] = []
   globalThis.fetch = mock(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -209,7 +209,7 @@ it('creates a key client from a JWKS URL', async () => {
 })
 
 const oidc = oidcCredentialDictionary.en
-const oidcBundle: WorkloadTrustBundle = {
+const oidcBundle: WorkloadTrustBundleResponse = {
   ...spiffeBundle,
   id: 'tb-1',
   name: 'Kubernetes',

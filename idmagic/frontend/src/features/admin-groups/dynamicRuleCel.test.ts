@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'bun:test'
 import type { UserAttributeDef } from '../../types'
+import { describe, it, expect } from 'bun:test'
 import {
   buildDynamicRuleExpression,
   builderAttributeOptions,

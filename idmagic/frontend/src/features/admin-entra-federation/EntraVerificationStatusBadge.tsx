@@ -1,6 +1,6 @@
+import type { EntraVerificationStatus } from '../../types'
 import { useDictionary } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
-import type { EntraVerificationStatus } from '../../types'
 import {
   adminEntraFederationDictionary,
   type AdminEntraFederationDictionary,

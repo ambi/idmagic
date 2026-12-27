@@ -30,7 +30,7 @@ class ImportTimeoutError extends Error {}
 class ImportJobFailedError extends Error {}
 
 type CsvImportJobPage<R> = {
-  body: { status: string; result?: R; errors: CsvImportRowError[] }
+  body: { status: string; result?: R; errors?: CsvImportRowError[] }
   previousCursor: string | null
   nextCursor: string | null
   currentPage: number
@@ -104,7 +104,12 @@ export function CsvImportPage<R extends CsvImportCounts>({
     for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt++) {
       const { body, ...page } = await target.load(jobId)
       if (body.status === 'succeeded') {
-        return { ...page, counts: body.result ?? target.emptyResult, errors: body.errors, jobId }
+        return {
+          ...page,
+          counts: body.result ?? target.emptyResult,
+          errors: body.errors ?? [],
+          jobId,
+        }
       }
       if (body.status === 'failed' || body.status === 'canceled') throw new ImportJobFailedError()
       await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
@@ -196,7 +201,7 @@ export function CsvImportPage<R extends CsvImportCounts>({
     setError('')
     try {
       const { body, ...page } = await target.load(result.jobId, cursor)
-      const next = { ...result, ...page, errors: body.errors }
+      const next = { ...result, ...page, errors: body.errors ?? [] }
       if (result.jobId === previewJobId) setPreviewResult(next)
       else setApplyResult(next)
     } catch (cause) {

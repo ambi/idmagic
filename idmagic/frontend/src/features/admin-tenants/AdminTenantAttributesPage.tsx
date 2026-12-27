@@ -1,10 +1,10 @@
+import type { TenantUserAttributeSchemaResponse, UserAttributeDef } from '../../types'
 import { useState } from 'react'
 import { updateTenantUserAttributeSchema } from '../../api'
 import { getTenantUserAttributeSchema } from '../../api/admin'
 import { Card } from '../../components/ui/card'
 import { useDictionary, useLocale } from '../../lib/i18n'
 import { attributeDisplayName } from '../../lib/utils'
-import type { TenantUserAttributeSchema, UserAttributeDef } from '../../types'
 import { adminTenantAttributesDictionary } from './AdminTenantAttributesPage.i18n'
 import {
   AttributeFormFields,
@@ -27,7 +27,7 @@ export function AdminTenantAttributesPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  schema: TenantUserAttributeSchema
+  schema: TenantUserAttributeSchemaResponse
 }) {
   const t = useDictionary(adminTenantAttributesDictionary)
   return (

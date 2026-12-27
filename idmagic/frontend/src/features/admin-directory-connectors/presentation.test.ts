@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'bun:test'
 import type { DirectoryConnector, IngestionRunDetail } from '../../types'
+import { describe, expect, it } from 'bun:test'
 import { adminDirectoryConnectorsDictionary } from './AdminDirectoryConnectorsPage.i18n'
 import { canManage, enrollmentExpired, hiddenFailureCount, itemErrorLabel } from './presentation'
 
@@ -10,12 +10,13 @@ const connector = (overrides: Partial<DirectoryConnector>): DirectoryConnector =
   display_name: 'AD',
   status: 'awaiting_enrollment',
   created_at: '2026-10-31T00:00:00Z',
+  delegated_authentication_enabled: false,
   accidental_deletion_count_threshold: 500,
   accidental_deletion_percent_threshold: 20,
   ...overrides,
 })
 
-const run = (failed: number, listed: number | null): IngestionRunDetail => ({
+const run = (failed: number, listed: number): IngestionRunDetail => ({
   id: 'r1',
   mode: 'full',
   status: 'completed',
@@ -31,15 +32,12 @@ const run = (failed: number, listed: number | null): IngestionRunDetail => ({
     disabled: 0,
     deleted_groups: 0,
   },
-  failures:
-    listed === null
-      ? null
-      : Array.from({ length: listed }, (_, i) => ({
-          kind: 'user' as const,
-          batch_id: 'b',
-          external_id: String(i),
-          error: 'quota_exceeded',
-        })),
+  failures: Array.from({ length: listed }, (_, i) => ({
+    kind: 'user' as const,
+    batch_id: 'b',
+    external_id: String(i),
+    error: 'quota_exceeded',
+  })),
 })
 
 describe('enrollmentExpired', () => {
@@ -72,7 +70,7 @@ describe('hiddenFailureCount', () => {
   it('上限で切れた分だけを数える', () => {
     expect(hiddenFailureCount(run(100, 100))).toBe(0)
     expect(hiddenFailureCount(run(101, 100))).toBe(1)
-    expect(hiddenFailureCount(run(3, null))).toBe(3)
+    expect(hiddenFailureCount(run(3, 0))).toBe(3)
   })
 })
 

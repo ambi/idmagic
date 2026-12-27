@@ -1,3 +1,4 @@
+import type { TenantSummaryResponse } from '../../types'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, updateAdminTenant } from '../../api'
 import { FieldError } from '../../components/FieldError'
@@ -16,7 +17,6 @@ import {
 } from '../../lib/form'
 import { useDictionary } from '../../lib/i18n'
 import { LENGTH } from '../../lib/lengthLimits'
-import type { AdminTenant } from '../../types'
 import { systemTenantsDictionary } from './SystemTenantsPage.i18n'
 import { tenantDetailURL, tenantPath } from './SystemTenantsShared'
 
@@ -37,7 +37,7 @@ export function SystemTenantEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  tenant: AdminTenant
+  tenant: TenantSummaryResponse
 }) {
   const t = useDictionary(systemTenantsDictionary)
   const [displayName, setDisplayName] = useState(tenant.display_name)
@@ -71,7 +71,7 @@ export function SystemTenantEditPage({
     setSaving(true)
     setError('')
     try {
-      const policy: AdminTenant['password_policy_override'] = {}
+      const policy: TenantSummaryResponse['password_policy_override'] = {}
       if (data.minLength !== undefined) policy.min_length = data.minLength
       if (data.maxLength !== undefined) policy.max_length = data.maxLength
       if (data.historyDepth !== undefined) policy.history_depth = data.historyDepth

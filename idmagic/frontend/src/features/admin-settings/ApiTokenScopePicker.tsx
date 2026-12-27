@@ -1,5 +1,5 @@
-import { IconChevronDown } from '@tabler/icons-react'
 import type { ApiTokenScope } from '../../types'
+import { IconChevronDown } from '@tabler/icons-react'
 import type { AdminSettingsDictionary } from './AdminSettingsPage.i18n'
 
 type DictionaryKey = keyof AdminSettingsDictionary

@@ -1,7 +1,7 @@
+import type { AdminUserResponse, AuthenticatorResetTarget } from '../../types'
 import { Dialog } from '@base-ui/react/dialog'
 import { IconAlertTriangle, IconBan, IconShieldX, IconTrash, IconX } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
-import type { AuthenticatorResetTarget } from '../../api'
 import { useAdminThemeProps } from '../../components/AdminTheme'
 import { Button } from '../../components/ui/button'
 import { Card } from '../../components/ui/card'
@@ -9,7 +9,6 @@ import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
-import type { AdminUser } from '../../types'
 import { adminUsersDictionary } from './AdminUsersPage.i18n'
 
 // REQUIRE_USERNAME_CONFIRMATION は削除確認としてユーザー名の再入力を求める
@@ -27,7 +26,7 @@ export function DeleteUserDialog({
   onClose,
   onConfirm,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   busy: boolean
   mode: 'soft' | 'purge'
   onClose: () => void
@@ -155,7 +154,7 @@ export function DisableUserDialog({
   onClose,
   onConfirm,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   busy: boolean
   onClose: () => void
   onConfirm: () => void
@@ -236,7 +235,7 @@ export function ResetAuthenticatorDialog({
   onClose,
   onConfirm,
 }: {
-  user: AdminUser
+  user: AdminUserResponse
   busy: boolean
   onClose: () => void
   onConfirm: (targets: AuthenticatorResetTarget[]) => void

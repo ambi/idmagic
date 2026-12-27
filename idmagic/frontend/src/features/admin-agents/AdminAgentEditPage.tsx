@@ -1,3 +1,4 @@
+import type { AgentSummaryResponse } from '../../types'
 import { IconArrowLeft } from '@tabler/icons-react'
 import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, tenantURL, updateAdminAgent } from '../../api'
@@ -17,7 +18,6 @@ const editAgentSchema = formSchema({
   name: requiredText(LENGTH.name),
   description: text(LENGTH.description),
 })
-import type { AdminAgent } from '../../types'
 import { adminAgentsDictionary } from './AdminAgentsPage.i18n'
 import {
   type AgentOwner,
@@ -37,14 +37,14 @@ export function AdminAgentEditPage({
 }: {
   csrfToken: string
   actorUsername?: string
-  agent: AdminAgent
+  agent: AgentSummaryResponse
   // 現在の所有者の名前。所有者を引けなければ省き、ID のまま表示する。
   ownerName?: string
 }) {
   const detailPath = tenantURL(`/admin/agents/${encodeURIComponent(agent.id)}`)
   const [name, setName] = useState(agent.name)
   const [description, setDescription] = useState(agent.description ?? '')
-  const [kind, setKind] = useState<AdminAgent['kind']>(agent.kind)
+  const [kind, setKind] = useState<AgentSummaryResponse['kind']>(agent.kind)
   const [owner, setOwner] = useState<AgentOwner>(agentOwner(agent))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')

@@ -1,7 +1,7 @@
+import type { CrossAppAccessIssuePolicy, CrossAppAccessRedeemPolicy } from '../../types'
 import { screen } from '@testing-library/react'
 import { describe, expect, it } from 'bun:test'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import type { CrossAppAccessIssuePolicy, CrossAppAccessRedeemPolicy } from '../../types'
 import { adminCrossAppAccessDictionary } from './AdminCrossAppAccessPage.i18n'
 import { AdminCrossAppAccessPage } from './AdminCrossAppAccessPage'
 

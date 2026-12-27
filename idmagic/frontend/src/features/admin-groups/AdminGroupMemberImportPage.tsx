@@ -1,3 +1,4 @@
+import type { GroupMembershipImportResult } from '../../types'
 import {
   applyAdminGroupMemberImport,
   getAdminGroupMemberImport,
@@ -8,7 +9,6 @@ import { CsvImportPage } from '../../components/CsvImportPage'
 import { IrreversibleImportCounts } from '../../components/CsvImportResult'
 import { Alert } from '../../components/ui/alert'
 import { useDictionary } from '../../lib/i18n'
-import type { GroupMembershipImportResult } from '../../types'
 import { adminGroupsDictionary } from './AdminGroupsPage.i18n'
 
 type Dictionary = typeof adminGroupsDictionary.ja
@@ -19,6 +19,7 @@ const TEMPLATE =
   'group_id,group_name,user_id,preferred_username,membership_state,source,created_at\n'
 
 const EMPTY_RESULT: GroupMembershipImportResult = {
+  source_sha256: '',
   group_id: '',
   total_rows: 0,
   added_rows: 0,

@@ -1,3 +1,12 @@
+import type {
+  AdminApplicationResponse,
+  AttrVisibility,
+  ClaimMappingRule,
+  RequiredAuthnStrength,
+  SignInRule,
+  UserAttributeDef,
+  WsFedTokenType,
+} from '../../types'
 import {
   IconKey,
   IconLink,
@@ -23,15 +32,6 @@ import {
   adminApplicationsDictionary,
   type AdminApplicationsDictionary,
 } from './AdminApplicationsPage.i18n'
-import type {
-  AdminApplication,
-  AttrVisibility,
-  RequiredAuthnStrength,
-  SignInRule,
-  UserAttributeDef,
-  WsFedClaimMappingRule,
-  WsFedTokenType,
-} from '../../types'
 
 export type AppType = 'oidc' | 'wsfed' | 'saml' | 'weblink' | 'service'
 
@@ -229,7 +229,13 @@ export function initials(name: string): string {
   return name.trim().slice(0, 2).toUpperCase() || '??'
 }
 
-export function AppIcon({ app, size = 'md' }: { app: AdminApplication; size?: 'sm' | 'md' }) {
+export function AppIcon({
+  app,
+  size = 'md',
+}: {
+  app: AdminApplicationResponse
+  size?: 'sm' | 'md'
+}) {
   const dim = size === 'sm' ? 'size-9 text-xs' : 'size-11 text-sm'
   const iconURL = safeApplicationIconURL(app.icon_url)
   if (iconURL) {
@@ -244,7 +250,7 @@ export function AppIcon({ app, size = 'md' }: { app: AdminApplication; size?: 's
   )
 }
 
-export function StatusBadge({ status }: { status: AdminApplication['status'] }) {
+export function StatusBadge({ status }: { status: AdminApplicationResponse['status'] }) {
   const t = useDictionary(adminApplicationsDictionary)
   const active = status === 'active'
   return (
@@ -258,7 +264,7 @@ export function StatusBadge({ status }: { status: AdminApplication['status'] }) 
   )
 }
 
-export function kindLabel(app: AdminApplication, t: AdminApplicationsDictionary): string {
+export function kindLabel(app: AdminApplicationResponse, t: AdminApplicationsDictionary): string {
   if (app.kind === 'weblink') return t.weblinkTypeLabel
   if (app.kind === 'service') return t.serviceTypeLabel
   const protocol = app.protocol?.type
@@ -270,7 +276,7 @@ export function kindLabel(app: AdminApplication, t: AdminApplicationsDictionary)
   return t.federationKindLabel
 }
 
-export function KindBadge({ app }: { app: AdminApplication }) {
+export function KindBadge({ app }: { app: AdminApplicationResponse }) {
   const t = useDictionary(adminApplicationsDictionary)
   return (
     <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
@@ -490,11 +496,11 @@ export function ClaimRulesEditor({
   onChange,
   t,
 }: {
-  rules: WsFedClaimMappingRule[]
-  onChange: (rules: WsFedClaimMappingRule[]) => void
+  rules: ClaimMappingRule[]
+  onChange: (rules: ClaimMappingRule[]) => void
   t: AdminApplicationsDictionary
 }) {
-  function updateRule(index: number, patch: Partial<WsFedClaimMappingRule>) {
+  function updateRule(index: number, patch: Partial<ClaimMappingRule>) {
     onChange(rules.map((rule, i) => (i === index ? { ...rule, ...patch } : rule)))
   }
   function removeRule(index: number) {
@@ -534,7 +540,7 @@ export function ClaimRulesEditor({
                   <Select
                     value={rule.source}
                     onValueChange={(v) =>
-                      updateRule(index, { source: v as WsFedClaimMappingRule['source'] })
+                      updateRule(index, { source: v as ClaimMappingRule['source'] })
                     }
                     options={claimRuleSourceOptions(t)}
                     className="w-full"
