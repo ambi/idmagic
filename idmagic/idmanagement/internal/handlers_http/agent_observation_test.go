@@ -439,7 +439,6 @@ func TestAgentObservationHTTPContracts(t *testing.T) {
 		t.Fatalf("一覧 status=%d body=%s err=%v", listed.Code, listed.Body.String(), err)
 	}
 	entry := page.Observations[0]
-	normalizeTimes(entry)
 	for key, want := range map[string]any{
 		"issuer": "https://discovery.example", "subject": "svc-1", "external_registration_id": "ext-1",
 		"display_name": "Service", "responsible_candidate": "c@example.com", "observed_at": now.Format(time.RFC3339),

@@ -293,7 +293,7 @@ func activeTenant(id, displayName string) *tenancydomain.Tenant {
 	}
 	return &tenancydomain.Tenant{
 		ID: id, Realm: realm, DisplayName: displayName, Status: tenancydomain.TenantStatusActive,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 }
 

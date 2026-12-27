@@ -110,14 +110,19 @@ func connect(ctx context.Context, dsn string) (*pgxpool.Pool, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 本番の Open と同じく uuid 列を string で扱えるよう codec を登録する。
-	// sharedpg.RegisterUUIDAsText と同一ロジックをここに持つ (import cycle 回避のため
+	// 本番の Open と同じく、uuid 列を string で扱い、時刻を UTC で読む codec を登録する。
+	// sharedpg.RegisterTypes と同一ロジックをここに持つ (import cycle 回避のため
 	// pgtest は sharedpg に依存しない)。
 	poolConfig.AfterConnect = func(_ context.Context, conn *pgx.Conn) error {
 		conn.TypeMap().RegisterType(&pgtype.Type{
 			Name:  "uuid",
 			OID:   pgtype.UUIDOID,
 			Codec: pgtype.TextCodec{},
+		})
+		conn.TypeMap().RegisterType(&pgtype.Type{
+			Name:  "timestamptz",
+			OID:   pgtype.TimestamptzOID,
+			Codec: &pgtype.TimestamptzCodec{ScanLocation: time.UTC},
 		})
 		return nil
 	}

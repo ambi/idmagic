@@ -33,8 +33,8 @@ func idmContractJSON(t *testing.T, rec *httptest.ResponseRecorder, status int) m
 	return body
 }
 
-// normalizeTimes は、応答の日時を UTC のマイクロ秒にそろえる。作成の応答はアプリケーションの時計から、
-// 参照の応答は保存先から組み立てるので、同じ時刻でも桁とタイムゾーンの表記が異なる。
+// normalizeTimes は、応答の日時をマイクロ秒に切り捨てる。作成の応答はアプリケーションの時計から、
+// 参照の応答は保存先から組み立てるので、同じ時刻でも桁が異なる。タイムゾーンはそろえず、UTC でない応答を見逃さない。
 func normalizeTimes(value any) {
 	switch value := value.(type) {
 	case map[string]any:
@@ -45,7 +45,7 @@ func normalizeTimes(value any) {
 				continue
 			}
 			if at, err := time.Parse(time.RFC3339Nano, text); err == nil {
-				value[key] = at.UTC().Truncate(time.Microsecond).Format(time.RFC3339Nano)
+				value[key] = at.Truncate(time.Microsecond).Format(time.RFC3339Nano)
 			}
 		}
 	case []any:
