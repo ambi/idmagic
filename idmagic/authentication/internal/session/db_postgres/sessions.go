@@ -21,6 +21,7 @@ const defaultSessionListLimit = 50
 // SessionRepository (Authentication) — PostgreSQL を LoginSession の単一正本とする。
 // tenant scoping は他の authentication postgres repository と同じ
 // 慣習に合わせ、呼び出し側の ctx から tenantports.TenantID で取得する。
+// セッション ID は Cookie やパスから届くので、UUID でなければ存在しない行として扱う。
 type SessionRepository struct{ Pool sharedpg.DB }
 
 func (r *SessionRepository) queries() *Queries { return New(r.Pool) }
@@ -65,6 +66,9 @@ func signalsOrNil(signals []string) []string {
 }
 
 func (r *SessionRepository) Find(ctx context.Context, sessionID string, now time.Time) (*sessiondomain.LoginSession, error) {
+	if !sharedpg.IsUUIDText(sessionID) {
+		return nil, nil
+	}
 	row, err := r.queries().FindActiveAuthenticationSession(ctx, FindActiveAuthenticationSessionParams{
 		ID:        sessionID,
 		TenantID:  tenantports.TenantID(ctx),
@@ -80,6 +84,9 @@ func (r *SessionRepository) Find(ctx context.Context, sessionID string, now time
 }
 
 func (r *SessionRepository) FindOwned(ctx context.Context, sessionID, userID string) (*sessiondomain.LoginSession, error) {
+	if !sharedpg.IsUUIDText(sessionID) || !sharedpg.IsUUIDText(userID) {
+		return nil, nil
+	}
 	row, err := r.queries().FindOwnedAuthenticationSession(ctx, FindOwnedAuthenticationSessionParams{
 		ID:       sessionID,
 		TenantID: tenantports.TenantID(ctx),
@@ -95,6 +102,9 @@ func (r *SessionRepository) FindOwned(ctx context.Context, sessionID, userID str
 }
 
 func (r *SessionRepository) Revoke(ctx context.Context, sessionID string, reason spec.SessionEndReason, now time.Time) (bool, error) {
+	if !sharedpg.IsUUIDText(sessionID) {
+		return false, nil
+	}
 	revoked, err := r.queries().RevokeAuthenticationSession(ctx, RevokeAuthenticationSessionParams{
 		ID:           sessionID,
 		TenantID:     tenantports.TenantID(ctx),
@@ -112,6 +122,9 @@ func (r *SessionRepository) CountActive(ctx context.Context, tenantID string, no
 }
 
 func (r *SessionRepository) Touch(ctx context.Context, sessionID string, now time.Time) error {
+	if !sharedpg.IsUUIDText(sessionID) {
+		return nil
+	}
 	cutoff := now.Add(-sessiondomain.LoginSessionTouchInterval)
 	return r.queries().TouchAuthenticationSession(ctx, TouchAuthenticationSessionParams{
 		ID:           sessionID,
