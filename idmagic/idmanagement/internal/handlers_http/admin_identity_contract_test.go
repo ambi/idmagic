@@ -201,7 +201,7 @@ func TestDynamicGroupHTTPContracts(t *testing.T) {
 	detail := idmContractJSON(t, f.send(t, idmRefusalRequest{method: http.MethodGet, path: "/api/admin/v1/groups/" + idmRefusalDynamicGroup, sessionID: admin}), http.StatusOK)
 	group := detail["group"].(map[string]any)
 	idmContractGroup(t, group, "dynamic-engineering", "dynamic", 0)
-	if group["roles"] != nil {
+	if !reflect.DeepEqual(group["roles"], []any{}) {
 		t.Fatalf("empty group roles=%v", group)
 	}
 	path := "/api/admin/v1/groups/" + idmRefusalDynamicGroup + "/dynamic-rule"

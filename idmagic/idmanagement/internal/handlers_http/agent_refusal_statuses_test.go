@@ -9,6 +9,7 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -89,13 +90,13 @@ func TestAgentRefusalsUseDeclaredStatuses(t *testing.T) {
 		admin := fixture.seedSession(t, "sess-admin-killed-agent", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 		now := time.Now().UTC()
 		if err := fixture.agents.Save(context.Background(), &agentdomain.Agent{
-			ID: "agent-killed", TenantID: tenancydomain.DefaultTenantID, Name: "killed-agent",
+			ID: pgstore.ID("agent-killed"), TenantID: tenancydomain.DefaultTenantID, Name: "killed-agent",
 			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: idmRefusalAdmin,
 			Status: idmdomain.AgentStatusKilled, KilledAt: &now, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
 		}
-		for _, tc := range agentOperationsOn("agent-killed", http.StatusConflict, "agent_killed") {
+		for _, tc := range agentOperationsOn(pgstore.ID("agent-killed"), http.StatusConflict, "agent_killed") {
 			fixture.assertAgentRefusalLeavesStateUnchanged(t, tenancydomain.DefaultTenantID, admin, tc)
 		}
 	})
@@ -105,7 +106,7 @@ func TestAgentRefusalsUseDeclaredStatuses(t *testing.T) {
 		admin := fixture.seedSession(t, "sess-admin-bound-client", tenancydomain.DefaultTenantID, idmRefusalAdmin)
 		now := time.Now().UTC()
 		if err := fixture.agents.Save(context.Background(), &agentdomain.Agent{
-			ID: "agent-second", TenantID: tenancydomain.DefaultTenantID, Name: "second-agent",
+			ID: pgstore.ID("agent-second"), TenantID: tenancydomain.DefaultTenantID, Name: "second-agent",
 			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: idmRefusalAdmin,
 			Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
@@ -119,7 +120,7 @@ func TestAgentRefusalsUseDeclaredStatuses(t *testing.T) {
 		}
 		fixture.assertAgentRefusalLeavesStateUnchanged(t, tenancydomain.DefaultTenantID, admin, agentRefusalCase{
 			name: "BindAgentCredential", method: http.MethodPost,
-			path:   "/api/admin/v1/agents/agent-second/credentials",
+			path:   "/api/admin/v1/agents/" + pgstore.ID("agent-second") + "/credentials",
 			body:   map[string]any{"client_id": idmRefusalClient},
 			status: http.StatusConflict, code: "agent_client_already_bound",
 		})

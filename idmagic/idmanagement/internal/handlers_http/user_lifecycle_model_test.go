@@ -24,6 +24,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -150,7 +151,7 @@ type userLifecycleModel struct {
 	trail []string
 }
 
-const userLifecycleTarget = "user-lifecycle-model"
+var userLifecycleTarget = pgstore.ID("user-lifecycle-model")
 
 // seed は対象の User を、state に condition の時刻だけ前に入った状態で保存する。
 func (m *userLifecycleModel) seed(state, condition string) {

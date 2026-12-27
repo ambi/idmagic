@@ -172,7 +172,7 @@ func TestApplyUserImportEvaluatesDynamicGroups(t *testing.T) {
 	}
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
-		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.NewQuotaRepository),
+		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx),
 		PasswordHasher: importTestHasher{},
 		DynamicGroups:  groupusecases.DynamicGroupDeps{GroupRepo: groups, UserRepo: repo},
 		Emit:           discardImportEvents,
@@ -270,7 +270,7 @@ func TestApplyUserImportEmitsQuotaExceededForEachRowRefusedByTheUsersQuota(t *te
 	var events []spec.DomainEvent
 	deps := UserImportApplyDeps{
 		Plan:           importPlannerDeps(repo, perUserImportOwnershipGuard{}),
-		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.NewQuotaRepository),
+		Committer:      pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx),
 		PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, repo),
 		Emit: func(event spec.DomainEvent) error {
 			events = append(events, event)

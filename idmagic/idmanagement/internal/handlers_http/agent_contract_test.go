@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_server"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
@@ -36,7 +37,7 @@ func TestAgentDisableRetriesRevocationAtTheOriginalTime(t *testing.T) {
 	// 確定後に失効が失敗しても、再実行が元の時刻で失効させることを観測するのに、反応器が書く
 	// エポックと AgentAccessRevoked の両方を読み戻す。
 	f := newIdmRefusalServer(t, func(server *testing_server.Server) {
-		signals := sharedsignals.NewMemoryModule()
+		signals := sharedsignals.NewPostgresModule(pgstore.DB(t))
 		signals.RevocationEpochRepo = epochs
 		server.Routes.Reactor = signals.AgentRevocationReactor(server.Module.AgentRepo, server.Emit)
 	})

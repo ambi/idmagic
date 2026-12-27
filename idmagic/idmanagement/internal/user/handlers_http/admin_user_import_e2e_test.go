@@ -54,7 +54,7 @@ func TestAdminUserImportPrimaryUseCase_REQ_IDMANAGEMENT_004(t *testing.T) {
 	artifacts := pgstore.NewCSVArtifactStore(t)
 	jobRepo := jobs.NewPostgresModule(pgstore.DB(t)).Repo
 	hasher := testing_passwords.NewHasher()
-	committer := pgstore.NewUserImportRowCommitter(t, tenancy.NewQuotaRepository)
+	committer := pgstore.NewUserImportRowCommitter(t, tenancy.QuotaRepositoryInTx)
 
 	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{

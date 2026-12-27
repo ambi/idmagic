@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"testing"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/labstack/echo/v5"
 )
@@ -16,7 +17,7 @@ import (
 func TestAttributeSchemaRoutesPreserveEveryFieldAndTenantIsolation(t *testing.T) {
 	for _, kind := range []string{"user", "group"} {
 		t.Run(kind, func(t *testing.T) {
-			actor := settingsActor("admin", "acme", []string{"admin"})
+			actor := settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"})
 			var e *echo.Echo
 			var events *[]spec.DomainEvent
 			var read func(string) any
@@ -90,12 +91,12 @@ func TestAttributeSchemaRoutesPreserveEveryFieldAndTenantIsolation(t *testing.T)
 				if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
 					t.Fatal(err)
 				}
-				if body.TenantID != "acme" {
+				if body.TenantID != pgstore.ID("acme") {
 					t.Fatalf("tenant = %q", body.TenantID)
 				}
 				assertAttributes(body.Attributes)
 			}
-			assertAttributes(read("acme"))
+			assertAttributes(read(pgstore.ID("acme")))
 			if len(*events) != 1 || (*events)[0].EventType() != eventType {
 				t.Fatalf("events = %#v", *events)
 			}
@@ -104,7 +105,7 @@ func TestAttributeSchemaRoutesPreserveEveryFieldAndTenantIsolation(t *testing.T)
 				{"key": "invalid", "type": "future_type", "visibility": "admin_readable"},
 			}})
 			assertSchemaProblem(t, invalid, http.StatusUnprocessableEntity, "invalid_attribute_schema")
-			assertAttributes(read("acme"))
+			assertAttributes(read(pgstore.ID("acme")))
 			if len(*events) != 0 {
 				t.Fatalf("invalid definitions emitted %#v", *events)
 			}
@@ -113,10 +114,10 @@ func TestAttributeSchemaRoutesPreserveEveryFieldAndTenantIsolation(t *testing.T)
 			assertSchemaProblem(t, getOther, http.StatusUnauthorized, "authentication_required")
 			putOther := putUserAttributeSchema(t, e, "/realms/beta"+path, map[string]any{"attributes": attributes})
 			assertSchemaProblem(t, putOther, http.StatusUnauthorized, "authentication_required")
-			if read("beta") != nil {
+			if read(pgstore.ID("beta")) != nil {
 				t.Fatal("cross-tenant request saved a schema")
 			}
-			assertAttributes(read("acme"))
+			assertAttributes(read(pgstore.ID("acme")))
 			if len(*events) != 0 {
 				t.Fatalf("refused requests emitted %#v", *events)
 			}

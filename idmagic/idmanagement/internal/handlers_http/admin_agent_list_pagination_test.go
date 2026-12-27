@@ -10,13 +10,11 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -27,19 +25,19 @@ import (
 // (newIdentityTestHandler) と異なり PaginationCodec を設定し、Agent repo を直接返す。
 // 既存 helper は cursor pagination のテストには使えない (Deps.PaginationCodec が nil のまま
 // だと SetPageLinks/DecodeForQuery が nil pointer dereference するため)。
-func newAdminAgentPaginationHandler(t *testing.T) (*echo.Echo, *agentmemory.AgentRepository) {
+func newAdminAgentPaginationHandler(t *testing.T) (*echo.Echo, *pgstore.AgentRepository) {
 	t.Helper()
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	users.Seed(&userdomain.User{
-		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
+		ID: pgstore.ID("admin"), PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 		TenantID: tenancydomain.DefaultTenantID,
 	})
-	agents := agentmemory.NewAgentRepository()
+	agents := pgstore.NewAgentRepository(t)
 	e := newModuleServer(moduleServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		Module:          idmanagement.Module{UserRepo: users, AgentRepo: agents, GroupRepo: groupmemory.NewGroupRepository()},
+		Module:          idmanagement.Module{UserRepo: users, AgentRepo: agents, GroupRepo: pgstore.NewGroupRepository(t)},
 		AuthnResolver:   authentication.DemoHeaderResolver{},
 	})
 	return e, agents
@@ -50,17 +48,17 @@ func adminAgentListRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
 }
 
-func seedAgent(t *testing.T, repo *agentmemory.AgentRepository, id, name string, now time.Time) {
+func seedAgent(t *testing.T, repo *pgstore.AgentRepository, id, name string, now time.Time) {
 	t.Helper()
 	if err := repo.Save(context.Background(), &agentdomain.Agent{
 		ID: id, TenantID: tenancydomain.DefaultTenantID, Name: name,
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "admin", Status: idmdomain.AgentStatusActive,
+		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("admin"), Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
@@ -71,7 +69,7 @@ func TestAdminAgentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newAdminAgentPaginationHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
-		seedAgent(t, repo, name+"-id", name, now)
+		seedAgent(t, repo, pgstore.ID(name+"-id"), name, now)
 	}
 
 	resp := adminAgentListRequest(e, "/api/admin/v1/agents?limit=2")
@@ -89,7 +87,7 @@ func TestAdminAgentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminAgentListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newAdminAgentPaginationHandler(t)
-	seedAgent(t, repo, "solo-id", "solo", time.Now().UTC())
+	seedAgent(t, repo, pgstore.ID("solo-id"), "solo", time.Now().UTC())
 
 	resp := adminAgentListRequest(e, "/api/admin/v1/agents?limit=200")
 	if resp.Code != http.StatusOK {
@@ -104,7 +102,7 @@ func TestAdminAgentListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, repo := newAdminAgentPaginationHandler(t)
 	now := time.Now().UTC()
 	for _, name := range []string{"charlie", "delta", "echo"} {
-		seedAgent(t, repo, name+"-id", name, now)
+		seedAgent(t, repo, pgstore.ID(name+"-id"), name, now)
 	}
 
 	first := adminAgentListRequest(e, "/api/admin/v1/agents?limit=2")

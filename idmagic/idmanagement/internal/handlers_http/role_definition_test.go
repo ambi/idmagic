@@ -10,10 +10,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -26,8 +23,8 @@ import (
 // roleDefinitionServer は、ロールの定義を製品と同じメモリの保存先に置く管理 API である。
 type roleDefinitionServer struct {
 	echo   *echo.Echo
-	users  *usermemory.UserRepository
-	groups *groupmemory.GroupRepository
+	users  *pgstore.UserRepository
+	groups *pgstore.GroupRepository
 	events *[]spec.DomainEvent
 	csrf   string
 	cookie *http.Cookie
@@ -36,19 +33,19 @@ type roleDefinitionServer struct {
 // newRoleDefinitionServer は admin の管理者、ロールを持たない User の bob、Group の engineering を置く。
 func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 	t.Helper()
-	users := usermemory.NewUserRepository()
-	groups := groupmemory.NewGroupRepository()
+	users := pgstore.NewUserRepository(t)
+	groups := pgstore.NewGroupRepository(t)
 	now := time.Now().UTC()
 	users.Seed(&userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
+		ID: pgstore.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	users.Seed(&userdomain.User{
-		ID: "bob", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "bob", PasswordHash: "unused",
+		ID: pgstore.ID("bob"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "bob", PasswordHash: "unused",
 		Roles: []string{}, CreatedAt: now, UpdatedAt: now,
 	})
 	if err := groups.Save(t.Context(), &groupdomain.Group{
-		ID: "engineering", TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{},
+		ID: pgstore.ID("engineering"), TenantID: tenancydomain.DefaultTenantID, Name: "engineering", Roles: []string{},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -58,16 +55,16 @@ func newRoleDefinitionServer(t *testing.T) roleDefinitionServer {
 		PaginationCodec: support.NewCursorCodec([]byte("role-definition-pagination-secret")),
 		Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
 		Module: idmanagement.Module{
-			UserRepo: users, GroupRepo: groups, AgentRepo: agentmemory.NewAgentRepository(),
-			EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(users),
-			RoleDefinitions:       idmmemory.NewRoleDefinitionRepository(),
+			UserRepo: users, GroupRepo: groups, AgentRepo: pgstore.NewAgentRepository(t),
+			EmailChangeTokenStore: pgstore.NewEmailChangeTokenStore(t),
+			RoleDefinitions:       pgstore.NewRoleDefinitionRepository(t),
 		},
 		Routes: idmanagement.RouteDeps{
 			LifecycleDeps: idmanagement.LifecycleDeps{
-				ConsentRepo:    oauth2.NewMemoryModule().ConsentRepo,
-				PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+				ConsentRepo:    oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo,
+				PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 			},
-			ClientRepo:  oauth2.NewMemoryModule().ClientRepo,
+			ClientRepo:  oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo,
 			EmailSender: mockEmailSender{},
 		},
 		AuthnResolver: authentication.DemoHeaderResolver{},
@@ -129,8 +126,8 @@ func (s roleDefinitionServer) roles(t *testing.T, userID, groupID string) ([]str
 func TestUndefinedRoleWriteIsRejectedUntilDefined(t *testing.T) {
 	s := newRoleDefinitionServer(t)
 	write := func() (int, map[string]any, int, map[string]any) {
-		userStatus, userBody := s.send(t, http.MethodPatch, "/api/admin/v1/users/bob", map[string]any{"roles": []string{"billing"}})
-		groupStatus, groupBody := s.send(t, http.MethodPatch, "/api/admin/v1/groups/engineering", map[string]any{"roles": []string{"billing"}})
+		userStatus, userBody := s.send(t, http.MethodPatch, "/api/admin/v1/users/"+pgstore.ID("bob"), map[string]any{"roles": []string{"billing"}})
+		groupStatus, groupBody := s.send(t, http.MethodPatch, "/api/admin/v1/groups/"+pgstore.ID("engineering"), map[string]any{"roles": []string{"billing"}})
 		return userStatus, userBody, groupStatus, groupBody
 	}
 
@@ -143,7 +140,7 @@ func TestUndefinedRoleWriteIsRejectedUntilDefined(t *testing.T) {
 			t.Fatalf("undefined role write status=%d body=%v; want 422 invalid_role", refused.status, refused.body)
 		}
 	}
-	if userRoles, groupRoles := s.roles(t, "bob", "engineering"); len(userRoles) != 0 || len(groupRoles) != 0 {
+	if userRoles, groupRoles := s.roles(t, pgstore.ID("bob"), pgstore.ID("engineering")); len(userRoles) != 0 || len(groupRoles) != 0 {
 		t.Fatalf("refused writes changed roles: user=%v group=%v", userRoles, groupRoles)
 	}
 
@@ -152,7 +149,7 @@ func TestUndefinedRoleWriteIsRejectedUntilDefined(t *testing.T) {
 	if userStatus != http.StatusOK || groupStatus != http.StatusOK {
 		t.Fatalf("defined role write user=%d %v group=%d %v", userStatus, userBody, groupStatus, groupBody)
 	}
-	if userRoles, groupRoles := s.roles(t, "bob", "engineering"); !slices.Equal(userRoles, []string{"billing"}) || !slices.Equal(groupRoles, []string{"billing"}) {
+	if userRoles, groupRoles := s.roles(t, pgstore.ID("bob"), pgstore.ID("engineering")); !slices.Equal(userRoles, []string{"billing"}) || !slices.Equal(groupRoles, []string{"billing"}) {
 		t.Fatalf("roles after definition: user=%v group=%v", userRoles, groupRoles)
 	}
 }
@@ -164,20 +161,20 @@ func TestUndefinedRoleWriteKeepsExistingRole(t *testing.T) {
 	s := newRoleDefinitionServer(t)
 	now := time.Now().UTC()
 	s.users.Seed(&userdomain.User{
-		ID: "legacy", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "legacy", PasswordHash: "unused",
+		ID: pgstore.ID("legacy"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "legacy", PasswordHash: "unused",
 		Roles: []string{"legacy-role"}, CreatedAt: now, UpdatedAt: now,
 	})
 
-	status, body := s.send(t, http.MethodPatch, "/api/admin/v1/users/legacy", map[string]any{"roles": []string{"legacy-role"}})
+	status, body := s.send(t, http.MethodPatch, "/api/admin/v1/users/"+pgstore.ID("legacy"), map[string]any{"roles": []string{"legacy-role"}})
 	if status != http.StatusOK {
 		t.Fatalf("resave status=%d body=%v", status, body)
 	}
 	s.createDefinition(t, "reader")
-	status, body = s.send(t, http.MethodPatch, "/api/admin/v1/users/legacy", map[string]any{"roles": []string{"legacy-role", "reader"}})
+	status, body = s.send(t, http.MethodPatch, "/api/admin/v1/users/"+pgstore.ID("legacy"), map[string]any{"roles": []string{"legacy-role", "reader"}})
 	if status != http.StatusOK {
 		t.Fatalf("add defined role status=%d body=%v", status, body)
 	}
-	user, err := s.users.FindBySub(t.Context(), "legacy")
+	user, err := s.users.FindBySub(t.Context(), pgstore.ID("legacy"))
 	if err != nil || !slices.Equal(user.Roles, []string{"legacy-role", "reader"}) {
 		t.Fatalf("legacy roles=%v err=%v", user.Roles, err)
 	}
@@ -232,10 +229,10 @@ func TestDeleteRoleDefinitionInUse(t *testing.T) {
 	path := "/api/admin/v1/roles/" + id
 	assign := func(userRoles, groupRoles []string) {
 		t.Helper()
-		if status, body := s.send(t, http.MethodPatch, "/api/admin/v1/users/bob", map[string]any{"roles": userRoles}); status != http.StatusOK {
+		if status, body := s.send(t, http.MethodPatch, "/api/admin/v1/users/"+pgstore.ID("bob"), map[string]any{"roles": userRoles}); status != http.StatusOK {
 			t.Fatalf("assign user status=%d body=%v", status, body)
 		}
-		if status, body := s.send(t, http.MethodPatch, "/api/admin/v1/groups/engineering", map[string]any{"roles": groupRoles}); status != http.StatusOK {
+		if status, body := s.send(t, http.MethodPatch, "/api/admin/v1/groups/"+pgstore.ID("engineering"), map[string]any{"roles": groupRoles}); status != http.StatusOK {
 			t.Fatalf("assign group status=%d body=%v", status, body)
 		}
 	}

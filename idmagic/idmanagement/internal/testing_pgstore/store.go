@@ -167,22 +167,16 @@ func NewGroupMembershipImportRowCommitter(tb testing.TB) groupports.GroupMembers
 }
 
 // NewUserImportRowCommitter は、CSV の User の行を本番と同じトランザクションで確定し、監査とパスワードの履歴を捨てる。
-// quotas には tenancy.NewQuotaRepository を渡す。
-func NewUserImportRowCommitter(tb testing.TB, quotas func(sharedpg.DB) tenantports.QuotaRepository) userports.UserImportRowCommitter {
+// quotasInTx には tenancy.QuotaRepositoryInTx を渡す。
+func NewUserImportRowCommitter(tb testing.TB, quotasInTx func(pgx.Tx) tenantports.QuotaRepository) userports.UserImportRowCommitter {
 	tb.Helper()
-	return userpg.NewUserImportCommitter(DB(tb),
-		func(tx pgx.Tx) tenantports.QuotaRepository { return quotas(txDB{tx}) },
-		DiscardAuditInTx, func(pgx.Tx) userports.PasswordHistoryWriter { return discardPasswordHistory{} })
+	return userpg.NewUserImportCommitter(DB(tb), quotasInTx, DiscardAuditInTx,
+		func(pgx.Tx) userports.PasswordHistoryWriter { return discardPasswordHistory{} })
 }
 
 type discardPasswordHistory struct{}
 
 func (discardPasswordHistory) Add(context.Context, string, string, time.Time) error { return nil }
-
-// txDB は、トランザクションを DB として渡す。
-type txDB struct{ pgx.Tx }
-
-func (txDB) Ping(context.Context) error { return nil }
 
 type discardAudit struct{}
 

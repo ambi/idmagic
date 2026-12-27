@@ -14,6 +14,7 @@ import (
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -42,7 +43,7 @@ func newGroupAttributeSchemaServer(
 
 //verify:operation GetTenantGroupAttributeSchema: 200 JSON は自身の tenant_id と空の属性一覧を返す。
 func TestGroupAttributeSchemaGetReturnsEmptyForUndefinedTenant(t *testing.T) {
-	e, _, _ := newGroupAttributeSchemaServer(t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"))
+	e, _, _ := newGroupAttributeSchemaServer(t, settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"}), activeTenant("acme", "Acme"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/tenant/group-attribute-schema", http.NoBody))
 	if rec.Code != http.StatusOK {
@@ -52,14 +53,14 @@ func TestGroupAttributeSchemaGetReturnsEmptyForUndefinedTenant(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.TenantID != "acme" || len(body.Attributes) != 0 {
+	if body.TenantID != pgstore.ID("acme") || len(body.Attributes) != 0 {
 		t.Fatalf("expected empty attributes, got %+v", body)
 	}
 }
 
 //verify:operation GetTenantGroupAttributeSchema: 非管理者には 403 access_denied の Problem Details を返す。
 func TestGroupAttributeSchemaGetRejectsNonAdmin(t *testing.T) {
-	e, _, _ := newGroupAttributeSchemaServer(t, settingsActor("alice", "acme", nil), activeTenant("acme", "Acme"))
+	e, _, _ := newGroupAttributeSchemaServer(t, settingsActor(pgstore.ID("alice"), pgstore.ID("acme"), nil), activeTenant("acme", "Acme"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/tenant/group-attribute-schema", http.NoBody))
 	if rec.Code != http.StatusForbidden {
@@ -72,7 +73,7 @@ func TestGroupAttributeSchemaGetRejectsNonAdmin(t *testing.T) {
 //verify:operation UpdateTenantGroupAttributeSchema: PUT は 200 のテナント、カスタム属性、作成と更新時刻を返し、保存とイベントを確認する。
 func TestGroupAttributeSchemaPutPersistsAndEmitsEvent(t *testing.T) {
 	e, schemaRepo, events := newGroupAttributeSchemaServer(
-		t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"),
+		t, settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"}), activeTenant("acme", "Acme"),
 	)
 	rec := putUserAttributeSchema(t, e, "/realms/acme/api/admin/v1/tenant/group-attribute-schema", map[string]any{
 		"attributes": []map[string]any{
@@ -86,10 +87,10 @@ func TestGroupAttributeSchemaPutPersistsAndEmitsEvent(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.TenantID != "acme" || len(body.Attributes) != 1 || body.Attributes[0].Key != "cost_center" || body.Attributes[0].Type != "string" || body.CreatedAt.IsZero() || body.UpdatedAt.IsZero() {
+	if body.TenantID != pgstore.ID("acme") || len(body.Attributes) != 1 || body.Attributes[0].Key != "cost_center" || body.Attributes[0].Type != "string" || body.CreatedAt.IsZero() || body.UpdatedAt.IsZero() {
 		t.Fatalf("updated schema=%+v", body)
 	}
-	stored, err := schemaRepo.FindByTenant(context.Background(), "acme")
+	stored, err := schemaRepo.FindByTenant(context.Background(), pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +112,7 @@ func TestGroupAttributeSchemaPutPersistsAndEmitsEvent(t *testing.T) {
 //verify:operation UpdateTenantGroupAttributeSchema: 重複キーは 422 invalid_attribute_schema の Problem Details で拒否する。
 func TestGroupAttributeSchemaPutRejectsDuplicateKey(t *testing.T) {
 	e, _, _ := newGroupAttributeSchemaServer(
-		t, settingsActor("admin", "acme", []string{"admin"}), activeTenant("acme", "Acme"),
+		t, settingsActor(pgstore.ID("admin"), pgstore.ID("acme"), []string{"admin"}), activeTenant("acme", "Acme"),
 	)
 	rec := putUserAttributeSchema(t, e, "/realms/acme/api/admin/v1/tenant/group-attribute-schema", map[string]any{
 		"attributes": []map[string]any{

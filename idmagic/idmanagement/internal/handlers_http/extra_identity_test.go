@@ -15,6 +15,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 
@@ -24,9 +25,6 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
@@ -44,32 +42,32 @@ import (
 
 type identityTestHandler struct {
 	echo     *echo.Echo
-	users    *usermemory.UserRepository
-	tokens   *usermemory.EmailChangeTokenStore
-	groups   *groupmemory.GroupRepository
+	users    *pgstore.UserRepository
+	tokens   *pgstore.EmailChangeTokenStore
+	groups   *pgstore.GroupRepository
 	clients  oauthports.OAuth2ClientRepository
 	consents oauthports.ConsentRepository
 }
 
 func newIdentityTestHandler(t *testing.T) identityTestHandler {
 	t.Helper()
-	repo := usermemory.NewUserRepository()
-	tokenStore := usermemory.NewEmailChangeTokenStore(repo)
-	groupRepo := groupmemory.NewGroupRepository()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	consentRepo := oauth2.NewMemoryModule().ConsentRepo
+	repo := pgstore.NewUserRepository(t)
+	tokenStore := pgstore.NewEmailChangeTokenStore(t)
+	groupRepo := pgstore.NewGroupRepository(t)
+	clientRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ClientRepo
+	consentRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo
 
-	history := authentication.NewMemoryModule(nil).PasswordHistoryRepo
+	history := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	now := time.Now().UTC()
 	for _, user := range []*userdomain.User{
 		{
-			ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
+			ID: pgstore.ID("admin"), PreferredUsername: "admin", PasswordHash: "unused",
 			Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 			TenantID: tenancydomain.DefaultTenantID,
 		},
 		{
-			ID: "regular", PreferredUsername: "regular", PasswordHash: "unused",
+			ID: pgstore.ID("regular"), PreferredUsername: "regular", PasswordHash: "unused",
 			CreatedAt: now, UpdatedAt: now,
 			TenantID: tenancydomain.DefaultTenantID,
 		},
@@ -78,7 +76,7 @@ func newIdentityTestHandler(t *testing.T) identityTestHandler {
 	}
 	e := newModuleServer(moduleServer{
 		Module: idmanagement.Module{
-			UserRepo: repo, AgentRepo: agentmemory.NewAgentRepository(), GroupRepo: groupRepo,
+			UserRepo: repo, AgentRepo: pgstore.NewAgentRepository(t), GroupRepo: groupRepo,
 			EmailChangeTokenStore: tokenStore, RoleDefinitions: idmtestcontract.CommonDefinedRoles(),
 		},
 		Routes: idmanagement.RouteDeps{
@@ -116,13 +114,17 @@ func TestAdminAgentLifecycle(t *testing.T) {
 	e := h.echo
 	csrf, cookie := adminCSRF(t, e)
 	clientName := "Agent Client"
-	_ = h.clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	if err := h.clients.Save(context.Background(), &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName,
 		ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 		// Agent に束縛できるのは鍵の所有を証明する方式のクライアントだけである (REQ-IDMANAGEMENT-074)。
 		TokenEndpointAuthMethod:  oauthdomain.AuthMethodPrivateKeyJwt,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-	})
+		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
+		JWKS:      idmRefusalClientJWKS,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	// --- 1. Agent 1 (Create, Update, Bind, Unbind, Delete) ---
 	desc := "Agent 1 Description"
@@ -252,7 +254,7 @@ func TestAdminGroupLifecycleExtra(t *testing.T) {
 	}
 
 	// Add Group Member
-	add := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups/"+groupID+"/members/regular", csrf, cookie, nil)
+	add := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups/"+groupID+"/members/"+pgstore.ID("regular"), csrf, cookie, nil)
 	if add.Code != http.StatusNoContent {
 		t.Fatalf("add member status=%d body=%s", add.Code, add.Body.String())
 	}
@@ -264,13 +266,13 @@ func TestAdminGroupLifecycleExtra(t *testing.T) {
 	}
 
 	// List User Groups
-	userGroups := adminJSONRequest(t, e, http.MethodGet, "/api/admin/v1/users/regular/groups", csrf, cookie, nil)
+	userGroups := adminJSONRequest(t, e, http.MethodGet, "/api/admin/v1/users/"+pgstore.ID("regular")+"/groups", csrf, cookie, nil)
 	if userGroups.Code != http.StatusOK {
 		t.Fatalf("list user groups status=%d body=%s", userGroups.Code, userGroups.Body.String())
 	}
 
 	// Remove Group Member
-	remove := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/groups/"+groupID+"/members/regular", csrf, cookie, nil)
+	remove := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/groups/"+groupID+"/members/"+pgstore.ID("regular"), csrf, cookie, nil)
 	if remove.Code != http.StatusNoContent {
 		t.Fatalf("remove member status=%d body=%s", remove.Code, remove.Body.String())
 	}
@@ -416,7 +418,7 @@ func TestEmailChangeLifecycle(t *testing.T) {
 
 	// Seed a valid token for verify
 	issued, err := actiontoken.Issue(actiontoken.IssueInput{
-		Purpose: actiontoken.PurposeEmailChange, Subject: "admin",
+		Purpose: actiontoken.PurposeEmailChange, Subject: pgstore.ID("admin"),
 		Payload: actiontoken.Payload{userports.PayloadKeyNewEmail: "admin-new@example.com"},
 		Now:     time.Now().UTC(), TTL: time.Hour, Random: rand.Reader,
 	})
@@ -446,16 +448,21 @@ func TestIdentityAPIErrors(t *testing.T) {
 
 	// Set regular user email for email change testing
 	email := "regular@example.com"
-	regularUser, _ := repo.FindBySub(context.Background(), "regular")
+	regularUser, _ := repo.FindBySub(context.Background(), pgstore.ID("regular"))
 	regularUser.Email = &email
 	regularUser.EmailVerified = true
-	_ = repo.Save(context.Background(), regularUser)
+	if err := repo.Save(context.Background(), regularUser); err != nil {
+		t.Fatal(err)
+	}
 
 	// Seed a group
 	group := &groupdomain.Group{
-		ID: "group-1", Name: "Group One", TenantID: tenancydomain.DefaultTenantID,
+		ID: pgstore.ID("group-1"), Name: "Group One", TenantID: tenancydomain.DefaultTenantID,
+		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
-	_ = groupRepo.Save(context.Background(), group)
+	if err := groupRepo.Save(context.Background(), group); err != nil {
+		t.Fatal(err)
+	}
 
 	// --- 1. User Errors ---
 	// 404 User Not Found
@@ -482,7 +489,7 @@ func TestIdentityAPIErrors(t *testing.T) {
 	}
 
 	// Add member user not found (404)
-	addUsrGhost := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups/group-1/members/ghost-user", csrf, cookie, nil)
+	addUsrGhost := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups/"+pgstore.ID("group-1")+"/members/ghost-user", csrf, cookie, nil)
 	if addUsrGhost.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for adding ghost user to group, got %d", addUsrGhost.Code)
 	}
@@ -494,13 +501,13 @@ func TestIdentityAPIErrors(t *testing.T) {
 	if createGrpDup.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for duplicate group name, got %d", createGrpDup.Code)
 	}
-	updateGrpBlank := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/groups/group-1", csrf, cookie, map[string]any{
+	updateGrpBlank := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/groups/"+pgstore.ID("group-1"), csrf, cookie, map[string]any{
 		"name": " ",
 	})
 	if updateGrpBlank.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected 422 for blank group name, got %d", updateGrpBlank.Code)
 	}
-	updateGrpBadRole := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/groups/group-1", csrf, cookie, map[string]any{
+	updateGrpBadRole := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/groups/"+pgstore.ID("group-1"), csrf, cookie, map[string]any{
 		"roles": []string{" "},
 	})
 	if updateGrpBadRole.Code != http.StatusUnprocessableEntity {
@@ -571,7 +578,7 @@ func TestIdentityAPIErrors(t *testing.T) {
 	unchangedReq.Header.Set("Content-Type", "application/json")
 	unchangedReq.Header.Set("Origin", "http://idp.test")
 	unchangedReq.Header.Set("X-Csrf-Token", csrf)
-	unchangedReq.Header.Set("X-Demo-Sub", "regular")
+	unchangedReq.Header.Set("X-Demo-Sub", pgstore.ID("regular"))
 	unchangedReq.AddCookie(cookie)
 	unchangedRes := httptest.NewRecorder()
 	e.ServeHTTP(unchangedRes, unchangedReq)

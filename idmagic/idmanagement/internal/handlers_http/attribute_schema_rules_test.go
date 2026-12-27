@@ -14,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -26,9 +27,9 @@ func attribute(key, attributeType string) map[string]any {
 
 func newSchemaRulesServer(t *testing.T) *attributeSchemaServer {
 	t.Helper()
-	actor := settingsActor("operator", "acme", []string{"admin"})
+	actor := settingsActor(pgstore.ID("operator"), pgstore.ID("acme"), []string{"admin"})
 	return newAttributeSchemaServer(t, actor, []*userdomain.User{actor},
-		activeTenant(tenancydomain.DefaultTenantID, "Default"), activeTenant("acme", "Acme"))
+		activeTenant(tenancydomain.DefaultRealm, "Default"), activeTenant("acme", "Acme"))
 }
 
 func (s *attributeSchemaServer) seedReferencedSchema(t *testing.T) {
@@ -36,9 +37,16 @@ func (s *attributeSchemaServer) seedReferencedSchema(t *testing.T) {
 	requireSchemaStatus(t, putUserAttributeSchema(t, s.e, userSchemaPath, map[string]any{
 		"attributes": []any{attribute("region", "string"), attribute("shift", "string")},
 	}), http.StatusOK)
+	now := time.Now().UTC()
+	if err := s.module.GroupRepo.Save(context.Background(), &groupdomain.Group{
+		ID: pgstore.ID("engineering"), TenantID: pgstore.ID("acme"), Name: "engineering",
+		MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.module.GroupRepo.SaveDynamicRule(context.Background(), &groupdomain.DynamicGroupRule{
-		GroupID: "engineering", TenantID: "acme", Expression: `user.region == "emea"`, Enabled: true,
-		Version: 1, ReferencedAttributes: []string{"region"}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		GroupID: pgstore.ID("engineering"), TenantID: pgstore.ID("acme"), Expression: `user.region == "emea"`, Enabled: true,
+		Version: 1, ReferencedAttributes: []string{"region"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +55,7 @@ func (s *attributeSchemaServer) seedReferencedSchema(t *testing.T) {
 
 func (s *attributeSchemaServer) storedAttributeTypes(t *testing.T) map[string]string {
 	t.Helper()
-	schema, err := s.module.AttrSchemaRepo.FindByTenant(context.Background(), "acme")
+	schema, err := s.module.AttrSchemaRepo.FindByTenant(context.Background(), pgstore.ID("acme"))
 	if err != nil || schema == nil {
 		t.Fatalf("schema = %+v, err = %v", schema, err)
 	}
@@ -106,9 +114,8 @@ func TestUserAttributeSchemaReplacesTheWholeDefinition(t *testing.T) {
 // 属性スキーマの状態変更の経路が、周囲資格情報の要求を副作用より前に拒否することを固定する。
 // Tenancy の状態変更の経路は Tenancy のテストが同じ棚卸しを持つ。
 func TestAttributeSchemaUpdatesVerifyBrowserRequests(t *testing.T) {
-	t.Parallel()
-	actor := settingsActor("ops", tenancydomain.DefaultTenantID, []string{"system_admin"})
-	s := newAttributeSchemaServer(t, actor, []*userdomain.User{actor}, activeTenant(tenancydomain.DefaultTenantID, "Default"))
+	actor := settingsActor(pgstore.ID("ops"), tenancydomain.DefaultTenantID, []string{"system_admin"})
+	s := newAttributeSchemaServer(t, actor, []*userdomain.User{actor}, activeTenant(tenancydomain.DefaultRealm, "Default"))
 
 	const prefix = "/realms/" + tenancydomain.DefaultRealm
 	for _, path := range []string{
