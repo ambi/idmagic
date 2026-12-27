@@ -23,7 +23,7 @@ func StartCrashable(tb testing.TB) *Crashable {
 	if err := sysvUnavailable(); err != nil {
 		unavailable(tb, "SysV shared memory is not available here (sandboxed?): "+err.Error())
 	}
-	inst, err := startInstance()
+	inst, err := startInstance(nil)
 	if err != nil {
 		unavailable(tb, "embedded-postgres unavailable: "+err.Error())
 	}
@@ -70,7 +70,7 @@ func (c *Crashable) CrashAndRecover(tb testing.TB) {
 
 func (c *Crashable) reconnect(ctx context.Context, tb testing.TB) {
 	tb.Helper()
-	pool, err := c.inst.connect(ctx)
+	pool, err := connect(ctx, c.inst.dsn)
 	if err != nil {
 		tb.Fatalf("pgtest: connect failed: %v", err)
 	}

@@ -118,7 +118,7 @@ func waitForBlockedInsert(t *testing.T, db *pgxpool.Pool) {
 	for time.Now().Before(deadline) {
 		var blocked int
 		if err := db.QueryRow(context.Background(), `SELECT count(*) FROM pg_stat_activity
-			WHERE wait_event_type = 'Lock' AND query LIKE '%saml_identity_provider_profiles%'`).Scan(&blocked); err != nil {
+			WHERE wait_event_type = 'Lock' AND datname = current_database() AND query LIKE '%saml_identity_provider_profiles%'`).Scan(&blocked); err != nil {
 			t.Fatal(err)
 		}
 		if blocked > 0 {
