@@ -6,8 +6,8 @@
 ## 概要
 
 - Claude Code、Codex CLI、VS Code は、エージェントの登録画面のボタンで登録でき、割り当てたスコープだけで MCP サーバーを使える。
-- [MCP Gateway](README.md#mcp-gateway) を通して使えることを確かめたのは、Claude Code だけである。Codex CLI、Cursor、VS Code は Gateway に接続できない。
-- Cursor と Gemini CLI は、そのままでは接続できない。動的登録だけのクライアントには、IdMagic が MCP サーバー宛てのトークンを発行しないためである。使う方法は[登録の条件](#登録の条件)に示す。
+- Claude Code、Codex CLI、VS Code は、[MCP Gateway](README.md#mcp-gateway) を通しても使える。
+- Cursor と Gemini CLI は、管理者がアプリケーションとして登録した `client_id` を設定すれば使える。設定しなければ、IdMagic が MCP サーバー宛てのトークンを発行しない。方法は[登録の条件](#登録の条件)に示す。
 - Claude（Desktop と claude.ai）と ChatGPT は、公開された HTTPS の IdMagic が要るため、まだ確かめていない。
 
 ## 確認結果
@@ -18,10 +18,10 @@
 | クライアント | バージョン | 直接 | MCP Gateway | 登録 |
 | --- | --- | --- | --- | --- |
 | Claude Code | 2.1.358 | 未確認 | 通った | ボタン |
-| Codex CLI | 0.180.0 | 通った | 接続できない | ボタン |
-| VS Code | 1.151.1 | 通った | 接続できない | ボタン |
-| Cursor（CLI） | 2026.12.23 | 接続できない | 接続できない | [登録の条件](#登録の条件) |
-| Gemini CLI | 0.74.1 | そのままでは接続できない | 未確認 | [登録の条件](#登録の条件) |
+| Codex CLI | 0.180.0 | 通った | 通った | ボタン |
+| VS Code | 1.151.1 | 通った | 通った | ボタン |
+| Cursor（CLI） | 2026.12.23 | 未確認 | ログインとツールの一覧まで通った | [登録の条件](#登録の条件) |
+| Gemini CLI | 0.74.1 | 未確認 | 通った | [登録の条件](#登録の条件) |
 | Claude（Desktop、claude.ai） | — | 未確認 | 未確認 | 未確認 |
 | ChatGPT | — | 未確認 | 未確認 | 未確認 |
 
@@ -29,8 +29,12 @@
 VS Code の呼び出しは、GitHub Copilot のモデルではなく、VS Code の拡張機能の API から実行した。
 登録がボタンの製品では、エージェントに割り当てていないスコープのツールが、一覧に出ないか、呼び出しで拒否されることも確かめた。
 
-MCP Gateway に接続できない製品は、従来のバージョンの MCP で接続を始める。
-Gateway は [MCP の 2026-07-28 バージョン](../../modules/mcp-gateway/features/runtime.md)だけを受け付けるので、ログインの後の最初の要求を拒否する。
+Cursor と Gemini CLI の結果は、アプリケーションとして登録した `client_id` を設定したときのものである。設定しない接続は `access_denied` で拒否される。
+Cursor の呼び出しは、Cursor のアカウントがなく未確認である。
+Gemini CLI の呼び出しは、決まった応答を返す模擬のモデルで実行した。
+
+Claude Code 以外の製品は、従来のバージョンの MCP で接続する。
+後ろの MCP サーバーが 2026-07-28 バージョンだけに対応する場合、これらの製品は Gateway を通しても使えない（[REQ-MCPGATEWAY-042](../../modules/mcp-gateway/features/runtime.md#req-mcpgateway-042-従来のバージョンの要求は同じ判定を通し変えずに上流へ送る)）。
 
 ## 認可の要求
 
@@ -61,10 +65,16 @@ IdMagic は、エージェントかアプリケーションに結び付いたク
 エージェントとして登録できる公開クライアントは、クライアント ID メタデータ文書（CIMD）を公開しているものに限る（[REQ-OAUTH2-055](../../modules/oauth2/features/token.md)）。
 
 Cursor と Gemini CLI は、確認したバージョンでは自分の CIMD を使わず、動的登録で接続する。
-使うには、次のどちらかで得た `client_id` を製品に設定する。どちらも、製品からの接続はまだ確かめていない。
+使うには、管理者がアプリケーションとして登録し、使うユーザーを割り当てる。
+登録では、クライアントの種類を公開、認証の方式を `none` にし、グラントに認可コードとリフレッシュトークン、スコープに `openid` と `offline_access`、リダイレクト URI に次の値を指定する。
 
-- アプリケーションとして登録し、使うユーザーを割り当てる。スコープはユーザーの割り当てだけで決まり、エージェントの割り当てでは絞れない。
-- 会社がリダイレクト先を書いた CIMD を HTTPS で公開し、その URL をエージェントとして登録する。
+| クライアント | リダイレクト URI | `client_id` の設定 |
+| --- | --- | --- |
+| Cursor | `http://localhost:8787/callback` と `cursor://anysphere.cursor-mcp/oauth/callback` | `.cursor/mcp.json` のサーバーの `auth` に `CLIENT_ID` と `scopes` |
+| Gemini CLI | `http://localhost:7777/oauth/callback` | `settings.json` のサーバーの `oauth` に `clientId`、`redirectUri`、`scopes` |
+
+この方法では、スコープがユーザーの割り当てだけで決まり、エージェントの割り当てでは絞れない。
+エージェントとして絞るには、会社がリダイレクト先を書いた CIMD を HTTPS で公開し、その URL をエージェントとして登録する。この方法はまだ確かめていない。
 
 ## トークンの更新
 

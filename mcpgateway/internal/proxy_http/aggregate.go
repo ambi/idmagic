@@ -58,7 +58,11 @@ func (h *Handler) enforceAggregated(w http.ResponseWriter, r *http.Request, reco
 	}
 	record.aggregatedUpstream = member.Path
 	inner := r.Clone(r.Context())
-	inner.Header.Set("Mcp-Name", mcp.MirroredHeaderValue(tool))
+	if !message.Legacy || inner.Header.Get("Mcp-Name") != "" {
+		inner.Header.Set("Mcp-Name", mcp.MirroredHeaderValue(tool))
+	}
+	// 集約は上流ごとのセッションを持たないので、呼び出し元の識別子を上流へ渡さない。
+	inner.Header.Del("Mcp-Session-Id")
 	inner.Body, inner.ContentLength = io.NopCloser(bytes.NewReader(renamed)), int64(len(renamed))
 	member.Handler.enforce(w, inner, record)
 }

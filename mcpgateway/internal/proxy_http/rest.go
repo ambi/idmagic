@@ -42,6 +42,11 @@ func (h *Handler) prepareREST(w http.ResponseWriter, record *requestRecord, mess
 
 // serveLocal は上流の MCP サーバーを持たない入口（REST の上流と集約）で、ツールの呼び出しのほかの方法に手元で答える。
 func (h *Handler) serveLocal(w http.ResponseWriter, r *http.Request, record *requestRecord, message mcpgatewaydomain.Message, scopes []string, body []byte) {
+	record.outcome = outcomePermitted
+	if message.Notification() {
+		w.WriteHeader(http.StatusAccepted)
+		return
+	}
 	result := map[string]any{}
 	switch message.Method {
 	case mcp.MethodToolsList:
@@ -60,11 +65,10 @@ func (h *Handler) serveLocal(w http.ResponseWriter, r *http.Request, record *req
 		}
 	case "initialize":
 		result = map[string]any{
-			"protocolVersion": mcp.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}},
+			"protocolVersion": message.Version, "capabilities": map[string]any{"tools": map[string]any{}},
 			"serverInfo": map[string]any{"name": "idmagic-mcp-gateway", "version": "1"},
 		}
 	}
-	record.outcome = outcomePermitted
 	writeRESTResult(w, message.ID, result)
 }
 

@@ -106,7 +106,7 @@ async function checkDelegatedAgent({ realm, ca, admin, resource, serverID, upstr
   const assign = (scopes: string[]) => admin("POST", "/api/admin/v1/mcp-assignments", { writes: [{ ...assignment, scopes }] });
 
   /** 保存したトークンのないクライアントとしてつなぎ、IdMagic がコールバックへ返したエラーがあればそれを返す。 */
-  const reconnect = async (): Promise<{ client?: Client; error?: string }> => {
+  const reconnect = async (legacy = false): Promise<{ client?: Client; error?: string }> => {
     let tokens: Awaited<ReturnType<OAuthClientProvider["tokens"]>>;
     let discovery: OAuthDiscoveryState | undefined;
     let verifier = "";
@@ -129,7 +129,7 @@ async function checkDelegatedAgent({ realm, ca, admin, resource, serverID, upstr
     const transport = () => new StreamableHTTPClientTransport(new URL(resource), { authProvider, fetch: recordingFetch(ca, []) });
     const first = transport();
     try {
-      await newClient().connect(first);
+      await newClient(legacy).connect(first);
       throw new Error("ログインの前に接続できました。");
     } catch (error) {
       if (!(error instanceof UnauthorizedError)) throw error;
@@ -138,7 +138,7 @@ async function checkDelegatedAgent({ realm, ca, admin, resource, serverID, upstr
     const error = callback.get("error");
     if (error) return { error };
     await first.finishAuth(callback);
-    const client = newClient();
+    const client = newClient(legacy);
     await client.connect(transport());
     onCleanup(() => client.close());
     return { client };
@@ -155,6 +155,15 @@ async function checkDelegatedAgent({ realm, ca, admin, resource, serverID, upstr
   const readerTools = await toolNames(reader);
   check("ユーザーのログインと読み取り", "ログインと同意でつながって文書を読め、一覧に更新のツールがない",
     `${read}; tools=${readerTools}`, read === "ok" && upstream.calls.at(-1) === "read_document handbook" && readerTools === "read_document");
+
+  const legacy = (await reconnect(true)).client;
+  const legacyRead = await outcome(async () => legacy?.callTool({ name: "read_document", arguments: { document_id: "handbook" } }));
+  const legacyTools = await toolNames(legacy);
+  const before = upstream.calls.length;
+  const legacyWrite = await outcome(async () => legacy?.callTool(write));
+  check("従来のバージョンのクライアント", "initialize で始めるクライアントも同じ範囲に絞られ、更新は上流へ届かない",
+    `version=${legacy?.getNegotiatedProtocolVersion()}; read=${legacyRead}; tools=${legacyTools}; write=${legacyWrite.split("\n")[0]}`,
+    legacyRead === "ok" && legacyTools === "read_document" && legacyWrite !== "ok" && upstream.calls.length === before);
 
   await assign(["docs.read", "docs.write"]);
   const writer = (await reconnect()).client;

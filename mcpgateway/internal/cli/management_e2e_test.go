@@ -400,6 +400,17 @@ func (f *managedFixture) mcp(server *mcpgateway.Server, tenant, path, method, pa
 	return serve(server, r)
 }
 
+// legacyAggregate は、2025-11-25 のクライアントとして集約の公開 URL へ要求を送る。
+func (f *managedFixture) legacyAggregate(server *mcpgateway.Server, body, token string) *httptest.ResponseRecorder {
+	f.t.Helper()
+	r := httptest.NewRequest(http.MethodPost, managedPublic+"/t/acme/mcp/all", strings.NewReader(body))
+	r.Header.Set("Content-Type", "application/json")
+	r.Header.Set("Mcp-Protocol-Version", "2025-11-25")
+	r.Header.Set("Mcp-Session-Id", "another-upstream")
+	r.Header.Set("Authorization", "Bearer "+token)
+	return serve(server, r)
+}
+
 func (f *managedFixture) tool(server *mcpgateway.Server, tenant, path, name, token string) *httptest.ResponseRecorder {
 	f.t.Helper()
 	return f.mcp(server, tenant, path, "tools/call", fmt.Sprintf(`"name":%q,"arguments":{}`, name), token)
@@ -813,6 +824,38 @@ func TestManagedAggregation(t *testing.T) {
 	}
 	if audit := f.audit.String(); !strings.Contains(audit, `"upstream_path":"docs"`) || !strings.Contains(audit, `"aggregated_upstream":"chat"`) {
 		t.Fatal("監査ログに、除いた上流か呼び出した上流がない")
+	}
+}
+
+//spec:covers REQ-MCPGATEWAY-034, REQ-MCPGATEWAY-042: 集約は従来のバージョンの initialize に自分で答え、上流の規則で判定し、セッションの識別子を上流へ渡さない
+func TestManagedAggregationServesLegacyClients(t *testing.T) {
+	t.Parallel()
+	f := newManagedFixture(t, "gateway_managed_aggregation_legacy")
+	admin := f.administrator("acme")
+	admin.save(0, `{"upstreams":[`+fmt.Sprintf(docsUpstream, `"write":{"scopes":["docs.write"]},"read":{"scopes":["docs.read"]}`)+`],"aggregations":[{"path":"all","members":[{"upstream_path":"docs"}]}]}`, http.StatusOK)
+	token := f.token("acme", "all", "docs.read", nil)
+	const list = `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
+	call := func(name string) string {
+		return `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + name + `","arguments":{}}}`
+	}
+	want(t, "接続", f.legacyAggregate(f.first, `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}`, token), http.StatusOK, `"protocolVersion":"2025-11-25"`)
+	want(t, "通知", f.legacyAggregate(f.first, `{"jsonrpc":"2.0","method":"notifications/initialized"}`, token), http.StatusAccepted, "")
+	listed := f.legacyAggregate(f.first, list, token)
+	want(t, "一覧", listed, http.StatusOK, `"docs_read"`)
+	if strings.Contains(listed.Body.String(), "docs_write") {
+		t.Fatalf("割当のないツールが一覧にある: %s", listed.Body)
+	}
+	want(t, "割当のないツール", f.legacyAggregate(f.first, call("docs_write"), token), http.StatusForbidden, "insufficient_scope")
+	var session, version string
+	f.mu.Lock()
+	f.answers = map[string]http.HandlerFunc{"https://docs.example/mcp": func(w http.ResponseWriter, r *http.Request) {
+		session, version = r.Header.Get("Mcp-Session-Id"), r.Header.Get("Mcp-Protocol-Version")
+		_, _ = w.Write([]byte(`{"jsonrpc":"2.0","id":1,"result":{"content":[],"called":"docs"}}`))
+	}}
+	f.mu.Unlock()
+	want(t, "呼び出し", f.legacyAggregate(f.first, call("docs_read"), token), http.StatusOK, `"called":"docs"`)
+	if session != "" || version != "2025-11-25" {
+		t.Fatalf("上流が受けたセッション=%q バージョン=%q", session, version)
 	}
 }
 

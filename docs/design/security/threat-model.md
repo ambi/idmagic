@@ -309,6 +309,8 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-145 | Tampering | 管理者のブラウザーに別のサイトから変更の要求を送らせるか、設定の値にスクリプトを含めて管理画面で動かす | McpGateway | REQ-MCPGATEWAY-029: `Origin` と CSRF の値の検証。画面は値を文字として描き、Content Security Policy で自身のスクリプトだけを許す | `covered` |
 | THREAT-146 | Elevation of privilege | 規則を厳しくした後も、設定を読めない台が古い規則で許可し続ける | McpGateway | REQ-MCPGATEWAY-031: 1 秒ごとの版の確認と、確認できないときの拒否 | `covered` |
 | THREAT-147 | Elevation of privilege | 別の IdP で無効にした本人の接続が残り、発行済みのトークンで使われる | McpGateway, UpstreamOAuth | REQ-MCPGATEWAY-037: 管理者による接続の削除。発行済みのトークンの期限までの利用は、削除するまで防がない | `accepted` |
+| THREAT-151 | Tampering | バージョンのヘッダーと本文を食い違わせ、Gateway と上流に別の方法やツールとして読ませる | McpGateway | REQ-MCPGATEWAY-002、REQ-MCPGATEWAY-042: 判定を本文だけで行い、ヘッダーと本文の食い違い、重複キー、対応しないバージョンの宣言を拒否し、本文を変えずに送る | `covered` |
+| THREAT-152 | Spoofing | 別の利用者の `Mcp-Session-Id` を付けて、従来のバージョンの上流に残るその利用者の状態を読み書きする | McpGateway | REQ-MCPGATEWAY-042: Gateway は要求ごとに自分のトークンで判定する。利用者ごとの状態を持つ上流は、`downstream` のトークンの主体とセッションの対応を確かめる | `accepted` |
 | THREAT-132 | Information disclosure | ログイン連携型 Gateway が未選択の接続先や別テナントの割当を ID トークンから読む | Application, OAuth2 | REQ-APPLICATION-023、REQ-OAUTH2-138 | `covered` |
 | THREAT-133 | Elevation of privilege | Gateway のセッションに残った古い段階のクレームで、割当を縮小した後も上位のツールを呼び出す | OAuth2, Provisioning | REQ-OAUTH2-138: ID トークン発行時の再評価。Gateway のセッションの短縮と SCIM による停止を運用で設定する | `accepted` |
 
@@ -342,6 +344,10 @@ Cloud Run はデフォルトの公開 URL を無効にし、GKE の Ingress は 
 シークレット供給とアクセス権の分離は[シークレット設計](secrets.md#起動時シークレットの供給元)に従う。
 
 ## 受容した残留リスク
+
+**THREAT-152（従来のバージョンのセッション）**：Gateway は、セッションの識別子と利用者の対応を保存しない。
+識別子は上流が推測できない値で作り、本人のクライアントにだけ返る。
+識別子が漏れても、呼び出せるツールは自分のトークンの範囲に限られる。
 
 **THREAT-133（ログイン連携型 Gateway の古いクレーム）**：割当の縮小は Gateway が IdMagic へログインし直すまで反映されない。
 Gateway のセッションを短く設定し、利用者の無効化と削除は SCIM で伝える（[ADR-ARCH-008](../architecture/decisions.md#adr-arch-008)）。

@@ -15,11 +15,11 @@ export type AgentOptions = {
   fetch?: FetchLike;
 };
 
-/** MCP の 2026-07-28 版だけで話すクライアントを作る。 */
-export function newClient(): Client {
+/** MCP の 2026-07-28 版だけで話すクライアントを作る。legacy なら、多くの製品と同じく従来のバージョンの initialize で始める。 */
+export function newClient(legacy = false): Client {
   return new Client(
     { name: "idmagic-walkthrough-agent", version: "1.0.0" },
-    { versionNegotiation: { mode: { pin: "2026-07-28" } } },
+    { versionNegotiation: { mode: legacy ? "legacy" : { pin: "2026-07-28" } } },
   );
 }
 

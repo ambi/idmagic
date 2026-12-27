@@ -194,7 +194,9 @@ func NewHandler(options Options) (*Handler, error) {
 
 type requestRecord struct {
 	// filterTools は tools/list の応答を usableScopes で呼び出せるものに絞ることを表す (REQ-MCPGATEWAY-015)。
-	filterTools                                         bool
+	filterTools bool
+	// legacy は従来のバージョンの tools/list を表し、上流の 404 をセッションの終わりとして伝える (REQ-MCPGATEWAY-042)。
+	legacy                                              bool
 	usableScopes                                        []string
 	correlationID, method, methodLabel, tool, toolLabel string
 	operation                                           mcpgatewaydomain.Operation
@@ -303,6 +305,15 @@ func (h *Handler) enforce(w http.ResponseWriter, r *http.Request, record *reques
 	switch evaluation.Kind {
 	case mcpgatewaydomain.MethodNotFound:
 		record.reasons = []string{evaluation.Reason}
+		// 従来のクライアントは 404 をセッションの終わりと読む。Envoy は 200 を許可と読むので、404 を保つ。
+		if message.Legacy && !h.options.EnvoyExtAuthz {
+			if message.Notification() {
+				w.WriteHeader(http.StatusAccepted)
+				return
+			}
+			writeError(w, http.StatusOK, message.ID, mcpgatewaydomain.CodeMethodNotFound, "method not found", nil)
+			return
+		}
 		writeError(w, http.StatusNotFound, message.ID, mcpgatewaydomain.CodeMethodNotFound, "method not found", nil)
 		return
 	case mcpgatewaydomain.DenyWithoutEvaluation:
@@ -506,7 +517,7 @@ func (h *Handler) forwardLocally(w http.ResponseWriter, r *http.Request, record 
 		return
 	}
 	if message.Method == mcp.MethodToolsList {
-		record.usableScopes, record.filterTools = verified.Scopes, true
+		record.usableScopes, record.filterTools, record.legacy = verified.Scopes, true, message.Legacy
 	}
 	if (len(h.options.REST) != 0 || len(h.options.Members) != 0) && message.Method != mcp.MethodToolsCall {
 		h.serveLocal(w, r, record, message, verified.Scopes, body)
@@ -618,6 +629,14 @@ func (h *Handler) modifyResponse(response *http.Response) error {
 	}
 	if record, ok := response.Request.Context().Value(recordKey{}).(*requestRecord); ok {
 		response.Header.Set("X-Request-ID", record.correlationID)
+		if record.filterTools && record.legacy && response.StatusCode == http.StatusNotFound {
+			_ = response.Body.Close()
+			response.Body, response.ContentLength, response.TransferEncoding = http.NoBody, 0, nil
+			response.Header.Del("Content-Type")
+			response.Header.Set("Content-Length", "0")
+			response.Header.Set("Cache-Control", "no-store")
+			return nil
+		}
 		if record.filterTools {
 			keep := func(name string) bool { return h.options.Rules.Permits(name, h.options.Scopes, record.usableScopes) }
 			return mcp.FilterToolsListResponse(response, record.rpcID, keep)
@@ -923,7 +942,7 @@ type errorEnvelope struct {
 func writeViolation(w http.ResponseWriter, violation *mcpgatewaydomain.Violation) {
 	var data *errorData
 	if violation.UnsupportedVersionError {
-		data = &errorData{Supported: []string{mcpgatewaydomain.ProtocolVersion}}
+		data = &errorData{Supported: mcpgatewaydomain.SupportedVersions()}
 	}
 	writeError(w, http.StatusBadRequest, violation.ID, violation.Code, violation.Message, data)
 }
