@@ -16,14 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -45,47 +40,15 @@ type consentRefusalFixture struct {
 
 func newConsentRefusalFixture(t *testing.T) *consentRefusalFixture {
 	t.Helper()
-	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
-	for _, id := range []string{consentUserID, consentOtherUser} {
-		_ = users.Save(context.Background(), &userdomain.User{
-			ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id,
-			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-			CreatedAt: now, UpdatedAt: now,
-		})
-	}
-	consents := oauth2.NewMemoryModule().ConsentRepo
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive},
-		{ID: consentOtherRealm, Realm: consentOtherRealm, Status: tenancydomain.TenantStatusActive},
-	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
-			t.Fatal(err)
-		}
-	}
-
 	// 本物の署名器を使う。トークンのテナント束縛は iss の照合として
 	// イントロスペクション側にあり、偽の introspector で置き換えるとその照合ごと
 	// 消えてしまう。
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(consentOtherRealm)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner("http://idp.test", keyStore)
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:            "http://idp.test",
-		TenantRepo:        tenants,
-		IdManagement:      idmanagement.Module{UserRepo: users},
-		OAuth2:            oauth2.Module{ConsentRepo: consents},
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-	})
-	return &consentRefusalFixture{e: e, consents: consents, signer: signer}
+	deps := newServerDeps(t, "http://idp.test", consentOtherRealm)
+	seedUsers(t, deps.UserRepo, activeUser(consentUserID, consentUserID), activeUser(consentOtherUser, consentOtherUser))
+	// クライアントの保存先を外す。あると、利用者がそのテナントにいないトークンも invalid_token になり、
+	// テナント束縛による拒否と見分けられない。
+	deps.OAuth2.ClientRepo = nil
+	return &consentRefusalFixture{e: newOAuth2Echo(deps), consents: deps.OAuth2.ConsentRepo, signer: deps.signer(t)}
 }
 
 // issueToken は realm のテナント文脈で、指定したスコープのアクセストークンを署名する。

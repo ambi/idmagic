@@ -49,7 +49,7 @@ func oauthContractProblem(t *testing.T, rec *httptest.ResponseRecorder, status i
 //verify:operation GetAdminMcpResourceServer: MCP resource server の作成、取得、更新の HTTP 応答と保存結果
 //verify:operation UpdateAdminMcpResourceServer: MCP resource server の作成、取得、更新の HTTP 応答と保存結果
 func TestMcpResourceServerAdminHTTPContracts(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 	created := oauthContractJSON(t, adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload()), http.StatusCreated)
 	id, ok := created["id"].(string)
@@ -84,7 +84,7 @@ func TestMcpResourceServerAdminHTTPContracts(t *testing.T) {
 //verify:operation RevokeAdminConsent: 非管理者への 403 Problem Details
 func TestOAuthAdminHTTPContractsRefuseNonAdmin(t *testing.T) {
 	clients, _, _ := newAdminOAuth2ClientHandler(t)
-	consents, _, _ := newAdminConsentHandler()
+	consents, _, _ := newAdminConsentHandler(t)
 	for _, request := range []struct {
 		server *echo.Echo
 		method string
@@ -94,9 +94,9 @@ func TestOAuthAdminHTTPContractsRefuseNonAdmin(t *testing.T) {
 		{clients, http.MethodGet, "/api/admin/v1/clients/missing"},
 		{clients, http.MethodPatch, "/api/admin/v1/clients/missing"},
 		{clients, http.MethodDelete, "/api/admin/v1/clients/missing"},
-		{newAdminMcpResourceServerHandler(), http.MethodPost, "/api/admin/v1/mcp-resource-servers"},
-		{newAdminMcpResourceServerHandler(), http.MethodGet, "/api/admin/v1/mcp-resource-servers/missing"},
-		{newAdminMcpResourceServerHandler(), http.MethodPatch, "/api/admin/v1/mcp-resource-servers/missing"},
+		{newAdminMcpResourceServerHandler(t), http.MethodPost, "/api/admin/v1/mcp-resource-servers"},
+		{newAdminMcpResourceServerHandler(t), http.MethodGet, "/api/admin/v1/mcp-resource-servers/missing"},
+		{newAdminMcpResourceServerHandler(t), http.MethodPatch, "/api/admin/v1/mcp-resource-servers/missing"},
 		{consents, http.MethodGet, "/api/admin/v1/consents/alice/portal"},
 		{consents, http.MethodDelete, "/api/admin/v1/consents/alice/portal"},
 	} {
@@ -121,7 +121,7 @@ func TestOAuthAdminHTTPContractsRefuseMissingResources(t *testing.T) {
 		path, code string
 	}{
 		{clients, "/api/admin/v1/clients/missing", "client_not_found"},
-		{newAdminMcpResourceServerHandler(), "/api/admin/v1/mcp-resource-servers/missing", "resource_server_not_found"},
+		{newAdminMcpResourceServerHandler(t), "/api/admin/v1/mcp-resource-servers/missing", "resource_server_not_found"},
 	} {
 		csrf, cookie := adminCSRF(t, resource.server)
 		oauthContractProblem(t, adminJSONRequest(t, resource.server, http.MethodGet, resource.path, csrf, cookie, nil), http.StatusNotFound, resource.code)

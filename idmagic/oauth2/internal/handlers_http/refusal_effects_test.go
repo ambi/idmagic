@@ -20,7 +20,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -30,24 +29,19 @@ import (
 	"time"
 	"uuid"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	devicedomain "github.com/ambi/idmagic/idmagic/oauth2/internal/device/domain"
 	tokendomain "github.com/ambi/idmagic/idmagic/oauth2/internal/token/domain"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
@@ -71,92 +65,39 @@ const (
 // 越境された側の資格情報が無傷であることまで確かめて初めて意味を持つ。
 type refusalFixture struct {
 	e         *echo.Echo
-	clients   *oauth2memory.OAuth2ClientRepository
-	codes     *oauth2memory.AuthorizationCodeStore
-	refreshes *oauth2memory.RefreshTokenStore
-	devices   *oauth2memory.DeviceCodeStore
+	clients   oauthports.OAuth2ClientRepository
+	codes     oauthports.AuthorizationCodeStore
+	refreshes oauthports.RefreshTokenStore
+	devices   oauthports.DeviceCodeStore
 	users     userports.UserRepository
 	events    *[]spec.DomainEvent
 }
 
 func newRefusalServer(t *testing.T, options ...func(*serverDeps)) *refusalFixture {
 	t.Helper()
-	now := time.Now().UTC()
-	ctx := context.Background()
-
-	clients := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret(refusalClientSecret)
+	deps := newServerDeps(t, "http://test", refusalOtherTenant)
+	events := deps.captureEvents()
 	for _, tenantID := range []string{tenancydomain.DefaultTenantID, refusalOtherTenant} {
-		clients.Seed(&oauthdomain.OAuth2Client{
-			TenantID: tenantID, ClientID: refusalClientID, ClientSecretHash: &secretHash,
-			ClientType:   spec.ClientConfidential,
-			RedirectURIs: []string{refusalRedirectURI},
-			GrantTypes: []spec.GrantType{
-				spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-				spec.GrantClientCredentials, spec.GrantDeviceCode,
-			},
-			ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-			TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretPost,
-			Scope:                   "openid profile offline_access",
-			FapiProfile:             oauthdomain.FapiNone,
-			CreatedAt:               now,
-		})
-	}
-
-	users := idmanagement.NewMemoryModule().UserRepo
-	for _, tenantID := range []string{tenancydomain.DefaultTenantID, refusalOtherTenant} {
-		_ = users.Save(context.Background(), &userdomain.User{
-			ID: refusalUserFor(tenantID), PreferredUsername: "alice", TenantID: tenantID,
-			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-			CreatedAt: now, UpdatedAt: now,
-		})
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(refusalOtherTenant)
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	issuer := oauth2.NewJWTSigner("http://test", keyStore)
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive},
-		{ID: refusalOtherTenant, Realm: refusalOtherRealm, Status: tenancydomain.TenantStatusActive},
-	} {
-		if err := tenants.Save(ctx, tenant); err != nil {
-			t.Fatalf("tenant %s: %v", tenant.ID, err)
-		}
-	}
-
-	fixture := &refusalFixture{
-		e:         echo.New(),
-		clients:   clients,
-		codes:     oauth2memory.NewAuthorizationCodeStore(),
-		refreshes: oauth2memory.NewRefreshTokenStore(),
-		devices:   oauth2memory.NewDeviceCodeStore(),
-		users:     users,
-		events:    &[]spec.DomainEvent{},
-	}
-	deps := serverDeps{
-		Issuer:     "http://test",
-		TenantRepo: tenants,
-		Emit:       func(event spec.DomainEvent) { *fixture.events = append(*fixture.events, event) },
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, CodeStore: fixture.codes, RefreshStore: fixture.refreshes,
-			DeviceCodeStore: fixture.devices, RequestStore: oauth2memory.NewAuthorizationRequestStore(),
-			ConsentRepo: oauth2memory.NewConsentRepository(), AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(),
-			DpopReplayStore: oauth2memory.NewDpopReplayStore(),
-		},
-		UserRepo:          users,
-		KeyStore:          keyStore,
-		TokenIssuer:       issuer,
-		TokenIntrospector: issuer,
+		seedClients(t, deps.OAuth2.ClientRepo, refusalClient(
+			refusalClientID, "openid profile offline_access", testing_client.Tenant(tenantID),
+			testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantClientCredentials, spec.GrantDeviceCode),
+		))
+		seedUsers(t, deps.UserRepo, activeUser(refusalUserFor(tenantID), "alice", func(u *userdomain.User) { u.TenantID = tenantID }))
 	}
 	for _, option := range options {
 		option(&deps)
 	}
-	registerOAuth2Server(fixture.e, deps)
-	return fixture
+	return &refusalFixture{
+		e: newOAuth2Echo(deps), clients: deps.OAuth2.ClientRepo, codes: deps.OAuth2.CodeStore,
+		refreshes: deps.OAuth2.RefreshStore, devices: deps.OAuth2.DeviceCodeStore, users: deps.UserRepo, events: events,
+	}
+}
+
+// refusalClient は、refusalClientSecret をフォームで提示するクライアントを返す。グラントは呼び出し元が書く。
+func refusalClient(clientID, scope string, options ...testing_client.Option) *oauthdomain.OAuth2Client {
+	return testing_client.Confidential(clientID, refusalClientSecret, append([]testing_client.Option{
+		testing_client.AuthMethod(oauthdomain.AuthMethodClientSecretPost), testing_client.Scope(scope),
+	}, options...)...)
 }
 
 // refusalUserFor は、同じ姓名のユーザーをテナントごとに別 ID で持つ。
@@ -282,47 +223,32 @@ func assertOAuthError(t *testing.T, response *httptest.ResponseRecorder, want st
 	}
 }
 
-// 認可コードは消費されない。
-//
 // 「消費されていない」は保存層を覗かず、正しい資格情報での再交換が成功することで示す。
 // 経路が変わっても壊れず、素通りした実装を捕まえる力は落ちないためである。
 //
-//spec:covers EX-OAUTH2-007-01: 誤った client_secret での認可コード交換は invalid_client で拒否され、
-func TestTokenCodeExchangeWithWrongSecretLeavesCodeUnredeemed(t *testing.T) {
-	fixture := newRefusalServer(t)
-	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
+//spec:covers EX-OAUTH2-007-01, EX-OAUTH2-007-02: 誤った client_secret と未知の client_id での認可コード交換は invalid_client で拒否され、認可コードは消費されない
+func TestTokenCodeExchangeWithInvalidClientLeavesCodeUnredeemed(t *testing.T) {
+	for name, refusedForm := range map[string]url.Values{
+		"誤った client_secret": codeExchangeForm("AC1", refusalClientID, "wrong-secret"),
+		"未知の client_id":     codeExchangeForm("AC1", "unknown-client", refusalClientSecret),
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newRefusalServer(t)
+			seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
 
-	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
-		codeExchangeForm("AC1", refusalClientID, "wrong-secret"))
-	assertOAuthError(t, refused, "invalid_client")
-	assertNoTokenIssued(t, refused.Body.Bytes())
+			refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm, refusedForm)
+			assertOAuthError(t, refused, "invalid_client")
+			assertNoTokenIssued(t, refused.Body.Bytes())
 
-	retried := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
-		codeExchangeForm("AC1", refusalClientID, refusalClientSecret))
-	if retried.Code != http.StatusOK {
-		t.Fatalf("拒否が認可コードを消費した: status=%d body=%s", retried.Code, retried.Body.String())
-	}
-	if decodeTokenResponse(t, retried)["access_token"] == nil {
-		t.Fatalf("再交換がトークンを返さない: body=%s", retried.Body.String())
-	}
-}
-
-// 認可コードは消費されない。
-//
-//spec:covers EX-OAUTH2-007-02: 未知の client_id での認可コード交換は invalid_client で拒否され、
-func TestTokenCodeExchangeWithUnknownClientLeavesCodeUnredeemed(t *testing.T) {
-	fixture := newRefusalServer(t)
-	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
-
-	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
-		codeExchangeForm("AC1", "unknown-client", refusalClientSecret))
-	assertOAuthError(t, refused, "invalid_client")
-	assertNoTokenIssued(t, refused.Body.Bytes())
-
-	retried := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
-		codeExchangeForm("AC1", refusalClientID, refusalClientSecret))
-	if retried.Code != http.StatusOK {
-		t.Fatalf("拒否が認可コードを消費した: status=%d body=%s", retried.Code, retried.Body.String())
+			retried := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
+				codeExchangeForm("AC1", refusalClientID, refusalClientSecret))
+			if retried.Code != http.StatusOK {
+				t.Fatalf("拒否が認可コードを消費した: status=%d body=%s", retried.Code, retried.Body.String())
+			}
+			if decodeTokenResponse(t, retried)["access_token"] == nil {
+				t.Fatalf("再交換がトークンを返さない: body=%s", retried.Body.String())
+			}
+		})
 	}
 }
 
@@ -372,18 +298,9 @@ func TestTokenConcurrentCodeExchangeIssuesExactlyOneToken(t *testing.T) {
 func TestTokenForClientWithoutRefreshGrantIssuesNoRefreshToken(t *testing.T) {
 	const clientID = "no-refresh-app"
 	fixture := newRefusalServer(t)
-	secretHash := oauthdomain.HashClientSecret(refusalClientSecret)
-	fixture.clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, ClientSecretHash: &secretHash,
-		ClientType:              spec.ClientConfidential,
-		RedirectURIs:            []string{refusalRedirectURI},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretPost,
-		Scope:                   "openid offline_access",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               time.Now().UTC(),
-	})
+	seedClients(t, fixture.clients, refusalClient(
+		clientID, "openid offline_access", testing_client.Grants(spec.GrantAuthorizationCode),
+	))
 	seedAuthorizationCodeFor(t, fixture, tenancydomain.DefaultTenantID, "AC1", clientID, []string{"openid", "offline_access"})
 
 	response := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
@@ -475,51 +392,69 @@ func TestTokenRefreshBeyondAbsoluteLifetimeIssuesNothing(t *testing.T) {
 	}
 }
 
-// そのコードは元のテナントで引き続き交換できる。
+// どの資格情報も acme に置き、default テナントへの要求が拒否されることと、同じ要求が acme では
+// 引き続き通ることを確かめる。
 //
-//spec:covers EX-OAUTH2-034-01: 他テナントの認可コードの交換は invalid_grant で拒否され、
-func TestTokenCrossTenantAuthorizationCodeIsRejectedAndLeftUsable(t *testing.T) {
-	fixture := newRefusalServer(t)
-	seedAuthorizationCode(t, fixture, refusalOtherTenant, "AC1", []string{"openid", "profile"})
-
-	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
-		codeExchangeForm("AC1", refusalClientID, refusalClientSecret))
-	assertOAuthError(t, refused, "invalid_grant")
-	assertNoTokenIssued(t, refused.Body.Bytes())
-
-	accepted := postTokenForm(t, fixture, refusalOtherRealm,
-		codeExchangeForm("AC1", refusalClientID, refusalClientSecret))
-	if accepted.Code != http.StatusOK {
-		t.Fatalf("越境の拒否が元テナントの認可コードまで消費した: status=%d body=%s",
-			accepted.Code, accepted.Body.String())
+//spec:covers EX-OAUTH2-034-01, EX-OAUTH2-034-02, EX-OAUTH2-034-03, EX-OAUTH2-034-04: 他テナントの認可コード、クライアント、リフレッシュトークン、device_code での要求は invalid_grant か invalid_client で拒否され、元のテナントでは引き続き使える
+func TestTokenCrossTenantCredentialIsRejectedAndLeftUsable(t *testing.T) {
+	withClient := func(clientID string, form url.Values) url.Values {
+		form.Set("client_id", clientID)
+		form.Set("client_secret", refusalClientSecret)
+		return form
 	}
-}
+	for name, tc := range map[string]struct {
+		seed      func(*testing.T, *refusalFixture)
+		form      url.Values
+		wantError string
+	}{
+		"認可コード": {
+			func(t *testing.T, f *refusalFixture) {
+				t.Helper()
+				seedAuthorizationCode(t, f, refusalOtherTenant, "AC1", []string{"openid", "profile"})
+			},
+			codeExchangeForm("AC1", refusalClientID, refusalClientSecret), "invalid_grant",
+		},
+		"リフレッシュトークン": {
+			func(t *testing.T, f *refusalFixture) {
+				t.Helper()
+				seedRefreshToken(t, f, refusalOtherTenant, "RT1", time.Now().UTC().Add(time.Hour))
+			},
+			withClient(refusalClientID, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"RT1"}}), "invalid_grant",
+		},
+		"device_code": {
+			func(t *testing.T, f *refusalFixture) {
+				t.Helper()
+				seedApprovedDeviceCode(t, f, refusalOtherTenant, "DC1", "USER-CODE")
+			},
+			withClient(refusalClientID, url.Values{
+				"grant_type": {"urn:ietf:params:oauth:grant-type:device_code"}, "device_code": {"DC1"},
+			}), "invalid_grant",
+		},
+		// default 側から見れば未知のクライアントである。
+		"acme にだけ登録したクライアント": {
+			func(t *testing.T, f *refusalFixture) {
+				t.Helper()
+				seedClients(t, f.clients, refusalClient(
+					refusalOtherOnlyClientID, "openid", testing_client.Tenant(refusalOtherTenant), testing_client.Grants(spec.GrantClientCredentials),
+				))
+			},
+			withClient(refusalOtherOnlyClientID, url.Values{"grant_type": {"client_credentials"}, "scope": {"openid"}}), "invalid_client",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newRefusalServer(t)
+			tc.seed(t, fixture)
 
-// そのトークンは元のテナントで引き続きローテーションできる。
-//
-//spec:covers EX-OAUTH2-034-03: 他テナントのリフレッシュトークンの再発行は invalid_grant で拒否され、
-func TestTokenCrossTenantRefreshTokenIsRejectedAndLeftUsable(t *testing.T) {
-	fixture := newRefusalServer(t)
-	seedRefreshToken(t, fixture, refusalOtherTenant, "RT1", time.Now().UTC().Add(time.Hour))
+			refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm, tc.form)
+			assertOAuthError(t, refused, tc.wantError)
+			assertNoTokenIssued(t, refused.Body.Bytes())
 
-	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm, url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {"RT1"},
-		"client_id":     {refusalClientID},
-		"client_secret": {refusalClientSecret},
-	})
-	assertOAuthError(t, refused, "invalid_grant")
-	assertNoTokenIssued(t, refused.Body.Bytes())
-
-	accepted := postTokenForm(t, fixture, refusalOtherRealm, url.Values{
-		"grant_type":    {"refresh_token"},
-		"refresh_token": {"RT1"},
-		"client_id":     {refusalClientID},
-		"client_secret": {refusalClientSecret},
-	})
-	if accepted.Code != http.StatusOK {
-		t.Fatalf("越境の拒否が元テナントのリフレッシュトークンまで失効させた: status=%d body=%s",
-			accepted.Code, accepted.Body.String())
+			accepted := postTokenForm(t, fixture, refusalOtherRealm, tc.form)
+			if accepted.Code != http.StatusOK {
+				t.Fatalf("越境の拒否が元テナントの資格情報まで使えなくした: status=%d body=%s",
+					accepted.Code, accepted.Body.String())
+			}
+		})
 	}
 }
 
@@ -537,63 +472,6 @@ func seedApprovedDeviceCode(t *testing.T, fixture *refusalFixture, tenantID, dev
 	}
 	if err := fixture.devices.Save(context.Background(), record); err != nil {
 		t.Fatalf("device_code の保存: %v", err)
-	}
-}
-
-// 拒否され、そのクライアントは元のテナントでは引き続き認証できる。
-//
-//spec:covers EX-OAUTH2-034-02: 他テナントに登録されたクライアントでの交換は invalid_client で
-func TestTokenCrossTenantClientIsRejectedAndLeftUsable(t *testing.T) {
-	fixture := newRefusalServer(t)
-	// acme にだけ存在するクライアント。default 側から見れば未知でなければならない。
-	secretHash := oauthdomain.HashClientSecret(refusalClientSecret)
-	fixture.clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: refusalOtherTenant, ClientID: refusalOtherOnlyClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{refusalRedirectURI},
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretPost,
-		Scope:                   "openid", FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	})
-	form := url.Values{
-		"grant_type":    {"client_credentials"},
-		"scope":         {"openid"},
-		"client_id":     {refusalOtherOnlyClientID},
-		"client_secret": {refusalClientSecret},
-	}
-
-	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm, form)
-	assertOAuthError(t, refused, "invalid_client")
-	assertNoTokenIssued(t, refused.Body.Bytes())
-
-	accepted := postTokenForm(t, fixture, refusalOtherRealm, form)
-	if accepted.Code != http.StatusOK {
-		t.Fatalf("越境の拒否が元テナントのクライアントまで使えなくした: status=%d body=%s",
-			accepted.Code, accepted.Body.String())
-	}
-}
-
-// その device_code は元のテナントで引き続き交換できる。
-//
-//spec:covers EX-OAUTH2-034-04: 他テナントの device_code の交換は invalid_grant で拒否され、
-func TestTokenCrossTenantDeviceCodeIsRejectedAndLeftUsable(t *testing.T) {
-	fixture := newRefusalServer(t)
-	seedApprovedDeviceCode(t, fixture, refusalOtherTenant, "DC1", "USER-CODE")
-	form := url.Values{
-		"grant_type":    {"urn:ietf:params:oauth:grant-type:device_code"},
-		"device_code":   {"DC1"},
-		"client_id":     {refusalClientID},
-		"client_secret": {refusalClientSecret},
-	}
-
-	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm, form)
-	assertOAuthError(t, refused, "invalid_grant")
-	assertNoTokenIssued(t, refused.Body.Bytes())
-
-	accepted := postTokenForm(t, fixture, refusalOtherRealm, form)
-	if accepted.Code != http.StatusOK {
-		t.Fatalf("越境の拒否が元テナントの device_code まで消費した: status=%d body=%s",
-			accepted.Code, accepted.Body.String())
 	}
 }
 
@@ -729,17 +607,9 @@ const refusalAccountClientID = "account-app"
 // invalid_scope を返してしまい、テストが防護の有無を区別できなくなる。
 func seedAccountScopedClient(t *testing.T, fixture *refusalFixture) {
 	t.Helper()
-	secretHash := oauthdomain.HashClientSecret(refusalClientSecret)
-	fixture.clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: refusalAccountClientID,
-		ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
-		RedirectURIs:            []string{refusalRedirectURI},
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretPost,
-		Scope:                   "openid account:read",
-		FapiProfile:             oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	})
+	seedClients(t, fixture.clients, refusalClient(
+		refusalAccountClientID, "openid account:read", testing_client.Grants(spec.GrantClientCredentials),
+	))
 }
 
 // 要求すると invalid_scope で拒否され、アクセストークンは発行されない。
@@ -900,21 +770,7 @@ func seedPrivateKeyJWTClient(t *testing.T, fixture *refusalFixture) *rsa.Private
 	if err != nil {
 		t.Fatal(err)
 	}
-	jwk := map[string]any{
-		"kty": "RSA", "kid": "key-1",
-		"n": base64.RawURLEncoding.EncodeToString(key.N.Bytes()),
-		"e": base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
-	}
-	fixture.clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: refusalAssertionClientID,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{refusalRedirectURI},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS:                    map[string]any{"keys": []any{jwk}},
-		Scope:                   "openid profile",
-		FapiProfile:             oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	})
+	seedClients(t, fixture.clients, testing_client.PrivateKeyJWT(refusalAssertionClientID, rsaJWKS("key-1", &key.PublicKey)))
 	return key
 }
 
@@ -958,9 +814,7 @@ func assertionExchangeForm(code, assertion string) url.Values {
 //
 //spec:covers EX-OAUTH2-028-01: 改ざんされた client_assertion での交換は invalid_client で拒否され、
 func TestTokenTamperedClientAssertionIssuesNothingAndLeavesCodeUnredeemed(t *testing.T) {
-	fixture := newRefusalServer(t, func(deps *serverDeps) {
-		deps.OAuth2.ClientAssertionReplayStore = oauth2memory.NewClientAssertionReplayStore()
-	})
+	fixture := newRefusalServer(t)
 	key := seedPrivateKeyJWTClient(t, fixture)
 	seedAuthorizationCodeFor(t, fixture, tenancydomain.DefaultTenantID, "AC1",
 		refusalAssertionClientID, []string{"openid", "profile"})

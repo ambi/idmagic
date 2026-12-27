@@ -3,30 +3,18 @@ package handlers_http_test
 // 主要ユースケース追跡: REQ-OAUTH2-005、REQ-OAUTH2-006。
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	"github.com/ambi/idmagic/idmagic/tenancy"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -34,8 +22,8 @@ import (
 
 type tokenFixture struct {
 	e                     *echo.Echo
-	clientRepo            *oauth2memory.OAuth2ClientRepository
-	mcpResourceServerRepo *oauth2memory.McpResourceServerRepository
+	clientRepo            oauthports.OAuth2ClientRepository
+	mcpResourceServerRepo oauthports.McpResourceServerRepository
 	// agentRepo / userRepo は Agent 主体のトークン発行経路 (Agent の状態と所有者の
 	// オフボード判定) を持つ。空のままなら束縛された Agent が居ないだけなので、
 	// Agent を持ち出さない既存のテストはこれまでどおり通る。
@@ -45,80 +33,22 @@ type tokenFixture struct {
 
 func newTokenServer(t *testing.T, options ...func(*serverDeps)) tokenFixture {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-
-	// confidential client
-	secretHash := oauthdomain.HashClientSecret("secret-conf")
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID:                tenancydomain.DefaultTenantID,
-		ClientID:                "client-conf",
-		ClientSecretHash:        &secretHash,
-		ClientType:              spec.ClientConfidential,
-		RedirectURIs:            []string{"https://app.example/cb"},
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials, spec.GrantRefreshToken},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretPost,
-		Scope:                   "openid profile",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               time.Now().UTC(),
-	})
-
-	// public client
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID:                tenancydomain.DefaultTenantID,
-		ClientID:                "client-pub",
-		ClientType:              spec.ClientPublic,
-		RedirectURIs:            []string{"https://app.example/cb"},
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone,
-		Scope:                   "openid profile",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               time.Now().UTC(),
-	})
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-
-	mcpResourceServerRepo := oauth2memory.NewMcpResourceServerRepository()
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-
-	e := echo.New()
-	deps := serverDeps{
-		Issuer:     "http://test",
-		TenantRepo: tenancy.NewMemoryModule().TenantRepo,
-		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, RefreshStore: oauth2memory.NewRefreshTokenStore(), AccessTokenDenylist: oauth2memory.NewAccessTokenDenylist(),
-			McpResourceServerRepo:      mcpResourceServerRepo,
-			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
-		},
-		IdManagement:      idmanagement.Module{AgentRepo: agentRepo, UserRepo: userRepo},
-		KeyStore:          keyStore,
-		TokenIssuer:       tokenIssuer,
-		TokenIntrospector: tokenIssuer,
-		RelationChecker:   permittedRelations{},
-	}
-	_ = deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID:     tenancydomain.DefaultTenantID,
-		Realm:  tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	})
+	deps := newServerDeps(t, "http://test")
+	deps.RelationChecker = permittedRelations{}
+	seedClients(
+		t, deps.OAuth2.ClientRepo,
+		testing_client.Confidential(
+			"client-conf", "secret-conf", testing_client.AuthMethod(oauthdomain.AuthMethodClientSecretPost),
+			testing_client.Grants(spec.GrantClientCredentials, spec.GrantRefreshToken), testing_client.Scope("openid profile"),
+		),
+		testing_client.Public("client-pub", testing_client.Grants(spec.GrantClientCredentials), testing_client.Scope("openid profile")),
+	)
 	for _, option := range options {
 		option(&deps)
 	}
-
-	registerOAuth2Server(e, deps)
-
 	return tokenFixture{
-		e:                     e,
-		clientRepo:            clientRepo,
-		mcpResourceServerRepo: mcpResourceServerRepo,
-		agentRepo:             agentRepo,
-		userRepo:              userRepo,
+		e: newOAuth2Echo(deps), clientRepo: deps.OAuth2.ClientRepo, mcpResourceServerRepo: deps.OAuth2.McpResourceServerRepo,
+		agentRepo: deps.IdManagement.AgentRepo, userRepo: deps.UserRepo,
 	}
 }
 

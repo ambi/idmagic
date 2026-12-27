@@ -37,7 +37,7 @@ func TestRegisterClient_AcceptsTheRFC7591Examples(t *testing.T) {
 			if err := json.Unmarshal(ex.Request.Body, &sent); err != nil {
 				t.Fatal(err)
 			}
-			fix := newRegisterServer()
+			fix := newRegisterServer(t)
 			req := httptest.NewRequest(http.MethodPost, "/realms/default"+ex.Request.Path, bytes.NewReader(ex.Request.Body))
 			for key, value := range ex.Request.Headers {
 				req.Header.Set(key, value)

@@ -12,46 +12,25 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
-	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 //spec:covers EX-OAUTH2-046-01, EX-OAUTH2-046-03: /token の client_credentials は所有者の無効化で invalid_client になりトークンを発行せず Agent は Active のまま残り、所有者が再び有効化されれば同じ要求が通る。
 func TestTokenClientCredentials_offboardedOwner_rejected(t *testing.T) {
 	ctx := context.Background()
-	now := time.Now().UTC()
 
 	f := newTokenServer(t)
-	agentRepo, userRepo := f.agentRepo, f.userRepo
 	// 共有シークレットのクライアントは認証方式で invalid_client になる (REQ-OAUTH2-055)。
 	// 所有者による invalid_client と見分けられるよう、鍵の所有を証明するクライアントにする。
 	key := seedPrivateKeyJWTAgentClient(t, f)
 
-	if err := agentRepo.Save(ctx, &agentdomain.Agent{
-		ID: "agent-1", TenantID: tenancydomain.DefaultTenantID, Name: "agent-1",
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner-1", Status: idmdomain.AgentStatusActive,
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed agent: %v", err)
-	}
-	if _, err := agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
-		AgentID: "agent-1", ClientID: agentClientID, CreatedAt: now,
-	}); err != nil {
-		t.Fatalf("seed binding: %v", err)
-	}
+	bindActiveAgent(t, f.userRepo, f.agentRepo, "agent-1", agentClientID)
 	saveOwner := func(t *testing.T, status idmdomain.UserStatus) {
 		t.Helper()
-		if err := userRepo.Save(ctx, &userdomain.User{
-			ID: "owner-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "owner-1",
-			Lifecycle: userdomain.UserLifecycle{Status: status, StatusChangedAt: &now},
-			CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatalf("seed owner: %v", err)
-		}
+		ownerID := "owner-" + agentClientID
+		seedUsers(t, f.userRepo, activeUser(ownerID, ownerID, withStatus(status)))
 	}
 
 	requestToken := func(t *testing.T) (int, map[string]any) {
@@ -79,7 +58,7 @@ func TestTokenClientCredentials_offboardedOwner_rejected(t *testing.T) {
 	if body["error"] != "invalid_client" {
 		t.Fatalf("error = %v, want invalid_client", body["error"])
 	}
-	agent, err := agentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, "agent-1")
+	agent, err := f.agentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, "agent-1")
 	if err != nil {
 		t.Fatal(err)
 	}

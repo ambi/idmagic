@@ -6,29 +6,17 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
-
-	"github.com/labstack/echo/v5"
 )
 
 const (
@@ -52,55 +40,20 @@ func exchKey(t *testing.T) *testing_clientauth.PrivateKeyJWT {
 // confidential client を持つ最小サーバを返す。subject_token は client_credentials で発行する。
 func newTokenExchangeServer(t *testing.T, options ...func(*serverDeps)) string {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		ClientID: exchClientID, JWKS: exchKey(t).JWKS(), ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{
-			spec.GrantClientCredentials, spec.GrantTokenExchange,
-		},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		Scope:                   "read write",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               time.Now().UTC(),
-	})
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	resourceServers := oauth2memory.NewMcpResourceServerRepository()
-	resourceServers.Seed(&oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-orders", Resource: "https://api.example/orders", Name: "Orders API",
-		Scopes: []string{"read", "write"}, State: oauthdomain.McpResourceServerActive,
-	})
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	if err := tenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		DisplayName: "Default", Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatalf("tenant repo: %v", err)
-	}
-	e := echo.New()
-	users := idmanagement.NewMemoryModule().UserRepo
-	deps := serverDeps{
-		Issuer: "http://test", TenantRepo: tenantRepo,
-		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, ConsentRepo: oauth2memory.NewConsentRepository(), RefreshStore: oauth2memory.NewRefreshTokenStore(),
-			McpResourceServerRepo:      resourceServers,
-			ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),
-		},
-		UserRepo: users, IdManagement: idmanagement.Module{AgentRepo: boundAgent(t, users, exchClientID)},
-		KeyStore: keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer, RelationChecker: permittedRelations{},
-	}
+	deps := newServerDeps(t, "http://test")
+	deps.RelationChecker = permittedRelations{}
+	deps.IdManagement.AgentRepo = boundAgent(t, deps.UserRepo, exchClientID)
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.PrivateKeyJWT(
+		exchClientID, exchKey(t).JWKS(),
+		testing_client.Grants(spec.GrantClientCredentials, spec.GrantTokenExchange), testing_client.Scope("read write"),
+	))
+	seedMcpServers(t, deps.OAuth2.McpResourceServerRepo, activeMcpServer("rs-orders", "https://api.example/orders", "read", "write"))
 	for _, option := range options {
 		option(&deps)
 	}
-	registerOAuth2Server(e, deps)
-	srv := httptest.NewServer(e)
-	t.Cleanup(srv.Close)
 	// bare path はテナントの正規ロケーションではないので、
 	// default テナントの prefix まで含めた base を返す。
-	return srv.URL + "/realms/default"
+	return startOAuth2Server(t, deps).URL + defaultRealmBase
 }
 
 type recordingWorkloadVerifier struct {

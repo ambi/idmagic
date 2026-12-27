@@ -19,21 +19,15 @@ import (
 	"testing"
 	"time"
 
-	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
-
-	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
 	"github.com/ambi/idmagic/idmagic/authentication"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
-	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
-	"github.com/labstack/echo/v5"
 )
 
 const (
@@ -60,61 +54,36 @@ type hintE2EFixture struct {
 
 func newHintE2EFixture(t *testing.T) hintE2EFixture {
 	t.Helper()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: hintE2EClientID, ClientType: spec.ClientPublic,
-		RedirectURIs:             []string{"https://rp.example/callback"},
-		PostLogoutRedirectURIs:   []string{"https://rp.example/logged-out"},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodNone,
-		Scope:                    "openid",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now().UTC(),
-	})
+	// ヒントの署名はリクエスト文脈の外で行うため、signer にはテナント解決後の
+	// issuer をそのまま渡す。こうしないと iss 不一致だけで拒否され、claim の
+	// 検査が働いたのかどうかをテストが区別できなくなる。
+	deps := newServerDeps(t, hintE2EIssuer+defaultRealmBase)
+	deps.Issuer = hintE2EIssuer
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(hintE2EClientID, testing_client.Scope("openid"), func(c *oauthdomain.OAuth2Client) {
+		c.PostLogoutRedirectURIs = []string{"https://rp.example/logged-out"}
+	}))
 
 	sessionStore := authentication.NewMemoryModule(nil).SessionStore
 	sessionManager := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
+	deps.AuthnResolver = sessionManager
+	deps.LoginSessions = authentication.Module{SessionManager: sessionManager}.LogoutSessions(nil)
 	authenticated, err := sessionManager.Create(testing_tenant.Default(context.Background()), "alice", []string{"pwd"}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-
-	refreshStore := oauth2.NewMemoryModule().RefreshStore
 	sid := authenticated.SessionID
-	record := &oauthdomain.RefreshTokenRecord{
+	if err := deps.OAuth2.RefreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
 		ID: "hint-e2e-rt", Hash: hintE2ERefresh, FamilyID: "hint-e2e-fam", TenantID: tenancydomain.DefaultTenantID,
 		ClientID: hintE2EClientID, UserID: "alice", Scopes: []string{"openid", "offline_access"},
 		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
 		Sid: &sid,
-	}
-	if err := refreshStore.Save(testing_tenant.Default(context.Background()), record); err != nil {
+	}); err != nil {
 		t.Fatal(err)
 	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
+	return hintE2EFixture{
+		server: startOAuth2Server(t, deps), sessions: sessionStore, refresh: deps.OAuth2.RefreshStore,
+		signer: deps.signer(t), manager: sessionManager, sessionID: sid,
 	}
-	// ヒントの署名はリクエスト文脈の外で行うため、signer にはテナント解決後の
-	// issuer をそのまま渡す。こうしないと iss 不一致だけで拒否され、claim の
-	// 検査が働いたのかどうかをテストが区別できなくなる。
-	signer := oauth2.NewJWTSigner(hintE2EIssuer+"/realms/"+tenancydomain.DefaultRealm, keyStore)
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:        hintE2EIssuer,
-		AuthnResolver: sessionManager,
-		LoginSessions: authentication.Module{SessionManager: sessionManager}.LogoutSessions(nil),
-		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, RefreshStore: refreshStore,
-			TokenIssuer: signer, TokenIntrospector: signer, IDTokenHintVerifier: signer,
-		},
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
-	return hintE2EFixture{server: server, sessions: sessionStore, refresh: refreshStore, signer: signer, manager: sessionManager, sessionID: sid}
 }
 
 // signHint は sub と sid を指定した ID Token を発行する。sid が空なら `sid` claim は付かない。

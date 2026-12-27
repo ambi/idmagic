@@ -10,22 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	"github.com/ambi/idmagic/idmagic/tenancy"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
 	"github.com/labstack/echo/v5"
@@ -33,8 +23,8 @@ import (
 
 type deviceFixture struct {
 	e           *echo.Echo
-	clientRepo  *oauth2memory.OAuth2ClientRepository
-	deviceStore *oauth2memory.DeviceCodeStore
+	clientRepo  oauthports.OAuth2ClientRepository
+	deviceStore oauthports.DeviceCodeStore
 	authn       *fakeAuthnResolver
 	userCode    string
 	deviceCode  string
@@ -48,66 +38,17 @@ func tenantContext(id string) context.Context {
 
 func newDeviceServer(t *testing.T, options ...func(*serverDeps)) deviceFixture {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	// テスト用クライアントをシード
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID:                tenancydomain.DefaultTenantID,
-		ClientID:                "device-client",
-		ClientType:              spec.ClientPublic,
-		RedirectURIs:            []string{"https://device.example/cb"},
-		GrantTypes:              []spec.GrantType{spec.GrantDeviceCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone,
-		Scope:                   "openid profile",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               time.Now().UTC(),
-	})
-
-	deviceStore := oauth2memory.NewDeviceCodeStore()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
-	authn := &fakeAuthnResolver{
-		ctx: &authdomain.AuthenticationContext{UserID: "user-1"},
-	}
-
-	e := echo.New()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	deps := serverDeps{
-		Issuer:     "http://test",
-		TenantRepo: tenancy.NewMemoryModule().TenantRepo,
-		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, DeviceCodeStore: deviceStore, RefreshStore: oauth2memory.NewRefreshTokenStore(),
-		},
-		AuthnResolver: authn,
-		KeyStore:      keyStore,
-		TokenIssuer:   tokenIssuer,
-		UserRepo:      userRepo,
-	}
-	// default tenant をシード
-	_ = deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID:     tenancydomain.DefaultTenantID,
-		Realm:  tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	})
-
+	deps := newServerDeps(t, "http://test")
+	seedUsers(t, deps.UserRepo, activeUser("user-1", "alice"))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(
+		"device-client", testing_client.Grants(spec.GrantDeviceCode), testing_client.Scope("openid profile"),
+	))
+	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: "user-1"}}
+	deps.AuthnResolver = authn
 	for _, option := range options {
 		option(&deps)
 	}
-	registerOAuth2Server(e, deps)
-
-	return deviceFixture{
-		e:           e,
-		clientRepo:  clientRepo,
-		deviceStore: deviceStore,
-		authn:       authn,
-	}
+	return deviceFixture{e: newOAuth2Echo(deps), clientRepo: deps.OAuth2.ClientRepo, deviceStore: deps.OAuth2.DeviceCodeStore, authn: authn}
 }
 
 //verify:operation DeviceAuthorization: device code、期限、verification URI の JSON 応答と承認および client 認証、CSRF の拒否

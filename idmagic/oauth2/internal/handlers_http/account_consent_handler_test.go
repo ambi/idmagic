@@ -13,11 +13,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -34,30 +30,15 @@ type accountConsentFixture struct {
 
 func newAccountConsentFixture(t *testing.T) *accountConsentFixture {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	consents := oauth2.NewMemoryModule().ConsentRepo
-	quotas := tenancy.NewMemoryModule().QuotaRepo
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:        "http://idp.test",
-		UserRepo:      users,
-		AuthnResolver: authentication.DemoHeaderResolver{},
-		OAuth2:        oauth2.Module{ConsentRepo: consents},
-		Tenancy:       tenancy.Module{QuotaRepo: quotas},
-	})
-	return &accountConsentFixture{e: e, users: users, consents: consents, quotas: quotas}
+	deps := newServerDeps(t, "http://idp.test")
+	deps.AuthnResolver = authentication.DemoHeaderResolver{}
+	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewMemoryModule().QuotaRepo}
+	return &accountConsentFixture{e: newOAuth2Echo(deps), users: deps.UserRepo, consents: deps.OAuth2.ConsentRepo, quotas: deps.Tenancy.QuotaRepo}
 }
 
 func (f *accountConsentFixture) seedUser(t *testing.T, sub string) {
 	t.Helper()
-	now := time.Now().UTC()
-	if err := f.users.Save(context.Background(), &userdomain.User{
-		ID: sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: sub, PasswordHash: "unused",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedUsers(t, f.users, activeUser(sub, sub))
 }
 
 func (f *accountConsentFixture) seedConsent(t *testing.T, sub, clientID string, state oauthdomain.ConsentState) {

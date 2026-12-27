@@ -10,7 +10,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 

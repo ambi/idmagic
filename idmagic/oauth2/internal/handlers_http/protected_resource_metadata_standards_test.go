@@ -11,35 +11,22 @@ package handlers_http_test
 // Authentication が持つので、ログインセッションを置いて認可を続ける。
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/labstack/echo/v5"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -51,7 +38,6 @@ const (
 	mdRedirectURI  = "https://app.example/cb"
 	mdUsername     = "alice"
 	mdUserID       = "user_alice"
-	mdPassword     = "metadata-standards-password-1234"
 	mdVerifier     = "metadata-standards-pkce-verifier-01234567890123"
 	mdScope        = "openid profile email"
 
@@ -81,99 +67,22 @@ type mdFixture struct {
 // その「ごとに」が観測対象として存在しない。
 func newMetadataFixture(t *testing.T) *mdFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	secretHash := oauthdomain.HashClientSecret(mdClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: mdClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{mdRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    mdScope,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-
-	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-tools",
-		Resource: mdResourceA, Name: "Tools", Scopes: mdScopesA,
-		State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-reports",
-		Resource: mdResourceB, Name: "Reports", Scopes: mdScopesB,
-		State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-retired",
-		Resource: mdDisabledResource, Name: "Retired", Scopes: []string{"retired:read"},
-		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now,
-	})
-
-	hasher := testingpasswords.NewHasher()
-	passwordHash, err := hasher.Hash(mdPassword)
-	if err != nil {
-		t.Fatal(err)
+	deps := newServerDeps(t, mdIssuer)
+	sessions := deps.useSessions()
+	seedUsers(t, deps.UserRepo, activeUser(mdUserID, mdUsername, withVerifiedEmail("alice@example.test")))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		mdClientID, mdClientSecret,
+		testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken), testing_client.Scope(mdScope),
+	))
+	tools, reports := activeMcpServer("mcp-tools", mdResourceA, mdScopesA...), activeMcpServer("mcp-reports", mdResourceB, mdScopesB...)
+	retired := activeMcpServer("mcp-retired", mdDisabledResource, "retired:read")
+	retired.State = oauthdomain.McpResourceServerDisabled
+	for _, server := range []*oauthdomain.McpResourceServer{tools, reports, retired} {
+		// 接続先が DPoP の要否を登録していない状態にする。
+		server.DPoPRequired = nil
 	}
-	email := "alice@example.test"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: mdUserID, PreferredUsername: mdUsername, PasswordHash: passwordHash,
-		Email: &email, EmailVerified: true,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner(mdIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     mdIssuer,
-		TenantRepo: tenants,
-		// メタデータ文書のエンドポイントは TypeSpec 由来の実行時契約から導出される。
-		// 契約を渡さないスタックは文書そのものを組み立てられないので、本項目の 7 件の標準要件が
-		// 1 つも観測できない。
-		Contract: spec.CurrentRuntimeContract(),
-		OAuth2: oauth2.Module{
-			ClientRepo:                 clients,
-			ConsentRepo:                oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore:               oauth2.NewMemoryModule().RequestStore,
-			CodeStore:                  oauth2.NewMemoryModule().CodeStore,
-			PARStore:                   oauth2.NewMemoryModule().PARStore,
-			RefreshStore:               oauth2.NewMemoryModule().RefreshStore,
-			McpResourceServerRepo:      resourceServers,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			DpopReplayStore:            oauth2.NewMemoryModule().DpopReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
-			TokenIssuer:                signer,
-			TokenIntrospector:          signer,
-		},
-		IdManagement:  idmanagement.Module{UserRepo: users},
-		AuthnResolver: sessionManager,
-		KeyStore:      keyStore,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
-	return &mdFixture{base: server.URL + mdRealmPath, sessions: sessionManager}
+	seedMcpServers(t, deps.OAuth2.McpResourceServerRepo, tools, reports, retired)
+	return &mdFixture{base: startOAuth2Server(t, deps).URL + mdRealmPath, sessions: sessions}
 }
 
 // protectedResourceMetadata は保護リソースのメタデータ文書を取得する。

@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -41,7 +40,6 @@ func (k exchDPoPKey) proof(t *testing.T, jti string) string {
 func newDPoPTokenExchangeServer(t *testing.T) string {
 	t.Helper()
 	return newTokenExchangeServer(t, func(deps *serverDeps) {
-		deps.OAuth2.DpopReplayStore = oauth2memory.NewDpopReplayStore()
 		server, err := deps.OAuth2.McpResourceServerRepo.FindByResource(t.Context(), tenancydomain.DefaultTenantID, "https://api.example/orders")
 		if err != nil || server == nil {
 			t.Fatalf("server=%v err=%v", server, err)
@@ -62,7 +60,6 @@ func TestResourceDPoPPolicyAtTokenEndpoint(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			base := newTokenExchangeServer(t, func(deps *serverDeps) {
-				deps.OAuth2.DpopReplayStore = oauth2memory.NewDpopReplayStore()
 				server, err := deps.OAuth2.McpResourceServerRepo.FindByResource(t.Context(), tenancydomain.DefaultTenantID, "https://api.example/orders")
 				if err != nil || server == nil {
 					t.Fatalf("server=%v err=%v", server, err)

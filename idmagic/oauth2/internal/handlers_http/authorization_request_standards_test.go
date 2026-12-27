@@ -25,21 +25,10 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	"github.com/labstack/echo/v5"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -50,7 +39,6 @@ const (
 	arRedirectURI  = "https://app.example/cb"
 	arUsername     = "alice"
 	arUserID       = "user_alice"
-	arPassword     = "authorization-request-password-1234"
 	arScope        = "openid profile payments"
 	arResource     = "https://api.example/payments"
 	arDetailType   = "example_payment"
@@ -104,37 +92,12 @@ func (r arDetailRepository) FindByType(_ context.Context, tenantID, name string)
 // おらず、RFC 9396 と token-exchange の標準要件がその配線ごと観測できないためである。
 func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	secretHash := oauthdomain.HashClientSecret(arClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: arClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{arRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantTokenExchange,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    arScope,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-	})
-
-	hasher := testing_passwords.NewHasher()
-	passwordHash, err := hasher.Hash(arPassword)
-	if err != nil {
-		t.Fatalf("seed password: %v", err)
-	}
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: arUserID, PreferredUsername: arUsername, PasswordHash: passwordHash,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
-	detailTypes := arDetailRepository{definition: &oauthdomain.AuthorizationDetailType{
+	deps := newServerDeps(t, arIssuer)
+	sessions := deps.useSessions()
+	deps.RelationChecker = permittedRelations{}
+	requests := &countingRequestStore{AuthorizationRequestStore: deps.OAuth2.RequestStore}
+	deps.OAuth2.RequestStore = requests
+	deps.OAuth2.AuthzDetailTypeRepo = arDetailRepository{definition: &oauthdomain.AuthorizationDetailType{
 		TenantID: tenancydomain.DefaultTenantID, Type: arDetailType, State: oauthdomain.DetailTypeEnabled,
 		Schema: oauthdomain.AuthorizationDetailsSchema{Rules: []oauthdomain.AuthorizationDetailFieldRule{
 			{Name: "identifier", Semantics: oauthdomain.DetailFieldExact, Required: true},
@@ -142,54 +105,16 @@ func newAuthorizationRequestFixture(t *testing.T) *arFixture {
 			{Name: "locations", Semantics: oauthdomain.DetailFieldSet, Required: true},
 		}},
 	}}
-
-	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-payments", Resource: arResource, Name: "Payments API",
-		Scopes: []string{"openid", "profile", "payments"},
-		State:  oauthdomain.McpResourceServerActive,
-	})
-
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	signer := oauth2.NewJWTSigner(arIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	requests := &countingRequestStore{AuthorizationRequestStore: oauth2.NewMemoryModule().RequestStore}
-	consents := oauth2.NewMemoryModule().ConsentRepo
-	parStore := oauth2.NewMemoryModule().PARStore
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     arIssuer,
-		TenantRepo: tenants,
-		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: consents,
-			RequestStore: requests, CodeStore: oauth2.NewMemoryModule().CodeStore,
-			PARStore: parStore, RefreshStore: oauth2.NewMemoryModule().RefreshStore,
-			AuthzDetailTypeRepo: detailTypes, McpResourceServerRepo: resourceServers,
-		},
-		UserRepo:          users,
-		KeyStore:          keyStore,
-		TokenIssuer:       signer,
-		TokenIntrospector: signer,
-		RelationChecker:   permittedRelations{},
-		AuthnResolver:     sessionManager,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
+	seedUsers(t, deps.UserRepo, activeUser(arUserID, arUsername))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		arClientID, arClientSecret,
+		testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken, spec.GrantTokenExchange), testing_client.Scope(arScope),
+	))
+	seedMcpServers(t, deps.OAuth2.McpResourceServerRepo, activeMcpServer("rs-payments", arResource, "openid", "profile", "payments"))
+	server := startOAuth2Server(t, deps)
 	return &arFixture{
-		server: server, base: server.URL + "/realms/default",
-		requests: requests, clients: clients, consents: consents, par: parStore, sessions: sessionManager,
+		server: server, base: server.URL + defaultRealmBase, requests: requests, clients: deps.OAuth2.ClientRepo,
+		consents: deps.OAuth2.ConsentRepo, par: deps.OAuth2.PARStore, sessions: sessions,
 	}
 }
 
@@ -918,22 +843,9 @@ func TestRedirectURIMustMatchARegisteredValueExactly(t *testing.T) {
 // 秘密、グラント、スコープは fixture のクライアントと同じにし、redirect_uris だけを変える。
 func (f *arFixture) saveRedirectClient(t *testing.T, clientID string, redirectURIs ...string) {
 	t.Helper()
-	secretHash := oauthdomain.HashClientSecret(arClientSecret)
-	if err := f.clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: clientID, ClientSecretHash: &secretHash,
-		ClientType:               spec.ClientConfidential,
-		RedirectURIs:             redirectURIs,
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    arScope,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now().UTC(),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	seedClients(t, f.clients, testing_client.Confidential(
+		clientID, arClientSecret, testing_client.RedirectURIs(redirectURIs...), testing_client.Scope(arScope),
+	))
 }
 
 // ループバックの IP を登録したクライアントは、認可要求で任意のポートを示せる。
@@ -1070,22 +982,7 @@ func TestAuthorizationRequestMayOmitTheRedirectURIOfASingleRegistration(t *testi
 	}
 
 	const multiClientID = "authorization-request-multi-redirect-client"
-	secretHash := oauthdomain.HashClientSecret(arClientSecret)
-	if err := fixture.clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: multiClientID, ClientSecretHash: &secretHash,
-		ClientType:               spec.ClientConfidential,
-		RedirectURIs:             []string{arRedirectURI, "https://app.example/other"},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    arScope,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now().UTC(),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	fixture.saveRedirectClient(t, multiClientID, arRedirectURI, "https://app.example/other")
 	emptyValue := arQuery(map[string]string{"scope": "openid profile"})
 	emptyValue.Set("redirect_uri", "")
 	for name, query := range map[string]url.Values{

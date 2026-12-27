@@ -12,12 +12,7 @@ import (
 	"testing"
 	"time"
 
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -29,29 +24,17 @@ const (
 	introSecret   = "rs-client-secret"
 )
 
-func newIntrospectServer(intro *fakeIntrospector, denylist *fakeDenylist) *echo.Echo {
-	clientRepo := oauth2memory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret(introSecret)
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: introClientID, ClientSecretHash: &secretHash,
-		ClientType:   spec.ClientConfidential,
-		RedirectURIs: []string{"https://rs.example/cb"}, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, Scope: "api",
-		FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC(),
-	})
-	e := echo.New()
-	deps := serverDeps{
-		Issuer:            "http://test",
-		OAuth2:            oauth2.Module{ClientRepo: clientRepo, RefreshStore: oauth2memory.NewRefreshTokenStore()},
-		TokenIntrospector: intro,
-	}
+func newIntrospectServer(t *testing.T, intro *fakeIntrospector, denylist *fakeDenylist) *echo.Echo {
+	t.Helper()
+	deps := newServerDeps(t, "http://test")
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(introClientID, introSecret, testing_client.Grants(spec.GrantClientCredentials)))
+	// 内省は利用者の状態も確かめる。active=false の理由が、トークンの側だけにあるようにする。
+	seedUsers(t, deps.UserRepo, activeUser("user_alice", "alice"))
+	deps.TokenIntrospector = intro
 	if denylist != nil {
 		deps.OAuth2.AccessTokenDenylist = denylist
 	}
-	registerOAuth2Server(e, deps)
-	return e
+	return newOAuth2Echo(deps)
 }
 
 func postIntrospect(t *testing.T, e *echo.Echo, token string) (int, map[string]any) {
@@ -77,7 +60,7 @@ func TestIntrospectReturnsActiveTrueWithClaims(t *testing.T) {
 		Scope: "openid profile",
 		Exp:   time.Now().Add(time.Hour).Unix(), Iat: time.Now().Unix(),
 	}}
-	e := newIntrospectServer(intro, nil)
+	e := newIntrospectServer(t, intro, nil)
 	status, body := postIntrospect(t, e, "atoken")
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -98,7 +81,7 @@ func TestIntrospectReturnsActiveFalseAloneForRevokedToken(t *testing.T) {
 		Scope: "openid",
 	}}
 	denylist := &fakeDenylist{revoked: map[string]bool{"jti-revoked": true}}
-	e := newIntrospectServer(intro, denylist)
+	e := newIntrospectServer(t, intro, denylist)
 	status, body := postIntrospect(t, e, "atoken")
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)
@@ -116,7 +99,7 @@ func TestIntrospectReturnsActiveFalseAloneForRevokedToken(t *testing.T) {
 
 func TestIntrospectInactiveTokenReturnsActiveFalseAlone(t *testing.T) {
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: false}}
-	e := newIntrospectServer(intro, nil)
+	e := newIntrospectServer(t, intro, nil)
 	status, body := postIntrospect(t, e, "expired-token")
 	if status != http.StatusOK {
 		t.Fatalf("status=%d body=%v", status, body)

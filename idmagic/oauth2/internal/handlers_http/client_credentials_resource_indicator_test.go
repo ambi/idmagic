@@ -12,8 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 )
 
 //spec:covers REQ-OAUTH2-134: 接続先ごとの期限が JWT と expires_in に反映される。
@@ -27,7 +25,9 @@ func TestClientCredentialsResourceTokenLifetime(t *testing.T) {
 		want       int
 	}{{"https://mcp.example.com/short", 60, 60}, {"https://mcp.example.com/default", 0, 600}, {"", 0, 600}} {
 		if tc.resource != "" {
-			f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{DPoPRequired: new(false), ID: tc.resource, Resource: tc.resource, Name: tc.resource, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid"}, AccessTokenTTLSeconds: tc.configured})
+			server := activeMcpServer(tc.resource, tc.resource, "openid")
+			server.AccessTokenTTLSeconds = tc.configured
+			seedMcpServers(t, f.mcpResourceServerRepo, server)
 		}
 		form := agentClientCredentialsForm(t, credential)
 		if tc.resource != "" {
@@ -89,13 +89,7 @@ func TestTokenClientCredentials_registeredResource_boundAudience(t *testing.T) {
 	f := newTokenServer(t)
 	seedActiveAgent(t, f)
 	credential := seedPrivateKeyJWTAgentClient(t, f)
-	f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-1",
-		Resource: "https://mcp.example.com/tools",
-		Name:     "Tools",
-		Scopes:   []string{"openid", "profile"},
-		State:    oauthdomain.McpResourceServerActive,
-	})
+	seedMcpServers(t, f.mcpResourceServerRepo, activeMcpServer("rs-1", "https://mcp.example.com/tools", "openid", "profile"))
 	form := agentClientCredentialsForm(t, credential)
 	form.Set("resource", "https://mcp.example.com/tools")
 	req := httptest.NewRequest(http.MethodPost, "/realms/default/token", strings.NewReader(form.Encode()))
@@ -184,10 +178,7 @@ func TestTokenClientCredentials_noResource_unaffected(t *testing.T) {
 func TestTokenClientCredentials_plainClientCannotTargetARegisteredResource(t *testing.T) {
 	f := newTokenServer(t)
 	for _, scopes := range [][]string{{"openid"}, {}} {
-		f.mcpResourceServerRepo.Seed(&oauthdomain.McpResourceServer{
-			DPoPRequired: new(false), ID: "rs-1", Resource: "https://mcp.example.com/tools", Name: "Tools",
-			Scopes: scopes, State: oauthdomain.McpResourceServerActive,
-		})
+		seedMcpServers(t, f.mcpResourceServerRepo, activeMcpServer("rs-1", "https://mcp.example.com/tools", scopes...))
 		form := url.Values{
 			"client_id": {"client-conf"}, "client_secret": {"secret-conf"}, "grant_type": {"client_credentials"},
 			"scope": scopes, "resource": {"https://mcp.example.com/tools"},

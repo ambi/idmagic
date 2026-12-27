@@ -14,24 +14,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-
-	"github.com/ambi/idmagic/idmagic/tenancy"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/tenancy"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
@@ -178,15 +170,7 @@ func TestAdminClientCreationPreservesRequestedIDTokenAlgorithm(t *testing.T) {
 //spec:covers EX-OAUTH2-035-01: 管理 API が返すのは所属テナントのクライアントだけで、別テナントに同じ client_id があっても参照できない。
 func TestAdminOAuth2ClientCannotCrossTenantBoundary(t *testing.T) {
 	e, clients, _ := newAdminOAuth2ClientHandler(t)
-	now := time.Now().UTC()
-	clients.Seed(&oauthdomain.OAuth2Client{
-		TenantID: "acme", ClientID: "portal", ClientType: spec.ClientPublic,
-		RedirectURIs:            []string{"https://portal.example/callback"},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile: oauthdomain.FapiNone, CreatedAt: now,
-	})
+	seedClients(t, clients, testing_client.Public("portal", testing_client.Tenant("acme")))
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/clients/portal", http.NoBody)
 	request.Header.Set("X-Demo-Sub", "admin")
 	response := httptest.NewRecorder()
@@ -211,16 +195,8 @@ func TestAdminOAuth2ClientCannotCrossTenantBoundary(t *testing.T) {
 //spec:covers EX-OAUTH2-035-02: 別テナントの管理者による参照、更新、削除は、存在しない client_id と同じ 404 client_not_found の本文で拒否され、acme の portal は変更も削除もされず、Admin イベントも発行されない。
 func TestAdminOAuth2ClientOfAnotherTenantIsAnsweredAsNonexistent(t *testing.T) {
 	e, clients, events := newAdminOAuth2ClientHandler(t)
-	now := time.Now().UTC()
-	portal := &oauthdomain.OAuth2Client{
-		TenantID: "acme", ClientID: "portal", ClientType: spec.ClientPublic,
-		RedirectURIs:            []string{"https://portal.example/callback"},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,
-	}
-	clients.Seed(portal)
+	portal := testing_client.Public("portal", testing_client.Tenant("acme"))
+	seedClients(t, clients, portal)
 	csrf, cookie := adminCSRF(t, e)
 
 	for _, operation := range []struct {
@@ -316,7 +292,7 @@ func problemWithoutInstance(t *testing.T, body []byte) map[string]any {
 
 func newAdminOAuth2ClientHandler(
 	t *testing.T,
-) (*echo.Echo, *oauth2memory.OAuth2ClientRepository, *[]spec.DomainEvent) {
+) (*echo.Echo, oauthports.OAuth2ClientRepository, *[]spec.DomainEvent) {
 	t.Helper()
 	clients := oauth2memory.NewClientRepository()
 	e, events := newAdminOAuth2ClientHandlerUsingRepository(t, clients)
@@ -330,27 +306,10 @@ func newAdminOAuth2ClientHandlerUsingRepository(t *testing.T, clients clientport
 
 func newAdminOAuth2ClientHandlerUsingModule(t *testing.T, module oauth2.Module, tenancyModule tenancy.Module) (*echo.Echo, *[]spec.DomainEvent) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
-		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
-	})
-	events := []spec.DomainEvent{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://idp.test",
-
-		Emit: func(event spec.DomainEvent) {
-			events = append(events, event)
-		}, OAuth2: module, Tenancy: tenancyModule, UserRepo: users,
-		AuthnResolver: authentication.DemoHeaderResolver{},
-	})
-	return e, &events
+	deps := newAdminServerDeps(t)
+	deps.OAuth2, deps.Tenancy = module, tenancyModule
+	events := deps.captureEvents()
+	return newOAuth2Echo(deps), events
 }
 
 type failingClientDeletion struct {
@@ -405,7 +364,7 @@ func TestFirstPartyClientDeletionIsRefused(t *testing.T) {
 				TenantID: tenancydomain.DefaultTenantID, ClientID: clientID,
 				ClientName: new("Renamed application"), FirstParty: true,
 			}
-			clients.Seed(client)
+			seedClients(t, clients, client)
 			csrf, cookie := adminCSRF(t, e)
 			response := adminJSONRequest(t, e, http.MethodDelete, "/api/admin/v1/clients/"+clientID, csrf, cookie, nil)
 			if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "urn:idmagic:error:first_party_client_protected") {
@@ -430,7 +389,7 @@ func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
 	tenancyModule := tenancy.NewMemoryModule()
 	quota := tenancyModule.QuotaRepo
 	client := &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: "used-client"}
-	clients.Seed(client)
+	seedClients(t, clients, client)
 	if err := consents.Save(ctx, tenantID, &oauthdomain.Consent{UserID: "user-1", ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
@@ -491,7 +450,7 @@ func TestAdminClientDeletionOfApplicationOwnedClientKeepsItsState(t *testing.T) 
 	consents := oauth2memory.NewConsentRepository()
 	tenancyModule := tenancy.NewMemoryModule()
 	client := &oauthdomain.OAuth2Client{TenantID: tenantID, ClientID: "owned-client", ApplicationID: "app-1"}
-	clients.Seed(client)
+	seedClients(t, clients, client)
 	consent := &oauthdomain.Consent{UserID: "user-1", ClientID: client.ClientID, Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}
 	if err := consents.Save(ctx, tenantID, consent); err != nil {
 		t.Fatal(err)

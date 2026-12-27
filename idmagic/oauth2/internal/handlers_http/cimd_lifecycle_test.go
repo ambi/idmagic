@@ -19,8 +19,6 @@ import (
 	"testing"
 	"time"
 
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/idmagic/oauth2/internal/client/cimd_http"
@@ -72,12 +70,7 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 	s := newOAuthStack(t, withAuthorizationCodeFlow(), withTokenIssuance(), withAccountApi(),
 		withOAuth2ClientRepository(repository))
 	// 利用者の作成は IdManagement が持つので、管理 API を通さずに保存先へ置く。
-	now := time.Now().UTC()
-	s.AddSignInUser(t, &userdomain.User{
-		ID: "cimd-user-id", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "cimd-user",
-		PasswordHash: "unused", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: now, UpdatedAt: now,
-	}, "cimd-password-1234567")
+	s.AddSignInUser(t, activeUser("cimd-user-id", "cimd-user"), "cimd-password-1234567")
 	browser := s.Browser(t, "default")
 	query := browserAuthorizationQuery(verifier, map[string]string{
 		"client_id": clientID, "redirect_uri": redirect, "scope": "openid profile offline_access",

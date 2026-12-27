@@ -11,18 +11,10 @@ import (
 	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	approvalmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/db_memory"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
-	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -32,31 +24,12 @@ import (
 //spec:covers REQ-OAUTH2-041: an authenticated confidential client can create a backchannel request.
 //verify:operation BackchannelAuthenticate: 200 の auth_req_id、期限、interval と pending 状態、および不正な secret の拒否
 func TestBackchannelAuthenticateCreatesPendingRequest(t *testing.T) {
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	_ = tenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	})
-	clientRepo := oauthmemory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret("client-secret")
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "agent-app",
-		ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid payments.write",
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "alice-id", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
-	store := approvalmemory.NewApprovalRequestStore()
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", TenantRepo: tenantRepo,
-		OAuth2:       oauth2.Module{ClientRepo: clientRepo, ApprovalRequestStore: store},
-		IdManagement: idmanagement.Module{UserRepo: userRepo},
-	})
+	deps := newServerDeps(t, "http://test")
+	seedUsers(t, deps.UserRepo, activeUser("alice-id", "alice"))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		"agent-app", "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid payments.write"),
+	))
+	e := newOAuth2Echo(deps)
 	form := url.Values{"login_hint": {"alice"}, "scope": {"openid payments.write"}}
 	req := httptest.NewRequest(
 		http.MethodPost,
@@ -94,38 +67,14 @@ func TestBackchannelAuthenticateCreatesPendingRequest(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-041, EX-OAUTH2-041-01: 要求は Pending → Approved → Consumed と進み、各段で BackchannelAuthRequested、BackchannelAuthApproved、AccessTokenIssued が発行され、交換は一度だけ成立する。
 func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	if err := tenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	clientRepo := oauthmemory.NewClientRepository()
-	secretHash := oauthdomain.HashClientSecret("client-secret")
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "agent-app", ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid", TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "alice-id", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
-	store := approvalmemory.NewApprovalRequestStore()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: "alice-id", AuthTime: time.Now().Unix(), StepUpAt: time.Now().Unix()}}
-	events := &[]spec.DomainEvent{}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", TenantRepo: tenantRepo, AuthnResolver: authn,
-		Emit:         func(event spec.DomainEvent) { *events = append(*events, event) },
-		OAuth2:       oauth2.Module{ClientRepo: clientRepo, ApprovalRequestStore: store},
-		IdManagement: idmanagement.Module{UserRepo: userRepo}, KeyStore: keyStore, TokenIssuer: tokenIssuer,
-	})
+	deps := newServerDeps(t, "http://test")
+	events := deps.captureEvents()
+	seedUsers(t, deps.UserRepo, activeUser("alice-id", "alice"))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		"agent-app", "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid"),
+	))
+	deps.AuthnResolver = &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: "alice-id", AuthTime: time.Now().Unix(), StepUpAt: time.Now().Unix()}}
+	store, e := deps.OAuth2.ApprovalRequestStore, newOAuth2Echo(deps)
 
 	startForm := url.Values{"login_hint": {"alice"}, "scope": {"openid"}}
 	startReq := httptest.NewRequest(http.MethodPost, "/realms/default/bc-authorize", strings.NewReader(startForm.Encode()))
@@ -200,19 +149,16 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 
 type approvalHandlerFixture struct {
 	e     *echo.Echo
-	store *approvalmemory.ApprovalRequestStore
+	store oauthports.ApprovalRequestStore
 	authn *fakeAuthnResolver
 	id    string
 }
 
 func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 	t.Helper()
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	_ = tenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	})
-	store := approvalmemory.NewApprovalRequestStore()
+	deps := newServerDeps(t, "http://test")
+	seedUsers(t, deps.UserRepo, activeUser("alice", "alice"))
+	store := deps.OAuth2.ApprovalRequestStore
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	now := time.Now().UTC()
 	id, err := approvaldomain.NewApprovalRequestID()
@@ -229,13 +175,8 @@ func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 	authn := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 		UserID: "alice", AuthTime: now.Unix(), StepUpAt: now.Unix(),
 	}}
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", TenantRepo: tenantRepo,
-		OAuth2:        oauth2.Module{ApprovalRequestStore: store},
-		AuthnResolver: authn,
-	})
-	return approvalHandlerFixture{e: e, store: store, authn: authn, id: id}
+	deps.AuthnResolver = authn
+	return approvalHandlerFixture{e: newOAuth2Echo(deps), store: store, authn: authn, id: id}
 }
 
 //spec:covers REQ-OAUTH2-043, EX-OAUTH2-043-02: a stale session cannot decide even with a valid CSRF token, and the refused request stays Pending.

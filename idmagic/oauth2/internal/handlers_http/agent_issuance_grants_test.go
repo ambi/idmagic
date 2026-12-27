@@ -13,9 +13,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -34,15 +32,8 @@ func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 	agents := idmanagement.NewMemoryModule().AgentRepo
 	f := newRefusalServer(t, func(d *serverDeps) {
 		d.IdManagement.AgentRepo = agents
-		d.OAuth2.ClientAssertionReplayStore = oauth2memory.NewClientAssertionReplayStore()
-		d.OAuth2.ApprovalRequestStore = oauth2memory.NewApprovalRequestStore()
 		// 代理のグラントは割当のある MCP サーバーを指す (REQ-OAUTH2-122)。
-		servers := oauth2memory.NewMcpResourceServerRepository()
-		servers.Seed(&oauthdomain.McpResourceServer{
-			DPoPRequired: new(false), ID: "rs-issuance", Resource: agentIssuanceResource, Name: "Issuance",
-			TenantID: tenancydomain.DefaultTenantID, State: oauthdomain.McpResourceServerActive, Scopes: []string{"openid", "offline_access"},
-		})
-		d.OAuth2.McpResourceServerRepo = servers
+		seedMcpServers(t, d.OAuth2.McpResourceServerRepo, activeMcpServer("rs-issuance", agentIssuanceResource, "openid", "offline_access"))
 		d.RelationChecker = permittedRelations{}
 	})
 	key := testing_clientauth.NewPrivateKeyJWT(t, refusalClientID)
@@ -53,7 +44,7 @@ func newAgentIssuanceFixture(t *testing.T) agentIssuanceFixture {
 	client.TokenEndpointAuthMethod = oauthdomain.AuthMethodPrivateKeyJwt
 	client.JWKS = key.JWKS()
 	client.GrantTypes = append(client.GrantTypes, spec.GrantTokenExchange, spec.GrantCiba, spec.GrantJWTBearer, spec.GrantJWTDPoP)
-	f.clients.Seed(client)
+	seedClients(t, f.clients, client)
 	fixture := agentIssuanceFixture{refusalFixture: f, agents: agents, key: key}
 	fixture.setState(t, idmdomain.AgentStatusActive, "active")
 	if _, err := agents.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
@@ -77,12 +68,7 @@ func (f agentIssuanceFixture) setState(t *testing.T, status idmdomain.AgentStatu
 		if ownerState == "disabled" {
 			ownerStatus = idmdomain.UserStatusDisabled
 		}
-		if err := f.users.Save(ctx, &userdomain.User{
-			ID: ownerID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: ownerID,
-			Lifecycle: userdomain.UserLifecycle{Status: ownerStatus}, CreatedAt: now, UpdatedAt: now,
-		}); err != nil {
-			t.Fatal(err)
-		}
+		seedUsers(t, f.users, activeUser(ownerID, ownerID, withStatus(ownerStatus)))
 	}
 	if err := f.agents.Save(ctx, &agentdomain.Agent{
 		ID: "agent-issuance", TenantID: tenancydomain.DefaultTenantID, Name: "issuance",

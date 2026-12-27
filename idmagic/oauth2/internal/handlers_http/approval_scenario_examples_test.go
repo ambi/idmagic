@@ -15,17 +15,13 @@ import (
 	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	approvalmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/db_memory"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
-	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -36,7 +32,7 @@ import (
 // 「他人宛の要求を見せない・触らせない」ことなので、他人の要求が無い配線では観測できない。
 type approvalScenarioFixture struct {
 	e      *echo.Echo
-	store  *approvalmemory.ApprovalRequestStore
+	store  oauthports.ApprovalRequestStore
 	authn  *fakeAuthnResolver
 	events *[]spec.DomainEvent
 	ctx    context.Context
@@ -60,47 +56,24 @@ func newApprovalScenarioFixture(t *testing.T) *approvalScenarioFixture {
 	ctx := tenantports.WithTenant(
 		context.Background(),
 		&tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
-	if err := tenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	clientName := approvalScenarioClientName
-	clientRepo := oauthmemory.NewClientRepository()
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: approvalScenarioClientID,
-		ClientName: &clientName, ClientType: spec.ClientConfidential,
-		GrantTypes: []spec.GrantType{spec.GrantCiba}, Scope: "openid payments.write",
-		CreatedAt: now,
-	})
-
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	for _, user := range []struct{ id, name string }{{"alice-id", "alice"}, {"bob-id", "bob"}} {
-		_ = userRepo.Save(context.Background(), &userdomain.User{
-			ID: user.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: user.name,
-			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-			CreatedAt: now, UpdatedAt: now,
-		})
-	}
-
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
+	deps := newServerDeps(t, "http://test")
+	seedUsers(t, deps.UserRepo, activeUser("alice-id", "alice"), activeUser("bob-id", "bob"))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		approvalScenarioClientID, "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid payments.write"),
+		func(c *oauthdomain.OAuth2Client) { c.ClientName = new(approvalScenarioClientName) },
+	))
 	agent := &agentdomain.Agent{
 		ID: "agent-1", TenantID: tenancydomain.DefaultTenantID, Name: approvalScenarioAgentName,
 		Kind: idmdomain.AgentKindSupervised, OwnerUserID: "alice-id",
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
-	if err := agentRepo.Save(ctx, agent); err != nil {
+	if err := deps.IdManagement.AgentRepo.Save(ctx, agent); err != nil {
 		t.Fatal(err)
 	}
 
-	store := approvalmemory.NewApprovalRequestStore()
-	events := &[]spec.DomainEvent{}
+	store := deps.OAuth2.ApprovalRequestStore
 	fixture := &approvalScenarioFixture{
-		e: echo.New(), store: store, events: events, ctx: ctx, now: now,
+		store: store, events: deps.captureEvents(), ctx: ctx, now: now,
 		authn: &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 			UserID: "alice-id", AuthTime: now.Unix(), StepUpAt: now.Unix(),
 		}},
@@ -117,13 +90,8 @@ func newApprovalScenarioFixture(t *testing.T) *approvalScenarioFixture {
 		userID: "alice-id", authReqID: "expired-secret",
 		requestedAt: now.Add(-time.Hour), expiresAt: now.Add(-time.Minute),
 	})
-
-	registerOAuth2Server(fixture.e, serverDeps{
-		Issuer: "http://test", TenantRepo: tenantRepo, AuthnResolver: fixture.authn,
-		Emit:         func(event spec.DomainEvent) { *events = append(*events, event) },
-		OAuth2:       oauth2.Module{ApprovalRequestStore: store, ClientRepo: clientRepo},
-		IdManagement: idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
-	})
+	deps.AuthnResolver = fixture.authn
+	fixture.e = newOAuth2Echo(deps)
 	return fixture
 }
 
@@ -139,7 +107,7 @@ type approvalSeed struct {
 func seedApprovalRequest(
 	ctx context.Context,
 	t *testing.T,
-	store *approvalmemory.ApprovalRequestStore,
+	store oauthports.ApprovalRequestStore,
 	seed approvalSeed,
 ) string {
 	t.Helper()

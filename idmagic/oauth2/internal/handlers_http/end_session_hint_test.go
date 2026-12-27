@@ -14,25 +14,19 @@ import (
 	"testing"
 	"time"
 
-	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
-
 	"github.com/ambi/idmagic/idmagic/authentication"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
-
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
-
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
 	cryptoadapter "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
-	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/signingkeys"
+	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
 )
@@ -44,44 +38,19 @@ type hintTestServer struct {
 	signer       *oauth2.JWTSigner
 	keyStore     signingkeys.KeyStore
 	sessionStore sessionports.SessionStore
-	refreshStore *oauth2memory.RefreshTokenStore
+	refreshStore oauthports.RefreshTokenStore
 }
 
 func newHintTestServer(t *testing.T) hintTestServer {
 	t.Helper()
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
-	signer := oauth2.NewJWTSigner("http://test/realms/default", ks)
-
-	clientRepo := oauth2memory.NewClientRepository()
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: hintClientID, ClientType: spec.ClientPublic,
-		RedirectURIs:            []string{"https://app.example.com/post-logout"},
-		GrantTypes:              []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:           []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone,
-		Scope:                   "openid",
-		CreatedAt:               time.Now().UTC(),
-	})
-
+	deps := newServerDeps(t, "http://test"+defaultRealmBase)
+	deps.Issuer = "http://test"
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(hintClientID, testing_client.Scope("openid")))
 	sessionStore := authentication.NewMemoryModule(nil).SessionStore
-	refreshStore := oauth2memory.NewRefreshTokenStore()
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test",
-		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, RefreshStore: refreshStore,
-			TokenIssuer: signer, TokenIntrospector: signer, IDTokenHintVerifier: signer,
-		},
-		LoginSessions: authentication.Module{SessionManager: authentication.Module{SessionStore: sessionStore}.NewSessionManager()}.LogoutSessions(nil),
-	})
+	deps.LoginSessions = authentication.Module{SessionManager: authentication.Module{SessionStore: sessionStore}.NewSessionManager()}.LogoutSessions(nil)
 	return hintTestServer{
-		e: e, signer: signer, keyStore: ks,
-		sessionStore: sessionStore, refreshStore: refreshStore,
+		e: newOAuth2Echo(deps), signer: deps.signer(t), keyStore: deps.KeyStore,
+		sessionStore: sessionStore, refreshStore: deps.OAuth2.RefreshStore,
 	}
 }
 

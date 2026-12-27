@@ -9,7 +9,6 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -19,16 +18,17 @@ import (
 // 束縛する (REQ-OAUTH2-124)。
 func boundAgent(t *testing.T, users userports.UserRepository, clientID string) agentports.AgentRepository {
 	t.Helper()
-	ctx, now := context.Background(), time.Now().UTC()
-	agentID, ownerID := "agent-"+clientID, "owner-"+clientID
-	if err := users.Save(ctx, &userdomain.User{
-		ID: ownerID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: ownerID,
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},
-		CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
-		t.Fatal(err)
-	}
 	agents := idmanagement.NewMemoryModule().AgentRepo
+	bindActiveAgent(t, users, agents, "agent-"+clientID, clientID)
+	return agents
+}
+
+// bindActiveAgent は、Active な所有者と Autonomous な Agent を置き、clientID に束縛する。
+func bindActiveAgent(t *testing.T, users userports.UserRepository, agents agentports.AgentRepository, agentID, clientID string) {
+	t.Helper()
+	ctx, now := context.Background(), time.Now().UTC()
+	ownerID := "owner-" + clientID
+	seedUsers(t, users, activeUser(ownerID, ownerID))
 	if err := agents.Save(ctx, &agentdomain.Agent{
 		ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ownerID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
@@ -38,5 +38,4 @@ func boundAgent(t *testing.T, users userports.UserRepository, clientID string) a
 	if _, err := agents.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: clientID, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	return agents
 }

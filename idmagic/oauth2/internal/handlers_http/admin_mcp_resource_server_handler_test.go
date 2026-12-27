@@ -1,7 +1,6 @@
 package handlers_http_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,60 +11,43 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication"
-
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/labstack/echo/v5"
 )
 
-func newAdminMcpResourceServerHandler() *echo.Echo {
-	return newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo)
+func newAdminMcpResourceServerHandler(t *testing.T) *echo.Echo {
+	t.Helper()
+	return newAdminMcpResourceServerHandlerWith(t, oauth2.NewMemoryModule().ClientRepo)
 }
 
-func newAdminMcpResourceServerHandlerWith(clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
-	return newAdminMcpResourceServerHandlerReading(unreachableMcpServers(), clients, supplied...)
+func newAdminMcpResourceServerHandlerWith(t *testing.T, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
+	t.Helper()
+	return newAdminMcpResourceServerHandlerReading(t, unreachableMcpServers(), clients, supplied...)
 }
 
 // newAdminMcpResourceServerHandlerReading は、登録する MCP サーバーのメタデータを mcpServers から読む。
-func newAdminMcpResourceServerHandlerReading(mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
-	return newAdminMcpResourceServerHandlerAt("http://idp.test", mcpServers, clients, supplied...)
+func newAdminMcpResourceServerHandlerReading(t *testing.T, mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
+	t.Helper()
+	return newAdminMcpResourceServerHandlerAt(t, "http://idp.test", mcpServers, clients, supplied...)
 }
 
-func newAdminMcpResourceServerHandlerAt(issuer string, mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
-	users := idmanagement.NewMemoryModule().UserRepo
-	var servers oauthports.McpResourceServerRepository = oauth2memory.NewMcpResourceServerRepository()
+func newAdminMcpResourceServerHandlerAt(t *testing.T, issuer string, mcpServers *http.Client, clients oauthports.OAuth2ClientRepository, supplied ...oauthports.McpResourceServerRepository) *echo.Echo {
+	t.Helper()
+	deps := newAdminServerDeps(t)
+	deps.Issuer = issuer
+	deps.OAuth2.ClientRepo = clients
 	if len(supplied) > 0 {
-		servers = supplied[0]
+		deps.OAuth2.McpResourceServerRepo = supplied[0]
 	}
-	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
-		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
-	})
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: issuer,
-		Emit:   func(spec.DomainEvent) {}, UserRepo: users, OAuth2: oauth2.Module{McpResourceServerRepo: servers, ClientRepo: clients}.WithMcpMetadataHTTPClient(mcpServers),
-		AuthnResolver: authentication.DemoHeaderResolver{},
-	})
-	return e
+	deps.OAuth2 = deps.OAuth2.WithMcpMetadataHTTPClient(mcpServers)
+	return newOAuth2Echo(deps)
 }
 
 func validMcpResourceServerPayload() map[string]any {
@@ -77,7 +59,7 @@ func validMcpResourceServerPayload() map[string]any {
 }
 
 func TestAdminCreatesAndListsMcpResourceServer(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
@@ -115,7 +97,7 @@ func TestAdminCreatesAndListsMcpResourceServer(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-133: 作成と更新で受け付ける有効期間の範囲と省略時の値を確かめる。
 func TestAdminMcpResourceServerAccessTokenTTL(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 	path := "/api/admin/v1/mcp-resource-servers"
 	for _, ttl := range []int{-1, 0, 59, 601} {
@@ -205,7 +187,7 @@ func TestAdminMcpResourceServerFollowsTheDeclaredDPoPRequirement(t *testing.T) {
 				}
 				return recorder.Result(), nil
 			})}
-			e := newAdminMcpResourceServerHandlerReading(client, oauth2.NewMemoryModule().ClientRepo)
+			e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewMemoryModule().ClientRepo)
 			csrf, cookie := adminCSRF(t, e)
 			created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, map[string]any{"resource": resource, "name": "GitHub"})
 			var body map[string]any
@@ -231,7 +213,7 @@ func TestAdminDiscoversLoopbackMcpServerScopesOnlyInDevelopment(t *testing.T) {
 		"http://localhost:5173": http.StatusOK,
 		"https://idp.example":   http.StatusBadRequest,
 	} {
-		e := newAdminMcpResourceServerHandlerAt(issuer, nil, oauth2.NewMemoryModule().ClientRepo)
+		e := newAdminMcpResourceServerHandlerAt(t, issuer, nil, oauth2.NewMemoryModule().ClientRepo)
 		csrf, cookie := adminCSRF(t, e)
 		request := httptest.NewRequest(http.MethodPost, "/realms/default/api/admin/v1/mcp-resource-servers/metadata", strings.NewReader(`{"resource":"`+origin+`/mcp"}`))
 		request.Header.Set("Content-Type", "application/json")
@@ -294,7 +276,7 @@ func TestAdminDiscoversMcpServerScopes(t *testing.T) {
 				_, _ = recorder.WriteString(tc.body)
 				return recorder.Result(), nil
 			})}
-			e := newAdminMcpResourceServerHandlerReading(client, oauth2.NewMemoryModule().ClientRepo)
+			e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewMemoryModule().ClientRepo)
 			csrf, cookie := adminCSRF(t, e)
 			answer := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers/metadata", csrf, cookie, tc.request)
 			var body map[string]any
@@ -326,12 +308,10 @@ func TestAdminMcpResourceServerKeepsTheDPoPRequirement(t *testing.T) {
 		return nil, errors.New("unreachable")
 	})}
 	servers := oauth2memory.NewMcpResourceServerRepository()
-	servers.Seed(&oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "legacy", Resource: "https://legacy.example/mcp", Name: "Legacy",
-		Scopes: []string{}, State: oauthdomain.McpResourceServerActive,
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
-	e := newAdminMcpResourceServerHandlerReading(client, oauth2.NewMemoryModule().ClientRepo, servers)
+	legacy := activeMcpServer("legacy", "https://legacy.example/mcp")
+	legacy.DPoPRequired = nil
+	seedMcpServers(t, servers, legacy)
+	e := newAdminMcpResourceServerHandlerReading(t, client, oauth2.NewMemoryModule().ClientRepo, servers)
 	csrf, cookie := adminCSRF(t, e)
 	path := "/api/admin/v1/mcp-resource-servers"
 	send := func(method, path string, payload map[string]any, status int) map[string]any {
@@ -362,7 +342,7 @@ func TestAdminMcpResourceServerKeepsTheDPoPRequirement(t *testing.T) {
 }
 
 func TestAdminRejectsDuplicateResource(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 
 	first := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
@@ -392,7 +372,7 @@ func TestAdminRejectsDuplicateResource(t *testing.T) {
 }
 
 func TestAdminUpdatesMcpResourceServerNameScopesState(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
@@ -424,7 +404,7 @@ func TestAdminUpdatesMcpResourceServerNameScopesState(t *testing.T) {
 }
 
 func TestAdminDeletesMcpResourceServer(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
@@ -454,7 +434,7 @@ func assertMcpResourceServerAbsent(t *testing.T, e *echo.Echo, id string) {
 }
 
 func TestAdminMcpResourceServerRequiresAdmin(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/mcp-resource-servers", http.NoBody)
 	req.Header.Set("X-Demo-Sub", "regular")
 	res := httptest.NewRecorder()
@@ -468,7 +448,7 @@ func TestAdminMcpResourceServerRequiresAdmin(t *testing.T) {
 //verify:operation CreateAdminMcpResourceServer: 操作の規則と廃止した項目の拒否の状態コード
 //verify:operation UpdateAdminMcpResourceServer: 操作の規則と廃止した項目の拒否の状態コード
 func TestAdminMcpResourceServerRefusesRulesAndRemovedFields(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
 	if created.Code != http.StatusCreated {
@@ -521,7 +501,7 @@ func TestAdminMcpResourceServerExchangeSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	e := newAdminMcpResourceServerHandlerWith(clients)
+	e := newAdminMcpResourceServerHandlerWith(t, clients)
 	csrf, cookie := adminCSRF(t, e)
 	const path = "/api/admin/v1/mcp-resource-servers"
 	send := func(method, path string, payload map[string]any, want int) map[string]any {
@@ -588,11 +568,10 @@ func TestAdminMcpResourceServerExchangeSettings(t *testing.T) {
 //spec:covers REQ-OAUTH2-143: 登録に結んだクライアントが消えた後も、クライアントを変えない更新は成り立つ。
 func TestAdminMcpResourceServerOutlivesItsClient(t *testing.T) {
 	servers := oauth2memory.NewMcpResourceServerRepository()
-	servers.Seed(&oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "orphan", Resource: "https://orphan.example/mcp", Name: "Orphan", Scopes: []string{},
-		ClientID: "deleted-client", State: oauthdomain.McpResourceServerActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
-	e := newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo, servers)
+	orphan := activeMcpServer("orphan", "https://orphan.example/mcp")
+	orphan.ClientID = "deleted-client"
+	seedMcpServers(t, servers, orphan)
+	e := newAdminMcpResourceServerHandlerWith(t, oauth2.NewMemoryModule().ClientRepo, servers)
 	csrf, cookie := adminCSRF(t, e)
 	for _, payload := range []map[string]any{{"name": "Renamed"}, {"client_id": "deleted-client"}, {"client_id": ""}} {
 		if got := adminJSONRequest(t, e, http.MethodPatch, "/api/admin/v1/mcp-resource-servers/orphan", csrf, cookie, payload); got.Code != http.StatusOK {
@@ -603,7 +582,7 @@ func TestAdminMcpResourceServerOutlivesItsClient(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-064: スコープを省いた登録は空のスコープを持ち、明示したスコープはそのまま保つ。
 func TestAdminCreatesMcpResourceServerWithTheDefaultScope(t *testing.T) {
-	e := newAdminMcpResourceServerHandler()
+	e := newAdminMcpResourceServerHandler(t)
 	csrf, cookie := adminCSRF(t, e)
 	for _, tc := range []struct {
 		name   string

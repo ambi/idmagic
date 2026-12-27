@@ -30,7 +30,7 @@ func (r *conflictingMcpRepo) SaveIfUnchanged(ctx context.Context, m *oauthdomain
 //spec:covers REQ-OAUTH2-052: 読み取り後の競合で、古いスコープとメタデータを保存しない。
 func TestMcpCatalogConcurrentUpdateCannotRestoreRemovedScope(t *testing.T) {
 	repo := &conflictingMcpRepo{McpResourceServerRepository: db_memory.NewMcpResourceServerRepository()}
-	e := newAdminMcpResourceServerHandlerWith(oauth2.NewMemoryModule().ClientRepo, repo)
+	e := newAdminMcpResourceServerHandlerWith(t, oauth2.NewMemoryModule().ClientRepo, repo)
 	csrf, cookie := adminCSRF(t, e)
 	created := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/mcp-resource-servers", csrf, cookie, validMcpResourceServerPayload())
 	var server oauthdomain.McpResourceServer

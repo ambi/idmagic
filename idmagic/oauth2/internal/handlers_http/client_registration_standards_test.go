@@ -11,32 +11,22 @@ package handlers_http_test
 // 返ったものが実際に効くことを対にして読む。
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v5"
-
 	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
-
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -50,7 +40,6 @@ const (
 	cpScope        = "openid profile email"
 	cpUsername     = "alice"
 	cpUserID       = "user_alice"
-	cpPassword     = "client-profile-standards-password-1234"
 	cpVerifier     = "client-profile-standards-verifier-0123456789"
 )
 
@@ -62,78 +51,26 @@ type cpFixture struct {
 
 func newClientProfileFixture(t *testing.T) *cpFixture {
 	t.Helper()
-	now := time.Now().UTC()
-
-	clients := oauth2.NewMemoryModule().ClientRepo
-	secretHash := oauthdomain.HashClientSecret(cpClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: cpClientID, ClientSecretHash: &secretHash,
-		ClientType: spec.ClientConfidential, RedirectURIs: []string{cpRedirectURI},
-		GrantTypes: []spec.GrantType{
-			spec.GrantAuthorizationCode, spec.GrantRefreshToken,
-		},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		Scope:                    cpScope,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                now,
-		UpdatedAt:                now,
-	})
-
-	hasher := testingpasswords.NewHasher()
-	passwordHash, err := hasher.Hash(cpPassword)
-	if err != nil {
-		t.Fatal(err)
-	}
-	email := "alice@example.test"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: cpUserID, PreferredUsername: cpUsername, PasswordHash: passwordHash,
-		Email: &email, EmailVerified: true,
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
-
+	deps := newServerDeps(t, cpIssuer)
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
 	tenancyModule := tenancy.NewMemoryModule()
-	tenants := tenancyModule.TenantRepo
 	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tenancyModule.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: keyStore}, now); err != nil {
+	if err := tenancyModule.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: keyStore}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(cpIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer:     cpIssuer,
-		TenantRepo: tenants,
-		Contract:   spec.CurrentRuntimeContract(),
-		OAuth2: oauth2.Module{
-			ClientRepo:                 clients,
-			ConsentRepo:                oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore:               oauth2.NewMemoryModule().RequestStore,
-			CodeStore:                  oauth2.NewMemoryModule().CodeStore,
-			PARStore:                   oauth2.NewMemoryModule().PARStore,
-			RefreshStore:               oauth2.NewMemoryModule().RefreshStore,
-			McpResourceServerRepo:      oauth2.NewMemoryModule().McpResourceServerRepo,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			DpopReplayStore:            oauth2.NewMemoryModule().DpopReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
-			TokenIssuer:                signer,
-			TokenIntrospector:          signer,
-		},
-		IdManagement:  idmanagement.Module{UserRepo: users},
-		AuthnResolver: sessionManager,
-		KeyStore:      keyStore,
-	})
-	server := httptest.NewServer(e)
-	t.Cleanup(server.Close)
-	return &cpFixture{base: server.URL + cpRealmPath, sessions: sessionManager}
+	deps.TenantRepo, deps.KeyStore, deps.TokenIssuer, deps.TokenIntrospector = tenancyModule.TenantRepo, keyStore, signer, signer
+	deps.OAuth2.IDTokenHintVerifier = signer
+	sessions := deps.useSessions()
+	seedUsers(t, deps.UserRepo, activeUser(cpUserID, cpUsername, withVerifiedEmail("alice@example.test")))
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
+		cpClientID, cpClientSecret,
+		testing_client.Grants(spec.GrantAuthorizationCode, spec.GrantRefreshToken), testing_client.Scope(cpScope),
+	))
+	return &cpFixture{base: startOAuth2Server(t, deps).URL + cpRealmPath, sessions: sessions}
 }
 
 // signIn はログインセッションを置いて認可を続け、1 回分のトークンを取る。パスワードだけで通し、

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"

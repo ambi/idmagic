@@ -18,47 +18,30 @@ import (
 	"testing"
 	"time"
 
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
-
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
+	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
 )
 
 func clientAuthServer(method oauthdomain.TokenEndpointAuthMethod) *echo.Echo {
 	repo := oauth2memory.NewClientRepository()
-	var secretHash *string
-	if method == oauthdomain.AuthMethodClientSecretBasic || method == oauthdomain.AuthMethodClientSecretPost {
-		hash := oauthdomain.HashClientSecret("secret")
-		secretHash = &hash
-	}
-	clientType := spec.ClientConfidential
-	if method == oauthdomain.AuthMethodNone {
-		clientType = spec.ClientPublic
-	}
-	var subjectDN *string
-	if method == oauthdomain.AuthMethodTlsClientAuth {
-		value := "CN=client"
-		subjectDN = &value
-	}
-	repo.Seed(&oauthdomain.OAuth2Client{
-		ClientID: "client", ClientSecretHash: secretHash, ClientType: clientType,
-		RedirectURIs: []string{"https://client.example/cb"},
-		GrantTypes:   []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes: []spec.ResponseType{
-			spec.ResponseTypeCode,
-		},
-		TokenEndpointAuthMethod:  method,
-		TlsClientAuthSubjectDN:   subjectDN,
-		Scope:                    "api",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now(),
-	})
+	repo.Seed(testing_client.Confidential("client", "secret", testing_client.AuthMethod(method), func(c *oauthdomain.OAuth2Client) {
+		// 方式が使わない資格情報は登録しない。別の方式の照合で通ったのではないと読めるようにする。
+		switch method {
+		case oauthdomain.AuthMethodClientSecretBasic, oauthdomain.AuthMethodClientSecretPost:
+			return
+		case oauthdomain.AuthMethodTlsClientAuth:
+			c.TlsClientAuthSubjectDN = new("CN=client")
+		case oauthdomain.AuthMethodNone:
+			c.ClientType = spec.ClientPublic
+		default:
+		}
+		c.ClientSecretHash = nil
+	}))
 	deps := Deps{Issuer: "https://idp.example", ClientRepo: repo}
 	e := echo.New()
 	e.Use(testing_tenant.ResolveDefault)
@@ -212,13 +195,8 @@ func TestClientAuthenticationFailuresAreUniform(t *testing.T) {
 func TestClientAuthenticationUsesAnyActiveCredentialOnly(t *testing.T) {
 	now := time.Now().UTC()
 	repo := oauth2memory.NewClientRepository()
-	repo.Seed(&oauthdomain.OAuth2Client{
-		ClientID: "client", ClientType: spec.ClientConfidential,
-		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone,
-		CreatedAt: now,
-	})
+	// 移行前の単一のハッシュは持たせず、資格情報の一覧だけで照合させる。
+	repo.Seed(testing_client.Confidential("client", "", func(c *oauthdomain.OAuth2Client) { c.ClientSecretHash = nil }))
 	future := now.Add(time.Hour)
 	past := now.Add(-time.Hour)
 	revokedAt := now.Add(-time.Minute)
@@ -279,20 +257,7 @@ func TestPrivateKeyJWTAuthentication(t *testing.T) {
 		"e":   base64.RawURLEncoding.EncodeToString(big.NewInt(int64(key.PublicKey.E)).Bytes()),
 	}
 	repo := oauth2memory.NewClientRepository()
-	repo.Seed(&oauthdomain.OAuth2Client{
-		ClientID: "private-client", ClientType: spec.ClientConfidential,
-		RedirectURIs: []string{"https://client.example/cb"},
-		GrantTypes:   []spec.GrantType{spec.GrantClientCredentials},
-		ResponseTypes: []spec.ResponseType{
-			spec.ResponseTypeCode,
-		},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodPrivateKeyJwt,
-		Scope:                    "api",
-		JWKS:                     map[string]any{"keys": []any{jwk}},
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now(),
-	})
+	repo.Seed(testing_client.PrivateKeyJWT("private-client", map[string]any{"keys": []any{jwk}}))
 	deps := Deps{
 		Issuer: "https://idp.example", ClientRepo: repo,
 		ClientAssertionReplayStore: oauth2memory.NewClientAssertionReplayStore(),

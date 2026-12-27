@@ -11,18 +11,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
-
-	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-
-	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 
 	"github.com/labstack/echo/v5"
 )
@@ -34,25 +25,11 @@ const (
 
 func newEndSessionServer(t *testing.T) *echo.Echo {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	clientRepo.Seed(&oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
-		ClientID: logoutClientID, ClientType: spec.ClientPublic,
-		RedirectURIs:             []string{"https://app.example.com/callback"},
-		PostLogoutRedirectURIs:   []string{logoutRedirectURI},
-		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
-		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
-		TokenEndpointAuthMethod:  oauthdomain.AuthMethodNone,
-		Scope:                    "openid",
-		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
-		FapiProfile:              oauthdomain.FapiNone,
-		CreatedAt:                time.Now().UTC(),
-	})
-	e := echo.New()
-	registerOAuth2Server(e, serverDeps{
-		Issuer: "http://test", OAuth2: oauth2.Module{ClientRepo: clientRepo},
-	})
-	return e
+	deps := newServerDeps(t, "http://test")
+	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Public(logoutClientID, func(c *oauthdomain.OAuth2Client) {
+		c.PostLogoutRedirectURIs = []string{logoutRedirectURI}
+	}))
+	return newOAuth2Echo(deps)
 }
 
 //verify:operation EndSession: GET・POST の 302 Location に state を返すことと不正な返送先の 400
