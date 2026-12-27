@@ -47,7 +47,7 @@ model McpResourceServerPages {
     @transition(#{event: "保存", condition: "更新が成功", result: "詳細へ戻る"}, McpResourceServerPages.detail) @uses(IdMagic.OAuth2.Operations.UpdateAdminMcpResourceServer) save: unknown;
     @transition(#{event: "キャンセル"}, McpResourceServerPages.detail) cancel: unknown;
   }>;
-  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーの登録と、使えるユーザーとエージェントを確かめる", content: #["MCP サーバーの URL、状態、登録したスコープと、MCP Gateway との連携", "使えるユーザー（ユーザーと人の Group）と、許すスコープ", "使えるエージェント（Agent、エージェントの Group）と、許すスコープ", "Claude Code と Codex の接続の手順"]}) @category(Category.agents)
+  @page(#{...adminContext, id: "admin-mcp-resource-server-detail", name: "MCP サーバーの詳細", entry: "MCP サーバーの一覧", purpose: "MCP サーバーの登録と、使えるユーザーとエージェントを確かめる", content: #["MCP サーバーの URL、状態、登録したスコープと、MCP Gateway との連携", "使えるユーザー（ユーザーと人の Group）と、許すスコープ", "使えるエージェント（Agent、エージェントの Group）と、許すスコープ", "Claude Code、Codex、VS Code の接続の手順"]}) @category(Category.agents)
   detail: PageData<{
     @transition(#{event: "割り当てを変更"}, McpResourceServerPages.assignments) assignments: unknown;
     @transition(#{event: "編集"}, McpResourceServerPages.edit) edit: unknown;

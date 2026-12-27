@@ -205,6 +205,7 @@ MCP サーバーの詳細（`/admin/mcp-resource-servers/{id}`）は、登録の
 | --- | --- |
 | Claude Code | `claude mcp add --transport http <名前> <URL>` |
 | Codex | `codex mcp add <名前> --url <URL>` の後に `codex mcp login <名前>` |
+| VS Code | `code --add-mcp '{"name":"<名前>","type":"http","url":"<URL>"}'` |
 
 - スコープを登録した MCP サーバーへ割り当てるとき、OAuth2 は、登録のスコープを一つずつ選ばせ、何も選んでいない状態から始め、選んだスコープを範囲として書く。
 - 範囲が「すべて」の割当を示すとき、OAuth2 は、登録のすべてのスコープを選んだ状態で示し、後で登録するスコープも許すことを示す。

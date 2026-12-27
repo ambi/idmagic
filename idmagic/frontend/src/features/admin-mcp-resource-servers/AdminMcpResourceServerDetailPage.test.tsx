@@ -59,7 +59,7 @@ it('shows the registration and the assignments without any input', async () => {
   }
 })
 
-//spec:covers REQ-OAUTH2-119: MCP サーバーの URL と、Claude Code と Codex での接続の手順を同列に示す
+//spec:covers REQ-OAUTH2-119: MCP サーバーの URL と、Claude Code、Codex、VS Code での接続の手順を同列に示す
 it('shows the commands of each client', async () => {
   await renderPage()
   const code = [...document.querySelectorAll('code, pre')].map((item) => item.textContent)
@@ -67,5 +67,8 @@ it('shows the commands of each client', async () => {
   expect(code).toContain(`claude mcp add --transport http team-docs ${server.resource}`)
   expect(code).toContain(
     `codex mcp add team-docs --url ${server.resource}\ncodex mcp login team-docs`,
+  )
+  expect(code).toContain(
+    `code --add-mcp '{"name":"team-docs","type":"http","url":"${server.resource}"}'`,
   )
 })
