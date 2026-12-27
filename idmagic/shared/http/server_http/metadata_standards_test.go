@@ -550,6 +550,7 @@ const mdRealmIssuer = mdIssuer + mdRealmPath
 //
 //spec:covers RFC8414-METADATA (required): 発行者と利用可能なエンドポイントおよび機能を
 //spec:covers EX-OAUTH2-030-01: RFC 8414 のメタデータ文書は issuer、authorization_endpoint、token_endpoint、jwks_uri、grant_types_supported を OIDC Discovery と同等に返す。
+//spec:covers REQ-OAUTH2-014: OIDC Discovery と Authorization Server Metadata が、公開クライアントの none を広告する。
 //verify:operation GetOauthAuthorizationServer: GET の 200 本文にある issuer、公開エンドポイントと機能を実際の要求と照合する。
 func TestAuthorizationServerMetadataPublishesTheIssuerEndpointsAndCapabilities(t *testing.T) {
 	t.Parallel()
@@ -581,6 +582,13 @@ func TestAuthorizationServerMetadataPublishesTheIssuerEndpointsAndCapabilities(t
 	// リクエストがそのまま使う組み合わせである。
 	if methods := stringsOf(t, metadata, "token_endpoint_auth_methods_supported"); !slices.Contains(methods, "client_secret_basic") {
 		t.Fatalf("token_endpoint_auth_methods_supported に client_secret_basic が無い: %v", methods)
+	}
+	// 公開クライアントはトークンエンドポイントで認証しない。none を広告しないと、対応の有無をこの一覧で
+	// 判断する MCP クライアントが Client ID Metadata Document を使わない。
+	for _, path := range []string{"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"} {
+		if methods := stringsOf(t, fixture.document(t, path), "token_endpoint_auth_methods_supported"); !slices.Contains(methods, "none") {
+			t.Errorf("%s の token_endpoint_auth_methods_supported に none が無い: %v", path, methods)
+		}
 	}
 	if methods := stringsOf(t, metadata, "code_challenge_methods_supported"); !slices.Contains(methods, "S256") {
 		t.Fatalf("code_challenge_methods_supported に S256 が無い: %v", methods)
