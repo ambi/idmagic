@@ -19,6 +19,8 @@ import (
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 )
 
+type SessionRepository = sessionpg.SessionRepository
+
 // DefaultTenant は、テナントを指定しない文脈が指すデフォルトテナントである。
 const DefaultTenant = rows.DefaultTenant
 

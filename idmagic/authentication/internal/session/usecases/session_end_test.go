@@ -5,11 +5,11 @@ import (
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	memory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -20,7 +20,7 @@ import (
 
 type sessionEndFixture struct {
 	ctx     context.Context
-	store   *memory.SessionStore
+	store   *pgstore.SessionRepository
 	quota   tenantports.QuotaRepository
 	manager *SessionManager
 	events  []*authdomain.SessionEnded
@@ -30,8 +30,8 @@ func newSessionEndFixture(t *testing.T) *sessionEndFixture {
 	t.Helper()
 	f := &sessionEndFixture{
 		ctx:   testing_tenant.Default(context.Background()),
-		store: memory.NewSessionStore(),
-		quota: tenancy.NewMemoryModule().QuotaRepo,
+		store: newSessionStore(t),
+		quota: tenancy.NewQuotaRepository(pgstore.DB(t)),
 	}
 	f.manager = NewSessionManager(f.store)
 	f.manager.QuotaRepo = f.quota
@@ -64,8 +64,8 @@ func (f *sessionEndFixture) activeSessions(t *testing.T) int {
 //spec:covers REQ-AUTHENTICATION-045: SAML のシングルログアウトと WS-Federation のサインアウトが Cookie で指したセッションを `logout` で失効させ、使用量を一つ減らして `SessionEnded` を一度だけ発行し、二度目のサインアウトは使用量とイベントを変えない。
 func TestSignOutThroughTheCookieEndsTheSessionOnce(t *testing.T) {
 	f := newSessionEndFixture(t)
-	sid := f.login(t, "user-1")
-	f.login(t, "user-2")
+	sid := f.login(t, pgstore.ID("user-1"))
+	f.login(t, pgstore.ID("user-2"))
 	cookie := "__Host-" + SessionCookie + "=" + sid
 
 	if err := f.manager.Revoke(f.ctx, cookie); err != nil {
@@ -81,7 +81,7 @@ func TestSignOutThroughTheCookieEndsTheSessionOnce(t *testing.T) {
 	if len(f.events) != 1 {
 		t.Fatalf("SessionEnded = %d events, want 1", len(f.events))
 	}
-	if e := f.events[0]; e.SessionID != sid || e.UserID != "user-1" || e.ActorUserID != "user-1" || e.Reason != spec.SessionEndLogout || e.AllSessions {
+	if e := f.events[0]; e.SessionID != sid || e.UserID != pgstore.ID("user-1") || e.ActorUserID != pgstore.ID("user-1") || e.Reason != spec.SessionEndLogout || e.AllSessions {
 		t.Fatalf("SessionEnded = %+v", e)
 	}
 	if found, err := f.store.Find(f.ctx, sid, time.Now().UTC()); err != nil || found != nil {
@@ -92,7 +92,7 @@ func TestSignOutThroughTheCookieEndsTheSessionOnce(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-045: 主体が有効でないと分かったセッションを `other` で失効させ、使用量を減らして `SessionEnded` を発行する。
 func TestEndingTheSessionOfAnInactivePrincipalReleasesTheQuota(t *testing.T) {
 	f := newSessionEndFixture(t)
-	sid := f.login(t, "user-1")
+	sid := f.login(t, pgstore.ID("user-1"))
 
 	if err := f.manager.End(f.ctx, sid, spec.SessionEndOther, time.Now().UTC()); err != nil {
 		t.Fatalf("End: %v", err)
@@ -108,11 +108,11 @@ func TestEndingTheSessionOfAnInactivePrincipalReleasesTheQuota(t *testing.T) {
 
 // revokedWhileListing は、一覧した直後に別の経路が同じセッションを失効させた保存先である。
 type revokedWhileListing struct {
-	*memory.SessionStore
+	*pgstore.SessionRepository
 }
 
 func (s revokedWhileListing) ListBySub(ctx context.Context, sub string, now time.Time) ([]*sessiondomain.LoginSession, error) {
-	sessions, err := s.SessionStore.ListBySub(ctx, sub, now)
+	sessions, err := s.SessionRepository.ListBySub(ctx, sub, now)
 	if err != nil {
 		return nil, err
 	}
@@ -130,14 +130,14 @@ func (s revokedWhileListing) ListBySub(ctx context.Context, sub string, now time
 //spec:covers REQ-AUTHENTICATION-045: 一覧の後に別の経路が失効させたセッションは、全失効が使用量を減らさず `SessionEnded` も発行しない。
 func TestRevokingAllSessionsSkipsTheOnesAnotherPathEnded(t *testing.T) {
 	f := newSessionEndFixture(t)
-	f.login(t, "user-1")
+	f.login(t, pgstore.ID("user-1"))
 	if err := f.quota.CheckAndIncrement(f.ctx, tenancydomain.DefaultTenantID, tenancydomain.ResourceActiveSessions, 1); err != nil {
 		t.Fatal(err)
 	}
 	deps := SessionDeps{Store: revokedWhileListing{f.store}, Emit: f.manager.Emit, QuotaRepo: f.quota}
-	deps.TrustedDevices = trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()}
+	deps.TrustedDevices = trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)}
 
-	revoked, err := AdminRevokeUserSessions(f.ctx, deps, "admin-1", "user-1", time.Now().UTC())
+	revoked, err := AdminRevokeUserSessions(f.ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-1"), time.Now().UTC())
 	if err != nil {
 		t.Fatalf("AdminRevokeUserSessions: %v", err)
 	}
@@ -157,12 +157,12 @@ func TestRevokingAllSessionsSkipsTheOnesAnotherPathEnded(t *testing.T) {
 func TestRevokingAnExpiredSessionKeepsTheUsage(t *testing.T) {
 	f := newSessionEndFixture(t)
 	created := time.Now().UTC().Add(-2 * time.Hour)
-	expired, err := f.manager.Create(f.ctx, "user-1", []string{"pwd"}, created)
+	expired, err := f.manager.Create(f.ctx, pgstore.ID("user-1"), []string{"pwd"}, created)
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
-	if err := RevokeOwnSession(f.ctx, SessionDeps{Store: f.store, Emit: f.manager.Emit, QuotaRepo: f.quota}, "user-1", expired.SessionID, time.Now().UTC()); err != nil {
+	if err := RevokeOwnSession(f.ctx, SessionDeps{Store: f.store, Emit: f.manager.Emit, QuotaRepo: f.quota}, pgstore.ID("user-1"), expired.SessionID, time.Now().UTC()); err != nil {
 		t.Fatalf("RevokeOwnSession: %v", err)
 	}
 
@@ -172,4 +172,13 @@ func TestRevokingAnExpiredSessionKeepsTheUsage(t *testing.T) {
 	if len(f.events) != 1 {
 		t.Fatalf("SessionEnded = %d events, want 1", len(f.events))
 	}
+}
+
+// newSessionStore は、テストの利用者を保存したデータベースのセッションの保存先を返す。
+func newSessionStore(t *testing.T) *pgstore.SessionRepository {
+	t.Helper()
+	for _, user := range []string{"user", "user-1", "user-2", "user-3"} {
+		pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID(user))
+	}
+	return pgstore.NewSessionRepository(t)
 }
