@@ -13,11 +13,11 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/kernel"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -27,14 +27,16 @@ import (
 
 func seedSupervisionAgent(t *testing.T, repo agentports.AgentRepository, id, clientID string, kind idmdomain.AgentKind) {
 	t.Helper()
-	now := time.Now().UTC()
+	now, owner := time.Now().UTC(), pgstore.ID("owner_1")
+	pgstore.SeedUsers(t, kernel.DefaultTenantID, owner)
 	if err := repo.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
-		ID: id, TenantID: kernel.DefaultTenantID, Name: id, Kind: kind, OwnerUserID: "owner_1",
+		ID: id, TenantID: kernel.DefaultTenantID, Name: id, Kind: kind, OwnerUserID: owner,
 		Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	if clientID != "" {
+		pgstore.SeedClients(t, kernel.DefaultTenantID, clientID)
 		if _, err := repo.AddBinding(testing_tenant.Default(context.Background()), &agentdomain.AgentCredentialBinding{
 			AgentID: id, ClientID: clientID, CreatedAt: now,
 		}); err != nil {
@@ -64,16 +66,16 @@ func assertApprovalRequired(t *testing.T, issuer *recordingIssuer, events []spec
 func TestExchangeTokenRejectsSupervisedWorkloadAgent(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, nil)
-	deps.ClientRepo.(*oauth2memory.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
+	deps.ClientRepo.(*pgstore.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
 		ClientID: "agent-bound-client", ClientType: spec.ClientConfidential,
 		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, Scope: "read",
 		CreatedAt: time.Now().UTC(),
 	})
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	seedSupervisionAgent(t, agentRepo, "agent_1", "agent-bound-client", idmdomain.AgentKindSupervised)
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_1"), "agent-bound-client", idmdomain.AgentKindSupervised)
 	deps.AgentRepo = agentRepo
 	deps.WorkloadVerifier = fakeWorkloadVerifier{grant: &workloaddomain.WorkloadIdentityGrant{
-		AgentID: "agent_1", ClientID: "agent-bound-client",
+		AgentID: pgstore.ID("agent_1"), ClientID: "agent-bound-client",
 		TrustBundleID: "bundle_1", BindingID: "binding_1",
 	}}
 	var events []spec.DomainEvent
@@ -83,7 +85,7 @@ func TestExchangeTokenRejectsSupervisedWorkloadAgent(t *testing.T) {
 		ClientID: "client", SubjectToken: "external-svid",
 		SubjectTokenType: tokenTypeJWTURN, Resource: []string{"https://api.example"},
 	}, time.Now().UTC())
-	assertApprovalRequired(t, issuer, events, err, "agent_1")
+	assertApprovalRequired(t, issuer, events, err, pgstore.ID("agent_1"))
 }
 
 // 一つの承認は一つのトークンに対応し、派生トークンへは継承しない。
@@ -92,10 +94,10 @@ func TestExchangeTokenRejectsSupervisedWorkloadAgent(t *testing.T) {
 func TestExchangeTokenRejectsSupervisedSubjectAgent(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"approved": {Active: true, Sub: "agent-bound-client", Scope: "read write", AgentID: "agent_1"},
+		"approved": {Active: true, Sub: "agent-bound-client", Scope: "read write", AgentID: pgstore.ID("agent_1")},
 	})
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	seedSupervisionAgent(t, agentRepo, "agent_1", "agent-bound-client", idmdomain.AgentKindSupervised)
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_1"), "agent-bound-client", idmdomain.AgentKindSupervised)
 	deps.AgentRepo = agentRepo
 	var events []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
@@ -103,17 +105,17 @@ func TestExchangeTokenRejectsSupervisedSubjectAgent(t *testing.T) {
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "approved", Resource: []string{"https://api.example"},
 	}, time.Now().UTC())
-	assertApprovalRequired(t, issuer, events, err, "agent_1")
+	assertApprovalRequired(t, issuer, events, err, pgstore.ID("agent_1"))
 }
 
 //spec:covers EX-OAUTH2-050-01: 交換を行うクライアント自身が Supervised な Agent に束縛されているなら、利用者のトークンを代行する交換も unauthorized_client で拒否され、AgentApprovalRequired が残る。
 func TestExchangeTokenRejectsSupervisedActingClient(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read write"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read write"},
 	})
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	seedSupervisionAgent(t, agentRepo, "agent_2", "client", idmdomain.AgentKindSupervised)
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_2"), "client", idmdomain.AgentKindSupervised)
 	deps.AgentRepo = agentRepo
 	var events []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
@@ -121,21 +123,21 @@ func TestExchangeTokenRejectsSupervisedActingClient(t *testing.T) {
 	_, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://api.example"},
 	}, time.Now().UTC())
-	assertApprovalRequired(t, issuer, events, err, "agent_2")
+	assertApprovalRequired(t, issuer, events, err, pgstore.ID("agent_2"))
 }
 
 //spec:covers EX-OAUTH2-050-07: 交換に関与するどの Agent も autonomous なら交換は成立する。
 func TestExchangeTokenAllowsAutonomousAgents(t *testing.T) {
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "agent-bound-client", Scope: "read write", AgentID: "agent_1"},
+		"subj": {Active: true, Sub: "agent-bound-client", Scope: "read write", AgentID: pgstore.ID("agent_1")},
 	})
-	deps.ClientRepo.(*oauth2memory.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
+	deps.ClientRepo.(*pgstore.OAuth2ClientRepository).Seed(&oauthdomain.OAuth2Client{
 		ClientID: "agent-bound-client", ClientType: spec.ClientConfidential, Scope: "read write", CreatedAt: time.Now().UTC(),
 	})
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
-	seedSupervisionAgent(t, agentRepo, "agent_1", "agent-bound-client", idmdomain.AgentKindAutonomous)
-	seedSupervisionAgent(t, agentRepo, "agent_2", "client", idmdomain.AgentKindAutonomous)
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_1"), "agent-bound-client", idmdomain.AgentKindAutonomous)
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_2"), "client", idmdomain.AgentKindAutonomous)
 	deps.AgentRepo = agentRepo
 
 	if _, err := ExchangeToken(testing_tenant.Default(context.Background()), deps, ExchangeTokenInput{

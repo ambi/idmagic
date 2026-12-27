@@ -12,13 +12,12 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
-	logoutmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/db_memory"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -47,9 +46,9 @@ func (f *fakeTokenIssuer) IDTokenTTLSeconds() int     { return 3600 }
 
 type exchangeFixture struct {
 	deps         ExchangeCodeDeps
-	codeStore    *oauth2memory.AuthorizationCodeStore
-	refreshStore *oauth2memory.RefreshTokenStore
-	denylist     *oauth2memory.AccessTokenDenylist
+	codeStore    *pgstore.AuthorizationCodeStore
+	refreshStore *pgstore.RefreshTokenStore
+	denylist     *pgstore.AccessTokenDenylist
 	code         *oauthdomain.AuthorizationCodeRecord
 	issuer       *fakeTokenIssuer
 	events       *[]spec.DomainEvent
@@ -57,10 +56,10 @@ type exchangeFixture struct {
 
 func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	codeStore := oauth2memory.NewAuthorizationCodeStore()
-	refreshStore := oauth2memory.NewRefreshTokenStore()
+	clientRepo := pgstore.NewClientRepository(t)
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	codeStore := pgstore.NewAuthorizationCodeStore(t)
+	refreshStore := pgstore.NewRefreshTokenStore(t)
 	issuer := &fakeTokenIssuer{}
 
 	now := time.Now().UTC()
@@ -77,10 +76,12 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 	})
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user", PreferredUsername: "alice", PasswordHash: "hash",
+	if err := userRepo.Save(testing_tenant.Default(context.Background()), &userdomain.User{
+		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	verifier := "verifier-of-sufficient-length-ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 	sum := sha256.Sum256([]byte(verifier))
@@ -88,7 +89,7 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 		Code:                   "authorization-code",
 		AuthorizationRequestID: "00000000-0000-4000-8000-000000000001",
 		ClientID:               "client",
-		UserID:                 "user",
+		UserID:                 pgstore.ID("user"),
 		Scopes:                 scopes,
 		RedirectURI:            "https://client.example/cb",
 		CodeChallenge:          base64.RawURLEncoding.EncodeToString(sum[:]),
@@ -104,9 +105,9 @@ func newExchangeFixture(t *testing.T, scopes []string) exchangeFixture {
 	// 具体例が `Then` にイベントの発行を並べているので、fixture は発行されたイベントを
 	// 保持する。応答だけを読むと、失効の記録は残しつつ通知を出さない実装を見分けられない。
 	events := &[]spec.DomainEvent{}
-	denylist := oauth2memory.NewAccessTokenDenylist()
-	servers := oauth2memory.NewMcpResourceServerRepository()
-	servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: "https://mcp.example.com/tools", State: oauthdomain.McpResourceServerActive, DPoPRequired: new(false)})
+	denylist := pgstore.NewAccessTokenDenylist(t)
+	servers := pgstore.NewMcpResourceServerRepository(t)
+	servers.Seed(&oauthdomain.McpResourceServer{ID: pgstore.ID("tools"), Resource: "https://mcp.example.com/tools", State: oauthdomain.McpResourceServerActive, DPoPRequired: new(false)})
 	return exchangeFixture{
 		deps: ExchangeCodeDeps{
 			ClientRepo: clientRepo, UserRepo: userRepo, CodeStore: codeStore,
@@ -261,7 +262,7 @@ func TestExchangeCodeReplayRevokesRefreshFamily(t *testing.T) {
 		t.Fatal("refresh family was not revoked")
 	}
 	// 失効の一覧の期限が最初のアクセストークンの寿命の途中で切れると、失効が途中で外れる。
-	if revoked, err := f.denylist.IsRevoked(context.Background(), "jti-1", time.Now().Add(599*time.Second)); err != nil || !revoked {
+	if revoked, err := f.denylist.IsRevoked(testing_tenant.Default(context.Background()), "jti-1", time.Now().Add(599*time.Second)); err != nil || !revoked {
 		t.Fatalf("1 回目のアクセストークンが寿命の終わりまで失効していない: revoked=%v err=%v", revoked, err)
 	}
 	emitted := f.emitted()
@@ -405,7 +406,8 @@ func TestExchangeCodePropagatesSidToRefreshTokenAndIDToken(t *testing.T) {
 	f := newExchangeFixture(t, []string{"openid", "offline_access"})
 	sid := "10000000-0000-4000-8000-000000000001"
 	f.code.Sid = &sid
-	clientSessions := logoutmemory.NewClientSessionStore()
+	pgstore.SeedSessions(t, pgstore.DefaultTenant, f.code.UserID, sid)
+	clientSessions := pgstore.NewClientSessionStore(t)
 	f.deps.ClientSessionStore = clientSessions
 	if err := f.codeStore.Save(testing_tenant.Default(context.Background()), f.code); err != nil {
 		t.Fatal(err)

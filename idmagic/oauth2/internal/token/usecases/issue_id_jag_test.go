@@ -9,7 +9,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
@@ -23,8 +23,9 @@ import (
 const (
 	idJagAudience = "https://acme.chat.example/"
 	idJagResource = "https://api.chat.example/"
-	idJagUser     = "user-1"
 )
+
+var idJagUser = pgstore.ID("user-1")
 
 type stubAssertionVerifier struct {
 	assertion *oauthports.IDTokenAssertion
@@ -57,21 +58,22 @@ type idJagIssueFixture struct {
 func newIDJAGIssueFixture(t *testing.T) *idJagIssueFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	clients := oauth2memory.NewClientRepository()
+	now := time.Now().UTC()
+	clients := pgstore.NewClientRepository(t)
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "client", ClientType: spec.ClientConfidential, Scope: "openid", CreatedAt: time.Now().UTC()})
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "other-client", ClientType: spec.ClientConfidential, Scope: "openid", CreatedAt: time.Now().UTC()})
 	clients.Seed(&oauthdomain.OAuth2Client{ClientID: "public-client", ClientType: spec.ClientPublic, Scope: "openid", CreatedAt: time.Now().UTC()})
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	email := "user@example.com"
 	if err := users.Save(ctx, &userdomain.User{
-		ID: idJagUser, TenantID: kernel.DefaultTenantID, PreferredUsername: "user", Email: &email, EmailVerified: true,
+		ID: idJagUser, TenantID: kernel.DefaultTenantID, PreferredUsername: "user", CreatedAt: now, UpdatedAt: now, Email: &email, EmailVerified: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	policies := oauth2memory.NewCrossAppAccessPolicyRepository()
+	policies := pgstore.NewCrossAppAccessPolicyRepository(t)
 	if err := policies.CreateIssuePolicy(ctx, &oauthdomain.CrossAppAccessIssuePolicy{
-		TenantID: kernel.DefaultTenantID, ID: "p1", ClientID: "client", Audience: idJagAudience,
+		TenantID: kernel.DefaultTenantID, ID: pgstore.ID("p1"), ClientID: "client", Audience: idJagAudience,
 		RelyingPartyClientID: "chat-rp", TargetClientID: "f53f191f9311af35",
 		Resources: []string{idJagResource}, Scopes: []string{"chat.read", "chat.history"},
 		AuthorizationDetailTypes: []string{"chat_read"},
@@ -99,28 +101,30 @@ func (f *idJagIssueFixture) issue() (*ExchangeTokenResult, error) {
 
 //spec:covers REQ-OAUTH2-066, IDJAG-ISSUANCE: 許可された要求の ID-JAG のクレームと応答、部分集合のスコープ、詳細の絞り込み、監査
 func TestIssueIDJAG_REQ_OAUTH2_066(t *testing.T) {
-	f := newIDJAGIssueFixture(t)
-	f.in.Scope = "chat.read admin"
-	f.in.AuthorizationDetails = []spec.AuthorizationDetail{{Type: "chat_read"}, {Type: "secret"}}
-	res, err := f.issue()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.IssuedTokenType != "urn:ietf:params:oauth:token-type:id-jag" || res.TokenType != "N_A" || res.ExpiresIn != 300 || res.Scope != "chat.read" {
-		t.Fatalf("response = %+v", res)
-	}
-	got := f.signer.last
-	if got.Subject != idJagUser || got.Audience != idJagAudience || got.ClientID != "f53f191f9311af35" ||
-		len(got.Resources) != 1 || got.Resources[0] != idJagResource || got.AuthTime != 100 || got.SenderConstraint != nil || got.Email != "" {
-		t.Fatalf("ID-JAG input = %+v", got)
-	}
-	if len(got.AuthorizationDetails) != 1 || got.AuthorizationDetails[0].Type != "chat_read" {
-		t.Fatalf("details = %+v", got.AuthorizationDetails)
-	}
-	issued, ok := f.events[len(f.events)-1].(*oauthdomain.IdJagIssued)
-	if !ok || issued.Audience != idJagAudience || issued.ClientID != "client" {
-		t.Fatalf("events = %+v", f.events)
-	}
+	t.Run("scope and details are narrowed", func(t *testing.T) {
+		f := newIDJAGIssueFixture(t)
+		f.in.Scope = "chat.read admin"
+		f.in.AuthorizationDetails = []spec.AuthorizationDetail{{Type: "chat_read"}, {Type: "secret"}}
+		res, err := f.issue()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.IssuedTokenType != "urn:ietf:params:oauth:token-type:id-jag" || res.TokenType != "N_A" || res.ExpiresIn != 300 || res.Scope != "chat.read" {
+			t.Fatalf("response = %+v", res)
+		}
+		got := f.signer.last
+		if got.Subject != idJagUser || got.Audience != idJagAudience || got.ClientID != "f53f191f9311af35" ||
+			len(got.Resources) != 1 || got.Resources[0] != idJagResource || got.AuthTime != 100 || got.SenderConstraint != nil || got.Email != "" {
+			t.Fatalf("ID-JAG input = %+v", got)
+		}
+		if len(got.AuthorizationDetails) != 1 || got.AuthorizationDetails[0].Type != "chat_read" {
+			t.Fatalf("details = %+v", got.AuthorizationDetails)
+		}
+		issued, ok := f.events[len(f.events)-1].(*oauthdomain.IdJagIssued)
+		if !ok || issued.Audience != idJagAudience || issued.ClientID != "client" {
+			t.Fatalf("events = %+v", f.events)
+		}
+	})
 	t.Run("scope omitted grants the policy", func(t *testing.T) {
 		f := newIDJAGIssueFixture(t)
 		f.in.Scope = ""
@@ -225,9 +229,12 @@ func TestIssueIDJAGBinding_REQ_OAUTH2_068(t *testing.T) {
 func TestIssueIDJAGReleasesVerifiedEmailOnly_REQ_OAUTH2_066(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	f := newIDJAGIssueFixture(t)
-	policies := oauth2memory.NewCrossAppAccessPolicyRepository()
+	policies := pgstore.NewCrossAppAccessPolicyRepository(t)
+	if err := policies.DeleteIssuePolicy(ctx, kernel.DefaultTenantID, pgstore.ID("p1")); err != nil {
+		t.Fatal(err)
+	}
 	if err := policies.CreateIssuePolicy(ctx, &oauthdomain.CrossAppAccessIssuePolicy{
-		TenantID: kernel.DefaultTenantID, ID: "p1", ClientID: "client", Audience: idJagAudience, RelyingPartyClientID: "rp",
+		TenantID: kernel.DefaultTenantID, ID: pgstore.ID("p1"), ClientID: "client", Audience: idJagAudience, RelyingPartyClientID: "rp",
 		TargetClientID: "t", Resources: []string{idJagResource}, Scopes: []string{"chat.read"}, ReleaseEmail: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -260,15 +267,15 @@ func TestIssueIDJAGReleasesVerifiedEmailOnly_REQ_OAUTH2_066(t *testing.T) {
 func TestIDJAGChecksTheRequestingAgent_REQ_OAUTH2_067(t *testing.T) {
 	seedAgent := func(t *testing.T, clientID string, kind idmdomain.AgentKind) agentports.AgentRepository {
 		t.Helper()
-		agents := idmanagement.NewMemoryModule().AgentRepo
-		seedSupervisionAgent(t, agents, "agent_1", clientID, kind)
+		agents := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+		seedSupervisionAgent(t, agents, pgstore.ID("agent_1"), clientID, kind)
 		return agents
 	}
 	grant := func(t *testing.T, sub string, scopes ...string) oauthports.ConsentRepository {
 		t.Helper()
-		consents := oauth2memory.NewConsentRepository()
+		consents := pgstore.NewConsentRepository(t)
 		if err := consents.SaveAgentDelegation(testing_tenant.Default(context.Background()), kernel.DefaultTenantID, &oauthdomain.Consent{
-			UserID: sub, AgentID: "agent_1", Scopes: scopes, State: oauthdomain.ConsentGranted,
+			UserID: sub, AgentID: pgstore.ID("agent_1"), Scopes: scopes, State: oauthdomain.ConsentGranted,
 			GrantedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
 		}); err != nil {
 			t.Fatal(err)
@@ -288,7 +295,7 @@ func TestIDJAGChecksTheRequestingAgent_REQ_OAUTH2_067(t *testing.T) {
 	t.Run("issue refuses an agent without the grant", func(t *testing.T) {
 		f := newIDJAGIssueFixture(t)
 		f.deps.AgentRepo = seedAgent(t, "client", idmdomain.AgentKindAutonomous)
-		f.deps.Consents = oauth2memory.NewConsentRepository()
+		f.deps.Consents = pgstore.NewConsentRepository(t)
 		_, err := f.issue()
 		assertOAuthError(t, err, "access_denied")
 	})
@@ -303,7 +310,7 @@ func TestIDJAGChecksTheRequestingAgent_REQ_OAUTH2_067(t *testing.T) {
 	t.Run("redeem refuses a grant that lacks the scopes", func(t *testing.T) {
 		f := newIDJAGRedeemFixture(t)
 		f.deps.AgentRepo = seedAgent(t, redeemClient, idmdomain.AgentKindAutonomous)
-		f.deps.Consents = grant(t, "local-1", "chat.read")
+		f.deps.Consents = grant(t, pgstore.ID("local-1"), "chat.read")
 		_, err := f.redeem()
 		assertOAuthError(t, err, "access_denied")
 		if f.issuer.calls != 0 {
@@ -313,7 +320,7 @@ func TestIDJAGChecksTheRequestingAgent_REQ_OAUTH2_067(t *testing.T) {
 	t.Run("redeem accepts a grant with the scopes", func(t *testing.T) {
 		f := newIDJAGRedeemFixture(t)
 		f.deps.AgentRepo = seedAgent(t, redeemClient, idmdomain.AgentKindAutonomous)
-		f.deps.Consents = grant(t, "local-1", "chat.read", "chat.history")
+		f.deps.Consents = grant(t, pgstore.ID("local-1"), "chat.read", "chat.history")
 		if _, err := f.redeem(); err != nil {
 			t.Fatal(err)
 		}

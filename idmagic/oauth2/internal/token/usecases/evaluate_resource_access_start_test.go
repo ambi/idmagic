@@ -11,9 +11,9 @@ import (
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	approvalmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/db_memory"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	approvalports "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -40,7 +40,7 @@ func (r startRecipients) FindBySub(_ context.Context, sub string) (*userdomain.U
 type startFixture struct {
 	t        *testing.T
 	now      time.Time
-	store    *approvalmemory.ApprovalRequestStore
+	store    *pgstore.ApprovalRequestStore
 	notified *recordedNotifications
 	relation accessports.RelationDecision
 	servers  oauthports.McpResourceServerRepository
@@ -50,10 +50,11 @@ type startFixture struct {
 func newStartFixture(t *testing.T) *startFixture {
 	t.Helper()
 	f := &startFixture{
-		t: t, now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC), store: approvalmemory.NewApprovalRequestStore(),
+		t: t, now: time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC), store: pgstore.NewApprovalRequestStore(t),
 		notified: &recordedNotifications{}, relation: accessports.RelationDecision{Permitted: true},
 	}
 	f.servers = evalServer(t)
+	seedEvalParties(t)
 	return f
 }
 
@@ -75,7 +76,7 @@ func TestStartedApprovalKeepsToolName(t *testing.T) {
 
 func startUserToken() *oauthports.IntrospectionResult {
 	return &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-user", Sub: "alice", ClientID: "generic-client", Scope: "docs:read docs:write", Aud: []string{evalResource},
+		Active: true, JTI: "jti-user", Sub: evalAlice, ClientID: "generic-client", Scope: "docs:read docs:write", Aud: []string{evalResource},
 	}
 }
 
@@ -90,7 +91,7 @@ func (f *startFixture) deps(token *oauthports.IntrospectionResult) ResourceAcces
 	return ResourceAccessDeps{
 		Servers: f.servers, Tokens: evalTokens{result: token}, Relations: &evalRelations{decision: f.relation},
 		Approvals: f.store, Notifier: f.notified, ApprovalURL: startApprovalURL,
-		Recipients: startRecipients{"alice": {ID: "alice", TenantID: evalTenant, PreferredUsername: "alice", Email: &email}},
+		Recipients: startRecipients{evalAlice: {ID: evalAlice, TenantID: evalTenant, PreferredUsername: "alice", Email: &email}},
 		Emit:       func(event spec.DomainEvent) { f.events = append(f.events, event) },
 	}
 }
@@ -115,7 +116,7 @@ func (f *startFixture) stored(id string) *approvaldomain.ApprovalRequest {
 
 func (f *startFixture) decide(id string, event spec.ApprovalRequestEvent) {
 	f.t.Helper()
-	if decided, err := f.store.Decide(evalTenantContext(), id, "alice", event, f.now); err != nil || decided == nil {
+	if decided, err := f.store.Decide(evalTenantContext(), id, evalAlice, event, f.now); err != nil || decided == nil {
 		f.t.Fatalf("decide: %v %v", decided, err)
 	}
 }
@@ -148,8 +149,8 @@ func TestEvaluationStartsAnApprovalAndPermitsItsReferenceOnce(t *testing.T) {
 		Type: oauthdomain.ApprovedOperationDetailType, Locations: []string{evalResource}, Actions: []string{spec.RelationMcpInvoke}, Identifier: "d1",
 		Fields: map[string]any{"amount": float64(100)},
 	}
-	if rec.State != spec.ApprovalPending || rec.UserID != "alice" || rec.ClientID != "generic-client" || rec.AgentID != nil ||
-		!rec.InitiatedByResourceServer() || rec.ResourceServerID == nil || *rec.ResourceServerID != "rs-1" ||
+	if rec.State != spec.ApprovalPending || rec.UserID != evalAlice || rec.ClientID != "generic-client" || rec.AgentID != nil ||
+		!rec.InitiatedByResourceServer() || rec.ResourceServerID == nil || *rec.ResourceServerID != evalServerID ||
 		len(rec.Scopes) != 0 || rec.BindingMessage != nil || rec.AuthReqIDHash != "" ||
 		len(rec.AuthorizationDetails) != 1 || !equalDetail(rec.AuthorizationDetails[0], wantDetail) {
 		t.Fatalf("stored approval=%+v", rec)
@@ -215,6 +216,9 @@ func TestApprovalReferencesOnlyTheirOwnStartedApproval(t *testing.T) {
 		if mutate != nil {
 			rec := f.stored(id)
 			mutate(rec)
+			if err := f.store.DeleteAllForSub(evalTenantContext(), evalAlice); err != nil {
+				t.Fatal(err)
+			}
 			if err := f.store.Save(evalTenantContext(), rec); err != nil {
 				t.Fatal(err)
 			}
@@ -230,7 +234,7 @@ func TestApprovalReferencesOnlyTheirOwnStartedApproval(t *testing.T) {
 		// restarts は、起票を求めた参照が新しい承認リクエストを起票することを表す。
 		restarts bool
 	}{
-		{name: "他人のトークン", token: func(r *oauthports.IntrospectionResult) { r.Sub = "mallory" }, reason: oauthdomain.ReasonApprovalPending, restarts: true},
+		{name: "他人のトークン", token: func(r *oauthports.IntrospectionResult) { r.Sub = pgstore.ID("mallory") }, reason: oauthdomain.ReasonApprovalPending, restarts: true},
 		{name: "別のクライアント", token: func(r *oauthports.IntrospectionResult) { r.ClientID = "other-client" }, reason: oauthdomain.ReasonApprovalPending, restarts: true},
 		{name: "別の Agent", token: func(r *oauthports.IntrospectionResult) { r.AgentID = "A9" }, reason: oauthdomain.ReasonApprovalPending, restarts: true},
 		{name: "別の登録の起票", mutate: func(r *approvaldomain.ApprovalRequest) { other := "rs-2"; r.ResourceServerID = &other }, reason: oauthdomain.ReasonApprovalPending, restarts: true},
@@ -315,7 +319,7 @@ func TestApprovalStartIsLimitedToMissingApprovals(t *testing.T) {
 }
 
 type failingStartStore struct {
-	*approvalmemory.ApprovalRequestStore
+	*pgstore.ApprovalRequestStore
 }
 
 func (failingStartStore) StartForResourceServer(context.Context, *approvaldomain.ApprovalRequest, int, time.Time) (*approvaldomain.ApprovalRequest, approvalports.StartOutcome, error) {

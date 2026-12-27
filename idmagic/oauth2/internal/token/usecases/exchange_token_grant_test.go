@@ -7,7 +7,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/kernel"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -30,10 +30,8 @@ func newGrantCase(t *testing.T, subject *oauthports.IntrospectionResult) *grantC
 	subject.Aud = []string{"https://api.example"}
 	subject.Scope = "read"
 	deps := newExchangeTokenDeps(t, &recordingIssuer{}, map[string]*oauthports.IntrospectionResult{"subj": subject})
-	servers := oauth2memory.NewMcpResourceServerRepository()
-	if err := servers.Save(context.Background(), &oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: "rs-api-example", Resource: "https://api.example", Name: "API", State: oauthdomain.McpResourceServerActive, Scopes: []string{"read"}, ClientID: "client", Downstream: &oauthdomain.McpDownstream{Resource: "https://downstream.example", Scopes: []string{"read"}}}); err != nil {
-		t.Fatal(err)
-	}
+	servers := pgstore.NewMcpResourceServerRepository(t)
+	servers.Seed(&oauthdomain.McpResourceServer{TenantID: kernel.DefaultTenantID, ID: pgstore.ID("rs-api-example"), Resource: "https://api.example", Name: "API", State: oauthdomain.McpResourceServerActive, Scopes: []string{"read"}, ClientID: "client", Downstream: &oauthdomain.McpDownstream{Resource: "https://downstream.example", Scopes: []string{"read"}}})
 	deps.McpResourceServerRepo, deps.Narrower = servers, narrowerFor(servers)
 	c := &grantCase{deps: deps, now: now, input: ExchangeTokenInput{
 		ClientID: "client", SubjectToken: "subj", Resource: []string{"https://downstream.example"}, ProofJKT: "gateway-key",
@@ -53,7 +51,7 @@ func requireOAuthCode(t *testing.T, err error, code string) {
 }
 
 func dpopSubject() *oauthports.IntrospectionResult {
-	return &oauthports.IntrospectionResult{Sub: "user-1", ClientID: "agent-client", Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: "agent-key"}}
+	return &oauthports.IntrospectionResult{Sub: pgstore.ID("user-1"), ClientID: "agent-client", Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: "agent-key"}}
 }
 
 //spec:covers REQ-OAUTH2-056, REQ-OAUTH2-048: 登録の交換先への交換は示した鍵へ束縛し、元のクライアントを act の内側に残し、有効期間を 60 秒にする
@@ -111,7 +109,7 @@ func TestGatewayExchangeRejectsOtherRegisteredDestinations(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-056: mTLS に束縛した subject_token も、登録の交換先への交換では示した証明書へ束縛する
 func TestGrantRebindsAnMTLSSubject(t *testing.T) {
-	c := newGrantCase(t, &oauthports.IntrospectionResult{Sub: "user-1", Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "agent-cert"}})
+	c := newGrantCase(t, &oauthports.IntrospectionResult{Sub: pgstore.ID("user-1"), Scope: "read", SenderConstraint: &oauthdomain.SenderConstraint{Type: spec.SenderConstraintMTLS, X5TS256: "agent-cert"}})
 	c.input.ProofJKT, c.input.ProofX5TS256 = "", "gateway-cert"
 	if _, err := c.exchange(); err != nil {
 		t.Fatal(err)
@@ -164,7 +162,7 @@ func TestGrantRequiresTheUsersDelegation(t *testing.T) {
 	subject.AgentID = "A1"
 	c := newGrantCase(t, subject)
 	c.deps.AgentRepo = nil
-	c.deps.Consents = oauth2memory.NewConsentRepository()
+	c.deps.Consents = pgstore.NewConsentRepository(t)
 	_, err := c.exchange()
 	requireOAuthCode(t, err, "invalid_grant")
 	if c.deps.TokenIssuer.(*recordingIssuer).calls != 0 {

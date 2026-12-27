@@ -9,21 +9,21 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixture {
 	t.Helper()
-	clientRepo := oauth2memory.NewClientRepository()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	refreshStore := oauth2memory.NewRefreshTokenStore()
+	clientRepo := pgstore.NewClientRepository(t)
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	refreshStore := pgstore.NewRefreshTokenStore(t)
 	issuer := &fakeTokenIssuer{}
 	now := time.Now().UTC()
 
@@ -37,21 +37,24 @@ func newRefreshFixtureWithResource(t *testing.T, resource *string) refreshFixtur
 		FapiProfile:             oauthdomain.FapiNone,
 		CreatedAt:               now,
 	})
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user", PreferredUsername: "alice", PasswordHash: "hash",
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: pgstore.DefaultTenant, ID: pgstore.ID("user"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
-	gen, err := oauthdomain.GenerateInitialRefreshToken("client", "user", []string{"openid", "offline_access"}, nil, nil, resource, now, entropy.Crypto())
+	gen, err := oauthdomain.GenerateInitialRefreshToken("client", pgstore.ID("user"), []string{"openid", "offline_access"}, nil, nil, resource, now, entropy.Crypto())
 	if err != nil {
 		t.Fatal(err)
 	}
+	gen.Record.TenantID = pgstore.DefaultTenant
 	if err := refreshStore.Save(testing_tenant.Default(context.Background()), gen.Record); err != nil {
 		t.Fatal(err)
 	}
-	servers := oauth2memory.NewMcpResourceServerRepository()
+	servers := pgstore.NewMcpResourceServerRepository(t)
 	if resource != nil {
-		servers.Seed(&oauthdomain.McpResourceServer{ID: "tools", Resource: *resource, State: oauthdomain.McpResourceServerActive, DPoPRequired: new(false)})
+		servers.Seed(&oauthdomain.McpResourceServer{ID: pgstore.ID("tools"), Resource: *resource, State: oauthdomain.McpResourceServerActive, DPoPRequired: new(false)})
 	}
 
 	return refreshFixture{

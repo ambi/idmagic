@@ -6,7 +6,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -23,7 +23,7 @@ func TestDelegationModeAgreesBetweenAuditAndIntrospection(t *testing.T) {
 	var events []spec.DomainEvent
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
-		"subj": {Active: true, Sub: "user-1", Scope: "read"},
+		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read"},
 	})
 	deps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
 	if _, err := ExchangeToken(ctx, deps, ExchangeTokenInput{
@@ -48,7 +48,7 @@ func TestDelegationModeAgreesBetweenAuditAndIntrospection(t *testing.T) {
 		Introspector: &fakeIntrospector{result: &oauthports.IntrospectionResult{
 			Active: true, Sub: issued.Sub, ClientID: issued.Client.ClientID, Act: issued.Act,
 		}},
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 	}
 	resp, err := IntrospectToken(ctx, introspectDeps, IntrospectInput{
 		Token: "exchanged-access-token", TokenTypeHint: "access_token",
@@ -72,7 +72,7 @@ func TestIntrospectionReportsAutonomousForAgentTokens(t *testing.T) {
 			Active: true, Sub: "agent-client", ClientID: "agent-client",
 			PrincipalType: oauthdomain.PrincipalTypeAgent, AgentID: "agent-1",
 		}},
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 	}
 	resp, err := IntrospectToken(ctx, deps, IntrospectInput{Token: "t", TokenTypeHint: "access_token"}, time.Now().UTC())
 	if err != nil {
@@ -92,7 +92,7 @@ func TestIntrospectionReportsDirectAccessForUserTokens(t *testing.T) {
 		Introspector: &fakeIntrospector{result: &oauthports.IntrospectionResult{
 			Active: true, Sub: "user-alice", ClientID: "portal", Scope: "openid",
 		}},
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 	}
 	resp, err := IntrospectToken(ctx, deps, IntrospectInput{Token: "t", TokenTypeHint: "access_token"}, time.Now().UTC())
 	if err != nil {
@@ -109,7 +109,7 @@ func TestIntrospectionOmitsDelegationModeForInactiveTokens(t *testing.T) {
 	ctx := tenantContext()
 	deps := IntrospectDeps{
 		Introspector: &fakeIntrospector{result: &oauthports.IntrospectionResult{Active: false}},
-		RefreshStore: memory.NewRefreshTokenStore(),
+		RefreshStore: pgstore.NewRefreshTokenStore(t),
 	}
 	resp, err := IntrospectToken(ctx, deps, IntrospectInput{Token: "t", TokenTypeHint: "access_token"}, time.Now().UTC())
 	if err != nil {
