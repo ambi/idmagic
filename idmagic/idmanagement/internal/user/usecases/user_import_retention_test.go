@@ -9,9 +9,8 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -22,9 +21,9 @@ func TestUserImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 	ctx := importPlannerContext()
 	created := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	boundary := created.Add(30 * 24 * time.Hour)
-	artifacts := idmmemory.NewCSVArtifactStore()
+	artifacts := pgstore.NewCSVArtifactStore(t)
 	repo := jobs.NewJobRepository()
-	deps := UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(repo)}
+	deps := UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(t, repo)}
 	preview, err := StartUserImportPreview(ctx, deps, "admin", strings.NewReader("preferred_username\nalice\n"), created)
 	if err != nil {
 		t.Fatal(err)
@@ -46,15 +45,15 @@ func TestUserImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 	if _, err := StartUserImportApply(ctx, deps, "admin", preview.ID, boundary.Add(time.Microsecond)); !errors.Is(err, ErrUserImportDigestMismatch) {
 		t.Errorf("期限超過の適用を受け付けた: %v", err)
 	}
-	queued, err := repo.ListByTenantAndKinds(ctx, "acme", []jobsdomain.JobKind{jobsdomain.KindUserImportApply}, 0)
+	queued, err := repo.ListByTenantAndKinds(ctx, pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindUserImportApply}, 0)
 	if err != nil || len(queued) != 1 {
 		t.Fatalf("適用ジョブ=%v err=%v", queued, err)
 	}
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	committer := &importRowCommitter{}
 	_, err = UserImportJobHandler(UserImportJobDeps{
 		Artifacts: artifacts, Jobs: repo, Now: func() time.Time { return boundary.Add(time.Second) },
-		Apply: UserImportApplyDeps{Plan: importPlannerDeps(users, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(users), Emit: discardImportEvents},
+		Apply: UserImportApplyDeps{Plan: importPlannerDeps(users, perUserImportOwnershipGuard{}), Committer: committer, PasswordHasher: importTestHasher{}, DynamicGroups: importDynamicGroups(t, users), Emit: discardImportEvents},
 	}, UserImportModeApply)(ctx, apply)
 	if err == nil || len(committer.mutations) != 0 {
 		t.Fatalf("期限切れの適用: err=%v mutations=%d", err, len(committer.mutations))
@@ -66,7 +65,7 @@ func TestUserImportStopsPlanningAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(importPlannerContext())
 	defer cancel()
 	rows := 0
-	_, err := PlanUserImport(ctx, importPlannerDeps(usermemory.NewUserRepository(), perUserImportOwnershipGuard{}), strings.NewReader("preferred_username\nalice\nbob\n"), idmdomain.DefaultCSVTransferPolicy(), func(_ userdomain.UserImportRowPlan) error {
+	_, err := PlanUserImport(ctx, importPlannerDeps(pgstore.NewUserRepository(t), perUserImportOwnershipGuard{}), strings.NewReader("preferred_username\nalice\nbob\n"), idmdomain.DefaultCSVTransferPolicy(), func(_ userdomain.UserImportRowPlan) error {
 		rows++
 		cancel()
 		return nil
@@ -80,21 +79,21 @@ func TestUserImportStopsPlanningAfterCancellation(t *testing.T) {
 func TestUserImportExpiredPreviewCreatesNoResult(t *testing.T) {
 	ctx := importPlannerContext()
 	created := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
-	store := idmmemory.NewCSVArtifactStore()
+	store := pgstore.NewCSVArtifactStore(t)
 	repo := jobs.NewJobRepository()
-	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: store, Jobs: repo, Enqueuer: testJobEnqueuer(repo)}, "admin", strings.NewReader("preferred_username\nalice\n"), created)
+	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: store, Jobs: repo, Enqueuer: testJobEnqueuer(t, repo)}, "admin", strings.NewReader("preferred_username\nalice\n"), created)
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := store.CSVArtifactUsage(ctx, "acme")
+	before, err := store.CSVArtifactUsage(ctx, pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = UserImportJobHandler(UserImportJobDeps{Artifacts: store, Jobs: repo, Plan: importPlannerDeps(usermemory.NewUserRepository(), perUserImportOwnershipGuard{}), Now: func() time.Time { return created.Add(idmusecases.CSVArtifactRetention + time.Second) }}, UserImportModePreview)(ctx, job)
+	_, err = UserImportJobHandler(UserImportJobDeps{Artifacts: store, Jobs: repo, Plan: importPlannerDeps(pgstore.NewUserRepository(t), perUserImportOwnershipGuard{}), Now: func() time.Time { return created.Add(idmusecases.CSVArtifactRetention + time.Second) }}, UserImportModePreview)(ctx, job)
 	if err == nil {
 		t.Fatal("期限切れのプレビューが成功した")
 	}
-	after, err := store.CSVArtifactUsage(ctx, "acme")
+	after, err := store.CSVArtifactUsage(ctx, pgstore.ID("acme"))
 	if err != nil || before != after {
 		t.Fatalf("usage=%d -> %d err=%v", before, after, err)
 	}

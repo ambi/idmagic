@@ -13,7 +13,7 @@ import (
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -45,7 +45,7 @@ func (g perUserImportOwnershipGuard) SourceManagedUserIDs(_ context.Context, _ s
 }
 
 func importPlannerContext() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, "", "")
 }
 
 func importPlannerUser(id, username string) *userdomain.User {
@@ -53,7 +53,7 @@ func importPlannerUser(id, username string) *userdomain.User {
 	email := username + "@example.com"
 	department := "Old"
 	return &userdomain.User{
-		ID: id, TenantID: "acme", PreferredUsername: username, PasswordHash: "hash",
+		ID: id, TenantID: pgstore.ID("acme"), PreferredUsername: username, PasswordHash: "hash",
 		Email: &email, Roles: []string{"support"},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		Attributes: map[string]userdomain.AttributeValue{
@@ -63,7 +63,7 @@ func importPlannerUser(id, username string) *userdomain.User {
 	}
 }
 
-func importPlannerDeps(repo *usermemory.UserRepository, guard perUserImportOwnershipGuard) UserImportPlanDeps {
+func importPlannerDeps(repo *pgstore.UserRepository, guard perUserImportOwnershipGuard) UserImportPlanDeps {
 	return UserImportPlanDeps{
 		UserRepo: repo,
 		SchemaReader: importSchemaReader{defs: []userdomain.UserAttributeDef{{
@@ -86,16 +86,16 @@ func planUserImportForTest(ctx context.Context, deps UserImportPlanDeps, input s
 
 // scenario: 管理者はエクスポートしたユーザー CSV を安全に再適用できる
 func TestPlanUserImportCreateUpdateUnchangedAndFieldPresence(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	alice := importPlannerUser("user-alice", "alice")
-	charlie := importPlannerUser("user-charlie", "charlie")
+	repo := pgstore.NewUserRepository(t)
+	alice := importPlannerUser(pgstore.ID("user-alice"), "alice")
+	charlie := importPlannerUser(pgstore.ID("user-charlie"), "charlie")
 	repo.Seed(alice)
 	repo.Seed(charlie)
 
 	csv := "id,preferred_username,email,required_actions,attr:department\n" +
-		"user-alice,alice,,update_password,Engineering\n" +
+		pgstore.ID("user-alice") + ",alice,,update_password,Engineering\n" +
 		",bob,bob@example.com,,Sales\n" +
-		"user-charlie,charlie,charlie@example.com,,Old\n"
+		pgstore.ID("user-charlie") + ",charlie,charlie@example.com,,Old\n"
 	plan, err := planUserImportForTest(importPlannerContext(), importPlannerDeps(repo, perUserImportOwnershipGuard{}), csv)
 	if err != nil {
 		t.Fatal(err)
@@ -120,9 +120,9 @@ func TestPlanUserImportCreateUpdateUnchangedAndFieldPresence(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-056: 計画器がユーザー名を大文字と小文字を区別せずに照合して重複を判定し、行の対象でない User と同じメールアドレスの行を email_taken、前の行と同じメールアドレスの行を duplicate_email で rejected にすること。
 func TestPlanUserImportRejectsDuplicateEmails(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice"))
-	repo.Seed(importPlannerUser("user-bob", "bob"))
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
+	repo.Seed(importPlannerUser(pgstore.ID("user-bob"), "bob"))
 	csv := "preferred_username,email\n" +
 		"carol,ALICE@example.com\n" + // ほかの User のメールアドレス
 		"dave,dave@example.com\n" +
@@ -159,8 +159,8 @@ func TestPlanUserImportRejectsDuplicateEmails(t *testing.T) {
 			t.Fatalf("row[%d] action=%s code=%q, want %s %q", i, row.Action, code, w.action, w.code)
 		}
 	}
-	if bob := plan.Rows[4]; bob.Before == nil || bob.Before.ID != "user-bob" || bob.User.PreferredUsername != "Bob" {
-		t.Fatalf("Bob row=%+v, want an update of user-bob to the new spelling", bob)
+	if bob := plan.Rows[4]; bob.Before == nil || bob.Before.ID != pgstore.ID("user-bob") || bob.User.PreferredUsername != "Bob" {
+		t.Fatalf("Bob row=%+v, want an update of "+pgstore.ID("user-bob")+" to the new spelling", bob)
 	}
 }
 
@@ -169,13 +169,13 @@ func TestPlanUserImportRejectsDuplicateEmails(t *testing.T) {
 //
 //spec:covers EX-IDMANAGEMENT-004-04: id と preferred_username が別の User を指す行、識別子を 1 つも持たない行が、それぞれ安定コードで rejected になること。
 func TestPlanUserImportRejectsIdentifierMismatchInvalidTypesAndMissingIdentifier(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice"))
-	repo.Seed(importPlannerUser("user-bob", "bob"))
-	repo.Seed(importPlannerUser("user-carol", "carol"))
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
+	repo.Seed(importPlannerUser(pgstore.ID("user-bob"), "bob"))
+	repo.Seed(importPlannerUser(pgstore.ID("user-carol"), "carol"))
 	csv := "id,preferred_username,email_verified,attr:department\n" +
-		"user-alice,bob,true,Engineering\n" +
-		"user-carol,carol,TRUE,Engineering\n" +
+		pgstore.ID("user-alice") + ",bob,true,Engineering\n" +
+		pgstore.ID("user-carol") + ",carol,TRUE,Engineering\n" +
 		",,,Engineering\n"
 
 	plan, err := planUserImportForTest(importPlannerContext(), importPlannerDeps(repo, perUserImportOwnershipGuard{}), csv)
@@ -199,18 +199,18 @@ func TestPlanUserImportRejectsIdentifierMismatchInvalidTypesAndMissingIdentifier
 //spec:covers EX-IDMANAGEMENT-004-07: 外部の取り込み元が管理する User への行が source_managed で rejected になり、その User が変更されないこと。
 func TestPlanUserImportFailsClosedForSourceManagedUsers(t *testing.T) {
 	for name, guard := range map[string]perUserImportOwnershipGuard{
-		"managed":       {managed: map[string]bool{"user-alice": true}},
+		"managed":       {managed: map[string]bool{pgstore.ID("user-alice"): true}},
 		"guard failure": {err: errors.New("source unavailable")},
 		"missing guard": {},
 	} {
 		t.Run(name, func(t *testing.T) {
-			repo := usermemory.NewUserRepository()
-			repo.Seed(importPlannerUser("user-alice", "alice"))
+			repo := pgstore.NewUserRepository(t)
+			repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
 			deps := importPlannerDeps(repo, guard)
 			if name == "missing guard" {
 				deps.OwnershipGuard = nil
 			}
-			plan, err := planUserImportForTest(importPlannerContext(), deps, "id,email\nuser-alice,new@example.com\n")
+			plan, err := planUserImportForTest(importPlannerContext(), deps, "id,email\n"+pgstore.ID("user-alice")+",new@example.com\n")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -218,7 +218,7 @@ func TestPlanUserImportFailsClosedForSourceManagedUsers(t *testing.T) {
 				t.Fatalf("plan=%+v", plan)
 			}
 			// 具体例は「`User` は変更されない」まで言う。計画は保存層を動かさない。
-			stored, err := repo.FindBySub(importPlannerContext(), "user-alice")
+			stored, err := repo.FindBySub(importPlannerContext(), pgstore.ID("user-alice"))
 			if err != nil || stored == nil {
 				t.Fatalf("FindBySub=(%+v,%v)", stored, err)
 			}
@@ -234,11 +234,11 @@ func TestPlanUserImportFailsClosedForSourceManagedUsers(t *testing.T) {
 //
 //spec:covers EX-IDMANAGEMENT-004-06: プレビュー後に User の状態が別の操作で変わったとき、適用が古い計画を実行せず現在状態から再判定すること。
 func TestPlanUserImportReplansAgainstCurrentRepositoryState(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	alice := importPlannerUser("user-alice", "alice")
+	repo := pgstore.NewUserRepository(t)
+	alice := importPlannerUser(pgstore.ID("user-alice"), "alice")
 	repo.Seed(alice)
 	deps := importPlannerDeps(repo, perUserImportOwnershipGuard{})
-	csv := "id,email\nuser-alice,new@example.com\n"
+	csv := "id,email\n" + pgstore.ID("user-alice") + ",new@example.com\n"
 
 	preview, err := planUserImportForTest(importPlannerContext(), deps, csv)
 	if err != nil || countImportRows(preview, userdomain.UserImportUpdate) != 1 {
@@ -265,16 +265,16 @@ func TestPlanUserImportReplansAgainstCurrentRepositoryState(t *testing.T) {
 //
 //spec:covers EX-IDMANAGEMENT-032-06, EX-IDMANAGEMENT-032-08: 制御面テナント以外のテナントの行が `system_admin` を新しく加えると `roles` 列を指す invalid_roles で rejected になり、その User は変更されないこと。既に `system_admin` を持つ User の行が同じ値を再送すると unchanged になること。
 func TestPlanUserImportRefusesTheReservedRoleButKeepsAStoredOne(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	alice := importPlannerUser("user-alice", "alice")
-	legacy := importPlannerUser("user-legacy", "legacy")
+	repo := pgstore.NewUserRepository(t)
+	alice := importPlannerUser(pgstore.ID("user-alice"), "alice")
+	legacy := importPlannerUser(pgstore.ID("user-legacy"), "legacy")
 	legacy.Roles = []string{"system_admin"}
 	repo.Seed(alice)
 	repo.Seed(legacy)
 
 	csv := "id,preferred_username,roles\n" +
-		"user-alice,alice,system_admin\n" +
-		"user-legacy,legacy,system_admin\n"
+		pgstore.ID("user-alice") + ",alice,system_admin\n" +
+		pgstore.ID("user-legacy") + ",legacy,system_admin\n"
 	plan, err := planUserImportForTest(
 		importPlannerContext(), importPlannerDeps(repo, perUserImportOwnershipGuard{}), csv,
 	)
@@ -296,7 +296,7 @@ func TestPlanUserImportRefusesTheReservedRoleButKeepsAStoredOne(t *testing.T) {
 		t.Fatalf("拒否された行が User を載せている: %+v", refused.User)
 	}
 	// 保存層の User は計画では変わらない。プレビューは読み取りだけの計画である。
-	if stored, err := repo.FindBySub(importPlannerContext(), "user-alice"); err != nil {
+	if stored, err := repo.FindBySub(importPlannerContext(), pgstore.ID("user-alice")); err != nil {
 		t.Fatal(err)
 	} else if slices.Contains(stored.Roles, "system_admin") {
 		t.Fatalf("プレビューが User を変更した: roles=%v", stored.Roles)

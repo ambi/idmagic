@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -23,14 +23,14 @@ import (
 
 func accountTestDeps(t *testing.T) (context.Context, userusecases.AccountProfileDeps, *userdomain.User) {
 	t.Helper()
-	userRepo := usermemory.NewUserRepository()
-	schemaRepo := usermemory.NewTenantUserAttributeSchemaRepository()
+	userRepo := pgstore.NewUserRepository(t)
+	schemaRepo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	adminDeps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo, AttrSchemaRepo: schemaRepo,
-		PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHasher: testing_passwords.NewHasher(), PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 		Emit: func(spec.DomainEvent) error { return nil },
 	}
 	ctx := testing_tenant.Default(context.Background())

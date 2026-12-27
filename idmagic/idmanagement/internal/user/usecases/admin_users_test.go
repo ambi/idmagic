@@ -12,6 +12,8 @@ import (
 	idmtestcontract "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_contract"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -21,7 +23,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -39,8 +40,8 @@ import (
 //spec:covers REQ-IDMANAGEMENT-010: 無効化した User の再有効化で、保存された状態が Active に戻り UserEnabled が発行されること。
 func TestCreateUpdateAndDisableUser(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
-	historyRepo := authentication.NewMemoryModule(nil).PasswordHistoryRepo
+	userRepo := pgstore.NewUserRepository(t)
+	historyRepo := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	hasher := testing_passwords.NewHasher()
 	var events []spec.DomainEvent
 	deps := userusecases.AdminUserDeps{
@@ -115,10 +116,10 @@ func TestCreateUpdateAndDisableUser(t *testing.T) {
 // 具体例ごとに 1 つだけ外す。userLimit が 0 なら上限を設定しない。
 func federatedProvisioningDeps(
 	ctx context.Context, t *testing.T, userLimit int,
-) (userusecases.AdminUserDeps, *usermemory.UserRepository, *[]spec.DomainEvent) {
+) (userusecases.AdminUserDeps, *pgstore.UserRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := usermemory.NewUserRepository()
-	schemaRepo := usermemory.NewTenantUserAttributeSchemaRepository()
+	userRepo := pgstore.NewUserRepository(t)                        //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
+	schemaRepo := pgstore.NewTenantUserAttributeSchemaRepository(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 	if err := schemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
@@ -127,7 +128,7 @@ func federatedProvisioningDeps(
 	}); err != nil {
 		t.Fatalf("Save schema: %v", err)
 	}
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t)) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 	if userLimit > 0 {
 		if err := quotaRepo.SetQuota(
 			ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Users: &userLimit},
@@ -336,13 +337,13 @@ func eventTypes(events []spec.DomainEvent) []string {
 
 func TestUpdateUserExtraFieldsAndNoop(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	deps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 	}
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
 	user, err := userusecases.CreateUser(ctx, deps, userusecases.CreateUserInput{
@@ -393,10 +394,10 @@ func TestUpdateUserExtraFieldsAndNoop(t *testing.T) {
 }
 
 func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	repo.Seed(&userdomain.User{
-		ID: "existing", PreferredUsername: "bob", PasswordHash: "hash",
+		ID: pgstore.ID("existing"), PreferredUsername: "bob", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	_, err := userusecases.CreateUser(testing_tenant.Default(context.Background()), userusecases.AdminUserDeps{
@@ -404,7 +405,7 @@ func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                repo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 	}, userusecases.CreateUserInput{
 		PreferredUsername: "bob", Password: "initial-password-9182",
 	})
@@ -418,8 +419,8 @@ func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
 // (docs/modules/tenancy/), applied to the users resource.
 func TestCreateUser_rejectsWhenHardQuotaExceeded(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	repo := usermemory.NewUserRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	repo := pgstore.NewUserRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
 	limit := 1
 	if err := quotaRepo.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Users: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
@@ -429,7 +430,7 @@ func TestCreateUser_rejectsWhenHardQuotaExceeded(t *testing.T) {
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                repo, PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 		QuotaRepo:           quotaRepo,
 	}
 	now := time.Now().UTC()
@@ -458,9 +459,9 @@ func TestCreateUser_rejectsWhenHardQuotaExceeded(t *testing.T) {
 // limit succeeds.
 func TestDeleteUser_decrementsQuotaUsage(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	repo := usermemory.NewUserRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
-	authenticationModule := authentication.NewMemoryModule(nil)
+	repo := pgstore.NewUserRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
+	authenticationModule := authentication.NewPostgresModule(pgstore.DB(t), nil, nil)
 	limit := 1
 	if err := quotaRepo.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Users: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
@@ -494,13 +495,13 @@ func TestDeleteUser_decrementsQuotaUsage(t *testing.T) {
 
 func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
-	historyRepo := authentication.NewMemoryModule(nil).PasswordHistoryRepo
-	consentRepo := oauth2.NewMemoryModule().ConsentRepo
-	refreshStore := oauth2.NewMemoryModule().RefreshStore
-	deviceStore := oauth2.NewMemoryModule().DeviceCodeStore
-	sessionStore := authentication.NewMemoryModule(nil).SessionStore
-	mfaRepo := authentication.NewMemoryModule(nil).MfaFactorRepo
+	userRepo := pgstore.NewUserRepository(t)
+	historyRepo := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
+	consentRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo
+	refreshStore := oauth2.NewPostgresModule(pgstore.DB(t)).RefreshStore
+	deviceStore := oauth2.NewPostgresModule(pgstore.DB(t)).DeviceCodeStore
+	sessionStore := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).SessionStore
+	mfaRepo := authentication.NewPostgresModule(pgstore.DB(t), plainCipher{}, nil).MfaFactorRepo
 	hasher := testing_passwords.NewHasher()
 	var events []spec.DomainEvent
 	deps := userusecases.AdminUserDeps{
@@ -522,26 +523,35 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Seed cascade artifacts.
-	_ = consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-a")
+	if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: user.ID, ClientID: "client-a",
 		Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
-	})
-	_ = refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
-		ID: "rt-1", TenantID: tenancydomain.DefaultTenantID, Hash: "hash-1",
-		FamilyID: "fam-1", ClientID: "client-a", UserID: user.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := refreshStore.Save(ctx, &oauthdomain.RefreshTokenRecord{
+		ID: pgstore.ID("rt-1"), TenantID: tenancydomain.DefaultTenantID, Hash: "hash-1",
+		FamilyID: pgstore.ID("fam-1"), ClientID: "client-a", UserID: user.ID,
 		Scopes: []string{"openid"}, IssuedAt: now,
 		ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.AddDate(0, 0, 30),
-	})
-	_ = sessionStore.Save(ctx, &sessiondomain.LoginSession{
-		ID: "sess-1", TenantID: tenancydomain.DefaultTenantID, UserID: user.ID,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := sessionStore.Save(ctx, &sessiondomain.LoginSession{
+		ID: pgstore.ID("sess-1"), TenantID: tenancydomain.DefaultTenantID, UserID: user.ID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver",
 		ExpiresAt: now.Add(time.Hour),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	totpSecret := "JBSWY3DPEHPK3PXP"
-	_ = mfaRepo.Save(ctx, &totpdomain.MfaFactor{
+	if err := mfaRepo.Save(ctx, &totpdomain.MfaFactor{
 		UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: &totpSecret, CreatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := userusecases.DeleteUser(ctx, deps, userusecases.DeleteUserInput{
 		ActorUserID: "admin", Sub: user.ID, Reason: "leaving company", Now: now.Add(time.Hour),
@@ -574,7 +584,7 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 	if rec, _ := refreshStore.FindByHash(ctx, "hash-1"); rec != nil {
 		t.Fatalf("refresh cascade leaked: %+v", rec)
 	}
-	if sess, _ := sessionStore.Find(ctx, "sess-1", time.Now().UTC()); sess != nil {
+	if sess, _ := sessionStore.Find(ctx, pgstore.ID("sess-1"), time.Now().UTC()); sess != nil {
 		t.Fatalf("session cascade leaked: %+v", sess)
 	}
 	if factors, _ := mfaRepo.ListBySub(ctx, user.ID); len(factors) != 0 {
@@ -594,10 +604,10 @@ func TestDeleteUserAnonymizesAndCascades(t *testing.T) {
 
 func TestDeleteUserRejectsSelfDelete(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	userRepo.Seed(&userdomain.User{
-		ID: "admin-1", PreferredUsername: "admin", PasswordHash: "hash",
+		ID: pgstore.ID("admin-1"), PreferredUsername: "admin", PasswordHash: "hash",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	err := userusecases.DeleteUser(ctx, userusecases.AdminUserDeps{
@@ -606,11 +616,11 @@ func TestDeleteUserRejectsSelfDelete(t *testing.T) {
 		UserCredentials:         authentication.Module{}.UserCredentials(),
 		UserRepo:                userRepo,
 	},
-		userusecases.DeleteUserInput{ActorUserID: "admin-1", Sub: "admin-1", Now: now})
+		userusecases.DeleteUserInput{ActorUserID: pgstore.ID("admin-1"), Sub: pgstore.ID("admin-1"), Now: now})
 	if !errors.Is(err, userusecases.ErrSelfDeleteForbidden) {
 		t.Fatalf("error=%v, want ErrSelfDeleteForbidden", err)
 	}
-	admin, err := userRepo.FindBySubIncludingDeleted(ctx, "admin-1")
+	admin, err := userRepo.FindBySubIncludingDeleted(ctx, pgstore.ID("admin-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -621,10 +631,10 @@ func TestDeleteUserRejectsSelfDelete(t *testing.T) {
 
 func TestSetUserDisabledRejectsSelfDisable(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	userRepo.Seed(&userdomain.User{
-		ID: "admin-1", PreferredUsername: "admin", PasswordHash: "hash",
+		ID: pgstore.ID("admin-1"), PreferredUsername: "admin", PasswordHash: "hash",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	deps := userusecases.AdminUserDeps{
@@ -635,23 +645,23 @@ func TestSetUserDisabledRejectsSelfDisable(t *testing.T) {
 	}
 
 	// admin が自身を無効化しようとすると自爆防止に弾かれる。
-	_, err := userusecases.SetUserDisabled(ctx, deps, "admin-1", "admin-1", true, now)
+	_, err := userusecases.SetUserDisabled(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("admin-1"), true, now)
 	if !errors.Is(err, userusecases.ErrSelfDisableForbidden) {
 		t.Fatalf("disable self error=%v, want ErrSelfDisableForbidden", err)
 	}
 
 	// enable 方向は自身に対しても許可する (アクセス回復のみで誤操作リスクが低い)。
-	if _, err := userusecases.SetUserDisabled(ctx, deps, "admin-1", "admin-1", false, now); err != nil {
+	if _, err := userusecases.SetUserDisabled(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("admin-1"), false, now); err != nil {
 		t.Fatalf("enable self error=%v, want nil", err)
 	}
 }
 
 func TestSetUserDisabledAllowsDisablingOtherAdmin(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	userRepo.Seed(&userdomain.User{
-		ID: "admin-2", PreferredUsername: "other-admin", PasswordHash: "hash",
+		ID: pgstore.ID("admin-2"), PreferredUsername: "other-admin", PasswordHash: "hash",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	deps := userusecases.AdminUserDeps{
@@ -661,7 +671,7 @@ func TestSetUserDisabledAllowsDisablingOtherAdmin(t *testing.T) {
 		UserRepo:                userRepo,
 	}
 
-	user, err := userusecases.SetUserDisabled(ctx, deps, "admin-1", "admin-2", true, now)
+	user, err := userusecases.SetUserDisabled(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("admin-2"), true, now)
 	if err != nil {
 		t.Fatalf("disable other admin error=%v, want nil", err)
 	}
@@ -672,16 +682,17 @@ func TestSetUserDisabledAllowsDisablingOtherAdmin(t *testing.T) {
 
 // softDeleteTestDeps は soft-delete 系テスト用に cascade 対象リポジトリを揃えた
 // deps と consent リポジトリ (cascade 温存の確認用) を返す。
-func softDeleteTestDeps(events *[]spec.DomainEvent) (userusecases.AdminUserDeps, oauthports.ConsentRepository, *usermemory.UserRepository) {
-	userRepo := usermemory.NewUserRepository()
-	consentRepo := oauth2.NewMemoryModule().ConsentRepo
-	authenticationModule := authentication.NewMemoryModule(nil)
+func softDeleteTestDeps(t *testing.T, events *[]spec.DomainEvent) (userusecases.AdminUserDeps, oauthports.ConsentRepository, *pgstore.UserRepository) {
+	t.Helper()
+	userRepo := pgstore.NewUserRepository(t)
+	consentRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo
+	authenticationModule := authentication.NewPostgresModule(pgstore.DB(t), nil, nil)
 	deps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authenticationModule.UserCredentials(),
 		UserRepo:                userRepo, ConsentRepo: consentRepo,
-		RefreshStore: oauth2.NewMemoryModule().RefreshStore, SessionStore: authenticationModule.SessionStore,
+		RefreshStore: oauth2.NewPostgresModule(pgstore.DB(t)).RefreshStore, SessionStore: authenticationModule.SessionStore,
 		PasswordHistoryRepo: authenticationModule.PasswordHistoryRepo,
 		Emit:                func(event spec.DomainEvent) error { *events = append(*events, event); return nil },
 	}
@@ -691,34 +702,37 @@ func softDeleteTestDeps(events *[]spec.DomainEvent) (userusecases.AdminUserDeps,
 func TestSoftDeleteUserSetsPendingDeletionWithoutCascade(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	var events []spec.DomainEvent
-	deps, consentRepo, userRepo := softDeleteTestDeps(&events)
+	deps, consentRepo, userRepo := softDeleteTestDeps(t, &events)
 	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
 	userRepo.Seed(&userdomain.User{
-		ID: "alice-1", PreferredUsername: "alice", PasswordHash: "hash",
+		ID: pgstore.ID("alice-1"), PreferredUsername: "alice", PasswordHash: "hash",
 		Roles: []string{"support"}, CreatedAt: now, UpdatedAt: now,
 	})
-	_ = consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "alice-1", ClientID: "client-a",
+	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "client-a")
+	if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
+		UserID: pgstore.ID("alice-1"), ClientID: "client-a",
 		Scopes: []string{"openid"}, State: oauthdomain.ConsentGranted,
 		GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Reason: "maybe leaving", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Reason: "maybe leaving", Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	last, ok := events[len(events)-1].(*idmdomain.UserSoftDeleted)
-	if !ok || last.TargetUserID != "alice-1" || last.Reason != "maybe leaving" {
+	if !ok || last.TargetUserID != pgstore.ID("alice-1") || last.Reason != "maybe leaving" {
 		t.Fatalf("expected UserSoftDeleted with target/reason, got %+v", events[len(events)-1])
 	}
 	// status は PendingDeletion で、FindBySub でまだ見える (tombstone と違い可視)。
-	user, _ := userRepo.FindBySub(ctx, "alice-1")
+	user, _ := userRepo.FindBySub(ctx, pgstore.ID("alice-1"))
 	if user == nil || !user.IsSoftDeleted() || user.IsActive() || user.IsDeleted() {
 		t.Fatalf("expected visible soft-deleted user, got %+v", user)
 	}
 	// PII / cascade artifact は温存される。
-	if user.Email != nil && *user.Email == "deleted:alice-1" {
+	if user.Email != nil && *user.Email == "deleted:"+pgstore.ID("alice-1") {
 		t.Fatal("PII was anonymized on soft-delete")
 	}
 	if remaining, _ := consentRepo.FindAll(ctx, tenancydomain.DefaultTenantID); len(remaining) != 1 {
@@ -727,7 +741,7 @@ func TestSoftDeleteUserSetsPendingDeletionWithoutCascade(t *testing.T) {
 	// 冪等: 再 soft-delete は追加イベントを出さない。
 	prev := len(events)
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Now: now.Add(time.Minute),
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Now: now.Add(time.Minute),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -743,19 +757,19 @@ func TestSoftDeleteUserSetsPendingDeletionWithoutCascade(t *testing.T) {
 func TestRestoreUserReturnsToActive(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	var events []spec.DomainEvent
-	deps, _, userRepo := softDeleteTestDeps(&events)
+	deps, _, userRepo := softDeleteTestDeps(t, &events)
 	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
 	email := "alice@example.com"
 	userRepo.Seed(&userdomain.User{
-		ID: "alice-1", PreferredUsername: "alice", PasswordHash: "hash", Email: &email,
+		ID: pgstore.ID("alice-1"), PreferredUsername: "alice", PasswordHash: "hash", Email: &email,
 		Roles: []string{"support"}, CreatedAt: now, UpdatedAt: now,
 	})
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	pending, err := userRepo.FindBySub(ctx, "alice-1")
+	pending, err := userRepo.FindBySub(ctx, pgstore.ID("alice-1"))
 	if err != nil || pending == nil || !pending.IsSoftDeleted() {
 		t.Fatalf("削除の予約後の状態 = (%+v, %v)", pending, err)
 	}
@@ -763,7 +777,7 @@ func TestRestoreUserReturnsToActive(t *testing.T) {
 		t.Fatalf("last event=%s, want UserSoftDeleted", got)
 	}
 
-	restored, err := userusecases.RestoreUser(ctx, deps, "admin", "alice-1", now.Add(time.Hour))
+	restored, err := userusecases.RestoreUser(ctx, deps, "admin", pgstore.ID("alice-1"), now.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -773,7 +787,7 @@ func TestRestoreUserReturnsToActive(t *testing.T) {
 	if got := events[len(events)-1].EventType(); got != "UserRestored" {
 		t.Fatalf("last event=%s, want UserRestored", got)
 	}
-	stored, err := userRepo.FindBySub(ctx, "alice-1")
+	stored, err := userRepo.FindBySub(ctx, pgstore.ID("alice-1"))
 	if err != nil || stored == nil || !stored.IsActive() {
 		t.Fatalf("復元後の保存された状態 = (%+v, %v)", stored, err)
 	}
@@ -786,27 +800,27 @@ func TestRestoreUserReturnsToActive(t *testing.T) {
 func TestPurgePendingDeletionUserTombstonesAndEmitsUserDeleted(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	var events []spec.DomainEvent
-	deps, _, userRepo := softDeleteTestDeps(&events)
+	deps, _, userRepo := softDeleteTestDeps(t, &events)
 	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
 	userRepo.Seed(&userdomain.User{
-		ID: "alice-1", PreferredUsername: "alice", PasswordHash: "hash",
+		ID: pgstore.ID("alice-1"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if pending, _ := userRepo.FindBySub(ctx, "alice-1"); pending == nil || !pending.IsSoftDeleted() {
+	if pending, _ := userRepo.FindBySub(ctx, pgstore.ID("alice-1")); pending == nil || !pending.IsSoftDeleted() {
 		t.Fatalf("前提が壊れている: %+v", pending)
 	}
 
 	if err := userusecases.DeleteUser(ctx, deps, userusecases.DeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Now: now.Add(time.Hour),
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Now: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatalf("DeleteUser: %v", err)
 	}
-	tombstone, err := userRepo.FindBySubIncludingDeleted(ctx, "alice-1")
+	tombstone, err := userRepo.FindBySubIncludingDeleted(ctx, pgstore.ID("alice-1"))
 	if err != nil || tombstone == nil || !tombstone.IsDeleted() {
 		t.Fatalf("完全削除後の状態 = (%+v, %v)", tombstone, err)
 	}
@@ -814,7 +828,7 @@ func TestPurgePendingDeletionUserTombstonesAndEmitsUserDeleted(t *testing.T) {
 	if deleted == nil {
 		t.Fatalf("UserDeleted が発行されていない: %v", eventTypes(events))
 	}
-	if got := deleted.(*idmdomain.UserDeleted).TargetUserID; got != "alice-1" {
+	if got := deleted.(*idmdomain.UserDeleted).TargetUserID; got != pgstore.ID("alice-1") {
 		t.Fatalf("UserDeleted target=%s", got)
 	}
 }
@@ -822,34 +836,34 @@ func TestPurgePendingDeletionUserTombstonesAndEmitsUserDeleted(t *testing.T) {
 func TestRestoreUserRejectsNonPendingAndExpired(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	var events []spec.DomainEvent
-	deps, _, userRepo := softDeleteTestDeps(&events)
+	deps, _, userRepo := softDeleteTestDeps(t, &events)
 	deps.SoftDeleteGraceSeconds = 60
 	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
 	userRepo.Seed(&userdomain.User{
-		ID: "alice-1", PreferredUsername: "alice", PasswordHash: "hash",
+		ID: pgstore.ID("alice-1"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	// Active user への restore は ErrUserNotPendingDeletion。
-	if _, err := userusecases.RestoreUser(ctx, deps, "admin", "alice-1", now); !errors.Is(err, userusecases.ErrUserNotPendingDeletion) {
+	if _, err := userusecases.RestoreUser(ctx, deps, "admin", pgstore.ID("alice-1"), now); !errors.Is(err, userusecases.ErrUserNotPendingDeletion) {
 		t.Fatalf("error=%v, want ErrUserNotPendingDeletion", err)
 	}
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	// 猶予期間 (60s) 経過後の restore は ErrRestoreGracePeriodExpired。
-	if _, err := userusecases.RestoreUser(ctx, deps, "admin", "alice-1", now.Add(2*time.Minute)); !errors.Is(err, userusecases.ErrRestoreGracePeriodExpired) {
+	if _, err := userusecases.RestoreUser(ctx, deps, "admin", pgstore.ID("alice-1"), now.Add(2*time.Minute)); !errors.Is(err, userusecases.ErrRestoreGracePeriodExpired) {
 		t.Fatalf("error=%v, want ErrRestoreGracePeriodExpired", err)
 	}
 }
 
 func TestSoftDeleteAndRestoreRejectSelf(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	userRepo := usermemory.NewUserRepository()
+	userRepo := pgstore.NewUserRepository(t)
 	now := time.Now().UTC()
 	userRepo.Seed(&userdomain.User{
-		ID: "admin-1", PreferredUsername: "admin", PasswordHash: "hash",
+		ID: pgstore.ID("admin-1"), PreferredUsername: "admin", PasswordHash: "hash",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	deps := userusecases.AdminUserDeps{
@@ -859,11 +873,11 @@ func TestSoftDeleteAndRestoreRejectSelf(t *testing.T) {
 		UserRepo:                userRepo,
 	}
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin-1", Sub: "admin-1", Now: now,
+		ActorUserID: pgstore.ID("admin-1"), Sub: pgstore.ID("admin-1"), Now: now,
 	}); !errors.Is(err, userusecases.ErrSelfDeleteForbidden) {
 		t.Fatalf("soft-delete self error=%v, want ErrSelfDeleteForbidden", err)
 	}
-	if _, err := userusecases.RestoreUser(ctx, deps, "admin-1", "admin-1", now); !errors.Is(err, userusecases.ErrSelfDeleteForbidden) {
+	if _, err := userusecases.RestoreUser(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("admin-1"), now); !errors.Is(err, userusecases.ErrSelfDeleteForbidden) {
 		t.Fatalf("restore self error=%v, want ErrSelfDeleteForbidden", err)
 	}
 }
@@ -871,15 +885,15 @@ func TestSoftDeleteAndRestoreRejectSelf(t *testing.T) {
 func TestPurgeExpiredSoftDeletedAnonymizesAfterGrace(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	var events []spec.DomainEvent
-	deps, _, userRepo := softDeleteTestDeps(&events)
+	deps, _, userRepo := softDeleteTestDeps(t, &events)
 	deps.SoftDeleteGraceSeconds = 1
 	now := time.Date(2026, 6, 16, 12, 0, 0, 0, time.UTC)
 	userRepo.Seed(&userdomain.User{
-		ID: "alice-1", PreferredUsername: "alice", PasswordHash: "hash",
+		ID: pgstore.ID("alice-1"), PreferredUsername: "alice", PasswordHash: "hash",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	if err := userusecases.SoftDeleteUser(ctx, deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "alice-1", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("alice-1"), Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -887,14 +901,14 @@ func TestPurgeExpiredSoftDeletedAnonymizesAfterGrace(t *testing.T) {
 	if err := userusecases.PurgeExpiredSoftDeleted(ctx, deps, now); err != nil {
 		t.Fatal(err)
 	}
-	if user, _ := userRepo.FindBySub(ctx, "alice-1"); user == nil || !user.IsSoftDeleted() {
+	if user, _ := userRepo.FindBySub(ctx, pgstore.ID("alice-1")); user == nil || !user.IsSoftDeleted() {
 		t.Fatal("user must remain pending within grace")
 	}
 	// 猶予期間経過後の purge は anonymize cascade を実行し UserDeleted(auto_purge) を emit。
 	if err := userusecases.PurgeExpiredSoftDeleted(ctx, deps, now.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	tombstone, _ := userRepo.FindBySubIncludingDeleted(ctx, "alice-1")
+	tombstone, _ := userRepo.FindBySubIncludingDeleted(ctx, pgstore.ID("alice-1"))
 	if tombstone == nil || !tombstone.IsDeleted() {
 		t.Fatalf("expected tombstone after auto-purge, got %+v", tombstone)
 	}
@@ -910,14 +924,14 @@ func TestPurgeExpiredSoftDeletedAnonymizesAfterGrace(t *testing.T) {
 func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	tenantID := tenancydomain.DefaultTenantID
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
-	consentRepo := oauth2.NewMemoryModule().ConsentRepo
-	authenticationModule := authentication.NewMemoryModule(nil)
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))
+	consentRepo := oauth2.NewPostgresModule(pgstore.DB(t)).ConsentRepo
+	authenticationModule := authentication.NewPostgresModule(pgstore.DB(t), nil, nil)
 	deps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authenticationModule.UserCredentials(),
-		UserRepo:                usermemory.NewUserRepository(), PasswordHasher: testing_passwords.NewHasher(),
+		UserRepo:                pgstore.NewUserRepository(t), PasswordHasher: testing_passwords.NewHasher(),
 		PasswordHistoryRepo: authenticationModule.PasswordHistoryRepo,
 		QuotaRepo:           quotaRepo, ConsentRepo: consentRepo,
 	}
@@ -927,6 +941,15 @@ func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("CreateUser: %v", err)
+	}
+	pgstore.SeedClients(t, tenantID, "client-a", "client-b")
+	users := pgstore.NewUserRepository(t)
+	users.Seed(&userdomain.User{ID: pgstore.ID("someone-else"), PreferredUsername: "someone-else", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now})
+	if err := pgstore.NewAgentRepository(t).Save(ctx, &agentdomain.Agent{
+		ID: pgstore.ID("agent-1"), TenantID: tenantID, Name: "agent-1", Kind: idmdomain.AgentKindAutonomous,
+		OwnerUserID: pgstore.ID("someone-else"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
 	}
 	revokedAt := now.Add(-time.Hour)
 	grants := []struct {
@@ -948,13 +971,13 @@ func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 		}, false},
 		{func() error {
 			return consentRepo.SaveAgentDelegation(ctx, tenantID, &oauthdomain.Consent{
-				UserID: user.ID, AgentID: "agent-1", Scopes: []string{"documents:read"},
+				UserID: user.ID, AgentID: pgstore.ID("agent-1"), Scopes: []string{"documents:read"},
 				State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
 			})
 		}, true},
 		{func() error {
 			return consentRepo.Save(ctx, tenantID, &oauthdomain.Consent{
-				UserID: "someone-else", ClientID: "client-a", Scopes: []string{"openid"},
+				UserID: pgstore.ID("someone-else"), ClientID: "client-a", Scopes: []string{"openid"},
 				State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.AddDate(1, 0, 0),
 			})
 		}, true},
@@ -983,4 +1006,15 @@ func TestPurgeUserReleasesConsentQuotaOfUnrevokedGrants(t *testing.T) {
 	if usage.Consents != 1 {
 		t.Fatalf("consents usage after purging alice = %d, want 1 (only someone-else's consent)", usage.Consents)
 	}
+}
+
+// plainCipher は、秘密を暗号化せずに保存する。ここでは消去の連鎖だけを確かめる。
+type plainCipher struct{}
+
+func (plainCipher) Encrypt(_ context.Context, _, _, _, _, _, plaintext string) (int, []byte, error) {
+	return 1, []byte(plaintext), nil
+}
+
+func (plainCipher) Decrypt(_ context.Context, _, _, _, _, _ string, _ int, ciphertext []byte) (string, error) {
+	return string(ciphertext), nil
 }

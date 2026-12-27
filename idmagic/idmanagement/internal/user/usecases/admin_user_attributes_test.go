@@ -7,12 +7,12 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
@@ -20,17 +20,17 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-func attrTestDeps(t *testing.T) (context.Context, userusecases.AdminUserDeps, *usermemory.TenantUserAttributeSchemaRepository) {
+func attrTestDeps(t *testing.T) (context.Context, userusecases.AdminUserDeps, *pgstore.TenantUserAttributeSchemaRepository) {
 	t.Helper()
-	schemaRepo := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemaRepo := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	deps := userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
-		UserRepo:                usermemory.NewUserRepository(),
+		UserRepo:                pgstore.NewUserRepository(t),
 		AttrSchemaRepo:          schemaRepo,
 		PasswordHasher:          testing_passwords.NewHasher(),
-		PasswordHistoryRepo:     authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo:     authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo,
 		Emit:                    func(spec.DomainEvent) error { return nil },
 	}
 	return testing_tenant.Default(context.Background()), deps, schemaRepo

@@ -9,9 +9,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -21,21 +20,21 @@ var lifecycleNow = time.Date(2026, 9, 22, 0, 0, 0, 0, time.UTC)
 
 type lifecycleFixture struct {
 	adapter userusecases.UserLifecycleCommands
-	users   *usermemory.UserRepository
-	agents  *agentmemory.AgentRepository
+	users   *pgstore.UserRepository
+	agents  *pgstore.AgentRepository
 	events  *[]spec.DomainEvent
 }
 
 func newLifecycleFixture(t *testing.T, status idmdomain.UserStatus) *lifecycleFixture {
 	t.Helper()
-	f := &lifecycleFixture{users: usermemory.NewUserRepository(), agents: agentmemory.NewAgentRepository(), events: &[]spec.DomainEvent{}}
+	f := &lifecycleFixture{users: pgstore.NewUserRepository(t), agents: pgstore.NewAgentRepository(t), events: &[]spec.DomainEvent{}}
 	f.users.Seed(&userdomain.User{
-		ID: "alice", TenantID: "tenant-a", PreferredUsername: "alice", PasswordHash: "hash", Roles: []string{},
+		ID: pgstore.ID("alice"), TenantID: pgstore.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash", Roles: []string{},
 		Lifecycle: userdomain.UserLifecycle{Status: status}, CreatedAt: lifecycleNow, UpdatedAt: lifecycleNow,
 	})
 	if err := f.agents.Save(context.Background(), &agentdomain.Agent{
-		ID: "deploy-bot", TenantID: "tenant-a", Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
-		OwnerUserID: "alice", Status: idmdomain.AgentStatusActive, CreatedAt: lifecycleNow, UpdatedAt: lifecycleNow,
+		ID: pgstore.ID("deploy-bot"), TenantID: pgstore.ID("tenant-a"), Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
+		OwnerUserID: pgstore.ID("alice"), Status: idmdomain.AgentStatusActive, CreatedAt: lifecycleNow, UpdatedAt: lifecycleNow,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +63,7 @@ func TestStoppingAUserPassesEveryStopEventToTheRevocationReactor(t *testing.T) {
 		reacted = append(reacted, event.EventType())
 		return nil
 	})
-	if _, err := f.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow); err != nil {
+	if _, err := f.adapter.SetUserDisabled(context.Background(), pgstore.ID("tenant-a"), pgstore.ID("alice"), true, lifecycleNow); err != nil {
 		t.Fatal(err)
 	}
 	if len(reacted) != 2 || reacted[0] != "UserDisabled" || reacted[1] != "AgentDisabled" {
@@ -74,7 +73,7 @@ func TestStoppingAUserPassesEveryStopEventToTheRevocationReactor(t *testing.T) {
 	failing := errors.New("epoch store down")
 	g := newLifecycleFixture(t, idmdomain.UserStatusActive)
 	g.adapter.Deps.Revocation = reactorFunc(func(context.Context, spec.DomainEvent) error { return failing })
-	if _, err := g.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow); !errors.Is(err, failing) {
+	if _, err := g.adapter.SetUserDisabled(context.Background(), pgstore.ID("tenant-a"), pgstore.ID("alice"), true, lifecycleNow); !errors.Is(err, failing) {
 		t.Fatalf("err=%v, want the reactor failure", err)
 	}
 }
@@ -83,7 +82,7 @@ func TestStoppingAUserPassesEveryStopEventToTheRevocationReactor(t *testing.T) {
 func TestStoppingAUserWithoutTheRevocationReactorFails(t *testing.T) {
 	f := newLifecycleFixture(t, idmdomain.UserStatusActive)
 	f.adapter.Deps.Revocation = nil
-	if _, err := f.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow); !errors.Is(err, idmusecases.ErrAccessRevocationUnavailable) {
+	if _, err := f.adapter.SetUserDisabled(context.Background(), pgstore.ID("tenant-a"), pgstore.ID("alice"), true, lifecycleNow); !errors.Is(err, idmusecases.ErrAccessRevocationUnavailable) {
 		t.Fatalf("err=%v, want ErrAccessRevocationUnavailable", err)
 	}
 }
@@ -91,15 +90,15 @@ func TestStoppingAUserWithoutTheRevocationReactorFails(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-081: 管理 API の外のモジュールからの無効化が IdManagement の無効化を通り、User を Disabled にして UserDisabled を発行し、所有する Agent を Disabled にすること。
 func TestModuleDisableStopsTheUserAndTheAgentsTheyOwn(t *testing.T) {
 	f := newLifecycleFixture(t, idmdomain.UserStatusActive)
-	changed, err := f.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow)
+	changed, err := f.adapter.SetUserDisabled(context.Background(), pgstore.ID("tenant-a"), pgstore.ID("alice"), true, lifecycleNow)
 	if err != nil || !changed {
 		t.Fatalf("changed=%v err=%v, want changed", changed, err)
 	}
-	user, _ := f.users.FindBySub(context.Background(), "alice")
+	user, _ := f.users.FindBySub(context.Background(), pgstore.ID("alice"))
 	if user.Lifecycle.Status != idmdomain.UserStatusDisabled {
 		t.Fatalf("User の状態=%s, want disabled", user.Lifecycle.Status)
 	}
-	agent, _ := f.agents.FindByID(context.Background(), "tenant-a", "deploy-bot")
+	agent, _ := f.agents.FindByID(context.Background(), pgstore.ID("tenant-a"), pgstore.ID("deploy-bot"))
 	if agent.Status != idmdomain.AgentStatusDisabled {
 		t.Fatalf("Agent の状態=%s, want disabled", agent.Status)
 	}
@@ -115,11 +114,11 @@ func TestModuleDisableStopsTheUserAndTheAgentsTheyOwn(t *testing.T) {
 // 削除予約中の User は IdManagement が無効化を拒否する。呼び出したモジュールには変更なしと返す。
 func TestModuleDisableLeavesAPendingDeletionUserUnchanged(t *testing.T) {
 	f := newLifecycleFixture(t, idmdomain.UserStatusPendingDeletion)
-	changed, err := f.adapter.SetUserDisabled(context.Background(), "tenant-a", "alice", true, lifecycleNow)
+	changed, err := f.adapter.SetUserDisabled(context.Background(), pgstore.ID("tenant-a"), pgstore.ID("alice"), true, lifecycleNow)
 	if err != nil || changed {
 		t.Fatalf("changed=%v err=%v, want unchanged", changed, err)
 	}
-	user, _ := f.users.FindBySub(context.Background(), "alice")
+	user, _ := f.users.FindBySub(context.Background(), pgstore.ID("alice"))
 	if user.Lifecycle.Status != idmdomain.UserStatusPendingDeletion || len(*f.events) != 0 {
 		t.Fatalf("status=%s events=%d, want pending deletion and none", user.Lifecycle.Status, len(*f.events))
 	}

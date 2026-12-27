@@ -6,14 +6,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"testing"
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 )
 
@@ -50,25 +49,28 @@ func (s *exportArtifactStore) ReadCSVArtifactPage(context.Context, string, strin
 //spec:covers EX-IDMANAGEMENT-007-01: 10,000 件の User を機械可読ヘッダーでエクスポートし、無編集のまま preview すると全行 unchanged になること。
 func TestExportUserCSVTenThousandRowsRoundTripAsUnchanged(t *testing.T) {
 	ctx := importPlannerContext()
-	repo := usermemory.NewUserRepository()
+	repo := pgstore.NewUserRepository(t)
 	createdAt := time.Date(2026, 8, 10, 0, 0, 0, 0, time.UTC)
-	for i := range 10_000 {
-		username := fmt.Sprintf("user-%05d", i)
-		name := username
-		if i == 0 {
-			name = "'=SUM(1,1)\n既存'apostrophe"
-		}
-		department := "Engineering"
-		repo.Seed(&userdomain.User{
-			ID: fmt.Sprintf("00000000-0000-4000-8000-%012d", i), TenantID: "acme",
-			PreferredUsername: username, PasswordHash: "hash", Name: &name,
-			EmailVerified: i%2 == 0, Roles: []string{"member", "support"},
-			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, RequiredActions: []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}},
-			Attributes: map[string]userdomain.AttributeValue{
-				"department": {Type: idmdomain.AttributeTypeString, String: &department},
-			},
-			CreatedAt: createdAt, UpdatedAt: createdAt,
-		})
+	name, department := "'=SUM(1,1)\n既存'apostrophe", "Engineering"
+	first := userdomain.User{
+		ID: "00000000-0000-4000-8000-000000000000", TenantID: pgstore.ID("acme"),
+		PreferredUsername: "user-00000", PasswordHash: "hash", Name: &name,
+		EmailVerified: true, Roles: []string{"member", "support"},
+		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, RequiredActions: []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}},
+		Attributes: map[string]userdomain.AttributeValue{
+			"department": {Type: idmdomain.AttributeTypeString, String: &department},
+		},
+		CreatedAt: createdAt, UpdatedAt: createdAt,
+	}
+	repo.Seed(&first)
+	if _, err := pgstore.DB(t).Exec(ctx, `
+		INSERT INTO users (id, tenant_id, preferred_username, preferred_username_key, password_hash, name,
+			email_verified, roles, lifecycle, attributes, created_at, updated_at)
+		SELECT ('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, tenant_id, username, username, password_hash, username,
+			n % 2 = 0, roles, lifecycle, attributes, created_at, updated_at
+		FROM users, generate_series(1, 9999) n, LATERAL (SELECT 'user-' || lpad(n::text, 5, '0') AS username) u
+		WHERE id = $1`, first.ID); err != nil {
+		t.Fatal(err)
 	}
 	defs := []userdomain.UserAttributeDef{{Key: "department", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}}
 	artifacts := &exportArtifactStore{}
@@ -107,8 +109,8 @@ func TestExportUserCSVTenThousandRowsRoundTripAsUnchanged(t *testing.T) {
 //spec:covers EX-IDMANAGEMENT-007-03: 生成結果が CsvTransferPolicy の上限を超える User エクスポートが失敗し、成果物を残さないこと。
 func TestExportUserCSVUsesRequestedMachineColumnsAndPolicy(t *testing.T) {
 	ctx := importPlannerContext()
-	repo := usermemory.NewUserRepository()
-	user := importPlannerUser("user-alice", "alice")
+	repo := pgstore.NewUserRepository(t)
+	user := importPlannerUser(pgstore.ID("user-alice"), "alice")
 	repo.Seed(user)
 	artifacts := &exportArtifactStore{}
 	policy := idmdomain.DefaultCSVTransferPolicy()
@@ -123,12 +125,12 @@ func TestExportUserCSVUsesRequestedMachineColumnsAndPolicy(t *testing.T) {
 	if result.TotalRows != 1 {
 		t.Fatalf("result=%+v", result)
 	}
-	if got := string(artifacts.content); got != "id,preferred_username,required_actions,attr:department\nuser-alice,alice,,Old\n" {
+	if got := string(artifacts.content); got != "id,preferred_username,required_actions,attr:department\n"+pgstore.ID("user-alice")+",alice,,Old\n" {
 		t.Fatalf("csv=%q", got)
 	}
 
 	policy.MaxRows = 1
-	repo.Seed(importPlannerUser("user-bob", "bob"))
+	repo.Seed(importPlannerUser(pgstore.ID("user-bob"), "bob"))
 	overflow := &exportArtifactStore{}
 	_, err = ExportUserCSV(ctx, UserCSVExportDeps{
 		UserRepo:     repo,

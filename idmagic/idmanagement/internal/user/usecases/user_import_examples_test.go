@@ -16,8 +16,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -28,9 +27,9 @@ import (
 
 // userSnapshot はテナントの User を (username, email, roles) の並びで写し取る。
 // 「`User` は変更されない」を、特定の 1 件ではなく集合として読む。
-func userSnapshot(t *testing.T, repo *usermemory.UserRepository) []string {
+func userSnapshot(t *testing.T, repo *pgstore.UserRepository) []string {
 	t.Helper()
-	users, err := repo.FindAll(importPlannerContext(), "acme")
+	users, err := repo.FindAll(importPlannerContext(), pgstore.ID("acme"))
 	if err != nil {
 		t.Fatalf("FindAll: %v", err)
 	}
@@ -89,8 +88,8 @@ func TestPlanUserImportRefusesFilesBeyondTheTransferPolicy(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := usermemory.NewUserRepository()
-			repo.Seed(importPlannerUser("user-alice", "alice"))
+			repo := pgstore.NewUserRepository(t)
+			repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
 			before := userSnapshot(t, repo)
 
 			var rows []userdomain.UserImportRowPlan
@@ -117,15 +116,15 @@ func TestPlanUserImportRefusesFilesBeyondTheTransferPolicy(t *testing.T) {
 //
 //spec:covers EX-IDMANAGEMENT-004-04: 同じ対象または同じ最終ユーザー名を複数行が指すファイルが、行ごとに安定コードで rejected になること。
 func TestPlanUserImportRefusesDuplicateTargetsAndFinalUsernames(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice"))
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
 	before := userSnapshot(t, repo)
 
 	plan, err := planUserImportForTest(importPlannerContext(),
 		importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		"id,preferred_username,email\n"+
-			"user-alice,alice,first@example.com\n"+
-			"user-alice,alice,second@example.com\n"+
+			pgstore.ID("user-alice")+",alice,first@example.com\n"+
+			pgstore.ID("user-alice")+",alice,second@example.com\n"+
 			",fresh,fresh-first@example.com\n"+
 			",fresh,fresh-second@example.com\n")
 	if err != nil {
@@ -151,17 +150,17 @@ func TestPlanUserImportRefusesDuplicateTargetsAndFinalUsernames(t *testing.T) {
 //spec:covers EX-IDMANAGEMENT-004-05: 存在しない / queued / failed / 別テナント / ダイジェスト不一致のプレビューを指す適用が拒否され、適用のジョブも User の変更も残さないこと。
 func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 	ctx := importPlannerContext()
-	otherCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "other"}, "", "")
+	otherCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("other")}, "", "")
 
 	for _, tc := range []struct {
 		name string
 		// arrange は preview job を望んだ状態にし、apply を呼ぶ文脈と対象 id を返す。
-		arrange func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string)
+		arrange func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string)
 		wantErr error
 	}{
 		{
 			name: "存在しない",
-			arrange: func(t *testing.T, _ *idmmemory.CSVArtifactStore, _ jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, _ *pgstore.CSVArtifactStore, _ jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return ctx, "no-such-preview"
 			},
@@ -169,7 +168,7 @@ func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "queued のまま",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return ctx, startUserImportPreviewForTest(t, artifacts, jobs).ID
 			},
@@ -177,7 +176,7 @@ func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "failed で終わっている",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				preview := startUserImportPreviewForTest(t, artifacts, jobs)
 				claimUserImportJob(t, jobs)
@@ -192,7 +191,7 @@ func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "別テナントに属する",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				preview := succeededUserImportPreview(t, artifacts, jobs, true)
 				return otherCtx, preview
@@ -201,7 +200,7 @@ func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 		{
 			name: "ダイジェストが一致しない",
-			arrange: func(t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
+			arrange: func(t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository) (context.Context, string) {
 				t.Helper()
 				return ctx, succeededUserImportPreview(t, artifacts, jobs, false)
 			},
@@ -209,13 +208,13 @@ func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			artifacts := idmmemory.NewCSVArtifactStore()
-			jobs := jobsmodule.NewJobRepository()
+			artifacts := pgstore.NewCSVArtifactStore(t)
+			jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 			applyCtx, previewID := tc.arrange(t, artifacts, jobs)
 			before := userImportApplyJobIDs(t, jobs)
 
 			_, err := StartUserImportApply(
-				applyCtx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin", previewID, time.Now().UTC(),
+				applyCtx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin", previewID, time.Now().UTC(),
 			)
 			if !errors.Is(err, tc.wantErr) {
 				t.Fatalf("err = %v, want %v", err, tc.wantErr)
@@ -229,11 +228,11 @@ func TestStartUserImportApplyRefusesEveryUnboundPreview(t *testing.T) {
 }
 
 func startUserImportPreviewForTest(
-	t *testing.T, artifacts *idmmemory.CSVArtifactStore, jobs jobsports.JobRepository,
+	t *testing.T, artifacts *pgstore.CSVArtifactStore, jobs jobsports.JobRepository,
 ) *jobsdomain.Job {
 	t.Helper()
 	preview, err := StartUserImportPreview(
-		importPlannerContext(), UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(jobs)}, "admin",
+		importPlannerContext(), UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: jobs, Enqueuer: testJobEnqueuer(t, jobs)}, "admin",
 		strings.NewReader("preferred_username\nalice\n"), time.Now().UTC(),
 	)
 	if err != nil {
@@ -253,7 +252,7 @@ func claimUserImportJob(t *testing.T, jobs jobsports.JobRepository) {
 // succeededUserImportPreview は成功したプレビューを建てて id を返す。matchingDigest が
 // false のとき、結果が運ぶ SHA-256 を投入時のものとずらす。
 func succeededUserImportPreview(
-	t *testing.T, artifacts *idmmemory.CSVArtifactStore,
+	t *testing.T, artifacts *pgstore.CSVArtifactStore,
 	jobs jobsports.JobRepository, matchingDigest bool,
 ) string {
 	t.Helper()
@@ -280,7 +279,7 @@ func succeededUserImportPreview(
 func userImportApplyJobIDs(t *testing.T, jobs jobsports.JobRepository) []string {
 	t.Helper()
 	page, err := jobs.ListByTenantAndKinds(
-		importPlannerContext(), "acme", []jobsdomain.JobKind{jobsdomain.KindUserImportApply}, 100,
+		importPlannerContext(), pgstore.ID("acme"), []jobsdomain.JobKind{jobsdomain.KindUserImportApply}, 100,
 	)
 	if err != nil {
 		t.Fatalf("ListByTenantAndKinds: %v", err)
@@ -313,38 +312,38 @@ func TestPlanUserImportRejectsEachInvalidTypedCellWithoutCarryingItsValue(t *tes
 	}{
 		{
 			name:     "真偽値",
-			document: "id,email_verified\nuser-alice,yes-please\n",
+			document: "id,email_verified\n" + pgstore.ID("user-alice") + ",yes-please\n",
 			secret:   "yes-please",
 			want:     "invalid_boolean",
 		},
 		{
 			name:     "数値",
-			document: "id,custom:headcount\nuser-alice,twelve\n",
+			document: "id,custom:headcount\n" + pgstore.ID("user-alice") + ",twelve\n",
 			secret:   "twelve",
 			want:     "invalid_custom_attribute",
 		},
 		{
 			name:     "日付",
-			document: "id,custom:hired_on\nuser-alice,2026-13-45\n",
+			document: "id,custom:hired_on\n" + pgstore.ID("user-alice") + ",2026-13-45\n",
 			secret:   "2026-13-45",
 			want:     "invalid_custom_attribute",
 		},
 		{
 			name:     "必須のカスタム属性",
-			document: "id,attr:cost_center\nuser-alice,\n",
+			document: "id,attr:cost_center\n" + pgstore.ID("user-alice") + ",\n",
 			secret:   "",
 			want:     "invalid_custom_attribute",
 		},
 		{
 			name:     "required_actions",
-			document: "id,required_actions\nuser-alice,dance_a_jig\n",
+			document: "id,required_actions\n" + pgstore.ID("user-alice") + ",dance_a_jig\n",
 			secret:   "dance_a_jig",
 			want:     "invalid_required_actions",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := usermemory.NewUserRepository()
-			repo.Seed(importPlannerUser("user-alice", "alice"))
+			repo := pgstore.NewUserRepository(t)
+			repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
 			deps := importPlannerDeps(repo, perUserImportOwnershipGuard{})
 			deps.SchemaReader = importSchemaReader{defs: defs}
 			before := userSnapshot(t, repo)
@@ -380,13 +379,13 @@ func TestPlanUserImportRejectsEachInvalidTypedCellWithoutCarryingItsValue(t *tes
 //
 //spec:covers EX-IDMANAGEMENT-007-04: status / mfa_enrolled / created_at / updated_at / id だけを編集した行が受理されたうえで unchanged になり、読み取り専用の値が動かないこと。
 func TestPlanUserImportAcceptsAndIgnoresReadOnlyColumns(t *testing.T) {
-	repo := usermemory.NewUserRepository()
-	repo.Seed(importPlannerUser("user-alice", "alice"))
+	repo := pgstore.NewUserRepository(t)
+	repo.Seed(importPlannerUser(pgstore.ID("user-alice"), "alice"))
 
 	plan, err := planUserImportForTest(importPlannerContext(),
 		importPlannerDeps(repo, perUserImportOwnershipGuard{}),
 		"id,status,mfa_enrolled,created_at,updated_at\n"+
-			"user-alice,disabled,true,2001-01-01T00:00:00Z,2001-01-01T00:00:00Z\n")
+			pgstore.ID("user-alice")+",disabled,true,2001-01-01T00:00:00Z,2001-01-01T00:00:00Z\n")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -15,16 +15,14 @@ import (
 	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -52,24 +50,24 @@ func (n *recordingProvisioningNotifier) NotifyUserMutation(_ context.Context, _,
 
 type userRulesFixture struct {
 	deps     userusecases.AdminUserDeps
-	users    *usermemory.UserRepository
+	users    *pgstore.UserRepository
 	sessions sessionports.SessionStore
 	devices  trusteddeviceports.TrustedDeviceRepository
 	quota    tenantports.QuotaRepository
 	notifier *recordingProvisioningNotifier
 	events   *[]spec.DomainEvent
-	agents   *agentmemory.AgentRepository
+	agents   *pgstore.AgentRepository
 }
 
 func newUserRulesFixture(t *testing.T) *userRulesFixture {
 	t.Helper()
 	f := &userRulesFixture{
-		users: usermemory.NewUserRepository(), sessions: authentication.NewMemoryModule(nil).SessionStore,
-		devices: authentication.NewMemoryModule(nil).TrustedDeviceRepo, quota: tenancy.NewMemoryModule().QuotaRepo,
+		users: pgstore.NewUserRepository(t), sessions: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).SessionStore,
+		devices: authentication.NewPostgresModule(pgstore.DB(t), nil, nil).TrustedDeviceRepo, quota: tenancy.NewQuotaRepository(pgstore.DB(t)),
 		notifier: &recordingProvisioningNotifier{}, events: &[]spec.DomainEvent{},
-		agents: agentmemory.NewAgentRepository(),
+		agents: pgstore.NewAgentRepository(t),
 	}
-	history := authentication.NewMemoryModule(nil).PasswordHistoryRepo
+	history := authentication.NewPostgresModule(pgstore.DB(t), nil, nil).PasswordHistoryRepo
 	authenticationModule := authentication.Module{TrustedDeviceRepo: f.devices, PasswordHistoryRepo: history}
 	f.deps = userusecases.AdminUserDeps{
 		Revocation:              ignoreRevocation{},
@@ -85,11 +83,11 @@ func newUserRulesFixture(t *testing.T) *userRulesFixture {
 }
 
 // seed は default テナントの User を置く。`mutate` で状態や項目を変える。
-func (f *userRulesFixture) seed(id string, mutate func(*userdomain.User)) *userdomain.User {
-	email := id + "@example.test"
-	name := id
+func (f *userRulesFixture) seed(username string, mutate func(*userdomain.User)) *userdomain.User {
+	email := username + "@example.test"
+	name := username
 	user := &userdomain.User{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "hash",
+		ID: pgstore.ID(username), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: username, PasswordHash: "hash",
 		Name: &name, Email: &email, EmailVerified: true, Roles: []string{},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: userRulesNow.Add(-time.Hour), UpdatedAt: userRulesNow.Add(-time.Hour),
@@ -195,19 +193,19 @@ func TestUpdateUserRejectsAUsernameOrEmailAnotherUserHas(t *testing.T) {
 	f.seed("bob", nil)
 	ctx := testing_tenant.Default(context.Background())
 	recased := "Bob"
-	updated, err := userusecases.UpdateUser(ctx, f.deps, userusecases.UpdateUserInput{ActorUserID: "admin", Sub: "bob", PreferredUsername: &recased, Now: userRulesNow})
+	updated, err := userusecases.UpdateUser(ctx, f.deps, userusecases.UpdateUserInput{ActorUserID: "admin", Sub: pgstore.ID("bob"), PreferredUsername: &recased, Now: userRulesNow})
 	if err != nil || updated.PreferredUsername != "Bob" {
 		t.Fatalf("user=%+v err=%v, want username Bob", updated, err)
 	}
 	taken := "ALICE"
-	if _, err := userusecases.UpdateUser(ctx, f.deps, userusecases.UpdateUserInput{ActorUserID: "admin", Sub: "bob", PreferredUsername: &taken, Now: userRulesNow}); !errors.Is(err, userusecases.ErrUsernameConflict) {
+	if _, err := userusecases.UpdateUser(ctx, f.deps, userusecases.UpdateUserInput{ActorUserID: "admin", Sub: pgstore.ID("bob"), PreferredUsername: &taken, Now: userRulesNow}); !errors.Is(err, userusecases.ErrUsernameConflict) {
 		t.Fatalf("username: err=%v, want ErrUsernameConflict", err)
 	}
 	email := "Alice@Example.test"
-	if _, err := userusecases.UpdateUser(ctx, f.deps, userusecases.UpdateUserInput{ActorUserID: "admin", Sub: "bob", Email: &email, Now: userRulesNow}); !errors.Is(err, userusecases.ErrEmailTaken) {
+	if _, err := userusecases.UpdateUser(ctx, f.deps, userusecases.UpdateUserInput{ActorUserID: "admin", Sub: pgstore.ID("bob"), Email: &email, Now: userRulesNow}); !errors.Is(err, userusecases.ErrEmailTaken) {
 		t.Fatalf("email: err=%v, want ErrEmailTaken", err)
 	}
-	if stored := f.stored(t, "bob"); stored.PreferredUsername != "Bob" || *stored.Email != "bob@example.test" {
+	if stored := f.stored(t, pgstore.ID("bob")); stored.PreferredUsername != "Bob" || *stored.Email != "bob@example.test" {
 		t.Fatalf("stored=%+v, want the rejected updates not stored", stored)
 	}
 }
@@ -259,7 +257,7 @@ func TestProvisionFederatedUserEvaluatesDynamicGroups(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	members, err := groups.ListMembersByGroup(ctx, tenancydomain.DefaultTenantID, "dyn-eng")
+	members, err := groups.ListMembersByGroup(ctx, tenancydomain.DefaultTenantID, pgstore.ID("dyn-eng"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,23 +268,23 @@ func TestProvisionFederatedUserEvaluatesDynamicGroups(t *testing.T) {
 
 // dynamicDepartmentGroup は `department == "Engineering"` の有効な規則を持つ動的グループ
 // `dyn-eng` と、`department` を定義した属性スキーマを返す。
-func dynamicDepartmentGroup(t *testing.T) (*groupmemory.GroupRepository, *usermemory.TenantUserAttributeSchemaRepository) {
+func dynamicDepartmentGroup(t *testing.T) (*pgstore.GroupRepository, *pgstore.TenantUserAttributeSchemaRepository) {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	groups := groupmemory.NewGroupRepository()
+	groups := pgstore.NewGroupRepository(t)
 	if err := groups.Save(ctx, &groupdomain.Group{
-		ID: "dyn-eng", TenantID: tenancydomain.DefaultTenantID, Name: "dyn-eng",
+		ID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Name: "dyn-eng",
 		MembershipType: groupdomain.GroupMembershipDynamic, CreatedAt: userRulesNow, UpdatedAt: userRulesNow,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := groups.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{
-		GroupID: "dyn-eng", TenantID: tenancydomain.DefaultTenantID, Expression: `user.department == "Engineering"`,
+		GroupID: pgstore.ID("dyn-eng"), TenantID: tenancydomain.DefaultTenantID, Expression: `user.department == "Engineering"`,
 		Enabled: true, Version: 1, ReferencedAttributes: []string{"department"}, CreatedAt: userRulesNow, UpdatedAt: userRulesNow,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	schemas := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID:   tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{Key: "department", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}},
@@ -306,19 +304,19 @@ func TestPurgeExpiredSoftDeletedKeepsUsersAtTheExactBoundary(t *testing.T) {
 	if err := userusecases.PurgeExpiredSoftDeleted(testing_tenant.Default(context.Background()), f.deps, userRulesNow); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"at-boundary", "no-timestamp"} {
+	for _, id := range []string{pgstore.ID("at-boundary"), pgstore.ID("no-timestamp")} {
 		if status := f.stored(t, id).Lifecycle.Status; status != idmdomain.UserStatusPendingDeletion {
 			t.Fatalf("%s: status=%s, want pending_deletion", id, status)
 		}
 	}
-	if !f.stored(t, "expired").IsDeleted() {
+	if !f.stored(t, pgstore.ID("expired")).IsDeleted() {
 		t.Fatalf("猶予期間を過ぎた User が完全削除されていない")
 	}
 	deleted := f.eventsOf("UserDeleted")
 	if len(deleted) != 1 {
 		t.Fatalf("UserDeleted=%d, want 1", len(deleted))
 	}
-	if event := deleted[0].(*idmdomain.UserDeleted); event.ActorUserID != "system" || event.Reason != "auto_purge" || event.TargetUserID != "expired" {
+	if event := deleted[0].(*idmdomain.UserDeleted); event.ActorUserID != "system" || event.Reason != "auto_purge" || event.TargetUserID != pgstore.ID("expired") {
 		t.Fatalf("UserDeleted=%+v, want system / auto_purge for expired", event)
 	}
 }
@@ -360,9 +358,9 @@ func TestUpdateUserRecordsOnlyChangedFields(t *testing.T) {
 	}
 }
 
-func departmentAndTitleSchema(t *testing.T) *usermemory.TenantUserAttributeSchemaRepository {
+func departmentAndTitleSchema(t *testing.T) *pgstore.TenantUserAttributeSchemaRepository {
 	t.Helper()
-	schemas := usermemory.NewTenantUserAttributeSchemaRepository()
+	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
 	if err := schemas.Save(testing_tenant.Default(context.Background()), &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
@@ -509,13 +507,13 @@ func TestStoppingUserRevokesTrustedDevices(t *testing.T) {
 			alice := f.seed("alice", tc.seed)
 			bob := f.seed("bob", nil)
 			ctx := testing_tenant.Default(context.Background())
-			f.seedTrustedDevice(t, alice.ID, "device-alice")
-			f.seedTrustedDevice(t, bob.ID, "device-bob")
+			f.seedTrustedDevice(t, alice.ID, pgstore.ID("device-alice"))
+			f.seedTrustedDevice(t, bob.ID, pgstore.ID("device-bob"))
 
 			if err := tc.stop(ctx, f, alice.ID); err != nil {
 				t.Fatal(err)
 			}
-			device, err := f.devices.FindByID(ctx, tenancydomain.DefaultTenantID, alice.ID, "device-alice")
+			device, err := f.devices.FindByID(ctx, tenancydomain.DefaultTenantID, alice.ID, pgstore.ID("device-alice"))
 			if err != nil || device == nil {
 				t.Fatalf("FindByID=(%v,%v)", device, err)
 			}
@@ -523,7 +521,7 @@ func TestStoppingUserRevokesTrustedDevices(t *testing.T) {
 				t.Fatalf("端末が account_disabled で失効していない: revoked_at=%v reason=%v", device.RevokedAt, device.RevokeReason)
 			}
 			revoked := f.eventsOf("TrustedDeviceRevoked")
-			if len(revoked) != 1 || revoked[0].(*trusteddevicedomain.TrustedDeviceRevoked).DeviceID != "device-alice" {
+			if len(revoked) != 1 || revoked[0].(*trusteddevicedomain.TrustedDeviceRevoked).DeviceID != pgstore.ID("device-alice") {
 				t.Fatalf("TrustedDeviceRevoked=%+v, want device-alice only", revoked)
 			}
 			if active, err := f.devices.ListActiveByUser(ctx, tenancydomain.DefaultTenantID, bob.ID, userRulesNow); err != nil || len(active) != 1 {
@@ -536,7 +534,7 @@ func TestStoppingUserRevokesTrustedDevices(t *testing.T) {
 		f := newUserRulesFixture(t)
 		alice := f.seed("alice", nil)
 		ctx := testing_tenant.Default(context.Background())
-		f.seedTrustedDevice(t, alice.ID, "device-alice")
+		f.seedTrustedDevice(t, alice.ID, pgstore.ID("device-alice"))
 		if err := scheduleDeletion(ctx, f, alice.ID); err != nil {
 			t.Fatal(err)
 		}
@@ -627,7 +625,7 @@ func TestRestoreUserAcceptsTheExactEndOfTheGracePeriod(t *testing.T) {
 	f.seed("expired", pendingSince(userRulesNow.Add(-grace-time.Second)))
 	f.seed("no-timestamp", func(user *userdomain.User) { user.Lifecycle.Status = idmdomain.UserStatusPendingDeletion })
 	ctx := testing_tenant.Default(context.Background())
-	for _, id := range []string{"at-boundary", "no-timestamp"} {
+	for _, id := range []string{pgstore.ID("at-boundary"), pgstore.ID("no-timestamp")} {
 		if _, err := userusecases.RestoreUser(ctx, f.deps, "admin", id, userRulesNow); err != nil {
 			t.Fatalf("%s: err=%v, want restored", id, err)
 		}
@@ -635,10 +633,10 @@ func TestRestoreUserAcceptsTheExactEndOfTheGracePeriod(t *testing.T) {
 			t.Fatalf("%s: status=%s, want active", id, status)
 		}
 	}
-	if _, err := userusecases.RestoreUser(ctx, f.deps, "admin", "expired", userRulesNow); !errors.Is(err, userusecases.ErrRestoreGracePeriodExpired) {
+	if _, err := userusecases.RestoreUser(ctx, f.deps, "admin", pgstore.ID("expired"), userRulesNow); !errors.Is(err, userusecases.ErrRestoreGracePeriodExpired) {
 		t.Fatalf("err=%v, want ErrRestoreGracePeriodExpired", err)
 	}
-	if status := f.stored(t, "expired").Lifecycle.Status; status != idmdomain.UserStatusPendingDeletion {
+	if status := f.stored(t, pgstore.ID("expired")).Lifecycle.Status; status != idmdomain.UserStatusPendingDeletion {
 		t.Fatalf("拒否した復元が状態を変えた: %s", status)
 	}
 }
@@ -671,8 +669,8 @@ func TestDeleteUserAnonymizesAnActiveUserAndReleasesItsQuota(t *testing.T) {
 		user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
 	})
 	if err := f.sessions.Save(ctx, &sessiondomain.LoginSession{
-		// メモリのセッションストアは実時計で有効期限を判定する。
-		ID: "session-1", TenantID: tenancydomain.DefaultTenantID, UserID: alice.ID,
+		AMR: []string{"pwd"},
+		ID:  pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: alice.ID,
 		AuthTime: userRulesNow.Unix(), ExpiresAt: time.Now().Add(24 * time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -765,18 +763,18 @@ func (f *userRulesFixture) usersUsage(t *testing.T) int {
 func TestDeleteUserResumesAPurgeThatFailedAfterAnonymizing(t *testing.T) {
 	purge := func(f *userRulesFixture, actor string) error {
 		return userusecases.DeleteUser(testing_tenant.Default(context.Background()), f.deps, userusecases.DeleteUserInput{
-			ActorUserID: actor, Sub: "alice", Reason: "offboarding", Now: userRulesNow,
+			ActorUserID: actor, Sub: pgstore.ID("alice"), Reason: "offboarding", Now: userRulesNow,
 		})
 	}
 	t.Run("関連する記録の削除で失敗した", func(t *testing.T) {
 		f := newUserRulesFixture(t)
 		f.seed("alice", nil)
 		f.seedUsersUsage(t, 2)
-		sessions := &failingSessionStore{SessionStore: f.sessions, failFor: "alice"}
+		sessions := &failingSessionStore{SessionStore: f.sessions, failFor: pgstore.ID("alice")}
 		f.deps.SessionStore = sessions
 		if err := f.sessions.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
-			// メモリのセッションストアは実時計で有効期限を判定する。
-			ID: "session-1", TenantID: tenancydomain.DefaultTenantID, UserID: "alice",
+			AMR: []string{"pwd"},
+			ID:  pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"),
 			AuthTime: userRulesNow.Unix(), ExpiresAt: time.Now().Add(24 * time.Hour),
 		}); err != nil {
 			t.Fatal(err)
@@ -784,16 +782,16 @@ func TestDeleteUserResumesAPurgeThatFailedAfterAnonymizing(t *testing.T) {
 		if err := purge(f, "admin"); !errors.Is(err, errInjected) {
 			t.Fatalf("first purge err=%v, want injected failure", err)
 		}
-		remaining, _ := f.sessions.ListBySub(testing_tenant.Default(context.Background()), "alice", time.Now().UTC())
-		if !f.stored(t, "alice").IsDeleted() || len(remaining) != 1 || f.usersUsage(t) != 2 || len(f.eventsOf("UserDeleted")) != 0 {
+		remaining, _ := f.sessions.ListBySub(testing_tenant.Default(context.Background()), pgstore.ID("alice"), time.Now().UTC())
+		if !f.stored(t, pgstore.ID("alice")).IsDeleted() || len(remaining) != 1 || f.usersUsage(t) != 2 || len(f.eventsOf("UserDeleted")) != 0 {
 			t.Fatalf("前提：匿名化の後、関連する記録を消す前に止まっていない")
 		}
 
 		sessions.failFor = ""
-		if err := purge(f, "admin-2"); err != nil {
+		if err := purge(f, pgstore.ID("admin-2")); err != nil {
 			t.Fatal(err)
 		}
-		if remaining, _ := f.sessions.ListBySub(testing_tenant.Default(context.Background()), "alice", time.Now().UTC()); len(remaining) != 0 {
+		if remaining, _ := f.sessions.ListBySub(testing_tenant.Default(context.Background()), pgstore.ID("alice"), time.Now().UTC()); len(remaining) != 0 {
 			t.Fatalf("sessions=%+v, want none", remaining)
 		}
 		if usage := f.usersUsage(t); usage != 1 {
@@ -813,14 +811,14 @@ func TestDeleteUserResumesAPurgeThatFailedAfterAnonymizing(t *testing.T) {
 			t.Fatalf("前提：使用量の減算の後に止まっていない")
 		}
 
-		if err := purge(f, "admin-2"); err != nil {
+		if err := purge(f, pgstore.ID("admin-2")); err != nil {
 			t.Fatal(err)
 		}
 		if usage := f.usersUsage(t); usage != 1 {
 			t.Fatalf("users usage=%d, want 1 (released only once)", usage)
 		}
 		assertSingleUserDeleted(t, f, "admin", "offboarding")
-		if err := purge(f, "admin-2"); err != nil {
+		if err := purge(f, pgstore.ID("admin-2")); err != nil {
 			t.Fatal(err)
 		}
 		if deleted := f.eventsOf("UserDeleted"); len(deleted) != 1 {
@@ -835,7 +833,7 @@ func assertSingleUserDeleted(t *testing.T, f *userRulesFixture, actor, reason st
 	if len(deleted) != 1 {
 		t.Fatalf("UserDeleted=%d, want 1", len(deleted))
 	}
-	if event := deleted[0].(*idmdomain.UserDeleted); event.ActorUserID != actor || event.Reason != reason || event.TargetUserID != "alice" {
+	if event := deleted[0].(*idmdomain.UserDeleted); event.ActorUserID != actor || event.Reason != reason || event.TargetUserID != pgstore.ID("alice") {
 		t.Fatalf("UserDeleted=%+v, want actor %s and reason %s for alice", event, actor, reason)
 	}
 }
@@ -847,7 +845,7 @@ func TestPurgeExpiredSoftDeletedResumesAPurgeThatFailedAfterAnonymizing(t *testi
 	f.seedUsersUsage(t, 1)
 	f.failUserDeletedOnce()
 	if err := userusecases.DeleteUser(testing_tenant.Default(context.Background()), f.deps, userusecases.DeleteUserInput{
-		ActorUserID: "admin", Sub: "alice", Reason: "offboarding", Now: userRulesNow,
+		ActorUserID: "admin", Sub: pgstore.ID("alice"), Reason: "offboarding", Now: userRulesNow,
 	}); !errors.Is(err, errInjected) {
 		t.Fatalf("admin purge err=%v, want injected failure", err)
 	}
@@ -867,15 +865,15 @@ func TestPurgeExpiredSoftDeletedContinuesPastAFailingUser(t *testing.T) {
 	expiredSince := userRulesNow.Add(-time.Duration(userusecases.UserSoftDeleteGracePeriodSeconds)*time.Second - time.Hour)
 	f.seed("broken", pendingSince(expiredSince))
 	f.seed("healthy", pendingSince(expiredSince))
-	f.deps.SessionStore = &failingSessionStore{SessionStore: f.sessions, failFor: "broken"}
+	f.deps.SessionStore = &failingSessionStore{SessionStore: f.sessions, failFor: pgstore.ID("broken")}
 
 	if err := userusecases.PurgeExpiredSoftDeleted(testing_tenant.Default(context.Background()), f.deps, userRulesNow); !errors.Is(err, errInjected) {
 		t.Fatalf("err=%v, want the injected failure", err)
 	}
-	if !f.stored(t, "healthy").IsDeleted() {
+	if !f.stored(t, pgstore.ID("healthy")).IsDeleted() {
 		t.Fatalf("失敗した User の後の User が完全削除されていない")
 	}
-	if deleted := f.eventsOf("UserDeleted"); len(deleted) != 1 || deleted[0].(*idmdomain.UserDeleted).TargetUserID != "healthy" {
+	if deleted := f.eventsOf("UserDeleted"); len(deleted) != 1 || deleted[0].(*idmdomain.UserDeleted).TargetUserID != pgstore.ID("healthy") {
 		t.Fatalf("UserDeleted=%+v, want only healthy", deleted)
 	}
 }
@@ -903,15 +901,15 @@ func TestStoppingAUserDisablesTheAgentsTheyOwn(t *testing.T) {
 			f.seed("bob", nil)
 			f.seedAgent("deploy-bot", alice.ID, idmdomain.AgentStatusActive)
 			f.seedAgent("old-bot", alice.ID, idmdomain.AgentStatusKilled)
-			f.seedAgent("bob-bot", "bob", idmdomain.AgentStatusActive)
+			f.seedAgent("bob-bot", pgstore.ID("bob"), idmdomain.AgentStatusActive)
 
 			if err := stop(f, alice.ID); err != nil {
 				t.Fatal(err)
 			}
 			for id, want := range map[string]idmdomain.AgentStatus{
-				"deploy-bot": idmdomain.AgentStatusDisabled,
-				"old-bot":    idmdomain.AgentStatusKilled,
-				"bob-bot":    idmdomain.AgentStatusActive,
+				pgstore.ID("deploy-bot"): idmdomain.AgentStatusDisabled,
+				pgstore.ID("old-bot"):    idmdomain.AgentStatusKilled,
+				pgstore.ID("bob-bot"):    idmdomain.AgentStatusActive,
 			} {
 				if got := f.agentStatus(t, id); got != want {
 					t.Fatalf("Agent %s の状態=%s, want %s", id, got, want)
@@ -923,7 +921,7 @@ func TestStoppingAUserDisablesTheAgentsTheyOwn(t *testing.T) {
 					disabled = append(disabled, e.AgentID)
 				}
 			}
-			if len(disabled) != 1 || disabled[0] != "deploy-bot" {
+			if len(disabled) != 1 || disabled[0] != pgstore.ID("deploy-bot") {
 				t.Fatalf("AgentDisabled=%v, want [deploy-bot]", disabled)
 			}
 		})
@@ -939,7 +937,7 @@ func TestRestoringTheOwnerLeavesTheirAgentsDisabled(t *testing.T) {
 	if err := userusecases.SoftDeleteUser(testing_tenant.Default(context.Background()), f.deps, userusecases.SoftDeleteUserInput{ActorUserID: "admin", Sub: alice.ID, Now: userRulesNow}); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.agentStatus(t, "deploy-bot"); got != idmdomain.AgentStatusDisabled {
+	if got := f.agentStatus(t, pgstore.ID("deploy-bot")); got != idmdomain.AgentStatusDisabled {
 		t.Fatalf("削除の予約の後の Agent の状態=%s, want disabled", got)
 	}
 	restored, err := userusecases.RestoreUser(testing_tenant.Default(context.Background()), f.deps, "admin", alice.ID, userRulesNow.Add(time.Hour))
@@ -949,7 +947,7 @@ func TestRestoringTheOwnerLeavesTheirAgentsDisabled(t *testing.T) {
 	if restored.Lifecycle.Status != idmdomain.UserStatusActive {
 		t.Fatalf("復元の後の User の状態=%s, want active", restored.Lifecycle.Status)
 	}
-	if got := f.agentStatus(t, "deploy-bot"); got != idmdomain.AgentStatusDisabled {
+	if got := f.agentStatus(t, pgstore.ID("deploy-bot")); got != idmdomain.AgentStatusDisabled {
 		t.Fatalf("復元の後の Agent の状態=%s, want disabled", got)
 	}
 }
@@ -978,7 +976,7 @@ func TestStoppingAStoppedUserAgainDisablesTheAgentsLeftActive(t *testing.T) {
 			if err := tc.stop(f, alice.ID); err != nil {
 				t.Fatal(err)
 			}
-			if got := f.agentStatus(t, "deploy-bot"); got != idmdomain.AgentStatusDisabled {
+			if got := f.agentStatus(t, pgstore.ID("deploy-bot")); got != idmdomain.AgentStatusDisabled {
 				t.Fatalf("deploy-bot の状態=%s, want disabled", got)
 			}
 			user, _ := f.users.FindBySub(testing_tenant.Default(context.Background()), alice.ID)
@@ -998,7 +996,7 @@ func TestStoppingAStoppedUserAgainDisablesTheAgentsLeftActive(t *testing.T) {
 
 // unreadableAgents は Agent の一覧の読み取りだけを失敗させる。
 type unreadableAgents struct {
-	*agentmemory.AgentRepository
+	*pgstore.AgentRepository
 }
 
 var errAgentsUnavailable = errors.New("agents unavailable")
@@ -1019,7 +1017,7 @@ func TestStoppingAStoppedUserAgainReportsAPropagationFailure(t *testing.T) {
 
 func (f *userRulesFixture) seedAgent(id, ownerUserID string, status idmdomain.AgentStatus) {
 	if err := f.agents.Save(testing_tenant.Default(context.Background()), &agentdomain.Agent{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
+		ID: pgstore.ID(id), TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ownerUserID, Status: status,
 		CreatedAt: userRulesNow.Add(-time.Hour), UpdatedAt: userRulesNow.Add(-time.Hour),
 	}); err != nil {

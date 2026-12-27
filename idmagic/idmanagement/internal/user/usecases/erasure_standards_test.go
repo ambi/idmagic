@@ -18,7 +18,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -37,18 +37,18 @@ var erasurePII = []string{
 }
 
 type erasureFixture struct {
-	users  *usermemory.UserRepository
+	users  *pgstore.UserRepository
 	deps   userusecases.AdminUserDeps
 	events *[]spec.DomainEvent
 }
 
 func newErasureFixture(t *testing.T, now time.Time) *erasureFixture {
 	t.Helper()
-	users := usermemory.NewUserRepository()
+	users := pgstore.NewUserRepository(t)
 	events := &[]spec.DomainEvent{}
 	pointer := func(value string) *string { return &value }
 	users.Seed(&userdomain.User{
-		ID: "user-erasure", TenantID: tenancydomain.DefaultTenantID,
+		ID: pgstore.ID("user-erasure"), TenantID: tenancydomain.DefaultTenantID,
 		PreferredUsername: "erasure-subject", PasswordHash: "$argon2id$seeded",
 		Name:       pointer("Erasure Subject"),
 		GivenName:  pointer("Erasure"),
@@ -77,7 +77,7 @@ func newErasureFixture(t *testing.T, now time.Time) *erasureFixture {
 // readablePII は保存されている User を丸ごと読み直し、まだ読み出せる PII を返す。
 func (f *erasureFixture) readablePII(t *testing.T) []string {
 	t.Helper()
-	stored, err := f.users.FindBySubIncludingDeleted(testing_tenant.Default(context.Background()), "user-erasure")
+	stored, err := f.users.FindBySubIncludingDeleted(testing_tenant.Default(context.Background()), pgstore.ID("user-erasure"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +111,7 @@ func TestUserPurgeLeavesNoReadablePII(t *testing.T) {
 	}
 
 	if err := userusecases.DeleteUser(ctx, fixture.deps, userusecases.DeleteUserInput{
-		ActorUserID: "admin", Sub: "user-erasure", Reason: "erasure request", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("user-erasure"), Reason: "erasure request", Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -119,13 +119,13 @@ func TestUserPurgeLeavesNoReadablePII(t *testing.T) {
 	if leaked := fixture.readablePII(t); len(leaked) != 0 {
 		t.Fatalf("Purge のあとに読み出せた PII=%v", leaked)
 	}
-	if seen, _ := fixture.users.FindBySub(ctx, "user-erasure"); seen != nil {
+	if seen, _ := fixture.users.FindBySub(ctx, pgstore.ID("user-erasure")); seen != nil {
 		t.Fatalf("Purge のあとに通常の参照経路が User を返した: %+v", seen)
 	}
 
 	// 法的保存義務の側: 消去した事実は残る。tombstone ごと消えると、要求に応じたことを
 	// 後から示せない。
-	tombstone, err := fixture.users.FindBySubIncludingDeleted(ctx, "user-erasure")
+	tombstone, err := fixture.users.FindBySubIncludingDeleted(ctx, pgstore.ID("user-erasure"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestUserPurgeLeavesNoReadablePII(t *testing.T) {
 	}
 	deleted := false
 	for _, event := range *fixture.events {
-		if event, ok := event.(*idmdomain.UserDeleted); ok && event.TargetUserID == "user-erasure" {
+		if event, ok := event.(*idmdomain.UserDeleted); ok && event.TargetUserID == pgstore.ID("user-erasure") {
 			deleted = true
 		}
 	}
@@ -154,7 +154,7 @@ func TestUserErasureHappensWithinTheDefinedGracePeriod(t *testing.T) {
 	grace := time.Duration(userusecases.UserSoftDeleteGracePeriodSeconds) * time.Second
 
 	if err := userusecases.SoftDeleteUser(ctx, fixture.deps, userusecases.SoftDeleteUserInput{
-		ActorUserID: "admin", Sub: "user-erasure", Reason: "erasure request", Now: now,
+		ActorUserID: "admin", Sub: pgstore.ID("user-erasure"), Reason: "erasure request", Now: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
