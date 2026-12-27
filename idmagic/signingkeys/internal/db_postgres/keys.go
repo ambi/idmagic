@@ -2,6 +2,7 @@ package db_postgres
 
 import (
 	"context"
+	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"time"
@@ -20,11 +21,12 @@ import (
 // KeyStore (OAuth2: 署名鍵)。tenant scope は ctx (tenantports.TenantID) から解決する。
 // 秘密鍵マテリアルを app DB に置く dev/test 用の provider。本番は VaultTransit を使う。
 type KeyStore struct {
-	Pool sharedpostgres.DB
+	Pool   sharedpostgres.DB
+	newKey func() (*rsa.PrivateKey, error)
 }
 
 func NewKeyStore(_ context.Context, pool sharedpostgres.DB) (*KeyStore, error) {
-	return &KeyStore{Pool: pool}, nil
+	return &KeyStore{Pool: pool, newKey: signingcrypto.GenerateRSAKey}, nil
 }
 
 func timePtr(t pgtype.Timestamptz) *time.Time {
@@ -43,6 +45,11 @@ func timeToPg(t *time.Time) pgtype.Timestamptz {
 }
 
 func (s *KeyStore) Provision(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
+	// 起動のたびに呼ばれるので、作成済みの集合では RSA の鍵を生成しない。
+	// 同時に始めた相手が先に作ったときは、rotateForTenant がロックの中で確かめ直す。
+	if active, err := s.GetActiveKey(ctx, now); !errors.Is(err, signingdomain.ErrNoActiveKey) {
+		return active, err
+	}
 	return s.rotateForTenant(ctx, tenantports.TenantID(ctx), now, 7*24*time.Hour, nil, true)
 }
 
@@ -347,7 +354,11 @@ func (s *KeyStore) rotateForTenant(ctx context.Context, tenantID string, now tim
 		return nil, errors.New("signing key grace period must not be negative")
 	}
 	expires := now.Add(grace)
-	priv, publicJWK, privateJWK, kid, err := signingcrypto.GenerateRSAJWKPairFor(signingdomain.AlgorithmFor(usage))
+	material, err := s.newKey()
+	if err != nil {
+		return nil, err
+	}
+	priv, publicJWK, privateJWK, kid, err := signingcrypto.RSAJWKPairFor(material, signingdomain.AlgorithmFor(usage))
 	if err != nil {
 		return nil, err
 	}
