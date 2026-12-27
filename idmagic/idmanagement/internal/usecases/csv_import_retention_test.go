@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 	"time"
 
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 )
@@ -15,12 +15,8 @@ import (
 //spec:covers REQ-IDMANAGEMENT-080: 実行の期限は元の入力からの残り時間になり、期限に達すると実行コンテキストを終了する。
 func TestCSVImportContextExpiresAtTheInputDeadline(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	store := idmmemory.NewCSVArtifactStore()
-	artifact, err := store.PutCSVArtifact(context.Background(), "tenant", now.Add(-30*24*time.Hour).Add(20*time.Millisecond), func(w io.Writer) error { _, err := io.WriteString(w, "alice@example.com"); return err })
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel, err := idmusecases.CSVImportContext(context.Background(), store, "tenant", artifact.Ref, now)
+	store := csvArtifactMetadata{createdAt: now.Add(-idmusecases.CSVArtifactRetention).Add(20 * time.Millisecond)}
+	ctx, cancel, err := idmusecases.CSVImportContext(context.Background(), store, "tenant", "artifact", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,22 +31,23 @@ func TestCSVImportContextExpiresAtTheInputDeadline(t *testing.T) {
 	}
 }
 
-type slowCSVArtifactStore struct{ *idmmemory.CSVArtifactStore }
+// csvArtifactMetadata は、delay の後に、createdAt に作られた空の成果物を返す。
+type csvArtifactMetadata struct {
+	idmports.CSVArtifactStore
+	createdAt time.Time
+	delay     time.Duration
+}
 
-func (s slowCSVArtifactStore) OpenCSVArtifact(ctx context.Context, tenantID, ref string) (io.ReadCloser, idmports.CSVArtifact, error) {
-	time.Sleep(40 * time.Millisecond)
-	return s.CSVArtifactStore.OpenCSVArtifact(ctx, tenantID, ref)
+func (s csvArtifactMetadata) OpenCSVArtifact(context.Context, string, string) (io.ReadCloser, idmports.CSVArtifact, error) {
+	time.Sleep(s.delay)
+	return io.NopCloser(strings.NewReader("")), idmports.CSVArtifact{CreatedAt: s.createdAt}, nil
 }
 
 //spec:covers REQ-IDMANAGEMENT-080: メタデータの取得が入力の残り時間を超えた後に、実行の猶予を追加しない。
 func TestCSVImportContextIncludesMetadataLookupInItsDeadline(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	store := idmmemory.NewCSVArtifactStore()
-	artifact, err := store.PutCSVArtifact(context.Background(), "tenant", now.Add(-30*24*time.Hour).Add(20*time.Millisecond), func(w io.Writer) error { _, err := io.WriteString(w, "alice@example.com"); return err })
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel, err := idmusecases.CSVImportContext(context.Background(), slowCSVArtifactStore{store}, "tenant", artifact.Ref, now)
+	store := csvArtifactMetadata{createdAt: now.Add(-idmusecases.CSVArtifactRetention).Add(20 * time.Millisecond), delay: 40 * time.Millisecond}
+	ctx, cancel, err := idmusecases.CSVImportContext(context.Background(), store, "tenant", "artifact", now)
 	if err != nil {
 		t.Fatal(err)
 	}

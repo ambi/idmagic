@@ -10,6 +10,7 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -68,7 +69,7 @@ func TestDataExportOutcomeEventsFollowCommittedStatus(t *testing.T) {
 			ctx := exportTestCtx()
 			now := deps.Now()
 			job, err := deps.Enqueuer.Enqueue(ctx, jobsports.EnqueueInput{
-				TenantID: "acme", Kind: idmusecases.KindDataExport, MaxAttempts: tc.maxAttempts,
+				TenantID: pgstore.ID("acme"), Kind: idmusecases.KindDataExport, MaxAttempts: tc.maxAttempts,
 				Params: mustMarshal(t, idmusecases.DataExportParams{Target: "user", Columns: []string{"preferred_username"}}),
 			}, now)
 			if err != nil {
@@ -143,11 +144,11 @@ func TestDataExportOutcomeEventsFollowCommittedStatus(t *testing.T) {
 				types = append(types, event.EventType())
 				switch e := event.(type) {
 				case *idmdomain.DataExportSucceeded:
-					if e.ExportID != job.ID || e.TenantID != "acme" || e.Target != "user" || e.TotalRows != 2 || e.ByteSize != 64 || !e.At.Equal(stored.UpdatedAt) {
+					if e.ExportID != job.ID || e.TenantID != pgstore.ID("acme") || e.Target != "user" || e.TotalRows != 2 || e.ByteSize != 64 || !e.At.Equal(stored.UpdatedAt) {
 						t.Errorf("成功イベント=%+v", e)
 					}
 				case *idmdomain.DataExportFailed:
-					if e.ExportID != job.ID || e.TenantID != "acme" || e.Target != "user" || e.ErrorCode != tc.wantError || stored.Error == nil || *stored.Error != tc.wantError || !e.At.Equal(stored.UpdatedAt) {
+					if e.ExportID != job.ID || e.TenantID != pgstore.ID("acme") || e.Target != "user" || e.ErrorCode != tc.wantError || stored.Error == nil || *stored.Error != tc.wantError || !e.At.Equal(stored.UpdatedAt) {
 						t.Errorf("失敗イベント=%+v", e)
 					}
 				}

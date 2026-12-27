@@ -9,6 +9,7 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
@@ -148,12 +149,12 @@ func TestListDataExportsKeepsTheTenantAndGroupScopeAcrossPages(t *testing.T) {
 		}
 		return job.ID
 	}
-	want := seed("acme", "g1", now.Add(-time.Minute))
-	seed("other", "g1", now)
+	want := seed(pgstore.ID("acme"), pgstore.ID("g1"), now.Add(-time.Minute))
+	seed(pgstore.ID("other-tenant"), pgstore.ID("g1"), now)
 	for range 201 {
-		seed("acme", "g2", now)
+		seed(pgstore.ID("acme"), pgstore.ID("g2"), now)
 	}
-	views, err := idmusecases.ListDataExports(ctx, deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetGroupMembership, GroupID: "g1"})
+	views, err := idmusecases.ListDataExports(ctx, deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetGroupMembership, GroupID: pgstore.ID("g1")})
 	if err != nil || len(views) != 1 || views[0].ID != want {
 		t.Fatalf("g1 のエクスポート=%v err=%v, want %s", exportIDs(views), err, want)
 	}

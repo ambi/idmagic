@@ -8,8 +8,8 @@ import (
 	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -43,7 +43,7 @@ func TestValidateDefinedRolesJudgesWhatTheWriteAdds(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-116
 func TestLoadDefinedRolesWithoutRepositoryKnowsOnlyBuiltIns(t *testing.T) {
-	defined, err := LoadDefinedRoles(context.Background(), nil, "t1")
+	defined, err := LoadDefinedRoles(context.Background(), nil, pgstore.ID("tenant-a"))
 	if err != nil || len(defined) != 2 {
 		t.Fatalf("LoadDefinedRoles(nil) = %v, %v; want the two built-in roles", defined, err)
 	}
@@ -54,18 +54,19 @@ func TestLoadDefinedRolesWithoutRepositoryKnowsOnlyBuiltIns(t *testing.T) {
 
 type roleDefinitionHarness struct {
 	deps   RoleDefinitionDeps
-	repo   *idmmemory.RoleDefinitionRepository
+	repo   *pgstore.RoleDefinitionRepository
 	events []spec.DomainEvent
 	inUse  []string
 }
 
-func newRoleDefinitionHarness() *roleDefinitionHarness {
-	h := &roleDefinitionHarness{repo: idmmemory.NewRoleDefinitionRepository()}
+func newRoleDefinitionHarness(t *testing.T) *roleDefinitionHarness {
+	t.Helper()
+	h := &roleDefinitionHarness{repo: pgstore.NewRoleDefinitionRepository(t)}
 	ids := 0
 	h.deps = RoleDefinitionDeps{
 		Repo:              h.repo,
 		AssignedRoleNames: func(context.Context, string) ([]string, error) { return h.inUse, nil },
-		NewID:             func() (string, error) { ids++; return fmt.Sprintf("id-%d", ids), nil },
+		NewID:             func() (string, error) { ids++; return pgstore.ID(fmt.Sprintf("id-%d", ids)), nil },
 		Emit:              func(e spec.DomainEvent) error { h.events = append(h.events, e); return nil },
 	}
 	return h
@@ -75,14 +76,14 @@ var roleNow = time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
 
 //spec:covers REQ-IDMANAGEMENT-112, REQ-IDMANAGEMENT-113
 func TestCreateRoleDefinition(t *testing.T) {
-	h := newRoleDefinitionHarness()
+	h := newRoleDefinitionHarness(t)
 	ctx := context.Background()
-	def, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: "t1", ActorUserID: "u1", Name: " catalog:read ", Description: " 読む ", Now: roleNow})
-	if err != nil || def.Name != "catalog:read" || def.Description != "読む" || def.ID != "id-1" || def.BuiltIn {
+	def, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ActorUserID: pgstore.ID("u1"), Name: " catalog:read ", Description: " 読む ", Now: roleNow})
+	if err != nil || def.Name != "catalog:read" || def.Description != "読む" || def.ID != pgstore.ID("id-1") || def.BuiltIn {
 		t.Fatalf("CreateRoleDefinition = %+v, %v", def, err)
 	}
 	created, ok := h.events[0].(*idmdomain.RoleDefinitionCreated)
-	if len(h.events) != 1 || !ok || created.RoleDefinitionID != "id-1" || created.Name != "catalog:read" || created.ActorUserID != "u1" || created.TenantID != "t1" {
+	if len(h.events) != 1 || !ok || created.RoleDefinitionID != pgstore.ID("id-1") || created.Name != "catalog:read" || created.ActorUserID != pgstore.ID("u1") || created.TenantID != pgstore.ID("tenant-a") {
 		t.Fatalf("events = %+v", h.events)
 	}
 	for _, tt := range []struct {
@@ -93,43 +94,47 @@ func TestCreateRoleDefinition(t *testing.T) {
 		{"ADMIN", ErrRoleDefinitionConflict},
 		{"has space", idmdomain.ErrInvalidRoleDefinition},
 	} {
-		if _, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: "t1", Name: tt.name, Now: roleNow}); !errors.Is(err, tt.want) {
+		if _, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), Name: tt.name, Now: roleNow}); !errors.Is(err, tt.want) {
 			t.Errorf("CreateRoleDefinition(%q) = %v; want %v", tt.name, err, tt.want)
 		}
 	}
 	if len(h.events) != 1 {
 		t.Fatalf("refused creations emitted events: %+v", h.events)
 	}
-	list, err := ListRoleDefinitions(ctx, h.deps, "t1")
+	list, err := ListRoleDefinitions(ctx, h.deps, pgstore.ID("tenant-a"))
 	if err != nil || len(list) != 3 || list[0].Name != "admin" || list[1].Name != "catalog:read" || list[2].Name != "system_admin" {
 		t.Fatalf("ListRoleDefinitions = %+v, %v; want admin, catalog:read, system_admin", list, err)
 	}
-	if other, _ := ListRoleDefinitions(ctx, h.deps, "t2"); len(other) != 2 {
+	if other, _ := ListRoleDefinitions(ctx, h.deps, pgstore.ID("tenant-b")); len(other) != 2 {
 		t.Fatalf("ListRoleDefinitions(t2) = %+v; want built-ins only", other)
 	}
 }
 
 //spec:covers REQ-IDMANAGEMENT-113: 組み込みを含めて 1000 件の定義があれば拒否する。
 func TestCreateRoleDefinitionRefusesAtLimit(t *testing.T) {
-	h := newRoleDefinitionHarness()
+	h := newRoleDefinitionHarness(t)
 	ctx := context.Background()
-	for i := range idmdomain.MaxRoleDefinitions - len(idmdomain.BuiltInRoleDefinitions("t1")) {
-		if _, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: "t1", Name: fmt.Sprintf("r%d", i), Now: roleNow}); err != nil {
-			t.Fatalf("create %d: %v", i, err)
-		}
+	fill := idmdomain.MaxRoleDefinitions - len(idmdomain.BuiltInRoleDefinitions(pgstore.ID("tenant-a"))) - 1
+	if _, err := pgstore.DB(t).Exec(ctx, `
+		INSERT INTO role_definitions (tenant_id, id, name, description, created_at, updated_at)
+		SELECT $1, gen_random_uuid(), 'r' || n, '', $2, $2 FROM generate_series(1, $3::int) n`, pgstore.ID("tenant-a"), roleNow, fill); err != nil {
+		t.Fatal(err)
 	}
-	if _, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: "t1", Name: "one-more", Now: roleNow}); !errors.Is(err, ErrRoleDefinitionLimitExceeded) {
+	if _, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), Name: "last", Now: roleNow}); err != nil {
+		t.Fatalf("create up to the limit: %v", err)
+	}
+	if _, err := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), Name: "one-more", Now: roleNow}); !errors.Is(err, ErrRoleDefinitionLimitExceeded) {
 		t.Fatalf("create past limit = %v; want ErrRoleDefinitionLimitExceeded", err)
 	}
 }
 
 //spec:covers REQ-IDMANAGEMENT-114
 func TestUpdateRoleDefinition(t *testing.T) {
-	h := newRoleDefinitionHarness()
+	h := newRoleDefinitionHarness(t)
 	ctx := context.Background()
-	def, _ := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: "t1", Name: "reader", Now: roleNow})
+	def, _ := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), Name: "reader", Now: roleNow})
 	later := roleNow.Add(time.Hour)
-	updated, err := UpdateRoleDefinition(ctx, h.deps, UpdateRoleDefinitionInput{TenantID: "t1", ActorUserID: "u1", ID: def.ID, Description: "閲覧", Now: later})
+	updated, err := UpdateRoleDefinition(ctx, h.deps, UpdateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ActorUserID: pgstore.ID("u1"), ID: def.ID, Description: "閲覧", Now: later})
 	if err != nil || updated.Description != "閲覧" || !updated.UpdatedAt.Equal(later) {
 		t.Fatalf("UpdateRoleDefinition = %+v, %v", updated, err)
 	}
@@ -142,9 +147,9 @@ func TestUpdateRoleDefinition(t *testing.T) {
 		in   UpdateRoleDefinitionInput
 		want error
 	}{
-		{UpdateRoleDefinitionInput{TenantID: "t1", ID: idmdomain.BuiltInRoleDefinitionIDPrefix + "admin"}, ErrRoleDefinitionBuiltIn},
-		{UpdateRoleDefinitionInput{TenantID: "t2", ID: def.ID}, idmports.ErrRoleDefinitionNotFound},
-		{UpdateRoleDefinitionInput{TenantID: "t1", ID: def.ID, Description: string(make([]rune, 501))}, idmdomain.ErrInvalidRoleDefinition},
+		{UpdateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ID: idmdomain.BuiltInRoleDefinitionIDPrefix + "admin"}, ErrRoleDefinitionBuiltIn},
+		{UpdateRoleDefinitionInput{TenantID: pgstore.ID("tenant-b"), ID: def.ID}, idmports.ErrRoleDefinitionNotFound},
+		{UpdateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ID: def.ID, Description: string(make([]rune, 501))}, idmdomain.ErrInvalidRoleDefinition},
 	} {
 		if _, err := UpdateRoleDefinition(ctx, h.deps, tt.in); !errors.Is(err, tt.want) {
 			t.Errorf("UpdateRoleDefinition(%+v) = %v; want %v", tt.in.ID, err, tt.want)
@@ -157,18 +162,18 @@ func TestUpdateRoleDefinition(t *testing.T) {
 
 //spec:covers REQ-IDMANAGEMENT-115
 func TestDeleteRoleDefinition(t *testing.T) {
-	h := newRoleDefinitionHarness()
+	h := newRoleDefinitionHarness(t)
 	ctx := context.Background()
-	def, _ := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: "t1", Name: "reader", Now: roleNow})
+	def, _ := CreateRoleDefinition(ctx, h.deps, CreateRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), Name: "reader", Now: roleNow})
 	h.inUse = []string{"admin", "reader"}
 	emitted := len(h.events)
 	for _, tt := range []struct {
 		in   DeleteRoleDefinitionInput
 		want error
 	}{
-		{DeleteRoleDefinitionInput{TenantID: "t1", ID: def.ID}, ErrRoleDefinitionInUse},
-		{DeleteRoleDefinitionInput{TenantID: "t1", ID: idmdomain.BuiltInRoleDefinitionIDPrefix + "system_admin"}, ErrRoleDefinitionBuiltIn},
-		{DeleteRoleDefinitionInput{TenantID: "t2", ID: def.ID}, idmports.ErrRoleDefinitionNotFound},
+		{DeleteRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ID: def.ID}, ErrRoleDefinitionInUse},
+		{DeleteRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ID: idmdomain.BuiltInRoleDefinitionIDPrefix + "system_admin"}, ErrRoleDefinitionBuiltIn},
+		{DeleteRoleDefinitionInput{TenantID: pgstore.ID("tenant-b"), ID: def.ID}, idmports.ErrRoleDefinitionNotFound},
 	} {
 		if err := DeleteRoleDefinition(ctx, h.deps, tt.in); !errors.Is(err, tt.want) {
 			t.Errorf("DeleteRoleDefinition(%s, %s) = %v; want %v", tt.in.TenantID, tt.in.ID, err, tt.want)
@@ -178,7 +183,7 @@ func TestDeleteRoleDefinition(t *testing.T) {
 		t.Fatalf("refused deletions emitted events")
 	}
 	h.inUse = []string{"admin"}
-	if err := DeleteRoleDefinition(ctx, h.deps, DeleteRoleDefinitionInput{TenantID: "t1", ActorUserID: "u1", ID: def.ID, Now: roleNow}); err != nil {
+	if err := DeleteRoleDefinition(ctx, h.deps, DeleteRoleDefinitionInput{TenantID: pgstore.ID("tenant-a"), ActorUserID: pgstore.ID("u1"), ID: def.ID, Now: roleNow}); err != nil {
 		t.Fatalf("DeleteRoleDefinition: %v", err)
 	}
 	deleted, ok := h.events[len(h.events)-1].(*idmdomain.RoleDefinitionDeleted)

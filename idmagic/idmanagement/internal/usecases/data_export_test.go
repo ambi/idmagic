@@ -12,15 +12,13 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
@@ -54,7 +52,7 @@ func (r *eventRecorder) types() []string {
 }
 
 func exportTestCtx() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: pgstore.ID("acme")}, "", "")
 }
 
 func mustMarshal(t *testing.T, v any) []byte {
@@ -76,23 +74,23 @@ func seededExportDeps(t *testing.T) (idmusecases.DataExportDeps, *eventRecorder)
 func seededExportDepsWithQuotas(t *testing.T) (idmusecases.DataExportDeps, *eventRecorder, tenantports.QuotaRepository) {
 	t.Helper()
 	ctx := exportTestCtx()
-	users := usermemory.NewUserRepository()
-	groups := groupmemory.NewGroupRepository()
+	users := pgstore.NewUserRepository(t)
+	groups := pgstore.NewGroupRepository(t)
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
 	email := "alice@example.com"
 	name := "Alice"
-	if err := users.Save(ctx, &userdomain.User{ID: "u1", TenantID: "acme", PreferredUsername: "alice", PasswordHash: "secret-hash", Email: &email, Name: &name, Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := users.Save(ctx, &userdomain.User{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", PasswordHash: "secret-hash", Email: &email, Name: &name, Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	// A username crafted to trigger CSV formula injection.
-	if err := users.Save(ctx, &userdomain.User{ID: "u2", TenantID: "acme", PreferredUsername: "=cmd|calc", PasswordHash: "secret-hash", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := users.Save(ctx, &userdomain.User{ID: pgstore.ID("u2"), TenantID: pgstore.ID("acme"), PreferredUsername: "=cmd|calc", PasswordHash: "secret-hash", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := groups.Save(ctx, &groupdomain.Group{ID: "g1", TenantID: "acme", Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := groups.Save(ctx, &groupdomain.Group{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", Roles: []string{"dev"}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	rec := &eventRecorder{}
-	artifacts := idmmemory.NewCSVArtifactStore()
+	artifacts := pgstore.NewCSVArtifactStore(t)
 	exporter := userusecases.UserCSVExporter{
 		Deps: userusecases.UserCSVExportDeps{
 			UserRepo: users, SchemaReader: userusecases.TenantUserCSVSchemaReader{}, Artifacts: artifacts,
@@ -103,11 +101,11 @@ func seededExportDepsWithQuotas(t *testing.T) (idmusecases.DataExportDeps, *even
 		Deps:   groupusecases.GroupCSVExportDeps{GroupRepo: groups, Artifacts: artifacts},
 		Policy: idmdomain.DefaultCSVTransferPolicy(),
 	}
-	jobRepo := jobsmodule.NewJobRepository()
+	jobRepo := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 	// 一覧の窓の例は 200 件を超えるエクスポートを作るので、active_jobs の上限を既定より広げる。
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewQuotaRepository(pgstore.DB(t))
 	activeJobs := 1000
-	if err := quotas.SetQuota(ctx, "acme", &tenancydomain.TenantQuota{ActiveJobs: &activeJobs}); err != nil {
+	if err := quotas.SetQuota(ctx, pgstore.ID("acme"), &tenancydomain.TenantQuota{ActiveJobs: &activeJobs}); err != nil {
 		t.Fatal(err)
 	}
 	deps := idmusecases.DataExportDeps{
@@ -148,7 +146,7 @@ func TestCancelDataExport_ReleasesTheActiveJobsQuota(t *testing.T) {
 	}
 
 	// 拒否が使用量を変えないことは、0 で止まる減算と区別できるよう、使用量を残して確かめる。
-	if err := quotas.CheckAndIncrement(ctx, "acme", tenancydomain.ResourceActiveJobs, 1); err != nil {
+	if err := quotas.CheckAndIncrement(ctx, pgstore.ID("acme"), tenancydomain.ResourceActiveJobs, 1); err != nil {
 		t.Fatal(err)
 	}
 	rec.events = nil
@@ -163,7 +161,7 @@ func TestCancelDataExport_ReleasesTheActiveJobsQuota(t *testing.T) {
 
 func assertActiveJobs(t *testing.T, quotas tenantports.QuotaRepository, want int) {
 	t.Helper()
-	usage, err := quotas.GetUsage(exportTestCtx(), "acme")
+	usage, err := quotas.GetUsage(exportTestCtx(), pgstore.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +203,7 @@ func TestStartDataExport_EnqueuesQueuedJob(t *testing.T) {
 func TestDataExportHandler_User_GeneratesInjectionSafeCSV(t *testing.T) {
 	deps, rec := seededExportDeps(t)
 	params := mustMarshal(t, idmusecases.DataExportParams{Target: "user", Columns: []string{"preferred_username", "email", "status"}, ActorUserID: "admin"})
-	job := &jobsdomain.Job{ID: "exp-1", TenantID: "acme", Kind: idmusecases.KindDataExport, Params: params}
+	job := &jobsdomain.Job{ID: pgstore.ID("exp-1"), TenantID: pgstore.ID("acme"), Kind: idmusecases.KindDataExport, Params: params}
 	raw, err := idmusecases.DataExportHandler(deps)(context.Background(), job)
 	if err != nil {
 		t.Fatalf("handler: %v", err)
@@ -217,7 +215,7 @@ func TestDataExportHandler_User_GeneratesInjectionSafeCSV(t *testing.T) {
 	if result.TotalRows != 2 || result.ByteSize == 0 || result.ArtifactRef == "" || result.SHA256 == "" {
 		t.Fatalf("unexpected result: %+v", result)
 	}
-	reader, _, err := deps.CSVArtifacts.OpenCSVArtifact(context.Background(), "acme", result.ArtifactRef)
+	reader, _, err := deps.CSVArtifacts.OpenCSVArtifact(context.Background(), pgstore.ID("acme"), result.ArtifactRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -253,7 +251,7 @@ func TestDataExportHandler_User_GeneratesInjectionSafeCSV(t *testing.T) {
 func TestDataExportHandler_User_StatusFilter(t *testing.T) {
 	deps, _ := seededExportDeps(t)
 	params := mustMarshal(t, idmusecases.DataExportParams{Target: "user", Columns: []string{"preferred_username"}, Filter: map[string]string{"status": "Disabled"}, ActorUserID: "admin"})
-	raw, err := idmusecases.DataExportHandler(deps)(context.Background(), &jobsdomain.Job{ID: "exp-2", TenantID: "acme", Kind: idmusecases.KindDataExport, Params: params})
+	raw, err := idmusecases.DataExportHandler(deps)(context.Background(), &jobsdomain.Job{ID: pgstore.ID("exp-2"), TenantID: pgstore.ID("acme"), Kind: idmusecases.KindDataExport, Params: params})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,12 +318,12 @@ func TestStartDataExport_MemberRequiresGroup(t *testing.T) {
 		t.Fatalf("member export without group_id: got %v, want ErrInvalidExportFilter", err)
 	}
 	// With a group_id it succeeds and is scoped to that group.
-	view, err := idmusecases.StartDataExport(exportTestCtx(), deps, "admin", "group_membership", []string{"user_id"}, map[string]string{"group_id": "g1"}, time.Now().UTC())
+	view, err := idmusecases.StartDataExport(exportTestCtx(), deps, "admin", "group_membership", []string{"user_id"}, map[string]string{"group_id": pgstore.ID("g1")}, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("member export with group_id: %v", err)
 	}
 	// A different group's member scope must not resolve this export.
-	if _, err := idmusecases.GetDataExport(exportTestCtx(), deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetGroupMembership, GroupID: "g2"}, view.ID); !errors.Is(err, idmusecases.ErrExportNotFound) {
+	if _, err := idmusecases.GetDataExport(exportTestCtx(), deps, idmusecases.ExportScope{Target: idmdomain.ExportTargetGroupMembership, GroupID: pgstore.ID("g2")}, view.ID); !errors.Is(err, idmusecases.ErrExportNotFound) {
 		t.Errorf("cross-group member get: got %v, want ErrExportNotFound", err)
 	}
 }
@@ -404,7 +402,7 @@ func TestDataExportHandler_GroupExportWritesAnImmutableArtifact(t *testing.T) {
 		t.Fatalf("result = %+v, want an artifact reference, a digest, and the row count", result)
 	}
 
-	reader, artifact, err := deps.CSVArtifacts.OpenCSVArtifact(ctx, "acme", result.ArtifactRef)
+	reader, artifact, err := deps.CSVArtifacts.OpenCSVArtifact(ctx, pgstore.ID("acme"), result.ArtifactRef)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -449,30 +447,30 @@ func transferLimitExportDeps(t *testing.T, policy idmdomain.CSVTransferPolicy, l
 	t.Helper()
 	ctx := exportTestCtx()
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
-	users := usermemory.NewUserRepository()
-	groups := groupmemory.NewGroupRepository()
+	users := pgstore.NewUserRepository(t)
+	groups := pgstore.NewGroupRepository(t)
 	for _, user := range []*userdomain.User{
-		{ID: "u1", TenantID: "acme", PreferredUsername: "alice", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now},
-		{ID: "u2", TenantID: "acme", PreferredUsername: longValue, Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now},
+		{ID: pgstore.ID("u1"), TenantID: pgstore.ID("acme"), PreferredUsername: "alice", Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now},
+		{ID: pgstore.ID("u2"), TenantID: pgstore.ID("acme"), PreferredUsername: longValue, Roles: []string{}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now},
 	} {
 		if err := users.Save(ctx, user); err != nil {
 			t.Fatal(err)
 		}
 	}
 	for _, group := range []*groupdomain.Group{
-		{ID: "g1", TenantID: "acme", Name: "engineering", Roles: []string{}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now},
-		{ID: "g2", TenantID: "acme", Name: longValue, Roles: []string{}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now},
+		{ID: pgstore.ID("g1"), TenantID: pgstore.ID("acme"), Name: "engineering", Roles: []string{}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now},
+		{ID: pgstore.ID("g2"), TenantID: pgstore.ID("acme"), Name: longValue, Roles: []string{}, MembershipType: groupdomain.GroupMembershipManual, CreatedAt: now, UpdatedAt: now},
 	} {
 		if err := groups.Save(ctx, group); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, userID := range []string{"u1", "u2"} {
-		if _, err := groups.AddMember(ctx, &groupdomain.GroupMember{GroupID: "g1", UserID: userID, Source: groupdomain.MembershipSourceManual, CreatedAt: now}); err != nil {
+	for _, userID := range []string{pgstore.ID("u1"), pgstore.ID("u2")} {
+		if _, err := groups.AddMember(ctx, &groupdomain.GroupMember{GroupID: pgstore.ID("g1"), UserID: userID, Source: groupdomain.MembershipSourceManual, CreatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	artifacts := idmmemory.NewCSVArtifactStore()
+	artifacts := pgstore.NewCSVArtifactStore(t)
 	rec := &eventRecorder{}
 	return idmusecases.DataExportDeps{
 		UserRepo: users, GroupRepo: groups, CSVArtifacts: artifacts,
@@ -509,7 +507,7 @@ func TestDataExportHandler_ReportsEveryTransferLimitAsCSVTransferLimitExceeded(t
 	}{
 		{target: "user", columns: []string{"preferred_username"}},
 		{target: "group", columns: groupSchema.ColumnKeys()},
-		{target: "group_membership", columns: groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), filter: map[string]string{"group_id": "g1"}},
+		{target: "group_membership", columns: groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), filter: map[string]string{"group_id": pgstore.ID("g1")}},
 	}
 	limits := []struct {
 		name   string
@@ -524,10 +522,10 @@ func TestDataExportHandler_ReportsEveryTransferLimitAsCSVTransferLimitExceeded(t
 			t.Run(target.target+"/"+limit.name, func(t *testing.T) {
 				deps, rec := transferLimitExportDeps(t, limit.policy, longValue)
 				params := mustMarshal(t, idmusecases.DataExportParams{Target: target.target, Columns: target.columns, Filter: target.filter, ActorUserID: "admin"})
-				repo := jobsmodule.NewJobRepository()
+				repo := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 				now := deps.Now()
 				job, _, err := repo.Enqueue(exportTestCtx(), jobsports.EnqueueInput{
-					TenantID: "acme", Kind: idmusecases.KindDataExport, Lane: jobsdomain.LaneBulk,
+					TenantID: pgstore.ID("acme"), Kind: idmusecases.KindDataExport, Lane: jobsdomain.LaneBulk,
 					Params: params, MaxAttempts: 1, Now: now, RunAt: now,
 				})
 				if err != nil {
@@ -571,10 +569,10 @@ func TestDataExportHandler_TransferLimitWorldSucceedsUnderTheDefaultPolicy(t *te
 	for _, params := range []idmusecases.DataExportParams{
 		{Target: "user", Columns: []string{"preferred_username"}, ActorUserID: "admin"},
 		{Target: "group", Columns: groupSchema.ColumnKeys(), ActorUserID: "admin"},
-		{Target: "group_membership", Columns: groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), Filter: map[string]string{"group_id": "g1"}, ActorUserID: "admin"},
+		{Target: "group_membership", Columns: groupdomain.NewGroupMembershipCSVSchema().ColumnKeys(), Filter: map[string]string{"group_id": pgstore.ID("g1")}, ActorUserID: "admin"},
 	} {
 		deps, _ := transferLimitExportDeps(t, idmdomain.DefaultCSVTransferPolicy(), longValue)
-		job := &jobsdomain.Job{ID: "exp-control", TenantID: "acme", Kind: idmusecases.KindDataExport, Params: mustMarshal(t, params)}
+		job := &jobsdomain.Job{ID: pgstore.ID("exp-control"), TenantID: pgstore.ID("acme"), Kind: idmusecases.KindDataExport, Params: mustMarshal(t, params)}
 		raw, err := idmusecases.DataExportHandler(deps)(exportTestCtx(), job)
 		if err != nil {
 			t.Fatalf("%s: %v", params.Target, err)
