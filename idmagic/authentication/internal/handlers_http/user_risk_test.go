@@ -20,10 +20,9 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
-const (
-	userRiskPath        = "/realms/default/api/admin/v1/users/" + riskTestUserID + "/risk"
-	userRiskNewPassword = "Fresh-Password-After-A-Leak-9"
-)
+var userRiskPath = "/realms/default/api/admin/v1/users/" + riskTestUserID + "/risk"
+
+const userRiskNewPassword = "Fresh-Password-After-A-Leak-9"
 
 type userRiskBody struct {
 	Level     string   `json:"level"`
@@ -79,7 +78,6 @@ func (b *riskBrowser) submitTOTP(t *testing.T) map[string]string {
 //spec:covers REQ-AUTHENTICATION-053: 第二要素を伴う変更で利用者のリスクを解消し、次のサインインは変更を求めない。
 //verify:operation GetUserRisk: 水準、理由、更新時刻の JSON 応答
 func TestLeakedPasswordIsRemediatedByAChangeAfterTheSecondFactor(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{
 		totpSecret: riskTestSecret, leaked: riskTestPassword, rules: []policydomain.SignInRule{highUserRiskRule()},
 	})
@@ -121,7 +119,6 @@ func TestLeakedPasswordIsRemediatedByAChangeAfterTheSecondFactor(t *testing.T) {
 //spec:covers REQ-APPLICATION-016: 第二要素のない利用者を 403 で拒否し、漏洩したパスワードでの変更へ進ませない。
 //spec:covers REQ-AUTHENTICATION-053: メールによる再設定は利用者のリスクを解消し、拒否していたサインインが完了する。
 func TestLeakedPasswordWithoutASecondFactorIsRemediatedByAReset(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{leaked: riskTestPassword, rules: []policydomain.SignInRule{highUserRiskRule()}})
 	browser := server.browserAt(t, "203.0.113.10")
 	if status, code, got := browser.login(t, riskTestPassword); status != http.StatusForbidden || code != "access_denied" {
@@ -159,7 +156,6 @@ func TestLeakedPasswordWithoutASecondFactorIsRemediatedByAReset(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-053: 第二要素のないセッションでの変更は、利用者のリスクを解消しない。
 func TestPasswordChangeWithoutASecondFactorKeepsTheUserRisk(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{leaked: riskTestPassword})
 	browser := server.browserAt(t, "203.0.113.10")
 	browser.mustComplete(t)
@@ -175,7 +171,6 @@ func TestPasswordChangeWithoutASecondFactorKeepsTheUserRisk(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-054: 管理者の解除は水準を none にし、remediation が admin の UserRiskCleared を一度だけ発行する。
 //verify:operation ClearUserRisk: 解除した後の水準の JSON 応答と、解除済みの再送
 func TestConfirmedCompromiseRaisesTheUserRiskUntilAnAdminClearsIt(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{})
 	server.browserAt(t, "203.0.113.10").mustComplete(t)
 	server.browserAt(t, "198.51.100.7").mustComplete(t)
@@ -202,7 +197,6 @@ func TestConfirmedCompromiseRaisesTheUserRiskUntilAnAdminClearsIt(t *testing.T) 
 //verify:operation GetUserRisk: スコープ、権限、不在の拒否
 //verify:operation ClearUserRisk: トークン、権限、CSRF、不在の拒否
 func TestUserRiskRefusals(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{leaked: riskTestPassword})
 	user := server.browserAt(t, "203.0.113.10")
 	user.mustComplete(t)

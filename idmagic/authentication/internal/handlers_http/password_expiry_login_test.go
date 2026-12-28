@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -66,7 +67,7 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 	t.Helper()
 	now := time.Now().UTC()
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	policyUpdatedDaysAgo := opts.policyUpdatedDaysAgo
 	if policyUpdatedDaysAgo == 0 {
 		policyUpdatedDaysAgo = opts.maxAgeDays + 100
@@ -91,10 +92,10 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 	if err != nil {
 		t.Fatalf("seed password: %v", err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	passwordChangedAt := now.AddDate(0, 0, -opts.passwordChangedDaysAgo)
 	if err := users.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: expiryTestUsername, PasswordHash: hash,
+		ID: pgstore.ID("user_alice"), PreferredUsername: expiryTestUsername, PasswordHash: hash,
 		TenantID:  tenancydomain.DefaultTenantID,
 		Lifecycle: userdomain.UserLifecycle{PasswordChangedAt: &passwordChangedAt},
 		CreatedAt: passwordChangedAt, UpdatedAt: passwordChangedAt,
@@ -106,16 +107,16 @@ func newPasswordExpiryServer(t *testing.T, opts passwordExpiryOptions) *password
 		wiredUsers = opts.wrapUsers(users)
 	}
 
-	memory := authentication.NewMemoryModule(nil)
+	postgres := newPostgresAuthentication(t)
 	events := &[]spec.DomainEvent{}
 	e := newModuleServer(&testing_server.Server{
 		Issuer:     expiryTestIssuer,
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		TenantRepo: tenants,
 		Module: authentication.Module{
-			SessionStore:        memory.SessionStore,
-			TrustedDeviceRepo:   memory.TrustedDeviceRepo,
-			PasswordHistoryRepo: memory.PasswordHistoryRepo,
+			SessionStore:        postgres.SessionStore,
+			TrustedDeviceRepo:   postgres.TrustedDeviceRepo,
+			PasswordHistoryRepo: postgres.PasswordHistoryRepo,
 			PasswordHasher:      hasher,
 		},
 		Routes: authentication.RouteDeps{UserRepo: wiredUsers},
@@ -219,7 +220,7 @@ func (s *passwordExpiryServer) accountStatus(t *testing.T) int {
 
 func (s *passwordExpiryServer) alice(t *testing.T) *userdomain.User {
 	t.Helper()
-	stored, err := s.users.FindBySub(t.Context(), "user_alice")
+	stored, err := s.users.FindBySub(t.Context(), pgstore.ID("user_alice"))
 	if err != nil || stored == nil {
 		t.Fatalf("load user: %+v %v", stored, err)
 	}
@@ -228,7 +229,6 @@ func (s *passwordExpiryServer) alice(t *testing.T) *userdomain.User {
 
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-01: 期限切れのパスワードでもログイン自体は成立し、update_password が付与されて変更画面へ誘導されること、変更を終えると必須操作が解除されて PasswordChanged が残ることを固定する。
 func TestLoginWithExpiredPasswordIsGatedToChangePassword(t *testing.T) {
-	t.Parallel()
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{maxAgeDays: 90, passwordChangedDaysAgo: 91})
 
 	// 資格情報そのものは受理され、続く画面だけが変わる。
@@ -254,7 +254,6 @@ func TestLoginWithExpiredPasswordIsGatedToChangePassword(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-04: ポリシーの更新から max_age_days が経過していない間は猶予期間として扱われ、期限切れのパスワードでも update_password が付与されないことを固定する。
 func TestLoginWithinThePolicyGracePeriodIsNotGated(t *testing.T) {
-	t.Parallel()
 	// パスワードは 91 日前、ポリシーの更新は 10 日前。パスワードの側だけを見る実装は
 	// ここで必須操作を立ててしまう。
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{
@@ -270,7 +269,6 @@ func TestLoginWithinThePolicyGracePeriodIsNotGated(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-02: password_changed_at が 89 日前のログインはそのまま完了し、update_password が付与されないことを固定する。
 func TestLoginWithinPasswordMaxAgeIsNotGated(t *testing.T) {
-	t.Parallel()
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{maxAgeDays: 90, passwordChangedDaysAgo: 89})
 	if result := server.login(t); result["next"] != "" || result["redirect_to"] != expiryTestReturnTo {
 		t.Fatalf("login result=%+v, want the normal redirect", result)
@@ -284,7 +282,6 @@ func TestLoginWithinPasswordMaxAgeIsNotGated(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-024, EX-AUTHENTICATION-024-03: max_age_days が未設定なら、経過日数によらず update_password が付与されないことを固定する。
 func TestLoginWithoutExpiryPolicyIsNeverGated(t *testing.T) {
-	t.Parallel()
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{passwordChangedDaysAgo: 4000})
 	if result := server.login(t); result["next"] != "" || result["redirect_to"] != expiryTestReturnTo {
 		t.Fatalf("login result=%+v, want the normal redirect", result)
@@ -332,7 +329,6 @@ func wrapWith(race *disableBeforeNextWrite) func(userports.UserRepository) userp
 
 //spec:covers REQ-IDMANAGEMENT-010: ログインが最終ログインを記録する直前に管理者が User を無効化しても、ログインの記録が無効化を書き戻さず、User が Disabled のまま残ること。
 func TestLoginKeepsADisableMadeWhileItRecordsTheLogin(t *testing.T) {
-	t.Parallel()
 	race := &disableBeforeNextWrite{}
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{wrapUsers: wrapWith(race)})
 
@@ -357,7 +353,6 @@ func TestLoginKeepsADisableMadeWhileItRecordsTheLogin(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-024: パスワードの変更が新しいハッシュを保存する直前に管理者が User を無効化しても、変更が無効化を書き戻さず、新しいパスワードと update_password の解除だけが残ること。
 func TestPasswordChangeKeepsADisableMadeWhileItSavesTheHash(t *testing.T) {
-	t.Parallel()
 	race := &disableBeforeNextWrite{}
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{
 		maxAgeDays: 90, passwordChangedDaysAgo: 91, wrapUsers: wrapWith(race),

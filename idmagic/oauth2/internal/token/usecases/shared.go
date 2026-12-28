@@ -22,6 +22,7 @@ var (
 	ResolveIssuableAgentWithoutApproval = oauthusecases.ResolveIssuableAgentWithoutApproval
 	AgentOwnerIsActive                  = oauthusecases.AgentOwnerIsActive
 	RejectAgentIssuanceWithoutApproval  = oauthusecases.RejectAgentIssuanceWithoutApproval
+	rejectUnknownAgentKind              = oauthusecases.RejectUnknownAgentKind
 	RejectAgentClientWithoutKeyProof    = oauthusecases.RejectAgentClientWithoutKeyProof
 	// 要求したクライアントの Agent を発行するトークンへ記録する (REQ-OAUTH2-012)。
 	IssuerForRequestingAgent = oauthusecases.IssuerForRequestingAgent

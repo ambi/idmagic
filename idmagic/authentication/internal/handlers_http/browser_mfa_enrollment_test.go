@@ -17,12 +17,14 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 // fixedSession は、どの要求にも同じログインセッションを返す。
@@ -39,26 +41,26 @@ func newEnrolledServer(t *testing.T) *echo.Echo {
 	t.Helper()
 	now := time.Now().UTC()
 	deadline := now.Add(24 * time.Hour)
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(t.Context(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: "alice",
+		ID: pgstore.ID("user_alice"), PreferredUsername: "alice",
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	memory := authentication.NewMemoryModule(users)
+	postgres := newPostgresAuthentication(t)
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := memory.MfaFactorRepo.Save(t.Context(), &totpdomain.MfaFactor{
-		UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+	if err := postgres.MfaFactorRepo.Save(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
+		UserID: pgstore.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
-			TrustedDeviceRepo: memory.TrustedDeviceRepo,
-			MfaFactorRepo:     memory.MfaFactorRepo,
+			TrustedDeviceRepo: postgres.TrustedDeviceRepo,
+			MfaFactorRepo:     postgres.MfaFactorRepo,
 			AuthnResolver: fixedSession{&authdomain.AuthenticationContext{
-				UserID: "user_alice", SessionID: "sess-enroll", AuthTime: now.Unix(), AMR: []string{"pwd"},
+				UserID: pgstore.ID("user_alice"), SessionID: "sess-enroll", AuthTime: now.Unix(), AMR: []string{"pwd"},
 				AuthenticationPending: true,
 				PendingPurpose:        authdomain.LoginPendingEnrollment,
 				EnrollmentDeadline:    &deadline,
@@ -104,9 +106,9 @@ func TestBrowserMfaEnrollmentSeparatesAlreadyEnrolledFromNotAllowed(t *testing.T
 
 	t.Run("登録が許可されていない場合は 403 のまま", func(t *testing.T) {
 		// 登録待ちのセッションがない。ここは fail-closed の側なので変えない。
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 		e := newModuleServer(&testing_server.Server{
-			Module: authentication.Module{MfaFactorRepo: authentication.NewMemoryModule(users).MfaFactorRepo},
+			Module: authentication.Module{MfaFactorRepo: newPostgresAuthentication(t).MfaFactorRepo},
 			Routes: authentication.RouteDeps{UserRepo: users},
 		})
 		refused := postBrowserAuth(e, "/api/auth/mfa/enrollment/totp/start", `{}`)

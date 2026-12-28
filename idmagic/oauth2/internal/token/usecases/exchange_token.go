@@ -646,6 +646,9 @@ func rejectSupervisedAgents(
 		}
 		agent, err := deps.AgentRepo.FindByID(ctx, tenantID, agentID)
 		if err != nil {
+			if refusal := rejectUnknownAgentKind(ctx, deps.Emit, err, clientID, string(spec.GrantTokenExchange), now); refusal != nil {
+				return refusal
+			}
 			return unresolved
 		}
 		return check(agent, clientID)
@@ -665,6 +668,9 @@ func rejectSupervisedAgents(
 	}
 	acting, err := deps.AgentRepo.FindByClientID(ctx, tenantID, in.ClientID)
 	if err != nil {
+		if refusal := rejectUnknownAgentKind(ctx, deps.Emit, err, in.ClientID, string(spec.GrantTokenExchange), now); refusal != nil {
+			return "", refusal
+		}
 		return "", unresolved
 	}
 	if actingAgentID == "" && acting != nil {

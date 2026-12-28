@@ -5,13 +5,13 @@ package usecases_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
 	"testing"
 	"time"
 
-	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -19,7 +19,7 @@ import (
 
 // recordingSessionStore は最後に保存された鍵とセッションを覚える。
 type recordingSessionStore struct {
-	*webauthnmemory.WebAuthnSessionStore
+	webauthnports.WebAuthnSessionStore
 	key     string
 	session webauthnports.WebAuthnSession
 }
@@ -50,7 +50,7 @@ func topLevelKeys(t *testing.T, payload []byte) []string {
 func TestWebAuthnCeremonySessionsKeepTheStoredJSONShape(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, _, _ := newWebAuthnDeps(t, testRP(t))
-	store := &recordingSessionStore{WebAuthnSessionStore: webauthnmemory.NewWebAuthnSessionStore()}
+	store := &recordingSessionStore{WebAuthnSessionStore: deps.SessionStore}
 	deps.SessionStore = store
 
 	startRegistration(ctx, t, deps)
@@ -72,24 +72,24 @@ func TestWebAuthnCeremonySessionsKeepTheStoredJSONShape(t *testing.T) {
 func TestWebAuthnRegistrationFinishesFromASessionWrittenByAnEarlierVersion(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, _, _ := newWebAuthnDeps(t, testRP(t))
-	store := &recordingSessionStore{WebAuthnSessionStore: webauthnmemory.NewWebAuthnSessionStore()}
+	store := &recordingSessionStore{WebAuthnSessionStore: deps.SessionStore}
 	deps.SessionStore = store
 
 	challenge := startRegistration(ctx, t, deps)
 	earlier := webauthnports.WebAuthnSession{Payload: json.RawMessage(fmt.Sprintf(
-		`{"challenge":%q,"rpId":"localhost","user_id":"dXNlci1hbGljZQ==","expires":"0001-01-01T00:00:00Z",`+
+		`{"challenge":%q,"rpId":"localhost","user_id":%q,"expires":"0001-01-01T00:00:00Z",`+
 			`"userVerification":"preferred","credParams":[{"type":"public-key","alg":-7}]}`,
-		challenge,
+		challenge, base64.StdEncoding.EncodeToString([]byte(aliceID)),
 	))}
 	if err := store.WebAuthnSessionStore.Save(ctx, store.key, earlier, time.Now().Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 
 	body := newSoftwareAuthenticator(t).register(t, challenge, testRPID, testOrigin)
-	if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, "user-alice", body, nil, time.Now()); err != nil {
+	if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, aliceID, body, nil, time.Now()); err != nil {
 		t.Fatalf("finish from an earlier session: %v", err)
 	}
-	stored, err := deps.CredentialRepo.ListBySub(ctx, "user-alice")
+	stored, err := deps.CredentialRepo.ListBySub(ctx, aliceID)
 	if err != nil || len(stored) != 1 {
 		t.Fatalf("credentials = %d (%v), want 1", len(stored), err)
 	}

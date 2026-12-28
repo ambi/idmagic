@@ -6,21 +6,27 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
+var (
+	testTenant = pgstore.ID("tenant-a")
+	testUser   = pgstore.ID("user")
+)
+
 const (
-	testTenant = "11111111-1111-4111-8111-111111111111"
-	testUser   = "22222222-2222-4222-8222-222222222222"
 	testMaxAge = 30 * 24 * time.Hour
 )
 
-func testDeps() (Deps, *[]spec.DomainEvent) {
+func testDeps(t *testing.T) (Deps, *[]spec.DomainEvent) {
+	t.Helper()
+	pgstore.SeedUsers(t, testTenant, testUser)
 	events := &[]spec.DomainEvent{}
 	return Deps{
-		Repo: db_memory.NewTrustedDeviceRepository(),
+		Repo: pgstore.NewTrustedDeviceRepository(t),
 		Emit: func(event spec.DomainEvent) { *events = append(*events, event) },
 	}, events
 }
@@ -38,8 +44,7 @@ func issue(t *testing.T, deps Deps, factor string, now time.Time) string {
 //
 //spec:covers REQ-AUTHENTICATION-026: 記憶した端末は次のログインで第二要素を省略でき、利用のたびに
 func TestEvaluateTrustsTheIssuedCookieAndRotatesIt(t *testing.T) {
-	t.Parallel()
-	deps, events := testDeps()
+	deps, events := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	cookie := issue(t, deps, "otp", now)
 	if cookie == "" {
@@ -68,8 +73,7 @@ func TestEvaluateTrustsTheIssuedCookieAndRotatesIt(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-026, EX-AUTHENTICATION-026-03, EX-AUTHENTICATION-026-04: 第二要素として復旧コードを消費した場合と、パスワードだけで認証が完了した場合のどちらでも、同意があっても端末を記憶しないことを固定する。
 func TestIssueRefusesRecoveryCodeAndDisabledTenants(t *testing.T) {
-	t.Parallel()
-	deps, _ := testDeps()
+	deps, _ := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 
 	if cookie := issue(t, deps, "rc", now); cookie != "" {
@@ -89,8 +93,7 @@ func TestIssueRefusesRecoveryCodeAndDisabledTenants(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-027: 回転前の古い cookie は次の正規利用で無効になる。
 func TestEvaluateRejectsTheCookieFromBeforeRotation(t *testing.T) {
-	t.Parallel()
-	deps, _ := testDeps()
+	deps, _ := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	stolen := issue(t, deps, "otp", now)
 
@@ -110,10 +113,9 @@ func TestEvaluateRejectsTheCookieFromBeforeRotation(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-02, EX-AUTHENTICATION-027-04: 直近利用から idle 期限を過ぎた cookie と、別テナントの realm で発行された cookie のどちらも信頼されないことを固定する。絶対期限と改竄は同じ表で併せて見る。
 func TestEvaluateFailsClosedOnEveryMismatch(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
-	otherTenant := "33333333-3333-4333-8333-333333333333"
-	otherUser := "44444444-4444-4444-8444-444444444444"
+	otherTenant := pgstore.ID("tenant-b")
+	otherUser := pgstore.ID("other-user")
 
 	cases := []struct {
 		name             string
@@ -133,8 +135,7 @@ func TestEvaluateFailsClosedOnEveryMismatch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			t.Parallel()
-			deps, _ := testDeps()
+			deps, _ := testDeps(t)
 			cookie := issue(t, deps, "otp", now)
 			if tc.mutate != nil {
 				cookie = tc.mutate(cookie)
@@ -153,8 +154,7 @@ func TestEvaluateFailsClosedOnEveryMismatch(t *testing.T) {
 // idle 期限は絶対期限より短いテナントでも絶対期限を追い越さない (30 日の既定より
 // 短い有効期間を設定したテナントでは絶対期限の側が先に効く)。
 func TestEvaluateHonorsAShortTenantLifetime(t *testing.T) {
-	t.Parallel()
-	deps, _ := testDeps()
+	deps, _ := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	shortMaxAge := 24 * time.Hour
 	cookie, err := Issue(context.Background(), deps, testTenant, testUser, "otp", "", shortMaxAge, now)
@@ -173,8 +173,7 @@ func TestEvaluateHonorsAShortTenantLifetime(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-028: 資格情報が変わると全デバイスが失効し、以後は第二要素が要る。
 func TestRevokeAllForUserRevokesEveryDevice(t *testing.T) {
-	t.Parallel()
-	deps, events := testDeps()
+	deps, events := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	first := issue(t, deps, "otp", now)
 	second := issue(t, deps, "webauthn", now)
@@ -214,8 +213,7 @@ func TestRevokeAllForUserRevokesEveryDevice(t *testing.T) {
 
 // 一括失効の再送は idempotent で、二重のイベントを出さない。
 func TestRevokeAllForUserIsIdempotent(t *testing.T) {
-	t.Parallel()
-	deps, events := testDeps()
+	deps, events := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	issue(t, deps, "otp", now)
 
@@ -239,8 +237,7 @@ func TestRevokeAllForUserIsIdempotent(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-029, EX-AUTHENTICATION-029-03: 失効済みの端末へ同じ失効を再送しても成功し、最初の失効時刻が保たれることを固定する。他人の端末は見つからない。
 func TestRevokeOneScopesToTheOwnerAndIsIdempotent(t *testing.T) {
-	t.Parallel()
-	deps, _ := testDeps()
+	deps, _ := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	issue(t, deps, "otp", now)
 	devices, err := ListActive(context.Background(), deps, testTenant, testUser, now)
@@ -270,7 +267,7 @@ func TestRevokeOneScopesToTheOwnerAndIsIdempotent(t *testing.T) {
 	if !again.RevokedAt.Equal(firstRevokedAt) {
 		t.Fatalf("revoked_at=%s, want %s (初回の値)", again.RevokedAt, firstRevokedAt)
 	}
-	other := "44444444-4444-4444-8444-444444444444"
+	other := pgstore.ID("other-user")
 	if err := RevokeOne(ctx, deps, testTenant, other, deviceID, spec.TrustedDeviceSelfRevoke, now); !errors.Is(err, ErrTrustedDeviceNotFound) {
 		t.Fatalf("err = %v, want ErrTrustedDeviceNotFound for another user's device", err)
 	}
@@ -278,7 +275,6 @@ func TestRevokeOneScopesToTheOwnerAndIsIdempotent(t *testing.T) {
 
 // Repo が未配線の環境では、発行も評価も静かに no-op になり MFA を弱めない。
 func TestUnwiredRepositoryNeverTrustsADevice(t *testing.T) {
-	t.Parallel()
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 
 	cookie, err := Issue(context.Background(), Deps{}, testTenant, testUser, "otp", "", testMaxAge, now)
@@ -293,8 +289,7 @@ func TestUnwiredRepositoryNeverTrustsADevice(t *testing.T) {
 
 // 無効化の呼び出し側が自分の発行先で発行できるよう、失効した端末ごとのイベントを返し、自分では発行しない。
 func TestUserDeviceRevokerReturnsOneRevokedEventPerDevice(t *testing.T) {
-	t.Parallel()
-	deps, events := testDeps()
+	deps, events := testDeps(t)
 	now := time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC)
 	issue(t, deps, "otp", now)
 	issue(t, deps, "otp", now)

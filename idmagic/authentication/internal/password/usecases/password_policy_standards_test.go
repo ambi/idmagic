@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
 	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
@@ -26,8 +26,9 @@ import (
 // ハッシャーは本番と同じ Argon2id 実装 (コストだけテスト向け) である。偽のハッシャーに
 // 差し替えると、保管の形を観測したことにならない。
 type standardsFixture struct {
+	userID      string
 	userRepo    userports.UserRepository
-	historyRepo *authnmemory.PasswordHistoryRepository
+	historyRepo *passwordpg.PasswordHistoryRepository
 	hasher      *passwords_argon2id.Argon2idPasswordHasher
 	deps        ChangePasswordDeps
 	now         time.Time
@@ -37,28 +38,30 @@ type standardsFixture struct {
 // 「次に設定するパスワード」の扱いなので、こちらは固定でよい。
 const currentStandardsPassword = "current-password-1234"
 
-func newStandardsFixture(t *testing.T, policy PasswordPolicySnapshot) standardsFixture {
+func newStandardsFixture(t *testing.T, username string, policy PasswordPolicySnapshot) standardsFixture {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := authnmemory.NewPasswordHistoryRepository()
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	encoded, err := hasher.Hash(currentStandardsPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 9, 6, 0, 0, 0, 0, time.UTC)
+	userID := pgstore.ID(username)
 	if err := userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: encoded,
+		ID: userID, TenantID: pgstore.DefaultTenant, PreferredUsername: username, PasswordHash: encoded,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	return standardsFixture{
+		userID:      userID,
 		userRepo:    userRepo,
 		historyRepo: historyRepo,
 		hasher:      hasher,
 		deps: ChangePasswordDeps{
-			TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+			TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 			UserRepo:            userRepo,
 			PasswordHasher:      hasher,
 			PasswordHistoryRepo: historyRepo,
@@ -71,7 +74,7 @@ func newStandardsFixture(t *testing.T, policy PasswordPolicySnapshot) standardsF
 func (f standardsFixture) change(t *testing.T, next string) error {
 	t.Helper()
 	_, err := ChangePassword(context.Background(), f.deps, ChangePasswordInput{
-		Sub: "user-alice", CurrentPassword: currentStandardsPassword, NewPassword: next, Now: f.now,
+		Sub: f.userID, CurrentPassword: currentStandardsPassword, NewPassword: next, Now: f.now,
 	})
 	return err
 }
@@ -83,8 +86,6 @@ func (f standardsFixture) change(t *testing.T, next string) error {
 //
 //spec:covers NIST63B4-NO-COMPOSITION: 文字種の混在をどこでも要求していないことを固定する。入力は
 func TestPasswordPolicyImposesNoCompositionRule(t *testing.T) {
-	t.Parallel()
-
 	// 単一文字種の候補。どれも長さの下限は満たす。
 	for _, candidate := range []string{
 		strings.Repeat("a", 20),
@@ -97,7 +98,7 @@ func TestPasswordPolicyImposesNoCompositionRule(t *testing.T) {
 	}
 
 	// 製品の入口を通して受理されること。
-	fixture := newStandardsFixture(t, PasswordPolicySnapshot{})
+	fixture := newStandardsFixture(t, "alice", PasswordPolicySnapshot{})
 	singleClass := strings.Repeat("a", 20)
 	if err := fixture.change(t, singleClass); err != nil {
 		t.Fatalf("ChangePassword rejected a single character class password: %v", err)
@@ -119,13 +120,11 @@ func TestPasswordPolicyImposesNoCompositionRule(t *testing.T) {
 //
 //spec:covers NIST63B4-PASSWORD-MINIMUM: 15 文字以上という最小長を課していないことを固定する
 func TestPasswordPolicyExcludesTheFifteenCharacterMinimum(t *testing.T) {
-	t.Parallel()
-
 	const fourteenMixed = "Tr0ub4dor&3xK9" // 14 文字、4 文字種
 	if len(fourteenMixed) != 14 {
 		t.Fatalf("fixture length=%d, want 14", len(fourteenMixed))
 	}
-	fixture := newStandardsFixture(t, PasswordPolicySnapshot{})
+	fixture := newStandardsFixture(t, "alice", PasswordPolicySnapshot{})
 	if err := fixture.change(t, fourteenMixed); err != nil {
 		t.Fatalf("ChangePassword rejected a 14 character password: %v", err)
 	}
@@ -153,7 +152,7 @@ func TestPasswordPolicyExcludesTheFifteenCharacterMinimum(t *testing.T) {
 		t.Fatalf("resolved min length=%d, want the tenant override 20", resolved.MinLength)
 	}
 	// 同じ 14 文字が、下限 20 のテナントでは拒否される。
-	raised := newStandardsFixture(t, resolved)
+	raised := newStandardsFixture(t, "strict-user", resolved)
 	err := raised.change(t, fourteenMixed)
 	if err == nil {
 		t.Fatal("a tenant floor of 20 accepted a 14 character password")
@@ -162,7 +161,7 @@ func TestPasswordPolicyExcludesTheFifteenCharacterMinimum(t *testing.T) {
 	if !errors.As(err, &violation) || len(violation.Violations) != 1 || violation.Violations[0] != ViolationTooShort {
 		t.Fatalf("err=%v, want a too_short policy violation", err)
 	}
-	stored, err := raised.userRepo.FindBySub(context.Background(), "user-alice")
+	stored, err := raised.userRepo.FindBySub(context.Background(), raised.userID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,19 +183,17 @@ func TestPasswordPolicyExcludesTheFifteenCharacterMinimum(t *testing.T) {
 //
 //spec:covers NIST63B4-PASSWORD-STORAGE: パスワードを設定した後に保存先を読み直し、そこに残って
 func TestPasswordStorageKeepsNeitherPlaintextNorAReversibleForm(t *testing.T) {
-	t.Parallel()
-
 	const plaintext = "correct-horse-battery-staple"
-	fixture := newStandardsFixture(t, PasswordPolicySnapshot{})
+	fixture := newStandardsFixture(t, "alice", PasswordPolicySnapshot{})
 	if err := fixture.change(t, plaintext); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
 
-	stored, err := fixture.userRepo.FindBySub(context.Background(), "user-alice")
+	stored, err := fixture.userRepo.FindBySub(context.Background(), fixture.userID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := fixture.historyRepo.Recent(context.Background(), "user-alice", PasswordPolicyHistoryDepth)
+	history, err := fixture.historyRepo.Recent(context.Background(), fixture.userID, PasswordPolicyHistoryDepth)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,11 +231,11 @@ func TestPasswordStorageKeepsNeitherPlaintextNorAReversibleForm(t *testing.T) {
 
 	// salt: 同じ平文を別のユーザーへ設定しても、保存値は一致しない。一致する実装は salt を
 	// 持たないので、1 つの辞書で全ユーザーを引ける。
-	other := newStandardsFixture(t, PasswordPolicySnapshot{})
+	other := newStandardsFixture(t, "other-user", PasswordPolicySnapshot{})
 	if err := other.change(t, plaintext); err != nil {
 		t.Fatalf("ChangePassword: %v", err)
 	}
-	otherStored, err := other.userRepo.FindBySub(context.Background(), "user-alice")
+	otherStored, err := other.userRepo.FindBySub(context.Background(), other.userID)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,7 +2,6 @@ package handlers_http_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -87,18 +87,20 @@ func (a *recordingAuthorization) ContinueAfterSecondFactor(c *echo.Context, _ *a
 }
 
 func TestDisabledUserCannotLogIn(t *testing.T) {
-	repo := idmanagement.NewMemoryModule().UserRepo
+	repo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("current-password-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
-	_ = repo.Save(context.Background(), &userdomain.User{
-		ID: "disabled", PreferredUsername: "disabled", PasswordHash: hash,
+	if err := repo.Save(t.Context(), &userdomain.User{
+		ID: pgstore.ID("disabled"), TenantID: pgstore.DefaultTenant, PreferredUsername: "disabled", PasswordHash: hash,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	authorization := &recordingAuthorization{}
 	e := newModuleServer(&testing_server.Server{
 		Module:         authentication.Module{PasswordHasher: hasher},

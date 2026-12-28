@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -128,7 +129,7 @@ func TestWebAuthnCeremonies_AcceptTheBodiesChromeSentThroughTheUI(t *testing.T) 
 	}
 	deps, userRepo, _ := newWebAuthnDeps(t, rp)
 	now := time.Now().UTC()
-	if err := userRepo.Save(ctx, &userdomain.User{ID: sub, PreferredUsername: "root", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := userRepo.Save(ctx, &userdomain.User{ID: sub, TenantID: pgstore.DefaultTenant, PreferredUsername: "root", PasswordHash: "unused", CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 

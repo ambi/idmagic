@@ -25,7 +25,10 @@ func TestConnectionSecretReencryptionSkipsDisabledKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	module := datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(master))
+	module, err := datakeys.NewPostgresModule(ctx, pool, envelope_crypto.NewTinkEnvelopeCrypto(master))
+	if err != nil {
+		t.Fatal(err)
+	}
 	repo := &db_postgres.ConnectionRepository{Pool: pool, Cipher: module.FieldCipher()}
 	disabled := testConnection(t, tenant.ID, now)
 	disabled.ID, disabled.SecretReference = "a-disabled", "disabled-secret"

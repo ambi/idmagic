@@ -61,7 +61,6 @@ func (b *riskBrowser) at(ip string) *riskBrowser {
 //spec:covers REQ-AUTHENTICATION-056: 認証の成功、失敗、リスクの検出のイベントは国コードを持つ。
 //verify:operation ListRiskySignIns: 国コードを含む一覧の JSON 応答
 func TestIPIntelligenceRaisesSignalsAndRecordsTheCountry(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{intelligence: riskIntelligence(t)})
 	device := server.browserAt(t, "203.0.113.10")
 	device.mustComplete(t)
@@ -119,7 +118,6 @@ func TestIPIntelligenceRaisesSignalsAndRecordsTheCountry(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-055: データを設定しない構成では、離れた国からのサインインでもこれまでの信号だけを出し、国コードを記録しない。
 func TestSignInRiskWithoutIPIntelligenceIsUnchanged(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{})
 	device := server.browserAt(t, "203.0.113.10")
 	device.mustComplete(t)
@@ -153,7 +151,6 @@ func (b *riskBrowser) get(t *testing.T, path string) (int, string) {
 //spec:covers REQ-AUTHENTICATION-058: 管理者には使っているデータの提供元を返し、データがなければ空の一覧を返し、管理者でない利用者とスコープのないトークンを拒否する。
 //verify:operation ListIPDataSources: 提供元の JSON 応答と拒否
 func TestListIPDataSources(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{intelligence: riskIntelligence(t)})
 	if status, body := server.adminBrowser(t).get(t, ipDataSourcesPath); status != http.StatusOK ||
 		body != `{"ip_data_sources":[{"name":"DB-IP","url":"https://db-ip.com"}]}` {

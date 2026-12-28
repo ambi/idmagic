@@ -2,6 +2,7 @@ package usecases
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -85,11 +86,17 @@ func RejectAgentClientWithoutKeyProof(
 	}
 	tenantID := tenantports.TenantID(ctx)
 	agent, err := deps.AgentRepo.FindByClientID(ctx, tenantID, client.ClientID)
-	if err != nil || agent == nil {
-		return err
+	var agentID string
+	if unknown, ok := errors.AsType[*agentdomain.UnknownStoredKindError](err); ok {
+		agentID = unknown.AgentID
+	} else {
+		if err != nil || agent == nil {
+			return err
+		}
+		agentID = agent.ID
 	}
 	emit(deps.Emit, &oauthdomain.AgentClientAuthenticationRejected{
-		At: now, TenantID: tenantID, AgentID: agent.ID, ClientID: client.ClientID,
+		At: now, TenantID: tenantID, AgentID: agentID, ClientID: client.ClientID,
 		TokenEndpointAuthMethod: string(client.TokenEndpointAuthMethod), GrantType: grantType,
 	})
 	return NewOAuthError("invalid_client", "agent clients must authenticate with private_key_jwt, tls_client_auth, spiffe_jwt, or federated_jwt")
@@ -172,6 +179,9 @@ func ResolveIssuableAgentWithoutApproval(
 ) (*agentdomain.Agent, error) {
 	agent, err := ResolveIssuableAgent(ctx, deps, clientID)
 	if err != nil {
+		if refusal := RejectUnknownAgentKind(ctx, deps.Emit, err, clientID, grantType, now); refusal != nil {
+			return nil, refusal
+		}
 		return nil, err
 	}
 	if err := RejectAgentIssuanceWithoutApproval(ctx, deps.Emit, agent, clientID, grantType, now); err != nil {
@@ -193,9 +203,27 @@ func RejectAgentIssuanceWithoutApproval(
 	if !AgentRequiresHumanApproval(agent) {
 		return nil
 	}
+	return rejectApprovalRequired(ctx, emitFn, agent.ID, agent.Kind, clientID, grantType, now)
+}
+
+// RejectUnknownAgentKind は、保存済みの区分が未知だったトークン要求を承認が必要な側へ倒す。
+// ほかの読み取りエラーの処理は呼び出し元に委ねる。
+func RejectUnknownAgentKind(
+	ctx context.Context, emitFn func(spec.DomainEvent), lookupErr error, clientID, grantType string, now time.Time,
+) *OAuthError {
+	unknown, ok := errors.AsType[*agentdomain.UnknownStoredKindError](lookupErr)
+	if !ok {
+		return nil
+	}
+	return rejectApprovalRequired(ctx, emitFn, unknown.AgentID, unknown.Kind, clientID, grantType, now)
+}
+
+func rejectApprovalRequired(
+	ctx context.Context, emitFn func(spec.DomainEvent), agentID string, kind idmdomain.AgentKind, clientID, grantType string, now time.Time,
+) *OAuthError {
 	emit(emitFn, &oauthdomain.AgentApprovalRequired{
-		At: now, TenantID: tenantports.TenantID(ctx), AgentID: agent.ID,
-		ClientID: clientID, Kind: string(agent.Kind), GrantType: grantType,
+		At: now, TenantID: tenantports.TenantID(ctx), AgentID: agentID,
+		ClientID: clientID, Kind: string(kind), GrantType: grantType,
 	})
 	return NewOAuthError("unauthorized_client", "supervised agent requires human approval")
 }

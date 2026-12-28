@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/db_memory"
+	authnpg "github.com/ambi/idmagic/idmagic/authentication/internal/db_postgres"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -72,7 +74,7 @@ func driveRecordLoginFailure(t *testing.T, p PasswordAuthentication, username st
 func TestRecordLoginFailureAggregatesWhenLocked(t *testing.T) {
 	p := PasswordAuthentication{
 		LoginAttemptThrottle: fakeLockedThrottle{},
-		AuthEventBucketStore: authnmemory.NewAuthEventBucketStore(),
+		AuthEventBucketStore: &authnpg.AuthEventBucketStore{Pool: pgstore.DB(t)},
 	}
 	aggregated, emitted := driveRecordLoginFailure(t, p, "alice", 3)
 	if !aggregated {
@@ -275,7 +277,7 @@ func (ipOnlyThrottle) TryAcquire(
 // 共有するすべての試みが一つの発信元として締め出される。
 func TestAuthenticatePasswordChecksTheIPThrottleOnlyForAKnownSource(t *testing.T) {
 	p := PasswordAuthentication{
-		LoginAttemptThrottle: ipOnlyThrottle{}, UserRepo: idmanagement.NewMemoryModule().UserRepo,
+		LoginAttemptThrottle: ipOnlyThrottle{}, UserRepo: idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo,
 		PasswordHasher: testing_passwords.NewHasher(),
 	}
 	ctx := testing_tenant.Default(context.Background())

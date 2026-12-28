@@ -6,17 +6,14 @@ import (
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
-	mfamemory "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/db_memory"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
-	recoverymemory "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_memory"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
-	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	webauthndomain "github.com/ambi/idmagic/idmagic/authentication/webauthn/domain"
@@ -27,21 +24,25 @@ import (
 
 func newAuthenticatorResetDeps(t *testing.T) (mfausecases.AuthenticatorResetDeps, userports.UserRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	ctx := testing_tenant.Default(context.Background())
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("admin-1"))
 	var events []spec.DomainEvent
 	deps := mfausecases.AuthenticatorResetDeps{
-		TrustedDevices:         trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:         trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:               userRepo,
-		MfaFactorRepo:          totpmemory.NewMfaFactorRepository(),
-		WebAuthnCredentialRepo: webauthnmemory.NewWebAuthnCredentialRepository(),
-		BypassRepo:             mfamemory.NewMfaEnrollmentBypassRepository(),
+		MfaFactorRepo:          pgstore.NewMfaFactorRepository(t),
+		WebAuthnCredentialRepo: pgstore.NewWebAuthnCredentialRepository(t),
+		BypassRepo:             pgstore.NewMfaEnrollmentBypassRepository(t),
 		Emit:                   func(e spec.DomainEvent) { events = append(events, e) },
-		RecoveryCodeRepo:       recoverymemory.NewRecoveryCodeRepository(),
+		RecoveryCodeRepo:       pgstore.NewRecoveryCodeRepository(t),
 	}
 	return deps, userRepo, &events
 }
@@ -72,22 +73,24 @@ func TestResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
 	secret := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 	if err := deps.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user-alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+		UserID: pgstore.ID("user-alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed totp factor: %v", err)
 	}
-	if err := deps.RecoveryCodeRepo.ReplaceAll(ctx, "user-alice", []*recoverydomain.RecoveryCode{
-		{UserID: "user-alice", CodeHash: "hash-1", GeneratedAt: now},
+	if err := deps.RecoveryCodeRepo.ReplaceAll(ctx, pgstore.ID("user-alice"), []*recoverydomain.RecoveryCode{
+		{UserID: pgstore.ID("user-alice"), CodeHash: "hash-1", GeneratedAt: now},
 	}); err != nil {
 		t.Fatalf("seed recovery code: %v", err)
 	}
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	result, err := mfausecases.ResetUserAuthenticators(
-		ctx, deps, "admin-1", "user-alice",
+		ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-alice"),
 		[]spec.AuthenticatorResetTarget{spec.AuthenticatorResetTotp, spec.AuthenticatorResetRecoveryCode},
 		now,
 	)
@@ -100,13 +103,13 @@ func TestResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 	if !result.ReenrollmentRequired || result.Bypass == nil {
 		t.Fatalf("expected reenrollment to be required with an issued bypass, got %#v", result)
 	}
-	if factor, _ := deps.MfaFactorRepo.Find(ctx, "user-alice", spec.MfaFactorTOTP); factor != nil {
+	if factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP); factor != nil {
 		t.Fatal("TOTP factor was not deleted")
 	}
-	if codes, _ := deps.RecoveryCodeRepo.ListBySub(ctx, "user-alice"); len(codes) != 0 {
+	if codes, _ := deps.RecoveryCodeRepo.ListBySub(ctx, pgstore.ID("user-alice")); len(codes) != 0 {
 		t.Fatal("recovery codes were not deleted")
 	}
-	stored, _ := userRepo.FindBySub(ctx, "user-alice")
+	stored, _ := userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if stored.MfaEnrolled {
 		t.Fatal("stored user MfaEnrolled was not recalculated to false")
 	}
@@ -126,22 +129,24 @@ func TestResetUserAuthenticatorsPartialResetKeepsMfaEnrolled(t *testing.T) {
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
 	secret := "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 	if err := deps.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user-alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+		UserID: pgstore.ID("user-alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed totp factor: %v", err)
 	}
 	if err := deps.WebAuthnCredentialRepo.Save(ctx, &webauthndomain.WebAuthnCredential{
-		CredentialID: "cred-1", UserID: "user-alice", PublicKey: "pub", CreatedAt: now,
+		CredentialID: "cred-1", UserID: pgstore.ID("user-alice"), PublicKey: "pub", CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed webauthn credential: %v", err)
 	}
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: pgstore.ID("user-alice"), TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	result, err := mfausecases.ResetUserAuthenticators(
-		ctx, deps, "admin-1", "user-alice",
+		ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-alice"),
 		[]spec.AuthenticatorResetTarget{spec.AuthenticatorResetWebauthn},
 		now,
 	)
@@ -154,10 +159,10 @@ func TestResetUserAuthenticatorsPartialResetKeepsMfaEnrolled(t *testing.T) {
 	if result.ReenrollmentRequired || result.Bypass != nil {
 		t.Fatalf("no bypass should be issued for a partial reset, got %#v", result)
 	}
-	if factor, _ := deps.MfaFactorRepo.Find(ctx, "user-alice", spec.MfaFactorTOTP); factor == nil {
+	if factor, _ := deps.MfaFactorRepo.Find(ctx, pgstore.ID("user-alice"), spec.MfaFactorTOTP); factor == nil {
 		t.Fatal("TOTP factor should not have been touched")
 	}
-	if creds, _ := deps.WebAuthnCredentialRepo.ListBySub(ctx, "user-alice"); len(creds) != 0 {
+	if creds, _ := deps.WebAuthnCredentialRepo.ListBySub(ctx, pgstore.ID("user-alice")); len(creds) != 0 {
 		t.Fatal("WebAuthn credential was not deleted")
 	}
 	if containsEventType(*events, "MfaEnrollmentBypassIssued") {
@@ -169,7 +174,7 @@ func TestResetUserAuthenticatorsRejectsEmptyTargets(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, _, _ := newAuthenticatorResetDeps(t)
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
-	if _, err := mfausecases.ResetUserAuthenticators(ctx, deps, "admin-1", "user-alice", nil, now); !errors.Is(err, mfausecases.ErrAuthenticatorResetNotAllowed) {
+	if _, err := mfausecases.ResetUserAuthenticators(ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-alice"), nil, now); !errors.Is(err, mfausecases.ErrAuthenticatorResetNotAllowed) {
 		t.Fatalf("error=%v, want ErrAuthenticatorResetNotAllowed", err)
 	}
 }
@@ -178,12 +183,14 @@ func TestResetUserAuthenticatorsRejectsCrossTenantTarget(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	deps, userRepo, _ := newAuthenticatorResetDeps(t)
 	now := time.Date(2026, 7, 20, 9, 0, 0, 0, time.UTC)
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-bob", TenantID: "other-tenant", PreferredUsername: "bob", PasswordHash: "unused",
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: pgstore.ID("user-bob"), TenantID: pgstore.ID("other-tenant"), PreferredUsername: "bob", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := mfausecases.ResetUserAuthenticators(
-		ctx, deps, "admin-1", "user-bob",
+		ctx, deps, pgstore.ID("admin-1"), pgstore.ID("user-bob"),
 		[]spec.AuthenticatorResetTarget{spec.AuthenticatorResetTotp}, now,
 	); !errors.Is(err, mfausecases.ErrAuthenticatorResetNotAllowed) {
 		t.Fatalf("error=%v, want ErrAuthenticatorResetNotAllowed", err)

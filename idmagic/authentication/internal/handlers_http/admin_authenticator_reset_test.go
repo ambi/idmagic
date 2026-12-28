@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
@@ -40,17 +41,16 @@ import (
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 const (
 	resetReturnTo = "/realms/default/admin"
 
-	resetAliceID       = "user_alice"
 	resetAliceUsername = "alice"
 	resetAlicePassword = "alice-reset-password-1234"
 	resetAliceTOTP     = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"
 	// bob は TOTP と WebAuthn を両方持つ。一部リセットで残る要素があるのはこの形だけである。
-	resetBobID       = "user_bob"
 	resetBobUsername = "bob-reset"
 	resetBobPassword = "bob-reset-password-1234"
 	resetBobTOTP     = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
@@ -58,6 +58,11 @@ const (
 	resetAdminUsername = "admin-reset"
 	resetAdminPassword = "admin-reset-password-1234"
 	resetAdminTOTP     = "MFRGGZDFMZTWQ2LKNNWG23TPOB2XI4TJ"
+)
+
+var (
+	resetAliceID = pgstore.ID("user_alice")
+	resetBobID   = pgstore.ID("user_bob")
 )
 
 type resetServerOptions struct {
@@ -82,19 +87,19 @@ type resetServer struct {
 // 登録の許可を認める)、alice、bob、管理者の 3 人を置いたテナントを建てる。
 func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 	t.Helper()
-	ctx := context.Background()
+	ctx := testing_tenant.Default(t.Context())
 	now := time.Now().UTC()
 	hasher := testing_passwords.NewHasher()
-	users := idmanagement.NewMemoryModule().UserRepo
-	memory := authentication.NewMemoryModule(users)
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	postgres := newPostgresAuthentication(t)
 	module := authentication.Module{
-		SessionStore:            memory.SessionStore,
+		SessionStore:            postgres.SessionStore,
 		PasswordHasher:          hasher,
-		MfaFactorRepo:           memory.MfaFactorRepo,
-		WebAuthnCredentialRepo:  memory.WebAuthnCredentialRepo,
-		RecoveryCodeRepo:        memory.RecoveryCodeRepo,
-		MfaEnrollmentBypassRepo: memory.MfaEnrollmentBypassRepo,
-		TrustedDeviceRepo:       memory.TrustedDeviceRepo,
+		MfaFactorRepo:           postgres.MfaFactorRepo,
+		WebAuthnCredentialRepo:  postgres.WebAuthnCredentialRepo,
+		RecoveryCodeRepo:        postgres.RecoveryCodeRepo,
+		MfaEnrollmentBypassRepo: postgres.MfaEnrollmentBypassRepo,
+		TrustedDeviceRepo:       postgres.TrustedDeviceRepo,
 	}
 
 	seedUser := func(id, username, password, totpSecret string, roles []string) {
@@ -119,7 +124,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 	}
 	seedUser(resetAliceID, resetAliceUsername, resetAlicePassword, resetAliceTOTP, opts.aliceRoles)
 	seedUser(resetBobID, resetBobUsername, resetBobPassword, resetBobTOTP, nil)
-	seedUser("user_admin", resetAdminUsername, resetAdminPassword, resetAdminTOTP, []string{"admin"})
+	seedUser(pgstore.ID("user_admin"), resetAdminUsername, resetAdminPassword, resetAdminTOTP, []string{"admin"})
 	if err := module.RecoveryCodeRepo.ReplaceAll(ctx, resetAliceID, []*recoverydomain.RecoveryCode{
 		{UserID: resetAliceID, CodeHash: "seeded-recovery-code-hash", GeneratedAt: now},
 	}); err != nil {
@@ -133,7 +138,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 		t.Fatal(err)
 	}
 
-	policies := signinpolicy.NewMemoryModule().DefaultRepo
+	policies := signinpolicy.NewPostgresModule(pgstore.DB(t)).DefaultRepo
 	// noDefaultMFA のときはデフォルトのポリシーを保存しない。規則のないデフォルトはすべてを許す。
 	if !opts.noDefaultMFA {
 		start := now.Add(-time.Minute)
@@ -386,7 +391,6 @@ func (s *resetServer) reenroll(t *testing.T) *resetBrowser {
 //
 //spec:covers REQ-AUTHENTICATION-022, EX-AUTHENTICATION-022-01: 全リセットが TOTP と復旧コードを消して mfa_enrolled を false にし、reenrollment_required=true と単回限りのバイパスを返し、AuthenticatorResetRequested・AuthenticatorResetCompleted・MfaEnrollmentBypassIssued を残すこと、次のログインで同じ LoginSession が Enrollment の保留になり、新しい TOTP の確定で元の遷移先へ進むことを固定する。
 func TestAdminResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
-	t.Parallel()
 	server := newResetServer(t, resetServerOptions{})
 
 	reset := server.signInAdmin(t).resetAuthenticators(t, resetAliceID, "totp", "recovery_code")
@@ -407,7 +411,6 @@ func TestAdminResetUserAuthenticatorsFullResetForcesReenrollment(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-022, EX-AUTHENTICATION-022-03: MFA 不要のポリシーでは、全リセット後の新しい直接ログインと認可処理の両方が pwd だけで成立し、登録の許可が有効なまま残り、登録待ちと許可の消費イベントを発生させないことを固定する。
 func TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsDirectPasswordLogin(t *testing.T) {
-	t.Parallel()
 	// 認可処理の側は、OAuth2 と結線した組み立て地点の
 	// TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsPasswordLogin が確かめる。
 	server := newResetServer(t, resetServerOptions{noDefaultMFA: true})
@@ -446,7 +449,6 @@ func TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsDirectPasswordLogin(t
 // 認証器のみリセットした場合は残存要素でログインを継続できる」を固定する。復旧コードだけを
 // リセットしても TOTP には触れないので、alice は既存の TOTP で MFA を満たし続ける。
 func TestAdminResetUserAuthenticatorsPartialResetKeepsLoginWorking(t *testing.T) {
-	t.Parallel()
 	server := newResetServer(t, resetServerOptions{})
 
 	reset := server.signInAdmin(t).resetAuthenticators(t, resetAliceID, "recovery_code")
@@ -466,7 +468,6 @@ func TestAdminResetUserAuthenticatorsPartialResetKeepsLoginWorking(t *testing.T)
 // TestAdminResetUserAuthenticatorsRejectsNonAdmin は、admin ロールを持たない認証済みの操作者が
 // ほかの利用者の認証器をリセットできず、対象が変わらないことを固定する。
 func TestAdminResetUserAuthenticatorsRejectsNonAdmin(t *testing.T) {
-	t.Parallel()
 	server := newResetServer(t, resetServerOptions{})
 
 	// alice はログイン済みだが admin ロールを持たない。
@@ -485,7 +486,6 @@ func TestAdminResetUserAuthenticatorsRejectsNonAdmin(t *testing.T) {
 // (対象の指定されないリセット、範囲外の TTL を指定した登録の許可) は
 // 業務規則違反として 422 を返し、本文は Problem Details である。
 func TestAdminMfaOperationsRejectDisallowedRequests(t *testing.T) {
-	t.Parallel()
 	server := newResetServer(t, resetServerOptions{})
 	admin := server.signInAdmin(t)
 
@@ -527,7 +527,6 @@ func TestAdminMfaOperationsRejectDisallowedRequests(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-023, EX-AUTHENTICATION-023-01: targets=[webauthn] のリセットが WebAuthn クレデンシャルだけを消し、TOTP が残るため mfa_enrolled が true のままで reenrollment_required=false かつバイパスを発行せず、次のログインが残った TOTP で完了することを固定する。
 func TestAdminResetUserAuthenticatorsWebauthnOnlyKeepsTheRemainingFactor(t *testing.T) {
-	t.Parallel()
 	server := newResetServer(t, resetServerOptions{})
 
 	reset := server.signInAdmin(t).resetAuthenticators(t, resetBobID, "webauthn")
@@ -555,7 +554,6 @@ func TestAdminResetUserAuthenticatorsWebauthnOnlyKeepsTheRemainingFactor(t *test
 //
 //spec:covers REQ-AUTHENTICATION-022: system_admin だけを持つ運用者の認証器を別の管理者が全リセットすると、運用者は次のログインで再登録し、system_admin のまま MFA で成立したセッションを得ることを固定する。
 func TestControlPlaneOperatorRecoversMfaThroughAnotherAdmin(t *testing.T) {
-	t.Parallel()
 	server := newResetServer(t, resetServerOptions{aliceRoles: []string{"system_admin"}})
 
 	reset := server.signInAdmin(t).resetAuthenticators(t, resetAliceID, "totp", "webauthn", "recovery_code")

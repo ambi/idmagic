@@ -1,12 +1,9 @@
 package usecases_test
 
 import (
-	"context"
 	"errors"
 	"testing"
 	"time"
-
-	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
@@ -113,10 +110,14 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 	})
 
 	t.Run("UnknownKindRecordsTheValueAsRead", func(t *testing.T) {
-		deps, events := seed(t, idmdomain.AgentKindAutonomous)
-		deps.AgentRepo = unknownKindAgents{deps.AgentRepo}
-		if _, err := oauthusecases.ResolveIssuableAgentWithoutApproval(ctx, deps, "agent_client", "client_credentials", now); err == nil {
-			t.Fatal("expected an unknown kind to fail closed")
+		deps, events := seed(t, idmdomain.AgentKind("mystery"))
+		agent, err := oauthusecases.ResolveIssuableAgentWithoutApproval(ctx, deps, "agent_client", "client_credentials", now)
+		var oauthErr *oauthusecases.OAuthError
+		if agent != nil || !errors.As(err, &oauthErr) || oauthErr.Code != "unauthorized_client" {
+			t.Fatalf("agent=%v err=%v, want unauthorized_client", agent, err)
+		}
+		if len(*events) != 1 {
+			t.Fatalf("expected one audit event, got %d", len(*events))
 		}
 		required, ok := (*events)[0].(*oauthdomain.AgentApprovalRequired)
 		if !ok || required.Kind != "mystery" {
@@ -145,16 +146,4 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 			t.Fatalf("expected a client with no bound agent to be unaffected, got %v %v", agent, err)
 		}
 	})
-}
-
-// unknownKindAgents は、保存先が未知の区分をそのまま返した場合を作る。
-// PostgreSQL の保存先は読み取り時に未知の区分をエラーにするので、行を書いてもこの判定まで届かない。
-type unknownKindAgents struct{ agentports.AgentRepository }
-
-func (r unknownKindAgents) FindByClientID(ctx context.Context, tenantID, clientID string) (*agentdomain.Agent, error) {
-	agent, err := r.AgentRepository.FindByClientID(ctx, tenantID, clientID)
-	if agent != nil {
-		agent.Kind = "mystery"
-	}
-	return agent, err
 }

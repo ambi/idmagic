@@ -3,29 +3,33 @@ package usecases
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+var passwordUserID = pgstore.ID("user-1")
 
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-01: 正しい現在のパスワードでの変更がハッシュと password_changed_at を更新し、PasswordChanged を発行することを固定する。
 func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
-	t.Parallel()
-
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := authnmemory.NewPasswordHistoryRepository()
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("demo-password-1234")
 	if err != nil {
@@ -33,7 +37,7 @@ func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 	}
 	now := time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC)
 	user := &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", PasswordHash: hash,
+		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}
 	if err := userRepo.Save(context.Background(), user); err != nil {
@@ -42,7 +46,7 @@ func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 	var events []spec.DomainEvent
 
 	updated, err := ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
@@ -97,29 +101,27 @@ func TestChangePasswordUpdatesHashAndEmitsEvent(t *testing.T) {
 }
 
 func TestChangePasswordRejectsCurrentPasswordMismatch(t *testing.T) {
-	t.Parallel()
-
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := authnmemory.NewPasswordHistoryRepository()
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("demo-password-1234")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", PasswordHash: hash,
+		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
 	}, ChangePasswordInput{
-		Sub:             "user-1",
+		Sub:             passwordUserID,
 		CurrentPassword: "wrong-password",
 		NewPassword:     "fresh-pass-9182",
 	})
@@ -129,10 +131,8 @@ func TestChangePasswordRejectsCurrentPasswordMismatch(t *testing.T) {
 }
 
 func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
-	t.Parallel()
-
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := authnmemory.NewPasswordHistoryRepository()
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("demo-password-1234")
 	if err != nil {
@@ -140,7 +140,7 @@ func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
 	}
 	now := time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC)
 	if err := userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", PasswordHash: hash,
+		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -148,13 +148,13 @@ func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
 
 	strict := PasswordPolicySnapshot{MinLength: 24, MaxLength: 128, HistoryDepth: 5}
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
 		Policy:              strict,
 	}, ChangePasswordInput{
-		Sub:             "user-1",
+		Sub:             passwordUserID,
 		CurrentPassword: "demo-password-1234",
 		NewPassword:     "fresh-pass-9182",
 		Now:             now,
@@ -172,10 +172,8 @@ func TestChangePasswordHonorsTenantOverridePolicy(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-010: change-password runs the same validation stages as
 func TestChangePasswordRejectsBreachedPassword(t *testing.T) {
-	t.Parallel()
-
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := authnmemory.NewPasswordHistoryRepository()
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("demo-password-1234")
 	if err != nil {
@@ -183,20 +181,20 @@ func TestChangePasswordRejectsBreachedPassword(t *testing.T) {
 	}
 	now := time.Date(2025, 6, 10, 0, 0, 0, 0, time.UTC)
 	if err := userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", PasswordHash: hash,
+		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:          trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:          trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:                userRepo,
 		PasswordHasher:          hasher,
 		PasswordHistoryRepo:     historyRepo,
 		BreachedPasswordChecker: breachedChecker{},
 	}, ChangePasswordInput{
-		Sub:             "user-1",
+		Sub:             passwordUserID,
 		CurrentPassword: "demo-password-1234",
 		NewPassword:     "fresh-pass-9182",
 		Now:             now,
@@ -216,10 +214,8 @@ func (breachedChecker) IsBreached(context.Context, string) bool { return true }
 
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-03: 直近 5 件の履歴に一致する新しいパスワードが拒否され、保存されているハッシュが変わらないことを固定する。
 func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
-	t.Parallel()
-
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := authnmemory.NewPasswordHistoryRepository()
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	initialHash, err := hasher.Hash("demo-password-1234")
 	if err != nil {
@@ -227,7 +223,7 @@ func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
 	}
 	now := time.Now().UTC()
 	if err := userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", PasswordHash: initialHash,
+		ID: passwordUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: initialHash,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -236,17 +232,17 @@ func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := historyRepo.Add(context.Background(), "user-1", reusedHash, now); err != nil {
+	if err := historyRepo.Add(context.Background(), passwordUserID, reusedHash, now); err != nil {
 		t.Fatal(err)
 	}
 
 	_, err = ChangePassword(context.Background(), ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            userRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: historyRepo,
 	}, ChangePasswordInput{
-		Sub:             "user-1",
+		Sub:             passwordUserID,
 		CurrentPassword: "demo-password-1234",
 		NewPassword:     "pw-history-aaaa-1",
 	})
@@ -254,7 +250,7 @@ func TestChangePasswordRejectsPasswordReuse(t *testing.T) {
 		t.Fatalf("err=%v, want password reused", err)
 	}
 	// 拒否の戻り値だけでは、履歴と照合する前に保存する実装を通してしまう。
-	stored, err := userRepo.FindBySub(context.Background(), "user-1")
+	stored, err := userRepo.FindBySub(context.Background(), passwordUserID)
 	if err != nil || stored == nil {
 		t.Fatalf("user=%v err=%v", stored, err)
 	}

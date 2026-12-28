@@ -1,7 +1,6 @@
 package handlers_http_test
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/db_memory"
+	authnpg "github.com/ambi/idmagic/idmagic/authentication/internal/db_postgres"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
@@ -25,15 +25,17 @@ import (
 // newAdminAuthEventBucketPaginationHandler は authentication/handlers_http 配下に他の
 // admin ハンドラのような共有 test helper が存在しないため新規に用意する。RequireAuditReader
 // (admin/system_admin 許可) を通す admin actor と、PaginationCodec を設定した Deps を返す。
-func newAdminAuthEventBucketPaginationHandler(t *testing.T) (*echo.Echo, *authnmemory.AuthEventBucketStore) {
+func newAdminAuthEventBucketPaginationHandler(t *testing.T) (*echo.Echo, *authnpg.AuthEventBucketStore) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+	if err := users.Save(t.Context(), &userdomain.User{
+		ID: pgstore.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	store := authnmemory.NewAuthEventBucketStore()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store := &authnpg.AuthEventBucketStore{Pool: pgstore.DB(t)}
 	e := newModuleServer(&testing_server.Server{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
 		Module: authentication.Module{
@@ -60,13 +62,13 @@ func adminAuthEventBucketListRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
 }
 
-func seedAuthEventBucket(t *testing.T, store *authnmemory.AuthEventBucketStore, keyHash string, now time.Time) {
+func seedAuthEventBucket(t *testing.T, store *authnpg.AuthEventBucketStore, keyHash string, now time.Time) {
 	t.Helper()
 	if _, err := store.Record(t.Context(), authnports.AuthEventBucketFailedLogin, tenancydomain.DefaultTenantID, keyHash, now); err != nil {
 		t.Fatalf("record auth event bucket: %v", err)

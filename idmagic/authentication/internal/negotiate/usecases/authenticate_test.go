@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	memory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	negotiatedomain "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/domain"
 	negotiateports "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/ports"
 	negotiateusecases "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/usecases"
@@ -49,22 +50,22 @@ func TestDirectorySIDAuthentication(t *testing.T) {
 		{"pending deletion", "alice", "EXAMPLE.COM", sid, "id", idmdomain.UserStatusPendingDeletion, true, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			config := negotiatedomain.Config{TenantID: "tenant", Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", DirectoryConnectorID: connector, Bindings: []negotiatedomain.Binding{{Principal: "manual", UserID: "id"}}}
+			config := negotiatedomain.Config{TenantID: pgstore.ID("tenant-a"), Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", DirectoryConnectorID: connector, Bindings: []negotiatedomain.Binding{{Principal: "manual", UserID: "id"}}}
 			v := verifier{value: negotiateports.Verified{Principal: negotiatedomain.Principal{Realm: tc.realm, Name: tc.principal}, UserSID: tc.ticketSID, ReplayID: "authenticator"}}
-			u := users{&userdomain.User{ID: "id", TenantID: "tenant", Lifecycle: userdomain.UserLifecycle{Status: tc.status}}}
+			u := users{&userdomain.User{ID: "id", TenantID: pgstore.ID("tenant-a"), Lifecycle: userdomain.UserLifecycle{Status: tc.status}}}
 			called := false
 			lookup := func(_ context.Context, tenantID, connectorID, userSID string) (string, error) {
 				called = true
-				if tenantID != "tenant" || connectorID != connector || userSID != sid {
+				if tenantID != pgstore.ID("tenant-a") || connectorID != connector || userSID != sid {
 					t.Fatalf("lookup scope %q %q %q", tenantID, connectorID, userSID)
 				}
 				return tc.mappedID, nil
 			}
-			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, memory.NewRepositories().Replay, u, lookup)
+			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, pgstore.NewFederationReplayStore(t), u, lookup)
 			if err != nil {
 				t.Fatal(err)
 			}
-			user, _, err := s.Authenticate(t.Context(), "tenant", []byte("ticket"), "", time.Now(), func(spec.DomainEvent) {})
+			user, _, err := s.Authenticate(t.Context(), pgstore.ID("tenant-a"), []byte("ticket"), "", time.Now(), func(spec.DomainEvent) {})
 			if called != tc.wantLookup || (err == nil && user != nil) != tc.wantSuccess {
 				t.Fatalf("lookup=%v user=%+v err=%v", called, user, err)
 			}
@@ -78,15 +79,15 @@ func (failedReplay) Reserve(context.Context, string, string, time.Time, time.Dur
 
 //spec:covers REQ-AUTHENTICATION-042: 共有ストア障害を再送なしと誤認せず、User を成功として返さない。
 func TestReplayStoreFailureFailsClosed(t *testing.T) {
-	config := negotiatedomain.Config{TenantID: "tenant", Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
+	config := negotiatedomain.Config{TenantID: pgstore.ID("tenant-a"), Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
 	v := verifier{value: negotiateports.Verified{Principal: negotiatedomain.Principal{Realm: "EXAMPLE.COM", Name: "alice"}, ReplayID: "authenticator"}}
-	u := users{&userdomain.User{ID: "id", TenantID: "tenant", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}}
+	u := users{&userdomain.User{ID: "id", TenantID: pgstore.ID("tenant-a"), Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}}
 	s, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, failedReplay{}, u)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var events []string
-	user, _, err := s.Authenticate(context.Background(), "tenant", []byte("ticket"), "", time.Now(), func(event spec.DomainEvent) { events = append(events, event.EventType()) })
+	user, _, err := s.Authenticate(context.Background(), pgstore.ID("tenant-a"), []byte("ticket"), "", time.Now(), func(event spec.DomainEvent) { events = append(events, event.EventType()) })
 	if user != nil || err == nil || len(events) != 1 || events[0] != "NegotiateAuthRejected" {
 		t.Fatalf("user=%+v err=%v events=%v", user, err, events)
 	}
@@ -94,17 +95,17 @@ func TestReplayStoreFailureFailsClosed(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-042: 別プロセス相当の Service から共有ストアへ同じ authenticator を予約しても一度だけ受理する。
 func TestSharedReplayReservationSurvivesServiceReconstruction(t *testing.T) {
-	config := negotiatedomain.Config{TenantID: "tenant", Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
+	config := negotiatedomain.Config{TenantID: pgstore.ID("tenant-a"), Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
 	v := verifier{value: negotiateports.Verified{Principal: negotiatedomain.Principal{Realm: "EXAMPLE.COM", Name: "alice"}, ReplayID: "authenticator"}}
-	u := users{&userdomain.User{ID: "id", TenantID: "tenant", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}}
-	replay := memory.NewRepositories().Replay
+	u := users{&userdomain.User{ID: "id", TenantID: pgstore.ID("tenant-a"), Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}}
+	replay := pgstore.NewFederationReplayStore(t)
 	var events []string
 	emit := func(event spec.DomainEvent) { events = append(events, event.EventType()) }
 	first, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, replay, u)
 	if err != nil {
 		t.Fatal(err)
 	}
-	accepted, _, err := first.Authenticate(context.Background(), "tenant", []byte("token"), "192.0.2.1", time.Now(), emit)
+	accepted, _, err := first.Authenticate(context.Background(), pgstore.ID("tenant-a"), []byte("token"), "192.0.2.1", time.Now(), emit)
 	if err != nil || accepted == nil {
 		t.Fatalf("user=%+v err=%v", accepted, err)
 	}
@@ -112,7 +113,7 @@ func TestSharedReplayReservationSurvivesServiceReconstruction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if accepted, _, err := second.Authenticate(context.Background(), "tenant", []byte("token"), "192.0.2.1", time.Now(), emit); !errors.Is(err, negotiateusecases.ErrRejected) || accepted != nil {
+	if accepted, _, err := second.Authenticate(context.Background(), pgstore.ID("tenant-a"), []byte("token"), "192.0.2.1", time.Now(), emit); !errors.Is(err, negotiateusecases.ErrRejected) || accepted != nil {
 		t.Fatalf("replay user=%+v err=%v", accepted, err)
 	}
 	if len(events) != 1 || events[0] != "NegotiateAuthRejected" {
@@ -127,22 +128,22 @@ func TestRefusedPrincipalNeverResolvesAUser(t *testing.T) {
 		status                         idmdomain.UserStatus
 		verifyErr                      error
 	}{
-		{"unmapped", "bob", "EXAMPLE.COM", "tenant", idmdomain.UserStatusActive, nil},
-		{"wrong-realm", "alice", "OTHER.COM", "tenant", idmdomain.UserStatusActive, nil},
-		{"disabled", "alice", "EXAMPLE.COM", "tenant", idmdomain.UserStatusDisabled, nil},
+		{"unmapped", "bob", "EXAMPLE.COM", pgstore.ID("tenant-a"), idmdomain.UserStatusActive, nil},
+		{"wrong-realm", "alice", "OTHER.COM", pgstore.ID("tenant-a"), idmdomain.UserStatusActive, nil},
+		{"disabled", "alice", "EXAMPLE.COM", pgstore.ID("tenant-a"), idmdomain.UserStatusDisabled, nil},
 		{"cross-tenant", "alice", "EXAMPLE.COM", "other", idmdomain.UserStatusActive, nil},
-		{"bad-ticket", "alice", "EXAMPLE.COM", "tenant", idmdomain.UserStatusActive, errors.New("invalid ticket")},
+		{"bad-ticket", "alice", "EXAMPLE.COM", pgstore.ID("tenant-a"), idmdomain.UserStatusActive, errors.New("invalid ticket")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			config := negotiatedomain.Config{TenantID: "tenant", Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
+			config := negotiatedomain.Config{TenantID: pgstore.ID("tenant-a"), Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
 			v := verifier{value: negotiateports.Verified{Principal: negotiatedomain.Principal{Realm: tc.realm, Name: tc.principal}, ReplayID: "authenticator"}, err: tc.verifyErr}
 			u := users{&userdomain.User{ID: "id", TenantID: tc.tenant, Lifecycle: userdomain.UserLifecycle{Status: tc.status}}}
-			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, memory.NewRepositories().Replay, u)
+			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, v, pgstore.NewFederationReplayStore(t), u)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var events []string
-			user, _, err := s.Authenticate(context.Background(), "tenant", []byte("ticket"), "192.0.2.1", time.Now(), func(event spec.DomainEvent) { events = append(events, event.EventType()) })
+			user, _, err := s.Authenticate(context.Background(), pgstore.ID("tenant-a"), []byte("ticket"), "192.0.2.1", time.Now(), func(event spec.DomainEvent) { events = append(events, event.EventType()) })
 			if user != nil || !errors.Is(err, negotiateusecases.ErrRejected) || len(events) != 1 || events[0] != "NegotiateAuthRejected" {
 				t.Fatalf("user=%+v err=%v events=%v", user, err, events)
 			}
@@ -152,8 +153,8 @@ func TestRefusedPrincipalNeverResolvesAUser(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-042: AES でないチケットの拒否を、一般のチケットの失敗と区別した reason の encryption で監査に残す。
 func TestAuthenticateReportsUnsupportedEncryption(t *testing.T) {
-	config := negotiatedomain.Config{TenantID: "tenant", Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
-	u := users{&userdomain.User{ID: "id", TenantID: "tenant", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}}
+	config := negotiatedomain.Config{TenantID: pgstore.ID("tenant-a"), Realm: "EXAMPLE.COM", ServicePrincipal: "HTTP/sso.example.com", KeytabFile: "keytab", CertificateFile: "tls", Bindings: []negotiatedomain.Binding{{Principal: "alice", UserID: "id"}}}
+	u := users{&userdomain.User{ID: "id", TenantID: pgstore.ID("tenant-a"), Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}}
 	for _, tc := range []struct {
 		name   string
 		err    error
@@ -163,12 +164,12 @@ func TestAuthenticateReportsUnsupportedEncryption(t *testing.T) {
 		{"other", errors.New("negotiate: AP_REQ validation failed"), "ticket"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, verifier{err: tc.err}, memory.NewRepositories().Replay, u)
+			s, err := negotiateusecases.New([]negotiatedomain.Config{config}, verifier{err: tc.err}, pgstore.NewFederationReplayStore(t), u)
 			if err != nil {
 				t.Fatal(err)
 			}
 			var events []spec.DomainEvent
-			user, _, err := s.Authenticate(context.Background(), "tenant", []byte("ticket"), "", time.Now(), func(event spec.DomainEvent) { events = append(events, event) })
+			user, _, err := s.Authenticate(context.Background(), pgstore.ID("tenant-a"), []byte("ticket"), "", time.Now(), func(event spec.DomainEvent) { events = append(events, event) })
 			if user != nil || !errors.Is(err, negotiateusecases.ErrRejected) || len(events) != 1 {
 				t.Fatalf("user=%+v err=%v events=%v", user, err, events)
 			}

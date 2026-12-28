@@ -20,7 +20,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
@@ -206,7 +206,7 @@ func testRP(t *testing.T) *webauthnusecases.RelyingParty {
 // startRegistration は challenge を発行し、その base64url 値を返す。
 func startRegistration(ctx context.Context, t *testing.T, deps webauthnusecases.WebAuthnDeps) string {
 	t.Helper()
-	creation, err := webauthnusecases.StartWebAuthnRegistration(ctx, deps, "user-alice")
+	creation, err := webauthnusecases.StartWebAuthnRegistration(ctx, deps, aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +220,7 @@ func registerCredential(
 	t.Helper()
 	authenticator := newSoftwareAuthenticator(t)
 	body := authenticator.register(t, startRegistration(ctx, t, deps), testRPID, testOrigin)
-	if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, "user-alice", body, nil, now); err != nil {
+	if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, aliceID, body, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	return authenticator
@@ -229,7 +229,7 @@ func registerCredential(
 // beginAssertion は assertion challenge を発行し、その base64url 値を返す。
 func beginAssertion(ctx context.Context, t *testing.T, deps webauthnusecases.WebAuthnDeps) string {
 	t.Helper()
-	assertion, err := webauthnusecases.BeginWebAuthnAssertion(ctx, deps, "login-1", "user-alice")
+	assertion, err := webauthnusecases.BeginWebAuthnAssertion(ctx, deps, "login-1", aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,11 +241,13 @@ func TestWebAuthnRegistrationRevokesTrustedDevices(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 11, 14, 0, 0, 0, 0, time.UTC)
 	deps, _, events := newWebAuthnDeps(t, testRP(t))
-	devices := trusteddevicememory.NewTrustedDeviceRepository()
+	devices := pgstore.NewTrustedDeviceRepository(t)
 	deps.TrustedDevices = trusteddeviceusecases.UserDeviceRevoker{Repo: devices}
-	for deviceID, userID := range map[string]string{"alice-1": "user-alice", "alice-2": "user-alice", "bob-1": "user-bob"} {
+	bobID := pgstore.ID("user-bob")
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, bobID)
+	for deviceID, userID := range map[string]string{"alice-1": aliceID, "alice-2": aliceID, "bob-1": bobID} {
 		if err := devices.Save(ctx, &trusteddevicedomain.TrustedDevice{
-			ID: deviceID, TenantID: tenancydomain.DefaultTenantID, UserID: userID, Selector: deviceID,
+			ID: pgstore.ID(deviceID), TenantID: tenancydomain.DefaultTenantID, UserID: userID, Selector: deviceID,
 			VerifierHash: "hash", CreatedAt: now.Add(-time.Hour), LastUsedAt: now.Add(-time.Hour), ExpiresAt: now.Add(time.Hour),
 		}); err != nil {
 			t.Fatal(err)
@@ -253,24 +255,24 @@ func TestWebAuthnRegistrationRevokesTrustedDevices(t *testing.T) {
 	}
 	registerCredential(ctx, t, deps, now)
 	for _, id := range []string{"alice-1", "alice-2"} {
-		device, err := devices.FindByID(ctx, tenancydomain.DefaultTenantID, "user-alice", id)
+		device, err := devices.FindByID(ctx, tenancydomain.DefaultTenantID, aliceID, pgstore.ID(id))
 		if err != nil || device == nil || device.RevokedAt == nil || !device.RevokedAt.Equal(now) || device.RevokeReason == nil || *device.RevokeReason != spec.TrustedDeviceMfaChange {
 			t.Fatalf("端末 %s が mfa_change で失効していない: device=%+v err=%v", id, device, err)
 		}
 	}
-	if active, err := devices.ListActiveByUser(ctx, tenancydomain.DefaultTenantID, "user-bob", now); err != nil || len(active) != 1 {
+	if active, err := devices.ListActiveByUser(ctx, tenancydomain.DefaultTenantID, bobID, now); err != nil || len(active) != 1 {
 		t.Fatalf("他人の端末が失効した: active=%d err=%v", len(active), err)
 	}
 	revokedIDs := map[string]bool{}
 	for _, event := range *events {
 		if revoked, ok := event.(*trusteddevicedomain.TrustedDeviceRevoked); ok {
-			if revoked.UserID != "user-alice" || revoked.TenantID != tenancydomain.DefaultTenantID || revoked.Reason != spec.TrustedDeviceMfaChange || !revoked.At.Equal(now) || revokedIDs[revoked.DeviceID] {
+			if revoked.UserID != aliceID || revoked.TenantID != tenancydomain.DefaultTenantID || revoked.Reason != spec.TrustedDeviceMfaChange || !revoked.At.Equal(now) || revokedIDs[revoked.DeviceID] {
 				t.Fatalf("失効イベント=%+v", revoked)
 			}
 			revokedIDs[revoked.DeviceID] = true
 		}
 	}
-	if len(revokedIDs) != 2 || !revokedIDs["alice-1"] || !revokedIDs["alice-2"] {
+	if len(revokedIDs) != 2 || !revokedIDs[pgstore.ID("alice-1")] || !revokedIDs[pgstore.ID("alice-2")] {
 		t.Fatalf("失効イベントの対象=%v, want alice-1 and alice-2", revokedIDs)
 	}
 }
@@ -286,6 +288,7 @@ func TestWebAuthnRegistrationRevokesTrustedDevices(t *testing.T) {
 func TestWebAuthnRegistrationVerifiesTheCeremonyAndStoresTheCOSEKey(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 9, 6, 12, 0, 0, 0, time.UTC)
+	deps, _, _ := newWebAuthnDeps(t, testRP(t))
 
 	for name, forge := range map[string]struct {
 		challenge, rpID, origin string
@@ -294,17 +297,16 @@ func TestWebAuthnRegistrationVerifiesTheCeremonyAndStoresTheCOSEKey(t *testing.T
 		"another RP ID":     {rpID: "evil.example", origin: testOrigin},
 		"another origin":    {rpID: testRPID, origin: "http://evil.example"},
 	} {
-		deps, _, _ := newWebAuthnDeps(t, testRP(t))
 		authenticator := newSoftwareAuthenticator(t)
 		challenge := startRegistration(ctx, t, deps)
 		if forge.challenge != "" {
 			challenge = forge.challenge
 		}
 		body := authenticator.register(t, challenge, forge.rpID, forge.origin)
-		if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, "user-alice", body, nil, now); !errors.Is(err, webauthnusecases.ErrWebAuthnVerification) {
+		if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, aliceID, body, nil, now); !errors.Is(err, webauthnusecases.ErrWebAuthnVerification) {
 			t.Fatalf("%s: err=%v, want ErrWebAuthnVerification", name, err)
 		}
-		stored, err := deps.CredentialRepo.ListBySub(ctx, "user-alice")
+		stored, err := deps.CredentialRepo.ListBySub(ctx, aliceID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -313,15 +315,14 @@ func TestWebAuthnRegistrationVerifiesTheCeremonyAndStoresTheCOSEKey(t *testing.T
 		}
 	}
 
-	deps, _, _ := newWebAuthnDeps(t, testRP(t))
 	authenticator := newSoftwareAuthenticator(t)
 	authenticator.signCount = 7
 	challenge := startRegistration(ctx, t, deps)
 	body := authenticator.register(t, challenge, testRPID, testOrigin)
-	if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, "user-alice", body, nil, now); err != nil {
+	if err := webauthnusecases.FinishWebAuthnRegistration(ctx, deps, aliceID, body, nil, now); err != nil {
 		t.Fatalf("legitimate registration rejected: %v", err)
 	}
-	stored, err := deps.CredentialRepo.ListBySub(ctx, "user-alice")
+	stored, err := deps.CredentialRepo.ListBySub(ctx, aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -364,32 +365,35 @@ func TestWebAuthnAuthenticationVerifiesTheOriginAndRelyingPartyScopedCredential(
 		"another origin":                  {rpID: testRPID, origin: "http://evil.example"},
 		"another RP ID":                   {rpID: "evil.example", origin: testOrigin},
 	} {
-		deps, _, _ := newWebAuthnDeps(t, testRP(t))
-		authenticator := registerCredential(ctx, t, deps, now)
-		challenge := beginAssertion(ctx, t, deps)
-		body := authenticator.assert(t, challenge, forge.rpID, forge.origin, "user-alice", forge.signer)
-		if _, err := webauthnusecases.FinishWebAuthnAssertion(ctx, deps, "login-1", "user-alice", body, now); !errors.Is(err, webauthnusecases.ErrWebAuthnVerification) {
-			t.Fatalf("%s: err=%v, want ErrWebAuthnVerification", name, err)
-		}
-		credential, err := deps.CredentialRepo.FindByCredentialID(
-			ctx, base64.RawURLEncoding.EncodeToString(authenticator.credentialID),
-		)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if credential.SignCount != 0 {
-			t.Fatalf("%s: sign_count advanced to %d despite the refusal", name, credential.SignCount)
-		}
-		if credential.LastUsedAt != nil {
-			t.Fatalf("%s: last_used_at recorded despite the refusal", name)
-		}
+		t.Run(name, func(t *testing.T) {
+			ctx := testing_tenant.Default(t.Context())
+			deps, _, _ := newWebAuthnDeps(t, testRP(t))
+			authenticator := registerCredential(ctx, t, deps, now)
+			challenge := beginAssertion(ctx, t, deps)
+			body := authenticator.assert(t, challenge, forge.rpID, forge.origin, aliceID, forge.signer)
+			if _, err := webauthnusecases.FinishWebAuthnAssertion(ctx, deps, "login-1", aliceID, body, now); !errors.Is(err, webauthnusecases.ErrWebAuthnVerification) {
+				t.Fatalf("%s: err=%v, want ErrWebAuthnVerification", name, err)
+			}
+			credential, err := deps.CredentialRepo.FindByCredentialID(
+				ctx, base64.RawURLEncoding.EncodeToString(authenticator.credentialID),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if credential.SignCount != 0 {
+				t.Fatalf("%s: sign_count advanced to %d despite the refusal", name, credential.SignCount)
+			}
+			if credential.LastUsedAt != nil {
+				t.Fatalf("%s: last_used_at recorded despite the refusal", name)
+			}
+		})
 	}
 
 	deps, _, _ := newWebAuthnDeps(t, testRP(t))
 	authenticator := registerCredential(ctx, t, deps, now)
 	challenge := beginAssertion(ctx, t, deps)
-	body := authenticator.assert(t, challenge, testRPID, testOrigin, "user-alice", nil)
-	verified, err := webauthnusecases.FinishWebAuthnAssertion(ctx, deps, "login-1", "user-alice", body, now)
+	body := authenticator.assert(t, challenge, testRPID, testOrigin, aliceID, nil)
+	verified, err := webauthnusecases.FinishWebAuthnAssertion(ctx, deps, "login-1", aliceID, body, now)
 	if err != nil {
 		t.Fatalf("legitimate assertion rejected: %v", err)
 	}

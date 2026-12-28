@@ -7,14 +7,17 @@ import (
 	"testing"
 	"time"
 
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
 func TestVerifyTOTPFactorReturnsNoFactor(t *testing.T) {
-	repo := authnmemory.NewMfaFactorRepository()
-	result, err := VerifyTOTPFactor(context.Background(), repo, "user-1", "123456", time.Unix(59, 0))
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"))
+	repo := pgstore.NewMfaFactorRepository(t)
+	result, err := VerifyTOTPFactor(testing_tenant.Default(context.Background()), repo, pgstore.ID("user-1"), "123456", time.Unix(59, 0))
 	if err != nil {
 		t.Fatalf("verify totp factor: %v", err)
 	}
@@ -24,12 +27,13 @@ func TestVerifyTOTPFactorReturnsNoFactor(t *testing.T) {
 }
 
 func TestVerifyTOTPFactorUpdatesLastUsedAt(t *testing.T) {
-	repo := authnmemory.NewMfaFactorRepository()
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"))
+	repo := pgstore.NewMfaFactorRepository(t)
 	secret := rfc6238SHA1SecretBase32
 	created := time.Unix(1, 0).UTC()
 	now := time.Unix(59, 0).UTC()
-	if err := repo.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "user-1", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: created,
+	if err := repo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+		UserID: pgstore.ID("user-1"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: created,
 	}); err != nil {
 		t.Fatalf("save factor: %v", err)
 	}
@@ -37,14 +41,14 @@ func TestVerifyTOTPFactorUpdatesLastUsedAt(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate totp: %v", err)
 	}
-	result, err := VerifyTOTPFactor(context.Background(), repo, "user-1", code, now)
+	result, err := VerifyTOTPFactor(testing_tenant.Default(context.Background()), repo, pgstore.ID("user-1"), code, now)
 	if err != nil {
 		t.Fatalf("verify totp factor: %v", err)
 	}
 	if !result.OK {
 		t.Fatalf("result=%+v, want ok", result)
 	}
-	stored, err := repo.Find(context.Background(), "user-1", spec.MfaFactorTOTP)
+	stored, err := repo.Find(testing_tenant.Default(context.Background()), pgstore.ID("user-1"), spec.MfaFactorTOTP)
 	if err != nil {
 		t.Fatalf("find factor: %v", err)
 	}
@@ -54,14 +58,15 @@ func TestVerifyTOTPFactorUpdatesLastUsedAt(t *testing.T) {
 }
 
 func TestVerifyTOTPFactorRejectsInvalidCode(t *testing.T) {
-	repo := authnmemory.NewMfaFactorRepository()
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"))
+	repo := pgstore.NewMfaFactorRepository(t)
 	secret := rfc6238SHA1SecretBase32
-	if err := repo.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "user-1", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Unix(1, 0).UTC(),
+	if err := repo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+		UserID: pgstore.ID("user-1"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Unix(1, 0).UTC(),
 	}); err != nil {
 		t.Fatalf("save factor: %v", err)
 	}
-	result, err := VerifyTOTPFactor(context.Background(), repo, "user-1", "000000", time.Unix(59, 0))
+	result, err := VerifyTOTPFactor(testing_tenant.Default(context.Background()), repo, pgstore.ID("user-1"), "000000", time.Unix(59, 0))
 	if err != nil {
 		t.Fatalf("verify totp factor: %v", err)
 	}

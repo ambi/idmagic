@@ -18,6 +18,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -114,7 +115,6 @@ func (s *riskServer) detections() int { return len(riskEvents[*authdomain.SignIn
 //verify:operation ListRiskySignIns: 一覧の JSON 応答
 //verify:operation ConfirmRiskySignInSafe: 確認した記録の JSON 応答と次のサインインの判定
 func TestConfirmingARiskySignInSafeMakesTheNextOneUnremarkable(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{
 		totpSecret: riskTestSecret,
 		rules:      []policydomain.SignInRule{mediumRiskRule()},
@@ -157,12 +157,11 @@ func TestConfirmingARiskySignInSafeMakesTheNextOneUnremarkable(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-050: 侵害の確認は、すべてのセッション、トークン、信頼済みデバイスを失効させ、完了したサインインの端末を見慣れないものに戻す。sessions:write の API アクセストークンでも行える。
 //verify:operation ConfirmRiskySignInCompromised: 確認した記録の応答とセッションの失効
 func TestConfirmingARiskySignInCompromisedEndsAccessAndForgetsTheDevice(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{})
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 	if err := server.module.TrustedDeviceRepo.Save(ctx, &trusteddevicedomain.TrustedDevice{
-		ID: "device-1", TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, Selector: "selector", VerifierHash: "hash",
+		ID: pgstore.ID("device-1"), TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, Selector: "selector", VerifierHash: "hash",
 		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -211,7 +210,6 @@ func TestConfirmingARiskySignInCompromisedEndsAccessAndForgetsTheDevice(t *testi
 
 //spec:covers REQ-AUTHENTICATION-050: 第二要素を待つサインインの侵害を確認すると、そのセッションは第二要素を提示しても完了しない。
 func TestConfirmingAPendingSignInCompromisedStopsIt(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{
 		totpSecret: riskTestSecret,
 		rules:      []policydomain.SignInRule{mediumRiskRule()},
@@ -242,7 +240,6 @@ func TestConfirmingAPendingSignInCompromisedStopsIt(t *testing.T) {
 //verify:operation ConfirmRiskySignInSafe: スコープ、CSRF、不在の拒否
 //verify:operation ConfirmRiskySignInCompromised: スコープ、CSRF、不在の拒否
 func TestRiskySignInReviewRefusals(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{})
 	server.browserAt(t, "203.0.113.10").mustComplete(t)
 	user := server.browserAt(t, "198.51.100.7")
@@ -312,7 +309,6 @@ func (s *riskServer) pageLink(t *testing.T, header http.Header, rel string) stri
 
 //spec:covers REQ-AUTHENTICATION-048: 新しい順にページングし、確認の状態で絞り込む。
 func TestRiskySignInsArePagedNewestFirstAndFiltered(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{})
 	server.browserAt(t, "203.0.113.10").mustComplete(t)
 	for _, ip := range []string{"198.51.100.1", "192.0.2.1", "100.64.0.1"} {

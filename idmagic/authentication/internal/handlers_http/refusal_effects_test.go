@@ -33,18 +33,16 @@ import (
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
-	mfamemory "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/db_memory"
-	passwordmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
-	recoverymemory "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_memory"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
+	recoverypg "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_postgres"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
+	totppg "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_postgres"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
-	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
+	trusteddevicepg "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_postgres"
+	webauthnpg "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_postgres"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
@@ -70,26 +68,30 @@ import (
 )
 
 const (
-	authRefusalIssuer      = "http://idp.test"
-	authRefusalOtherTenant = "acme"
-	authRefusalPassword    = "refusal-password-1234"
+	authRefusalIssuer     = "http://idp.test"
+	authRefusalOtherRealm = "acme"
+	authRefusalPassword   = "refusal-password-1234"
+	authRefusalProviderID = "workforce"
+)
+
+var (
+	authRefusalOtherTenant = pgstore.ID(authRefusalOtherRealm)
 	// authRefusalAlice は拒否が動かしてはならない対象を持つ利用者。
-	authRefusalAlice = "user-alice"
+	authRefusalAlice = pgstore.ID("user-alice")
 	// authRefusalBob は「他人の資源」を名指しできる相手。
-	authRefusalBob = "user-bob"
+	authRefusalBob = pgstore.ID("user-bob")
 	// authRefusalSoleFederated はパスワードを持たず外部リンク 1 本だけで入る利用者。
 	// 締め出しを防ぐ解除の拒否は、この形の利用者にしか起こらない。
-	authRefusalSoleFederated = "user-federated-only"
-	authRefusalHomeAdmin     = "admin-default"
-	authRefusalForeignAdmin  = "admin-acme"
-	authRefusalProviderID    = "workforce"
+	authRefusalSoleFederated = pgstore.ID("user-federated-only")
+	authRefusalHomeAdmin     = pgstore.ID("admin-default")
+	authRefusalForeignAdmin  = pgstore.ID("admin-acme")
 )
 
 // countingWebAuthnSessionStore は保存されたチャレンジの本数を数える。
 // 「チャレンジが 1 件も保存されていない」を鍵の形に依存せず読むための包みで、
 // 鍵の組み立て規則 (login: 接頭辞) は usecases の非公開の詳細である。
 type countingWebAuthnSessionStore struct {
-	*webauthnmemory.WebAuthnSessionStore
+	*webauthnpg.WebAuthnSessionStore
 	saved int
 	// keys は保存に使われた鍵を保存順に覚える。チャレンジがどのセッションへ束縛されたかは
 	// 応答からは読めず、保存の鍵にしか現れない。
@@ -105,10 +107,10 @@ func (s *countingWebAuthnSessionStore) Save(
 }
 
 // countingResetTokenStore は発行されたパスワードリセットトークンの本数を数える。
-// メモリ実装は利用者ごとに 1 本しか残さないので、保存層を覗くだけでは
+// 保存先は利用者ごとに 1 本しか残さないので、保存層を覗くだけでは
 // 「追加発行されていない」を読めない。
 type countingResetTokenStore struct {
-	*passwordmemory.PasswordResetTokenStore
+	*passwordpg.PasswordResetTokenStore
 	saved int
 }
 
@@ -138,12 +140,12 @@ func (l *authRefusalRateLimiter) Allow(
 type authRefusalFixture struct {
 	e           *echo.Echo
 	users       userports.UserRepository
-	sessions    *sessionmemory.SessionStore
-	factors     *totpmemory.MfaFactorRepository
-	recovery    *recoverymemory.RecoveryCodeRepository
-	credentials *webauthnmemory.WebAuthnCredentialRepository
+	sessions    *pgstore.SessionRepository
+	factors     *totppg.MfaFactorRepository
+	recovery    *recoverypg.RecoveryCodeRepository
+	credentials *webauthnpg.WebAuthnCredentialRepository
 	challenges  *countingWebAuthnSessionStore
-	federation  federationmemory.Repositories
+	federation  pgstore.FederationRepositories
 	resetTokens *countingResetTokenStore
 	emails      *emailmemory.NoopEmailSender
 	// identities はポータルのアクセストークンと API アクセストークンを置く。トークンの署名と
@@ -151,7 +153,7 @@ type authRefusalFixture struct {
 	identities *testing_http.Identities
 	events     *[]spec.DomainEvent
 	// devices は記憶済みの端末。資格情報の変更が端末を失効させたかは、ここからしか読めない。
-	devices *trusteddevicememory.TrustedDeviceRepository
+	devices *trusteddevicepg.TrustedDeviceRepository
 }
 
 func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server)) *authRefusalFixture {
@@ -164,7 +166,7 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	for _, seed := range []struct {
 		id, tenantID, password string
 		roles                  []string
@@ -176,20 +178,23 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 		{authRefusalForeignAdmin, authRefusalOtherTenant, hash, []string{"admin"}},
 	} {
 		email := seed.id + "@example.test"
-		_ = users.Save(context.Background(), &userdomain.User{
+		if err := users.Save(t.Context(), &userdomain.User{
 			ID: seed.id, TenantID: seed.tenantID, PreferredUsername: seed.id,
 			Email: &email, EmailVerified: true,
 			PasswordHash: seed.password, Roles: seed.roles, MfaEnrolled: true,
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			CreatedAt: now, UpdatedAt: now,
-		})
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive},
-		{ID: authRefusalOtherTenant, Realm: authRefusalOtherTenant, Status: tenancydomain.TenantStatusActive},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive},
+		{ID: authRefusalOtherTenant, Realm: authRefusalOtherRealm, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive},
 	} {
+		tenant.CreatedAt, tenant.UpdatedAt = now, now
 		if err := tenants.Save(ctx, tenant); err != nil {
 			t.Fatal(err)
 		}
@@ -204,21 +209,19 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 
 	fixture := &authRefusalFixture{
 		users:       users,
-		sessions:    sessionmemory.NewSessionStore(),
-		factors:     totpmemory.NewMfaFactorRepository(),
-		recovery:    recoverymemory.NewRecoveryCodeRepository(),
-		credentials: webauthnmemory.NewWebAuthnCredentialRepository(),
-		challenges:  &countingWebAuthnSessionStore{WebAuthnSessionStore: webauthnmemory.NewWebAuthnSessionStore()},
-		federation:  federationmemory.NewRepositories(),
+		sessions:    pgstore.NewSessionRepository(t),
+		factors:     pgstore.NewMfaFactorRepository(t),
+		recovery:    pgstore.NewRecoveryCodeRepository(t),
+		credentials: pgstore.NewWebAuthnCredentialRepository(t),
+		challenges:  &countingWebAuthnSessionStore{WebAuthnSessionStore: &webauthnpg.WebAuthnSessionStore{Pool: pgstore.DB(t)}},
+		federation:  pgstore.NewFederationRepositories(t),
 		resetTokens: &countingResetTokenStore{
-			PasswordResetTokenStore: passwordmemory.NewPasswordResetTokenStore(
-				users, passwordmemory.NewPasswordHistoryRepository(),
-			),
+			PasswordResetTokenStore: passwordpg.NewPasswordResetTokenStore(pgstore.DB(t), idmanagement.UserWriterInTx),
 		},
 		emails:     &emailmemory.NoopEmailSender{},
 		identities: testing_http.NewIdentities(),
 		events:     &[]spec.DomainEvent{},
-		devices:    trusteddevicememory.NewTrustedDeviceRepository(),
+		devices:    pgstore.NewTrustedDeviceRepository(t),
 	}
 	fixture.identities.UseAudience(authRefusalIssuer + "/realms/" + tenancydomain.DefaultRealm)
 
@@ -233,12 +236,12 @@ func newAuthRefusalServer(t *testing.T, options ...func(*testing_server.Server))
 			SessionStore: fixture.sessions, SessionManager: sessionManager, AuthnResolver: sessionManager,
 			TrustedDeviceRepo: fixture.devices,
 			MfaFactorRepo:     fixture.factors, RecoveryCodeRepo: fixture.recovery,
-			MfaEnrollmentBypassRepo:  mfamemory.NewMfaEnrollmentBypassRepository(),
+			MfaEnrollmentBypassRepo:  pgstore.NewMfaEnrollmentBypassRepository(t),
 			WebAuthnRP:               relyingParty,
 			WebAuthnCredentialRepo:   fixture.credentials,
 			WebAuthnSessionStore:     fixture.challenges,
 			PasswordHasher:           hasher,
-			PasswordHistoryRepo:      passwordmemory.NewPasswordHistoryRepository(),
+			PasswordHistoryRepo:      &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)},
 			PasswordResetTokenStore:  fixture.resetTokens,
 			FederationConnectionRepo: fixture.federation.Connections,
 			FederationIdentityRepo:   fixture.federation.Identities,
@@ -271,7 +274,7 @@ func (f *authRefusalFixture) seedSession(t *testing.T, id, tenantID, userID stri
 	t.Helper()
 	now := time.Now().UTC()
 	session := &sessiondomain.LoginSession{
-		ID: id, TenantID: tenantID, UserID: userID,
+		ID: pgstore.ID(id), TenantID: tenantID, UserID: userID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: now.Add(time.Hour),
 	}
@@ -281,7 +284,7 @@ func (f *authRefusalFixture) seedSession(t *testing.T, id, tenantID, userID stri
 	if err := f.sessions.Save(testing_tenant.Default(context.Background()), session); err != nil {
 		t.Fatal(err)
 	}
-	return id
+	return session.ID
 }
 
 // withFreshStepUp は step-up 再認証を今まさに済ませたセッションにする。
@@ -299,6 +302,9 @@ func pendingEnrollment(session *sessiondomain.LoginSession) {
 func realmFor(tenantID string) string {
 	if tenantID == tenancydomain.DefaultTenantID {
 		return tenancydomain.DefaultRealm
+	}
+	if tenantID == authRefusalOtherTenant {
+		return authRefusalOtherRealm
 	}
 	return tenantID
 }

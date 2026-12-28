@@ -6,14 +6,19 @@ import (
 	"testing"
 
 	"github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/config_file"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	fixture "github.com/ambi/idmagic/idmagic/authentication/testing_kerberos"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 //spec:covers REQ-AUTHENTICATION-042, REQ-AUTHENTICATION-043: 未設定時は配線を作らず、有効な信頼は診断でき、同じサービスを複数テナントへ割り当てない。
 func TestConfigureNegotiateValidatesOptionalTrust(t *testing.T) {
-	users := idmanagement.NewMemoryModule().UserRepo
-	m := NewMemoryModule(users)
+	db := pgstore.DB(t)
+	users := idmanagement.NewPostgresModule(db).UserRepo
+	m := NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
 	if fingerprint, err := m.ConfigureNegotiate("", users); err != nil || fingerprint != "" || m.NegotiateSignIn(RouteDeps{}) != nil {
 		t.Fatal("unconfigured Kerberos was enabled")
 	}
@@ -22,7 +27,7 @@ func TestConfigureNegotiateValidatesOptionalTrust(t *testing.T) {
 	if fingerprint, err := m.ConfigureNegotiate(path, users); err != nil || len(fingerprint) != 64 {
 		t.Fatalf("trust was refused: %v", err)
 	}
-	withoutUsers := NewMemoryModule(users)
+	withoutUsers := NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
 	if _, err := withoutUsers.ConfigureNegotiate(path, nil); err == nil {
 		t.Fatal("missing user repository accepted")
 	}
@@ -54,8 +59,9 @@ func TestConfigureNegotiateValidatesOptionalTrust(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-042: 有効化した認証の HTTP にはセッション、イベントと IP の解決を必須とし、配線漏れを起動時に拒否する。
 func TestConfiguredNegotiateRequiresHTTPDependencies(t *testing.T) {
-	users := idmanagement.NewMemoryModule().UserRepo
-	m := NewMemoryModule(users)
+	db := pgstore.DB(t)
+	users := idmanagement.NewPostgresModule(db).UserRepo
+	m := NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
 	if _, err := m.ConfigureNegotiate(fixture.New(t).WriteConfiguration(t, "tenant", false), users); err != nil {
 		t.Fatal(err)
 	}

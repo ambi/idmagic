@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	memory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -22,16 +23,16 @@ func TestSessionManagerRefusesAMROutsideTheVocabulary(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 
 	// 作成の側。
-	store := memory.NewSessionStore()
+	store := newSessionStore(t)
 	manager := sessionusecases.NewSessionManager(store)
-	authn, err := manager.Create(ctx, "user-alice", []string{"pwd", "mfa"}, time.Now().UTC())
+	authn, err := manager.Create(ctx, pgstore.ID("user-alice"), []string{"pwd", "mfa"}, time.Now().UTC())
 	if err == nil {
 		t.Fatalf("a session carrying an unknown amr was created: %+v", authn)
 	}
 	if !strings.Contains(err.Error(), "mfa") {
 		t.Fatalf("err=%v does not name the rejected value", err)
 	}
-	issued, err := store.ListBySub(ctx, "user-alice", time.Now().UTC())
+	issued, err := store.ListBySub(ctx, pgstore.ID("user-alice"), time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +41,7 @@ func TestSessionManagerRefusesAMROutsideTheVocabulary(t *testing.T) {
 	}
 
 	// 対照: 語彙の内側なら作れる。拒否が別の理由で起きていないことを示す。
-	valid, err := manager.Create(ctx, "user-alice", []string{authdomain.AMRPassword}, time.Now().UTC())
+	valid, err := manager.Create(ctx, pgstore.ID("user-alice"), []string{authdomain.AMRPassword}, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("a declared amr was rejected: %v", err)
 	}

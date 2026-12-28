@@ -20,12 +20,11 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -75,8 +74,8 @@ func (d *claimsDriver) Complete(
 // autoLinkFixture は自動リンクの拒否が変えなかったものを読み直すための保存層を持つ。
 type autoLinkFixture struct {
 	e        *echo.Echo
-	repos    federationmemory.Repositories
-	sessions *sessionmemory.SessionStore
+	repos    pgstore.FederationRepositories
+	sessions *pgstore.SessionRepository
 	driver   *claimsDriver
 	events   []string
 	// rejections は発行された FederatedLoginRejected を、Reason を読めるように値ごと控える。
@@ -108,10 +107,10 @@ func newFederationServer(
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 
-	users := idmanagement.NewMemoryModule().UserRepo
-	holders := []string{"user-alice"}
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	holders := []string{pgstore.ID("user-alice")}
 	if duplicateEmail {
-		holders = append(holders, "user-alice-duplicate")
+		holders = append(holders, pgstore.ID("user-alice-duplicate"))
 	}
 	for _, id := range holders {
 		email := autoLinkEmail
@@ -123,7 +122,7 @@ func newFederationServer(
 		})
 	}
 
-	repos := federationmemory.NewRepositories()
+	repos := pgstore.NewFederationRepositories(t)
 	if err := repos.Connections.Save(ctx, &federationdomain.IdentityProviderConnection{
 		ID: autoLinkProviderID, TenantID: tenancydomain.DefaultTenantID, DisplayName: "Workforce",
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionActive,
@@ -136,7 +135,7 @@ func newFederationServer(
 		t.Fatal(err)
 	}
 
-	store := sessionmemory.NewSessionStore()
+	store := pgstore.NewSessionRepository(t)
 	sessions := sessionusecases.NewSessionManager(store)
 	fixture := &autoLinkFixture{repos: repos, sessions: store, driver: driver}
 	e := echo.New()
@@ -272,7 +271,7 @@ func TestAutoLinkRefusalCreatesNoIdentityAndNoSession(t *testing.T) {
 		t.Fatalf("前提が壊れている: 自動リンクが status=%d body=%s", accepted.Code, accepted.Body.String())
 	}
 	identity := fixture.linkedIdentity(t)
-	if identity == nil || identity.LocalUserID != "user-alice" {
+	if identity == nil || identity.LocalUserID != pgstore.ID("user-alice") {
 		t.Fatalf("前提が壊れている: 自動リンクの結果=%+v", identity)
 	}
 	if cookies := accepted.Result().Cookies(); len(cookies) != 1 || cookies[0].Value == "" {
@@ -333,7 +332,7 @@ func TestMismatchedCallbackCreatesNothingAndRecordsTheRejection(t *testing.T) {
 			if identity := fixture.linkedIdentity(t); identity != nil {
 				t.Fatalf("拒否されたのに関連付けが作られた: %+v", identity)
 			}
-			if got := fixture.issuedSessions(t, "user-alice"); got != 0 {
+			if got := fixture.issuedSessions(t, pgstore.ID("user-alice")); got != 0 {
 				t.Fatalf("拒否されたのに LoginSession が %d 件発行された", got)
 			}
 			if cookies := refused.Result().Cookies(); len(cookies) != 0 {

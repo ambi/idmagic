@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
+	sessionpg "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_postgres"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
@@ -34,7 +36,7 @@ func TestAlternateIdentifierSharesAccountThrottle(t *testing.T) {
 	if err != nil || user == nil {
 		t.Fatalf("user: %v %v", user, err)
 	}
-	module := idmanagement.NewMemoryModule()
+	module := idmanagement.NewPostgresModule(pgstore.DB(t))
 	const key = "ad_upn"
 	if err := module.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{TenantID: user.TenantID, Attributes: []userdomain.UserAttributeDef{{Key: key, Type: idmdomain.AttributeTypeString, Unique: true, CaseInsensitive: true, Visibility: idmdomain.AttrVisibilityAdminReadable}}, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
@@ -44,7 +46,7 @@ func TestAlternateIdentifierSharesAccountThrottle(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.UserRepo = module.UserRepo
-	p.LoginAttemptThrottle = sessionmemory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: sessionports.LoginThrottleConfig{MaxFailures: 2, WindowSeconds: 60, LockoutSeconds: 60}})
+	p.LoginAttemptThrottle = &sessionpg.LoginAttemptThrottle{Pool: pgstore.DB(t), Configs: sessionports.LoginThrottleConfigs{Account: sessionports.LoginThrottleConfig{MaxFailures: 2, WindowSeconds: 60, LockoutSeconds: 60}}}
 	delegate := &identifierDelegate{delegatedPassword{result: passwordports.PasswordVerification{Delegated: true}}}
 	p.PasswordDelegation = delegate
 	identifier := &passwordports.DirectoryIdentifier{AttributeKey: key, ConnectorID: "connector"}

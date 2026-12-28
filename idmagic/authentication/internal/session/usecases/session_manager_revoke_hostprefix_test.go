@@ -5,7 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -22,15 +23,15 @@ func TestRevokeHonorsHostPrefixedCookie(t *testing.T) {
 		"path tenant":      sessionusecases.SessionCookie,
 	} {
 		t.Run(name, func(t *testing.T) {
-			store := db_memory.NewSessionStore()
+			store := newSessionStore(t)
 			ctx := testing_tenant.Default(context.Background())
 			now := time.Now().UTC()
 
 			session := &sessiondomain.LoginSession{
-				ID:        "sid-under-test",
-				TenantID:  "tenant-a",
-				UserID:    "user-1",
-				AuthTime:  now.Unix(),
+				ID:       pgstore.ID("sid-under-test"),
+				TenantID: pgstore.DefaultTenant,
+				UserID:   pgstore.ID("user-1"),
+				AMR:      []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", AuthTime: now.Unix(),
 				ExpiresAt: now.Add(time.Hour),
 			}
 			if err := store.Save(ctx, session); err != nil {
@@ -57,27 +58,28 @@ func TestRevokeHonorsHostPrefixedCookie(t *testing.T) {
 // TestSessionEntryPointsResolveTheSameCookie は、Cookie 名の選択が 1 か所に集約されていることを
 // 呼び出し側から検査する。同じヘッダに対して 3 つの入口が同じセッションを指さなければならない。
 func TestSessionEntryPointsResolveTheSameCookie(t *testing.T) {
+	first, second := pgstore.ID("sid-1"), pgstore.ID("sid-2")
 	headers := map[string]string{
-		"host prefixed only": "__Host-" + sessionusecases.SessionCookie + "=sid-1",
-		"plain only":         sessionusecases.SessionCookie + "=sid-1",
-		"both present":       "__Host-" + sessionusecases.SessionCookie + "=sid-1; " + sessionusecases.SessionCookie + "=sid-2",
-		"with noise":         "other=x; __Host-" + sessionusecases.SessionCookie + "=sid-1; foo=bar",
+		"host prefixed only": "__Host-" + sessionusecases.SessionCookie + "=" + first,
+		"plain only":         sessionusecases.SessionCookie + "=" + first,
+		"both present":       "__Host-" + sessionusecases.SessionCookie + "=" + first + "; " + sessionusecases.SessionCookie + "=" + second,
+		"with noise":         "other=x; __Host-" + sessionusecases.SessionCookie + "=" + first + "; foo=bar",
 	}
 	for name, header := range headers {
 		t.Run(name, func(t *testing.T) {
-			store := db_memory.NewSessionStore()
+			store := newSessionStore(t)
 			ctx := testing_tenant.Default(context.Background())
 			now := time.Now().UTC()
 
 			manager := sessionusecases.NewSessionManager(store)
 			resolved := manager.SessionIDFromCookie(header)
-			if resolved != "sid-1" {
-				t.Fatalf("SessionIDFromCookie=%q, want sid-1", resolved)
+			if resolved != first {
+				t.Fatalf("SessionIDFromCookie=%q, want %s", resolved, first)
 			}
 
 			session := &sessiondomain.LoginSession{
-				ID: resolved, TenantID: "tenant-a", UserID: "user-1",
-				AuthTime: now.Unix(), ExpiresAt: now.Add(time.Hour),
+				ID: resolved, TenantID: pgstore.DefaultTenant, UserID: pgstore.ID("user-1"),
+				AMR: []string{"pwd"}, ACR: "urn:mace:incommon:iap:silver", AuthTime: now.Unix(), ExpiresAt: now.Add(time.Hour),
 			}
 			if err := store.Save(ctx, session); err != nil {
 				t.Fatalf("save session: %v", err)

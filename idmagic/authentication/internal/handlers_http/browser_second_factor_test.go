@@ -26,6 +26,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
@@ -52,9 +53,9 @@ func newSecondFactorServer(t *testing.T) *secondFactorServer {
 	t.Helper()
 	ctx := testing_tenant.Default(t.Context())
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(ctx, &userdomain.User{
-		ID: "user_alice", PreferredUsername: "alice",
+		ID: pgstore.ID("user_alice"), PreferredUsername: "alice",
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -63,17 +64,17 @@ func newSecondFactorServer(t *testing.T) *secondFactorServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	memory := authentication.NewMemoryModule(users)
+	postgres := newPostgresAuthentication(t)
 	module := authentication.Module{
-		SessionStore:           memory.SessionStore,
-		MfaFactorRepo:          memory.MfaFactorRepo,
-		RecoveryCodeRepo:       memory.RecoveryCodeRepo,
+		SessionStore:           postgres.SessionStore,
+		MfaFactorRepo:          postgres.MfaFactorRepo,
+		RecoveryCodeRepo:       postgres.RecoveryCodeRepo,
 		WebAuthnRP:             rp,
-		WebAuthnCredentialRepo: memory.WebAuthnCredentialRepo,
-		WebAuthnSessionStore:   memory.WebAuthnSessionStore,
+		WebAuthnCredentialRepo: postgres.WebAuthnCredentialRepo,
+		WebAuthnSessionStore:   postgres.WebAuthnSessionStore,
 	}
 	module.SessionManager = module.NewSessionManager()
-	pending, err := module.SessionManager.CreateWithPending(ctx, "user_alice", []string{authdomain.AMRPassword}, now, true)
+	pending, err := module.SessionManager.CreateWithPending(ctx, pgstore.ID("user_alice"), []string{authdomain.AMRPassword}, now, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +124,7 @@ func TestBrowserWebAuthnHTTPContractsVerifyAssertionAndCompletePendingSession(t 
 	}
 	id := base64.RawURLEncoding.EncodeToString([]byte("browser-contract-credential"))
 	if err := server.module.WebAuthnCredentialRepo.Save(server.ctx, &webauthndomain.WebAuthnCredential{
-		CredentialID: id, UserID: "user_alice", PublicKey: base64.RawURLEncoding.EncodeToString(publicKey),
+		CredentialID: id, UserID: pgstore.ID("user_alice"), PublicKey: base64.RawURLEncoding.EncodeToString(publicKey),
 		SignCount: 7, CreatedAt: time.Now().UTC(), Transports: []string{"internal"},
 	}); err != nil {
 		t.Fatal(err)
@@ -170,7 +171,7 @@ func TestBrowserWebAuthnHTTPContractsVerifyAssertionAndCompletePendingSession(t 
 		"id": id, "rawId": id, "type": "public-key",
 		"response": map[string]string{
 			"clientDataJSON": base64.RawURLEncoding.EncodeToString(clientData), "authenticatorData": base64.RawURLEncoding.EncodeToString(authData),
-			"signature": base64.RawURLEncoding.EncodeToString(signature), "userHandle": base64.RawURLEncoding.EncodeToString([]byte("user_alice")),
+			"signature": base64.RawURLEncoding.EncodeToString(signature), "userHandle": base64.RawURLEncoding.EncodeToString([]byte(pgstore.ID("user_alice"))),
 		},
 	}
 	completed := authContractJSON(t, server.post(t, "/api/auth/webauthn",
@@ -181,7 +182,7 @@ func TestBrowserWebAuthnHTTPContractsVerifyAssertionAndCompletePendingSession(t 
 	if stored := server.session(t); stored.AuthenticationPending || stored.ACR != "urn:idmagic:acr:mfa" || !slices.Contains(stored.AMR, "webauthn") {
 		t.Fatalf("completed session=%+v", stored)
 	}
-	saved, err := server.module.WebAuthnCredentialRepo.ListBySub(server.ctx, "user_alice")
+	saved, err := server.module.WebAuthnCredentialRepo.ListBySub(server.ctx, pgstore.ID("user_alice"))
 	if err != nil || len(saved) != 1 || saved[0].SignCount != 8 || saved[0].LastUsedAt == nil {
 		t.Fatalf("saved credentials=%v err=%v", saved, err)
 	}
@@ -195,8 +196,8 @@ func TestBrowserWebAuthnHTTPContractsVerifyAssertionAndCompletePendingSession(t 
 func TestWrongRecoveryCodeLeavesTheSessionPending_REQ_AUTHENTICATION_036(t *testing.T) {
 	server := newSecondFactorServer(t)
 	sum := sha256.Sum256([]byte("abcdefghij"))
-	if err := server.module.RecoveryCodeRepo.ReplaceAll(server.ctx, "user_alice", []*recoverydomain.RecoveryCode{{
-		UserID: "user_alice", CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: time.Now().UTC(),
+	if err := server.module.RecoveryCodeRepo.ReplaceAll(server.ctx, pgstore.ID("user_alice"), []*recoverydomain.RecoveryCode{{
+		UserID: pgstore.ID("user_alice"), CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: time.Now().UTC(),
 	}}); err != nil {
 		t.Fatal(err)
 	}

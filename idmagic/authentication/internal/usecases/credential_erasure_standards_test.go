@@ -15,17 +15,14 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
-	passwordmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
-	recoverymemory "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
-	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
@@ -38,23 +35,22 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
-const (
-	credentialSubject  = "user-credential-erasure"
-	credentialPassword = "erasure-password-4821"
-)
+var credentialSubject = pgstore.ID("user-credential-erasure")
+
+const credentialPassword = "erasure-password-4821"
 
 //spec:covers GDPR-ERASURE: 削除要求を受けた利用者の資格情報は、Authentication 側の保存先から 1 つ残らず消え、元のパスワードはもう照合されない。
 func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
 
-	users := idmanagement.NewMemoryModule().UserRepo
-	history := passwordmemory.NewPasswordHistoryRepository()
-	factors := totpmemory.NewMfaFactorRepository()
-	sessions := sessionmemory.NewSessionStore()
-	devices := trusteddevicememory.NewTrustedDeviceRepository()
-	credentials := webauthnmemory.NewWebAuthnCredentialRepository()
-	codes := recoverymemory.NewRecoveryCodeRepository()
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	history := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
+	factors := pgstore.NewMfaFactorRepository(t)
+	sessions := pgstore.NewSessionRepository(t)
+	devices := pgstore.NewTrustedDeviceRepository(t)
+	credentials := pgstore.NewWebAuthnCredentialRepository(t)
+	codes := pgstore.NewRecoveryCodeRepository(t)
 	// 本番と同じ Argon2id を使う。偽のハッシャーに差し替えると、照合できなくなったことの
 	// 観測が実装ではなくテストダブルの性質になる。
 	hasher := testing_passwords.NewHasher()
@@ -63,12 +59,14 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = users.Save(context.Background(), &userdomain.User{
+	if err := users.Save(context.Background(), &userdomain.User{
 		ID: credentialSubject, TenantID: tenancydomain.DefaultTenantID,
 		PreferredUsername: "credential-subject", PasswordHash: encoded,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := history.Add(ctx, credentialSubject, encoded, now.Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -79,13 +77,13 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := sessions.Save(ctx, &sessiondomain.LoginSession{
-		ID: "session-erasure", TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
+		ID: pgstore.ID("session-erasure"), TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := devices.Save(ctx, &trusteddevicedomain.TrustedDevice{
-		ID: "device-erasure", TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
+		ID: pgstore.ID("device-erasure"), TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
 		Selector: "selector-erasure", VerifierHash: "verifier-erasure",
 		CreatedAt: now, LastUsedAt: now, ExpiresAt: now.Add(24 * time.Hour),
 	}); err != nil {
@@ -142,7 +140,7 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	if got, err := factors.ListBySub(ctx, credentialSubject); err != nil || len(got) != 0 {
 		t.Fatalf("消去後に残った MFA 要素=%v err=%v", got, err)
 	}
-	if session, err := sessions.Find(ctx, "session-erasure", time.Now().UTC()); err != nil || session != nil {
+	if session, err := sessions.Find(ctx, pgstore.ID("session-erasure"), now); err != nil || session != nil {
 		t.Fatalf("消去後に残ったセッション=%+v err=%v", session, err)
 	}
 	if device, err := devices.FindBySelector(ctx, tenancydomain.DefaultTenantID, "selector-erasure"); err != nil || device != nil {

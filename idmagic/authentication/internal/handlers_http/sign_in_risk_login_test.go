@@ -26,6 +26,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	ipintelligenceports "github.com/ambi/idmagic/idmagic/authentication/internal/ipintelligence/ports"
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -40,19 +41,23 @@ import (
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 const (
 	riskTestIssuer   = "http://idp.test"
-	riskTestUserID   = "user-risk"
 	riskTestUsername = "risk-user"
 	// 管理者は別のパスワードを持ち、リスクのあるサインインと利用者のリスクを確認する。
-	riskTestAdminID       = "admin-risk"
 	riskTestAdminUsername = "risk-admin"
 	riskTestAdminPassword = "risk-admin-password-1234"
 	riskTestPassword      = "risk-user-password-1234"
 	riskTestSecret        = "JBSWY3DPEHPK3PXP"
 	riskTestReturnTo      = "/realms/default/admin"
+)
+
+var (
+	riskTestUserID  = pgstore.ID("user-risk")
+	riskTestAdminID = pgstore.ID("admin-risk")
 )
 
 type riskServerOptions struct {
@@ -91,7 +96,7 @@ type riskServer struct {
 
 func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	t.Helper()
-	ctx := context.Background()
+	ctx := testing_tenant.Default(t.Context())
 	now := time.Now().UTC()
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash(riskTestPassword)
@@ -102,7 +107,7 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(ctx, &userdomain.User{
 		ID: riskTestUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: riskTestUsername,
 		PasswordHash: hash, MfaEnrolled: opts.totpSecret != "",
@@ -120,20 +125,20 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 		t.Fatal(err)
 	}
 
-	memory := authentication.NewMemoryModule(users)
+	postgres := newPostgresAuthentication(t)
 	limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}
 	module := authentication.Module{
-		SessionStore:            memory.SessionStore,
+		SessionStore:            postgres.SessionStore,
 		PasswordHasher:          hasher,
-		MfaFactorRepo:           memory.MfaFactorRepo,
-		MfaEnrollmentBypassRepo: memory.MfaEnrollmentBypassRepo,
-		SignInRiskRepo:          memory.SignInRiskRepo,
+		MfaFactorRepo:           postgres.MfaFactorRepo,
+		MfaEnrollmentBypassRepo: postgres.MfaEnrollmentBypassRepo,
+		SignInRiskRepo:          postgres.SignInRiskRepo,
 		IPIntelligence:          opts.intelligence,
-		UserRiskRepo:            memory.UserRiskRepo,
-		PasswordHistoryRepo:     memory.PasswordHistoryRepo,
-		PasswordResetTokenStore: memory.PasswordResetTokenStore,
-		TrustedDeviceRepo:       memory.TrustedDeviceRepo,
-		LoginAttemptThrottle:    memory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
+		UserRiskRepo:            postgres.UserRiskRepo,
+		PasswordHistoryRepo:     postgres.PasswordHistoryRepo,
+		PasswordResetTokenStore: postgres.PasswordResetTokenStore,
+		TrustedDeviceRepo:       postgres.TrustedDeviceRepo,
+		LoginAttemptThrottle:    postgres.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{Account: limit, IP: limit}),
 	}
 	if opts.leaked != "" {
 		module.BreachedPasswordChecker = leakedPasswords(opts.leaked)
@@ -148,13 +153,13 @@ func newRiskServer(t *testing.T, opts riskServerOptions) *riskServer {
 	}
 	if opts.enrollmentBypass {
 		if err := module.MfaEnrollmentBypassRepo.Save(ctx, &mfadomain.MfaEnrollmentBypass{
-			ID: "bypass-risk", TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, IssuedBy: "admin",
+			ID: pgstore.ID("bypass-risk"), TenantID: tenancydomain.DefaultTenantID, UserID: riskTestUserID, IssuedBy: riskTestAdminID,
 			IssuedAt: now.Add(-time.Minute), ExpiresAt: now.Add(15 * time.Minute),
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	policies := signinpolicy.NewMemoryModule().DefaultRepo
+	policies := signinpolicy.NewPostgresModule(pgstore.DB(t)).DefaultRepo
 	if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID, Rules: opts.rules, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -298,7 +303,6 @@ func mediumRiskRule() policydomain.SignInRule {
 //spec:covers REQ-AUTHENTICATION-046: 見慣れない端末と見慣れないネットワークのサインインは medium になり、SignInRiskDetected を発行し、UserAuthenticated に水準と信号を載せる。
 //spec:covers REQ-APPLICATION-016: IdMagic 自身の画面へのサインインで、min_sign_in_risk が medium の MFA の規則は、見慣れた端末では評価せず、見慣れない端末と見慣れないネットワークでは第二要素を求める。
 func TestRiskyDirectLoginRequiresTheSecondFactor(t *testing.T) {
-	t.Parallel()
 	server := newRiskServer(t, riskServerOptions{
 		totpSecret: riskTestSecret,
 		rules:      []policydomain.SignInRule{mediumRiskRule()},
@@ -371,12 +375,13 @@ func loginAfterFailures(t *testing.T, server *riskServer, wrong int) (int, strin
 //spec:covers REQ-APPLICATION-016: リスクの規則が第二要素を求め、利用者が第二要素を持たないとき、登録を始めずに 403 access_denied で拒否する。
 //spec:covers REQ-AUTHENTICATION-047: サインインポリシーが拒否したサインインも記録する。
 func TestRiskyDirectLoginIsRefusedWithoutARemediation(t *testing.T) {
-	t.Parallel()
 	// 対照: リスクが none なら、同じテナントの同じ利用者は MFA の登録へ進む。
-	if status, code, got := loginAfterFailures(t, newEnrollmentAndRiskServer(t), 0); status != http.StatusOK ||
-		!strings.Contains(got["next"], "/mfa-enrollment") {
-		t.Fatalf("sign-in without risk = %d %q %v, want the MFA enrollment step", status, code, got)
-	}
+	t.Run("リスクなし", func(t *testing.T) {
+		if status, code, got := loginAfterFailures(t, newEnrollmentAndRiskServer(t), 0); status != http.StatusOK ||
+			!strings.Contains(got["next"], "/mfa-enrollment") {
+			t.Fatalf("sign-in without risk = %d %q %v, want the MFA enrollment step", status, code, got)
+		}
+	})
 
 	// 直前の失敗が続いて account_failure_burst (medium) になると、登録を始めずに拒否する。
 	server := newEnrollmentAndRiskServer(t)

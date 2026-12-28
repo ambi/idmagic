@@ -5,9 +5,6 @@ import (
 	"errors"
 	"testing"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
-	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
-
 	passwordusecases "github.com/ambi/idmagic/idmagic/authentication/internal/password/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 )
@@ -28,9 +25,9 @@ func TestDelegationPreventsPasswordChangeAndResetWithoutConsumingTheToken(t *tes
 	f := newResetFixture(t)
 	authority := &externalPasswordAuthority{}
 	_, err := passwordusecases.ChangePassword(f.ctx, passwordusecases.ChangePasswordDeps{
-		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices: f.devices,
 		UserRepo:       f.users, PasswordDelegation: authority,
-	}, passwordusecases.ChangePasswordInput{Sub: "user-alice", CurrentPassword: "current-password-1", NewPassword: "changed-password-7", Now: f.now})
+	}, passwordusecases.ChangePasswordInput{Sub: resetUserID, CurrentPassword: "current-password-1", NewPassword: "changed-password-7", Now: f.now})
 	if !errors.Is(err, passwordports.ErrPasswordDelegated) {
 		t.Fatalf("change=%v", err)
 	}

@@ -8,8 +8,8 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -42,14 +42,9 @@ func (d protocolDriverStub) Complete(
 }
 
 func TestStartAndCompleteFlowConsumesStateBeforeProtocolValidation(t *testing.T) {
-	deps, connection, _, repos := brokerFixture(t)
-	deps.Connections = repos.Connections
-	deps.Attempts = repos.Attempts
+	deps, connection, _, _ := brokerFixture(t)
 	deps.Drivers = map[federationdomain.Protocol]federationusecases.ProtocolDriver{
 		federationdomain.ProtocolOIDC: protocolDriverStub{completeErr: errors.New("invalid token")},
-	}
-	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), &connection); err != nil {
-		t.Fatal(err)
 	}
 	start, err := federationusecases.StartLogin(
 		testing_tenant.Default(context.Background()), deps, connection.ID, "", "", "https://broker.example/callback", time.Now(),
@@ -115,10 +110,9 @@ func TestCompleteLoginRejectsAStateThatIsNotTheOneItIssued(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 	deps, connection, users, repos := brokerFixture(t)
-	deps.Connections, deps.Attempts = repos.Connections, repos.Attempts
 	// セッションストアは fixture の内側にあるので、発行されたセッションを数えられるよう
 	// テストが握るものへ差し替える。
-	sessions := sessionmemory.NewSessionStore()
+	sessions := pgstore.NewSessionRepository(t)
 	deps.Sessions = sessionusecases.NewSessionManager(sessions)
 	driver := &countingDriver{claims: federationdomain.NormalizedClaims{
 		Subject: "external", Username: "existing@example.com",
@@ -132,11 +126,8 @@ func TestCompleteLoginRejectsAStateThatIsNotTheOneItIssued(t *testing.T) {
 	deps.Drivers = map[federationdomain.Protocol]federationusecases.ProtocolDriver{
 		federationdomain.ProtocolOIDC: driver,
 	}
-	if err := repos.Connections.Save(ctx, &connection); err != nil {
-		t.Fatal(err)
-	}
 	user := activeUser("user-1", "existing@example.com", now)
-	_ = users.Save(context.Background(), user)
+	saveUser(t, users, user)
 	if err := repos.Identities.Create(ctx, &federationdomain.FederatedIdentity{
 		TenantID: tenancydomain.DefaultTenantID, ProviderID: connection.ID,
 		ExternalSubject: "external", LocalUserID: user.ID, LinkedAt: now,

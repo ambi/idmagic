@@ -26,7 +26,6 @@ func newGatedServer(t *testing.T) *passwordExpiryServer {
 //spec:covers REQ-AUTHENTICATION-051: 必須の変更を待つセッションは本人の API に届かず、変更を終えた同じセッションで届くようになること。
 //verify:operation ChangeRequiredPassword: 200 と中断した画面への戻り先、変更後のセッションの完了
 func TestRequiredPasswordChangeHoldsTheSessionUntilItIsDone(t *testing.T) {
-	t.Parallel()
 	server := newGatedServer(t)
 
 	if status := server.accountStatus(t); status != http.StatusUnauthorized {
@@ -43,7 +42,6 @@ func TestRequiredPasswordChangeHoldsTheSessionUntilItIsDone(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-051: 拒否した変更がパスワードも保留も変えず、続けて正しく変更できること。
 //verify:operation ChangeRequiredPassword: 現在のパスワードの不一致の 403、ポリシー違反と再利用の 422、入力不足の 400
 func TestRefusedRequiredPasswordChangeKeepsTheSessionPending(t *testing.T) {
-	t.Parallel()
 	server := newGatedServer(t)
 	for name, tc := range map[string]struct {
 		current, replacement, problem string
@@ -78,7 +76,6 @@ func TestRefusedRequiredPasswordChangeKeepsTheSessionPending(t *testing.T) {
 //spec:covers REQ-AUTHENTICATION-051: 変更を待っていないセッションからの必須の変更を拒否し、パスワードを変えないこと。
 //verify:operation ChangeRequiredPassword: 保留中でないセッションの 401
 func TestRequiredPasswordChangeRefusesASessionThatIsNotWaiting(t *testing.T) {
-	t.Parallel()
 	server := newPasswordExpiryServer(t, passwordExpiryOptions{passwordChangedDaysAgo: 1})
 	refuse := func(name string) {
 		t.Helper()
@@ -99,7 +96,6 @@ func TestRequiredPasswordChangeRefusesASessionThatIsNotWaiting(t *testing.T) {
 
 //verify:operation ChangeRequiredPassword: CSRF 拒否の 403 Problem Details
 func TestRequiredPasswordChangeRefusesCSRF(t *testing.T) {
-	t.Parallel()
 	server := newGatedServer(t)
 	response := server.post(t, "/realms/default/api/auth/required-password-change", "forged", map[string]string{
 		"current_password": expiryTestPassword, "new_password": "fresh-required-password-4", "return_to": expiryTestReturnTo,
@@ -116,13 +112,12 @@ func TestRequiredPasswordChangeRefusesCSRF(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-051: パスワードの資格情報を持たない User は、update_password を持っていてもサインインを完了すること。
 func TestUpdatePasswordDoesNotHoldAUserWithoutAPassword(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret})
 	client := server.browser(t)
 	requireTOTP(t, server.login(t, client, tdPassword))
 
 	// 照合の後に管理者がパスワードを消し、必須操作を付けた状態にする。
-	user, err := server.users.FindBySub(t.Context(), "user_alice")
+	user, err := server.users.FindBySub(t.Context(), tdUserID)
 	if err != nil || user == nil {
 		t.Fatalf("load user: %v %v", user, err)
 	}
