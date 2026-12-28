@@ -138,10 +138,7 @@ func TestMfaFactorReencryptionRejectsCorruptedCiphertext(t *testing.T) {
 	}
 }
 
-// testDataKeyStack bootstraps a real DataKeys stack (memory repository + Tink
-// cleartext master key) and exposes every piece a reencryption test needs to
-// drive rotation directly, unlike mfa_test.go's newTestCipher which only
-// exposes the resulting FieldCipher.
+// testDataKeyStack は再暗号化のテストに、暗号化とデータ鍵のローテーションの部品を渡す。
 type testDataKeyStack struct {
 	module datakeys.Module
 	cipher *datakeys.FieldCipher
@@ -154,7 +151,10 @@ func newTestDataKeyStack(t *testing.T, tenantID string) *testDataKeyStack {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
-	module := datakeys.NewMemoryModule(crypto)
+	module, err := datakeys.NewPostgresModule(t.Context(), pgtest.Require(t), crypto)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := module.BootstrapTenantDataKey(context.Background(), tenantID, pgfixtures.TestClock()); err != nil {
 		t.Fatalf("bootstrap tenant data key: %v", err)
 	}

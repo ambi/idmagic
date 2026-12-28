@@ -2,30 +2,36 @@ package usecases_test
 
 import (
 	"context"
+	"os"
 	"testing"
 	"time"
 
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
+	authnpg "github.com/ambi/idmagic/idmagic/authentication/internal/db_postgres"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func TestListAuthEventBucketsProjectsAndScopesByTenant(t *testing.T) {
 	ctx := context.Background()
-	store := authnmemory.NewAuthEventBucketStore()
+	store := &authnpg.AuthEventBucketStore{Pool: pgstore.DB(t)}
 	base := time.Date(2026, 6, 21, 9, 0, 0, 0, time.UTC)
 
 	for _, rec := range []struct {
 		tenant, key string
 	}{
-		{"acme", "k1"}, {"acme", "k1"}, {"other", "k1"},
+		{pgstore.ID("acme"), "k1"}, {pgstore.ID("acme"), "k1"}, {pgstore.ID("other-tenant"), "k1"},
 	} {
 		if _, err := store.Record(ctx, authnports.AuthEventBucketFailedLogin, rec.tenant, rec.key, base); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	views, err := authusecases.ListAuthEventBuckets(ctx, store, "acme", time.Time{}, "", 0)
+	views, err := authusecases.ListAuthEventBuckets(ctx, store, pgstore.ID("acme"), time.Time{}, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}

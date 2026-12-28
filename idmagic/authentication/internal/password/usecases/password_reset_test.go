@@ -12,13 +12,13 @@ import (
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -33,17 +33,21 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
+var resetUserID = pgstore.ID("user-alice")
+
 //spec:covers EX-AUTHENTICATION-016-01: 通常経路のうち、登録済みアドレスへリンクが送られる部分。
 func TestRequestPasswordResetSendsOnlyForVerifiedEmail(t *testing.T) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	tokenStore := newResetTokenStore(userRepo)
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	tokenStore := newResetTokenStore(t)
 	emailSender := &email_memory.NoopEmailSender{}
 	email := "alice@example.com"
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: "unused",
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		ID: resetUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: "unused",
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	var events []spec.DomainEvent
 	err := passwordusecases.RequestPasswordReset(testing_tenant.Default(context.Background()), passwordusecases.RequestPasswordResetDeps{
 		UserRepo: userRepo, TokenStore: tokenStore, Notifier: newTestNotifier(emailSender),
@@ -65,7 +69,7 @@ func TestRequestPasswordResetSendsOnlyForVerifiedEmail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if stored == nil || stored.Subject != "user-alice" {
+	if stored == nil || stored.Subject != resetUserID {
 		t.Fatalf("unexpected stored envelope: %#v", stored)
 	}
 	if stored.Purpose != actiontoken.PurposePasswordReset {
@@ -81,7 +85,7 @@ func TestRequestPasswordResetDoesNotRevealUnknownEmail(t *testing.T) {
 	var events []spec.DomainEvent
 	sender := &email_memory.NoopEmailSender{}
 	err := passwordusecases.RequestPasswordReset(testing_tenant.Default(context.Background()), passwordusecases.RequestPasswordResetDeps{
-		UserRepo: idmanagement.NewMemoryModule().UserRepo, TokenStore: newResetTokenStore(idmanagement.NewMemoryModule().UserRepo),
+		UserRepo: idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo, TokenStore: newResetTokenStore(t),
 		Notifier: newTestNotifier(sender), Emit: func(event spec.DomainEvent) { events = append(events, event) },
 		Issuer: "http://idp.test",
 	}, passwordusecases.RequestPasswordResetInput{Email: "unknown@example.com"})
@@ -100,34 +104,38 @@ func TestRequestPasswordResetDoesNotRevealUnknownEmail(t *testing.T) {
 type resetFixture struct {
 	ctx        context.Context
 	users      userports.UserRepository
-	history    *authnmemory.PasswordHistoryRepository
-	tokenStore *authnmemory.PasswordResetTokenStore
+	history    *passwordpg.PasswordHistoryRepository
+	tokenStore *passwordpg.PasswordResetTokenStore
+	devices    trusteddeviceusecases.UserDeviceRevoker
 	hasher     *passwords_argon2id.Argon2idPasswordHasher
 	now        time.Time
 	rawToken   string
 }
 
-func newResetTokenStore(users userports.UserRepository) *authnmemory.PasswordResetTokenStore {
-	return authnmemory.NewPasswordResetTokenStore(users, authnmemory.NewPasswordHistoryRepository())
+func newResetTokenStore(t *testing.T) *passwordpg.PasswordResetTokenStore {
+	t.Helper()
+	return passwordpg.NewPasswordResetTokenStore(pgstore.DB(t), idmanagement.UserWriterInTx)
 }
 
 func newResetFixture(t *testing.T) *resetFixture {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	history := authnmemory.NewPasswordHistoryRepository()
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	history := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	hasher := testing_passwords.NewHasher()
 	currentHash, err := hasher.Hash("current-password-1")
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: currentHash,
+	if err := users.Save(context.Background(), &userdomain.User{
+		ID: resetUserID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: currentHash,
 		CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
-	})
-	store := authnmemory.NewPasswordResetTokenStore(users, history)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	store := newResetTokenStore(t)
 	issued, err := actiontoken.Issue(actiontoken.IssueInput{
-		Purpose: actiontoken.PurposePasswordReset, Subject: "user-alice",
+		Purpose: actiontoken.PurposePasswordReset, Subject: resetUserID,
 		Now: now, TTL: 30 * time.Minute, Random: bytes.NewReader(bytes.Repeat([]byte{0x5c}, 64)),
 	})
 	if err != nil {
@@ -138,13 +146,14 @@ func newResetFixture(t *testing.T) *resetFixture {
 	}
 	return &resetFixture{
 		ctx: testing_tenant.Default(context.Background()), users: users, history: history, tokenStore: store,
-		hasher: hasher, now: now, rawToken: issued.RawToken,
+		devices: trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
+		hasher:  hasher, now: now, rawToken: issued.RawToken,
 	}
 }
 
 func (f *resetFixture) deps(emit func(spec.DomainEvent)) passwordusecases.ResetPasswordWithTokenDeps {
 	return passwordusecases.ResetPasswordWithTokenDeps{
-		TrustedDevices: trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices: f.devices,
 		UserRepo:       f.users, TokenStore: f.tokenStore, PasswordHasher: f.hasher,
 		PasswordHistoryRepo: f.history, Emit: emit,
 	}
@@ -153,7 +162,7 @@ func (f *resetFixture) deps(emit func(spec.DomainEvent)) passwordusecases.ResetP
 // currentPasswordHolds は、保存されている User のパスワードが今も引数のものであることを言う。
 func (f *resetFixture) currentPasswordHolds(t *testing.T, password string) {
 	t.Helper()
-	stored, err := f.users.FindBySub(f.ctx, "user-alice")
+	stored, err := f.users.FindBySub(f.ctx, resetUserID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +236,7 @@ func TestResetPasswordWithTokenRejectsExpiredOrUnknownToken(t *testing.T) {
 func TestResetPasswordWithTokenRejectsATokenOfAnotherPurpose(t *testing.T) {
 	f := newResetFixture(t)
 	foreign, err := actiontoken.Issue(actiontoken.IssueInput{
-		Purpose: actiontoken.PurposeEmailChange, Subject: "user-alice",
+		Purpose: actiontoken.PurposeEmailChange, Subject: resetUserID,
 		Now: f.now, TTL: 30 * time.Minute, Random: bytes.NewReader(bytes.Repeat([]byte{0x11}, 64)),
 	})
 	if err != nil {
@@ -258,7 +267,7 @@ func TestResetPasswordWithTokenRejectsATokenOfAnotherPurpose(t *testing.T) {
 // purposeBlindStore は用途で絞らない保存を模す。Save の用途検査を迂回して、
 // 用途違いのエンベロープが読めた場合に何が起きるかを確かめるためだけに使う。
 type purposeBlindStore struct {
-	*authnmemory.PasswordResetTokenStore
+	*passwordpg.PasswordResetTokenStore
 	extra    actiontoken.Envelope
 	consumed bool
 }
@@ -339,18 +348,20 @@ func TestRequestPasswordResetLocalizesToTheRecipientLocale(t *testing.T) {
 	locale := "ja"
 	email := "hanako@example.com"
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-hanako", PreferredUsername: "hanako", PasswordHash: "unused",
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("user-hanako"), TenantID: pgstore.DefaultTenant, PreferredUsername: "hanako", PasswordHash: "unused",
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
 		Attributes: map[string]userdomain.AttributeValue{
 			"locale": {Type: idmdomain.AttributeTypeString, String: &locale},
 		},
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	sender := &email_memory.NoopEmailSender{}
 
 	err := passwordusecases.RequestPasswordReset(testing_tenant.Default(context.Background()), passwordusecases.RequestPasswordResetDeps{
-		UserRepo: userRepo, TokenStore: newResetTokenStore(userRepo),
+		UserRepo: userRepo, TokenStore: newResetTokenStore(t),
 		Notifier: newTestNotifier(sender), Issuer: "http://idp.test",
 	}, passwordusecases.RequestPasswordResetInput{Email: email, Now: now})
 	if err != nil {
@@ -381,15 +392,17 @@ func TestRequestPasswordResetLocalizesToTheRecipientLocale(t *testing.T) {
 func TestRequestPasswordResetFallsBackToSystemDefaultLocale(t *testing.T) {
 	email := "bob@example.com"
 	now := time.Date(2026, 6, 13, 12, 0, 0, 0, time.UTC)
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-bob", PreferredUsername: "bob", PasswordHash: "unused",
+	userRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		ID: pgstore.ID("user-bob"), TenantID: pgstore.DefaultTenant, PreferredUsername: "bob", PasswordHash: "unused",
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 	sender := &email_memory.NoopEmailSender{}
 
 	if err := passwordusecases.RequestPasswordReset(testing_tenant.Default(context.Background()), passwordusecases.RequestPasswordResetDeps{
-		UserRepo: userRepo, TokenStore: newResetTokenStore(userRepo),
+		UserRepo: userRepo, TokenStore: newResetTokenStore(t),
 		Notifier: newTestNotifier(sender), Issuer: "http://idp.test",
 	}, passwordusecases.RequestPasswordResetInput{Email: email, Now: now}); err != nil {
 		t.Fatal(err)

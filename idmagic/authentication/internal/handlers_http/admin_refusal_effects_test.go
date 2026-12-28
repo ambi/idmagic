@@ -19,6 +19,7 @@ import (
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 // 拒否され、対象ユーザーのセッションは失効しない。
@@ -105,7 +106,7 @@ func TestAdminAuthenticatorResetRefusalLeavesAuthenticatorsUnchanged(t *testing.
 	// authenticators は対象ユーザーに残っている TOTP と復旧コードの本数を返す。
 	authenticators := func(t *testing.T, fixture *authRefusalFixture) (int, int) {
 		t.Helper()
-		factors, err := fixture.factors.ListBySub(context.Background(), authRefusalAlice)
+		factors, err := fixture.factors.ListBySub(testing_tenant.Default(t.Context()), authRefusalAlice)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,9 +168,14 @@ func TestAdminAuthenticatorResetRefusalLeavesAuthenticatorsUnchanged(t *testing.
 // この Rule の拒否はどれも 1 テナント内で完結するので、テナントは固定する。
 func (f *authRefusalFixture) seedConnection(t *testing.T, id, displayName string) {
 	t.Helper()
+	f.seedConnectionForTenant(t, tenancydomain.DefaultTenantID, id, displayName)
+}
+
+func (f *authRefusalFixture) seedConnectionForTenant(t *testing.T, tenantID, id, displayName string) {
+	t.Helper()
 	now := time.Now().UTC()
 	if err := f.federation.Connections.Save(context.Background(), &federationdomain.IdentityProviderConnection{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, DisplayName: displayName,
+		ID: id, TenantID: tenantID, DisplayName: displayName,
 		Protocol: federationdomain.ProtocolOIDC, Status: federationdomain.ConnectionDisabled,
 		Issuer: "https://upstream.example", ClientID: "upstream-client",
 		AuthorizationEndpoint: "https://upstream.example/auth",
@@ -422,7 +428,7 @@ func TestInteractiveSessionManagesConnectionsAndAdminScopesAllowTheirOwnOperatio
 		if accepted.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", accepted.Code, accepted.Body.String())
 		}
-		if factor, _ := fixture.factors.Find(context.Background(), authRefusalAlice, spec.MfaFactorTOTP); factor != nil {
+		if factor, _ := fixture.factors.Find(testing_tenant.Default(t.Context()), authRefusalAlice, spec.MfaFactorTOTP); factor != nil {
 			t.Fatal("受理されたのに認証要素が残っている")
 		}
 	})

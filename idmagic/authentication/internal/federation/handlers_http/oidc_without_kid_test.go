@@ -20,13 +20,12 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
 	oidcprotocol "github.com/ambi/idmagic/idmagic/authentication/internal/federation/protocol_oidc"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -44,10 +43,10 @@ func TestOIDCCallbackWithoutKIDIssuesFederatedSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	repos := federationmemory.NewRepositories()
-	users := idmanagement.NewMemoryModule().UserRepo
+	repos := pgstore.NewFederationRepositories(t)
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(ctx, &userdomain.User{
-		ID: "user-alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com",
+		ID: pgstore.ID("user-alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -64,7 +63,7 @@ func TestOIDCCallbackWithoutKIDIssuesFederatedSession(t *testing.T) {
 	}
 	if err := repos.Identities.Create(ctx, &federationdomain.FederatedIdentity{
 		TenantID: tenancydomain.DefaultTenantID, ProviderID: connection.ID,
-		ExternalSubject: "external-user", LocalUserID: "user-alice", LinkedAt: now,
+		ExternalSubject: "external-user", LocalUserID: pgstore.ID("user-alice"), LinkedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +107,7 @@ func TestOIDCCallbackWithoutKIDIssuesFederatedSession(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(encoded))), Header: make(http.Header)}, nil
 	})}}
-	sessions := sessionusecases.NewSessionManager(sessionmemory.NewSessionStore())
+	sessions := sessionusecases.NewSessionManager(pgstore.NewSessionRepository(t))
 	e := echo.New()
 	federationhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), federationhttp.Deps{
 		Broker: federationusecases.BrokerDeps{
@@ -140,7 +139,7 @@ func TestOIDCCallbackWithoutKIDIssuesFederatedSession(t *testing.T) {
 		t.Fatalf("session cookies=%v", cookies)
 	}
 	authn, err := sessions.Resolve(ctx, authdomain.HTTPHeadersAdapter{H: http.Header{"Cookie": {cookies[0].String()}}})
-	if err != nil || authn == nil || authn.UserID != "user-alice" || !slices.Equal(authn.AMR, []string{authdomain.AMRFederated}) {
+	if err != nil || authn == nil || authn.UserID != pgstore.ID("user-alice") || !slices.Equal(authn.AMR, []string{authdomain.AMRFederated}) {
 		t.Fatalf("authn=%+v err=%v, want user-alice with federated AMR", authn, err)
 	}
 	if !slices.Equal(requests, []string{"POST https://idp.example/token", "GET https://idp.example/jwks"}) {

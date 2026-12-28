@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -23,12 +24,9 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
-	passwordmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
@@ -40,11 +38,17 @@ import (
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
 )
 
 const stepUpTestPassword = "demo-password-1234"
+
+var stepUpUserID = pgstore.ID("user-1")
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func activeTenant(id, displayName string) *tenancydomain.Tenant {
 	realm := id
@@ -53,74 +57,70 @@ func activeTenant(id, displayName string) *tenancydomain.Tenant {
 	}
 	return &tenancydomain.Tenant{
 		ID: id, Realm: realm, DisplayName: displayName, Status: tenancydomain.TenantStatusActive,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now(),
 	}
 }
 
-func newStepUpServer(t *testing.T) (*echo.Echo, *sessionmemory.SessionStore, *[]spec.DomainEvent) {
+func newStepUpServer(t *testing.T) (*echo.Echo, *pgstore.SessionRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	ctx := context.Background()
-	now := time.Now().UTC()
+	ctx := testing_tenant.Default(t.Context())
+	now := pgtest.Now()
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	db := pgstore.DB(t)
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash(stepUpTestPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: stepUpUserID, PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
 		PasswordHash: hash, MfaEnrolled: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}); err != nil {
+		t.Fatal(err)
+	}
 
 	secret, err := totpusecases.GenerateTOTPSecret()
 	if err != nil {
 		t.Fatal(err)
 	}
-	mfaRepo := totpmemory.NewMfaFactorRepository()
+	mfaRepo := pgstore.NewMfaFactorRepository(t)
 	if err := mfaRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user-1", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+		UserID: stepUpUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
+	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
 	if err := tenantRepo.Save(ctx, activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
 		t.Fatal(err)
 	}
 
-	store := sessionmemory.NewSessionStore()
+	store := pgstore.NewSessionRepository(t)
 	sm := sessionusecases.NewSessionManager(store)
-	federationRepos := federationmemory.NewRepositories()
+	module := authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
+	module.SessionManager, module.AuthnResolver = sm, sm
+	module.MfaFactorRepo = mfaRepo
+	module.PasswordHasher = hasher
 	var events []spec.DomainEvent
 
 	e := newModuleServer(&testing_server.Server{
 		Emit:       func(ev spec.DomainEvent) { events = append(events, ev) },
 		TenantRepo: tenantRepo,
-		Module: authentication.Module{
-			MfaFactorRepo:            mfaRepo,
-			PasswordHasher:           hasher,
-			PasswordHistoryRepo:      passwordmemory.NewPasswordHistoryRepository(),
-			SessionManager:           sm,
-			AuthnResolver:            sm,
-			FederationConnectionRepo: federationRepos.Connections,
-			FederationIdentityRepo:   federationRepos.Identities,
-			FederationAttemptStore:   federationRepos.Attempts,
-			FederationReplayStore:    federationRepos.Replay,
-		},
-		Routes: authentication.RouteDeps{UserRepo: userRepo},
+		Module:     module,
+		Routes:     authentication.RouteDeps{UserRepo: userRepo},
 	})
 	return e, store, &events
 }
 
 // seedSession は指定した auth_time を持つ有効なセッション (step_up 未実施) を直接書き込み、
 // その cookie 値 (session id) を返す。
-func seedSession(t *testing.T, store *sessionmemory.SessionStore, id string, authTime time.Time) string {
+func seedSession(t *testing.T, store *pgstore.SessionRepository, id string, authTime time.Time) string {
 	t.Helper()
 	sess := &sessiondomain.LoginSession{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, UserID: "user-1",
+		ID: pgstore.ID(id), TenantID: tenancydomain.DefaultTenantID, UserID: stepUpUserID,
 		AuthTime: authTime.Unix(), AMR: []string{"pwd"},
 		ACR:       authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: time.Now().Add(time.Hour),
@@ -128,7 +128,7 @@ func seedSession(t *testing.T, store *sessionmemory.SessionStore, id string, aut
 	if err := store.Save(context.Background(), sess); err != nil {
 		t.Fatal(err)
 	}
-	return id
+	return sess.ID
 }
 
 func postAccount(t *testing.T, e *echo.Echo, path, sessionID string, body any) *httptest.ResponseRecorder {

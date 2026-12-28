@@ -17,9 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// newTestCipher bootstraps a real DataKeys stack (memory repository + Tink
-// cleartext master key, no OpenBao needed) with an active DEK for tenantID,
-// mirroring how bootstrap wires idmagic/datakeys in production.
+// newTestCipher はテナントに有効なデータ鍵を用意し、保存先が使う暗号化の部品を返す。
 func newTestCipher(t *testing.T, tenantID string) *datakeys.FieldCipher {
 	t.Helper()
 	master, err := cleartexttest.NewMasterKeyProvider()
@@ -27,7 +25,10 @@ func newTestCipher(t *testing.T, tenantID string) *datakeys.FieldCipher {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
-	module := datakeys.NewMemoryModule(crypto)
+	module, err := datakeys.NewPostgresModule(t.Context(), pgtest.Require(t), crypto)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := module.BootstrapTenantDataKey(context.Background(), tenantID, pgfixtures.TestClock()); err != nil {
 		t.Fatalf("bootstrap tenant data key: %v", err)
 	}

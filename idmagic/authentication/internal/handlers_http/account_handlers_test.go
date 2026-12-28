@@ -26,11 +26,12 @@ import (
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	recoverymemory "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_memory"
+	recoverypg "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_postgres"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
+	totppg "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_postgres"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
-	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
+	webauthnpg "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_postgres"
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	webauthndomain "github.com/ambi/idmagic/idmagic/authentication/webauthn/domain"
@@ -38,6 +39,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
 )
@@ -45,21 +47,21 @@ import (
 type accountHandlerFixture struct {
 	e        *echo.Echo
 	users    userports.UserRepository
-	factors  *totpmemory.MfaFactorRepository
+	factors  *totppg.MfaFactorRepository
 	audit    auditports.AuditEventRepository
-	webauthn *webauthnmemory.WebAuthnCredentialRepository
-	recovery *recoverymemory.RecoveryCodeRepository
+	webauthn *webauthnpg.WebAuthnCredentialRepository
+	recovery *recoverypg.RecoveryCodeRepository
 	policies policyports.DefaultSignInPolicyRepository
 }
 
 func newAccountHandlerFixture(t *testing.T) *accountHandlerFixture {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
-	factors := totpmemory.NewMfaFactorRepository()
-	auditStore := audit.NewAuditEventStore(0)
-	webauthnRepo := webauthnmemory.NewWebAuthnCredentialRepository()
-	recoveryRepo := recoverymemory.NewRecoveryCodeRepository()
-	policies := signinpolicy.NewMemoryModule().DefaultRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	factors := pgstore.NewMfaFactorRepository(t)
+	auditStore := audit.NewPostgresModule(pgstore.DB(t)).AuditEventRepo
+	webauthnRepo := pgstore.NewWebAuthnCredentialRepository(t)
+	recoveryRepo := pgstore.NewRecoveryCodeRepository(t)
+	policies := signinpolicy.NewPostgresModule(pgstore.DB(t)).DefaultRepo
 
 	e := newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
@@ -84,18 +86,20 @@ func (f *accountHandlerFixture) seedUser(t *testing.T, sub string, roles ...stri
 	t.Helper()
 	now := time.Now().UTC()
 	user := &userdomain.User{
-		ID: sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: sub,
+		ID: pgstore.ID(sub), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: sub,
 		PasswordHash: "unused", Roles: roles,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	_ = f.users.Save(context.Background(), user)
+	if err := f.users.Save(t.Context(), user); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (f *accountHandlerFixture) request(path, sub string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
 	if sub != "" {
-		request.Header.Set("X-Demo-Sub", sub)
+		request.Header.Set("X-Demo-Sub", pgstore.ID(sub))
 	}
 	response := httptest.NewRecorder()
 	f.e.ServeHTTP(response, request)
@@ -138,20 +142,21 @@ func TestHandleGetAccountSecurityReturnsEnrolledFactors(t *testing.T) {
 	f := newAccountHandlerFixture(t)
 	f.seedUser(t, "alice")
 	now := time.Now().UTC()
-	if err := f.factors.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "alice", Type: spec.MfaFactorTOTP, CreatedAt: now,
+	secret := "JBSWY3DPEHPK3PXP"
+	if err := f.factors.Save(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
+		UserID: pgstore.ID("alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.webauthn.Save(context.Background(), &webauthndomain.WebAuthnCredential{
-		CredentialID: "cred-1", UserID: "alice", PublicKey: "pub", Transports: []string{"usb"}, CreatedAt: now,
+	if err := f.webauthn.Save(testing_tenant.Default(t.Context()), &webauthndomain.WebAuthnCredential{
+		CredentialID: "cred-1", UserID: pgstore.ID("alice"), PublicKey: "pub", Transports: []string{"usb"}, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	consumedAt := now.Add(-time.Hour)
-	if err := f.recovery.ReplaceAll(context.Background(), "alice", []*recoverydomain.RecoveryCode{
-		{UserID: "alice", CodeHash: "hash-1", GeneratedAt: now},
-		{UserID: "alice", CodeHash: "hash-2", GeneratedAt: now, ConsumedAt: &consumedAt},
+	if err := f.recovery.ReplaceAll(context.Background(), pgstore.ID("alice"), []*recoverydomain.RecoveryCode{
+		{UserID: pgstore.ID("alice"), CodeHash: "hash-1", GeneratedAt: now},
+		{UserID: pgstore.ID("alice"), CodeHash: "hash-2", GeneratedAt: now, ConsumedAt: &consumedAt},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -192,13 +197,14 @@ func TestHandleGetAccountSecurityAnnouncesUpcomingMfaEnforcement(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.factors.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "bob", Type: spec.MfaFactorTOTP, CreatedAt: now,
+	secret := "JBSWY3DPEHPK3PXP"
+	if err := f.factors.Save(testing_tenant.Default(t.Context()), &totpdomain.MfaFactor{
+		UserID: pgstore.ID("bob"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.webauthn.Save(context.Background(), &webauthndomain.WebAuthnCredential{
-		CredentialID: "carol-key", UserID: "carol", PublicKey: "pub", CreatedAt: now,
+	if err := f.webauthn.Save(testing_tenant.Default(t.Context()), &webauthndomain.WebAuthnCredential{
+		CredentialID: "carol-key", UserID: pgstore.ID("carol"), PublicKey: "pub", CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -236,9 +242,9 @@ func (f *accountHandlerFixture) seedSignIn(t *testing.T, sub string, amr []strin
 		amrAny[i] = v
 	}
 	if err := f.audit.Append(context.Background(), &auditports.AuditEventRecord{
-		ID: sub + "-" + at.Format(time.RFC3339Nano), TenantID: tenancydomain.DefaultTenantID,
+		ID: pgstore.ID(sub + "-" + at.Format(time.RFC3339Nano)), TenantID: tenancydomain.DefaultTenantID,
 		Type: event.EventType(), OccurredAt: at,
-		Payload: map[string]any{"userId": sub, "amr": amrAny},
+		Payload: map[string]any{"userId": pgstore.ID(sub), "amr": amrAny},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +275,7 @@ func TestHandleListSignInActivityReturnsSeededEvent(t *testing.T) {
 func TestHandleGetUserSignInActivityRequiresAdmin(t *testing.T) {
 	f := newAccountHandlerFixture(t)
 	f.seedUser(t, "alice")
-	resp := f.request("/api/admin/v1/users/alice/signin-activity", "alice")
+	resp := f.request("/api/admin/v1/users/"+pgstore.ID("alice")+"/signin-activity", "alice")
 	if resp.Code == http.StatusOK {
 		t.Fatalf("expected non-admin caller to be rejected, status=%d body=%s", resp.Code, resp.Body.String())
 	}
@@ -280,7 +286,7 @@ func TestHandleGetUserSignInActivitySucceedsForAdmin(t *testing.T) {
 	f.seedUser(t, "alice")
 	f.seedUser(t, "admin", "admin")
 	f.seedSignIn(t, "alice", []string{"pwd", "otp"}, time.Now().UTC())
-	resp := f.request("/api/admin/v1/users/alice/signin-activity", "admin")
+	resp := f.request("/api/admin/v1/users/"+pgstore.ID("alice")+"/signin-activity", "admin")
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}

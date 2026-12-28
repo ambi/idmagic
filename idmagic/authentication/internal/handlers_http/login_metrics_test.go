@@ -57,7 +57,6 @@ func newLoginMetricsServer(t *testing.T) (*browserLoginServer, *loginMetricsSpy)
 }
 
 func TestLoginMetricsRecordSuccessOnce(t *testing.T) {
-	t.Parallel()
 	server, spy := newLoginMetricsServer(t)
 
 	if response := server.signIn(t, browserLoginPassword, "198.51.100.9", false); response.Code != http.StatusOK {
@@ -69,7 +68,6 @@ func TestLoginMetricsRecordSuccessOnce(t *testing.T) {
 }
 
 func TestLoginMetricsRecordInvalidCredentialsFailure(t *testing.T) {
-	t.Parallel()
 	server, spy := newLoginMetricsServer(t)
 
 	if response := server.signIn(t, "wrong-password", "198.51.100.9", false); response.Code != http.StatusUnauthorized {
@@ -86,7 +84,6 @@ func TestLoginMetricsRecordInvalidCredentialsFailure(t *testing.T) {
 }
 
 func TestLoginMetricsRecordThrottledAfterRepeatedFailures(t *testing.T) {
-	t.Parallel()
 	server, spy := newLoginMetricsServer(t)
 
 	for range 3 {

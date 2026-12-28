@@ -15,12 +15,11 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -56,10 +55,10 @@ func TestFederatedLoginPrimaryUseCase_REQ_AUTHENTICATION_001(t *testing.T) {
 	for _, protocol := range []federationdomain.Protocol{federationdomain.ProtocolOIDC, federationdomain.ProtocolSAML} {
 		t.Run(string(protocol), func(t *testing.T) {
 			now := time.Now().UTC()
-			repos := federationmemory.NewRepositories()
-			users := idmanagement.NewMemoryModule().UserRepo
+			repos := pgstore.NewFederationRepositories(t)
+			users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 			_ = users.Save(context.Background(), &userdomain.User{
-				ID: "user-alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com", PasswordHash: "unused",
+				ID: pgstore.ID("user-alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com", PasswordHash: "unused",
 				Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 			})
 			connection := &federationdomain.IdentityProviderConnection{
@@ -76,12 +75,12 @@ func TestFederatedLoginPrimaryUseCase_REQ_AUTHENTICATION_001(t *testing.T) {
 			}
 			if err := repos.Identities.Create(testing_tenant.Default(context.Background()), &federationdomain.FederatedIdentity{
 				TenantID: tenancydomain.DefaultTenantID, ProviderID: connection.ID, ExternalSubject: "external-user",
-				LocalUserID: "user-alice", LinkedAt: now,
+				LocalUserID: pgstore.ID("user-alice"), LinkedAt: now,
 			}); err != nil {
 				t.Fatal(err)
 			}
 			driver := &completingFederationDriver{}
-			sessions := sessionusecases.NewSessionManager(sessionmemory.NewSessionStore())
+			sessions := sessionusecases.NewSessionManager(pgstore.NewSessionRepository(t))
 			e := echo.New()
 			federationhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), federationhttp.Deps{
 				Broker: federationusecases.BrokerDeps{
@@ -133,7 +132,7 @@ func TestFederatedLoginPrimaryUseCase_REQ_AUTHENTICATION_001(t *testing.T) {
 			headers := http.Header{"Cookie": []string{cookies[0].String()}}
 			ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 			authn, err := sessions.Resolve(ctx, authdomain.HTTPHeadersAdapter{H: headers})
-			if err != nil || authn == nil || authn.UserID != "user-alice" {
+			if err != nil || authn == nil || authn.UserID != pgstore.ID("user-alice") {
 				t.Fatalf("authn=%+v err=%v", authn, err)
 			}
 			//spec:covers RFC8176-AMR-VOCABULARY: 連合ログインが発行する `federated` が語彙の内側にあることを

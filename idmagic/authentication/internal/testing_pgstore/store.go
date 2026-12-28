@@ -94,6 +94,24 @@ func NewFederationReplayStore(tb testing.TB) *federationpg.ReplayStore {
 	return &federationpg.ReplayStore{Pool: DB(tb)}
 }
 
+type FederationRepositories struct {
+	Connections *federationpg.ConnectionRepository
+	Identities  *federationpg.IdentityRepository
+	Attempts    *federationpg.AttemptStore
+	Replay      *federationpg.ReplayStore
+}
+
+func NewFederationRepositories(tb testing.TB) FederationRepositories {
+	tb.Helper()
+	db := DB(tb)
+	return FederationRepositories{
+		Connections: &federationpg.ConnectionRepository{Pool: db},
+		Identities:  &federationpg.IdentityRepository{Pool: db},
+		Attempts:    &federationpg.AttemptStore{Pool: db},
+		Replay:      &federationpg.ReplayStore{Pool: db},
+	}
+}
+
 const seedUsers = `INSERT INTO users (id, tenant_id, preferred_username, preferred_username_key, password_hash, roles, created_at, updated_at)
 SELECT id::uuid, $1::uuid, id, id, 'unused', '[]', now(), now() FROM unnest($2::text[]) AS t(id)
 ON CONFLICT DO NOTHING`

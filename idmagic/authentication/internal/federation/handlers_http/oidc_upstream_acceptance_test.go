@@ -21,13 +21,12 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
 	oidcprotocol "github.com/ambi/idmagic/idmagic/authentication/internal/federation/protocol_oidc"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -51,10 +50,10 @@ func federatedCallback(t *testing.T, upstream upstreamIdP) (*httptest.ResponseRe
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
-	repos := federationmemory.NewRepositories()
-	users := idmanagement.NewMemoryModule().UserRepo
+	repos := pgstore.NewFederationRepositories(t)
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(ctx, &userdomain.User{
-		ID: "user-alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com",
+		ID: pgstore.ID("user-alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice@example.com",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -71,7 +70,7 @@ func federatedCallback(t *testing.T, upstream upstreamIdP) (*httptest.ResponseRe
 	}
 	if err := repos.Identities.Create(ctx, &federationdomain.FederatedIdentity{
 		TenantID: tenancydomain.DefaultTenantID, ProviderID: connection.ID,
-		ExternalSubject: "external-user", LocalUserID: "user-alice", LinkedAt: now,
+		ExternalSubject: "external-user", LocalUserID: pgstore.ID("user-alice"), LinkedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +91,7 @@ func federatedCallback(t *testing.T, upstream upstreamIdP) (*httptest.ResponseRe
 		}
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(string(encoded))), Header: make(http.Header)}, nil
 	})}}
-	sessions := sessionusecases.NewSessionManager(sessionmemory.NewSessionStore())
+	sessions := sessionusecases.NewSessionManager(pgstore.NewSessionRepository(t))
 	e := echo.New()
 	federationhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), federationhttp.Deps{
 		Broker: federationusecases.BrokerDeps{
@@ -189,7 +188,7 @@ func TestOIDCCallbackAcceptsATokenResponseWithOnlyAnIDToken(t *testing.T) {
 	if completed.Code != http.StatusSeeOther || completed.Header().Get("Location") != "/authorize/resume" {
 		t.Fatalf("callback status=%d headers=%v body=%s", completed.Code, completed.Header(), completed.Body.String())
 	}
-	if authn == nil || authn.UserID != "user-alice" {
+	if authn == nil || authn.UserID != pgstore.ID("user-alice") {
 		t.Fatalf("authn=%+v, want the linked user-alice", authn)
 	}
 }
@@ -307,7 +306,7 @@ func TestOIDCCallbackAcceptsAJWKWithoutAlg(t *testing.T) {
 	if completed.Code != http.StatusSeeOther || completed.Header().Get("Location") != "/authorize/resume" {
 		t.Fatalf("callback status=%d headers=%v body=%s", completed.Code, completed.Header(), completed.Body.String())
 	}
-	if authn == nil || authn.UserID != "user-alice" {
+	if authn == nil || authn.UserID != pgstore.ID("user-alice") {
 		t.Fatalf("authn=%+v, want the linked user-alice", authn)
 	}
 }

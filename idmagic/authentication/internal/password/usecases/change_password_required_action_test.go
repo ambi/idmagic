@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 
-	passwordmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
 	passwordusecases "github.com/ambi/idmagic/idmagic/authentication/internal/password/usecases"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -21,9 +21,9 @@ import (
 
 func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	idm := idmanagement.NewMemoryModule()
+	idm := idmanagement.NewPostgresModule(pgstore.DB(t))
 	hasher := testing_passwords.NewHasher()
-	history := passwordmemory.NewPasswordHistoryRepository()
+	history := &passwordpg.PasswordHistoryRepository{Pool: pgstore.DB(t)}
 	lifecycle := idmanagement.LifecycleDeps{
 		ValidateInitialPassword: authentication.ValidateInitialPassword,
 		UserCredentials:         authentication.Module{}.UserCredentials(),
@@ -48,7 +48,7 @@ func TestChangePasswordAutoClearsUpdatePasswordAction(t *testing.T) {
 	*events = (*events)[:0]
 
 	updated, err := passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
-		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: trusteddevicememory.NewTrustedDeviceRepository()},
+		TrustedDevices:      trusteddeviceusecases.UserDeviceRevoker{Repo: pgstore.NewTrustedDeviceRepository(t)},
 		UserRepo:            idm.UserRepo,
 		PasswordHasher:      hasher,
 		PasswordHistoryRepo: history,

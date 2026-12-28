@@ -8,12 +8,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	fixture "github.com/ambi/idmagic/idmagic/authentication/testing_kerberos"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
@@ -23,12 +25,17 @@ import (
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 	"github.com/labstack/echo/v5"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+var negotiateUserID = pgstore.ID("alice-id")
 
 type negotiateTokenRevoker struct{}
 
@@ -54,7 +61,7 @@ func TestNegotiateRateLimitFailsClosed(t *testing.T) {
 		if response.Code != 429 || response.Header().Get("Retry-After") != "30" || response.Header().Get("WWW-Authenticate") != "" {
 			t.Fatalf("response=%d %s", response.Code, response.Body.String())
 		}
-		sessions, _ := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+		sessions, _ := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 		if len(sessions) != 0 || len(f.events) != 0 {
 			t.Fatalf("sessions=%d events=%v", len(sessions), f.events)
 		}
@@ -72,19 +79,22 @@ type negotiateFixture struct {
 func newNegotiateFixture(t *testing.T, options ...func(*authentication.RouteDeps)) *negotiateFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	users := idmanagement.NewMemoryModule().UserRepo
-	now := time.Now().UTC()
+	db := pgstore.DB(t)
+	users := idmanagement.NewPostgresModule(db).UserRepo
+	now := pgtest.Now()
 	user := &userdomain.User{
-		ID: "alice-id", TenantID: tenantports.TenantID(ctx), PreferredUsername: "local-user",
+		ID: negotiateUserID, TenantID: tenantports.TenantID(ctx), PreferredUsername: "local-user",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := users.Save(ctx, user); err != nil {
 		t.Fatal(err)
 	}
-	m := authentication.NewMemoryModule(users)
+	m := authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
+	m.MfaFactorRepo = pgstore.NewMfaFactorRepository(t)
 	m.SessionManager = m.NewSessionManager()
 	m.AuthnResolver = m.SessionManager
 	f := &negotiateFixture{module: m, kerberos: fixture.New(t), e: echo.New(), ctx: ctx}
+	f.kerberos.Config.Bindings[0].UserID = user.ID
 	if _, err := f.module.ConfigureNegotiate(f.kerberos.WriteConfiguration(t, user.TenantID, true), users); err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +136,7 @@ func TestNegotiateCannotBypassRequiredMFA(t *testing.T) {
 			t.Fatal("policy refusal issued a usable session cookie")
 		}
 	}
-	sessions, err := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+	sessions, err := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +156,7 @@ func TestNegotiateCannotBypassRequiredMFA(t *testing.T) {
 func TestNegotiateContinuesRequiredSecondFactor(t *testing.T) {
 	f := newNegotiateFixture(t, func(deps *authentication.RouteDeps) { deps.DefaultSignInPolicyRepo = negotiateMfaPolicy{} })
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := f.module.MfaFactorRepo.Save(f.ctx, &totpdomain.MfaFactor{UserID: "alice-id", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Now()}); err != nil {
+	if err := f.module.MfaFactorRepo.Save(f.ctx, &totpdomain.MfaFactor{UserID: negotiateUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	challenge := f.request(nil, nil)
@@ -164,7 +174,7 @@ func TestNegotiateContinuesRequiredSecondFactor(t *testing.T) {
 		t.Fatal("pending session cookie missing")
 	}
 	session, err := f.module.SessionStore.Find(f.ctx, sessionID, time.Now().UTC())
-	if err != nil || session == nil || session.UserID != "alice-id" || !session.AuthenticationPending || session.RevokedAt != nil {
+	if err != nil || session == nil || session.UserID != negotiateUserID || !session.AuthenticationPending || session.RevokedAt != nil {
 		t.Fatalf("session=%+v err=%v", session, err)
 	}
 	for _, event := range f.events {
@@ -229,7 +239,7 @@ func TestNegotiateRefusalsHaveNoSession(t *testing.T) {
 			if response.Header().Get("WWW-Authenticate") != "" {
 				t.Fatal("a refusal issued another Negotiate challenge")
 			}
-			sessions, _ := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+			sessions, _ := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 			if len(sessions) != 0 {
 				t.Fatalf("refusal created %d sessions", len(sessions))
 			}
@@ -259,7 +269,7 @@ func TestNegotiateCreatesMappedSessionAndRejectsReplay(t *testing.T) {
 	if !strings.HasPrefix(response.Header().Get("WWW-Authenticate"), "Negotiate ") {
 		t.Fatal("mutual authentication reply missing")
 	}
-	sessions, err := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+	sessions, err := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 	if err != nil || len(sessions) != 1 || len(sessions[0].AMR) != 1 || sessions[0].AMR[0] != "wia" || sessions[0].AuthenticationPending {
 		t.Fatalf("sessions=%+v err=%v", sessions, err)
 	}
@@ -273,7 +283,7 @@ func TestNegotiateCreatesMappedSessionAndRejectsReplay(t *testing.T) {
 	if replayed.Code != http.StatusUnauthorized || !strings.Contains(replayed.Body.String(), "rejected") {
 		t.Fatalf("replay=%d %s", replayed.Code, replayed.Body.String())
 	}
-	after, _ := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+	after, _ := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 	if len(after) != 1 {
 		t.Fatalf("replay created %d sessions", len(after))
 	}
@@ -294,7 +304,7 @@ func TestNegotiateRejectsInvalidContinuation(t *testing.T) {
 		if response.Code != want || response.Header().Get("WWW-Authenticate") != "" {
 			t.Fatalf("response=%d %s", response.Code, response.Body.String())
 		}
-		sessions, _ := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+		sessions, _ := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 		if len(sessions) != 0 {
 			t.Fatal("invalid continuation created a session")
 		}
@@ -366,7 +376,7 @@ func TestNegotiateWithoutTicketFallsBackWithoutLoop(t *testing.T) {
 	if response.Code != 200 || strings.TrimSpace(response.Body.String()) != "{}" || response.Header().Get("WWW-Authenticate") != "" {
 		t.Fatalf("fallback=%d %s headers=%v", response.Code, response.Body.String(), response.Header())
 	}
-	sessions, _ := f.module.SessionStore.ListBySub(f.ctx, "alice-id", time.Now().UTC())
+	sessions, _ := f.module.SessionStore.ListBySub(f.ctx, negotiateUserID, time.Now().UTC())
 	if len(sessions) != 0 || len(f.events) != 0 {
 		t.Fatalf("sessions=%d events=%v", len(sessions), f.events)
 	}

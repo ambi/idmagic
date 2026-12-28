@@ -16,6 +16,8 @@ import (
 //verify:operation UnlinkExternalIdentity: 外部 identity 一覧と関連付け解除の HTTP 応答および保存結果
 func TestLinkedIdentityHTTPContracts(t *testing.T) {
 	f := newAuthRefusalServer(t)
+	f.seedConnection(t, "contract-idp", "Contract provider")
+	f.seedConnectionForTenant(t, authRefusalOtherTenant, "foreign-idp", "Foreign provider")
 	f.seedFederatedLink(t, tenancydomain.DefaultTenantID, "contract-idp", authRefusalAlice, "private-external-subject")
 	f.seedFederatedLink(t, authRefusalOtherTenant, "foreign-idp", authRefusalAlice, "foreign-subject")
 	session := f.seedSession(t, "link-contract", tenancydomain.DefaultTenantID, authRefusalAlice, withFreshStepUp)
@@ -42,6 +44,7 @@ func TestLinkedIdentityHTTPContracts(t *testing.T) {
 //verify:operation UnlinkExternalIdentity: 未認証と CSRF への Problem Details
 func TestLinkedIdentityHTTPContractsRefuseAuthenticationAndCSRF(t *testing.T) {
 	f := newAuthRefusalServer(t)
+	f.seedConnection(t, "contract-idp", "Contract provider")
 	f.seedFederatedLink(t, tenancydomain.DefaultTenantID, "contract-idp", authRefusalAlice, "private-external-subject")
 	session := f.seedSession(t, "link-refusal", tenancydomain.DefaultTenantID, authRefusalAlice, withFreshStepUp)
 	authContractProblem(t, f.send(t, authRefusalRequest{method: http.MethodGet, path: "/api/account/v1/linked-identities"}), http.StatusUnauthorized, "authentication_required")

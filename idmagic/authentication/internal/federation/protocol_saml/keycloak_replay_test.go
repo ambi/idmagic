@@ -13,10 +13,13 @@ import (
 
 	"github.com/beevik/etree"
 
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/ambi/idmagic/idmagic/shared/testing_httprecord"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 // keycloakSetup は testing_samlrecord が往復の setup に置く値である。
 type keycloakSetup struct {
@@ -64,7 +67,7 @@ func loadKeycloakResponse(t *testing.T, name string) keycloakResponse {
 		// 管理者が Keycloak の realm の SAML メタデータから写す値で接続を作る。
 		// Keycloak のクライアントは email を Basic の属性 email へ対応付けている。
 		connection: federationdomain.IdentityProviderConnection{
-			ID: "keycloak", TenantID: "tenant", DisplayName: "Keycloak",
+			ID: "keycloak", TenantID: pgstore.DefaultTenant, DisplayName: "Keycloak",
 			Protocol: federationdomain.ProtocolSAML, Status: federationdomain.ConnectionActive,
 			Issuer: setup.EntityID, SAMLSSOURL: setup.SSOURL, SAMLEntityID: setup.EntityID,
 			SAMLSigningCertificates: []string{setup.SigningCertificate},
@@ -76,11 +79,12 @@ func loadKeycloakResponse(t *testing.T, name string) keycloakResponse {
 	}
 }
 
-func (r keycloakResponse) validate(xml []byte, now time.Time) (federationdomain.NormalizedClaims, error) {
+func (r keycloakResponse) validate(t *testing.T, xml []byte, now time.Time) (federationdomain.NormalizedClaims, error) {
+	t.Helper()
 	return ValidateResponse(
-		context.Background(), r.connection, r.attempt,
+		t.Context(), r.connection, r.attempt,
 		base64.StdEncoding.EncodeToString(xml), r.setup.ACSURL, now,
-		federationmemory.NewRepositories().Replay,
+		pgstore.NewFederationReplayStore(t),
 	)
 }
 
@@ -118,7 +122,7 @@ func TestValidateResponse_AcceptsKeycloakSignaturePlacements(t *testing.T) {
 	for _, name := range []string{"response-and-assertion-signed", "response-signed", "assertion-signed"} {
 		t.Run(name, func(t *testing.T) {
 			response := loadKeycloakResponse(t, name)
-			claims, err := response.validate(response.xml, response.setup.ReceivedAt)
+			claims, err := response.validate(t, response.xml, response.setup.ReceivedAt)
 			if err != nil {
 				t.Fatalf("ValidateResponse: %v", err)
 			}
@@ -130,7 +134,7 @@ func TestValidateResponse_AcceptsKeycloakSignaturePlacements(t *testing.T) {
 	}
 	t.Run("unsigned", func(t *testing.T) {
 		response := loadKeycloakResponse(t, "unsigned")
-		if _, err := response.validate(response.xml, response.setup.ReceivedAt); err == nil {
+		if _, err := response.validate(t, response.xml, response.setup.ReceivedAt); err == nil {
 			t.Fatal("a response with neither a Response nor an Assertion signature must be rejected")
 		}
 	})
@@ -155,7 +159,7 @@ func TestValidateResponse_AcceptsSigningCertificateCopiedFromMetadata(t *testing
 	copied.WriteString(encoded)
 	response.connection.SAMLSigningCertificates = []string{copied.String()}
 
-	claims, err := response.validate(response.xml, response.setup.ReceivedAt)
+	claims, err := response.validate(t, response.xml, response.setup.ReceivedAt)
 	if err != nil {
 		t.Fatalf("ValidateResponse: %v", err)
 	}
@@ -228,11 +232,13 @@ func TestValidateResponse_RejectsAssertionsOutsideTheSignature(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			response := loadKeycloakResponse(t, tc.recording)
 			now := response.setup.ReceivedAt
-			if _, err := response.validate(response.mutate(t, func(*etree.Element) {}), now); err != nil {
-				t.Fatalf("control: the re-serialized recording must be accepted: %v", err)
-			}
+			t.Run("control", func(t *testing.T) {
+				if _, err := response.validate(t, response.mutate(t, func(*etree.Element) {}), now); err != nil {
+					t.Fatalf("control: the re-serialized recording must be accepted: %v", err)
+				}
+			})
 			mutated := response.mutate(t, func(root *etree.Element) { tc.change(t, root) })
-			if claims, err := response.validate(mutated, now); err == nil {
+			if claims, err := response.validate(t, mutated, now); err == nil {
 				t.Fatalf("accepted a response with an unprotected assertion: claims=%+v", claims)
 			}
 		})
@@ -257,7 +263,7 @@ func TestValidateResponse_RejectsKeycloakResponsesOutsideTheirContext(t *testing
 			response := loadKeycloakResponse(t, name)
 			now := response.setup.ReceivedAt
 			encoded := base64.StdEncoding.EncodeToString(response.xml)
-			replay := federationmemory.NewRepositories().Replay
+			replay := pgstore.NewFederationReplayStore(t)
 			validate := func(acsURL string, attempt federationdomain.FederatedLoginAttempt, at time.Time) error {
 				_, err := ValidateResponse(context.Background(), response.connection, attempt, encoded, acsURL, at, replay)
 				return err

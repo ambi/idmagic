@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
@@ -22,8 +23,8 @@ func TestRevokeMySessionRefusesUnknownSession_REQ_AUTHENTICATION_013(t *testing.
 	f.seedSession(t, "alice-session", "alice", base)
 	f.seedSession(t, "bob-session", "bob", base)
 
-	req := adminMutationRequest(t, f.e, "/api/account/v1/sessions/bob-session/revoke")
-	req.Header.Set("X-Demo-Sub", "alice")
+	req := adminMutationRequest(t, f.e, "/api/account/v1/sessions/"+pgstore.ID("bob-session")+"/revoke")
+	req.Header.Set("X-Demo-Sub", pgstore.ID("alice"))
 	rec := httptest.NewRecorder()
 	f.e.ServeHTTP(rec, req)
 
@@ -36,7 +37,7 @@ func TestRevokeMySessionRefusesUnknownSession_REQ_AUTHENTICATION_013(t *testing.
 	if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil || strings.TrimPrefix(problem.Type, "urn:idmagic:error:") != "session_not_found" {
 		t.Fatalf("body=%s, want session_not_found", rec.Body.String())
 	}
-	if sess, _ := f.sessionStore.Find(testing_tenant.Default(context.Background()), "bob-session", time.Now().UTC()); sess == nil {
+	if sess, err := f.sessionStore.Find(testing_tenant.Default(context.Background()), pgstore.ID("bob-session"), time.Now().UTC()); err != nil || sess == nil {
 		t.Fatal("bob's session must not be revoked by alice")
 	}
 }

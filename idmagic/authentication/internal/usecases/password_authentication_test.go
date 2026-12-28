@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
+
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
 	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
@@ -14,6 +16,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -27,10 +30,11 @@ func passwordFixture(t *testing.T, password string, maxAgeDays int, edit func(*u
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
+	now := pgtest.Now()
 	user := &userdomain.User{
-		ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice", PasswordHash: hash,
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+		ID: pgstore.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice", PasswordHash: hash,
+		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}
 	if edit != nil {
 		edit(user)

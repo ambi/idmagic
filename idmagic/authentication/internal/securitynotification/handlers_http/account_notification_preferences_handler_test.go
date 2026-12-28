@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -19,15 +20,14 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
-	securitynotificationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_memory"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -36,46 +36,46 @@ import (
 
 const preferencesPath = "/realms/default/api/account/v1/notification-preferences"
 
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
 func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 	t.Helper()
 	ctx := context.Background()
-	now := time.Now().UTC()
+	now := pgtest.Now()
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
+	db := pgstore.DB(t)
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	userID := pgstore.ID("user-1")
+	if err := userRepo.Save(ctx, &userdomain.User{
+		ID: userID, PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
-	})
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
 	if err := tenantRepo.Save(ctx, &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+		DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	store := sessionmemory.NewSessionStore()
+	store := pgstore.NewSessionRepository(t)
 	sm := sessionusecases.NewSessionManager(store)
-	federationRepos := federationmemory.NewRepositories()
+	module := authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx)
+	module.SessionManager, module.AuthnResolver = sm, sm
 
 	e := newModuleServer(&testing_server.Server{
 		TenantRepo: tenantRepo,
 		Routes:     authentication.RouteDeps{UserRepo: userRepo},
-		Module: authentication.Module{
-			SessionManager: sm, AuthnResolver: sm,
-			FederationConnectionRepo:   federationRepos.Connections,
-			FederationIdentityRepo:     federationRepos.Identities,
-			FederationAttemptStore:     federationRepos.Attempts,
-			FederationReplayStore:      federationRepos.Replay,
-			NotificationPreferenceRepo: securitynotificationmemory.NewPreferenceRepository(),
-		},
+		Module:     module,
 	})
 
 	// step-up 済み (認証直後) のセッション。更新はこの直近性を要求する。
-	sessionID := "sess-fresh"
+	sessionID := pgstore.ID("sess-fresh")
 	if err := store.Save(ctx, &sessiondomain.LoginSession{
-		ID: sessionID, TenantID: tenancydomain.DefaultTenantID, UserID: "user-1",
+		ID: sessionID, TenantID: tenancydomain.DefaultTenantID, UserID: userID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: authdomain.DeriveACR([]string{"pwd"}),
 		ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -83,7 +83,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 	}
 	// 直近性を満たさないセッション。認証時刻も step-up も過去にある。
 	if err := store.Save(ctx, &sessiondomain.LoginSession{
-		ID: staleSessionID, TenantID: tenancydomain.DefaultTenantID, UserID: "user-1",
+		ID: staleSessionID, TenantID: tenancydomain.DefaultTenantID, UserID: userID,
 		AuthTime: now.Add(-time.Hour).Unix(), AMR: []string{"pwd"},
 		ACR: authdomain.DeriveACR([]string{"pwd"}), ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -93,7 +93,7 @@ func newPreferencesServer(t *testing.T) (*echo.Echo, string) {
 }
 
 // staleSessionID はステップアップの直近性を満たさないセッション。
-const staleSessionID = "sess-stale"
+var staleSessionID = pgstore.ID("sess-stale")
 
 func preferencesRequest(
 	t *testing.T, e *echo.Echo, method, sessionID string, body any,

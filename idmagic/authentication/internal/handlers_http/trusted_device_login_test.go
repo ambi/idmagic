@@ -9,7 +9,6 @@ package handlers_http_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -23,18 +22,22 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
+	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 const (
@@ -61,6 +64,8 @@ type tdOptions struct {
 	allowTrustedDevice *bool
 }
 
+var tdUserID = pgstore.ID("user_alice")
+
 type tdServer struct {
 	// transport はこのサーバーだけの接続を持つ。httptest.Server.Close は http.DefaultTransport の空き接続も
 	// 閉じるので、並行するテストが共有すると、ほかのテストの終了が送信中の要求を失敗させる。
@@ -75,10 +80,10 @@ type tdServer struct {
 // 返す。opts.passwordOnly でなければ、テナントのデフォルトのポリシーが MFA を要求する。
 func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 	t.Helper()
-	ctx := context.Background()
+	ctx := testing_tenant.Default(t.Context())
 	now := time.Now().UTC()
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	tenant := &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: "default", DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
@@ -96,9 +101,9 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 	if err != nil {
 		t.Fatalf("seed password: %v", err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	if err := users.Save(ctx, &userdomain.User{
-		ID: "user_alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: tdUsername,
+		ID: tdUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: tdUsername,
 		PasswordHash: hash, MfaEnrolled: opts.totpSecret != "",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
@@ -106,19 +111,19 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 		t.Fatalf("seed user: %v", err)
 	}
 
-	memory := authentication.NewMemoryModule(users)
+	postgres := newPostgresAuthentication(t)
 	if opts.totpSecret != "" {
 		secret := opts.totpSecret
-		if err := memory.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
-			UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+		if err := postgres.MfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
+			UserID: tdUserID, Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed mfa factor: %v", err)
 		}
 	}
-	if err := memory.PasswordHistoryRepo.Add(ctx, "user_alice", hash, now); err != nil {
+	if err := postgres.PasswordHistoryRepo.Add(ctx, tdUserID, hash, now); err != nil {
 		t.Fatalf("seed password history: %v", err)
 	}
-	policies := signinpolicy.NewMemoryModule().DefaultRepo
+	policies := signinpolicy.NewPostgresModule(pgstore.DB(t)).DefaultRepo
 	if !opts.passwordOnly {
 		if err := policies.Save(ctx, &policydomain.TenantDefaultSignInPolicy{
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
@@ -132,10 +137,10 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 		}
 	}
 	module := authentication.Module{
-		SessionStore:        memory.SessionStore,
-		TrustedDeviceRepo:   memory.TrustedDeviceRepo,
-		MfaFactorRepo:       memory.MfaFactorRepo,
-		PasswordHistoryRepo: memory.PasswordHistoryRepo,
+		SessionStore:        postgres.SessionStore,
+		TrustedDeviceRepo:   postgres.TrustedDeviceRepo,
+		MfaFactorRepo:       postgres.MfaFactorRepo,
+		PasswordHistoryRepo: postgres.PasswordHistoryRepo,
 		PasswordHasher:      hasher,
 	}
 	if opts.webAuthn {
@@ -144,8 +149,8 @@ func newTdServer(t *testing.T, opts tdOptions) *tdServer {
 			t.Fatalf("webauthn rp: %v", err)
 		}
 		module.WebAuthnRP = rp
-		module.WebAuthnCredentialRepo = memory.WebAuthnCredentialRepo
-		module.WebAuthnSessionStore = memory.WebAuthnSessionStore
+		module.WebAuthnCredentialRepo = postgres.WebAuthnCredentialRepo
+		module.WebAuthnSessionStore = postgres.WebAuthnSessionStore
 	}
 
 	server := &tdServer{users: users}
@@ -472,7 +477,6 @@ func tdSplitCookie(t *testing.T, value string) (selector, verifier string, ok bo
 //
 //spec:covers REQ-AUTHENTICATION-026, EX-AUTHENTICATION-026-01: 同意した端末に realm scope の HttpOnly cookie が発行されて TrustedDeviceRegistered が残ること、同じブラウザーの次のログインが第二要素を挟まずに成立して amr に tdev が加わり acr が mfa になること、verifier が回転して cookie が再発行されることを固定する。
 func TestTrustedDeviceSkipsTheSecondFactorOnTheNextLogin(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -504,20 +508,21 @@ func TestTrustedDeviceSkipsTheSecondFactorOnTheNextLogin(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-01: 絶対期限を過ぎた cookie を提示したログインは第二要素の選択画面へ進み、そのセッションの amr に tdev が加わらないことを固定する。
 func TestTrustedDeviceBeyondTheAbsoluteLifetimeRequiresTheSecondFactor(t *testing.T) {
-	t.Parallel()
-	const lifetimeSeconds = 1
+	const lifetimeSeconds = 60
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: lifetimeSeconds})
-	client := server.browser(t)
-
-	server.signInWithTOTP(t, client, true)
-	if cookie := server.trustedDeviceCookieOf(t, client); cookie == nil || cookie.Value == "" {
-		t.Fatal("前提が壊れている: 同意しても cookie が発行されていない")
+	ctx := testing_tenant.Default(t.Context())
+	lifetime := lifetimeSeconds * time.Second
+	device, cookie, err := trusteddevicedomain.NewTrustedDevice(
+		pgstore.DefaultTenant, tdUserID, "Firefox", lifetime, time.Now().UTC().Add(-2*lifetime), entropy.Crypto(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pgstore.NewTrustedDeviceRepository(t).Save(ctx, device); err != nil {
+		t.Fatal(err)
 	}
 
-	// 絶対期限を跨ぐ。同じ cookie が期限前には効いていたことは、上の発行で示している。
-	time.Sleep(time.Duration(lifetimeSeconds)*time.Second + 200*time.Millisecond)
-
-	expired := server.nextLoginClient(t, client)
+	expired := server.browserWithCookie(t, cookie)
 	requireTOTP(t, server.login(t, expired, tdPassword))
 	// 保留のセッションが tdev で昇格していないことを、第二要素を終えたあとの amr で読む。
 	code, err := authentication.GenerateTOTP(tdSecret, time.Now().UTC().Unix())
@@ -538,7 +543,6 @@ func TestTrustedDeviceBeyondTheAbsoluteLifetimeRequiresTheSecondFactor(t *testin
 
 //spec:covers REQ-AUTHENTICATION-026: 同意しなければ記憶しない。
 func TestTrustedDeviceIsNotIssuedWithoutConsent(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -553,7 +557,6 @@ func TestTrustedDeviceIsNotIssuedWithoutConsent(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-026, EX-AUTHENTICATION-026-02: テナントの trusted_device_max_age_seconds が未設定なら、同意しても cookie は発行されず、次のログインでも第二要素が要ることを固定する。
 func TestTrustedDeviceIsNotIssuedWhenTheTenantDisablesIt(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret})
 	client := server.browser(t)
 
@@ -568,7 +571,6 @@ func TestTrustedDeviceIsNotIssuedWhenTheTenantDisablesIt(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-027: allow_trusted_device=false のアプリは毎回 MFA を要求する。
 func TestTrustedDeviceIsIgnoredWhenThePolicyRequiresMfaEveryTime(t *testing.T) {
-	t.Parallel()
 	deny := false
 	server := newTdServer(t, tdOptions{
 		totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge, allowTrustedDevice: &deny,
@@ -588,7 +590,6 @@ func TestTrustedDeviceIsIgnoredWhenThePolicyRequiresMfaEveryTime(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-03: 回転前の古い cookie を提示しても第二要素を省略できないことを固定する。
 func TestTrustedDeviceRejectsTheCookieFromBeforeRotation(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -609,7 +610,6 @@ func TestTrustedDeviceRejectsTheCookieFromBeforeRotation(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-027, EX-AUTHENTICATION-027-05: selector は正しいが verifier が一致しない cookie を提示しても第二要素を省略できないことを固定する。
 func TestTrustedDeviceRejectsATamperedCookie(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -628,7 +628,6 @@ func TestTrustedDeviceRejectsATamperedCookie(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-029: 信頼済みデバイスで成立したセッションはステップアップ済みでは
 func TestTrustedDeviceDoesNotSatisfyStepUp(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -650,7 +649,6 @@ func TestTrustedDeviceDoesNotSatisfyStepUp(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-01: 本人のパスワード変更で記憶済みの端末がすべて失効して TrustedDeviceRevoked が残り、その端末の次のログインで第二要素が再び要求されることを固定する。
 func TestTrustedDeviceIsRevokedWhenThePasswordChanges(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -671,7 +669,6 @@ func TestTrustedDeviceIsRevokedWhenThePasswordChanges(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-028, EX-AUTHENTICATION-028-03: 本人が TOTP 認証要素を解除すると記憶済みの端末がすべて失効することを固定する。登録の側は TestCredentialChangingEntryPointsRevokeEveryTrustedDevice が持つ。
 func TestTrustedDeviceIsRevokedWhenTheSecondFactorIsRemoved(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 
@@ -693,7 +690,6 @@ func TestTrustedDeviceIsRevokedWhenTheSecondFactorIsRemoved(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-029, EX-AUTHENTICATION-029-01: 自分の信頼済みデバイスの一覧が selector も verifier も含まず現在の端末を current として返すこと、ステップアップを成立させた失効で対象が一覧から消えて TrustedDeviceRevoked が残ることを固定する。
 func TestTrustedDeviceSelfRevocation(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, trustedDeviceMaxAgeSeconds: tdMaxAge})
 	client := server.browser(t)
 

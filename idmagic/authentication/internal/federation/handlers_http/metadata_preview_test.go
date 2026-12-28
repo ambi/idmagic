@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
+	federationpg "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_postgres"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	oidcprotocol "github.com/ambi/idmagic/idmagic/authentication/internal/federation/protocol_oidc"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -19,7 +19,7 @@ import (
 //spec:covers REQ-AUTHENTICATION-041: 入力支援の取得は接続を保存せず、その間の無効化と編集を保持する。
 //verify:operation PreviewIdentityProviderMetadata: issuer の JSON 要求に対して検証済みの候補を 200 で返し、保存済みの接続を変えない。
 func TestMetadataPreviewPreservesConcurrentConfigurationChanges(t *testing.T) {
-	var connections *federationmemory.ConnectionRepository
+	var connections *federationpg.ConnectionRepository
 	var edited *federationdomain.IdentityProviderConnection
 	client := oidcprotocol.Client{HTTPClient: &http.Client{Transport: fakeRoundTripper(func(r *http.Request) (*http.Response, error) {
 		if r.Method != http.MethodGet {

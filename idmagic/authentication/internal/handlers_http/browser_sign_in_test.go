@@ -47,7 +47,6 @@ func (s *tdServer) requirePasswordStillSignsIn(t *testing.T, password string) {
 }
 
 func TestBrowserAPIPostRejectsMissingCSRF(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	client := server.browser(t)
 	server.csrf(t, client)
@@ -60,7 +59,6 @@ func TestBrowserAPIPostRejectsMissingCSRF(t *testing.T) {
 }
 
 func TestBrowserAPIPostRejectsForeignOrigin(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	client := server.browser(t)
 
@@ -79,7 +77,6 @@ func TestBrowserAPIPostRejectsForeignOrigin(t *testing.T) {
 //verify:operation StartBrowserMfaEnrollment: CSRF 拒否の 403 Problem Details
 //verify:operation ConfirmBrowserMfaEnrollment: CSRF 拒否の 403 Problem Details
 func TestBrowserWriteHTTPContractsRefuseCSRF(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret})
 	client := server.browser(t)
 	for _, path := range []string{
@@ -100,9 +97,8 @@ func TestBrowserWriteHTTPContractsRefuseCSRF(t *testing.T) {
 }
 
 func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
-	user, err := server.users.FindBySub(t.Context(), "user_alice")
+	user, err := server.users.FindBySub(t.Context(), tdUserID)
 	if err != nil || user == nil {
 		t.Fatalf("seed user lookup: user=%v err=%v", user, err)
 	}
@@ -117,7 +113,7 @@ func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
 		t.Fatalf("flow=%+v, want the change-password step without completion", flow)
 	}
 
-	updated, err := server.users.FindBySub(t.Context(), "user_alice")
+	updated, err := server.users.FindBySub(t.Context(), tdUserID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +123,6 @@ func TestLoginWithUpdatePasswordActionRedirectsToChangePassword(t *testing.T) {
 }
 
 func TestDirectAdminLoginWithEnrolledTOTPReturnsToRequestedPage(t *testing.T) {
-	t.Parallel()
 	// 第二要素を登録していても、ポリシーが MFA を要求しなければパスワードだけで完了する。
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, passwordOnly: true})
 	requireDone(t, server.login(t, server.browser(t), tdPassword))
@@ -135,7 +130,6 @@ func TestDirectAdminLoginWithEnrolledTOTPReturnsToRequestedPage(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-017: 誤った TOTP のコードが AuthenticationFailed ではなく factorType=totp の MfaChallengeFailed を残し、続く正しいコードが MfaChallengeSucceeded と UserAuthenticated を残すことを固定する。
 func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret})
 	client := server.browser(t)
 	requireTOTP(t, server.login(t, client, tdPassword))
@@ -149,7 +143,7 @@ func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
 		t.Fatalf("AuthenticationFailed = %+v, want none for a second-factor failure", failed)
 	}
 	failed := emittedOf[*authdomain.MfaChallengeFailed](server)
-	if len(failed) != 1 || failed[0].UserID != "user_alice" || failed[0].FactorType != spec.MfaFactorTOTP || failed[0].SessionID == "" {
+	if len(failed) != 1 || failed[0].UserID != tdUserID || failed[0].FactorType != spec.MfaFactorTOTP || failed[0].SessionID == "" {
 		t.Fatalf("MfaChallengeFailed = %+v, want one totp failure for user_alice", failed)
 	}
 
@@ -163,7 +157,7 @@ func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
 	}
 	requireDone(t, flow)
 	succeeded := emittedOf[*authdomain.MfaChallengeSucceeded](server)
-	if len(succeeded) != 1 || succeeded[0].UserID != "user_alice" || succeeded[0].FactorType != spec.MfaFactorTOTP {
+	if len(succeeded) != 1 || succeeded[0].UserID != tdUserID || succeeded[0].FactorType != spec.MfaFactorTOTP {
 		t.Fatalf("MfaChallengeSucceeded = %+v, want one totp success for user_alice", succeeded)
 	}
 	if !server.emitted("UserAuthenticated") {
@@ -173,7 +167,6 @@ func TestTOTPSecondFactorRecordsChallengeOutcome(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-040: 検証できない WebAuthn のアサーションが 401 で拒否され、AuthenticationFailed ではなく factorType=webauthn の MfaChallengeFailed を残すことを固定する。
 func TestWebAuthnSecondFactorFailureRecordsChallengeFailed(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{totpSecret: tdSecret, webAuthn: true})
 	client := server.browser(t)
 	requireTOTP(t, server.login(t, client, tdPassword))
@@ -187,14 +180,13 @@ func TestWebAuthnSecondFactorFailureRecordsChallengeFailed(t *testing.T) {
 		t.Fatalf("AuthenticationFailed = %+v, want none for a second-factor failure", failed)
 	}
 	failed := emittedOf[*authdomain.MfaChallengeFailed](server)
-	if len(failed) != 1 || failed[0].UserID != "user_alice" || failed[0].FactorType != spec.MfaFactorWebAuthn {
+	if len(failed) != 1 || failed[0].UserID != tdUserID || failed[0].FactorType != spec.MfaFactorWebAuthn {
 		t.Fatalf("MfaChallengeFailed = %+v, want one webauthn failure for user_alice", failed)
 	}
 }
 
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-03: 直近の履歴に一致する新しいパスワードが password_reuse で拒否されることを HTTP の境界で固定する。変更そのものが成立することは対照として先に置く。
 func TestChangePasswordUpdatesCredentialsAndRejectsReuse(t *testing.T) {
-	t.Parallel()
 	const replacement = "fresh-pass-9182"
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	client := server.browser(t)
@@ -212,7 +204,6 @@ func TestChangePasswordUpdatesCredentialsAndRejectsReuse(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-010, EX-AUTHENTICATION-010-02: 12 文字未満の新しいパスワードが違反つきで拒否され、保存されたパスワードが変わらないことを HTTP の境界で固定する。
 func TestChangePasswordReturnsViolationsForPolicyError(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	client := server.browser(t)
 	requireDone(t, server.login(t, client, tdPassword))
@@ -228,13 +219,11 @@ func TestChangePasswordReturnsViolationsForPolicyError(t *testing.T) {
 }
 
 func TestAccountContextRequiresAuthenticatedSession(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	server.requireNotAuthenticated(t, server.browser(t))
 }
 
 func TestAccountContextReturnsCSRFTokenForAuthenticatedSession(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	client := server.browser(t)
 	requireDone(t, server.login(t, client, tdPassword))
@@ -245,7 +234,7 @@ func TestAccountContextReturnsCSRFTokenForAuthenticatedSession(t *testing.T) {
 		PreferredUsername string `json:"preferred_username"`
 	}
 	server.getJSON(t, client, "/api/auth/account", &account)
-	if account.CSRFToken == "" || account.ID != "user_alice" || account.PreferredUsername != tdUsername {
+	if account.CSRFToken == "" || account.ID != tdUserID || account.PreferredUsername != tdUsername {
 		t.Fatalf("account=%+v, want a CSRF token and alice", account)
 	}
 }
@@ -254,7 +243,6 @@ func TestAccountContextReturnsCSRFTokenForAuthenticatedSession(t *testing.T) {
 // 模す。SPA が保持したトークンを捨てて再認可へ切り替えられるよう、RFC 6750 の 401 invalid_token を返す。
 // 検証できないトークンを OAuth2 が無効と判定することは OAuth2 のテストが確かめる。
 func TestAccountContextRejectsStaleBearerToken(t *testing.T) {
-	t.Parallel()
 	e := newModuleServer(&testing_server.Server{Identities: testing_http.NewIdentities()})
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
 	request.Header.Set("Authorization", "Bearer stale.access.token")
@@ -274,14 +262,13 @@ func TestAccountContextRejectsStaleBearerToken(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-009, EX-AUTHENTICATION-009-01: 無効なユーザーは新規ログインも既存セッションも拒否される。
 func TestDisabledUserLoginAndExistingSessionAreRejected(t *testing.T) {
-	t.Parallel()
 	server := newTdServer(t, tdOptions{passwordOnly: true})
 	client := server.browser(t)
 	requireDone(t, server.login(t, client, tdPassword))
 	var account map[string]any
 	server.getJSON(t, client, "/api/auth/account", &account)
 
-	user, err := server.users.FindBySub(t.Context(), "user_alice")
+	user, err := server.users.FindBySub(t.Context(), tdUserID)
 	if err != nil || user == nil {
 		t.Fatalf("seed lookup: user=%v err=%v", user, err)
 	}

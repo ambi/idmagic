@@ -21,6 +21,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -61,19 +62,19 @@ func newBrowserLoginServer(t *testing.T, opts browserLoginOptions) *browserLogin
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
 	if err := users.Save(context.Background(), &userdomain.User{
-		ID: "user-browser", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: browserLoginUsername,
+		ID: pgstore.ID("user-browser"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: browserLoginUsername,
 		PasswordHash: hash, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	memory := authentication.NewMemoryModule(users)
-	module := authentication.Module{SessionStore: memory.SessionStore, PasswordHasher: hasher}
+	postgres := newPostgresAuthentication(t)
+	module := authentication.Module{SessionStore: postgres.SessionStore, PasswordHasher: hasher}
 	if opts.accountFailures > 0 {
-		module.LoginAttemptThrottle = memory.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{
+		module.LoginAttemptThrottle = postgres.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{
 			Account: sessionports.LoginThrottleConfig{MaxFailures: opts.accountFailures, WindowSeconds: 900, LockoutSeconds: 900},
 			IP:      sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900},
 		})
@@ -146,7 +147,6 @@ func (s *browserLoginServer) emitted(eventType string) bool {
 
 //spec:covers EX-AUTHENTICATION-007-02: SameSite の Cookie とリクエストのトークンが一致しないログイン要求は InvalidRequestError で拒否され、セッション Cookie も認証の記録も残らないことを固定する。
 func TestBrowserLoginWithATamperedCSRFTokenLeavesNoSession(t *testing.T) {
-	t.Parallel()
 	server := newBrowserLoginServer(t, browserLoginOptions{})
 
 	refused := server.signIn(t, browserLoginPassword, "198.51.100.9", true)
@@ -169,7 +169,6 @@ func TestBrowserLoginWithATamperedCSRFTokenLeavesNoSession(t *testing.T) {
 
 //spec:covers EX-AUTHENTICATION-007-03: アカウント単位の失敗回数が上限に達すると、正しいパスワードでも RateLimitedError で拒否され、LoginThrottled が残り、セッションが成立しないことを固定する。
 func TestBrowserLoginRefusesTheCorrectPasswordOnceTheAccountIsThrottled(t *testing.T) {
-	t.Parallel()
 	// 閾値は 2 にする。具体例が言う 10 回と時間枠 900 秒のうち、観測したいのは
 	// 「上限に達したあとは正しいパスワードでも通らない」ことであって回数ではない。
 	server := newBrowserLoginServer(t, browserLoginOptions{accountFailures: 2})
@@ -197,7 +196,6 @@ func TestBrowserLoginRefusesTheCorrectPasswordOnceTheAccountIsThrottled(t *testi
 
 //spec:covers EX-AUTHENTICATION-007-04: 失敗回数によらず、同一 IP からのログイン要求が EndpointRateLimitPolicy の上限に達していると、正しいパスワードでも RateLimitedError で拒否され、セッションが成立しないことを固定する。
 func TestBrowserLoginRefusesTheCorrectPasswordOnceTheEndpointLimitIsReached(t *testing.T) {
-	t.Parallel()
 	// 失敗の計数は上限に達していない (10 回まで許す) 構成にする。それでも拒否される
 	// ことが「失敗回数によらず」の観測点である。
 	const clientIP = "203.0.113.5"

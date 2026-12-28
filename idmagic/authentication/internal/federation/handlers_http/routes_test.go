@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -23,19 +24,22 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
 	oidcprotocol "github.com/ambi/idmagic/idmagic/authentication/internal/federation/protocol_oidc"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 type driverStub struct{}
 
@@ -112,13 +116,13 @@ func TestStartFederatedLoginRedirectsOnlyThroughSavedProvider(t *testing.T) {
 // newAdminServer wires the same routes as newServer plus a working admin auth stack
 // (DemoHeaderResolver keyed by X-Demo-Sub, and a matching CSRF cookie/header pair) so admin
 // CRUD/lifecycle/test handlers can be exercised end-to-end. oidcClient may be nil.
-func newAdminServer(t *testing.T, oidcClient *oidcprotocol.Client, configure ...func(*federationhttp.Deps, *echo.Echo)) (*echo.Echo, federationmemory.Repositories) {
+func newAdminServer(t *testing.T, oidcClient *oidcprotocol.Client, configure ...func(*federationhttp.Deps, *echo.Echo)) (*echo.Echo, pgstore.FederationRepositories) {
 	t.Helper()
-	repos := federationmemory.NewRepositories()
-	users := idmanagement.NewMemoryModule().UserRepo
+	repos := pgstore.NewFederationRepositories(t)
+	users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 	now := time.Now().UTC()
 	if err := users.Save(testing_tenant.Default(context.Background()), &userdomain.User{
-		ID: "admin-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: pgstore.ID("admin-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -163,7 +167,7 @@ func adminRequest(t *testing.T, method, path string, body any) *http.Request {
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
 	}
-	request.Header.Set("X-Demo-Sub", "admin-1")
+	request.Header.Set("X-Demo-Sub", pgstore.ID("admin-1"))
 	request.Header.Set("Origin", "https://idp.test")
 	request.Header.Set("X-Csrf-Token", adminCSRFToken)
 	request.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: adminCSRFToken})
@@ -473,6 +477,7 @@ func TestDeleteAdminSucceedsForActiveConnection(t *testing.T) {
 //spec:covers EX-AUTHENTICATION-037-02: 連携が残る接続の削除要求に 409 connection_in_use を返し、接続と連携を保存先に残すこと。連携を解除した後の同じ要求が 204 になることで、拒否が連携によるものだと示す。
 func TestDeleteAdminRefusesAConnectionWithLinkedIdentities(t *testing.T) {
 	e, repos := newAdminServer(t, nil)
+	pgstore.SeedUsers(t, pgstore.DefaultTenant, pgstore.ID("user-1"))
 	now := time.Now().UTC()
 	if err := repos.Connections.Save(testing_tenant.Default(context.Background()), &federationdomain.IdentityProviderConnection{
 		ID: "google", TenantID: tenancydomain.DefaultTenantID, DisplayName: "Google",
@@ -488,7 +493,7 @@ func TestDeleteAdminRefusesAConnectionWithLinkedIdentities(t *testing.T) {
 	}
 	if err := repos.Identities.Create(testing_tenant.Default(context.Background()), &federationdomain.FederatedIdentity{
 		TenantID: tenancydomain.DefaultTenantID, ProviderID: "google", ExternalSubject: "external-1",
-		LocalUserID: "user-1", LinkedAt: now,
+		LocalUserID: pgstore.ID("user-1"), LinkedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -501,11 +506,11 @@ func TestDeleteAdminRefusesAConnectionWithLinkedIdentities(t *testing.T) {
 	if connection, err := repos.Connections.Find(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "google"); err != nil || connection == nil {
 		t.Fatalf("the refused connection is gone: connection=%v err=%v", connection, err)
 	}
-	if identity, err := repos.Identities.FindByUserProvider(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "google", "user-1"); err != nil || identity == nil {
+	if identity, err := repos.Identities.FindByUserProvider(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "google", pgstore.ID("user-1")); err != nil || identity == nil {
 		t.Fatalf("the link is gone: identity=%v err=%v", identity, err)
 	}
 
-	if err := repos.Identities.Delete(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "google", "user-1"); err != nil {
+	if err := repos.Identities.Delete(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "google", pgstore.ID("user-1")); err != nil {
 		t.Fatal(err)
 	}
 	deleted := httptest.NewRecorder()
@@ -561,9 +566,9 @@ type fakeRoundTripper func(*http.Request) (*http.Response, error)
 
 func (f fakeRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func newServer(t *testing.T) (*echo.Echo, federationmemory.Repositories) {
+func newServer(t *testing.T) (*echo.Echo, pgstore.FederationRepositories) {
 	t.Helper()
-	repos := federationmemory.NewRepositories()
+	repos := pgstore.NewFederationRepositories(t)
 	e := echo.New()
 	federationhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), federationhttp.Deps{
 		Broker: federationusecases.BrokerDeps{

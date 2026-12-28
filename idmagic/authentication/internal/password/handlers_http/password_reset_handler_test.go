@@ -9,17 +9,17 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	passwordmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
+	passwordpg "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
+	pgstore "github.com/ambi/idmagic/idmagic/authentication/internal/testing_pgstore"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	"github.com/ambi/idmagic/idmagic/authentication/internal/testing_server"
@@ -27,9 +27,14 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/policy/breaches_noop"
 	"github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 
 	"github.com/labstack/echo/v5"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+var aliceID = pgstore.ID("user-alice")
 
 //spec:covers EX-AUTHENTICATION-016-01: 通常経路、EX-AUTHENTICATION-016-04 確定済みのトークンは再利用できない。
 func TestPasswordResetHTTPFlow(t *testing.T) {
@@ -53,7 +58,7 @@ func TestPasswordResetHTTPFlow(t *testing.T) {
 	if reset.Code != http.StatusOK {
 		t.Fatalf("reset status=%d body=%s", reset.Code, reset.Body.String())
 	}
-	user, err := userRepo.FindBySub(context.Background(), "user-alice")
+	user, err := userRepo.FindBySub(context.Background(), aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +75,7 @@ func TestPasswordResetHTTPFlow(t *testing.T) {
 	}
 	// 拒否したのだから、二度目のパスワードは設定されていない。応答だけを読む検査は、
 	// 拒否を書いた後で作用を行う実装にも同じように通ってしまう。
-	after, err := userRepo.FindBySub(context.Background(), "user-alice")
+	after, err := userRepo.FindBySub(context.Background(), aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,7 +116,7 @@ func TestPasswordResetPrefetchDoesNotConsumeTheToken(t *testing.T) {
 		}
 	}
 
-	before, err := userRepo.FindBySub(context.Background(), "user-alice")
+	before, err := userRepo.FindBySub(context.Background(), aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +164,7 @@ func TestPasswordResetHTTPRejectsPolicyViolationAsProblemDetails(t *testing.T) {
 		t.Fatalf("status=%d content-type=%q body=%s, want 422 problem password_policy with too_short",
 			weak.Code, weak.Header().Get("Content-Type"), weak.Body.String())
 	}
-	user, err := userRepo.FindBySub(context.Background(), "user-alice")
+	user, err := userRepo.FindBySub(context.Background(), aliceID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,9 +200,10 @@ func newPasswordResetHandler(
 	t *testing.T,
 ) (*echo.Echo, userports.UserRepository, *email_memory.NoopEmailSender, *passwords_argon2id.Argon2idPasswordHasher) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	historyRepo := passwordmemory.NewPasswordHistoryRepository()
-	tokenStore := passwordmemory.NewPasswordResetTokenStore(userRepo, historyRepo)
+	db := pgstore.DB(t)
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	historyRepo := &passwordpg.PasswordHistoryRepository{Pool: db}
+	tokenStore := passwordpg.NewPasswordResetTokenStore(db, idmanagement.UserWriterInTx)
 	sender := &email_memory.NoopEmailSender{}
 	hasher := testing_passwords.NewHasher()
 	hash, err := hasher.Hash("current-password-1")
@@ -205,18 +211,20 @@ func newPasswordResetHandler(
 		t.Fatal(err)
 	}
 	email := "alice@example.com"
-	now := time.Now().UTC()
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-alice", PreferredUsername: "alice", PasswordHash: hash,
+	now := pgtest.Now()
+	if err := userRepo.Save(context.Background(), &userdomain.User{
+		ID: aliceID, TenantID: pgstore.DefaultTenant, PreferredUsername: "alice", PasswordHash: hash,
 		Email: &email, EmailVerified: true, CreatedAt: now, UpdatedAt: now,
-	})
-	if err := historyRepo.Add(context.Background(), "user-alice", hash, now); err != nil {
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := historyRepo.Add(context.Background(), aliceID, hash, now); err != nil {
 		t.Fatal(err)
 	}
 	e := newModuleServer(&testing_server.Server{
 		Module: authentication.Module{
 			PasswordHasher: hasher, PasswordHistoryRepo: historyRepo,
-			PasswordResetTokenStore: tokenStore, TrustedDeviceRepo: trusteddevicememory.NewTrustedDeviceRepository(),
+			PasswordResetTokenStore: tokenStore, TrustedDeviceRepo: pgstore.NewTrustedDeviceRepository(t),
 			BreachedPasswordChecker: breaches_noop.NoopBreachedPasswordChecker{},
 		},
 		Routes: authentication.RouteDeps{UserRepo: userRepo, EmailSender: sender},
