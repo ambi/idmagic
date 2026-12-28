@@ -61,6 +61,9 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 	}
 	agent, err := tokenusecases.ResolveIssuableAgent(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo}, client.ClientID)
 	if err != nil {
+		if refusal := oauthusecases.RejectUnknownAgentKind(ctx, d.Emit, err, client.ClientID, grantType, time.Now().UTC()); refusal != nil {
+			return d, nil, refusal
+		}
 		return d, nil, err
 	}
 	var requestingAgentID string

@@ -177,6 +177,9 @@ func rejectLinkedAgent(ctx context.Context, deps AgentIssuanceDeps, grant worklo
 	}
 	agent, err := deps.AgentRepo.FindByID(ctx, grant.TenantID, grant.Link.AgentID)
 	if err != nil {
+		if refusal := rejectUnknownAgentKind(ctx, deps.Emit, err, grant.SubjectID(), string(spec.GrantJWTBearer), now); refusal != nil {
+			return "agent_requires_approval", refusal
+		}
 		return "agent_lookup_failed", err
 	}
 	if agent == nil || !agent.IsActive() {

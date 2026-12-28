@@ -64,7 +64,11 @@ func agentFromRow(row *Agent) (*agentdomain.Agent, error) {
 		killedAt := row.KilledAt.Time
 		a.KilledAt = &killedAt
 	}
-	return a, a.Validate()
+	err := a.Validate()
+	if !a.Kind.Valid() {
+		err = &agentdomain.UnknownStoredKindError{AgentID: a.ID, Kind: a.Kind, Cause: err}
+	}
+	return a, err
 }
 
 func (r *AgentRepository) ListAll(ctx context.Context, tenantID string) ([]*agentdomain.Agent, error) {

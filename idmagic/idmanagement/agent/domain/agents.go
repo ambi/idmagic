@@ -32,6 +32,16 @@ type Agent struct {
 	KilledAt     *time.Time            `json:"killed_at,omitempty"`
 }
 
+// UnknownStoredKindError は、保存済みの Agent に未対応の区分が入っていたことを示す。
+type UnknownStoredKindError struct {
+	AgentID string
+	Kind    idmdomain.AgentKind
+	Cause   error
+}
+
+func (e *UnknownStoredKindError) Error() string { return e.Cause.Error() }
+func (e *UnknownStoredKindError) Unwrap() error { return e.Cause }
+
 func (a Agent) Validate() error {
 	return spec.All(
 		spec.Required("ID", a.ID, spec.Chars(1, spec.LengthHandle)),

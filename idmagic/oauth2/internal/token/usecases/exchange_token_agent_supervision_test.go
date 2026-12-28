@@ -92,12 +92,22 @@ func TestExchangeTokenRejectsSupervisedWorkloadAgent(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-050-06: 承認を経て発行済みのトークンであっても、そこからの派生は unauthorized_client で拒否される。
 func TestExchangeTokenRejectsSupervisedSubjectAgent(t *testing.T) {
+	testExchangeTokenRejectsSubjectAgent(t, idmdomain.AgentKindSupervised)
+}
+
+//spec:covers EX-OAUTH2-050-03: トークン交換に関与する Agent の区分が未知なら unauthorized_client で拒否する。
+func TestExchangeTokenRejectsSubjectAgentWithUnknownStoredKind(t *testing.T) {
+	testExchangeTokenRejectsSubjectAgent(t, idmdomain.AgentKind("mystery"))
+}
+
+func testExchangeTokenRejectsSubjectAgent(t *testing.T, kind idmdomain.AgentKind) {
+	t.Helper()
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
 		"approved": {Active: true, Sub: "agent-bound-client", Scope: "read write", AgentID: pgstore.ID("agent_1")},
 	})
 	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
-	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_1"), "agent-bound-client", idmdomain.AgentKindSupervised)
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_1"), "agent-bound-client", kind)
 	deps.AgentRepo = agentRepo
 	var events []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
@@ -110,12 +120,22 @@ func TestExchangeTokenRejectsSupervisedSubjectAgent(t *testing.T) {
 
 //spec:covers EX-OAUTH2-050-01: 交換を行うクライアント自身が Supervised な Agent に束縛されているなら、利用者のトークンを代行する交換も unauthorized_client で拒否され、AgentApprovalRequired が残る。
 func TestExchangeTokenRejectsSupervisedActingClient(t *testing.T) {
+	testExchangeTokenRejectsActingClient(t, idmdomain.AgentKindSupervised)
+}
+
+//spec:covers EX-OAUTH2-050-03: トークン交換を要求するクライアントに束縛された Agent の区分が未知なら unauthorized_client で拒否する。
+func TestExchangeTokenRejectsActingClientWithUnknownStoredKind(t *testing.T) {
+	testExchangeTokenRejectsActingClient(t, idmdomain.AgentKind("mystery"))
+}
+
+func testExchangeTokenRejectsActingClient(t *testing.T, kind idmdomain.AgentKind) {
+	t.Helper()
 	issuer := &recordingIssuer{}
 	deps := newExchangeTokenDeps(t, issuer, map[string]*oauthports.IntrospectionResult{
 		"subj": {Active: true, Sub: pgstore.ID("user-1"), Scope: "read write"},
 	})
 	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
-	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_2"), "client", idmdomain.AgentKindSupervised)
+	seedSupervisionAgent(t, agentRepo, pgstore.ID("agent_2"), "client", kind)
 	deps.AgentRepo = agentRepo
 	var events []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { events = append(events, e) }
@@ -147,5 +167,32 @@ func TestExchangeTokenAllowsAutonomousAgents(t *testing.T) {
 	}
 	if issuer.calls != 1 {
 		t.Fatalf("expected one issuance, got %d", issuer.calls)
+	}
+}
+
+//spec:covers EX-OAUTH2-050-03: ワークロード認可グラントの対応先の区分が未知なら発行前に拒否する。
+func TestWorkloadGrantRejectsLinkedAgentWithUnknownStoredKind(t *testing.T) {
+	ctx := testing_tenant.Default(t.Context())
+	agentRepo := idmanagement.NewPostgresModule(pgstore.DB(t)).AgentRepo
+	agentID := pgstore.ID("agent_1")
+	seedSupervisionAgent(t, agentRepo, agentID, "", idmdomain.AgentKind("mystery"))
+	var events []spec.DomainEvent
+	reason, err := rejectLinkedAgent(ctx, AgentIssuanceDeps{
+		AgentRepo: agentRepo,
+		Emit:      func(e spec.DomainEvent) { events = append(events, e) },
+	}, workloaddomain.VerifiedWAG{
+		TenantID: kernel.DefaultTenantID,
+		Link:     workloaddomain.WAGAgentLink{AgentID: agentID},
+	}, time.Now().UTC())
+	oauthErr, ok := errors.AsType[*OAuthError](err)
+	if !ok || oauthErr.Code != "unauthorized_client" || reason != "agent_requires_approval" {
+		t.Fatalf("reason=%q err=%v, want unauthorized_client and agent_requires_approval", reason, err)
+	}
+	if len(events) != 1 {
+		t.Fatalf("got %d events, want one", len(events))
+	}
+	required, ok := events[0].(*oauthdomain.AgentApprovalRequired)
+	if !ok || required.AgentID != agentID || required.Kind != "mystery" {
+		t.Fatalf("unexpected approval event: %+v", events[0])
 	}
 }
