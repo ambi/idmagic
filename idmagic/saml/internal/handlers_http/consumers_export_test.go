@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/beevik/etree"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -61,14 +63,14 @@ func TestExportOutputsForSAMLConsumers(t *testing.T) {
 		sloURL      = "https://sp.example.com/logout"
 		relayState  = "https://sp.example.com/~alice/start page"
 	)
-	e, _, repo := newServerWithRepository(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+	e, _, repo := newServerWithRepository(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 	expectations := consumerExpectations{
 		IdPEntityID:  idpEntityID,
 		SPEntityID:   spEntityID,
 		ACSURL:       acsURL,
 		SLOURL:       sloURL,
 		RelayState:   relayState,
-		NameID:       "user-1",
+		NameID:       rows.ID("user-1"),
 		NameIDFormat: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", // newServerWithKeys の SP の登録
 		Certificate:  "signing-certificate.pem",
 		GeneratedAt:  time.Now().UTC().Format(time.RFC3339),
@@ -127,7 +129,7 @@ func TestExportOutputsForSAMLConsumers(t *testing.T) {
 	const logoutRequestID = "_logout-consumer"
 	expectations.LogoutRequestID = logoutRequestID
 	expectations.LogoutResponse = "logout-response.query"
-	logoutRequest := `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="` + logoutRequestID + `" Version="2.0" IssueInstant="` + time.Now().UTC().Format(time.RFC3339) + `" Destination="` + idpEntityID + `/saml/slo"><saml:Issuer>` + spEntityID + `</saml:Issuer><saml:NameID>user-1</saml:NameID></samlp:LogoutRequest>`
+	logoutRequest := `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="` + logoutRequestID + `" Version="2.0" IssueInstant="` + time.Now().UTC().Format(time.RFC3339) + `" Destination="` + idpEntityID + `/saml/slo"><saml:Issuer>` + spEntityID + `</saml:Issuer><saml:NameID>` + rows.ID("user-1") + `</saml:NameID></samlp:LogoutRequest>`
 	logout := samlContractRequest(e, http.MethodGet, "/saml/slo", url.Values{
 		"SAMLRequest": {samlContractEncoded(t, http.MethodGet, logoutRequest)},
 		"RelayState":  {relayState},

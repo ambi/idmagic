@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
+	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 
@@ -34,12 +34,10 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/saml"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
-	samlmemory "github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -57,8 +55,8 @@ import (
 // この形でなければ観測できない。
 func newServerWithKeyStore(t *testing.T) (*echo.Echo, signingkeys.KeyStore) {
 	t.Helper()
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID:      "https://sp.example.com",
 		ACSURLs:       []string{"https://sp.example.com/acs"},
 		SignAssertion: true,
@@ -66,14 +64,14 @@ func newServerWithKeyStore(t *testing.T) (*echo.Echo, signingkeys.KeyStore) {
 			Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",
 		}},
 	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), PreferredUsername: "alice"})
+	keyStore, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := newSamlServer(samlServer{
-		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver:    stubResolver{ctx: nil},
@@ -86,8 +84,8 @@ func newServerWithKeyStore(t *testing.T) (*echo.Echo, signingkeys.KeyStore) {
 // 通して確かめる。ここでは、Application の判断を受けた SAML が発行するか拒否するかを観測する。
 func newServerBehindAnApplication(t *testing.T, assign bool) (*echo.Echo, *[]spec.DomainEvent) {
 	t.Helper()
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID:      "https://sp.example.com",
 		ACSURLs:       []string{"https://sp.example.com/acs"},
 		SignAssertion: true,
@@ -95,27 +93,27 @@ func newServerBehindAnApplication(t *testing.T, assign bool) (*echo.Echo, *[]spe
 			Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",
 		}},
 	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice"})
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice"})
 
-	decision := appdomain.ApplicationAccessDecision{ApplicationID: "app-1", Reason: "subject not assigned to application"}
+	decision := appdomain.ApplicationAccessDecision{ApplicationID: rows.ID("app-1"), Reason: "subject not assigned to application"}
 	if assign {
-		decision = appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: "app-1"}
+		decision = appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: rows.ID("app-1")}
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	captured := &[]spec.DomainEvent{}
 	e := newSamlServer(samlServer{
 		Emit:             func(event spec.DomainEvent) { *captured = append(*captured, event) },
-		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
 		ApplicationGate:  fixedApplicationGate{decision: decision},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver: stubResolver{ctx: &authdomain.AuthenticationContext{
-			UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+			UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}},
 	})
 	return e, captured
@@ -337,11 +335,11 @@ func TestSamlDedicatedProfilePublishesItsOwnEndpointsAndSigningCredential(t *tes
 //
 //spec:covers EX-SAML-003-02: 存在しないプロファイル ID と、別テナントに属するプロファイル ID は、
 func TestSamlProfileEndpointsRefuseAnUnknownOrForeignProfileID(t *testing.T) {
-	e, repo := newProfileBoundServerWithRepository(t)
+	e, _ := newProfileBoundServerWithRepository(t)
 
 	const foreignProfileID = "foreign-profile"
-	if err := repo.SaveIDPProfile(context.Background(), &samldomain.SamlIdentityProviderProfile{
-		TenantID: "another-tenant", ProfileID: foreignProfileID,
+	if err := samlStores(t).ProfileRepo.SaveIDPProfile(context.Background(), &samldomain.SamlIdentityProviderProfile{
+		TenantID: rows.ID("another-tenant"), ProfileID: foreignProfileID,
 		Name: "Foreign", Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
@@ -386,7 +384,7 @@ func TestSamlProfileEndpointsRefuseAnUnknownOrForeignProfileID(t *testing.T) {
 //
 //spec:covers EX-SAML-006-02 / EX-SAML-007-01: entityID、ACS、Destination、対象者の割り当てのいずれかが
 func TestSamlSSOFailsClosedOnEveryInvalidRequestDimension(t *testing.T) {
-	authenticated := &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+	authenticated := &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 
 	for _, tc := range []struct {
 		name    string
@@ -475,7 +473,7 @@ func TestSamlSSOFailsClosedOnEveryInvalidRequestDimension(t *testing.T) {
 //spec:covers EX-SAML-006-03: AuthnRequest の解析または署名検証に失敗したら、SamlSignInRejected を発行して
 func TestSamlSSORejectsUnparsableAndUnverifiableAuthnRequests(t *testing.T) {
 	t.Run("the AuthnRequest does not parse", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 		// deflate として展開できないバイト列。SAMLRequest の形は満たすが中身が要求ではない。
 		recorder := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(base64.StdEncoding.EncodeToString([]byte("not a deflated AuthnRequest"))))
 		if recorder.Code != http.StatusBadRequest {
@@ -496,7 +494,7 @@ func TestSamlSSORejectsUnparsableAndUnverifiableAuthnRequests(t *testing.T) {
 		assertNoAssertionIssued(t, recorder)
 
 		// 対照: 検証を要求していない SP では、同じ署名の無い要求が発行に進む。
-		permissive, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+		permissive, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 		if !issuedAnAssertion(t, redirectSSO(t, permissive, authnRequestOptions{acsURL: "https://sp.example.com/acs"})) {
 			t.Fatal("対照で Assertion が発行されない")
 		}
@@ -511,7 +509,7 @@ func TestSamlSSORejectsUnparsableAndUnverifiableAuthnRequests(t *testing.T) {
 //
 //spec:covers EX-SAML-006-06: 同じテナント、SP、AuthnRequest ID の組み合わせに対する Assertion が発行済みなら、
 func TestSamlSSORefusesAReplayedAuthnRequestIDAndIssuesNoSecondAssertion(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	replayed := authnRequestRedirect(t, "https://sp.example.com", "https://sp.example.com/acs")
 	first := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(replayed))

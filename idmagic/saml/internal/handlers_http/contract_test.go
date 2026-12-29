@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -165,7 +167,7 @@ func TestSamlServiceProviderRegistrationHTTPContract(t *testing.T) {
 //verify:operation DeleteSamlIdentityProviderProfile: 非管理者への 403 Problem Details
 //verify:operation RegisterSamlServiceProvider: 非管理者への 403 Problem Details
 func TestSamlManagementHTTPContractsRefuseNonAdmin(t *testing.T) {
-	e, _, repo := newServerWithRepository(t, &authdomain.AuthenticationContext{UserID: "user-1"})
+	e, _, repo := newServerWithRepository(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")})
 	for _, test := range []struct{ method, path string }{
 		{http.MethodPost, "/api/admin/v1/saml/idp-profiles"},
 		{http.MethodPut, "/api/admin/v1/saml/idp-profiles/default"},
@@ -213,7 +215,7 @@ func TestSamlSSOBindingHTTPContracts(t *testing.T) {
 	for _, profile := range []string{"default", refusalProfileA} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			t.Run(profile+method, func(t *testing.T) {
-				e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+				e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 				path := "/saml/sso"
 				entityID := "https://idp.example/realms/default"
 				certificatePath := "/saml/signing-certificate.pem"
@@ -294,7 +296,7 @@ func TestSamlSLOBindingHTTPContracts(t *testing.T) {
 				if err := repo.Save(context.Background(), sp); err != nil {
 					t.Fatal(err)
 				}
-				xml := `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_logout-contract" Version="2.0" Destination="https://idp.example/realms/default` + path + `"><saml:Issuer>` + refusalSPEntityID + `</saml:Issuer><saml:NameID>user-1</saml:NameID></samlp:LogoutRequest>`
+				xml := `<samlp:LogoutRequest xmlns:samlp="urn:oasis:names:tc:SAML:2.0:protocol" xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_logout-contract" Version="2.0" Destination="https://idp.example/realms/default` + path + `"><saml:Issuer>` + refusalSPEntityID + `</saml:Issuer><saml:NameID>` + rows.ID("user-1") + `</saml:NameID></samlp:LogoutRequest>`
 				rec := samlContractRequest(e, method, path, url.Values{"SAMLRequest": {samlContractEncoded(t, method, xml)}, "RelayState": {"logout-relay"}})
 				if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Set-Cookie"), "Max-Age=0") {
 					t.Fatalf("logout status=%d headers=%v body=%s", rec.Code, rec.Header(), rec.Body.String())

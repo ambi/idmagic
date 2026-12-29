@@ -26,19 +26,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/saml"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
-	samlmemory "github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/beevik/etree"
@@ -81,27 +81,27 @@ func newProfileBoundServer(t *testing.T, reachableKeys bool) (*echo.Echo, *[]spe
 
 // newProfileBoundServerWithRepository は同じサーバーを、保存先を呼び出し側へ渡す形で組む。
 // 別テナントのプロファイルのような、HTTP からは作れない状態を置くために要る。
-func newProfileBoundServerWithRepository(t *testing.T) (*echo.Echo, *samlmemory.SamlServiceProviderRepository) {
+func newProfileBoundServerWithRepository(t *testing.T) (*echo.Echo, samlports.SamlServiceProviderRepository) {
 	t.Helper()
 	e, _, repo := newProfileBoundServerWith(t, true)
 	return e, repo
 }
 
-func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository) {
+func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[]spec.DomainEvent, samlports.SamlServiceProviderRepository) {
 	t.Helper()
 
-	memoryKeys, err := testing_keys.NewDefaultTenantKeyStore()
+	memoryKeys, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
+	spRepo := samlStores(t).SPRepo
 	for _, profileID := range []string{refusalProfileA, refusalProfileB} {
-		saveProvisionedProfile(t, spRepo, memoryKeys, &samldomain.SamlIdentityProviderProfile{
+		saveProvisionedProfile(t, samlStores(t).ProfileRepo, memoryKeys, &samldomain.SamlIdentityProviderProfile{
 			TenantID: tenancydomain.DefaultTenantID, ProfileID: profileID,
 			Name: profileID, Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
 		})
 	}
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		TenantID:      tenancydomain.DefaultTenantID,
 		EntityID:      refusalSPEntityID,
 		IDPProfileID:  refusalProfileA,
@@ -114,10 +114,10 @@ func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[
 		},
 	})
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), PreferredUsername: "alice"})
 
-	var keyStore signingports.KeyStore = memoryKeys
+	keyStore := memoryKeys
 	if !reachableKeys {
 		keyStore = unreachableKeyStore{KeyStore: memoryKeys}
 	}
@@ -126,12 +126,12 @@ func newProfileBoundServerWith(t *testing.T, reachableKeys bool) (*echo.Echo, *[
 	e := newSamlServer(samlServer{
 		Emit: func(event spec.DomainEvent) { *captured = append(*captured, event) },
 		Saml: saml.Module{
-			SPRepo: spRepo, ProfileRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore(),
+			SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore,
 		},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver: stubResolver{ctx: &authdomain.AuthenticationContext{
-			UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+			UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}},
 	})
 	return e, captured, spRepo

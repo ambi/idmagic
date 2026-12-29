@@ -10,10 +10,8 @@ import (
 	"time"
 
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
-	samlmemory "github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -24,11 +22,11 @@ import (
 //spec:covers REQ-SAML-004, REQ-SIGNINGKEYS-016: 管理者が作った追加の IdP プロファイルは、最初の署名の前から作成時に作った鍵の証明書をメタデータに公開し、鍵を作れなければ 503 key_store_unavailable で拒否してプロファイルを作らない。
 func TestIDPProfileCreationProvisionsItsSigningKey(t *testing.T) {
 	t.Run("created profile publishes the key made at creation", func(t *testing.T) {
-		keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+		keyStore, err := newTenantKeyStore(t)
 		if err != nil {
 			t.Fatal(err)
 		}
-		e := newAdminServerWithKeys(t, samlmemory.NewSamlServiceProviderRepository(), keyStore)
+		e := newAdminServerWithKeys(t, samlStores(t).SPRepo, keyStore)
 		created := createIDPProfile(t, e, "Partner", samldomain.IDPProfileModeDedicated)
 
 		profileKeys := signingports.WithKeyScope(signingports.WithKeyUsage(
@@ -48,11 +46,11 @@ func TestIDPProfileCreationProvisionsItsSigningKey(t *testing.T) {
 	})
 
 	t.Run("provider failure leaves no profile", func(t *testing.T) {
-		keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+		keyStore, err := newTenantKeyStore(t)
 		if err != nil {
 			t.Fatal(err)
 		}
-		e := newAdminServerWithKeys(t, samlmemory.NewSamlServiceProviderRepository(), failingProvision{KeyStore: keyStore})
+		e := newAdminServerWithKeys(t, samlStores(t).SPRepo, failingProvision{KeyStore: keyStore})
 		samlContractProblem(t, doAdminJSON(e, http.MethodPost, "/api/admin/v1/saml/idp-profiles", `{"name":"Partner","mode":"shared"}`),
 			http.StatusServiceUnavailable, "key_store_unavailable")
 		profiles := samlContractJSON(t, get(e, "/api/admin/v1/saml/idp-profiles"), http.StatusOK)["profiles"].([]any)
