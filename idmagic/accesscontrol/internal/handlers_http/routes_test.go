@@ -13,8 +13,10 @@ import (
 	"testing"
 	"time"
 
+	accessinternalports "github.com/ambi/idmagic/idmagic/accesscontrol/internal/ports"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
-	authorizationmemory "github.com/ambi/idmagic/idmagic/accesscontrol/internal/db_memory"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -40,7 +42,7 @@ func (f *fakeAuthnResolver) Resolve(context.Context, authdomain.Headers) (*authd
 func actor(sub string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: "acme", Roles: roles,
+		ID: rows.ID(sub), PreferredUsername: sub, TenantID: rows.ID("acme"), Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -50,31 +52,37 @@ func actor(sub string, roles []string) *userdomain.User {
 func activeAgent(id string) *agentdomain.Agent {
 	now := time.Now().UTC()
 	return &agentdomain.Agent{
-		ID: id, TenantID: "acme", Name: id, Kind: idmdomain.AgentKindAutonomous,
-		OwnerUserID: "admin", Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+		ID: id, TenantID: rows.ID("acme"), Name: id, Kind: idmdomain.AgentKindAutonomous,
+		OwnerUserID: rows.ID("admin"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}
 }
 
 // newServer は利用者と Agent を置いて組み立てたサーバーを返す。
 func newServer(t *testing.T, user *userdomain.User, agents ...*agentdomain.Agent) *echo.Echo {
 	t.Helper()
-	return newServerOn(t, authorizationmemory.NewStore(), user, agents...)
+	return newServerOn(t, accesscontrol.NewPostgresModule(rows.Isolated(t)).TupleRepo, user, agents...)
 }
 
 // newServerOn は割当の保管庫を共有するサーバーを組み立てる。拒否された書き込みが保管庫に
 // 何も残さないことを、別の利用者のサーバーから読み直して確かめるために使う。
-func newServerOn(t *testing.T, store *authorizationmemory.Store, user *userdomain.User, agents ...*agentdomain.Agent) *echo.Echo {
+func newServerOn(t *testing.T, store accessinternalports.RelationTupleRepository, user *userdomain.User, agents ...*agentdomain.Agent) *echo.Echo {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), user)
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	// Agent の所有者は、行為者と別に置く。
+	owner := actor("admin", []string{"admin"})
+	for _, u := range []*userdomain.User{owner, user} {
+		if err := userRepo.Save(context.Background(), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agentRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
 	for _, agent := range agents {
 		if err := agentRepo.Save(context.Background(), agent); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return newAccessControlServer(t, accessControlServer{
-		Module:       accesscontrol.Module{TupleRepo: authorizationmemory.NewRelationTupleRepository(store)},
+		Module:       accesscontrol.Module{TupleRepo: store},
 		IdManagement: idmanagement.Module{UserRepo: userRepo, AgentRepo: agentRepo},
 		Actor:        user,
 	})
@@ -112,10 +120,10 @@ const assignmentsPath = realmPrefix + "/api/admin/v1/mcp-assignments"
 //verify:operation ListMcpAssignments: 保存した割当を一覧できることを確認する。
 //verify:operation CheckMcpAssignment: 許可と取消後の拒否の応答を確認する。
 func TestMcpAssignmentAdminRoutes(t *testing.T) {
-	e := newServer(t, actor("admin", []string{"admin"}), activeAgent("reader"))
+	e := newServer(t, actor("admin", []string{"admin"}), activeAgent(rows.ID("reader")))
 	assignment := map[string]any{
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
-		"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": "reader",
+		"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": rows.ID("reader"),
 	}
 	expect := func(rec *httptest.ResponseRecorder, status int) {
 		t.Helper()
@@ -175,12 +183,12 @@ func TestMcpAssignmentAdminRoutes(t *testing.T) {
 //spec:covers EX-AUTHORIZATION-020-01: 拒否された書き込みは、同じ保管庫を読む管理者の一覧に 1 件も現れない。
 //spec:covers EX-AUTHORIZATION-020-02: 一覧と確認の拒否は、割当も判定も応答に載せない。
 func TestMcpAssignmentRoutesRequireAnAdministrator(t *testing.T) {
-	store := authorizationmemory.NewStore()
-	member := newServerOn(t, store, actor("member", nil), activeAgent("reader"))
-	admin := newServerOn(t, store, actor("admin", []string{"admin"}), activeAgent("reader"))
+	store := accesscontrol.NewPostgresModule(rows.Isolated(t)).TupleRepo
+	member := newServerOn(t, store, actor("member", nil), activeAgent(rows.ID("reader")))
+	admin := newServerOn(t, store, actor("admin", []string{"admin"}), activeAgent(rows.ID("reader")))
 	assignment := map[string]any{
 		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
-		"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": "reader",
+		"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": rows.ID("reader"),
 	}
 	for _, rec := range []*httptest.ResponseRecorder{
 		get(t, member, assignmentsPath),
@@ -234,9 +242,9 @@ func linkCursor(t *testing.T, rec *httptest.ResponseRecorder, rel string) string
 
 //spec:covers REQ-AUTHORIZATION-012: 割当の一覧は辞書順のキーセットでページングし、前後は Link の署名付きカーソルで辿り、絞り込みを変えたカーソルは拒否する。
 func TestMcpAssignmentListPaginatesThroughLinkCursors(t *testing.T) {
-	e := newServer(t, actor("admin", []string{"admin"}), activeAgent("a1"), activeAgent("a2"), activeAgent("a3"))
+	e := newServer(t, actor("admin", []string{"admin"}), activeAgent(agentA1), activeAgent(agentA2), activeAgent(agentA3))
 	var writes []any
-	for _, id := range []string{"a1", "a2", "a3"} {
+	for _, id := range []string{agentA1, agentA2, agentA3} {
 		writes = append(writes, map[string]any{
 			"resource_type": spec.ResourceTypeMcpOperation, "resource_id": "connection-1",
 			"relation": spec.RelationMcpUse, "subject_type": "agent", "subject_id": id,
@@ -257,7 +265,7 @@ func TestMcpAssignmentListPaginatesThroughLinkCursors(t *testing.T) {
 		cursors = append(cursors, linkCursor(t, rec, "next"))
 		listURL = assignmentsPath + "?limit=1&cursor=" + url.QueryEscape(cursors[len(cursors)-1])
 	}
-	if got := slices.Concat(pages...); !slices.Equal(got, []string{"agent:a1", "agent:a2", "agent:a3"}) {
+	if got := slices.Concat(pages...); !slices.Equal(got, []string{"agent:" + agentA1, "agent:" + agentA2, "agent:" + agentA3}) {
 		t.Fatalf("pages=%v, want three single pages in dictionary order", pages)
 	}
 	if cursors[0] == "" || cursors[1] == "" || cursors[2] != "" {

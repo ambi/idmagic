@@ -7,13 +7,15 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
 )
 
 func TestAdminRolePoliciesOmitInternalDocReferences(t *testing.T) {
-	e := newRolePolicyServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
+	e := newRolePolicyServer(t, keyAdminUser("admin", rows.ID("acme"), []string{"admin"}))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -51,7 +53,7 @@ func TestAdminRolePoliciesOmitInternalDocReferences(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-004-02: admin でも system_admin でもない主体のロールポリシー一覧は
 func TestAdminRolePoliciesRequireAdminRole(t *testing.T) {
-	e := newRolePolicyServer(t, keyAdminUser("plain", "acme", nil))
+	e := newRolePolicyServer(t, keyAdminUser("plain", rows.ID("acme"), nil))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -64,7 +66,7 @@ func TestAdminRolePoliciesRequireAdminRole(t *testing.T) {
 }
 
 func TestAdminRolePoliciesHideSystemAdminPermissionsFromAdmin(t *testing.T) {
-	e := newRolePolicyServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
+	e := newRolePolicyServer(t, keyAdminUser("admin", rows.ID("acme"), []string{"admin"}))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -139,7 +141,7 @@ func hasAdminRolePermission(roles []accesscontrol.AdminRolePolicyResponse, roleN
 //
 //spec:covers EX-OAUTH2-004-01: 認証済みの管理者が受け取るロールポリシー一覧には、参照可能なロールと、
 func TestAdminRolePoliciesListVisibleRolesPermissionsAndInterfaces(t *testing.T) {
-	e := newRolePolicyServer(t, keyAdminUser("admin", "acme", []string{"admin"}))
+	e := newRolePolicyServer(t, keyAdminUser("admin", rows.ID("acme"), []string{"admin"}))
 	rec := getAdminRolePolicies(e, "/realms/acme/api/admin/v1/policy/roles")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())

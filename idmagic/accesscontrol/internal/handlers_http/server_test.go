@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
@@ -36,13 +38,13 @@ type accessControlServer struct {
 // 経路だけを載せたサーバーを返す。テナントは default、acme、globex を持つ。
 func newAccessControlServer(t *testing.T, s accessControlServer) *echo.Echo {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule()
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
 	for id, realm := range map[string]string{
-		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, "acme": "acme", "globex": "globex",
+		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, rows.ID("acme"): "acme", rows.ID("globex"): "globex",
 	} {
 		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
 			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive,
-			CreatedAt: time.Now().UTC(),
+			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +82,7 @@ func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
 // newRolePolicyServer は、user だけを置いた、管理ロールの一覧を読むためのサーバーを返す。
 func newRolePolicyServer(t *testing.T, user *userdomain.User) *echo.Echo {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if err := users.Save(context.Background(), user); err != nil {
 		t.Fatal(err)
 	}

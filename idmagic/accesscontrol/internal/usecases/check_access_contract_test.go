@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	accessdomain "github.com/ambi/idmagic/idmagic/accesscontrol/internal/domain"
 	accessinternalports "github.com/ambi/idmagic/idmagic/accesscontrol/internal/ports"
 	accesscontrolusecases "github.com/ambi/idmagic/idmagic/accesscontrol/internal/usecases"
@@ -68,7 +70,7 @@ func TestCheckAccessActorChainDecisionTable(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newBareHarness()
+			h := newBareHarness(t)
 			h.deps.Principals = tc.status
 			h.assign(t, tenantID, assignment("user", "alice"))
 			if tc.agentHeld {
@@ -92,7 +94,7 @@ func TestDelegatedAccessRequiresTheAssignmentOnEveryActor(t *testing.T) {
 	subjects := []accessdomain.SubjectRef{{Type: "user", ID: "alice"}, {Type: "agent", ID: "first"}, {Type: "agent", ID: "second"}}
 	for mask := range 8 {
 		t.Run(fmt.Sprintf("holders=%03b", mask), func(t *testing.T) {
-			h := newBareHarness()
+			h := newBareHarness(t)
 			for i, subject := range subjects {
 				if mask&(1<<i) != 0 {
 					h.assign(t, tenantID, assignment(subject.Type, subject.ID))
@@ -113,7 +115,7 @@ func TestDelegatedAccessRequiresTheAssignmentOnEveryActor(t *testing.T) {
 //spec:covers AUTHZEN-FGA-EVALUATION: 判定は {subject, action, resource, context} の評価に載り、割当の成否は context の事実として渡る。
 //spec:covers AUTHZEN-FGA-ACTOR-CHAIN: 代行チェーンは context に載り、各段の種別、識別子、有効性が分かれて表れる。
 func TestCheckAccessHandsTheFactsToTheEvaluator(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.deps.Principals = statusStub{inactive: map[string]bool{"agent:retired": true}}
 	recorder := &recordingAuthorizer{}
 	h.deps.Authorizer = recorder
@@ -145,7 +147,7 @@ func TestCheckAccessHandsTheFactsToTheEvaluator(t *testing.T) {
 //spec:covers AUTHZEN-FGA-FAIL-CLOSED: 事実の欠落、ストアの障害、評価器の不在はどれも許可へ退避しない。
 func TestCheckAccessFailsClosed(t *testing.T) {
 	t.Run("a denial names the rule that refused it", func(t *testing.T) {
-		h := newBareHarness()
+		h := newBareHarness(t)
 		h.assign(t, tenantID, assignment("user", "alice"))
 		input := checkInput()
 		input.Subject = accessdomain.SubjectRef{Type: "user", ID: "mallory"}
@@ -155,7 +157,7 @@ func TestCheckAccessFailsClosed(t *testing.T) {
 		}
 	})
 	t.Run("a store failure is an error, not a permit", func(t *testing.T) {
-		h := newBareHarness()
+		h := newBareHarness(t)
 		h.assign(t, tenantID, assignment("user", "alice"))
 		h.deps.Tuples = failingTuples{RelationTupleRepository: h.deps.Tuples}
 		result, err := accesscontrolusecases.CheckAccess(context.Background(), h.deps, checkInput(), now)
@@ -164,7 +166,7 @@ func TestCheckAccessFailsClosed(t *testing.T) {
 		}
 	})
 	t.Run("a missing evaluator is an error, not a permit", func(t *testing.T) {
-		h := newBareHarness()
+		h := newBareHarness(t)
 		h.deps.Authorizer = nil
 		if _, err := accesscontrolusecases.CheckAccess(context.Background(), h.deps, checkInput(), now); !errors.Is(err, accesscontrolusecases.ErrAuthorizerUnavailable) {
 			t.Fatalf("err=%v, want %v", err, accesscontrolusecases.ErrAuthorizerUnavailable)
@@ -186,14 +188,14 @@ func TestCheckAccessFailsClosed(t *testing.T) {
 //spec:covers EX-AUTHORIZATION-006-01: 別テナントに同じ接続先、関係、主体の割当があっても、自テナントの判定は不許可になる。
 //spec:covers EX-AUTHORIZATION-006-02: 同じ識別子を渡しても、対象のテナントは呼び出し元で解決したものから変わらない。
 func TestCheckAccessReadsOnlyTheCallersTenant(t *testing.T) {
-	h := newBareHarness()
-	h.assign(t, "tenant-b", assignment("user", "alice"))
+	h := newBareHarness(t)
+	h.assign(t, rows.ID("tenant-b"), assignment("user", "alice"))
 	result, err := accesscontrolusecases.CheckAccess(context.Background(), h.deps, checkInput(), now)
 	if err != nil || result.Permitted {
 		t.Fatalf("result=%+v err=%v, want a denial in tenant-a", result, err)
 	}
 	other := checkInput()
-	other.TenantID = "tenant-b"
+	other.TenantID = rows.ID("tenant-b")
 	if result, err := accesscontrolusecases.CheckAccess(context.Background(), h.deps, other, now); err != nil || !result.Permitted {
 		t.Fatalf("result=%+v err=%v, want the assignment to permit in its own tenant", result, err)
 	}
@@ -202,7 +204,7 @@ func TestCheckAccessReadsOnlyTheCallersTenant(t *testing.T) {
 //spec:covers REQ-AUTHORIZATION-009: 判定の監査は識別子を写さない要約だけを残す。
 //spec:covers EX-AUTHORIZATION-009-01: 監査イベントは型、関係、許否、定義のバージョン、経路、拒否理由、段数を持ち、識別子は直列化した本文のどこにも現れない。
 func TestCheckAccessAuditKeepsNoIdentifiers(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.assign(t, tenantID, assignment("user", "alice"))
 	input := checkInput(accesscontrolusecases.Actor{Type: "agent", ID: "researcher"})
 	if _, err := accesscontrolusecases.CheckAccess(context.Background(), h.deps, input, now); err != nil {
@@ -230,7 +232,7 @@ func TestCheckAccessAuditKeepsNoIdentifiers(t *testing.T) {
 			t.Fatalf("the audit event copies %q: %s", identifier, encoded)
 		}
 	}
-	if accesscontrolusecases.ResourceIDDigest("tenant-b", connection) == evaluated.ResourceIDDigest {
+	if accesscontrolusecases.ResourceIDDigest(rows.ID("tenant-b"), connection) == evaluated.ResourceIDDigest {
 		t.Fatal("the digest must not correlate across tenants")
 	}
 }
@@ -238,7 +240,7 @@ func TestCheckAccessAuditKeepsNoIdentifiers(t *testing.T) {
 //spec:covers REQ-AUTHORIZATION-002: 差分は一度に適用され、不正な組を含む差分は 1 件も適用しない。
 //spec:covers EX-AUTHORIZATION-002-01: 追加と削除を含む差分が一度に適用され、既にある組の再追加は冪等で、整合トークンが返る。
 func TestWriteRelationTuplesAppliesTheDiffAtOnce(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	first := h.assign(t, tenantID, assignment("user", "alice"), assignment("agent", "researcher"))
 	outcome, err := accesscontrolusecases.WriteRelationTuples(context.Background(), h.deps, tenantID, accessinternalports.TupleWrite{
 		Writes:  []accessdomain.RelationTuple{assignment("user", "alice"), assignment("user", "bob")},
@@ -288,7 +290,7 @@ func TestWriteRelationTuplesRejectsTheWholeDiff(t *testing.T) {
 		"追加と削除の重なり":  {Writes: []accessdomain.RelationTuple{assignment("user", "bob")}, Deletes: []accessdomain.RelationTuple{assignment("user", "bob")}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			h := newBareHarness()
+			h := newBareHarness(t)
 			if _, err := accesscontrolusecases.WriteRelationTuples(context.Background(), h.deps, tenantID, write, now); !errors.Is(err, accessdomain.ErrTupleInvalid) {
 				t.Fatalf("err=%v, want %v", err, accessdomain.ErrTupleInvalid)
 			}
