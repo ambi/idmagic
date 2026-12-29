@@ -39,7 +39,7 @@ func get(t *testing.T, s *stack.Stack, path string) *httptest.ResponseRecorder {
 // いなければ echo は 404 を返すので、404 でないことがその入口に届いた証拠になる。
 // 具体例そのものはそれを名指すテストが確かめるので、ここでは到達可能性だけを固定する。
 func TestAuthorizationCodeAndAccountApiComposeIntoOneStack(t *testing.T) {
-	s := stack.New(t,
+	s := stack.NewPostgres(t,
 		stack.WithAuthorizationCodeFlow(),
 		stack.WithTokenIssuance(),
 		stack.WithAccountApi())
@@ -70,7 +70,7 @@ func TestAuthorizationCodeAndAccountApiComposeIntoOneStack(t *testing.T) {
 // 観測は `/introspect` に置く。管理 API の入口は `ApiTokens` module 側の照合を通るので、
 // overlay を外しても落ちない。組み立ての違いは、それが効く入口でしか読めない。
 func TestApiTokenIntrospectionSeesTheRevocationRecord(t *testing.T) {
-	s := stack.New(t, stack.WithApiTokens(), stack.WithOAuth2Clients(), stack.WithTokenIssuance())
+	s := stack.NewPostgres(t, stack.WithApiTokens(), stack.WithOAuth2Clients(), stack.WithTokenIssuance())
 	token, metadata := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeUsersRead)
 
 	// 失効させる前は active に見える。これが無いと、常に false を返す配線と区別できない。
@@ -108,7 +108,7 @@ func TestEachOptionThatNeedsConsentsWiresItOnItsOwn(t *testing.T) {
 		{"WithAccountApi", stack.WithAccountApi()},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
-			if s := stack.New(t, entry.option); s.Consents == nil {
+			if s := stack.NewPostgres(t, entry.option); s.Consents == nil {
 				t.Fatalf("%s だけでは同意の保存先が配線されない", entry.name)
 			}
 		})
@@ -182,7 +182,7 @@ func TestBrowserDrivesBothSidesOfSignIn(t *testing.T) {
 	// 上限に達しているのはこの送信元 IP だけである。名乗った IP が要求として届いて
 	// いなければ、最後の 429 は起きない。駆動部が連なりを組み立てていることは、
 	// ここでしか読めない。
-	s := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(5, 100),
+	s := stack.NewPostgres(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(5, 100),
 		stack.WithEndpointRateLimitReached("login", clientIP))
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	const verifier = "testing-stack-sign-in-driver-pkce-verifier-01234567"
@@ -205,7 +205,7 @@ func TestBrowserDrivesBothSidesOfSignIn(t *testing.T) {
 	}
 
 	// 成立する側。失敗の計数はアカウント単位に残るので、別のスタックで踏む。
-	allowed := stack.New(t, stack.WithBrowserFlow())
+	allowed := stack.NewPostgres(t, stack.WithBrowserFlow())
 	fresh := allowed.Browser(t, tenancydomain.DefaultRealm)
 	_ = fresh.Authorize(t, stack.AuthorizationQuery(verifier, nil)).Body.Close()
 	if status, body := fresh.SignInAttempt(t, "user", stack.UserPassword, "198.51.100.4"); status != http.StatusOK {

@@ -17,6 +17,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -24,7 +25,7 @@ const userRevocationRefreshToken = "user-revocation-refresh-token"
 
 func newUserRevocationStack(t *testing.T) *stack.Stack {
 	t.Helper()
-	return stack.New(t, stack.WithBrowserFlow(), stack.WithApiTokens(), stack.WithAgentRevocation())
+	return stack.NewPostgres(t, stack.WithBrowserFlow(), stack.WithApiTokens(), stack.WithAgentRevocation())
 }
 
 // userToken は Web アプリへ発行した User のアクセストークンである。失効の判定の主題は発行の
@@ -46,8 +47,8 @@ func userToken(t *testing.T, s *stack.Stack) string {
 func seedUserRefreshToken(t *testing.T, s *stack.Stack, issuedAt time.Time) {
 	t.Helper()
 	if err := s.Refresh.Save(s.RealmContext(t, "default"), &oauthdomain.RefreshTokenRecord{
-		ID: "refresh-1", TenantID: tenancydomain.DefaultTenantID, Hash: oauthdomain.HashRefreshToken(userRevocationRefreshToken),
-		FamilyID: "family-1", ClientID: stack.BrowserClientID, UserID: stack.UserID, Scopes: []string{"openid"},
+		ID: rows.ID("user-revocation-refresh"), TenantID: tenancydomain.DefaultTenantID, Hash: oauthdomain.HashRefreshToken(userRevocationRefreshToken),
+		FamilyID: rows.ID("user-revocation-family"), ClientID: stack.BrowserClientID, UserID: stack.UserID, Scopes: []string{"openid"},
 		IssuedAt: issuedAt, ExpiresAt: issuedAt.Add(time.Hour), AbsoluteExpiresAt: issuedAt.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -131,7 +132,7 @@ func TestDeletedUserTokenIsInactive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{Client: client, Sub: "user-that-never-existed", Scopes: []string{"openid"}})
+	token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{Client: client, Sub: rows.ID("user-that-never-existed"), Scopes: []string{"openid"}})
 	if err != nil {
 		t.Fatal(err)
 	}

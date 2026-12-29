@@ -263,10 +263,12 @@ func WithOAuth2Clients() Option {
 		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
 			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
 				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, ResourceServerClientID), ClientSecretHash: &secretHash,
-				ClientType:              spec.ClientConfidential,
-				TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-				GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-				CreatedAt:               now, UpdatedAt: now,
+				ClientType:               spec.ClientConfidential,
+				TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
+				GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
+				IDTokenSignedResponseAlg: signingdomain.SigAlgRS256,
+				FapiProfile:              oauthdomain.FapiNone,
+				CreatedAt:                now, UpdatedAt: now,
 			}); err != nil {
 				b.t.Fatalf("seed resource server client for %s: %v", tenantID, err)
 			}
@@ -434,7 +436,7 @@ func WithCrossAppAccess() Option {
 // 通ることで示す。
 func WithLoginThrottle(accountFailures, ipFailures int) Option {
 	return func(b *builder) {
-		b.deps.Authentication.LoginAttemptThrottle = authentication.NewMemoryModule(b.stack.Users).NewLoginAttemptThrottle(
+		b.deps.Authentication.LoginAttemptThrottle = b.authnStores().NewLoginAttemptThrottle(
 			sessionports.LoginThrottleConfigs{
 				Account: sessionports.LoginThrottleConfig{
 					MaxFailures: accountFailures, WindowSeconds: 900, LockoutSeconds: 900,
@@ -521,7 +523,12 @@ func WithIdempotency() Option {
 // 有効に見える。入口を通すことに意味があるのは、入口の組み立てが製品と同じときだけである。
 func WithApiTokens() Option {
 	return func(b *builder) {
-		repo := apitoken.NewRepository()
+		var repo apitokenports.Repository
+		if b.db != nil {
+			repo = apitoken.NewPostgresModule(b.db).Repo
+		} else {
+			repo = apitoken.NewRepository()
+		}
 		b.stack.ApiTokens = repo
 		b.stack.apiTokens = apitoken.New(repo,
 			apitoken.WithTokenIssuer(b.stack.Signer),
@@ -563,10 +570,17 @@ func WithAccountApi() Option {
 // 発行済みトークンを無効と判定する。エポックの保存先が nil だと反応器は何もしない。
 func WithAgentRevocation() Option {
 	return func(b *builder) {
-		idmModule := idmanagement.NewMemoryModule()
+		var idmModule idmanagement.Module
+		if b.db != nil {
+			idmModule = idmanagement.NewPostgresModule(b.db)
+			b.stack.WorkloadIdentity = workloadidentity.NewPostgresModule(b.db)
+			b.stack.SharedSignals = sharedsignals.NewPostgresModule(b.db)
+		} else {
+			idmModule = idmanagement.NewMemoryModule()
+			b.stack.WorkloadIdentity = workloadidentity.NewMemoryModule()
+			b.stack.SharedSignals = sharedsignals.NewMemoryModule()
+		}
 		b.stack.Agents = idmModule.AgentRepo
-		b.stack.WorkloadIdentity = workloadidentity.NewMemoryModule()
-		b.stack.SharedSignals = sharedsignals.NewMemoryModule()
 		b.stack.RevocationEpochs = b.stack.SharedSignals.RevocationEpochRepo
 		b.stack.UserRevocationEpochs = b.stack.SharedSignals.UserRevocationEpochRepo
 		b.deps.IdManagement.AgentRepo = b.stack.Agents
@@ -709,7 +723,8 @@ func New(t *testing.T, options ...Option) *Stack {
 	return newStack(t, nil, options...)
 }
 
-// NewPostgres はテナントと利用者に加え、default レルムでのブラウザー認可とトークン発行を PostgreSQL に接続する。
+// NewPostgres はテナントと利用者に加え、default レルムでのブラウザー認可、ログイン制限、
+// OAuth2 トークンの発行、API トークン、および Agent と利用者の失効を PostgreSQL に接続する。
 // スタックごとに専用のデータベースを作るので、同じパッケージのテストを並行して実行できる。
 func NewPostgres(t *testing.T, options ...Option) *Stack {
 	t.Helper()
