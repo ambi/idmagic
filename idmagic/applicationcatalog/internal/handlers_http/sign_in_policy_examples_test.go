@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -87,7 +89,7 @@ func TestUpdateAppSignInPolicyRefusesANonAdmin(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", rows.ID("regular"))
 	request.AddCookie(cookie)
 	refused := httptest.NewRecorder()
 	e.ServeHTTP(refused, request)

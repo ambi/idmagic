@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -24,14 +26,11 @@ import (
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	"github.com/ambi/idmagic/idmagic/saml"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 )
 
 type secretExampleFixture struct {
@@ -50,38 +49,39 @@ func newSecretExampleFixture(t *testing.T) *secretExampleFixture {
 
 func newSecretExampleFixtureWithQuota(t *testing.T, quota tenantports.QuotaRepository) *secretExampleFixture {
 	t.Helper()
-	return newSecretExampleFixtureWithPolicy(t, quota, newCatalogSignInPolicyModule())
+	return newSecretExampleFixtureWithPolicy(t, quota, newCatalogSignInPolicyModule(t))
 }
 
 func newSecretExampleFixtureWithPolicy(t *testing.T, quota tenantports.QuotaRepository, policies signinpolicy.Module) *secretExampleFixture {
 	t.Helper()
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmModule(t).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenants(t)
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
+		DisplayName: "Default", CreatedAt: now, UpdatedAt: now,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	clients := oauth2.NewMemoryModule().ClientRepo
-	state := oauth2.NewMemoryModule()
+	clients := oauth2Module(t).ClientRepo
+	state := oauth2Module(t)
 	state.ClientRepo = clients
 	events := &[]spec.DomainEvent{}
-	e := newCatalogServer(catalogServer{
+	e := newCatalogServer(t, catalogServer{
 		Emit:        func(event spec.DomainEvent) { *events = append(*events, event) },
 		TenantRepo:  tenants,
-		Application: newCatalogApplicationModule(), SignInPolicy: policies,
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		WsFederation: wsfederation.NewMemoryModule(),
+		Application: newCatalogApplicationModule(t), SignInPolicy: policies,
+		Saml:         samlModule(t),
+		WsFederation: wsfedModule(t),
 		OAuth2:       state,
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule(t).GroupRepo},
 		QuotaRepo:    quota,
 	})
 	csrf, cookie := appCSRF(t, e)

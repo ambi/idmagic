@@ -10,6 +10,8 @@ import (
 	"reflect"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -70,7 +72,7 @@ func TestAdminListsTheIntegrationTemplateCatalog(t *testing.T) {
 	}
 
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/application-templates", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", rows.ID("regular"))
 	request.AddCookie(cookie)
 	refused := httptest.NewRecorder()
 	e.ServeHTTP(refused, request)

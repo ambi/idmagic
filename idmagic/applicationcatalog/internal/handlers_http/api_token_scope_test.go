@@ -17,6 +17,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -27,28 +29,27 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	"github.com/ambi/idmagic/idmagic/saml"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 )
 
-const (
-	tokenStackIssuer = "http://idp.test"
-	tokenAdminID     = "admin-1"
-	tokenUserID      = "user-1"
+const tokenStackIssuer = "http://idp.test"
+
+var (
+	tokenAdminID = rows.ID("admin-1")
+	tokenUserID  = rows.ID("user-1")
 	// tokenOtherTenantID は、別テナントの主体を置くテナントである。
-	tokenOtherTenantID = "other"
+	tokenOtherTenantID = rows.ID("other-tenant")
 )
 
 // assignedApplicationID と unassignedApplicationID は、seedAssignedApplication が置く 2 つの
 // Application である。「自分のものだけが返る」は、返らないものが存在しなければ観測できない。
-const (
-	assignedApplicationID   = "mine"
-	unassignedApplicationID = "not-mine"
+var (
+	assignedApplicationID   = rows.ID("mine")
+	unassignedApplicationID = rows.ID("not-mine")
 )
 
 // tokenStack は、カタログの経路と、API アクセストークンの記録と、観測する保存先を持つ。
@@ -68,7 +69,7 @@ func newTokenStack(t *testing.T) *tokenStack {
 	identities.AddPrincipal(tokenAdminID, tenancydomain.DefaultTenantID, "admin")
 	// アカウント API は、トークンの宛先に要求先レルムの発行者識別子を求める。
 	identities.UseAudience(tokenStackIssuer + "/realms/" + tenancydomain.DefaultRealm)
-	idm := idmanagement.NewMemoryModule()
+	idm := idmModule(t)
 	now := time.Now().UTC()
 	// アカウント API はトークンの主体を IdManagement の利用者として引き直すので、トークンの
 	// 主体も利用者として置く。
@@ -82,19 +83,19 @@ func newTokenStack(t *testing.T) *tokenStack {
 	}
 	stack := &tokenStack{
 		identities:   identities,
-		applications: application.NewMemoryModule(),
-		policies:     signinpolicy.NewMemoryModule(),
+		applications: applications(t),
+		policies:     signInPolicies(t),
 		users:        idm.UserRepo,
 		groups:       idm.GroupRepo,
 		events:       &recordedEvents{},
 	}
-	stack.e = newCatalogServer(catalogServer{
+	stack.e = newCatalogServer(t, catalogServer{
 		Issuer: tokenStackIssuer, Emit: stack.events.record,
 		Application:  stack.applications,
 		SignInPolicy: stack.policies,
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation: wsfederation.NewMemoryModule(),
+		Saml:         samlModule(t),
+		OAuth2:       oauth2.Module{ClientRepo: oauth2Module(t).ClientRepo},
+		WsFederation: wsfedModule(t),
 		IdManagement: idmanagement.Module{UserRepo: idm.UserRepo, GroupRepo: idm.GroupRepo},
 		Identities:   identities,
 	})
@@ -378,24 +379,24 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 	}{
 		{name: "existing user", subjectType: appdomain.AssignmentSubjectUser, subjectID: tokenUserID, wantStatus: http.StatusCreated},
 		{
-			name: "existing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: "group-1",
+			name: "existing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("group-1"),
 			seed: func(t *testing.T, s *tokenStack) {
 				t.Helper()
-				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: "group-1", TenantID: tenancydomain.DefaultTenantID, Name: "Group 1"}); err != nil {
+				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: rows.ID("group-1"), TenantID: tenancydomain.DefaultTenantID, Name: "Group 1", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 					t.Fatalf("seed group: %v", err)
 				}
 			},
 			wantStatus: http.StatusCreated,
 		},
-		{name: "missing user", subjectType: appdomain.AssignmentSubjectUser, subjectID: "missing-user", wantStatus: http.StatusBadRequest},
-		{name: "missing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: "missing-group", wantStatus: http.StatusBadRequest},
+		{name: "missing user", subjectType: appdomain.AssignmentSubjectUser, subjectID: rows.ID("missing-user"), wantStatus: http.StatusBadRequest},
+		{name: "missing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("missing-group"), wantStatus: http.StatusBadRequest},
 		{
-			name: "foreign user", subjectType: appdomain.AssignmentSubjectUser, subjectID: "foreign-user",
+			name: "foreign user", subjectType: appdomain.AssignmentSubjectUser, subjectID: rows.ID("foreign-user"),
 			seed: func(t *testing.T, s *tokenStack) {
 				t.Helper()
 				if err := s.users.Save(context.Background(), &userdomain.User{
-					ID: "foreign-user", TenantID: tokenOtherTenantID, PreferredUsername: "foreign-user",
-					Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+					ID: rows.ID("foreign-user"), TenantID: tokenOtherTenantID, PreferredUsername: "foreign-user",
+					Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 				}); err != nil {
 					t.Fatalf("seed foreign user: %v", err)
 				}
@@ -403,10 +404,10 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 			wantStatus: http.StatusBadRequest,
 		},
 		{
-			name: "foreign group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: "foreign-group",
+			name: "foreign group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("foreign-group"),
 			seed: func(t *testing.T, s *tokenStack) {
 				t.Helper()
-				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: "foreign-group", TenantID: tokenOtherTenantID, Name: "Foreign Group"}); err != nil {
+				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: rows.ID("foreign-group"), TenantID: tokenOtherTenantID, Name: "Foreign Group", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 					t.Fatalf("seed foreign group: %v", err)
 				}
 			},
@@ -418,7 +419,7 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			s := newTokenStack(t)
-			const applicationID = "assignment-app"
+			applicationID := rows.ID("assignment-app")
 			now := time.Now().UTC()
 			if err := s.applications.Repo.Save(context.Background(), &appdomain.Application{
 				TenantID: tenancydomain.DefaultTenantID, ID: applicationID, Name: "Assignment App",

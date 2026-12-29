@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 )
 
 func TestAdminApplicationLifecycle(t *testing.T) {
@@ -161,7 +163,7 @@ func TestAdminApplicationLifecycle(t *testing.T) {
 
 	// Assign
 	assign := adminJSON(t, e, http.MethodPost, "/api/admin/v1/applications/"+appID+"/assignments", csrf, cookie, map[string]any{
-		"subject_type": "user", "subject_id": "regular", "visibility": "visible",
+		"subject_type": "user", "subject_id": rows.ID("regular"), "visibility": "visible",
 	})
 	if assign.Code != http.StatusCreated {
 		t.Fatalf("assign status=%d body=%s", assign.Code, assign.Body.String())
@@ -186,7 +188,7 @@ func TestAdminApplicationLifecycle(t *testing.T) {
 	}
 
 	// Unassign
-	unassign := adminJSON(t, e, http.MethodDelete, "/api/admin/v1/applications/"+appID+"/assignments/user/regular", csrf, cookie, nil)
+	unassign := adminJSON(t, e, http.MethodDelete, "/api/admin/v1/applications/"+appID+"/assignments/user/"+rows.ID("regular"), csrf, cookie, nil)
 	if unassign.Code != http.StatusNoContent {
 		t.Fatalf("unassign status=%d body=%s", unassign.Code, unassign.Body.String())
 	}
@@ -310,7 +312,7 @@ func TestAccountApplicationUnauthorized(t *testing.T) {
 
 	// PUT /api/account/v1/applications/order with bad json
 	request5 := httptest.NewRequest(http.MethodPut, "/realms/default/api/account/v1/applications/order", http.NoBody)
-	request5.Header.Set("X-Demo-Sub", "admin")
+	request5.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request5.Header.Set("Content-Type", "application/json")
 	request5.Header.Set("Origin", "http://idp.test")
 	request5.Header.Set("X-Csrf-Token", csrf)
@@ -321,7 +323,7 @@ func TestAccountApplicationUnauthorized(t *testing.T) {
 		t.Fatalf("expected 400, got %d", rec5.Code)
 	}
 	orderResponse := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/applications/order", http.NoBody)
-	orderResponse.Header.Set("X-Demo-Sub", "admin")
+	orderResponse.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	order := httptest.NewRecorder()
 	e.ServeHTTP(order, orderResponse)
 	if order.Code != http.StatusOK {

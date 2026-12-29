@@ -13,17 +13,14 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	"github.com/ambi/idmagic/idmagic/saml"
-	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 
 	"github.com/labstack/echo/v5"
 )
@@ -99,13 +96,13 @@ func TestAdminConfiguresAnApplicationAndItsSingleProtocol(t *testing.T) {
 	assertApplicationNoContent(t, updated)
 
 	assigned := adminJSON(t, e, http.MethodPost, "/api/admin/v1/applications/"+applicationID+"/assignments", csrf, cookie, map[string]any{
-		"subject_type": "user", "subject_id": "alice",
+		"subject_type": "user", "subject_id": rows.ID("alice"),
 	})
 	if assigned.Code != http.StatusCreated {
 		t.Fatalf("assign status=%d body=%s", assigned.Code, assigned.Body.String())
 	}
 	assignment := applicationContractJSON(t, assigned, http.StatusCreated)
-	if assignment["subject_type"] != "user" || assignment["subject_id"] != "alice" || assignment["visibility"] != "visible" {
+	if assignment["subject_type"] != "user" || assignment["subject_id"] != rows.ID("alice") || assignment["visibility"] != "visible" {
 		t.Fatalf("assignment=%v", assignment)
 	}
 	assertApplicationTime(t, assignment, "created_at")
@@ -138,7 +135,7 @@ func TestAdminConfiguresAnApplicationAndItsSingleProtocol(t *testing.T) {
 	}
 
 	assignments := adminJSON(t, e, http.MethodGet, "/api/admin/v1/applications/"+applicationID+"/assignments", csrf, cookie, nil)
-	if assignments.Code != http.StatusOK || !strings.Contains(assignments.Body.String(), "alice") {
+	if assignments.Code != http.StatusOK || !strings.Contains(assignments.Body.String(), rows.ID("alice")) {
 		t.Fatalf("assignments status=%d body=%s, want the saved assignment", assignments.Code, assignments.Body.String())
 	}
 	assignmentBody := applicationContractJSON(t, assignments, http.StatusOK)
@@ -147,7 +144,7 @@ func TestAdminConfiguresAnApplicationAndItsSingleProtocol(t *testing.T) {
 		t.Fatalf("assignments=%v", assignmentBody)
 	}
 	item, _ := items[0].(map[string]any)
-	if item["subject_type"] != "user" || item["subject_id"] != "alice" || item["visibility"] != "visible" {
+	if item["subject_type"] != "user" || item["subject_id"] != rows.ID("alice") || item["visibility"] != "visible" {
 		t.Fatalf("listed assignment=%v", item)
 	}
 	assertApplicationTime(t, item, "created_at")
@@ -323,7 +320,7 @@ func TestListAdminApplicationsRefusesAUserWithoutTheAdminRole(t *testing.T) {
 	})
 
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/applications", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", rows.ID("regular"))
 	request.AddCookie(cookie)
 	refused := httptest.NewRecorder()
 	e.ServeHTTP(refused, request)
@@ -352,32 +349,32 @@ func TestListAdminApplicationsRefusesAUserWithoutTheAdminRole(t *testing.T) {
 func newTwoTenantApplicationHandler(t *testing.T) *echo.Echo {
 	t.Helper()
 	now := time.Now().UTC()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenants(t)
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
-		{ID: "globex", Realm: "globex", DisplayName: "Globex", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
+		{ID: rows.ID("globex"), Realm: "globex", DisplayName: "Globex", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 	} {
 		if err := tenants.Save(context.Background(), tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmModule(t).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "globex-admin", TenantID: "globex", PreferredUsername: "admin",
+		ID: rows.ID("globex-admin"), TenantID: rows.ID("globex"), PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	return newCatalogServer(catalogServer{
+	return newCatalogServer(t, catalogServer{
 		TenantRepo:   tenants,
-		Application:  application.NewMemoryModule(),
-		SignInPolicy: signinpolicy.NewMemoryModule(),
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation: wsfederation.NewMemoryModule(),
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
+		Application:  applications(t),
+		SignInPolicy: signInPolicies(t),
+		Saml:         samlModule(t),
+		OAuth2:       oauth2.Module{ClientRepo: oauth2Module(t).ClientRepo},
+		WsFederation: wsfedModule(t),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule(t).GroupRepo},
 	})
 }
 
@@ -385,7 +382,7 @@ func newTwoTenantApplicationHandler(t *testing.T) *echo.Echo {
 func getAs(e *echo.Echo, sub, path string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, path, http.NoBody)
 	if sub != "" {
-		request.Header.Set("X-Demo-Sub", sub)
+		request.Header.Set("X-Demo-Sub", rows.ID(sub))
 	}
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)

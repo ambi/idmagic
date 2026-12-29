@@ -13,6 +13,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -50,7 +52,7 @@ func TestApplicationAdminOperationsAnswerAnotherTenantsApplicationAsMissing(t *t
 		{"UpdateApplicationWsFedConfig", http.MethodPatch, "/wsfed", map[string]any{"reply_url": "https://attacker.example/wsfed"}},
 		{"UpdateApplicationSamlConfig", http.MethodPatch, "/saml", map[string]any{"acs_url": "https://attacker.example/acs"}},
 		{"ListApplicationAssignments", http.MethodGet, "/assignments", nil},
-		{"AssignApplication", http.MethodPost, "/assignments", map[string]any{"subject_type": "user", "subject_id": "globex-admin"}},
+		{"AssignApplication", http.MethodPost, "/assignments", map[string]any{"subject_type": "user", "subject_id": rows.ID("globex-admin")}},
 		{"GetAppSignInPolicy", http.MethodGet, "/sign-in-policy", nil},
 		{"UpdateAppSignInPolicy", http.MethodPut, "/sign-in-policy", map[string]any{"rules": []any{}}},
 		{"SetApplicationCategories", http.MethodPut, "/categories", map[string]any{"category_ids": []string{}}},
@@ -172,7 +174,7 @@ func (c realmClient) multipart(t *testing.T, path string, data []byte) *httptest
 func (c realmClient) send(request *http.Request) *httptest.ResponseRecorder {
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", c.csrf)
-	request.Header.Set("X-Demo-Sub", c.sub)
+	request.Header.Set("X-Demo-Sub", rows.ID(c.sub))
 	request.AddCookie(c.cookie)
 	response := httptest.NewRecorder()
 	c.e.ServeHTTP(response, request)

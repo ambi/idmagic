@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	"github.com/ambi/idmagic/idmagic/saml"
 
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 	"github.com/labstack/echo/v5"
 )
 
@@ -30,16 +30,16 @@ import (
 // 使えない (シードした行が見えない)。対象 application はここで1件事前作成する。
 func newApplicationAssignmentPaginationHandler(t *testing.T) (*echo.Echo, appports.AssignmentRepository, string) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmModule(t).UserRepo
 	now := time.Now().UTC()
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	module := newCatalogApplicationModule()
+	module := newCatalogApplicationModule(t)
 	appRepo := module.Repo
 	assignmentRepo := module.AssignmentRepo
-	appID := "app-1"
+	appID := rows.ID("app-1")
 	if err := appRepo.Save(context.Background(), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: appID, Name: "target-app",
 		Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
@@ -48,13 +48,13 @@ func newApplicationAssignmentPaginationHandler(t *testing.T) (*echo.Echo, apppor
 	}); err != nil {
 		t.Fatalf("seed application: %v", err)
 	}
-	e := newCatalogServer(catalogServer{
+	e := newCatalogServer(t, catalogServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		Application:     module, SignInPolicy: newCatalogSignInPolicyModule(),
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation: wsfederation.NewMemoryModule(),
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
+		Application:     module, SignInPolicy: newCatalogSignInPolicyModule(t),
+		Saml:         samlModule(t),
+		OAuth2:       oauth2.Module{ClientRepo: oauth2Module(t).ClientRepo},
+		WsFederation: wsfedModule(t),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule(t).GroupRepo},
 	})
 	return e, assignmentRepo, appID
 }
@@ -64,7 +64,7 @@ func adminApplicationAssignmentListRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
@@ -74,7 +74,7 @@ func seedApplicationAssignment(t *testing.T, repo appports.AssignmentRepository,
 	t.Helper()
 	if err := repo.Save(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: tenancydomain.DefaultTenantID, ApplicationID: appID,
-		SubjectType: appdomain.AssignmentSubjectGroup, SubjectID: subjectID,
+		SubjectType: appdomain.AssignmentSubjectGroup, SubjectID: rows.ID(subjectID),
 		Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed application assignment: %v", err)
@@ -173,7 +173,7 @@ func TestAdminApplicationAssignmentListRejectsCursorFromAnotherTenant(t *testing
 	e, _, appID := newApplicationAssignmentPaginationHandler(t)
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
-		TenantID: "some-other-tenant", QueryHash: "ListApplicationAssignments",
+		TenantID: rows.ID("some-other-tenant"), QueryHash: "ListApplicationAssignments",
 		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
 	})
 	if err != nil {

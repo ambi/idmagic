@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
@@ -24,22 +26,21 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 
 	"github.com/ambi/idmagic/idmagic/application"
-	"github.com/ambi/idmagic/idmagic/saml"
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
-	"github.com/ambi/idmagic/idmagic/wsfederation"
-
 	"github.com/labstack/echo/v5"
 )
 
-func newCatalogApplicationModule() application.Module {
-	return application.NewMemoryModule()
+func newCatalogApplicationModule(t *testing.T) application.Module {
+	t.Helper()
+	return applications(t)
 }
 
-func newCatalogSignInPolicyModule() signinpolicy.Module {
-	module := signinpolicy.NewMemoryModule()
+func newCatalogSignInPolicyModule(t *testing.T) signinpolicy.Module {
+	t.Helper()
+	module := signInPolicies(t)
 	// この fixture は個別のサインインポリシーを保存しない構成を使う。
 	module.ApplicationRepo = nil
 	return module
@@ -47,22 +48,22 @@ func newCatalogSignInPolicyModule() signinpolicy.Module {
 
 func newApplicationHandler(t *testing.T) *echo.Echo {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmModule(t).UserRepo
 	now := time.Now().UTC()
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
+		ID: rows.ID("regular"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})
-	return newCatalogServer(catalogServer{
-		Application: newCatalogApplicationModule(), SignInPolicy: newCatalogSignInPolicyModule(),
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation: wsfederation.NewMemoryModule(),
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
+	return newCatalogServer(t, catalogServer{
+		Application: newCatalogApplicationModule(t), SignInPolicy: newCatalogSignInPolicyModule(t),
+		Saml:         samlModule(t),
+		OAuth2:       oauth2.Module{ClientRepo: oauth2Module(t).ClientRepo},
+		WsFederation: wsfedModule(t),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule(t).GroupRepo},
 	})
 }
 
@@ -87,7 +88,7 @@ func adminJSON(t *testing.T, e *echo.Echo, method, path, csrf string, cookie *ht
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
@@ -101,7 +102,7 @@ func adminMultipart(t *testing.T, e *echo.Echo, path, csrf string, cookie *http.
 	request.Header.Set("Content-Type", contentType)
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
@@ -129,7 +130,7 @@ func multipartFile(t *testing.T, filename string, data []byte) (*bytes.Buffer, s
 func myApplications(t *testing.T, e *echo.Echo, sub string) []map[string]any {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/applications", http.NoBody)
-	request.Header.Set("X-Demo-Sub", sub)
+	request.Header.Set("X-Demo-Sub", rows.ID(sub))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -175,7 +176,7 @@ func TestApplicationAdminCRUDAndAccountVisibility(t *testing.T) {
 
 	// 割当すると出る。
 	assign := adminJSON(t, e, http.MethodPost, "/api/admin/v1/applications/"+appID+"/assignments", csrf, cookie, map[string]any{
-		"subject_type": "user", "subject_id": "regular",
+		"subject_type": "user", "subject_id": rows.ID("regular"),
 	})
 	if assign.Code != http.StatusCreated {
 		t.Fatalf("assign status=%d body=%s", assign.Code, assign.Body.String())
@@ -186,7 +187,7 @@ func TestApplicationAdminCRUDAndAccountVisibility(t *testing.T) {
 
 	// hidden 割当に上書きするとポータルから消える。
 	hidden := adminJSON(t, e, http.MethodPost, "/api/admin/v1/applications/"+appID+"/assignments", csrf, cookie, map[string]any{
-		"subject_type": "user", "subject_id": "regular", "visibility": "hidden",
+		"subject_type": "user", "subject_id": rows.ID("regular"), "visibility": "hidden",
 	})
 	if hidden.Code != http.StatusCreated {
 		t.Fatalf("hidden assign status=%d body=%s", hidden.Code, hidden.Body.String())
@@ -364,7 +365,7 @@ func TestTenantDefaultSignInPolicyOverrideAndWeakerFlag(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "http://idp.test")
 	req.Header.Set("X-Csrf-Token", csrf)
-	req.Header.Set("X-Demo-Sub", "regular")
+	req.Header.Set("X-Demo-Sub", rows.ID("regular"))
 	req.AddCookie(cookie)
 	res := httptest.NewRecorder()
 	e.ServeHTTP(res, req)
@@ -502,7 +503,7 @@ func TestApplicationCreateRejectsNonAdmin(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", rows.ID("regular"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
