@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -31,10 +33,10 @@ import (
 )
 
 const (
-	controlPlaneAuditActor = "ops"
+	controlPlaneAuditActor = "c5b0a0f2-8a4e-4c33-9d51-0d5e2b7c9a35"
 	// controlPlaneAuditTenantID と controlPlaneAuditRealm を別の値にするのは、イベントが
 	// realm ではなくテナントの ID へ帰属することを、応答から区別して確かめるためである。
-	controlPlaneAuditTenantID = "tenant-acme"
+	controlPlaneAuditTenantID = "9332cc3f-c0ec-49d0-b04f-a8e1e08637b5"
 	controlPlaneAuditRealm    = "acme"
 )
 
@@ -49,16 +51,16 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 	t.Helper()
 	now := time.Date(2026, 10, 9, 0, 0, 0, 0, time.UTC)
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 		{
 			ID: controlPlaneAuditTenantID, Realm: controlPlaneAuditRealm, DisplayName: "Acme",
 			Status: tenancydomain.TenantStatusActive, EndpointStyle: tenancydomain.TenantEndpointStylePath,
-			CreatedAt: now,
+			CreatedAt: now, UpdatedAt: now,
 		},
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
@@ -66,8 +68,8 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 		}
 	}
 
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), controlPlaneTestUser(controlPlaneAuditActor, tenancydomain.DefaultTenantID, "system_admin"))
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), controlPlaneTestUser(controlPlaneAuditActor, tenancydomain.DefaultTenantID, "system_admin")))
 
 	auditStore := audit.NewAuditEventStore(0)
 	emit := func(event spec.DomainEvent) {
@@ -101,7 +103,7 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 		Issuer: systemConsoleOrigin, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, TenantBaseDomain: "idp.test", Emit: emit,
 		UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: controlPlaneAuditActor},
-		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: tenancy.NewMemoryModule().QuotaRepo},
+		Tenancy: tenancy.Module{TenantRepo: tenants, QuotaRepo: tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo},
 		Audit:   audit.Module{AuditEventRepo: auditStore},
 	})
 	return &controlPlaneAuditServer{e: e}

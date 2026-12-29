@@ -12,6 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/application"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -57,11 +61,11 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 func TestConditionalAdminResources(t *testing.T) {
 	for _, storage := range []string{"memory", "postgres"} {
 		t.Run(storage, func(t *testing.T) {
-			tenants := tenancy.NewMemoryModule()
-			identity := idmanagement.NewMemoryModule()
-			apps := application.NewMemoryModule()
-			policies := signinpolicy.NewMemoryModule()
-			oauth := oauth2.NewMemoryModule().WithMemoryClientDeletion(nil, tenants.QuotaRepo)
+			tenants := tenancy.NewPostgresModule(rows.Isolated(t))
+			identity := idmanagement.NewPostgresModule(rows.Isolated(t))
+			apps := appModule(t)
+			policies := signinpolicy.NewPostgresModule(rows.Isolated(t))
+			oauth := oauth2.NewPostgresModule(rows.Isolated(t)).WithMemoryClientDeletion(nil, tenants.QuotaRepo)
 			if storage == "postgres" {
 				db := pgtest.Require(t)
 				tenants = tenancy.NewPostgresModule(db)
@@ -77,7 +81,7 @@ func TestConditionalAdminResources(t *testing.T) {
 				})
 			}
 			now := time.Now().UTC().Truncate(time.Microsecond)
-			if err := tenants.EnsureDefault(t.Context(), signingkeys.NewMemoryModule(), now); err != nil {
+			if err := tenants.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: testing_keys.NewPostgresKeyStore(rows.Isolated(t))}, now); err != nil {
 				t.Fatal(err)
 			}
 			const actorID = "00000000-0000-4000-8000-000000000605"

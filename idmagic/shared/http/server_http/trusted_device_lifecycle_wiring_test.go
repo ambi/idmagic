@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -54,22 +55,22 @@ func TestUserLifecycleRevokesEveryTrustedDevice(t *testing.T) {
 	for _, entry := range []struct {
 		name, method, path string
 	}{
-		{"管理者が無効化する", http.MethodPost, "/api/admin/v1/users/regular/disable"},
-		{"管理者が削除を予約する", http.MethodDelete, "/api/admin/v1/users/regular"},
+		{"管理者が無効化する", http.MethodPost, "/api/admin/v1/users/" + rows.ID("regular") + "/disable"},
+		{"管理者が削除を予約する", http.MethodDelete, "/api/admin/v1/users/" + rows.ID("regular")},
 	} {
 		t.Run(entry.name, func(t *testing.T) {
-			devices := authentication.NewMemoryModule(idmanagement.NewMemoryModule().UserRepo).TrustedDeviceRepo
+			devices := pgAuthn(t).TrustedDeviceRepo
 			var events []spec.DomainEvent
 			server := newIdmWiringServer(t, httpadapter.Deps{
 				Authentication: authentication.Module{TrustedDeviceRepo: devices},
 				Emit:           func(event spec.DomainEvent) { events = append(events, event) },
 			})
 			deviceIDs := map[string]bool{
-				seedTrustedDevice(t, devices, "regular"): false,
-				seedTrustedDevice(t, devices, "regular"): false,
+				seedTrustedDevice(t, devices, rows.ID("regular")): false,
+				seedTrustedDevice(t, devices, rows.ID("regular")): false,
 			}
 			// 対照の主体。他人の端末まで巻き添えにする実装を見分ける。
-			seedTrustedDevice(t, devices, "admin")
+			seedTrustedDevice(t, devices, rows.ID("admin"))
 
 			var body any
 			if entry.method == http.MethodPost {
@@ -78,10 +79,10 @@ func TestUserLifecycleRevokesEveryTrustedDevice(t *testing.T) {
 			if response := server.admin(t, entry.method, entry.path, body); response.Code >= http.StatusBadRequest {
 				t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
 			}
-			if got := activeTrustedDevices(t, devices, "regular"); got != 0 {
+			if got := activeTrustedDevices(t, devices, rows.ID("regular")); got != 0 {
 				t.Fatalf("記憶済みの端末が %d 台残っている", got)
 			}
-			if got := activeTrustedDevices(t, devices, "admin"); got != 1 {
+			if got := activeTrustedDevices(t, devices, rows.ID("admin")); got != 1 {
 				t.Fatalf("他人の端末まで失効した: 残り %d 台", got)
 			}
 			for _, event := range events {
@@ -90,7 +91,7 @@ func TestUserLifecycleRevokesEveryTrustedDevice(t *testing.T) {
 					continue
 				}
 				seen, exists := deviceIDs[revoked.DeviceID]
-				if !exists || seen || revoked.UserID != "regular" || revoked.TenantID != tenancydomain.DefaultTenantID {
+				if !exists || seen || revoked.UserID != rows.ID("regular") || revoked.TenantID != tenancydomain.DefaultTenantID {
 					t.Fatalf("失効イベントの対象が誤っているか重複している: %+v", revoked)
 				}
 				deviceIDs[revoked.DeviceID] = true

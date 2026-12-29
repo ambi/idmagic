@@ -12,6 +12,12 @@ import (
 	"testing"
 	"time"
 
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
+
+	"github.com/ambi/idmagic/idmagic/shared/spec"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -43,15 +49,15 @@ type idmWiringServer struct {
 // CSRF の組は Authentication のアカウントの経路から受け取る。
 func newIdmWiringServer(t *testing.T, deps httpadapter.Deps) *idmWiringServer {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	now := time.Now().UTC()
 	for _, user := range []*userdomain.User{
 		{
-			ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
+			ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 			Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 		},
 		{
-			ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular", PasswordHash: "unused",
+			ID: rows.ID(rows.ID("regular")), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular", PasswordHash: "unused",
 			CreatedAt: now, UpdatedAt: now,
 		},
 	} {
@@ -63,22 +69,22 @@ func newIdmWiringServer(t *testing.T, deps httpadapter.Deps) *idmWiringServer {
 	deps.UserRepo = users
 	deps.AuthnResolver = authentication.DemoHeaderResolver{}
 	if deps.OAuth2.ClientRepo == nil {
-		deps.OAuth2.ClientRepo = oauth2.NewMemoryModule().ClientRepo
+		deps.OAuth2.ClientRepo = oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	}
 	if deps.OAuth2.ConsentRepo == nil {
-		deps.OAuth2.ConsentRepo = oauth2.NewMemoryModule().ConsentRepo
+		deps.OAuth2.ConsentRepo = oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo
 	}
 	if deps.IdManagement.AgentRepo == nil {
-		deps.IdManagement.AgentRepo = idmanagement.NewMemoryModule().AgentRepo
+		deps.IdManagement.AgentRepo = idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
 	}
 	if deps.IdManagement.GroupRepo == nil {
-		deps.IdManagement.GroupRepo = idmanagement.NewMemoryModule().GroupRepo
+		deps.IdManagement.GroupRepo = idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	}
 	e := echo.New()
 	httpadapter.Register(e, deps)
 
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/auth/account", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	var body struct {
@@ -108,7 +114,7 @@ func (s *idmWiringServer) admin(t *testing.T, method, path string, body any) *ht
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", s.csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.AddCookie(s.cookie)
 	response := httptest.NewRecorder()
 	s.e.ServeHTTP(response, request)
@@ -179,12 +185,12 @@ func (f *credentialCascadeFixture) counts(t *testing.T, sub string) (int, int) {
 //spec:covers GDPR-ERASURE: 管理 API の消去要求が、Authentication が持つ WebAuthn 資格情報とリカバリコードまで届く。
 func TestAdminUserAPIPurgeDestroysWebAuthnCredentialsAndRecoveryCodes(t *testing.T) {
 	fixture := &credentialCascadeFixture{
-		credentials: authentication.NewMemoryModule(nil).WebAuthnCredentialRepo,
-		recovery:    authentication.NewMemoryModule(nil).RecoveryCodeRepo,
+		credentials: pgAuthn(t).WebAuthnCredentialRepo,
+		recovery:    pgAuthn(t).RecoveryCodeRepo,
 	}
 	server := newIdmWiringServer(t, httpadapter.Deps{
 		PasswordHasher:         testing_passwords.NewHasher(),
-		PasswordHistoryRepo:    authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo:    pgAuthn(t).PasswordHistoryRepo,
 		WebAuthnCredentialRepo: fixture.credentials,
 		RecoveryCodeRepo:       fixture.recovery,
 	})
@@ -196,7 +202,7 @@ func TestAdminUserAPIPurgeDestroysWebAuthnCredentialsAndRecoveryCodes(t *testing
 	}))
 	fixture.seed(t, createdUser)
 	// 対照。消去要求の対象ではないので、資格情報は 1 つも減ってはならない。
-	fixture.seed(t, "regular")
+	fixture.seed(t, rows.ID("regular"))
 
 	if credentials, codes := fixture.counts(t, createdUser); credentials != 1 || codes != 2 {
 		t.Fatalf("消去前の資格情報 webauthn=%d recovery=%d, want 1 と 2", credentials, codes)
@@ -218,7 +224,7 @@ func TestAdminUserAPIPurgeDestroysWebAuthnCredentialsAndRecoveryCodes(t *testing
 		t.Fatalf("消去後も credential id から引ける: %+v err=%v", found, err)
 	}
 
-	if credentials, codes := fixture.counts(t, "regular"); credentials != 1 || codes != 2 {
+	if credentials, codes := fixture.counts(t, rows.ID("regular")); credentials != 1 || codes != 2 {
 		t.Fatalf("対照の利用者の資格情報が消えた webauthn=%d recovery=%d, want 1 と 2", credentials, codes)
 	}
 }
@@ -233,19 +239,20 @@ func TestAdminUserAPIPurgeDestroysWebAuthnCredentialsAndRecoveryCodes(t *testing
 //
 //spec:covers EX-IDMANAGEMENT-018-01: 自己サービスのデータエクスポートが、呼び出し元のプロフィールと同意の一覧の両方を運ぶこと。
 func TestAccountDataExport(t *testing.T) {
-	clients := oauth2.NewMemoryModule().ClientRepo
-	consents := oauth2.NewMemoryModule().ConsentRepo
+	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	consents := oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo
 	server := newIdmWiringServer(t, httpadapter.Deps{OAuth2: oauth2.Module{ClientRepo: clients, ConsentRepo: consents}})
 
 	clientName := "Client One"
 	if err := clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName,
+		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientName: &clientName, ClientType: spec.ClientPublic,
+		TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC()
 	if err := consents.Save(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: "regular", ClientID: "client-1",
+		UserID: rows.ID(rows.ID("regular")), ClientID: "client-1",
 		Scopes: []string{"openid", "profile"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 		State: oauthdomain.ConsentGranted,
 	}); err != nil {
@@ -253,7 +260,7 @@ func TestAccountDataExport(t *testing.T) {
 	}
 
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/data-export", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "regular")
+	request.Header.Set("X-Demo-Sub", rows.ID(rows.ID("regular")))
 	response := httptest.NewRecorder()
 	server.e.ServeHTTP(response, request)
 	if response.Code != http.StatusOK {
@@ -271,7 +278,7 @@ func TestAccountDataExport(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &exported); err != nil {
 		t.Fatalf("decode export: %v body=%s", err, response.Body.String())
 	}
-	if exported.Profile.ID != "regular" {
+	if exported.Profile.ID != rows.ID("regular") {
 		t.Fatalf("エクスポートが呼び出し元のプロフィールでない: %+v", exported.Profile)
 	}
 	if len(exported.Consents) != 1 || exported.Consents[0].ClientID != "client-1" {
@@ -293,7 +300,7 @@ func (i activeAgentTokenIntrospector) IntrospectAccessToken(context.Context, str
 //
 //spec:covers REQ-SHAREDSIGNALS-001: TestAdminAgentKill_AdvancesRevocationEpoch は composition-root wiring
 func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
+	agentRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
 	epochRepo := sharedsignals.NewAgentRevocationEpochRepository()
 	server := newIdmWiringServer(t, httpadapter.Deps{
 		IdManagement:  idmanagement.Module{AgentRepo: agentRepo},
@@ -315,12 +322,16 @@ func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {
 		t.Fatal("expected KillAgent to advance the agent's revocation epoch via the composed reactor, got none")
 	}
 	now := time.Now().UTC()
+	mustSave(t, oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "agent-client", ClientType: spec.ClientConfidential,
+		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
+	}))
 	if _, err := agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
 		AgentID: agentID, ClientID: "agent-client", CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, "", "")
 	accessTokens := oauth2.Module{TokenIntrospector: activeAgentTokenIntrospector{result: &oauthports.IntrospectionResult{
 		Active: true, Sub: agentID, ClientID: "agent-client", JTI: "issued-before-kill", Iat: epoch.Epoch.Add(-time.Second).Unix(), Exp: now.Add(time.Hour).Unix(),
 	}}}.ResourceAccessTokens(agentRepo, epochRepo, nil, nil, nil)

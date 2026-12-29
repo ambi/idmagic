@@ -124,9 +124,7 @@ func newFederationEntryProbe(t *testing.T, entry string) federationEntryProbe {
 		query := stack.AuthorizationQuery(setupVerifier, map[string]string{"client_id": clientID, "redirect_uri": setupRedirect, "scope": "openid profile"})
 		if entry == "oidc-session" {
 			now := time.Now().UTC()
-			if err := f.s.Consents.Save(f.s.RealmContext(t, "default"), f.s.TenantID(t, "default"), &oauthdomain.Consent{
-				UserID: userID, ClientID: clientID, Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
-			}); err != nil {
+			if err := f.s.Consents.Save(f.s.RealmContext(t, "default"), f.s.TenantID(t, "default"), &oauthdomain.Consent{UserID: userID, ClientID: clientID, Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
 				t.Fatal(err)
 			}
 		}

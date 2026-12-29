@@ -69,8 +69,8 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	now := time.Now().UTC()
 
 	const tenantID = "acme"
-	tenant := &tenancydomain.Tenant{ID: tenantID, Realm: tenantID, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}
-	tenants := tenancy.NewMemoryModule()
+	tenant := &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: tenantID, Realm: tenantID, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
 	if err := tenants.TenantRepo.Save(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
@@ -78,28 +78,28 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	oauth := oauth2.NewMemoryModule()
+	oauth := oauth2.NewPostgresModule(rows.Isolated(t))
 	signer := oauth2.NewJWTSigner(base, keys)
 	oauth.TokenIssuer, oauth.TokenIntrospector = signer, signer
 	const secret = "easyssf-secret"
 	hash := oauthdomain.HashClientSecret(secret)
 	if err := oauth.ClientRepo.Save(ctx, &oauthdomain.OAuth2Client{
-		TenantID: tenantID, ClientID: "easyssf", ClientSecretHash: &hash, ClientType: spec.ClientConfidential,
+		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, UpdatedAt: time.Now().UTC(), TenantID: tenantID, ClientID: "easyssf", ClientSecretHash: &hash, ClientType: spec.ClientConfidential,
 		TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
 		Scope: "ssf.read ssf.manage", CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	idm, signals := idmanagement.NewMemoryModule(), sharedsignals.NewMemoryModule()
+	idm, signals := idmanagement.NewPostgresModule(rows.Isolated(t)), sharedsignals.NewPostgresModule(rows.Isolated(t))
 	emit := func(spec.DomainEvent) {}
-	const adminID = "admin"
+	const adminID = "8c6976e5-b541-4415-bde9-08bd4dee15df"
 	if err := idm.UserRepo.Save(ctx, &userdomain.User{
 		ID: adminID, TenantID: tenantID, PreferredUsername: adminID, PasswordHash: "unused", Roles: []string{"admin"},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sessions := authentication.NewMemoryModule(idm.UserRepo).NewSessionManager()
+	sessions := pgAuthn(t).NewSessionManager()
 	issuer := base + "/realms/" + tenantID
 	session, err := sessions.Create(tenantports.WithTenant(ctx, tenant, issuer, "/realms/"+tenantID), adminID, []string{"pwd", "otp"}, now)
 	if err != nil {
@@ -196,7 +196,7 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	expect("VERIFIED")
 	expect("PAUSED")
 	reactor := signals.AgentRevocationReactor(idm.AgentRepo, emit)
-	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: tenantID, ActorUserID: adminID, AgentID: "agent-1"}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: tenantID, ActorUserID: adminID, AgentID: rows.ID("agent-1")}); err != nil {
 		t.Fatal(err)
 	}
 	// 配送のループが何周かする間、停止中の失効を送らないことを見る。

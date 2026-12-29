@@ -16,6 +16,10 @@ import (
 	"testing"
 	"time"
 
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
@@ -87,15 +91,15 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	user := &userdomain.User{
-		ID: "transaction-user", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice", PasswordHash: hash,
+		ID: rows.ID("transaction-user"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice", PasswordHash: hash,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := users.Save(ctx, user); err != nil {
 		t.Fatal(err)
 	}
-	auth := authentication.NewMemoryModule(users)
+	auth := pgAuthn(t)
 	auth.PasswordHasher = hasher
 	manager := auth.NewSessionManager()
 	session, err := manager.CreateWithPending(ctx, user.ID, []string{"pwd"}, now, true)
@@ -122,8 +126,8 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	}
 	auth.WebAuthnRP = rp
 	f := &transactionErrorFixture{
-		requests: &transactionFailureStore{AuthorizationRequestStore: oauth2.NewMemoryModule().RequestStore}, auth: auth,
-		codes: &transactionCodeStore{AuthorizationCodeStore: oauth2.NewMemoryModule().CodeStore}, user: user,
+		requests: &transactionFailureStore{AuthorizationRequestStore: oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore}, auth: auth,
+		codes: &transactionCodeStore{AuthorizationCodeStore: oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore}, user: user,
 		cookie:   authentication.SessionCookie + "=" + session.SessionID,
 		users:    func() (*userdomain.User, error) { return users.FindBySub(ctx, user.ID) },
 		saveUser: func(user *userdomain.User) error { return users.Save(ctx, user) },
@@ -135,7 +139,7 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 	if err := f.requests.Save(ctx, f.request); err != nil {
 		t.Fatal(err)
 	}
-	f.policies = signinpolicy.NewMemoryModule().DefaultRepo
+	f.policies = signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	f.e, f.events = newAuthorizeTestServer(t, nil, nil, func(d *httpadapter.Deps) {
 		d.SignInPolicy.DefaultRepo = f.policies
 		d.UserRepo, d.Authentication, d.SessionManager = users, auth, manager
@@ -259,9 +263,17 @@ func TestAuthorizationTransactionUnavailable(t *testing.T) {
 				case "expired":
 					f.request.ExpiresAt = time.Now().Add(-time.Hour)
 				case "foreign_tenant":
-					f.request.TenantID = "foreign"
+					f.request.TenantID = rows.ID("foreign-tenant")
 				case "processed":
 					f.request.State = spec.AuthFlowCodeIssued
+				}
+				if state == "expired" || state == "foreign_tenant" || state == "processed" {
+					// 保存先はテナントを文脈から決める。ほかのテナントの要求は、その文脈で保存する。
+					owner := testing_tenant.Default(t.Context())
+					if state == "foreign_tenant" {
+						owner = tenantports.WithTenant(t.Context(), &tenancydomain.Tenant{ID: f.request.TenantID}, "", "")
+					}
+					mustSave(t, f.requests.Save(owner, f.request))
 				}
 				cookie := state != "no_cookie"
 				response := f.send(t, http.MethodGet, "/api/auth/transaction", returnTo, "", cookie)

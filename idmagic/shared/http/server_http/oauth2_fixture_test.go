@@ -59,13 +59,13 @@ func newAuthorizeTestServer(
 	options ...func(*httpadapter.Deps),
 ) (*echo.Echo, *[]spec.DomainEvent) {
 	t.Helper()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	consentRepo := oauth2.NewMemoryModule().ConsentRepo
+	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	consentRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo
 	secretHash := oauthdomain.HashClientSecret(authClientSec)
 	now := time.Now().UTC()
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: authClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{authRedirectURI},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
@@ -75,10 +75,10 @@ func newAuthorizeTestServer(
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
+	}))
 	// first-party クライアント : consent をスキップする検証用。
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: authFirstPartyClientID, ClientType: spec.ClientPublic,
 		RedirectURIs:             []string{authRedirectURI},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode},
@@ -89,15 +89,15 @@ func newAuthorizeTestServer(
 		FapiProfile:              oauthdomain.FapiNone,
 		FirstParty:               true,
 		CreatedAt:                now,
-	})
+	}))
 	if authn != nil {
-		_ = userRepo.Save(context.Background(), &userdomain.User{
+		mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
 			ID: authn.UserID, PreferredUsername: "alice",
 			TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-		})
+		}))
 	}
 	if consent != nil {
-		_ = consentRepo.Save(context.Background(), tenancydomain.DefaultTenantID, consent)
+		mustSave(t, consentRepo.Save(context.Background(), tenancydomain.DefaultTenantID, consent))
 	}
 	e := echo.New()
 	emitted := &[]spec.DomainEvent{}
@@ -106,7 +106,7 @@ func newAuthorizeTestServer(
 		Emit:   func(e spec.DomainEvent) { *emitted = append(*emitted, e) },
 		OAuth2: oauth2.Module{
 			ClientRepo: clientRepo, ConsentRepo: consentRepo,
-			RequestStore: oauth2.NewMemoryModule().RequestStore, CodeStore: oauth2.NewMemoryModule().CodeStore, PARStore: oauth2.NewMemoryModule().PARStore,
+			RequestStore: oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore, CodeStore: oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore, PARStore: oauth2.NewPostgresModule(rows.Isolated(t)).PARStore,
 		},
 		UserRepo: userRepo,
 	}
@@ -149,17 +149,15 @@ type deviceFixture struct {
 }
 
 func tenantContext(id string) context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{
-		ID: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
-	}, "https://idp.example/realms/"+id, "/realms/"+id)
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC()}, "https://idp.example/realms/"+id, "/realms/"+id)
 }
 
 func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFixture {
 	t.Helper()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
+	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	// テスト用クライアントをシード
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID:                tenancydomain.DefaultTenantID,
+	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID:                "device-client",
 		ClientType:              spec.ClientPublic,
 		RedirectURIs:            []string{"https://device.example/cb"},
@@ -169,16 +167,16 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 		Scope:                   "openid profile",
 		FapiProfile:             oauthdomain.FapiNone,
 		CreatedAt:               time.Now().UTC(),
-	})
+	}))
 
-	deviceStore := oauth2.NewMemoryModule().DeviceCodeStore
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user-1", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
+	deviceStore := oauth2.NewPostgresModule(rows.Isolated(t)).DeviceCodeStore
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+		ID: rows.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
-	})
+	}))
 	authn := &fakeAuthnResolver{
-		ctx: &authdomain.AuthenticationContext{UserID: "user-1"},
+		ctx: &authdomain.AuthenticationContext{UserID: rows.ID("user-1")},
 	}
 
 	e := echo.New()
@@ -189,9 +187,9 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
 	deps := httpadapter.Deps{
 		Issuer:     "http://test",
-		TenantRepo: tenancy.NewMemoryModule().TenantRepo,
+		TenantRepo: tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo,
 		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, DeviceCodeStore: deviceStore, RefreshStore: oauth2.NewMemoryModule().RefreshStore,
+			ClientRepo: clientRepo, DeviceCodeStore: deviceStore, RefreshStore: oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore,
 		},
 		AuthnResolver: authn,
 		KeyStore:      keyStore,
@@ -199,11 +197,11 @@ func newDeviceServer(t *testing.T, options ...func(*httpadapter.Deps)) deviceFix
 		UserRepo:      userRepo,
 	}
 	// default tenant をシード
-	_ = deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-		ID:     tenancydomain.DefaultTenantID,
+	mustSave(t, deps.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
+		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID,
 		Realm:  tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
-	})
+	}))
 
 	for _, option := range options {
 		option(&deps)
@@ -254,15 +252,13 @@ func oauthContractError(t *testing.T, rec *httptest.ResponseRecorder, status int
 
 func newSingleTenantRepo() *singleTenantRepo {
 	now := time.Now().UTC()
-	return &singleTenantRepo{tenant: &tenancydomain.Tenant{
-		ID: "acme", Realm: "acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now,
-	}}
+	return &singleTenantRepo{tenant: &tenancydomain.Tenant{DisplayName: "Tenant", UpdatedAt: time.Now().UTC(), ID: rows.ID("acme"), Realm: "acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}}
 }
 
 func keyAdminUser(sub string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: "acme", Roles: roles,
+		ID: sub, PreferredUsername: sub, TenantID: rows.ID("acme"), Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -286,7 +282,7 @@ func (r *singleTenantRepo) FindByID(_ context.Context, id string) (*tenancydomai
 		return r.tenant, nil
 	}
 	if id == tenancydomain.DefaultTenantID {
-		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
+		return &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
 	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }
@@ -296,7 +292,7 @@ func (r *singleTenantRepo) FindByRealm(_ context.Context, realm string) (*tenanc
 		return r.tenant, nil
 	}
 	if realm == tenancydomain.DefaultRealm {
-		return &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
+		return &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}, nil
 	}
 	return nil, nil //nolint:nilnil // 見つからないテナントを表す。
 }

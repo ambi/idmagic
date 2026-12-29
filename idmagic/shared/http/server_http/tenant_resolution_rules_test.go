@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -20,7 +22,7 @@ import (
 // 無効化の応答が到達経路でどう変わるかを読むには、両方の形の無効なテナントが要る。
 func disabledTenantFixture(t *testing.T) *echo.Echo {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
 		{

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -31,7 +33,7 @@ func TestUserRevocationFor(t *testing.T) {
 		{name: "その他", event: session(spec.SessionEndOther, "")},
 		{name: "本人の個別失効", event: session(spec.SessionEndSelfRevoke, "u")},
 		{name: "管理者の個別失効", event: session(spec.SessionEndAdminRevoke, "admin")},
-		{name: "管理者の全失効", event: &authdomain.SessionEnded{TenantID: "t", UserID: "u", ActorUserID: "admin", Reason: spec.SessionEndAdminRevoke, AllSessions: true}, revokes: true, reason: ssdomain.RevocationReasonSessionRevoked, initiator: ssdomain.InitiatingEntityAdmin},
+		{name: "管理者の全失効", event: &authdomain.SessionEnded{TenantID: "t", UserID: "u", ActorUserID: rows.ID("admin"), Reason: spec.SessionEndAdminRevoke, AllSessions: true}, revokes: true, reason: ssdomain.RevocationReasonSessionRevoked, initiator: ssdomain.InitiatingEntityAdmin},
 		{name: "パスワード変更の終了", event: session(spec.SessionEndPasswordChange, "u"), revokes: true, reason: ssdomain.RevocationReasonPasswordChanged, initiator: ssdomain.InitiatingEntityUser},
 		{name: "MFA 変更の終了", event: session(spec.SessionEndMfaChange, "u"), revokes: true, reason: ssdomain.RevocationReasonAuthenticatorChanged, initiator: ssdomain.InitiatingEntityUser},
 		{name: "パスワード変更", event: &authdomain.PasswordChanged{TenantID: "t", UserID: "u"}, revokes: true, reason: ssdomain.RevocationReasonPasswordChanged, initiator: ssdomain.InitiatingEntityUser},

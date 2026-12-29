@@ -21,7 +21,7 @@ var tenants = []string{
 }
 
 const seedTenants = `INSERT INTO tenants (id, realm, display_name, status, created_at, updated_at)
-SELECT id::uuid, 'realm-' || n, 'Test', 'active', now(), now()
+SELECT id::uuid, CASE id WHEN '00000000-0000-4000-8000-000000000000' THEN 'default' ELSE 'realm-' || n END, 'Test', 'active', now(), now()
 FROM unnest($1::text[]) WITH ORDINALITY AS t(id, n)`
 
 // deleteRowsStatement は、全テーブルの行を消す文を作る。一度も書き込まれず、ファイルが空のままのテーブルは省く。

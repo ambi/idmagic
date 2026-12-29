@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -22,9 +25,7 @@ func TestNotificationActorsExposeOnlyTheVerifiedAddress(t *testing.T) {
 		{name: "missing", verified: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reader := tenancydeps.TestNotificationActors(userLookup{user: &userdomain.User{
-				ID: "operator", Name: new("Operator"), Email: tc.email, EmailVerified: tc.verified,
-			}})
+			reader := tenancydeps.TestNotificationActors(userLookup{user: &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ID: "operator", Name: new("Operator"), Email: tc.email, EmailVerified: tc.verified}})
 			actor, err := reader(context.Background(), "operator")
 			if err != nil || actor == nil || actor.Email != tc.want || actor.DisplayName != "Operator" {
 				t.Fatalf("unexpected operator recipient: %#v, error %v", actor, err)

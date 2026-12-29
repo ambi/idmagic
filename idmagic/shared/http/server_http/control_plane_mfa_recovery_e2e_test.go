@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 )
 
@@ -30,7 +32,7 @@ func TestControlPlaneOperatorRecoversMfaBySelfResetWithoutDefaultMfa(t *testing.
 
 	// 端末と復旧コードを失っていても、MFA を求めないポリシーではパスワードで管理画面へ入れる。
 	self := loginDirectAdmin(t, srv, demoUsername, demoPassword, "")
-	resetAllAuthenticators(t, srv, self, "user_alice")
+	resetAllAuthenticators(t, srv, self, rows.ID("user_alice"))
 
 	// この経路はリセット前に成立したセッションでの復旧を確かめる。
 	// 全リセット後の新しいログインは TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsPasswordLogin で扱う。

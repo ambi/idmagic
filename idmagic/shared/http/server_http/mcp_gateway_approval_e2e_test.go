@@ -479,7 +479,7 @@ func (f *mcpApprovalFixture) genericClientTokenFor(t *testing.T, subject string)
 // 判断に要るステップアップ認証を満たす。
 func (f *mcpApprovalFixture) portal(ctx context.Context, t *testing.T, method, path string, body any) (int, map[string]any) {
 	t.Helper()
-	tenant := tenantports.WithTenant(ctx, &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, stack.Issuer, "/realms/default")
+	tenant := tenantports.WithTenant(ctx, &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, stack.Issuer, "/realms/default")
 	authn, err := f.s.Sessions.Create(tenant, stack.UserID, []string{"pwd", "otp"}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

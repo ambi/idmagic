@@ -13,6 +13,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -33,23 +37,23 @@ type tenancyWiringServer struct {
 
 func newTenancyWiringServer(t *testing.T, role string, keys signingkeys.Module) *tenancyWiringServer {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule()
-	if err := users.UserRepo.Save(context.Background(), controlPlaneTestUser("ops", tenancydomain.DefaultTenantID, role)); err != nil {
+	users := idmanagement.NewPostgresModule(rows.Isolated(t))
+	if err := users.UserRepo.Save(context.Background(), controlPlaneTestUser(rows.ID("ops"), tenancydomain.DefaultTenantID, role)); err != nil {
 		t.Fatal(err)
 	}
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo
 	e := echo.New()
 	Register(e, Deps{
 		Issuer: systemConsoleOrigin, Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, UserRepo: users.UserRepo, GroupRepo: users.GroupRepo,
-		AuthnResolver: &fixedAuthnResolver{sub: "ops"},
+		AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")},
 		SigningKeys:   keys,
 		Tenancy:       tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
 	})
@@ -120,7 +124,7 @@ func (s *tenancyWiringServer) groupUsage(t *testing.T) int {
 //spec:covers EX-TENANCY-013-01: 上限に達したテナントの Group 作成は `QuotaExceededError` で拒否され、
 func TestCreateGroupRefusesOverHardQuotaAndLeavesUsageUnchanged(t *testing.T) {
 	t.Parallel()
-	server := newTenancyWiringServer(t, "admin", signingkeys.NewMemoryModule())
+	server := newTenancyWiringServer(t, "admin", signingkeys.Module{KeyStore: testing_keys.NewPostgresKeyStore(rows.Isolated(t))})
 	ctx := context.Background()
 	limit := 1
 	if err := server.quotas.SetQuota(ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Groups: &limit}); err != nil {
@@ -169,7 +173,7 @@ func TestCreateGroupRefusesOverHardQuotaAndLeavesUsageUnchanged(t *testing.T) {
 //spec:covers REQ-TENANCY-025, REQ-SIGNINGKEYS-016: System 管理者が作ったテナントは作成の直後から JWKS を公開する。
 func TestCreatedTenantPublishesItsKeysBeforeAnySignature(t *testing.T) {
 	t.Parallel()
-	keys := signingkeys.NewMemoryModule()
+	keys := signingkeys.Module{KeyStore: testing_keys.NewPostgresKeyStore(rows.Isolated(t))}
 	server := newTenancyWiringServer(t, "system_admin", keys)
 
 	created := server.post(t, "/realms/default/api/admin/v1/tenants",

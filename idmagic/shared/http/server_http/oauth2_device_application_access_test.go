@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/application"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
@@ -24,15 +25,15 @@ func TestDeviceApprovalRefusesApplicationAccess(t *testing.T) {
 	for _, condition := range []string{"unassigned", "disabled", "mfa without a second factor", "network"} {
 		t.Run(condition, func(t *testing.T) {
 			ctx := tenantContext(tenancydomain.DefaultTenantID)
-			app := application.NewMemoryModule()
-			policies := signinpolicy.NewMemoryModule()
+			app := appModule(t)
+			policies := signinpolicy.NewPostgresModule(rows.Isolated(t))
 			now := time.Now().UTC()
 			status := appdomain.ApplicationActive
 			if condition == "disabled" {
 				status = appdomain.ApplicationDisabled
 			}
 			if err := app.Repo.Save(ctx, &appdomain.Application{
-				ID: "device-app", TenantID: tenancydomain.DefaultTenantID, Name: "Device",
+				ID: rows.ID("device-app"), TenantID: tenancydomain.DefaultTenantID, Name: "Device",
 				Kind: appdomain.ApplicationFederated, Status: status,
 				Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "device-client"},
 				CreatedAt: now, UpdatedAt: now,
@@ -41,8 +42,8 @@ func TestDeviceApprovalRefusesApplicationAccess(t *testing.T) {
 			}
 			if condition != "unassigned" {
 				if err := app.AssignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{
-					TenantID: tenancydomain.DefaultTenantID, ApplicationID: "device-app",
-					SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "user-1", CreatedAt: now,
+					TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("device-app"),
+					SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user-1"), Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -54,7 +55,7 @@ func TestDeviceApprovalRefusesApplicationAccess(t *testing.T) {
 					rule.Condition.NetworkAllowCIDRs = []string{"198.51.100.0/24"}
 				}
 				if err := policies.ApplicationRepo.Save(ctx, &policydomain.AppSignInPolicy{
-					TenantID: tenancydomain.DefaultTenantID, ApplicationID: "device-app", Rules: []policydomain.SignInRule{rule}, UpdatedAt: now,
+					TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("device-app"), Rules: []policydomain.SignInRule{rule}, UpdatedAt: now,
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -64,6 +65,7 @@ func TestDeviceApprovalRefusesApplicationAccess(t *testing.T) {
 				d.Application, d.SignInPolicy = app, policies
 				d.Emit = func(event spec.DomainEvent) { events = append(events, event) }
 			})
+			linkOIDCApplication(t, rows.ID("device-app"), "device-client")
 			issued := deviceAuthorizationForTest(t, f)
 			response := approveDeviceForTest(f, issued["user_code"].(string))
 			oauthContractProblem(t, response, http.StatusForbidden, "access_denied")

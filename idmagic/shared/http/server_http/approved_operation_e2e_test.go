@@ -86,7 +86,7 @@ func TestResourceAccessRateLimitDoesNotClaimApproval(t *testing.T) {
 }
 
 func (f *approvedOperationFixture) tenantContext() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, stack.Issuer, "/realms/default")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, stack.Issuer, "/realms/default")
 }
 
 // approve は /bc-authorize で起票し、本人の判断を記録して、記録と未交換の auth_req_id を返す。

@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
@@ -32,14 +35,14 @@ func TestClientNamesPreserveMissingValuesAndErrors(t *testing.T) {
 	if _, err := NewClientNames(faultyClientNames{err: failure}).FindClientName(ctx, "tenant", "client"); !errors.Is(err, failure) {
 		t.Fatalf("name error=%v", err)
 	}
-	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client"}); err != nil {
+	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: "tenant", ClientID: "client"}); err != nil {
 		t.Fatal(err)
 	}
 	if name, err := NewClientNames(repo).FindClientName(ctx, "tenant", "client"); name != nil || err != nil {
 		t.Fatalf("unset name=%v err=%v", name, err)
 	}
 	name := "Payroll"
-	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{TenantID: "tenant", ClientID: "client", ClientName: &name}); err != nil {
+	if err := repo.Save(ctx, &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: "tenant", ClientID: "client", ClientName: &name}); err != nil {
 		t.Fatal(err)
 	}
 	gotName, err := NewClientNames(repo).FindClientName(ctx, "tenant", "client")

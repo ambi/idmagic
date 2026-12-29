@@ -10,6 +10,12 @@ import (
 	"testing"
 	"time"
 
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
+
+	"github.com/ambi/idmagic/idmagic/shared/spec"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -69,16 +75,22 @@ func (summaryFailingAgents) ListBindings(context.Context, string, string) ([]*ag
 
 func summarySourceDeps(t *testing.T) Deps {
 	t.Helper()
-	d := Deps{IdManagement: idmanagement.NewMemoryModule(), OAuth2: oauth2.NewMemoryModule()}
+	d := Deps{IdManagement: idmanagement.NewPostgresModule(rows.Isolated(t)), OAuth2: oauth2.NewPostgresModule(rows.Isolated(t))}
 	d.Audit.AuditEventRepo = summaryAuditSource{}
+	d.OAuth2.ClientRepo = summaryHidingClient{OAuth2ClientRepository: d.OAuth2.ClientRepo}
 	now := time.Now().UTC()
-	if err := d.IdManagement.UserRepo.Save(t.Context(), &userdomain.User{ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}); err != nil {
+	if err := d.IdManagement.UserRepo.Save(t.Context(), &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.IdManagement.AgentRepo.Save(t.Context(), &agentdomain.Agent{ID: "agent", TenantID: tenancydomain.DefaultTenantID, Name: "agent", OwnerUserID: "admin", Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+	if err := d.IdManagement.AgentRepo.Save(t.Context(), &agentdomain.Agent{ID: rows.ID("agent"), TenantID: tenancydomain.DefaultTenantID, Name: "agent", OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.IdManagement.AgentRepo.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: "agent", ClientID: "missing-client", CreatedAt: now}); err != nil {
+	// 外部キーがあるので束縛先の行は作り、読み取りからは隠して「欠落した束縛先」にする。
+	mustSave(t, d.OAuth2.ClientRepo.Save(t.Context(), &oauthdomain.OAuth2Client{
+		FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenancydomain.DefaultTenantID, ClientID: "missing-client", ClientType: spec.ClientConfidential,
+		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: now, UpdatedAt: now,
+	}))
+	if _, err := d.IdManagement.AgentRepo.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: rows.ID("agent"), ClientID: "missing-client", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	return d
@@ -91,9 +103,9 @@ func readSummarySources(t *testing.T, d Deps) *httptest.ResponseRecorder {
 		Principals: d.IdManagement.Principals(),
 		Sessions:   authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}.SessionAuthentications(),
 	})
-	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/agents/agent/access-summary", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
-	request = request.WithContext(tenantports.WithTenant(request.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: "default"}, "", ""))
+	request := httptest.NewRequest(http.MethodGet, "/api/admin/v1/agents/"+rows.ID("agent")+"/access-summary", http.NoBody)
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
+	request = request.WithContext(tenantports.WithTenant(request.Context(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: "default"}, "", ""))
 	recorder := httptest.NewRecorder()
 	e.ServeHTTP(recorder, request)
 	return recorder
@@ -133,9 +145,17 @@ func TestAgentAccessSummaryWithLargeTenant(t *testing.T) {
 	t.Parallel()
 	d := summarySourceDeps(t)
 	now := time.Now().UTC()
-	for i := range 10000 {
-		if err := d.OAuth2.ConsentRepo.SaveAgentDelegation(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: fmt.Sprintf("user-%d", i), AgentID: "unrelated-agent", Scopes: []string{"private"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}); err != nil {
-			t.Fatal(err)
+	// 100 人の利用者と 100 体のエージェントの組で、10000 件の無関係な付与を作る。
+	var users, agents []string
+	for i := range 100 {
+		userID, agentID := rows.ID(fmt.Sprintf("user-%d", i)), rows.ID(fmt.Sprintf("unrelated-agent-%d", i))
+		users, agents = append(users, userID), append(agents, agentID)
+		mustSave(t, d.IdManagement.UserRepo.Save(t.Context(), &userdomain.User{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: fmt.Sprintf("user-%d", i), CreatedAt: now, UpdatedAt: now}))
+		mustSave(t, d.IdManagement.AgentRepo.Save(t.Context(), &agentdomain.Agent{ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: fmt.Sprintf("unrelated-%d", i), OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now}))
+	}
+	for _, userID := range users {
+		for _, agentID := range agents {
+			mustSave(t, d.OAuth2.ConsentRepo.SaveAgentDelegation(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: userID, AgentID: agentID, Scopes: []string{"private"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour)}))
 		}
 	}
 	started := time.Now()
@@ -151,4 +171,16 @@ func TestAgentAccessSummaryWithLargeTenant(t *testing.T) {
 	if response.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("cache-control=%q", response.Header().Get("Cache-Control"))
 	}
+}
+
+// summaryHidingClient は、束縛先のクライアントの行がないときと同じく、何も返さない。
+type summaryHidingClient struct {
+	oauthports.OAuth2ClientRepository
+}
+
+func (r summaryHidingClient) FindByID(ctx context.Context, tenantID, clientID string) (*oauthdomain.OAuth2Client, error) {
+	if clientID == "missing-client" {
+		return nil, nil //nolint:nilnil // 行がないときの保存先の返し方に合わせる。
+	}
+	return r.OAuth2ClientRepository.FindByID(ctx, tenantID, clientID)
 }

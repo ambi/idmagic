@@ -137,10 +137,10 @@ type authCharacterization struct {
 
 func newAuthCharacterization(t *testing.T) *authCharacterization {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+		DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,12 +150,12 @@ func newAuthCharacterization(t *testing.T) *authCharacterization {
 	}
 	signer := oauth2.NewJWTSigner(characterizationIssuer, keyStore)
 	apiTokenRepo := apitoken.NewRepository()
-	sessionStore := authentication.NewMemoryModule(nil).SessionStore
+	sessionStore := pgAuthn(t).SessionStore
 	sessions := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
 	h := &authCharacterization{
-		users:        &faultyUsers{UserRepository: idmanagement.NewMemoryModule().UserRepo},
-		groups:       &faultyGroups{GroupRepository: idmanagement.NewMemoryModule().GroupRepo},
-		consents:     &faultyConsents{ConsentRepository: oauth2.NewMemoryModule().ConsentRepo},
+		users:        &faultyUsers{UserRepository: idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo},
+		groups:       &faultyGroups{GroupRepository: idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo},
+		consents:     &faultyConsents{ConsentRepository: oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo},
 		sessions:     sessions,
 		sessionStore: characterizedSessions{sessionStore},
 		tenants:      tenants,
@@ -183,25 +183,25 @@ func (h *authCharacterization) seedUser(t *testing.T, id string, active bool, ro
 	if !active {
 		status = idmdomain.UserStatusDisabled
 	}
-	_ = h.users.Save(context.Background(), &userdomain.User{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "unused",
+	mustSave(t, h.users.Save(context.Background(), &userdomain.User{
+		ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, PasswordHash: "unused",
 		Roles: roles, Lifecycle: userdomain.UserLifecycle{Status: status, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 }
 
 func (h *authCharacterization) grantGroupRole(t *testing.T, userID, role string) {
 	t.Helper()
 	now := time.Now().UTC()
 	group := &groupdomain.Group{
-		ID: "group-" + role, TenantID: tenancydomain.DefaultTenantID, Name: role,
+		ID: rows.ID("group-" + role), TenantID: tenancydomain.DefaultTenantID, Name: role,
 		Roles: []string{role}, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := h.groups.Save(context.Background(), group); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := h.groups.AddMember(context.Background(), &groupdomain.GroupMember{
-		GroupID: group.ID, UserID: userID, Source: groupdomain.MembershipSourceManual, CreatedAt: now,
+		GroupID: group.ID, UserID: rows.ID(userID), Source: groupdomain.MembershipSourceManual, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func (h *authCharacterization) realmContext(t *testing.T) context.Context {
 
 func (h *authCharacterization) sessionCookie(t *testing.T, userID string) *http.Cookie {
 	t.Helper()
-	authn, err := h.sessions.Create(h.realmContext(t), userID, []string{"pwd"}, time.Now().UTC())
+	authn, err := h.sessions.Create(h.realmContext(t), rows.ID(userID), []string{"pwd"}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,7 +343,7 @@ func TestCharacterizeAdminAccessThroughTheSessionCookie(t *testing.T) {
 func TestCharacterizeAdminAccessThroughABearerToken(t *testing.T) {
 	t.Parallel()
 	adminToken := &oauthports.IntrospectionResult{
-		Active: true, JTI: "jti-1", ClientID: "client-1", Sub: "alice", Scope: "idmagic.admin",
+		Active: true, JTI: "jti-1", ClientID: "client-1", Sub: rows.ID("alice"), Scope: "idmagic.admin",
 		Iat: time.Now().Unix(),
 	}
 	t.Run("no introspector", func(t *testing.T) {
@@ -384,12 +384,12 @@ func TestCharacterizeAdminAccessThroughABearerToken(t *testing.T) {
 	managedToken := func(t *testing.T, h *authCharacterization, sub string) string {
 		t.Helper()
 		literal, metadata, err := h.apiTokens.Issue(h.realmContext(t), tenancydomain.DefaultTenantID,
-			"alice", "characterization", []string{"consents:read"}, 1, "")
+			rows.ID("alice"), "characterization", []string{"consents:read"}, 1, "")
 		if err != nil {
 			t.Fatal(err)
 		}
 		h.deps.OAuth2.TokenIntrospector = scriptedIntrospector{result: &oauthports.IntrospectionResult{
-			Active: true, ClientID: metadata.ClientID, Sub: sub, Managed: true, Iat: time.Now().Unix(),
+			Active: true, ClientID: metadata.ClientID, Sub: rows.ID(sub), Managed: true, Iat: time.Now().Unix(),
 		}}
 		return literal
 	}

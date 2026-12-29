@@ -10,6 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/application"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -58,7 +62,7 @@ func newMicrosoft365Server(t *testing.T, adminID string, users ...microsoft365Us
 	t.Helper()
 	db := pgtest.Require(t)
 	tenants := tenancy.NewPostgresModule(db)
-	keys := signingkeys.NewMemoryModule()
+	keys := signingkeys.Module{KeyStore: testing_keys.NewPostgresKeyStore(rows.Isolated(t))}
 	ctx := t.Context()
 	now := time.Now().UTC()
 	if err := tenants.EnsureDefault(ctx, keys, now); err != nil {

@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -218,7 +220,7 @@ func lifecycleGroupNames(t *testing.T, s *stack.Stack) []string {
 func adminPortalToken(t *testing.T, s *stack.Stack) string {
 	t.Helper()
 	token, _, err := s.Signer.SignAccessToken(s.RealmContext(t, lifecycleRealm), oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, lifecycleRealm), ClientID: "admin-portal"},
+		Client: &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: s.TenantID(t, lifecycleRealm), ClientID: "admin-portal"},
 		Sub:    stack.AdminUserID,
 		Scopes: []string{"openid", "idmagic.admin"}, ScopesNarrowed: true,
 		Audiences: []string{lifecycleAudience},
@@ -287,7 +289,7 @@ func TestAdminApiRejectsATokenWhoseIssuerLostTheRole(t *testing.T) {
 	}
 	demoted := *issuer
 	demoted.Roles = []string{"user"}
-	_ = s.Users.Save(context.Background(), &demoted)
+	mustSave(t, s.Users.Save(context.Background(), &demoted))
 
 	for _, tc := range []struct {
 		method string

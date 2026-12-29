@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -42,7 +46,7 @@ const (
 // allow_trusted_device=false にしてあるので、充足の判定は amr の第二要素そのものに掛かる。
 func mfaEveryTimePolicy(t *testing.T) policyports.DefaultSignInPolicyRepository {
 	t.Helper()
-	repo := signinpolicy.NewMemoryModule().DefaultRepo
+	repo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	allow := false
 	if err := repo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
@@ -63,28 +67,29 @@ func mfaEveryTimePolicy(t *testing.T) policyports.DefaultSignInPolicyRepository 
 func newRecoveryCodeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore, *authentication.SessionManager) {
 	t.Helper()
 	now := time.Now().UTC()
-	store := authentication.NewMemoryModule(nil).SessionStore
+	store := pgAuthn(t).SessionStore
 	manager := authentication.Module{SessionStore: store}.NewSessionManager()
 
-	codes := authentication.NewMemoryModule(nil).RecoveryCodeRepo
+	codes := pgAuthn(t).RecoveryCodeRepo
+	seedUserRow(t, rows.ID("user_alice"), "alice")
 	sum := sha256.Sum256([]byte(strings.ReplaceAll(recoveryCodePlaintext, "-", "")))
-	if err := codes.ReplaceAll(context.Background(), "user_alice", []*recoverydomain.RecoveryCode{{
-		UserID: "user_alice", CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: now,
+	if err := codes.ReplaceAll(context.Background(), rows.ID("user_alice"), []*recoverydomain.RecoveryCode{{
+		UserID: rows.ID("user_alice"), CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: now,
 	}}); err != nil {
 		t.Fatal(err)
 	}
 	// TOTP 認証要素は登録済みである。第二要素の手段が 1 つも無いと、ポリシーの分岐が
 	// 「登録を促す」側へ抜けてしまい、復旧コードの充足を観測できない。
-	factors := authentication.NewMemoryModule(nil).MfaFactorRepo
+	factors := pgAuthn(t).MfaFactorRepo
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factors.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+	if err := factors.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
 	e, _ := newAuthorizeTestServer(t,
-		&authdomain.AuthenticationContext{UserID: "user_alice", AuthTime: now.Unix(), AMR: []string{"pwd"}},
+		&authdomain.AuthenticationContext{UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"}},
 		nil,
 		func(deps *httpadapter.Deps) {
 			// 実物のセッション解決を使う。fake の resolver では CompleteFactor が書いた
@@ -102,8 +107,8 @@ func newRecoveryCodeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore,
 // pendingSession は第二要素を待っているセッションを作り、その cookie を返す。
 func pendingSession(t *testing.T, manager *authentication.SessionManager) (string, string) {
 	t.Helper()
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	authn, err := manager.CreateWithPending(ctx, "user_alice", []string{authdomain.AMRPassword}, time.Now().UTC(), true)
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, "", "")
+	authn, err := manager.CreateWithPending(ctx, rows.ID("user_alice"), []string{authdomain.AMRPassword}, time.Now().UTC(), true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +136,7 @@ func postRecoveryCode(t *testing.T, e *echo.Echo, cookie, body string) *httptest
 //spec:covers REQ-AUTHENTICATION-036 / EX-AUTHENTICATION-036-01: 正しい復旧コードで第二要素が成立し、
 //verify:operation SubmitBrowserRecoveryCode: 200 の redirect_to、code 消費と session の rc AMR、MFA 状態
 func TestRecoveryCodeSecondFactorSatisfiesMfaPolicy_REQ_AUTHENTICATION_036(t *testing.T) {
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, "", "")
 	e, store, manager := newRecoveryCodeServer(t)
 	sessionID, cookie := pendingSession(t, manager)
 

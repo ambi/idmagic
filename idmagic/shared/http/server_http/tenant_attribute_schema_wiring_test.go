@@ -8,6 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -25,12 +29,12 @@ func TestTenantAttributeSchemaRoutesReadIdentityOwnedSchemas(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	tenants := tenancy.NewMemoryModule()
-	if err := tenants.EnsureDefault(ctx, signingkeys.NewMemoryModule(), now); err != nil {
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
+	if err := tenants.EnsureDefault(ctx, signingkeys.Module{KeyStore: testing_keys.NewPostgresKeyStore(rows.Isolated(t))}, now); err != nil {
 		t.Fatal(err)
 	}
-	identity := idmanagement.NewMemoryModule()
-	if err := identity.UserRepo.Save(ctx, controlPlaneTestUser("admin", tenancydomain.DefaultTenantID, "admin")); err != nil {
+	identity := idmanagement.NewPostgresModule(rows.Isolated(t))
+	if err := identity.UserRepo.Save(ctx, controlPlaneTestUser(rows.ID("admin"), tenancydomain.DefaultTenantID, "admin")); err != nil {
 		t.Fatal(err)
 	}
 	if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
@@ -49,7 +53,7 @@ func TestTenantAttributeSchemaRoutesReadIdentityOwnedSchemas(t *testing.T) {
 	Register(e, Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants.TenantRepo, IdManagement: identity,
-		AuthnResolver: &fixedAuthnResolver{sub: "admin"},
+		AuthnResolver: &fixedAuthnResolver{sub: rows.ID("admin")},
 	})
 	for _, tc := range []struct{ path, key, attributeType string }{
 		{path: "user-attribute-schema", key: "region", attributeType: "string"},

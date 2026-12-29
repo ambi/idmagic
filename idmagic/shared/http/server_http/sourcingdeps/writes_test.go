@@ -87,7 +87,7 @@ func (n *notifications) NotifyGroupMutation(_ context.Context, _, _ string, trig
 func TestSCIMCommittedGroupEventsSurviveNotificationFailure(t *testing.T) {
 	ctx := t.Context()
 	identity := idmanagement.NewMemoryModule()
-	member := &userdomain.User{ID: "member", TenantID: "tenant", PreferredUsername: "member"}
+	member := &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: "member", TenantID: "tenant", PreferredUsername: "member"}
 	if err := identity.UserRepo.Save(ctx, member); err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestSCIMCommittedGroupEventsSurviveNotificationFailure(t *testing.T) {
 	var events []string
 	writes := sourcingdeps.NewWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: tenancy.NewMemoryModule().QuotaRepo}, source,
 		func(event spec.DomainEvent) { events = append(events, event.EventType()) })
-	_, err := writes.CreateGroup(ctx, "external", &groupdomain.Group{TenantID: "tenant", Name: "team", CreatedAt: time.Now()}, []string{member.ID})
+	_, err := writes.CreateGroup(ctx, "external", &groupdomain.Group{UpdatedAt: time.Now().UTC(), TenantID: "tenant", Name: "team", CreatedAt: time.Now()}, []string{member.ID})
 	if !errors.Is(err, notificationError) {
 		t.Fatalf("error=%v, want notification failure", err)
 	}
@@ -131,17 +131,13 @@ func TestSCIMCreationRollsBackOnReferenceFailure(t *testing.T) {
 			var create func() error
 			if resource == "user" {
 				create = func() error {
-					_, err := writes.CreateUser(ctx, scimports.ScimUserRef{ScimID: "external"}, &userdomain.User{
-						TenantID: tenant.ID, PreferredUsername: "from-scim", CreatedAt: now,
-					})
+					_, err := writes.CreateUser(ctx, scimports.ScimUserRef{ScimID: "external"}, &userdomain.User{UpdatedAt: time.Now().UTC(), TenantID: tenant.ID, PreferredUsername: "from-scim", CreatedAt: now})
 					return err
 				}
 			} else {
 				member := pgfixtures.SeedUser(t, identity.UserRepo, tenant.ID)
 				create = func() error {
-					_, err := writes.CreateGroup(ctx, "external", &groupdomain.Group{
-						TenantID: tenant.ID, Name: "from-scim", CreatedAt: now,
-					}, []string{member.ID})
+					_, err := writes.CreateGroup(ctx, "external", &groupdomain.Group{UpdatedAt: time.Now().UTC(), TenantID: tenant.ID, Name: "from-scim", CreatedAt: now}, []string{member.ID})
 					return err
 				}
 			}
@@ -206,7 +202,7 @@ func TestDirectoryCreationRollsBackOnCorrelationFailure(t *testing.T) {
 		func(event spec.DomainEvent) { events = append(events, event) })
 	correlation := directoryports.UserCorrelation{ConnectorID: connectorID, ExternalID: "guid", LastSeenRunID: pgfixtures.NewUUID(t)}
 	create := func() (*userdomain.User, error) {
-		return writes.CreateUser(ctx, correlation, &userdomain.User{TenantID: tenant.ID, PreferredUsername: "from-ad", Roles: []string{}, CreatedAt: time.Now().UTC()})
+		return writes.CreateUser(ctx, correlation, &userdomain.User{UpdatedAt: time.Now().UTC(), TenantID: tenant.ID, PreferredUsername: "from-ad", Roles: []string{}, CreatedAt: time.Now().UTC()})
 	}
 
 	if _, err := create(); !errors.Is(err, errReferenceSave) {
@@ -256,7 +252,7 @@ func TestDirectoryGroupCreationRollsBackOnCorrelationFailure(t *testing.T) {
 		func(event spec.DomainEvent) { events = append(events, event) })
 	correlation := directoryports.GroupCorrelation{ConnectorID: connectorID, ExternalID: "guid", LastSeenRunID: pgfixtures.NewUUID(t)}
 	create := func() (*groupdomain.Group, error) {
-		return writes.CreateGroup(ctx, correlation, &groupdomain.Group{TenantID: tenant.ID, Name: "from-ad", CreatedAt: time.Now().UTC()})
+		return writes.CreateGroup(ctx, correlation, &groupdomain.Group{UpdatedAt: time.Now().UTC(), TenantID: tenant.ID, Name: "from-ad", CreatedAt: time.Now().UTC()})
 	}
 
 	if _, err := create(); !errors.Is(err, errReferenceSave) {

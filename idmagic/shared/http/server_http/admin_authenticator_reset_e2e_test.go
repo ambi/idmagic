@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
@@ -80,12 +82,12 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	if len(options) > 0 {
 		opts = options[0]
 	}
-	ctx := context.Background()
+	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
 
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	authModule := authentication.NewMemoryModule(nil)
+	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	authModule := pgAuthn(t)
 	if opts.authModule != nil {
 		authModule = *opts.authModule
 	}
@@ -94,14 +96,14 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	recoveryCodeRepo := authModule.RecoveryCodeRepo
 	mfaEnrollmentBypassRepo := authModule.MfaEnrollmentBypassRepo
 	passwordHistoryRepo := authModule.PasswordHistoryRepo
-	requestStore := oauth2.NewMemoryModule().RequestStore
-	codeStore := oauth2.NewMemoryModule().CodeStore
-	defaultSignInPolicyRepo := signinpolicy.NewMemoryModule().DefaultRepo
+	requestStore := oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore
+	codeStore := oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore
+	defaultSignInPolicyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	hasher := testing_passwords.NewHasher()
 
 	secretHash := oauthdomain.HashClientSecret(demoClientSecret)
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
+	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
 		RedirectURIs:             []string{demoRedirectURI},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken},
 		ResponseTypes:            []spec.ResponseType{spec.ResponseTypeCode},
@@ -110,26 +112,26 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
+	}))
 
 	aliceHash, err := hasher.Hash(demoPassword)
 	if err != nil {
 		t.Fatalf("hash alice password: %v", err)
 	}
 	aliceEmail := "alice@example.com"
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: demoUsername, PasswordHash: aliceHash,
+	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_alice"), PreferredUsername: demoUsername, PasswordHash: aliceHash,
 		Email: &aliceEmail, EmailVerified: true, MfaEnrolled: true, Roles: opts.aliceRoles,
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 	aliceTOTPSecret := totpTestSecret
 	if err := mfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &aliceTOTPSecret, CreatedAt: now,
+		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &aliceTOTPSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed alice totp: %v", err)
 	}
-	if err := recoveryCodeRepo.ReplaceAll(ctx, "user_alice", []*recoverydomain.RecoveryCode{
-		{UserID: "user_alice", CodeHash: "seeded-recovery-code-hash", GeneratedAt: now},
+	if err := recoveryCodeRepo.ReplaceAll(ctx, rows.ID("user_alice"), []*recoverydomain.RecoveryCode{
+		{UserID: rows.ID("user_alice"), CodeHash: "seeded-recovery-code-hash", GeneratedAt: now},
 	}); err != nil {
 		t.Fatalf("seed alice recovery codes: %v", err)
 	}
@@ -138,19 +140,19 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	if err != nil {
 		t.Fatalf("hash bob password: %v", err)
 	}
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_bob", PreferredUsername: resetBobUsername, PasswordHash: bobHash,
+	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_bob"), PreferredUsername: resetBobUsername, PasswordHash: bobHash,
 		MfaEnrolled: true, CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 	bobTOTPSecret := resetBobTOTP
 	if err := mfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user_bob", Type: spec.MfaFactorTOTP, Secret: &bobTOTPSecret, CreatedAt: now,
+		UserID: rows.ID("user_bob"), Type: spec.MfaFactorTOTP, Secret: &bobTOTPSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed bob totp: %v", err)
 	}
 	encode := base64.RawURLEncoding.EncodeToString
 	if err := webAuthnCredentialRepo.Save(ctx, &webauthndomain.WebAuthnCredential{
-		CredentialID: encode([]byte("credential-user_bob")), UserID: "user_bob",
+		CredentialID: encode([]byte("credential-user_bob")), UserID: rows.ID("user_bob"),
 		PublicKey: encode([]byte("public-key")), CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed bob webauthn credential: %v", err)
@@ -160,14 +162,14 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 	if err != nil {
 		t.Fatalf("hash admin password: %v", err)
 	}
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_admin", PreferredUsername: resetAdminUsername, PasswordHash: adminHash,
+	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_admin"), PreferredUsername: resetAdminUsername, PasswordHash: adminHash,
 		MfaEnrolled: true, Roles: []string{"admin"},
 		CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 	adminTOTPSecret := resetAdminTOTP
 	if err := mfaFactorRepo.Save(ctx, &totpdomain.MfaFactor{
-		UserID: "user_admin", Type: spec.MfaFactorTOTP, Secret: &adminTOTPSecret, CreatedAt: now,
+		UserID: rows.ID("user_admin"), Type: spec.MfaFactorTOTP, Secret: &adminTOTPSecret, CreatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed admin totp: %v", err)
 	}
@@ -195,7 +197,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		t.Fatalf("key store: %v", err)
 	}
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+	sessionManager := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 	startupComplete := &atomic.Bool{}
 	startupComplete.Store(true)
 	shuttingDown := &atomic.Bool{}
@@ -206,9 +208,9 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		Emit:            func(event spec.DomainEvent) { *events = append(*events, event) },
 		StartupComplete: startupComplete, ShuttingDown: shuttingDown,
 		OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore: requestStore, CodeStore: codeStore, PARStore: oauth2.NewMemoryModule().PARStore,
-			RefreshStore: oauth2.NewMemoryModule().RefreshStore, DeviceCodeStore: oauth2.NewMemoryModule().DeviceCodeStore,
+			ClientRepo: clientRepo, ConsentRepo: oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo,
+			RequestStore: requestStore, CodeStore: codeStore, PARStore: oauth2.NewPostgresModule(rows.Isolated(t)).PARStore,
+			RefreshStore: oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore, DeviceCodeStore: oauth2.NewPostgresModule(rows.Isolated(t)).DeviceCodeStore,
 		},
 		UserRepo:               userRepo,
 		MfaFactorRepo:          mfaFactorRepo,
@@ -216,7 +218,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		RecoveryCodeRepo:       recoveryCodeRepo,
 		Authentication: authentication.Module{
 			MfaEnrollmentBypassRepo: mfaEnrollmentBypassRepo,
-			TrustedDeviceRepo:       authentication.NewMemoryModule(nil).TrustedDeviceRepo,
+			TrustedDeviceRepo:       pgAuthn(t).TrustedDeviceRepo,
 		},
 		PasswordHistoryRepo: passwordHistoryRepo,
 		KeyStore:            keyStore, TokenIssuer: tokenIssuer, TokenIntrospector: tokenIssuer,
@@ -280,12 +282,12 @@ func adminCSRFToken(t *testing.T, client *http.Client, srv *httptest.Server) str
 //spec:covers REQ-AUTHENTICATION-022, EX-AUTHENTICATION-022-03: MFA 不要のポリシーでは、全リセット後の新しい直接ログインと認可処理の両方が pwd だけで成立し、登録の許可が有効なまま残り、登録待ちと許可の消費イベントを発生させないことを固定する。
 func TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsPasswordLogin(t *testing.T) {
 	t.Parallel()
-	memory := authentication.NewMemoryModule(nil)
+	memory := pgAuthn(t)
 	srv, events := newServerForAuthenticatorResetWithEvents(t, resetServerOptions{noDefaultMFA: true, authModule: &memory})
 	defer srv.Close()
 	base := srv.URL + "/realms/default"
 	admin := loginDirectAdmin(t, srv, resetAdminUsername, resetAdminPassword, "")
-	reset := postJSON[map[string]any](t, admin, base+"/api/admin/v1/users/user_alice/authenticator-reset",
+	reset := postJSON[map[string]any](t, admin, base+"/api/admin/v1/users/"+rows.ID("user_alice")+"/authenticator-reset",
 		adminCSRFToken(t, admin, srv), map[string]any{"targets": []string{"totp", "webauthn", "recovery_code"}})
 	if reset["mfa_enrolled"] != false || reset["reenrollment_required"] != true || reset["bypass"] == nil {
 		t.Fatalf("reset=%+v, want no factors and an issued enrollment bypass", reset)
@@ -318,7 +320,7 @@ func TestAdminResetUserAuthenticatorsWithoutMfaPolicyAllowsPasswordLogin(t *test
 	if !slices.Equal(session.AMR, []string{"pwd"}) || session.ACR != "urn:idmagic:acr:pwd" {
 		t.Fatalf("session=%+v, want pwd-only authentication", session)
 	}
-	bypass, err := memory.MfaEnrollmentBypassRepo.FindActive(context.Background(), tenancydomain.DefaultTenantID, "user_alice", time.Now().UTC())
+	bypass, err := memory.MfaEnrollmentBypassRepo.FindActive(context.Background(), tenancydomain.DefaultTenantID, rows.ID("user_alice"), time.Now().UTC())
 	if err != nil || bypass == nil {
 		t.Fatalf("active bypass=%+v err=%v, want the unconsumed enrollment permission", bypass, err)
 	}

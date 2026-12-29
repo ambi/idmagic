@@ -59,30 +59,31 @@ type logoutE2EFixture struct {
 
 func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) logoutE2EFixture {
 	t.Helper()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	client := &oauthdomain.OAuth2Client{TenantID: tenancydomain.DefaultTenantID, ClientID: "00000000-0000-4000-8000-000000000001", ClientType: spec.ClientPublic, RedirectURIs: []string{"https://rp.example/callback"}, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, Scope: "openid", IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC()}
+	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	client := &oauthdomain.OAuth2Client{UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: "00000000-0000-4000-8000-000000000001", ClientType: spec.ClientPublic, RedirectURIs: []string{"https://rp.example/callback"}, GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode}, TokenEndpointAuthMethod: oauthdomain.AuthMethodNone, Scope: "openid", IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, FapiProfile: oauthdomain.FapiNone, CreatedAt: time.Now().UTC()}
 	mutate(client)
-	_ = clientRepo.Save(context.Background(), client)
-	sessionStore := authentication.NewMemoryModule(nil).SessionStore
+	mustSave(t, clientRepo.Save(context.Background(), client))
+	sessionStore := pgAuthn(t).SessionStore
+	seedUserRow(t, rows.ID("alice"), "alice")
 	sessionManager := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
-	authn, err := sessionManager.Create(testing_tenant.Default(context.Background()), "alice", []string{"pwd"}, time.Now().UTC())
+	authn, err := sessionManager.Create(testing_tenant.Default(context.Background()), rows.ID("alice"), []string{"pwd"}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
-	refreshStore := oauth2.NewMemoryModule().RefreshStore
+	refreshStore := oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore
 	if err := refreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
-		ID: "logout-e2e-rt", TenantID: tenancydomain.DefaultTenantID, Hash: logoutE2ERefreshHash, FamilyID: "logout-e2e-fam",
-		ClientID: client.ClientID, UserID: "alice", Scopes: []string{"openid", "offline_access"},
+		ID: rows.ID("logout-e2e-rt"), TenantID: tenancydomain.DefaultTenantID, Hash: logoutE2ERefreshHash, FamilyID: rows.ID("logout-e2e-fam"),
+		ClientID: client.ClientID, UserID: rows.ID("alice"), Scopes: []string{"openid", "offline_access"},
 		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
 		Sid: &authn.SessionID,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	clientSessions := oauth2.NewMemoryModule().ClientSessionStore
+	clientSessions := oauth2.NewPostgresModule(rows.Isolated(t)).ClientSessionStore
 	if err := clientSessions.Upsert(testing_tenant.Default(context.Background()), &oauthdomain.ClientSession{TenantID: tenancydomain.DefaultTenantID, Sid: authn.SessionID, ClientID: client.ClientID, FirstIssuedAt: time.Now().UTC(), LastIssuedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
-	notifications := oauth2.NewMemoryModule().LogoutNotificationStore
+	notifications := oauth2.NewPostgresModule(rows.Isolated(t)).LogoutNotificationStore
 	jobRepo := jobs.NewJobRepository()
 	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
@@ -90,7 +91,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	signer := oauth2.NewJWTSigner(logoutE2EIssuer, keyStore)
 	e := echo.New()
-	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})}})
+	httpadapter.Register(e, httpadapter.Deps{Issuer: logoutE2EIssuer, Authentication: authentication.Module{SessionManager: sessionManager}, OAuth2: oauth2.Module{ClientRepo: clientRepo, ClientSessionStore: clientSessions, LogoutNotificationStore: notifications, RefreshStore: refreshStore}, SigningKeys: signingkeys.Module{KeyStore: keyStore}, Jobs: jobs.Module{Repo: jobRepo, Enqueuer: jobs.NewEnqueuer(jobRepo, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, func(spec.DomainEvent) {})}})
 	server := httptest.NewServer(e)
 	t.Cleanup(server.Close)
 	return logoutE2EFixture{server: server, sessionID: authn.SessionID, clientID: client.ClientID, notifications: notifications, jobs: jobRepo, signer: signer, sessions: sessionStore, refresh: refreshStore}
@@ -292,12 +293,12 @@ func testEndSessionBackChannelAlgorithm(t *testing.T, alg signingdomain.Signatur
 
 func assertLogoutToken(t *testing.T, signer *oauth2.JWTSigner, token, audience, sid string) {
 	t.Helper()
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: "default"}, logoutE2EIssuer+"/realms/default", "/realms/default")
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: "default"}, logoutE2EIssuer+"/realms/default", "/realms/default")
 	claims, err := signer.VerifyIDTokenHint(ctx, token)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if claims.Subject != "alice" || claims.Audience != audience || claims.Sid != sid {
+	if claims.Subject != rows.ID("alice") || claims.Audience != audience || claims.Sid != sid {
 		t.Fatalf("claims=%+v", claims)
 	}
 }

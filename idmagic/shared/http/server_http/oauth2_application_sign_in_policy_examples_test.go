@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 
@@ -28,7 +30,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-const signInPolicyApplicationID = "policy-app"
+const signInPolicyApplicationID = "db778ed9-18d6-47c2-9a08-49436e38e06a"
 
 // signInPolicyStack は、割り当て済みの Application 1 つと、同意済みのグラントを持つ
 // 認可経路を建てる。サインインポリシーの保存先は呼び出し側が書き換えられるように返す。
@@ -39,12 +41,12 @@ func signInPolicyStack(t *testing.T) (
 	t.Helper()
 	now := time.Now().UTC()
 	authn := &authdomain.AuthenticationContext{
-		UserID: "user_alice", AuthTime: now.Unix(), AMR: []string{"pwd"},
+		UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
-	applications := application.NewMemoryModule().Repo
-	assignments := application.NewMemoryModule().AssignmentRepo
-	policies := signinpolicy.NewMemoryModule().ApplicationRepo
-	defaults := signinpolicy.NewMemoryModule().DefaultRepo
+	applications := appModule(t).Repo
+	assignments := appModule(t).AssignmentRepo
+	policies := signinpolicy.NewPostgresModule(rows.Isolated(t)).ApplicationRepo
+	defaults := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	if err := applications.Save(context.Background(), &appdomain.Application{
 		TenantID: tenancydomain.DefaultTenantID, ID: signInPolicyApplicationID, Name: "Policy application",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
@@ -72,6 +74,7 @@ func signInPolicyStack(t *testing.T) (
 		}
 		deps.SignInPolicy = signinpolicy.Module{ApplicationRepo: policies, DefaultRepo: defaults}
 	})
+	linkOIDCApplication(t, signInPolicyApplicationID, authClientID)
 	return e, emitted, policies, defaults
 }
 

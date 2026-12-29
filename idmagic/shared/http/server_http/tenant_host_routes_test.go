@@ -28,7 +28,7 @@ import (
 // テストは配線を要らないが、Bearer の challenge を読むテストは検証器が要る。
 func hostRoutingFixture(t *testing.T, baseDomain string, decorate ...func(*Deps)) *echo.Echo {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
