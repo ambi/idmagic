@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -43,12 +45,12 @@ func newSharedSignalsServer(t *testing.T, s sharedSignalsServer) *echo.Echo {
 	if emit == nil {
 		emit = func(spec.DomainEvent) {}
 	}
-	tenants := tenancy.NewMemoryModule()
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
 	for id, realm := range map[string]string{
-		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenant: exampleOtherTenant,
+		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenant: exampleOtherRealm,
 	} {
 		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatalf("seed tenant: %v", err)
 		}

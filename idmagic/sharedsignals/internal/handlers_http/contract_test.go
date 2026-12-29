@@ -70,6 +70,10 @@ func TestSharedSignalsStreamHTTPContracts(t *testing.T) {
 		t.Fatalf("list status=%d body=%s", listed.Code, listed.Body.String())
 	}
 	for _, want := range []streamContractBody{transmitter, receiver} {
+		// 保存先は、更新していないストリームの updated_at を created_at と同じ値で返す。作成の応答は省略する。
+		if want.UpdatedAt == nil {
+			want.UpdatedAt = &want.CreatedAt
+		}
 		if !slices.ContainsFunc(body.Streams, func(got streamContractBody) bool { return reflect.DeepEqual(got, want) }) {
 			t.Fatalf("list=%+v, missing %+v", body.Streams, want)
 		}

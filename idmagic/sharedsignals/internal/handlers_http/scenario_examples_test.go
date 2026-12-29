@@ -27,6 +27,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -37,7 +39,6 @@ import (
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -47,26 +48,32 @@ import (
 )
 
 const (
-	exampleIssuer      = "http://idp.test"
-	exampleAdmin       = "admin"
-	exampleNonAdmin    = "alice"
-	exampleOtherTenant = "acme"
+	exampleIssuer = "http://idp.test"
 
 	// 外部の送信者と、受信ストリームが受け付ける audience。
 	trustedIssuer    = "https://issuer.example"
 	receiverAudience = "https://idp.test/ssf"
 
-	// agentClientID は Agent に束縛するクライアントで、SET の主体を client_id から引く例で使う。
-	agentClientID = "agent-client"
-
 	sessionRevokedURI = "https://schemas.openid.net/secevent/caep/event-type/session-revoked"
 	// 送信者が名乗る鍵の識別子。偽造の事例は同じ識別子を別の鍵に名乗らせる。
 	transmitterKID = "transmitter-key"
+)
+
+var (
+	exampleAdmin    = rows.ID("admin")
+	exampleNonAdmin = rows.ID("alice")
+	// exampleOtherTenant は、realm が exampleOtherRealm のもう一方のテナントである。
+	exampleOtherTenant = rows.ID("acme")
+
+	// agentClientID は Agent に束縛するクライアントで、SET の主体を client_id から引く例で使う。
+	agentClientID = rows.ID("agent-client")
 
 	// 具体例が名指しする Agent。A1 は既定テナント、A2 はもう一方のテナントに置く。
-	exampleAgentID     = "A1"
-	otherTenantAgentID = "A2"
+	exampleAgentID     = rows.ID("A1")
+	otherTenantAgentID = rows.ID("A2")
 )
+
+const exampleOtherRealm = "acme"
 
 // countingTransmitterConfigs と countingReceiverConfigs は保存の回数を数える。
 // 付随する設定は stream の id でしか引けないので、拒否した登録が設定だけを残して
@@ -101,11 +108,11 @@ type exampleStack struct {
 	e                  *echo.Echo
 	events             *eventLog
 	agents             agentports.AgentRepository
-	streams            *ssmemory.SsfStreamRepository
+	streams            ssports.SsfStreamRepository
 	transmitterConfigs *countingTransmitterConfigs
 	receiverConfigs    *countingReceiverConfigs
-	deliveries         *ssmemory.SecurityEventDeliveryRepository
-	epochs             *ssmemory.AgentRevocationEpochRepository
+	deliveries         ssports.SecurityEventDeliveryRepository
+	epochs             ssports.AgentRevocationEpochRepository
 	received           *recordingReceivedEventRepository
 	quotas             tenantports.QuotaRepository
 	module             sharedsignals.Module
@@ -118,7 +125,7 @@ type exampleStack struct {
 func newExampleStack(t *testing.T) *exampleStack {
 	t.Helper()
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	for _, user := range []*userdomain.User{
 		{ID: exampleAdmin, PreferredUsername: exampleAdmin, Roles: []string{"admin"}},
 		{ID: exampleNonAdmin, PreferredUsername: exampleNonAdmin},
@@ -130,21 +137,22 @@ func newExampleStack(t *testing.T) *exampleStack {
 		_ = users.Save(context.Background(), user)
 	}
 
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewQuotaRepository(rows.Isolated(t))
 	limit := 20
 	if err := quotas.SetQuota(context.Background(), tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{SsfStreams: &limit}); err != nil {
 		t.Fatalf("seed quota: %v", err)
 	}
 
-	streams, deliveries := ssmemory.NewLinkedRepositories()
+	stores := sharedsignals.NewPostgresModule(rows.Isolated(t))
+	streams, deliveries := stores.StreamRepo, stores.DeliveryRepo
 	s := &exampleStack{
-		events: &eventLog{}, agents: idmanagement.NewMemoryModule().AgentRepo,
+		events: &eventLog{}, agents: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
 		streams:            streams,
-		transmitterConfigs: &countingTransmitterConfigs{SsfTransmitterConfigRepository: ssmemory.NewSsfTransmitterConfigRepository()},
-		receiverConfigs:    &countingReceiverConfigs{SsfReceiverConfigRepository: ssmemory.NewSsfReceiverConfigRepository()},
+		transmitterConfigs: &countingTransmitterConfigs{SsfTransmitterConfigRepository: stores.TransmitterConfigRepo},
+		receiverConfigs:    &countingReceiverConfigs{SsfReceiverConfigRepository: stores.ReceiverConfigRepo},
 		deliveries:         deliveries,
-		epochs:             ssmemory.NewAgentRevocationEpochRepository(),
-		received:           &recordingReceivedEventRepository{delegate: ssmemory.NewReceivedSecurityEventRepository()},
+		epochs:             stores.RevocationEpochRepo,
+		received:           &recordingReceivedEventRepository{delegate: stores.ReceivedEventRepo},
 		tokens:             map[string]*support.AccessToken{}, scopes: map[string][]string{},
 		quotas: quotas,
 	}
@@ -160,7 +168,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 	}
 	s.e = newSharedSignalsServer(t, sharedSignalsServer{
 		Module:       s.module,
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AgentRepo: s.agents},
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo, AgentRepo: s.agents},
 		QuotaRepo:    quotas, Emit: s.events.Record,
 		AccessTokens: stubTokens(s.tokens),
 		ClientScopes: s.clientScopes,
@@ -299,13 +307,14 @@ func (s *exampleStack) seedAgent(t *testing.T, tenantID, agentID string) {
 	now := time.Now().UTC()
 	if err := s.agents.Save(context.Background(), &agentdomain.Agent{
 		ID: agentID, TenantID: tenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
-		OwnerUserID: exampleAdmin, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+		OwnerUserID: ensureOwner(t, tenantID), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
 	if tenantID != tenancydomain.DefaultTenantID {
 		return
 	}
+	ensureClient(t, tenantID, agentClientID)
 	if _, err := s.agents.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
 		AgentID: agentID, ClientID: agentClientID, CreatedAt: now,
 	}); err != nil {
