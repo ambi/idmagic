@@ -21,6 +21,9 @@ func transmitterConfigFromRow(row *SsfTransmitterConfig) *ssdomain.SsfTransmitte
 }
 
 func (r *SsfTransmitterConfigRepository) FindByStream(ctx context.Context, tenantID, streamID string) (*ssdomain.SsfTransmitterConfig, error) {
+	if !sharedpg.IsUUIDText(streamID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindSsfTransmitterConfigByStream(ctx, FindSsfTransmitterConfigByStreamParams{TenantID: tenantID, StreamID: streamID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -40,5 +43,8 @@ func (r *SsfTransmitterConfigRepository) Save(ctx context.Context, tenantID stri
 }
 
 func (r *SsfTransmitterConfigRepository) Delete(ctx context.Context, tenantID, streamID string) error {
+	if !sharedpg.IsUUIDText(streamID) {
+		return nil
+	}
 	return New(r.Pool).DeleteSsfTransmitterConfig(ctx, DeleteSsfTransmitterConfigParams{TenantID: tenantID, StreamID: streamID})
 }

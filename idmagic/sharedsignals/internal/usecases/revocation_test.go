@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 
@@ -14,7 +16,6 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	dbmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 )
 
@@ -23,7 +24,7 @@ import (
 // が epoch を前進させ RevocationEpochAdvanced / AgentAccessRevoked を emit する。
 func TestAdvanceRevocationEpoch_EmitsForEachAgent(t *testing.T) {
 	ctx := context.Background()
-	repo := dbmemory.NewAgentRevocationEpochRepository()
+	repo := ssStores(t).RevocationEpochRepo
 	var emitted []spec.DomainEvent
 	deps := ssusecases.RevocationDeps{
 		EpochRepo: repo,
@@ -34,15 +35,15 @@ func TestAdvanceRevocationEpoch_EmitsForEachAgent(t *testing.T) {
 	}
 	now := time.Now().UTC()
 
-	if err := ssusecases.AdvanceRevocationEpoch(ctx, deps, "tenant-a", []string{"agent_1", "agent_2"}, ssdomain.RevocationReasonAgentKilled, nil, now); err != nil {
+	if err := ssusecases.AdvanceRevocationEpoch(ctx, deps, rows.ID("tenant-a"), []string{rows.ID("agent_1"), rows.ID("agent_2")}, ssdomain.RevocationReasonAgentKilled, nil, now); err != nil {
 		t.Fatalf("AdvanceRevocationEpoch: %v", err)
 	}
 
 	if len(emitted) != 4 {
 		t.Fatalf("expected 4 events (Advanced+Revoked per agent), got %d: %+v", len(emitted), emitted)
 	}
-	for _, agentID := range []string{"agent_1", "agent_2"} {
-		got, err := repo.FindByAgent(ctx, "tenant-a", agentID)
+	for _, agentID := range []string{rows.ID("agent_1"), rows.ID("agent_2")} {
+		got, err := repo.FindByAgent(ctx, rows.ID("tenant-a"), agentID)
 		if err != nil {
 			t.Fatalf("FindByAgent(%s): %v", agentID, err)
 		}
@@ -56,10 +57,10 @@ func TestAdvanceRevocationEpoch_EmitsForEachAgent(t *testing.T) {
 // Agent への再前進要求は ErrEpochNotAdvancing を吸収し、event を再 emit しない (冪等)。
 func TestAdvanceRevocationEpoch_AlreadyRevokedIsIdempotent(t *testing.T) {
 	ctx := context.Background()
-	repo := dbmemory.NewAgentRevocationEpochRepository()
+	repo := ssStores(t).RevocationEpochRepo
 	now := time.Now().UTC()
 	if err := repo.Advance(ctx, ssdomain.AgentRevocationEpoch{
-		AgentID: "agent_1", TenantID: "tenant-a", Epoch: now, Reason: ssdomain.RevocationReasonAgentKilled, AdvancedAt: now,
+		AgentID: rows.ID("agent_1"), TenantID: rows.ID("tenant-a"), Epoch: now, Reason: ssdomain.RevocationReasonAgentKilled, AdvancedAt: now,
 	}); err != nil {
 		t.Fatalf("seed Advance: %v", err)
 	}
@@ -68,13 +69,13 @@ func TestAdvanceRevocationEpoch_AlreadyRevokedIsIdempotent(t *testing.T) {
 	deps := ssusecases.RevocationDeps{EpochRepo: repo, Emit: func(e spec.DomainEvent) error { emitted = append(emitted, e); return nil }}
 
 	earlier := now.Add(-time.Hour)
-	if err := ssusecases.AdvanceRevocationEpoch(ctx, deps, "tenant-a", []string{"agent_1"}, ssdomain.RevocationReasonAgentDisabled, nil, earlier); err != nil {
+	if err := ssusecases.AdvanceRevocationEpoch(ctx, deps, rows.ID("tenant-a"), []string{rows.ID("agent_1")}, ssdomain.RevocationReasonAgentDisabled, nil, earlier); err != nil {
 		t.Fatalf("AdvanceRevocationEpoch (already ahead): %v", err)
 	}
 	if len(emitted) != 0 {
 		t.Fatalf("expected no events for an already-later epoch, got %+v", emitted)
 	}
-	got, err := repo.FindByAgent(ctx, "tenant-a", "agent_1")
+	got, err := repo.FindByAgent(ctx, rows.ID("tenant-a"), rows.ID("agent_1"))
 	if err != nil {
 		t.Fatalf("FindByAgent: %v", err)
 	}
@@ -85,6 +86,7 @@ func TestAdvanceRevocationEpoch_AlreadyRevokedIsIdempotent(t *testing.T) {
 
 func seedAgent(ctx context.Context, t *testing.T, repo agentports.AgentRepository, id, tenantID, ownerUserID string) {
 	t.Helper()
+	ensureOwner(t, tenantID, ownerUserID)
 	agent := &agentdomain.Agent{
 		ID: id, TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ownerUserID, Status: idmdomain.AgentStatusActive,
@@ -107,19 +109,19 @@ func TestAgentRevocationReactor_ReactsToAgentEvents(t *testing.T) {
 		event  spec.DomainEvent
 		reason ssdomain.RevocationReason
 	}{
-		{"AgentKilled", &idmdomain.AgentKilled{At: now, TenantID: "tenant-a", AgentID: "agent_1"}, ssdomain.RevocationReasonAgentKilled},
-		{"AgentDisabled", &idmdomain.AgentDisabled{At: now, TenantID: "tenant-a", AgentID: "agent_1"}, ssdomain.RevocationReasonAgentDisabled},
-		{"AgentCredentialUnbound", &idmdomain.AgentCredentialUnbound{At: now, TenantID: "tenant-a", AgentID: "agent_1"}, ssdomain.RevocationReasonAgentCredentialUnbound},
-		{"AgentDeleted", &idmdomain.AgentDeleted{At: now, TenantID: "tenant-a", AgentID: "agent_1"}, ssdomain.RevocationReasonAgentDeleted},
+		{"AgentKilled", &idmdomain.AgentKilled{At: now, TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}, ssdomain.RevocationReasonAgentKilled},
+		{"AgentDisabled", &idmdomain.AgentDisabled{At: now, TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}, ssdomain.RevocationReasonAgentDisabled},
+		{"AgentCredentialUnbound", &idmdomain.AgentCredentialUnbound{At: now, TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}, ssdomain.RevocationReasonAgentCredentialUnbound},
+		{"AgentDeleted", &idmdomain.AgentDeleted{At: now, TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}, ssdomain.RevocationReasonAgentDeleted},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			epochRepo := dbmemory.NewAgentRevocationEpochRepository()
-			reactor := &ssusecases.AgentRevocationReactor{EpochRepo: epochRepo, AgentRepo: idmanagement.NewMemoryModule().AgentRepo}
+			epochRepo := ssStores(t).RevocationEpochRepo
+			reactor := &ssusecases.AgentRevocationReactor{EpochRepo: epochRepo, AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo}
 			if err := reactor.React(ctx, tc.event); err != nil {
 				t.Fatalf("React: %v", err)
 			}
-			got, err := epochRepo.FindByAgent(ctx, "tenant-a", "agent_1")
+			got, err := epochRepo.FindByAgent(ctx, rows.ID("tenant-a"), rows.ID("agent_1"))
 			if err != nil {
 				t.Fatalf("FindByAgent: %v", err)
 			}
@@ -141,29 +143,29 @@ func TestAgentRevocationReactor_ReactsToOwnerEvents(t *testing.T) {
 		event  spec.DomainEvent
 		reason ssdomain.RevocationReason
 	}{
-		{"UserDisabled", &idmdomain.UserDisabled{At: now, TenantID: "tenant-a", TargetUserID: "user_1"}, ssdomain.RevocationReasonOwnerDisabled},
-		{"UserSoftDeleted", &idmdomain.UserSoftDeleted{At: now, TenantID: "tenant-a", TargetUserID: "user_1"}, ssdomain.RevocationReasonOwnerDisabled},
-		{"UserDeleted", &idmdomain.UserDeleted{At: now, TenantID: "tenant-a", TargetUserID: "user_1"}, ssdomain.RevocationReasonOwnerDeleted},
+		{"UserDisabled", &idmdomain.UserDisabled{At: now, TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user_1")}, ssdomain.RevocationReasonOwnerDisabled},
+		{"UserSoftDeleted", &idmdomain.UserSoftDeleted{At: now, TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user_1")}, ssdomain.RevocationReasonOwnerDisabled},
+		{"UserDeleted", &idmdomain.UserDeleted{At: now, TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user_1")}, ssdomain.RevocationReasonOwnerDeleted},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			epochRepo := dbmemory.NewAgentRevocationEpochRepository()
-			agentRepo := idmanagement.NewMemoryModule().AgentRepo
-			seedAgent(ctx, t, agentRepo, "agent_1", "tenant-a", "user_1")
-			seedAgent(ctx, t, agentRepo, "agent_2", "tenant-a", "user_1")
-			seedAgent(ctx, t, agentRepo, "agent_3", "tenant-a", "user_2")
+			epochRepo := ssStores(t).RevocationEpochRepo
+			agentRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
+			seedAgent(ctx, t, agentRepo, rows.ID("agent_1"), rows.ID("tenant-a"), rows.ID("user_1"))
+			seedAgent(ctx, t, agentRepo, rows.ID("agent_2"), rows.ID("tenant-a"), rows.ID("user_1"))
+			seedAgent(ctx, t, agentRepo, rows.ID("agent_3"), rows.ID("tenant-a"), rows.ID("user_2"))
 			reactor := &ssusecases.AgentRevocationReactor{EpochRepo: epochRepo, AgentRepo: agentRepo}
 
 			if err := reactor.React(ctx, tc.event); err != nil {
 				t.Fatalf("React: %v", err)
 			}
-			for _, id := range []string{"agent_1", "agent_2"} {
-				got, _ := epochRepo.FindByAgent(ctx, "tenant-a", id)
+			for _, id := range []string{rows.ID("agent_1"), rows.ID("agent_2")} {
+				got, _ := epochRepo.FindByAgent(ctx, rows.ID("tenant-a"), id)
 				if got == nil || got.Reason != tc.reason {
 					t.Fatalf("%s must be revoked via owner offboard: %+v", id, got)
 				}
 			}
-			got3, _ := epochRepo.FindByAgent(ctx, "tenant-a", "agent_3")
+			got3, _ := epochRepo.FindByAgent(ctx, rows.ID("tenant-a"), rows.ID("agent_3"))
 			if got3 != nil {
 				t.Fatalf("agent_3 (different owner) must be untouched, got %+v", got3)
 			}
@@ -176,9 +178,9 @@ func TestAgentRevocationReactor_ReactsToOwnerEvents(t *testing.T) {
 func TestAgentRevocationReactor_OwnerWithNoAgentsIsNoop(t *testing.T) {
 	ctx := context.Background()
 	reactor := &ssusecases.AgentRevocationReactor{
-		EpochRepo: dbmemory.NewAgentRevocationEpochRepository(), AgentRepo: idmanagement.NewMemoryModule().AgentRepo,
+		EpochRepo: ssStores(t).RevocationEpochRepo, AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
 	}
-	if err := reactor.React(ctx, &idmdomain.UserDeleted{At: time.Now().UTC(), TenantID: "tenant-a", TargetUserID: "user_without_agents"}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.UserDeleted{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user_without_agents")}); err != nil {
 		t.Fatalf("React (empty owner set): %v", err)
 	}
 }
@@ -188,9 +190,9 @@ func TestAgentRevocationReactor_OwnerWithNoAgentsIsNoop(t *testing.T) {
 func TestAgentRevocationReactor_IgnoresUnrelatedEvents(t *testing.T) {
 	ctx := context.Background()
 	reactor := &ssusecases.AgentRevocationReactor{
-		EpochRepo: dbmemory.NewAgentRevocationEpochRepository(), AgentRepo: idmanagement.NewMemoryModule().AgentRepo,
+		EpochRepo: ssStores(t).RevocationEpochRepo, AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
 	}
-	if err := reactor.React(ctx, &idmdomain.AgentRegistered{At: time.Now().UTC(), TenantID: "tenant-a", AgentID: "agent_1"}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.AgentRegistered{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}); err != nil {
 		t.Fatalf("React (unrelated event): %v", err)
 	}
 }
@@ -202,8 +204,8 @@ func TestAgentRevocationReactor_IgnoresUnrelatedEvents(t *testing.T) {
 // 必要がある。
 func TestAgentRevocationReactor_NilEpochRepoIsNoop(t *testing.T) {
 	ctx := context.Background()
-	reactor := &ssusecases.AgentRevocationReactor{AgentRepo: idmanagement.NewMemoryModule().AgentRepo}
-	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: "tenant-a", AgentID: "agent_1"}); err != nil {
+	reactor := &ssusecases.AgentRevocationReactor{AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo}
+	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}); err != nil {
 		t.Fatalf("React (nil EpochRepo): %v", err)
 	}
 }

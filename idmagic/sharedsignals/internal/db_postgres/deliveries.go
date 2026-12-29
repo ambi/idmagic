@@ -43,6 +43,9 @@ func deliveryFromRow(row *SecurityEventDelivery) (*ssdomain.SecurityEventDeliver
 }
 
 func (r *SecurityEventDeliveryRepository) ListByStream(ctx context.Context, tenantID, streamID string) ([]*ssdomain.SecurityEventDelivery, error) {
+	if !sharedpg.IsUUIDText(streamID) {
+		return nil, nil
+	}
 	rows, err := New(r.Pool).ListSecurityEventDeliveriesByStream(ctx, ListSecurityEventDeliveriesByStreamParams{TenantID: tenantID, StreamID: streamID})
 	if err != nil {
 		return nil, err
@@ -59,6 +62,9 @@ func (r *SecurityEventDeliveryRepository) ListByStream(ctx context.Context, tena
 }
 
 func (r *SecurityEventDeliveryRepository) RedeliverDeadLettered(ctx context.Context, tenantID, streamID string) ([]*ssdomain.SecurityEventDelivery, error) {
+	if !sharedpg.IsUUIDText(streamID) {
+		return nil, nil
+	}
 	rows, err := New(r.Pool).RedeliverDeadLetteredSecurityEventDeliveries(ctx, RedeliverDeadLetteredSecurityEventDeliveriesParams{TenantID: tenantID, StreamID: streamID})
 	if err != nil {
 		return nil, err

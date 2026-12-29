@@ -31,6 +31,9 @@ func receiverConfigFromRow(row *SsfReceiverConfig) (*ssdomain.SsfReceiverConfig,
 }
 
 func (r *SsfReceiverConfigRepository) FindByStream(ctx context.Context, tenantID, streamID string) (*ssdomain.SsfReceiverConfig, error) {
+	if !sharedpg.IsUUIDText(streamID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindSsfReceiverConfigByStream(ctx, FindSsfReceiverConfigByStreamParams{TenantID: tenantID, StreamID: streamID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -64,5 +67,8 @@ func (r *SsfReceiverConfigRepository) Save(ctx context.Context, tenantID string,
 }
 
 func (r *SsfReceiverConfigRepository) Delete(ctx context.Context, tenantID, streamID string) error {
+	if !sharedpg.IsUUIDText(streamID) {
+		return nil
+	}
 	return New(r.Pool).DeleteSsfReceiverConfig(ctx, DeleteSsfReceiverConfigParams{TenantID: tenantID, StreamID: streamID})
 }

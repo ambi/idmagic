@@ -50,6 +50,9 @@ func (r *SsfStreamRepository) ListAll(ctx context.Context, tenantID string) ([]*
 }
 
 func (r *SsfStreamRepository) FindByID(ctx context.Context, tenantID, id string) (*ssdomain.SsfStream, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindSsfStreamByID(ctx, FindSsfStreamByIDParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -95,15 +98,24 @@ func (r *SsfStreamRepository) Save(ctx context.Context, s *ssdomain.SsfStream) e
 }
 
 func (r *SsfStreamRepository) Delete(ctx context.Context, tenantID, id string) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).DeleteSsfStream(ctx, DeleteSsfStreamParams{TenantID: tenantID, ID: id})
 }
 
 func (r *SsfStreamRepository) DeleteUnlessHeld(ctx context.Context, tenantID, id string) (bool, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return false, nil
+	}
 	deleted, err := New(r.Pool).DeleteSsfStreamUnlessHeld(ctx, DeleteSsfStreamUnlessHeldParams{TenantID: tenantID, ID: id})
 	return deleted > 0, err
 }
 
 func (r *SsfStreamRepository) ChangeStatus(ctx context.Context, tenantID, id string, change ssdomain.StatusChange) (*ssdomain.StatusChangeResult, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).ChangeSsfStreamStatus(ctx, ChangeSsfStreamStatusParams{
 		TenantID: tenantID, ID: id, Status: string(change.Status), Actor: string(change.Actor), Reason: change.Reason, Now: change.At,
 	})
@@ -117,6 +129,9 @@ func (r *SsfStreamRepository) ChangeStatus(ctx context.Context, tenantID, id str
 }
 
 func (r *SsfStreamRepository) ReserveVerification(ctx context.Context, tenantID, id string, now time.Time, interval time.Duration) (bool, error) {
+	if !sharedpg.IsUUIDText(id) {
+		return false, nil
+	}
 	reserved, err := New(r.Pool).ReserveSsfStreamVerification(ctx, ReserveSsfStreamVerificationParams{
 		TenantID: tenantID, ID: id, Now: now, NotAfter: now.Add(-interval),
 	})

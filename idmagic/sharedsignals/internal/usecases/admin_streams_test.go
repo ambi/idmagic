@@ -8,9 +8,10 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -19,11 +20,11 @@ import (
 func newAdminStreamDeps(t *testing.T) (ssusecases.AdminStreamDeps, *[]spec.DomainEvent) {
 	t.Helper()
 	events := &[]spec.DomainEvent{}
-	streams, deliveries := ssmemory.NewLinkedRepositories()
+	streams, deliveries := ssStores(t).StreamRepo, ssStores(t).DeliveryRepo
 	deps := ssusecases.AdminStreamDeps{
 		StreamRepo:            streams,
-		TransmitterConfigRepo: ssmemory.NewSsfTransmitterConfigRepository(),
-		ReceiverConfigRepo:    ssmemory.NewSsfReceiverConfigRepository(),
+		TransmitterConfigRepo: ssStores(t).TransmitterConfigRepo,
+		ReceiverConfigRepo:    ssStores(t).ReceiverConfigRepo,
 		DeliveryRepo:          deliveries,
 		Emit:                  func(e spec.DomainEvent) error { *events = append(*events, e); return nil },
 	}
@@ -31,7 +32,7 @@ func newAdminStreamDeps(t *testing.T) (ssusecases.AdminStreamDeps, *[]spec.Domai
 }
 
 func adminStreamTestCtx() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("tenant-a")}, "", "")
 }
 
 // TestRegisterSsfTransmitterStream_ValidatesInput — RED: 必須項目の欠落を
@@ -79,7 +80,7 @@ func TestRegisterSsfTransmitterStream_Succeeds(t *testing.T) {
 	if stream.Direction != ssdomain.SsfStreamDirectionTransmit || stream.Status != ssdomain.SsfStreamStatusEnabled {
 		t.Fatalf("unexpected stream: %+v", stream)
 	}
-	config, err := deps.TransmitterConfigRepo.FindByStream(ctx, "tenant-a", stream.ID)
+	config, err := deps.TransmitterConfigRepo.FindByStream(ctx, rows.ID("tenant-a"), stream.ID)
 	if err != nil {
 		t.Fatalf("FindByStream: %v", err)
 	}
@@ -115,7 +116,7 @@ func TestRegisterSsfReceiverStream_ValidatesInputAndSucceeds(t *testing.T) {
 	if stream.Direction != ssdomain.SsfStreamDirectionReceive {
 		t.Fatalf("unexpected direction: %+v", stream)
 	}
-	config, err := deps.ReceiverConfigRepo.FindByStream(ctx, "tenant-a", stream.ID)
+	config, err := deps.ReceiverConfigRepo.FindByStream(ctx, rows.ID("tenant-a"), stream.ID)
 	if err != nil {
 		t.Fatalf("FindByStream: %v", err)
 	}
@@ -215,10 +216,10 @@ func TestDeleteSsfStream_CascadesTransmitterConfig(t *testing.T) {
 	if err := ssusecases.DeleteSsfStream(ctx, deps, stream.ID, now); err != nil {
 		t.Fatalf("DeleteSsfStream: %v", err)
 	}
-	if got, _ := deps.StreamRepo.FindByID(ctx, "tenant-a", stream.ID); got != nil {
+	if got, _ := deps.StreamRepo.FindByID(ctx, rows.ID("tenant-a"), stream.ID); got != nil {
 		t.Fatalf("expected stream deleted, got %+v", got)
 	}
-	if got, _ := deps.TransmitterConfigRepo.FindByStream(ctx, "tenant-a", stream.ID); got != nil {
+	if got, _ := deps.TransmitterConfigRepo.FindByStream(ctx, rows.ID("tenant-a"), stream.ID); got != nil {
 		t.Fatalf("expected transmitter config cascade-deleted, got %+v", got)
 	}
 	if len(*events) != 1 || (*events)[0].EventType() != "SsfStreamDeleted" {
@@ -243,7 +244,7 @@ func TestGetSsfStream_CrossTenantIsNotFound(t *testing.T) {
 		t.Fatalf("seed stream: %v", err)
 	}
 
-	otherTenantCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-b"}, "", "")
+	otherTenantCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("tenant-b")}, "", "")
 	if _, err := ssusecases.GetSsfStream(otherTenantCtx, deps, stream.ID); !errors.Is(err, ssusecases.ErrStreamNotFound) {
 		t.Fatalf("expected ErrStreamNotFound across tenants, got %v", err)
 	}
@@ -262,7 +263,7 @@ func TestListSecurityEventDeliveries_ReturnsStreamDeliveries(t *testing.T) {
 		t.Fatalf("seed stream: %v", err)
 	}
 	if err := deps.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
-		ID: "d1", TenantID: "tenant-a", StreamID: stream.ID, SetJTI: "jti-1",
+		ID: rows.ID("d1"), TenantID: rows.ID("tenant-a"), StreamID: stream.ID, SetJTI: "jti-1",
 		Verification: &ssdomain.VerificationEvent{},
 		Status:       ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
 	}); err != nil {
@@ -273,7 +274,7 @@ func TestListSecurityEventDeliveries_ReturnsStreamDeliveries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListSecurityEventDeliveries: %v", err)
 	}
-	if len(deliveries) != 1 || deliveries[0].ID != "d1" {
+	if len(deliveries) != 1 || deliveries[0].ID != rows.ID("d1") {
 		t.Fatalf("unexpected deliveries: %+v", deliveries)
 	}
 
@@ -295,9 +296,9 @@ func TestRedeliverDeadLetteredDeliveries_EmitFailureDoesNotStopTheRest(t *testin
 	if err != nil {
 		t.Fatalf("RegisterSsfTransmitterStream: %v", err)
 	}
-	for _, id := range []string{"d1", "d2"} {
+	for _, id := range []string{rows.ID("d1"), rows.ID("d2")} {
 		if err := deps.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
-			ID: id, TenantID: "tenant-a", StreamID: stream.ID, SetJTI: id,
+			ID: id, TenantID: rows.ID("tenant-a"), StreamID: stream.ID, SetJTI: id,
 			Status: ssdomain.SecurityEventDeliveryStatusDeadLetter, CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("Save: %v", err)

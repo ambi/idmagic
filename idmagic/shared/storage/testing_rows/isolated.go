@@ -13,6 +13,8 @@ var isolated sync.Map // testing.TB -> sharedpg.DB
 // Isolated は、テナントだけが入った、そのテスト専用のデータベースを返す。同じ tb では同じ
 // データベースを指し、サブテストには別のデータベースを作る。並行するテストでも使える。
 // 一つのテストが組み立てのたびに空の保存先を期待する場合は、サブテストに分ける。
+//
+//nolint:contextcheck,nolintlint // contextcheck は呼び出し側への伝播をこの指示で止めるので、nolintlint には未使用に見える。データベースの後始末は、テストの文脈が取り消された後に動くので、文脈を引き継がない。
 func Isolated(tb testing.TB) sharedpg.DB {
 	tb.Helper()
 	if stored, ok := isolated.Load(tb); ok {

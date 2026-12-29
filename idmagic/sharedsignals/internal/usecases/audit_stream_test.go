@@ -9,16 +9,20 @@ import (
 	"testing"
 	"time"
 
+	ssdb "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_postgres"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 )
 
 type auditFixture struct {
-	streams    *ssmemory.SsfStreamRepository
-	configs    *ssmemory.SsfTransmitterConfigRepository
-	deliveries *ssmemory.SecurityEventDeliveryRepository
+	streams    ssports.SsfStreamRepository
+	configs    ssports.SsfTransmitterConfigRepository
+	deliveries ssports.SecurityEventDeliveryRepository
 	signer     *capturingSigner
 	pusher     *fakePusher
 	emitted    *[]spec.DomainEvent
@@ -31,17 +35,17 @@ func newAuditFixture(t *testing.T, auditTypes []string) *auditFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
-	streams, deliveries := ssmemory.NewLinkedRepositories()
+	streams, deliveries := ssStores(t).StreamRepo, ssStores(t).DeliveryRepo
 	f := &auditFixture{
-		streams: streams, configs: ssmemory.NewSsfTransmitterConfigRepository(),
+		streams: streams, configs: ssStores(t).TransmitterConfigRepo,
 		deliveries: deliveries, signer: &capturingSigner{}, pusher: &fakePusher{},
 		emitted: &[]spec.DomainEvent{}, now: now,
 	}
-	f.stream = &ssdomain.SsfStream{ID: "s1", TenantID: "tenant-a", Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: auditTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}
+	f.stream = &ssdomain.SsfStream{ID: rows.ID("s1"), TenantID: rows.ID("tenant-a"), Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: auditTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}
 	if err := f.streams.Save(ctx, f.stream); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.configs.Save(ctx, "tenant-a", &ssdomain.SsfTransmitterConfig{StreamID: "s1", DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
+	if err := f.configs.Save(ctx, rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	f.deps = ssusecases.DeliverDeps{
@@ -55,15 +59,23 @@ func newAuditFixture(t *testing.T, auditTypes []string) *auditFixture {
 
 func (f *auditFixture) capture(t *testing.T, id, eventType string) {
 	t.Helper()
-	event := ssdomain.NewAuditSetEvent(id, eventType, "tenant-a", f.now, map[string]any{"userId": "u1", "targetUserId": "u2", "email": "a@example.com"})
-	if err := ssusecases.CaptureAuditEvent(context.Background(), f.streams, f.deliveries, event, f.now); err != nil {
+	event := ssdomain.NewAuditSetEvent(id, eventType, rows.ID("tenant-a"), f.now, map[string]any{"userId": "u1", "targetUserId": "u2", "email": "a@example.com"})
+	db := rows.Isolated(t)
+	tx, err := db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ssdb.CaptureAuditEventInTx(t.Context(), tx, event, f.now); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (f *auditFixture) setStatus(t *testing.T, status ssdomain.SsfStreamStatus) {
 	t.Helper()
-	if _, err := f.streams.ChangeStatus(t.Context(), "tenant-a", "s1", ssdomain.StatusChange{Status: status, Actor: ssdomain.SsfStreamStatusActorReceiver, At: f.now}); err != nil {
+	if _, err := f.streams.ChangeStatus(t.Context(), rows.ID("tenant-a"), rows.ID("s1"), ssdomain.StatusChange{Status: status, Actor: ssdomain.SsfStreamStatusActorReceiver, At: f.now}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -80,7 +92,7 @@ func (f *auditFixture) countEvents(eventType string) int {
 
 func (f *auditFixture) list(t *testing.T) []*ssdomain.SecurityEventDelivery {
 	t.Helper()
-	deliveries, err := f.deliveries.ListByStream(context.Background(), "tenant-a", "s1")
+	deliveries, err := f.deliveries.ListByStream(context.Background(), rows.ID("tenant-a"), rows.ID("s1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +114,7 @@ func TestAuditDeliverySignsMinimalSet(t *testing.T) {
 	if !ok {
 		t.Fatalf("events = %#v", events)
 	}
-	if body["audit_event_id"] != "e1" || body["target_id"] != "u2" || body["tenant_id"] != "tenant-a" {
+	if body["audit_event_id"] != "e1" || body["target_id"] != "u2" || body["tenant_id"] != rows.ID("tenant-a") {
 		t.Fatalf("body = %#v", body)
 	}
 	if strings.Contains(fmt.Sprint(claims), "a@example.com") {
@@ -173,7 +185,7 @@ func TestConsecutiveFailuresPauseTheStreamAndHoldDeliveries(t *testing.T) {
 		process()
 		now = now.Add(4 * time.Minute)
 	}
-	stream, err := f.streams.FindByID(context.Background(), "tenant-a", "s1")
+	stream, err := f.streams.FindByID(context.Background(), rows.ID("tenant-a"), rows.ID("s1"))
 	if err != nil || stream.Status != ssdomain.SsfStreamStatusPaused || stream.StatusChangedBy != ssdomain.SsfStreamStatusActorSystem {
 		t.Fatalf("stream = %+v err=%v", stream, err)
 	}
@@ -197,10 +209,10 @@ func TestConsecutiveFailuresPauseTheStreamAndHoldDeliveries(t *testing.T) {
 	}
 
 	admin := ssusecases.AdminStreamDeps{StreamRepo: f.streams, DeliveryRepo: f.deliveries, Emit: f.deps.Emit}
-	if _, err := ssusecases.EnableSsfStream(adminStreamTestCtx(), admin, "s1", now); err != nil {
+	if _, err := ssusecases.EnableSsfStream(adminStreamTestCtx(), admin, rows.ID("s1"), now); err != nil {
 		t.Fatal(err)
 	}
-	stream, _ = f.streams.FindByID(context.Background(), "tenant-a", "s1")
+	stream, _ = f.streams.FindByID(context.Background(), rows.ID("tenant-a"), rows.ID("s1"))
 	if stream.ConsecutiveFailures != 0 || stream.FirstFailureAt != nil {
 		t.Fatalf("failures not cleared: %+v", stream)
 	}
@@ -223,7 +235,7 @@ func TestConsecutiveFailuresPauseTheStreamAndHoldDeliveries(t *testing.T) {
 func TestAcceptedDeliveryResetsTheFailureCountWithinACycle(t *testing.T) {
 	f := newAuditFixture(t, []string{"*"})
 	for range 5 {
-		if _, err := f.streams.RecordDeliveryFailure(t.Context(), "tenant-a", "s1", f.now); err != nil {
+		if _, err := f.streams.RecordDeliveryFailure(t.Context(), rows.ID("tenant-a"), rows.ID("s1"), f.now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -234,7 +246,7 @@ func TestAcceptedDeliveryResetsTheFailureCountWithinACycle(t *testing.T) {
 	if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 100); err != nil {
 		t.Fatal(err)
 	}
-	if stream, _ := f.streams.FindByID(t.Context(), "tenant-a", "s1"); stream.ConsecutiveFailures != 1 {
+	if stream, _ := f.streams.FindByID(t.Context(), rows.ID("tenant-a"), rows.ID("s1")); stream.ConsecutiveFailures != 1 {
 		t.Fatalf("consecutive failures = %d, want 1", stream.ConsecutiveFailures)
 	}
 }
@@ -248,7 +260,7 @@ type statusChangingPusher struct {
 
 func (p *statusChangingPusher) Push(ctx context.Context, _, _, _ string) error {
 	p.calls++
-	if _, err := p.f.streams.ChangeStatus(ctx, "tenant-a", "s1", ssdomain.StatusChange{
+	if _, err := p.f.streams.ChangeStatus(ctx, rows.ID("tenant-a"), rows.ID("s1"), ssdomain.StatusChange{
 		Status: ssdomain.SsfStreamStatusDisabled, Actor: ssdomain.SsfStreamStatusActorReceiver, At: p.f.now,
 	}); err != nil {
 		p.t.Error(err)
@@ -273,11 +285,15 @@ func TestDisablingDuringAPushDoesNotResurrectTheDelivery(t *testing.T) {
 
 func (f *auditFixture) ownByClient(t *testing.T, scopes ssusecases.ClientScopes) {
 	t.Helper()
-	if err := f.streams.Delete(t.Context(), "tenant-a", "s1"); err != nil {
+	if err := f.streams.Delete(t.Context(), rows.ID("tenant-a"), rows.ID("s1")); err != nil {
 		t.Fatal(err)
 	}
-	f.stream.ClientID = "client-1"
+	f.stream.ClientID = rows.ID("client-1")
 	if err := f.streams.Save(t.Context(), f.stream); err != nil {
+		t.Fatal(err)
+	}
+	// ストリームを削除すると送信設定も消えるので、作り直す。
+	if err := f.configs.Save(t.Context(), rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	f.deps.ClientScopes = scopes
@@ -289,7 +305,7 @@ func TestLostClientPermissionDisablesTheStream(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := newAuditFixture(t, []string{"*"})
 			f.ownByClient(t, func(_ context.Context, tenantID, clientID string) ([]string, error) {
-				if tenantID != "tenant-a" || clientID != "client-1" {
+				if tenantID != rows.ID("tenant-a") || clientID != rows.ID("client-1") {
 					t.Fatalf("looked up %s/%s", tenantID, clientID)
 				}
 				return scopes, nil
@@ -300,7 +316,7 @@ func TestLostClientPermissionDisablesTheStream(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			stream, _ := f.streams.FindByID(t.Context(), "tenant-a", "s1")
+			stream, _ := f.streams.FindByID(t.Context(), rows.ID("tenant-a"), rows.ID("s1"))
 			if f.pusher.calls != 0 || stream.Status != ssdomain.SsfStreamStatusDisabled || stream.StatusChangedBy != ssdomain.SsfStreamStatusActorSystem {
 				t.Fatalf("calls=%d stream=%+v", f.pusher.calls, stream)
 			}
