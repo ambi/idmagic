@@ -78,10 +78,29 @@ export async function waitUntilServing({ child, logFile }: ReturnType<typeof spa
   throw new Error(`起動を待ち切れませんでした: ${url} (${logFile})`);
 }
 
-/** IdMagic をメモリの保存先で起動する。origin は、手前の TLS の前段か UI のサーバーの公開のオリジンである。 */
-export function spawnIdmagic(port: number, origin: string) {
+async function startDatabase(): Promise<string> {
+  const readyFile = join(workDir, "postgres-ready.json");
+  const schema = resolve(import.meta.dir, "../../infra/schema/postgres.sql");
+  const { child, logFile } = spawnLogged("postgres", [
+    required("IDMAGIC_DEV_INFRA_BIN"), "-postgres-port", "0", "-schema", schema, "-ready-file", readyFile,
+  ], {});
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline && child.exitCode === null) {
+    if (await Bun.file(readyFile).exists()) {
+      const { database_url } = await Bun.file(readyFile).json() as { database_url: string };
+      return database_url;
+    }
+    await Bun.sleep(100);
+  }
+  throw new Error(`PostgreSQL を起動できませんでした (${logFile})\n${readFileSync(`${logFile}.err`, "utf8").trim()}`);
+}
+
+/** 使い捨ての PostgreSQL を用意して IdMagic を起動する。origin はブラウザーや MCP クライアントが接続する先である。 */
+export async function spawnIdmagic(port: number, origin: string) {
+  const databaseURL = await startDatabase();
   return spawnLogged("idmagic", [required("IDMAGIC_BIN")], {
-    ADDR: `127.0.0.1:${port}`, ISSUER: origin, PERSISTENCE: "memory",
+    ADDR: `127.0.0.1:${port}`, ISSUER: origin, PERSISTENCE: "postgres",
+    DATABASE_URL: databaseURL, KEY_PROVIDER: "local",
     // マスター鍵は常にプロセスの外から渡す (REQ-DATAKEYS-011)。開発専用の鍵である。
     DATA_KEY_PROVIDER: "static",
     DATA_MASTER_KEYSET_FILE: resolve(import.meta.dir, "../../infra/docker/data-master-keyset.dev.json"),

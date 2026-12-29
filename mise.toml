@@ -1235,11 +1235,6 @@ depends = ["build-gateway-ui"]
 raw = true
 run = "./scripts/dev-mcp-gateway.sh"
 
-[tasks.dev-memory]
-description = "Start the lightweight API and UI stack"
-raw = true
-run = "./dev.sh memory"
-
 [tasks.dev-ui]
 description = "Start the React UI development server"
 depends = ["install-ui"]

@@ -72,7 +72,7 @@ async function registerUpstream() {
 async function start() {
   for (const port of [uiPort, gatewayPort, upstreamPort]) requireFreePort(port);
   const apiPort = freePort();
-  const idmagic = spawnIdmagic(apiPort, origin);
+  const idmagic = await spawnIdmagic(apiPort, origin);
   const ui = spawnLogged("ui", ["bun", "./node_modules/vite/bin/vite.js", "--bypass-lock"], {
     VITE_DEV_PORT: String(uiPort), VITE_API_TARGET: `http://127.0.0.1:${apiPort}`,
   }, resolve(root, "idmagic/frontend"));

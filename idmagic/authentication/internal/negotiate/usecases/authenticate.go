@@ -35,20 +35,14 @@ func New(configs []negotiatedomain.Config, verifier negotiateports.Verifier, rep
 	if verifier == nil || replay == nil || users == nil {
 		return nil, fmt.Errorf("negotiate: verifier, replay store and users are required")
 	}
+	if err := negotiatedomain.ValidateConfigs(configs); err != nil {
+		return nil, err
+	}
 	s := &Service{configs: make(map[string]negotiatedomain.Config), verifier: verifier, replay: replay, users: users}
 	if len(directoryUser) > 0 {
 		s.directoryUser = directoryUser[0]
 	}
-	services := make(map[string]bool)
 	for _, config := range configs {
-		if err := config.Validate(); err != nil {
-			return nil, err
-		}
-		serviceKey := config.Realm + "\x00" + config.ServicePrincipal
-		if _, exists := s.configs[config.TenantID]; exists || services[serviceKey] {
-			return nil, fmt.Errorf("negotiate: duplicate tenant or service principal")
-		}
-		services[serviceKey] = true
 		config.Bindings = slices.Clone(config.Bindings)
 		config.IntranetCIDRs = slices.Clone(config.IntranetCIDRs)
 		s.configs[config.TenantID] = config
