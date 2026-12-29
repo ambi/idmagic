@@ -61,5 +61,5 @@ spec/idmagic.full.html
 # 作業用の worktree
 /.worktrees/
 
-# 手元で管理するローカル issue。new-issue が書き、起票した後も番号から引けるように残す
-/.issues/local/
+# ローカル issue と起票用の下書き
+/issues/

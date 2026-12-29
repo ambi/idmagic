@@ -180,4 +180,4 @@ CI は同じ計画と群ごとの結果を job summary に表示する。
 ブラウザー E2E (`test-ui-e2e`、`test-gateway-ui-e2e`) は手元の `verify` には入っていない。Go のビルド、サーバーの起動、初期データの投入をこのテストだけが要求し、静的検査と単体テストのたびに毎回払う費用ではないからである。手元では `mise run verify-full` で、CI では独立した job で実行する。
 OpenLDAP の専用試験も `verify` には含めず、`verify-full` と CI の `go-directory` で実行する。
 
-Pull Request の要件は [コントリビューション](../../CONTRIBUTING.md)で、変更中に検査を広げる順序は [検証の進め方](specification-first-workflow.md#検証の進め方)で定める。
+Pull Request の要件は [コントリビューション](../../CONTRIBUTING.md)で、変更中に検査を広げる順序は [検証の進め方](workflow.md#検証の進め方)で定める。

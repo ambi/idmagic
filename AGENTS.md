@@ -4,32 +4,18 @@
 
 ## 作業ごとの参照先
 
-作業に着手するときは、次の表から当てはまる行をすべて選び、編集またはレビューを始める前に、その節を読む。
-子節は、今回の変更に当てはまるものだけを開く。
+編集やレビューの前に、今回の作業に当てはまる参照先を開き、必要な節を読む。表にない作業は[開発文書の索引](docs/development/README.md)から探す。
 
 | 作業 | 読む文書 |
 | --- | --- |
-| 作業の着手 | [開発サイクル](docs/development/specification-first-workflow.md#開発サイクル)、[証拠の要件](docs/development/specification-first-workflow.md#証拠の要件)、[型と副作用の設計](docs/development/specification-first-workflow.md#型と副作用の設計)。子節は今回の変更に適用するものだけを読む |
-| 機能と振る舞いの変更 | [同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)、[仕様の漏れを探す観点](docs/development/specification-first-workflow.md#仕様の漏れを探す観点)、[主要ユースケース](docs/development/testing.md#主要ユースケース) |
-| 文書、コメント、UI 文言の執筆または推敲 | [文章の言語](docs/development/writing-language.md) |
-| コードに含む文章の変更 | [文章の言語](docs/development/writing-language.md) |
-| 画面、フォーム、通知、画面遷移の編集またはレビュー | UI 設計の[ナビゲーション](docs/design/application/user-interface.md#ナビゲーション)、[表示状態](docs/design/application/user-interface.md#表示状態)、[フォームと検証](docs/design/application/user-interface.md#フォームと検証)から、変更する操作の節を読む。画面の構成や遷移を決めるときは[同種の製品の参照](docs/development/specification-first-workflow.md#同種の製品の参照)も読む |
-| 本番コード（`idmagic/`、`mcpgateway/`、`idmagic/frontend/src/`）の変更 | [仕様影響の宣言](docs/development/specification-first-workflow.md#仕様影響の宣言)に従って判断と宣言を残す |
-| コードの編集またはレビュー | [コーディングスタイルの使い方](docs/development/coding-style.md#使い方)。七つの視点のうち、触れる判断の節へ進む |
-| テスト水準、実行境界、テストダブルの選択 | [テスト方針](docs/development/testing.md#主要ユースケース)。水準の表と、触れる依存の[テストダブル](docs/development/testing.md#テストダブル)を選ぶ |
-| モジュール、型、依存、作用、エラーの設計 | [モジュールの深さと情報隠蔽](docs/design/application/design-guidelines.md#モジュールの深さと情報隠蔽)。触れる型と作用の節へ進む |
-| モジュールの追加、分割と統合、公開範囲の拡大、モジュール間の依存の追加、テーブル所有者または組み立て地点の変更 | [境界を選ぶ判断手順](docs/design/application/design-guidelines.md#境界を選ぶ判断手順)、[モジュールの責務](docs/modules/README.md#モジュール)、[依存規則](docs/design/application/backend.md#モジュール間の依存規則)、[既知リスク](docs/design/architecture/risks.md)。比較の記録を issue の設計に書いてから実装する |
-| 横断的な作用と確定の変更 | [作用の境界](docs/design/application/design-guidelines.md#作用の境界)、[一貫性の境界と永続化](docs/design/application/design-guidelines.md#一貫性の境界と永続化)、[モジュール間イベント](docs/design/application/backend.md#モジュール間イベント) |
-| 公開 HTTP 契約の変更 | [API 区分](docs/design/application/api-guidelines.md#api-区分)、[TypeSpec の範囲](docs/formats/specification-format.md#typespec-の範囲)。触れる HTTP の判断の節へ進む |
-| 認可と信頼境界の変更 | [主体の種類](docs/design/security/authorization.md#主体の種類)、[テナント境界](docs/design/security/authorization.md#テナント境界)、[脅威モデルの読み方](docs/design/security/threat-model.md#読み方)。触れる信頼境界の節へ進む |
-| 品質目標を変える作業 | [サービス目標](docs/requirements/quality.md#サービス目標)、[性能設計](docs/design/performance/README.md) |
-| 仕様文書の執筆 | [要件と例の形式](docs/formats/specification-format.md#要件と例) |
-| 設計文書の執筆 | [設計領域の形式](docs/formats/design-format.md#設計領域) |
-| 文書の配置を変える作業 | [一次情報源の割り当て](docs/formats/documentation-guide.md#一次情報源の割り当て)から、触れる文書種別の節を選ぶ |
-| 開発文書の執筆 | [開発文書の形式](docs/formats/documentation-guide.md#開発文書) |
-| 開発環境、ビルド、生成、CI、リリース | [開発文書の索引](docs/development/README.md)から該当する文書を選ぶ |
-| リポジトリ内ツールの変更 | [リポジトリツール](tools/README.md) |
-| エージェント向けの指示（AGENTS.md、skills）の変更 | [エージェント向けの指示](docs/development/agent-guidance.md) |
+| 製品の振る舞いを変更する | [開発サイクル](docs/development/workflow.md#開発サイクル)に従い、実装前に担当する仕様を更新する |
+| 変更に必要な検証を計画する | [証拠の要件](docs/development/workflow.md#証拠の要件)でリスクに応じた検証を選ぶ |
+| 本番コードを変更する | [仕様影響の宣言](docs/development/workflow.md#仕様影響の宣言)に従って判断と宣言を残す |
+| 中核ロジックの型や副作用を設計する | [型と副作用の設計](docs/development/workflow.md#型と副作用の設計) |
+| モジュールの責務、公開範囲、依存、データ所有を変える | [境界を選ぶ判断手順](docs/development/module-design.md#境界を選ぶ判断手順)に従って候補を比べる |
+| 公開 HTTP 契約を変更する | [API ガイドライン](docs/design/application/api-guidelines.md)と[TypeSpec の範囲](docs/formats/specification-format.md#typespec-の範囲) |
+| 認可や信頼境界を変更する | [認可設計](docs/design/security/authorization.md)と[脅威モデル](docs/design/security/threat-model.md#読み方) |
+| 画面、フォーム、通知、画面遷移を編集またはレビューする | [UI 設計](docs/design/application/user-interface.md)から対象の操作に関わる節を選ぶ |
 
 ## mise
 
@@ -50,7 +36,7 @@
 DB を起動できなければ、DB を使うテストはデフォルトで失敗する。
 検証を省く必要があるときだけ `PGTEST_ALLOW_SKIP=1` で Skip を許し、その実行は未検証として扱う（[検証結果の区分](docs/development/testing.md#検証結果の区分)）。
 
-テストが規範の被覆を主張する場合は[規範 ID の参照](docs/development/specification-first-workflow.md#規範-id-をテストから参照する)に従う。
+テストが規範の被覆を主張する場合は[規範 ID の参照](docs/development/workflow.md#規範-id-をテストから参照する)に従う。
 検出能力を測る場合は[ミューテーションテスト](docs/development/testing.md#ミューテーションテスト)で適用条件、手動注入の分担、引数を選ぶ。
 
 ## ツール
@@ -78,26 +64,21 @@ ast-grep のパターンを書くときと、一致が 0 件のときは、[ast-
 表のツールが失敗したら、エラーと引数の解析を確かめて同じツールで直し、原因を確かめないまま表の「使用しないもの」や編集ツールへ切り替えない。
 必要な CLI がなければ `mise install` を実行する。
 
-## issue の進め方
-
-作業は issue で管理し、`.agents/skills/` の `new-issue` で登録し、`work-on-issue` で進める。コミット、`main` への直接取り込み、Pull Request の作成、仕様と設計文書の更新も `work-on-issue` で行う。
-起票まで頼まれたときだけ GitHub に出し、それ以外はローカル issue に登録して止める。
-skill は手順だけを持ち、規則は上の表の開発文書と設計文書が持つ。
-skill と文書は、作業の中で食い違いや不足に気付いたらこのリポジトリで直す。
-
 ## 開発プロセスの設定
 
-`new-issue` と `work-on-issue` が参照する値である。
+共通の値とラベルは[開発プロセスの設定](docs/development/settings.md)に従う。
 
 | 設定項目 | 値 |
 | --- | --- |
-| 基準ブランチ、マージ方式 | `main`、merge commit |
 | 開発記録の言語 | issue、Pull Request、マージコミットは日本語、通常のコミットは英語 |
-| リモート issue の管理先 | GitHub Issues（https://github.com/ambi/idmagic/issues）。GitHub Project と issue の写しは使わない |
-| ローカル issue | `.issues/local/` に置き、Git で追跡しない |
-| ラベルと状態 | [issue の分類](docs/development/specification-first-workflow.md#issue-の分類) |
+| リモート issue の管理先 | [GitHub Issues](https://github.com/ambi/idmagic/issues) |
+| ローカル issue の Git 管理 | 追跡しない |
+| 局所検査 | [検証の進め方](docs/development/workflow.md#検証の進め方) |
+| 集約検査 | `mise run verify-changed -- <基準のコミット>` |
+| 仕様の置き場所、インターフェース定義、設計文書 | [IdMagic の配置と生成](docs/development/workflow.md#仕様と設計を変えるときの-idmagic-の配置と生成) |
+| 規範 ID | [要件一件の書式](docs/formats/specification-format.md#要件一件の書式)と[テストからの参照](docs/development/workflow.md#規範-id-をテストから参照する) |
+| 公開状態 | [公開状態と日常開発](docs/development/release.md#公開状態と日常開発) |
+| Pull Request とマージコミットの書式 | [取り込みの記録](docs/development/workflow.md#pull-request-とマージコミットの書式) |
 | 判断記録 | 複数のアーキテクチャ文書に作用する判断は `docs/design/architecture/decisions.md`、一つのモジュールに閉じる判断はそのモジュールの `decisions.md` |
 
-skills の上流は [ambi/skills](https://github.com/ambi/skills) である。
-上流の `docs/development/` と `docs/http-api.md` は写さず、このリポジトリの[仕様先行の開発ワークフロー](docs/development/specification-first-workflow.md)、[テスト方針](docs/development/testing.md)、[コーディングスタイル](docs/development/coding-style.md)、[設計ガイドライン](docs/design/application/design-guidelines.md)、[API ガイドライン](docs/design/application/api-guidelines.md)を使う。
-マージコミットの本文は、上流の短い形式を採らず、Pull Request の説明と同じ形式にする。
+skills の上流は [ambi/skills](https://github.com/ambi/skills) である。開発規則は[開発文書](docs/development/README.md)、HTTP の規則は[API ガイドライン](docs/design/application/api-guidelines.md)を使う。

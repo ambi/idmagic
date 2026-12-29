@@ -415,4 +415,4 @@ Microsoft Entra ID のアプリ登録は、確認した全ドメインをロッ�
 - **資産が増える。** 新しい種類のシークレット、個人データ、または後から証明を求められる記録を持つとき。
 - **`accepted` の再検討の条件が満たされる。**
 
-この義務は [仕様先行の開発ワークフロー](../../development/specification-first-workflow.md) の現在状態の同期に含まれる。`planned` の行は、応える規範が書かれた時点で `covered` へ移し、`Controls` にその規範 ID を入れる。`—` のまま `covered` になる行は無い。
+この義務は [仕様先行の開発ワークフロー](../../development/workflow.md) の現在状態の同期に含まれる。`planned` の行は、応える規範が書かれた時点で `covered` へ移し、`Controls` にその規範 ID を入れる。`—` のまま `covered` になる行は無い。

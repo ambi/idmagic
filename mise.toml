@@ -393,6 +393,10 @@ depends = ["setup-tools"]
 dir = "tools"
 run = "bun run check/src/runner.ts docs"
 
+[tasks.local-issues]
+description = "List ready local issues, show their relationships, or check the records"
+run = "sh .agents/skills/new-issue/scripts/local-issues.sh"
+
 [tasks.check-rule]
 description = "Run registered repository rules or groups by name"
 depends = ["compile-spec"]
