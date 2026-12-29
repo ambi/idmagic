@@ -240,7 +240,7 @@ func (f *wagFixture) admin(realm, method, path string, value any) *httptest.Resp
 	return f.request(realm, method, path, "application/json", string(data), func(req *http.Request) {
 		req.Header.Set("Origin", stack.Issuer)
 		req.Header.Set(support.CSRFHeader, "wag-test-csrf")
-		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "wag-test-csrf"})
+		req.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "wag-test-csrf"})
 		req.AddCookie(f.cookies[realm])
 	})
 }

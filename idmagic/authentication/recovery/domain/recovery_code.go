@@ -7,7 +7,7 @@ import (
 )
 
 // RecoveryCode は TOTP / WebAuthn 喪失時の backup recovery code 1 件。
-// 平文は保存せず CodeHash (SHA-256 hex) のみを持つ。ConsumedAt が非 nil なら使用済み。
+// 平文は保存せず CodeHash (Argon2id の PHC 文字列) のみを持つ。ConsumedAt が非 nil なら使用済み。
 type RecoveryCode struct {
 	UserID      string     `json:"user_id"`
 	CodeHash    string     `json:"code_hash"`

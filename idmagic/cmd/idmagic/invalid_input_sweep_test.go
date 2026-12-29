@@ -46,6 +46,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 )
 
@@ -99,6 +100,7 @@ const (
 type sweepTarget struct {
 	echo *echo.Echo
 	log  *lockedBuffer
+	db   *pgxpool.Pool
 	// session は、経路が求める認証を済ませた要求のヘッダーを返す。
 	session func(t *testing.T, path string) http.Header
 	// connector は、登録済みの Connector の ID と、要求ごとに作る JWT である。JWT は一度しか使えない。
@@ -302,8 +304,9 @@ func createdID(body []byte) string {
 // 流量制限と入場制御は、検査の要求がハンドラーの手前で止まらないように緩める。
 func newSweepTarget(t *testing.T, log *lockedBuffer) *sweepTarget {
 	t.Helper()
+	db := pgtest.NewDatabase(t)
 	settings := map[string]string{
-		"DATABASE_URL": pgtest.NewDatabase(t).Config().ConnString(), "ISSUER": sweepIssuer, "KEY_PROVIDER": "local",
+		"DATABASE_URL": db.Config().ConnString(), "ISSUER": sweepIssuer, "KEY_PROVIDER": "local",
 		"DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t),
 		"WEBAUTHN_RP_ID": "idp.test", "WEBAUTHN_RP_ORIGINS": sweepIssuer, "ADMISSION_CONTROL_ENABLED": "false",
 	}
@@ -410,7 +413,7 @@ func newSweepTarget(t *testing.T, log *lockedBuffer) *sweepTarget {
 	if err != nil {
 		t.Fatal(err)
 	}
-	target := &sweepTarget{echo: server.echo, log: log, restore: restore, apiToken: apiToken}
+	target := &sweepTarget{echo: server.echo, log: log, db: db, restore: restore, apiToken: apiToken}
 	target.session = func(t *testing.T, path string) http.Header {
 		t.Helper()
 		return target.signIn(ctx, t, deps.Authentication.SessionManager, path)
@@ -788,6 +791,14 @@ func (s *sweepTarget) sweepRoute(t *testing.T, api *sweepAPI, route echo.RouteIn
 		default:
 			// 文字列の検査は認証より手前で拒否するので、届いたことにしない。
 			reached = reached || !strings.Contains(rec.Body.String(), "must not contain the NUL character")
+		}
+		// 誤ったコードとパスワードを送り続けるので、利用者ごとの試行の制限を解いて同じ値を送り直す。
+		if rec.Code == http.StatusTooManyRequests {
+			if _, err := s.db.Exec(t.Context(), "DELETE FROM login_throttle_counters WHERE kind IN ('second_factor', 'reauthentication')"); err != nil {
+				t.Fatal(err)
+			}
+			rec = httptest.NewRecorder()
+			s.echo.ServeHTTP(rec, s.request(route.Method, path, p, session, int(api.sent.Add(1))))
 		}
 		// panic は回復のミドルウェアが 500 にし、位置を記録に残す。429 は、入力が検査に届いていない。
 		if rec.Code >= http.StatusInternalServerError || rec.Code == http.StatusTooManyRequests {

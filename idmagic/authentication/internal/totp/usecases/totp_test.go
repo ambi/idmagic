@@ -45,10 +45,10 @@ func TestVerifyTOTPWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !VerifyTOTP(rfc6238SHA1SecretBase32, previous, now, 1) {
+	if step, ok := VerifyTOTP(rfc6238SHA1SecretBase32, previous, now, 1); !ok || step != (now-30)/30 {
 		t.Fatal("previous time step should be accepted")
 	}
-	if VerifyTOTP(rfc6238SHA1SecretBase32, previous, now+30, 1) {
+	if _, ok := VerifyTOTP(rfc6238SHA1SecretBase32, previous, now+30, 1); ok {
 		t.Fatal("code two time steps away should be rejected")
 	}
 
@@ -58,7 +58,7 @@ func TestVerifyTOTPWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if VerifyTOTP(rfc6238SHA1SecretBase32, other, now, 1) {
+	if _, ok := VerifyTOTP(rfc6238SHA1SecretBase32, other, now, 1); ok {
 		t.Fatal("an OTP derived from another shared secret was accepted")
 	}
 }

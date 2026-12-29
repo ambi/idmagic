@@ -99,7 +99,7 @@ func TestPasswordPolicyImposesNoCompositionRule(t *testing.T) {
 
 	// 製品の入口を通して受理されること。
 	fixture := newStandardsFixture(t, "alice", PasswordPolicySnapshot{})
-	singleClass := strings.Repeat("a", 20)
+	singleClass := "riverbasaltstonelamp" // 20 文字の小文字だけで、同梱の辞書にない
 	if err := fixture.change(t, singleClass); err != nil {
 		t.Fatalf("ChangePassword rejected a single character class password: %v", err)
 	}

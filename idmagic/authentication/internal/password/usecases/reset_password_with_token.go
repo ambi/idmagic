@@ -127,7 +127,7 @@ func resetPasswordWithToken(ctx context.Context, deps ResetPasswordWithTokenDeps
 	}
 
 	snap := resolveSnapshot(deps.Policy, deps.HistoryDepth)
-	result := passworddomain.ValidatePasswordWith(in.NewPassword, snap)
+	result := passworddomain.ValidateNewPassword(in.NewPassword, snap, passwordIdentifiers(user)...)
 	if !result.OK {
 		return nil, &PasswordPolicyError{Violations: result.Violations}
 	}

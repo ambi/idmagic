@@ -29,6 +29,17 @@
 - And エラー "InvalidRequestError"
 - And LoginSession は `authentication_pending` のままである
 
+## Rule: REQ-AUTHENTICATION-059 一度受け付けた TOTP のコードは、どの操作でも再び受け付けない
+
+### Example: EX-AUTHENTICATION-059-01 ログインに使ったコードを別のログインで提示する
+
+- Given ユーザー "alice" が TOTP のコードでログインを終えている
+- And 同じユーザーの別の LoginSession が `authentication_pending` である
+- When 攻撃者が盗み見た同じコードを、有効な時間のうちに別の LoginSession で送信する
+- Then 401 と `invalid_totp` で拒否される
+- And 別の LoginSession は `authentication_pending` のままである
+- And "MfaChallengeFailed" が発行される
+
 ## Rule: REQ-AUTHENTICATION-012 ユーザーはステップアップ再認証のうえで TOTP 認証要素を解除する
 
 ### Example: EX-AUTHENTICATION-012-01 通常経路

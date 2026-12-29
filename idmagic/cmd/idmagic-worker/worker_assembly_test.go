@@ -42,7 +42,7 @@ func TestWorkerReconcilesAnAssignmentMadeWithoutAnEvent(t *testing.T) {
 	downstream, sends, newClient := newDownstreamSCIM(t)
 	s := newWorkerStack(t, newClient)
 	appID, _ := setUpProvisioning(t, s, downstream.URL)
-	user := s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "drifted", "password": "drifted-password-1234"}, http.StatusCreated)
+	user := s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "drifted", "password": "river-basalt-stone-1234"}, http.StatusCreated)
 	now := time.Now().UTC()
 	if err := s.deps.Application.AssignmentRepo.Save(s.tenantCtx, &appdomain.ApplicationAssignment{
 		TenantID: s.tenantID, ApplicationID: appID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: user["id"].(string),
@@ -112,7 +112,7 @@ func TestWorkerAttemptsTheDeliveryOfAStreamedAuditEvent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "streamed", "password": "streamed-password-1234"}, http.StatusCreated)
+	s.adminRequest(t, http.MethodPost, "/users", map[string]any{"preferred_username": "streamed", "password": "river-basalt-stone-1234"}, http.StatusCreated)
 	deliveries := func() []*ssdomain.SecurityEventDelivery {
 		got, err := s.deps.SharedSignals.DeliveryRepo.ListByStream(s.tenantCtx, s.tenantID, streamID)
 		if err != nil {

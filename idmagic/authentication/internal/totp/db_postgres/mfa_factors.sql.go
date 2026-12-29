@@ -12,6 +12,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const consumeTOTPStep = `-- name: ConsumeTOTPStep :execrows
+UPDATE mfa_factors
+SET last_used_step = $1::bigint, last_used_at = $2::timestamptz, updated_at = now()
+WHERE user_id = $3 AND type = $4
+  AND (last_used_step IS NULL OR last_used_step < $1::bigint)
+`
+
+type ConsumeTOTPStepParams struct {
+	Step   int64
+	UsedAt time.Time
+	UserID string
+	Type   string
+}
+
+// 比較と記録を一つの文で行い、並行する提示のうち一つだけを成立させる。
+func (q *Queries) ConsumeTOTPStep(ctx context.Context, arg ConsumeTOTPStepParams) (int64, error) {
+	result, err := q.db.Exec(ctx, consumeTOTPStep,
+		arg.Step,
+		arg.UsedAt,
+		arg.UserID,
+		arg.Type,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const deleteMfaFactor = `-- name: DeleteMfaFactor :exec
 DELETE FROM mfa_factors WHERE user_id = $1 AND type = $2
 `
@@ -36,7 +64,7 @@ func (q *Queries) DeleteMfaFactorsForSub(ctx context.Context, userID string) err
 }
 
 const getMfaFactor = `-- name: GetMfaFactor :one
-SELECT user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at
+SELECT user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at, last_used_step
 FROM mfa_factors
 WHERE user_id = $1 AND type = $2
 `
@@ -55,6 +83,7 @@ type GetMfaFactorRow struct {
 	Label            pgtype.Text
 	CreatedAt        time.Time
 	LastUsedAt       pgtype.Timestamptz
+	LastUsedStep     pgtype.Int8
 }
 
 func (q *Queries) GetMfaFactor(ctx context.Context, arg GetMfaFactorParams) (*GetMfaFactorRow, error) {
@@ -69,12 +98,13 @@ func (q *Queries) GetMfaFactor(ctx context.Context, arg GetMfaFactorParams) (*Ge
 		&i.Label,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.LastUsedStep,
 	)
 	return &i, err
 }
 
 const listMfaFactorsBySub = `-- name: ListMfaFactorsBySub :many
-SELECT user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at
+SELECT user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at, last_used_step
 FROM mfa_factors
 WHERE user_id = $1
 ORDER BY created_at
@@ -89,6 +119,7 @@ type ListMfaFactorsBySubRow struct {
 	Label            pgtype.Text
 	CreatedAt        time.Time
 	LastUsedAt       pgtype.Timestamptz
+	LastUsedStep     pgtype.Int8
 }
 
 func (q *Queries) ListMfaFactorsBySub(ctx context.Context, userID string) ([]*ListMfaFactorsBySubRow, error) {
@@ -109,6 +140,7 @@ func (q *Queries) ListMfaFactorsBySub(ctx context.Context, userID string) ([]*Li
 			&i.Label,
 			&i.CreatedAt,
 			&i.LastUsedAt,
+			&i.LastUsedStep,
 		); err != nil {
 			return nil, err
 		}
@@ -121,14 +153,15 @@ func (q *Queries) ListMfaFactorsBySub(ctx context.Context, userID string) ([]*Li
 }
 
 const upsertMfaFactor = `-- name: UpsertMfaFactor :exec
-INSERT INTO mfa_factors (user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO mfa_factors (user_id, type, secret, secret_key_version, secret_ciphertext, label, created_at, last_used_at, last_used_step)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (user_id, type) DO UPDATE SET
     secret = EXCLUDED.secret,
     secret_key_version = EXCLUDED.secret_key_version,
     secret_ciphertext = EXCLUDED.secret_ciphertext,
     label = EXCLUDED.label,
     last_used_at = EXCLUDED.last_used_at,
+    last_used_step = EXCLUDED.last_used_step,
     updated_at = now()
 `
 
@@ -141,6 +174,7 @@ type UpsertMfaFactorParams struct {
 	Label            pgtype.Text
 	CreatedAt        time.Time
 	LastUsedAt       pgtype.Timestamptz
+	LastUsedStep     pgtype.Int8
 }
 
 func (q *Queries) UpsertMfaFactor(ctx context.Context, arg UpsertMfaFactorParams) error {
@@ -153,6 +187,7 @@ func (q *Queries) UpsertMfaFactor(ctx context.Context, arg UpsertMfaFactorParams
 		arg.Label,
 		arg.CreatedAt,
 		arg.LastUsedAt,
+		arg.LastUsedStep,
 	)
 	return err
 }

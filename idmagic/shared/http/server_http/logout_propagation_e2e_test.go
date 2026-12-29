@@ -125,7 +125,7 @@ func (f logoutE2EFixture) endSession(t *testing.T) *http.Response {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: f.sessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: f.sessionID})
 	response, err := client.Do(request)
 	if err != nil {
 		t.Fatal(err)

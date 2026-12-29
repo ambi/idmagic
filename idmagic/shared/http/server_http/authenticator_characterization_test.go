@@ -222,7 +222,7 @@ func (h *authCharacterization) sessionCookie(t *testing.T, userID string) *http.
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID}
+	return &http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID}
 }
 
 type characterizedResponse struct {

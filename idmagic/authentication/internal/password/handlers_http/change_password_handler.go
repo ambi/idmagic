@@ -13,6 +13,8 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	passwordusecases "github.com/ambi/idmagic/idmagic/authentication/internal/password/usecases"
+	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 )
@@ -55,31 +57,38 @@ func HandleChangePasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 // ApplyChange は、要求のテナントのポリシーで authn の利用者のパスワードを変える (REQ-AUTHENTICATION-010)。
 func ApplyChange(d httpdeps.Deps, c *echo.Context, authn *authdomain.AuthenticationContext, current, replacement string) error {
 	ctx := c.Request().Context()
-	_, err := passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
-		UserRepo:                d.UserRepo,
-		PasswordDelegation:      d.PasswordDelegation,
-		PasswordHasher:          d.PasswordHasher,
-		PasswordHistoryRepo:     d.PasswordHistoryRepo,
-		BreachedPasswordChecker: d.BreachedPasswordChecker,
-		TrustedDevices:          d.TrustedDeviceRevoker(),
-		UserRisk:                d.UserRiskDeps(),
-		Emit:                    d.LegacyEmit(),
-		Policy:                  passwordusecases.ResolveTenantPolicy(ctx),
-	}, passwordusecases.ChangePasswordInput{
-		Sub:             authn.UserID,
-		CurrentPassword: current,
-		NewPassword:     replacement,
-		Now:             clock.Now(),
+	return d.CredentialAttempts().Attempt(ctx, sessionports.LoginThrottleReauthentication, authn.UserID, func() (bool, error) {
+		_, err := passwordusecases.ChangePassword(ctx, passwordusecases.ChangePasswordDeps{
+			UserRepo:                d.UserRepo,
+			PasswordDelegation:      d.PasswordDelegation,
+			PasswordHasher:          d.PasswordHasher,
+			PasswordHistoryRepo:     d.PasswordHistoryRepo,
+			BreachedPasswordChecker: d.BreachedPasswordChecker,
+			TrustedDevices:          d.TrustedDeviceRevoker(),
+			UserRisk:                d.UserRiskDeps(),
+			Emit:                    d.LegacyEmit(),
+			Policy:                  passwordusecases.ResolveTenantPolicy(ctx),
+		}, passwordusecases.ChangePasswordInput{
+			Sub:             authn.UserID,
+			CurrentPassword: current,
+			NewPassword:     replacement,
+			Now:             clock.Now(),
 
-		SecondFactorVerified: authn.SecondFactorAuthenticated(),
+			SecondFactorVerified: authn.SecondFactorAuthenticated(),
+		})
+		// 新しいパスワードだけが拒まれたときも、現在のパスワードは照合に通っている。
+		_, policy := errors.AsType[*passwordusecases.PasswordPolicyError](err)
+		return err == nil || policy || errors.Is(err, passwordusecases.ErrPasswordReused), err
 	})
-	return err
 }
 
 // WriteChangeRefused は、ApplyChange が返した失敗を応答へ写す。
 //
 //status:follow
 func WriteChangeRefused(c *echo.Context, err error) error {
+	if throttled, ok := errors.AsType[*authusecases.AttemptsThrottledError](err); ok {
+		return support.WriteRateLimited(c, throttled.RetryAfterSeconds)
+	}
 	switch {
 	case errors.Is(err, passwordports.ErrPasswordDelegated):
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "Change the password in the source directory.")

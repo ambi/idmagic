@@ -16,6 +16,7 @@ import (
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/tenantcontext"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -325,7 +326,7 @@ func (m *SessionManager) RecordStepUp(
 }
 
 func (m *SessionManager) Resolve(ctx context.Context, headers authdomain.Headers) (*authdomain.AuthenticationContext, error) {
-	sid := sessionIDFromCookieHeader(headers.Get("Cookie"))
+	sid := sessionIDFromCookieHeader(ctx, headers.Get("Cookie"))
 	if sid == "" {
 		return nil, nil //nolint:nilnil // A missing session cookie is an anonymous request, not an error.
 	}
@@ -350,7 +351,7 @@ func (m *SessionManager) Resolve(ctx context.Context, headers authdomain.Headers
 // Revoke は、SAML のシングルログアウトと WS-Federation のサインアウトで、Cookie が指すセッションを
 // logout として終える。
 func (m *SessionManager) Revoke(ctx context.Context, cookieHeader string) error {
-	return m.End(ctx, sessionIDFromCookieHeader(cookieHeader), spec.SessionEndLogout, clock.Now())
+	return m.End(ctx, sessionIDFromCookieHeader(ctx, cookieHeader), spec.SessionEndLogout, clock.Now())
 }
 
 // End は、要求のテナントの有効なセッション sid を reason で終え、使用量の減算と SessionEnded を
@@ -362,22 +363,17 @@ func (m *SessionManager) End(ctx context.Context, sid string, reason spec.Sessio
 // SessionIDFromCookie extracts the session id from a Cookie header without
 // revoking it. RP-Initiated Logout (/end_session) uses this as the fallback
 // session resolution when no id_token_hint was given (decision 4).
-func (m *SessionManager) SessionIDFromCookie(cookieHeader string) string {
-	return sessionIDFromCookieHeader(cookieHeader)
+func (m *SessionManager) SessionIDFromCookie(ctx context.Context, cookieHeader string) string {
+	return sessionIDFromCookieHeader(ctx, cookieHeader)
 }
 
 // sessionIDFromCookieHeader は Cookie ヘッダからセッション ID を選ぶ唯一の場所である。
 //
-// サブドメイン形式のテナントはブラウザが強制する __Host- 名を使い、パス形式のテナントは
-// 接頭辞のない名前を使う (support_http.TenantCookieName)。両方あるときは host-only の方を採る。
-// 解決・失効・参照でこの選択が食い違うと、片方だけがセッションを見つける状態になる
-// (REQ-AUTHENTICATION-035)。
-func sessionIDFromCookieHeader(cookieHeader string) string {
-	cookies := parseCookies(cookieHeader)
-	if sid := cookies["__Host-"+SessionCookie]; sid != "" {
-		return sid
-	}
-	return cookies[SessionCookie]
+// 要求のテナントに発行する名前だけを読み、接頭辞の違う同名の Cookie は無視する。無視しないと、平文の
+// HTTP から書き込まれた Cookie を受け入れる。解決・失効・参照でこの選択が食い違うと、片方だけが
+// セッションを見つける状態になる (REQ-AUTHENTICATION-035)。
+func sessionIDFromCookieHeader(ctx context.Context, cookieHeader string) string {
+	return parseCookies(cookieHeader)[tenantcontext.CookieName(ctx, SessionCookie)]
 }
 
 func parseCookies(header string) map[string]string {

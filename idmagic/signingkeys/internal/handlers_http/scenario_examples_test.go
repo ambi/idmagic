@@ -61,8 +61,8 @@ func (c sessionClient) post(t *testing.T, path, body string) *httptest.ResponseR
 	request := newRequest(t, http.MethodPost, path, body)
 	request.Header.Set("Origin", exampleIssuer)
 	request.Header.Set(support.CSRFHeader, csrfTokenValue)
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: c.sessionID})
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: csrfTokenValue})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: c.sessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: csrfTokenValue})
 	recorder := httptest.NewRecorder()
 	c.s.Echo.ServeHTTP(recorder, request)
 	return recorder
@@ -427,7 +427,7 @@ func TestAdminCanReadAndCancelPreparedXMLProfileKey(t *testing.T) {
 	const query = "?usage=xml_federation_signing&scope_id=profile"
 	get := func(path string) *httptest.ResponseRecorder {
 		r := newRequest(t, http.MethodGet, path, "")
-		r.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: admin.sessionID})
+		r.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: admin.sessionID})
 		out := httptest.NewRecorder()
 		s.Echo.ServeHTTP(out, r)
 		return out
@@ -473,7 +473,7 @@ func TestAdminKeyListShowsXmlFingerprintAndOverlapExpiry(t *testing.T) {
 	}
 	list := func(query string) []listed {
 		r := newRequest(t, http.MethodGet, adminKeysPath+query, "")
-		r.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: admin.sessionID})
+		r.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: admin.sessionID})
 		out := httptest.NewRecorder()
 		s.Echo.ServeHTTP(out, r)
 		var body struct{ Keys []listed }
@@ -540,7 +540,7 @@ func TestAdminKeyHTTPContract(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			request := newRequest(t, http.MethodGet, adminKeysPath+"/"+tc.kid, "")
-			request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: admin.sessionID})
+			request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: admin.sessionID})
 			recorder := httptest.NewRecorder()
 			s.Echo.ServeHTTP(recorder, request)
 			if recorder.Code != tc.status {
@@ -573,7 +573,7 @@ func TestAdminKeyEnumsUseLowerSnakeCase(t *testing.T) {
 		t.Fatalf("rotation usage=%q, want signing", rotation.Next.Usage)
 	}
 	request := newRequest(t, http.MethodGet, adminKeysPath+"?usage=signing", "")
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: admin.sessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: admin.sessionID})
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	var body struct {

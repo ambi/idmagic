@@ -58,18 +58,20 @@ func TenantCookiePath(c *echo.Context) string {
 	return "/"
 }
 
-// TenantCookieName は endpoint style に合わせて cookie 名を返す。Subdomain は tenant
+// TenantCookieName は endpoint style と発行者の URL に合わせて cookie 名を返す。Subdomain は tenant
 // 固有 host でだけ使えるため __Host- prefix を使い、Domain 属性を持たず Path=/ とする。
-// Path style は既存の名前を保ち、/realms/{realm} の Path で分離する。
+// Path style は HTTPS なら __Secure- prefix を使い、/realms/{realm} の Path で分離する。
 func TenantCookieName(c *echo.Context, name string) string {
-	if TenantCookieSecure(c) {
-		return "__Host-" + name
-	}
-	return name
+	return tenantcontext.CookieName(c.Request().Context(), name)
 }
 
-// TenantCookieSecure は提供側が要求する Cookie の Secure 属性を返す。
+// TenantCookieSecure は、cookie 名の prefix が Secure 属性を必要とするかを返す。
 func TenantCookieSecure(c *echo.Context) bool {
+	return TenantCookieName(c, "") != ""
+}
+
+// TenantHasOwnHost は、テナントが固有の host で提供されるかを返す。
+func TenantHasOwnHost(c *echo.Context) bool {
 	_, _, hostOnly := tenantcontext.HTTPLocation(c.Request().Context())
 	return hostOnly
 }

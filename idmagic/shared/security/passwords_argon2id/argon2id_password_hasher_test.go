@@ -70,3 +70,28 @@ func TestVerifyRejectsMalformedEncoding(t *testing.T) {
 		t.Fatal("expected error for malformed PHC")
 	}
 }
+
+// 一式が salt を共有する保存では、照合を「同じ salt で計算した文字列の一致」で行う。
+func TestHashWithSaltOfReproducesTheSameStringOnlyForTheSamePassword(t *testing.T) {
+	hasher := &Argon2idPasswordHasher{MemoryCost: 64, TimeCost: 1, Parallelism: 1}
+	encoded, err := hasher.Hash("recovery-code")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// パラメータも encoded から引き継ぐので、設定を変えた後でも照合できる。
+	reconfigured := &Argon2idPasswordHasher{MemoryCost: 128, TimeCost: 2, Parallelism: 1}
+	same, err := reconfigured.HashWithSaltOf("recovery-code", encoded)
+	if err != nil || same != encoded {
+		t.Fatalf("HashWithSaltOf = (%q, %v), want %q", same, err, encoded)
+	}
+	other, err := reconfigured.HashWithSaltOf("another-code", encoded)
+	if err != nil || other == encoded {
+		t.Fatalf("別の値が同じ文字列になった: (%q, %v)", other, err)
+	}
+	if ok, err := hasher.Verify("another-code", other); err != nil || !ok {
+		t.Fatalf("Verify = (%v, %v), want true", ok, err)
+	}
+	if _, err := hasher.HashWithSaltOf("recovery-code", "not-a-phc-string"); err == nil {
+		t.Fatal("PHC でない文字列を受け付けた")
+	}
+}

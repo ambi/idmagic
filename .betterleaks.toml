@@ -49,6 +49,9 @@ matchesAny(trimPrefix(attributes["path"] ?? "", "./"), [
   // Okta の SCIM 2.0 protocol reference の要求の例を転記した記録。password は Okta が作成の要求に入れる仮の値で、文書が「its value isn't relevant or sensitive in nature」と明記している。
   `^idmagic/sourcing/internal/scim/handlers_http/testdata/okta-provisioning\.json$`,
 
+  // 新しいパスワードとして拒否する語の一覧。SecLists が公開している、よく使われるパスワードの一覧から作ったもので、どの利用者の資格情報でもない。
+  `^idmagic/authentication/internal/password/common_passwords/common_passwords\.txt\.gz$`,
+
   // Chrome の CDP の仮想認証器が手元の使い捨ての E2E のスタックへ送った WebAuthn の本文の記録。authenticatorData と署名は、記録のたびに作り直す仮想認証器の公開鍵の資格情報の公開の値であり、秘密鍵は記録に含まない。
   `^idmagic/authentication/internal/webauthn/usecases/testdata/chrome-virtual-authenticator\.json$`,
 

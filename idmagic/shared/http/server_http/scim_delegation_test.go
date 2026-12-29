@@ -40,7 +40,7 @@ func testSCIMUserDelegation(t *testing.T, directory testing_connector.Directory,
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", testing_stack.Issuer)
 		req.Header.Set(support.CSRFHeader, "csrf")
-		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+		req.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf"})
 		req.AddCookie(s.AdminSessionCookie(t, realm))
 		rec := httptest.NewRecorder()
 		s.Echo.ServeHTTP(rec, req)

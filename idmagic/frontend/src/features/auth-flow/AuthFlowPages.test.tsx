@@ -233,7 +233,7 @@ describe('auth-flow pages', () => {
     stubGlobal(
       'fetch',
       mock().mockResolvedValue(
-        response(422, { type: 'urn:idmagic:error:password_policy', violations: ['too_short'] }),
+        response(422, { type: 'urn:idmagic:error:password_policy', violations: ['common'] }),
       ),
     )
     render(<ResetPasswordPage csrfToken="csrf" token="reset-token" />)
@@ -241,7 +241,9 @@ describe('auth-flow pages', () => {
       target: { value: 'a long new password' },
     })
     fireEvent.click(screen.getByRole('button', { name: recoveryT.updatePassword }))
-    expect(await screen.findByText(recoveryT.passwordPolicy)).toBeInTheDocument()
+    expect(
+      await screen.findByText(`${recoveryT.passwordPolicy} ${passwordFormT.common}`),
+    ).toBeInTheDocument()
   })
 
   it('continues an allowed consent request and exposes a denied request failure', async () => {
@@ -328,6 +330,18 @@ describe('auth-flow pages', () => {
       expect.stringContaining('/api/auth/recovery-code'),
       expect.objectContaining({ body: expect.stringContaining('recovery-code') }),
     )
+  })
+
+  it('explains in the display language when attempts are throttled', async () => {
+    stubGlobal(
+      'fetch',
+      mock().mockResolvedValue(response(429, { error: 'rate_limited', retry_after_seconds: 900 })),
+    )
+    render(<TotpPage csrfToken="csrf" secondFactorMethods={['totp']} />)
+    fireEvent.change(screen.getByLabelText(totpT.codeLabel), { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: totpT.verifyCode }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 900 seconds.')
   })
 
   it('submits a TOTP code and continues the browser flow', async () => {

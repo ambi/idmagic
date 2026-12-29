@@ -1,9 +1,13 @@
 package usecases
 
 import (
+	"context"
 	"net/url"
 	"strings"
 	"testing"
+
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 // decodeCookieValue は parseCookies が値へ適用する復号を写したもの。
@@ -15,10 +19,16 @@ func decodeCookieValue(raw string) string {
 	return raw
 }
 
+// hostCookieContext は、サブドメイン形式のテナントの文脈を返す。
+func hostCookieContext() context.Context {
+	return tenantports.WithTenant(context.Background(),
+		&tenancydomain.Tenant{EndpointStyle: tenancydomain.TenantEndpointStyleSubdomain}, "https://acme.idp.test", "")
+}
+
 // FuzzSessionCookieSelection は Cookie 名の選択規則を表明する。
 //
-// サブドメイン形式のテナントは __Host- 付きの名前を、パス形式は接頭辞のない名前を使う。
-// 両方あるときは host-only の方を採らなければならない (REQ-AUTHENTICATION-035)。
+// サブドメイン形式のテナントでは __Host- 付きの名前だけを読み、接頭辞のない同名の Cookie の値を
+// 採ってはならない (REQ-AUTHENTICATION-035)。
 // この選択が解決・失効・参照で食い違うと、サインアウトがセッションを失効させないまま成功する。
 func FuzzSessionCookieSelection(f *testing.F) {
 	f.Add("sid-1", "sid-2")
@@ -40,11 +50,8 @@ func FuzzSessionCookieSelection(f *testing.F) {
 		header := "__Host-" + SessionCookie + "=" + hostValue + "; " + SessionCookie + "=" + plainValue
 
 		want := decodeCookieValue(hostValue)
-		if want == "" {
-			want = decodeCookieValue(plainValue)
-		}
 
-		if got := sessionIDFromCookieHeader(header); got != want {
+		if got := sessionIDFromCookieHeader(hostCookieContext(), header); got != want {
 			t.Fatalf("sessionIDFromCookieHeader(%q)=%q, want %q", header, got, want)
 		}
 	})
@@ -61,7 +68,7 @@ func FuzzSessionCookieHeader(f *testing.F) {
 	f.Add("__Host-" + SessionCookie + "=a%3Bb")
 
 	f.Fuzz(func(t *testing.T, header string) {
-		got := sessionIDFromCookieHeader(header)
+		got := sessionIDFromCookieHeader(hostCookieContext(), header)
 		if got == "" {
 			return
 		}
@@ -78,10 +85,10 @@ func TestSessionCookieSelectionTrimsSurroundingSpace(t *testing.T) {
 		"__Host-" + SessionCookie + "=sid-1 ":      "sid-1",
 		" __Host-" + SessionCookie + "=sid-1":      "sid-1",
 		"a=1;  __Host-" + SessionCookie + "=sid-1": "sid-1",
-		SessionCookie + "= sid-1":                  " sid-1",
+		"__Host-" + SessionCookie + "= sid-1":      " sid-1",
 	}
 	for header, want := range cases {
-		if got := sessionIDFromCookieHeader(header); got != want {
+		if got := sessionIDFromCookieHeader(hostCookieContext(), header); got != want {
 			t.Errorf("sessionIDFromCookieHeader(%q)=%q, want %q", header, got, want)
 		}
 	}

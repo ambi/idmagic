@@ -68,7 +68,7 @@ func (f *publicSetupPath) request(t *testing.T, method, path string, body any, c
 	}
 	req.Header.Set("Origin", stack.Issuer)
 	req.Header.Set("X-Csrf-Token", "public-setup-csrf")
-	req.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: "public-setup-csrf"})
+	req.AddCookie(&http.Cookie{Name: "__Secure-idmagic_csrf", Value: "public-setup-csrf"})
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
@@ -155,7 +155,15 @@ func (f *publicSetupPath) user(t *testing.T, username string) string {
 	user := f.request(t, http.MethodPost, "/api/admin/v1/users", map[string]any{
 		"preferred_username": username, "password": setupPassword, "email": username + "@example.com",
 	}, f.admin, http.StatusCreated)
-	return setupString(t, user, "id")
+	id := setupString(t, user, "id")
+	f.skipInitialPasswordChange(t, id)
+	return id
+}
+
+// skipInitialPasswordChange は、最初のサインインのパスワードの変更を、管理者が公開の API で外す。
+func (f *publicSetupPath) skipInitialPasswordChange(t *testing.T, id string) {
+	t.Helper()
+	f.request(t, http.MethodDelete, "/api/admin/v1/users/"+id+"/required-actions/update_password", nil, f.admin, http.StatusOK)
 }
 
 func (f *publicSetupPath) keyClient(t *testing.T, scope string, grants ...string) (string, *rsa.PrivateKey) {
@@ -213,7 +221,7 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 	if code == "" || redirect.Query().Get("state") != "opaque-state" {
 		t.Fatalf("authorization did not return a code and state: %s", redirect)
 	}
-	return code, &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
+	return code, &http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: browser.SessionCookie(t)}
 }
 
 // resource は、承認と交換に gatewayClient を使う接続先を登録する。ツールは登録しない（ツールに必要なスコープは Gateway の規則が決める）。
@@ -585,6 +593,7 @@ func TestRegisteredSupervisedAgentRequiresApproval(t *testing.T) {
 	user := f.request(t, http.MethodPost, "/api/admin/v1/users", map[string]any{
 		"preferred_username": username, "password": password, "email": "approver@example.com",
 	}, f.admin, http.StatusCreated)
+	f.skipInitialPasswordChange(t, setupString(t, user, "id"))
 	key, jwk, _ := tpDPoPKey(t)
 	jwk["kid"] = "setup-key"
 	registered := f.request(t, http.MethodPost, "/api/admin/v1/clients", map[string]any{

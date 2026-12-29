@@ -467,7 +467,7 @@ func (s *apiTokenStack) disableTarget(t *testing.T, path, authorization string) 
 	}
 	request.Header.Set("Origin", apiTokenIssuer)
 	request.Header.Set(support.CSRFHeader, "csrf-token-value")
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf-token-value"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf-token-value"})
 	return s.do(request)
 }
 

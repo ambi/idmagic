@@ -13,6 +13,9 @@ type MfaFactor struct {
 	Label      *string            `json:"label,omitempty"`
 	CreatedAt  time.Time          `json:"created_at"`
 	LastUsedAt *time.Time         `json:"last_used_at,omitempty"`
+	// LastUsedStep は最後に受け付けた TOTP の時間ステップ。これ以前のステップのコードは
+	// 受け付けない (REQ-AUTHENTICATION-059)。
+	LastUsedStep *int64 `json:"last_used_step,omitempty"`
 }
 
 func (m MfaFactor) Validate() error {

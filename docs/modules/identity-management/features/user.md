@@ -128,7 +128,7 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 #### REQ-IDMANAGEMENT-042 管理者による User の作成は、ユーザー名とメールアドレスの一意性とパスワードポリシーを検証し、`Active` の User を作る
 
 - **上位の要件**：[REQ-IDMANAGEMENT-089](#作成の経路に共通する規則)
-- 管理者が User を作成したとき、IdManagement は、`Active` の User を作り、設定したパスワードをパスワードの履歴に加える。
+- 管理者が User を作成したとき、IdManagement は、必須操作 `update_password` を付けた `Active` の User を作り、設定したパスワードをパスワードの履歴に加える。
 - 管理者が User を作成したとき、IdManagement は、ユーザー名を[名前](../data.md#値オブジェクト)の定義で正規化して保存する。
 - 同じテナントの削除されていない User と名前が同じユーザー名を指定された場合、IdManagement は、409 と `username_conflict` で拒否し、User を作らない。
 - 同じテナントの削除されていない User とメールアドレスが同じメールアドレスを指定された場合、IdManagement は、409 と `email_taken` で拒否し、User を作らない。
@@ -136,6 +136,7 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 - メールアドレスの形式でない値を指定された場合、IdManagement は、422 と `invalid_email` で拒否し、User を作らない。
 - テナントのパスワードポリシーに違反するパスワードを指定された場合、IdManagement は、422 と `password_policy` で、違反した規則のコードとともに拒否し、User を作らない。
 - **例**：EX-IDMANAGEMENT-042-01、EX-IDMANAGEMENT-042-02
+- **判断**：初期パスワードは管理者が知っているので、本人が最初のサインインで変えるまでしか使わせない。対話のサインインをしない User では、管理者が必須操作を外せる。
 
 ### フェデレーションによる作成
 

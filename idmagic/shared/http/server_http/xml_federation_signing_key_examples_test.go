@@ -94,7 +94,7 @@ func issuedAssertion(t *testing.T, s *stack.Stack, sessionID string) *etree.Elem
 	samlRequest := authnRequestRedirect(t, "https://sp.example.com", "https://sp.example.com/acs")
 	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet,
 		stack.Issuer+"/realms/default/saml/sso?SAMLRequest="+url.QueryEscape(samlRequest), http.NoBody)
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: sessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: sessionID})
 	recorder := serve(t, s, request)
 	if recorder.Code != http.StatusOK {
 		t.Fatalf("sso status=%d body=%s", recorder.Code, recorder.Body.String())
@@ -177,8 +177,8 @@ func TestAdministratorRotatesTheXmlFederationKeyWithoutBreakingTrust(t *testing.
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", stack.Issuer)
 		r.Header.Set(support.CSRFHeader, exampleCSRFToken)
-		r.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: newSession(t, s, stack.AdminUserID)})
-		r.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: exampleCSRFToken})
+		r.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: newSession(t, s, stack.AdminUserID)})
+		r.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: exampleCSRFToken})
 		return serve(t, s, r)
 	}
 	prepared := rotate(`{"usage":"xml_federation_signing"}`)

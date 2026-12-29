@@ -160,7 +160,7 @@ ldap:
 		request.Header.Set("Origin", testing_stack.Issuer)
 		request.Header.Set(support.CSRFHeader, "csrf")
 		request.AddCookie(stack.AdminSessionCookie(t, "default"))
-		request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+		request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf"})
 		response := httptest.NewRecorder()
 		stack.Echo.ServeHTTP(response, request)
 		if response.Code != wantStatus {
@@ -321,7 +321,7 @@ func createOpenLDAPConnector(t *testing.T, stack *testing_stack.Stack) string {
 	request.Header.Set("Origin", testing_stack.Issuer)
 	request.Header.Set(support.CSRFHeader, "csrf")
 	request.AddCookie(stack.AdminSessionCookie(t, "default"))
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf"})
 	recorder := httptest.NewRecorder()
 	stack.Echo.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusCreated {

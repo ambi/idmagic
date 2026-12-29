@@ -1,4 +1,6 @@
 FROM --platform=$BUILDPLATFORM oven/bun:1.5.0-alpine AS build
+# 最終イメージの JavaScript は一つに束ねられ、元のパッケージを判別できない。node_modules のあるこの段も SBOM の走査に含める。
+ARG BUILDKIT_SBOM_SCAN_STAGE=true
 ARG VITE_DEMO_LOGIN_ENABLED=false
 ENV VITE_DEMO_LOGIN_ENABLED=$VITE_DEMO_LOGIN_ENABLED
 WORKDIR /src

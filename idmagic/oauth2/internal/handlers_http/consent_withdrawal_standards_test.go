@@ -26,6 +26,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
+	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -46,6 +47,7 @@ var withdrawalUserID = pgstore.ID("user_alice")
 type withdrawalFixture struct {
 	e        *echo.Echo
 	consents oauthports.ConsentRepository
+	refresh  oauthports.RefreshTokenStore
 	signer   *oauth2.JWTSigner
 	emitted  *[]spec.DomainEvent
 }
@@ -62,7 +64,7 @@ func newWithdrawalFixture(t *testing.T) *withdrawalFixture {
 		testing_client.RedirectURIs(withdrawalRedirect), testing_client.Scope("openid profile"),
 	))
 	deps.AuthnResolver = signedInAs(withdrawalUserID)
-	return &withdrawalFixture{e: newOAuth2Echo(deps), consents: deps.OAuth2.ConsentRepo, signer: deps.signer(t), emitted: emitted}
+	return &withdrawalFixture{e: newOAuth2Echo(deps), consents: deps.OAuth2.ConsentRepo, refresh: deps.OAuth2.RefreshStore, signer: deps.signer(t), emitted: emitted}
 }
 
 // grantConsent は撤回の対象になる同意を Granted で置く。
@@ -246,5 +248,39 @@ func TestConnectedAppDisappearsFromTheOwnersListAfterWithdrawal(t *testing.T) {
 	}
 	if apps := fixture.connectedApps(t); slices.Contains(apps, withdrawalClientID) {
 		t.Fatalf("撤回したクライアントが接続済みアプリ一覧に残っている: %v", apps)
+	}
+}
+
+// 撤回の後もクライアントがリフレッシュトークンで接続し続けないことを、本人の入口から固定する。
+//
+//spec:covers REQ-OAUTH2-032: 本人が同意を撤回すると、そのクライアントに与えたリフレッシュトークンを失効させ、consent_revoked の TokenRevoked を発行すること
+func TestWithdrawingConsentRevokesRefreshTokens(t *testing.T) {
+	fixture := newWithdrawalFixture(t)
+	fixture.grantConsent(t)
+	issued, err := oauthdomain.GenerateInitialRefreshToken(
+		withdrawalClientID, withdrawalUserID, []string{"openid"}, nil, nil, nil, clock.Now(), entropy.Crypto(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued.Record.TenantID = tenancydomain.DefaultTenantID
+	if err := fixture.refresh.Save(t.Context(), issued.Record); err != nil {
+		t.Fatal(err)
+	}
+	if revoked := fixture.withdraw(t); revoked.Code != http.StatusNoContent {
+		t.Fatalf("本人による撤回 status=%d body=%s", revoked.Code, revoked.Body.String())
+	}
+	stored, err := fixture.refresh.FindByHash(t.Context(), issued.Record.Hash)
+	if err != nil || stored == nil || !stored.Revoked {
+		t.Fatalf("撤回の後のリフレッシュトークン=%+v err=%v, want 失効", stored, err)
+	}
+	var events []*oauthdomain.TokenRevoked
+	for _, event := range *fixture.emitted {
+		if e, ok := event.(*oauthdomain.TokenRevoked); ok {
+			events = append(events, e)
+		}
+	}
+	if len(events) != 1 || events[0].TokenID != issued.Record.ID || events[0].Reason != "consent_revoked" {
+		t.Fatalf("TokenRevoked=%+v, want consent_revoked の一件", events)
 	}
 }

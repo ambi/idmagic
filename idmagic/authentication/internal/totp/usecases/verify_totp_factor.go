@@ -14,6 +14,16 @@ type VerifyTOTPFactorResult struct {
 	Reason string
 }
 
+// VerifyTOTPFactor が返す拒否の理由。記録にだけ使い、応答では区別しない。
+const (
+	ReasonNoFactor     = "no_factor"
+	ReasonInvalidCode  = "invalid_code"
+	ReasonCodeReplayed = "code_replayed"
+)
+
+// VerifyTOTPFactor は、登録済みの要素でコードを受け付ける唯一の入口である。一致したステップを
+// 使用済みにできたときだけ OK を返すので、同じコードは操作とレプリカを問わず二度は通らない
+// (REQ-AUTHENTICATION-059)。
 func VerifyTOTPFactor(
 	ctx context.Context,
 	repo totpports.MfaFactorRepository,
@@ -29,15 +39,18 @@ func VerifyTOTPFactor(
 		return nil, err
 	}
 	if factor == nil || factor.Secret == nil || *factor.Secret == "" {
-		return &VerifyTOTPFactorResult{OK: false, Reason: "no_factor"}, nil
+		return &VerifyTOTPFactorResult{OK: false, Reason: ReasonNoFactor}, nil
 	}
-	if !VerifyTOTP(*factor.Secret, code, now.Unix(), TOTPWindow) {
-		return &VerifyTOTPFactorResult{OK: false, Reason: "invalid_code"}, nil
+	step, ok := VerifyTOTP(*factor.Secret, code, now.Unix(), TOTPWindow)
+	if !ok {
+		return &VerifyTOTPFactorResult{OK: false, Reason: ReasonInvalidCode}, nil
 	}
-	usedAt := now.UTC()
-	factor.LastUsedAt = &usedAt
-	if err := repo.Save(ctx, factor); err != nil {
+	consumed, err := repo.ConsumeTOTPStep(ctx, sub, step, now.UTC())
+	if err != nil {
 		return nil, err
+	}
+	if !consumed {
+		return &VerifyTOTPFactorResult{OK: false, Reason: ReasonCodeReplayed}, nil
 	}
 	return &VerifyTOTPFactorResult{OK: true}, nil
 }

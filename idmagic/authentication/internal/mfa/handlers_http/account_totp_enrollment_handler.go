@@ -8,6 +8,8 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
+	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -105,8 +107,14 @@ func HandleRemoveTotpFactor(d httpdeps.Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	err = mfausecases.RemoveTOTPFactor(c.Request().Context(), accountMfaDeps(d),
-		mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: input.Code, Now: clock.Now()})
+	err = d.CredentialAttempts().Attempt(c.Request().Context(), sessionports.LoginThrottleSecondFactor, sub, func() (bool, error) {
+		err := mfausecases.RemoveTOTPFactor(c.Request().Context(), accountMfaDeps(d),
+			mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: input.Code, Now: clock.Now()})
+		return err == nil, err
+	})
+	if throttled, ok := errors.AsType[*authusecases.AttemptsThrottledError](err); ok {
+		return support.WriteRateLimited(c, throttled.RetryAfterSeconds)
+	}
 	switch {
 	case errors.Is(err, mfausecases.ErrMfaNotEnrolled):
 		return r.Status404(c, httpdeps.ProblemMfaNotEnrolled)

@@ -64,6 +64,9 @@ func TestCreateUpdateAndDisableUser(t *testing.T) {
 	if len(user.Roles) != 1 || user.Roles[0] != "support" {
 		t.Fatalf("roles=%v", user.Roles)
 	}
+	if !slices.Equal(user.Lifecycle.RequiredActions, []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}) {
+		t.Fatalf("required actions=%v, want update_password", user.Lifecycle.RequiredActions)
+	}
 	if events[0].EventType() != "UserCreated" {
 		t.Fatalf("event=%s", events[0].EventType())
 	}

@@ -12,7 +12,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +32,7 @@ import (
 	webauthndomain "github.com/ambi/idmagic/idmagic/authentication/webauthn/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -69,6 +69,7 @@ func newSecondFactorServer(t *testing.T) *secondFactorServer {
 		SessionStore:           postgres.SessionStore,
 		MfaFactorRepo:          postgres.MfaFactorRepo,
 		RecoveryCodeRepo:       postgres.RecoveryCodeRepo,
+		PasswordHasher:         testing_passwords.NewHasher(),
 		WebAuthnRP:             rp,
 		WebAuthnCredentialRepo: postgres.WebAuthnCredentialRepo,
 		WebAuthnSessionStore:   postgres.WebAuthnSessionStore,
@@ -195,9 +196,12 @@ func TestBrowserWebAuthnHTTPContractsVerifyAssertionAndCompletePendingSession(t 
 //verify:operation SubmitBrowserRecoveryCode: 401 invalid_recovery_code と session の pending の維持
 func TestWrongRecoveryCodeLeavesTheSessionPending_REQ_AUTHENTICATION_036(t *testing.T) {
 	server := newSecondFactorServer(t)
-	sum := sha256.Sum256([]byte("abcdefghij"))
+	codeHash, err := server.module.PasswordHasher.Hash("abcdefghij")
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := server.module.RecoveryCodeRepo.ReplaceAll(server.ctx, pgstore.ID("user_alice"), []*recoverydomain.RecoveryCode{{
-		UserID: pgstore.ID("user_alice"), CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: time.Now().UTC(),
+		UserID: pgstore.ID("user_alice"), CodeHash: codeHash, GeneratedAt: time.Now().UTC(),
 	}}); err != nil {
 		t.Fatal(err)
 	}

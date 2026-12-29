@@ -53,7 +53,7 @@ func postRealmJSON(t *testing.T, s *testing_stack.Stack, path string, body any, 
 func adminPost(t *testing.T, s *testing_stack.Stack, path string, body any) *httptest.ResponseRecorder {
 	t.Helper()
 	return postRealmJSON(t, s, path, body, http.Header{"Origin": {testing_stack.Issuer}, support.CSRFHeader: {"csrf"}},
-		s.AdminSessionCookie(t, "default"), &http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+		s.AdminSessionCookie(t, "default"), &http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf"})
 }
 
 // enrollDirectoryConnector は、管理 API で Connector を作り、手元の鍵対の公開鍵で登録する。

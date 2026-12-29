@@ -75,7 +75,7 @@ type AdminUserDeps struct {
 	TrustedDevices          userports.UserDeviceRevoker
 	PasswordHasher          userports.PasswordHasher
 	PasswordHistoryRepo     userports.PasswordHistoryWriter
-	ValidateInitialPassword func(context.Context, string) error
+	ValidateInitialPassword func(ctx context.Context, password string, identifiers ...string) error
 	Emit                    func(spec.DomainEvent) error
 	// Revocation は、User と所有する Agent を止めたイベントでアクセスを失効させる。止める操作に必須である。
 	Revocation userports.AccessRevocationReactor
@@ -142,7 +142,7 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 	if deps.ValidateInitialPassword == nil {
 		return nil, errors.New("initial password validator is required")
 	}
-	if err := deps.ValidateInitialPassword(ctx, in.Password); err != nil {
+	if err := deps.ValidateInitialPassword(ctx, in.Password, passwordIdentifiers(username, in.Email)...); err != nil {
 		return nil, err
 	}
 	roles, err := idmusecases.NormalizeRoles(in.Roles)
@@ -170,6 +170,8 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 		},
 		ActorUserID:         in.ActorUserID,
 		PasswordHistoryHash: passwordHash,
+		// 初期パスワードは管理者が知っているので、本人に変えさせる (REQ-IDMANAGEMENT-042)。
+		RequiredActions: []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword},
 	}, idmusecases.NormalizedNow(in.Now))
 }
 
@@ -936,4 +938,13 @@ func cascadeDeleteForSub(ctx context.Context, deps AdminUserDeps, tenantID, sub 
 		}
 	}
 	return nil
+}
+
+// passwordIdentifiers は、初回のパスワードに含めてはならない識別子を返す。
+func passwordIdentifiers(username string, email *string) []string {
+	identifiers := []string{username}
+	if email != nil {
+		identifiers = append(identifiers, *email)
+	}
+	return identifiers
 }

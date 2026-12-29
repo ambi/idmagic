@@ -104,7 +104,7 @@ func (f *adminJSONBodyFixture) putOversizedJSON(path, validJSON string) *httptes
 	}
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	req.Header.Set("Origin", adminJSONBodyIssuer)
-	req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+	req.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf"})
 	req.Header.Set(support.CSRFHeader, "csrf")
 	rec := httptest.NewRecorder()
 	f.e.ServeHTTP(rec, req)

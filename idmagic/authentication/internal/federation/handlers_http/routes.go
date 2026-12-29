@@ -37,7 +37,7 @@ func RegisterRoutes(group *echo.Group, deps Deps) {
 		return deps.complete(c, c.QueryParam("state"), c.QueryParam("code"), "/api/auth/federation/oidc/callback")
 	})
 	group.POST("/api/auth/federation/saml/callback", func(c *echo.Context) error {
-		return deps.complete(c, c.FormValue("RelayState"), c.FormValue("SAMLResponse"), "/api/auth/federation/saml/callback")
+		return deps.complete(c, c.Request().PostFormValue("RelayState"), c.Request().PostFormValue("SAMLResponse"), "/api/auth/federation/saml/callback")
 	})
 	group.GET("/api/account/v1/linked-identities", deps.listLinked)
 	group.POST("/api/account/v1/linked-identities/:provider_id", deps.startLinking)

@@ -2,6 +2,8 @@ package usecases_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -15,6 +17,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
+	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -32,6 +36,7 @@ func newRecoveryDeps(t *testing.T) (recoveryusecases.RecoveryCodesDeps, *[]spec.
 	deps := recoveryusecases.RecoveryCodesDeps{
 		UserRepo:         userRepo,
 		RecoveryCodeRepo: pgstore.NewRecoveryCodeRepository(t),
+		Hasher:           testing_passwords.NewHasher(),
 		Emit:             func(e spec.DomainEvent) { events = append(events, e) },
 	}
 	return deps, &events
@@ -68,6 +73,55 @@ func TestGenerateRecoveryCodesReturnsPlaintextOnce(t *testing.T) {
 	}
 	if len(*events) != 1 || (*events)[0].EventType() != "RecoveryCodesGenerated" {
 		t.Fatalf("unexpected events: %#v", *events)
+	}
+}
+
+// 流出した一式から総当たりでコードを復元させない保存形式を固定する。
+//
+//spec:covers REQ-AUTHENTICATION-036: 生成した復旧コードがどれも Argon2id の PHC の文字列として保存され、コードそのものと素の SHA-256 が残らないこと。別の一式とは salt を共有しないこと。
+func TestRecoveryCodesAreStoredAsSaltedArgon2id(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	deps, _ := newRecoveryDeps(t)
+	now := time.Date(2026, 7, 8, 12, 0, 0, 0, time.UTC)
+
+	saltOfNewSet := func() string {
+		t.Helper()
+		result, err := recoveryusecases.GenerateRecoveryCodes(ctx, deps, pgstore.ID("user-alice"), now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored, err := deps.RecoveryCodeRepo.ListBySub(ctx, pgstore.ID("user-alice"))
+		if err != nil || len(stored) != len(result.Codes) {
+			t.Fatalf("stored=%d err=%v", len(stored), err)
+		}
+		salt := ""
+		for _, code := range stored {
+			parts := strings.Split(code.CodeHash, "$")
+			if len(parts) != 6 || parts[1] != "argon2id" || parts[4] == "" {
+				t.Fatalf("保存形式が Argon2id の PHC ではない: %q", code.CodeHash)
+			}
+			salt = parts[4]
+		}
+		return salt
+	}
+	if first, second := saltOfNewSet(), saltOfNewSet(); first == second {
+		t.Fatalf("再生成した一式が salt を使い回した: %q", first)
+	}
+}
+
+// 以前の形式（素の SHA-256）で保存された行は、正しいコードでも受け付けない。
+func TestConsumeRecoveryCodeRejectsUnsaltedHash(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	deps, _ := newRecoveryDeps(t)
+	now := time.Date(2026, 7, 8, 12, 0, 0, 0, time.UTC)
+	sum := sha256.Sum256([]byte("abcdefghij"))
+	if err := deps.RecoveryCodeRepo.ReplaceAll(ctx, pgstore.ID("user-alice"), []*recoverydomain.RecoveryCode{{
+		UserID: pgstore.ID("user-alice"), CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: now,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := recoveryusecases.ConsumeRecoveryCode(ctx, deps, pgstore.ID("user-alice"), "abcdefghij", now); !errors.Is(err, recoveryusecases.ErrRecoveryCodeInvalid) {
+		t.Fatalf("error=%v, want ErrRecoveryCodeInvalid", err)
 	}
 }
 

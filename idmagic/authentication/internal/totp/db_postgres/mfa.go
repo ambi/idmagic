@@ -38,7 +38,7 @@ func (r *MfaFactorRepository) ListBySub(ctx context.Context, sub string) ([]*tot
 	}
 	out := make([]*totpdomain.MfaFactor, 0, len(rows))
 	for _, row := range rows {
-		factor, err := r.mfaFactorFromRow(ctx, row.UserID, row.Type, row.Secret, row.SecretKeyVersion, row.SecretCiphertext, row.Label, row.CreatedAt, row.LastUsedAt)
+		factor, err := r.mfaFactorFromRow(ctx, (*GetMfaFactorRow)(row))
 		if err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func (r *MfaFactorRepository) Find(
 	if err != nil {
 		return nil, err
 	}
-	return r.mfaFactorFromRow(ctx, row.UserID, row.Type, row.Secret, row.SecretKeyVersion, row.SecretCiphertext, row.Label, row.CreatedAt, row.LastUsedAt)
+	return r.mfaFactorFromRow(ctx, row)
 }
 
 func (r *MfaFactorRepository) Save(ctx context.Context, factor *totpdomain.MfaFactor) error {
@@ -69,6 +69,9 @@ func (r *MfaFactorRepository) Save(ctx context.Context, factor *totpdomain.MfaFa
 		Label:      textOrNil(factor.Label),
 		CreatedAt:  factor.CreatedAt,
 		LastUsedAt: timestamptzOrNil(factor.LastUsedAt),
+	}
+	if factor.LastUsedStep != nil {
+		params.LastUsedStep = pgtype.Int8{Int64: *factor.LastUsedStep, Valid: true}
 	}
 	if factor.Secret != nil {
 		version, ciphertext, err := r.Cipher.Encrypt(
@@ -84,6 +87,13 @@ func (r *MfaFactorRepository) Save(ctx context.Context, factor *totpdomain.MfaFa
 	return r.queries().UpsertMfaFactor(ctx, params)
 }
 
+func (r *MfaFactorRepository) ConsumeTOTPStep(ctx context.Context, sub string, step int64, now time.Time) (bool, error) {
+	updated, err := r.queries().ConsumeTOTPStep(ctx, ConsumeTOTPStepParams{
+		UserID: sub, Type: string(spec.MfaFactorTOTP), Step: step, UsedAt: now,
+	})
+	return updated == 1, err
+}
+
 func (r *MfaFactorRepository) Delete(ctx context.Context, sub string, factorType spec.MfaFactorType) error {
 	return r.queries().DeleteMfaFactor(ctx, DeleteMfaFactorParams{UserID: sub, Type: string(factorType)})
 }
@@ -94,35 +104,31 @@ func (r *MfaFactorRepository) DeleteAllForSub(ctx context.Context, sub string) e
 
 func (r *MfaFactorRepository) mfaFactorFromRow(
 	ctx context.Context,
-	userID, factorType string,
-	secret pgtype.Text,
-	secretKeyVersion pgtype.Int4,
-	secretCiphertext []byte,
-	label pgtype.Text,
-	createdAt time.Time,
-	lastUsedAt pgtype.Timestamptz,
+	row *GetMfaFactorRow,
 ) (*totpdomain.MfaFactor, error) {
 	factor := &totpdomain.MfaFactor{
-		UserID:     userID,
-		Type:       spec.MfaFactorType(factorType),
-		Label:      textPtr(label),
-		CreatedAt:  createdAt,
-		LastUsedAt: timestamptzPtr(lastUsedAt),
+		UserID:     row.UserID,
+		Type:       spec.MfaFactorType(row.Type),
+		Label:      textPtr(row.Label),
+		CreatedAt:  row.CreatedAt,
+		LastUsedAt: timestamptzPtr(row.LastUsedAt),
+	}
+	if row.LastUsedStep.Valid {
+		factor.LastUsedStep = &row.LastUsedStep.Int64
 	}
 	switch {
-	case secretKeyVersion.Valid && len(secretCiphertext) > 0:
+	case row.SecretKeyVersion.Valid && len(row.SecretCiphertext) > 0:
 		plaintext, err := r.Cipher.Decrypt(
 			ctx, tenantports.TenantID(ctx), mfaFactorRecordContext, mfaFactorTable,
-			mfaFactorRecordID(userID, spec.MfaFactorType(factorType)), mfaFactorSecretField,
-			int(secretKeyVersion.Int32), secretCiphertext,
+			mfaFactorRecordID(factor.UserID, factor.Type), mfaFactorSecretField,
+			int(row.SecretKeyVersion.Int32), row.SecretCiphertext,
 		)
 		if err != nil {
 			return nil, err
 		}
 		factor.Secret = &plaintext
-	case secret.Valid:
-		value := secret.String
-		factor.Secret = &value
+	case row.Secret.Valid:
+		factor.Secret = &row.Secret.String
 	}
 	return factor, factor.Validate()
 }

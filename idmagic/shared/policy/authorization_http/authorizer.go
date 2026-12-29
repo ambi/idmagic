@@ -14,6 +14,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
 type Remote struct {
@@ -24,7 +25,7 @@ type Remote struct {
 func NewRemote(endpoint string) *Remote {
 	return &Remote{
 		Endpoint: strings.TrimRight(endpoint, "/") + "/access/v1/evaluation",
-		Client:   &http.Client{Timeout: 2 * time.Second, Transport: tracing.Transport("authorizer", nil)},
+		Client:   &http.Client{Timeout: 2 * time.Second, Transport: tracing.Transport("authorizer", nil), CheckRedirect: safehttp.RefuseRedirect},
 	}
 }
 

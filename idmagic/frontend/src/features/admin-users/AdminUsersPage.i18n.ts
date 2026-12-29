@@ -180,7 +180,7 @@ export const adminUsersDictionary = defineDictionary(
     emailFieldLabel: 'メールアドレス',
     initialPasswordLabel: '初期パスワード',
     initialPasswordDescription:
-      '12 文字以上。一般的なパスワードやユーザー名を含む値は使用できません。',
+      '12 文字以上。一般的なパスワードやユーザー名を含む値は使用できません。ユーザーは最初のサインインで変更を求められます。',
     initialRolesLabel: '初期ロール',
     initialRolesDescription:
       '定義済みのロールから選択します。権限を付与しない場合は未選択のままにします。',
@@ -455,7 +455,7 @@ export const adminUsersDictionary = defineDictionary(
     emailFieldLabel: 'Email address',
     initialPasswordLabel: 'Initial password',
     initialPasswordDescription:
-      'At least 12 characters. Common passwords or values containing the username are not allowed.',
+      'At least 12 characters. Common passwords or values containing the username are not allowed. The user must change it at first sign-in.',
     initialRolesLabel: 'Initial roles',
     initialRolesDescription: 'Choose from defined roles. Leave none selected to grant no roles.',
     createAsVerified: 'Add as verified',

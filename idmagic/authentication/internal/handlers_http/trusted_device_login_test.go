@@ -676,7 +676,8 @@ func TestTrustedDeviceIsRevokedWhenTheSecondFactorIsRemoved(t *testing.T) {
 	if server.trustedDeviceCookieOf(t, client) == nil {
 		t.Fatal("no trusted device cookie was issued")
 	}
-	code, err := authentication.GenerateTOTP(tdSecret, time.Now().UTC().Unix())
+	// ログインに使ったコードは使用済みなので、次のステップのコードを使う。
+	code, err := authentication.GenerateTOTP(tdSecret, time.Now().UTC().Unix()+30)
 	if err != nil {
 		t.Fatalf("generate totp: %v", err)
 	}

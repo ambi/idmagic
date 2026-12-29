@@ -25,6 +25,15 @@ type ConsentDeps struct {
 	// and GrantAgentDelegation reserve a slot, and revocation frees it; nil skips
 	// enforcement.
 	QuotaRepo tenantports.QuotaRepository
+	// RefreshTokens は、撤回した同意に基づくリフレッシュトークンを失効させる (REQ-OAUTH2-032)。
+	// nil なら失効させない。
+	RefreshTokens GrantTokenRevoker
+}
+
+// GrantTokenRevoker は、利用者がクライアントに与えたすべてのリフレッシュトークンを失効させ、
+// 新たに失効させた ID を返す。
+type GrantTokenRevoker interface {
+	RevokeForGrant(ctx context.Context, tenantID, userID, clientID string) ([]string, error)
 }
 
 // ListConsents returns up to limit+1 consents after the given keyset
@@ -79,5 +88,18 @@ func RevokeConsent(
 	emit(deps.Emit, &oauthdomain.ConsentRevokedEvent{
 		At: now, TenantID: tenantID, ActorUserID: actorUserID, UserID: sub, ClientID: clientID,
 	})
+	if deps.RefreshTokens == nil {
+		return nil
+	}
+	// 失敗しても撤回は冪等なので、呼び出し側は同じ要求をやり直して残りを失効させられる。
+	revoked, err := deps.RefreshTokens.RevokeForGrant(ctx, tenantID, sub, clientID)
+	if err != nil {
+		return err
+	}
+	for _, tokenID := range revoked {
+		emit(deps.Emit, &oauthdomain.TokenRevoked{
+			At: now, TenantID: tenantID, TokenType: "refresh_token", TokenID: tokenID, Reason: "consent_revoked",
+		})
+	}
 	return nil
 }

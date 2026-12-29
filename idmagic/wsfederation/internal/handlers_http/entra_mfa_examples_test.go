@@ -73,7 +73,7 @@ func (s entraMFAServer) signIn(t *testing.T, userID string, amr ...string) strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	return authentication.SessionCookie + "=" + authn.SessionID
+	return "__Secure-" + authentication.SessionCookie + "=" + authn.SessionID
 }
 
 func defaultTenantContext() context.Context {

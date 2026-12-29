@@ -4,6 +4,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -99,5 +100,29 @@ func TestNewClientFailsTheRequestOnAnUnusableProxy(t *testing.T) {
 	client := NewClient(Config{})
 	if _, err := client.Get("http://93.184.216.34/"); err == nil {
 		t.Fatal("request with an unusable proxy configuration succeeded, want failure")
+	}
+}
+
+// 転送を追わないクライアントは、転送の応答をそのまま返し、転送先へ要求を送らない。
+//
+//spec:covers REQ-SYSTEM-043: 固定の宛先のクライアントは、転送の応答を受けても転送先へ接続しない。
+func TestRefuseRedirectReturnsTheRedirectWithoutFollowingIt(t *testing.T) {
+	var reached atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer target.Close()
+	origin := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusTemporaryRedirect))
+	defer origin.Close()
+
+	client := &http.Client{CheckRedirect: RefuseRedirect}
+	response, err := client.Post(origin.URL, "application/json", strings.NewReader(`{}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if response.StatusCode != http.StatusTemporaryRedirect {
+		t.Errorf("status = %d, want the redirect itself", response.StatusCode)
+	}
+	if reached.Load() {
+		t.Error("the redirect target received a request")
 	}
 }

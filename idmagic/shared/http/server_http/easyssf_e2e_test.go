@@ -148,8 +148,8 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", base)
 		request.Header.Set(support.CSRFHeader, "easyssf-csrf")
-		request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "easyssf-csrf"})
-		request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: session.SessionID})
+		request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "easyssf-csrf"})
+		request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: session.SessionID})
 		response, err := http.DefaultClient.Do(request)
 		if err != nil {
 			t.Fatal(err)

@@ -256,8 +256,8 @@ func (c sessionClient) do(t *testing.T, method, path string, body any) *httptest
 	if c.csrfHeader != "" {
 		request.Header.Set(support.CSRFHeader, c.csrfHeader)
 	}
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: c.sessionID})
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: csrfTokenValue})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: c.sessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: csrfTokenValue})
 	recorder := httptest.NewRecorder()
 	c.s.Echo.ServeHTTP(recorder, request)
 	return recorder

@@ -113,7 +113,7 @@ sync:
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Origin", testing_stack.Issuer)
 		req.Header.Set(support.CSRFHeader, "csrf")
-		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
+		req.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "csrf"})
 		if actor == "admin" {
 			req.AddCookie(stack.AdminSessionCookie(t, realm))
 		}
@@ -350,7 +350,7 @@ sync:
 	if status, body := browser.SignInAttempt(t, "delegated", newPassword, ""); status != 200 {
 		t.Fatalf("browser sign-in=%d %+v", status, body)
 	}
-	memberCookie = &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
+	memberCookie = &http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: browser.SessionCookie(t)}
 	if rec := admin(http.MethodPatch, "/api/account/v1/profile", fmt.Sprintf(`{"attributes":{%q:{"type":"string","string":"forged@example.test"}}}`, identifierKey), "default", "member"); rec.Code != 403 || !strings.Contains(rec.Body.String(), "attribute_not_editable") {
 		t.Fatalf("self edit=%d %s", rec.Code, rec.Body.String())
 	}

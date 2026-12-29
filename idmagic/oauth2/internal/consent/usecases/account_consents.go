@@ -38,6 +38,8 @@ type AccountConsents struct {
 	ConsentRepo consentports.ConsentRepository
 	Emit        func(spec.DomainEvent)
 	QuotaRepo   tenantports.QuotaRepository
+	// RefreshTokens は ConsentDeps の同名の項目である。
+	RefreshTokens GrantTokenRevoker
 }
 
 var _ consentports.AccountConsents = AccountConsents{}

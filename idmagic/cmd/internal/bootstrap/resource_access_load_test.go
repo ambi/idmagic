@@ -285,7 +285,7 @@ func newResourceLoadFixture(tb testing.TB, settings map[string]string) *resource
 	if err != nil {
 		tb.Fatal(err)
 	}
-	f.adminCookie = &http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID}
+	f.adminCookie = &http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID}
 	admin := func(path string, body any) {
 		tb.Helper()
 		raw, err := json.Marshal(body)
@@ -296,8 +296,8 @@ func newResourceLoadFixture(tb testing.TB, settings map[string]string) *resource
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", shared.Issuer)
 		request.Header.Set(support.CSRFHeader, "load-csrf")
-		request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "load-csrf"})
-		request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID})
+		request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "load-csrf"})
+		request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID})
 		recorder := httptest.NewRecorder()
 		f.e.ServeHTTP(recorder, request)
 		if recorder.Code/100 != 2 {

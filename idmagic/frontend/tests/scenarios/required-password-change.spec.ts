@@ -28,7 +28,7 @@ test('a user who must change the password does it during sign-in and reaches the
         password: ${JSON.stringify(temporaryPassword)},
         name: 'Required Change',
       })
-      await api.setAdminUserRequiredAction(account.csrf_token, user.id, 'update_password')
+      if (!user.required_actions?.includes('update_password')) throw new Error('update_password is not required')
     })()`)
   } finally {
     admin.close()

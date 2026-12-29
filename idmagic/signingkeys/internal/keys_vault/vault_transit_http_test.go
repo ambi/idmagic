@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -204,5 +205,25 @@ func TestHTTPTransitEngine_HealthyOnSysHealth200(t *testing.T) {
 	defer server.Close()
 	if !adaptercrypto.NewHTTPTransitEngine(server.URL, recordedToken, "").Healthy(context.Background()) {
 		t.Fatal("engine must report healthy on 200 sys/health")
+	}
+}
+
+// X-Vault-Token は独自のヘッダーなので、転送を追うと net/http が別のホストへもそのまま送る。
+//
+//spec:covers REQ-SYSTEM-043: Vault が転送を返しても、トークンを転送先へ送らずに失敗する。
+func TestHTTPTransitEngine_DoesNotFollowRedirects(t *testing.T) {
+	var reached atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer target.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+
+	if err := adaptercrypto.NewHTTPTransitEngine(origin.URL, "test-token", "").EnsureKey(t.Context(), "tenant"); err == nil {
+		t.Error("EnsureKey succeeded on a redirect")
+	}
+	if reached.Load() {
+		t.Error("the redirect target received the request")
 	}
 }

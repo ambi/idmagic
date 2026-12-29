@@ -67,7 +67,7 @@ func (d Deps) handleEndSession(c *echo.Context) error {
 // LoginSessions は、ログアウトでログインセッションを解決して終わらせる。Authentication が
 // 所有し、組み立て地点が結ぶ。セッションの配線が無い構成では nil になる。
 type LoginSessions interface {
-	SessionIDFromCookie(cookieHeader string) string
+	SessionIDFromCookie(ctx context.Context, cookieHeader string) string
 	// Owner は sid のセッションの主体を返す。有効なセッションがなければ ok=false。
 	Owner(ctx context.Context, sid string) (sub string, ok bool, err error)
 	// End は sid のセッションを終わらせ、その主体を返す。有効なセッションを読めなければ found=false。
@@ -98,7 +98,7 @@ func (d Deps) endLocalSession(c *echo.Context, sid, subject string) settledLogou
 		return settledLogout{}
 	}
 	if sid == "" {
-		sid = d.LoginSessions.SessionIDFromCookie(c.Request().Header.Get("Cookie"))
+		sid = d.LoginSessions.SessionIDFromCookie(ctx, c.Request().Header.Get("Cookie"))
 	}
 	if sid != "" {
 		owner, found, err := d.LoginSessions.End(ctx, sid, now)

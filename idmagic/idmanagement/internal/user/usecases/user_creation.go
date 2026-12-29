@@ -23,6 +23,8 @@ type newUser struct {
 	ActorUserID string
 	// PasswordHistoryHash が空なら、パスワードの履歴を作らない。
 	PasswordHistoryHash string
+	// RequiredActions は、最初のサインインで求める操作である。
+	RequiredActions []idmdomain.RequiredAction
 	// FromUpstream は、ローカル専用属性への書き込みを作用の前に拒否する。
 	FromUpstream bool
 }
@@ -68,7 +70,7 @@ func createUser(ctx context.Context, deps AdminUserDeps, in newUser, now time.Ti
 	if user.Lifecycle.Status == idmdomain.UserStatusDisabled {
 		status = idmdomain.UserStatusDisabled
 	}
-	user.Lifecycle = userdomain.UserLifecycle{Status: status}
+	user.Lifecycle = userdomain.UserLifecycle{Status: status, RequiredActions: in.RequiredActions}
 	user.CreatedAt, user.UpdatedAt = now, now
 	if err := user.Validate(); err != nil {
 		return nil, err

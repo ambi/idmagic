@@ -3,8 +3,6 @@ package server_http_test
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -116,8 +114,11 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 			t.Fatal(err)
 		}
 	}
-	sum := sha256.Sum256([]byte("abcdefghijkl"))
-	if err := auth.RecoveryCodeRepo.ReplaceAll(ctx, user.ID, []*recoverydomain.RecoveryCode{{UserID: user.ID, CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: now}}); err != nil {
+	codeHash, err := hasher.Hash("abcdefghijkl")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := auth.RecoveryCodeRepo.ReplaceAll(ctx, user.ID, []*recoverydomain.RecoveryCode{{UserID: user.ID, CodeHash: codeHash, GeneratedAt: now}}); err != nil {
 		t.Fatal(err)
 	}
 	rp, err := authentication.NewWebAuthn("localhost", "Transaction", []string{"http://localhost"})

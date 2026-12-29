@@ -212,8 +212,8 @@ func (s *oauthStack) sessionJSON(t *testing.T, subject, method, path string, bod
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", stackIssuer)
 	request.Header.Set(support.CSRFHeader, "session-csrf")
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "session-csrf"})
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "session-csrf"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID})
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	result := map[string]any{}

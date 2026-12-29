@@ -72,8 +72,8 @@ func (c apiTokenSession) do(t *testing.T, method, path string, body any) *httpte
 	if c.csrfHeader != "" {
 		request.Header.Set(support.CSRFHeader, c.csrfHeader)
 	}
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: c.sessionID})
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: lifecycleCSRFToken})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: c.sessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: lifecycleCSRFToken})
 	recorder := httptest.NewRecorder()
 	c.s.Echo.ServeHTTP(recorder, request)
 	return recorder

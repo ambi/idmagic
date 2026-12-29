@@ -6472,6 +6472,11 @@
           "name": "last_used_at",
           "type": "timestamp with time zone",
           "nullable": true
+        },
+        {
+          "name": "last_used_step",
+          "type": "bigint",
+          "nullable": true
         }
       ],
       "indexes": [

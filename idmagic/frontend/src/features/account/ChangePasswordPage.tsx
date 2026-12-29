@@ -11,7 +11,7 @@ import { PasswordChangeForm, passwordChangeErrorMessage } from '../../components
 import { passwordChangeFormDictionary } from '../../components/PasswordChangeForm.i18n'
 import { StepUpCancelledError, useStepUpGuard } from '../../components/StepUpDialog'
 import { Alert } from '../../components/ui/alert'
-import { useDictionary } from '../../lib/i18n'
+import { useDictionary, useLocale } from '../../lib/i18n'
 import { changePasswordDictionary } from './ChangePasswordPage.i18n'
 
 export function ChangePasswordPage({
@@ -29,6 +29,7 @@ export function ChangePasswordPage({
   const backLabel = isAdmin ? t.backAdmin : t.backProfile
   const [showCurrent, setShowCurrent] = useState(false)
   const [showNew, setShowNew] = useState(false)
+  const { locale } = useLocale()
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -49,7 +50,7 @@ export function ChangePasswordPage({
       formEl.reset()
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(passwordChangeErrorMessage(cause, formText))
+      setError(passwordChangeErrorMessage(cause, formText, locale))
     } finally {
       setSubmitting(false)
     }

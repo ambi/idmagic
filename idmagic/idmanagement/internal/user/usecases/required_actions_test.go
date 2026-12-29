@@ -41,6 +41,11 @@ func newRequiredActionFixture(t *testing.T) (context.Context, userusecases.Admin
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 作成が付けた必須操作を外し、付与と解除を何もない状態から始める。
+	user, err = userusecases.ClearUserRequiredAction(ctx, deps, "admin", user.ID, idmdomain.RequiredActionUpdatePassword, now)
+	if err != nil {
+		t.Fatal(err)
+	}
 	*events = (*events)[:0]
 	return ctx, deps, events, user
 }

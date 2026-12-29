@@ -459,6 +459,14 @@ func WithTrustedProxies(cidrs ...string) Option {
 	}
 }
 
+// TenantBaseDomain は、WithTenantBaseDomain がサブドメイン形式のテナントを載せる親ドメインである。
+const TenantBaseDomain = "idp.example"
+
+// WithTenantBaseDomain は、サブドメイン形式のテナントを Host から解決できるようにする。
+func WithTenantBaseDomain() Option {
+	return func(b *builder) { b.deps.TenantBaseDomain = TenantBaseDomain }
+}
+
 // blockingRateLimiter は名指したポリシーだけを閾値超過として拒否する。
 //
 // `EndpointRateLimitPolicy` の時間枠そのものは Tenancy の設定であり、この具体例が
@@ -921,7 +929,7 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 	// 要求へ載せるときに送られるのは名前と値だけである。属性は製品が発行する
 	// セッション Cookie にそろえておく。
 	return &http.Cookie{
-		Name: authentication.SessionCookie, Value: authn.SessionID,
+		Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID,
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}
 }
@@ -1326,7 +1334,7 @@ func (b *Browser) SessionCookie(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for _, cookie := range b.client.Jar.Cookies(base) {
-		if cookie.Name == authentication.SessionCookie {
+		if cookie.Name == "__Secure-"+authentication.SessionCookie {
 			return cookie.Value
 		}
 	}

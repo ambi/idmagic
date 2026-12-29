@@ -1604,7 +1604,7 @@ model RevokeAdminConsentError404 {
   @body body: RevokeAdminConsentError404Body;
 }
 
-@doc("管理者が、自身のテナントの Consent を論理的に失効させる。管理者には、Consent の作成やスコープの拡大は許されない。")
+@doc("管理者が、自身のテナントの Consent を論理的に失効させ、そのユーザーがそのクライアントに与えたリフレッシュトークンもすべて失効させる。管理者には、Consent の作成やスコープの拡大は許されない。")
 @TypeSpec.OpenAPI.extension("x-api-token-scopes", #["consents:write"])
 @TypeSpec.OpenAPI.operationId("RevokeAdminConsent")
 @route("/api/admin/v1/consents/{user_id}/{client_id}")
@@ -1692,7 +1692,7 @@ model RevokeMyConsentError404 {
   @body body: RevokeMyConsentError404Body;
 }
 
-@doc("認証済みのユーザーが、指定した `client_id` に対する自身の Consent を論理的に失効させる（セルフサービス）。`actor.id` は `target.id` と等しく固定される。そのクライアントの次の認可では、改めて同意を求める。")
+@doc("認証済みのユーザーが、指定した `client_id` に対する自身の Consent を論理的に失効させ、そのクライアントに与えたリフレッシュトークンもすべて失効させる（セルフサービス）。`actor.id` は `target.id` と等しく固定される。そのクライアントの次の認可では、改めて同意を求める。")
 @TypeSpec.OpenAPI.operationId("RevokeMyConsent")
 @route("/api/account/v1/consents/{client_id}/revoke")
 @post

@@ -68,6 +68,15 @@ func (t *LoginAttemptThrottle) TryAcquire(ctx context.Context, kind sessionports
 }
 
 func (t *LoginAttemptThrottle) RecordFailure(ctx context.Context, kind sessionports.LoginThrottleKind, key string, now time.Time) (sessionports.LoginThrottleResult, error) {
+	return t.count(ctx, kind, key, now, false)
+}
+
+func (t *LoginAttemptThrottle) Reserve(ctx context.Context, kind sessionports.LoginThrottleKind, key string, now time.Time) (sessionports.LoginThrottleResult, error) {
+	return t.count(ctx, kind, key, now, true)
+}
+
+// count は一回の失敗を数える。reserve なら、行を固定したまま既存のロックを確かめ、ロックの間は数えずに拒む。
+func (t *LoginAttemptThrottle) count(ctx context.Context, kind sessionports.LoginThrottleKind, key string, now time.Time, reserve bool) (sessionports.LoginThrottleResult, error) {
 	config := t.config(kind)
 	tenantID := tenantports.TenantID(ctx)
 	hash := hashThrottleIdentifier(key)
@@ -86,6 +95,11 @@ func (t *LoginAttemptThrottle) RecordFailure(ctx context.Context, kind sessionpo
 		return sessionports.LoginThrottleResult{}, err
 	}
 	row, err := q.LockThrottleCounter(ctx, LockThrottleCounterParams{TenantID: tenantID, Kind: string(kind), IdentifierHash: hash})
+	if reserve && err == nil && row.LockedUntil.Valid && now.Before(row.LockedUntil.Time) {
+		return sessionports.LoginThrottleResult{
+			Locked: true, RetryAfterSeconds: int(math.Ceil(row.LockedUntil.Time.Sub(now).Seconds())),
+		}, nil
+	}
 	var (
 		failures    int
 		windowExp   time.Time
@@ -114,7 +128,7 @@ func (t *LoginAttemptThrottle) RecordFailure(ctx context.Context, kind sessionpo
 		lockedUntil = pgtype.Timestamptz{Time: now.Add(time.Duration(config.LockoutSeconds) * time.Second), Valid: true}
 		failures = 0
 		windowExp = now.Add(time.Duration(config.WindowSeconds) * time.Second)
-		result = sessionports.LoginThrottleResult{Allowed: false, Locked: true, RetryAfterSeconds: config.LockoutSeconds}
+		result = sessionports.LoginThrottleResult{Allowed: reserve, Locked: true, RetryAfterSeconds: config.LockoutSeconds}
 	}
 
 	if err := q.UpsertThrottleCounter(ctx, UpsertThrottleCounterParams{

@@ -26,7 +26,7 @@ func TestEntraRotationPublishesBeforeSwitchingTheSignature(t *testing.T) {
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("Origin", "https://idp.example")
 		r.Header.Set("X-Csrf-Token", "rotation-csrf")
-		r.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: "rotation-csrf"})
+		r.AddCookie(&http.Cookie{Name: "__Secure-idmagic_csrf", Value: "rotation-csrf"})
 		out := httptest.NewRecorder()
 		s.e.ServeHTTP(out, r)
 		return out

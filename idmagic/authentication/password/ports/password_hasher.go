@@ -8,4 +8,7 @@ package ports
 type PasswordHasher interface {
 	Hash(password string) (string, error)
 	Verify(password, encoded string) (bool, error)
+	// HashWithSaltOf は、encoded と同じ salt とパラメータで password の encoded 文字列を作る。
+	// 同じ値からは同じ文字列ができるので、salt を共有する一式から一度の計算で一致を探せる。
+	HashWithSaltOf(password, encoded string) (string, error)
 }

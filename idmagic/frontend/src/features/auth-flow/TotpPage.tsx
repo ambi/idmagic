@@ -19,8 +19,9 @@ import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
-import { useDictionary } from '../../lib/i18n'
+import { useDictionary, useLocale } from '../../lib/i18n'
 import { commonDictionary } from '../../lib/i18n/common.i18n'
+import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
 import { totpPageDictionary } from './TotpPage.i18n'
 
 type SecondFactorMethod = 'totp' | 'webauthn' | 'recovery_code'
@@ -52,6 +53,7 @@ export function TotpPage({
     webauthn: t.methodWebauthn,
     recovery_code: t.methodRecoveryCode,
   }
+  const { locale } = useLocale()
   const methods = availableSecondFactorMethods(secondFactorMethods)
   const [method, setMethod] = useState<SecondFactorMethod>(methods[0])
   const [code, setCode] = useState('')
@@ -63,7 +65,11 @@ export function TotpPage({
   const rememberable = (canRememberDevice ?? false) && method !== 'recovery_code'
 
   function fail(cause: unknown, fallback: string) {
-    setError(cause instanceof AuthenticationAPIError ? cause.message : fallback)
+    setError(
+      cause instanceof AuthenticationAPIError
+        ? localizedErrorMessage(locale, cause.code, cause.message, cause.retryAfterSeconds)
+        : fallback,
+    )
     setSubmitting(false)
   }
 

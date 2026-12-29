@@ -240,6 +240,7 @@ CREATE TABLE mfa_factors (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     last_used_at TIMESTAMPTZ,
+    last_used_step BIGINT,
     PRIMARY KEY (user_id, type),
     CONSTRAINT mfa_factors_user_id_fkey
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE

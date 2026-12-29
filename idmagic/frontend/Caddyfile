@@ -5,6 +5,10 @@
 {$SITE_ADDRESS::8080} {
 	encode zstd gzip
 
+	# Caddy が自分で TLS を終端した要求にだけ付ける。手前の機器が終端する構成では、その機器が付ける。
+	@tls protocol https
+	header @tls Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
 	@realmBackend path_regexp realmBackend ^/realms/[^/]+/(api|scim|directory-connector|saml|ssf|session|application-icons|federationmetadata|wsfed|trust|authorize|token|revoke|introspect|resource-access|mcp|userinfo|register|par|device_authorization|bc-authorize|end_session|\.well-known|jwks|tenant-branding-assets)(/.*)?$
 
 	handle @realmBackend {

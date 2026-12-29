@@ -3,6 +3,8 @@ package testing_contract
 
 import (
 	"context"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -40,8 +42,12 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || len(list) != 1 {
 		t.Fatalf("ListBySub = (%+v, %v), want one factor", list, err)
 	}
+	consumeStepOnce(ctx, t, f, secret)
 	if err := f.Repository.Delete(ctx, f.UserID, spec.MfaFactorTOTP); err != nil {
 		t.Fatalf("Delete: %v", err)
+	}
+	if consumed, err := f.Repository.ConsumeTOTPStep(ctx, f.UserID, 200, f.Now); err != nil || consumed {
+		t.Fatalf("ConsumeTOTPStep without a factor = (%v, %v), want false", consumed, err)
 	}
 	if got, err := f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP); err != nil || got != nil {
 		t.Fatalf("Find after Delete = (%+v, %v)", got, err)
@@ -55,5 +61,40 @@ func Run(t *testing.T, newFixture NewFixture) {
 	}
 	if list, err := f.Repository.ListBySub(ctx, f.UserID); err != nil || len(list) != 0 {
 		t.Fatalf("ListBySub after DeleteAllForSub = (%+v, %v)", list, err)
+	}
+}
+
+// consumeStepOnce は、並行する提示のうち一つだけがステップを使用済みにできること、古いステップが
+// 通らないこと、消費がシークレットを変えないことを確かめる。
+func consumeStepOnce(ctx context.Context, t *testing.T, f Fixture, secret string) {
+	t.Helper()
+	const step, attempts = int64(100), 16
+	var wg sync.WaitGroup
+	var accepted atomic.Int32
+	for range attempts {
+		wg.Go(func() {
+			consumed, err := f.Repository.ConsumeTOTPStep(ctx, f.UserID, step, f.Now)
+			if err != nil {
+				t.Errorf("ConsumeTOTPStep: %v", err)
+			}
+			if consumed {
+				accepted.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if got := accepted.Load(); got != 1 {
+		t.Fatalf("同じステップを %d 回受け付けた, want 1", got)
+	}
+	if consumed, err := f.Repository.ConsumeTOTPStep(ctx, f.UserID, step-1, f.Now); err != nil || consumed {
+		t.Fatalf("前のステップの消費 = (%v, %v), want false", consumed, err)
+	}
+	if consumed, err := f.Repository.ConsumeTOTPStep(ctx, f.UserID, step+1, f.Now); err != nil || !consumed {
+		t.Fatalf("次のステップの消費 = (%v, %v), want true", consumed, err)
+	}
+	got, err := f.Repository.Find(ctx, f.UserID, spec.MfaFactorTOTP)
+	if err != nil || got == nil || got.LastUsedStep == nil || *got.LastUsedStep != step+1 ||
+		got.LastUsedAt == nil || !got.LastUsedAt.Equal(f.Now) || got.Secret == nil || *got.Secret != secret {
+		t.Fatalf("Find after consume = (%+v, %v)", got, err)
 	}
 }

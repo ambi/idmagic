@@ -17,6 +17,7 @@ import (
 
 	directoryconnectordomain "github.com/ambi/idmagic/idmagic/directoryconnector/internal/domain"
 	directoryconnectorports "github.com/ambi/idmagic/idmagic/directoryconnector/internal/ports"
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 )
 
@@ -31,7 +32,9 @@ type endpoint struct {
 }
 
 func newEndpoint(realmURL string, client *http.Client) endpoint {
-	return endpoint{base: strings.TrimSuffix(realmURL, "/") + "/directory-connector/v1", http: client}
+	direct := *client
+	direct.CheckRedirect = safehttp.RefuseRedirect
+	return endpoint{base: strings.TrimSuffix(realmURL, "/") + "/directory-connector/v1", http: &direct}
 }
 
 // call は body を JSON で送り、2xx なら応答を into へ読む。2xx 以外は ports.APIError を返す。

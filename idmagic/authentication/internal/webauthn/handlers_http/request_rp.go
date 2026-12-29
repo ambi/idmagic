@@ -16,7 +16,7 @@ import (
 func ResolveRPForRequest(
 	c *echo.Context, deps support.Deps, fallback *webauthnusecases.RelyingParty,
 ) *webauthnusecases.RelyingParty {
-	if fallback == nil || !support.TenantCookieSecure(c) {
+	if fallback == nil || !support.TenantHasOwnHost(c) {
 		return fallback
 	}
 	issuer := support.RequestIssuer(c, deps.Issuer)

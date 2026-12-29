@@ -5,7 +5,7 @@ import { AuthShell } from '../../components/AuthShell'
 import { PasswordChangeForm, passwordChangeErrorMessage } from '../../components/PasswordChangeForm'
 import { passwordChangeFormDictionary } from '../../components/PasswordChangeForm.i18n'
 import { Alert } from '../../components/ui/alert'
-import { useDictionary } from '../../lib/i18n'
+import { useDictionary, useLocale } from '../../lib/i18n'
 import { requiredPasswordChangePageDictionary } from './RequiredPasswordChangePage.i18n'
 
 // RequiredPasswordChangePage は、サインインの途中で必須のパスワードの変更を済ませ、中断した流れへ戻す。
@@ -20,6 +20,7 @@ export function RequiredPasswordChangePage({
   const formText = useDictionary(passwordChangeFormDictionary)
   const [showCurrent, setShowCurrent] = useState(false)
   const [showNew, setShowNew] = useState(false)
+  const { locale } = useLocale()
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -38,7 +39,7 @@ export function RequiredPasswordChangePage({
         ),
       )
     } catch (cause) {
-      setError(passwordChangeErrorMessage(cause, formText))
+      setError(passwordChangeErrorMessage(cause, formText, locale))
       setSubmitting(false)
     }
   }

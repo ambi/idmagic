@@ -66,7 +66,7 @@ func TestSignOutThroughTheCookieEndsTheSessionOnce(t *testing.T) {
 	f := newSessionEndFixture(t)
 	sid := f.login(t, pgstore.ID("user-1"))
 	f.login(t, pgstore.ID("user-2"))
-	cookie := "__Host-" + SessionCookie + "=" + sid
+	cookie := SessionCookie + "=" + sid
 
 	if err := f.manager.Revoke(f.ctx, cookie); err != nil {
 		t.Fatalf("Revoke: %v", err)

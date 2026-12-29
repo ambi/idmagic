@@ -32,12 +32,12 @@ var _ seeding.ResourceCommands = seedCommands{}
 func seedIdentityCommands(deps *Dependencies, emit func(spec.DomainEvent) error) idmanagement.SeedCommands {
 	lifecycle := deps.UserLifecycleDeps()
 	// 背景処理の context には ID だけが入るため、初期パスワードの検証時に設定を解決する。
-	lifecycle.ValidateInitialPassword = func(ctx context.Context, password string) error {
+	lifecycle.ValidateInitialPassword = func(ctx context.Context, password string, identifiers ...string) error {
 		tenant, err := deps.Tenancy.TenantRepo.FindByID(ctx, tenantports.TenantID(ctx))
 		if err != nil {
 			return err
 		}
-		return authentication.ValidateInitialPassword(tenantports.WithTenant(ctx, tenant, "", ""), password)
+		return authentication.ValidateInitialPassword(tenantports.WithTenant(ctx, tenant, "", ""), password, identifiers...)
 	}
 	return deps.IdManagement.SeedCommands(lifecycle, emit)
 }

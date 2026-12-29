@@ -31,6 +31,7 @@
 #### REQ-TENANCY-006 path style のテナントは realm prefix から解決される
 
 - パスが `/realms/{realm}/` で始まる要求を受けたとき、Tenancy は、realm が `{realm}` で `endpoint_style` が `Path` のテナントに解決する。
+- `Path` のテナントでは、HTTPS の発行者の下で Cookie を発行するとき、Tenancy は、名前に `__Secure-` 接頭辞、`Path` に `/realms/{realm}` を付ける。
 - パスが realm の接頭辞を持たず、Host もテナントに解決しない要求を受けた場合、Tenancy は、404 と `tenant_not_found` で拒否し、default テナントを含むどのテナントにも解決しない。
 - **例**：EX-TENANCY-006-01、EX-TENANCY-006-02、EX-TENANCY-006-03
 

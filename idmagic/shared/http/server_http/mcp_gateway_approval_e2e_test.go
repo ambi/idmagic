@@ -494,8 +494,8 @@ func (f *mcpApprovalFixture) portal(ctx context.Context, t *testing.T, method, p
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", stack.Issuer)
 	request.Header.Set(support.CSRFHeader, "portal-csrf")
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "portal-csrf"})
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "portal-csrf"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID})
 	recorder := httptest.NewRecorder()
 	f.s.Echo.ServeHTTP(recorder, request)
 	result := map[string]any{}

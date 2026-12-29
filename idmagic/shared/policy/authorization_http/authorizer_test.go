@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"slices"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -165,4 +166,24 @@ func TestRemoteAuthorizerRejectsInvalidDecisions(t *testing.T) {
 			t.Fatalf("Authorize = %+v, %v, want failure without permit", result, err)
 		}
 	})
+}
+
+//spec:covers REQ-SYSTEM-043: PDP が転送を返しても、判定の要求を転送先へ送らず、許可もしない。
+func TestRemoteAuthorizerDoesNotFollowRedirects(t *testing.T) {
+	var reached atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		reached.Store(true)
+		_, _ = w.Write([]byte(`{"decision":true}`))
+	}))
+	defer target.Close()
+	origin := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusTemporaryRedirect))
+	defer origin.Close()
+
+	result, err := NewRemote(origin.URL).Authorize(t.Context(), spec.AuthZRequest{Action: spec.ActionTokenIntrospect})
+	if err == nil || result.Permit {
+		t.Errorf("result = %+v, err = %v, want an error and no permit", result, err)
+	}
+	if reached.Load() {
+		t.Error("the redirect target received the request")
+	}
 }

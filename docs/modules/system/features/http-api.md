@@ -144,6 +144,7 @@ Problem Details の `instance` は再送の相関 ID に合わせる。
 #### REQ-SYSTEM-029 バックエンドの応答はセキュリティヘッダーを伴う
 
 - 自動送信のフォームとフロントチャネルのログアウト以外の応答を返すとき、System は、`X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`、`X-Frame-Options: DENY` と、`default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'` を方針とする `Content-Security-Policy` を付ける。
+- 応答ごとに保存の可否を定めていない応答を返すとき、System は、`Cache-Control: no-store` を付ける。
 - HSTS を有効にした構成では、System は、`max-age` に `HSTS_MAX_AGE_SECONDS` の値を入れた `Strict-Transport-Security` を付ける。
 - HSTS とサブドメインへの適用を有効にした構成では、System は、`Strict-Transport-Security` に `includeSubDomains` を加える。
 - HSTS を無効にした構成では、System は、`Strict-Transport-Security` を付けない。

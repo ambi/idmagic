@@ -414,6 +414,15 @@ model SubmitBrowserTotpError403 {
   @body body: SubmitBrowserTotpError403Body;
 }
 
+@doc("第二要素のコードか、再認証のパスワードの失敗が、利用者ごとの制限（900 秒のウィンドウで 10 回、900 秒のロックアウト）に達した。値は照合していない。")
+model CredentialAttemptsThrottled {
+  @statusCode statusCode: 429;
+  @header contentType: "application/json";
+  @doc("クライアントが再試行の前に待たなければならない秒数。ボディの `retry_after_seconds` と同じ値である。")
+  @header("Retry-After") retryAfter: int32;
+  @body body: IdMagic.Contract.RateLimitedError;
+}
+
 union SubmitBrowserTotpError503Body {
   IdMagic.Contract.MfaUnavailableError,
 }
@@ -431,7 +440,7 @@ model SubmitBrowserTotpError503 {
 @post
 op SubmitBrowserTotp(
   @body body: IdMagic.Contract.BrowserTotpRequest
-): SubmitBrowserTotpSuccess_200 | SubmitBrowserTotpError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserTotpError403 | SubmitBrowserTotpError503 | BrowserTotpRejected | IdMagic.Contract.TransactionUnavailableResponse;
+): SubmitBrowserTotpSuccess_200 | SubmitBrowserTotpError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserTotpError403 | SubmitBrowserTotpError503 | CredentialAttemptsThrottled | BrowserTotpRejected | IdMagic.Contract.TransactionUnavailableResponse;
 
 union ChangePasswordError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -477,7 +486,7 @@ model ChangePasswordSuccess_204 {
 @post
 op ChangePassword(
   @body body: IdMagic.Contract.BrowserChangePasswordRequest
-): ChangePasswordSuccess_204 | ChangePasswordError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ChangePasswordError403 | ChangePasswordError422;
+): ChangePasswordSuccess_204 | ChangePasswordError400 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | ChangePasswordError403 | CredentialAttemptsThrottled | ChangePasswordError422;
 
 model ChangeRequiredPasswordSuccess_200 {
   @statusCode statusCode: 200;
@@ -514,7 +523,7 @@ model ChangeRequiredPasswordError403 {
 @post
 op ChangeRequiredPassword(
   @body body: IdMagic.Contract.BrowserRequiredPasswordChangeRequest
-): ChangeRequiredPasswordSuccess_200 | ChangeRequiredPasswordError400 | IdMagic.Contract.AuthenticationRequiredResponse | ChangeRequiredPasswordError403 | ChangePasswordError422 | IdMagic.Contract.TransactionUnavailableResponse;
+): ChangeRequiredPasswordSuccess_200 | ChangeRequiredPasswordError400 | IdMagic.Contract.AuthenticationRequiredResponse | ChangeRequiredPasswordError403 | CredentialAttemptsThrottled | ChangePasswordError422 | IdMagic.Contract.TransactionUnavailableResponse;
 
 model GetAccountSecuritySuccess_200 {
   @statusCode statusCode: 200;
@@ -704,7 +713,7 @@ model RemoveTotpFactorSuccess_204 {
 @post
 op RemoveTotpFactor(
   @body body: IdMagic.Contract.MfaFactorRemoveRequest
-): RemoveTotpFactorSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RemoveTotpFactorError400 | RemoveTotpFactorError403 | TotpFactorMissing;
+): RemoveTotpFactorSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | RemoveTotpFactorError400 | RemoveTotpFactorError403 | CredentialAttemptsThrottled | TotpFactorMissing;
 
 model StartWebAuthnRegistrationSuccess_200 {
   @statusCode statusCode: 200;
@@ -715,6 +724,7 @@ union StartWebAuthnRegistrationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model StartWebAuthnRegistrationError403 {
@@ -723,13 +733,13 @@ model StartWebAuthnRegistrationError403 {
   @body body: StartWebAuthnRegistrationError403Body;
 }
 
-@doc("認証済みのユーザーが、WebAuthn またはパスキーの登録を開始する（セルフサービス）。PublicKeyCredentialCreationOptions を返し、チャレンジをサーバー側のセッションに結び付ける。まだ何も永続化しない。")
+@doc("認証済みのユーザーが、WebAuthn またはパスキーの登録を開始する（セルフサービス。ステップアップが必要）。PublicKeyCredentialCreationOptions を返し、チャレンジをサーバー側のセッションに結び付ける。まだ何も永続化しない。")
 @TypeSpec.OpenAPI.operationId("StartWebAuthnRegistration")
 @route("/api/account/v1/mfa/webauthn/register/start")
 @post
 op StartWebAuthnRegistration(
 
-): StartWebAuthnRegistrationSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartWebAuthnRegistrationError403 | WebAuthnUnavailable;
+): StartWebAuthnRegistrationSuccess_200 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | StartWebAuthnRegistrationError403 | WebAuthnUnavailable;
 
 union FinishWebAuthnRegistrationError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -747,6 +757,7 @@ union FinishWebAuthnRegistrationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model FinishWebAuthnRegistrationError403 {
@@ -759,13 +770,13 @@ model FinishWebAuthnRegistrationSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-@doc("アテステーションを検証し、WebAuthn の資格情報を永続化する（セルフサービス）。対象は `subject.id` に固定され、最初の資格情報で `User.mfa_enrolled` を true にする。RP ID、オリジン、チャレンジをすべて検証する。")
+@doc("アテステーションを検証し、WebAuthn の資格情報を永続化する（セルフサービス。ステップアップが必要）。対象は `subject.id` に固定され、最初の資格情報で `User.mfa_enrolled` を true にする。RP ID、オリジン、チャレンジをすべて検証する。")
 @TypeSpec.OpenAPI.operationId("FinishWebAuthnRegistration")
 @route("/api/account/v1/mfa/webauthn/register/finish")
 @post
 op FinishWebAuthnRegistration(
   @body body: IdMagic.Contract.WebAuthnRegistrationRequest
-): FinishWebAuthnRegistrationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | FinishWebAuthnRegistrationError400 | FinishWebAuthnRegistrationError403 | WebAuthnUnavailable;
+): FinishWebAuthnRegistrationSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | FinishWebAuthnRegistrationError400 | FinishWebAuthnRegistrationError403 | WebAuthnUnavailable;
 
 union RemoveWebAuthnCredentialError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -950,7 +961,7 @@ model SubmitBrowserRecoveryCodeError503 {
 @post
 op SubmitBrowserRecoveryCode(
   @body body: IdMagic.Contract.BrowserRecoveryCodeRequest
-): SubmitBrowserRecoveryCodeSuccess_200 | SubmitBrowserRecoveryCodeError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserRecoveryCodeError403 | SubmitBrowserRecoveryCodeError503 | BrowserRecoveryCodeRejected | IdMagic.Contract.TransactionUnavailableResponse;
+): SubmitBrowserRecoveryCodeSuccess_200 | SubmitBrowserRecoveryCodeError400 | IdMagic.Contract.AuthenticationRequiredResponse | SubmitBrowserRecoveryCodeError403 | SubmitBrowserRecoveryCodeError503 | CredentialAttemptsThrottled | BrowserRecoveryCodeRejected | IdMagic.Contract.TransactionUnavailableResponse;
 
 model GenerateRecoveryCodesSuccess_200 {
   @statusCode statusCode: 200;
@@ -1549,7 +1560,7 @@ model CompleteStepUpAuthenticationSuccess_204 {
 @post
 op CompleteStepUpAuthentication(
   @body body: IdMagic.Contract.StepUpCompleteRequest
-): CompleteStepUpAuthenticationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteStepUpAuthenticationError400 | CompleteStepUpAuthenticationError403 | WebAuthnUnavailable;
+): CompleteStepUpAuthenticationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | CompleteStepUpAuthenticationError400 | CompleteStepUpAuthenticationError403 | CredentialAttemptsThrottled | WebAuthnUnavailable;
 
 union IssueMfaEnrollmentBypassError400Body {
   IdMagic.Contract.InvalidRequestError,

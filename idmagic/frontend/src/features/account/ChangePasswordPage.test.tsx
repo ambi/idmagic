@@ -17,6 +17,15 @@ describe('passwordViolationMessage', () => {
     expect(passwordViolationMessage('too_long')).toBe('パスワードが長すぎます。')
   })
 
+  it('explains guessable passwords', () => {
+    expect(passwordViolationMessage('contains_identifier')).toBe(
+      'ユーザー名、メールアドレス、製品名を含むパスワードは使用できません。',
+    )
+    expect(passwordViolationMessage('common')).toBe(
+      'よく使われているパスワードのため、使用できません。',
+    )
+  })
+
   it('falls back for unknown violations', () => {
     expect(passwordViolationMessage('something_else')).toBe(
       'パスワードがセキュリティ要件を満たしていません。',

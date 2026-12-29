@@ -41,8 +41,8 @@ func (d Deps) handleSamlSSORedirect(c *echo.Context) error {
 
 // handleSamlSSOPost は HTTP-POST binding の SP-initiated SSO を処理する。
 func (d Deps) handleSamlSSOPost(c *echo.Context) error {
-	samlRequest := c.FormValue("SAMLRequest")
-	relayState := c.FormValue("RelayState")
+	samlRequest := c.Request().PostFormValue("SAMLRequest")
+	relayState := c.Request().PostFormValue("RelayState")
 	if samlRequest == "" {
 		return d.rejectSSO(c, "", "missing SAMLRequest", nil)
 	}
