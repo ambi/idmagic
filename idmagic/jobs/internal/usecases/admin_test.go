@@ -8,29 +8,31 @@ import (
 	"time"
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
-	memoryjobs "github.com/ambi/idmagic/idmagic/jobs/internal/db_memory"
+	jobspg "github.com/ambi/idmagic/idmagic/jobs/internal/db_postgres"
 	jobsusecases "github.com/ambi/idmagic/idmagic/jobs/internal/usecases"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 // seedAdminJobs は tenant-a に 3 件、tenant-b に 1 件の Job を作る。作成時刻を
 // ずらして並び順とキーセットの継続を確かめられるようにする。
-func seedAdminJobs(t *testing.T) (*memoryjobs.JobRepository, time.Time) {
+func seedAdminJobs(t *testing.T) (*jobspg.JobRepository, time.Time) {
 	t.Helper()
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	base := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	seed := []struct {
 		tenant string
 		kind   jobsdomain.JobKind
 		offset time.Duration
 	}{
-		{"tenant-a", jobsdomain.KindNoopEcho, 0},
-		{"tenant-a", jobsdomain.KindUserImportApply, time.Minute},
-		{"tenant-a", jobsdomain.KindNoopEcho, 2 * time.Minute},
-		{"tenant-b", jobsdomain.KindNoopEcho, 3 * time.Minute},
+		{tenantA, jobsdomain.KindNoopEcho, 0},
+		{tenantA, jobsdomain.KindUserImportApply, time.Minute},
+		{tenantA, jobsdomain.KindNoopEcho, 2 * time.Minute},
+		{tenantB, jobsdomain.KindNoopEcho, 3 * time.Minute},
 	}
 	for _, s := range seed {
 		if _, _, err := repo.Enqueue(context.Background(), jobsports.EnqueueInput{
@@ -58,7 +60,7 @@ func TestListJobsForAdmin_StaysInsideTheTenant(t *testing.T) {
 	repo, _ := seedAdminJobs(t)
 
 	jobs, err := jobsusecases.ListJobsForAdmin(context.Background(), jobsusecases.AdminJobDeps{Repo: repo},
-		jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: "tenant-a"}})
+		jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: tenantA}})
 	if err != nil {
 		t.Fatalf("ListJobsForAdmin() error = %v", err)
 	}
@@ -66,7 +68,7 @@ func TestListJobsForAdmin_StaysInsideTheTenant(t *testing.T) {
 		t.Fatalf("got %d jobs, want 3", len(jobs))
 	}
 	for _, j := range jobs {
-		if j.TenantID != "tenant-a" {
+		if j.TenantID != tenantA {
 			t.Fatalf("job %s belongs to %q, want tenant-a only", j.ID, j.TenantID)
 		}
 	}
@@ -105,7 +107,7 @@ func TestListJobsForAdmin_Filters(t *testing.T) {
 	deps := jobsusecases.AdminJobDeps{Repo: repo}
 
 	byKind, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
-		Scope: jobsusecases.TenantScope{TenantID: "tenant-a"},
+		Scope: jobsusecases.TenantScope{TenantID: tenantA},
 		Kinds: []jobsdomain.JobKind{jobsdomain.KindUserImportApply},
 	})
 	if err != nil {
@@ -116,7 +118,7 @@ func TestListJobsForAdmin_Filters(t *testing.T) {
 	}
 
 	byStatus, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
-		Scope:    jobsusecases.TenantScope{TenantID: "tenant-a"},
+		Scope:    jobsusecases.TenantScope{TenantID: tenantA},
 		Statuses: []jobsdomain.JobStatus{jobsdomain.StatusSucceeded},
 	})
 	if err != nil {
@@ -127,7 +129,7 @@ func TestListJobsForAdmin_Filters(t *testing.T) {
 	}
 
 	byLane, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{
-		Scope: jobsusecases.TenantScope{TenantID: "tenant-a"},
+		Scope: jobsusecases.TenantScope{TenantID: tenantA},
 		Lane:  jobsdomain.LaneBulk,
 	})
 	if err != nil {
@@ -143,7 +145,7 @@ func TestListJobsForAdmin_KeysetContinuesBothWays(t *testing.T) {
 	repo, _ := seedAdminJobs(t)
 	ctx := context.Background()
 	deps := jobsusecases.AdminJobDeps{Repo: repo}
-	scope := jobsusecases.TenantScope{TenantID: "tenant-a"}
+	scope := jobsusecases.TenantScope{TenantID: tenantA}
 
 	// Limit は先読み込みの値 (表示件数 + 1) として渡す。
 	first, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: scope, Limit: 3})
@@ -203,7 +205,7 @@ func TestGetJobForAdmin_HidesOtherTenants(t *testing.T) {
 	}
 	var foreign *jobsdomain.Job
 	for _, j := range all {
-		if j.TenantID == "tenant-b" {
+		if j.TenantID == tenantB {
 			foreign = j
 		}
 	}
@@ -211,7 +213,7 @@ func TestGetJobForAdmin_HidesOtherTenants(t *testing.T) {
 		t.Fatal("seed did not create a tenant-b job")
 	}
 
-	if _, err := jobsusecases.GetJobForAdmin(ctx, deps, foreign.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}); !errors.Is(err, jobsports.ErrJobNotFound) {
+	if _, err := jobsusecases.GetJobForAdmin(ctx, deps, foreign.ID, jobsusecases.TenantScope{TenantID: tenantA}); !errors.Is(err, jobsports.ErrJobNotFound) {
 		t.Fatalf("cross-tenant read: err = %v, want ErrJobNotFound", err)
 	}
 	if _, err := jobsusecases.GetJobForAdmin(ctx, deps, foreign.ID, jobsusecases.TenantScope{AllTenants: true}); err != nil {
@@ -224,15 +226,15 @@ func TestCancelJobForAdmin(t *testing.T) {
 	repo, base := seedAdminJobs(t)
 	ctx := context.Background()
 	var emitted []spec.DomainEvent
-	deps := adminCancelDeps(repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
+	deps := adminCancelDeps(t, repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
 
-	jobs, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: "tenant-a"}})
+	jobs, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{TenantID: tenantA}})
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
 	target := jobs[0]
 
-	canceled, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, base)
+	canceled, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: tenantA}, base)
 	if err != nil {
 		t.Fatalf("CancelJobForAdmin() error = %v", err)
 	}
@@ -247,22 +249,24 @@ func TestCancelJobForAdmin(t *testing.T) {
 	}
 
 	// 終端に達した Job の取り消しは、成功として黙認せず拒否する。
-	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, base); !errors.Is(err, jobsports.ErrJobAlreadyTerminal) {
+	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: tenantA}, base); !errors.Is(err, jobsports.ErrJobAlreadyTerminal) {
 		t.Fatalf("cancelling a terminal job: err = %v, want ErrJobAlreadyTerminal", err)
 	}
 }
 
 // adminCancelDeps は取り消しまで行える管理の依存を作る。emit が nil なら発行を捨てる。
-func adminCancelDeps(repo jobsports.JobRepository, emit func(spec.DomainEvent)) jobsusecases.AdminJobDeps {
-	deps, _ := adminCancelDepsWithQuotas(repo, emit)
+func adminCancelDeps(t *testing.T, repo jobsports.JobRepository, emit func(spec.DomainEvent)) jobsusecases.AdminJobDeps {
+	t.Helper()
+	deps, _ := adminCancelDepsWithQuotas(t, repo, emit)
 	return deps
 }
 
-func adminCancelDepsWithQuotas(repo jobsports.JobRepository, emit func(spec.DomainEvent)) (jobsusecases.AdminJobDeps, tenantports.QuotaRepository) {
+func adminCancelDepsWithQuotas(t *testing.T, repo jobsports.JobRepository, emit func(spec.DomainEvent)) (jobsusecases.AdminJobDeps, tenantports.QuotaRepository) {
+	t.Helper()
 	if emit == nil {
 		emit = func(spec.DomainEvent) {}
 	}
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewQuotaRepository(rows.DB(t))
 	return jobsusecases.AdminJobDeps{Repo: repo, Canceler: jobsusecases.NewCanceler(repo, quotas, emit)}, quotas
 }
 
@@ -271,15 +275,15 @@ func adminCancelDepsWithQuotas(repo jobsports.JobRepository, emit func(spec.Doma
 //
 //spec:covers REQ-JOBS-013: 取り消しを受理すると active_jobs の使用量を一つ減らし、終端の Job の取り消しは使用量を変えない。
 func TestCancelJobForAdmin_ReleasesTheActiveJobsQuota(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	var emitted []spec.DomainEvent
-	deps, quotas := adminCancelDepsWithQuotas(repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
+	deps, quotas := adminCancelDepsWithQuotas(t, repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
 	enqueuer := jobsusecases.NewEnqueuer(repo, quotas, func(spec.DomainEvent) {})
 	ctx := context.Background()
 	now := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	enqueue := func() *jobsdomain.Job {
 		t.Helper()
-		job, err := enqueuer.Enqueue(ctx, jobsports.EnqueueInput{TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`)}, now)
+		job, err := enqueuer.Enqueue(ctx, jobsports.EnqueueInput{TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`)}, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -290,7 +294,7 @@ func TestCancelJobForAdmin_ReleasesTheActiveJobsQuota(t *testing.T) {
 	enqueue()
 	assertActiveJobs := func(want int) {
 		t.Helper()
-		usage, err := quotas.GetUsage(ctx, "tenant-a")
+		usage, err := quotas.GetUsage(ctx, tenantA)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -300,7 +304,7 @@ func TestCancelJobForAdmin_ReleasesTheActiveJobsQuota(t *testing.T) {
 	}
 	assertActiveJobs(2)
 
-	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, now); err != nil {
+	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: tenantA}, now); err != nil {
 		t.Fatal(err)
 	}
 	assertActiveJobs(1)
@@ -308,7 +312,7 @@ func TestCancelJobForAdmin_ReleasesTheActiveJobsQuota(t *testing.T) {
 		t.Fatalf("emitted %d events, want exactly JobCanceled", len(emitted))
 	}
 
-	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, now); !errors.Is(err, jobsports.ErrJobAlreadyTerminal) {
+	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, target.ID, jobsusecases.TenantScope{TenantID: tenantA}, now); !errors.Is(err, jobsports.ErrJobAlreadyTerminal) {
 		t.Fatalf("second cancel err = %v, want ErrJobAlreadyTerminal", err)
 	}
 	assertActiveJobs(1)
@@ -319,8 +323,8 @@ func TestCancelJobForAdmin_ReleasesTheActiveJobsQuota(t *testing.T) {
 
 // 取り消しは active_jobs の減算と JobCanceled の発行を省けないよう、三つの依存のどれかが欠けた組み立てを拒否する。
 func TestNewCancelerRejectsAMissingDependency(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	repo := newJobRepository(t)
+	quotas := tenancy.NewQuotaRepository(rows.DB(t))
 	emit := func(spec.DomainEvent) {}
 	for name, build := range map[string]func(){
 		"保存先がない":   func() { jobsusecases.NewCanceler(nil, quotas, emit) },
@@ -339,7 +343,7 @@ func TestNewCancelerRejectsAMissingDependency(t *testing.T) {
 }
 
 // runLaneDefault は既定レーンの Runner を起動し、止める関数を返す。
-func runLaneDefault(t *testing.T, repo *memoryjobs.JobRepository, handlers *jobsusecases.HandlerRegistry, emit func(spec.DomainEvent), lease time.Duration) func() {
+func runLaneDefault(t *testing.T, repo jobsports.JobRepository, handlers *jobsusecases.HandlerRegistry, emit func(spec.DomainEvent), lease time.Duration) func() {
 	t.Helper()
 	runner := jobsusecases.NewRunner(
 		jobsusecases.RunnerConfig{WorkerID: "worker-1", Lane: jobsdomain.LaneDefault, PollInterval: 5 * time.Millisecond, LeaseDuration: lease},
@@ -353,11 +357,11 @@ func runLaneDefault(t *testing.T, repo *memoryjobs.JobRepository, handlers *jobs
 
 //spec:covers EX-JOBS-013-01: queued の Job を取り消すと canceled になって JobCanceled が発行され、その後 `worker` が取得を繰り返してもハンドラーは呼ばれず running にも再試行にも戻らない。
 func TestCancelJobForAdmin_AQueuedJobNeverRuns(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	job := enqueueTestJob(t, repo, jobsdomain.DefaultMaxAttempts)
 	var emitted []spec.DomainEvent
-	deps := adminCancelDeps(repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
-	if _, err := jobsusecases.CancelJobForAdmin(context.Background(), deps, job.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, time.Now().UTC()); err != nil {
+	deps := adminCancelDeps(t, repo, func(e spec.DomainEvent) { emitted = append(emitted, e) })
+	if _, err := jobsusecases.CancelJobForAdmin(context.Background(), deps, job.ID, jobsusecases.TenantScope{TenantID: tenantA}, pgtest.Now()); err != nil {
 		t.Fatalf("CancelJobForAdmin() error = %v", err)
 	}
 	if len(emitted) != 1 {
@@ -374,8 +378,10 @@ func TestCancelJobForAdmin_AQueuedJobNeverRuns(t *testing.T) {
 		return json.RawMessage(`{}`), nil
 	})
 	rec := &eventRecorder{}
-	stop := runLaneDefault(t, repo, handlers, rec.record, time.Minute)
-	time.Sleep(50 * time.Millisecond) // 10 回ほど取得を試みさせる
+	polls := make(chan struct{}, 2)
+	stop := runLaneDefault(t, claimObserver{JobRepository: repo, polls: polls}, handlers, rec.record, time.Minute)
+	waitForPoll(t, polls)
+	waitForPoll(t, polls)
 	stop()
 
 	select {
@@ -400,7 +406,7 @@ func TestCancelJobForAdmin_AQueuedJobNeverRuns(t *testing.T) {
 //
 //spec:covers EX-JOBS-013-02: running の Job の取り消しは受理され、リースを失ったハンドラーは次のハートビートで実行コンテキストを取り消されて中断し、Job は canceled のまま残る。
 func TestCancelJobForAdmin_ARunningJobsHandlerStopsAtItsNextReport(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	job := enqueueTestJob(t, repo, jobsdomain.DefaultMaxAttempts)
 	handlers := jobsusecases.NewHandlerRegistry()
 	started := make(chan struct{})
@@ -431,7 +437,7 @@ func TestCancelJobForAdmin_ARunningJobsHandlerStopsAtItsNextReport(t *testing.T)
 		t.Fatal("handler never started")
 	}
 
-	canceled, err := jobsusecases.CancelJobForAdmin(context.Background(), adminCancelDeps(repo, nil), job.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, time.Now().UTC())
+	canceled, err := jobsusecases.CancelJobForAdmin(context.Background(), adminCancelDeps(t, repo, nil), job.ID, jobsusecases.TenantScope{TenantID: tenantA}, pgtest.Now())
 	if err != nil {
 		t.Fatalf("CancelJobForAdmin() on a running job error = %v", err)
 	}
@@ -465,7 +471,7 @@ func TestCancelJobForAdmin_ARunningJobsHandlerStopsAtItsNextReport(t *testing.T)
 func TestCancelJobForAdmin_HidesOtherTenants(t *testing.T) {
 	repo, base := seedAdminJobs(t)
 	ctx := context.Background()
-	deps := adminCancelDeps(repo, nil)
+	deps := adminCancelDeps(t, repo, nil)
 
 	all, err := jobsusecases.ListJobsForAdmin(ctx, deps, jobsusecases.ListJobsInput{Scope: jobsusecases.TenantScope{AllTenants: true}})
 	if err != nil {
@@ -473,12 +479,12 @@ func TestCancelJobForAdmin_HidesOtherTenants(t *testing.T) {
 	}
 	var foreign *jobsdomain.Job
 	for _, j := range all {
-		if j.TenantID == "tenant-b" {
+		if j.TenantID == tenantB {
 			foreign = j
 		}
 	}
 
-	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, foreign.ID, jobsusecases.TenantScope{TenantID: "tenant-a"}, base); !errors.Is(err, jobsports.ErrJobNotFound) {
+	if _, err := jobsusecases.CancelJobForAdmin(ctx, deps, foreign.ID, jobsusecases.TenantScope{TenantID: tenantA}, base); !errors.Is(err, jobsports.ErrJobNotFound) {
 		t.Fatalf("cross-tenant cancel: err = %v, want ErrJobNotFound", err)
 	}
 	got, err := repo.Get(ctx, foreign.ID)

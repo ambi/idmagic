@@ -6,15 +6,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 	"time"
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
-	memoryjobs "github.com/ambi/idmagic/idmagic/jobs/internal/db_memory"
+	jobspg "github.com/ambi/idmagic/idmagic/jobs/internal/db_postgres"
 	jobsusecases "github.com/ambi/idmagic/idmagic/jobs/internal/usecases"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -26,6 +29,38 @@ import (
 type eventRecorder struct {
 	mu     sync.Mutex
 	events []spec.DomainEvent
+}
+
+// claimObserver は実際の保存先へ取得を委ね、問い合わせが済んだことをテストに知らせる。
+type claimObserver struct {
+	jobsports.JobRepository
+	polls chan struct{}
+}
+
+func (r claimObserver) ClaimBatch(ctx context.Context, workerID string, lane jobsdomain.ExecutionLane, batchSize int, lease time.Duration, now time.Time) ([]*jobsdomain.Job, error) {
+	claimed, err := r.JobRepository.ClaimBatch(ctx, workerID, lane, batchSize, lease, now)
+	select {
+	case r.polls <- struct{}{}:
+	default:
+	}
+	return claimed, err
+}
+
+func waitForPoll(t *testing.T, polls <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-polls:
+	case <-time.After(time.Second):
+		t.Fatal("worker が保存先へ問い合わせなかった")
+	}
+}
+
+func assertResult(t *testing.T, result json.RawMessage, key string) {
+	t.Helper()
+	var got map[string]bool
+	if err := json.Unmarshal(result, &got); err != nil || !maps.Equal(got, map[string]bool{key: true}) {
+		t.Fatalf("Result = %s, err = %v, want one %q field set to true", result, err, key)
+	}
 }
 
 func (r *eventRecorder) record(e spec.DomainEvent) {
@@ -44,7 +79,7 @@ func (r *eventRecorder) typeCounts() map[string]int {
 	return counts
 }
 
-func waitForStatus(t *testing.T, repo *memoryjobs.JobRepository, jobID string, want jobsdomain.JobStatus, timeout time.Duration) *jobsdomain.Job {
+func waitForStatus(t *testing.T, repo *jobspg.JobRepository, jobID string, want jobsdomain.JobStatus, timeout time.Duration) *jobsdomain.Job {
 	t.Helper()
 	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
@@ -61,15 +96,15 @@ func waitForStatus(t *testing.T, repo *memoryjobs.JobRepository, jobID string, w
 	return nil
 }
 
-func enqueueTestJob(t *testing.T, repo *memoryjobs.JobRepository, maxAttempts int) *jobsdomain.Job {
+func enqueueTestJob(t *testing.T, repo *jobspg.JobRepository, maxAttempts int) *jobsdomain.Job {
 	t.Helper()
 	deps := jobsusecases.EnqueueDeps{Repo: repo}
 	job, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID:    "tenant-a",
+		TenantID:    tenantA,
 		Kind:        jobsdomain.KindNoopEcho,
 		Params:      json.RawMessage(`{}`),
 		MaxAttempts: maxAttempts,
-	}, time.Now().UTC())
+	}, pgtest.Now())
 	if err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
@@ -82,7 +117,7 @@ func enqueueTestJob(t *testing.T, repo *memoryjobs.JobRepository, maxAttempts in
 // JobKind resolves to a different lane, even when that Job is due and the
 // Runner has free concurrency.
 func TestRunner_OnlyClaimsConfiguredLane(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 	handlers.Register(jobsdomain.KindUserImportPreview, func(_ context.Context, job *jobsdomain.Job) (json.RawMessage, error) {
 		return json.RawMessage(`{}`), nil
@@ -90,9 +125,10 @@ func TestRunner_OnlyClaimsConfiguredLane(t *testing.T) {
 
 	bulkJob := enqueueTestJobWithKind(t, repo, jobsdomain.KindUserImportPreview, jobsdomain.DefaultMaxAttempts)
 
+	polls := make(chan struct{}, 2)
 	runner := jobsusecases.NewRunner(
 		jobsusecases.RunnerConfig{WorkerID: "worker-1", Lane: jobsdomain.LaneLatencySensitive, PollInterval: 5 * time.Millisecond, LeaseDuration: time.Minute},
-		jobsusecases.RunnerDeps{Repo: repo, Handlers: handlers},
+		jobsusecases.RunnerDeps{Repo: claimObserver{JobRepository: repo, polls: polls}, Handlers: handlers},
 	)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -101,7 +137,8 @@ func TestRunner_OnlyClaimsConfiguredLane(t *testing.T) {
 
 	// The bulk-lane Job must stay queued: a latency_sensitive-only Runner
 	// polls repeatedly but must never claim it.
-	time.Sleep(50 * time.Millisecond)
+	waitForPoll(t, polls)
+	waitForPoll(t, polls)
 	still, err := repo.Get(context.Background(), bulkJob.ID)
 	if err != nil {
 		t.Fatalf("Get() error = %v", err)
@@ -164,7 +201,7 @@ func (f *fakeJobsMetrics) snapshot() (outcomes []string, retries int) {
 // the terminal outcome ("succeeded"/"failed"), plus a retry count for each
 // non-terminal failure, matching the usecases.JobsMetrics contract.
 func TestRunner_RecordsMetrics(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 	var mu sync.Mutex
 	attempts := 0
@@ -218,15 +255,15 @@ func TestRunner_RecordsMetrics(t *testing.T) {
 	}
 }
 
-func enqueueTestJobWithKind(t *testing.T, repo *memoryjobs.JobRepository, kind jobsdomain.JobKind, maxAttempts int) *jobsdomain.Job {
+func enqueueTestJobWithKind(t *testing.T, repo *jobspg.JobRepository, kind jobsdomain.JobKind, maxAttempts int) *jobsdomain.Job {
 	t.Helper()
 	deps := jobsusecases.EnqueueDeps{Repo: repo}
 	job, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID:    "tenant-a",
+		TenantID:    tenantA,
 		Kind:        kind,
 		Params:      json.RawMessage(`{}`),
 		MaxAttempts: maxAttempts,
-	}, time.Now().UTC())
+	}, pgtest.Now())
 	if err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
@@ -238,7 +275,7 @@ func enqueueTestJobWithKind(t *testing.T, repo *memoryjobs.JobRepository, kind j
 //
 //spec:covers EX-JOBS-009-01: bulk レーンに並行数を超える Job が滞留したままでも、latency_sensitive レーンの worker は投入された Job を取得して running にし、実行まで進める。
 func TestRunner_BulkBacklogDoesNotStarveLatencySensitive(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 
 	// 実在の latency_sensitive の種別 (backchannel_logout_delivery) は oauth2 モジュールが
@@ -247,9 +284,18 @@ func TestRunner_BulkBacklogDoesNotStarveLatencySensitive(t *testing.T) {
 	jobsdomain.RegisterKind(latencySensitiveTestKind, jobsdomain.LaneLatencySensitive)
 
 	const bulkConcurrency = 2
-	bulkRelease := make(chan struct{}) // held closed until after the assertion below
-	handlers.Register(jobsdomain.KindUserImportPreview, func(_ context.Context, job *jobsdomain.Job) (json.RawMessage, error) {
-		<-bulkRelease
+	bulkRelease := make(chan struct{})
+	bulkStarted := make(chan struct{}, bulkConcurrency)
+	handlers.Register(jobsdomain.KindUserImportPreview, func(ctx context.Context, job *jobsdomain.Job) (json.RawMessage, error) {
+		select {
+		case bulkStarted <- struct{}{}:
+		default:
+		}
+		select {
+		case <-bulkRelease:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 		return json.RawMessage(`{}`), nil
 	})
 	latencyStarted := make(chan struct{})
@@ -283,9 +329,14 @@ func TestRunner_BulkBacklogDoesNotStarveLatencySensitive(t *testing.T) {
 	go func() { bulkDone <- bulkRunner.Run(ctx) }()
 	go func() { latencyDone <- latencyRunner.Run(ctx) }()
 
-	// Give the bulk lane time to actually saturate its concurrency before
-	// the latency_sensitive job is enqueued, so the backlog is real.
-	time.Sleep(30 * time.Millisecond)
+	// bulk の実行枠が埋まったことを確認してから、もう一方のレーンへ投入する。
+	for range bulkConcurrency {
+		select {
+		case <-bulkStarted:
+		case <-time.After(time.Second):
+			t.Fatal("bulk の実行枠が埋まらなかった")
+		}
+	}
 
 	latencyJob := enqueueTestJobWithKind(t, repo, latencySensitiveTestKind, jobsdomain.DefaultMaxAttempts)
 	select {
@@ -321,7 +372,7 @@ func TestRunner_BulkBacklogDoesNotStarveLatencySensitive(t *testing.T) {
 
 //spec:covers EX-JOBS-002-01: tenant-a へ投入した noop_echo の Job は queued で始まり、`worker` が取得して running になり、ハンドラーの正常終了で succeeded になって result を保持する。
 func TestRunner_DrivesAQueuedJobThroughRunningToSucceeded(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	job := enqueueTestJob(t, repo, jobsdomain.DefaultMaxAttempts)
 	if job.Status != jobsdomain.StatusQueued {
 		t.Fatalf("enqueued Status = %q, want %q", job.Status, jobsdomain.StatusQueued)
@@ -357,9 +408,7 @@ func TestRunner_DrivesAQueuedJobThroughRunningToSucceeded(t *testing.T) {
 	}
 	close(release)
 	final := waitForStatus(t, repo, job.ID, jobsdomain.StatusSucceeded, 2*time.Second)
-	if string(final.Result) != `{"echo":true}` {
-		t.Errorf("Result = %s, want the handler's result", final.Result)
-	}
+	assertResult(t, final.Result, "echo")
 }
 
 // ハンドラーは実行コンテキストからテナントを読む。Runner が固定しなければ、
@@ -367,7 +416,7 @@ func TestRunner_DrivesAQueuedJobThroughRunningToSucceeded(t *testing.T) {
 //
 //spec:covers EX-JOBS-006-01: Runner はハンドラーの実行コンテキストのテナントを、取得した Job の tenant_id に固定する。
 func TestRunner_BindsTheHandlerContextToTheJobsTenant(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	job := enqueueTestJob(t, repo, jobsdomain.DefaultMaxAttempts)
 	handlers := jobsusecases.NewHandlerRegistry()
 	seen := make(chan string, 1)
@@ -395,7 +444,7 @@ func TestRunner_BindsTheHandlerContextToTheJobsTenant(t *testing.T) {
 }
 
 func TestRunner_SuccessPath(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 	handlers.Register(jobsdomain.KindNoopEcho, func(_ context.Context, job *jobsdomain.Job) (json.RawMessage, error) {
 		return json.RawMessage(`{"echo":true}`), nil
@@ -413,9 +462,7 @@ func TestRunner_SuccessPath(t *testing.T) {
 	go func() { done <- runner.Run(ctx) }()
 
 	final := waitForStatus(t, repo, job.ID, jobsdomain.StatusSucceeded, 2*time.Second)
-	if string(final.Result) != `{"echo":true}` {
-		t.Errorf("Result = %s, want echo payload", final.Result)
-	}
+	assertResult(t, final.Result, "echo")
 
 	cancel()
 	if err := <-done; !errors.Is(err, context.Canceled) {
@@ -432,10 +479,10 @@ func TestRunner_SuccessPath(t *testing.T) {
 // test: a Job reaching StatusSucceeded must free its active_jobs quota slot
 // so a subsequent Enqueue at the same limit succeeds.
 func TestRunner_SuccessPath_decrementsActiveJobsQuota(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	repo := newJobRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(rows.DB(t))
 	limit := 1
-	if err := quotaRepo.SetQuota(context.Background(), "tenant-a", &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
+	if err := quotaRepo.SetQuota(context.Background(), tenantA, &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
 	handlers := jobsusecases.NewHandlerRegistry()
@@ -449,14 +496,14 @@ func TestRunner_SuccessPath_decrementsActiveJobsQuota(t *testing.T) {
 
 	enqueueDeps := jobsusecases.EnqueueDeps{Repo: repo, QuotaRepo: quotaRepo}
 	job, err := jobsusecases.Enqueue(context.Background(), enqueueDeps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
-	}, time.Now().UTC())
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
+	}, pgtest.Now())
 	if err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
 	if _, err := jobsusecases.Enqueue(context.Background(), enqueueDeps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
-	}, time.Now().UTC()); err == nil {
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
+	}, pgtest.Now()); err == nil {
 		t.Fatal("expected second Enqueue to be rejected by active_jobs quota")
 	}
 
@@ -468,14 +515,14 @@ func TestRunner_SuccessPath_decrementsActiveJobsQuota(t *testing.T) {
 	<-done
 
 	if _, err := jobsusecases.Enqueue(context.Background(), enqueueDeps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
-	}, time.Now().UTC()); err != nil {
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
+	}, pgtest.Now()); err != nil {
 		t.Fatalf("expected Enqueue to succeed after completion freed quota, got %v", err)
 	}
 }
 
 func TestRunner_RetryThenSucceed(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 	var mu sync.Mutex
 	attempts := 0
@@ -520,7 +567,7 @@ func TestRunner_RetryThenSucceed(t *testing.T) {
 
 //spec:covers EX-JOBS-005-01: max_attempts=3 の Job が 3 回目も失敗すると attempts が上限に達して failed になりエラーを保持し、その後も取得されずハンドラーは 3 回を超えて呼ばれない。
 func TestRunner_DeadLetterAfterMaxAttempts(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 	var mu sync.Mutex
 	invocations := 0
@@ -531,12 +578,13 @@ func TestRunner_DeadLetterAfterMaxAttempts(t *testing.T) {
 		return nil, errors.New("permanent failure")
 	})
 	rec := &eventRecorder{}
+	polls := make(chan struct{}, 2)
 	runner := jobsusecases.NewRunner(
 		jobsusecases.RunnerConfig{
 			WorkerID: "worker-1", Lane: jobsdomain.LaneDefault, PollInterval: 5 * time.Millisecond, LeaseDuration: time.Minute,
 			BackoffBase: 5 * time.Millisecond, BackoffCap: 5 * time.Millisecond,
 		},
-		jobsusecases.RunnerDeps{Repo: repo, Handlers: handlers, Emit: rec.record},
+		jobsusecases.RunnerDeps{Repo: claimObserver{JobRepository: repo, polls: polls}, Handlers: handlers, Emit: rec.record},
 	)
 
 	job := enqueueTestJob(t, repo, 3)
@@ -557,7 +605,11 @@ func TestRunner_DeadLetterAfterMaxAttempts(t *testing.T) {
 	}
 
 	// 配信不能の後も取得を繰り返させ、Job が二度と running にならないことを見る。
-	time.Sleep(50 * time.Millisecond)
+	for range len(polls) {
+		<-polls
+	}
+	waitForPoll(t, polls)
+	waitForPoll(t, polls)
 	cancel()
 	<-done
 
@@ -585,10 +637,10 @@ func TestRunner_DeadLetterAfterMaxAttempts(t *testing.T) {
 // MaxAttempts must free its active_jobs quota slot. A non-terminal retry must
 // not free it prematurely.
 func TestRunner_DeadLetter_decrementsActiveJobsQuota(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	repo := newJobRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(rows.DB(t))
 	limit := 1
-	if err := quotaRepo.SetQuota(context.Background(), "tenant-a", &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
+	if err := quotaRepo.SetQuota(context.Background(), tenantA, &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
 	handlers := jobsusecases.NewHandlerRegistry()
@@ -605,8 +657,8 @@ func TestRunner_DeadLetter_decrementsActiveJobsQuota(t *testing.T) {
 
 	enqueueDeps := jobsusecases.EnqueueDeps{Repo: repo, QuotaRepo: quotaRepo}
 	job, err := jobsusecases.Enqueue(context.Background(), enqueueDeps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: 2,
-	}, time.Now().UTC())
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: 2,
+	}, pgtest.Now())
 	if err != nil {
 		t.Fatalf("Enqueue: %v", err)
 	}
@@ -619,14 +671,14 @@ func TestRunner_DeadLetter_decrementsActiveJobsQuota(t *testing.T) {
 	<-done
 
 	if _, err := jobsusecases.Enqueue(context.Background(), enqueueDeps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
-	}, time.Now().UTC()); err != nil {
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), MaxAttempts: jobsdomain.DefaultMaxAttempts,
+	}, pgtest.Now()); err != nil {
 		t.Fatalf("expected Enqueue to succeed after dead-letter freed quota, got %v", err)
 	}
 }
 
 func TestRunner_UnregisteredHandlerDeadLetters(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry() // nothing registered
 	runner := jobsusecases.NewRunner(
 		jobsusecases.RunnerConfig{WorkerID: "worker-1", Lane: jobsdomain.LaneDefault, PollInterval: 5 * time.Millisecond, LeaseDuration: time.Minute},
@@ -649,7 +701,7 @@ func TestRunner_UnregisteredHandlerDeadLetters(t *testing.T) {
 }
 
 func TestRunner_ConcurrencyLimit(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 
 	const concurrency = 2
@@ -705,7 +757,7 @@ func TestRunner_ConcurrencyLimit(t *testing.T) {
 }
 
 func TestRunner_DrainWaitsForInFlight(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	handlers := jobsusecases.NewHandlerRegistry()
 	started := make(chan struct{})
 	release := make(chan struct{})
@@ -767,11 +819,11 @@ func TestRunner_DrainWaitsForInFlight(t *testing.T) {
 // ClaimBatch call reproduces exactly that end state (leased, never
 // heartbeated again) without needing a second OS process.
 func TestRunner_ReclaimsAfterWorkerCrash(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	job := enqueueTestJob(t, repo, jobsdomain.DefaultMaxAttempts)
 
 	leaseDuration := 20 * time.Millisecond
-	claimed, err := repo.ClaimBatch(context.Background(), "worker-1", jobsdomain.LaneDefault, 1, leaseDuration, time.Now().UTC())
+	claimed, err := repo.ClaimBatch(context.Background(), "worker-1", jobsdomain.LaneDefault, 1, leaseDuration, pgtest.Now())
 	if err != nil || len(claimed) != 1 {
 		t.Fatalf("worker-1 ClaimBatch() = %v, %v", claimed, err)
 	}
@@ -796,9 +848,7 @@ func TestRunner_ReclaimsAfterWorkerCrash(t *testing.T) {
 	if final.Attempts != 2 {
 		t.Errorf("Attempts = %d, want 2 (worker-1's crashed attempt + worker-2's reclaim)", final.Attempts)
 	}
-	if got, want := string(final.Result), `{"reclaimed":true}`; got != want {
-		t.Errorf("Result = %s, want %s", got, want)
-	}
+	assertResult(t, final.Result, "reclaimed")
 	if final.LeaseOwner != nil {
 		t.Errorf("LeaseOwner = %v, want nil (released on completion)", *final.LeaseOwner)
 	}
