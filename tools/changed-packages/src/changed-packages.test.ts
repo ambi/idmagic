@@ -56,6 +56,8 @@ describe('changedGoPackages', () => {
           'docs/modules/demo/features/run.md',
           'tools/check/src/x.ts',
           '.agents/skills/a/SKILL.md',
+          'idmagic/frontend/index.html',
+          'idmagic/frontend/public/mark.svg',
           'idmagic/frontend/src/App.tsx',
           'idmagic/frontend/tests/e2e/a.spec.ts',
         ],
@@ -75,6 +77,7 @@ describe('changedGoPackages', () => {
       'mise.toml',
       'infra/schema/postgres.sql',
       'idmagic/frontend/Caddyfile',
+      'idmagic/frontend/vite.config.ts',
       'idmagic/seed/manifests/test.yaml',
       'spec/idmagic/modules/demo/main.tsp',
     ]) {

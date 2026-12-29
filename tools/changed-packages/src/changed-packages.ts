@@ -39,6 +39,8 @@ const NOT_GO_INPUTS = [
   'tools/',
   '.agents/',
   '.claude/',
+  'idmagic/frontend/index.html',
+  'idmagic/frontend/public/',
   'idmagic/frontend/src/',
   'idmagic/frontend/tests/',
 ]

@@ -68,3 +68,30 @@ test('同じ値でも、テストの実行の範囲で記録した結果だけ�
     ),
   ).toContain('stale; unverified for the current tree')
 })
+
+test('失敗したパッケージの中で成功したテストを失敗に数えず、失敗したテストを名指す', () => {
+  const text = renderVerificationReport(
+    {
+      input: { revision: 'head', fingerprint: 'tree' },
+      tests: [
+        { package: 'example', name: 'TestOK', state: 'failed' },
+        { package: 'example', name: 'TestBad', state: 'failed' },
+      ],
+      outcomes: {
+        counts: { passed: 1, failed: 1, skipped: 0, 'not-run': 0 },
+        failed: [{ package: 'example', name: 'TestBad' }],
+        unfinished: [],
+        failedPackages: [],
+      },
+      references: [],
+      databases: [],
+      checks: [],
+      failures: ['go test exited 1'],
+      changeResistance: { state: 'not-collected' },
+    },
+    'tree',
+  )
+  expect(text).toContain('| passed | 1 |')
+  expect(text).toContain('| failed | 1 |')
+  expect(text).toContain('- failed test: example TestBad')
+})

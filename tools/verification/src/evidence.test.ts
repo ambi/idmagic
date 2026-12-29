@@ -342,3 +342,27 @@ test('生成した子テストのスキップは深さとケース数によら�
     expect(evaluateVerification(operations, new Set(['Create']), facts, [], false)).toHaveLength(1)
   }
 })
+
+test('ビルドのイベントを壊れた出力と区別し、コンパイルエラーを切らずに残す', () => {
+  const message = `idmagic/demo/a_test.go:8:40: ${'長い型名'.repeat(100)}\n`
+  const importPath = 'example/demo [example/demo.test]'
+  const lines = [
+    { ImportPath: importPath, Action: 'build-output', Output: '# example/demo\n' },
+    { ImportPath: importPath, Action: 'build-output', Output: message },
+    { ImportPath: importPath, Action: 'build-fail' },
+    { Action: 'fail', Package: 'example/demo', FailedBuild: importPath },
+  ]
+  const result = parseGoEvents(lines.map((line) => JSON.stringify(line)).join('\n'))
+  expect(result.failures).toEqual([`build failed: ${importPath}`])
+  expect(result.buildOutput).toBe(`# example/demo\n${message}`)
+  expect(result.events.map((event) => event.Package)).toEqual(['example/demo'])
+
+  for (const broken of [
+    { Action: 'build-output', Output: 'x' },
+    { ImportPath: importPath, Action: 'build-output', Output: 1 },
+    { ImportPath: importPath, Action: 'unknown' },
+  ])
+    expect(parseGoEvents(JSON.stringify(broken)).failures[0]).toContain(
+      'invalid go test JSON event',
+    )
+})

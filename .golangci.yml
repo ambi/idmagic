@@ -4,6 +4,11 @@ run:
   # CI はビルドキャッシュなしで型検査から始める。モジュールが増えて 2026-12 に 5 分を超えたので広げる。
   timeout: 10m
 
+issues:
+  # デフォルトの上限は同じ所見を 3 件で打ち切り、直す箇所の残りを隠す。
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
 linters:
   default: none
   enable:
