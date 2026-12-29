@@ -21,6 +21,10 @@ import (
 type TenantRepository struct{ Pool sharedpg.DB }
 
 func (r *TenantRepository) FindByID(ctx context.Context, id string) (*tenancydomain.Tenant, error) {
+	// URL のパスなど外部から来た ID が UUID の形でなければ、そのテナントはない。
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindTenantByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
