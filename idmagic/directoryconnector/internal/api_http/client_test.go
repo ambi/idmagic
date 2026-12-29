@@ -149,3 +149,23 @@ func TestEnrollmentClientSendsTheTokenAndKey(t *testing.T) {
 		t.Fatalf("request = %+v", r)
 	}
 }
+
+//spec:covers REQ-SYSTEM-043: IdMagic の URL が転送を返しても、署名した JWT と本文を転送先へ送らずに失敗する。
+func TestClientDoesNotFollowRedirects(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, reached := server(t, http.StatusOK, `{"id":"run-7"}`)
+	origin := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusTemporaryRedirect))
+	defer origin.Close()
+	enrollment := directoryconnectorports.Enrollment{ConnectorID: "c1", KeyID: "k1", Audience: origin.URL}
+
+	client := api_http.NewClient(origin.URL, origin.Client(), key, enrollment, time.Now)
+	if _, err := client.StartRun(t.Context(), directoryconnectordomain.ModeFull); err == nil {
+		t.Error("StartRun succeeded on a redirect")
+	}
+	if len(*reached) != 0 {
+		t.Errorf("the redirect target received %d requests", len(*reached))
+	}
+}

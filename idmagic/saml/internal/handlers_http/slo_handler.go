@@ -164,18 +164,15 @@ func (d Deps) clearSessionCookie(c *echo.Context) {
 	})
 }
 
-// samlParam はクエリ / フォームから primary を取り、空なら fallback キーを引く。
+// samlParam は、POST なら本文だけ、それ以外ならクエリだけから primary を取り、空なら fallback を引く。
+// 両方を読むと、手前の機器や署名の検証が見る値と、処理する値が食い違う (REQ-SAML-009)。
 func samlParam(c *echo.Context, primary, fallback string) string {
-	if v := c.QueryParam(primary); v != "" {
+	read := c.QueryParam
+	if c.Request().Method == http.MethodPost {
+		read = c.Request().PostFormValue
+	}
+	if v := read(primary); v != "" || fallback == "" {
 		return v
 	}
-	if v := c.FormValue(primary); v != "" {
-		return v
-	}
-	if fallback != "" {
-		if v := c.QueryParam(fallback); v != "" {
-			return v
-		}
-	}
-	return ""
+	return read(fallback)
 }

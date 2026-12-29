@@ -91,6 +91,8 @@ func SecurityHeadersMiddleware(cfg SecurityHeadersConfig) echo.MiddlewareFunc {
 			c.SetRequest(req.WithContext(ctx))
 
 			h := c.Response().Header()
+			// 保存を許す応答だけが、ハンドラーで上書きする。
+			h.Set("Cache-Control", "no-store")
 			h.Set("X-Content-Type-Options", "nosniff")
 			h.Set("Referrer-Policy", "no-referrer")
 			h.Set("X-Frame-Options", "DENY")

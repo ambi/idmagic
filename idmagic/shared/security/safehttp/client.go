@@ -137,3 +137,9 @@ func NewClient(cfg Config) *http.Client {
 		},
 	}
 }
+
+// RefuseRedirect は、転送を追わずに転送の応答をそのまま返す http.Client.CheckRedirect である。
+// 運用者か製品が決めた宛先のクライアントに使う。net/http は、別のホストへの転送で Authorization を
+// 落とすが、X-Vault-Token のような独自のヘッダーと 307 の本文はそのまま送るからである
+// (REQ-SYSTEM-043)。
+func RefuseRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }

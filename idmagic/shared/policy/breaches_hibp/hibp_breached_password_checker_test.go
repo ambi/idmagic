@@ -215,3 +215,19 @@ func failureCount(t *testing.T, reader sdkmetric.Reader, reason string) int64 {
 	}
 	return 0
 }
+
+//spec:covers REQ-SYSTEM-043: 照合先が転送を返しても追わず、照合の失敗として扱う。
+func TestHibpDoesNotFollowRedirects(t *testing.T) {
+	var reached atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer target.Close()
+	origin := httptest.NewServer(http.RedirectHandler(target.URL, http.StatusFound))
+	defer origin.Close()
+
+	if NewHibpBreachedPasswordChecker("test", WithHibpEndpoint(origin.URL+"/")).IsBreached(t.Context(), "password") {
+		t.Error("a redirect was reported as a breach")
+	}
+	if reached.Load() {
+		t.Error("the redirect target received the request")
+	}
+}

@@ -199,3 +199,25 @@ func TestFrontChannelLogoutScriptHash_PinsExactScript(t *testing.T) {
 		t.Fatalf("hash %q does not pin FrontChannelLogoutScript", frontChannelLogoutScriptHash)
 	}
 }
+
+//spec:covers REQ-SYSTEM-029: 応答にデフォルトで Cache-Control: no-store を付け、保存を許す応答だけが上書きする。
+func TestSecurityHeadersMiddleware_ForbidsStoringUnlessTheHandlerAllowsIt(t *testing.T) {
+	for _, tc := range []struct {
+		name, handler, want string
+	}{
+		{"default", "", "no-store"},
+		{"handler overrides", "public, max-age=60", "public, max-age=60"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := serveWithSecurityHeaders(t, SecurityHeadersConfig{}, func(c *echo.Context) error {
+				if tc.handler != "" {
+					c.Response().Header().Set("Cache-Control", tc.handler)
+				}
+				return c.JSON(http.StatusOK, map[string]string{"email": "alice@example.com"})
+			})
+			if got := rec.Header().Values("Cache-Control"); len(got) != 1 || got[0] != tc.want {
+				t.Errorf("Cache-Control = %q, want exactly %q", got, tc.want)
+			}
+		})
+	}
+}

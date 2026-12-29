@@ -65,6 +65,7 @@ Assertion にはデフォルトで署名し、Response への署名は SP ごと
 - Issuer がテナントに登録した SP の entityID でない AuthnRequest を受けた場合、Saml は、400 で拒否し、`SamlSignInRejected` を発行し、SAMLResponse を発行しない。
 - `AssertionConsumerServiceURL` が SP の許可した ACS の URL と完全には一致しないか、ACS の URL を登録していない SP の AuthnRequest を受けた場合、Saml は、400 で拒否し、`SamlSignInRejected` を発行し、SAMLResponse を発行しない。
 - `SAMLRequest` も SP の entityID もない要求を受けた場合、Saml は、400 で拒否し、`SamlSignInRejected` を発行する。
+- 本文に `SAMLRequest` のない HTTP-POST バインディングの要求を受けた場合、Saml は、クエリの `SAMLRequest` を読まずに、400 で拒否し、`SamlSignInRejected` を発行する。
 - **例**：EX-SAML-007-01
 
 ### 利用者による Single Logout
@@ -72,6 +73,8 @@ Assertion にはデフォルトで署名し、Response への署名は SP ごと
 #### REQ-SAML-009 Single Logout はローカルセッションを破棄し、登録した SLO の URL にだけ応答を返す
 
 - 登録済みの SP の妥当な LogoutRequest を受けたとき、Saml は、ローカルのログインセッションを失効させ、セッション Cookie を消し、`SamlLogout` を発行し、署名した LogoutResponse を SP の SLO の URL へ 303 でリダイレクトして返し、`RelayState` を同じ値で返す。
+- HTTP-POST の要求の引数を読むとき、Saml は、本文だけを使い、クエリを読まない。
+- HTTP-Redirect の要求の引数を読むとき、Saml は、クエリだけを使う。
 - LogoutRequest を伴わない Single Logout の要求を受けたとき、Saml は、ローカルのログインセッションを失効させ、セッション Cookie を消し、`SamlLogout` を発行する。
 - LogoutRequest を伴わない要求の SP が SLO の URL を登録し、要求先のプロファイルに関連付けられている間、Single Logout の要求を受けたとき、Saml は、その SLO の URL へ 303 でリダイレクトする。
 - LogoutRequest を伴わない要求の SP を解決できない場合、Saml は、リダイレクトせずに 200 を返す。

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
 // HTTPTransitEngine は Vault Transit secrets engine の HTTP API 実装。
@@ -35,7 +36,7 @@ func NewHTTPTransitEngine(address, token, mount string) *HTTPTransitEngine {
 		Address: strings.TrimSuffix(address, "/"),
 		Token:   token,
 		Mount:   mount,
-		Client:  &http.Client{Timeout: 5 * time.Second, Transport: tracing.Transport("signing_key_transit", nil)},
+		Client:  &http.Client{Timeout: 5 * time.Second, Transport: tracing.Transport("signing_key_transit", nil), CheckRedirect: safehttp.RefuseRedirect},
 	}
 }
 

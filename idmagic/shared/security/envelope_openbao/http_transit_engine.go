@@ -18,6 +18,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
 // HTTPTransitEngine talks to OpenBao's Transit secrets engine (Vault Transit
@@ -37,7 +39,7 @@ func NewHTTPTransitEngine(address, token, mount string) *HTTPTransitEngine {
 		Address: strings.TrimSuffix(address, "/"),
 		Token:   token,
 		Mount:   mount,
-		Client:  &http.Client{Timeout: 5 * time.Second},
+		Client:  &http.Client{Timeout: 5 * time.Second, CheckRedirect: safehttp.RefuseRedirect},
 	}
 }
 

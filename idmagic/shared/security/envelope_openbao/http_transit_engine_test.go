@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"sync/atomic"
 	"testing"
 
 	"github.com/ambi/idmagic/idmagic/shared/testing_httprecord"
@@ -175,5 +176,25 @@ func TestHealthyFalseWhenUnreachable(t *testing.T) {
 	engine := NewHTTPTransitEngine("http://127.0.0.1:1", "test-token", "")
 	if engine.Healthy(context.Background()) {
 		t.Fatal("expected Healthy to be false when OpenBao is unreachable")
+	}
+}
+
+// X-Vault-Token は独自のヘッダーなので、転送を追うと net/http が別のホストへもそのまま送る。
+//
+//spec:covers REQ-SYSTEM-043: OpenBao が転送を返しても、トークンを転送先へ送らずに失敗する。
+func TestHTTPTransitEngine_DoesNotFollowRedirects(t *testing.T) {
+	var reached atomic.Bool
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached.Store(true) }))
+	defer target.Close()
+	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+r.URL.Path, http.StatusTemporaryRedirect)
+	}))
+	defer origin.Close()
+
+	if err := NewHTTPTransitEngine(origin.URL, "test-token", "").EnsureKey(t.Context(), "tenant"); err == nil {
+		t.Error("EnsureKey succeeded on a redirect")
+	}
+	if reached.Load() {
+		t.Error("the redirect target received the request")
 	}
 }

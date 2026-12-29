@@ -697,3 +697,45 @@ func newServerRequiringSignedRequests(t *testing.T, signingCertificatePEM, sloUR
 	})
 	return e
 }
+
+// クエリと本文を区別せずに読むと、手前の機器が見る値と処理する値が食い違う。
+//
+//spec:covers REQ-SAML-007: HTTP-POST の要求では、クエリに置いた SAMLRequest を読まずに拒否する。
+func TestSamlPostBindingIgnoresTheQuery(t *testing.T) {
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	message := base64.StdEncoding.EncodeToString([]byte(buildAuthnRequestXML(authnRequestOptions{})))
+	request := httptest.NewRequest(http.MethodPost,
+		defaultRealmPath("/saml/sso")+"?SAMLRequest="+url.QueryEscape(message), strings.NewReader("RelayState=state-1"))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	e.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusBadRequest || !strings.Contains(recorder.Body.String(), "missing SAMLRequest") {
+		t.Errorf("status = %d, body = %q, want 400 for a missing SAMLRequest", recorder.Code, recorder.Body.String())
+	}
+	if hasEvent(*events, "SamlSignInIssued") {
+		t.Error("SamlSignInIssued was emitted")
+	}
+}
+
+//spec:covers REQ-SAML-009: HTTP-POST の Single Logout は、クエリの引数を読まず、本文の引数だけを使う。
+func TestSamlLogoutPostReadsOnlyTheBody(t *testing.T) {
+	for _, tc := range []struct {
+		name, query, body string
+		want              int
+	}{
+		{"query is ignored", "?SAMLRequest=not-a-message", "", http.StatusOK},
+		{"body is read", "", "SAMLRequest=not-a-message", http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := newServer(t, nil)
+			request := httptest.NewRequest(http.MethodPost, defaultRealmPath("/saml/slo")+tc.query, strings.NewReader(tc.body))
+			request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			recorder := httptest.NewRecorder()
+			e.ServeHTTP(recorder, request)
+			if recorder.Code != tc.want {
+				t.Errorf("status = %d, body = %q, want %d", recorder.Code, recorder.Body.String(), tc.want)
+			}
+		})
+	}
+}
