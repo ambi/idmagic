@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -29,9 +31,9 @@ import (
 func TestLegacyAuditExportReadsBeyondOneStoragePage(t *testing.T) {
 	var events []*auditports.AuditEventRecord
 	for i := range 1001 {
-		events = append(events, auditEvent("acme", "UserAuthenticated", fmt.Sprint(i), time.Now().Add(-time.Minute)))
+		events = append(events, auditEvent(acmeID, "UserAuthenticated", fmt.Sprint(i), time.Now().Add(-time.Minute)))
 	}
-	e := newAuditAdminServer(t, auditUser("admin", "acme", []string{"admin"}), events)
+	e := newAuditAdminServer(t, auditUser("admin", acmeID, []string{"admin"}), events)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/audit-events/export", http.NoBody))
 	var body struct {
@@ -74,7 +76,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 	for _, system := range []bool{false, true} {
 		t.Run(fmt.Sprint(system), func(t *testing.T) {
 			ctx := context.Background()
-			tenantID, realm, base, roles := "acme", "acme", "/api/admin/v1/audit-events/exports", []string{"admin"}
+			tenantID, realm, base, roles := acmeID, "acme", "/api/admin/v1/audit-events/exports", []string{"admin"}
 			if system {
 				tenantID = tenancydomain.DefaultTenantID
 				realm = tenancydomain.DefaultRealm
@@ -82,19 +84,19 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 				roles = []string{"system_admin"}
 			}
 			actor := auditUser("owner", tenantID, roles)
-			users := idmanagement.NewMemoryModule().UserRepo
+			users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 			if err := users.Save(ctx, actor); err != nil {
 				t.Fatal(err)
 			}
 			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"}}}
-			module := audit.NewMemoryModule(0)
-			for _, id := range []string{"acme", tenancydomain.DefaultTenantID} {
+			module := audit.NewPostgresModule(rows.Isolated(t))
+			for _, id := range []string{acmeID, tenancydomain.DefaultTenantID} {
 				if err := module.AuditEventRepo.Append(ctx, auditEvent(id, "UserAuthenticated", "user", time.Now().Add(-time.Minute))); err != nil {
 					t.Fatal(err)
 				}
 			}
-			jobModule := jobs.NewMemoryModule()
-			tenants := tenancy.NewMemoryModule()
+			jobModule := jobs.NewPostgresModule(rows.Isolated(t))
+			tenants := tenancy.NewPostgresModule(rows.Isolated(t))
 			emit := func(spec.DomainEvent) {}
 			jobModule.Enqueuer = jobs.NewEnqueuer(jobModule.Repo, tenants.QuotaRepo, emit)
 			jobModule.Canceler = jobs.NewCanceler(jobModule.Repo, tenants.QuotaRepo, emit)
@@ -202,7 +204,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 
 //spec:covers REQ-AUDIT-009: 非同期の作成はレコードの応答を返さず 202 のジョブを作る。
 func TestAuditExportCreationIsAsynchronous(t *testing.T) {
-	e := newAuditAdminServer(t, auditUser("admin", "acme", []string{"admin"}), nil)
+	e := newAuditAdminServer(t, auditUser("admin", acmeID, []string{"admin"}), nil)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/realms/acme/api/admin/v1/audit-events/exports", http.NoBody)
 	req.Header.Set("Origin", "http://test")
@@ -219,23 +221,23 @@ func TestAuditExportUnavailable(t *testing.T) {
 	for _, scope := range []struct {
 		name, tenant, realm, path, role string
 	}{
-		{"tenant", "acme", "acme", "/api/admin/v1/audit-events/exports", "admin"},
+		{"tenant", acmeID, "acme", "/api/admin/v1/audit-events/exports", "admin"},
 		{"system", tenancydomain.DefaultTenantID, tenancydomain.DefaultRealm, "/api/admin/v1/system/audit-events/exports", "system_admin"},
 	} {
 		t.Run(scope.name, func(t *testing.T) {
 			actor := auditUser("owner", scope.tenant, []string{scope.role})
-			users := idmanagement.NewMemoryModule().UserRepo
+			users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 			if err := users.Save(t.Context(), actor); err != nil {
 				t.Fatal(err)
 			}
 			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
 				UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
 			}}
-			module := audit.NewMemoryModule(0)
+			module := audit.NewPostgresModule(rows.Isolated(t))
 			module.ExportArtifacts = nil
 			e := newAuditServer(auditServer{
 				Module: module, TenantRepo: newSingleTenantRepo(), UserRepo: users,
-				AuthnResolver: resolver, Jobs: jobs.NewMemoryModule(),
+				AuthnResolver: resolver, Jobs: jobs.NewPostgresModule(rows.Isolated(t)),
 			})
 			for _, operation := range []struct{ method, suffix string }{
 				{http.MethodPost, ""},
