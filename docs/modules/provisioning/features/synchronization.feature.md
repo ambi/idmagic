@@ -157,3 +157,10 @@
 - When `worker` プロセスのインクリメンタル同期が接続 "app-1" を処理する
 - Then `operation=delete` の ProvisioningTask は作成されない
 - Then 猶予期間の経過後に削除する予約が作成される
+
+### Example: EX-PROVISIONING-019-05 同期の途中でプロビジョニングタスクが完了する
+
+- Given User "ユーザー-1" は "app-1" に割り当て済みで有効だが、RemoteResourceLink がない
+- And "ユーザー-1" には `operation=create` の `pending` の ProvisioningTask が既にある
+- When `worker` プロセスのインクリメンタル同期が接続 "app-1" のタスクとリンクを読む間に、その ProvisioningTask が `succeeded` になる
+- Then 新しい ProvisioningTask は作成されない

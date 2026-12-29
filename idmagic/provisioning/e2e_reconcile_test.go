@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/provisioning"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
+	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
@@ -153,6 +155,66 @@ func TestE2E_ReconcileCreatesNothingWhenCaptureAlreadyConverged(t *testing.T) {
 	}
 	if got := h.downstream.count(); got != before {
 		t.Fatalf("downstream requests = %d, want %d", got, before)
+	}
+}
+
+// taskCompletionBetweenReads は、インクリメンタル同期がリンクと未完了のタスクのどちらか一方を読み終え、
+// もう一方を読む前に、complete を一度だけ実行する。どちらを先に読む実装でも、同じ競合を起こす。
+type taskCompletionBetweenReads struct {
+	once     sync.Once
+	complete func()
+}
+
+type completingTaskRepo struct {
+	provisioningports.ProvisioningTaskRepository
+	between *taskCompletionBetweenReads
+}
+
+func (r completingTaskRepo) ListUnsettledByConnection(ctx context.Context, tenantID, connectionID string, sourceType provisioningdomain.ProvisioningSourceType) ([]*provisioningdomain.ProvisioningTask, error) {
+	tasks, err := r.ProvisioningTaskRepository.ListUnsettledByConnection(ctx, tenantID, connectionID, sourceType)
+	r.between.once.Do(r.between.complete)
+	return tasks, err
+}
+
+type completingLinkRepo struct {
+	provisioningports.RemoteResourceLinkRepository
+	between *taskCompletionBetweenReads
+}
+
+func (r completingLinkRepo) ListByConnection(ctx context.Context, tenantID, connectionID string, sourceType provisioningdomain.ProvisioningSourceType) ([]*provisioningdomain.RemoteResourceLink, error) {
+	links, err := r.RemoteResourceLinkRepository.ListByConnection(ctx, tenantID, connectionID, sourceType)
+	r.between.once.Do(r.between.complete)
+	return links, err
+}
+
+//spec:covers EX-PROVISIONING-019-05: 作成のプロビジョニングタスクがインクリメンタル同期の二つの読み取りの間に完了しても、新しいプロビジョニングタスクを作らず、下流への要求は作成の 1 件だけである。
+func TestE2E_ReconcileCreatesNothingForATaskCompletedBetweenItsReads(t *testing.T) {
+	h := newE2EHarness(t)
+	user, err := h.adminUsers().CreateUser(testing_tenant.Default(context.Background()), idmanagement.CreateUserInput{
+		PreferredUsername: "reconcile-midway", Password: "correct-horse-battery-staple-9", Now: clock.Now(),
+	})
+	if err != nil {
+		t.Fatalf("CreateUser() error = %v", err)
+	}
+	between := &taskCompletionBetweenReads{complete: func() {
+		if completed := h.executePendingTask(user.ID); completed.Status != provisioningdomain.TaskSucceeded {
+			t.Fatalf("create task status = %v, want succeeded (last_error=%v)", completed.Status, completed.LastError)
+		}
+	}}
+	deps := h.reconcileDeps()
+	deps.TaskRepo = completingTaskRepo{ProvisioningTaskRepository: h.taskRepo, between: between}
+	deps.LinkRepo = completingLinkRepo{RemoteResourceLinkRepository: h.linkRepo, between: between}
+
+	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), deps, 100, clock.Now())
+	if err != nil {
+		t.Fatalf("ReconcileConnections() error = %v", err)
+	}
+	if created != 0 || h.taskCount() != 1 {
+		t.Fatalf("created = %d, tasks = %d; want 0 and only the completed create task", created, h.taskCount())
+	}
+	h.assertNoPendingTask(user.ID)
+	if got := h.downstream.count(); got != 1 {
+		t.Fatalf("downstream requests = %d, want only the create", got)
 	}
 }
 
