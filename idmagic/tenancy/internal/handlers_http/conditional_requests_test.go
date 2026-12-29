@@ -5,17 +5,17 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
-	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 //spec:covers REQ-SYSTEM-037, REQ-TENANCY-034: 編集元のタグによる最初の更新だけを保存し、古いタグと弱いタグの拒否は保存とイベントを増やさない。
 //verify:operation UpdateTenantBranding: PATCH が保存後の本文と ETag を返し、古い If-Match は 412 precondition_failed になる。
 func TestConditionalBrandingUpdatesRejectStaleValues(t *testing.T) {
-	e, repo, _, events := newBrandingServer(t, &userdomain.User{
-		ID: "admin", TenantID: "acme", Roles: []string{"admin"},
-	}, &tenancydomain.Tenant{ID: "acme", Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive})
+	e, repo, _, events := newBrandingServer(t, settingsActor("admin", "acme", []string{"admin"}), postgresTenant("acme", "Acme"))
 	get := func() *httptest.ResponseRecorder {
 		t.Helper()
 		rec := httptest.NewRecorder()
@@ -49,7 +49,7 @@ func TestConditionalBrandingUpdatesRejectStaleValues(t *testing.T) {
 			t.Fatalf("stale PATCH = %d %s", refused.Code, refused.Body)
 		}
 	}
-	stored, err := repo.FindByTenant(t.Context(), "acme")
+	stored, err := repo.FindByTenant(t.Context(), rows.ID("acme"))
 	if err != nil || stored.ProductName != "First" || len(*events) != 1 {
 		t.Fatalf("stored=%+v events=%d error=%v", stored, len(*events), err)
 	}
@@ -63,7 +63,7 @@ func TestBrandingETagIdentifiesConfiguredValuesWithoutTimestamp(t *testing.T) {
 	e, repo, _, _ := newBrandingServer(t, nil, activeTenant("acme", "Acme"))
 	previous := ""
 	for _, name := range []string{"First", "Second"} {
-		if err := repo.Save(t.Context(), &tenancydomain.TenantBranding{TenantID: "acme", ProductName: name}); err != nil {
+		if err := repo.Save(t.Context(), &tenancydomain.TenantBranding{TenantID: rows.ID("acme"), ProductName: name, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		rec := httptest.NewRecorder()

@@ -64,7 +64,7 @@ func newSettingsServer(t *testing.T, actor *userdomain.User, tenants ...*tenancy
 func settingsActor(sub, tenantID string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: tenantID, Roles: roles,
+		ID: rows.ID(sub), PreferredUsername: sub, TenantID: rows.ID(tenantID), Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -76,7 +76,7 @@ func activeTenant(id, displayName string) *tenancydomain.Tenant {
 		realm = tenancydomain.DefaultRealm
 	}
 	return &tenancydomain.Tenant{
-		ID: id, Realm: realm, DisplayName: displayName, Status: tenancydomain.TenantStatusActive,
+		ID: rows.ID(id), Realm: realm, DisplayName: displayName, Status: tenancydomain.TenantStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }

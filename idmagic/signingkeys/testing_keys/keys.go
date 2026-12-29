@@ -13,7 +13,9 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
+	"github.com/ambi/idmagic/idmagic/signingkeys/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -21,6 +23,11 @@ import (
 // NewInMemoryKeyStore は、使い回しの鍵から署名鍵を作るメモリの鍵置き場を返す。
 func NewInMemoryKeyStore() (*keys_memory.InMemoryKeyStore, error) {
 	return keys_memory.NewInMemoryKeyStoreWithKeySource(Source()), nil
+}
+
+// NewPostgresKeyStore は、使い回しの鍵を PostgreSQL に保存するテスト用の鍵置き場を返す。
+func NewPostgresKeyStore(db postgres.DB) signingkeys.KeyStore {
+	return db_postgres.NewKeyStoreWithKeySource(db, Source())
 }
 
 // NewDefaultTenantKeyStore は、default テナントと otherTenantIDs のテナントの鍵の集合を作った

@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 )
 
 func assertTenantSummary(t *testing.T, body map[string]any, id, realm, name, status, style string) {
@@ -96,9 +99,9 @@ func TestControlPlaneTenantHTTPContracts(t *testing.T) {
 //verify:operation SetTenantEndpointStyle: 通常のテナント管理者の所在変更は 403 access_denied の Problem Details で拒否する。
 //verify:operation UpdateTenantQuota: 通常のテナント管理者の上限変更は 403 access_denied の Problem Details で拒否する。
 func TestControlPlaneTenantContractsRefuseTenantAdmin(t *testing.T) {
-	quotas := memory.NewQuotaRepository()
+	quotas := tenancy.NewQuotaRepository(rows.DB(t))
 	users := 200
-	if err := quotas.SetQuota(context.Background(), "acme", &tenancydomain.TenantQuota{Users: &users}); err != nil {
+	if err := quotas.SetQuota(context.Background(), rows.ID("acme"), &tenancydomain.TenantQuota{Users: &users}); err != nil {
 		t.Fatal(err)
 	}
 	s := newRulesServer(t, settingsActor("admin", tenancydomain.DefaultTenantID, []string{"admin"}), rulesOptions{quotas: quotas})
@@ -116,7 +119,7 @@ func TestControlPlaneTenantContractsRefuseTenantAdmin(t *testing.T) {
 	} {
 		assertTenancyProblem(t, s.send(t, request.method, request.path, request.body), http.StatusForbidden, "access_denied")
 	}
-	quota, err := quotas.GetQuota(context.Background(), "acme")
+	quota, err := quotas.GetQuota(context.Background(), rows.ID("acme"))
 	if err != nil || quota.Users == nil || *quota.Users != 200 || quota.Groups != nil {
 		t.Fatalf("refused update changed quota: %+v, error=%v", quota, err)
 	}

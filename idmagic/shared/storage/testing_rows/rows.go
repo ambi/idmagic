@@ -39,6 +39,11 @@ var (
 // DB は、テナントだけが入ったデータベースを返す。同じテストの中では、何度呼んでも同じ内容を指す。
 func DB(tb testing.TB) sharedpg.DB {
 	tb.Helper()
+	return acquire(tb, true)
+}
+
+func acquire(tb testing.TB, withTenants bool) sharedpg.DB {
+	tb.Helper()
 	pool := pgtest.Require(tb)
 	mu.Lock()
 	defer mu.Unlock()
@@ -60,6 +65,9 @@ func DB(tb testing.TB) sharedpg.DB {
 		}
 	})
 	//sql:raw テナントのモジュールに依存せず、外部キーの親の行だけを作る。
+	if !withTenants {
+		return pool
+	}
 	if _, err := pool.Exec(ctx, seedTenants, tenants); err != nil {
 		tb.Fatalf("seed tenants: %v", err)
 	}
