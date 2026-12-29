@@ -47,7 +47,7 @@ func (d Deps) handleRotateOIDCClientSecret(c *echo.Context) error {
 			graceDays = *req.GraceDays
 		}
 		result, err := d.Clients.RotateSecret(c.Request().Context(), clientports.RotateClientSecretInput{ActorUserID: actor.ID, ClientID: clientID, GraceDays: graceDays, Now: clock.Now()})
-		if invalid, ok := invalidClientMetadata(err); ok {
+		if invalid, ok := invalidClientSecretRequest(err); ok {
 			return r.Status400(c, invalid)
 		}
 		switch {
@@ -99,7 +99,7 @@ func (d Deps) handleIssueOIDCClientSecret(c *echo.Context) error {
 		result, err := d.Clients.IssueSecret(c.Request().Context(), clientports.IssueClientSecretInput{
 			ActorUserID: actor.ID, ClientID: clientID, ExpiresInDays: expiresInDays, Now: now,
 		})
-		if invalid, ok := invalidClientMetadata(err); ok {
+		if invalid, ok := invalidClientSecretRequest(err); ok {
 			return r.Status400(c, invalid)
 		}
 		switch {
@@ -142,6 +142,9 @@ func (d Deps) handleRevokeOIDCClientSecret(c *echo.Context) error {
 	result, err := d.Clients.RevokeSecret(c.Request().Context(), clientports.RevokeClientSecretInput{
 		ActorUserID: actor.ID, ClientID: clientID, CredentialID: c.Param("credential_id"), Now: now,
 	})
+	if invalid, ok := invalidClientSecretRequest(err); ok {
+		return r.Status400(c, invalid)
+	}
 	switch {
 	case applicationMissing(err):
 		return r.Status404(c, problemApplicationNotFound)

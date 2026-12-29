@@ -14,10 +14,10 @@ import (
 const MaxActiveClientSecrets = 2
 
 var (
-	ErrClientSecretNotManageable       = errors.New("client secret is not manageable")
+	ErrClientSecretNotManageable       = &clientports.ClientSecretRefusal{Reason: "The client does not authenticate with a client secret."}
 	ErrClientSecretLimitExceeded       = clientports.ErrClientSecretLimitExceeded
-	ErrClientSecretCredentialNotFound  = errors.New("client secret credential not found")
-	ErrClientSecretCredentialNotActive = errors.New("client secret credential is not active")
+	ErrClientSecretCredentialNotFound  = &clientports.ClientSecretRefusal{Reason: "The client secret credential does not exist."}
+	ErrClientSecretCredentialNotActive = &clientports.ClientSecretRefusal{Reason: "The client secret credential is not active."}
 )
 
 type (
@@ -27,7 +27,7 @@ type (
 
 func IssueClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in IssueClientSecretInput) (*IssueClientSecretResult, error) {
 	if in.ExpiresInDays < 1 || in.ExpiresInDays > 730 {
-		return nil, NewOAuthError("invalid_request", "expires_in_days must be between 1 and 730")
+		return nil, &clientports.ClientSecretRefusal{Reason: "expires_in_days must be between 1 and 730."}
 	}
 	now := adminNow(in.Now)
 	tenantID := tenantports.TenantID(ctx)

@@ -97,6 +97,7 @@ PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise
 - SCIM クライアントが User を削除したとき、Sourcing は、IdManagement の削除の予約を通して User を `PendingDeletion` にし、204 を返す。
 - User が `PendingDeletion` の間、Sourcing は、その User を取得と検索の結果と `totalResults` に含めず、その `id` への操作を 404 の SCIM のエラーで拒否する。
 - 同じテナントのほかの User と同じ `userName` を指定された場合、Sourcing は、409 と scimType `uniqueness` の SCIM のエラーで拒否し、User を作成も変更もしない。
+- 長さの上限を超える文字列を指定された場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否し、User を作成も変更もしない。
 - 存在しないか別のテナントの `id` を指定された場合、Sourcing は、404 の SCIM のエラーで拒否する。
 - JSON として読めない本文を受けた場合、Sourcing は、400 と scimType `invalidSyntax` の SCIM のエラーで拒否する。
 - **例**：EX-SOURCING-002-01、EX-SOURCING-002-02、EX-SOURCING-002-03、EX-SOURCING-002-04、EX-SOURCING-002-05
@@ -184,6 +185,7 @@ PATCH の `path` は、`employeeNumber` などの単純な名前と、Enterprise
 - SCIM の Group を返すとき、Sourcing は、各メンバーに `type=User` を付ける。
 - SCIM クライアントが Group を削除したとき、Sourcing は、Group を削除し、204 を返す。
 - 同じテナントのほかの Group と同じ `displayName` を指定された場合、Sourcing は、409 と scimType `uniqueness` の SCIM のエラーで拒否し、Group を作成も変更もしない。
+- 長さの上限を超える文字列を指定された場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否し、Group を作成も変更もしない。
 - 別のテナントの User を指すメンバーを受けた場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否し、メンバーシップを作らない。
 - `type` が `User` 以外のメンバーを受けた場合、Sourcing は、400 と scimType `invalidValue` の SCIM のエラーで拒否し、Group を変えない。
 - **例**：EX-SOURCING-005-01、EX-SOURCING-005-02、EX-SOURCING-005-03

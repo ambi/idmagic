@@ -12,7 +12,7 @@ import (
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
-var ErrClientSecretNotRotatable = errors.New("client secret is not rotatable")
+var ErrClientSecretNotRotatable = &clientports.ClientSecretRefusal{Reason: "The client does not authenticate with a client secret."}
 
 type (
 	RotateClientSecretInput  = clientports.RotateClientSecretInput
@@ -21,7 +21,7 @@ type (
 
 func RotateClientSecret(ctx context.Context, deps AdminOAuth2ClientDeps, in RotateClientSecretInput) (*RotateClientSecretResult, error) {
 	if in.GraceDays < 0 || in.GraceDays > 30 {
-		return nil, NewOAuthError("invalid_request", "grace_days must be between 0 and 30")
+		return nil, &clientports.ClientSecretRefusal{Reason: "grace_days must be between 0 and 30."}
 	}
 	now := adminNow(in.Now)
 	tenantID := tenantports.TenantID(ctx)

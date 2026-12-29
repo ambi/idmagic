@@ -2,6 +2,7 @@
 package management_http
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/protocol/jsonobject"
 	"github.com/ambi/idmagic/mcpgateway/frontend"
 	mcpgatewaydomain "github.com/ambi/idmagic/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/selfhost"
@@ -302,15 +304,20 @@ func failure(err error) (int, errorBody) {
 
 // decode は一つの JSON を読む。未知のキーを、保存されたと誤解させないために拒否する。
 func decode(w http.ResponseWriter, r *http.Request, limit int64, into any) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
-	decoder.DisallowUnknownFields()
-	err := decoder.Decode(into)
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
+	if err == nil && !jsonobject.ValidText(body) {
+		err = errors.New("text must be valid UTF-8 and must not contain the NUL character")
+	}
 	if err == nil {
-		if _, err = decoder.Token(); errors.Is(err, io.EOF) {
-			return true
-		}
-		if err == nil {
-			err = errors.New("the request must hold one JSON document")
+		decoder := json.NewDecoder(bytes.NewReader(body))
+		decoder.DisallowUnknownFields()
+		if err = decoder.Decode(into); err == nil {
+			if _, err = decoder.Token(); errors.Is(err, io.EOF) {
+				return true
+			}
+			if err == nil {
+				err = errors.New("the request must hold one JSON document")
+			}
 		}
 	}
 	if _, tooLarge := errors.AsType[*http.MaxBytesError](err); tooLarge {

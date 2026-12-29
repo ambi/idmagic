@@ -58,6 +58,9 @@ func CreateAgentWorkloadBinding(ctx context.Context, deps AdminAgentWorkloadBind
 	if pattern == "" {
 		return nil, ErrBindingSubjectPatternEmpty
 	}
+	if !workloaddomain.ValidSubjectPattern(pattern) {
+		return nil, ErrBindingInvalidInput
+	}
 	agentID := strings.TrimSpace(in.AgentID)
 	if agentID == "" {
 		return nil, ErrBindingAgentNotFound

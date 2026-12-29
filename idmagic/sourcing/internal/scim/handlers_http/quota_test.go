@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -41,5 +42,21 @@ func TestSCIMQuotaErrorsUseTheProtocolEnvelope(t *testing.T) {
 				t.Fatalf("status=%d body=%v", response.Code, body)
 			}
 		})
+	}
+}
+
+//spec:covers REQ-SOURCING-002, REQ-SOURCING-005: 長さの上限を超える名前を 400 invalidValue で拒否し、何も作らない。
+func TestSCIMRefusesOverlongNames(t *testing.T) {
+	h := newScimHarness(t)
+	token := issueAllScimToken(t, h.apiTokens)
+	overlong := strings.Repeat("a", 5_000)
+	for resource, attribute := range map[string]string{"Users": "userName", "Groups": "displayName"} {
+		rec, body := doScimJSON(t, h.echo, http.MethodPost, token, "/scim/v2/"+resource, map[string]any{attribute: overlong})
+		if rec.Code != http.StatusBadRequest || body["scimType"] != "invalidValue" {
+			t.Errorf("%s status=%d body=%v, want 400 invalidValue", resource, rec.Code, body)
+		}
+		if _, listed := doScimJSON(t, h.echo, http.MethodGet, token, "/scim/v2/"+resource, nil); listed["totalResults"] != float64(0) {
+			t.Errorf("%s was created: %v", resource, listed)
+		}
 	}
 }

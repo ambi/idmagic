@@ -51,6 +51,11 @@ func TestGroupRepositoryRoundTripAndMembers(t *testing.T) {
 		t.Fatalf("groups by user: %v len=%d", err, len(groups))
 	}
 
+	for _, userID := range []string{"not-a-uuid", "a/b", ""} {
+		if removed, err := repo.RemoveMember(ctx, tenant.ID, group.ID, userID); err != nil || removed {
+			t.Errorf("remove member %q: %v removed=%v", userID, err, removed)
+		}
+	}
 	removed, err := repo.RemoveMember(ctx, tenant.ID, group.ID, user.ID)
 	if err != nil || !removed {
 		t.Fatalf("remove member: %v removed=%v", err, removed)

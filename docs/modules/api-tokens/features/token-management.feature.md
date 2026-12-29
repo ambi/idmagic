@@ -48,7 +48,7 @@
 
   | example_id | condition | result |
   | --- | --- | --- |
-  | EX-APITOKENS-003-02 | `expiry_days` が 0 以下である | InvalidRequestError で拒否され、トークンを発行しない |
+  | EX-APITOKENS-003-02 | `expiry_days` が 0 以下である、または有効期限が西暦 9999 年を超える | InvalidRequestError で拒否され、トークンを発行しない |
   | EX-APITOKENS-003-03 | 呼び出し元が `admin` / `system_admin` ロールを持たない | AccessDeniedError で拒否される |
 
 ### Example: EX-APITOKENS-003-04 指定した ID のトークンが存在しない

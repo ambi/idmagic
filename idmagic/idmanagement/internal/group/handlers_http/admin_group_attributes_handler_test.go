@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -100,5 +101,22 @@ func TestAdminGroupAPICreateRejectsUndefinedAttribute(t *testing.T) {
 	}
 	if count := adminGroupCount(t, e); count != 0 {
 		t.Fatalf("undefined attribute created %d groups, want none", count)
+	}
+}
+
+//spec:covers REQ-IDMANAGEMENT-024: 定義していない所属の種類と成員の種類を 400 で拒否し、Group を作らない。
+func TestAdminGroupAPICreateRejectsUnknownTypes(t *testing.T) {
+	e, _ := newAdminGroupHandlerWithAttrSchema(t)
+	csrf, cookie := adminCSRF(t, e)
+	for _, field := range []string{"membership_type", "member_type"} {
+		create := adminJSONRequest(t, e, http.MethodPost, "/api/admin/v1/groups", csrf, cookie, map[string]any{
+			"name": "sales", field: "unknown",
+		})
+		if create.Code != http.StatusBadRequest || !strings.Contains(create.Body.String(), "urn:idmagic:error:invalid_request") {
+			t.Errorf("%s: status=%d body=%s", field, create.Code, create.Body.String())
+		}
+	}
+	if count := adminGroupCount(t, e); count != 0 {
+		t.Fatalf("unknown types created %d groups, want none", count)
 	}
 }

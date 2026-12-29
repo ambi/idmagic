@@ -62,6 +62,14 @@ func invalidClientMetadata(err error) (contract.Body, bool) {
 	return contract.Body{}, false
 }
 
+// invalidClientSecretRequest は、シークレットの操作が要求の内容で拒否されていれば invalid_request の本文を返す。
+func invalidClientSecretRequest(err error) (contract.Body, bool) {
+	if refusal, ok := errors.AsType[*clientports.ClientSecretRefusal](err); ok {
+		return contract.Problem("invalid_request", refusal.Reason), true
+	}
+	return contract.Body{}, false
+}
+
 // invalidApplicationIcon は、アイコンの画像が受け付けられないエラーであれば invalid_icon の本文を返す。
 func invalidApplicationIcon(err error) (contract.Body, bool) {
 	if errors.Is(err, appusecases.ErrApplicationIconRequired) ||

@@ -14,6 +14,12 @@ import (
 // ErrClientSecretLimitExceeded は、有効なシークレットが上限に達したクライアントへシークレットを発行しようとしたことを表す。
 var ErrClientSecretLimitExceeded = errors.New("active client secret limit exceeded")
 
+// ClientSecretRefusal は、シークレットの発行、失効、ローテーションを、要求の内容を理由に拒否したことを表す。
+// 管理 API は 400 で返す。Reason は応答にそのまま載る。
+type ClientSecretRefusal struct{ Reason string }
+
+func (e *ClientSecretRefusal) Error() string { return e.Reason }
+
 var ErrCatalogClientNotFound = errors.New("client does not exist")
 
 var ErrFirstPartyClientProtected = errors.New("first-party clients cannot be deleted")

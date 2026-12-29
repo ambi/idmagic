@@ -92,6 +92,11 @@ func (s *Service) Issue(ctx context.Context, tenantID, userID, description strin
 		return "", apitokendomain.Metadata{}, ErrInvalidRequest
 	}
 	createdAt := s.now().UTC()
+	// JSON の時刻は 9999 年までしか表せない。保存した後で応答に失敗しないよう、発行の前に拒否する。
+	latest := time.Date(9999, time.December, 31, 0, 0, 0, 0, time.UTC)
+	if int64(expiryDays) > (latest.Unix()-createdAt.Unix())/int64(24*time.Hour/time.Second) {
+		return "", apitokendomain.Metadata{}, ErrInvalidRequest
+	}
 	expiresAt := createdAt.AddDate(0, 0, expiryDays)
 	audience := tenantports.Issuer(ctx, "")
 	if audience == "" {
