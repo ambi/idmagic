@@ -14,6 +14,7 @@
 | 中核ロジックの型や副作用を設計する | [型と副作用の設計](docs/development/workflow.md#型と副作用の設計) |
 | モジュールの責務、公開範囲、依存、データ所有を変える | [境界を選ぶ判断手順](docs/development/module-design.md#境界を選ぶ判断手順)に従って候補を比べる |
 | 公開 HTTP 契約を変更する | [API ガイドライン](docs/design/application/api-guidelines.md)と[TypeSpec の範囲](docs/formats/specification-format.md#typespec-の範囲) |
+| 外部から値を受ける経路や項目、外部への接続、一回限りの資格情報や秘密の保存を追加または変更する | [セキュリティの開発ルール](docs/design/security/README.md#外部入力の扱い)の「外部入力の扱い」以降の節 |
 | 認可や信頼境界を変更する | [認可設計](docs/design/security/authorization.md)と[脅威モデル](docs/design/security/threat-model.md#読み方) |
 | 画面、フォーム、通知、画面遷移を編集またはレビューする | [UI 設計](docs/design/application/user-interface.md)から対象の操作に関わる節を選ぶ |
 
