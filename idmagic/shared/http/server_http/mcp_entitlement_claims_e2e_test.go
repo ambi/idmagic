@@ -78,7 +78,7 @@ func TestMCPEntitlementClaimsFollowCurrentAssignments(t *testing.T) {
 	if err != nil || server == nil {
 		t.Fatalf("server=%v err=%v", server, err)
 	}
-	server.ID = "foreign-server"
+	server.ID = "00000000-0000-4000-8000-000000000321"
 	server.TenantID = f.s.TenantID(t, stack.OtherRealm)
 	if err := f.s.McpResourceServers.Save(t.Context(), server); err != nil {
 		t.Fatal(err)

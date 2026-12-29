@@ -986,11 +986,8 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 	if s.Sessions == nil {
 		t.Fatal("AdminSessionCookie には WithAuthorizationCodeFlow が要る")
 	}
-	userID := AdminUserID
-	if realm == OtherRealm && s.otherAdminID != "" {
-		userID = s.otherAdminID
-	} else if realm != tenancydomain.DefaultRealm {
-		userID = AdminUserID + "@" + realm
+	userID := s.FixtureAdminID(realm)
+	if realm != tenancydomain.DefaultRealm && userID != s.otherAdminID {
 		now := time.Now().UTC()
 		_ = s.Users.Save(context.Background(), &userdomain.User{
 			ID: userID, TenantID: s.TenantID(t, realm), PreferredUsername: "admin",
@@ -1011,6 +1008,17 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 		Name: authentication.SessionCookie, Value: authn.SessionID,
 		Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	}
+}
+
+// FixtureAdminID は AdminSessionCookie が使う利用者の ID を返す。
+func (s *Stack) FixtureAdminID(realm string) string {
+	if realm == tenancydomain.DefaultRealm {
+		return AdminUserID
+	}
+	if realm == OtherRealm && s.otherAdminID != "" {
+		return s.otherAdminID
+	}
+	return AdminUserID + "@" + realm
 }
 
 // Introspect は `/introspect` へ 1 回問い合わせ、応答を復号して返す。

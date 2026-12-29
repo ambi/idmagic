@@ -57,7 +57,7 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	}}})
 	// 交換先として登録していない、別の登録済みのリソースである。
 	other := *server
-	other.ID, other.Resource = "downstream-other", exchangeOtherDownstream
+	other.ID, other.Resource = "00000000-0000-4000-8000-000000000320", exchangeOtherDownstream
 	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
 		t.Fatal(err)
 	}

@@ -16,7 +16,10 @@ import (
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
+	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 )
@@ -115,7 +118,7 @@ func (f *observationFixture) seedAgent(t *testing.T, id string) {
 	t.Helper()
 	now := time.Now().UTC()
 	if err := f.s.Agents.Save(context.Background(), &agentdomain.Agent{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
+		ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stack.UserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -146,13 +149,25 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 	f.seedAgent(t, "workload")
 	f.seedAgent(t, "same-name")
 	f.seedAgent(t, "disabled-binding")
-	if _, err := f.s.Agents.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: "bound", ClientID: "client-1", CreatedAt: now}); err != nil {
+	hash := oauthdomain.HashClientSecret("observation-client-secret")
+	if err := f.s.Clients.Save(ctx, &oauthdomain.OAuth2Client{
+		TenantID: tenancydomain.DefaultTenantID, ClientID: "client-1", ClientType: spec.ClientConfidential,
+		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
+		ClientSecretHash: &hash, IDTokenSignedResponseAlg: "RS256", FapiProfile: oauthdomain.FapiNone,
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.Agents.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: rows.ID("bound"), ClientID: "client-1", CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	const issuer = "https://cluster.example"
+	jwksURI := issuer + "/jwks"
+	bundleID := rows.ID("observation-bundle")
 	if err := f.s.WorkloadIdentity.TrustBundleRepo.Save(ctx, &workloaddomain.WorkloadTrustBundle{
-		ID: "bundle", TenantID: tenancydomain.DefaultTenantID, Name: "bundle", Profile: workloaddomain.WorkloadTrustBundleProfileOIDC,
-		TrustDomain: "cluster.example", Issuer: issuer,
+		ID: bundleID, TenantID: tenancydomain.DefaultTenantID, Name: "bundle", Profile: workloaddomain.WorkloadTrustBundleProfileOIDC,
+		TrustDomain: "cluster.example", Issuer: issuer, JWKSURI: &jwksURI,
+		AcceptedAudiences: []string{stack.Issuer}, MaxSubjectTokenTTLSeconds: 300,
 		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -166,8 +181,8 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 		"disabled": {"disabled-binding", "spiffe://disabled/off", workloaddomain.AgentWorkloadBindingStatusDisabled},
 	} {
 		if err := f.s.WorkloadIdentity.BindingRepo.Save(ctx, &workloaddomain.AgentWorkloadBinding{
-			ID: id, TenantID: tenancydomain.DefaultTenantID, TrustBundleID: "bundle", SubjectPattern: binding.pattern,
-			AgentID: binding.agent, Status: binding.status, CreatedAt: now,
+			ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, TrustBundleID: bundleID, SubjectPattern: binding.pattern,
+			AgentID: rows.ID(binding.agent), Status: binding.status, CreatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -196,10 +211,10 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 	if got := entries["by-name"]; got.State != "unregistered" || len(got.Candidates) != 0 {
 		t.Errorf("同名の観測=%+v", got)
 	}
-	if got := reasons("by-client"); !slices.Equal(got["bound"], []string{"client_binding"}) || entries["by-client"].State != "candidate" {
+	if got := reasons("by-client"); !slices.Equal(got[rows.ID("bound")], []string{"client_binding"}) || entries["by-client"].State != "candidate" {
 		t.Errorf("束縛の候補=%v state=%s", got, entries["by-client"].State)
 	}
-	if got := reasons("spiffe://cluster/one"); len(got) != 1 || !slices.Equal(got["workload"], []string{"workload_binding"}) {
+	if got := reasons("spiffe://cluster/one"); len(got) != 1 || !slices.Equal(got[rows.ID("workload")], []string{"workload_binding"}) {
 		t.Errorf("Workload binding の候補=%v", got)
 	}
 	if got := entries["spiffe://disabled/off"]; got.State != "unregistered" {
@@ -209,7 +224,7 @@ func TestAgentObservationCandidatesUseRegisteredEvidenceOnly(t *testing.T) {
 	if got := entries["spiffe://cluster/elsewhere"]; got.State != "unregistered" {
 		t.Errorf("別の issuer の観測が候補になった: %+v", got)
 	}
-	if got := reasons("spiffe://cluster/both"); !slices.Equal(got["bound"], []string{"workload_binding", "client_binding"}) {
+	if got := reasons("spiffe://cluster/both"); !slices.Equal(got[rows.ID("bound")], []string{"workload_binding", "client_binding"}) {
 		t.Errorf("二つの根拠の候補=%v", got)
 	}
 

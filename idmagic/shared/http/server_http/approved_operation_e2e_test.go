@@ -235,6 +235,9 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 			t.Fatalf("approval: %v %v", stored, err)
 		}
 		stored.ExpiresAt = time.Now().UTC().Add(-time.Second)
+		if err := f.s.ApprovalRequests.DeleteAllForSub(ctx, stack.UserID); err != nil {
+			t.Fatal(err)
+		}
 		if err := f.s.ApprovalRequests.Save(ctx, stored); err != nil {
 			t.Fatal(err)
 		}

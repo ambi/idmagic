@@ -64,11 +64,12 @@ func TestAgentAccessSummaryReflectsChangesAndTenantBoundary(t *testing.T) {
 		t.Fatalf("agent=%v error=%v", other, err)
 	}
 	foreign := *other
-	foreign.ID, foreign.TenantID = "foreign-agent", stack.OtherRealm
+	foreign.ID, foreign.TenantID = "00000000-0000-4000-8000-000000000323", f.s.TenantID(t, stack.OtherRealm)
+	foreign.OwnerUserID = f.s.FixtureAdminID(stack.OtherRealm)
 	if err := f.s.Agents.Save(context.Background(), &foreign); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"foreign-agent", "absent-agent"} {
+	for _, id := range []string{foreign.ID, "00000000-0000-4000-8000-000000000324"} {
 		body := f.request(t, http.MethodGet, "/api/admin/v1/agents/"+id+"/access-summary", nil, f.admin, http.StatusNotFound)
 		if body["type"] != "urn:idmagic:error:agent_not_found" {
 			t.Fatalf("missing agent problem=%v", body)

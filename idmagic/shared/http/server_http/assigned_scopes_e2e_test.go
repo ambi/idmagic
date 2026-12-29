@@ -16,7 +16,7 @@ import (
 )
 
 const (
-	assignedAgent       = "SCOPED1"
+	assignedAgent       = "00000000-0000-4000-8000-000000000315"
 	assignedRedirectURI = "https://scoped-agent.example/cb"
 	assignedVerifier    = "assigned-scope-verifier-0123456789-0123456789-0123456789"
 )

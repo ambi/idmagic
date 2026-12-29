@@ -25,10 +25,12 @@ func TestReceiverConnectsWithItsOwnAccessToken(t *testing.T) {
 	s := stack.New(t, stack.WithOAuth2Clients(), stack.WithTokenIssuance(), stack.WithAgentRevocation())
 	secret := "receiver-secret"
 	hash := oauthdomain.HashClientSecret(secret)
+	now := time.Now().UTC()
 	client := &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: "receiver", ClientSecretHash: &hash,
 		ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, Scope: "ssf.read ssf.manage", CreatedAt: time.Now().UTC(),
+		GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, Scope: "ssf.read ssf.manage",
+		IDTokenSignedResponseAlg: "RS256", FapiProfile: oauthdomain.FapiNone, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.Clients.Save(t.Context(), client); err != nil {
 		t.Fatal(err)
