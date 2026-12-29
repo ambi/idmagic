@@ -21,7 +21,6 @@ import (
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -590,11 +589,11 @@ func TestAdminKeyEnumsUseLowerSnakeCase(t *testing.T) {
 	if key := activeKid(t, s, realm, signingdomain.KeyUsageSigning); key != rotation.Next.Kid {
 		t.Fatalf("stored active kid=%s, want %s", key, rotation.Next.Kid)
 	}
-	healthServer := newHealthServer(t, s.KeyStore, idmanagement.NewMemoryModule().GroupRepo,
+	healthServer := newHealthServer(t, s.KeyStore, identities(t).GroupRepo,
 		healthUser("system-operator", tenancydomain.DefaultTenantID, "system_admin"))
 	health := decodeHealth(t, healthServer.get(t, adminKeysPath+"/health"))[tenancydomain.DefaultTenantID]
-	if health.Provider != "local" || health.Usage != "signing" || health.ActiveKid != rotation.Next.Kid {
-		t.Fatalf("health=%+v, want local signing key %s", health, rotation.Next.Kid)
+	if health.Provider != string(signingdomain.KeyProviderDatabase) || health.Usage != "signing" || health.ActiveKid != rotation.Next.Kid {
+		t.Fatalf("health=%+v, want database signing key %s", health, rotation.Next.Kid)
 	}
 	refused := admin.post(t, rotatePath, `{"usage":"Signing"}`)
 	if refused.Code != http.StatusBadRequest {

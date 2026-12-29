@@ -17,11 +17,12 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -43,9 +44,9 @@ type signingKeyView struct {
 
 func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signingkeys.KeyStore, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := identities(t).UserRepo
 	_ = userRepo.Save(context.Background(), actor)
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(otherRealm)
+	keyStore, err := newTenantKeyStore(t, otherTenantID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +63,7 @@ func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signin
 func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: tenantID, Roles: roles,
+		ID: rows.ID(sub), PreferredUsername: sub, TenantID: tenantID, Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -87,7 +88,7 @@ func postRotate(t *testing.T, e *echo.Echo, path string) *httptest.ResponseRecor
 }
 
 func TestAdminKeysListRequiresAdminRole(t *testing.T) {
-	plain := keyAdminUser("user_alice", "acme", []string{})
+	plain := keyAdminUser("user_alice", otherTenantID, []string{})
 	e, _, _ := newKeyAdminServer(t, plain)
 	rec := getAdminKeys(e, "/realms/acme/api/admin/v1/keys")
 	if rec.Code != http.StatusForbidden {
@@ -96,11 +97,11 @@ func TestAdminKeysListRequiresAdminRole(t *testing.T) {
 }
 
 func TestAdminKeysListReturnsAllKeys(t *testing.T) {
-	user := keyAdminUser("user_admin", "acme", []string{"admin"})
+	user := keyAdminUser("user_admin", otherTenantID, []string{"admin"})
 	e, keyStore, _ := newKeyAdminServer(t, user)
 	// acme テナントの鍵を 2 本作り JWKS 上に active+verifying を作る。
 	// KeyStore は tenant-aware なので acme の ctx で回転する。
-	acmeCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "", "")
+	acmeCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: otherTenantID}, "", "")
 	// テナントの作成で作った鍵を 1 回回し、active と verifying の 2 本にする。
 	if _, err := keyStore.Rotate(acmeCtx, time.Now().UTC(), 7*24*time.Hour); err != nil {
 		t.Fatal(err)
@@ -133,7 +134,7 @@ func TestAdminKeysListReturnsAllKeys(t *testing.T) {
 }
 
 func TestAdminKeysGetUnknownKidReturns404(t *testing.T) {
-	user := keyAdminUser("user_admin", "acme", []string{"admin"})
+	user := keyAdminUser("user_admin", otherTenantID, []string{"admin"})
 	e, _, _ := newKeyAdminServer(t, user)
 	rec := getAdminKeys(e, "/realms/acme/api/admin/v1/keys/unknown-kid")
 	if rec.Code != http.StatusNotFound {

@@ -9,12 +9,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
-
-	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -27,15 +26,15 @@ import (
 //
 //spec:covers REQ-SIGNINGKEYS-004, REQ-SIGNINGKEYS-017: JWKS は SET の鍵を含む公開対象の用途の鍵を、テナントごとに分けて返すこと。
 func TestPerTenantJwksIsolation(t *testing.T) {
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenantRepo(t)
 	for _, id := range []string{"tenant-a", "tenant-b"} {
 		if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+			ID: rows.ID(id), Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +55,7 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 		}
 		return kids
 	}
-	ownA, ownB := publishedKids("tenant-a"), publishedKids("tenant-b")
+	ownA, ownB := publishedKids(rows.ID("tenant-a")), publishedKids(rows.ID("tenant-b"))
 
 	e := newSigningKeyServer(signingKeyServer{Issuer: exampleIssuer, TenantRepo: tenants, KeyStore: keyStore})
 
