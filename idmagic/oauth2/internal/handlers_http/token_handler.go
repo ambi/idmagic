@@ -298,7 +298,8 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 			if sc != nil {
 				tag = string(sc.Type)
 			}
-			d.Emit(&oauthdomain.AccessTokenIssued{At: now, TenantID: support.RequestTenantID(c), JTI: jti, ClientID: client.ClientID, UserID: client.ClientID, Scopes: scopes, SenderConstraint: tag, AgentID: requestingAgentID})
+			// 利用者が関わらない発行なので userId は空にする。client_id を入れると利用者の操作に見える。
+			d.Emit(&oauthdomain.AccessTokenIssued{At: now, TenantID: support.RequestTenantID(c), JTI: jti, ClientID: client.ClientID, Scopes: scopes, SenderConstraint: tag, AgentID: requestingAgentID})
 			if mcpResourceServer != nil {
 				d.Emit(&oauthdomain.ResourceScopedTokenIssued{At: now, TenantID: support.RequestTenantID(c), ClientID: client.ClientID, Resource: mcpResourceServer.Resource, Scopes: scopes})
 			}

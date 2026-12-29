@@ -21,6 +21,8 @@ type wagLinkFixture struct {
 	server   string
 }
 
+const wagIndividualAgentID = "00000000-0000-4000-8000-000000000316"
+
 func newWAGLinkFixture(t *testing.T) *wagLinkFixture {
 	t.Helper()
 	f := &wagLinkFixture{wagFixture: newWAGFixture(t)}
@@ -102,11 +104,11 @@ func wagTokenClaims(t *testing.T, token string) map[string]any {
 func TestWAGResolvesTheExternalSubjectToOneAgent(t *testing.T) {
 	t.Parallel()
 	f := newWAGLinkFixture(t)
-	f.agent("one", idmdomain.AgentKindAutonomous)
+	f.agent(wagIndividualAgentID, idmdomain.AgentKindAutonomous)
 
 	f.requireRefusal("unlinked", "workload/unlinked", "invalid_grant")
 	group := f.link(wagRealm, f.provider, wagAgentID, wagEngineering())
-	individual := f.link(wagRealm, f.provider, "one", map[string]any{"subject": "workload/one"})
+	individual := f.link(wagRealm, f.provider, wagIndividualAgentID, map[string]any{"subject": "workload/one"})
 
 	first, second := wagTokenClaims(t, f.issue("first", "workload/first")), wagTokenClaims(t, f.issue("second", "workload/second"))
 	if first["agent_id"] != wagAgentID || second["agent_id"] != wagAgentID || first["sub"] == second["sub"] {
@@ -114,18 +116,18 @@ func TestWAGResolvesTheExternalSubjectToOneAgent(t *testing.T) {
 	}
 	one := wagTokenClaims(t, f.issue("one", "workload/one"))
 	basis, _ := one["wag"].(map[string]any)
-	if one["agent_id"] != "one" || one["principal_type"] != "agent" || basis["provider"] != f.provider || basis["agent_link"] != individual {
+	if one["agent_id"] != wagIndividualAgentID || one["principal_type"] != "agent" || basis["provider"] != f.provider || basis["agent_link"] != individual {
 		t.Fatalf("individual link: %v", one)
 	}
 
 	requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, wagLinksPath+"/"+individual, map[string]any{"enabled": false}), http.StatusOK)
 	f.requireRefusal("stopped", "workload/one", "invalid_grant")
-	overlapping := f.link(wagRealm, f.provider, "one", map[string]any{"claims": []map[string]string{}})
+	overlapping := f.link(wagRealm, f.provider, wagIndividualAgentID, map[string]any{"claims": []map[string]string{}})
 	f.requireRefusal("overlap", "workload/overlap", "invalid_grant")
 
 	// 片方の条件を外せば重なりはなくなり、残った条件の対応先に決まる。
 	requireWAGStatus(t, f.admin(wagRealm, http.MethodPatch, wagLinksPath+"/"+group, map[string]any{"enabled": false}), http.StatusOK)
-	if claims := wagTokenClaims(t, f.issue("remaining", "workload/remaining")); claims["agent_id"] != "one" {
+	if claims := wagTokenClaims(t, f.issue("remaining", "workload/remaining")); claims["agent_id"] != wagIndividualAgentID {
 		t.Fatalf("remaining link %s: %v", overlapping, claims)
 	}
 	reasons := f.auditReasons()
@@ -142,12 +144,12 @@ func TestWAGResolvesTheExternalSubjectToOneAgent(t *testing.T) {
 func TestWAGLinkChangesRevokeIssuedTokens(t *testing.T) {
 	t.Parallel()
 	f := newWAGLinkFixture(t)
-	f.agent("one", idmdomain.AgentKindAutonomous)
+	f.agent(wagIndividualAgentID, idmdomain.AgentKindAutonomous)
 	group := f.link(wagRealm, f.provider, wagAgentID, wagEngineering())
 
 	token := f.issue("before-individual", "workload/one")
 	f.requireActive(token, true)
-	individual := f.link(wagRealm, f.provider, "one", map[string]any{"subject": "workload/one"})
+	individual := f.link(wagRealm, f.provider, wagIndividualAgentID, map[string]any{"subject": "workload/one"})
 	f.requireActive(token, false)
 
 	token = f.issue("individual", "workload/one")
@@ -166,18 +168,18 @@ func TestWAGLinkChangesRevokeIssuedTokens(t *testing.T) {
 func TestWAGStopsWithTheLinkedAgentAndItsOwner(t *testing.T) {
 	t.Parallel()
 	for name, stop := range map[string][2]string{
-		"disabled": {http.MethodPost, "/api/admin/v1/agents/one/disable"},
-		"killed":   {http.MethodPost, "/api/admin/v1/agents/one/kill"},
-		"deleted":  {http.MethodDelete, "/api/admin/v1/agents/one"},
+		"disabled": {http.MethodPost, "/api/admin/v1/agents/" + wagIndividualAgentID + "/disable"},
+		"killed":   {http.MethodPost, "/api/admin/v1/agents/" + wagIndividualAgentID + "/kill"},
+		"deleted":  {http.MethodDelete, "/api/admin/v1/agents/" + wagIndividualAgentID},
 		"owner":    {http.MethodPost, "/api/admin/v1/users/" + stack.UserID + "/disable"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := newWAGLinkFixture(t)
-			f.agent("one", idmdomain.AgentKindAutonomous)
+			f.agent(wagIndividualAgentID, idmdomain.AgentKindAutonomous)
 			// 個別の対応先が止まっても、条件の対応先へ移らない。
 			f.link(wagRealm, f.provider, wagAgentID, wagEngineering())
-			f.link(wagRealm, f.provider, "one", map[string]any{"subject": "workload/one"})
+			f.link(wagRealm, f.provider, wagIndividualAgentID, map[string]any{"subject": "workload/one"})
 			token := f.issue("before", "workload/one")
 			f.requireActive(token, true)
 			if response := f.admin(wagRealm, stop[0], stop[1], nil); response.Code/100 != 2 {
@@ -193,8 +195,8 @@ func TestWAGStopsWithTheLinkedAgentAndItsOwner(t *testing.T) {
 func TestWAGRequiresAnActiveOwner(t *testing.T) {
 	t.Parallel()
 	f := newWAGLinkFixture(t)
-	f.agent("one", idmdomain.AgentKindAutonomous)
-	f.link(wagRealm, f.provider, "one", map[string]any{"subject": "workload/one"})
+	f.agent(wagIndividualAgentID, idmdomain.AgentKindAutonomous)
+	f.link(wagRealm, f.provider, wagIndividualAgentID, map[string]any{"subject": "workload/one"})
 	// 管理 API での無効化は所有する Agent も止めるので、所有者だけが無効な状態は保存先に直接作る。
 	owner, err := f.stack.Users.FindBySub(f.stack.RealmContext(t, wagRealm), stack.UserID)
 	if err != nil || owner == nil {
@@ -215,13 +217,14 @@ func TestWAGRequiresAnActiveOwner(t *testing.T) {
 func TestWAGAppliesTheAgentKindAndGuardrails(t *testing.T) {
 	t.Parallel()
 	f := newWAGLinkFixture(t)
-	f.agent("supervised", idmdomain.AgentKindSupervised)
-	f.agent("one", idmdomain.AgentKindAutonomous)
-	f.link(wagRealm, f.provider, "supervised", map[string]any{"subject": "workload/supervised"})
-	f.link(wagRealm, f.provider, "one", map[string]any{"subject": "workload/one"})
+	const supervisedID = "00000000-0000-4000-8000-000000000317"
+	f.agent(supervisedID, idmdomain.AgentKindSupervised)
+	f.agent(wagIndividualAgentID, idmdomain.AgentKindAutonomous)
+	f.link(wagRealm, f.provider, supervisedID, map[string]any{"subject": "workload/supervised"})
+	f.link(wagRealm, f.provider, wagIndividualAgentID, map[string]any{"subject": "workload/one"})
 	f.requireRefusal("supervised", "workload/supervised", "unauthorized_client")
 
-	policy := "/api/admin/v1/agents/one/guardrail-policy"
+	policy := "/api/admin/v1/agents/" + wagIndividualAgentID + "/guardrail-policy"
 	saved := requireWAGStatus(t, f.admin(wagRealm, http.MethodPut, policy, map[string]any{"max_token_ttl_seconds": 30, "expected_version": ""}), http.StatusOK)
 	status, body := f.present("short", "workload/one")
 	if status != http.StatusOK || body["expires_in"].(float64) > 30 {
@@ -248,7 +251,7 @@ func TestWAGAppliesTheAgentKindAndGuardrails(t *testing.T) {
 		}
 	}
 	issued := f.admin(wagRealm, http.MethodGet, "/api/admin/v1/audit-events?type=AccessTokenIssued", nil)
-	if !strings.Contains(issued.Body.String(), `"agentId":"one"`) {
+	if !strings.Contains(issued.Body.String(), `"agentId":"`+wagIndividualAgentID+`"`) {
 		t.Errorf("issuance audit does not name the agent: %s", issued.Body)
 	}
 }
@@ -258,9 +261,9 @@ func TestWAGTokenCannotBeExchanged(t *testing.T) {
 	t.Parallel()
 	f := newWAGGatewayFixture(t)
 	f.assign(t)
-	f.assignScopes(t, f.server.ID, "agent", "A1", "tools:read")
+	f.assignScopes(t, f.server.ID, "agent", fixtureAgentA1, "tools:read")
 	token := f.token(t, "exchange")
-	own := f.clientCredentials(t, agentClientID("A1"))
+	own := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	const accessTokenType = "urn:ietf:params:oauth:token-type:access_token"
 	// 理由の文で、委任の有無などの後段の判定ではなく、発行の根拠による拒否であることを確かめる。
 	descriptions := map[string]string{"subject": "The subject_token is invalid or expired.", "actor": "actor_token is invalid or revoked"}
@@ -270,7 +273,7 @@ func TestWAGTokenCannotBeExchanged(t *testing.T) {
 	} {
 		form.Set("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange")
 		form.Set("resource", agentRevocationResource)
-		if status, body := f.agentRevocationFixture.post(t, "token", agentClientID("A1"), form); status != http.StatusBadRequest || body["error"] != "invalid_grant" || body["error_description"] != descriptions[name] {
+		if status, body := f.agentRevocationFixture.post(t, "token", agentClientID(fixtureAgentA1), form); status != http.StatusBadRequest || body["error"] != "invalid_grant" || body["error_description"] != descriptions[name] {
 			t.Errorf("%s: %d %v", name, status, body)
 		}
 	}

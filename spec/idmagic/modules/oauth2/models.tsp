@@ -1713,6 +1713,7 @@ model AccessTokenIssued {
   tenantId: string;
   jti: string;
   clientId: string;
+  @doc("トークンの主体の利用者。クライアントが主体のトークンでは空にする。")
   userId: string;
   scopes: string[];
   senderConstraint: AccessTokenSenderConstraint = AccessTokenSenderConstraint.None;

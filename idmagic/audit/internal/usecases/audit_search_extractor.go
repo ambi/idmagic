@@ -87,7 +87,9 @@ func ExtractSearchAttributes(rec *auditports.AuditEventRecord) map[string][]stri
 		}
 	}
 	agentID := payloadString(rec.Payload, "agentId")
-	agentActor := agentID != "" && agentActorEventTypes[rec.Type]
+	// トークンの発行は、利用者がいないときだけ Agent が行為者である。
+	agentActor := agentID != "" && (agentActorEventTypes[rec.Type] ||
+		rec.Type == "AccessTokenIssued" && payloadString(rec.Payload, "userId") == "")
 	actorID := payloadString(rec.Payload, "actorUserId")
 	if actorID == "" {
 		if agentActor {

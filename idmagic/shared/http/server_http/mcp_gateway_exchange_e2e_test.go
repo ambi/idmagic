@@ -44,9 +44,9 @@ func newExchangeGatewayFixture(t *testing.T) *exchangeGatewayFixture {
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	f.assignEverything(t, server.ID, "agent", "A1")
+	f.assignEverything(t, server.ID, "agent", fixtureAgentA1)
 	// スコープは発行時の割当に絞られるので、割り当ててからトークンを取り直す。
-	f.token = f.resourceToken(t, agentClientID("A1"), func(request *http.Request) {
+	f.token = f.resourceToken(t, agentClientID(fixtureAgentA1), func(request *http.Request) {
 		request.Header.Set("DPoP", tpDPoPProof(t, f.agentKey, f.agentJWK, tpDPoPProofInput{htm: http.MethodPost, htu: tokenEndpoint, jti: "issue-with-everything", iat: time.Now().UTC()}))
 	})
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

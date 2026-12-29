@@ -77,6 +77,7 @@ func (f *resourceAccessFixture) seedEvaluator(t *testing.T) {
 		TenantID: tenancydomain.DefaultTenantID, ClientID: evalResourceServerClient,
 		ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 		ClientSecretHash: &secretHash, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
+		IDTokenSignedResponseAlg: "RS256", FapiProfile: oauthdomain.FapiNone,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)

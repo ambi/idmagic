@@ -26,6 +26,8 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -37,7 +39,7 @@ import (
 func TestAdminDisablingAUserClosesEveryPathToItAtOnce(t *testing.T) {
 	t.Parallel()
 	s := stack.New(t, stack.WithBrowserFlow(), stack.WithApiTokens(), stack.WithAgentRevocation())
-	agentIDs := []string{"A1", "A2"}
+	agentIDs := []string{rows.ID("cross-context-agent-1"), rows.ID("cross-context-agent-2")}
 	tokens := map[string]string{}
 	for _, agentID := range agentIDs {
 		credential := seedOwnedAgent(t, s, agentID)
@@ -52,9 +54,9 @@ func TestAdminDisablingAUserClosesEveryPathToItAtOnce(t *testing.T) {
 	}
 	adminToken, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeUsersWrite)
 
-	before := time.Now().UTC()
+	before := pgtest.Now()
 	disabled := adminUserRequest(t, s, adminToken, http.MethodPost, "/api/admin/v1/users/"+stack.UserID+"/disable")
-	after := time.Now().UTC()
+	after := pgtest.Now()
 	if disabled.Code != http.StatusNoContent {
 		t.Fatalf("disable status=%d body=%s", disabled.Code, disabled.Body.String())
 	}
@@ -103,8 +105,8 @@ func TestAdminDisablingAUserClosesEveryPathToItAtOnce(t *testing.T) {
 			revoked[e.AgentID]++
 		}
 	}
-	if len(revoked) != len(agentIDs) || revoked["A1"] != 1 || revoked["A2"] != 1 {
-		t.Fatalf("AgentAccessRevoked の Agent ごとの件数=%v、want A1 と A2 に 1 件ずつ", revoked)
+	if len(revoked) != len(agentIDs) || revoked[agentIDs[0]] != 1 || revoked[agentIDs[1]] != 1 {
+		t.Fatalf("AgentAccessRevoked の Agent ごとの件数=%v、want %v に 1 件ずつ", revoked, agentIDs)
 	}
 }
 
@@ -151,19 +153,22 @@ func TestScheduledDeletionClosesLoginAndRestoreReopensIt(t *testing.T) {
 // 鍵の所有を証明する方式でなければトークンを得られない (REQ-OAUTH2-055)。
 func seedOwnedAgent(t *testing.T, s *stack.Stack, agentID string) *testing_clientauth.PrivateKeyJWT {
 	t.Helper()
-	now := time.Now().UTC()
+	now := pgtest.Now()
 	clientID := "agent-client-" + strings.ToLower(agentID)
 	credential := testing_clientauth.NewPrivateKeyJWT(t, clientID)
-	_ = s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	if err := s.Clients.Save(t.Context(), &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID,
-		ClientType:              spec.ClientConfidential,
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS:                    credential.JWKS(),
-		Scope:                   "openid",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               now,
-	})
+		ClientType:               spec.ClientConfidential,
+		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
+		TokenEndpointAuthMethod:  oauthdomain.AuthMethodPrivateKeyJwt,
+		JWKS:                     credential.JWKS(),
+		Scope:                    "openid",
+		IDTokenSignedResponseAlg: "RS256",
+		FapiProfile:              oauthdomain.FapiNone,
+		CreatedAt:                now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatalf("seed agent client %s: %v", clientID, err)
+	}
 	if err := s.Agents.Save(context.Background(), &agentdomain.Agent{
 		ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stack.UserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,

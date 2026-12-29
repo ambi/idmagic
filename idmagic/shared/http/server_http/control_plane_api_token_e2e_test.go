@@ -23,7 +23,7 @@ func TestTenantLifecycleRefusesApiTokens(t *testing.T) {
 	s := stack.New(t, stack.WithApiTokens())
 	now := time.Now().UTC()
 	target := &tenancydomain.Tenant{
-		ID: "api-token-target", Realm: "api-token-target", Status: tenancydomain.TenantStatusActive,
+		ID: "00000000-0000-4000-8000-000000000322", Realm: "api-token-target", DisplayName: "API token target", Status: tenancydomain.TenantStatusActive,
 		EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := s.Tenants.Save(context.Background(), target); err != nil {
@@ -32,9 +32,9 @@ func TestTenantLifecycleRefusesApiTokens(t *testing.T) {
 	token, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeTenantsWrite)
 
 	for _, call := range []struct{ method, path, body string }{
-		{http.MethodPost, "/api/admin/v1/tenants/" + target.ID + "/disable", ""},
-		{http.MethodPost, "/api/admin/v1/tenants/" + target.ID + "/enable", ""},
-		{http.MethodPut, "/api/admin/v1/tenants/" + target.ID + "/endpoint-style", `{"endpoint_style":"subdomain"}`},
+		{http.MethodPost, "/api/admin/v1/tenants/" + target.Realm + "/disable", ""},
+		{http.MethodPost, "/api/admin/v1/tenants/" + target.Realm + "/enable", ""},
+		{http.MethodPut, "/api/admin/v1/tenants/" + target.Realm + "/endpoint-style", `{"endpoint_style":"subdomain"}`},
 	} {
 		request := httptest.NewRequestWithContext(t.Context(), call.method, stack.Issuer+"/realms/default"+call.path, strings.NewReader(call.body))
 		request.Header.Set("Authorization", "Bearer "+token)

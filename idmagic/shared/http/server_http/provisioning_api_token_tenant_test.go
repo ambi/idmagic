@@ -6,7 +6,6 @@ package server_http_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -44,18 +43,20 @@ func provisioningAPIRequestInRealm(t *testing.T, s *stack.Stack, realm, method, 
 func TestForeignTenantProvisioningTokenIsRejectedAsInvalid(t *testing.T) {
 	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithProvisioning())
+	const applicationID = "00000000-0000-4000-8000-000000000501"
+	const applicationPath = "/api/admin/v1/applications/" + applicationID
 	foreignRead, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeProvisioningRead)
 	foreignWrite, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeProvisioningWrite)
 
 	// テナントの接続一覧とプロビジョニングタスク一覧の参照は届かない。
 	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodGet, "/api/admin/v1/provisioning/connections", foreignRead, ""))
-	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodGet, "/api/admin/v1/applications/app-1/provisioning/tasks", foreignRead, ""))
+	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodGet, applicationPath+"/provisioning/tasks", foreignRead, ""))
 
 	// アプリケーションの接続の登録と全件再同期は届かず、接続は作られない。
-	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodPost, "/api/admin/v1/applications/app-1/provisioning", foreignWrite,
+	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodPost, applicationPath+"/provisioning", foreignWrite,
 		`{"base_url":"https://downstream.example/scim/v2","credential":{"auth_method":"bearer_token","bearer_token":"secret"}}`))
-	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodPost, "/api/admin/v1/applications/app-1/provisioning/full-resync", foreignWrite, ""))
-	connection, err := s.Provisioning.ConnectionRepo.Find(context.Background(), s.TenantID(t, "default"), "app-1")
+	assertProvisioningInvalidToken(t, provisioningAPIRequest(t, s, http.MethodPost, applicationPath+"/provisioning/full-resync", foreignWrite, ""))
+	connection, err := s.Provisioning.ConnectionRepo.Find(t.Context(), s.TenantID(t, "default"), applicationID)
 	if err != nil || connection != nil {
 		t.Fatalf("default tenant connection after foreign refusal = (%+v, %v), want none", connection, err)
 	}

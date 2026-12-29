@@ -244,6 +244,7 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 - Agent が `Active` でないか、所有者が発行の条件（[REQ-OAUTH2-046](token.md#req-oauth2-046-停止した-agent-または所有者のクライアントはどのグラントでも新しいトークンを取得できない)）を満たさない場合、OAuth2 は、`state` と発行者の識別子を含む `access_denied` を `redirect_uri` へ返し、認可コードを発行しない。
 - Agent がユーザーの代理で動く認可を拒否するとき、OAuth2 は、Agent、クライアント、ユーザー、理由を載せた `AgentDelegationDenied` を発行する。
 - Agent に束縛したクライアントへアクセストークンを発行するとき、OAuth2 は、グラントの種類によらず、`AccessTokenIssued` にユーザーと Agent の両方を載せる。
+- Agent に束縛したクライアントへ、クライアントを主体とするアクセストークンを発行するとき、OAuth2 は、`AccessTokenIssued` に Agent だけを載せ、`userId` を空にする。
 - Agent、MCP サーバーの登録、割当のどれかを読めない場合、OAuth2 は、認可コードを発行せず、許可へ退避しない。
 - Agent に束縛したクライアントにアプリケーションが関連付いている間、OAuth2 は、アプリケーションが有効であることも確かめる。
 - ユーザーが Agent に束縛したクライアントの `user_code` を承認するとき、OAuth2 は、割当を確かめずに、Agent と所有者の状態とサインインポリシーを評価する。

@@ -28,7 +28,13 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
-const agentRevocationResource = "https://mcp.agent-revocation.example/"
+const (
+	agentRevocationResource   = "https://mcp.agent-revocation.example/"
+	agentRevocationResourceID = "00000000-0000-4000-8000-000000000301"
+	fixtureAgentA1            = "00000000-0000-4000-8000-000000000311"
+	fixtureAgentB1            = "00000000-0000-4000-8000-000000000312"
+	fixtureAgentC1            = "00000000-0000-4000-8000-000000000313"
+)
 
 // agentRevocationFixture は、Agent ごとに private_key_jwt のクライアントを 1 つ束縛し、
 // client_credentials とトークン交換の両方を使えるようにした組み立てである。
@@ -49,7 +55,7 @@ func newAgentRevocationFixtureWith(t *testing.T, extra []stack.Option, agentIDs 
 	s := stack.New(t, options...)
 	now := time.Now().UTC()
 	if err := s.McpResourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: "mcp-agent-revocation", Resource: agentRevocationResource,
+		DPoPRequired: new(false), TenantID: tenancydomain.DefaultTenantID, ID: agentRevocationResourceID, Resource: agentRevocationResource,
 		Name: "agent revocation", Scopes: []string{"tools:read", "tools:write"}, State: oauthdomain.McpResourceServerActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -90,13 +96,14 @@ func (f *agentRevocationFixture) seedClient(t *testing.T, agentID string) {
 	f.credentials[clientID] = credential
 	if err := f.s.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: clientID,
-		ClientType:              spec.ClientConfidential,
-		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials, spec.GrantTokenExchange},
-		TokenEndpointAuthMethod: oauthdomain.AuthMethodPrivateKeyJwt,
-		JWKS:                    credential.JWKS(),
-		Scope:                   "tools:read",
-		FapiProfile:             oauthdomain.FapiNone,
-		CreatedAt:               now,
+		ClientType:               spec.ClientConfidential,
+		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials, spec.GrantTokenExchange},
+		TokenEndpointAuthMethod:  oauthdomain.AuthMethodPrivateKeyJwt,
+		JWKS:                     credential.JWKS(),
+		Scope:                    "tools:read",
+		IDTokenSignedResponseAlg: "RS256",
+		FapiProfile:              oauthdomain.FapiNone,
+		CreatedAt:                now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -218,11 +225,11 @@ func (f *agentRevocationFixture) requireInactive(t *testing.T, what, token strin
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 束縛を残した強制終了の対照
 func TestAgentKillWithBindingKeptRevokesIssuedToken(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1")
-	token := f.clientCredentials(t, agentClientID("A1"))
+	f := newAgentRevocationFixture(t, fixtureAgentA1)
+	token := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	f.requireActive(t, "A1 のトークン", token)
 
-	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+	f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/kill", nil)
 
 	f.requireInactive(t, "強制終了した A1 のトークン", token)
 }
@@ -233,11 +240,11 @@ func TestAgentKillWithBindingKeptRevokesIssuedToken(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 束縛の解除
 func TestUnbindingAgentCredentialRevokesIssuedToken(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1")
-	token := f.clientCredentials(t, agentClientID("A1"))
+	f := newAgentRevocationFixture(t, fixtureAgentA1)
+	token := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	f.requireActive(t, "A1 のトークン", token)
 
-	f.unbind(t, "A1", agentClientID("A1"))
+	f.unbind(t, fixtureAgentA1, agentClientID(fixtureAgentA1))
 
 	f.requireInactive(t, "束縛を解除した A1 のトークン", token)
 }
@@ -248,14 +255,14 @@ func TestUnbindingAgentCredentialRevokesIssuedToken(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 別の Agent への再束縛
 func TestRebindingCredentialKeepsPreviousAgentRevocation(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1")
-	f.seedAgent(t, "B1")
-	clientID := agentClientID("A1")
+	f := newAgentRevocationFixture(t, fixtureAgentA1)
+	f.seedAgent(t, fixtureAgentB1)
+	clientID := agentClientID(fixtureAgentA1)
 	before := f.clientCredentials(t, clientID)
 	f.requireActive(t, "A1 のもとで発行したトークン", before)
 
-	f.unbind(t, "A1", clientID)
-	f.bind(t, "B1", clientID)
+	f.unbind(t, fixtureAgentA1, clientID)
+	f.bind(t, fixtureAgentB1, clientID)
 	after := f.clientCredentials(t, clientID)
 
 	f.requireInactive(t, "A1 から外したクライアントの、解除前のトークン", before)
@@ -267,11 +274,11 @@ func TestRebindingCredentialKeepsPreviousAgentRevocation(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: Agent の削除
 func TestDeletingAgentRevokesIssuedToken(t *testing.T) {
 	t.Parallel()
-	f := newAgentRevocationFixture(t, "A1")
-	token := f.clientCredentials(t, agentClientID("A1"))
+	f := newAgentRevocationFixture(t, fixtureAgentA1)
+	token := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	f.requireActive(t, "A1 のトークン", token)
 
-	f.admin(t, http.MethodDelete, "/api/admin/v1/agents/A1", nil)
+	f.admin(t, http.MethodDelete, "/api/admin/v1/agents/"+fixtureAgentA1, nil)
 
 	f.requireInactive(t, "削除した A1 のトークン", token)
 }
@@ -282,7 +289,7 @@ func newAssignedAgentsFixture(t *testing.T, agentIDs ...string) *resourceAccessF
 	t.Helper()
 	f := newResourceAccessFixture(t, agentIDs...)
 	for _, agentID := range agentIDs {
-		f.assignEverything(t, "mcp-agent-revocation", "agent", agentID)
+		f.assignEverything(t, agentRevocationResourceID, "agent", agentID)
 	}
 	return f
 }
@@ -293,12 +300,12 @@ func newAssignedAgentsFixture(t *testing.T, agentIDs ...string) *resourceAccessF
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 委譲の subject の停止
 func TestStoppingSubjectAgentRevokesExchangedToken(t *testing.T) {
 	t.Parallel()
-	f := newAssignedAgentsFixture(t, "A1", "B1")
-	subject := f.clientCredentials(t, agentClientID("A1"))
-	exchanged := f.mustExchange(t, agentClientID("B1"), subject)
+	f := newAssignedAgentsFixture(t, fixtureAgentA1, fixtureAgentB1)
+	subject := f.clientCredentials(t, agentClientID(fixtureAgentA1))
+	exchanged := f.mustExchange(t, agentClientID(fixtureAgentB1), subject)
 	f.requireActive(t, "B1 が交換したトークン", exchanged)
 
-	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/disable", nil)
+	f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/disable", nil)
 
 	f.requireInactive(t, "subject の A1 を止めた後の交換済みトークン", exchanged)
 }
@@ -308,13 +315,13 @@ func TestStoppingSubjectAgentRevokesExchangedToken(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-001, REQ-OAUTH2-012: 委譲の中間の停止
 func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
 	t.Parallel()
-	f := newAssignedAgentsFixture(t, "A1", "B1", "C1")
-	subject := f.clientCredentials(t, agentClientID("A1"))
-	viaB := f.mustExchange(t, agentClientID("B1"), subject)
-	viaC := f.mustExchange(t, agentClientID("C1"), viaB)
+	f := newAssignedAgentsFixture(t, fixtureAgentA1, fixtureAgentB1, fixtureAgentC1)
+	subject := f.clientCredentials(t, agentClientID(fixtureAgentA1))
+	viaB := f.mustExchange(t, agentClientID(fixtureAgentB1), subject)
+	viaC := f.mustExchange(t, agentClientID(fixtureAgentC1), viaB)
 	f.requireActive(t, "C1 が交換したトークン", viaC)
 
-	f.admin(t, http.MethodPost, "/api/admin/v1/agents/B1/disable", nil)
+	f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentB1+"/disable", nil)
 
 	f.requireInactive(t, "中間の B1 を止めた後の C1 のトークン", viaC)
 	f.requireActive(t, "連鎖に B1 を含まない A1 のトークン", subject)
@@ -325,11 +332,11 @@ func TestStoppingIntermediateAgentRevokesDelegatedToken(t *testing.T) {
 //spec:covers RFC8693-SUBJECT-TOKEN: イントロスペクションの失効判定を通らない subject_token
 func TestTokenExchangeRejectsSubjectTokenOfAKilledAgent(t *testing.T) {
 	t.Parallel()
-	f := newAssignedAgentsFixture(t, "A1", "B1")
-	subject := f.clientCredentials(t, agentClientID("A1"))
-	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+	f := newAssignedAgentsFixture(t, fixtureAgentA1, fixtureAgentB1)
+	subject := f.clientCredentials(t, agentClientID(fixtureAgentA1))
+	f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/kill", nil)
 
-	status, body := f.exchange(t, agentClientID("B1"), subject)
+	status, body := f.exchange(t, agentClientID(fixtureAgentB1), subject)
 
 	if status != http.StatusBadRequest || body["error"] != "invalid_grant" {
 		t.Fatalf("status=%d body=%v、want 400 invalid_grant", status, body)

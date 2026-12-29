@@ -11,14 +11,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func get(t *testing.T, s *stack.Stack, path string) *httptest.ResponseRecorder {
 	t.Helper()

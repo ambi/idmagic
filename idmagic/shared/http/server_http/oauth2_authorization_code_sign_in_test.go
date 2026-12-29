@@ -9,6 +9,7 @@ package server_http_test
 
 import (
 	"net/http"
+	"net/url"
 	"testing"
 
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
@@ -42,4 +43,16 @@ func TestAuthorizationCodeFlowIssuesTheDeclaredTokensAndRecords(t *testing.T) {
 	s.Events.AssertEmitted(t,
 		"UserAuthenticated", "AuthorizationCodeIssued", "AuthorizationCodeRedeemed",
 		"AccessTokenIssued", "RefreshTokenIssued")
+
+	original, _ := body["refresh_token"].(string)
+	status, refreshed := browser.PostToken(t, url.Values{
+		"grant_type": {"refresh_token"}, "refresh_token": {original},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("リフレッシュトークンの更新 status=%d body=%v", status, refreshed)
+	}
+	if rotated, _ := refreshed["refresh_token"].(string); rotated == "" || rotated == original {
+		t.Fatal("更新後のリフレッシュトークンが返っていない")
+	}
+	s.Events.AssertEmitted(t, "RefreshTokenRotated")
 }

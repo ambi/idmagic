@@ -8,14 +8,14 @@ import (
 func TestGatewayToolListFollowsTokenScopes(t *testing.T) {
 	t.Parallel()
 	f := newUnassignedMcpGatewayFixture(t)
-	f.assignScopes(t, f.serverID, "agent", "A1", "tools:read")
-	token := f.resourceToken(t, agentClientID("A1"), nil)
+	f.assignScopes(t, f.serverID, "agent", fixtureAgentA1, "tools:read")
+	token := f.resourceToken(t, agentClientID(fixtureAgentA1), nil)
 	session := f.connect(t, token)
 	result, err := session.ListTools(t.Context(), nil)
 	if err != nil || len(result.Tools) != 1 || result.Tools[0].Name != "read_document" {
 		t.Fatalf("list=%+v err=%v", result, err)
 	}
-	f.unassign(t, f.serverID, "agent", "A1")
+	f.unassign(t, f.serverID, "agent", fixtureAgentA1)
 	if result, err := session.ListTools(t.Context(), nil); err != nil || len(result.Tools) != 1 {
 		t.Fatalf("発行済みのトークンのスコープ: %v %v", result, err)
 	}

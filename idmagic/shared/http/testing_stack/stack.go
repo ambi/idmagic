@@ -47,6 +47,7 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
@@ -55,6 +56,7 @@ import (
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/datakeys"
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
+	idempotencypg "github.com/ambi/idmagic/idmagic/shared/idempotency/db_postgres"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
@@ -77,6 +79,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/provisioning"
 
 	"github.com/ambi/idmagic/idmagic/saml"
+	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
 
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
@@ -84,6 +87,8 @@ import (
 	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 
@@ -106,10 +111,9 @@ import (
 // またぐ観測が 1 行で書けるようにしてある。
 const (
 	Issuer      = "https://idp.example"
-	AdminUserID = "admin-1"
-	UserID      = "user-1"
-	// OtherRealm はレルム越えの提示を観測するための 2 つ目のテナント。id と realm は
-	// 同じ文字列にしてある。
+	AdminUserID = "00000000-0000-4000-8000-000000000101"
+	UserID      = "00000000-0000-4000-8000-000000000102"
+	// OtherRealm はレルム越えの提示を観測するための 2 つ目のテナントのレルム。
 	OtherRealm = "acme"
 
 	// ResourceServerClientID と ResourceServerSecret は、WithOAuth2Clients が両テナントへ
@@ -140,6 +144,7 @@ type EventLog = testing_http.EventLog
 // 保存先を公開するのは、拒否が防いだ効果を読み直すためである。nil のままの field は
 // その option を渡していないことを意味する。
 type Stack struct {
+	DB                   postgres.DB
 	Idempotency          *idempotency.Ledger
 	Echo                 *echo.Echo
 	Events               *EventLog
@@ -175,7 +180,7 @@ type Stack struct {
 	// 「保存されたか」を応答ではなく保存先で読み直せるように配る。
 	AppSignInPolicies   policyports.SignInPolicyRepository
 	DefaultSignInPolicy policyports.DefaultSignInPolicyRepository
-	SamlSPs             saml.ServiceProviderRepository
+	SamlSPs             samlports.SamlServiceProviderRepository
 	WsFedRPs            wsfedports.WsFedRelyingPartyRepository
 	Sessions            *authentication.SessionManager
 	// SessionStore は Sessions の保管先。サインアウトの具体例は「サーバー側の
@@ -190,7 +195,8 @@ type Stack struct {
 	// AuditEvents は WithAudit が配る監査の保存先である。
 	AuditEvents auditports.AuditEventRepository
 
-	apiTokens *apitoken.Service
+	apiTokens    *apitoken.Service
+	otherAdminID string
 	// owner は New を呼んだテストである。HTTP サーバーの後始末はここへ登録する。
 	// Browser を呼んだ subtest へ登録すると、その subtest が終わった時点でサーバーが
 	// 閉じ、同じスタックを使う次の subtest が接続できなくなる。
@@ -202,9 +208,32 @@ type Stack struct {
 type Option func(*builder)
 
 type builder struct {
-	t     *testing.T
-	deps  httpadapter.Deps
-	stack *Stack
+	t             *testing.T
+	deps          httpadapter.Deps
+	stack         *Stack
+	db            postgres.DB
+	otherTenantID string
+}
+
+func (b *builder) oauthStores() oauth2.Module {
+	if b.db != nil {
+		return oauth2.NewPostgresModule(b.db)
+	}
+	return oauth2.NewMemoryModule()
+}
+
+func (b *builder) authnStores() authentication.Module {
+	if b.db != nil {
+		return authentication.NewPostgresModule(b.db, b.deps.DataKeys.FieldCipher(), idmanagement.UserWriterInTx)
+	}
+	return authentication.NewMemoryModule(b.stack.Users)
+}
+
+func (b *builder) fixtureClientID(tenantID, clientID string) string {
+	if b.db != nil && tenantID == b.otherTenantID {
+		return clientID + "-" + OtherRealm
+	}
+	return clientID
 }
 
 // WithOAuth2ClientRepository は、外部 CIMD を含む実物の解決器を正式な HTTP 入口へ接続する。
@@ -230,25 +259,30 @@ func WithClientMetadataDocuments(client *http.Client) Option {
 // 拒否が防いだ効果は resource ごとに読み直す必要がある。
 func WithOAuth2Clients() Option {
 	return func(b *builder) {
-		b.stack.Clients = oauth2.NewMemoryModule().ClientRepo
-		b.stack.AuthzDetailTypes = oauth2.NewMemoryModule().AuthzDetailTypeRepo
-		mcp := oauth2.NewMemoryModule()
-		b.stack.McpResourceServers = mcp.McpResourceServerRepo
+		stores := b.oauthStores()
+		b.stack.Clients = stores.ClientRepo
+		b.stack.AuthzDetailTypes = stores.AuthzDetailTypeRepo
+		b.stack.McpResourceServers = stores.McpResourceServerRepo
 		secretHash := oauthdomain.HashClientSecret(ResourceServerSecret)
-		for _, tenantID := range []string{tenancydomain.DefaultTenantID, OtherRealm} {
-			_ = b.stack.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-				TenantID: tenantID, ClientID: ResourceServerClientID, ClientSecretHash: &secretHash,
-				ClientType:              spec.ClientConfidential,
-				TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-				GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-				CreatedAt:               time.Now().UTC(),
-			})
+		now := pgtest.Now()
+		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
+			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
+				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, ResourceServerClientID), ClientSecretHash: &secretHash,
+				ClientType:               spec.ClientConfidential,
+				TokenEndpointAuthMethod:  oauthdomain.AuthMethodClientSecretBasic,
+				GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
+				IDTokenSignedResponseAlg: signingdomain.SigAlgRS256,
+				FapiProfile:              oauthdomain.FapiNone,
+				CreatedAt:                now, UpdatedAt: now,
+			}); err != nil {
+				b.t.Fatalf("seed resource server client for %s: %v", tenantID, err)
+			}
 		}
 		b.deps.OAuth2.ClientRepo = b.stack.Clients
 		b.deps.OAuth2.AuthzDetailTypeRepo = b.stack.AuthzDetailTypes
 		b.deps.OAuth2.McpResourceServerRepo = b.stack.McpResourceServers
-		b.deps.OAuth2.AgentGuardrailPolicies = oauth2.NewMemoryModule().AgentGuardrailPolicies
-		b.stack.ApprovalRequests = oauth2.NewMemoryModule().ApprovalRequestStore
+		b.deps.OAuth2.AgentGuardrailPolicies = stores.AgentGuardrailPolicies
+		b.stack.ApprovalRequests = stores.ApprovalRequestStore
 		b.deps.OAuth2.ApprovalRequestStore = b.stack.ApprovalRequests
 	}
 }
@@ -261,12 +295,13 @@ func WithAuthorizationCodeFlow() Option {
 		if b.stack.Clients == nil {
 			WithOAuth2Clients()(b)
 		}
+		stores := b.oauthStores()
 		if b.stack.Consents == nil {
-			b.stack.Consents = oauth2.NewMemoryModule().ConsentRepo
+			b.stack.Consents = stores.ConsentRepo
 			b.deps.OAuth2.ConsentRepo = b.stack.Consents
 		}
-		b.stack.Codes = oauth2.NewMemoryModule().CodeStore
-		authn := authentication.NewMemoryModule(b.stack.Users)
+		b.stack.Codes = stores.CodeStore
+		authn := b.authnStores()
 		b.stack.MfaFactors = authn.MfaFactorRepo
 		b.deps.Authentication.MfaFactorRepo = authn.MfaFactorRepo
 		b.deps.Authentication.UserRiskRepo = authn.UserRiskRepo
@@ -274,9 +309,9 @@ func WithAuthorizationCodeFlow() Option {
 		b.deps.Authentication.PasswordHistoryRepo = authn.PasswordHistoryRepo
 		b.stack.SessionStore = authn.SessionStore
 		b.stack.Sessions = authn.NewSessionManager()
-		b.deps.OAuth2.RequestStore = oauth2.NewMemoryModule().RequestStore
+		b.deps.OAuth2.RequestStore = stores.RequestStore
 		b.deps.OAuth2.CodeStore = b.stack.Codes
-		b.stack.PAR = oauth2.NewMemoryModule().PARStore
+		b.stack.PAR = stores.PARStore
 		b.deps.OAuth2.PARStore = b.stack.PAR
 		b.deps.SessionManager = b.stack.Sessions
 		b.deps.AuthnResolver = b.stack.Sessions
@@ -293,7 +328,7 @@ func WithDeviceAuthorization() Option {
 		if b.stack.Refresh == nil {
 			WithTokenIssuance()(b)
 		}
-		b.stack.DeviceCodes = oauth2.NewMemoryModule().DeviceCodeStore
+		b.stack.DeviceCodes = b.oauthStores().DeviceCodeStore
 		b.deps.OAuth2.DeviceCodeStore = b.stack.DeviceCodes
 	}
 }
@@ -302,11 +337,12 @@ func WithDeviceAuthorization() Option {
 // 失効リスト、DPoP のリプレイ記録である。署名鍵と署名器は基盤が常に持つ。
 func WithTokenIssuance() Option {
 	return func(b *builder) {
-		b.stack.Refresh = oauth2.NewMemoryModule().RefreshStore
+		stores := b.oauthStores()
+		b.stack.Refresh = stores.RefreshStore
 		b.deps.OAuth2.RefreshStore = b.stack.Refresh
-		b.deps.OAuth2.AccessTokenDenylist = oauth2.NewMemoryModule().AccessTokenDenylist
-		b.deps.OAuth2.DpopReplayStore = oauth2.NewMemoryModule().DpopReplayStore
-		b.deps.OAuth2.ClientAssertionReplayStore = oauth2.NewMemoryModule().ClientAssertionReplayStore
+		b.deps.OAuth2.AccessTokenDenylist = stores.AccessTokenDenylist
+		b.deps.OAuth2.DpopReplayStore = stores.DpopReplayStore
+		b.deps.OAuth2.ClientAssertionReplayStore = stores.ClientAssertionReplayStore
 	}
 }
 
@@ -325,9 +361,10 @@ func WithBrowserFlow() Option {
 			WithTokenIssuance()(b)
 		}
 		secretHash := oauthdomain.HashClientSecret(BrowserClientSecret)
-		for _, tenantID := range []string{tenancydomain.DefaultTenantID, OtherRealm} {
-			_ = b.stack.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-				TenantID: tenantID, ClientID: BrowserClientID, ClientSecretHash: &secretHash,
+		now := pgtest.Now()
+		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
+			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
+				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, BrowserClientID), ClientSecretHash: &secretHash,
 				ClientType:   spec.ClientConfidential,
 				RedirectURIs: []string{BrowserRedirectURI},
 				GrantTypes: []spec.GrantType{
@@ -341,20 +378,25 @@ func WithBrowserFlow() Option {
 				Scope:                    "openid profile email offline_access account:read account:write",
 				IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 				FapiProfile:              oauthdomain.FapiNone,
-				CreatedAt:                time.Now().UTC(),
-			})
+				CreatedAt:                now,
+				UpdatedAt:                now,
+			}); err != nil {
+				b.t.Fatalf("seed browser client for %s: %v", tenantID, err)
+			}
 		}
 		hasher := testingpasswords.NewHasher()
 		hash, err := hasher.Hash(UserPassword)
 		if err != nil {
 			b.t.Fatalf("seed password: %v", err)
 		}
-		user, err := b.stack.Users.FindBySub(context.Background(), UserID)
+		user, err := b.stack.Users.FindBySub(b.t.Context(), UserID)
 		if err != nil || user == nil {
 			b.t.Fatalf("seed user %s: user=%v err=%v", UserID, user, err)
 		}
 		user.PasswordHash = hash
-		_ = b.stack.Users.Save(context.Background(), user)
+		if err := b.stack.Users.Save(b.t.Context(), user); err != nil {
+			b.t.Fatalf("save browser user %s: %v", UserID, err)
+		}
 	}
 }
 
@@ -365,13 +407,13 @@ func WithCrossAppAccess() Option {
 		if b.stack.Sessions == nil {
 			WithBrowserFlow()(b)
 		}
-		memory := oauth2.NewMemoryModule()
-		b.stack.CrossAppAccessPolicies = memory.CrossAppAccessPolicies
-		b.deps.OAuth2.CrossAppAccessPolicies = memory.CrossAppAccessPolicies
-		b.deps.OAuth2.IDJAGReplayStore = memory.IDJAGReplayStore
+		stores := b.oauthStores()
+		b.stack.CrossAppAccessPolicies = stores.CrossAppAccessPolicies
+		b.deps.OAuth2.CrossAppAccessPolicies = stores.CrossAppAccessPolicies
+		b.deps.OAuth2.IDJAGReplayStore = stores.IDJAGReplayStore
 		b.deps.OAuth2.IDJAGSigner = b.stack.Signer
 		b.deps.OAuth2.IDTokenAssertionVerifier = b.stack.Signer
-		federation := authentication.NewMemoryModule(b.stack.Users)
+		federation := b.authnStores()
 		b.deps.Authentication.FederationConnectionRepo = federation.FederationConnectionRepo
 		b.deps.Authentication.FederationIdentityRepo = federation.FederationIdentityRepo
 		b.stack.Federation = federation
@@ -399,7 +441,7 @@ func WithCrossAppAccess() Option {
 // 通ることで示す。
 func WithLoginThrottle(accountFailures, ipFailures int) Option {
 	return func(b *builder) {
-		b.deps.Authentication.LoginAttemptThrottle = authentication.NewMemoryModule(b.stack.Users).NewLoginAttemptThrottle(
+		b.deps.Authentication.LoginAttemptThrottle = b.authnStores().NewLoginAttemptThrottle(
 			sessionports.LoginThrottleConfigs{
 				Account: sessionports.LoginThrottleConfig{
 					MaxFailures: accountFailures, WindowSeconds: 900, LockoutSeconds: 900,
@@ -462,15 +504,22 @@ func WithRateLimiter(limiter rlports.RateLimiter) Option {
 	return func(b *builder) { b.deps.RateLimiter = limiter }
 }
 
-// WithIdempotency は本番と同じ DEK の暗号化を、メモリの受付記録へ結ぶ。
+// WithIdempotency は本番と同じ DEK の暗号化を受付記録へ結ぶ。
 func WithIdempotency() Option {
 	return func(b *builder) {
-		provider, err := cleartexttest.NewMasterKeyProvider()
-		if err != nil {
-			b.t.Fatal(err)
+		keys := b.deps.DataKeys
+		var store idempotency.Store
+		if b.db != nil {
+			store = &idempotencypg.Store{Pool: b.db}
+		} else {
+			provider, err := cleartexttest.NewMasterKeyProvider()
+			if err != nil {
+				b.t.Fatal(err)
+			}
+			keys = datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(provider))
+			store = idempotency.NewMemoryStore()
 		}
-		keys := datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(provider))
-		ledger := idempotency.New(idempotency.NewMemoryStore(), keys.FieldCipher())
+		ledger := idempotency.New(store, keys.FieldCipher())
 		keys.Migrators.Register("http_idempotency_response", ledger)
 		b.deps.DataKeys, b.deps.Idempotency = keys, ledger
 		b.stack.Idempotency = ledger
@@ -486,7 +535,12 @@ func WithIdempotency() Option {
 // 有効に見える。入口を通すことに意味があるのは、入口の組み立てが製品と同じときだけである。
 func WithApiTokens() Option {
 	return func(b *builder) {
-		repo := apitoken.NewRepository()
+		var repo apitokenports.Repository
+		if b.db != nil {
+			repo = apitoken.NewPostgresModule(b.db).Repo
+		} else {
+			repo = apitoken.NewRepository()
+		}
 		b.stack.ApiTokens = repo
 		b.stack.apiTokens = apitoken.New(repo,
 			apitoken.WithTokenIssuer(b.stack.Signer),
@@ -503,8 +557,13 @@ func WithApiTokens() Option {
 func WithSCIM() Option {
 	return func(b *builder) {
 		WithApiTokens()(b)
-		b.deps.Sourcing = sourcing.NewMemoryModule()
-		b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+		if b.db == nil {
+			b.deps.Sourcing = sourcing.NewMemoryModule()
+			b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+		} else {
+			b.deps.Sourcing = sourcing.NewPostgresModule(b.db)
+			b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(b.db)
+		}
 		b.stack.Quotas = b.deps.Tenancy.QuotaRepo
 		b.stack.SCIMReferences = b.deps.Sourcing.ScimRepo
 	}
@@ -514,7 +573,7 @@ func WithSCIM() Option {
 func WithAccountApi() Option {
 	return func(b *builder) {
 		if b.stack.Consents == nil {
-			b.stack.Consents = oauth2.NewMemoryModule().ConsentRepo
+			b.stack.Consents = b.oauthStores().ConsentRepo
 			b.deps.OAuth2.ConsentRepo = b.stack.Consents
 		}
 	}
@@ -528,10 +587,17 @@ func WithAccountApi() Option {
 // 発行済みトークンを無効と判定する。エポックの保存先が nil だと反応器は何もしない。
 func WithAgentRevocation() Option {
 	return func(b *builder) {
-		idmModule := idmanagement.NewMemoryModule()
+		var idmModule idmanagement.Module
+		if b.db != nil {
+			idmModule = idmanagement.NewPostgresModule(b.db)
+			b.stack.WorkloadIdentity = workloadidentity.NewPostgresModule(b.db)
+			b.stack.SharedSignals = sharedsignals.NewPostgresModule(b.db)
+		} else {
+			idmModule = idmanagement.NewMemoryModule()
+			b.stack.WorkloadIdentity = workloadidentity.NewMemoryModule()
+			b.stack.SharedSignals = sharedsignals.NewMemoryModule()
+		}
 		b.stack.Agents = idmModule.AgentRepo
-		b.stack.WorkloadIdentity = workloadidentity.NewMemoryModule()
-		b.stack.SharedSignals = sharedsignals.NewMemoryModule()
 		b.stack.RevocationEpochs = b.stack.SharedSignals.RevocationEpochRepo
 		b.stack.UserRevocationEpochs = b.stack.SharedSignals.UserRevocationEpochRepo
 		b.deps.IdManagement.AgentRepo = b.stack.Agents
@@ -552,11 +618,19 @@ func WithWAGRemoteKeys(keys workloadidentity.WAGRemoteKeys) Option {
 // WithAccessControl は関係タプルの保存先と、製品のローカル評価器を配線する。
 func WithAccessControl() Option {
 	return func(b *builder) {
-		b.deps.AccessControl = accesscontrol.NewMemoryModule()
+		if b.db == nil {
+			b.deps.AccessControl = accesscontrol.NewMemoryModule()
+		} else {
+			b.deps.AccessControl = accesscontrol.NewPostgresModule(b.db)
+		}
 		b.deps.OAuth2.Authorizer = authorizationlocal.Local{}
 		// 割当を読む Agent の代理の判定は、サインインポリシーも読む (REQ-OAUTH2-142)。
 		if b.deps.SignInPolicy.AgentRepo == nil {
-			b.deps.SignInPolicy = signinpolicy.NewMemoryModule()
+			if b.db == nil {
+				b.deps.SignInPolicy = signinpolicy.NewMemoryModule()
+			} else {
+				b.deps.SignInPolicy = signinpolicy.NewPostgresModule(b.db)
+			}
 		}
 	}
 }
@@ -567,7 +641,12 @@ func WithAccessControl() Option {
 // この追記が無いと何も記録されていない状態しか観測できない。
 func WithAudit() Option {
 	return func(b *builder) {
-		module := audit.NewMemoryModule(10_000)
+		var module audit.Module
+		if b.db == nil {
+			module = audit.NewMemoryModule(10_000)
+		} else {
+			module = audit.NewPostgresModule(b.db)
+		}
 		b.stack.AuditEvents = module.AuditEventRepo
 		b.deps.Audit = module
 		record := b.deps.Emit
@@ -591,8 +670,27 @@ func WithAudit() Option {
 // WithApplicationApi は Application の admin / account API と、拒否後に読み直す保存先を配線する。
 func WithApplicationApi() Option {
 	return func(b *builder) {
-		module := application.NewMemoryModule()
-		policies := signinpolicy.NewMemoryModule()
+		var module application.Module
+		var policies signinpolicy.Module
+		if b.db == nil {
+			module = application.NewMemoryModule()
+			policies = signinpolicy.NewMemoryModule()
+		} else {
+			module = application.NewPostgresModule(b.db, application.ProtocolLinkers{
+				OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
+				PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
+				CreateEntra:          wsfederation.CreateEntraInTx,
+				QuotaInTx:            tenancy.QuotaRepositoryInTx,
+				DeleteOIDC: func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error) {
+					count, err := oauth2.PrepareApplicationDeletionInTx(ctx, tx, tenantID, clientID)
+					if err != nil {
+						return 0, err
+					}
+					return count, idmanagement.DeleteClientBindingsInTx(ctx, tx, tenantID, clientID)
+				},
+			})
+			policies = signinpolicy.NewPostgresModule(b.db)
+		}
 		b.stack.Applications = module.Repo
 		b.stack.ApplicationAssignments = module.AssignmentRepo
 		b.stack.ApplicationOrderings = module.OrderingRepo
@@ -611,7 +709,11 @@ func WithProvisioning() Option {
 		if b.stack.ApplicationAssignments == nil {
 			WithApplicationApi()(b)
 		}
-		b.stack.Provisioning = provisioning.NewMemoryModule()
+		if b.db == nil {
+			b.stack.Provisioning = provisioning.NewMemoryModule()
+		} else {
+			b.stack.Provisioning = provisioning.NewPostgresModule(b.db)
+		}
 		b.deps.Provisioning = b.stack.Provisioning
 	}
 }
@@ -634,11 +736,12 @@ func WithAdmissionBudget(budget support.AdmissionBudget) Option {
 // WithSaml は SAML の保存先と管理 API を配線する。
 func WithSaml() Option {
 	return func(b *builder) {
-		b.stack.SamlSPs = saml.NewSamlServiceProviderRepository()
-		b.deps.Saml = saml.Module{
-			SPRepo: b.stack.SamlSPs, ProfileRepo: b.stack.SamlSPs,
-			ReplayStore: saml.NewAuthnRequestReplayStore(),
+		if b.db == nil {
+			b.deps.Saml = saml.NewMemoryModule()
+		} else {
+			b.deps.Saml = saml.NewPostgresModule(b.db)
 		}
+		b.stack.SamlSPs = b.deps.Saml.SPRepo
 		b.deps.FederationSigner = signingkeys.Module{KeyStore: b.stack.KeyStore}.FederationSigner()
 	}
 }
@@ -647,18 +750,27 @@ func WithSaml() Option {
 // サインアウトはその RP を名指しで呼ぶので、登録が無いと入口そのものが無い。
 func WithWsFederation() Option {
 	return func(b *builder) {
-		b.deps.WsFederation = wsfederation.NewMemoryModule()
+		if b.db == nil {
+			b.deps.WsFederation = wsfederation.NewMemoryModule()
+		} else {
+			b.deps.WsFederation = wsfederation.NewPostgresModule(b.db)
+		}
 		b.stack.WsFedRPs = b.deps.WsFederation.RPRepo
-		_ = b.stack.WsFedRPs.Save(context.Background(), &wsfeddomain.WsFedRelyingParty{
-			Wtrealm:   WsFedRealm,
-			ReplyURLs: []string{WsFedReplyURL},
+		now := pgtest.Now()
+		if err := b.stack.WsFedRPs.Save(b.t.Context(), &wsfeddomain.WsFedRelyingParty{
+			TenantID: tenancydomain.DefaultTenantID,
+			Wtrealm:  WsFedRealm, ReplyURLs: []string{WsFedReplyURL},
+			TokenType: wsfeddomain.TokenTypeSAML11,
+			CreatedAt: now, UpdatedAt: now,
 			ClaimPolicy: claimdomain.ClaimMappingPolicy{
 				NameID: claimdomain.NameIdConfiguration{
 					Format:          "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
 					SourceAttribute: "user_id",
 				},
 			},
-		})
+		}); err != nil {
+			b.t.Fatalf("seed WS-Federation relying party: %v", err)
+		}
 		if b.deps.FederationSigner == nil {
 			b.deps.FederationSigner = signingkeys.Module{KeyStore: b.stack.KeyStore}.FederationSigner()
 		}
@@ -669,58 +781,91 @@ func WithWsFederation() Option {
 //
 // 基盤が常に持つのはテナント、利用者、署名鍵、署名器、そして `Register` である。
 // この 5 つはどの入口も前提にしていて、外しても呼び出し側が同じものを建て直すだけになる。
+// スタックごとに PostgreSQL のデータベースを用意し、同じパッケージのテストから分離する。
 func New(t *testing.T, options ...Option) *Stack {
 	t.Helper()
-	created := time.Now().UTC()
+	return newStack(t, pgtest.NewDatabase(t), options...)
+}
+
+func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
+	t.Helper()
+	ctx := t.Context()
+	created := pgtest.Now()
 
 	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	var tenants tenantports.TenantRepository
+	var idmModule idmanagement.Module
+	var dataKeys datakeys.Module
+	otherTenantID := OtherRealm
+	if db == nil {
+		tenants = tenancy.NewMemoryModule().TenantRepo
+		idmModule = idmanagement.NewMemoryModule()
+	} else {
+		tenants = tenancy.NewPostgresModule(db).TenantRepo
+		idmModule = idmanagement.NewPostgresModule(db)
+		otherTenantID = "00000000-0000-4000-8000-000000000103"
+		provider, err := cleartexttest.NewMasterKeyProvider()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dataKeys, err = datakeys.NewPostgresModule(ctx, db, envelope_crypto.NewTinkEnvelopeCrypto(provider))
+		if err != nil {
+			t.Fatalf("compose data keys: %v", err)
+		}
+	}
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-			DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created,
+			DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 		{
-			ID: OtherRealm, Realm: OtherRealm,
-			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created,
+			ID: otherTenantID, Realm: OtherRealm,
+			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := tenants.Save(ctx, tenant); err != nil {
 			t.Fatalf("seed tenant %s: %v", tenant.Realm, err)
 		}
 		// 本番のテナントの作成と同じ SigningKeys の操作で、テナントの鍵の集合を始める。
-		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenant.ID, created); err != nil {
+		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(ctx, tenant.ID, created); err != nil {
 			t.Fatalf("seed tenant %s keys: %v", tenant.Realm, err)
 		}
 	}
 
-	idmModule := idmanagement.NewMemoryModule()
 	users := idmModule.UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: AdminUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"},
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: created, UpdatedAt: created,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: UserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user",
-		PasswordHash: "unused", Roles: []string{"user"},
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: created, UpdatedAt: created,
-	})
+	type actorFixture struct{ id, tenantID, name string }
+	actors := []actorFixture{
+		{AdminUserID, tenancydomain.DefaultTenantID, "admin"},
+		{UserID, tenancydomain.DefaultTenantID, "user"},
+	}
+	var otherAdminID string
+	if db != nil {
+		otherAdminID = "00000000-0000-4000-8000-000000000104"
+		actors = append(actors, actorFixture{otherAdminID, otherTenantID, "admin"})
+	}
+	for _, actor := range actors {
+		if err := users.Save(ctx, &userdomain.User{
+			ID: actor.id, TenantID: actor.tenantID, PreferredUsername: actor.name,
+			PasswordHash: "unused", Roles: []string{actor.name},
+			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+			CreatedAt: created, UpdatedAt: created,
+		}); err != nil {
+			t.Fatalf("seed user %s: %v", actor.name, err)
+		}
+	}
 	groups := idmModule.GroupRepo
 
 	signer := oauth2.NewJWTSigner(Issuer, keyStore)
 
 	stack := &Stack{
-		Echo: echo.New(), Events: &EventLog{}, owner: t,
+		DB: db, Echo: echo.New(), Events: &EventLog{}, owner: t, otherAdminID: otherAdminID,
 		Tenants: tenants, Users: users, UserAttributeSchemas: idmModule.AttrSchemaRepo, Groups: groups, KeyStore: keyStore, Signer: signer,
 	}
 	b := &builder{
-		t: t, stack: stack,
+		t: t, stack: stack, db: db, otherTenantID: otherTenantID,
 		// 渡すのは module だけである。`Deps` は移行期の互換入力として `UserRepo`、
 		// `KeyStore`、`TokenIssuer` を平置きでも受けるが、bootstrap は module しか設定
 		// しない。互換入力を使うと、この基盤を共有する全テストが製品と違う経路の
@@ -730,6 +875,7 @@ func New(t *testing.T, options ...Option) *Stack {
 			Emit:         stack.Events.Record,
 			TenantRepo:   tenants,
 			IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: groups, AttrSchemaRepo: idmModule.AttrSchemaRepo},
+			DataKeys:     dataKeys,
 			SigningKeys:  signingkeys.Module{KeyStore: keyStore},
 			OAuth2: oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.
 				// 接続先の登録は公開された MCP サーバーのメタデータを読む。テストを外へ出さないように通信を失敗させる。
@@ -745,10 +891,16 @@ func New(t *testing.T, options ...Option) *Stack {
 			WithApplicationApi()(b)
 		}
 		if b.deps.Tenancy.QuotaRepo == nil {
-			b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+			if db == nil {
+				b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+			} else {
+				b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(db)
+			}
 			b.stack.Quotas = b.deps.Tenancy.QuotaRepo
 		}
-		b.deps.Application = b.deps.Application.WithMemoryMicrosoft365(b.deps.WsFederation.CreateMemoryEntra, b.deps.Tenancy.QuotaRepo)
+		if db == nil {
+			b.deps.Application = b.deps.Application.WithMemoryMicrosoft365(b.deps.WsFederation.CreateMemoryEntra, b.deps.Tenancy.QuotaRepo)
+		}
 	}
 	if b.deps.Sourcing.ScimRepo != nil {
 		// 本番の sourcingModule と同じく、オプションがそろった後に所有者の操作と失効を接続する。
@@ -804,8 +956,12 @@ func (s *Stack) IssueApiToken(
 	if s.apiTokens == nil {
 		t.Fatal("IssueApiToken には WithApiTokens が要る")
 	}
+	adminID := AdminUserID
+	if realm == OtherRealm && s.otherAdminID != "" {
+		adminID = s.otherAdminID
+	}
 	literal, metadata, err := s.apiTokens.Issue(
-		s.RealmContext(t, realm), s.TenantID(t, realm), AdminUserID, "testing_stack",
+		s.RealmContext(t, realm), s.TenantID(t, realm), adminID, "testing_stack",
 		apitokendomain.Scopes(scopes).Strings(), 1, "",
 	)
 	if err != nil {
@@ -827,9 +983,8 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 	if s.Sessions == nil {
 		t.Fatal("AdminSessionCookie には WithAuthorizationCodeFlow が要る")
 	}
-	userID := AdminUserID
-	if realm != tenancydomain.DefaultRealm {
-		userID = AdminUserID + "@" + realm
+	userID := s.FixtureAdminID(realm)
+	if realm != tenancydomain.DefaultRealm && userID != s.otherAdminID {
 		now := time.Now().UTC()
 		_ = s.Users.Save(context.Background(), &userdomain.User{
 			ID: userID, TenantID: s.TenantID(t, realm), PreferredUsername: "admin",
@@ -852,6 +1007,17 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 	}
 }
 
+// FixtureAdminID は AdminSessionCookie が使う利用者の ID を返す。
+func (s *Stack) FixtureAdminID(realm string) string {
+	if realm == tenancydomain.DefaultRealm {
+		return AdminUserID
+	}
+	if realm == OtherRealm && s.otherAdminID != "" {
+		return s.otherAdminID
+	}
+	return AdminUserID + "@" + realm
+}
+
 // Introspect は `/introspect` へ 1 回問い合わせ、応答を復号して返す。
 //
 // クライアント認証は WithOAuth2Clients が seed する confidential クライアントで行う。
@@ -864,7 +1030,7 @@ func (s *Stack) Introspect(t *testing.T, realm, token string) map[string]any {
 		t.Context(), http.MethodPost, Issuer+"/realms/"+realm+"/introspect",
 		strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(ResourceServerClientID, ResourceServerSecret)
+	request.SetBasicAuth(s.FixtureClientID(realm, ResourceServerClientID), ResourceServerSecret)
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -883,8 +1049,17 @@ func (s *Stack) Introspect(t *testing.T, realm, token string) map[string]any {
 // である。認可トランザクション、CSRF、ログインセッションの 3 つが cookie で運ばれ、
 // 手で付け替える fixture は「どの cookie を運ぶか」を毎回書き直すことになる。
 type Browser struct {
-	base   string
-	client *http.Client
+	base     string
+	clientID string
+	client   *http.Client
+}
+
+// FixtureClientID は WithOAuth2Clients または WithBrowserFlow が realm に登録したクライアントの ID を返す。
+func (s *Stack) FixtureClientID(realm, clientID string) string {
+	if realm == OtherRealm && s.otherAdminID != "" {
+		return clientID + "-" + OtherRealm
+	}
+	return clientID
 }
 
 // Browser は realm の入口を指す browser を返す。スタックごとに 1 つの HTTP サーバーを
@@ -900,7 +1075,7 @@ func (s *Stack) Browser(t *testing.T, realm string) *Browser {
 		t.Fatalf("cookie jar: %v", err)
 	}
 	return &Browser{
-		base: s.server.URL + "/realms/" + realm,
+		base: s.server.URL + "/realms/" + realm, clientID: s.FixtureClientID(realm, BrowserClientID),
 		client: &http.Client{
 			Jar: jar,
 			// リダイレクトは追わない。Location そのものが観測対象だからである。
@@ -1143,7 +1318,7 @@ func (b *Browser) PostToken(t *testing.T, form url.Values) (int, map[string]any)
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(BrowserClientID, BrowserClientSecret)
+	request.SetBasicAuth(b.clientID, BrowserClientSecret)
 	response, err := b.client.Do(request)
 	if err != nil {
 		t.Fatalf("POST /token: %v", err)
@@ -1249,7 +1424,7 @@ func (b *Browser) PushAuthorizationRequest(t *testing.T, query url.Values) (int,
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(BrowserClientID, BrowserClientSecret)
+	request.SetBasicAuth(b.clientID, BrowserClientSecret)
 	response, err := b.client.Do(request)
 	if err != nil {
 		t.Fatalf("POST /par: %v", err)

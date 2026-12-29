@@ -34,8 +34,16 @@ const (
 	wagProvidersPath  = "/api/admin/v1/workload-identity/wag-providers"
 	wagLinksPath      = "/api/admin/v1/workload-identity/wag-agent-links"
 	// wagAgentID は registerProvider が条件の対応付けの対応先にする Agent である。
-	wagAgentID = "wag-agent"
+	wagAgentID      = "00000000-0000-4000-8000-000000000302"
+	wagOtherAgentID = "00000000-0000-4000-8000-000000000303"
 )
+
+func wagFixtureAgentID(realm string) string {
+	if realm == stack.OtherRealm {
+		return wagOtherAgentID
+	}
+	return wagAgentID
+}
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-OAUTH2-110, REQ-OAUTH2-112, REQ-OAUTH2-113, REQ-OAUTH2-114
 func TestWorkloadAuthorizationGrantReachesOnlyTheRegisteredMCPResource(t *testing.T) {
@@ -244,10 +252,12 @@ func (f *wagFixture) setEnabled(realm string, enabled bool) {
 
 func (f *wagFixture) registerResource(realm string) string {
 	f.t.Helper()
-	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}, "client_id": stack.ResourceServerClientID}), http.StatusCreated)
+	clientID := f.stack.FixtureClientID(realm, stack.ResourceServerClientID)
+	server := requireWAGStatus(f.t, f.admin(realm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "WAG test resource", "resource": wagResource, "scopes": []string{wagScope}, "client_id": clientID}), http.StatusCreated)
 	id := setupString(f.t, server, "id")
-	f.seedAgent(realm, wagAgentID, idmdomain.AgentKindAutonomous)
-	f.assign(realm, id, wagAgentID)
+	agentID := wagFixtureAgentID(realm)
+	f.seedAgent(realm, agentID, idmdomain.AgentKindAutonomous)
+	f.assign(realm, id, agentID)
 	return id
 }
 
@@ -256,7 +266,7 @@ func (f *wagFixture) seedAgent(realm, id string, kind idmdomain.AgentKind) {
 	f.t.Helper()
 	owner := stack.UserID
 	if realm != wagRealm {
-		owner = stack.AdminUserID + "@" + realm
+		owner = f.stack.FixtureAdminID(realm)
 	}
 	now := time.Now().UTC()
 	if err := f.stack.Agents.Save(f.stack.RealmContext(f.t, realm), &agentdomain.Agent{
@@ -307,8 +317,9 @@ func (f *wagFixture) createProvider(realm string, key *ecdsa.PrivateKey) string 
 func (f *wagFixture) registerProvider(realm string, key *ecdsa.PrivateKey) string {
 	f.t.Helper()
 	provider := f.createProvider(realm, key)
-	f.seedAgent(realm, wagAgentID, idmdomain.AgentKindAutonomous)
-	f.link(realm, provider, wagAgentID, wagEngineering())
+	agentID := wagFixtureAgentID(realm)
+	f.seedAgent(realm, agentID, idmdomain.AgentKindAutonomous)
+	f.link(realm, provider, agentID, wagEngineering())
 	return provider
 }
 

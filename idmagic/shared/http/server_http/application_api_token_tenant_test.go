@@ -10,7 +10,6 @@ package server_http_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -61,25 +60,27 @@ func assertApplicationTokenProblem(t *testing.T, recorder *httptest.ResponseReco
 func seedApplicationOrder(t *testing.T, s *stack.Stack, applicationIDs ...string) {
 	t.Helper()
 	ctx := s.RealmContext(t, stack.OtherRealm)
+	tenantID := s.TenantID(t, stack.OtherRealm)
+	adminID := s.FixtureAdminID(stack.OtherRealm)
 	now := time.Now().UTC()
 	for _, applicationID := range applicationIDs {
 		if err := s.Applications.Save(ctx, &appdomain.Application{
-			TenantID: stack.OtherRealm, ID: applicationID, Name: applicationID,
+			TenantID: tenantID, ID: applicationID, Name: applicationID,
 			Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 			LaunchURL: "https://" + applicationID + ".example", CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed application: %v", err)
 		}
 		if err := s.ApplicationAssignments.Save(ctx, &appdomain.ApplicationAssignment{
-			TenantID: stack.OtherRealm, ApplicationID: applicationID,
-			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: stack.AdminUserID,
+			TenantID: tenantID, ApplicationID: applicationID,
+			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: adminID,
 			Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed assignment: %v", err)
 		}
 	}
 	if err := s.ApplicationOrderings.Save(ctx, &appdomain.ApplicationOrdering{
-		UserID: stack.AdminUserID, ApplicationIDs: applicationIDs, CreatedAt: now, UpdatedAt: now,
+		UserID: adminID, ApplicationIDs: applicationIDs, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed ordering: %v", err)
 	}
@@ -89,26 +90,28 @@ func seedApplicationOrder(t *testing.T, s *stack.Stack, applicationIDs ...string
 func TestForeignTenantApiTokenCannotReorderApplications(t *testing.T) {
 	t.Parallel()
 	s := stack.New(t, stack.WithApiTokens(), stack.WithApplicationApi())
-	seedApplicationOrder(t, s, "kept-app", "foreign-app")
+	kept, foreign := "00000000-0000-4000-8000-000000000331", "00000000-0000-4000-8000-000000000332"
+	seedApplicationOrder(t, s, kept, foreign)
 	token, _ := s.IssueApiToken(t, "default", apitokendomain.ScopeAccountWrite)
 
 	recorder := applicationApiTokenRequest(t, s, http.MethodPut,
 		"/realms/"+stack.OtherRealm+"/api/account/v1/applications/order", token,
-		map[string]any{"application_ids": []string{"foreign-app"}})
+		map[string]any{"application_ids": []string{foreign}})
 
 	assertApplicationTokenProblem(t, recorder, http.StatusUnauthorized, "invalid_token")
-	ordering, err := s.ApplicationOrderings.Get(context.Background(), stack.OtherRealm, stack.AdminUserID)
+	tenantID := s.TenantID(t, stack.OtherRealm)
+	ordering, err := s.ApplicationOrderings.Get(t.Context(), tenantID, s.FixtureAdminID(stack.OtherRealm))
 	if err != nil {
 		t.Fatalf("read ordering: %v", err)
 	}
-	if ordering == nil || len(ordering.ApplicationIDs) != 2 || ordering.ApplicationIDs[0] != "kept-app" || ordering.ApplicationIDs[1] != "foreign-app" {
+	if ordering == nil || len(ordering.ApplicationIDs) != 2 || ordering.ApplicationIDs[0] != kept || ordering.ApplicationIDs[1] != foreign {
 		t.Fatalf("ordering changed after refusal: %+v", ordering)
 	}
-	applications, err := s.Applications.ListAll(context.Background(), stack.OtherRealm)
+	applications, err := s.Applications.ListAll(t.Context(), tenantID)
 	if err != nil || len(applications) != 2 {
 		t.Fatalf("applications changed after refusal: count=%d err=%v", len(applications), err)
 	}
-	assignments, err := s.ApplicationAssignments.ListAll(context.Background(), stack.OtherRealm)
+	assignments, err := s.ApplicationAssignments.ListAll(t.Context(), tenantID)
 	if err != nil || len(assignments) != 2 {
 		t.Fatalf("assignments changed after refusal: count=%d err=%v", len(assignments), err)
 	}
@@ -125,14 +128,15 @@ func TestForeignTenantApiTokenCannotCreateApplication(t *testing.T) {
 		map[string]any{"name": "Foreign", "type": "weblink", "launch_url": "https://foreign.example"})
 
 	assertApplicationTokenProblem(t, recorder, http.StatusUnauthorized, "invalid_token")
-	applications, err := s.Applications.ListAll(context.Background(), stack.OtherRealm)
+	tenantID := s.TenantID(t, stack.OtherRealm)
+	applications, err := s.Applications.ListAll(t.Context(), tenantID)
 	if err != nil {
 		t.Fatalf("list applications: %v", err)
 	}
 	if len(applications) != 0 {
 		t.Fatalf("applications created after refusal: %+v", applications)
 	}
-	assignments, err := s.ApplicationAssignments.ListAll(context.Background(), stack.OtherRealm)
+	assignments, err := s.ApplicationAssignments.ListAll(t.Context(), tenantID)
 	if err != nil {
 		t.Fatalf("list assignments: %v", err)
 	}

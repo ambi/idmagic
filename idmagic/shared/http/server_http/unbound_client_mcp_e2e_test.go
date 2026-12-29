@@ -11,6 +11,8 @@ import (
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -23,17 +25,19 @@ const (
 // bindClientToApplication は、クライアントを有効なアプリケーションに関連付け、利用者に割り当てる。
 func bindClientToApplication(t *testing.T, s *stack.Stack, tenantID, clientID, userID string) *appdomain.Application {
 	t.Helper()
+	now := pgtest.Now()
 	app := &appdomain.Application{
-		TenantID: tenantID, ID: "app-" + clientID, Name: "Reviewed client",
+		TenantID: tenantID, ID: rows.ID("app-" + clientID), Name: "Reviewed client",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
-		Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: clientID},
+		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: clientID},
+		CreatedAt: now, UpdatedAt: now,
 	}
-	if err := s.Applications.Save(t.Context(), app); err != nil {
+	if err := s.Applications.Create(t.Context(), app); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ApplicationAssignments.Save(t.Context(), &appdomain.ApplicationAssignment{
 		TenantID: tenantID, ApplicationID: app.ID,
-		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: userID, Visibility: appdomain.AssignmentVisible,
+		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: userID, Visibility: appdomain.AssignmentVisible, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -163,15 +167,19 @@ func TestUnbindingAClientStopsItsMCPTokens(t *testing.T) {
 	t.Parallel()
 	f := newUnboundClientPath(t)
 	app := bindClientToApplication(t, f.s, tenancydomain.DefaultTenantID, f.clientID, f.member)
-	protocol := app.Protocol
 	setBound := func(bound bool) {
 		t.Helper()
-		app.Protocol = nil
+		var applicationID any
 		if bound {
-			app.Protocol = protocol
+			applicationID = app.ID
 		}
-		if err := f.s.Applications.Save(t.Context(), app); err != nil {
-			t.Fatal(err)
+		// クライアントと発行済みの状態を残し、関連付けだけを付け外しする。
+		result, err := f.s.DB.Exec(t.Context(),
+			"UPDATE oauth2_clients SET application_id = $1 WHERE tenant_id = $2 AND client_id = $3",
+			applicationID, app.TenantID, f.clientID,
+		)
+		if err != nil || result.RowsAffected() != 1 {
+			t.Fatalf("set application binding: rows=%d error=%v", result.RowsAffected(), err)
 		}
 	}
 	issued := f.token(t, f.codeForm(f.authorizedCode(t)), http.StatusOK)

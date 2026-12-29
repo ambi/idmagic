@@ -153,7 +153,7 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 	other.setEnabled(stack.OtherRealm, true)
 	otherServer := requireWAGStatus(t, other.admin(stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-resource-servers", map[string]any{"dpop_bound_access_tokens_required": false, "name": "Other tenant resource", "resource": agentRevocationResource, "scopes": []string{"tools:read", "tools:write"}}), http.StatusCreated)
 	other.registerProvider(stack.OtherRealm, otherKey)
-	other.assign(stack.OtherRealm, otherServer["id"].(string), wagAgentID)
+	other.assign(stack.OtherRealm, otherServer["id"].(string), wagOtherAgentID)
 
 	assertion := other.assertion(stack.OtherRealm, otherKey, "other-tenant", nil)
 	issued := requireWAGStatus(t, other.exchange(stack.OtherRealm, assertion, agentRevocationResource, "tools:read"), http.StatusOK)
@@ -161,7 +161,7 @@ func TestWAGWorkloadCannotCrossTenantsThroughTheGateway(t *testing.T) {
 		t.Fatalf("other tenant token: %d", status)
 	}
 	// 他テナントで同じ主体の文字列へ割り当てても、このテナントの判定は変わらない。
-	other.assign(stack.OtherRealm, f.server.ID, wagAgentID)
+	other.assign(stack.OtherRealm, f.server.ID, wagOtherAgentID)
 
 	if response, _ := f.post(t, "delete_document", gatewayBearer(f.token(t, "cross-assignment"))); response.StatusCode != http.StatusForbidden {
 		t.Fatalf("assignment from another tenant: %d", response.StatusCode)

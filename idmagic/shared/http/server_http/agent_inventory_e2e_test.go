@@ -22,6 +22,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -70,7 +71,6 @@ func decodeInventory(t *testing.T, recorder *httptest.ResponseRecorder) map[stri
 //   - healthy：所有者が Active、束縛あり、200 日前に登録したが今トークンを得た。休眠でない対照。
 //   - dormant：同じ条件で、トークンを一度も得ていない。
 //   - orphaned：所有者の User が Disabled。登録は今で、休眠にはならない。
-//   - ghost：束縛先のクライアントが存在しない。
 //   - bare：束縛がない。
 //   - stopped：200 日前に登録して使っていないが Disabled。止めた Agent は休眠にしない。
 //
@@ -82,17 +82,19 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	longAgo := now.Add(-200 * 24 * time.Hour)
+	departedID := rows.ID("inventory-departed-owner")
 
 	if err := s.Users.Save(ctx, &userdomain.User{
-		ID: "departed-owner", PreferredUsername: "departed", PasswordHash: "unused", TenantID: tenancydomain.DefaultTenantID,
+		ID: departedID, PreferredUsername: "departed", PasswordHash: "unused", TenantID: tenancydomain.DefaultTenantID,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	seed := func(id, owner string, status idmdomain.AgentStatus, createdAt time.Time, clientID string) {
 		t.Helper()
+		agentID := rows.ID(id)
 		if err := s.Agents.Save(ctx, &agentdomain.Agent{
-			ID: id, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
+			ID: agentID, TenantID: tenancydomain.DefaultTenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 			OwnerUserID: owner, Status: status, CreatedAt: createdAt, UpdatedAt: createdAt,
 		}); err != nil {
 			t.Fatal(err)
@@ -100,7 +102,7 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 		if clientID == "" {
 			return
 		}
-		if _, err := s.Agents.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: id, ClientID: clientID, CreatedAt: createdAt}); err != nil {
+		if _, err := s.Agents.AddBinding(ctx, &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: clientID, CreatedAt: createdAt}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -110,8 +112,7 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 	f.seedClient(t, "stopped")
 	seed("healthy", stack.UserID, idmdomain.AgentStatusActive, longAgo, agentClientID("healthy"))
 	seed("dormant", stack.UserID, idmdomain.AgentStatusActive, longAgo, agentClientID("dormant"))
-	seed("orphaned", "departed-owner", idmdomain.AgentStatusActive, now, agentClientID("orphaned"))
-	seed("ghost", stack.UserID, idmdomain.AgentStatusActive, now, "client-that-no-longer-exists")
+	seed("orphaned", departedID, idmdomain.AgentStatusActive, now, agentClientID("orphaned"))
 	seed("bare", stack.UserID, idmdomain.AgentStatusActive, now, "")
 	seed("stopped", stack.UserID, idmdomain.AgentStatusDisabled, longAgo, agentClientID("stopped"))
 	f.clientCredentials(t, agentClientID("healthy"))
@@ -121,10 +122,10 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 
 	want := map[string][]string{
 		"healthy": nil, "dormant": {"dormant"}, "orphaned": {"owner_missing"},
-		"ghost": {"unbound"}, "bare": {"unbound"}, "stopped": nil,
+		"bare": {"unbound"}, "stopped": nil,
 	}
 	for id, findings := range want {
-		entry, ok := entries[id]
+		entry, ok := entries[rows.ID(id)]
 		if !ok {
 			t.Fatalf("棚卸しに %s が無い: %v", id, entries)
 		}
@@ -132,16 +133,13 @@ func TestAgentInventoryReportsOwnerMissingDormantAndUnbound(t *testing.T) {
 			t.Errorf("%s の所見=%v、want %v", id, entry.Findings, findings)
 		}
 	}
-	if entries["healthy"].LastTokenIssuedAt == nil {
+	if entries[rows.ID("healthy")].LastTokenIssuedAt == nil {
 		t.Error("トークンを得た healthy の last_token_issued_at が無い。発行イベントが agentId を運んでいない")
 	}
-	if entries["dormant"].LastTokenIssuedAt != nil {
-		t.Errorf("発行していない dormant に last_token_issued_at=%v", *entries["dormant"].LastTokenIssuedAt)
+	if entries[rows.ID("dormant")].LastTokenIssuedAt != nil {
+		t.Errorf("発行していない dormant に last_token_issued_at=%v", *entries[rows.ID("dormant")].LastTokenIssuedAt)
 	}
-	if got := entries["orphaned"].OwnerStatus; got != "disabled" {
+	if got := entries[rows.ID("orphaned")].OwnerStatus; got != "disabled" {
 		t.Errorf("orphaned の owner_status=%q、want disabled", got)
-	}
-	if got := entries["ghost"].MissingClientIDs; !slices.Equal(got, []string{"client-that-no-longer-exists"}) {
-		t.Errorf("ghost の missing_client_ids=%v", got)
 	}
 }

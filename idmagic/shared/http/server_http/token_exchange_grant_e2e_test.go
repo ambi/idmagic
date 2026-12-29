@@ -40,7 +40,7 @@ type grantFixture struct {
 
 func newGrantFixture(t *testing.T) *grantFixture {
 	t.Helper()
-	f := &grantFixture{resourceAccessFixture: newResourceAccessFixture(t, "A1")}
+	f := &grantFixture{resourceAccessFixture: newResourceAccessFixture(t, fixtureAgentA1)}
 	ctx := context.Background()
 	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, evalResourceServerClient)
 	if err != nil || client == nil || slices.Contains(client.GrantTypes, spec.GrantTokenExchange) {
@@ -53,18 +53,18 @@ func newGrantFixture(t *testing.T) *grantFixture {
 	// 管理画面と同じ管理 API の要求で、MCP サーバーの登録に交換先を設定する。交換先は別に登録しない。
 	f.setDownstream(t, server.ID, map[string]any{"resource": exchangeDownstream, "scopes": []string{exchangeDownstreamScope}})
 	f.writeAssignments(t, map[string]any{"writes": []any{map[string]any{
-		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": server.ID, "relation": "use", "scopes": []string{"tools:read"}, "subject_type": "agent", "subject_id": "A1",
+		"resource_type": spec.ResourceTypeMcpOperation, "resource_id": server.ID, "relation": "use", "scopes": []string{"tools:read"}, "subject_type": "agent", "subject_id": fixtureAgentA1,
 	}}})
 	// 交換先として登録していない、別の登録済みのリソースである。
 	other := *server
-	other.ID, other.Resource = "downstream-other", exchangeOtherDownstream
+	other.ID, other.Resource = "00000000-0000-4000-8000-000000000320", exchangeOtherDownstream
 	if err := f.s.McpResourceServers.Save(ctx, &other); err != nil {
 		t.Fatal(err)
 	}
 	f.agentKey, f.agentJWK, _ = tpDPoPKey(t)
 	f.gatewayKey, f.gatewayJWK, f.gatewayJKT = tpDPoPKey(t)
 	f.requireResourceDPoP(t)
-	f.token = f.resourceToken(t, agentClientID("A1"), func(request *http.Request) {
+	f.token = f.resourceToken(t, agentClientID(fixtureAgentA1), func(request *http.Request) {
 		request.Header.Set("DPoP", tpDPoPProof(t, f.agentKey, f.agentJWK, tpDPoPProofInput{htm: http.MethodPost, htu: tokenEndpoint, jti: "issue", iat: time.Now().UTC()}))
 	})
 	return f
@@ -169,7 +169,7 @@ func TestGatewayRebindsAPermittedAgentToken(t *testing.T) {
 	if act["sub"] != evalResourceServerClient {
 		t.Fatalf("act = %v, want the gateway outermost", claims["act"])
 	}
-	if chain, _ := claims["agent_chain"].([]any); len(chain) != 1 || chain[0] != "A1" {
+	if chain, _ := claims["agent_chain"].([]any); len(chain) != 1 || chain[0] != fixtureAgentA1 {
 		t.Fatalf("agent_chain = %v", claims["agent_chain"])
 	}
 	var exchanged *oauthdomain.TokenExchanged
@@ -221,13 +221,13 @@ func TestGatewayExchangeDoesNotSurviveRevocation(t *testing.T) {
 	t.Parallel()
 	t.Run("agent killed before the exchange", func(t *testing.T) {
 		f := newGrantFixture(t)
-		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+		f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/kill", nil)
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, true)
 		requireInvalidGrant(t, recorder, body)
 	})
 	t.Run("subject token revoked before the exchange", func(t *testing.T) {
 		f := newGrantFixture(t)
-		if status, body := f.post(t, "revoke", agentClientID("A1"), url.Values{"token": {f.token}, "token_type_hint": {"access_token"}}); status != http.StatusOK {
+		if status, body := f.post(t, "revoke", agentClientID(fixtureAgentA1), url.Values{"token": {f.token}, "token_type_hint": {"access_token"}}); status != http.StatusOK {
 			t.Fatalf("revoke status=%d body=%v", status, body)
 		}
 		recorder, body := f.exchange(t, f.token, exchangeDownstream, true)
@@ -239,7 +239,7 @@ func TestGatewayExchangeDoesNotSurviveRevocation(t *testing.T) {
 		if recorder.Code != http.StatusOK {
 			t.Fatalf("exchange status=%d body=%v", recorder.Code, issued)
 		}
-		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+		f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/kill", nil)
 		f.requireInactive(t, "exchanged token", issued["access_token"].(string))
 	})
 }
