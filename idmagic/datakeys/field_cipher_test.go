@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_postgres"
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	datakeysports "github.com/ambi/idmagic/idmagic/datakeys/internal/ports"
 	datakeysusecases "github.com/ambi/idmagic/idmagic/datakeys/internal/usecases"
@@ -16,7 +18,7 @@ import (
 
 func newTestFieldCipher(t *testing.T) (*FieldCipher, datakeysusecases.Deps) {
 	t.Helper()
-	repo := db_memory.NewDataKeyRepository()
+	repo := &db_postgres.DataKeyRepository{Pool: rows.DB(t)}
 	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
@@ -34,11 +36,11 @@ func newTestFieldCipher(t *testing.T) (*FieldCipher, datakeysusecases.Deps) {
 func TestFieldCipherEncryptDecryptRoundTrip(t *testing.T) {
 	fc, deps := newTestFieldCipher(t)
 	ctx := context.Background()
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
 
-	version, ciphertext, err := fc.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fc.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatalf("Encrypt failed: %v", err)
 	}
@@ -46,7 +48,7 @@ func TestFieldCipherEncryptDecryptRoundTrip(t *testing.T) {
 		t.Fatalf("expected key version 1, got %d", version)
 	}
 
-	plaintext, err := fc.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
+	plaintext, err := fc.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
 	if err != nil {
 		t.Fatalf("Decrypt failed: %v", err)
 	}
@@ -60,17 +62,17 @@ func TestFieldCipherDecryptsExistingCiphertextAfterRotation(t *testing.T) {
 	fieldCipher, deps := newTestFieldCipher(t)
 	ctx := context.Background()
 	now := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	version, ciphertext, err := fieldCipher.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fieldCipher.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	plaintext, err := fieldCipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
+	plaintext, err := fieldCipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,32 +86,32 @@ func TestFieldCipherDecryptFailsClosedAfterDisablingTheRetiringVersion(t *testin
 	fieldCipher, deps := newTestFieldCipher(t)
 	ctx := context.Background()
 	now := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	version, ciphertext, err := fieldCipher.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fieldCipher.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	// disable の前に retiring のバージョン 1 で復号が通ることを確かめ、バージョン 1 の DEK をキャッシュに載せる。
-	if _, err := fieldCipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err != nil {
+	if _, err := fieldCipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err != nil {
 		t.Fatalf("Decrypt under retiring v1 failed: %v", err)
 	}
 
-	if err := datakeysusecases.DisableTenantDataKey(ctx, deps, "tenant-a", version, now.Add(2*time.Hour)); err != nil {
+	if err := datakeysusecases.DisableTenantDataKey(ctx, deps, rows.ID("tenant-a"), version, now.Add(2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	disabled, err := deps.Repository.FindByVersion(ctx, "tenant-a", version)
+	disabled, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), version)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if disabled.Status != datakeysdomain.DataKeyStatusDisabled {
 		t.Fatalf("v1 status = %s, want disabled", disabled.Status)
 	}
-	plaintext, err := fieldCipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
+	plaintext, err := fieldCipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
 	if !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("Decrypt under disabled v1 = (%q, %v), want ErrDataKeyUnavailable", plaintext, err)
 	}
@@ -125,19 +127,19 @@ func TestFieldCipherOtherProcessEncryptsWithTheRotatedVersion(t *testing.T) {
 	fieldCipher, deps := newTestFieldCipher(t)
 	ctx := context.Background()
 	now := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
 	other := otherProcessFieldCipher(deps)
-	oldVersion, oldCiphertext, err := other.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	oldVersion, oldCiphertext, err := other.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
-	newVersion, newCiphertext, err := other.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-2:totp", "secret", "KRSXG5CTMVRXEZLU")
+	newVersion, newCiphertext, err := other.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-2:totp", "secret", "KRSXG5CTMVRXEZLU")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +157,7 @@ func TestFieldCipherOtherProcessEncryptsWithTheRotatedVersion(t *testing.T) {
 		{"active", "user-2:totp", newVersion, newCiphertext, "KRSXG5CTMVRXEZLU"},
 	} {
 		for processName, cipher := range map[string]*FieldCipher{"operating": fieldCipher, "other": other} {
-			plaintext, err := cipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", sealed.recordID, "secret", sealed.version, sealed.ciphertext)
+			plaintext, err := cipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", sealed.recordID, "secret", sealed.version, sealed.ciphertext)
 			if err != nil || plaintext != sealed.want {
 				t.Fatalf("%s process, %s version: Decrypt = (%q, %v), want %q", processName, sealed.name, plaintext, err, sealed.want)
 			}
@@ -167,33 +169,33 @@ func TestFieldCipherOtherProcessEncryptsWithTheRotatedVersion(t *testing.T) {
 func TestFieldCipherOtherProcessStopsDecryptingAfterLockout(t *testing.T) {
 	for name, lockOut := range map[string]func(context.Context, datakeysusecases.Deps, int, time.Time) error{
 		"disable": func(ctx context.Context, deps datakeysusecases.Deps, version int, now time.Time) error {
-			return datakeysusecases.DisableTenantDataKey(ctx, deps, "tenant-a", version, now)
+			return datakeysusecases.DisableTenantDataKey(ctx, deps, rows.ID("tenant-a"), version, now)
 		},
 		"destroy": func(ctx context.Context, deps datakeysusecases.Deps, version int, now time.Time) error {
-			return datakeysusecases.DestroyTenantDataKey(ctx, deps, "tenant-a", version, now)
+			return datakeysusecases.DestroyTenantDataKey(ctx, deps, rows.ID("tenant-a"), version, now)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, deps := newTestFieldCipher(t)
 			ctx := context.Background()
 			now := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
-			if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+			if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 				t.Fatal(err)
 			}
 			other := otherProcessFieldCipher(deps)
-			lockedVersion, lockedCiphertext, err := other.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+			lockedVersion, lockedCiphertext, err := other.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+			if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 				t.Fatal(err)
 			}
-			activeVersion, activeCiphertext, err := other.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-2:totp", "secret", "KRSXG5CTMVRXEZLU")
+			activeVersion, activeCiphertext, err := other.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-2:totp", "secret", "KRSXG5CTMVRXEZLU")
 			if err != nil {
 				t.Fatal(err)
 			}
 			// 操作の前に復号が通ることを確かめ、バージョン 1 の DEK を別のプロセスの保持に載せる。
-			if _, err := other.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", lockedVersion, lockedCiphertext); err != nil {
+			if _, err := other.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", lockedVersion, lockedCiphertext); err != nil {
 				t.Fatalf("Decrypt before the lockout failed: %v", err)
 			}
 
@@ -201,11 +203,11 @@ func TestFieldCipherOtherProcessStopsDecryptingAfterLockout(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			plaintext, err := other.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", lockedVersion, lockedCiphertext)
+			plaintext, err := other.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", lockedVersion, lockedCiphertext)
 			if !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 				t.Fatalf("Decrypt under the locked version = (%q, %v), want ErrDataKeyUnavailable", plaintext, err)
 			}
-			plaintext, err = other.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-2:totp", "secret", activeVersion, activeCiphertext)
+			plaintext, err = other.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-2:totp", "secret", activeVersion, activeCiphertext)
 			if err != nil || plaintext != "KRSXG5CTMVRXEZLU" {
 				t.Fatalf("Decrypt under the active version = (%q, %v)", plaintext, err)
 			}
@@ -239,26 +241,26 @@ func (r *unreadableDataKeyRepository) FindByVersion(ctx context.Context, tenantI
 func TestFieldCipherFailsClosedWhileKeyStateIsUnreadable(t *testing.T) {
 	_, deps := newTestFieldCipher(t)
 	ctx := context.Background()
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	repository := &unreadableDataKeyRepository{DataKeyRepository: deps.Repository}
 	cipher := &FieldCipher{Repository: repository, Cache: datakeysusecases.NewDataKeyCache(repository, deps.Crypto), Crypto: deps.Crypto}
-	version, ciphertext, err := cipher.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := cipher.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	repository.unreadable = true
-	if _, _, err := cipher.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP"); !errors.Is(err, errDataKeyStoreUnreachable) {
+	if _, _, err := cipher.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP"); !errors.Is(err, errDataKeyStoreUnreachable) {
 		t.Fatalf("Encrypt while unreadable: err = %v", err)
 	}
-	if plaintext, err := cipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); !errors.Is(err, errDataKeyStoreUnreachable) {
+	if plaintext, err := cipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); !errors.Is(err, errDataKeyStoreUnreachable) {
 		t.Fatalf("Decrypt while unreadable = (%q, %v)", plaintext, err)
 	}
 
 	repository.unreadable = false
-	if plaintext, err := cipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err != nil || plaintext != "JBSWY3DPEHPK3PXP" {
+	if plaintext, err := cipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err != nil || plaintext != "JBSWY3DPEHPK3PXP" {
 		t.Fatalf("Decrypt after recovery = (%q, %v)", plaintext, err)
 	}
 }
@@ -282,21 +284,21 @@ func TestFieldCipherCannotDecryptUnderADestroyedVersion(t *testing.T) {
 	deps.Migrators = migrators
 	ctx := context.Background()
 	now := time.Date(2026, 9, 2, 0, 0, 0, 0, time.UTC)
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	version, ciphertext, err := fieldCipher.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fieldCipher.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := datakeysusecases.DestroyTenantDataKey(ctx, deps, "tenant-a", version, now.Add(2*time.Hour)); err != nil {
+	if err := datakeysusecases.DestroyTenantDataKey(ctx, deps, rows.ID("tenant-a"), version, now.Add(2*time.Hour)); err != nil {
 		t.Fatalf("DestroyTenantDataKey failed: %v", err)
 	}
-	destroyed, err := deps.Repository.FindByVersion(ctx, "tenant-a", version)
+	destroyed, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +308,7 @@ func TestFieldCipherCannotDecryptUnderADestroyedVersion(t *testing.T) {
 	// 別のレプリカや再起動後のワーカーのように、バージョン 1 を一度もキャッシュしていない FieldCipher でも同じである。
 	freshCipher := &FieldCipher{Repository: deps.Repository, Cache: datakeysusecases.NewDataKeyCache(deps.Repository, deps.Crypto), Crypto: deps.Crypto}
 	for name, cipher := range map[string]*FieldCipher{"same cache": fieldCipher, "fresh cache": freshCipher} {
-		plaintext, err := cipher.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
+		plaintext, err := cipher.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
 		if !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 			t.Fatalf("%s: Decrypt under destroyed v1 = (%q, %v), want ErrDataKeyUnavailable", name, plaintext, err)
 		}
@@ -321,7 +323,7 @@ func TestFieldCipherEncryptBootstrapsFirstDataKey(t *testing.T) {
 	fc, _ := newTestFieldCipher(t)
 	ctx := context.Background()
 
-	version, ciphertext, err := fc.Encrypt(ctx, "tenant-new", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fc.Encrypt(ctx, rows.ID("other-tenant"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatalf("Encrypt failed to lazily bootstrap a data key: %v", err)
 	}
@@ -329,7 +331,7 @@ func TestFieldCipherEncryptBootstrapsFirstDataKey(t *testing.T) {
 		t.Fatalf("expected first bootstrapped key version 1, got %d", version)
 	}
 
-	plaintext, err := fc.Decrypt(ctx, "tenant-new", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
+	plaintext, err := fc.Decrypt(ctx, rows.ID("other-tenant"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext)
 	if err != nil {
 		t.Fatalf("Decrypt failed: %v", err)
 	}
@@ -344,16 +346,16 @@ func TestFieldCipherEncryptBootstrapsFirstDataKey(t *testing.T) {
 func TestFieldCipherDecryptFailsClosedAcrossRecords(t *testing.T) {
 	fc, deps := newTestFieldCipher(t)
 	ctx := context.Background()
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
 
-	version, ciphertext, err := fc.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fc.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatalf("Encrypt failed: %v", err)
 	}
 
-	if _, err := fc.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-2:totp", "secret", version, ciphertext); err == nil {
+	if _, err := fc.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-2:totp", "secret", version, ciphertext); err == nil {
 		t.Fatal("expected Decrypt to fail-closed for a mismatched record id")
 	} else if !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("expected ErrDataKeyUnavailable, got %v", err)
@@ -370,18 +372,18 @@ func TestFieldCipherDecryptFailsClosedAcrossRecords(t *testing.T) {
 func TestFieldCipherDecryptFailsClosedForWrongKeyVersion(t *testing.T) {
 	fc, deps := newTestFieldCipher(t)
 	ctx := context.Background()
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	version, ciphertext, err := fc.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fc.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatalf("Encrypt failed: %v", err)
 	}
-	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := datakeysusecases.RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
-	if _, err := fc.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version+1, ciphertext); err == nil {
+	if _, err := fc.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version+1, ciphertext); err == nil {
 		t.Fatal("expected Decrypt to fail-closed when the claimed key version does not match the one that encrypted the ciphertext")
 	} else if !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("expected ErrDataKeyUnavailable, got %v", err)
@@ -413,7 +415,7 @@ func (p *unwrapUnavailableMasterKeyProvider) Healthy(ctx context.Context) bool {
 // down/restarting) must deny decryption rather than serve stale cached
 // plaintext or fall back to any other path.
 func TestFieldCipherDecryptFailsClosedWhenProviderUnavailable(t *testing.T) {
-	repo := db_memory.NewDataKeyRepository()
+	repo := &db_postgres.DataKeyRepository{Pool: rows.DB(t)}
 	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
@@ -424,10 +426,10 @@ func TestFieldCipherDecryptFailsClosedWhenProviderUnavailable(t *testing.T) {
 	fc := &FieldCipher{Repository: repo, Cache: cache, Crypto: crypto}
 	deps := datakeysusecases.Deps{Repository: repo, Crypto: crypto, Cache: cache}
 	ctx := context.Background()
-	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := datakeysusecases.BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	version, ciphertext, err := fc.Encrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
+	version, ciphertext, err := fc.Encrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", "JBSWY3DPEHPK3PXP")
 	if err != nil {
 		t.Fatalf("Encrypt failed: %v", err)
 	}
@@ -439,7 +441,7 @@ func TestFieldCipherDecryptFailsClosedWhenProviderUnavailable(t *testing.T) {
 	fc = &FieldCipher{Repository: repo, Cache: cache, Crypto: crypto}
 	provider.unwrapUnavailable = true
 
-	if _, err := fc.Decrypt(ctx, "tenant-a", "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err == nil {
+	if _, err := fc.Decrypt(ctx, rows.ID("tenant-a"), "Authentication", "mfa_factors", "user-1:totp", "secret", version, ciphertext); err == nil {
 		t.Fatal("expected Decrypt to fail-closed while the master key provider is unavailable")
 	}
 }

@@ -8,10 +8,12 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 
-	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_postgres"
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	datakeysports "github.com/ambi/idmagic/idmagic/datakeys/internal/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -46,31 +48,31 @@ func TestReencryptTenantFieldExcludesOnlyUnavailableVersions(t *testing.T) {
 	repo := newReencryptTestRepo(t)
 	ctx, now := context.Background(), time.Date(2026, 10, 31, 0, 0, 0, 0, time.UTC)
 	for range 3 {
-		if _, _, err := repo.Rotate(ctx, "tenant-a", []byte("wrapped"), "master", now); err != nil {
+		if _, _, err := repo.Rotate(ctx, rows.ID("tenant-a"), []byte("wrapped"), "master", now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := repo.Disable(ctx, "tenant-a", 1, now); err != nil {
+	if _, err := repo.Disable(ctx, rows.ID("tenant-a"), 1, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Destroy(ctx, "tenant-a", 2, now); err != nil {
+	if _, err := repo.Destroy(ctx, rows.ID("tenant-a"), 2, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := repo.Bootstrap(ctx, "tenant-b", []byte("wrapped"), "master", now); err != nil {
+	if _, err := repo.Bootstrap(ctx, rows.ID(rows.ID("tenant-b")), []byte("wrapped"), "master", now); err != nil {
 		t.Fatal(err)
 	}
 	for range 3 {
-		if _, _, err := repo.Rotate(ctx, "tenant-b", []byte("wrapped"), "master", now); err != nil {
+		if _, _, err := repo.Rotate(ctx, rows.ID(rows.ID("tenant-b")), []byte("wrapped"), "master", now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := repo.Disable(ctx, "tenant-b", 3, now); err != nil {
+	if _, err := repo.Disable(ctx, rows.ID(rows.ID("tenant-b")), 3, now); err != nil {
 		t.Fatal(err)
 	}
 	migrators := NewMigratorRegistry()
 	migrator := &fakeReencryptMigrator{pending: 2}
 	migrators.Register("fixture", migrator)
-	if _, _, err := ReencryptTenantField(ctx, ReencryptDeps{Repository: repo, Migrators: migrators}, "tenant-a", "fixture"); err != nil {
+	if _, _, err := ReencryptTenantField(ctx, ReencryptDeps{Repository: repo, Migrators: migrators}, rows.ID("tenant-a"), "fixture"); err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(migrator.excluded)
@@ -94,7 +96,7 @@ func TestReencryptTenantFieldFailsWhenKeyStatesCannotBeRead(t *testing.T) {
 	migrators.Register("fixture", migrator)
 	_, _, err := ReencryptTenantField(context.Background(), ReencryptDeps{
 		Repository: unavailableReencryptionKeyRepository{newReencryptTestRepo(t)}, Migrators: migrators,
-	}, "tenant-a", "fixture")
+	}, rows.ID("tenant-a"), "fixture")
 	if err == nil || migrator.calls != 0 {
 		t.Fatalf("err=%v batches=%d, want error and no batches", err, migrator.calls)
 	}
@@ -104,17 +106,17 @@ func (f *fakeReencryptMigrator) PendingCount(ctx context.Context, tenantID strin
 	return f.pending, nil
 }
 
-// newReencryptTestRepo bootstraps a DataKeyRepository with "tenant-a"'s
+// newReencryptTestRepo bootstraps a DataKeyRepository with rows.ID("tenant-a")'s
 // first DataEncryptionKey active, the tenant every test in this file uses.
 func newReencryptTestRepo(t *testing.T) datakeysports.DataKeyRepository {
 	t.Helper()
-	repo := db_memory.NewDataKeyRepository()
+	repo := &db_postgres.DataKeyRepository{Pool: rows.DB(t)}
 	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
-	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("bootstrap tenant data key: %v", err)
 	}
 	return repo
@@ -126,7 +128,7 @@ func TestReencryptTenantField_MigratesAllInOneRunWhenUnderCap(t *testing.T) {
 	migrator := &fakeReencryptMigrator{batchReturns: []int{3}, pending: 0}
 	migrators.Register("mfa_totp_secret", migrator)
 
-	migrated, remaining, err := ReencryptTenantField(context.Background(), ReencryptDeps{Repository: repo, Migrators: migrators}, "tenant-a", "mfa_totp_secret")
+	migrated, remaining, err := ReencryptTenantField(context.Background(), ReencryptDeps{Repository: repo, Migrators: migrators}, rows.ID("tenant-a"), "mfa_totp_secret")
 	if err != nil {
 		t.Fatalf("ReencryptTenantField failed: %v", err)
 	}
@@ -152,7 +154,7 @@ func TestReencryptTenantField_StopsAtMaxBatchesPerRunAndReportsRemaining(t *test
 	migrator := &fakeReencryptMigrator{batchReturns: full, pending: 999}
 	migrators.Register("mfa_totp_secret", migrator)
 
-	migrated, remaining, err := ReencryptTenantField(context.Background(), ReencryptDeps{Repository: repo, Migrators: migrators}, "tenant-a", "mfa_totp_secret")
+	migrated, remaining, err := ReencryptTenantField(context.Background(), ReencryptDeps{Repository: repo, Migrators: migrators}, rows.ID("tenant-a"), "mfa_totp_secret")
 	if err != nil {
 		t.Fatalf("ReencryptTenantField failed: %v", err)
 	}
@@ -169,7 +171,7 @@ func TestReencryptTenantField_StopsAtMaxBatchesPerRunAndReportsRemaining(t *test
 
 func TestReencryptTenantField_UnregisteredMigratorReturnsError(t *testing.T) {
 	repo := newReencryptTestRepo(t)
-	_, _, err := ReencryptTenantField(context.Background(), ReencryptDeps{Repository: repo, Migrators: NewMigratorRegistry()}, "tenant-a", "unregistered")
+	_, _, err := ReencryptTenantField(context.Background(), ReencryptDeps{Repository: repo, Migrators: NewMigratorRegistry()}, rows.ID("tenant-a"), "unregistered")
 	if !errors.Is(err, ErrFieldMigratorNotRegistered) {
 		t.Fatalf("expected ErrFieldMigratorNotRegistered, got %v", err)
 	}
@@ -182,11 +184,11 @@ func TestReencryptionHandler_ReturnsResultJSONWithoutEnqueueingWhenDone(t *testi
 	jobRepo := jobsmodule.NewJobRepository()
 
 	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
-	params, err := json.Marshal(ReencryptParams{TenantID: "tenant-a", Migrator: "mfa_totp_secret"})
+	params, err := json.Marshal(ReencryptParams{TenantID: rows.ID("tenant-a"), Migrator: "mfa_totp_secret"})
 	if err != nil {
 		t.Fatalf("marshal params: %v", err)
 	}
-	result, err := handler(context.Background(), &jobsdomain.Job{TenantID: "tenant-a", Kind: jobsdomain.KindDataKeyReencryption, Params: params})
+	result, err := handler(context.Background(), &jobsdomain.Job{TenantID: rows.ID("tenant-a"), Kind: jobsdomain.KindDataKeyReencryption, Params: params})
 	if err != nil {
 		t.Fatalf("handler failed: %v", err)
 	}
@@ -198,7 +200,7 @@ func TestReencryptionHandler_ReturnsResultJSONWithoutEnqueueingWhenDone(t *testi
 		t.Fatalf("result = %+v, want {2 0}", got)
 	}
 
-	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), "tenant-a", []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
+	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), rows.ID("tenant-a"), []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 	if err != nil {
 		t.Fatalf("ListByTenantAndKinds: %v", err)
 	}
@@ -216,7 +218,7 @@ func TestReencryptionHandler_RefusesParamsNamingAnotherTenant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: envelope_crypto.NewTinkEnvelopeCrypto(master)}, "tenant-b", time.Now().UTC()); err != nil {
+	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: envelope_crypto.NewTinkEnvelopeCrypto(master)}, rows.ID(rows.ID("tenant-b")), time.Now().UTC()); err != nil {
 		t.Fatalf("bootstrap tenant-b data key: %v", err)
 	}
 	migrators := NewMigratorRegistry()
@@ -225,17 +227,17 @@ func TestReencryptionHandler_RefusesParamsNamingAnotherTenant(t *testing.T) {
 	jobRepo := jobsmodule.NewJobRepository()
 	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
 
-	params, err := json.Marshal(ReencryptParams{TenantID: "tenant-b", Migrator: "mfa_totp_secret"})
+	params, err := json.Marshal(ReencryptParams{TenantID: rows.ID(rows.ID("tenant-b")), Migrator: "mfa_totp_secret"})
 	if err != nil {
 		t.Fatalf("marshal params: %v", err)
 	}
-	if _, err := handler(context.Background(), &jobsdomain.Job{TenantID: "tenant-a", Kind: jobsdomain.KindDataKeyReencryption, Params: params}); err == nil {
+	if _, err := handler(context.Background(), &jobsdomain.Job{TenantID: rows.ID("tenant-a"), Kind: jobsdomain.KindDataKeyReencryption, Params: params}); err == nil {
 		t.Fatal("handler accepted params naming another tenant")
 	}
 	if migrator.calls != 0 {
 		t.Fatalf("ReencryptBatch ran %d times, want none", migrator.calls)
 	}
-	for _, tenantID := range []string{"tenant-a", "tenant-b"} {
+	for _, tenantID := range []string{rows.ID("tenant-a"), rows.ID(rows.ID("tenant-b"))} {
 		jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), tenantID, []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 		if err != nil {
 			t.Fatal(err)
@@ -254,23 +256,23 @@ func TestReencryptionHandler_ReenqueuesContinuationWhenRemaining(t *testing.T) {
 	jobRepo := jobsmodule.NewJobRepository()
 
 	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
-	params, err := json.Marshal(ReencryptParams{TenantID: "tenant-a", Migrator: "mfa_totp_secret"})
+	params, err := json.Marshal(ReencryptParams{TenantID: rows.ID("tenant-a"), Migrator: "mfa_totp_secret"})
 	if err != nil {
 		t.Fatalf("marshal params: %v", err)
 	}
-	if _, err := handler(context.Background(), &jobsdomain.Job{TenantID: "tenant-a", Kind: jobsdomain.KindDataKeyReencryption, Params: params}); err != nil {
+	if _, err := handler(context.Background(), &jobsdomain.Job{TenantID: rows.ID("tenant-a"), Kind: jobsdomain.KindDataKeyReencryption, Params: params}); err != nil {
 		t.Fatalf("handler failed: %v", err)
 	}
 
-	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), "tenant-a", []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
+	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), rows.ID("tenant-a"), []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 	if err != nil {
 		t.Fatalf("ListByTenantAndKinds: %v", err)
 	}
 	if len(jobs) != 1 {
 		t.Fatalf("expected 1 continuation job enqueued, got %d", len(jobs))
 	}
-	if jobs[0].DedupKey == nil || *jobs[0].DedupKey != ReencryptionDedupKey("tenant-a", "mfa_totp_secret") {
-		t.Fatalf("continuation job DedupKey = %v, want %q", jobs[0].DedupKey, ReencryptionDedupKey("tenant-a", "mfa_totp_secret"))
+	if jobs[0].DedupKey == nil || *jobs[0].DedupKey != ReencryptionDedupKey(rows.ID("tenant-a"), "mfa_totp_secret") {
+		t.Fatalf("continuation job DedupKey = %v, want %q", jobs[0].DedupKey, ReencryptionDedupKey(rows.ID("tenant-a"), "mfa_totp_secret"))
 	}
 }
 
@@ -282,7 +284,7 @@ func TestReencryptionHandlerDoesNotReenqueueWithoutProgress(t *testing.T) {
 	jobRepo := jobsmodule.NewJobRepository()
 	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
 	result, err := handler(context.Background(), &jobsdomain.Job{
-		TenantID: "tenant-a", Params: json.RawMessage(`{"tenant_id":"tenant-a","migrator":"fixture"}`),
+		TenantID: rows.ID("tenant-a"), Params: json.RawMessage(`{"tenant_id":"` + rows.ID("tenant-a") + `","migrator":"fixture"}`),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -294,7 +296,7 @@ func TestReencryptionHandlerDoesNotReenqueueWithoutProgress(t *testing.T) {
 	if counts.Migrated != 0 || counts.Remaining != 1 {
 		t.Fatalf("result=%s, want migrated=0 remaining=1", result)
 	}
-	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), "tenant-a", []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
+	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), rows.ID("tenant-a"), []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 	if err != nil || len(jobs) != 0 {
 		t.Fatalf("continuation jobs=%d err=%v, want 0", len(jobs), err)
 	}
@@ -307,7 +309,7 @@ func TestEnqueueReencryptionJobEmitsJobEnqueued(t *testing.T) {
 	jobs := jobsmodule.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(event spec.DomainEvent) { events = append(events, event) })
 	now := time.Now().UTC()
 	for range 2 {
-		if err := EnqueueReencryptionJob(context.Background(), jobs, "tenant-a", "mfa_totp_secret", now); err != nil {
+		if err := EnqueueReencryptionJob(context.Background(), jobs, rows.ID("tenant-a"), "mfa_totp_secret", now); err != nil {
 			t.Fatalf("EnqueueReencryptionJob: %v", err)
 		}
 	}
@@ -315,7 +317,7 @@ func TestEnqueueReencryptionJobEmitsJobEnqueued(t *testing.T) {
 		t.Fatalf("events = %+v, want one JobEnqueued", events)
 	}
 	enqueued, ok := events[0].(*jobsdomain.JobEnqueued)
-	if !ok || enqueued.TenantID != "tenant-a" || enqueued.Kind != jobsdomain.KindDataKeyReencryption {
+	if !ok || enqueued.TenantID != rows.ID("tenant-a") || enqueued.Kind != jobsdomain.KindDataKeyReencryption {
 		t.Fatalf("event = %+v, want JobEnqueued for tenant-a %s", events[0], jobsdomain.KindDataKeyReencryption)
 	}
 }
@@ -325,17 +327,17 @@ func TestEnqueueReencryptionJobRespectsActiveJobsQuota(t *testing.T) {
 	ctx := context.Background()
 	quotas := tenancy.NewMemoryModule().QuotaRepo
 	limit := 0
-	if err := quotas.SetQuota(ctx, "tenant-a", &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
+	if err := quotas.SetQuota(ctx, rows.ID("tenant-a"), &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
 	jobs := jobsmodule.NewEnqueuer(jobsmodule.NewJobRepository(), quotas, func(spec.DomainEvent) {})
 
-	err := EnqueueReencryptionJob(ctx, jobs, "tenant-a", "mfa_totp_secret", time.Now().UTC())
+	err := EnqueueReencryptionJob(ctx, jobs, rows.ID("tenant-a"), "mfa_totp_secret", time.Now().UTC())
 	var exceeded *tenancydomain.QuotaExceededError
 	if !errors.As(err, &exceeded) || exceeded.Resource != tenancydomain.ResourceActiveJobs {
 		t.Fatalf("EnqueueReencryptionJob error = %v, want QuotaExceededError for active_jobs", err)
 	}
-	usage, err := quotas.GetUsage(ctx, "tenant-a")
+	usage, err := quotas.GetUsage(ctx, rows.ID("tenant-a"))
 	if err != nil {
 		t.Fatalf("GetUsage: %v", err)
 	}
@@ -348,14 +350,14 @@ func TestEnqueueReencryptionJob_DedupsRepeatedCalls(t *testing.T) {
 	jobRepo := jobsmodule.NewJobRepository()
 	enqueue := testEnqueuer(jobRepo)
 	now := time.Now().UTC()
-	if err := EnqueueReencryptionJob(context.Background(), enqueue, "tenant-a", "mfa_totp_secret", now); err != nil {
+	if err := EnqueueReencryptionJob(context.Background(), enqueue, rows.ID("tenant-a"), "mfa_totp_secret", now); err != nil {
 		t.Fatalf("first EnqueueReencryptionJob failed: %v", err)
 	}
-	if err := EnqueueReencryptionJob(context.Background(), enqueue, "tenant-a", "mfa_totp_secret", now); err != nil {
+	if err := EnqueueReencryptionJob(context.Background(), enqueue, rows.ID("tenant-a"), "mfa_totp_secret", now); err != nil {
 		t.Fatalf("second EnqueueReencryptionJob failed: %v", err)
 	}
 
-	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), "tenant-a", []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
+	jobs, err := jobRepo.ListByTenantAndKinds(context.Background(), rows.ID("tenant-a"), []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 	if err != nil {
 		t.Fatalf("ListByTenantAndKinds: %v", err)
 	}

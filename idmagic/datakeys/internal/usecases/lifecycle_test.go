@@ -11,7 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_postgres"
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	jobsmodule "github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -27,7 +29,7 @@ func newTestDeps(t *testing.T) Deps {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	return Deps{
-		Repository: db_memory.NewDataKeyRepository(),
+		Repository: &db_postgres.DataKeyRepository{Pool: rows.DB(t)},
 		Crypto:     envelope_crypto.NewTinkEnvelopeCrypto(master),
 	}
 }
@@ -56,11 +58,11 @@ func TestBootstrapTenantDataKeyPersistsOnlyTheWrappedVersionOne(t *testing.T) {
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
 	ctx := context.Background()
 
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
 
-	stored, err := deps.Repository.FindActive(ctx, "tenant-a")
+	stored, err := deps.Repository.FindActive(ctx, rows.ID("tenant-a"))
 	if err != nil {
 		t.Fatalf("FindActive failed: %v", err)
 	}
@@ -71,7 +73,7 @@ func TestBootstrapTenantDataKeyPersistsOnlyTheWrappedVersionOne(t *testing.T) {
 		t.Fatalf("generated %d data keys, want 1", len(recorder.generated))
 	}
 	plaintextDEK := recorder.generated[0]
-	unwrapped, err := deps.Crypto.Unwrap(ctx, "tenant-a", stored.WrappedDEK, stored.MasterKeyID)
+	unwrapped, err := deps.Crypto.Unwrap(ctx, rows.ID("tenant-a"), stored.WrappedDEK, stored.MasterKeyID)
 	if err != nil {
 		t.Fatalf("Unwrap stored wrapped_dek failed: %v", err)
 	}
@@ -124,17 +126,17 @@ func TestBootstrapTenantDataKeyFailsClosedWhenMasterKeyProviderIsUnreachable(t *
 	provider := &wrapUnavailableMasterKeyProvider{MasterKeyProvider: master, unreachable: true}
 	var emitted []spec.DomainEvent
 	deps := Deps{
-		Repository: db_memory.NewDataKeyRepository(),
+		Repository: &db_postgres.DataKeyRepository{Pool: rows.DB(t)},
 		Crypto:     envelope_crypto.NewTinkEnvelopeCrypto(provider),
 		Emit:       func(e spec.DomainEvent) { emitted = append(emitted, e) },
 	}
 	ctx := context.Background()
 
-	_, err = BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC())
+	_, err = BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC())
 	if !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("BootstrapTenantDataKey error = %v, want ErrDataKeyUnavailable", err)
 	}
-	keys, err := deps.Repository.ListAll(ctx, "tenant-a")
+	keys, err := deps.Repository.ListAll(ctx, rows.ID("tenant-a"))
 	if err != nil {
 		t.Fatalf("ListAll failed: %v", err)
 	}
@@ -146,7 +148,7 @@ func TestBootstrapTenantDataKeyFailsClosedWhenMasterKeyProviderIsUnreachable(t *
 	}
 
 	provider.unreachable = false
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("BootstrapTenantDataKey with a reachable provider failed: %v", err)
 	}
 }
@@ -157,15 +159,15 @@ func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	first, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now)
+	first, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now)
 	if err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	plaintextDEKv1, err := deps.Crypto.Unwrap(ctx, "tenant-a", first.WrappedDEK, first.MasterKeyID)
+	plaintextDEKv1, err := deps.Crypto.Unwrap(ctx, rows.ID("tenant-a"), first.WrappedDEK, first.MasterKeyID)
 	if err != nil {
 		t.Fatalf("Unwrap v1 failed: %v", err)
 	}
-	aad := envelope_crypto.AAD{TenantID: "tenant-a", Context: "Authentication", Table: "mfa_factors", RecordID: "user-1", Field: "secret"}
+	aad := envelope_crypto.AAD{TenantID: rows.ID("tenant-a"), Context: "Authentication", Table: "mfa_factors", RecordID: "user-1", Field: "secret"}
 	ciphertext, err := deps.Crypto.Encrypt(ctx, plaintextDEKv1, aad, []byte("JBSWY3DPEHPK3PXP"))
 	if err != nil {
 		t.Fatalf("Encrypt failed: %v", err)
@@ -173,7 +175,7 @@ func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 
 	var emitted []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
-	next, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour))
+	next, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour))
 	if err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
@@ -183,7 +185,7 @@ func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 	if len(emitted) != 1 || emitted[0].EventType() != "DataEncryptionKeyRotated" {
 		t.Fatalf("expected 1 DataEncryptionKeyRotated event, got %+v", emitted)
 	}
-	active, err := deps.Repository.FindActive(ctx, "tenant-a")
+	active, err := deps.Repository.FindActive(ctx, rows.ID("tenant-a"))
 	if err != nil {
 		t.Fatalf("FindActive failed: %v", err)
 	}
@@ -194,14 +196,14 @@ func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 	// version 1 は retiring として保存に残り、そこから取り出した DEK で既存の
 	// 暗号文が復号できなければならない。手元に持っている平文 DEK で復号しても、
 	// 保存側が旧バージョンを残したかどうかは分からない。
-	retiring, err := deps.Repository.FindByVersion(ctx, "tenant-a", first.Version)
+	retiring, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), first.Version)
 	if err != nil {
 		t.Fatalf("FindByVersion(v1) failed: %v", err)
 	}
 	if retiring.Status != datakeysdomain.DataKeyStatusRetiring {
 		t.Fatalf("v1 status = %v, want retiring", retiring.Status)
 	}
-	storedDEKv1, err := deps.Crypto.Unwrap(ctx, "tenant-a", retiring.WrappedDEK, retiring.MasterKeyID)
+	storedDEKv1, err := deps.Crypto.Unwrap(ctx, rows.ID("tenant-a"), retiring.WrappedDEK, retiring.MasterKeyID)
 	if err != nil {
 		t.Fatalf("Unwrap stored v1 failed: %v", err)
 	}
@@ -216,7 +218,7 @@ func TestRotateTenantDataKeyThenDecryptStillWorksForOldVersion(t *testing.T) {
 
 func TestRotateTenantDataKeyFailsWithoutBootstrap(t *testing.T) {
 	deps := newTestDeps(t)
-	if _, err := RotateTenantDataKey(context.Background(), deps, "tenant-a", time.Now().UTC()); !errors.Is(err, datakeysdomain.ErrNoActiveDataKey) {
+	if _, err := RotateTenantDataKey(context.Background(), deps, rows.ID("tenant-a"), time.Now().UTC()); !errors.Is(err, datakeysdomain.ErrNoActiveDataKey) {
 		t.Fatalf("expected ErrNoActiveDataKey, got %v", err)
 	}
 }
@@ -228,19 +230,19 @@ func TestDisableTenantDataKeyRejectsActiveVersion(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
 	var emitted []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
-	if err := DisableTenantDataKey(ctx, deps, "tenant-a", 2, now.Add(2*time.Hour)); !errors.Is(err, datakeysdomain.ErrDataKeyIsActive) {
+	if err := DisableTenantDataKey(ctx, deps, rows.ID("tenant-a"), 2, now.Add(2*time.Hour)); !errors.Is(err, datakeysdomain.ErrDataKeyIsActive) {
 		t.Fatalf("expected ErrDataKeyIsActive, got %v", err)
 	}
-	key, err := deps.Repository.FindByVersion(ctx, "tenant-a", 2)
+	key, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), 2)
 	if err != nil {
 		t.Fatalf("FindByVersion(v2) failed: %v", err)
 	}
@@ -258,16 +260,16 @@ func TestDisableTenantDataKeyLocksOutRetiringVersion(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
 	var emitted []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
-	if err := DisableTenantDataKey(ctx, deps, "tenant-a", 1, now.Add(2*time.Hour)); err != nil {
+	if err := DisableTenantDataKey(ctx, deps, rows.ID("tenant-a"), 1, now.Add(2*time.Hour)); err != nil {
 		t.Fatalf("DisableTenantDataKey failed: %v", err)
 	}
 	if len(emitted) != 1 || emitted[0].EventType() != "DataEncryptionKeyDisabled" {
@@ -281,23 +283,23 @@ func TestDestroyTenantDataKeyErasesWrappedDEK(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
 	var emitted []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
-	if err := DestroyTenantDataKey(ctx, deps, "tenant-a", 1, now.Add(2*time.Hour)); err != nil {
+	if err := DestroyTenantDataKey(ctx, deps, rows.ID("tenant-a"), 1, now.Add(2*time.Hour)); err != nil {
 		t.Fatalf("DestroyTenantDataKey failed: %v", err)
 	}
 	if len(emitted) != 1 || emitted[0].EventType() != "DataEncryptionKeyDestroyed" {
 		t.Fatalf("expected 1 DataEncryptionKeyDestroyed event, got %+v", emitted)
 	}
 
-	destroyed, err := deps.Repository.FindByVersion(ctx, "tenant-a", 1)
+	destroyed, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), 1)
 	if err != nil {
 		t.Fatalf("FindByVersion failed: %v", err)
 	}
@@ -314,7 +316,7 @@ func TestRotateTenantDataKeyEnqueuesReencryptionJobForRegisteredMigrators(t *tes
 	deps := newTestDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
 
@@ -324,11 +326,11 @@ func TestRotateTenantDataKeyEnqueuesReencryptionJobForRegisteredMigrators(t *tes
 	deps.Migrators = migrators
 	deps.Jobs = testEnqueuer(jobRepo)
 
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
-	jobs, err := jobRepo.ListByTenantAndKinds(ctx, "tenant-a", []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
+	jobs, err := jobRepo.ListByTenantAndKinds(ctx, rows.ID("tenant-a"), []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 	if err != nil {
 		t.Fatalf("ListByTenantAndKinds: %v", err)
 	}
@@ -344,10 +346,10 @@ func TestDestroyTenantDataKeyRejectsWhenMigratorReportsPendingRecords(t *testing
 	deps := newTestDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
@@ -357,11 +359,11 @@ func TestDestroyTenantDataKeyRejectsWhenMigratorReportsPendingRecords(t *testing
 	var emitted []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
 
-	if err := DestroyTenantDataKey(ctx, deps, "tenant-a", 1, now.Add(2*time.Hour)); !errors.Is(err, datakeysdomain.ErrDataKeyStillReferenced) {
+	if err := DestroyTenantDataKey(ctx, deps, rows.ID("tenant-a"), 1, now.Add(2*time.Hour)); !errors.Is(err, datakeysdomain.ErrDataKeyStillReferenced) {
 		t.Fatalf("expected ErrDataKeyStillReferenced, got %v", err)
 	}
 
-	key, err := deps.Repository.FindByVersion(ctx, "tenant-a", 1)
+	key, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), 1)
 	if err != nil {
 		t.Fatalf("FindByVersion failed: %v", err)
 	}
@@ -383,10 +385,10 @@ func TestDestroyTenantDataKeyAllowsWhenMigratorReportsNoPendingRecords(t *testin
 	deps := newTestDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("BootstrapTenantDataKey failed: %v", err)
 	}
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now.Add(time.Hour)); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)
 	}
 
@@ -394,7 +396,7 @@ func TestDestroyTenantDataKeyAllowsWhenMigratorReportsNoPendingRecords(t *testin
 	migrators.Register("mfa_totp_secret", &fakeReencryptMigrator{pending: 0})
 	deps.Migrators = migrators
 
-	if err := DestroyTenantDataKey(ctx, deps, "tenant-a", 1, now.Add(2*time.Hour)); err != nil {
+	if err := DestroyTenantDataKey(ctx, deps, rows.ID("tenant-a"), 1, now.Add(2*time.Hour)); err != nil {
 		t.Fatalf("DestroyTenantDataKey failed: %v", err)
 	}
 }
@@ -403,16 +405,16 @@ func TestDestroyTenantDataKeyAllowsWhenMigratorReportsNoPendingRecords(t *testin
 func TestDestroyDisabledDataKeyRejectsPendingReferences(t *testing.T) {
 	deps := newTestDeps(t)
 	ctx, now := context.Background(), time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RotateTenantDataKey(ctx, deps, "tenant-a", now); err != nil {
+	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := DisableTenantDataKey(ctx, deps, "tenant-a", 1, now); err != nil {
+	if err := DisableTenantDataKey(ctx, deps, rows.ID("tenant-a"), 1, now); err != nil {
 		t.Fatal(err)
 	}
-	before, err := deps.Repository.FindByVersion(ctx, "tenant-a", 1)
+	before, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -420,10 +422,10 @@ func TestDestroyDisabledDataKeyRejectsPendingReferences(t *testing.T) {
 	deps.Migrators.Register("fixture", &fakeReencryptMigrator{pending: 1})
 	var emitted []spec.DomainEvent
 	deps.Emit = func(e spec.DomainEvent) { emitted = append(emitted, e) }
-	if err := DestroyTenantDataKey(ctx, deps, "tenant-a", 1, now); !errors.Is(err, datakeysdomain.ErrDataKeyStillReferenced) {
+	if err := DestroyTenantDataKey(ctx, deps, rows.ID("tenant-a"), 1, now); !errors.Is(err, datakeysdomain.ErrDataKeyStillReferenced) {
 		t.Fatalf("destroy err=%v, want ErrDataKeyStillReferenced", err)
 	}
-	after, err := deps.Repository.FindByVersion(ctx, "tenant-a", 1)
+	after, err := deps.Repository.FindByVersion(ctx, rows.ID("tenant-a"), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
