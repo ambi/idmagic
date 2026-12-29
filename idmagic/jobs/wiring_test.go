@@ -13,5 +13,5 @@ func TestNewEnqueuerInTxRequiresATransaction(t *testing.T) {
 			t.Fatal("nil transaction did not panic")
 		}
 	}()
-	NewEnqueuerInTx(nil, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})
+	NewEnqueuerInTx(nil, tenancy.NewQuotaRepository(nil), func(spec.DomainEvent) {})
 }

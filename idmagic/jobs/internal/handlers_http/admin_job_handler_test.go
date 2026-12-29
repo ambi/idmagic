@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -19,11 +20,13 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
-	jobsmemory "github.com/ambi/idmagic/idmagic/jobs/internal/db_memory"
+	jobspg "github.com/ambi/idmagic/idmagic/jobs/internal/db_postgres"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -39,66 +42,21 @@ func (f *fakeAuthnResolver) Resolve(_ context.Context, _ authdomain.Headers) (*a
 	return f.ctx, nil
 }
 
-// jobsTenantRepo は "acme" と制御面テナントだけを解決する最小の TenantRepository。
-type jobsTenantRepo struct{}
+var acmeTenantID = rows.ID("acme")
 
-func acmeTenant() *tenancydomain.Tenant {
-	return &tenancydomain.Tenant{ID: "acme", Realm: "acme", Status: tenancydomain.TenantStatusActive}
-}
-
-func defaultTenant() *tenancydomain.Tenant {
-	return &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-		Status: tenancydomain.TenantStatusActive,
-	}
-}
-
-func (jobsTenantRepo) FindByID(_ context.Context, id string) (*tenancydomain.Tenant, error) {
-	switch id {
-	case "acme":
-		return acmeTenant(), nil
-	case tenancydomain.DefaultTenantID:
-		return defaultTenant(), nil
-	}
-	return nil, nil
-}
-
-func (jobsTenantRepo) FindByRealm(_ context.Context, realm string) (*tenancydomain.Tenant, error) {
-	switch realm {
-	case "acme":
-		return acmeTenant(), nil
-	case tenancydomain.DefaultRealm:
-		return defaultTenant(), nil
-	}
-	return nil, nil
-}
-
-func (jobsTenantRepo) FindAll(_ context.Context) ([]*tenancydomain.Tenant, error) {
-	return []*tenancydomain.Tenant{acmeTenant(), defaultTenant()}, nil
-}
-
-func (r jobsTenantRepo) ListPage(ctx context.Context, page tenantports.TenantPage) ([]*tenancydomain.Tenant, error) {
-	all, err := r.FindAll(ctx)
-	tenantports.SortTenantsByID(all)
-	return tenantports.PageTenants(all, page), err
-}
-func (jobsTenantRepo) Save(_ context.Context, _ *tenancydomain.Tenant) error { return nil }
-func (jobsTenantRepo) Update(context.Context, string, func(*tenancydomain.Tenant) (*tenancydomain.Tenant, error)) (*tenancydomain.Tenant, error) {
-	panic("unexpected mutation in read-only tenant fixture")
-}
-func (jobsTenantRepo) Delete(_ context.Context, _ string) error { return nil }
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func jobsAdminUser(sub, tenantID string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: tenantID, Roles: roles,
+		ID: rows.ID(sub), PreferredUsername: sub, TenantID: tenantID, Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
 
 type jobsTestServer struct {
 	e       *echo.Echo
-	repo    *jobsmemory.JobRepository
+	repo    *jobspg.JobRepository
 	emitted []spec.DomainEvent
 	acmeJob *jobsdomain.Job
 	// acmeImport は "acme" の bulk レーンの Job。acmeJob より古い。
@@ -124,11 +82,23 @@ func newJobsAdminServer(t *testing.T, actor *userdomain.User) *jobsTestServer {
 // 状態を作る操作は包む前の保存先へ直接行う。
 func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(jobsports.JobRepository) jobsports.JobRepository) *jobsTestServer {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
+	db := rows.DB(t)
+	tenants := tenancy.NewPostgresModule(db)
+	now := pgtest.Now()
+	for id, realm := range map[string]string{acmeTenantID: "acme", tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm} {
+		if err := tenants.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
+			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
 	}
-	repo := jobsmemory.NewJobRepository()
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	if actor != nil {
+		if err := userRepo.Save(t.Context(), actor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	repo := &jobspg.JobRepository{Pool: db}
 	base := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
 	enqueue := func(tenantID string, kind jobsdomain.JobKind, offset time.Duration) *jobsdomain.Job {
 		t.Helper()
@@ -151,8 +121,8 @@ func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(
 	if actor != nil && actor.TenantID == tenancydomain.DefaultTenantID {
 		srv.actorRealm = tenancydomain.DefaultRealm
 	}
-	srv.acmeImport = enqueue("acme", jobsdomain.KindUserImportApply, 0)
-	srv.acmeJob = enqueue("acme", jobsdomain.KindNoopEcho, time.Minute)
+	srv.acmeImport = enqueue(acmeTenantID, jobsdomain.KindUserImportApply, 0)
+	srv.acmeJob = enqueue(acmeTenantID, jobsdomain.KindNoopEcho, time.Minute)
 	srv.otherJob = enqueue(tenancydomain.DefaultTenantID, jobsdomain.KindNoopEcho, 2*time.Minute)
 
 	resolver := &fakeAuthnResolver{}
@@ -162,7 +132,7 @@ func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(
 		}
 		srv.authn = resolver.ctx
 	}
-	srv.quotas = tenancy.NewMemoryModule().QuotaRepo
+	srv.quotas = tenants.QuotaRepo
 	emit := func(e spec.DomainEvent) { srv.emitted = append(srv.emitted, e) }
 	served := serve(repo)
 	deps := support.Deps{
@@ -177,7 +147,7 @@ func newJobsAdminServerServing(t *testing.T, actor *userdomain.User, serve func(
 	}
 	module := jobs.Module{Repo: served, Canceler: jobs.NewCanceler(served, srv.quotas, emit)}
 	// 組み立て地点と同じ Echo の設定とテナントの解決の上に、Jobs の経路だけを載せる。
-	hostTenant, pathTenant := tenancy.Module{TenantRepo: jobsTenantRepo{}}.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
+	hostTenant, pathTenant := tenants.HTTPMiddleware(deps.Issuer, deps.TenantBaseDomain)
 	srv.e = testing_http.NewServer(hostTenant, pathTenant, func(g *echo.Group) {
 		module.RegisterRoutes(g, deps, authenticator)
 	})
@@ -296,13 +266,13 @@ func assertJobResponse(t *testing.T, rec *httptest.ResponseRecorder, id, tenant,
 
 //spec:covers REQ-JOBS-012: 一覧は自テナントに閉じる。
 func TestListJobsStaysInsideTheTenant(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	body := decodeJobList(t, srv.get("/realms/acme/api/admin/v1/jobs"))
 	if len(body.Jobs) != 2 {
 		t.Fatalf("got %d jobs, want 2", len(body.Jobs))
 	}
 	for _, j := range body.Jobs {
-		if j.TenantID != "acme" {
+		if j.TenantID != acmeTenantID {
 			t.Fatalf("job %s belongs to %q, want acme only", j.ID, j.TenantID)
 		}
 	}
@@ -310,7 +280,7 @@ func TestListJobsStaysInsideTheTenant(t *testing.T) {
 
 //spec:covers REQ-JOBS-014: params / result / dedup_key は応答に現れない。
 func TestListJobsOmitsHandlerInputAndOutput(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	rec := srv.get("/realms/acme/api/admin/v1/jobs")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -339,7 +309,7 @@ func TestListJobsOmitsHandlerInputAndOutput(t *testing.T) {
 //spec:covers EX-JOBS-012-02: 要求先テナントの admin ロールを持たない実行者は拒否される。制御面主体の
 func TestListJobsRequiresAdminRole(t *testing.T) {
 	for name, actor := range map[string]*userdomain.User{
-		"no roles at all":                    jobsAdminUser("nobody", "acme", []string{}),
+		"no roles at all":                    jobsAdminUser("nobody", acmeTenantID, []string{}),
 		"system_admin without an admin role": jobsAdminUser("root", tenancydomain.DefaultTenantID, []string{"system_admin"}),
 	} {
 		srv := newJobsAdminServer(t, actor)
@@ -352,7 +322,7 @@ func TestListJobsRequiresAdminRole(t *testing.T) {
 //spec:covers REQ-JOBS-012: 絞り込みは許可された語彙に限り、未知の値は無視せず拒否する。
 //verify:operation ListJobs: 未知の status、kind、lane の要求に対する 400 invalid_request の Problem Details を照合する。
 func TestListJobsRejectsAnUnknownFilterValue(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	for _, query := range []string{"status=nonsense", "kind=nonsense", "lane=nonsense"} {
 		rec := srv.get("/realms/acme/api/admin/v1/jobs?" + query)
 		assertJobProblem(t, rec, http.StatusBadRequest, "invalid_request")
@@ -364,7 +334,7 @@ func TestListJobsRejectsAnUnknownFilterValue(t *testing.T) {
 
 //spec:covers REQ-JOBS-012: 種別で絞り込める。
 func TestListJobsFiltersByKind(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	body := decodeJobList(t, srv.get("/realms/acme/api/admin/v1/jobs?kind=user_import_apply"))
 	if len(body.Jobs) != 1 || body.Jobs[0].Kind != "user_import_apply" {
 		t.Fatalf("kind filter returned %+v", body.Jobs)
@@ -376,7 +346,7 @@ func TestListJobsFiltersByKind(t *testing.T) {
 //spec:covers EX-JOBS-012-04: テナント管理経路は横断を求める入力を添えても要求先テナントへ閉じる。
 func TestListJobsIgnoresAnyCrossTenantInput(t *testing.T) {
 	for name, actor := range map[string]*userdomain.User{
-		"tenant admin": jobsAdminUser("admin", "acme", []string{"admin"}),
+		"tenant admin": jobsAdminUser("admin", acmeTenantID, []string{"admin"}),
 		"control-plane operator holding admin as well": jobsAdminUser(
 			"root", tenancydomain.DefaultTenantID, []string{"admin", "system_admin"}),
 	} {
@@ -407,13 +377,13 @@ func TestSystemJobHandlersSpanEveryTenant(t *testing.T) {
 	}
 
 	detail := srv.get("/realms/default/api/admin/v1/system/jobs/" + foreign.ID)
-	assertJobResponse(t, detail, foreign.ID, "acme", "queued")
+	assertJobResponse(t, detail, foreign.ID, acmeTenantID, "queued")
 	if detail.Code != http.StatusOK {
 		t.Fatalf("detail status=%d body=%s", detail.Code, detail.Body.String())
 	}
 
 	cancel := srv.cancelPath(t, "/realms/default/api/admin/v1/system/jobs/"+foreign.ID+"/cancel")
-	assertJobResponse(t, cancel, foreign.ID, "acme", "canceled")
+	assertJobResponse(t, cancel, foreign.ID, acmeTenantID, "canceled")
 	if cancel.Code != http.StatusOK {
 		t.Fatalf("cancel status=%d body=%s", cancel.Code, cancel.Body.String())
 	}
@@ -508,12 +478,12 @@ func TestCancelSystemJobRequiresRecentMfaSession(t *testing.T) {
 func TestSystemJobRoutesRefuseNonControlPlaneActor(t *testing.T) {
 	for name, actor := range map[string]*userdomain.User{
 		"tenant admin at the control plane":      jobsAdminUser("admin", tenancydomain.DefaultTenantID, []string{"admin"}),
-		"system_admin outside the control plane": jobsAdminUser("root", "acme", []string{"system_admin", "admin"}),
+		"system_admin outside the control plane": jobsAdminUser("root", acmeTenantID, []string{"system_admin", "admin"}),
 	} {
 		srv := newJobsAdminServer(t, actor)
 		// どちらの実行者からも他テナントに当たる Job を対象にする。
 		foreign := srv.acmeJob
-		if actor.TenantID == "acme" {
+		if actor.TenantID == acmeTenantID {
 			foreign = srv.otherJob
 		}
 		base := "/realms/" + srv.actorRealm + "/api/admin/v1/system/jobs"
@@ -546,7 +516,7 @@ func TestSystemJobRoutesRefuseNonControlPlaneActor(t *testing.T) {
 //spec:covers REQ-JOBS-012: 一覧の続きは Link ヘッダーの署名付きカーソルが運び、prev は新しい側のページを返す。
 //verify:operation ListJobs: 2 ページ目以降の本文と Link ヘッダーの rel を照合する。
 func TestListJobsPaginatesThroughLinkCursors(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	base := "/realms/acme/api/admin/v1/jobs?limit=1"
 
 	first := srv.get(base)
@@ -592,7 +562,7 @@ func TestListJobsPaginatesThroughLinkCursors(t *testing.T) {
 //spec:covers REQ-JOBS-012: 他テナントの Job は id を知っていても存在しないものとして扱う。
 //verify:operation GetJob: 他テナントと存在しない ID に対する 404 job_not_found の本文を照合する。
 func TestGetJobHidesAnotherTenant(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	rec := srv.get("/realms/acme/api/admin/v1/jobs/" + srv.otherJob.ID)
 	assertJobProblem(t, rec, http.StatusNotFound, "job_not_found")
 	if rec.Code != http.StatusNotFound {
@@ -609,9 +579,9 @@ func TestGetJobHidesAnotherTenant(t *testing.T) {
 //spec:covers REQ-JOBS-013: 終端に達していない Job を取り消せ、JobCanceled が発行される。
 //verify:operation CancelJob: 取り消しの 200 本文に canceled の Job を返し、JobCanceled を一度発行する。
 func TestCancelJob(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	rec := srv.cancel(t, srv.acmeJob.ID)
-	assertJobResponse(t, rec, srv.acmeJob.ID, "acme", "canceled")
+	assertJobResponse(t, rec, srv.acmeJob.ID, acmeTenantID, "canceled")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -640,20 +610,20 @@ func TestCancelJob(t *testing.T) {
 //
 //spec:covers REQ-JOBS-013: 取り消しを受理すると active_jobs の使用量を一つ減らし、終端の Job の取り消しは使用量を変えない。
 func TestCancelJobReleasesTheActiveJobsQuota(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	ctx := context.Background()
 	// 種まきの二件の Job が投入の時に加算した分を表す。
-	if err := srv.quotas.CheckAndIncrement(ctx, "acme", tenancydomain.ResourceActiveJobs, 2); err != nil {
+	if err := srv.quotas.CheckAndIncrement(ctx, acmeTenantID, tenancydomain.ResourceActiveJobs, 2); err != nil {
 		t.Fatal(err)
 	}
 	if rec := srv.cancel(t, srv.acmeJob.ID); rec.Code != http.StatusOK {
 		t.Fatalf("cancel status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	assertActiveJobs(t, srv.quotas, "acme", 1)
+	assertActiveJobs(t, srv.quotas, acmeTenantID, 1)
 	if rec := srv.cancel(t, srv.acmeJob.ID); rec.Code != http.StatusConflict {
 		t.Fatalf("second cancel status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	assertActiveJobs(t, srv.quotas, "acme", 1)
+	assertActiveJobs(t, srv.quotas, acmeTenantID, 1)
 }
 
 func assertActiveJobs(t *testing.T, quotas tenantports.QuotaRepository, tenantID string, want int) {
@@ -669,7 +639,7 @@ func assertActiveJobs(t *testing.T, quotas tenantports.QuotaRepository, tenantID
 
 //spec:covers REQ-JOBS-013: 終端に達した Job の取り消しは成功として黙認せず 409 で拒否する。
 func TestCancelJobRefusesATerminalJob(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	if rec := srv.cancel(t, srv.acmeJob.ID); rec.Code != http.StatusOK {
 		t.Fatalf("first cancel status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -681,7 +651,7 @@ func TestCancelJobRefusesATerminalJob(t *testing.T) {
 
 //spec:covers EX-JOBS-013-04: 他テナントの Job の取り消しは存在しない id と同じ 404 で拒否され、その Job は queued のまま残る。
 func TestCancelJobHidesAnotherTenant(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	rec := srv.cancel(t, srv.otherJob.ID)
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -700,7 +670,7 @@ func TestCancelJobHidesAnotherTenant(t *testing.T) {
 
 // 状態を変える経路は CSRF を伴わない要求を受け付けない。
 func TestCancelJobRequiresBrowserVerification(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	req := httptest.NewRequest(http.MethodPost, "/realms/acme/api/admin/v1/jobs/"+srv.acmeJob.ID+"/cancel", http.NoBody)
 	rec := httptest.NewRecorder()
 	srv.e.ServeHTTP(rec, req)
@@ -719,7 +689,7 @@ func TestCancelJobRequiresBrowserVerification(t *testing.T) {
 //spec:covers EX-JOBS-012-01: 自テナントの一覧は自テナントの Job だけを新しい順に返し、他テナントの Job を件数にも含めず、params、result、dedup_key を含まない。他テナントの Job の 1 件参照は存在しない id と同じ応答になる。
 //verify:operation ListJobs: 200 の一覧本文は自テナントの Job を新しい順に返し、ハンドラーの入出力と他テナントの Job を含まない。
 func TestTenantAdministratorListsOnlyTheirTenantsJobsNewestFirst(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	rec := srv.get("/realms/acme/api/admin/v1/jobs")
 	body := decodeJobList(t, rec)
 	var ids []string
@@ -758,7 +728,7 @@ func TestTenantAdministratorListsOnlyTheirTenantsJobsNewestFirst(t *testing.T) {
 
 //spec:covers EX-JOBS-012-03: 状態、種別、レーンの絞り込みは、それぞれとその組み合わせに一致する自テナントの Job だけを返す。
 func TestListJobsFiltersByStatusKindAndLane(t *testing.T) {
-	srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+	srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 	// 状態で分けられるよう、acme の noop_echo を取り消しておく。
 	if _, err := srv.repo.Cancel(context.Background(), srv.acmeJob.ID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
@@ -809,7 +779,7 @@ func TestCancelJobRefusesEveryTerminalState(t *testing.T) {
 		},
 	} {
 		t.Run(string(state), func(t *testing.T) {
-			srv := newJobsAdminServer(t, jobsAdminUser("admin", "acme", []string{"admin"}))
+			srv := newJobsAdminServer(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}))
 			finish(t, srv)
 			before, err := srv.repo.Get(context.Background(), srv.acmeJob.ID)
 			if err != nil {
@@ -863,7 +833,7 @@ func (r progressReportingRepo) Get(ctx context.Context, id string) (*jobsdomain.
 func TestGetJobReturnsOperationalDetailWithoutHandlerInputOrOutput(t *testing.T) {
 	percent, message := 40, "4 of 10 rows"
 	progress := &jobsdomain.JobProgress{Percent: &percent, Message: &message, UpdatedAt: time.Date(2026, 3, 1, 0, 5, 0, 0, time.UTC)}
-	srv := newJobsAdminServerServing(t, jobsAdminUser("admin", "acme", []string{"admin"}), func(repo jobsports.JobRepository) jobsports.JobRepository {
+	srv := newJobsAdminServerServing(t, jobsAdminUser("admin", acmeTenantID, []string{"admin"}), func(repo jobsports.JobRepository) jobsports.JobRepository {
 		return progressReportingRepo{JobRepository: repo, progress: progress}
 	})
 	// 1 回目は失敗して再試行へ戻り、2 回目の取得で running になる。失敗理由は残る。
@@ -909,5 +879,3 @@ func TestGetJobReturnsOperationalDetailWithoutHandlerInputOrOutput(t *testing.T)
 		t.Fatalf("handler params leaked into the detail: %s", rec.Body.String())
 	}
 }
-
-func (jobsTenantRepo) Discard(context.Context, string) error { return nil }

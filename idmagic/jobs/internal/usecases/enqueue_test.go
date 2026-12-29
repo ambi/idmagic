@@ -5,25 +5,25 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
-	"time"
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
-	memoryjobs "github.com/ambi/idmagic/idmagic/jobs/internal/db_memory"
 	jobsusecases "github.com/ambi/idmagic/idmagic/jobs/internal/usecases"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 func TestEnqueue_AppliesDefaultsAndEmits(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	var emitted []spec.DomainEvent
 	deps := jobsusecases.EnqueueDeps{Repo: repo, Emit: func(e spec.DomainEvent) { emitted = append(emitted, e) }}
-	now := time.Now().UTC()
+	now := pgtest.Now()
 
 	job, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID: "tenant-a",
+		TenantID: tenantA,
 		Kind:     jobsdomain.KindNoopEcho,
 		Params:   json.RawMessage(`{}`),
 	}, now)
@@ -57,14 +57,14 @@ func TestEnqueue_AppliesDefaultsAndEmits(t *testing.T) {
 // (docs/modules/jobs/ EnqueueJob: "作成される Job の lane は kind の登録情報
 // から一意に決まり、呼び出し元は指定できない").
 func TestEnqueue_DerivesLaneFromKind(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	deps := jobsusecases.EnqueueDeps{Repo: repo}
 
 	job, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID: "tenant-a",
+		TenantID: tenantA,
 		Kind:     jobsdomain.KindUserImportPreview,
 		Params:   json.RawMessage(`{}`),
-	}, time.Now().UTC())
+	}, pgtest.Now())
 	if err != nil {
 		t.Fatalf("Enqueue() error = %v", err)
 	}
@@ -74,14 +74,14 @@ func TestEnqueue_DerivesLaneFromKind(t *testing.T) {
 }
 
 func TestEnqueue_RejectsUnregisteredKind(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	deps := jobsusecases.EnqueueDeps{Repo: repo}
 
 	_, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID: "tenant-a",
+		TenantID: tenantA,
 		Kind:     jobsdomain.JobKind("not_a_registered_kind"),
 		Params:   json.RawMessage(`{}`),
-	}, time.Now().UTC())
+	}, pgtest.Now())
 	if err == nil {
 		t.Fatal("Enqueue() error = nil, want error for unregistered JobKind")
 	}
@@ -89,13 +89,13 @@ func TestEnqueue_RejectsUnregisteredKind(t *testing.T) {
 
 //spec:covers EX-JOBS-007-01: 終端でないジョブと同じ dedup_key の投入が、新しいジョブを作らず既存のジョブを返し、JobEnqueued を重ねて発行しないことを固定する。
 func TestEnqueue_DedupHitDoesNotEmit(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
+	repo := newJobRepository(t)
 	var emitted []spec.DomainEvent
 	deps := jobsusecases.EnqueueDeps{Repo: repo, Emit: func(e spec.DomainEvent) { emitted = append(emitted, e) }}
-	now := time.Now().UTC()
+	now := pgtest.Now()
 	dedup := "dedup-1"
 
-	input := jobsports.EnqueueInput{TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), DedupKey: &dedup}
+	input := jobsports.EnqueueInput{TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), DedupKey: &dedup}
 	first, err := jobsusecases.Enqueue(context.Background(), deps, input, now)
 	if err != nil {
 		t.Fatalf("first Enqueue() error = %v", err)
@@ -116,21 +116,21 @@ func TestEnqueue_DedupHitDoesNotEmit(t *testing.T) {
 // SCL scenario "Hard Quota を超過したリソース作成は拒否される"
 // (docs/modules/tenancy/), applied to the active_jobs resource.
 func TestEnqueue_rejectsWhenHardQuotaExceeded(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	repo := newJobRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(rows.DB(t))
 	limit := 1
-	if err := quotaRepo.SetQuota(context.Background(), "tenant-a", &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
+	if err := quotaRepo.SetQuota(context.Background(), tenantA, &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
 	deps := jobsusecases.EnqueueDeps{Repo: repo, QuotaRepo: quotaRepo}
-	now := time.Now().UTC()
+	now := pgtest.Now()
 	if _, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`),
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`),
 	}, now); err != nil {
 		t.Fatalf("first Enqueue: %v", err)
 	}
 	_, err := jobsusecases.Enqueue(context.Background(), deps, jobsports.EnqueueInput{
-		TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`),
+		TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`),
 	}, now)
 	var qErr *tenancydomain.QuotaExceededError
 	if !errors.As(err, &qErr) {
@@ -146,16 +146,16 @@ func TestEnqueue_rejectsWhenHardQuotaExceeded(t *testing.T) {
 // slot, since Enqueue cannot know whether Repo.Enqueue will dedup until after
 // the speculative CheckQuotaAndIncrement runs.
 func TestEnqueue_DedupHitReleasesSpeculativeQuotaReservation(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
-	quotaRepo := tenancy.NewMemoryModule().QuotaRepo
+	repo := newJobRepository(t)
+	quotaRepo := tenancy.NewQuotaRepository(rows.DB(t))
 	limit := 1
-	if err := quotaRepo.SetQuota(context.Background(), "tenant-a", &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
+	if err := quotaRepo.SetQuota(context.Background(), tenantA, &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
 	deps := jobsusecases.EnqueueDeps{Repo: repo, QuotaRepo: quotaRepo}
-	now := time.Now().UTC()
+	now := pgtest.Now()
 	dedup := "dedup-1"
-	input := jobsports.EnqueueInput{TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), DedupKey: &dedup}
+	input := jobsports.EnqueueInput{TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{}`), DedupKey: &dedup}
 
 	if _, err := jobsusecases.Enqueue(context.Background(), deps, input, now); err != nil {
 		t.Fatalf("first Enqueue: %v", err)
@@ -163,7 +163,7 @@ func TestEnqueue_DedupHitReleasesSpeculativeQuotaReservation(t *testing.T) {
 	if _, err := jobsusecases.Enqueue(context.Background(), deps, input, now); err != nil {
 		t.Fatalf("second (dedup hit) Enqueue: %v", err)
 	}
-	usage, err := quotaRepo.GetUsage(context.Background(), "tenant-a")
+	usage, err := quotaRepo.GetUsage(context.Background(), tenantA)
 	if err != nil {
 		t.Fatalf("GetUsage: %v", err)
 	}
@@ -174,8 +174,8 @@ func TestEnqueue_DedupHitReleasesSpeculativeQuotaReservation(t *testing.T) {
 
 // 投入器は JobEnqueued の発行と active_jobs の確認を省けないよう、三つの依存のどれかが欠けた組み立てを拒否する。
 func TestNewEnqueuerRejectsAMissingDependency(t *testing.T) {
-	repo := memoryjobs.NewJobRepository()
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	repo := newJobRepository(t)
+	quotas := tenancy.NewQuotaRepository(rows.DB(t))
 	emit := func(spec.DomainEvent) {}
 	for name, build := range map[string]func(){
 		"保存先がない":   func() { jobsusecases.NewEnqueuer(nil, quotas, emit) },
