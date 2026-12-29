@@ -5,31 +5,35 @@ import (
 	"testing"
 	"time"
 
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appmemory "github.com/ambi/idmagic/idmagic/application/internal/db_memory"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 )
 
-func newCategoryDeps() (appusecases.CategoryDeps, appusecases.ApplicationDeps) {
-	apps := appmemory.NewApplicationRepository()
-	assignments := appmemory.NewApplicationAssignmentRepository()
-	categories := appmemory.NewApplicationCategoryRepository()
+func newCategoryDeps(t *testing.T) (appusecases.CategoryDeps, appusecases.ApplicationDeps) {
+	t.Helper()
+	t.Helper()
+	apps := appRepo(t)
+	assignments := assignmentRepo(t)
+	categories := testapps.Module(rows.Isolated(t)).CategoryRepo
 	return appusecases.CategoryDeps{Repo: categories, AppRepo: apps},
 		appusecases.ApplicationDeps{Repo: apps, AssignmentRepo: assignments}
 }
 
 func TestCreateCategoryAssignsTrailingPosition(t *testing.T) {
 	ctx := tenantContext()
-	deps, _ := newCategoryDeps()
+	deps, _ := newCategoryDeps(t)
 
-	first, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Work"})
+	first, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Work"})
 	if err != nil {
 		t.Fatalf("create first: %v", err)
 	}
 	if first.Position != 0 {
 		t.Fatalf("first position want 0, got %d", first.Position)
 	}
-	second, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Personal"})
+	second, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Personal"})
 	if err != nil {
 		t.Fatalf("create second: %v", err)
 	}
@@ -39,7 +43,7 @@ func TestCreateCategoryAssignsTrailingPosition(t *testing.T) {
 
 	// 指定ポジション
 	pos := 10
-	third, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Others", Position: &pos})
+	third, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Others", Position: &pos})
 	if err != nil {
 		t.Fatalf("create third: %v", err)
 	}
@@ -50,18 +54,18 @@ func TestCreateCategoryAssignsTrailingPosition(t *testing.T) {
 
 func TestCreateCategoryRejectsBlankName(t *testing.T) {
 	ctx := tenantContext()
-	deps, _ := newCategoryDeps()
-	if _, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "  "}); !errors.Is(err, appusecases.ErrCategoryNameRequired) {
+	deps, _ := newCategoryDeps(t)
+	if _, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "  "}); !errors.Is(err, appusecases.ErrCategoryNameRequired) {
 		t.Fatalf("expected ErrCategoryNameRequired, got %v", err)
 	}
 }
 
 func TestListCategories(t *testing.T) {
 	ctx := tenantContext()
-	deps, _ := newCategoryDeps()
+	deps, _ := newCategoryDeps(t)
 
-	_, _ = appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Work"})
-	_, _ = appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Personal"})
+	_, _ = appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Work"})
+	_, _ = appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Personal"})
 
 	list, err := appusecases.ListCategories(ctx, deps)
 	if err != nil {
@@ -74,9 +78,9 @@ func TestListCategories(t *testing.T) {
 
 func TestUpdateCategory(t *testing.T) {
 	ctx := tenantContext()
-	deps, _ := newCategoryDeps()
+	deps, _ := newCategoryDeps(t)
 
-	cat, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Work"})
+	cat, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Work"})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
@@ -85,7 +89,7 @@ func TestUpdateCategory(t *testing.T) {
 	newName := "Work Updated"
 	pos := 5
 	updated, err := appusecases.UpdateCategory(ctx, deps, appusecases.UpdateCategoryInput{
-		ActorUserID: "admin", CategoryID: cat.ID, Name: &newName, Position: &pos,
+		ActorUserID: rows.ID("admin"), CategoryID: cat.ID, Name: &newName, Position: &pos,
 	})
 	if err != nil {
 		t.Fatalf("update: %v", err)
@@ -96,7 +100,7 @@ func TestUpdateCategory(t *testing.T) {
 
 	// 名前の変更なし
 	updated2, err := appusecases.UpdateCategory(ctx, deps, appusecases.UpdateCategoryInput{
-		ActorUserID: "admin", CategoryID: cat.ID, Name: nil, Position: nil,
+		ActorUserID: rows.ID("admin"), CategoryID: cat.ID, Name: nil, Position: nil,
 	})
 	if err != nil {
 		t.Fatalf("update: %v", err)
@@ -107,7 +111,7 @@ func TestUpdateCategory(t *testing.T) {
 
 	// 存在しないカテゴリID
 	if _, err := appusecases.UpdateCategory(ctx, deps, appusecases.UpdateCategoryInput{
-		ActorUserID: "admin", CategoryID: "ghost", Name: &newName,
+		ActorUserID: rows.ID("admin"), CategoryID: rows.ID("ghost"), Name: &newName,
 	}); !errors.Is(err, appusecases.ErrCategoryNotFound) {
 		t.Fatalf("expected ErrCategoryNotFound, got %v", err)
 	}
@@ -115,11 +119,11 @@ func TestUpdateCategory(t *testing.T) {
 	// カテゴリ名を空にする
 	emptyName := "  "
 	if _, err := appusecases.UpdateCategory(ctx, deps, appusecases.UpdateCategoryInput{
-		ActorUserID: "admin", CategoryID: cat.ID, Name: &emptyName,
+		ActorUserID: rows.ID("admin"), CategoryID: cat.ID, Name: &emptyName,
 	}); !errors.Is(err, appusecases.ErrCategoryNameRequired) {
 		t.Fatalf("expected ErrCategoryNameRequired, got %v", err)
 	}
-	afterRefusals, err := deps.Repo.FindByID(ctx, "acme", cat.ID)
+	afterRefusals, err := deps.Repo.FindByID(ctx, rows.ID("acme"), cat.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,14 +134,14 @@ func TestUpdateCategory(t *testing.T) {
 
 func TestSetApplicationCategoriesValidatesAndDedups(t *testing.T) {
 	ctx := tenantContext()
-	deps, appDeps := newCategoryDeps()
+	deps, appDeps := newCategoryDeps(t)
 
-	work, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Work"})
+	work, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Work"})
 	if err != nil {
 		t.Fatalf("create category: %v", err)
 	}
 	app, err := appusecases.CreateApplication(ctx, appDeps, appusecases.CreateApplicationInput{
-		ActorUserID: "admin", Name: "Payroll", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"},
+		ActorUserID: rows.ID("admin"), Name: "Payroll", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"},
 	})
 	if err != nil {
 		t.Fatalf("create app: %v", err)
@@ -145,7 +149,7 @@ func TestSetApplicationCategoriesValidatesAndDedups(t *testing.T) {
 
 	// 重複を含めても 1 件に正規化される。
 	updated, err := appusecases.SetApplicationCategories(ctx, deps, appusecases.SetApplicationCategoriesInput{
-		ActorUserID: "admin", ApplicationID: app.ID, CategoryIDs: []string{work.ID, work.ID},
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID, CategoryIDs: []string{work.ID, work.ID},
 	})
 	if err != nil {
 		t.Fatalf("set categories: %v", err)
@@ -156,18 +160,18 @@ func TestSetApplicationCategoriesValidatesAndDedups(t *testing.T) {
 
 	// 未知のカテゴリは拒否する。
 	if _, err := appusecases.SetApplicationCategories(ctx, deps, appusecases.SetApplicationCategoriesInput{
-		ActorUserID: "admin", ApplicationID: app.ID, CategoryIDs: []string{"nope"},
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID, CategoryIDs: []string{"nope"},
 	}); !errors.Is(err, appusecases.ErrUnknownCategory) {
 		t.Fatalf("expected ErrUnknownCategory, got %v", err)
 	}
 
 	// 存在しないアプリ
 	if _, err := appusecases.SetApplicationCategories(ctx, deps, appusecases.SetApplicationCategoriesInput{
-		ActorUserID: "admin", ApplicationID: "ghost", CategoryIDs: []string{work.ID},
+		ActorUserID: rows.ID("admin"), ApplicationID: rows.ID("ghost"), CategoryIDs: []string{work.ID},
 	}); !errors.Is(err, appusecases.ErrApplicationNotFound) {
 		t.Fatalf("expected ErrApplicationNotFound, got %v", err)
 	}
-	afterRefusals, err := appDeps.Repo.FindByID(ctx, "acme", app.ID)
+	afterRefusals, err := appDeps.Repo.FindByID(ctx, rows.ID("acme"), app.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,28 +182,28 @@ func TestSetApplicationCategoriesValidatesAndDedups(t *testing.T) {
 
 func TestDeleteCategoryScrubsFromApplications(t *testing.T) {
 	ctx := tenantContext()
-	deps, appDeps := newCategoryDeps()
+	deps, appDeps := newCategoryDeps(t)
 
-	work, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: "admin", Name: "Work"})
+	work, err := appusecases.CreateCategory(ctx, deps, appusecases.CreateCategoryInput{ActorUserID: rows.ID("admin"), Name: "Work"})
 	if err != nil {
 		t.Fatalf("create category: %v", err)
 	}
 	app, err := appusecases.CreateApplication(ctx, appDeps, appusecases.CreateApplicationInput{
-		ActorUserID: "admin", Name: "Payroll", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"},
+		ActorUserID: rows.ID("admin"), Name: "Payroll", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"},
 	})
 	if err != nil {
 		t.Fatalf("create app: %v", err)
 	}
 	if _, err := appusecases.SetApplicationCategories(ctx, deps, appusecases.SetApplicationCategoriesInput{
-		ActorUserID: "admin", ApplicationID: app.ID, CategoryIDs: []string{work.ID},
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID, CategoryIDs: []string{work.ID},
 	}); err != nil {
 		t.Fatalf("set categories: %v", err)
 	}
 
-	if err := appusecases.DeleteCategory(ctx, deps, "admin", work.ID, time.Time{}); err != nil {
+	if err := appusecases.DeleteCategory(ctx, deps, rows.ID("admin"), work.ID, time.Time{}); err != nil {
 		t.Fatalf("delete category: %v", err)
 	}
-	got, err := appDeps.Repo.FindByID(ctx, "acme", app.ID)
+	got, err := appDeps.Repo.FindByID(ctx, rows.ID("acme"), app.ID)
 	if err != nil {
 		t.Fatalf("find app: %v", err)
 	}
@@ -208,7 +212,7 @@ func TestDeleteCategoryScrubsFromApplications(t *testing.T) {
 	}
 
 	// 存在しないカテゴリ
-	if err := appusecases.DeleteCategory(ctx, deps, "admin", "ghost", time.Time{}); !errors.Is(err, appusecases.ErrCategoryNotFound) {
+	if err := appusecases.DeleteCategory(ctx, deps, rows.ID("admin"), rows.ID("ghost"), time.Time{}); !errors.Is(err, appusecases.ErrCategoryNotFound) {
 		t.Fatalf("expected ErrCategoryNotFound, got %v", err)
 	}
 }
