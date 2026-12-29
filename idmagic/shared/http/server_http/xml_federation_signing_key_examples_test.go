@@ -36,6 +36,7 @@ import (
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -46,12 +47,14 @@ const exampleCSRFToken = "csrf-token-for-signing-key-examples"
 // newFederationStack は SAML と WS-Federation を配線し、default テナントに SP を 1 つ置く。
 func newFederationStack(t *testing.T) (*stack.Stack, string) {
 	t.Helper()
-	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+	s := stack.NewPostgres(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+	now := pgtest.Now()
 	if err := s.SamlSPs.Save(t.Context(), &samldomain.SamlServiceProvider{
 		TenantID:      tenancydomain.DefaultTenantID,
 		EntityID:      "https://sp.example.com",
 		ACSURLs:       []string{"https://sp.example.com/acs"},
 		SignAssertion: true,
+		CreatedAt:     now, UpdatedAt: now,
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{
 			Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",
 		}},

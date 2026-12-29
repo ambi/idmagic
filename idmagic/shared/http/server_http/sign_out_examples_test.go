@@ -23,6 +23,8 @@ import (
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -45,7 +47,7 @@ func TestSignOutRevokesTheServerSideSessionForEveryEndpointShape(t *testing.T) {
 			{"パス形式 (接頭辞なし)", authentication.SessionCookie},
 		} {
 			t.Run(signOut.name+"/"+shape.name, func(t *testing.T) {
-				s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+				s := stack.NewPostgres(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
 				seedSamlLogoutServiceProvider(t, s)
 				sessionID := seedSignOutSession(t, s)
 				cookie := shape.cookieName + "=" + sessionID
@@ -86,7 +88,7 @@ func seedSignOutSession(t *testing.T, s *stack.Stack) string {
 	t.Helper()
 	now := time.Now().UTC()
 	session := &sessiondomain.LoginSession{
-		ID: "sess-sign-out", TenantID: tenancydomain.DefaultTenantID, UserID: stack.UserID,
+		ID: rows.ID("sess-sign-out"), TenantID: tenancydomain.DefaultTenantID, UserID: stack.UserID,
 		AuthTime: now.Unix(), AMR: []string{"pwd"}, ExpiresAt: now.Add(time.Hour),
 	}
 	if err := s.SessionStore.Save(s.RealmContext(t, tenancydomain.DefaultRealm), session); err != nil {
@@ -115,11 +117,13 @@ const signOutServiceProviderEntityID = "https://sp.example.com"
 // seedSamlLogoutServiceProvider は SLO の返信先を持つ SP を 1 つ登録する。
 func seedSamlLogoutServiceProvider(t *testing.T, s *stack.Stack) {
 	t.Helper()
+	now := pgtest.Now()
 	if err := s.SamlSPs.Save(t.Context(), &samldomain.SamlServiceProvider{
-		TenantID: tenancydomain.DefaultTenantID,
-		EntityID: signOutServiceProviderEntityID,
-		ACSURLs:  []string{"https://sp.example.com/acs"},
-		SLOURL:   "https://sp.example.com/saml/slo",
+		TenantID:  tenancydomain.DefaultTenantID,
+		EntityID:  signOutServiceProviderEntityID,
+		ACSURLs:   []string{"https://sp.example.com/acs"},
+		SLOURL:    "https://sp.example.com/saml/slo",
+		CreatedAt: now, UpdatedAt: now,
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{
 			NameID: claimdomain.NameIdConfiguration{
 				Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",

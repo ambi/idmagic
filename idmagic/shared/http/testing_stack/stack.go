@@ -47,6 +47,7 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
@@ -55,6 +56,7 @@ import (
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/datakeys"
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
+	idempotencypg "github.com/ambi/idmagic/idmagic/shared/idempotency/db_postgres"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
@@ -77,6 +79,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/provisioning"
 
 	"github.com/ambi/idmagic/idmagic/saml"
+	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
 
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
@@ -176,7 +179,7 @@ type Stack struct {
 	// 「保存されたか」を応答ではなく保存先で読み直せるように配る。
 	AppSignInPolicies   policyports.SignInPolicyRepository
 	DefaultSignInPolicy policyports.DefaultSignInPolicyRepository
-	SamlSPs             saml.ServiceProviderRepository
+	SamlSPs             samlports.SamlServiceProviderRepository
 	WsFedRPs            wsfedports.WsFedRelyingPartyRepository
 	Sessions            *authentication.SessionManager
 	// SessionStore は Sessions の保管先。サインアウトの具体例は「サーバー側の
@@ -499,15 +502,22 @@ func WithRateLimiter(limiter rlports.RateLimiter) Option {
 	return func(b *builder) { b.deps.RateLimiter = limiter }
 }
 
-// WithIdempotency は本番と同じ DEK の暗号化を、メモリの受付記録へ結ぶ。
+// WithIdempotency は本番と同じ DEK の暗号化を受付記録へ結ぶ。
 func WithIdempotency() Option {
 	return func(b *builder) {
-		provider, err := cleartexttest.NewMasterKeyProvider()
-		if err != nil {
-			b.t.Fatal(err)
+		keys := b.deps.DataKeys
+		var store idempotency.Store
+		if b.db != nil {
+			store = &idempotencypg.Store{Pool: b.db}
+		} else {
+			provider, err := cleartexttest.NewMasterKeyProvider()
+			if err != nil {
+				b.t.Fatal(err)
+			}
+			keys = datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(provider))
+			store = idempotency.NewMemoryStore()
 		}
-		keys := datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(provider))
-		ledger := idempotency.New(idempotency.NewMemoryStore(), keys.FieldCipher())
+		ledger := idempotency.New(store, keys.FieldCipher())
 		keys.Migrators.Register("http_idempotency_response", ledger)
 		b.deps.DataKeys, b.deps.Idempotency = keys, ledger
 		b.stack.Idempotency = ledger
@@ -640,8 +650,27 @@ func WithAudit() Option {
 // WithApplicationApi は Application の admin / account API と、拒否後に読み直す保存先を配線する。
 func WithApplicationApi() Option {
 	return func(b *builder) {
-		module := application.NewMemoryModule()
-		policies := signinpolicy.NewMemoryModule()
+		var module application.Module
+		var policies signinpolicy.Module
+		if b.db == nil {
+			module = application.NewMemoryModule()
+			policies = signinpolicy.NewMemoryModule()
+		} else {
+			module = application.NewPostgresModule(b.db, application.ProtocolLinkers{
+				OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
+				PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
+				CreateEntra:          wsfederation.CreateEntraInTx,
+				QuotaInTx:            tenancy.QuotaRepositoryInTx,
+				DeleteOIDC: func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error) {
+					count, err := oauth2.PrepareApplicationDeletionInTx(ctx, tx, tenantID, clientID)
+					if err != nil {
+						return 0, err
+					}
+					return count, idmanagement.DeleteClientBindingsInTx(ctx, tx, tenantID, clientID)
+				},
+			})
+			policies = signinpolicy.NewPostgresModule(b.db)
+		}
 		b.stack.Applications = module.Repo
 		b.stack.ApplicationAssignments = module.AssignmentRepo
 		b.stack.ApplicationOrderings = module.OrderingRepo
@@ -683,11 +712,12 @@ func WithAdmissionBudget(budget support.AdmissionBudget) Option {
 // WithSaml は SAML の保存先と管理 API を配線する。
 func WithSaml() Option {
 	return func(b *builder) {
-		b.stack.SamlSPs = saml.NewSamlServiceProviderRepository()
-		b.deps.Saml = saml.Module{
-			SPRepo: b.stack.SamlSPs, ProfileRepo: b.stack.SamlSPs,
-			ReplayStore: saml.NewAuthnRequestReplayStore(),
+		if b.db == nil {
+			b.deps.Saml = saml.NewMemoryModule()
+		} else {
+			b.deps.Saml = saml.NewPostgresModule(b.db)
 		}
+		b.stack.SamlSPs = b.deps.Saml.SPRepo
 		b.deps.FederationSigner = signingkeys.Module{KeyStore: b.stack.KeyStore}.FederationSigner()
 	}
 }
@@ -696,18 +726,27 @@ func WithSaml() Option {
 // サインアウトはその RP を名指しで呼ぶので、登録が無いと入口そのものが無い。
 func WithWsFederation() Option {
 	return func(b *builder) {
-		b.deps.WsFederation = wsfederation.NewMemoryModule()
+		if b.db == nil {
+			b.deps.WsFederation = wsfederation.NewMemoryModule()
+		} else {
+			b.deps.WsFederation = wsfederation.NewPostgresModule(b.db)
+		}
 		b.stack.WsFedRPs = b.deps.WsFederation.RPRepo
-		_ = b.stack.WsFedRPs.Save(context.Background(), &wsfeddomain.WsFedRelyingParty{
-			Wtrealm:   WsFedRealm,
-			ReplyURLs: []string{WsFedReplyURL},
+		now := pgtest.Now()
+		if err := b.stack.WsFedRPs.Save(b.t.Context(), &wsfeddomain.WsFedRelyingParty{
+			TenantID: tenancydomain.DefaultTenantID,
+			Wtrealm:  WsFedRealm, ReplyURLs: []string{WsFedReplyURL},
+			TokenType: wsfeddomain.TokenTypeSAML11,
+			CreatedAt: now, UpdatedAt: now,
 			ClaimPolicy: claimdomain.ClaimMappingPolicy{
 				NameID: claimdomain.NameIdConfiguration{
 					Format:          "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent",
 					SourceAttribute: "user_id",
 				},
 			},
-		})
+		}); err != nil {
+			b.t.Fatalf("seed WS-Federation relying party: %v", err)
+		}
 		if b.deps.FederationSigner == nil {
 			b.deps.FederationSigner = signingkeys.Module{KeyStore: b.stack.KeyStore}.FederationSigner()
 		}
@@ -825,10 +864,16 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 			WithApplicationApi()(b)
 		}
 		if b.deps.Tenancy.QuotaRepo == nil {
-			b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+			if db == nil {
+				b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+			} else {
+				b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(db)
+			}
 			b.stack.Quotas = b.deps.Tenancy.QuotaRepo
 		}
-		b.deps.Application = b.deps.Application.WithMemoryMicrosoft365(b.deps.WsFederation.CreateMemoryEntra, b.deps.Tenancy.QuotaRepo)
+		if db == nil {
+			b.deps.Application = b.deps.Application.WithMemoryMicrosoft365(b.deps.WsFederation.CreateMemoryEntra, b.deps.Tenancy.QuotaRepo)
+		}
 	}
 	if b.deps.Sourcing.ScimRepo != nil {
 		// 本番の sourcingModule と同じく、オプションがそろった後に所有者の操作と失効を接続する。

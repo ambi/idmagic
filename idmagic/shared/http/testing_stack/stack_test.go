@@ -218,7 +218,7 @@ func TestBrowserDrivesBothSidesOfSignIn(t *testing.T) {
 
 // WS-Federation の配線が、SAML と同じスタックへ option 1 つで乗る。
 func TestWsFederationComposesWithSaml(t *testing.T) {
-	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+	s := stack.NewPostgres(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
 	if s.WsFedRPs == nil {
 		t.Fatal("WithWsFederation が RP の保存先を配らない")
 	}
@@ -237,7 +237,7 @@ func TestWsFederationComposesWithSaml(t *testing.T) {
 
 	// WS-Federation 単独でも署名者が配線される。SAML と合成したときだけ配線される
 	// 実装では、この 1 本が署名できない。
-	alone := stack.New(t, stack.WithWsFederation())
+	alone := stack.NewPostgres(t, stack.WithWsFederation())
 	if aloneMetadata := get(t, alone, "/realms/"+tenancydomain.DefaultRealm+
 		"/federationmetadata/2007-06/federationmetadata.xml"); aloneMetadata.Code != http.StatusOK {
 		t.Fatalf("WS-Federation 単独のメタデータ status=%d body=%s",

@@ -21,7 +21,7 @@ func TestPublicApplicationSetupEnforcesAssignments(t *testing.T) {
 	t.Parallel()
 	for _, protocol := range []string{"oidc", "saml", "wsfed"} {
 		t.Run(protocol, func(t *testing.T) {
-			f := newPublicSetupPath(t, stack.WithApplicationApi(), stack.WithSaml(), stack.WithWsFederation())
+			f := newPublicSetupPathWith(t, stack.NewPostgres, stack.WithApplicationApi(), stack.WithSaml(), stack.WithWsFederation())
 			userID := f.user(t, "assigned-user")
 			input := map[string]any{"name": "Public " + protocol, "type": protocol}
 			const entity = "https://public-sp.example"

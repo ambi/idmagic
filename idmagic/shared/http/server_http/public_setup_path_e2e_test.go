@@ -34,6 +34,11 @@ type publicSetupPath struct {
 
 func newPublicSetupPath(t *testing.T, extra ...stack.Option) *publicSetupPath {
 	t.Helper()
+	return newPublicSetupPathWith(t, stack.New, extra...)
+}
+
+func newPublicSetupPathWith(t *testing.T, build func(*testing.T, ...stack.Option) *stack.Stack, extra ...stack.Option) *publicSetupPath {
+	t.Helper()
 	options := append([]stack.Option{
 		stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(),
 		stack.WithAgentRevocation(), stack.WithAccountApi(), stack.WithRateLimiter(ratememory.NewRateLimiter(rlports.RateLimitConfigs{
@@ -45,7 +50,7 @@ func newPublicSetupPath(t *testing.T, extra ...stack.Option) *publicSetupPath {
 			"device_authorization":       {MaxRequests: 100_000, WindowSeconds: 60},
 		})),
 	}, extra...)
-	s := stack.New(t, options...)
+	s := build(t, options...)
 	return &publicSetupPath{s: s, admin: s.AdminSessionCookie(t, "default")}
 }
 
