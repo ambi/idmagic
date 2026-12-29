@@ -28,7 +28,7 @@ k6 スモークテストは、テナント内に閉じた 1 組の seed フィ�
 
 ```bash
 mise run test-k6-smoke # デフォルト値: http://host.docker.internal:8080/realms/default
-# ローカルの `mise run dev-memory` API: mise run test-k6-smoke http://host.docker.internal:8081 http://localhost:5173
+# ローカルの `mise run dev` API: mise run test-k6-smoke http://host.docker.internal:8081 http://localhost:5173
 mise run check-k6
 ```
 

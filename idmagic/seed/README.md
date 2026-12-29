@@ -3,7 +3,7 @@
 seed はサーバーの起動時にはデフォルトで実行されない。次の形式で明示的にプレビューし、適用する。
 `mise run seed <environment> <profile> <mode> [manifest]`
 
-ローカルでの利便性のため、同じプロセス内で `development` プロファイルを明示的に適用するのは `mise run dev` と `mise run dev-memory` だけである。
+ローカルでの利便性のため、同じプロセス内で `development` プロファイルを明示的に適用するのは `mise run dev` だけである。
 
 プロファイルの望ましい状態は `idmagic/seed/manifests/*.yaml` にある。4 番目の CLI 引数または環境変数 `SEED_MANIFEST` で別のルートマニフェストを選べる。マニフェストは厳密に解釈し、ローカルの相対パスによるインクルードだけを許可する。未知のキー、重複する論理キー、循環参照、ルート外のパス、YAML のアンカー・エイリアス・マージは、書き込みが起こる前に拒否する。
 

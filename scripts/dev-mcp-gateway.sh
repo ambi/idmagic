@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 起動中の mise run dev（または dev-memory）の IdMagic に、管理画面を持つ MCP Gateway をつなぐ。
+# 起動中の mise run devの IdMagic に、管理画面を持つ MCP Gateway をつなぐ。
 # 平文の HTTP はループバックだけで使える (REQ-MCPGATEWAY-001)。
 
 set -euo pipefail

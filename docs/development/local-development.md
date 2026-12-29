@@ -38,17 +38,16 @@ embedded-postgres v2 がバイナリキャッシュの展開をプロセス間�
 目的に応じて次のスタックも使える。
 
 ```bash
-mise run dev-memory
 mise run compose -- up
 mise run demo-ciba
 ```
 
-`dev-memory` は永続ジョブとワーカーを使わない最小構成である。`compose -- up` は PostgreSQL、OpenTelemetry Collector、Prometheus、API、フロントエンドゲートウェイを <http://localhost:8080/> で起動する。
+`compose -- up` は PostgreSQL、OpenTelemetry Collector、Prometheus、API、フロントエンドゲートウェイを <http://localhost:8080/> で起動する。
 
 ### MCP Gateway
 
 MCP Gateway は IdMagic と別のプロセスで動くので、`mise run dev` では起動しない。
-`mise run dev` か `mise run dev-memory` を動かしたまま、別の端末で次を実行する。
+`mise run dev` を動かしたまま、別の端末で次を実行する。
 
 ```bash
 mise run dev-mcp-gateway
