@@ -136,6 +136,7 @@ type Querier interface {
 	// 既に revoked だった行を対象から外すことで、繰り返し呼んでも同じ id を返さない。
 	RevokeRefreshTokenFamily(ctx context.Context, familyID string) ([]string, error)
 	RevokeRefreshTokensBySid(ctx context.Context, sid pgtype.UUID) error
+	RevokeRefreshTokensForGrant(ctx context.Context, arg RevokeRefreshTokensForGrantParams) ([]string, error)
 	SaveApprovalRequest(ctx context.Context, arg SaveApprovalRequestParams) error
 	SaveAuthorizationCode(ctx context.Context, arg SaveAuthorizationCodeParams) error
 	SaveAuthorizationRequest(ctx context.Context, arg SaveAuthorizationRequestParams) error

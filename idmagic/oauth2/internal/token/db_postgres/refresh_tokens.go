@@ -82,6 +82,25 @@ func (s *RefreshTokenStore) RevokeFamily(ctx context.Context, familyID string) (
 	return revokedIDs, nil
 }
 
+func (s *RefreshTokenStore) RevokeForGrant(ctx context.Context, tenantID, userID, clientID string) ([]string, error) {
+	var revoked []string
+	// 並行な Rotate を待った更新には、その間に確定した子が見えない。新たに失効する行がなくなるまで繰り返す。
+	// 親が Revoked になれば Rotate は子を作れないので、繰り返しは止まる。
+	for {
+		ids, err := s.queries().RevokeRefreshTokensForGrant(ctx, oauth2pg.RevokeRefreshTokensForGrantParams{
+			TenantID: tenantID, UserID: userID, ClientID: clientID,
+		})
+		if err != nil {
+			return nil, err
+		}
+		if len(ids) == 0 {
+			sort.Strings(revoked)
+			return revoked, nil
+		}
+		revoked = append(revoked, ids...)
+	}
+}
+
 func (s *RefreshTokenStore) RevokeBySid(ctx context.Context, sid string) error {
 	id := pgtype.UUID{}
 	if err := id.Scan(sid); err != nil {

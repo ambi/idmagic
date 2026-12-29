@@ -39,6 +39,12 @@ SET revoked = TRUE, updated_at = now()
 WHERE family_id = $1 AND revoked = FALSE
 RETURNING id::text;
 
+-- name: RevokeRefreshTokensForGrant :many
+UPDATE refresh_tokens
+SET revoked = TRUE, updated_at = now()
+WHERE tenant_id = $1 AND user_id = $2 AND client_id = $3 AND revoked = FALSE
+RETURNING id::text;
+
 -- name: DeleteRefreshTokensForSub :exec
 DELETE FROM refresh_tokens
 WHERE user_id = $1;

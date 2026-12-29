@@ -34,7 +34,7 @@ func toAccountConsentResponse(consent *oauthdomain.Consent, clientName string) a
 
 // accountConsents は本人の操作に使う同意の usecase である。
 func (d Deps) accountConsents() consentusecases.AccountConsents {
-	return consentusecases.AccountConsents{ConsentRepo: d.ConsentRepo, Emit: d.Emit, QuotaRepo: d.QuotaRepo}
+	return consentusecases.AccountConsents{ConsentRepo: d.ConsentRepo, Emit: d.Emit, QuotaRepo: d.QuotaRepo, RefreshTokens: d.RefreshStore}
 }
 
 func (d Deps) handleListMyConsents(c *echo.Context) error {

@@ -206,3 +206,36 @@ func (q *Queries) RevokeRefreshTokensBySid(ctx context.Context, sid pgtype.UUID)
 	_, err := q.db.Exec(ctx, revokeRefreshTokensBySid, sid)
 	return err
 }
+
+const revokeRefreshTokensForGrant = `-- name: RevokeRefreshTokensForGrant :many
+UPDATE refresh_tokens
+SET revoked = TRUE, updated_at = now()
+WHERE tenant_id = $1 AND user_id = $2 AND client_id = $3 AND revoked = FALSE
+RETURNING id::text
+`
+
+type RevokeRefreshTokensForGrantParams struct {
+	TenantID string
+	UserID   string
+	ClientID string
+}
+
+func (q *Queries) RevokeRefreshTokensForGrant(ctx context.Context, arg RevokeRefreshTokensForGrantParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, revokeRefreshTokensForGrant, arg.TenantID, arg.UserID, arg.ClientID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

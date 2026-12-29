@@ -3,6 +3,7 @@ package testing_contract
 import (
 	"context"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,6 +49,7 @@ func RunRefresh(t *testing.T, newFixture NewRefreshFixture) {
 		{"ローテーションの単回消費", refreshRotationConsumesOnce},
 		{"ファミリーの失効", refreshRevokeFamily},
 		{"セッションの失効", refreshRevokeBySid},
+		{"付与の失効", refreshRevokeForGrant},
 		{"利用者の削除", refreshDeleteForSub},
 		{"クライアントの削除", refreshDeleteForClient},
 	} {
@@ -268,6 +270,57 @@ func refreshRevokeBySid(t *testing.T, f RefreshFixture) {
 	for _, rec := range []*tokendomain.RefreshTokenRecord{otherSession, noSession} {
 		if got := findRefresh(t, f, rec.Hash); got == nil || got.Revoked {
 			t.Fatalf("sid の異なる記録 = %+v、失効しないはず", got)
+		}
+	}
+}
+
+// refreshRevokeForGrant は、同意の撤回が、利用者とクライアントの組のすべてのファミリーを失効させ、ほかの組と
+// 別のテナントの記録に触れないことを確かめる。並行なローテーションが残した子も失効させる。
+//
+//spec:covers REQ-OAUTH2-032: 利用者とクライアントの組のすべてのリフレッシュトークンを Revoked にして新たに失効させた ID を一度だけ返し、ほかの利用者の記録を残し、並行なローテーションが有効な記録を残さないこと。
+func refreshRevokeForGrant(t *testing.T, f RefreshFixture) {
+	t.Helper()
+	ctx := context.Background()
+	// ほかの約束の検査が同じ組に残した記録を先に失効させる。
+	if _, err := f.Store.RevokeForGrant(ctx, f.Owner.TenantID, f.Owner.UserID, f.Owner.ClientID); err != nil {
+		t.Fatalf("RevokeForGrant: %v", err)
+	}
+	first, second, bystander := newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Owner, ""), newRefresh(t, f, f.Other, "")
+	for _, rec := range []*tokendomain.RefreshTokenRecord{first, second, bystander} {
+		saveRefresh(t, f, rec)
+	}
+	want := []string{first.ID, second.ID}
+	slices.Sort(want)
+	ids, err := f.Store.RevokeForGrant(ctx, f.Owner.TenantID, f.Owner.UserID, f.Owner.ClientID)
+	if err != nil || !slices.Equal(ids, want) {
+		t.Fatalf("RevokeForGrant = (%v, %v)、%v のはず", ids, err, want)
+	}
+	if ids, err := f.Store.RevokeForGrant(ctx, f.Owner.TenantID, f.Owner.UserID, f.Owner.ClientID); err != nil || len(ids) != 0 {
+		t.Fatalf("二度目の RevokeForGrant = (%v, %v)、空のはず", ids, err)
+	}
+	if got := findRefresh(t, f, bystander.Hash); got == nil || got.Revoked {
+		t.Fatalf("ほかの利用者の記録 = %+v、失効しないはず", got)
+	}
+	for range 20 {
+		parent := newRefresh(t, f, f.Owner, "")
+		saveRefresh(t, f, parent)
+		child := newRefresh(t, f, f.Owner, parent.FamilyID)
+		child.ParentID = &parent.ID
+		var wg sync.WaitGroup
+		wg.Go(func() {
+			if _, err := f.Store.Rotate(ctx, parent.ID, child); err != nil {
+				t.Errorf("Rotate: %v", err)
+			}
+		})
+		wg.Go(func() {
+			if _, err := f.Store.RevokeForGrant(ctx, f.Owner.TenantID, f.Owner.UserID, f.Owner.ClientID); err != nil {
+				t.Errorf("RevokeForGrant: %v", err)
+			}
+		})
+		wg.Wait()
+		// ローテーションが失効より後に始まれば親が Revoked なので子を作れず、先に始まれば子も失効する。
+		if got := findRefresh(t, f, child.Hash); got != nil && !got.Revoked {
+			t.Fatalf("並行なローテーションの子 = %+v、有効なまま残った", got)
 		}
 	}
 }

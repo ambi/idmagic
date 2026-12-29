@@ -254,5 +254,5 @@ func RegisterRoutes(g *echo.Group, d Deps) {
 }
 
 func (d Deps) ConsentDeps() consentusecases.ConsentDeps {
-	return consentusecases.ConsentDeps{ConsentRepo: d.ConsentRepo, Emit: d.Emit, QuotaRepo: d.QuotaRepo}
+	return consentusecases.ConsentDeps{ConsentRepo: d.ConsentRepo, Emit: d.Emit, QuotaRepo: d.QuotaRepo, RefreshTokens: d.RefreshStore}
 }

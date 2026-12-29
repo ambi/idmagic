@@ -21,6 +21,9 @@ type RefreshTokenStore interface {
 	// RevokeBySid は sid (OIDC session id) を共有する全 family/client の RefreshTokenRecord を
 	// 一括で Revoked にする。UPDATE ... WHERE sid = $1 相当で idempotent。
 	RevokeBySid(ctx context.Context, sid string) error
+	// RevokeForGrant は、利用者がクライアントに与えたすべての family を Revoked にし、この呼び出しで
+	// 新たに Revoked へ遷移した TokenID の一覧を返す。戻った後に、並行な Rotate の子は有効なまま残らない。
+	RevokeForGrant(ctx context.Context, tenantID, userID, clientID string) ([]string, error)
 	// DeleteAllForSub は anonymize cascade から呼ばれる。
 	// 対象 sub の RefreshToken を物理削除する。
 	DeleteAllForSub(ctx context.Context, sub string) error
