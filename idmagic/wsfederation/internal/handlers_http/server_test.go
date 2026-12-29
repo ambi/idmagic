@@ -3,6 +3,9 @@ package handlers_http_test
 import (
 	"context"
 	"net/http"
+	"testing"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
 
@@ -56,7 +59,8 @@ type wsfedServer struct {
 	Identities *testing_http.Identities
 }
 
-func newWsFedServer(s wsfedServer) *echo.Echo {
+func newWsFedServer(t *testing.T, s wsfedServer) *echo.Echo {
+	t.Helper()
 	issuer := s.Issuer
 	if issuer == "" {
 		issuer = testIssuer
@@ -92,7 +96,7 @@ func newWsFedServer(s wsfedServer) *echo.Echo {
 		module.Register(g, deps, authenticator, gate,
 			wsfederation.Sessions{AuthnResolver: s.AuthnResolver},
 			noSecondFactors{}, s.UserRepo, s.FederationSigner,
-			oauth2.NewMemoryModule().ClientAssertionReplayStore, passwords,
+			oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore, passwords,
 			s.AttrSchemaRepo, s.SourceOwnership)
 	})
 }

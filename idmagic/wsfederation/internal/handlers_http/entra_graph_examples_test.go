@@ -18,7 +18,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -29,7 +28,7 @@ import (
 //verify:operation ConfigureEntraFederation: domain と sourceAnchor の要求で、作成の 201 と更新の 200、Graph の設定、コマンド、制限のコードを持つ応答を返すこと。
 //spec:covers ENTRA-GRAPH-PASSIVE-PROTOCOL, ENTRA-GRAPH-SIGNING-CERTIFICATE, ENTRA-GRAPH-SIGN-OUT, ENTRA-GRAPH-MFA-BEHAVIOR: 構成の結果が、wsFed のプロトコル、
 func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
-	store, err := testing_keys.NewDefaultTenantKeyStore()
+	store, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
@@ -13,7 +15,7 @@ import (
 
 //spec:covers REQ-WSFEDERATION-002: Kerberos の認証事実を WIA の要求と署名済み Assertion の認証方式へ渡す。
 func TestPassiveWIAIssuesKerberosAssertion(t *testing.T) {
-	e, events, signer := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"wia"}})
+	e, events, signer := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"wia"}})
 	response := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wauth=urn:federation:authentication:windows")
 	if response.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())

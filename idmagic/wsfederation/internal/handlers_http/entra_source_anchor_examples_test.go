@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 )
 
@@ -82,7 +84,7 @@ func TestEntraConfigurationChecksOnlyTheFederatedUsers(t *testing.T) {
 
 	t.Run("missing values of federated users", func(t *testing.T) {
 		s := newEntraServerWith(t, protectedSourceAnchor(), entraAlice,
-			entraUser{"bob-1", "bob@contoso.com", ""}, entraUser{"ann-1", "ann@corp.contoso.com", ""})
+			entraUser{rows.ID("bob-1"), "bob@contoso.com", ""}, entraUser{rows.ID("ann-1"), "ann@corp.contoso.com", ""})
 		rec := configureEntra(s.e, contoso)
 		p := decodeSourceAnchorProblem(t, rec.Body.Bytes())
 		if rec.Code != http.StatusUnprocessableEntity || p.Type != "urn:idmagic:error:source_anchor_missing" ||
@@ -93,7 +95,7 @@ func TestEntraConfigurationChecksOnlyTheFederatedUsers(t *testing.T) {
 	})
 
 	t.Run("values that cannot be an ImmutableID", func(t *testing.T) {
-		s := newEntraServerWith(t, protectedSourceAnchor(), entraAlice, entraUser{"bob-1", "bob@contoso.com", "bob@corp"})
+		s := newEntraServerWith(t, protectedSourceAnchor(), entraAlice, entraUser{rows.ID("bob-1"), "bob@contoso.com", "bob@corp"})
 		rec := configureEntra(s.e, contoso)
 		p := decodeSourceAnchorProblem(t, rec.Body.Bytes())
 		if rec.Code != http.StatusUnprocessableEntity || p.Type != "urn:idmagic:error:source_anchor_invalid" ||
@@ -124,8 +126,8 @@ func TestEntraConfigurationChecksOnlyTheFederatedUsers(t *testing.T) {
 //spec:covers REQ-WSFEDERATION-001: Entra の構成が、取り込み元の管理下の User のうち UPN がフェデレーションするドメインに属さない User の数と先頭のユーザー名を返して構成を成功させ、
 //verify:operation ConfigureEntraFederation: unfederated_source_users の件数とユーザー名の順の先頭、該当者がいないときに省くこと
 func TestEntraConfigurationReportsUnfederatedSourceUsers(t *testing.T) {
-	frank := entraUser{"frank-1", "frank", ""}
-	grace := entraUser{"grace-1", "grace@corp.local", ""}
+	frank := entraUser{rows.ID("frank-1"), "frank", ""}
+	grace := entraUser{rows.ID("grace-1"), "grace@corp.local", ""}
 	// 取り込み元の管理下にある User の判定は Sourcing が持つので、決まった User を選ぶ判断を渡す。
 	sourced := func(userIDs ...string) func(*wsfedServer) {
 		return func(d *wsfedServer) {
@@ -161,10 +163,13 @@ func TestEntraConfigurationReportsUnfederatedSourceUsers(t *testing.T) {
 		t.Fatalf("unfederated_source_users = %+v, want frank and grace", got)
 	}
 
-	s = newEntraServerConfigured(t, protectedSourceAnchor(), sourced(entraAlice.id), entraAlice, entraEve, frank)
-	if got := decode(t, configureEntra(s.e, contoso)); got != nil {
-		t.Fatalf("unfederated_source_users = %+v, want it omitted", got)
-	}
+	// 保存先を分けるために、サブテストで 2 台目を組み立てる。
+	t.Run("all federated", func(t *testing.T) {
+		s := newEntraServerConfigured(t, protectedSourceAnchor(), sourced(entraAlice.id), entraAlice, entraEve, frank)
+		if got := decode(t, configureEntra(s.e, contoso)); got != nil {
+			t.Fatalf("unfederated_source_users = %+v, want it omitted", got)
+		}
+	})
 }
 
 //spec:covers REQ-WSFEDERATION-001: `wtrealm` を `urn:federation:MicrosoftOnline` とする RP の登録を 400 と invalid_request で拒否し、Microsoft 365 のアプリの連携を残すこと。

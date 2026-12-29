@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
@@ -153,7 +155,7 @@ func TestWsTrustIssue_ValidatesEveryRequiredElementAndAnswersAValidRST(t *testin
 			t.Fatalf("the assertion does not carry the authenticated user's UPN: %s", rec.Body.String())
 		}
 		issued := issuedTokenEvent(*events)
-		if issued == nil || issued.UserID != "user-1" || issued.AppliesTo != "urn:idmagic:demo-rp" {
+		if issued == nil || issued.UserID != rows.ID("user-1") || issued.AppliesTo != "urn:idmagic:demo-rp" {
 			t.Fatalf("WsTrustTokenIssued = %+v, want user-1 for urn:idmagic:demo-rp", issued)
 		}
 	})

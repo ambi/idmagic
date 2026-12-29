@@ -11,10 +11,16 @@ import (
 	"testing"
 	"time"
 
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
+	"github.com/ambi/idmagic/idmagic/wsfederation"
+	"github.com/jackc/pgx/v5"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/beevik/etree"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -55,15 +61,15 @@ type entraUser struct {
 }
 
 var (
-	entraAlice = entraUser{"alice-1", "alice@contoso.com", "/xmWb4aLEdC0LQDAT8lk/w=="}
+	entraAlice = entraUser{rows.ID("alice-1"), "alice@contoso.com", "/xmWb4aLEdC0LQDAT8lk/w=="}
 	// サブドメインの利用者は、親のドメインの IssuerUri で発行される。
-	entraCarol = entraUser{"carol-1", "carol@corp.contoso.com", "ESIzRFVmd4iZqrvM3e7/AA=="}
+	entraCarol = entraUser{rows.ID("carol-1"), "carol@corp.contoso.com", "ESIzRFVmd4iZqrvM3e7/AA=="}
 	// Entra Connect は文字列の sourceAnchor（employeeID など）をそのまま ImmutableID にする。
-	entraDave = entraUser{"dave-1", "dave@fabrikam.com", "E-00042"}
+	entraDave = entraUser{rows.ID("dave-1"), "dave@fabrikam.com", "E-00042"}
 	// フェデレーションしていないドメインの利用者。
-	entraEve = entraUser{"eve-1", "eve@example.org", "8PHy8/T19vf4+fr7/P3+/w=="}
+	entraEve = entraUser{rows.ID("eve-1"), "eve@example.org", "8PHy8/T19vf4+fr7/P3+/w=="}
 	// フェデレーションしていないドメインの管理者は、sourceAnchor を持たない。
-	entraAdmin = entraUser{"admin-1", "admin@local.example", ""}
+	entraAdmin = entraUser{rows.ID("admin-1"), "admin@local.example", ""}
 )
 
 // protectedSourceAnchor は、Entra の sourceAnchor に使える属性の定義である。
@@ -93,7 +99,7 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 	t.Helper()
 	ctx := context.Background()
 	current := &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: time.Now().Unix()}
-	identity := idmanagement.NewMemoryModule()
+	identity := idmModule(t)
 	saveSchema := func(def userdomain.UserAttributeDef) {
 		if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
 			TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{def},
@@ -114,14 +120,12 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 					"object_guid": {Type: idmdomain.AttributeTypeString, String: &anchor},
 				}
 			}
-			if err := identity.UserRepo.Save(ctx, user); err != nil {
-				t.Fatal(err)
-			}
+			seedUser(t, identity.UserRepo, user)
 		}
 		s.AttrSchemaRepo = identity.AttrSchemaRepo
 		s.UserRepo = identity.UserRepo
 		s.AuthnResolver = switchResolver{current: &current}
-		seedEntraRelyingParty(t, s.WsFederation.RPRepo)
+		seedEntraRelyingParty(t)
 		if configure != nil {
 			configure(s)
 		}
@@ -141,17 +145,20 @@ func configureEntra(e *echo.Echo, body string) *httptest.ResponseRecorder {
 // seedEntraRelyingParty は、Microsoft 365 のアプリの登録が作る、テストのアプリのドメインのない
 // Entra の連携を保存先へ置く。登録は Application が所有するので、このモジュールのテストは保存先へ
 // 直接置く。アプリのアクセスの判定は、組み立ての既定どおりすべての利用者を許可する。
-func seedEntraRelyingParty(t *testing.T, repo any) {
+func seedEntraRelyingParty(t *testing.T) {
 	t.Helper()
-	seeder, ok := repo.(interface {
-		InsertEntra(*wsfeddomain.WsFedRelyingParty) error
-	})
-	if !ok {
-		t.Fatalf("the relying party repository %T cannot seed an Entra application", repo)
-	}
-	if err := seeder.InsertEntra(wsfeddomain.NewEntraRelyingParty(tenancydomain.DefaultTenantID, entraAppID, contosoTenantID, time.Now().UTC())); err != nil {
+	// 1 件のテストが複数のサーバーを組み立てても、連携は 1 回だけ作る。
+	existing, err := testapps.Module(rows.Isolated(t)).Repo.FindByID(t.Context(), tenancydomain.DefaultTenantID, entraAppID)
+	if err != nil {
 		t.Fatal(err)
 	}
+	if existing != nil {
+		return
+	}
+	seedWsFedApplication(t, entraAppID, wsfeddomain.EntraRealm)
+	inTx(t, func(tx pgx.Tx) error {
+		return wsfederation.CreateEntraInTx(t.Context(), tx, tenancydomain.DefaultTenantID, entraAppID, contosoTenantID)
+	})
 }
 
 // newEntraServer は、contoso.com と fabrikam.com を管理 API でフェデレーションしたサーバーと、

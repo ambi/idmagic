@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
 
@@ -44,7 +46,7 @@ func behindAnApplication(t *testing.T, assigned bool) func(*wsfedServer) {
 }
 
 func authenticatedAt(authTime time.Time) *authdomain.AuthenticationContext {
-	return &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: authTime.Unix(), AMR: []string{"pwd"}}
+	return &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: authTime.Unix(), AMR: []string{"pwd"}}
 }
 
 func passiveSignInURL(wtrealm, wreply string, extra url.Values) string {

@@ -19,7 +19,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -181,7 +180,7 @@ func newEntraVerificationServer(t *testing.T) (entraServer, entraKeys) {
 // newEntraVerificationServerWith は、XML 署名鍵を持つ鍵ストアの署名器で、users を保存したサーバーを返す。
 func newEntraVerificationServerWith(t *testing.T, configure func(*wsfedServer), users ...entraUser) (entraServer, entraKeys) {
 	t.Helper()
-	store, err := testing_keys.NewDefaultTenantKeyStore()
+	store, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
