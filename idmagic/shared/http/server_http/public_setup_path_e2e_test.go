@@ -155,7 +155,15 @@ func (f *publicSetupPath) user(t *testing.T, username string) string {
 	user := f.request(t, http.MethodPost, "/api/admin/v1/users", map[string]any{
 		"preferred_username": username, "password": setupPassword, "email": username + "@example.com",
 	}, f.admin, http.StatusCreated)
-	return setupString(t, user, "id")
+	id := setupString(t, user, "id")
+	f.skipInitialPasswordChange(t, id)
+	return id
+}
+
+// skipInitialPasswordChange は、最初のサインインのパスワードの変更を、管理者が公開の API で外す。
+func (f *publicSetupPath) skipInitialPasswordChange(t *testing.T, id string) {
+	t.Helper()
+	f.request(t, http.MethodDelete, "/api/admin/v1/users/"+id+"/required-actions/update_password", nil, f.admin, http.StatusOK)
 }
 
 func (f *publicSetupPath) keyClient(t *testing.T, scope string, grants ...string) (string, *rsa.PrivateKey) {
@@ -585,6 +593,7 @@ func TestRegisteredSupervisedAgentRequiresApproval(t *testing.T) {
 	user := f.request(t, http.MethodPost, "/api/admin/v1/users", map[string]any{
 		"preferred_username": username, "password": password, "email": "approver@example.com",
 	}, f.admin, http.StatusCreated)
+	f.skipInitialPasswordChange(t, setupString(t, user, "id"))
 	key, jwk, _ := tpDPoPKey(t)
 	jwk["kid"] = "setup-key"
 	registered := f.request(t, http.MethodPost, "/api/admin/v1/clients", map[string]any{

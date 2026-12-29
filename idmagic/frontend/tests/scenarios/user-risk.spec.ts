@@ -33,6 +33,7 @@ test('an administrator sees the risk of a compromised user and clears it', async
         password: ${JSON.stringify(password)},
         name: 'User Risk',
       })
+      await api.clearAdminUserRequiredAction(account.csrf_token, user.id, 'update_password')
       return user.id
     })()`)
   } finally {

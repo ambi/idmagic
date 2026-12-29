@@ -170,6 +170,8 @@ func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*u
 		},
 		ActorUserID:         in.ActorUserID,
 		PasswordHistoryHash: passwordHash,
+		// 初期パスワードは管理者が知っているので、本人に変えさせる (REQ-IDMANAGEMENT-042)。
+		RequiredActions: []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword},
 	}, idmusecases.NormalizedNow(in.Now))
 }
 

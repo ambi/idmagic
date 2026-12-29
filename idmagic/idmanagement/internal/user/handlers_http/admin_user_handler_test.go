@@ -67,7 +67,7 @@ func TestAdminUserAPICreatesAndDisablesUser(t *testing.T) {
 	if create.Code != http.StatusCreated {
 		t.Fatalf("create status=%d body=%s", create.Code, create.Body.String())
 	}
-	if strings.Contains(create.Body.String(), "password") {
+	if body := create.Body.String(); strings.Contains(body, "initial-password-9182") || strings.Contains(body, "password_hash") {
 		t.Fatalf("password material leaked in response: %s", create.Body.String())
 	}
 	var created struct {

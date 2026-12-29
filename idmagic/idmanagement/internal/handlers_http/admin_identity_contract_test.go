@@ -75,6 +75,12 @@ func TestAdminUserHTTPContracts(t *testing.T) {
 	if updated["name"] != "Renamed" || updated["email"] != "renamed@example.test" || updated["created_at"] != created["created_at"] || !reflect.DeepEqual(updated["roles"], []any{"helpdesk"}) || !reflect.DeepEqual(updated, get()) {
 		t.Fatalf("updated user=%v", updated)
 	}
+	if !reflect.DeepEqual(created["required_actions"], []any{"update_password"}) {
+		t.Fatalf("created required actions=%v", created["required_actions"])
+	}
+	if changed := idmContractJSON(t, send(http.MethodDelete, path+"/required-actions/update_password", nil), http.StatusOK); changed["required_actions"] != nil {
+		t.Fatalf("required actions after clearing=%v", changed)
+	}
 	set := idmContractJSON(t, send(http.MethodPost, path+"/required-actions", map[string]any{"action": "verify_email"}), http.StatusOK)
 	idmContractAdminUser(t, set, id, "contract-renamed", "active")
 	if !reflect.DeepEqual(set["required_actions"], []any{"verify_email"}) || !reflect.DeepEqual(set, get()) {
