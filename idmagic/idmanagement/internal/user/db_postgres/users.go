@@ -86,6 +86,9 @@ func (r *UserRepository) FindBySub(ctx context.Context, sub string) (*userdomain
 }
 
 func (r *UserRepository) FindBySubIncludingDeleted(ctx context.Context, sub string) (*userdomain.User, error) {
+	if !sharedpg.IsUUIDText(sub) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindUserBySubIncludingDeleted(ctx, sub)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

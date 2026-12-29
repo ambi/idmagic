@@ -3,12 +3,15 @@ package sharedsignals_test
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	sharedsignals "github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	dbmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	dbpostgres "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 )
@@ -22,10 +25,9 @@ func (unavailableReceiver) Push(context.Context, string, string, string) error {
 //spec:covers REQ-SHAREDSIGNALS-006: worker と共通の組み立てで、乱数の指定がなくても保存する再試行時刻にばらつきを付ける。
 func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 	ctx := context.Background()
-	m := sharedsignals.NewMemoryModule()
+	m := sharedsignals.NewPostgresModule(rows.DB(t))
 	now := time.Now().UTC()
-	const tenant = "tenant-a"
-	const streamID = "stream-a"
+	tenant, streamID := rows.ID("tenant-a"), rows.ID("stream-a")
 	if err := m.StreamRepo.Save(ctx, &ssdomain.SsfStream{
 		ID: streamID, TenantID: tenant, Direction: ssdomain.SsfStreamDirectionTransmit,
 		Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now,
@@ -39,7 +41,7 @@ func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := m.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
-		ID: "delivery-a", TenantID: tenant, StreamID: streamID, SetJTI: "jti-a",
+		ID: rows.ID("delivery-a"), TenantID: tenant, StreamID: streamID, SetJTI: "jti-a",
 		Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: now,
 		Verification: &ssdomain.VerificationEvent{},
 	}); err != nil {
@@ -80,19 +82,6 @@ func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 	}
 }
 
-// TestModuleMemoryWiringCompiles は db_memory の各 repository が対応する ports
-// インターフェースを満たすことをコンパイル時に確認する。
-func TestModuleMemoryWiringCompiles(t *testing.T) {
-	_ = sharedsignals.Module{
-		RevocationEpochRepo:   dbmemory.NewAgentRevocationEpochRepository(),
-		StreamRepo:            dbmemory.NewSsfStreamRepository(),
-		TransmitterConfigRepo: dbmemory.NewSsfTransmitterConfigRepository(),
-		ReceiverConfigRepo:    dbmemory.NewSsfReceiverConfigRepository(),
-		DeliveryRepo:          dbmemory.NewSecurityEventDeliveryRepository(),
-		ReceivedEventRepo:     dbmemory.NewReceivedSecurityEventRepository(),
-	}
-}
-
 // TestModulePostgresWiringCompiles は db_postgres の各 repository が対応する ports
 // インターフェースを満たすことをコンパイル時に確認する (Pool は型検査のみで未使用)。
 func TestModulePostgresWiringCompiles(t *testing.T) {
@@ -105,3 +94,5 @@ func TestModulePostgresWiringCompiles(t *testing.T) {
 		ReceivedEventRepo:     &dbpostgres.ReceivedSecurityEventRepository{},
 	}
 }
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
