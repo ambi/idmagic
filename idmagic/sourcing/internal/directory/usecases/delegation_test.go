@@ -206,3 +206,32 @@ func TestIdentifierDelegationRejectsAnotherConnectorAndTenant(t *testing.T) {
 		}
 	}
 }
+
+// deadlineChallengeStore は、照会の途中で待機の期限が切れた保存先を再現する。
+type deadlineChallengeStore struct {
+	directoryinternalports.PasswordChallengeStore
+}
+
+func (deadlineChallengeStore) Claim(ctx context.Context, _, _ string, _ int64, _ time.Time) (*directorydomain.PasswordChallenge, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+//spec:covers REQ-SOURCING-034: 待機の期限が保存先の照会中に切れても、ポーリングは失敗にせず、依頼なしで返す。
+func TestPollDeadlineDuringAQueryReturnsNoChallenge(t *testing.T) {
+	ctx, d, c, jwk := delegationFixture(t)
+	if _, err := d.RegisterEncryption(ctx, c, jwk); err != nil {
+		t.Fatal(err)
+	}
+	c, err := d.Service.Get(ctx, c.TenantID, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Challenges = deadlineChallengeStore{PasswordChallengeStore: d.Challenges}
+	waiting, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	item, err := d.Poll(waiting, c)
+	if item != nil || err != nil {
+		t.Fatalf("Poll = %+v, %v, want no challenge and no error", item, err)
+	}
+}
