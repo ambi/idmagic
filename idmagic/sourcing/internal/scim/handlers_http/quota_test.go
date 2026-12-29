@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/shared/http/server_http/sourcingdeps"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -19,8 +21,8 @@ import (
 func TestSCIMQuotaErrorsUseTheProtocolEnvelope(t *testing.T) {
 	for _, resource := range []string{"Users", "Groups"} {
 		t.Run(resource, func(t *testing.T) {
-			h := newScimHarness()
-			quota := tenancy.NewMemoryModule().QuotaRepo
+			h := newScimHarness(t)
+			quota := tenancy.NewQuotaRepository(rows.Isolated(t))
 			if err := quota.SetQuota(t.Context(), tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Users: new(0), Groups: new(0)}); err != nil {
 				t.Fatal(err)
 			}

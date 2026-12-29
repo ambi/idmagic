@@ -123,7 +123,7 @@ func patchPaths(attrs map[string]any) map[string]any {
 func TestScimUserEmails_StoresThePrimaryValueAndReturnsOneCanonicalElement(t *testing.T) {
 	for _, write := range scimUserWrites() {
 		t.Run(write.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			status, body, scimID := writeScimUser(t, h, tokenStr, write, "multi-email@example.com", map[string]any{
 				"emails": []any{
@@ -160,7 +160,7 @@ func TestScimUserEmails_StoresThePrimaryValueAndReturnsOneCanonicalElement(t *te
 //
 //spec:covers REQ-SOURCING-006: POST・PUT で null か空の配列の phoneNumbers、addresses を、属性を省いた要求と同じに受け付ける。
 func TestScimUserWrite_TreatsUnassignedUnsupportedAttributesAsOmitted(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 
 	for _, write := range scimUserWrites() {
@@ -197,7 +197,7 @@ func TestScimUserWrite_TreatsUnassignedUnsupportedAttributesAsOmitted(t *testing
 //spec:covers EX-SOURCING-006-01: 値のある phoneNumbers と addresses を POST・PUT では invalidValue、PATCH のパスでは invalidPath で拒否し、/Schemas が emails と User を指すメンバーだけを広告して phoneNumbers・addresses・Group メンバーを広告しない。
 //spec:covers REQ-SOURCING-006: 作成と置換で null でも空の配列でもない phoneNumbers と addresses を invalidValue で拒否する。
 func TestScimUserEmails_AdvertisesOnlyTheSupportedProjection(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 
 	for _, attr := range []string{"phoneNumbers", "addresses"} {
@@ -329,7 +329,7 @@ func TestScimUserEmails_FallsBackToWorkThenWireOrder(t *testing.T) {
 	for _, tc := range cases {
 		for _, write := range scimUserWrites() {
 			t.Run(write.name+" "+tc.name, func(t *testing.T) {
-				h := newScimHarness()
+				h := newScimHarness(t)
 				tokenStr := issueAllScimToken(t, h.apiTokens)
 				status, body, scimID := writeScimUser(t, h, tokenStr, write, "fallback@example.com", map[string]any{"emails": tc.emails})
 				if status != http.StatusOK && status != http.StatusCreated {
@@ -349,7 +349,7 @@ func TestScimUserEmails_FallsBackToWorkThenWireOrder(t *testing.T) {
 func TestScimEnterpriseExtension_PersistsTheOrganizationAttributes(t *testing.T) {
 	for _, write := range scimUserWrites() {
 		t.Run(write.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			managerScimID := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "boss@example.com"})
 			managerSub := storedScimUser(t, h, managerScimID).ID
@@ -414,7 +414,7 @@ func TestScimEnterpriseExtension_RefusesAnUnresolvableManagerAndLeavesTheUserUnc
 	}
 
 	t.Run("PATCH unknown after another operation", func(t *testing.T) {
-		h := newScimHarness()
+		h := newScimHarness(t)
 		tokenStr := issueAllScimToken(t, h.apiTokens)
 		userPath := "/scim/v2/Users/" + createScimUserForTest(t, h.echo, tokenStr, map[string]any{
 			"userName": "ordered@example.com",
@@ -442,7 +442,7 @@ func TestScimEnterpriseExtension_RefusesAnUnresolvableManagerAndLeavesTheUserUnc
 func assertScimUserWriteRefused(t *testing.T, write scimUserWrite, attrs map[string]any) {
 	t.Helper()
 	ctx := context.Background()
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	const userName = "refused@example.com"
 

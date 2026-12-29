@@ -15,6 +15,9 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	"github.com/ambi/idmagic/idmagic/sourcing"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -34,7 +37,6 @@ import (
 
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	scimmemory "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	scimhttp "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/handlers_http"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
@@ -80,11 +82,12 @@ func newTestApiTokenService(options ...apitoken.Option) *apitoken.Service {
 	return apitoken.New(apitoken.NewRepository(), options...)
 }
 
-func newScopedScimHarness() (*echo.Echo, *apitoken.Service) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
-	scimUsecases := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
+func newScopedScimHarness(t *testing.T) (*echo.Echo, *apitoken.Service) {
+	t.Helper()
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
+	scimUsecases := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
 	apiTokens := newTestApiTokenService()
 
 	e := echo.New()
@@ -104,7 +107,7 @@ func newScopedScimHarness() (*echo.Echo, *apitoken.Service) {
 //
 //spec:covers RFC7644-BEARER-AUTHORIZATION, RFC7644-BEARER-DISCOVERY: 15 経路それぞれがその操作に該当するスコープを要求し、Discovery は `scim:*` のいずれかで参照できる。
 func TestScimRoutesRequireOperationScope(t *testing.T) {
-	e, apiTokens := newScopedScimHarness()
+	e, apiTokens := newScopedScimHarness(t)
 	ctx := context.Background()
 	type routeCase struct {
 		name   string
@@ -171,17 +174,18 @@ type scimHarness struct {
 	apiTokens     *apitoken.Service
 	userRepo      userports.UserRepository
 	groupRepo     groupports.GroupRepository
-	scimRepo      *scimmemory.ScimRepository
+	scimRepo      scimports.ScimRepository
 	authenticator *support.Authenticator
 }
 
 // tokenOptions は API トークンの検証側へ渡す。失効や期限切れを観測するテストが
 // 時計を差し替えるために使う。
-func newScimHarness(tokenOptions ...apitoken.Option) scimHarness {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
-	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
+func newScimHarness(t *testing.T, tokenOptions ...apitoken.Option) scimHarness {
+	t.Helper()
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
+	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
 	apiTokens := newTestApiTokenService(tokenOptions...)
 
 	sd := support.Deps{Emit: func(spec.DomainEvent) {}}
@@ -199,8 +203,9 @@ func newScimHarness(tokenOptions ...apitoken.Option) scimHarness {
 // newScimTestHarness wires the SCIM HTTP handler against in-memory
 // repositories, matching the setup TestScimInboundProvisioning /
 // TestScimGroupSync use, for tests that only need list/filter behavior.
-func newScimTestHarness() (*echo.Echo, *scimusecases.Usecases, *apitoken.Service) {
-	h := newScimHarness()
+func newScimTestHarness(t *testing.T) (*echo.Echo, *scimusecases.Usecases, *apitoken.Service) {
+	t.Helper()
+	h := newScimHarness(t)
 	return h.echo, h.usecases, h.apiTokens
 }
 
@@ -231,7 +236,7 @@ func doScimGet(t *testing.T, e *echo.Echo, tokenStr, path string) (*httptest.Res
 // scenario "SCIM clientはUsersとGroups collectionを検索できる")。
 func TestScimListUsersFilterAndPagination(t *testing.T) {
 	ctx := context.Background()
-	e, usecasesInst, apiTokens := newScimTestHarness()
+	e, usecasesInst, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	usernames := []string{"alice", "bob", "carol", "dave", "erin"}
@@ -376,7 +381,7 @@ func TestScimListUsersFilterAndPagination(t *testing.T) {
 // interfaces.ListScimGroups の filter 契約と空結果を固定する。
 func TestScimListGroupsFilter(t *testing.T) {
 	ctx := context.Background()
-	e, usecasesInst, apiTokens := newScimTestHarness()
+	e, usecasesInst, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	for _, name := range []string{"Engineering", "Sales"} {
@@ -414,7 +419,7 @@ func TestScimListGroupsFilter(t *testing.T) {
 //spec:covers RFC7644-FILTERING: meta.lastModified への gt/eq (dateTime 実時刻比較) と
 func TestScimListUsersDateTimeFilterAndURNPrefix(t *testing.T) {
 	ctx := context.Background()
-	e, usecasesInst, apiTokens := newScimTestHarness()
+	e, usecasesInst, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	created, err := usecasesInst.CreateUser(ctx, tenancydomain.DefaultTenantID, map[string]any{
@@ -490,11 +495,11 @@ func TestScimListUsersDateTimeFilterAndURNPrefix(t *testing.T) {
 //spec:covers EX-SOURCING-002-01: CreateScimUser で内部 User が Active で作られ、PatchScimUser の active=false で Disabled、DeleteScimUser で PendingDeletion へ遷移する。
 func TestScimInboundProvisioning(t *testing.T) {
 	ctx := context.Background()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 
-	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
+	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
 	apiTokens := newTestApiTokenService()
 
 	sd := support.Deps{Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(), Emit: func(spec.DomainEvent) {}}
@@ -667,11 +672,11 @@ func TestScimInboundProvisioning(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-092, EX-SOURCING-005-01: CreateScimGroup は上流管理となり、未承認のロールを付与しない。明示委任後の PatchScimGroup の所属が業務ロールへ届き、応答のメンバーが type=User を持つ。
 func TestScimGroupSync(t *testing.T) {
 	ctx := context.Background()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 
-	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
+	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
 	apiTokens := newTestApiTokenService()
 
 	sd := support.Deps{Emit: func(spec.DomainEvent) {}}
@@ -691,12 +696,12 @@ func TestScimGroupSync(t *testing.T) {
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	// 1. テストユーザー作成
-	user1Sub := "user_1"
-	user2Sub := "user_2"
-	_ = userRepo.Save(ctx, &userdomain.User{ID: user1Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user1"})
-	_ = userRepo.Save(ctx, &userdomain.User{ID: user2Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user2"})
-	_ = scimRepo.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: "scim_u1", UserID: user1Sub})
-	_ = scimRepo.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: "scim_u2", UserID: user2Sub})
+	user1Sub := rows.ID("user_1")
+	user2Sub := rows.ID("user_2")
+	_ = userRepo.Save(ctx, &userdomain.User{ID: user1Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user1", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = userRepo.Save(ctx, &userdomain.User{ID: user2Sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user2", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = scimRepo.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: rows.ID("scim_u1"), UserID: user1Sub})
+	_ = scimRepo.SaveUserRef(ctx, &scimports.ScimUserRef{TenantID: tenancydomain.DefaultTenantID, ScimID: rows.ID("scim_u2"), UserID: user2Sub})
 
 	// 2. グループ同期 (Create Group)
 	var scimGroupID string
@@ -705,7 +710,7 @@ func TestScimGroupSync(t *testing.T) {
 			"schemas":     []string{"urn:ietf:params:scim:schemas:core:2.0:Group"},
 			"displayName": "Engineering",
 			"members": []map[string]any{
-				{"value": "scim_u1"},
+				{"value": rows.ID("scim_u1")},
 			},
 		}
 		bodyBytes, err := json.Marshal(body)
@@ -761,14 +766,14 @@ func TestScimGroupSync(t *testing.T) {
 					"op":   "add",
 					"path": "members",
 					"value": []map[string]any{
-						{"value": "scim_u2"},
+						{"value": rows.ID("scim_u2")},
 					},
 				},
 				{
 					"op":   "remove",
 					"path": "members",
 					"value": []map[string]any{
-						{"value": "scim_u1"},
+						{"value": rows.ID("scim_u1")},
 					},
 				},
 			},

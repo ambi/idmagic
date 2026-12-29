@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -81,7 +83,7 @@ func seedScimCollection(t *testing.T, h scimHarness, collection scimCollection) 
 func TestScimCollectionQuery_ReturnsTheFilteredPageAsAListResponse(t *testing.T) {
 	for _, collection := range scimCollections() {
 		t.Run(collection.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			seedScimCollection(t, h, collection)
 
@@ -116,7 +118,7 @@ func TestScimCollectionQuery_ReturnsTheFilteredPageAsAListResponse(t *testing.T)
 func TestScimCollectionQuery_RefusesAnUnsupportedFilterAsInvalidFilter(t *testing.T) {
 	for _, collection := range scimCollections() {
 		t.Run(collection.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			seedScimCollection(t, h, collection)
 
@@ -137,7 +139,7 @@ func TestScimCollectionQuery_RefusesAnUnsupportedFilterAsInvalidFilter(t *testin
 func TestScimCollectionQuery_RefusesUnparsablePaginationAsInvalidValue(t *testing.T) {
 	for _, collection := range scimCollections() {
 		t.Run(collection.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			seedScimCollection(t, h, collection)
 
@@ -158,9 +160,9 @@ func TestScimCollectionQuery_RefusesUnparsablePaginationAsInvalidValue(t *testin
 func TestScimCollectionQuery_RefusesATokenOfAnotherTenant(t *testing.T) {
 	for _, collection := range scimCollections() {
 		t.Run(collection.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			seedScimCollection(t, h, collection)
-			otherTenant, _, err := h.apiTokens.Issue(context.Background(), "other-tenant", "admin-test", "other tenant", []string{
+			otherTenant, _, err := h.apiTokens.Issue(context.Background(), rows.ID("other-tenant"), "admin-test", "other tenant", []string{
 				string(apitokendomain.ScopeScimUsersRead), string(apitokendomain.ScopeScimGroupsRead),
 			}, 1, "")
 			if err != nil {
@@ -192,7 +194,7 @@ func TestScimCollectionQuery_RefusesATokenOfAnotherTenant(t *testing.T) {
 //spec:covers RFC7644-VALUE-PATH, RFC7644-VALUE-PATH-FILTER: /Users の emails[...] と /Groups の members[...] の filter が、条件を満たす要素を持つ資源だけを返し、valuePath の後の副属性を invalidFilter で拒否すること,
 //spec:covers REQ-SOURCING-001: emails[...] と members[...] で絞り込んだ ListResponse を返すこと
 func TestScimCollectionQuery_SelectsByValuePath(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	withWork := createScimUserForTest(t, h.echo, tokenStr, map[string]any{
 		"userName": "work@example.com",

@@ -7,30 +7,33 @@ import (
 	"errors"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	"github.com/ambi/idmagic/idmagic/sourcing"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	scimmemory "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	scimdomain "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/domain"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
-func newScimUsecases() (*scimusecases.Usecases, userports.UserRepository) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
-	return scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {})), userRepo
+func newScimUsecases(t *testing.T) (*scimusecases.Usecases, userports.UserRepository) {
+	t.Helper()
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
+	return scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {})), userRepo
 }
 
 const scimTenant = tenancydomain.DefaultTenantID
 
 func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "dup@example.com"}); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +45,7 @@ func TestCreateUserRejectsDuplicateUsername(t *testing.T) {
 
 func TestGetUserNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.GetUser(ctx, scimTenant, "no-such-id"); !errors.Is(err, scimusecases.ErrNotFound) {
 		t.Fatalf("err=%v, want ErrNotFound", err)
 	}
@@ -50,7 +53,7 @@ func TestGetUserNotFound(t *testing.T) {
 
 func TestCreateUserWithEnterpriseExtensionAndManager(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	manager, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "manager@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +85,7 @@ func TestCreateUserWithEnterpriseExtensionAndManager(t *testing.T) {
 
 func TestCreateUserRejectsUnresolvableManager(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	_, err := u.CreateUser(ctx, scimTenant, map[string]any{
 		"userName": "report@example.com",
 		scimdomain.EnterpriseUserSchemaURN: map[string]any{
@@ -96,7 +99,7 @@ func TestCreateUserRejectsUnresolvableManager(t *testing.T) {
 
 func TestUpdateUserFullReplace(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "alice@example.com", "active": true})
 	if err != nil {
 		t.Fatal(err)
@@ -145,7 +148,7 @@ func TestWriteUserRefusedByAnUnresolvableManagerLeavesTheStoredUserUnchanged(t *
 	for name, write := range writes {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
-			u, userRepo := newScimUsecases()
+			u, userRepo := newScimUsecases(t)
 			created, err := u.CreateUser(ctx, scimTenant, map[string]any{
 				"userName": "kept@example.com",
 				"emails":   []any{map[string]any{"value": "kept@example.com", "primary": true}},
@@ -179,7 +182,7 @@ func TestWriteUserRefusedByAnUnresolvableManagerLeavesTheStoredUserUnchanged(t *
 
 func TestUpdateUserNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.UpdateUser(ctx, scimTenant, "no-such-id", map[string]any{"userName": "x@example.com"}); !errors.Is(err, scimusecases.ErrNotFound) {
 		t.Fatalf("err=%v, want ErrNotFound", err)
 	}
@@ -190,7 +193,7 @@ func TestUpdateUserNotFound(t *testing.T) {
 
 func TestUpdateUserRejectsRenameToExistingUsername(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "taken@example.com"}); err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +225,7 @@ func patchBody(ops ...map[string]any) map[string]any {
 
 func TestPatchUserOperations(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "patchme@example.com", "active": true})
 	if err != nil {
 		t.Fatal(err)
@@ -365,7 +368,7 @@ func TestPatchUserOperations(t *testing.T) {
 
 func TestPatchUserNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	_, err := u.PatchUser(ctx, scimTenant, "no-such-id", patchBody(patchOp("replace", "active", true)))
 	if !errors.Is(err, scimusecases.ErrNotFound) {
 		t.Fatalf("err=%v, want ErrNotFound", err)
@@ -374,7 +377,7 @@ func TestPatchUserNotFound(t *testing.T) {
 
 func TestDeleteUserSoftDeletes(t *testing.T) {
 	ctx := context.Background()
-	u, userRepo := newScimUsecases()
+	u, userRepo := newScimUsecases(t)
 	created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "gone@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -399,7 +402,7 @@ func TestDeleteUserSoftDeletes(t *testing.T) {
 
 func TestDeleteUserNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if err := u.DeleteUser(ctx, scimTenant, "no-such-id"); err == nil {
 		t.Fatal("expected an error for a missing user")
 	}
@@ -407,7 +410,7 @@ func TestDeleteUserNotFound(t *testing.T) {
 
 func TestListUsersFiltersByUsername(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "findme@example.com"}); err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +449,7 @@ func TestScimDeletedUserIsGoneFromEveryUsecasePath(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("the reading and writing paths report not found", func(t *testing.T) {
-		u, _ := newScimUsecases()
+		u, _ := newScimUsecases(t)
 		scimID := scimDeletedFixture(ctx, t, u, "leaver@example.com")
 
 		if _, err := u.GetUser(ctx, scimTenant, scimID); !errors.Is(err, scimusecases.ErrNotFound) {
@@ -466,7 +469,7 @@ func TestScimDeletedUserIsGoneFromEveryUsecasePath(t *testing.T) {
 	})
 
 	t.Run("the collection skips it without counting it", func(t *testing.T) {
-		u, _ := newScimUsecases()
+		u, _ := newScimUsecases(t)
 		kept, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "kept@example.com"})
 		if err != nil {
 			t.Fatal(err)
@@ -486,7 +489,7 @@ func TestScimDeletedUserIsGoneFromEveryUsecasePath(t *testing.T) {
 	})
 
 	t.Run("member resolution refuses it and the group projection hides it", func(t *testing.T) {
-		u, _ := newScimUsecases()
+		u, _ := newScimUsecases(t)
 		staying, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "staying@example.com"})
 		if err != nil {
 			t.Fatal(err)
@@ -530,7 +533,7 @@ func TestScimDeletedUserIsGoneFromEveryUsecasePath(t *testing.T) {
 	})
 
 	t.Run("manager resolution refuses it and the user projection hides it", func(t *testing.T) {
-		u, _ := newScimUsecases()
+		u, _ := newScimUsecases(t)
 		managerID := ""
 		if created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "manager@example.com"}); err != nil {
 			t.Fatal(err)
@@ -571,7 +574,7 @@ func TestScimDeletedUserIsGoneFromEveryUsecasePath(t *testing.T) {
 	t.Run("a disabled user is not deleted", func(t *testing.T) {
 		// 判定を Active でないことと書くと、ここが落ちる。無効化は active: false
 		// として表現する状態であり、削除と区別できなくなってはいけない。
-		u, _ := newScimUsecases()
+		u, _ := newScimUsecases(t)
 		created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "onleave@example.com"})
 		if err != nil {
 			t.Fatal(err)

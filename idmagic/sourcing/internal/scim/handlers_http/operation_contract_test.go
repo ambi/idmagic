@@ -29,7 +29,7 @@ func assertScimUnauthorized(t *testing.T, rec *httptest.ResponseRecorder) {
 //verify:operation GetScimResourceTypes: 200 の SCIM JSON は User と Group の ID、名前、エンドポイント、スキーマと Enterprise 拡張を含む。
 //verify:operation GetScimSchemas: 200 の SCIM JSON は User、Group と Enterprise 拡張のスキーマと型付きの属性を含む。
 func TestScimDiscoveryHTTPContracts(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	token := issueAllScimToken(t, h.apiTokens)
 	rec, config := doScimGet(t, h.echo, token, "/scim/v2/ServiceProviderConfig")
 	if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/scim+json" || !reflect.DeepEqual(config["schemas"], []any{"urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"}) {
@@ -133,7 +133,7 @@ func TestScimDiscoveryHTTPContracts(t *testing.T) {
 //verify:operation PatchScimGroup: 認証なしの Group 更新は 401 の SCIM エラーを返す。
 //verify:operation DeleteScimGroup: 認証なしの Group 削除は 401 の SCIM エラーを返す。
 func TestScimOperationsRefuseUnauthenticatedRequests(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	for _, endpoint := range []string{"ServiceProviderConfig", "ResourceTypes", "Schemas"} {
 		assertScimUnauthorized(t, doScimRequest(t, h.echo, http.MethodGet, "", "/scim/v2/"+endpoint, nil))
 	}
@@ -147,7 +147,7 @@ func TestScimOperationsRefuseUnauthenticatedRequests(t *testing.T) {
 //spec:covers REQ-SOURCING-004: Group の PATCH は指定属性だけを変更し、再読に反映する。
 //verify:operation PatchScimGroup: displayName の PATCH は 200 の同じ ID と変更後の名前を返し、GET の本文に一致する。
 func TestScimGroupPatchHTTPContract(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	token := issueAllScimToken(t, h.apiTokens)
 	created, body := doScimJSON(t, h.echo, http.MethodPost, token, "/scim/v2/Groups", map[string]any{"displayName": "before"})
 	id, _ := body["id"].(string)

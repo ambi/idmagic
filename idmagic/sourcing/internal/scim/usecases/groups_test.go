@@ -32,7 +32,7 @@ func groupMembers(t *testing.T, group map[string]any) []string {
 
 func TestCreateGroupWithMembers(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	alice, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "alice@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -51,7 +51,7 @@ func TestCreateGroupWithMembers(t *testing.T) {
 
 func TestCreateGroupRejectsDuplicateDisplayName(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.CreateGroup(ctx, scimTenant, map[string]any{"displayName": "Engineers"}); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestCreateGroupRejectsDuplicateDisplayName(t *testing.T) {
 
 func TestCreateGroupRejectsUnresolvableMember(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	_, err := u.CreateGroup(ctx, scimTenant, map[string]any{
 		"displayName": "Ghosts", "members": memberOp("no-such-user"),
 	})
@@ -74,7 +74,7 @@ func TestCreateGroupRejectsUnresolvableMember(t *testing.T) {
 
 func TestGetGroupNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.GetGroup(ctx, scimTenant, "no-such-id"); !errors.Is(err, scimusecases.ErrNotFound) {
 		t.Fatalf("err=%v, want ErrNotFound", err)
 	}
@@ -82,7 +82,7 @@ func TestGetGroupNotFound(t *testing.T) {
 
 func TestUpdateGroupRenameAndReplaceMembers(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	alice, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "alice@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -115,7 +115,7 @@ func TestUpdateGroupRenameAndReplaceMembers(t *testing.T) {
 
 func TestUpdateGroupNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.UpdateGroup(ctx, scimTenant, "no-such-id", map[string]any{"displayName": "X"}); !errors.Is(err, scimusecases.ErrNotFound) {
 		t.Fatalf("err=%v, want ErrNotFound", err)
 	}
@@ -126,7 +126,7 @@ func TestUpdateGroupNotFound(t *testing.T) {
 
 func TestUpdateGroupRejectsRenameToExistingDisplayName(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.CreateGroup(ctx, scimTenant, map[string]any{"displayName": "Taken"}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestUpdateGroupRejectsRenameToExistingDisplayName(t *testing.T) {
 
 func TestPatchGroupDisplayNameAndMembers(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	alice, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "alice@example.com"})
 	if err != nil {
 		t.Fatal(err)
@@ -220,7 +220,7 @@ func TestPatchGroupDisplayNameAndMembers(t *testing.T) {
 
 func TestPatchGroupNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	_, err := u.PatchGroup(ctx, scimTenant, "no-such-id", patchBody(patchOp("replace", "displayName", "X")))
 	if !errors.Is(err, scimusecases.ErrNotFound) {
 		t.Fatalf("err=%v, want ErrNotFound", err)
@@ -230,7 +230,7 @@ func TestPatchGroupNotFound(t *testing.T) {
 //spec:covers REQ-SOURCING-005: Group の削除は SCIM の対応表も削除する。
 func TestDeleteGroup(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	group, err := u.CreateGroup(ctx, scimTenant, map[string]any{"displayName": "Disposable"})
 	if err != nil {
 		t.Fatal(err)
@@ -249,7 +249,7 @@ func TestDeleteGroup(t *testing.T) {
 
 func TestDeleteGroupNotFound(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if err := u.DeleteGroup(ctx, scimTenant, "no-such-id"); err == nil {
 		t.Fatal("expected an error for a missing group")
 	}
@@ -257,7 +257,7 @@ func TestDeleteGroupNotFound(t *testing.T) {
 
 func TestListGroupsFiltersByDisplayName(t *testing.T) {
 	ctx := context.Background()
-	u, _ := newScimUsecases()
+	u, _ := newScimUsecases(t)
 	if _, err := u.CreateGroup(ctx, scimTenant, map[string]any{"displayName": "FindMe"}); err != nil {
 		t.Fatal(err)
 	}

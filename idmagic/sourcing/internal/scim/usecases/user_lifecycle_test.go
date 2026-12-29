@@ -2,8 +2,12 @@ package usecases_test
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	"github.com/ambi/idmagic/idmagic/sourcing"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
@@ -13,7 +17,6 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	scimmemory "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 )
 
@@ -34,10 +37,10 @@ type scimOwnerFixture struct {
 func newScimOwnerFixture(t *testing.T) *scimOwnerFixture {
 	t.Helper()
 	ctx := context.Background()
-	f := &scimOwnerFixture{users: idmanagement.NewMemoryModule().UserRepo, agents: idmanagement.NewMemoryModule().AgentRepo}
+	f := &scimOwnerFixture{users: idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo, agents: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo}
 	lifecycle := idmanagement.Module{UserRepo: f.users, AgentRepo: f.agents}.UserLifecycleCommands(idmanagement.LifecycleDeps{}, func(event spec.DomainEvent) error { f.events = append(f.events, event.EventType()); return nil }, ignoreRevocation{}, "scim")
-	refs, groups := scimmemory.NewScimRepository(), idmanagement.NewMemoryModule().GroupRepo
-	f.u = scimusecases.NewUsecases(refs, f.users, groups, lifecycle, func(spec.DomainEvent) {}, scimIdentityWrites(refs, f.users, groups, func(spec.DomainEvent) {}))
+	refs, groups := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo, idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	f.u = scimusecases.NewUsecases(refs, f.users, groups, lifecycle, func(spec.DomainEvent) {}, scimIdentityWrites(t, refs, f.users, groups, func(spec.DomainEvent) {}))
 	created, err := f.u.CreateUser(ctx, scimTenant, map[string]any{"userName": "alice", "active": true})
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +53,7 @@ func newScimOwnerFixture(t *testing.T) *scimOwnerFixture {
 	f.ownerID = owner.ID
 	now := time.Now()
 	if err := f.agents.Save(ctx, &agentdomain.Agent{
-		ID: "deploy-bot", TenantID: scimTenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
+		ID: rows.ID("deploy-bot"), TenantID: scimTenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -60,7 +63,7 @@ func newScimOwnerFixture(t *testing.T) *scimOwnerFixture {
 
 func (f *scimOwnerFixture) agentStatus(t *testing.T) idmdomain.AgentStatus {
 	t.Helper()
-	agent, err := f.agents.FindByID(context.Background(), scimTenant, "deploy-bot")
+	agent, err := f.agents.FindByID(context.Background(), scimTenant, rows.ID("deploy-bot"))
 	if err != nil || agent == nil {
 		t.Fatalf("agent=%v err=%v", agent, err)
 	}
@@ -94,21 +97,23 @@ func TestScimDeactivationStopsTheUserAndTheAgentsTheyOwn(t *testing.T) {
 // active に触れない PATCH は、Active の User も Disabled の User も止めず、再開もしない。
 func TestScimPatchWithoutActiveLeavesTheUserStatusAlone(t *testing.T) {
 	for _, active := range []bool{true, false} {
-		f := newScimOwnerFixture(t)
-		ctx := context.Background()
-		if !active {
-			if _, err := f.u.PatchUser(ctx, scimTenant, f.scimID, patchBody(patchOp("replace", "active", false))); err != nil {
+		t.Run(strconv.FormatBool(active), func(t *testing.T) {
+			f := newScimOwnerFixture(t)
+			ctx := context.Background()
+			if !active {
+				if _, err := f.u.PatchUser(ctx, scimTenant, f.scimID, patchBody(patchOp("replace", "active", false))); err != nil {
+					t.Fatal(err)
+				}
+			}
+			f.events = nil
+			out, err := f.u.PatchUser(ctx, scimTenant, f.scimID, patchBody(patchOp("replace", "name.givenName", "Alice")))
+			if err != nil {
 				t.Fatal(err)
 			}
-		}
-		f.events = nil
-		out, err := f.u.PatchUser(ctx, scimTenant, f.scimID, patchBody(patchOp("replace", "name.givenName", "Alice")))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if out["active"] != active || len(f.events) != 0 {
-			t.Fatalf("active=%v events=%v, want active=%v and no events", out["active"], f.events, active)
-		}
+			if out["active"] != active || len(f.events) != 0 {
+				t.Fatalf("active=%v events=%v, want active=%v and no events", out["active"], f.events, active)
+			}
+		})
 	}
 }
 

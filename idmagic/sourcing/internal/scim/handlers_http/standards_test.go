@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -55,7 +57,7 @@ func doScimRequest(t *testing.T, e *echo.Echo, method, authorization, path strin
 //
 //spec:covers RFC7643-SERVICE-PROVIDER-CONFIG: ServiceProviderConfig が authenticationSchemes を
 func TestScimServiceProviderConfig_AdvertisesTheBearerAuthenticationScheme(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 
 	rec, body := doScimGet(t, h.echo, tokenStr, "/scim/v2/ServiceProviderConfig")
@@ -93,7 +95,7 @@ func TestScimServiceProviderConfig_AdvertisesTheBearerAuthenticationScheme(t *te
 //verify:operation DeleteScimUser: DELETE は空の 204 を返し、User を PendingDeletion にする。
 //verify:operation DeleteScimGroup: DELETE は空の 204 を返し、以後の GET は 404 になる。
 func TestScimResourceOperations_UsersAndGroupsSupportCreateReadReplaceDelete(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	ctx := context.Background()
 	tokenStr := issueAllScimToken(t, h.apiTokens)
@@ -203,7 +205,7 @@ func TestScimResourceOperations_UsersAndGroupsSupportCreateReadReplaceDelete(t *
 //
 //spec:covers RFC7644-BEARER-AUTHORIZATION: SCIM の入口は、該当スコープを持つテナント単位の
 func TestScimBearerAuthorization_RefusesAndLeavesTheResourceUnchanged(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	ctx := context.Background()
 	tokenStr := issueAllScimToken(t, h.apiTokens)
@@ -221,7 +223,7 @@ func TestScimBearerAuthorization_RefusesAndLeavesTheResourceUnchanged(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherTenant, _, err := h.apiTokens.Issue(ctx, "other-tenant", "admin-test", "other tenant",
+	otherTenant, _, err := h.apiTokens.Issue(ctx, rows.ID("other-tenant"), "admin-test", "other tenant",
 		[]string{string(apitokendomain.ScopeScimUsersRead), string(apitokendomain.ScopeScimUsersWrite)}, 1, "")
 	if err != nil {
 		t.Fatal(err)
@@ -286,7 +288,7 @@ func TestScimBearerAuthorization_RefusesAndLeavesTheResourceUnchanged(t *testing
 //
 //spec:covers RFC7644-ERROR-RESPONSE: プロトコル上の失敗は、SCIM の誤り応答の形で返る。
 func TestScimErrorResponse_FailuresCarryTheScimErrorBody(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	ctx := context.Background()
 	tokenStr := issueAllScimToken(t, h.apiTokens)
@@ -391,7 +393,7 @@ func TestScimErrorResponse_FailuresCarryTheScimErrorBody(t *testing.T) {
 //
 //spec:covers RFC7643-ENTERPRISE-EXTENSION: 採用したのは Enterprise 拡張のうち
 func TestScimEnterpriseExtension_AdoptsOnlyTheDeclaredSubset(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	unadopted := []string{"costCenter", "division", "organization"}
@@ -550,7 +552,7 @@ func scimResourceIDs(t *testing.T, body map[string]any) []string {
 //
 //spec:covers RFC7644-DELETE-SEMANTICS, RFC7644-DELETE-USERNAME-RESERVED, EX-SOURCING-002-05: 削除した User は SCIM の表面から消え、同じ userName での再作成は 409 uniqueness になる。
 func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	ctx := context.Background()
 	tokenStr := issueAllScimToken(t, h.apiTokens)
@@ -602,7 +604,7 @@ func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
 	})
 
 	t.Run("the collection omits it from Resources and totalResults", func(t *testing.T) {
-		h := newScimHarness()
+		h := newScimHarness(t)
 		e := h.echo
 		tokenStr := issueAllScimToken(t, h.apiTokens)
 
@@ -626,7 +628,7 @@ func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
 	})
 
 	t.Run("a Group neither lists it nor accepts it as a member", func(t *testing.T) {
-		h := newScimHarness()
+		h := newScimHarness(t)
 		e := h.echo
 		tokenStr := issueAllScimToken(t, h.apiTokens)
 
@@ -676,7 +678,7 @@ func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
 	})
 
 	t.Run("the enterprise manager reference neither appears nor is accepted", func(t *testing.T) {
-		h := newScimHarness()
+		h := newScimHarness(t)
 		e := h.echo
 		tokenStr := issueAllScimToken(t, h.apiTokens)
 
@@ -713,7 +715,7 @@ func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
 	})
 
 	t.Run("a disabled user stays visible", func(t *testing.T) {
-		h := newScimHarness()
+		h := newScimHarness(t)
 		e := h.echo
 		tokenStr := issueAllScimToken(t, h.apiTokens)
 
@@ -740,7 +742,7 @@ func TestScimDeleteSemantics_DeletedUserIsGoneFromTheScimSurface(t *testing.T) {
 	t.Run("recreating the same userName gives 409 uniqueness", func(t *testing.T) {
 		// 採用していない側。§3.6 は削除済みを一意性判定から外すことを SHOULD として
 		// 求めるが、preferred_username の部分一意索引は PendingDeletion の行を残す。
-		h := newScimHarness()
+		h := newScimHarness(t)
 		e := h.echo
 		tokenStr := issueAllScimToken(t, h.apiTokens)
 
