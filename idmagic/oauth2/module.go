@@ -50,8 +50,7 @@ type Module struct {
 	// mcpMetadata は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。nil なら本番の
 	// safehttp のクライアントを使う。
 	mcpMetadata *discovery_http.Fetcher
-	// clientDeletion は単独のクライアントの削除の参加者である。組み立て地点が WithPostgresClientDeletion か
-	// WithMemoryClientDeletion で設定し、設定がなければ管理 API の削除は失敗する。
+	// clientDeletion は単独のクライアントの削除の参加者である。組み立て地点が WithPostgresClientDeletion で設定し、設定がなければ管理 API の削除は失敗する。
 	clientDeletion clientDeletionWiring
 
 	ClientRepo             oauthports.OAuth2ClientRepository

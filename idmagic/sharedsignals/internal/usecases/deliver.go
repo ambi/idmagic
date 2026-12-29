@@ -294,22 +294,3 @@ func pushToConfig(ctx context.Context, pusher ssports.SecurityEventPusher, confi
 	}
 	return pusher.Push(ctx, config.DeliveryEndpoint, authorization, compactSET)
 }
-
-// CaptureAuditEvent は監査の記録の追記と同時に、購読するストリームごとの配送を作る。
-// メモリの保存先の経路であり、PostgreSQL は同じ規則を一文で監査の Tx の中で行う。
-func CaptureAuditEvent(ctx context.Context, streams ssports.SsfStreamRepository, deliveries ssports.SecurityEventDeliveryRepository, event ssdomain.AuditSetEvent, now time.Time) error {
-	all, err := streams.ListAll(ctx, event.TenantID)
-	if err != nil {
-		return err
-	}
-	for _, stream := range all {
-		if !stream.KeepsDeliveries() || !stream.SubscribesAudit(event.EventType) {
-			continue
-		}
-		captured := event
-		if err := enqueue(ctx, deliveries, stream, now, func(d *ssdomain.SecurityEventDelivery) { d.AuditEvent = &captured }); err != nil {
-			return err
-		}
-	}
-	return nil
-}

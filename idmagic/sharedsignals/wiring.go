@@ -131,14 +131,6 @@ func CaptureAuditEventInTx(ctx context.Context, tx pgx.Tx, capture AuditCapture,
 	return db_postgres.CaptureAuditEventInTx(ctx, tx, capture.event(), now)
 }
 
-// CaptureAuditEvent はメモリの保存先の経路で、監査の記録の追記と同時に配送を作る。
-func (m Module) CaptureAuditEvent(ctx context.Context, capture AuditCapture, now time.Time) error {
-	if !ssdomain.CapturableAuditType(capture.EventType) || capture.TenantID == "" {
-		return nil
-	}
-	return ssusecases.CaptureAuditEvent(ctx, m.StreamRepo, m.DeliveryRepo, capture.event(), now)
-}
-
 // PurgeExpiredDeliveries は保持期間を過ぎた配送を、状態を問わず消す。
 func (m Module) PurgeExpiredDeliveries(ctx context.Context, now time.Time) (int64, error) {
 	return m.DeliveryRepo.PurgeCreatedBefore(ctx, now.Add(-ssdomain.DeliveryRetention))

@@ -42,12 +42,8 @@ type Module struct {
 	connectors             directoryinternalports.ConnectorRepository
 	correlations           directoryinternalports.CorrelationRepository
 	groupCorrelations      directoryinternalports.GroupCorrelationRepository
-	// memoryCorrelations と memoryGroupCorrelations は、トランザクションを持たないメモリ構成で
-	// 対応を保存する先である。
-	memoryCorrelations      directoryports.CorrelationWriter
-	memoryGroupCorrelations directoryports.GroupCorrelationWriter
-	runs                    directoryinternalports.IngestionRunRepository
-	passwordChallenges      directoryinternalports.PasswordChallengeStore
+	runs                   directoryinternalports.IngestionRunRepository
+	passwordChallenges     directoryinternalports.PasswordChallengeStore
 }
 
 // Register は SCIM と Directory Connector の経路を登録する。replay は Connector の JWT の

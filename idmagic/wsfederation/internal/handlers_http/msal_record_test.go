@@ -80,9 +80,9 @@ func (c *capture) wrap(next http.Handler) http.Handler {
 		}
 		var requestBody json.RawMessage
 		if len(body) > 0 {
-			requestBody, _ = json.Marshal(string(body))
+			requestBody, _ = json.Marshal(string(body)) //nolint:errchkjson // 文字列の直列化は失敗しない。
 		}
-		responseBody, _ := json.Marshal(recorder.Body.String())
+		responseBody, _ := json.Marshal(recorder.Body.String()) //nolint:errchkjson // 同上。
 		name := "mex"
 		if r.Method == http.MethodPost {
 			name = "rst"

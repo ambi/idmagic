@@ -622,7 +622,7 @@ run = "sqlc generate"
 [tasks.lint-go]
 description = "Run Go lint"
 # samlconsumers と kerberos の tag は、専用のタスクだけが使うテストのファイルを、デフォルトの lint に含める。
-run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers,kerberos ./..."
+run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers,kerberos,easyssf,openldap,sambaad,agentgateway,msalrecord,kerberosrecord ./..."
 
 [tasks.test-go]
 description = "Run Go tests without Docker-dependent OpenLDAP integration or E2E tests"

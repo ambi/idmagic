@@ -37,6 +37,7 @@ import (
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 	"github.com/ambi/idmagic/idmagic/sharedsignals/testing_push"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -68,17 +69,18 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	base := "http://" + listener.Addr().String()
 	now := time.Now().UTC()
 
-	const tenantID = "acme"
-	tenant := &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: tenantID, Realm: tenantID, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}
-	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
+	db := rows.Isolated(t)
+	tenantID, userID, agentID := rows.ID("acme"), rows.ID("user-1"), rows.ID("agent-1")
+	tenant := &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}
+	tenants := tenancy.NewPostgresModule(db)
 	if err := tenants.TenantRepo.Save(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), tenantID)
+	keys, err := testing_keys.NewDefaultTenantKeyStore(t, db, tenantID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	oauth := oauth2.NewPostgresModule(rows.Isolated(t))
+	oauth := oauth2.NewPostgresModule(db)
 	signer := oauth2.NewJWTSigner(base, keys)
 	oauth.TokenIssuer, oauth.TokenIntrospector = signer, signer
 	const secret = "easyssf-secret"
@@ -90,9 +92,17 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	idm, signals := idmanagement.NewPostgresModule(rows.Isolated(t)), sharedsignals.NewPostgresModule(rows.Isolated(t))
+	idm, signals := idmanagement.NewPostgresModule(db), sharedsignals.NewPostgresModule(db)
 	emit := func(spec.DomainEvent) {}
 	const adminID = "8c6976e5-b541-4415-bde9-08bd4dee15df"
+	for _, id := range []string{userID} {
+		if err := idm.UserRepo.Save(ctx, &userdomain.User{
+			ID: id, TenantID: tenantID, PreferredUsername: id, PasswordHash: "unused",
+			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := idm.UserRepo.Save(ctx, &userdomain.User{
 		ID: adminID, TenantID: tenantID, PreferredUsername: adminID, PasswordHash: "unused", Roles: []string{"admin"},
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
@@ -100,8 +110,8 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 		t.Fatal(err)
 	}
 	sessions := pgAuthn(t).NewSessionManager()
-	issuer := base + "/realms/" + tenantID
-	session, err := sessions.Create(tenantports.WithTenant(ctx, tenant, issuer, "/realms/"+tenantID), adminID, []string{"pwd", "otp"}, now)
+	issuer := base + "/realms/acme"
+	session, err := sessions.Create(tenantports.WithTenant(ctx, tenant, issuer, "/realms/acme"), adminID, []string{"pwd", "otp"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -196,24 +206,24 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	expect("VERIFIED")
 	expect("PAUSED")
 	reactor := signals.AgentRevocationReactor(idm.AgentRepo, emit)
-	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: tenantID, ActorUserID: adminID, AgentID: rows.ID("agent-1")}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: tenantID, ActorUserID: adminID, AgentID: agentID}); err != nil {
 		t.Fatal(err)
 	}
 	// 配送のループが何周かする間、停止中の失効を送らないことを見る。
 	time.Sleep(300 * time.Millisecond)
 	proceed()
 	expect("RESUMING")
-	received("https://schemas.openid.net/secevent/caep/event-type/session-revoked", issuer, "agent-1", "agent_killed")
+	received("https://schemas.openid.net/secevent/caep/event-type/session-revoked", issuer, agentID, "agent_killed")
 
 	const risc, updated = "https://schemas.openid.net/secevent/risc/event-type/", "https://schemas.openid.net/secevent/ssf/event-type/stream-updated"
 	for _, kind := range []ssdomain.CaepEventType{ssdomain.RiscEventTypeAccountDisabled, ssdomain.RiscEventTypeAccountEnabled, ssdomain.RiscEventTypeAccountPurged} {
-		if err := signals.ProjectAccountLifecycle(ctx, tenantID, "user-1", kind, time.Now().UTC()); err != nil {
+		if err := signals.ProjectAccountLifecycle(ctx, tenantID, userID, kind, time.Now().UTC()); err != nil {
 			t.Fatal(err)
 		}
 	}
-	received(risc+"account-disabled", issuer, "user-1", "-")
-	received(risc+"account-enabled", issuer, "user-1", "-")
-	received(risc+"account-purged", issuer, "user-1", "-")
+	received(risc+"account-disabled", issuer, userID, "-")
+	received(risc+"account-enabled", issuer, userID, "-")
+	received(risc+"account-purged", issuer, userID, "-")
 
 	admin(http.MethodPost, streamID+"/disable", "", http.StatusNoContent)
 	received(updated, "-", streamID, "disabled")
@@ -221,12 +231,20 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	received(updated, "-", streamID, "enabled")
 
 	admin(http.MethodPatch, streamID, `{"audit_event_types":["*"]}`, http.StatusOK)
-	if err := signals.CaptureAuditEvent(ctx, sharedsignals.AuditCapture{
-		EventID: "audit-1", EventType: "UserUpdated", TenantID: tenantID, OccurredAt: time.Now().UTC(), Payload: map[string]any{"userId": "user-1"},
+	auditID := rows.ID("audit-1")
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sharedsignals.CaptureAuditEventInTx(ctx, tx, sharedsignals.AuditCapture{
+		EventID: auditID, EventType: "UserUpdated", TenantID: tenantID, OccurredAt: time.Now().UTC(), Payload: map[string]any{"userId": userID},
 	}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	received("urn:idmagic:secevent:audit:UserUpdated", issuer, "user-1", "audit-1")
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	received("urn:idmagic:secevent:audit:UserUpdated", issuer, userID, auditID)
 
 	// 検証イベント、失効、RISC の 3 種類、状態の通知 2 件、監査の 8 件を、easyssf はどれも一度で受理した。
 	var deliveries []*ssdomain.SecurityEventDelivery

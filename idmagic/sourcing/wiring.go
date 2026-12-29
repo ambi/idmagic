@@ -100,7 +100,6 @@ func (m Module) Usecases(users userports.UserRepository, groups groupports.Group
 }
 
 // CreateInTransaction は、所有者の作成と SCIM の対応表を同じ Tx で確定する。
-// メモリの対応表には I/O と保存の失敗がなく、tx は nil になる。
 func (m Module) CreateInTransaction(ctx context.Context, create func(pgx.Tx, scimports.ScimRepository) error) error {
 	return m.inTransaction(ctx, func(tx pgx.Tx) error {
 		if tx == nil {
@@ -111,23 +110,16 @@ func (m Module) CreateInTransaction(ctx context.Context, create func(pgx.Tx, sci
 }
 
 // CreateDirectoryUserInTransaction は、所有者の作成と Directory Connector の対応を同じ Tx で確定する。
-// メモリの対応には I/O と保存の失敗がなく、tx は nil になる。
 func (m Module) CreateDirectoryUserInTransaction(ctx context.Context, create func(pgx.Tx, directoryports.CorrelationWriter) error) error {
 	return m.inTransaction(ctx, func(tx pgx.Tx) error {
-		if tx == nil {
-			return create(nil, m.memoryCorrelations)
-		}
 		return create(tx, &directorypostgres.CorrelationRepository{Pool: postgres.BindTransaction(tx)})
 	})
 }
 
 // CreateDirectoryGroupInTransaction は、所有者の Group の作成と Directory Connector の対応を同じ Tx で
-// 確定する。メモリの対応には I/O と保存の失敗がなく、tx は nil になる。
+// 確定する。
 func (m Module) CreateDirectoryGroupInTransaction(ctx context.Context, create func(pgx.Tx, directoryports.GroupCorrelationWriter) error) error {
 	return m.inTransaction(ctx, func(tx pgx.Tx) error {
-		if tx == nil {
-			return create(nil, m.memoryGroupCorrelations)
-		}
 		return create(tx, &directorypostgres.GroupCorrelationRepository{Pool: postgres.BindTransaction(tx)})
 	})
 }
