@@ -73,6 +73,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/jobs"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -1354,4 +1355,29 @@ func (b *Browser) PushAuthorizationRequest(t *testing.T, query url.Values) (int,
 		_ = json.Unmarshal(raw, &body)
 	}
 	return response.StatusCode, body
+}
+
+// WithBackedAdminWrites は、ほかの option が結ばない書き込みの保存先を製品と同じ形で結ぶ。
+// クライアントの削除、通知の受信設定、サインインと利用者のリスク、CSV の取り込み、監査エクスポートが対象で、WithAudit の後に指定する。
+// 結ばないと、これらの経路は入力を読む前に「未配線」の応答を返す。
+func WithBackedAdminWrites() Option {
+	return func(b *builder) {
+		b.deps.OAuth2 = b.deps.OAuth2.WithPostgresClientDeletion(b.db, oauth2.PostgresClientDeletionParticipants{
+			DeleteBindingsInTx: idmanagement.DeleteClientBindingsInTx, QuotaInTx: tenancy.QuotaRepositoryInTx,
+		})
+		stores := b.authnStores()
+		b.deps.Authentication.NotificationPreferenceRepo = stores.NotificationPreferenceRepo
+		b.deps.Authentication.SignInRiskRepo = stores.SignInRiskRepo
+		b.deps.Authentication.UserRiskRepo = stores.UserRiskRepo
+		b.deps.IdManagement.CSVArtifacts = idmanagement.NewPostgresModule(b.db).CSVArtifacts
+		b.deps.IdManagement = b.deps.IdManagement.WithPostgresImports(b.db, idmanagement.PostgresImportDeps{
+			QuotasInTx: tenancy.QuotaRepositoryInTx, AuditInTx: audit.RecordWriterInTxCapturing(nil),
+			HistoryInTx: authentication.PasswordHistoryWriterInTx,
+		})
+		module := jobs.NewPostgresModule(b.db)
+		quotas := tenancy.NewQuotaRepository(b.db)
+		module.Enqueuer = jobs.NewEnqueuer(module.Repo, quotas, b.deps.Emit)
+		module.Canceler = jobs.NewCanceler(module.Repo, quotas, b.deps.Emit)
+		b.deps.Jobs = module
+	}
 }

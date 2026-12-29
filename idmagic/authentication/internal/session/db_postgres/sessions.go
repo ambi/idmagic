@@ -135,6 +135,9 @@ func (r *SessionRepository) Touch(ctx context.Context, sessionID string, now tim
 }
 
 func (r *SessionRepository) ListBySub(ctx context.Context, sub string, now time.Time) ([]*sessiondomain.LoginSession, error) {
+	if !sharedpg.IsUUIDText(sub) {
+		return []*sessiondomain.LoginSession{}, nil
+	}
 	rows, err := r.queries().ListActiveAuthenticationSessionsByUser(ctx, ListActiveAuthenticationSessionsByUserParams{
 		TenantID:  tenantports.TenantID(ctx),
 		UserID:    sub,
@@ -160,6 +163,9 @@ func (r *SessionRepository) ListBySub(ctx context.Context, sub string, now time.
 }
 
 func (r *SessionRepository) DeleteAllForSub(ctx context.Context, sub string) error {
+	if !sharedpg.IsUUIDText(sub) {
+		return nil
+	}
 	return r.queries().DeleteAllAuthenticationSessionsForUser(ctx, DeleteAllAuthenticationSessionsForUserParams{
 		TenantID: tenantports.TenantID(ctx),
 		UserID:   sub,
