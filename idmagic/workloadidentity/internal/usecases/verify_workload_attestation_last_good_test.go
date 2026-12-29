@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadports "github.com/ambi/idmagic/idmagic/workloadidentity/internal/ports"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
@@ -27,8 +29,8 @@ func lastGoodFixture(t *testing.T) (*fixture, *workloaddomain.WorkloadTrustBundl
 		uri := testJWKSURI
 		b.JWKSURI = &uri
 	})
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 	return f, bundle
 }
 
@@ -76,7 +78,7 @@ func TestVerifyWorkloadAttestation_UsesStoredKeysAfterRestart(t *testing.T) {
 				assertRefusedWithoutGrant(t, f, grant, err, tc.reason)
 				return
 			}
-			if err != nil || grant == nil || grant.AgentID != "agent_1" {
+			if err != nil || grant == nil || grant.AgentID != rows.ID("agent_1") {
 				t.Fatalf("再起動後の交換 = (%+v, %v), want agent_1 from the stored keys", grant, err)
 			}
 		})
@@ -157,7 +159,7 @@ func TestVerifyWorkloadAttestation_IgnoresKeyStoreFailure(t *testing.T) {
 	f, _ := lastGoodFixture(t)
 	f.deps.TrustBundleRepo = failingRecordRepo{f.deps.TrustBundleRepo}
 	grant, err := f.exchangeAt(t, f.now)
-	if err != nil || grant == nil || grant.AgentID != "agent_1" {
+	if err != nil || grant == nil || grant.AgentID != rows.ID("agent_1") {
 		t.Fatalf("exchange = (%+v, %v), want success despite the store failure", grant, err)
 	}
 }

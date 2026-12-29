@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 )
@@ -39,9 +41,9 @@ func federatedFixture(t *testing.T, mutate func(*workloaddomain.WorkloadTrustBun
 	t.Helper()
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, mutate)
-	f.registerAgent(t, "agent_1", true)
-	f.registerAgent(t, "agent_2", true)
-	f.registerBinding(t, bundle.ID, "system:serviceaccount:prod:*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerAgent(t, rows.ID("agent_2"), true)
+	f.registerBinding(t, bundle.ID, "system:serviceaccount:prod:*", rows.ID("agent_1"))
 	return f, bundle
 }
 
@@ -53,7 +55,7 @@ func TestVerifyWorkloadClientAssertion_OIDCSuccess(t *testing.T) {
 		t.Fatalf("VerifyWorkloadClientAssertion: %v (rejects %+v)", err, f.rejects)
 	}
 	want := workloaddomain.WorkloadClientAuthentication{
-		AgentID: "agent_1", ClientID: "agent_1-client", TrustBundleID: bundle.ID, BindingID: got.BindingID,
+		AgentID: rows.ID("agent_1"), ClientID: "agent_1-client", TrustBundleID: bundle.ID, BindingID: got.BindingID,
 		Subject: k8sSubject, JTI: "k8s-1", ExpiresAt: time.Unix(f.now.Add(5*time.Minute).Unix(), 0).UTC(),
 	}
 	if got.BindingID == "" || *got != want {
@@ -107,8 +109,8 @@ func TestVerifyWorkloadClientAssertion_OIDCRejections(t *testing.T) {
 func TestVerifyWorkloadClientAssertion_OIDCDoesNotUseSPIFFEBundle(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, spiffeBundle(testIssuer))
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 	svid := f.signClientSVID(t, func(c map[string]any) { c["iss"] = testIssuer })
 	got, err := f.authenticateFederated(t, "agent_1-client", svid)
 	if err == nil || got != nil || len(f.rejects) != 1 || f.rejects[0].Reason != "unregistered_issuer" {
@@ -150,8 +152,8 @@ func TestVerifyWorkloadClientAssertion_GitHubActionsPresetSubjects(t *testing.T)
 			bundle := f.registerBundle(t, testTenant, func(b *workloaddomain.WorkloadTrustBundle) {
 				b.Issuer = githubActionsIssuer
 			})
-			f.registerAgent(t, "agent_1", true)
-			f.registerBinding(t, bundle.ID, tc.pattern, "agent_1")
+			f.registerAgent(t, rows.ID("agent_1"), true)
+			f.registerBinding(t, bundle.ID, tc.pattern, rows.ID("agent_1"))
 			token := f.signClientSVID(t, func(c map[string]any) {
 				c["iss"] = githubActionsIssuer
 				c["sub"] = tc.subject
@@ -159,7 +161,7 @@ func TestVerifyWorkloadClientAssertion_GitHubActionsPresetSubjects(t *testing.T)
 			})
 			got, err := f.authenticateFederated(t, "agent_1-client", token)
 			if tc.reason == "" {
-				if err != nil || got == nil || got.AgentID != "agent_1" || got.Subject != tc.subject {
+				if err != nil || got == nil || got.AgentID != rows.ID("agent_1") || got.Subject != tc.subject {
 					t.Fatalf("result=%+v err=%v rejects=%+v, want agent_1", got, err, f.rejects)
 				}
 				return

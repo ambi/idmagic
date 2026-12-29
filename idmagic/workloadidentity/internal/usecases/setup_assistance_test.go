@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
@@ -15,15 +17,15 @@ import (
 //spec:covers REQ-WORKLOADIDENTITY-013: 更新は無効化状態を保ち、正規化と一意性、テナント境界とイベントを守る。
 func TestUpdateBindingPreservesStateAndRefusesForeignReferences(t *testing.T) {
 	deps := newAdminBindingDeps(t)
-	ctx := withTenant("tenant-a")
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Date(2026, 11, 8, 0, 0, 0, 0, time.UTC)
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	agent := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-a")
-	replacement := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-a")
-	foreign := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-b")
+	agent := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-a"))
+	replacement := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-a"))
+	foreign := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-b"))
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(ctx, deps, bundle.ID, workloadusecases.CreateAgentWorkloadBindingInput{SubjectPattern: "old", AgentID: agent}, now)
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +58,7 @@ func TestUpdateBindingPreservesStateAndRefusesForeignReferences(t *testing.T) {
 	if err := json.Unmarshal(payload, &wire); err != nil {
 		t.Fatal(err)
 	}
-	for key, want := range map[string]string{"tenantId": "tenant-a", "trustBundleId": bundle.ID, "bindingId": binding.ID, "agentId": replacement} {
+	for key, want := range map[string]string{"tenantId": rows.ID("tenant-a"), "trustBundleId": bundle.ID, "bindingId": binding.ID, "agentId": replacement} {
 		if wire[key] != want {
 			t.Fatalf("event %s=%v want %s", key, wire[key], want)
 		}
@@ -73,12 +75,12 @@ func TestUpdateBindingPreservesStateAndRefusesForeignReferences(t *testing.T) {
 		if !errors.Is(err, tc.want) {
 			t.Fatalf("err=%v want %v", err, tc.want)
 		}
-		saved, err := deps.BindingRepo.FindByID(ctx, "tenant-a", binding.ID)
+		saved, err := deps.BindingRepo.FindByID(ctx, rows.ID("tenant-a"), binding.ID)
 		if err != nil || !reflect.DeepEqual(saved, updated) || len(events) != 1 {
 			t.Fatalf("refusal changed state: %+v err=%v events=%d", saved, err, len(events))
 		}
 	}
-	if _, err := workloadusecases.UpdateAgentWorkloadBinding(withTenant("tenant-b"), deps, binding.ID, workloadusecases.UpdateAgentWorkloadBindingInput{SubjectPattern: &pattern}, now); !errors.Is(err, workloadusecases.ErrBindingNotFound) {
+	if _, err := workloadusecases.UpdateAgentWorkloadBinding(withTenant(rows.ID("tenant-b")), deps, binding.ID, workloadusecases.UpdateAgentWorkloadBindingInput{SubjectPattern: &pattern}, now); !errors.Is(err, workloadusecases.ErrBindingNotFound) {
 		t.Fatalf("foreign update=%v", err)
 	}
 }
@@ -86,13 +88,13 @@ func TestUpdateBindingPreservesStateAndRefusesForeignReferences(t *testing.T) {
 //spec:covers REQ-WORKLOADIDENTITY-014: 試行は有効な関連付けだけを数え、重なりから自分を除き、保存とイベントを行わない。
 func TestPreviewBindingsUsesEnabledTenantLocalPatterns(t *testing.T) {
 	deps := newAdminBindingDeps(t)
-	ctx := withTenant("tenant-a")
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatal(err)
 	}
-	agent := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-a")
+	agent := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-a"))
 	ids := []string{}
 	for _, pattern := range []string{"ns/*", "ns/worker", "ns/disabled"} {
 		b, err := workloadusecases.CreateAgentWorkloadBinding(ctx, deps, bundle.ID, workloadusecases.CreateAgentWorkloadBindingInput{SubjectPattern: pattern, AgentID: agent}, now)
@@ -104,7 +106,7 @@ func TestPreviewBindingsUsesEnabledTenantLocalPatterns(t *testing.T) {
 	if _, err := workloadusecases.DisableAgentWorkloadBinding(ctx, deps, ids[2], now); err != nil {
 		t.Fatal(err)
 	}
-	before, err := deps.BindingRepo.ListByTrustBundle(ctx, "tenant-a", bundle.ID)
+	before, err := deps.BindingRepo.ListByTrustBundle(ctx, rows.ID("tenant-a"), bundle.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,10 +125,10 @@ func TestPreviewBindingsUsesEnabledTenantLocalPatterns(t *testing.T) {
 		}
 	}
 	subject := "ns/worker"
-	if _, err := workloadusecases.PreviewAgentWorkloadBindings(withTenant("tenant-b"), deps, bundle.ID, workloadusecases.PreviewAgentWorkloadBindingsInput{Subject: &subject}); !errors.Is(err, workloadusecases.ErrTrustBundleNotFound) {
+	if _, err := workloadusecases.PreviewAgentWorkloadBindings(withTenant(rows.ID("tenant-b")), deps, bundle.ID, workloadusecases.PreviewAgentWorkloadBindingsInput{Subject: &subject}); !errors.Is(err, workloadusecases.ErrTrustBundleNotFound) {
 		t.Fatalf("foreign preview=%v", err)
 	}
-	after, err := deps.BindingRepo.ListByTrustBundle(ctx, "tenant-a", bundle.ID)
+	after, err := deps.BindingRepo.ListByTrustBundle(ctx, rows.ID("tenant-a"), bundle.ID)
 	if err != nil || !reflect.DeepEqual(before, after) {
 		t.Fatalf("preview saved changes: %+v err=%v", after, err)
 	}

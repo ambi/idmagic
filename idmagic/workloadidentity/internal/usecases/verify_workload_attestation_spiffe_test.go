@@ -13,11 +13,13 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 )
 
-const otherTenant = "tenant-b"
+var otherTenant = rows.ID("tenant-b")
 
 // signClaims は iss を省けるように、クレームをそのまま RS256 の JWT にする。
 func (f *fixture) signClaims(t *testing.T, iss, sub string) string {
@@ -53,7 +55,7 @@ func spiffeBundle(issuer string) func(*workloaddomain.WorkloadTrustBundle) {
 	}
 }
 
-// exchange は、fixture の Agent "agent_1" に束縛したクライアントとして交換を検証する。
+// exchange は、fixture の Agent rows.ID("agent_1") に束縛したクライアントとして交換を検証する。
 func (f *fixture) exchange(t *testing.T, token string) (*workloaddomain.WorkloadIdentityGrant, error) {
 	t.Helper()
 	return workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant,
@@ -68,14 +70,14 @@ func (f *fixture) exchange(t *testing.T, token string) (*workloaddomain.Workload
 func TestVerifyWorkloadAttestation_SPIFFEProfileAcceptsSVIDWithoutIssuer(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, spiffeBundle(""))
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	grant, err := f.exchange(t, f.signClaims(t, "", testSubject))
 	if err != nil {
 		t.Fatalf("VerifyWorkloadAttestation: %v (rejects %+v)", err, f.rejects)
 	}
-	if grant.AgentID != "agent_1" || grant.ClientID != "agent_1-client" || grant.TrustBundleID != bundle.ID {
+	if grant.AgentID != rows.ID("agent_1") || grant.ClientID != "agent_1-client" || grant.TrustBundleID != bundle.ID {
 		t.Fatalf("grant = %+v", grant)
 	}
 	if len(f.rejects) != 0 {
@@ -90,8 +92,8 @@ func TestVerifyWorkloadAttestation_SPIFFEProfileAcceptsSVIDWithoutIssuer(t *test
 func TestVerifyWorkloadAttestation_SPIFFEProfileRejectsForeignTrustDomain(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, spiffeBundle(testIssuer))
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://other.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://other.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	grant, err := f.exchange(t, f.signClaims(t, testIssuer, "spiffe://other.org/ns/prod/sa/worker-1"))
 	assertRefusedWithoutGrant(t, f, grant, err, "trust_domain_mismatch")
@@ -106,8 +108,8 @@ func TestVerifyWorkloadAttestation_SPIFFEProfileRejectsInvalidSpiffeID(t *testin
 		t.Run(sub, func(t *testing.T) {
 			f := newFixture(t)
 			bundle := f.registerBundle(t, testTenant, spiffeBundle(testIssuer))
-			f.registerAgent(t, "agent_1", true)
-			f.registerBinding(t, bundle.ID, "*", "agent_1")
+			f.registerAgent(t, rows.ID("agent_1"), true)
+			f.registerBinding(t, bundle.ID, "*", rows.ID("agent_1"))
 
 			grant, err := f.exchange(t, f.signClaims(t, testIssuer, sub))
 			assertRefusedWithoutGrant(t, f, grant, err, "invalid_spiffe_id")
@@ -122,8 +124,8 @@ func TestVerifyWorkloadAttestation_SPIFFEProfileRejectsInvalidSpiffeID(t *testin
 func TestVerifyWorkloadAttestation_SPIFFEProfileIgnoresIssWithoutRegisteredIssuer(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, spiffeBundle(""))
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	if _, err := f.exchange(t, f.signClaims(t, "https://spire.example", testSubject)); err != nil {
 		t.Fatalf("VerifyWorkloadAttestation: %v (rejects %+v)", err, f.rejects)
@@ -144,8 +146,8 @@ func TestVerifyWorkloadAttestation_OIDCProfileIsNotSPIFFE(t *testing.T) {
 	t.Run("accepts a non-SPIFFE subject", func(t *testing.T) {
 		f := newFixture(t)
 		bundle := f.registerBundle(t, testTenant, nil)
-		f.registerAgent(t, "agent_1", true)
-		f.registerBinding(t, bundle.ID, "system:serviceaccount:prod:*", "agent_1")
+		f.registerAgent(t, rows.ID("agent_1"), true)
+		f.registerBinding(t, bundle.ID, "system:serviceaccount:prod:*", rows.ID("agent_1"))
 		if _, err := f.exchange(t, f.signClaims(t, testIssuer, "system:serviceaccount:prod:worker")); err != nil {
 			t.Fatalf("VerifyWorkloadAttestation: %v (rejects %+v)", err, f.rejects)
 		}

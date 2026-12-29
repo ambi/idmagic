@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
@@ -21,11 +23,11 @@ import (
 func TestTokenVerifierCountsStoredKeyFallback(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 17, 0, 0, 0, 0, time.UTC)
-	m := NewMemoryModule()
+	m := NewPostgresModule(rows.Isolated(t))
 	uri := "https://issuer.example/jwks.json"
 	fetchedAt := now.Add(-time.Hour)
 	bundle := &workloaddomain.WorkloadTrustBundle{
-		ID: "bundle-1", TenantID: "tenant-a", Name: "prod", Profile: workloaddomain.WorkloadTrustBundleProfileOIDC,
+		ID: rows.ID("bundle-1"), TenantID: rows.ID("tenant-a"), Name: "prod", Profile: workloaddomain.WorkloadTrustBundleProfileOIDC,
 		TrustDomain: "example.org", Issuer: "https://issuer.example", JWKSURI: &uri,
 		AcceptedAudiences: []string{"https://idmagic.example/token"}, MaxSubjectTokenTTLSeconds: 3600,
 		Status: workloaddomain.WorkloadTrustBundleStatusEnabled, CreatedAt: now,
@@ -33,7 +35,7 @@ func TestTokenVerifierCountsStoredKeyFallback(t *testing.T) {
 	if err := m.TrustBundleRepo.Save(ctx, bundle); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.TrustBundleRepo.RecordJWKSFetched(ctx, "tenant-a", "bundle-1", &uri, workloaddomain.JWKSSnapshot{
+	if err := m.TrustBundleRepo.RecordJWKSFetched(ctx, rows.ID("tenant-a"), rows.ID("bundle-1"), &uri, workloaddomain.JWKSSnapshot{
 		Keys: []map[string]any{{"kty": "RSA", "kid": "k1", "n": "AQAB", "e": "AQAB"}}, FetchedAt: fetchedAt,
 	}); err != nil {
 		t.Fatal(err)
@@ -41,11 +43,11 @@ func TestTokenVerifierCountsStoredKeyFallback(t *testing.T) {
 	down := func(context.Context, *workloaddomain.WorkloadTrustBundle) ([]map[string]any, error) {
 		return nil, errors.New("jwks endpoint unreachable")
 	}
-	verifier := m.TokenVerifier(idmanagement.NewMemoryModule().AgentRepo, down, func(spec.DomainEvent) {})
+	verifier := m.TokenVerifier(idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo, down, func(spec.DomainEvent) {})
 	// 署名は検証できなくてよい。鍵の出所は署名の検証より前に決まる。
 	segment := func(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
 	token := segment(`{"alg":"RS256","kid":"k1"}`) + "." + segment(`{"iss":"https://issuer.example","sub":"workload"}`) + "." + segment("sig")
-	_, _ = verifier.VerifyWorkloadToken(ctx, "tenant-a", "client-1", token, now)
+	_, _ = verifier.VerifyWorkloadToken(ctx, rows.ID("tenant-a"), "client-1", token, now)
 
 	counter, ok := m.JWKSFallbackCollector().(*prometheus.CounterVec)
 	if !ok {

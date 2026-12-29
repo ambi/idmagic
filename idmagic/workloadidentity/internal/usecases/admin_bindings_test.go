@@ -6,21 +6,31 @@ import (
 	"testing"
 	"time"
 
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
-	workloadmemory "github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 )
 
 func newAdminBindingDeps(t *testing.T) workloadusecases.AdminAgentWorkloadBindingDeps {
 	t.Helper()
+	// 各テナントに置く Agent の所有者の利用者を先に置く。
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	for _, tenant := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
+		if err := users.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + tenant), TenantID: tenant, PreferredUsername: "owner-" + tenant, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return workloadusecases.AdminAgentWorkloadBindingDeps{
-		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
-		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
-		AgentRepo:       idmanagement.NewMemoryModule().AgentRepo,
+		TrustBundleRepo: &db_postgres.WorkloadTrustBundleRepository{Pool: rows.Isolated(t)},
+		BindingRepo:     &db_postgres.AgentWorkloadBindingRepository{Pool: rows.Isolated(t)},
+		AgentRepo:       idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
 	}
 }
 
@@ -32,7 +42,7 @@ func seedActiveAgent(ctx context.Context, t *testing.T, repo agentports.AgentRep
 	}
 	agent := &agentdomain.Agent{
 		ID: id, TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
-		OwnerUserID: "user_1", Status: idmdomain.AgentStatusActive,
+		OwnerUserID: rows.ID("owner-" + tenantID), Status: idmdomain.AgentStatusActive,
 		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}
 	if err := repo.Save(ctx, agent); err != nil {
@@ -43,13 +53,13 @@ func seedActiveAgent(ctx context.Context, t *testing.T, repo agentports.AgentRep
 
 func TestCreateAgentWorkloadBinding(t *testing.T) {
 	deps := newAdminBindingDeps(t)
-	ctx := withTenant("tenant-a")
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
 	}
-	agentID := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-a")
+	agentID := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-a"))
 
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(ctx, deps, bundle.ID, workloadusecases.CreateAgentWorkloadBindingInput{
 		SubjectPattern: "spiffe://example.org/ns/prod/sa/*", AgentID: agentID,
@@ -78,8 +88,8 @@ func TestCreateAgentWorkloadBinding(t *testing.T) {
 	// 弾いたのではなく、探索範囲に入っていないことを示す。素通りすれば、自テナントの信頼設定に
 	// 他テナントの Agent を繋げられ、テナント境界を越えた資格情報の発行経路ができる。
 	t.Run("rejects agent from another tenant", func(t *testing.T) {
-		otherAgentID := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-b")
-		before, err := deps.BindingRepo.ListByTrustBundle(ctx, "tenant-a", bundle.ID)
+		otherAgentID := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-b"))
+		before, err := deps.BindingRepo.ListByTrustBundle(ctx, rows.ID("tenant-a"), bundle.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -89,7 +99,7 @@ func TestCreateAgentWorkloadBinding(t *testing.T) {
 		if !errors.Is(err, workloadusecases.ErrBindingAgentNotFound) {
 			t.Fatalf("err = %v, want ErrBindingAgentNotFound", err)
 		}
-		after, err := deps.BindingRepo.ListByTrustBundle(ctx, "tenant-a", bundle.ID)
+		after, err := deps.BindingRepo.ListByTrustBundle(ctx, rows.ID("tenant-a"), bundle.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -110,13 +120,13 @@ func TestCreateAgentWorkloadBinding(t *testing.T) {
 
 func TestAgentWorkloadBindingDisableEnableDeleteLifecycle(t *testing.T) {
 	deps := newAdminBindingDeps(t)
-	ctx := withTenant("tenant-a")
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
 	}
-	agentID := seedActiveAgent(ctx, t, deps.AgentRepo, "tenant-a")
+	agentID := seedActiveAgent(ctx, t, deps.AgentRepo, rows.ID("tenant-a"))
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(ctx, deps, bundle.ID, workloadusecases.CreateAgentWorkloadBindingInput{
 		SubjectPattern: "spiffe://example.org/ns/prod/sa/*", AgentID: agentID,
 	}, now)
@@ -143,7 +153,7 @@ func TestAgentWorkloadBindingDisableEnableDeleteLifecycle(t *testing.T) {
 	if err := workloadusecases.DeleteAgentWorkloadBinding(ctx, deps, binding.ID, now); err != nil {
 		t.Fatalf("DeleteAgentWorkloadBinding: %v", err)
 	}
-	gone, err := deps.BindingRepo.FindByID(ctx, "tenant-a", binding.ID)
+	gone, err := deps.BindingRepo.FindByID(ctx, rows.ID("tenant-a"), binding.ID)
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}

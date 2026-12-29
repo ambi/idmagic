@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -29,7 +31,7 @@ func workloadContractRequests(t *testing.T, sinks ...func(spec.DomainEvent)) fun
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set("X-Csrf-Token", csrf)
-		request.Header.Set("X-Demo-Sub", sub)
+		request.Header.Set("X-Demo-Sub", rows.ID(sub))
 		request.AddCookie(cookie)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
@@ -135,10 +137,10 @@ func TestAgentWorkloadBindingHTTPContracts(t *testing.T) {
 	created := workloadContractJSON(t, send("admin", http.MethodPost, workloadBundlesPath, workloadBundleInput), http.StatusCreated)
 	bundleID := assertWorkloadBundle(t, created, "cluster", "enabled")
 	path := workloadBundlesPath + "/" + bundleID + "/bindings"
-	binding := workloadContractJSON(t, send("admin", http.MethodPost, path, `{"subject_pattern":"spiffe://example.org/worker","agent_id":"agent-1"}`), http.StatusCreated)
+	binding := workloadContractJSON(t, send("admin", http.MethodPost, path, `{"subject_pattern":"spiffe://example.org/worker","agent_id":"`+rows.ID("agent-1")+`"}`), http.StatusCreated)
 	for key, value := range map[string]any{
 		"tenant_id": tenancydomain.DefaultTenantID, "trust_bundle_id": bundleID,
-		"subject_pattern": "spiffe://example.org/worker", "agent_id": "agent-1", "status": "enabled",
+		"subject_pattern": "spiffe://example.org/worker", "agent_id": rows.ID("agent-1"), "status": "enabled",
 	} {
 		if binding[key] != value {
 			t.Errorf("%s=%v, want %v", key, binding[key], value)
@@ -148,6 +150,8 @@ func TestAgentWorkloadBindingHTTPContracts(t *testing.T) {
 	if !ok || id == "" || binding["created_at"] == nil {
 		t.Fatalf("binding lacks identifier or creation timestamp: %v", binding)
 	}
+	// PostgreSQL は未更新の行にも作成の時刻を updated_at として持つ。作成の応答にはこの項目がない。
+	binding["updated_at"] = binding["created_at"]
 	listing := workloadContractJSON(t, send("admin", http.MethodGet, path, ""), http.StatusOK)
 	if !reflect.DeepEqual(listing["bindings"], []any{binding}) {
 		t.Fatalf("listing=%v, want created binding %v", listing, binding)
@@ -156,13 +160,13 @@ func TestAgentWorkloadBindingHTTPContracts(t *testing.T) {
 	for _, transition := range []struct{ action, status string }{{"disable", "disabled"}, {"enable", "enabled"}} {
 		assertWorkloadNoContent(t, send("admin", http.MethodPost, bindingPath+"/"+transition.action, ""))
 		listing = workloadContractJSON(t, send("admin", http.MethodGet, path, ""), http.StatusOK)
-		rows, ok := listing["bindings"].([]any)
-		if !ok || len(rows) != 1 {
+		items, ok := listing["bindings"].([]any)
+		if !ok || len(items) != 1 {
 			t.Fatalf("listing=%v, want one binding", listing)
 		}
-		row, ok := rows[0].(map[string]any)
+		row, ok := items[0].(map[string]any)
 		if !ok || row["id"] != id || row["status"] != transition.status || row["updated_at"] == nil {
-			t.Fatalf("binding=%v, want %s after %s", rows[0], transition.status, transition.action)
+			t.Fatalf("binding=%v, want %s after %s", items[0], transition.status, transition.action)
 		}
 	}
 	assertWorkloadNoContent(t, send("admin", http.MethodDelete, bindingPath, ""))
@@ -211,7 +215,7 @@ func TestWorkloadIdentityMissingResourceContracts(t *testing.T) {
 		{http.MethodDelete, bundle, "", "workload_trust_bundle_not_found"},
 		{http.MethodPost, bundle + "/refresh", "", "workload_trust_bundle_not_found"},
 		{http.MethodGet, bundle + "/bindings", "", "workload_trust_bundle_not_found"},
-		{http.MethodPost, bundle + "/bindings", `{"subject_pattern":"spiffe://example.org/worker","agent_id":"agent-1"}`, "workload_trust_bundle_not_found"},
+		{http.MethodPost, bundle + "/bindings", `{"subject_pattern":"spiffe://example.org/worker","agent_id":"` + rows.ID("agent-1") + `"}`, "workload_trust_bundle_not_found"},
 		{http.MethodPost, binding + "/disable", "", "agent_workload_binding_not_found"},
 		{http.MethodPost, binding + "/enable", "", "agent_workload_binding_not_found"},
 		{http.MethodDelete, binding, "", "agent_workload_binding_not_found"},

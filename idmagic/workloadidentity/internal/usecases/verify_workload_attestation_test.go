@@ -14,6 +14,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/oauth2"
+	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -21,13 +28,14 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
-	workloadmemory "github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/verification_jose"
 )
 
+var testTenant = rows.ID("tenant-a")
+
 const (
-	testTenant   = "tenant-a"
 	testIssuer   = "https://issuer.example"
 	testAudience = "https://idmagic.example/token"
 )
@@ -103,9 +111,24 @@ func newFixture(t *testing.T) *fixture {
 		"e":   base64.RawURLEncoding.EncodeToString(bigIntBytes(key.E)),
 	}
 
-	bundleRepo := workloadmemory.NewWorkloadTrustBundleRepository()
-	bindingRepo := workloadmemory.NewAgentWorkloadBindingRepository()
-	agentRepo := idmanagement.NewMemoryModule().AgentRepo
+	bundleRepo := &db_postgres.WorkloadTrustBundleRepository{Pool: rows.Isolated(t)}
+	bindingRepo := &db_postgres.AgentWorkloadBindingRepository{Pool: rows.Isolated(t)}
+	// Agent に結び付けるクライアントを先に置く。
+	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	for _, id := range []string{"agent_1-client", "agent_1-second-client"} {
+		if err := clients.Save(t.Context(), &oauthdomain.OAuth2Client{
+			TenantID: testTenant, ClientID: id, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
+			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
+	agentRepo := idm.AgentRepo
+	// Agent の所有者の利用者を先に置く。
+	if err := idm.UserRepo.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + testTenant), TenantID: testTenant, PreferredUsername: "owner", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
 
 	f := &fixture{key: key, kid: kid, now: time.Now().UTC()}
 	f.deps = workloadusecases.VerifyWorkloadAttestationDeps{
@@ -136,6 +159,11 @@ func (f *fixture) registerBundle(t *testing.T, tenantID string, mutate func(*wor
 		Issuer: testIssuer, AcceptedAudiences: []string{testAudience},
 		MaxSubjectTokenTTLSeconds: 3600, Status: workloaddomain.WorkloadTrustBundleStatusEnabled,
 		CreatedAt: f.now,
+	}
+	// PostgreSQL の保存先は、鍵の取得元のない信頼設定を読み戻せない。
+	if b.JWKSURI == nil && b.JWKS == nil {
+		uri := testIssuer + "/jwks.json"
+		b.JWKSURI = &uri
 	}
 	if mutate != nil {
 		mutate(b)
@@ -169,7 +197,7 @@ func (f *fixture) registerAgent(t *testing.T, id string, active bool) {
 	}
 	agent := &agentdomain.Agent{
 		ID: id, TenantID: testTenant, Name: id, Kind: idmdomain.AgentKindAutonomous,
-		OwnerUserID: "user_1", Status: status, CreatedAt: f.now, UpdatedAt: f.now,
+		OwnerUserID: rows.ID("owner-" + testTenant), Status: status, CreatedAt: f.now, UpdatedAt: f.now,
 	}
 	if !active {
 		killedAt := f.now
@@ -179,7 +207,7 @@ func (f *fixture) registerAgent(t *testing.T, id string, active bool) {
 		t.Fatal(err)
 	}
 	if _, err := f.deps.AgentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: id, ClientID: id + "-client", CreatedAt: f.now,
+		AgentID: id, ClientID: "agent_1-client", CreatedAt: f.now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -196,8 +224,8 @@ func (f *fixture) registerAgent(t *testing.T, id string, active bool) {
 func TestVerifyWorkloadAttestation_Success(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil)
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{
@@ -206,7 +234,7 @@ func TestVerifyWorkloadAttestation_Success(t *testing.T) {
 	if err != nil {
 		t.Fatalf("VerifyWorkloadAttestation: %v", err)
 	}
-	if grant.AgentID != "agent_1" || grant.ClientID != "agent_1-client" {
+	if grant.AgentID != rows.ID("agent_1") || grant.ClientID != "agent_1-client" {
 		t.Fatalf("grant = %+v", grant)
 	}
 	if len(f.rejects) != 0 {
@@ -225,13 +253,13 @@ func TestVerifyWorkloadAttestation_Success(t *testing.T) {
 func TestVerifyWorkloadAttestation_RequiresTheRequestingClientToBeBound(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil)
-	f.registerAgent(t, "agent_1", true)
+	f.registerAgent(t, rows.ID("agent_1"), true)
 	if _, err := f.deps.AgentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: "agent_1", ClientID: "agent_1-second-client", CreatedAt: f.now.Add(time.Second),
+		AgentID: rows.ID("agent_1"), ClientID: "agent_1-second-client", CreatedAt: f.now.Add(time.Second),
 	}); err != nil {
 		t.Fatal(err)
 	}
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{
@@ -240,7 +268,7 @@ func TestVerifyWorkloadAttestation_RequiresTheRequestingClientToBeBound(t *testi
 	if err != nil {
 		t.Fatalf("VerifyWorkloadAttestation: %v", err)
 	}
-	if grant.AgentID != "agent_1" || grant.ClientID != "agent_1-second-client" || grant.BindingID == "" {
+	if grant.AgentID != rows.ID("agent_1") || grant.ClientID != "agent_1-second-client" || grant.BindingID == "" {
 		t.Fatalf("grant = %+v, want agent_1 with the requesting client", grant)
 	}
 
@@ -277,8 +305,8 @@ func TestVerifyWorkloadAttestation_UnregisteredIssuer(t *testing.T) {
 func TestVerifyWorkloadAttestation_SpoofedSignature(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil)
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	attacker, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
@@ -299,8 +327,8 @@ func TestVerifyWorkloadAttestation_SpoofedSignature(t *testing.T) {
 func TestVerifyWorkloadAttestation_Expired(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil)
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now.Add(-2*time.Hour), f.now.Add(-time.Hour))
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{SubjectToken: token}, f.now)
@@ -317,10 +345,10 @@ func TestVerifyWorkloadAttestation_Expired(t *testing.T) {
 func TestVerifyWorkloadAttestation_AmbiguousMatch(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil)
-	f.registerAgent(t, "agent_a", true)
-	f.registerAgent(t, "agent_b", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_a")
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/worker-*", "agent_b")
+	f.registerAgent(t, rows.ID("agent_a"), true)
+	f.registerAgent(t, rows.ID("agent_b"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_a"))
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/worker-*", rows.ID("agent_b"))
 
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{SubjectToken: token}, f.now)
@@ -337,8 +365,8 @@ func TestVerifyWorkloadAttestation_AmbiguousMatch(t *testing.T) {
 func TestVerifyWorkloadAttestation_KilledAgent(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil)
-	f.registerAgent(t, "agent_1", false)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), false)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{SubjectToken: token}, f.now)
@@ -357,7 +385,7 @@ func TestVerifyWorkloadAttestation_KilledAgent(t *testing.T) {
 func TestVerifyWorkloadAttestation_CrossTenant(t *testing.T) {
 	f := newFixture(t)
 	// tenant-b に登録した bundle は tenant-a のコンテキストからは見えない。
-	f.registerBundle(t, "tenant-b", nil)
+	f.registerBundle(t, rows.ID("tenant-b"), nil)
 
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{SubjectToken: token}, f.now)
@@ -371,8 +399,8 @@ func TestVerifyWorkloadAttestation_DisabledTrustBundle(t *testing.T) {
 	bundle := f.registerBundle(t, testTenant, func(b *workloaddomain.WorkloadTrustBundle) {
 		b.Status = workloaddomain.WorkloadTrustBundleStatusDisabled
 	})
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 	grant, err := workloadusecases.VerifyWorkloadAttestation(context.Background(), f.deps, testTenant, workloadusecases.VerifyWorkloadAttestationInput{SubjectToken: token}, f.now)

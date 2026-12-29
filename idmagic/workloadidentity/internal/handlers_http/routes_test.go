@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -27,7 +29,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/workloadidentity"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
-	workloadmemory "github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 
 	"github.com/labstack/echo/v5"
 )
@@ -35,29 +37,29 @@ import (
 func newWorkloadIdentityHandler(t *testing.T, sinks ...func(spec.DomainEvent)) *echo.Echo {
 	t.Helper()
 	return newWorkloadIdentityModuleHandler(t, workloadidentity.Module{
-		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
-		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
-		WAGRepo:         workloadmemory.NewWAGRepository(),
+		TrustBundleRepo: &db_postgres.WorkloadTrustBundleRepository{Pool: rows.Isolated(t)},
+		BindingRepo:     &db_postgres.AgentWorkloadBindingRepository{Pool: rows.Isolated(t)},
+		WAGRepo:         &db_postgres.WAGRepository{Pool: rows.Isolated(t)},
 	}, sinks...)
 }
 
 func newWorkloadIdentityModuleHandler(t *testing.T, module workloadidentity.Module, sinks ...func(spec.DomainEvent)) *echo.Echo {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	now := time.Now().UTC()
 	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
+		ID: rows.ID("admin"), PreferredUsername: "admin", TenantID: tenancydomain.DefaultTenantID, PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	// 管理者でない主体でも同じ経路を通せるようにしておく (REQ-WORKLOADIDENTITY-010)。
 	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "alice", PreferredUsername: "alice", PasswordHash: "unused",
+		ID: rows.ID("alice"), PreferredUsername: "alice", TenantID: tenancydomain.DefaultTenantID, PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})
-	agents := idmanagement.NewMemoryModule().AgentRepo
+	agents := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
 	if err := agents.Save(t.Context(), &agentdomain.Agent{
-		ID: "agent-1", TenantID: tenancydomain.DefaultTenantID, Name: "worker",
-		OwnerUserID: "admin", Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive,
+		ID: rows.ID("agent-1"), TenantID: tenancydomain.DefaultTenantID, Name: "worker",
+		OwnerUserID: rows.ID("admin"), Kind: idmdomain.AgentKindAutonomous, Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -85,10 +87,10 @@ func newWorkloadIdentityModuleHandler(t *testing.T, module workloadidentity.Modu
 			return keys.ResolveJWKSSource(ctx, bundle.JWKSURI, bundle.JWKS)
 		},
 	}
-	tenants := tenancy.NewMemoryModule()
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
 	if err := tenants.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-		Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +126,7 @@ func TestRegisterTrustBundleRejectsMissingName(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, request)
@@ -166,7 +168,7 @@ func TestRegisterTrustBundleRejectsBothJWKSSources(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, request)
@@ -199,7 +201,7 @@ func TestRegisterTrustBundleReportsUniquenessConflict(t *testing.T) {
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set("X-Csrf-Token", csrf)
-		request.Header.Set("X-Demo-Sub", "admin")
+		request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 		request.AddCookie(cookie)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
@@ -220,7 +222,7 @@ func TestRegisterTrustBundleReportsUniquenessConflict(t *testing.T) {
 		t.Fatalf("type=%q, want workload_trust_bundle_name_conflict", problem.Type)
 	}
 	listed := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/workload-identity/trust-bundles", http.NoBody)
-	listed.Header.Set("X-Demo-Sub", "admin")
+	listed.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	listing := httptest.NewRecorder()
 	e.ServeHTTP(listing, listed)
 	var view struct {
@@ -266,7 +268,7 @@ func TestRegisterTrustBundleRejectsNonAdmin(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "alice")
+	request.Header.Set("X-Demo-Sub", rows.ID("alice"))
 	request.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, request)
@@ -276,7 +278,7 @@ func TestRegisterTrustBundleRejectsNonAdmin(t *testing.T) {
 
 	listed := httptest.NewRequest(http.MethodGet,
 		"/realms/default/api/admin/v1/workload-identity/trust-bundles", http.NoBody)
-	listed.Header.Set("X-Demo-Sub", "admin")
+	listed.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	listing := httptest.NewRecorder()
 	e.ServeHTTP(listing, listed)
 	if listing.Code != http.StatusOK {
@@ -305,7 +307,7 @@ func TestAdminWorkloadTrustBundleLifecycle(t *testing.T) {
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set("X-Csrf-Token", csrf)
-		request.Header.Set("X-Demo-Sub", "admin")
+		request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 		request.AddCookie(cookie)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
@@ -339,7 +341,7 @@ func TestAdminWorkloadTrustBundleLifecycle(t *testing.T) {
 		t.Fatalf("disable status=%d body=%s", disabled.Code, disabled.Body.String())
 	}
 	get := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/workload-identity/trust-bundles/"+bundle.ID, http.NoBody)
-	get.Header.Set("X-Demo-Sub", "admin")
+	get.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	got := httptest.NewRecorder()
 	e.ServeHTTP(got, get)
 	if got.Code != http.StatusOK {
@@ -388,7 +390,7 @@ func TestWorkloadIdentityAdminOperationsRejectNonAdmin(t *testing.T) {
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set("X-Csrf-Token", csrf)
-		request.Header.Set("X-Demo-Sub", sub)
+		request.Header.Set("X-Demo-Sub", rows.ID(sub))
 		request.AddCookie(cookie)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)
@@ -422,7 +424,7 @@ func TestWorkloadIdentityAdminOperationsRejectNonAdmin(t *testing.T) {
 		t.Fatal(err)
 	}
 	create, err := json.Marshal(map[string]any{
-		"subject_pattern": "spiffe://example.org/ns/prod/sa/*", "agent_id": "agent-1",
+		"subject_pattern": "spiffe://example.org/ns/prod/sa/*", "agent_id": rows.ID("agent-1"),
 	})
 	if err != nil {
 		t.Fatal(err)
