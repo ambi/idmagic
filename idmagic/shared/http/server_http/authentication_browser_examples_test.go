@@ -32,7 +32,7 @@ const browserLoginVerifier = "authentication-browser-examples-pkce-verifier-0123
 //spec:covers EX-AUTHENTICATION-007-01: ブラウザーのログイン API に正しいパスワードを送るとセッション Cookie が発行され、認可コードが redirect_uri へ返り、UserAuthenticated が残ることを固定する。
 func TestBrowserLoginIssuesASessionCookieACodeAndARecord(t *testing.T) {
 	t.Parallel()
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := stack.NewPostgres(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
 	query := stack.AuthorizationQuery(browserLoginVerifier, nil)

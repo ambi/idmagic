@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -59,6 +60,8 @@ var sharedParameters = map[string]string{
 }
 
 var errLockHeld = errors.New("lock is held by another process")
+
+var databaseSequence atomic.Uint64
 
 // sharedServer は、管理プロセスが利用者へ公開する接続先である。
 type sharedServer struct {
@@ -125,7 +128,7 @@ func cloneFromSharedServer(ctx context.Context, dir string, linger time.Duration
 	if err != nil {
 		return nil, err
 	}
-	name := fmt.Sprintf("pgtest_%d_%d", os.Getpid(), time.Now().UnixNano())
+	name := fmt.Sprintf("pgtest_%d_%d_%d", os.Getpid(), time.Now().UnixNano(), databaseSequence.Add(1))
 	// データベース名は引数にできない。名前はこの関数が数字だけから作る。
 	// デフォルトの WAL_LOG は全ページを WAL にも書く。複製は回復させないので、ファイルのコピーで済ませる。
 	if err := execAdmin(ctx, server.DSN, "CREATE DATABASE "+name+" TEMPLATE "+templateDatabase+" STRATEGY FILE_COPY"); err != nil {

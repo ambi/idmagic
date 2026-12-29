@@ -208,6 +208,19 @@ func Require(tb testing.TB) *pgxpool.Pool {
 	return Pool
 }
 
+// NewDatabase は、共有サーバー上でほかのテストから独立したデータベースを作る。
+// TestMain には Main を使う。テスト終了時に接続を閉じ、データベースを削除する。
+func NewDatabase(tb testing.TB) *pgxpool.Pool {
+	tb.Helper()
+	Require(tb)
+	pool, cleanup := startShared()
+	if pool == nil {
+		unavailable(tb, "cannot create isolated embedded-postgres database")
+	}
+	tb.Cleanup(cleanup)
+	return pool
+}
+
 // unavailable は DB を使えないテストを失敗にし、PGTEST_ALLOW_SKIP=1 のときだけスキップする。
 func unavailable(tb testing.TB, reason string) {
 	tb.Helper()

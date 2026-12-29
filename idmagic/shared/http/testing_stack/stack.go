@@ -84,6 +84,8 @@ import (
 	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 
@@ -106,10 +108,9 @@ import (
 // またぐ観測が 1 行で書けるようにしてある。
 const (
 	Issuer      = "https://idp.example"
-	AdminUserID = "admin-1"
-	UserID      = "user-1"
-	// OtherRealm はレルム越えの提示を観測するための 2 つ目のテナント。id と realm は
-	// 同じ文字列にしてある。
+	AdminUserID = "00000000-0000-4000-8000-000000000101"
+	UserID      = "00000000-0000-4000-8000-000000000102"
+	// OtherRealm はレルム越えの提示を観測するための 2 つ目のテナントのレルム。
 	OtherRealm = "acme"
 
 	// ResourceServerClientID と ResourceServerSecret は、WithOAuth2Clients が両テナントへ
@@ -202,9 +203,32 @@ type Stack struct {
 type Option func(*builder)
 
 type builder struct {
-	t     *testing.T
-	deps  httpadapter.Deps
-	stack *Stack
+	t             *testing.T
+	deps          httpadapter.Deps
+	stack         *Stack
+	db            postgres.DB
+	otherTenantID string
+}
+
+func (b *builder) oauthStores() oauth2.Module {
+	if b.db != nil {
+		return oauth2.NewPostgresModule(b.db)
+	}
+	return oauth2.NewMemoryModule()
+}
+
+func (b *builder) authnStores() authentication.Module {
+	if b.db != nil {
+		return authentication.NewPostgresModule(b.db, b.deps.DataKeys.FieldCipher(), idmanagement.UserWriterInTx)
+	}
+	return authentication.NewMemoryModule(b.stack.Users)
+}
+
+func (b *builder) fixtureClientID(tenantID, clientID string) string {
+	if b.db != nil && tenantID == b.otherTenantID {
+		return clientID + "-" + OtherRealm
+	}
+	return clientID
 }
 
 // WithOAuth2ClientRepository は、外部 CIMD を含む実物の解決器を正式な HTTP 入口へ接続する。
@@ -230,25 +254,28 @@ func WithClientMetadataDocuments(client *http.Client) Option {
 // 拒否が防いだ効果は resource ごとに読み直す必要がある。
 func WithOAuth2Clients() Option {
 	return func(b *builder) {
-		b.stack.Clients = oauth2.NewMemoryModule().ClientRepo
-		b.stack.AuthzDetailTypes = oauth2.NewMemoryModule().AuthzDetailTypeRepo
-		mcp := oauth2.NewMemoryModule()
-		b.stack.McpResourceServers = mcp.McpResourceServerRepo
+		stores := b.oauthStores()
+		b.stack.Clients = stores.ClientRepo
+		b.stack.AuthzDetailTypes = stores.AuthzDetailTypeRepo
+		b.stack.McpResourceServers = stores.McpResourceServerRepo
 		secretHash := oauthdomain.HashClientSecret(ResourceServerSecret)
-		for _, tenantID := range []string{tenancydomain.DefaultTenantID, OtherRealm} {
-			_ = b.stack.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-				TenantID: tenantID, ClientID: ResourceServerClientID, ClientSecretHash: &secretHash,
+		now := pgtest.Now()
+		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
+			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
+				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, ResourceServerClientID), ClientSecretHash: &secretHash,
 				ClientType:              spec.ClientConfidential,
 				TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
 				GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
-				CreatedAt:               time.Now().UTC(),
-			})
+				CreatedAt:               now, UpdatedAt: now,
+			}); err != nil {
+				b.t.Fatalf("seed resource server client for %s: %v", tenantID, err)
+			}
 		}
 		b.deps.OAuth2.ClientRepo = b.stack.Clients
 		b.deps.OAuth2.AuthzDetailTypeRepo = b.stack.AuthzDetailTypes
 		b.deps.OAuth2.McpResourceServerRepo = b.stack.McpResourceServers
-		b.deps.OAuth2.AgentGuardrailPolicies = oauth2.NewMemoryModule().AgentGuardrailPolicies
-		b.stack.ApprovalRequests = oauth2.NewMemoryModule().ApprovalRequestStore
+		b.deps.OAuth2.AgentGuardrailPolicies = stores.AgentGuardrailPolicies
+		b.stack.ApprovalRequests = stores.ApprovalRequestStore
 		b.deps.OAuth2.ApprovalRequestStore = b.stack.ApprovalRequests
 	}
 }
@@ -261,12 +288,13 @@ func WithAuthorizationCodeFlow() Option {
 		if b.stack.Clients == nil {
 			WithOAuth2Clients()(b)
 		}
+		stores := b.oauthStores()
 		if b.stack.Consents == nil {
-			b.stack.Consents = oauth2.NewMemoryModule().ConsentRepo
+			b.stack.Consents = stores.ConsentRepo
 			b.deps.OAuth2.ConsentRepo = b.stack.Consents
 		}
-		b.stack.Codes = oauth2.NewMemoryModule().CodeStore
-		authn := authentication.NewMemoryModule(b.stack.Users)
+		b.stack.Codes = stores.CodeStore
+		authn := b.authnStores()
 		b.stack.MfaFactors = authn.MfaFactorRepo
 		b.deps.Authentication.MfaFactorRepo = authn.MfaFactorRepo
 		b.deps.Authentication.UserRiskRepo = authn.UserRiskRepo
@@ -274,9 +302,9 @@ func WithAuthorizationCodeFlow() Option {
 		b.deps.Authentication.PasswordHistoryRepo = authn.PasswordHistoryRepo
 		b.stack.SessionStore = authn.SessionStore
 		b.stack.Sessions = authn.NewSessionManager()
-		b.deps.OAuth2.RequestStore = oauth2.NewMemoryModule().RequestStore
+		b.deps.OAuth2.RequestStore = stores.RequestStore
 		b.deps.OAuth2.CodeStore = b.stack.Codes
-		b.stack.PAR = oauth2.NewMemoryModule().PARStore
+		b.stack.PAR = stores.PARStore
 		b.deps.OAuth2.PARStore = b.stack.PAR
 		b.deps.SessionManager = b.stack.Sessions
 		b.deps.AuthnResolver = b.stack.Sessions
@@ -293,7 +321,7 @@ func WithDeviceAuthorization() Option {
 		if b.stack.Refresh == nil {
 			WithTokenIssuance()(b)
 		}
-		b.stack.DeviceCodes = oauth2.NewMemoryModule().DeviceCodeStore
+		b.stack.DeviceCodes = b.oauthStores().DeviceCodeStore
 		b.deps.OAuth2.DeviceCodeStore = b.stack.DeviceCodes
 	}
 }
@@ -302,11 +330,12 @@ func WithDeviceAuthorization() Option {
 // 失効リスト、DPoP のリプレイ記録である。署名鍵と署名器は基盤が常に持つ。
 func WithTokenIssuance() Option {
 	return func(b *builder) {
-		b.stack.Refresh = oauth2.NewMemoryModule().RefreshStore
+		stores := b.oauthStores()
+		b.stack.Refresh = stores.RefreshStore
 		b.deps.OAuth2.RefreshStore = b.stack.Refresh
-		b.deps.OAuth2.AccessTokenDenylist = oauth2.NewMemoryModule().AccessTokenDenylist
-		b.deps.OAuth2.DpopReplayStore = oauth2.NewMemoryModule().DpopReplayStore
-		b.deps.OAuth2.ClientAssertionReplayStore = oauth2.NewMemoryModule().ClientAssertionReplayStore
+		b.deps.OAuth2.AccessTokenDenylist = stores.AccessTokenDenylist
+		b.deps.OAuth2.DpopReplayStore = stores.DpopReplayStore
+		b.deps.OAuth2.ClientAssertionReplayStore = stores.ClientAssertionReplayStore
 	}
 }
 
@@ -325,9 +354,10 @@ func WithBrowserFlow() Option {
 			WithTokenIssuance()(b)
 		}
 		secretHash := oauthdomain.HashClientSecret(BrowserClientSecret)
-		for _, tenantID := range []string{tenancydomain.DefaultTenantID, OtherRealm} {
-			_ = b.stack.Clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-				TenantID: tenantID, ClientID: BrowserClientID, ClientSecretHash: &secretHash,
+		now := pgtest.Now()
+		for _, tenantID := range []string{tenancydomain.DefaultTenantID, b.otherTenantID} {
+			if err := b.stack.Clients.Save(b.t.Context(), &oauthdomain.OAuth2Client{
+				TenantID: tenantID, ClientID: b.fixtureClientID(tenantID, BrowserClientID), ClientSecretHash: &secretHash,
 				ClientType:   spec.ClientConfidential,
 				RedirectURIs: []string{BrowserRedirectURI},
 				GrantTypes: []spec.GrantType{
@@ -341,20 +371,25 @@ func WithBrowserFlow() Option {
 				Scope:                    "openid profile email offline_access account:read account:write",
 				IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 				FapiProfile:              oauthdomain.FapiNone,
-				CreatedAt:                time.Now().UTC(),
-			})
+				CreatedAt:                now,
+				UpdatedAt:                now,
+			}); err != nil {
+				b.t.Fatalf("seed browser client for %s: %v", tenantID, err)
+			}
 		}
 		hasher := testingpasswords.NewHasher()
 		hash, err := hasher.Hash(UserPassword)
 		if err != nil {
 			b.t.Fatalf("seed password: %v", err)
 		}
-		user, err := b.stack.Users.FindBySub(context.Background(), UserID)
+		user, err := b.stack.Users.FindBySub(b.t.Context(), UserID)
 		if err != nil || user == nil {
 			b.t.Fatalf("seed user %s: user=%v err=%v", UserID, user, err)
 		}
 		user.PasswordHash = hash
-		_ = b.stack.Users.Save(context.Background(), user)
+		if err := b.stack.Users.Save(b.t.Context(), user); err != nil {
+			b.t.Fatalf("save browser user %s: %v", UserID, err)
+		}
 	}
 }
 
@@ -514,7 +549,7 @@ func WithSCIM() Option {
 func WithAccountApi() Option {
 	return func(b *builder) {
 		if b.stack.Consents == nil {
-			b.stack.Consents = oauth2.NewMemoryModule().ConsentRepo
+			b.stack.Consents = b.oauthStores().ConsentRepo
 			b.deps.OAuth2.ConsentRepo = b.stack.Consents
 		}
 	}
@@ -671,46 +706,75 @@ func WithWsFederation() Option {
 // この 5 つはどの入口も前提にしていて、外しても呼び出し側が同じものを建て直すだけになる。
 func New(t *testing.T, options ...Option) *Stack {
 	t.Helper()
-	created := time.Now().UTC()
+	return newStack(t, nil, options...)
+}
+
+// NewPostgres はテナントと利用者に加え、default レルムでのブラウザー認可とトークン発行を PostgreSQL に接続する。
+// スタックごとに専用のデータベースを作るので、同じパッケージのテストを並行して実行できる。
+func NewPostgres(t *testing.T, options ...Option) *Stack {
+	t.Helper()
+	return newStack(t, pgtest.NewDatabase(t), options...)
+}
+
+func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
+	t.Helper()
+	ctx := t.Context()
+	created := pgtest.Now()
 
 	keyStore, err := testing_keys.NewInMemoryKeyStore()
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	var tenants tenantports.TenantRepository
+	var idmModule idmanagement.Module
+	var dataKeys datakeys.Module
+	otherTenantID := OtherRealm
+	if db == nil {
+		tenants = tenancy.NewMemoryModule().TenantRepo
+		idmModule = idmanagement.NewMemoryModule()
+	} else {
+		tenants = tenancy.NewPostgresModule(db).TenantRepo
+		idmModule = idmanagement.NewPostgresModule(db)
+		otherTenantID = "00000000-0000-4000-8000-000000000103"
+		provider, err := cleartexttest.NewMasterKeyProvider()
+		if err != nil {
+			t.Fatal(err)
+		}
+		dataKeys, err = datakeys.NewPostgresModule(ctx, db, envelope_crypto.NewTinkEnvelopeCrypto(provider))
+		if err != nil {
+			t.Fatalf("compose data keys: %v", err)
+		}
+	}
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
-			DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created,
+			DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 		{
-			ID: OtherRealm, Realm: OtherRealm,
-			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created,
+			ID: otherTenantID, Realm: OtherRealm,
+			DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
-		if err := tenants.Save(context.Background(), tenant); err != nil {
+		if err := tenants.Save(ctx, tenant); err != nil {
 			t.Fatalf("seed tenant %s: %v", tenant.Realm, err)
 		}
 		// 本番のテナントの作成と同じ SigningKeys の操作で、テナントの鍵の集合を始める。
-		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenant.ID, created); err != nil {
+		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(ctx, tenant.ID, created); err != nil {
 			t.Fatalf("seed tenant %s keys: %v", tenant.Realm, err)
 		}
 	}
 
-	idmModule := idmanagement.NewMemoryModule()
 	users := idmModule.UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: AdminUserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
-		PasswordHash: "unused", Roles: []string{"admin"},
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: created, UpdatedAt: created,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: UserID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "user",
-		PasswordHash: "unused", Roles: []string{"user"},
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
-		CreatedAt: created, UpdatedAt: created,
-	})
+	for _, actor := range []struct{ id, name string }{{AdminUserID, "admin"}, {UserID, "user"}} {
+		if err := users.Save(ctx, &userdomain.User{
+			ID: actor.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: actor.name,
+			PasswordHash: "unused", Roles: []string{actor.name},
+			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+			CreatedAt: created, UpdatedAt: created,
+		}); err != nil {
+			t.Fatalf("seed user %s: %v", actor.name, err)
+		}
+	}
 	groups := idmModule.GroupRepo
 
 	signer := oauth2.NewJWTSigner(Issuer, keyStore)
@@ -720,7 +784,7 @@ func New(t *testing.T, options ...Option) *Stack {
 		Tenants: tenants, Users: users, UserAttributeSchemas: idmModule.AttrSchemaRepo, Groups: groups, KeyStore: keyStore, Signer: signer,
 	}
 	b := &builder{
-		t: t, stack: stack,
+		t: t, stack: stack, db: db, otherTenantID: otherTenantID,
 		// 渡すのは module だけである。`Deps` は移行期の互換入力として `UserRepo`、
 		// `KeyStore`、`TokenIssuer` を平置きでも受けるが、bootstrap は module しか設定
 		// しない。互換入力を使うと、この基盤を共有する全テストが製品と違う経路の
@@ -730,6 +794,7 @@ func New(t *testing.T, options ...Option) *Stack {
 			Emit:         stack.Events.Record,
 			TenantRepo:   tenants,
 			IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: groups, AttrSchemaRepo: idmModule.AttrSchemaRepo},
+			DataKeys:     dataKeys,
 			SigningKeys:  signingkeys.Module{KeyStore: keyStore},
 			OAuth2: oauth2.Module{TokenIssuer: signer, TokenIntrospector: signer}.
 				// 接続先の登録は公開された MCP サーバーのメタデータを読む。テストを外へ出さないように通信を失敗させる。

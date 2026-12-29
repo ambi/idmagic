@@ -11,14 +11,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func get(t *testing.T, s *stack.Stack, path string) *httptest.ResponseRecorder {
 	t.Helper()
@@ -121,7 +125,7 @@ func TestEachOptionThatNeedsConsentsWiresItOnItsOwn(t *testing.T) {
 // 具体例の id はここに書かない。被覆の検査は id を名指したテストの存在で判定するので、
 // 駆動部の健全性を示しただけの本ファイルが名指すと、消化済みと数えられてしまう。
 func TestBrowserFlowDrivesAuthorizationThroughToAToken(t *testing.T) {
-	s := stack.New(t, stack.WithBrowserFlow())
+	s := stack.NewPostgres(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	const verifier = "testing-stack-browser-flow-pkce-verifier-0123456789"
 
