@@ -1,14 +1,10 @@
-// Package safehttp builds http.Client instances that only reach public IP
-// addresses, protecting fetchers that dereference a client-supplied URL
-// (JWKS jwks_uri, Client ID Metadata Documents) from SSRF into internal
-// networks. Extracted from tokens_jose.JWKResolver so both fetchers share
-// one hardened dialer.
+// Package safehttp は、利用者が指定できる URL へ接続する HTTP クライアントを組み立てる。公開アドレスと、
+// 運用者が許した範囲だけに接続し、内部のネットワークへの到達 (SSRF) を防ぐ (REQ-SYSTEM-042)。
 package safehttp
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -16,55 +12,6 @@ import (
 
 	"golang.org/x/net/http/httpproxy"
 )
-
-var cgnatNetwork = &net.IPNet{
-	IP:   net.IPv4(100, 64, 0, 0),
-	Mask: net.CIDRMask(10, 32),
-}
-
-// IsPublicIP reports whether ip is routable on the public internet: not
-// private, loopback, link-local, multicast, unspecified, or CGNAT
-// (100.64.0.0/10).
-func IsPublicIP(ip net.IP) bool {
-	return ip != nil &&
-		!ip.IsPrivate() &&
-		!ip.IsLoopback() &&
-		!ip.IsLinkLocalUnicast() &&
-		!ip.IsLinkLocalMulticast() &&
-		!ip.IsUnspecified() &&
-		!ip.IsMulticast() &&
-		!cgnatNetwork.Contains(ip)
-}
-
-// SafeIPs resolves host and returns its addresses, failing if host is
-// itself a non-public IP literal or resolves to any non-public address.
-// A nil resolver defaults to net.DefaultResolver.
-func SafeIPs(ctx context.Context, resolver *net.Resolver, host string) ([]net.IP, error) {
-	if resolver == nil {
-		resolver = net.DefaultResolver
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		if !IsPublicIP(ip) {
-			return nil, errors.New("host resolves to a non-public address")
-		}
-		return []net.IP{ip}, nil
-	}
-	addresses, err := resolver.LookupIPAddr(ctx, host)
-	if err != nil {
-		return nil, fmt.Errorf("resolve host: %w", err)
-	}
-	out := make([]net.IP, 0, len(addresses))
-	for _, address := range addresses {
-		if !IsPublicIP(address.IP) {
-			return nil, errors.New("host resolves to a non-public address")
-		}
-		out = append(out, address.IP)
-	}
-	if len(out) == 0 {
-		return nil, errors.New("host has no addresses")
-	}
-	return out, nil
-}
 
 // Config controls the hardened client built by NewClient.
 type Config struct {
@@ -75,13 +22,13 @@ type Config struct {
 	// ValidateURL re-checks scheme/authority on the initial request and on
 	// every redirect hop (e.g. https-only, no userinfo, no fragment).
 	ValidateURL func(rawURL string) error
-	// Resolver overrides name resolution for the SSRF checks; nil defaults
-	// to net.DefaultResolver.
-	Resolver *net.Resolver
+	// Destinations decides which addresses may be dialed; the zero value
+	// allows public addresses only.
+	Destinations Destinations
 	// ProxyConfig selects the forwarding proxy per request; nil defaults to
 	// httpproxy.FromEnvironment (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, and the
 	// lowercase spellings). A proxy is used only after the destination host
-	// passes SafeIPs; NO_PROXY matches and absent configuration keep the
+	// passes Destinations; NO_PROXY matches and absent configuration keep the
 	// checked direct dial (REQ-SYSTEM-038).
 	ProxyConfig *httpproxy.Config
 }
@@ -103,13 +50,13 @@ func canonicalProxyAddr(u *url.URL) string {
 	return net.JoinHostPort(u.Hostname(), port)
 }
 
-// ProxyFunc builds the REQ-SYSTEM-038 proxy selection for a Transport: the
+// proxyFunc builds the REQ-SYSTEM-038 proxy selection for a Transport: the
 // returned proxy func applies cfg to each request and runs check on the
 // destination hostname before the request is handed to the proxy, and the
 // returned predicate reports whether a dial address is the proxy itself, so
 // a caller's dialer can skip its destination check for those dials. The
 // proxy func is nil when cfg selects no proxy for http or https targets.
-func ProxyFunc(cfg *httpproxy.Config, check func(ctx context.Context, host string) error) (func(*http.Request) (*url.URL, error), func(address string) bool) {
+func proxyFunc(cfg *httpproxy.Config, check func(ctx context.Context, host string) error) (func(*http.Request) (*url.URL, error), func(address string) bool) {
 	envProxy := cfg.ProxyFunc()
 	proxyAddrs := map[string]bool{}
 	for _, scheme := range []string{"http", "https"} {
@@ -133,52 +80,54 @@ func ProxyFunc(cfg *httpproxy.Config, check func(ctx context.Context, host strin
 	}, isProxyDial
 }
 
-// NewClient builds an *http.Client whose dialer resolves each host via
-// SafeIPs before connecting — so a DNS answer or redirect pointing at a
-// private/loopback/link-local address is rejected rather than followed —
-// and whose CheckRedirect re-validates each hop with cfg.ValidateURL and
-// caps the redirect count.
+// NewTransport は、接続のたびに宛先を解決して検査し、検査したアドレスへだけ接続する Transport を返す。
+// 名前解決の応答やリダイレクトが内部のアドレスを指しても、接続する前に拒否する。
 //
-// When a forwarding proxy is configured, the destination host is checked
-// with SafeIPs before the request is handed to the proxy, because the proxy
-// would otherwise resolve and connect to the final target outside the
-// checked dial path. Dials addressed to the proxy itself skip the check so
-// an internal proxy stays reachable (REQ-SYSTEM-038).
-func NewClient(cfg Config) *http.Client {
-	resolver := cfg.Resolver
-	if resolver == nil {
-		resolver = net.DefaultResolver
-	}
+// 転送プロキシを使う宛先は、プロキシへ渡す前に検査する。プロキシは検査の外で宛先を解決するためである。
+// プロキシ自身への接続は検査しないので、内部にあるプロキシも使える (REQ-SYSTEM-038)。
+func NewTransport(cfg Config) *http.Transport {
 	proxyConfig := cfg.ProxyConfig
 	if proxyConfig == nil {
 		proxyConfig = httpproxy.FromEnvironment()
 	}
-	// Dials to the proxy itself skip the destination check; the check
-	// already ran in transport.Proxy.
-	proxy, isProxyDial := ProxyFunc(proxyConfig, func(ctx context.Context, host string) error {
-		_, err := SafeIPs(ctx, resolver, host)
+	proxy, isProxyDial := proxyFunc(proxyConfig, func(ctx context.Context, host string) error {
+		_, err := cfg.Destinations.Resolve(ctx, host)
 		return err
 	})
-	transport := &http.Transport{
+	dialer := &net.Dialer{Timeout: cfg.DialTimeout}
+	return &http.Transport{
 		Proxy: proxy,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
-			if !isProxyDial(address) {
-				host, port, err := net.SplitHostPort(address)
-				if err != nil {
-					return nil, err
-				}
-				ips, err := SafeIPs(ctx, resolver, host)
-				if err != nil {
-					return nil, err
-				}
-				address = net.JoinHostPort(ips[0].String(), port)
+			if isProxyDial(address) {
+				return dialer.DialContext(ctx, network, address)
 			}
-			return (&net.Dialer{Timeout: cfg.DialTimeout}).DialContext(ctx, network, address)
+			host, port, err := net.SplitHostPort(address)
+			if err != nil {
+				return nil, err
+			}
+			addresses, err := cfg.Destinations.Resolve(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			var failures []error
+			for _, resolved := range addresses {
+				connection, err := dialer.DialContext(ctx, network, net.JoinHostPort(resolved.String(), port))
+				if err == nil {
+					return connection, nil
+				}
+				failures = append(failures, err)
+			}
+			return nil, errors.Join(failures...)
 		},
 		TLSHandshakeTimeout: cfg.TLSTimeout,
 	}
+}
+
+// NewClient は NewTransport を使うクライアントを返す。リダイレクトは、cfg.ValidateURL を通る宛先へ
+// cfg.MaxRedirects 回まで追う。
+func NewClient(cfg Config) *http.Client {
 	return &http.Client{
-		Transport: transport,
+		Transport: NewTransport(cfg),
 		Timeout:   cfg.RequestTimeout,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= cfg.MaxRedirects {

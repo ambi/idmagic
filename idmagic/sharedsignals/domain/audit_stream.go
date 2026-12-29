@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
 // 監査イベントの配送の値。意味は docs/modules/sharedsignals/features/transmitter.md が定める。
@@ -131,37 +133,8 @@ func ValidateDeliveryEndpoint(raw string) error {
 	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return ErrDeliveryEndpointNotAllowed
 	}
-	if addr, err := netip.ParseAddr(host); err == nil && !IsPublicAddress(addr) {
+	if addr, err := netip.ParseAddr(host); err == nil && !safehttp.IsPublicAddress(addr) {
 		return ErrDeliveryEndpointNotAllowed
 	}
 	return nil
-}
-
-var nonPublicPrefixes = func() []netip.Prefix {
-	values := []string{
-		"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
-		"192.0.0.0/24", "192.0.2.0/24", "192.88.99.0/24", "192.168.0.0/16", "198.18.0.0/15",
-		"198.51.100.0/24", "203.0.113.0/24", "224.0.0.0/4", "240.0.0.0/4",
-		"::/128", "::1/128", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "2001::/23", "2001:db8::/32",
-		"2002::/16", "fc00::/7", "fe80::/10", "fec0::/10", "ff00::/8",
-	}
-	prefixes := make([]netip.Prefix, len(values))
-	for i, value := range values {
-		prefixes[i] = netip.MustParsePrefix(value)
-	}
-	return prefixes
-}()
-
-// IsPublicAddress はアドレスが公開の到達先かを返す。IPv4 射影は IPv4 として判定する。
-func IsPublicAddress(addr netip.Addr) bool {
-	addr = addr.Unmap().WithZone("")
-	if !addr.IsValid() {
-		return false
-	}
-	for _, prefix := range nonPublicPrefixes {
-		if prefix.Contains(addr) {
-			return false
-		}
-	}
-	return true
 }

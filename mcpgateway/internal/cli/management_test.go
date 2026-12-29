@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	mcpgatewaydomain "github.com/ambi/idmagic/mcpgateway/internal/domain"
 	"github.com/ambi/idmagic/mcpgateway/internal/verification_http"
 )
@@ -115,6 +117,9 @@ func TestManagedUpstreamAddresses(t *testing.T) {
 		"100.64.0.1":              false,
 		"0.0.0.0":                 false,
 		"::1":                     false,
+		"64:ff9b::a9fe:a9fe":      false,
+		"2002:a00:1::":            false,
+		"240.0.0.1":               false,
 		"fe80::1%eth0":            false,
 		"93.184.216.34 fd00:2::1": false,
 		"":                        false,
@@ -123,7 +128,8 @@ func TestManagedUpstreamAddresses(t *testing.T) {
 		for text := range strings.FieldsSeq(addresses) {
 			parsed = append(parsed, netip.MustParseAddr(text))
 		}
-		if err := checkUpstreamAddresses(parsed, networks); (err == nil) != allowed {
+		destinations := safehttp.Destinations{Allowed: networks, Lookup: func(context.Context, string) ([]netip.Addr, error) { return parsed, nil }}
+		if _, err := destinations.Resolve(t.Context(), "upstream.example"); (err == nil) != allowed {
 			t.Errorf("%q: err = %v, want allowed %v", addresses, err, allowed)
 		}
 	}

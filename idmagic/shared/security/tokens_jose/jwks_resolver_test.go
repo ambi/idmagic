@@ -13,9 +13,9 @@ import (
 )
 
 // roundTripFunc lets a test stand in for the network without a real listener:
-// fetch()'s own SSRF guard (safeIPs) still runs against the URL's host, so
-// tests route it through a documentation-range IP literal (RFC 5737) that
-// IsPublicIP accepts without any DNS lookup, then intercept the HTTP call
+// fetch()'s own SSRF guard still runs against the URL's host, so
+// tests route it through a public IP literal that the guard accepts
+// without any DNS lookup, then intercept the HTTP call
 // here instead of dialing it.
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
@@ -132,7 +132,7 @@ func TestJWKResolverResolve(t *testing.T) {
 	})
 
 	t.Run("falls back to jwks_uri fetch when inline jwks is absent", func(t *testing.T) {
-		uri := "https://192.0.2.1/jwks"
+		uri := "https://93.184.216.34/jwks"
 		r := newStubResolver(func(req *http.Request) (*http.Response, error) {
 			if req.URL.String() != uri {
 				t.Fatalf("unexpected request URL: %s", req.URL.String())
@@ -167,7 +167,7 @@ func TestJWKResolverResolveJWKSSource(t *testing.T) {
 	})
 
 	t.Run("falls back to jwksURI when inline jwks is invalid", func(t *testing.T) {
-		uri := "https://192.0.2.1/jwks"
+		uri := "https://93.184.216.34/jwks"
 		r := newStubResolver(func(*http.Request) (*http.Response, error) {
 			return jsonResponse(http.StatusOK, `{"keys":[{"kid":"remote"}]}`), nil
 		})
@@ -189,14 +189,14 @@ func TestJWKResolverResolveJWKSSource(t *testing.T) {
 }
 
 func TestJWKResolverFetch(t *testing.T) {
-	const uri = "https://192.0.2.1/jwks"
+	const uri = "https://93.184.216.34/jwks"
 
 	t.Run("rejects a non-https uri before any request", func(t *testing.T) {
 		r := newStubResolver(func(*http.Request) (*http.Response, error) {
 			t.Fatal("unexpected network call")
 			return nil, errors.New("unreachable")
 		})
-		if _, err := r.fetch(context.Background(), "http://192.0.2.1/jwks"); err == nil {
+		if _, err := r.fetch(context.Background(), "http://93.184.216.34/jwks"); err == nil {
 			t.Fatal("expected error")
 		}
 	})
@@ -312,7 +312,7 @@ func TestNewJWKResolver(t *testing.T) {
 //
 //spec:covers REQ-WORKLOADIDENTITY-012: jwks_uri の SPIFFE バンドルを spiffe_refresh_hint を 30 秒から 5 分に収めた期間だけ再利用し、期間を過ぎたら取得し直す。
 func TestJWKResolverResolveSPIFFEBundle(t *testing.T) {
-	uri := "https://192.0.2.1/bundle"
+	uri := "https://93.184.216.34/bundle"
 	bundle := func(hint int, kid string) string {
 		return `{"spiffe_sequence":1,"spiffe_refresh_hint":` + strconv.Itoa(hint) +
 			`,"keys":[{"kid":"x509","use":"x509-svid"},{"kid":"` + kid + `","use":"jwt-svid"}]}`

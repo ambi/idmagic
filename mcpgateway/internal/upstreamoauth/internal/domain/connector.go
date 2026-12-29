@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
 // ConnectorStatus はコネクタの状態である。
@@ -151,18 +153,13 @@ func ParseOutboundURL(raw string) (*url.URL, error) {
 	if parsed.User != nil || parsed.Fragment != "" || strings.HasSuffix(raw, "#") {
 		return nil, errors.New("must not contain user information or a fragment")
 	}
-	if addr, err := netip.ParseAddr(parsed.Hostname()); err == nil && !isPublicLiteral(addr.Unmap()) {
+	if addr, err := netip.ParseAddr(parsed.Hostname()); err == nil && !safehttp.IsPublicAddress(addr) {
 		return nil, errors.New("must not name an internal address")
 	}
 	if host := strings.ToLower(parsed.Hostname()); host == "localhost" || strings.HasSuffix(host, ".localhost") {
 		return nil, errors.New("must not name an internal address")
 	}
 	return parsed, nil
-}
-
-func isPublicLiteral(addr netip.Addr) bool {
-	return !addr.IsPrivate() && !addr.IsLoopback() && !addr.IsLinkLocalUnicast() && !addr.IsLinkLocalMulticast() &&
-		!addr.IsUnspecified() && !addr.IsMulticast()
 }
 
 // Origin は URL の正規化したオリジンを返す。https の既定のポートは省く。

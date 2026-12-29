@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"io"
 	"math/big"
-	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -348,7 +348,7 @@ func validateRemoteURL(raw string) error {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || u.Fragment != "" {
 		return errors.New("upstream URL must be absolute HTTPS without userinfo or fragment")
 	}
-	if ip := net.ParseIP(u.Hostname()); ip != nil && unsafeIP(ip) {
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !safehttp.IsPublicAddress(ip) {
 		return errors.New("upstream URL resolves to a private or local address")
 	}
 	return nil
@@ -364,11 +364,6 @@ func safeHTTPClient() *http.Client {
 			return errors.New("upstream redirects are not allowed")
 		},
 	}))
-}
-
-func unsafeIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalMulticast() ||
-		ip.IsLinkLocalUnicast() || ip.IsUnspecified()
 }
 
 // verifyUpstreamIDToken は上流 IdP の ID Token を検証して claims を返す。
