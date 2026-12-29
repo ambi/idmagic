@@ -179,6 +179,8 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-035 | Information disclosure | データベースの流出からパスワードが復元される | Authentication | NIST63B4-PASSWORD-STORAGE | `covered` |
 | THREAT-153 | Spoofing | 入力中または入力済みの TOTP のコードを盗み、有効な間に使う | Authentication | REQ-AUTHENTICATION-059、[TOTP](../../modules/authentication/features/totp.md) | `accepted` |
 | THREAT-154 | Spoofing | 同じ親ドメインの別のホストから Cookie を書き込み、利用者を攻撃者のセッションで操作させる | Authentication, Tenancy | REQ-TENANCY-006、REQ-TENANCY-007、[セッション：セキュリティ](../../modules/authentication/features/session.md#セキュリティ) | `accepted` |
+| THREAT-155 | Spoofing | 盗んだか推測したセッションの Cookie を、期限か失効まで使う | Authentication | [セッション：期限と同時セッション](../../modules/authentication/features/session.md#期限と同時セッション)、REQ-AUTHENTICATION-013 | `accepted` |
+| THREAT-159 | Spoofing | 第二要素を求めないテナントで、盗んだパスワードだけを使ってサインインする | Authentication, SignInPolicy | [サインインポリシー](../../modules/application/features/sign-in-policy.md)、REQ-AUTHENTICATION-007、REQ-SYSTEM-033 | `accepted` |
 | THREAT-036 | Spoofing | 端末の記憶を悪用して第二要素を省略する | Authentication | REQ-AUTHENTICATION-027、REQ-AUTHENTICATION-028、REQ-AUTHENTICATION-029 | `covered` |
 | THREAT-037 | Spoofing | パスワード再設定の導線を使ってアカウントを乗っ取る | Authentication | REQ-AUTHENTICATION-016、REQ-AUTHENTICATION-008 | `covered` |
 | THREAT-038 | Information disclosure | 認証と復旧のレスポンス差から、利用者名の存在を暴く | Authentication | REQ-AUTHENTICATION-016、[パスワード：セキュリティ上の考慮](../../modules/authentication/features/password.md#セキュリティ上の考慮) | `covered` |
@@ -218,6 +220,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-090 | Denial of service | 応答しない配送先への配送が溜まり、ほかのテナントの配送を遅らせる | SharedSignals | REQ-SHAREDSIGNALS-018 | `covered` |
 | THREAT-053 | Tampering | XML 署名の構造を組み替え、検証を通したまま別の内容を主張する | Saml, WsFederation | [Saml の設計判断：XML の処理と Assertion の組み立てを自作しない](../../modules/saml/decisions.md#xml-の処理と-assertion-の組み立てを自作しない)、[Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
 | THREAT-054 | Denial of service | 圧縮された受信リクエストの展開でメモリを枯渇させる | Saml | [Saml のセキュリティ：XML の処理](../../modules/saml/security.md#xml-の処理) | `covered` |
+| THREAT-158 | Spoofing | 弱いクライアント認証か、署名のない認可の要求を使うクライアントになりすますか、要求の内容を書き換える | OAuth2 | RFC9700-REDIRECT-MATCH、RFC7636-S256、REQ-OAUTH2-008 | `accepted` |
 
 ## 鍵と可逆な秘密情報
 
@@ -235,6 +238,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-083 | Denial of service | 連携先が知らない XML 鍵へ署名を切り替え、フェデレーションした利用者がサインインできなくなる | SigningKeys, WsFederation | REQ-SIGNINGKEYS-006、REQ-SIGNINGKEYS-007、REQ-WSFEDERATION-001 | `covered` |
 | THREAT-061 | Information disclosure | 起動時設定のシークレットが、生成した設定リファレンスやログへ出る | System | REQ-SYSTEM-016、REQ-SYSTEM-017、[共通用語集](../../modules/glossary.md) | `covered` |
 | THREAT-062 | Information disclosure | 平文の鍵を含むバックアップが、保存先の権限から持ち出される | SigningKeys, DataKeys | REQ-SIGNINGKEYS-012、[SigningKeys の設計判断：平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする](../../modules/signing-keys/decisions.md#平文の鍵素材を含むバックアップの暗号化をデプロイする側の責務にする)、[バックアップ、復元、災害復旧の運用手順書](../../runbooks/backup-restore-dr.md) | `planned` |
+| THREAT-157 | Tampering | 128 ビットの強度に届かない署名のアルゴリズムを破り、トークンか要求を偽造する | SigningKeys, Saml | [シークレット設計：暗号の棚卸し](secrets.md#暗号の棚卸し) | `accepted` |
 
 ## 上流の外部権威
 
@@ -334,6 +338,7 @@ WS-Trust の代替サインイン名は、本人編集不可で一意な属性�
 | THREAT-079 | Tampering | 適用が、運用中に加えた変更を黙って上書きする | Seeding | REQ-SEEDING-009、REQ-SEEDING-010 | `covered` |
 | THREAT-080 | Information disclosure | 指標の公開先からテナントの活動が推測される | System | [監視設計：監視する層](../observability/monitoring.md#監視する層) | `covered` |
 | THREAT-081 | Tampering | 一部のプロセスだけが検証されない設定値で起動する | System | REQ-SYSTEM-016、[バックエンド設計：モジュールの内部構造](../application/backend.md#モジュールの内部構造) | `covered` |
+| THREAT-156 | Information disclosure | 内部のネットワークへ入った者が、構成要素の間の平文の通信を読むか、長期の資格情報でデータベースへ接続する | System | [ネットワーク設計：内側の通信](../infrastructure/network.md#内側の通信) | `accepted` |
 | THREAT-082 | Tampering | 取り込んだ依存物と配布する成果物の来歴を確かめられず、差し替えを識別できない | 全モジュール | [コーディングスタイル：新しい依存関係の利点と負担を比べる](../../development/coding-style.md#新しい依存関係の利点と負担を比べる) | `planned` |
 | THREAT-129 | Elevation of privilege | 転送プロキシを設定した運用で、宛先の検査の後にプロキシがその宛先を別のアドレスへ解決し、内部の資源へ到達する | System | REQ-SYSTEM-038: 接続の前に宛先の全アドレスを公開 IP と検査し、検査を通らない宛先はプロキシ経由でも拒否する。検査とプロキシ側の解決のずれは、運用者が信頼して選ぶプロキシの責任として受け入れる | `accepted` |
 | THREAT-103 | Tampering | 古い観測、別のドメインの観測、構成や署名鍵を変える前の照合を、現在の Entra への反映の証拠として示し、未適用の構成で利用者を切り替える | WsFederation | REQ-WSFEDERATION-001 | `covered` |
@@ -387,6 +392,23 @@ Keycloak も Kubernetes のトークンでは再生を確かめず、Microsoft E
 **THREAT-153（TOTP のコードの有効時間）**：TOTP のコードは、前後 1 ステップの時計のずれを許すので、最長 90 秒受け付ける。ASVS 6.5.5 が求める 30 秒を満たさない。30 秒に限ると、時計が少しずれた端末の利用者と、ステップの変わり目に入力した利用者が、正しいコードを拒否される。比較した製品も同じ幅か、それより広い幅を許す。一度受け付けたコードと、それより古いステップのコードは、どの操作でも二度と受け付けないので、残るリスクは、利用者が入力したコードを、本人の送信より先に攻撃者が使う場合に限る。この攻撃は有効時間を 30 秒にしても成立し、フィッシングに耐える WebAuthn で防ぐ。**再検討の条件**は、時計のずれによる失敗がまれだと運用の記録で確かめられたときである。
 
 **THREAT-154（パス形式のテナントの Cookie）**：パス形式のテナントの Cookie は、`__Host-` ではなく `__Secure-` 接頭辞を使う。`__Host-` は `Path=/` を条件とし、同じホストの上のテナントの Cookie を `Path` で分けられなくなるからである。`__Secure-` は平文の HTTP からの書き込みを防ぐが、同じ親ドメインの別のホストが `Domain` を付けて書き込むことは防がない。攻撃者は、別のホストを支配すれば、自分のセッションの Cookie を利用者のブラウザーへ書き込める。親ドメインを信頼できない相手と共有する組織は、サブドメイン形式のテナントを使う。**再検討の条件**は、パス形式のテナントを廃止するか、テナントの識別を Cookie の名前に移すときである。
+
+**THREAT-155（ログインセッションの作り方と期限）**：ログインセッションは、ASVS の四つの要件を文面どおりには満たさない。
+
+- セッションの ID は UUID v4 で、乱数は 122 ビットである。ASVS は 128 ビット以上を求め、UUID を認めない。ID は暗号論的な乱数源から作り、1 時間で期限が切れ、推測はサーバーへの要求でしか試せないので、6 ビットの差は攻撃の成否を変えない。
+- ログインのたびに新しい ID を作るが、同じブラウザーの前のセッションは期限まで残す。ステップアップ認証と第二要素の完了では ID を変えない。前のセッションを終えると、そのセッションに結び付いた RP へログアウトが伝わり、`prompt=login` の再認証だけで利用中のアプリケーションからサインアウトされる。認証の前に作った ID を引き継ぐことはないので、セッションの固定は成り立たない。
+- 本人による個別の失効には再認証を求めない。失効は権限を減らす操作であり、盗んだセッションでできるのは本人をサインアウトさせることに限られる。すべてのセッションの一括の失効には求める。
+- 統合 Windows 認証は、利用者の操作なしにセッションを作る。管理者が有効にしたテナントの、許可したネットワークだけで動く。
+
+**再検討の条件**は、セッションの期限を 1 時間より延ばすか、セッションの保存の形を変えるときである。
+
+**THREAT-156（内側の通信）**：TLS を終端した内側では、ゲートウェイと API の間が平文であり、単一ホストの構成では PostgreSQL への接続も平文である。PostgreSQL、OpenBao、Vault には、運用者が渡す期限の長い資格情報で接続する。単一ホストではどちらの通信もホストの外へ出ず、クラスターではネットワークポリシーが相手を限る。構成要素ごとの証明書の配布と更新は、その失敗がサービスの停止になる負担に見合わない。ホストかクラスターのネットワークへ入った者は、通信を読める。データベースを別のホストに置くときは TLS を必須にする。**再検討の条件**は、互いに信頼しない処理を同じネットワークに置くか、サービスメッシュを導入するときである。
+
+**THREAT-157（署名の強度）**：署名鍵の RSA 2048 ビットの強度は約 112 ビットであり、ASVS が求める 128 ビットに届かない。NIST は 2030 年までの使用を認めており、3072 ビットにすると、対応を確かめていない接続先で検証が失敗するおそれがある。署名は短命なトークンとアサーションに限るので、将来の解読で過去の署名を偽る価値も小さい。SAML の SP の要求では、古い SP のために RSA-SHA1 の署名も検証する。衝突を作られても、応答は登録した宛先にだけ送る。**再検討の条件**は、2030 年が近づくか、主要な接続先が 3072 ビットか ES256 に対応したと確かめられたときである。
+
+**THREAT-158（クライアントに求める強さ）**：ASVS は Level 3 で、すべてのクライアントに PAR、非対称鍵のクライアント認証、用途に合う `response_mode` だけの許可を求める。IdMagic は FAPI 2.0 のクライアントにだけこれを強制し、ほかでは管理者が選ぶ。公開クライアントと `client_secret` しか扱えない製品をつなげなくなるからである。公開クライアントには PKCE を、すべてのクライアントにはリダイレクト先の完全一致を求める。`authorization_details` は、PAR を使わなければブラウザーで書き換えられるが、書き換えた内容を利用者が同意の画面で確かめる。同意済みのスコープでは同意の画面を省くので、端末で動く公開クライアントのリダイレクト先を乗っ取った者は、利用者に気付かれずに認可を得られる。毎回尋ねると、利用者が内容を読まずに許可するようになる。**再検討の条件**は、非対称鍵のクライアント認証が接続先の製品に広まったときである。
+
+**THREAT-159（パスワードだけのサインイン）**：新しいテナントのサインインポリシーは空で、第二要素を求めない。最初から求めると、登録の許可を発行する管理者がまだいないテナントで、誰もサインインできなくなる。制御面の操作には、ポリシーによらず第二要素を求める。テナントの管理者がポリシーを決めるまで、利用者はパスワードの辞書の照合と流量の制限だけで守られる。**再検討の条件**は、管理者の許可なしに安全に第二要素を登録できる流れを作ったときである。
 
 **THREAT-077（実行環境を取得した者）** — `Seeding` は権限ではなく実行環境そのものを境界とする。プロセスを起動できる者は既にデータベースへ到達できるので、この経路を塞いでも実効的な防御にならない。**再検討の条件**は、`Seeding` に HTTP の入口を与えるときである。
 
