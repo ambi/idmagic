@@ -221,14 +221,20 @@ func (r *GroupRepository) Save(ctx context.Context, group *groupdomain.Group) er
 }
 
 func (r *GroupRepository) Delete(ctx context.Context, tenantID, id string) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).DeleteGroup(ctx, DeleteGroupParams{TenantID: tenantID, ID: id})
 }
 
 func (r *GroupRepository) Update(ctx context.Context, tenantID, id string, change groupports.GroupChange) (*groupdomain.Group, error) {
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*groupdomain.Group, error) {
-		_, err := New(tx).LockGroupForUpdate(ctx, LockGroupForUpdateParams{TenantID: tenantID, ID: id})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
+		// UUID でない ID の行はないので、ロックせずに不在として change へ渡す。
+		if sharedpg.IsUUIDText(id) {
+			_, err := New(tx).LockGroupForUpdate(ctx, LockGroupForUpdateParams{TenantID: tenantID, ID: id})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return nil, err
+			}
 		}
 		bound := &GroupRepository{Pool: sharedpg.BindTransaction(tx)}
 		current, err := bound.FindByID(ctx, tenantID, id)
@@ -258,6 +264,9 @@ func (r *GroupRepository) Update(ctx context.Context, tenantID, id string, chang
 }
 
 func (r *GroupRepository) ListMembersByGroup(ctx context.Context, tenantID, groupID string) ([]*groupdomain.GroupMember, error) {
+	if !sharedpg.IsUUIDText(groupID) {
+		return []*groupdomain.GroupMember{}, nil
+	}
 	rows, err := New(r.Pool).ListGroupMembersByGroup(ctx, ListGroupMembersByGroupParams{
 		TenantID: tenantID, GroupID: groupID,
 	})
@@ -348,6 +357,9 @@ func int8OrNil(value *int64) pgtype.Int8 {
 }
 
 func (r *GroupRepository) FindDynamicRule(ctx context.Context, tenantID, groupID string) (*groupdomain.DynamicGroupRule, error) {
+	if !sharedpg.IsUUIDText(groupID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindDynamicGroupRule(ctx, FindDynamicGroupRuleParams{TenantID: tenantID, GroupID: groupID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

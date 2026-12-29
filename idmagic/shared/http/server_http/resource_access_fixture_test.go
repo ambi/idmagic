@@ -13,10 +13,12 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
-	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -35,7 +37,7 @@ type resourceAccessFixture struct {
 
 func newResourceAccessFixture(t *testing.T, agentIDs ...string) *resourceAccessFixture {
 	t.Helper()
-	return newResourceAccessFixtureWithLimiter(t, newResourceAccessLimiter(100_000), agentIDs...)
+	return newResourceAccessFixtureWithLimiter(t, newResourceAccessLimiter(t, 100_000), agentIDs...)
 }
 
 func newResourceAccessFixtureWithLimiter(t *testing.T, limiter rlports.RateLimiter, agentIDs ...string) *resourceAccessFixture {
@@ -134,12 +136,13 @@ type resourceAccessClock struct {
 	unavailable bool
 }
 
-func newResourceAccessLimiter(maxRequests int) *resourceAccessClock {
-	return &resourceAccessClock{limiter: ratememory.NewRateLimiter(rlports.RateLimitConfigs{
+func newResourceAccessLimiter(t *testing.T, maxRequests int) *resourceAccessClock {
+	t.Helper()
+	return &resourceAccessClock{limiter: &ratelimitpostgres.RateLimiter{Pool: rows.Isolated(t), Configs: rlports.RateLimitConfigs{
 		"resource_access":            {MaxRequests: maxRequests, WindowSeconds: 60},
 		"token":                      {MaxRequests: 100_000, WindowSeconds: 60},
 		"backchannel_authentication": {MaxRequests: 100_000, WindowSeconds: 60},
-	}), now: time.Now().UTC()}
+	}}, now: time.Now().UTC()}
 }
 
 func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ time.Time) (rlports.RateLimitResult, error) {
@@ -162,7 +165,7 @@ func (l *resourceAccessClock) AllowWithin(ctx context.Context, policy, key strin
 }
 
 // routeLimitsOpen は経路ごとの予算を通し、規則の上限だけを実物のカウンターで数える。
-type routeLimitsOpen struct{ *ratememory.RateLimiter }
+type routeLimitsOpen struct{ *ratelimitpostgres.RateLimiter }
 
 func (routeLimitsOpen) Allow(context.Context, string, string, time.Time) (rlports.RateLimitResult, error) {
 	return rlports.RateLimitResult{Allowed: true}, nil

@@ -10,9 +10,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
+
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -42,8 +44,8 @@ func (p *recordingPusher) Push(_ context.Context, _, _, compact string) error {
 
 // transmitFixture は、実際の鍵で署名して配送する組み立てである。
 type transmitFixture struct {
-	streams    *ssmemory.SsfStreamRepository
-	deliveries *ssmemory.SecurityEventDeliveryRepository
+	streams    ssports.SsfStreamRepository
+	deliveries ssports.SecurityEventDeliveryRepository
 	keys       signingports.KeyStore
 	pusher     *recordingPusher
 	deps       ssusecases.DeliverDeps
@@ -52,20 +54,20 @@ type transmitFixture struct {
 
 func newTransmitFixture(t *testing.T) *transmitFixture {
 	t.Helper()
-	keys, err := testing_keys.NewDefaultTenantKeyStore("tenant-a")
+	keys, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), rows.ID("tenant-a"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	streams, deliveries := ssmemory.NewLinkedRepositories()
-	configs := ssmemory.NewSsfTransmitterConfigRepository()
+	streams, deliveries := ssStores(t).StreamRepo, ssStores(t).DeliveryRepo
+	configs := ssStores(t).TransmitterConfigRepo
 	f := &transmitFixture{streams: streams, deliveries: deliveries, keys: keys, pusher: &recordingPusher{}, now: time.Date(2026, 8, 8, 12, 0, 0, 0, time.UTC)}
 	if err := streams.Save(t.Context(), &ssdomain.SsfStream{
-		ID: "s1", TenantID: "tenant-a", Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
+		ID: rows.ID("s1"), TenantID: rows.ID("tenant-a"), Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
 		EventTypes: ssdomain.TransmittableEventTypes, CreatedAt: f.now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := configs.Save(t.Context(), "tenant-a", &ssdomain.SsfTransmitterConfig{StreamID: "s1", DeliveryEndpoint: "https://receiver.example", Audience: setAudience, MaxDeliveryAttempts: 8}); err != nil {
+	if err := configs.Save(t.Context(), rows.ID("tenant-a"), &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: setAudience, MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	f.deps = ssusecases.DeliverDeps{
@@ -79,7 +81,7 @@ func newTransmitFixture(t *testing.T) *transmitFixture {
 // send は、content を内容とする配送を一つ送り、受信側に届いた SET を ssf_signing の公開鍵で検証して返す。
 func (f *transmitFixture) send(t *testing.T, content func(*ssdomain.SecurityEventDelivery)) map[string]any {
 	t.Helper()
-	d := &ssdomain.SecurityEventDelivery{ID: "d-" + t.Name(), TenantID: "tenant-a", StreamID: "s1", SetJTI: "jti-1", Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: f.now}
+	d := &ssdomain.SecurityEventDelivery{ID: rows.ID("d-" + t.Name()), TenantID: rows.ID("tenant-a"), StreamID: rows.ID("s1"), SetJTI: "jti-1", Status: ssdomain.SecurityEventDeliveryStatusPending, CreatedAt: f.now}
 	content(d)
 	if err := d.Validate(); err != nil {
 		t.Fatal(err)
@@ -98,7 +100,7 @@ func (f *transmitFixture) send(t *testing.T, content func(*ssdomain.SecurityEven
 
 func (f *transmitFixture) ssfKey(t *testing.T) *signingdomain.SigningKey {
 	t.Helper()
-	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), "tenant-a"), signingdomain.KeyUsageSsfSigning)
+	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), signingdomain.KeyUsageSsfSigning)
 	key, err := f.keys.GetActiveKey(ctx, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -131,7 +133,7 @@ func jwtHeader(t *testing.T, compact string) map[string]any {
 func caepDelivery(eventType ssdomain.CaepEventType, subjectType, principal string, reason *ssdomain.RevocationReason, at time.Time) func(*ssdomain.SecurityEventDelivery) {
 	return func(d *ssdomain.SecurityEventDelivery) {
 		d.Event = &ssdomain.CaepEvent{
-			EventType: eventType, Subject: ssdomain.SsfSubject{SubjectType: subjectType, TenantID: "tenant-a", PrincipalID: principal},
+			EventType: eventType, Subject: ssdomain.SsfSubject{SubjectType: subjectType, TenantID: rows.ID("tenant-a"), PrincipalID: principal},
 			Reason: reason, EventTimestamp: at, InitiatingEntity: ssdomain.InitiatingEntityAdmin,
 		}
 	}
@@ -208,10 +210,10 @@ func TestRevocationReasonsUseTheAdminAPIValues(t *testing.T) {
 func TestRiscSetCarriesTheTimeOfTheEvent(t *testing.T) {
 	f := newTransmitFixture(t)
 	occurred := f.now.Add(-90 * time.Second)
-	payload := f.send(t, caepDelivery(ssdomain.RiscEventTypeAccountPurged, ssdomain.SsfSubjectTypeUser, "user-one", nil, occurred))
+	payload := f.send(t, caepDelivery(ssdomain.RiscEventTypeAccountPurged, ssdomain.SsfSubjectTypeUser, rows.ID("user-one"), nil, occurred))
 	if payload["toe"] != float64(occurred.Unix()) ||
 		!reflect.DeepEqual(payload["events"], map[string]any{"https://schemas.openid.net/secevent/risc/event-type/account-purged": map[string]any{}}) ||
-		!reflect.DeepEqual(payload["sub_id"], map[string]any{"format": "iss_sub", "iss": tenantIssuer, "sub": "user-one"}) {
+		!reflect.DeepEqual(payload["sub_id"], map[string]any{"format": "iss_sub", "iss": tenantIssuer, "sub": rows.ID("user-one")}) {
 		t.Fatalf("payload = %#v", payload)
 	}
 }
@@ -238,7 +240,7 @@ func TestControlEventsNameTheStream(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			payload := newTransmitFixture(t).send(t, tc.content)
-			if !reflect.DeepEqual(payload["events"], tc.events) || !reflect.DeepEqual(payload["sub_id"], map[string]any{"format": "opaque", "id": "s1"}) {
+			if !reflect.DeepEqual(payload["events"], tc.events) || !reflect.DeepEqual(payload["sub_id"], map[string]any{"format": "opaque", "id": rows.ID("s1")}) {
 				t.Fatalf("payload = %#v", payload)
 			}
 		})
@@ -254,7 +256,7 @@ func TestRetrySignsTheSameContentWithTheCurrentKey(t *testing.T) {
 	reason := ssdomain.RevocationReasonUserDisabled
 	before := f.send(t, caepDelivery(ssdomain.CaepEventTypeSessionRevoked, ssdomain.SsfSubjectTypeUser, "u", &reason, f.now))
 	oldKid := jwtHeader(t, f.pusher.sets[0])["kid"]
-	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), "tenant-a"), signingdomain.KeyUsageSsfSigning)
+	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), signingdomain.KeyUsageSsfSigning)
 	if _, err := f.keys.Rotate(ctx, time.Now().UTC(), time.Hour); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +285,7 @@ func TestDeliveryFailsWithoutATenantIssuer(t *testing.T) {
 			f := newTransmitFixture(t)
 			f.deps.IssuerFor = issuer
 			if err := f.deliveries.Save(t.Context(), &ssdomain.SecurityEventDelivery{
-				ID: "d", TenantID: "tenant-a", StreamID: "s1", SetJTI: "j", Status: ssdomain.SecurityEventDeliveryStatusPending,
+				ID: rows.ID("d"), TenantID: rows.ID("tenant-a"), StreamID: rows.ID("s1"), SetJTI: "j", Status: ssdomain.SecurityEventDeliveryStatusPending,
 				CreatedAt: f.now, Verification: &ssdomain.VerificationEvent{},
 			}); err != nil {
 				t.Fatal(err)
@@ -291,7 +293,7 @@ func TestDeliveryFailsWithoutATenantIssuer(t *testing.T) {
 			if _, err := ssusecases.ProcessDueDeliveries(t.Context(), f.deps, f.now, 10); err != nil {
 				t.Fatal(err)
 			}
-			got, _ := f.deliveries.ListByStream(t.Context(), "tenant-a", "s1")
+			got, _ := f.deliveries.ListByStream(t.Context(), rows.ID("tenant-a"), rows.ID("s1"))
 			if len(f.pusher.sets) != 0 || got[0].Status != ssdomain.SecurityEventDeliveryStatusFailed || got[0].AttemptCount != 1 ||
 				got[0].LastError == nil || strings.Contains(*got[0].LastError, "10.0.0.1") {
 				t.Fatalf("sent=%d delivery=%+v", len(f.pusher.sets), got[0])

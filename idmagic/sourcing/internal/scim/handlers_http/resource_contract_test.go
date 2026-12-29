@@ -68,7 +68,7 @@ func patchOp(op, path string, value any) map[string]any {
 //
 //verify:operation CreateScimUser: 201 のサーバー発行 ID と meta、メールの正規形、および 400 invalidValue と 409 uniqueness を確認する。
 func TestScimCreateUserResourceContract(t *testing.T) {
-	e, _, apiTokens := newScimTestHarness()
+	e, _, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	t.Run("userName is required", func(t *testing.T) {
@@ -186,7 +186,7 @@ func TestScimCreateUserResourceContract(t *testing.T) {
 //spec:covers REQ-SOURCING-007: enterprise extension の employeeNumber/department/manager を
 //spec:covers RFC7643-ENTERPRISE-EXTENSION: 採用した 3 属性のうち manager だけが参照であり、
 func TestScimCreateUserEnterpriseExtension(t *testing.T) {
-	e, _, apiTokens := newScimTestHarness()
+	e, _, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 	const enterpriseURN = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
 
@@ -297,7 +297,7 @@ func TestScimCreateUserEnterpriseExtension(t *testing.T) {
 //
 //spec:covers REQ-SOURCING-007: PATCH は bare 名と URN 修飾済みパスの両方で enterprise
 func TestScimPatchUserEnterpriseExtension(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	const enterpriseURN = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
@@ -379,7 +379,7 @@ func TestScimPatchUserEnterpriseExtension(t *testing.T) {
 //spec:covers EX-SOURCING-003-03: 本文の id が既存値と異なる PUT でもサーバーが割り当てた id を維持し、本文の id では User を参照できない。
 //verify:operation UpdateScimUser: PUT は 200 の同じ ID と meta を保ち、省略属性を既定値へ戻し、必須属性なしは 400 invalidValue で状態を維持する。
 func TestScimUpdateUserFullReplace(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 
@@ -473,7 +473,7 @@ func TestScimUpdateUserFullReplace(t *testing.T) {
 //
 //verify:operation PatchScimUser: PATCH は 200 の変更属性を返し、不正な path、op、読み取り専用属性は 400 の SCIM エラーで拒否する。
 func TestScimPatchUserResourceContract(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	e := h.echo
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	createRec, created := doScimJSON(t, e, http.MethodPost, tokenStr, "/scim/v2/Users", map[string]any{
@@ -578,7 +578,7 @@ func TestScimPatchUserResourceContract(t *testing.T) {
 //verify:operation UpdateScimGroup: PUT は 200 の置換後のメンバーを返し、省略したメンバーを空にする。
 //verify:operation PatchScimGroup: 不明なメンバーと未対応の path は 400 の invalidValue と invalidPath で拒否する。
 func TestScimGroupResourceContract(t *testing.T) {
-	e, _, apiTokens := newScimTestHarness()
+	e, _, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	t.Run("displayName is required", func(t *testing.T) {
@@ -784,7 +784,7 @@ func resourceIDs(resources []map[string]any) []string {
 //verify:operation GetScimSchemas: startIndex、count、sortBy、sortOrder を無視して全件を返し、filter には空の値でも 403 の SCIM エラーを返す。
 //verify:operation GetScimResourceTypes: startIndex、count、sortBy、sortOrder を無視して全件を返し、filter には空の値でも 403 の SCIM エラーを返す。
 func TestScimDiscoveryListResponses(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	token := issueAllScimToken(t, h.apiTokens)
 	for _, tc := range []struct {
 		endpoint string
@@ -820,7 +820,7 @@ func TestScimDiscoveryListResponses(t *testing.T) {
 
 // interfaces.GetScimSchemas: 空配列ではなく User/Group の実属性を返す。
 func TestScimGetSchemasReturnsRealAttributes(t *testing.T) {
-	e, _, apiTokens := newScimTestHarness()
+	e, _, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 
 	req := httptest.NewRequest(http.MethodGet, "/scim/v2/Schemas", http.NoBody)
@@ -844,7 +844,7 @@ func TestScimGetSchemasReturnsRealAttributes(t *testing.T) {
 //spec:covers REQ-SOURCING-007: GetScimSchemas は enterprise extension schema を、
 //spec:covers EX-SOURCING-007-01: GetScimSchemas が Enterprise 拡張スキーマを返し、GetScimResourceTypes の User エントリーが schemaExtensions にその URN を広告する。
 func TestScimEnterpriseExtensionDiscovery(t *testing.T) {
-	e, _, apiTokens := newScimTestHarness()
+	e, _, apiTokens := newScimTestHarness(t)
 	tokenStr := issueAllScimToken(t, apiTokens)
 	const enterpriseURN = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User"
 

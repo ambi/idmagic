@@ -15,18 +15,22 @@ import (
 	"testing"
 	"time"
 
+	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
+	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	sharedsignalsmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 
 	"github.com/labstack/echo/v5"
 )
 
 type recordingReceivedEventRepository struct {
-	delegate *sharedsignalsmemory.ReceivedSecurityEventRepository
+	delegate ssports.ReceivedSecurityEventRepository
 	Saved    []ssdomain.ReceivedSecurityEvent
 }
 
@@ -47,28 +51,29 @@ func newSharedSignalsHandler(t *testing.T) *echo.Echo {
 
 func newSharedSignalsHandlerWithReceivedEvents(t *testing.T) (*echo.Echo, *recordingReceivedEventRepository) {
 	t.Helper()
-	idm := idmanagement.NewMemoryModule()
+	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
 	userRepo := idm.UserRepo
 	now := time.Now().UTC()
 	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "admin", PreferredUsername: "admin", PasswordHash: "unused",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	// 管理者でない主体でも同じ経路を通せるようにしておく (REQ-SHAREDSIGNALS-011)。
 	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "alice", PreferredUsername: "alice", PasswordHash: "unused",
+		ID: rows.ID("alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})
-	receivedEvents := &recordingReceivedEventRepository{delegate: sharedsignalsmemory.NewReceivedSecurityEventRepository()}
+	stores := sharedsignals.NewPostgresModule(rows.Isolated(t))
+	receivedEvents := &recordingReceivedEventRepository{delegate: stores.ReceivedEventRepo}
 	e := newSharedSignalsServer(t, sharedSignalsServer{
 		IdManagement: idm,
 		Module: sharedsignals.Module{
-			StreamRepo:            sharedsignalsmemory.NewSsfStreamRepository(),
-			TransmitterConfigRepo: sharedsignalsmemory.NewSsfTransmitterConfigRepository(),
-			ReceiverConfigRepo:    sharedsignalsmemory.NewSsfReceiverConfigRepository(),
-			DeliveryRepo:          sharedsignalsmemory.NewSecurityEventDeliveryRepository(),
+			StreamRepo:            stores.StreamRepo,
+			TransmitterConfigRepo: stores.TransmitterConfigRepo,
+			ReceiverConfigRepo:    stores.ReceiverConfigRepo,
+			DeliveryRepo:          stores.DeliveryRepo,
 			ReceivedEventRepo:     receivedEvents,
-			RevocationEpochRepo:   sharedsignalsmemory.NewAgentRevocationEpochRepository(),
+			RevocationEpochRepo:   stores.RevocationEpochRepo,
 		},
 	})
 	return e, receivedEvents
@@ -84,7 +89,7 @@ func sharedSignalsAdminPost(t *testing.T, e *echo.Echo, path, csrf string, cooki
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
@@ -103,7 +108,7 @@ func TestRegisterTransmitterStreamRejectsNonAdmin(t *testing.T) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
 	request.Header.Set("X-Csrf-Token", csrf)
-	request.Header.Set("X-Demo-Sub", "alice")
+	request.Header.Set("X-Demo-Sub", rows.ID("alice"))
 	request.AddCookie(cookie)
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
@@ -112,7 +117,7 @@ func TestRegisterTransmitterStreamRejectsNonAdmin(t *testing.T) {
 	}
 
 	listed := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/shared-signals/streams", http.NoBody)
-	listed.Header.Set("X-Demo-Sub", "admin")
+	listed.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	listing := httptest.NewRecorder()
 	e.ServeHTTP(listing, listed)
 	if listing.Code != http.StatusOK {

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/idmanagement/internal/testing_pgstore"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
@@ -22,7 +24,7 @@ func TestUserImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 	created := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	boundary := created.Add(30 * 24 * time.Hour)
 	artifacts := pgstore.NewCSVArtifactStore(t)
-	repo := jobs.NewJobRepository()
+	repo := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	deps := UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: artifacts, Jobs: repo, Enqueuer: testJobEnqueuer(t, repo)}
 	preview, err := StartUserImportPreview(ctx, deps, "admin", strings.NewReader("preferred_username\nalice\n"), created)
 	if err != nil {
@@ -64,14 +66,14 @@ func TestUserImportInputExpiryDoesNotExtendWithApply(t *testing.T) {
 func TestUserImportStopsPlanningAfterCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(importPlannerContext())
 	defer cancel()
-	rows := 0
+	planned := 0
 	_, err := PlanUserImport(ctx, importPlannerDeps(pgstore.NewUserRepository(t), perUserImportOwnershipGuard{}), strings.NewReader("preferred_username\nalice\nbob\n"), idmdomain.DefaultCSVTransferPolicy(), func(_ userdomain.UserImportRowPlan) error {
-		rows++
+		planned++
 		cancel()
 		return nil
 	})
-	if !errors.Is(err, context.Canceled) || rows != 1 {
-		t.Fatalf("rows=%d err=%v", rows, err)
+	if !errors.Is(err, context.Canceled) || planned != 1 {
+		t.Fatalf("rows=%d err=%v", planned, err)
 	}
 }
 
@@ -80,7 +82,7 @@ func TestUserImportExpiredPreviewCreatesNoResult(t *testing.T) {
 	ctx := importPlannerContext()
 	created := time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
 	store := pgstore.NewCSVArtifactStore(t)
-	repo := jobs.NewJobRepository()
+	repo := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	job, err := StartUserImportPreview(ctx, UserImportStartDeps{SchemaReader: importSchemaReader{}, Artifacts: store, Jobs: repo, Enqueuer: testJobEnqueuer(t, repo)}, "admin", strings.NewReader("preferred_username\nalice\n"), created)
 	if err != nil {
 		t.Fatal(err)

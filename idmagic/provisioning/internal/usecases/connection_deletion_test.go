@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
@@ -19,18 +21,18 @@ func TestProvisioningTaskHandlerDeletedTaskDoesNotUseRecreatedConnection(t *test
 	for _, attempts := range []int{1, testJobMaxAttempts} {
 		t.Run(fmt.Sprint(attempts), func(t *testing.T) {
 			ctx := t.Context()
-			deps, connections, tasks := newJobHandlerDeps(&fakeTargetClient{}, &fakeAttributeSource{exists: true})
-			conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+			deps, connections, tasks := newJobHandlerDeps(t, &fakeTargetClient{}, &fakeAttributeSource{exists: true})
+			conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 			conn.ConsecutiveFailureCount = 3
 			if err := connections.Register(ctx, conn, "new-secret"); err != nil {
 				t.Fatal(err)
 			}
 			newTask := &provisioningdomain.ProvisioningTask{
-				ID: "new-task", TenantID: testTenantID, ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser,
-				SourceID: "user-1", SourceVersion: 1, Operation: provisioningdomain.OperationCreate,
+				ID: rows.ID("new-task"), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser,
+				SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate,
 				Status: provisioningdomain.TaskPending, CreatedAt: conn.CreatedAt, UpdatedAt: conn.UpdatedAt,
 			}
-			resync := provisioningdomain.NewFullResync("new-resync", testTenantID, "app-1", 1, conn.CreatedAt)
+			resync := provisioningdomain.NewFullResync(rows.ID("new-resync"), testTenantID, rows.ID("app-1"), 1, conn.CreatedAt)
 			if err := tasks.SaveFullResync(ctx, resync); err != nil {
 				t.Fatal(err)
 			}
@@ -45,10 +47,10 @@ func TestProvisioningTaskHandlerDeletedTaskDoesNotUseRecreatedConnection(t *test
 			}
 			var events []spec.DomainEvent
 			deps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
-			if _, err := provisioningusecases.ProvisioningTaskHandler(deps)(ctx, newTestJob(t, "deleted-task", attempts)); err != nil {
+			if _, err := provisioningusecases.ProvisioningTaskHandler(deps)(ctx, newTestJob(t, rows.ID("deleted-task"), attempts)); err != nil {
 				t.Fatalf("deleted job error=%v; want normal completion", err)
 			}
-			storedConn, err := connections.Find(ctx, testTenantID, "app-1")
+			storedConn, err := connections.Find(ctx, testTenantID, rows.ID("app-1"))
 			if err != nil || !reflect.DeepEqual(storedConn, conn) {
 				t.Fatalf("connection=%+v error=%v", storedConn, err)
 			}
@@ -77,14 +79,14 @@ func (r deletionErrorRepository) Delete(context.Context, string, string) error {
 //spec:covers REQ-PROVISIONING-021, REQ-PROVISIONING-015: 削除を保存できないか別テナントから要求した場合、接続とタスクを変えずイベントも発行しない。
 func TestDeleteConnectionFailureLeavesStateAndEventsUntouched(t *testing.T) {
 	ctx := t.Context()
-	deps, connections, tasks := newAdminDeps()
-	conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+	deps, connections, tasks := newAdminDeps(t)
+	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	if err := connections.Register(ctx, conn, "secret"); err != nil {
 		t.Fatal(err)
 	}
 	task := &provisioningdomain.ProvisioningTask{
-		ID: "task-1", TenantID: testTenantID, ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser,
-		SourceID: "user-1", SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
+		ID: rows.ID("task-1"), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser,
+		SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
 		CreatedAt: conn.CreatedAt, UpdatedAt: conn.UpdatedAt,
 	}
 	if _, err := tasks.Save(ctx, task); err != nil {
@@ -92,15 +94,15 @@ func TestDeleteConnectionFailureLeavesStateAndEventsUntouched(t *testing.T) {
 	}
 	var events []spec.DomainEvent
 	deps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
-	if err := provisioningusecases.DeleteConnection(ctx, deps, "other-tenant", "app-1", time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionNotFound) {
+	if err := provisioningusecases.DeleteConnection(ctx, deps, rows.ID("other-tenant"), rows.ID("app-1"), time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionNotFound) {
 		t.Fatalf("other tenant delete=%v", err)
 	}
 	injected := errors.New("delete failed")
 	deps.ConnectionRepo = deletionErrorRepository{ProvisioningConnectionRepository: connections, err: injected}
-	if err := provisioningusecases.DeleteConnection(ctx, deps, testTenantID, "app-1", time.Now()); !errors.Is(err, injected) {
+	if err := provisioningusecases.DeleteConnection(ctx, deps, testTenantID, rows.ID("app-1"), time.Now()); !errors.Is(err, injected) {
 		t.Fatalf("delete error=%v", err)
 	}
-	stored, err := connections.Find(ctx, testTenantID, "app-1")
+	stored, err := connections.Find(ctx, testTenantID, rows.ID("app-1"))
 	if err != nil || !reflect.DeepEqual(stored, conn) {
 		t.Fatalf("connection=%+v error=%v", stored, err)
 	}
@@ -121,10 +123,10 @@ func (r taskReadFailure) Find(context.Context, string, string) (*provisioningdom
 
 //spec:covers REQ-PROVISIONING-022: 保存先の障害を削除済みと見なしてジョブを完了させない。
 func TestProvisioningTaskHandlerTaskReadFailureIsRetryable(t *testing.T) {
-	deps, _, tasks := newJobHandlerDeps(&fakeTargetClient{}, &fakeAttributeSource{exists: true})
+	deps, _, tasks := newJobHandlerDeps(t, &fakeTargetClient{}, &fakeAttributeSource{exists: true})
 	injected := errors.New("read failed")
 	deps.TaskRepo = taskReadFailure{ProvisioningTaskRepository: tasks, err: injected}
-	if _, err := provisioningusecases.ProvisioningTaskHandler(deps)(t.Context(), newTestJob(t, "task-1", 1)); !errors.Is(err, injected) {
+	if _, err := provisioningusecases.ProvisioningTaskHandler(deps)(t.Context(), newTestJob(t, rows.ID("task-1"), 1)); !errors.Is(err, injected) {
 		t.Fatalf("job error=%v; want read failure", err)
 	}
 }
@@ -148,7 +150,7 @@ func (r deleteAfterTaskRead) Find(ctx context.Context, tenantID, taskID string) 
 //spec:covers REQ-PROVISIONING-022: ジョブが旧タスクを読んだ直後に削除が確定しても、実行側のタスク消失を正常終了として扱う。
 func TestProvisioningTaskHandlerDeletionBetweenTaskLookups(t *testing.T) {
 	ctx := t.Context()
-	deps, connections, tasks := newJobHandlerDeps(&fakeTargetClient{}, &fakeAttributeSource{exists: true})
+	deps, connections, tasks := newJobHandlerDeps(t, &fakeTargetClient{}, &fakeAttributeSource{exists: true})
 	task := setupConnectionAndTask(t, connections, tasks, provisioningdomain.OperationCreate)
 	deps.TaskRepo = deleteAfterTaskRead{ProvisioningTaskRepository: tasks, remove: func() error {
 		return connections.Delete(ctx, testTenantID, task.ConnectionID)

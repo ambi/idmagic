@@ -31,7 +31,7 @@ import (
 )
 
 // Dependencies は HTTP 層に渡す全境界をまとめた DI コンテナ。
-// 永続層 (memory/postgres) や event sink の差分を本構造体で吸収する。
+// event sink の差分を本構造体で吸収する。
 type Dependencies struct {
 	Idempotency      *idempotency.Ledger
 	Tenancy          tenancy.Module
@@ -71,7 +71,6 @@ type Dependencies struct {
 
 // RuntimeConfig は /health などで露出するための実行時構成ラベルを集約する。
 type RuntimeConfig struct {
-	Persistence   string
 	Observability string
 	AuthZEN       string
 	Features      FeatureRuntimeMetadata
@@ -79,27 +78,17 @@ type RuntimeConfig struct {
 
 func LoadRuntimeConfig(cfg SharedConfig) RuntimeConfig {
 	return RuntimeConfig{
-		Persistence:   cfg.Persistence,
 		Observability: cfg.Observability,
 		AuthZEN:       cfg.AuthZEN,
 		Features:      cfg.Features.Metadata,
 	}
 }
 
-// Assemble は cfg.Persistence に応じて memory/postgres いずれかの構成を組み立てる。
-// 揮発性状態も PostgreSQL に統合済みで、選択肢は memory / postgres の 2 つ。cfg は
-// 呼び出し側が LoadSharedConfig + ConfigLoader.Err() で既に検証済みであることを前提とし、
-// ここでは I/O を伴う組み立てのみ行う (検証と組み立てのフェーズを分離し、
-// 検証はネットワーク接続や listener 起動より前に集約して終える)。
+// Assemble は PostgreSQL の構成を組み立てる。cfg は呼び出し側が LoadSharedConfig と
+// ConfigLoader.Err() で検証済みであることを前提とし、ここでは I/O を伴う組み立てだけを行う
+// (検証は、ネットワーク接続や listener の起動より前に集約して終える)。
 func Assemble(ctx context.Context, cfg SharedConfig) (*Dependencies, error) {
-	var deps *Dependencies
-	var err error
-	switch cfg.Persistence {
-	case "postgres":
-		deps, err = assemblePostgres(ctx, cfg)
-	default:
-		deps, err = assembleMemory(cfg)
-	}
+	deps, err := assemblePostgres(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

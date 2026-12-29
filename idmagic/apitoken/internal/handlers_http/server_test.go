@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/apitoken"
@@ -29,10 +31,11 @@ import (
 
 const (
 	exampleIssuer  = "https://idp.example"
-	exampleAdminID = "admin-1"
-	exampleUserID  = "user-1"
-	// exampleOtherRealm はテナント境界を観測するための 2 つ目のテナントで、id と realm が同じである。
-	exampleOtherRealm = "acme"
+	exampleAdminID = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a11"
+	exampleUserID  = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a12"
+	// exampleOtherRealm はテナント境界を観測するための 2 つ目のテナントの realm である。
+	exampleOtherRealm    = "acme"
+	exampleOtherTenantID = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a13"
 )
 
 // exampleStack は、ApiTokens の経路だけを載せたサーバーと、テストが読み直す保存先を持つ。
@@ -53,16 +56,14 @@ type exampleStack struct {
 func newExampleStack(t *testing.T) *exampleStack {
 	t.Helper()
 	ctx, now := context.Background(), time.Now().UTC()
-	keyStore, err := testing_keys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
-	tenants := tenancy.NewMemoryModule()
+	db := rows.EmptyDB(t)
+	keyStore := testing_keys.NewPostgresKeyStore(db)
+	tenants := tenancy.NewPostgresModule(db)
 	for id, realm := range map[string]string{
-		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherRealm: exampleOtherRealm,
+		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenantID: exampleOtherRealm,
 	} {
 		if err := tenants.TenantRepo.Save(ctx, &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed tenant %s: %v", realm, err)
 		}
@@ -70,11 +71,11 @@ func newExampleStack(t *testing.T) *exampleStack {
 			t.Fatalf("seed tenant %s keys: %v", realm, err)
 		}
 	}
-	idm := idmanagement.NewMemoryModule()
+	idm := idmanagement.NewPostgresModule(db)
 	signer := oauth2.NewJWTSigner(exampleIssuer, keyStore)
-	module := apitoken.NewMemoryModule()
+	module := apitoken.NewPostgresModule(db)
 	module.TokenIssuer, module.TokenIntrospector = signer, signer
-	sessions := authentication.NewMemoryModule(idm.UserRepo).NewSessionManager()
+	sessions := authentication.NewPostgresModule(db, nil, nil).NewSessionManager()
 	s := &exampleStack{
 		Tenants: tenants.TenantRepo, Users: idm.UserRepo, Sessions: sessions, Signer: signer,
 		ApiTokens: module.Repo, service: module.Service(),
@@ -150,7 +151,7 @@ func (s *exampleStack) IssueApiToken(
 // AdminSessionCookie は、default 以外の realm に管理者を置き、そのログインセッションの Cookie を返す。
 func (s *exampleStack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 	t.Helper()
-	userID := exampleAdminID + "@" + realm
+	userID := rows.ID(exampleAdminID + "@" + realm)
 	s.addUser(t, userID, s.TenantID(t, realm), "admin")
 	authn, err := s.Sessions.Create(s.RealmContext(t, realm), userID, []string{"pwd", "otp"}, time.Now().UTC())
 	if err != nil {

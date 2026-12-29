@@ -4,6 +4,10 @@ import (
 	"context"
 	"testing"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -13,23 +17,23 @@ import (
 )
 
 func TestUserAttributeSource_ResolveAttributes_MapsCoreFields(t *testing.T) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	ctx := context.Background()
 	name := "Alice Example"
 	given := "Alice"
 	family := "Example"
 	email := "alice@example.com"
 	user := &userdomain.User{
-		ID: "user-1", TenantID: "tenant-a", PreferredUsername: "alice", PasswordHash: "hash",
+		ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash",
 		Name: &name, GivenName: &given, FamilyName: &family, Email: &email,
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now(),
 	}
 	if err := userRepo.Save(ctx, user); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
 	source := &identitysource.UserAttributeSource{UserRepo: userRepo}
-	attrs, exists, err := source.ResolveAttributes(ctx, "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
+	attrs, exists, err := source.ResolveAttributes(ctx, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if err != nil {
 		t.Fatalf("ResolveAttributes() error = %v", err)
 	}
@@ -37,7 +41,7 @@ func TestUserAttributeSource_ResolveAttributes_MapsCoreFields(t *testing.T) {
 		t.Fatal("ResolveAttributes() exists = false, want true")
 	}
 	want := map[string]any{
-		"id": "user-1", "preferred_username": "alice", "display_name": "Alice Example",
+		"id": rows.ID("user-1"), "preferred_username": "alice", "display_name": "Alice Example",
 		"given_name": "Alice", "family_name": "Example", "email": "alice@example.com", "active": true,
 	}
 	for k, v := range want {
@@ -48,30 +52,30 @@ func TestUserAttributeSource_ResolveAttributes_MapsCoreFields(t *testing.T) {
 }
 
 func TestUserAttributeSource_ResolveAttributes_NotFoundOrOtherTenant(t *testing.T) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	ctx := context.Background()
-	user := &userdomain.User{ID: "user-1", TenantID: "tenant-a", PreferredUsername: "alice", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}}
+	user := &userdomain.User{ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now()}
 	_ = userRepo.Save(ctx, user)
 
 	source := &identitysource.UserAttributeSource{UserRepo: userRepo}
-	_, exists, err := source.ResolveAttributes(ctx, "tenant-a", provisioningdomain.SourceTypeUser, "missing")
+	_, exists, err := source.ResolveAttributes(ctx, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("missing"))
 	if err != nil || exists {
 		t.Errorf("ResolveAttributes() for missing user = (exists=%v, err=%v), want (false, nil)", exists, err)
 	}
-	_, exists, err = source.ResolveAttributes(ctx, "tenant-b", provisioningdomain.SourceTypeUser, "user-1")
+	_, exists, err = source.ResolveAttributes(ctx, rows.ID("tenant-b"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if err != nil || exists {
 		t.Errorf("ResolveAttributes() across tenants = (exists=%v, err=%v), want (false, nil)", exists, err)
 	}
 }
 
 func TestUserAttributeSource_ResolveAttributes_DisabledUserIsInactive(t *testing.T) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	ctx := context.Background()
-	user := &userdomain.User{ID: "user-1", TenantID: "tenant-a", PreferredUsername: "alice", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}}
+	user := &userdomain.User{ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice", PasswordHash: "hash", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDisabled}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now()}
 	_ = userRepo.Save(ctx, user)
 
 	source := &identitysource.UserAttributeSource{UserRepo: userRepo}
-	attrs, exists, err := source.ResolveAttributes(ctx, "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
+	attrs, exists, err := source.ResolveAttributes(ctx, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if err != nil || !exists {
 		t.Fatalf("ResolveAttributes() = (exists=%v, err=%v)", exists, err)
 	}
@@ -87,18 +91,18 @@ func TestUserAttributeSource_ResolveAttributes_DisabledUserIsInactive(t *testing
 // never reach the downstream (FindBySub excludes deleted users; the fix uses
 // FindBySubIncludingDeleted).
 func TestUserAttributeSource_ResolveAttributes_DeletedUserStillResolvesAsInactive(t *testing.T) {
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	ctx := context.Background()
 	user := &userdomain.User{
-		ID: "user-1", TenantID: "tenant-a", PreferredUsername: "deleted:user-1", PasswordHash: "hash",
-		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDeleted},
+		ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "deleted:user-1", PasswordHash: "hash",
+		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusDeleted}, CreatedAt: pgtest.Now(), UpdatedAt: pgtest.Now(),
 	}
 	if err := userRepo.Save(ctx, user); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 
 	source := &identitysource.UserAttributeSource{UserRepo: userRepo}
-	attrs, exists, err := source.ResolveAttributes(ctx, "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
+	attrs, exists, err := source.ResolveAttributes(ctx, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if err != nil {
 		t.Fatalf("ResolveAttributes() error = %v", err)
 	}

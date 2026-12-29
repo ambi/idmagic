@@ -75,7 +75,6 @@ services:
     environment:
       ADDR: :8081
       ISSUER: https://idmagic.test:9443
-      PERSISTENCE: postgres
       KEY_PROVIDER: local
       DATA_KEY_PROVIDER: static
       DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json
@@ -109,7 +108,6 @@ services:
     entrypoint: ["/app/idmagic-worker"]
     environment:
       ISSUER: https://idmagic.test:9443
-      PERSISTENCE: postgres
       KEY_PROVIDER: local
       DATA_KEY_PROVIDER: static
       DATA_MASTER_KEYSET_FILE: /run/secrets/data-master-keyset.json

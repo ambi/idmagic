@@ -17,7 +17,6 @@ import (
 	"testing"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/saml"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
@@ -26,7 +25,7 @@ import (
 )
 
 const (
-	samlScopeAdminSub   = "admin-1"
+	samlScopeAdminSub   = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a11"
 	samlScopeSPPath     = "/api/admin/v1/saml/service-providers"
 	samlScopeSPEntityID = "https://scoped-sp.example.com"
 )
@@ -42,11 +41,11 @@ func newSamlScopeStack(t *testing.T) *samlScopeStack {
 	t.Helper()
 	identities := testing_http.NewIdentities()
 	identities.AddPrincipal(samlScopeAdminSub, tenancydomain.DefaultTenantID, "admin")
-	samlSPs := saml.NewSamlServiceProviderRepository()
+	samlSPs := samlStores(t).SPRepo
 	return &samlScopeStack{
 		e: newSamlServer(samlServer{
-			Saml:       saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
-			UserRepo:   idmanagement.NewMemoryModule().UserRepo,
+			Saml:       saml.Module{SPRepo: samlSPs, ProfileRepo: samlStores(t).ProfileRepo},
+			UserRepo:   idmModule(t).UserRepo,
 			Identities: identities,
 		}),
 		identities: identities, samlSPs: samlSPs,

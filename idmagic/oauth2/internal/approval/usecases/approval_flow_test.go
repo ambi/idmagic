@@ -17,7 +17,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	approvalusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/usecases"
-	oauthmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
@@ -131,7 +131,7 @@ func newApprovalFixture(t *testing.T) approvalFixture {
 	}
 	store := pgstore.NewApprovalRequestStore(t)
 	issuer := &recordingTokenIssuer{}
-	detailTypes := oauthmemory.NewAuthorizationDetailTypeRepository()
+	detailTypes := &testing_detailtypes.Repository{}
 	detailTypes.Seed(&oauthdomain.AuthorizationDetailType{
 		TenantID: pgstore.ID("tenant-a"), Type: "payment_initiation", State: oauthdomain.DetailTypeEnabled,
 		Schema: oauthdomain.AuthorizationDetailsSchema{}, DisplayTemplate: "Payment request",

@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
@@ -55,17 +57,20 @@ import (
 
 const (
 	apiTokenIssuer     = "https://idp.example"
-	apiTokenAdminSub   = "admin-1"
-	apiTokenTargetSub  = "target-1"
+	apiTokenAdminSub   = "90b1b286-043f-4b76-92e4-23c74608f5ea"
+	apiTokenTargetSub  = "75a34976-ea1b-48da-a7ba-0c80731fc1db"
 	apiTokenRSClientID = "resource-server"
 	apiTokenRSSecret   = "resource-server-secret"
 	apiTokenOtherRealm = "acme"
+	// テナントの ID は realm の名前と別に持つ。
+	apiTokenOtherTenantID = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a31"
+	apiTokenHostTenantID  = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a32"
 	// apiTokenHostRealm は subdomain style のテナントである。正規ロケーションが path style と
 	// 違う形になるので、URL を組む規則が 2 形のどちらでも成り立つかをここで読む。
 	apiTokenHostRealm     = "globex"
 	apiTokenBaseDomain    = "idp.example"
-	apiTokenHostAdminSub  = "admin-globex"
-	apiTokenHostTargetSub = "target-globex"
+	apiTokenHostAdminSub  = "02ad99c5-6c9d-4afa-8128-a5d12961f5c4"
+	apiTokenHostTargetSub = "3c60c18e-fc82-46bb-a8c1-5f5992ef189f"
 
 	apiTokenListPath      = "/realms/default/api/admin/v1/users"
 	apiTokenOtherListPath = "/realms/acme/api/admin/v1/users"
@@ -94,13 +99,13 @@ type apiTokenStack struct {
 func newApiTokenStack(t *testing.T) *apiTokenStack {
 	t.Helper()
 	created := time.Now().UTC()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created},
-		{ID: apiTokenOtherRealm, Realm: apiTokenOtherRealm, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created},
+		{ID: apiTokenOtherTenantID, Realm: apiTokenOtherRealm, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: created, UpdatedAt: created},
 		{
-			ID: apiTokenHostRealm, Realm: apiTokenHostRealm, DisplayName: "Globex", Status: tenancydomain.TenantStatusActive,
-			EndpointStyle: tenancydomain.TenantEndpointStyleSubdomain, CreatedAt: created,
+			ID: apiTokenHostTenantID, Realm: apiTokenHostRealm, DisplayName: "Globex", Status: tenancydomain.TenantStatusActive,
+			EndpointStyle: tenancydomain.TenantEndpointStyleSubdomain, CreatedAt: created, UpdatedAt: created,
 		},
 	} {
 		if err := tenants.Save(context.Background(), tenant); err != nil {
@@ -108,40 +113,42 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		}
 	}
 
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
 		ID: apiTokenAdminSub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: created, UpdatedAt: created,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
+	}))
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
 		ID: apiTokenTargetSub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "target",
 		PasswordHash: "unused", Roles: []string{"user"}, CreatedAt: created, UpdatedAt: created,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: apiTokenHostAdminSub, TenantID: apiTokenHostRealm, PreferredUsername: "admin",
+	}))
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
+		ID: apiTokenHostAdminSub, TenantID: apiTokenHostTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: created, UpdatedAt: created,
-	})
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: apiTokenHostTargetSub, TenantID: apiTokenHostRealm, PreferredUsername: "target",
+	}))
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
+		ID: apiTokenHostTargetSub, TenantID: apiTokenHostTenantID, PreferredUsername: "target",
 		PasswordHash: "unused", Roles: []string{"user"}, CreatedAt: created, UpdatedAt: created,
-	})
+	}))
 
-	clients := oauth2.NewMemoryModule().ClientRepo
-	for _, tenantID := range []string{tenancydomain.DefaultTenantID, apiTokenOtherRealm} {
+	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	for _, tenantID := range []string{tenancydomain.DefaultTenantID, apiTokenOtherTenantID} {
 		secretHash := oauthdomain.HashClientSecret(apiTokenRSSecret)
-		_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-			TenantID: tenantID, ClientID: apiTokenRSClientID, ClientSecretHash: &secretHash,
+		mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+			FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, TenantID: tenantID, ClientID: apiTokenRSClientID, ClientSecretHash: &secretHash,
 			ClientType: spec.ClientConfidential, TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic,
-			GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: created,
-		})
+			GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, CreatedAt: created, UpdatedAt: created,
+			// 発行した client_id は全テナントで一意なので、2 つ目のテナントには Client ID Metadata Document の写しを置く。
+			MetadataDocument: tenantID != tenancydomain.DefaultTenantID,
+		}))
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(apiTokenOtherRealm, apiTokenHostRealm)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), apiTokenOtherTenantID, apiTokenHostTenantID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(apiTokenIssuer, keyStore)
-	repo := apitoken.NewRepository()
+	repo := apitoken.NewPostgresModule(rows.Isolated(t)).Repo
 
 	// OAuth2.TokenIntrospector は生の署名検証器ではなく、管理発行トークンのライフサイクル
 	// 記録を重ねる apitoken の overlay である。組み立ての正は idmagic/cmd/idmagic/server.go
@@ -156,8 +163,8 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 	// SAML を配線するのは、別のテナントのトークンを SAML の参照、登録、削除のどれでも拒否する
 	// 具体例（EX-SAML-005-03）のためである。拒否の応答だけを読むと、保存が起こったかどうかは
 	// 分からない。
-	samlSPs := saml.NewSamlServiceProviderRepository()
-	sessions := authentication.Module{SessionStore: authentication.NewMemoryModule(users).SessionStore}
+	samlSPs := samlRepository(rows.Isolated(t))
+	sessions := authentication.Module{SessionStore: pgAuthn(t).SessionStore}
 
 	e := echo.New()
 	Register(e, Deps{
@@ -166,9 +173,9 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		SigningKeys: signingkeys.Module{KeyStore: keyStore},
 		OAuth2: oauth2.Module{
 			ClientRepo: clients, TokenIssuer: signer, TokenIntrospector: managedIntrospector,
-			RefreshStore:        oauth2.NewMemoryModule().RefreshStore,
-			AccessTokenDenylist: oauth2.NewMemoryModule().AccessTokenDenylist,
-			DpopReplayStore:     oauth2.NewMemoryModule().DpopReplayStore,
+			RefreshStore:        oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore,
+			AccessTokenDenylist: oauth2.NewPostgresModule(rows.Isolated(t)).AccessTokenDenylist,
+			DpopReplayStore:     oauth2.NewPostgresModule(rows.Isolated(t)).DpopReplayStore,
 		},
 		ApiTokens:        apitoken.Module{Repo: repo, TokenIssuer: signer, TokenIntrospector: signer},
 		Saml:             saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
@@ -532,7 +539,7 @@ func TestManagedApiTokenIsSignedWithTheTenantAccessTokenKey(t *testing.T) {
 
 	// 通常の OAuth アクセストークンを同じ signer から 1 本出し、鍵が同じであることを読む。
 	ordinary, _, err := stack.signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{TenantID: tenancydomain.DefaultTenantID, ClientID: apiTokenRSClientID},
+		Client: &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: apiTokenRSClientID},
 		Sub:    apiTokenAdminSub, Scopes: []string{"openid"},
 	})
 	if err != nil {

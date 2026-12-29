@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -36,9 +38,9 @@ import (
 func TestAuthorizeDeniedBySignInPolicyReturnsProblemDetails403(t *testing.T) {
 	now := time.Now().UTC()
 	authn := &authdomain.AuthenticationContext{
-		UserID: "user_alice", AuthTime: now.Unix(), AMR: []string{"pwd"},
+		UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
-	policyRepo := signinpolicy.NewMemoryModule().DefaultRepo
+	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	// 到達不能な CIDR だけを許可することで、どの試験用の client IP でも拒否させる。
 	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
@@ -97,9 +99,9 @@ func TestAuthorizeDeniedBySignInPolicyReturnsProblemDetails403(t *testing.T) {
 func TestAuthorizeMfaRequiredWithoutSecondFactorIssuesNoCode(t *testing.T) {
 	now := time.Now().UTC()
 	authn := &authdomain.AuthenticationContext{
-		UserID: "user_alice", AuthTime: now.Unix(), AMR: []string{"pwd"},
+		UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
-	policyRepo := signinpolicy.NewMemoryModule().DefaultRepo
+	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
@@ -140,9 +142,9 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 	// AuthnResolver は認証済みの文脈を返すが、SessionManager の store は空なので
 	// RequireFactor は「セッションなし」を返す。ステップアップを始められない状態。
 	authn := &authdomain.AuthenticationContext{
-		UserID: "user_alice", SessionID: "sess-gone", AuthTime: now.Unix(), AMR: []string{"pwd"},
+		UserID: rows.ID("user_alice"), SessionID: "sess-gone", AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
-	policyRepo := signinpolicy.NewMemoryModule().DefaultRepo
+	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
@@ -153,10 +155,11 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 		t.Fatal(err)
 	}
 	// TOTP を登録済みにして、secondFactorMethods を空でなくする。
-	factorRepo := authentication.NewMemoryModule(nil).MfaFactorRepo
+	seedUserRow(t, rows.ID("user_alice"), "alice")
+	factorRepo := pgAuthn(t).MfaFactorRepo
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factorRepo.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+	if err := factorRepo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +167,7 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 	e, emitted := newAuthorizeTestServer(t, authn, nil, func(deps *httpadapter.Deps) {
 		deps.SignInPolicy.DefaultRepo = policyRepo
 		deps.MfaFactorRepo = factorRepo
-		deps.SessionManager = authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+		deps.SessionManager = authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 	})
 	q := authorizeQuery(url.Values{})
 	q.Set("client_id", authFirstPartyClientID)
@@ -190,11 +193,11 @@ func TestAuthorizeStepUpWithExpiredSessionIssuesNoCode(t *testing.T) {
 //spec:covers REQ-APPLICATION-012, EX-APPLICATION-012-01: hidden 割り当てでもフェデレーションを完了できること。ポータル一覧から外れる側は TestApplicationAdminCRUDAndAccountVisibility が固定する。
 func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 	now := time.Now().UTC()
-	authn := &authdomain.AuthenticationContext{UserID: "user_alice", AuthTime: now.Unix(), AMR: []string{"pwd"}}
-	applications := application.NewMemoryModule().Repo
-	assignments := application.NewMemoryModule().AssignmentRepo
+	authn := &authdomain.AuthenticationContext{UserID: rows.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"}}
+	applications := appModule(t).Repo
+	assignments := appModule(t).AssignmentRepo
 	if err := applications.Save(context.Background(), &appdomain.Application{
-		TenantID: tenancydomain.DefaultTenantID, ID: "hidden-app", Name: "Hidden application",
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("hidden-app"), Name: "Hidden application",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: authClientID},
 		CreatedAt: now, UpdatedAt: now,
@@ -212,6 +215,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 	e, _ := newAuthorizeTestServer(t, authn, granted, func(deps *httpadapter.Deps) {
 		deps.Application = application.Module{Repo: applications, AssignmentRepo: assignments}
 	})
+	linkOIDCApplication(t, rows.ID("hidden-app"), authClientID)
 
 	// 割当ゲートが経路に入っていることを、まず未割当の拒否で確かめる。
 	denied := runAuthorize(t, e, authorizeQuery(url.Values{}))
@@ -223,7 +227,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 	// visible 割当を先に置けばフェデレーションは完了する。拒否側だけを観測すると、
 	// 何も通さない実装も同じテストを通ってしまう。
 	if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
-		TenantID: tenancydomain.DefaultTenantID, ApplicationID: "hidden-app",
+		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("hidden-app"),
 		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: authn.UserID, Visibility: appdomain.AssignmentVisible,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -237,7 +241,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 
 	// hidden 割当はポータルから隠すだけで、protocol の利用は許す。
 	if err := assignments.Save(context.Background(), &appdomain.ApplicationAssignment{
-		TenantID: tenancydomain.DefaultTenantID, ApplicationID: "hidden-app",
+		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("hidden-app"),
 		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: authn.UserID, Visibility: appdomain.AssignmentHidden,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -254,7 +258,7 @@ func TestAuthorizeAllowsHiddenApplicationAssignment(t *testing.T) {
 // 登録済みの状態を組み立てる。
 func defaultMfaPolicyWithTOTP(t *testing.T, now time.Time) func(*httpadapter.Deps) {
 	t.Helper()
-	policyRepo := signinpolicy.NewMemoryModule().DefaultRepo
+	policyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	if err := policyRepo.Save(context.Background(), &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{
@@ -264,10 +268,11 @@ func defaultMfaPolicyWithTOTP(t *testing.T, now time.Time) func(*httpadapter.Dep
 	}); err != nil {
 		t.Fatal(err)
 	}
-	factorRepo := authentication.NewMemoryModule(nil).MfaFactorRepo
+	seedUserRow(t, rows.ID("user_alice"), "alice")
+	factorRepo := pgAuthn(t).MfaFactorRepo
 	secret := "JBSWY3DPEHPK3PXP"
-	if err := factorRepo.Save(context.Background(), &totpdomain.MfaFactor{
-		UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
+	if err := factorRepo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+		UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &secret, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +286,7 @@ func defaultMfaPolicyWithTOTP(t *testing.T, now time.Time) func(*httpadapter.Dep
 func TestAuthorizePromptNoneWithStepUpRequiredReturnsLoginRequired(t *testing.T) {
 	now := time.Now().UTC()
 	authn := &authdomain.AuthenticationContext{
-		UserID: "user_alice", SessionID: "session_pwd", AuthTime: now.Unix(), AMR: []string{"pwd"},
+		UserID: rows.ID("user_alice"), SessionID: "session_pwd", AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
 	e, emitted := newAuthorizeTestServer(t, authn, nil, defaultMfaPolicyWithTOTP(t, now))
 	q := authorizeQuery(url.Values{"prompt": {"none"}})
@@ -305,8 +310,9 @@ func TestAuthorizePromptNoneWithStepUpRequiredReturnsLoginRequired(t *testing.T)
 //spec:covers REQ-APPLICATION-016: 外部の IdP でのサインインから first-party の認可を再開するとき、テナントのデフォルトが MFA を要求すれば第二要素の画面へ送り、認可コードを発行しない。
 func TestAuthorizeResumeRequiresTheSecondFactorUnderTheTenantDefault(t *testing.T) {
 	now := time.Now().UTC()
-	sessions := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	authn, err := sessions.Create(testing_tenant.Default(context.Background()), "user_alice", []string{"federated"}, now)
+	seedUserRow(t, rows.ID("user_alice"), "alice")
+	sessions := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
+	authn, err := sessions.Create(testing_tenant.Default(context.Background()), rows.ID("user_alice"), []string{"federated"}, now)
 	if err != nil {
 		t.Fatal(err)
 	}

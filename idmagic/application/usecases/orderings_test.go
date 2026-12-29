@@ -5,16 +5,29 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appmemory "github.com/ambi/idmagic/idmagic/application/internal/db_memory"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 )
 
-func newOrderingDeps() appusecases.AssignmentDeps {
-	apps := appmemory.NewApplicationRepository()
-	assignments := appmemory.NewApplicationAssignmentRepository()
-	orderings := appmemory.NewApplicationOrderingRepository()
+func newOrderingDeps(t *testing.T) appusecases.AssignmentDeps {
+	t.Helper()
+	// 並び順は利用者の行を親にもつ。
+	if err := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(t.Context(), &userdomain.User{
+		ID: rows.ID("alice"), TenantID: rows.ID("acme"), PreferredUsername: "alice", CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	t.Helper()
+	apps := appRepo(t)
+	assignments := assignmentRepo(t)
+	orderings := testapps.Module(rows.Isolated(t)).OrderingRepo
 	return appusecases.AssignmentDeps{
 		Repo: apps, AssignmentRepo: assignments, SubjectDirectory: existingSubjectDirectoryFake{}, OrderingRepo: orderings,
 	}
@@ -22,12 +35,12 @@ func newOrderingDeps() appusecases.AssignmentDeps {
 
 func TestApplyManualOrderOverlaysAndAppendsRemainder(t *testing.T) {
 	apps := []*appdomain.Application{
-		{ID: "a", Name: "Alpha"},
-		{ID: "b", Name: "Beta"},
-		{ID: "g", Name: "Gamma"},
+		{ID: rows.ID("a"), Name: "Alpha"},
+		{ID: rows.ID("b"), Name: "Beta"},
+		{ID: rows.ID("g"), Name: "Gamma"},
 	}
-	got := appusecases.ApplyManualOrder(apps, []string{"g", "a"})
-	want := []string{"g", "a", "b"}
+	got := appusecases.ApplyManualOrder(apps, []string{rows.ID("g"), rows.ID("a")})
+	want := []string{rows.ID("g"), rows.ID("a"), rows.ID("b")}
 	if len(got) != len(want) {
 		t.Fatalf("len=%d, want %d", len(got), len(want))
 	}
@@ -39,42 +52,42 @@ func TestApplyManualOrderOverlaysAndAppendsRemainder(t *testing.T) {
 }
 
 func TestApplyManualOrderIgnoresUnknownAndEmpty(t *testing.T) {
-	apps := []*appdomain.Application{{ID: "a", Name: "Alpha"}, {ID: "b", Name: "Beta"}}
+	apps := []*appdomain.Application{{ID: rows.ID("a"), Name: "Alpha"}, {ID: rows.ID("b"), Name: "Beta"}}
 	// 空の order は元の並びを保つ。
-	if got := appusecases.ApplyManualOrder(apps, nil); len(got) != 2 || got[0].ID != "a" {
+	if got := appusecases.ApplyManualOrder(apps, nil); len(got) != 2 || got[0].ID != rows.ID("a") {
 		t.Fatalf("empty order should keep input order")
 	}
 	// order の未知 id は無視され、現存アプリだけが並ぶ。
-	got := appusecases.ApplyManualOrder(apps, []string{"zzz", "b"})
-	if len(got) != 2 || got[0].ID != "b" || got[1].ID != "a" {
+	got := appusecases.ApplyManualOrder(apps, []string{rows.ID("zzz"), rows.ID("b")})
+	if len(got) != 2 || got[0].ID != rows.ID("b") || got[1].ID != rows.ID("a") {
 		t.Fatalf("unknown ids must be ignored: %+v", got)
 	}
 }
 
 func TestSaveAndGetMyApplicationOrder(t *testing.T) {
 	ctx := tenantContext()
-	deps := newOrderingDeps()
-	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}}
+	deps := newOrderingDeps(t)
+	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: rows.ID("alice")}}
 
 	ids := map[string]string{}
 	for _, name := range []string{"Alpha", "Beta", "Gamma"} {
 		app, err := appusecases.CreateApplication(ctx,
 			appusecases.ApplicationDeps{Repo: deps.Repo, AssignmentRepo: deps.AssignmentRepo},
-			appusecases.CreateApplicationInput{ActorUserID: "admin", Name: name, Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"}})
+			appusecases.CreateApplicationInput{ActorUserID: rows.ID("admin"), Name: name, Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "client-" + name}})
 		if err != nil {
 			t.Fatalf("create %s: %v", name, err)
 		}
 		ids[name] = app.ID
 		if _, err := appusecases.AssignApplication(ctx, deps, appusecases.AssignApplicationInput{
-			ActorUserID: "admin", ApplicationID: app.ID,
-			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice",
+			ActorUserID: rows.ID("admin"), ApplicationID: app.ID,
+			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"),
 		}); err != nil {
 			t.Fatalf("assign %s: %v", name, err)
 		}
 	}
 
 	// 割当済みの部分集合を任意順で保存できる。
-	saved, err := appusecases.SaveMyApplicationOrder(ctx, deps, "alice", subjects,
+	saved, err := appusecases.SaveMyApplicationOrder(ctx, deps, rows.ID("alice"), subjects,
 		[]string{ids["Gamma"], ids["Alpha"], ids["Gamma"]}, time.Time{})
 	if err != nil {
 		t.Fatalf("save order: %v", err)
@@ -83,7 +96,7 @@ func TestSaveAndGetMyApplicationOrder(t *testing.T) {
 		t.Fatalf("save should dedup and preserve order: %v", saved)
 	}
 
-	order, err := appusecases.GetMyApplicationOrder(ctx, deps.OrderingRepo, "alice")
+	order, err := appusecases.GetMyApplicationOrder(ctx, deps.OrderingRepo, rows.ID("alice"))
 	if err != nil {
 		t.Fatalf("get order: %v", err)
 	}
@@ -104,10 +117,10 @@ func TestSaveAndGetMyApplicationOrder(t *testing.T) {
 
 func TestSaveMyApplicationOrderRejectsUnassigned(t *testing.T) {
 	ctx := tenantContext()
-	deps := newOrderingDeps()
-	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}}
+	deps := newOrderingDeps(t)
+	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: rows.ID("alice")}}
 
-	_, err := appusecases.SaveMyApplicationOrder(ctx, deps, "alice", subjects, []string{"not-assigned"}, time.Time{})
+	_, err := appusecases.SaveMyApplicationOrder(ctx, deps, rows.ID("alice"), subjects, []string{"not-assigned"}, time.Time{})
 	if !errors.Is(err, appusecases.ErrUnassignedInOrder) {
 		t.Fatalf("expected ErrUnassignedInOrder, got %v", err)
 	}
@@ -115,24 +128,24 @@ func TestSaveMyApplicationOrderRejectsUnassigned(t *testing.T) {
 
 func TestSaveMyApplicationOrderUpdatesExisting(t *testing.T) {
 	ctx := tenantContext()
-	deps := newOrderingDeps()
-	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}}
+	deps := newOrderingDeps(t)
+	subjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: rows.ID("alice")}}
 
 	app, _ := appusecases.CreateApplication(ctx,
 		appusecases.ApplicationDeps{Repo: deps.Repo, AssignmentRepo: deps.AssignmentRepo},
-		appusecases.CreateApplicationInput{ActorUserID: "admin", Name: "App", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"}})
+		appusecases.CreateApplicationInput{ActorUserID: rows.ID("admin"), Name: "App", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"}})
 	_, _ = appusecases.AssignApplication(ctx, deps, appusecases.AssignApplicationInput{
-		ActorUserID: "admin", ApplicationID: app.ID,
-		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice",
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID,
+		SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"),
 	})
 
 	// 1回目
-	_, err := appusecases.SaveMyApplicationOrder(ctx, deps, "alice", subjects, []string{app.ID}, time.Time{})
+	_, err := appusecases.SaveMyApplicationOrder(ctx, deps, rows.ID("alice"), subjects, []string{app.ID}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 2回目 (existing に値が入る)
-	_, err = appusecases.SaveMyApplicationOrder(ctx, deps, "alice", subjects, []string{app.ID}, time.Time{})
+	_, err = appusecases.SaveMyApplicationOrder(ctx, deps, rows.ID("alice"), subjects, []string{app.ID}, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +153,7 @@ func TestSaveMyApplicationOrderUpdatesExisting(t *testing.T) {
 
 func TestGetMyApplicationOrderNilRepo(t *testing.T) {
 	ctx := tenantContext()
-	order, err := appusecases.GetMyApplicationOrder(ctx, nil, "alice")
+	order, err := appusecases.GetMyApplicationOrder(ctx, nil, rows.ID("alice"))
 	if err != nil {
 		t.Fatal(err)
 	}

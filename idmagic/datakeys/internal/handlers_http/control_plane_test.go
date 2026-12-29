@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -65,17 +67,17 @@ type controlPlaneServer struct {
 func newControlPlaneServer(t *testing.T, actor *userdomain.User) *controlPlaneServer {
 	t.Helper()
 	now := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
-	tenancyModule := tenancy.NewMemoryModule()
+	tenancyModule := tenancy.NewPostgresModule(rows.Isolated(t))
 	tenants := &observedTenantRepository{TenantRepository: tenancyModule.TenantRepo}
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
-		{ID: "acme", Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
+		{ID: acmeID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if err := users.Save(t.Context(), actor); err != nil {
 		t.Fatal(err)
 	}
@@ -86,20 +88,23 @@ func newControlPlaneServer(t *testing.T, actor *userdomain.User) *controlPlaneSe
 	}
 	// DEK は 2 テナントに置き、acme だけ回転させる。健全性一覧がテナントごとのバージョンを
 	// 取り違えずに返すかを、バージョンの違いで判定できるようにするためである。
-	module := datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(masterKey))
-	for _, tenantID := range []string{tenancydomain.DefaultTenantID, "acme"} {
+	module, err := datakeys.NewPostgresModule(t.Context(), rows.Isolated(t), envelope_crypto.NewTinkEnvelopeCrypto(masterKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tenantID := range []string{tenancydomain.DefaultTenantID, acmeID} {
 		if _, err := module.BootstrapTenantDataKey(t.Context(), tenantID, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := module.RotateTenantDataKey(t.Context(), "acme", now.Add(time.Hour)); err != nil {
+	if _, err := module.RotateTenantDataKey(t.Context(), acmeID, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	module.Migrators.Register("fixture", dataKeyMigrator{})
 
 	events := &[]spec.DomainEvent{}
 	emit := func(event spec.DomainEvent) { *events = append(*events, event) }
-	jobStore := jobs.NewJobRepository()
+	jobStore := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	return &controlPlaneServer{
 		e: newDataKeyServer(dataKeyServer{
 			Module: module, TenantRepo: tenants, UserRepo: users, Emit: emit,
@@ -180,7 +185,7 @@ func (s *controlPlaneServer) assertHealthRefused(t *testing.T, path string) {
 //spec:covers REQ-DATAKEYS-006, EX-DATAKEYS-006-03: 制御面テナント外の system_admin は 403 access_denied で拒否され、本文に他テナントの識別子も DEK の状態も無く、横断収集の FindAll も呼ばれない。
 func TestControlPlaneDataKeyHealthRejectsSystemAdminOutsideControlPlaneTenant(t *testing.T) {
 	t.Parallel()
-	srv := newControlPlaneServer(t, keyAdminUser("acme-operator", "acme", []string{"system_admin"}))
+	srv := newControlPlaneServer(t, keyAdminUser("acme-operator", acmeID, []string{"system_admin"}))
 	srv.assertHealthRefused(t, "/realms/acme/api/admin/v1/data-keys/health")
 }
 
@@ -206,7 +211,7 @@ func TestControlPlaneDataKeyHealthListsEveryTenantWithoutKeyMaterial(t *testing.
 		t.Fatal(err)
 	}
 
-	wantActiveVersion := map[string]float64{tenancydomain.DefaultTenantID: 1, "acme": 2}
+	wantActiveVersion := map[string]float64{tenancydomain.DefaultTenantID: 1, acmeID: 2}
 	disclosed := map[string]bool{"tenant_id": true, "active_version": true, "status": true, "provider": true, "provider_reachable": true, "rotated_at": true}
 	seen := map[string]bool{}
 	for _, entry := range body.Tenants {
@@ -249,7 +254,7 @@ func TestControlPlaneRotatesTenantDataKeyWithAuditAndReencryption(t *testing.T) 
 	t.Parallel()
 	srv := newControlPlaneOperatorServer(t)
 
-	rec := srv.post("/realms/default/api/admin/v1/tenants/acme/data-key/rotate")
+	rec := srv.post("/realms/default/api/admin/v1/tenants/" + acmeID + "/data-key/rotate")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
 	}
@@ -257,17 +262,17 @@ func TestControlPlaneRotatesTenantDataKeyWithAuditAndReencryption(t *testing.T) 
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]any{"tenant_id": "acme", "active_version": float64(3), "previous_version": float64(2)}
+	want := map[string]any{"tenant_id": acmeID, "active_version": float64(3), "previous_version": float64(2)}
 	if !maps.Equal(body, want) {
 		t.Fatalf("body = %v, want %v", body, want)
 	}
-	if got := srv.activeVersion(t, "acme"); got != 3 {
+	if got := srv.activeVersion(t, acmeID); got != 3 {
 		t.Fatalf("acme active version = %d, want 3", got)
 	}
 	if got := srv.activeVersion(t, tenancydomain.DefaultTenantID); got != 1 {
 		t.Fatalf("requesting tenant was rotated: active version = %d, want 1", got)
 	}
-	queued, err := srv.jobs.ListByTenantAndKinds(t.Context(), "acme", []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
+	queued, err := srv.jobs.ListByTenantAndKinds(t.Context(), acmeID, []jobsdomain.JobKind{jobsdomain.KindDataKeyReencryption}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -275,7 +280,7 @@ func TestControlPlaneRotatesTenantDataKeyWithAuditAndReencryption(t *testing.T) 
 		t.Fatalf("acme reencryption jobs = %d, want 1", len(queued))
 	}
 	rotated := srv.lastEvent(t, "DataEncryptionKeyRotated")
-	if rotated["actorUserId"] != "control-operator" || rotated["tenantId"] != "acme" || rotated["newVersion"] != float64(3) {
+	if rotated["actorUserId"] != rows.ID("control-operator") || rotated["tenantId"] != acmeID || rotated["newVersion"] != float64(3) {
 		t.Fatalf("DataEncryptionKeyRotated payload = %v", rotated)
 	}
 }
@@ -283,21 +288,21 @@ func TestControlPlaneRotatesTenantDataKeyWithAuditAndReencryption(t *testing.T) 
 //spec:covers REQ-DATAKEYS-008, REQ-DATAKEYS-009: テナントの system_admin は、自テナントを指しても 403 access_denied で拒否され、バージョンは変わらない。
 func TestControlPlaneDataKeyActionsRefuseActorOutsideControlPlane(t *testing.T) {
 	t.Parallel()
-	srv := newControlPlaneServer(t, keyAdminUser("acme-operator", "acme", []string{"system_admin", "admin"}))
+	srv := newControlPlaneServer(t, keyAdminUser("acme-operator", acmeID, []string{"system_admin", "admin"}))
 
 	for _, path := range []string{
-		"/realms/acme/api/admin/v1/tenants/acme/data-key/rotate",
-		"/realms/acme/api/admin/v1/tenants/acme/data-key/versions/1/disable",
+		"/realms/acme/api/admin/v1/tenants/" + acmeID + "/data-key/rotate",
+		"/realms/acme/api/admin/v1/tenants/" + acmeID + "/data-key/versions/1/disable",
 	} {
 		rec := srv.post(path)
 		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "access_denied") {
 			t.Errorf("%s: status = %d, body = %s", path, rec.Code, rec.Body.String())
 		}
 	}
-	if got := srv.activeVersion(t, "acme"); got != 2 {
+	if got := srv.activeVersion(t, acmeID); got != 2 {
 		t.Fatalf("active version = %d, want 2", got)
 	}
-	retired, err := srv.dataKeys.Repository.FindByVersion(t.Context(), "acme", 1)
+	retired, err := srv.dataKeys.Repository.FindByVersion(t.Context(), acmeID, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -312,8 +317,8 @@ func TestControlPlaneDataKeyActionsRefuseWithoutBrowserProof(t *testing.T) {
 	srv := newControlPlaneOperatorServer(t)
 
 	for _, path := range []string{
-		"/realms/default/api/admin/v1/tenants/acme/data-key/rotate",
-		"/realms/default/api/admin/v1/tenants/acme/data-key/versions/1/disable",
+		"/realms/default/api/admin/v1/tenants/" + acmeID + "/data-key/rotate",
+		"/realms/default/api/admin/v1/tenants/" + acmeID + "/data-key/versions/1/disable",
 	} {
 		rec := httptest.NewRecorder()
 		srv.e.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, path, http.NoBody))
@@ -321,7 +326,7 @@ func TestControlPlaneDataKeyActionsRefuseWithoutBrowserProof(t *testing.T) {
 			t.Errorf("%s: status = %d, want 403; body = %s", path, rec.Code, rec.Body.String())
 		}
 	}
-	if got := srv.activeVersion(t, "acme"); got != 2 {
+	if got := srv.activeVersion(t, acmeID); got != 2 {
 		t.Fatalf("active version = %d, want 2", got)
 	}
 }
@@ -333,35 +338,35 @@ func TestControlPlaneDisablesRetiringDataKeyAndRefusesActive(t *testing.T) {
 	srv := newControlPlaneOperatorServer(t)
 	cipher := srv.dataKeys.FieldCipher()
 	ctx := t.Context()
-	version, ciphertext, err := cipher.Encrypt(ctx, "acme", "ctx", "table", "record", "field", "secret")
+	version, ciphertext, err := cipher.Encrypt(ctx, acmeID, "ctx", "table", "record", "field", "secret")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec := srv.post("/realms/default/api/admin/v1/tenants/acme/data-key/rotate"); rec.Code != http.StatusOK {
+	if rec := srv.post("/realms/default/api/admin/v1/tenants/" + acmeID + "/data-key/rotate"); rec.Code != http.StatusOK {
 		t.Fatalf("rotate status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 	// 復号して DEK を保持させる。保持を捨てなければ、無効化の後も復号できてしまう。
-	if _, err := cipher.Decrypt(ctx, "acme", "ctx", "table", "record", "field", version, ciphertext); err != nil {
+	if _, err := cipher.Decrypt(ctx, acmeID, "ctx", "table", "record", "field", version, ciphertext); err != nil {
 		t.Fatalf("decrypt under retiring version: %v", err)
 	}
 
-	active := srv.activeVersion(t, "acme")
-	refused := srv.post(fmt.Sprintf("/realms/default/api/admin/v1/tenants/acme/data-key/versions/%d/disable", active))
+	active := srv.activeVersion(t, acmeID)
+	refused := srv.post(fmt.Sprintf("/realms/default/api/admin/v1/tenants/"+acmeID+"/data-key/versions/%d/disable", active))
 	if refused.Code != http.StatusBadRequest || !strings.Contains(refused.Body.String(), "invalid_request") {
 		t.Fatalf("disable active: status = %d, body = %s", refused.Code, refused.Body.String())
 	}
-	if got := srv.activeVersion(t, "acme"); got != active {
+	if got := srv.activeVersion(t, acmeID); got != active {
 		t.Fatalf("refused disable changed active version to %d", got)
 	}
 
-	rec := srv.post(fmt.Sprintf("/realms/default/api/admin/v1/tenants/acme/data-key/versions/%d/disable", version))
+	rec := srv.post(fmt.Sprintf("/realms/default/api/admin/v1/tenants/"+acmeID+"/data-key/versions/%d/disable", version))
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("disable status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if _, err := cipher.Decrypt(ctx, "acme", "ctx", "table", "record", "field", version, ciphertext); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
+	if _, err := cipher.Decrypt(ctx, acmeID, "ctx", "table", "record", "field", version, ciphertext); !errors.Is(err, envelope_crypto.ErrDataKeyUnavailable) {
 		t.Fatalf("decrypt after disable error = %v, want ErrDataKeyUnavailable", err)
 	}
-	if disabled := srv.lastEvent(t, "DataEncryptionKeyDisabled"); disabled["actorUserId"] != "control-operator" {
+	if disabled := srv.lastEvent(t, "DataEncryptionKeyDisabled"); disabled["actorUserId"] != rows.ID("control-operator") {
 		t.Fatalf("DataEncryptionKeyDisabled payload = %v", disabled)
 	}
 }
@@ -373,7 +378,7 @@ func TestControlPlaneDataKeyActionsMapMissingTargets(t *testing.T) {
 	t.Parallel()
 	srv := newControlPlaneOperatorServer(t)
 	if err := srv.tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: "empty", Realm: "empty", DisplayName: "Empty", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+		ID: rows.ID("empty"), Realm: "empty", UpdatedAt: time.Now().UTC(), DisplayName: "Empty", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -385,16 +390,16 @@ func TestControlPlaneDataKeyActionsMapMissingTargets(t *testing.T) {
 	}{
 		{"/realms/default/api/admin/v1/tenants/missing/data-key/rotate", http.StatusNotFound, "tenant_not_found"},
 		{"/realms/default/api/admin/v1/tenants/missing/data-key/versions/1/disable", http.StatusNotFound, "tenant_not_found"},
-		{"/realms/default/api/admin/v1/tenants/acme/data-key/versions/99/disable", http.StatusNotFound, "data_key_version_not_found"},
-		{"/realms/default/api/admin/v1/tenants/acme/data-key/versions/nope/disable", http.StatusBadRequest, "invalid_request"},
-		{"/realms/default/api/admin/v1/tenants/empty/data-key/rotate", http.StatusBadRequest, "invalid_request"},
+		{"/realms/default/api/admin/v1/tenants/" + acmeID + "/data-key/versions/99/disable", http.StatusNotFound, "data_key_version_not_found"},
+		{"/realms/default/api/admin/v1/tenants/" + acmeID + "/data-key/versions/nope/disable", http.StatusBadRequest, "invalid_request"},
+		{"/realms/default/api/admin/v1/tenants/" + rows.ID("empty") + "/data-key/rotate", http.StatusBadRequest, "invalid_request"},
 	} {
 		rec := srv.post(tc.path)
 		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.code) {
 			t.Errorf("%s: status = %d, body = %s; want %d %s", tc.path, rec.Code, rec.Body.String(), tc.status, tc.code)
 		}
 	}
-	if _, err := srv.dataKeys.Repository.FindActive(t.Context(), "empty"); err == nil {
+	if _, err := srv.dataKeys.Repository.FindActive(t.Context(), rows.ID("empty")); err == nil {
 		t.Fatal("rotate created a DEK for a tenant without one")
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -22,7 +24,7 @@ import (
 //spec:covers REQ-TENANCY-025, REQ-SIGNINGKEYS-016: System 管理者が作ったテナントは作成の直後から署名鍵と XML の証明書を持ち、鍵の提供元が鍵を作れなければ 503 key_store_unavailable で拒否してテナントを作らない。
 func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 	t.Run("created tenant has its keys before any signature", func(t *testing.T) {
-		keys := signingkeys.NewMemoryModule()
+		keys := postgresSigningKeys(t)
 		s := newRulesServer(t, systemAdmin(), rulesOptions{keys: keys})
 
 		response := s.send(t, http.MethodPost, tenantsPath, map[string]string{"realm": "globex", "display_name": "Globex"})
@@ -41,10 +43,7 @@ func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 	})
 
 	t.Run("provider failure leaves no tenant", func(t *testing.T) {
-		store, err := testing_keys.NewInMemoryKeyStore()
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := testing_keys.NewPostgresKeyStore(rows.EmptyDB(t))
 		s := newRulesServer(t, systemAdmin(), rulesOptions{keys: signingkeys.Module{KeyStore: failingProvision{KeyStore: store}}})
 
 		response := s.send(t, http.MethodPost, tenantsPath, map[string]string{"realm": "globex", "display_name": "Globex"})

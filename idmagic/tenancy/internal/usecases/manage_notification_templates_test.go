@@ -14,28 +14,28 @@ import (
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/notification/template"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
+	dbpg "github.com/ambi/idmagic/idmagic/tenancy/internal/db_postgres"
 	tenancyusecases "github.com/ambi/idmagic/idmagic/tenancy/internal/usecases"
 )
 
-const notificationTenantID = "tenant-a"
+var notificationTenantID = rows.ID("tenant-a")
 
-func newNotificationTemplateDeps(
-	ctx context.Context, t *testing.T,
-) (tenancyusecases.NotificationTemplateDeps, *email_memory.NoopEmailSender) {
+func newNotificationTemplateDeps(t *testing.T) (tenancyusecases.NotificationTemplateDeps, *email_memory.NoopEmailSender) {
 	t.Helper()
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
-	tenants := db_memory.NewTenantRepository()
-	if err := tenants.Save(ctx, &tenancydomain.Tenant{
+	db := rows.DB(t)
+	tenants := &dbpg.TenantRepository{Pool: db}
+	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
 		ID: notificationTenantID, Realm: "acme", DisplayName: "Acme Inc.",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	templates := db_memory.NewNotificationTemplateRepository()
+	templates := &dbpg.NotificationTemplateRepository{Pool: db}
 	source := tenancyusecases.TenantNotificationSource{
-		TenantRepo: tenants, BrandingRepo: db_memory.NewTenantBrandingRepository(), TemplateRepo: templates,
+		TenantRepo: tenants, BrandingRepo: &dbpg.TenantBrandingRepository{Pool: db}, TemplateRepo: templates,
 	}
 	sender := &email_memory.NoopEmailSender{}
 	return tenancyusecases.NotificationTemplateDeps{
@@ -59,7 +59,7 @@ func validTemplateInput() tenancyusecases.NotificationTemplateInput {
 //spec:covers EX-TENANCY-016-01: 全 template key と全対応 locale を未上書き状態で一覧する。
 func TestListNotificationTemplatesCoversTheWholeCatalog(t *testing.T) {
 	ctx := context.Background()
-	deps, _ := newNotificationTemplateDeps(ctx, t)
+	deps, _ := newNotificationTemplateDeps(t)
 
 	summaries, err := tenancyusecases.ListNotificationTemplates(ctx, deps, notificationTenantID)
 	if err != nil {
@@ -87,7 +87,7 @@ func TestListNotificationTemplatesCoversTheWholeCatalog(t *testing.T) {
 //spec:covers EX-TENANCY-016-01, EX-TENANCY-016-03: 上書きの保存と組込み既定への reset を行い、上書きが無い reset も冪等に成功する。
 func TestUpdateThenResetNotificationTemplate(t *testing.T) {
 	ctx := context.Background()
-	deps, _ := newNotificationTemplateDeps(ctx, t)
+	deps, _ := newNotificationTemplateDeps(t)
 	now := time.Date(2026, 7, 25, 9, 0, 0, 0, time.UTC)
 
 	updated, err := tenancyusecases.UpdateNotificationTemplate(ctx, deps, notificationTenantID,
@@ -142,7 +142,6 @@ func TestUpdateThenResetNotificationTemplate(t *testing.T) {
 
 // scenario `Tenancy: 許可されていない差し込み変数を含むテンプレート上書きは保存時に拒否される`
 func TestUpdateNotificationTemplateRejectsInvalidInput(t *testing.T) {
-	ctx := context.Background()
 	cases := []struct {
 		name  string
 		key   notificationports.TemplateKey
@@ -175,7 +174,8 @@ func TestUpdateNotificationTemplateRejectsInvalidInput(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			deps, _ := newNotificationTemplateDeps(ctx, t)
+			ctx := t.Context()
+			deps, _ := newNotificationTemplateDeps(t)
 			_, err := tenancyusecases.UpdateNotificationTemplate(ctx, deps, notificationTenantID,
 				tc.key, tc.local, tc.input, time.Now().UTC())
 			if !errors.Is(err, tc.want) {
@@ -197,7 +197,7 @@ func TestUpdateNotificationTemplateRejectsInvalidInput(t *testing.T) {
 //spec:covers EX-TENANCY-018-01: 保存前の文面をサンプル値で描画し、メール送信も上書き保存も行わない。
 func TestPreviewNotificationTemplateDoesNotSendOrSave(t *testing.T) {
 	ctx := context.Background()
-	deps, sender := newNotificationTemplateDeps(ctx, t)
+	deps, sender := newNotificationTemplateDeps(t)
 
 	preview, err := tenancyusecases.PreviewNotificationTemplate(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.NotificationTemplateInput{
@@ -237,7 +237,7 @@ func TestPreviewNotificationTemplateDoesNotSendOrSave(t *testing.T) {
 // 省略したフィールドは現在有効な文面を使う。
 func TestPreviewNotificationTemplateFallsBackToTheEffectiveTemplate(t *testing.T) {
 	ctx := context.Background()
-	deps, _ := newNotificationTemplateDeps(ctx, t)
+	deps, _ := newNotificationTemplateDeps(t)
 
 	preview, err := tenancyusecases.PreviewNotificationTemplate(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.NotificationTemplateInput{})
@@ -255,7 +255,7 @@ func TestPreviewNotificationTemplateFallsBackToTheEffectiveTemplate(t *testing.T
 //spec:covers EX-TENANCY-018-01: テスト通知を操作者本人にだけ送り、text と HTML を含む配送結果を返す。
 func TestSendTestNotificationGoesToTheActorOnly(t *testing.T) {
 	ctx := context.Background()
-	deps, sender := newNotificationTemplateDeps(ctx, t)
+	deps, sender := newNotificationTemplateDeps(t)
 
 	result, err := tenancyusecases.SendTestNotification(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{
@@ -291,7 +291,7 @@ func (d deliveryResult) Notify(context.Context, notificationports.Notification) 
 func TestSendTestNotificationEmitsEmailSentWithTheOutcome(t *testing.T) {
 	for _, delivered := range []bool{true, false} {
 		ctx := context.Background()
-		deps, _ := newNotificationTemplateDeps(ctx, t)
+		deps, _ := newNotificationTemplateDeps(t)
 		deps.Notifier = deliveryResult(delivered)
 		var events []spec.DomainEvent
 		deps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
@@ -321,7 +321,7 @@ func TestSendTestNotificationEmitsEmailSentWithTheOutcome(t *testing.T) {
 // (extension at 4): 操作者が検証済みアドレスを持たなければ拒否する。
 func TestSendTestNotificationRequiresAnActorAddress(t *testing.T) {
 	ctx := context.Background()
-	deps, sender := newNotificationTemplateDeps(ctx, t)
+	deps, sender := newNotificationTemplateDeps(t)
 
 	_, err := tenancyusecases.SendTestNotification(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", tenancyusecases.TestNotificationActor{DisplayName: "operator"}, time.Now())
@@ -336,7 +336,7 @@ func TestSendTestNotificationRequiresAnActorAddress(t *testing.T) {
 // テスト送信は保存済み上書きを使う (編集中の文面ではなく「今届く文面」を確認する)。
 func TestSendTestNotificationUsesTheStoredOverride(t *testing.T) {
 	ctx := context.Background()
-	deps, sender := newNotificationTemplateDeps(ctx, t)
+	deps, sender := newNotificationTemplateDeps(t)
 	now := time.Date(2026, 7, 25, 9, 0, 0, 0, time.UTC)
 	if _, err := tenancyusecases.UpdateNotificationTemplate(ctx, deps, notificationTenantID,
 		notificationports.TemplateKeyPasswordReset, "ja", validTemplateInput(), now); err != nil {
@@ -365,7 +365,7 @@ func TestSendTestNotificationUsesTheStoredOverride(t *testing.T) {
 func TestTenantNotificationSourceResolvesTenantSettings(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
-	tenants := db_memory.NewTenantRepository()
+	tenants := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	locale := "ja"
 	if err := tenants.Save(ctx, &tenancydomain.Tenant{
 		ID: notificationTenantID, Realm: "acme", DisplayName: "Acme Inc.", DefaultLocale: &locale,
@@ -373,14 +373,14 @@ func TestTenantNotificationSourceResolvesTenantSettings(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	branding := db_memory.NewTenantBrandingRepository()
+	branding := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
 	if err := branding.Save(ctx, &tenancydomain.TenantBranding{
 		TenantID: notificationTenantID, ProductName: "Acme ID", CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	source := tenancyusecases.TenantNotificationSource{
-		TenantRepo: tenants, BrandingRepo: branding, TemplateRepo: db_memory.NewNotificationTemplateRepository(),
+		TenantRepo: tenants, BrandingRepo: branding, TemplateRepo: &dbpg.NotificationTemplateRepository{Pool: rows.DB(t)},
 	}
 
 	settings, err := source.NotificationSettings(ctx, notificationTenantID)
@@ -398,7 +398,7 @@ func TestTenantNotificationSourceResolvesTenantSettings(t *testing.T) {
 	}
 
 	// 未知テナントでも通知は止めない (空の設定を返し、呼び出し側が既定へ落とす)。
-	empty, err := source.NotificationSettings(ctx, "missing-tenant")
+	empty, err := source.NotificationSettings(ctx, "10000000-0000-4000-8000-000000000099")
 	if err != nil {
 		t.Fatal(err)
 	}

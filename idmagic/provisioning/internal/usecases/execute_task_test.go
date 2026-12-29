@@ -8,7 +8,8 @@ import (
 	"testing"
 	"time"
 
-	memory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
@@ -95,10 +96,11 @@ type memberPatch struct {
 
 var _ provisioningports.ProvisioningTargetClient = (*fakeTargetClient)(nil)
 
-func newExecuteTaskDeps(client provisioningports.ProvisioningTargetClient, attrSource provisioningports.AttributeSource) (provisioningusecases.ExecuteTaskDeps, *memory.ProvisioningConnectionRepository, *memory.ProvisioningTaskRepository, *memory.RemoteResourceLinkRepository) {
-	taskRepo := memory.NewProvisioningTaskRepository()
-	linkRepo := memory.NewRemoteResourceLinkRepository()
-	connRepo := memory.NewProvisioningConnectionRepository(taskRepo, linkRepo)
+func newExecuteTaskDeps(t *testing.T, client provisioningports.ProvisioningTargetClient, attrSource provisioningports.AttributeSource) (provisioningusecases.ExecuteTaskDeps, provisioningports.ProvisioningConnectionRepository, provisioningports.ProvisioningTaskRepository, provisioningports.RemoteResourceLinkRepository) {
+	t.Helper()
+	taskRepo := stores(t).TaskRepo
+	linkRepo := stores(t).RemoteLinkRepo
+	connRepo := stores(t).ConnectionRepo
 	return provisioningusecases.ExecuteTaskDeps{
 		ConnectionRepo:  connRepo,
 		TaskRepo:        taskRepo,
@@ -110,15 +112,15 @@ func newExecuteTaskDeps(client provisioningports.ProvisioningTargetClient, attrS
 	}, connRepo, taskRepo, linkRepo
 }
 
-func setupConnectionAndTask(t *testing.T, connRepo *memory.ProvisioningConnectionRepository, taskRepo *memory.ProvisioningTaskRepository, op provisioningdomain.ProvisioningOperation) *provisioningdomain.ProvisioningTask {
+func setupConnectionAndTask(t *testing.T, connRepo provisioningports.ProvisioningConnectionRepository, taskRepo provisioningports.ProvisioningTaskRepository, op provisioningdomain.ProvisioningOperation) *provisioningdomain.ProvisioningTask {
 	t.Helper()
 	ctx := context.Background()
-	conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	if err := connRepo.Register(ctx, conn, "secret"); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
 	d := &provisioningdomain.ProvisioningTask{
-		ID: "task-1", TenantID: "tenant-a", ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
+		ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
 		SourceVersion: 1, Operation: op, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
 	if _, err := taskRepo.Save(ctx, d); err != nil {
@@ -130,20 +132,20 @@ func setupConnectionAndTask(t *testing.T, connRepo *memory.ProvisioningConnectio
 func TestExecuteTask_Create_NewLinkOnSuccess(t *testing.T) {
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.createCalls != 1 {
 		t.Errorf("createCalls = %d, want 1", client.createCalls)
 	}
-	link, err := linkRepo.Find(context.Background(), "app-1", provisioningdomain.SourceTypeUser, "user-1")
+	link, err := linkRepo.Find(context.Background(), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if err != nil || link == nil || link.RemoteID != "remote-1" {
 		t.Fatalf("Find() link = %+v, err=%v, want remote_id=remote-1", link, err)
 	}
-	got, _ := taskRepo.Find(context.Background(), "tenant-a", d.ID)
+	got, _ := taskRepo.Find(context.Background(), rows.ID("tenant-a"), d.ID)
 	if got.Status != provisioningdomain.TaskSucceeded {
 		t.Errorf("task.Status = %v, want succeeded", got.Status)
 	}
@@ -153,16 +155,16 @@ func TestExecuteTask_Create_NewLinkOnSuccess(t *testing.T) {
 func TestExecuteTask_Create_ConflictAdoptsExistingViaSearch(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: &provisioningports.ConflictError{Detail: "exists"}, searchRemoteID: "remote-existing", searchFound: true}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.searchCalls != 1 {
 		t.Errorf("searchCalls = %d, want 1 (409 should trigger adoption search)", client.searchCalls)
 	}
-	link, _ := linkRepo.Find(context.Background(), "app-1", provisioningdomain.SourceTypeUser, "user-1")
+	link, _ := linkRepo.Find(context.Background(), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if link == nil || link.RemoteID != "remote-existing" {
 		t.Fatalf("link = %+v, want remote_id=remote-existing (adopted)", link)
 	}
@@ -171,13 +173,13 @@ func TestExecuteTask_Create_ConflictAdoptsExistingViaSearch(t *testing.T) {
 func TestExecuteTask_Update_UsesExistingLinkRemoteID(t *testing.T) {
 	client := &fakeTargetClient{}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationUpdate)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-existing", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-existing", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.updateCalls != 1 {
@@ -189,19 +191,19 @@ func TestExecuteTask_Update_UsesExistingLinkRemoteID(t *testing.T) {
 func TestExecuteTask_Update_RecreatesOn404(t *testing.T) {
 	client := &fakeTargetClient{updateErr: &provisioningports.NotFoundError{}, createUserID: "remote-new"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationUpdate)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-gone", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-gone", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.createCalls != 1 {
 		t.Errorf("createCalls = %d, want 1 (404 on update should recreate)", client.createCalls)
 	}
-	got, _ := linkRepo.Find(context.Background(), "app-1", provisioningdomain.SourceTypeUser, "user-1")
+	got, _ := linkRepo.Find(context.Background(), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
 	if got.RemoteID != "remote-new" {
 		t.Errorf("link.RemoteID = %q, want remote-new", got.RemoteID)
 	}
@@ -210,16 +212,16 @@ func TestExecuteTask_Update_RecreatesOn404(t *testing.T) {
 func TestExecuteTask_Delete_NoLinkIsIdempotentSuccess(t *testing.T) {
 	client := &fakeTargetClient{}
 	attrSource := &fakeAttributeSource{exists: false}
-	deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDelete)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.deleteCalls != 0 {
 		t.Errorf("deleteCalls = %d, want 0 (nothing to delete, no link)", client.deleteCalls)
 	}
-	got, _ := taskRepo.Find(context.Background(), "tenant-a", d.ID)
+	got, _ := taskRepo.Find(context.Background(), rows.ID("tenant-a"), d.ID)
 	if got.Status != provisioningdomain.TaskSucceeded {
 		t.Errorf("task.Status = %v, want succeeded", got.Status)
 	}
@@ -227,13 +229,13 @@ func TestExecuteTask_Delete_NoLinkIsIdempotentSuccess(t *testing.T) {
 
 func TestExecuteTask_Delete_CallsDeleteWhenLinkExists(t *testing.T) {
 	client := &fakeTargetClient{}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, &fakeAttributeSource{})
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, &fakeAttributeSource{})
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDelete)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-1", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-1", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.deleteCalls != 1 {
@@ -244,13 +246,13 @@ func TestExecuteTask_Delete_CallsDeleteWhenLinkExists(t *testing.T) {
 func TestExecuteTask_Deactivate_UsesUpdatePathWithResolvedAttributes(t *testing.T) {
 	client := &fakeTargetClient{}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"active": false}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDeactivate)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-1", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-1", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.updateCalls != 1 {
@@ -265,14 +267,14 @@ func TestExecuteTask_Deactivate_UsesUpdatePathWithResolvedAttributes(t *testing.
 func TestExecuteTask_RetryableErrorPropagatesWithoutChangingStatus(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: &provisioningports.RetryableError{StatusCode: 503}}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 
-	_, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now())
+	_, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now())
 	if err == nil {
 		t.Fatal("ExecuteTask() should propagate a retryable error, got nil")
 	}
-	got, _ := taskRepo.Find(context.Background(), "tenant-a", d.ID)
+	got, _ := taskRepo.Find(context.Background(), rows.ID("tenant-a"), d.ID)
 	if got.Status != provisioningdomain.TaskInFlight {
 		t.Errorf("task.Status = %v, want in_flight (unchanged; Jobs owns retry state)", got.Status)
 	}
@@ -288,7 +290,7 @@ func TestExecuteTask_RetryableErrorPropagatesWithoutChangingStatus(t *testing.T)
 func TestExecuteGroupTask_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 	groupAttrs := func() map[string]any {
 		return map[string]any{
-			"id":          "group-eng",
+			"id":          rows.ID("group-eng"),
 			"name":        "engineering",
 			"description": "The engineering group",
 			"email":       "engineering@example.com",
@@ -310,22 +312,22 @@ func TestExecuteGroupTask_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 		{
 			name:   "選んだ属性を Group が持たないときは名前へ落ちる",
 			source: provisioningdomain.GroupDisplayNameSourceEmail,
-			attrs:  map[string]any{"id": "group-eng", "name": "engineering"},
+			attrs:  map[string]any{"id": rows.ID("group-eng"), "name": "engineering"},
 			want:   "engineering",
 		},
 		{
 			name:   "選んだ属性が空のときも名前へ落ちる",
 			source: provisioningdomain.GroupDisplayNameSourceDescription,
-			attrs:  map[string]any{"id": "group-eng", "name": "engineering", "description": ""},
+			attrs:  map[string]any{"id": rows.ID("group-eng"), "name": "engineering", "description": ""},
 			want:   "engineering",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &fakeTargetClient{createGroupID: "remote-group-1"}
-			deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, &fakeAttributeSource{attrs: tc.attrs, exists: true})
+			deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, &fakeAttributeSource{attrs: tc.attrs, exists: true})
 			ctx := context.Background()
 
-			conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+			conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 			conn.FeatureFlags.PushGroups = true
 			conn.GroupPush = &provisioningdomain.GroupPushConfig{
 				Selection: provisioningdomain.GroupSelectionAssignedGroups, DisplayNameSource: tc.source,
@@ -334,8 +336,8 @@ func TestExecuteGroupTask_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 				t.Fatalf("Register() error = %v", err)
 			}
 			task := &provisioningdomain.ProvisioningTask{
-				ID: "task-group-1", TenantID: "tenant-a", ConnectionID: "app-1",
-				SourceType: provisioningdomain.SourceTypeGroup, SourceID: "group-eng", SourceVersion: 1,
+				ID: rows.ID("task-group-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"),
+				SourceType: provisioningdomain.SourceTypeGroup, SourceID: rows.ID("group-eng"), SourceVersion: 1,
 				Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight,
 				CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
@@ -343,7 +345,7 @@ func TestExecuteGroupTask_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 				t.Fatalf("Save() error = %v", err)
 			}
 
-			if _, err := provisioningusecases.ExecuteTask(ctx, deps, "tenant-a", task.ID, time.Now()); err != nil {
+			if _, err := provisioningusecases.ExecuteTask(ctx, deps, rows.ID("tenant-a"), task.ID, time.Now()); err != nil {
 				t.Fatalf("ExecuteTask() error = %v", err)
 			}
 			if got := client.lastCreateGroupAttrs["display_name"]; got != tc.want {
@@ -360,21 +362,21 @@ func TestExecuteGroupTask_DisplayNameFollowsTheConfiguredSource(t *testing.T) {
 func TestExecuteTask_DeactivateSendsInactiveEvenWhenTheUserIsActive(t *testing.T) {
 	client := &fakeTargetClient{}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice", "active": true}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDeactivate)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-1", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-1", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 	now := time.Date(2026, 9, 24, 9, 0, 0, 0, time.UTC)
 
-	event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, now)
+	event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, now)
 	if err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	if client.updateCalls != 1 || client.lastUpdateAttrs["active"] != false {
 		t.Fatalf("updateCalls = %d, active sent = %v; want one update with active=false", client.updateCalls, client.lastUpdateAttrs["active"])
 	}
-	want := &provisioningdomain.UserDeprovisioned{At: now, TenantID: "tenant-a", ConnectionID: "app-1", TaskID: d.ID, UserID: "user-1", Action: provisioningdomain.DeprovisionDeactivate}
+	want := &provisioningdomain.UserDeprovisioned{At: now, TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), TaskID: d.ID, UserID: rows.ID("user-1"), Action: provisioningdomain.DeprovisionDeactivate}
 	if got, ok := event.(*provisioningdomain.UserDeprovisioned); !ok || *got != *want {
 		t.Fatalf("event = %+v, want %+v", event, want)
 	}
@@ -384,14 +386,14 @@ func TestExecuteTask_DeactivateSendsInactiveEvenWhenTheUserIsActive(t *testing.T
 func TestExecuteTask_DeactivateWithoutARemoteUserSendsNothing(t *testing.T) {
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice", "active": true}, exists: true}
-	deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDeactivate)
 
-	event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now())
+	event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now())
 	if err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
-	got, _ := taskRepo.Find(context.Background(), "tenant-a", d.ID)
+	got, _ := taskRepo.Find(context.Background(), rows.ID("tenant-a"), d.ID)
 	if client.createCalls+client.updateCalls != 0 || event != nil || got.Status != provisioningdomain.TaskSucceeded {
 		t.Fatalf("create=%d update=%d event=%v status=%v; want nothing sent, no event, succeeded",
 			client.createCalls, client.updateCalls, event, got.Status)
@@ -403,40 +405,40 @@ func TestExecuteTask_ReturnsTheTransitionEventOfTheSucceededOperation(t *testing
 	now := time.Date(2026, 9, 24, 9, 0, 0, 0, time.UTC)
 	t.Run("user create", func(t *testing.T) {
 		client := &fakeTargetClient{createUserID: "remote-1"}
-		deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true})
+		deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true})
 		d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
-		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, now)
-		want := &provisioningdomain.UserProvisioned{At: now, TenantID: "tenant-a", ConnectionID: "app-1", TaskID: d.ID, UserID: "user-1", RemoteID: "remote-1"}
+		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, now)
+		want := &provisioningdomain.UserProvisioned{At: now, TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), TaskID: d.ID, UserID: rows.ID("user-1"), RemoteID: "remote-1"}
 		if got, ok := event.(*provisioningdomain.UserProvisioned); err != nil || !ok || *got != *want {
 			t.Fatalf("ExecuteTask() = %+v, %v; want %+v", event, err, want)
 		}
 	})
 	t.Run("user delete", func(t *testing.T) {
 		client := &fakeTargetClient{}
-		deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, &fakeAttributeSource{})
+		deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, &fakeAttributeSource{})
 		d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDelete)
-		link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-		_ = link.ApplySync(0, "remote-1", "user-1", nil, now)
+		link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+		_ = link.ApplySync(0, "remote-1", rows.ID("user-1"), nil, now)
 		_ = linkRepo.Upsert(context.Background(), link)
-		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, now)
-		want := &provisioningdomain.UserDeprovisioned{At: now, TenantID: "tenant-a", ConnectionID: "app-1", TaskID: d.ID, UserID: "user-1", Action: provisioningdomain.DeprovisionDelete}
+		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, now)
+		want := &provisioningdomain.UserDeprovisioned{At: now, TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), TaskID: d.ID, UserID: rows.ID("user-1"), Action: provisioningdomain.DeprovisionDelete}
 		if got, ok := event.(*provisioningdomain.UserDeprovisioned); err != nil || !ok || *got != *want {
 			t.Fatalf("ExecuteTask() = %+v, %v; want %+v", event, err, want)
 		}
 	})
 	t.Run("group create", func(t *testing.T) {
 		client := &fakeTargetClient{createGroupID: "remote-group-1"}
-		deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, &fakeAttributeSource{attrs: map[string]any{"name": "engineers"}, exists: true})
+		deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, &fakeAttributeSource{attrs: map[string]any{"name": "engineers"}, exists: true})
 		d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
-		d.SourceType, d.SourceID = provisioningdomain.SourceTypeGroup, "group-1"
+		d.ID, d.SourceType, d.SourceID = rows.ID("group-create-task"), provisioningdomain.SourceTypeGroup, rows.ID("group-1")
 		if _, err := taskRepo.Save(context.Background(), d); err != nil {
 			t.Fatal(err)
 		}
-		conn, _ := connRepo.Find(context.Background(), "tenant-a", "app-1")
+		conn, _ := connRepo.Find(context.Background(), rows.ID("tenant-a"), rows.ID("app-1"))
 		conn.GroupPush = &provisioningdomain.GroupPushConfig{}
 		_ = connRepo.Update(context.Background(), conn, nil)
-		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, now)
-		want := &provisioningdomain.GroupPushed{At: now, TenantID: "tenant-a", ConnectionID: "app-1", TaskID: d.ID, GroupID: "group-1", RemoteID: "remote-group-1"}
+		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, now)
+		want := &provisioningdomain.GroupPushed{At: now, TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), TaskID: d.ID, GroupID: rows.ID("group-1"), RemoteID: "remote-group-1"}
 		if got, ok := event.(*provisioningdomain.GroupPushed); err != nil || !ok || *got != *want {
 			t.Fatalf("ExecuteTask() = %+v, %v; want %+v", event, err, want)
 		}
@@ -447,18 +449,20 @@ func TestExecuteTask_ReturnsTheTransitionEventOfTheSucceededOperation(t *testing
 // プロビジョニングタスクは下流へ再送せず、遷移イベントも返さない。
 func TestExecuteTask_TerminalTaskIsNotSentAgain(t *testing.T) {
 	for _, status := range []provisioningdomain.ProvisioningTaskStatus{provisioningdomain.TaskSucceeded, provisioningdomain.TaskDeadLetter} {
-		client := &fakeTargetClient{createUserID: "remote-1"}
-		deps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true})
-		d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
-		if err := taskRepo.UpdateStatus(context.Background(), "tenant-a", d.ID, status, nil); err != nil {
-			t.Fatal(err)
-		}
-		event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now())
-		got, _ := taskRepo.Find(context.Background(), "tenant-a", d.ID)
-		if err != nil || event != nil || client.createCalls != 0 || got.Status != status {
-			t.Errorf("%s task: err=%v event=%v createCalls=%d status=%v; want nothing sent and status kept",
-				status, err, event, client.createCalls, got.Status)
-		}
+		t.Run(string(status), func(t *testing.T) {
+			client := &fakeTargetClient{createUserID: "remote-1"}
+			deps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true})
+			d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
+			if err := taskRepo.UpdateStatus(context.Background(), rows.ID("tenant-a"), d.ID, status, nil); err != nil {
+				t.Fatal(err)
+			}
+			event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now())
+			got, _ := taskRepo.Find(context.Background(), rows.ID("tenant-a"), d.ID)
+			if err != nil || event != nil || client.createCalls != 0 || got.Status != status {
+				t.Errorf("%s task: err=%v event=%v createCalls=%d status=%v; want nothing sent and status kept",
+					status, err, event, client.createCalls, got.Status)
+			}
+		})
 	}
 }
 
@@ -467,13 +471,13 @@ func TestExecuteTask_TerminalTaskIsNotSentAgain(t *testing.T) {
 func TestExecuteTask_DeactivateOfAUserGoneDownstreamDoesNotRecreateIt(t *testing.T) {
 	client := &fakeTargetClient{updateErr: &provisioningports.NotFoundError{}, createUserID: "remote-new"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice", "active": true}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDeactivate)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-gone", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-gone", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 
-	event, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now())
+	event, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now())
 	if err != nil || event != nil || client.createCalls != 0 {
 		t.Fatalf("ExecuteTask() = %v, %v with createCalls = %d; want no event, no error, no recreate", event, err, client.createCalls)
 	}
@@ -484,22 +488,22 @@ func TestExecuteTask_DeactivateOfAUserGoneDownstreamDoesNotRecreateIt(t *testing
 func TestExecuteTask_RecordsTheDownstreamActiveStateOnTheLink(t *testing.T) {
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice", "active": true}, exists: true}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, attrSource)
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, attrSource)
 	ctx := context.Background()
 
 	created := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
-	if _, err := provisioningusecases.ExecuteTask(ctx, deps, "tenant-a", created.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(ctx, deps, rows.ID("tenant-a"), created.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask(create) error = %v", err)
 	}
-	if link, _ := linkRepo.Find(ctx, "app-1", provisioningdomain.SourceTypeUser, "user-1"); link == nil || !link.Active {
+	if link, _ := linkRepo.Find(ctx, rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1")); link == nil || !link.Active {
 		t.Fatalf("link after create = %+v, want active", link)
 	}
 
 	deactivated := saveTask(t, taskRepo, provisioningdomain.OperationDeactivate, created.SourceVersion+1)
-	if _, err := provisioningusecases.ExecuteTask(ctx, deps, "tenant-a", deactivated.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(ctx, deps, rows.ID("tenant-a"), deactivated.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask(deactivate) error = %v", err)
 	}
-	if link, _ := linkRepo.Find(ctx, "app-1", provisioningdomain.SourceTypeUser, "user-1"); link == nil || link.Active {
+	if link, _ := linkRepo.Find(ctx, rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1")); link == nil || link.Active {
 		t.Fatalf("link after deactivate = %+v, want inactive", link)
 	}
 }
@@ -507,25 +511,25 @@ func TestExecuteTask_RecordsTheDownstreamActiveStateOnTheLink(t *testing.T) {
 // 削除を下流へ送ったら、リンクを消す。リンクなしが「下流に何もない」を表すので、残すとインクリメンタル同期が削除を作り続ける。
 func TestExecuteTask_DeleteRemovesTheLink(t *testing.T) {
 	client := &fakeTargetClient{}
-	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(client, &fakeAttributeSource{})
+	deps, connRepo, taskRepo, linkRepo := newExecuteTaskDeps(t, client, &fakeAttributeSource{})
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationDelete)
-	link := provisioningdomain.NewRemoteResourceLink("app-1", "tenant-a", provisioningdomain.SourceTypeUser, "user-1")
-	_ = link.ApplySync(0, "remote-1", "user-1", nil, time.Now())
+	link := provisioningdomain.NewRemoteResourceLink(rows.ID("app-1"), rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"))
+	_ = link.ApplySync(0, "remote-1", rows.ID("user-1"), nil, time.Now())
 	_ = linkRepo.Upsert(context.Background(), link)
 
-	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, "tenant-a", d.ID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(context.Background(), deps, rows.ID("tenant-a"), d.ID, time.Now()); err != nil {
 		t.Fatalf("ExecuteTask() error = %v", err)
 	}
-	if got, _ := linkRepo.Find(context.Background(), "app-1", provisioningdomain.SourceTypeUser, "user-1"); got != nil {
+	if got, _ := linkRepo.Find(context.Background(), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1")); got != nil {
 		t.Fatalf("link after delete = %+v, want removed", got)
 	}
 }
 
 // saveTask は setupConnectionAndTask が登録した接続へ、同じ User の次のタスクを足す。
-func saveTask(t *testing.T, taskRepo *memory.ProvisioningTaskRepository, op provisioningdomain.ProvisioningOperation, version int64) *provisioningdomain.ProvisioningTask {
+func saveTask(t *testing.T, taskRepo provisioningports.ProvisioningTaskRepository, op provisioningdomain.ProvisioningOperation, version int64) *provisioningdomain.ProvisioningTask {
 	t.Helper()
 	d := &provisioningdomain.ProvisioningTask{
-		ID: fmt.Sprintf("task-%d", version), TenantID: "tenant-a", ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
+		ID: rows.ID(fmt.Sprintf("task-%d", version)), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
 		SourceVersion: version, Operation: op, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
 	if _, err := taskRepo.Save(context.Background(), d); err != nil {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
@@ -44,8 +46,8 @@ func subjectIdentifierEvent(jti string, subjectID map[string]any) *ssports.Verif
 //spec:covers EX-SHAREDSIGNALS-010-05: 解釈しない `format=email` を、解決できる識別子を同居させても拒否し、失効エポックを進めない。
 //spec:covers EX-SHAREDSIGNALS-010-06: どの Agent にも束縛先クライアントにも一致しない識別子を拒否し、失効エポックを進めない。
 func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
-	const agentID = "agent_1"
-	const boundClientID = "client_1"
+	agentID := rows.ID("agent_1")
+	boundClientID := rows.ID("client_1")
 
 	seed := func(t *testing.T, verified *ssports.VerifiedSecurityEvent) receiveTestDeps {
 		t.Helper()
@@ -53,6 +55,7 @@ func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
 		seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 		now := time.Now().UTC()
 		seedReceiveAgent(t, d, agentID)
+		ensureClient(t, receiveTestTenantID, boundClientID)
 		if _, err := d.agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
 			AgentID: agentID, ClientID: boundClientID, CreatedAt: now,
 		}); err != nil {
@@ -176,7 +179,7 @@ func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
 //spec:covers REQ-SHAREDSIGNALS-010: 両方の表現を検査して解決後に照合し、不正な主体を補わず、拒否時はどの Agent も失効させない。
 //spec:covers RFC9493-SUBID-FORMAT, RFC9493-SUBID-ISS-SUB: 取り出し口によらず形式と trusted_issuer を検査する。
 func TestReceiveSecurityEventTopLevelSubject(t *testing.T) {
-	const agentID, otherAgentID, clientID = "agent_1", "agent_2", "client_1"
+	agentID, otherAgentID, clientID := rows.ID("agent_1"), rows.ID(rows.ID("agent_2")), rows.ID(rows.ID("client_1"))
 	opaque := map[string]any{"format": "opaque", "id": agentID}
 	native := map[string]any{"subject_type": "Agent", "tenant_id": receiveTestTenantID, "principal_id": agentID}
 	cases := []struct {
@@ -227,6 +230,7 @@ func TestReceiveSecurityEventTopLevelSubject(t *testing.T) {
 			seedReceiveAgent(t, d, agentID)
 			seedReceiveAgent(t, d, otherAgentID)
 			now := time.Now().UTC()
+			ensureClient(t, receiveTestTenantID, clientID)
 			if _, err := d.agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: clientID, CreatedAt: now}); err != nil {
 				t.Fatal(err)
 			}

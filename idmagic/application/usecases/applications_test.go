@@ -6,22 +6,25 @@ import (
 	"context"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appmemory "github.com/ambi/idmagic/idmagic/application/internal/db_memory"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 func tenantContext() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, "https://idp.example", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("acme")}, "https://idp.example", "")
 }
 
-func newDeps() (appusecases.ApplicationDeps, appusecases.AssignmentDeps) {
-	apps := appmemory.NewApplicationRepository()
-	assignments := appmemory.NewApplicationAssignmentRepository()
+func newDeps(t *testing.T) (appusecases.ApplicationDeps, appusecases.AssignmentDeps) {
+	t.Helper()
+	t.Helper()
+	apps := appRepo(t)
+	assignments := assignmentRepo(t)
 	appDeps := appusecases.ApplicationDeps{Repo: apps, AssignmentRepo: assignments}
 	assignDeps := appusecases.AssignmentDeps{
 		Repo: apps, AssignmentRepo: assignments, SubjectDirectory: existingSubjectDirectoryFake{},
@@ -31,16 +34,16 @@ func newDeps() (appusecases.ApplicationDeps, appusecases.AssignmentDeps) {
 
 func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T) {
 	ctx := tenantContext()
-	appDeps, assignDeps := newDeps()
+	appDeps, assignDeps := newDeps(t)
 
 	app, err := appusecases.CreateApplication(ctx, appDeps, appusecases.CreateApplicationInput{
-		ActorUserID: "admin", Name: "Payroll", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"},
+		ActorUserID: rows.ID("admin"), Name: "Payroll", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"},
 	})
 	if err != nil {
 		t.Fatalf("create: %v", err)
 	}
 
-	userSubjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: "alice"}}
+	userSubjects := []appports.SubjectRef{{Type: appdomain.AssignmentSubjectUser, ID: rows.ID("alice")}}
 
 	// 未割当はポータルに出ない。
 	mine, err := appusecases.ListMyApplications(ctx, assignDeps, userSubjects)
@@ -53,7 +56,7 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 
 	// 割当後はポータルに出る。
 	if _, err := appusecases.AssignApplication(ctx, assignDeps, appusecases.AssignApplicationInput{
-		ActorUserID: "admin", ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice",
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"),
 	}); err != nil {
 		t.Fatalf("assign: %v", err)
 	}
@@ -64,7 +67,7 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 
 	// hidden 割当はポータルから消える。
 	if _, err := appusecases.AssignApplication(ctx, assignDeps, appusecases.AssignApplicationInput{
-		ActorUserID: "admin", ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "alice",
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID, SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("alice"),
 		Visibility: appdomain.AssignmentHidden,
 	}); err != nil {
 		t.Fatalf("assign hidden: %v", err)
@@ -77,16 +80,16 @@ func TestCreateAndListMyApplicationsRespectsAssignmentAndVisibility(t *testing.T
 
 func TestWeblinkRequiresLaunchURLAndRejectsProtocol(t *testing.T) {
 	ctx := tenantContext()
-	appDeps, _ := newDeps()
+	appDeps, _ := newDeps(t)
 
 	if _, err := appusecases.CreateApplication(ctx, appDeps, appusecases.CreateApplicationInput{
-		ActorUserID: "admin", Name: "Wiki", Kind: appdomain.ApplicationWeblink,
+		ActorUserID: rows.ID("admin"), Name: "Wiki", Kind: appdomain.ApplicationWeblink,
 	}); err == nil {
 		t.Fatal("weblink without launch_url must be rejected")
 	}
 
 	if _, err := appusecases.CreateApplication(ctx, appDeps, appusecases.CreateApplicationInput{
-		ActorUserID: "admin", Name: "Wiki", Kind: appdomain.ApplicationWeblink,
+		ActorUserID: rows.ID("admin"), Name: "Wiki", Kind: appdomain.ApplicationWeblink,
 		LaunchURL: "https://wiki.example",
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
 	}); err == nil {

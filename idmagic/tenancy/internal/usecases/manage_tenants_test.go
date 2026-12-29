@@ -5,16 +5,24 @@ package usecases
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 	"time"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
+	dbpg "github.com/ambi/idmagic/idmagic/tenancy/internal/db_postgres"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 //spec:covers EX-TENANCY-003-01, EX-TENANCY-003-03: default テナントを active で作成し、無効化を拒否して状態を変えない。
 func TestEnsureDefaultAndRejectDefaultDisable(t *testing.T) {
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
+	if err := repo.Discard(t.Context(), tenancydomain.DefaultTenantID); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC()
 	if err := EnsureDefault(context.Background(), repo, &recordingKeys{}, now); err != nil {
 		t.Fatal(err)
@@ -44,7 +52,7 @@ func TestEnsureDefaultAndRejectDefaultDisable(t *testing.T) {
 }
 
 func TestTenantLifecycle(t *testing.T) {
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	tenant, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +88,7 @@ func TestTenantLifecycle(t *testing.T) {
 //spec:covers EX-TENANCY-011-01, EX-TENANCY-011-02: endpoint style の切替を保存し、base domain が無い subdomain 指定は状態を変えず拒否する。
 func TestSetEndpointStyle(t *testing.T) {
 	ctx := context.Background()
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	tenant, err := Create(ctx, repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +114,7 @@ func TestSetEndpointStyle(t *testing.T) {
 
 //spec:covers EX-TENANCY-019-01: 管理者が保存したパスワードポリシー上書きを更新後のテナントへ反映する。
 func TestUpdateAppliesDisplayNameAndPolicyOverride(t *testing.T) {
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +162,7 @@ func TestUpdateRejectsWeakerPolicyOverride(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			repo := memory.NewTenantRepository()
+			repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 			created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 			if err != nil {
 				t.Fatal(err)
@@ -173,7 +181,7 @@ func TestUpdateRejectsWeakerPolicyOverride(t *testing.T) {
 //
 //spec:covers REQ-AUTHENTICATION-024: the override change time is recorded because expiry is
 func TestUpdateRecordsPasswordPolicyUpdatedAt(t *testing.T) {
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -213,7 +221,7 @@ func TestUpdateRecordsPasswordPolicyUpdatedAt(t *testing.T) {
 }
 
 func TestUpdatePreservesUnsetFields(t *testing.T) {
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -244,7 +252,7 @@ func TestUpdatePreservesUnsetFields(t *testing.T) {
 }
 
 func TestUpdateClearsOverrideWhenAllFieldsZero(t *testing.T) {
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
@@ -274,11 +282,11 @@ func TestUpdateClearsOverrideWhenAllFieldsZero(t *testing.T) {
 func TestUpdateDefaultLocale(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 7, 25, 0, 0, 0, 0, time.UTC)
-	newRepo := func(t *testing.T) *memory.TenantRepository {
+	newRepo := func(t *testing.T) *dbpg.TenantRepository {
 		t.Helper()
-		repo := memory.NewTenantRepository()
-		if err := repo.Save(ctx, &tenancydomain.Tenant{
-			ID: "tenant-a", Realm: "acme", DisplayName: "Acme Inc.",
+		repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
+		if err := repo.Save(t.Context(), &tenancydomain.Tenant{
+			ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.",
 			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatal(err)
@@ -289,7 +297,7 @@ func TestUpdateDefaultLocale(t *testing.T) {
 
 	t.Run("sets a supported locale", func(t *testing.T) {
 		repo := newRepo(t)
-		updated, err := Update(ctx, repo, "tenant-a",
+		updated, err := Update(ctx, repo, rows.ID("tenant-a"),
 			UpdateInput{DefaultLocale: locale("ja")}, PolicyFloor{}, now)
 		if err != nil {
 			t.Fatal(err)
@@ -301,11 +309,11 @@ func TestUpdateDefaultLocale(t *testing.T) {
 
 	t.Run("clears back to the system default", func(t *testing.T) {
 		repo := newRepo(t)
-		if _, err := Update(ctx, repo, "tenant-a",
+		if _, err := Update(ctx, repo, rows.ID("tenant-a"),
 			UpdateInput{DefaultLocale: locale("ja")}, PolicyFloor{}, now); err != nil {
 			t.Fatal(err)
 		}
-		updated, err := Update(ctx, repo, "tenant-a",
+		updated, err := Update(ctx, repo, rows.ID("tenant-a"),
 			UpdateInput{DefaultLocale: locale("")}, PolicyFloor{}, now)
 		if err != nil {
 			t.Fatal(err)
@@ -317,12 +325,12 @@ func TestUpdateDefaultLocale(t *testing.T) {
 
 	t.Run("rejects a locale with no bundled translation", func(t *testing.T) {
 		repo := newRepo(t)
-		_, err := Update(ctx, repo, "tenant-a",
+		_, err := Update(ctx, repo, rows.ID("tenant-a"),
 			UpdateInput{DefaultLocale: locale("fr")}, PolicyFloor{}, now)
 		if !errors.Is(err, ErrUnsupportedDefaultLocale) {
 			t.Fatalf("error = %v, want ErrUnsupportedDefaultLocale", err)
 		}
-		stored, err := repo.FindByID(ctx, "tenant-a")
+		stored, err := repo.FindByID(ctx, rows.ID("tenant-a"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -333,12 +341,12 @@ func TestUpdateDefaultLocale(t *testing.T) {
 
 	t.Run("omitting the field keeps the current value", func(t *testing.T) {
 		repo := newRepo(t)
-		if _, err := Update(ctx, repo, "tenant-a",
+		if _, err := Update(ctx, repo, rows.ID("tenant-a"),
 			UpdateInput{DefaultLocale: locale("ja")}, PolicyFloor{}, now); err != nil {
 			t.Fatal(err)
 		}
 		name := "Acme Corporation"
-		updated, err := Update(ctx, repo, "tenant-a",
+		updated, err := Update(ctx, repo, rows.ID("tenant-a"),
 			UpdateInput{DisplayName: &name}, PolicyFloor{}, now)
 		if err != nil {
 			t.Fatal(err)

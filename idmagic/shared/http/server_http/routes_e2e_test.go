@@ -22,6 +22,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 
@@ -144,22 +148,22 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	t.Helper()
 	totpSecret, requireMFA := opts.totpSecret, opts.requireMFA
 
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	mfaFactorRepo := authentication.NewMemoryModule(nil).MfaFactorRepo
-	mfaEnrollmentBypassRepo := authentication.NewMemoryModule(nil).MfaEnrollmentBypassRepo
-	passwordHistoryRepo := authentication.NewMemoryModule(nil).PasswordHistoryRepo
-	requestStore := oauth2.NewMemoryModule().RequestStore
-	codeStore := oauth2.NewMemoryModule().CodeStore
-	applicationRepo := application.NewMemoryModule().Repo
-	assignmentRepo := application.NewMemoryModule().AssignmentRepo
-	signInPolicyRepo := signinpolicy.NewMemoryModule().ApplicationRepo
-	defaultSignInPolicyRepo := signinpolicy.NewMemoryModule().DefaultRepo
+	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mfaFactorRepo := pgAuthn(t).MfaFactorRepo
+	mfaEnrollmentBypassRepo := pgAuthn(t).MfaEnrollmentBypassRepo
+	passwordHistoryRepo := pgAuthn(t).PasswordHistoryRepo
+	requestStore := oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore
+	codeStore := oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore
+	applicationRepo := appModule(t).Repo
+	assignmentRepo := appModule(t).AssignmentRepo
+	signInPolicyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).ApplicationRepo
+	defaultSignInPolicyRepo := signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo
 	hasher := testing_passwords.NewHasher()
 
 	secretHash := oauthdomain.HashClientSecret(demoClientSecret)
-	_ = clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
-		ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
+	mustSave(t, clientRepo.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ClientID: demoClientID, ClientSecretHash: &secretHash, ClientType: spec.ClientConfidential,
 		RedirectURIs: []string{demoRedirectURI},
 		GrantTypes: []spec.GrantType{
 			spec.GrantAuthorizationCode, spec.GrantRefreshToken,
@@ -172,7 +176,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		FapiProfile:              oauthdomain.FapiNone,
 		FirstParty:               opts.firstParty,
 		CreatedAt:                time.Now().UTC(),
-	})
+	}))
 
 	hash, err := hasher.Hash(demoPassword)
 	if err != nil {
@@ -180,17 +184,17 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	}
 	email := "alice@example.com"
 	now := time.Now().UTC()
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "user_alice", PreferredUsername: demoUsername, PasswordHash: hash,
+	mustSave(t, userRepo.Save(context.Background(), &userdomain.User{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user_alice"), PreferredUsername: demoUsername, PasswordHash: hash,
 		Email: &email, EmailVerified: true, MfaEnrolled: totpSecret != "",
 		CreatedAt: now, UpdatedAt: now,
-	})
-	if err := passwordHistoryRepo.Add(context.Background(), "user_alice", hash, now); err != nil {
+	}))
+	if err := passwordHistoryRepo.Add(context.Background(), rows.ID("user_alice"), hash, now); err != nil {
 		t.Fatalf("seed password history: %v", err)
 	}
 	if totpSecret != "" {
-		if err := mfaFactorRepo.Save(context.Background(), &totpdomain.MfaFactor{
-			UserID: "user_alice", Type: spec.MfaFactorTOTP, Secret: &totpSecret, CreatedAt: now,
+		if err := mfaFactorRepo.Save(testing_tenant.Default(context.Background()), &totpdomain.MfaFactor{
+			UserID: rows.ID("user_alice"), Type: spec.MfaFactorTOTP, Secret: &totpSecret, CreatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed mfa factor: %v", err)
 		}
@@ -207,24 +211,26 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 			if opts.expiredBypass {
 				bypassExpiresAt = now.Add(-time.Second)
 			}
-			if err := mfaEnrollmentBypassRepo.Save(context.Background(), &mfadomain.MfaEnrollmentBypass{
-				ID: "bypass-alice", TenantID: tenancydomain.DefaultTenantID, UserID: "user_alice", IssuedBy: "admin",
+			seedUserRow(t, rows.ID("admin"), "admin")
+			if err := mfaEnrollmentBypassRepo.Save(testing_tenant.Default(context.Background()), &mfadomain.MfaEnrollmentBypass{
+				ID: rows.ID("bypass-alice"), TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("user_alice"), IssuedBy: rows.ID("admin"),
 				IssuedAt: now.Add(-time.Minute), ExpiresAt: bypassExpiresAt,
 			}); err != nil {
 				t.Fatalf("seed enrollment bypass: %v", err)
 			}
 		}
 		if err := applicationRepo.Save(context.Background(), &appdomain.Application{
-			TenantID: tenancydomain.DefaultTenantID, ID: "app-demo", Name: "Demo App",
+			TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-demo"), Name: "Demo App",
 			Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 			Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: demoClientID},
 			CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed application: %v", err)
 		}
+		linkOIDCApplication(t, rows.ID("app-demo"), demoClientID)
 		if err := assignmentRepo.Save(context.Background(), &appdomain.ApplicationAssignment{
-			TenantID: tenancydomain.DefaultTenantID, ApplicationID: "app-demo",
-			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: "user_alice",
+			TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-demo"),
+			SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user_alice"),
 			Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed assignment: %v", err)
@@ -246,7 +252,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		}
 		if opts.appRules != nil {
 			if err := signInPolicyRepo.Save(context.Background(), &policydomain.AppSignInPolicy{
-				TenantID: tenancydomain.DefaultTenantID, ApplicationID: "app-demo", Rules: opts.appRules,
+				TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-demo"), Rules: opts.appRules,
 				CreatedAt: now, UpdatedAt: now,
 			}); err != nil {
 				t.Fatalf("seed application sign-in policy: %v", err)
@@ -254,39 +260,39 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		}
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+	sessionManager := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 	startupComplete := &atomic.Bool{}
 	startupComplete.Store(true)
 	shuttingDown := &atomic.Bool{}
 	authenticationModule := authentication.Module{
 		MfaEnrollmentBypassRepo: mfaEnrollmentBypassRepo,
-		TrustedDeviceRepo:       authentication.NewMemoryModule(nil).TrustedDeviceRepo,
+		TrustedDeviceRepo:       pgAuthn(t).TrustedDeviceRepo,
 		Now:                     opts.now,
 	}
 	if opts.recoveryCode {
-		recoveryCodes := authentication.NewMemoryModule(nil).RecoveryCodeRepo
-		if err := recoveryCodes.ReplaceAll(context.Background(), "user_alice", []*recoverydomain.RecoveryCode{{
-			UserID: "user_alice", CodeHash: "recovery-code-hash", GeneratedAt: time.Now().UTC(),
+		recoveryCodes := pgAuthn(t).RecoveryCodeRepo
+		if err := recoveryCodes.ReplaceAll(context.Background(), rows.ID("user_alice"), []*recoverydomain.RecoveryCode{{
+			UserID: rows.ID("user_alice"), CodeHash: "recovery-code-hash", GeneratedAt: time.Now().UTC(),
 		}}); err != nil {
 			t.Fatalf("seed recovery code: %v", err)
 		}
 		authenticationModule.RecoveryCodeRepo = recoveryCodes
 	}
 	if opts.signInRisk {
-		authenticationModule.SignInRiskRepo = authentication.NewMemoryModule(nil).SignInRiskRepo
+		authenticationModule.SignInRiskRepo = pgAuthn(t).SignInRiskRepo
 	}
 	if opts.leaked != nil {
-		authenticationModule.UserRiskRepo = authentication.NewMemoryModule(nil).UserRiskRepo
+		authenticationModule.UserRiskRepo = pgAuthn(t).UserRiskRepo
 		authenticationModule.BreachedPasswordChecker = opts.leaked
 	}
 	if opts.loginThrottle {
 		limit := sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900}
-		authenticationModule.LoginAttemptThrottle = authentication.NewMemoryModule(nil).NewLoginAttemptThrottle(
+		authenticationModule.LoginAttemptThrottle = pgAuthn(t).NewLoginAttemptThrottle(
 			sessionports.LoginThrottleConfigs{Account: limit, IP: limit})
 	}
 	e := echo.New()
@@ -294,12 +300,12 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 	deps := httpadapter.Deps{
 		Issuer:                 "http://test",
 		Emit:                   func(event spec.DomainEvent) { *events = append(*events, event) },
-		WebAuthnCredentialRepo: authentication.NewMemoryModule(nil).WebAuthnCredentialRepo,
+		WebAuthnCredentialRepo: pgAuthn(t).WebAuthnCredentialRepo,
 		TenantRepo:             seedTrustedDeviceTenant(t, opts.trustedDeviceMaxAgeSeconds),
 		StartupComplete:        startupComplete, ShuttingDown: shuttingDown, OAuth2: oauth2.Module{
-			ClientRepo: clientRepo, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore: requestStore, CodeStore: codeStore, PARStore: oauth2.NewMemoryModule().PARStore,
-			RefreshStore: oauth2.NewMemoryModule().RefreshStore, DeviceCodeStore: oauth2.NewMemoryModule().DeviceCodeStore,
+			ClientRepo: clientRepo, ConsentRepo: oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo,
+			RequestStore: requestStore, CodeStore: codeStore, PARStore: oauth2.NewPostgresModule(rows.Isolated(t)).PARStore,
+			RefreshStore: oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore, DeviceCodeStore: oauth2.NewPostgresModule(rows.Isolated(t)).DeviceCodeStore,
 		}, UserRepo: userRepo,
 		Authentication: authenticationModule,
 		MfaFactorRepo:  mfaFactorRepo, PasswordHistoryRepo: passwordHistoryRepo,
@@ -346,7 +352,7 @@ func emittedOf[E spec.DomainEvent](events *[]spec.DomainEvent) []E {
 // maxAgeSeconds が 0 なら信頼済みデバイスは無効のままになる。
 func seedTrustedDeviceTenant(t *testing.T, maxAgeSeconds int) tenantports.TenantRepository {
 	t.Helper()
-	repo := tenancy.NewMemoryModule().TenantRepo
+	repo := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	tenant := &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: "default", DisplayName: "Default",
 		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
@@ -654,7 +660,7 @@ func TestBrowserAuthorizationFlowRequiresTOTPWhenPolicyRequiresMFA(t *testing.T)
 	}
 	// 一方で、パスワードが正しく第二要素を求めたという事実は記録される。
 	issued := emittedOf[*authdomain.MfaChallengeIssued](events)
-	if len(issued) != 1 || issued[0].UserID != "user_alice" || issued[0].SessionID == "" ||
+	if len(issued) != 1 || issued[0].UserID != rows.ID("user_alice") || issued[0].SessionID == "" ||
 		!slices.Equal(issued[0].FactorTypes, []spec.MfaFactorType{spec.MfaFactorTOTP}) {
 		t.Fatalf("MfaChallengeIssued = %+v, want one for user_alice offering [totp]", issued)
 	}
@@ -1146,11 +1152,11 @@ func mustJSON(t *testing.T, value any) string {
 //spec:covers EX-SYSTEM-002-02: 初期化中とグレースフルドレイン中は生存確認が 200 healthy を維持し、受付可否または起動完了が 503 を返すこと。
 func TestHealthProbes(t *testing.T) {
 	t.Parallel()
-	clientRepo := oauth2.NewMemoryModule().ClientRepo
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	keyStore, _ := testing_keys.NewDefaultTenantKeyStore()
+	clientRepo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	keyStore, _ := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+	sessionManager := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 	hasher := testing_passwords.NewHasher()
 
 	startupComplete := &atomic.Bool{}

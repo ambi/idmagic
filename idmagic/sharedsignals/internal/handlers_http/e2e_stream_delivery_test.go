@@ -10,11 +10,12 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/sharedsignals"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	sharedsignalsmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	sharedsignalspush "github.com/ambi/idmagic/idmagic/sharedsignals/internal/push_http"
 	sharedsignalssign "github.com/ambi/idmagic/idmagic/sharedsignals/internal/sign_jose"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
@@ -40,21 +41,21 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 	defer receiver.Close()
 
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	streams, deliveries := sharedsignalsmemory.NewLinkedRepositories()
-	configs := sharedsignalsmemory.NewSsfTransmitterConfigRepository()
-	idm := idmanagement.NewMemoryModule()
+	stores := sharedsignals.NewPostgresModule(rows.Isolated(t))
+	streams, deliveries, configs := stores.StreamRepo, stores.DeliveryRepo, stores.TransmitterConfigRepo
+	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
 	idm.UserRepo = users
 	e := newSharedSignalsServer(t, sharedSignalsServer{
 		IdManagement: idm,
 		Module: sharedsignals.Module{
-			StreamRepo: streams, TransmitterConfigRepo: configs, ReceiverConfigRepo: sharedsignalsmemory.NewSsfReceiverConfigRepository(),
-			DeliveryRepo: deliveries, ReceivedEventRepo: sharedsignalsmemory.NewReceivedSecurityEventRepository(),
-			RevocationEpochRepo: sharedsignalsmemory.NewAgentRevocationEpochRepository(),
+			StreamRepo: streams, TransmitterConfigRepo: configs, ReceiverConfigRepo: stores.ReceiverConfigRepo,
+			DeliveryRepo: deliveries, ReceivedEventRepo: stores.ReceivedEventRepo,
+			RevocationEpochRepo: stores.RevocationEpochRepo,
 			// 受信側はループバックの試験サーバーなので、配送先の検査を除く。
 			CheckDeliveryEndpoint: func(context.Context, string) error { return nil },
 		},
@@ -75,7 +76,7 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 		t.Fatalf("stream=%+v err=%v", stream, err)
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +105,7 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 		t.Fatalf("deliveries=%+v err=%v", listed, err)
 	}
 	req := httptest.NewRequest(http.MethodGet, "/realms/default/api/admin/v1/shared-signals/streams/"+stream.ID+"/deliveries", http.NoBody)
-	req.Header.Set("X-Demo-Sub", "admin")
+	req.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	var body struct {

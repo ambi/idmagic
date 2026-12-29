@@ -1,6 +1,7 @@
 package verify_jose_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -14,6 +15,11 @@ import (
 	"testing"
 	"time"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	"github.com/ambi/idmagic/idmagic/sharedsignals"
+	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -21,16 +27,10 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/shared/testing_httprecord"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/sharedsignals/internal/verify_jose"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
-)
-
-const (
-	caepTenant = "tenant-caep"
-	caepStream = "stream-caep"
 )
 
 // caepTransmitter は CAEP の例の claims をテストの鍵で署名する送信側である。
@@ -78,7 +78,7 @@ func loadCAEPExamples(t *testing.T) testing_httprecord.Recording {
 
 type caepReceiver struct {
 	deps    ssusecases.ReceiveDeps
-	epochs  *ssmemory.UserRevocationEpochRepository
+	epochs  ssports.UserRevocationEpochRepository
 	ended   *[]string
 	events  *[]spec.DomainEvent
 	saved   *[]ssdomain.ReceivedSecurityEvent
@@ -88,7 +88,7 @@ type caepReceiver struct {
 
 // savingReceivedEvents は保存した受信の記録を観測できるようにする。
 type savingReceivedEvents struct {
-	*ssmemory.ReceivedSecurityEventRepository
+	ssports.ReceivedSecurityEventRepository
 	saved *[]ssdomain.ReceivedSecurityEvent
 }
 
@@ -100,6 +100,10 @@ func (s savingReceivedEvents) Save(ctx context.Context, event *ssdomain.Received
 // newCAEPReceiver は、例の iss を信頼し eventTypes を購読する受信側のストリームと、例の主体の識別子を持つ User を置く。
 func newCAEPReceiver(t *testing.T, transmitter caepTransmitter, example testing_httprecord.Exchange, eventTypes []ssdomain.CaepEventType, userIDs ...string) caepReceiver {
 	t.Helper()
+	// PostgreSQL の User の ID は UUID なので、例の主体の識別子（メールアドレスなど）を UUID へ置き換えてから署名する。
+	for _, id := range userIDs {
+		example.Request.Body = bytes.ReplaceAll(example.Request.Body, []byte(`"`+id+`"`), []byte(`"`+rows.ID(id)+`"`))
+	}
 	var claims struct {
 		Iss string `json:"iss"`
 		Aud any    `json:"aud"`
@@ -109,7 +113,9 @@ func newCAEPReceiver(t *testing.T, transmitter caepTransmitter, example testing_
 	}
 	audience, _ := claims.Aud.(string)
 	ctx := context.Background()
-	streams, configs := ssmemory.NewSsfStreamRepository(), ssmemory.NewSsfReceiverConfigRepository()
+	db := rows.DB(t)
+	stores := sharedsignals.NewPostgresModule(db)
+	streams, configs := stores.StreamRepo, stores.ReceiverConfigRepo
 	if err := streams.Save(ctx, &ssdomain.SsfStream{
 		ID: caepStream, TenantID: caepTenant, Direction: ssdomain.SsfStreamDirectionReceive,
 		EventTypes: eventTypes, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: time.Now().UTC(),
@@ -121,18 +127,18 @@ func newCAEPReceiver(t *testing.T, transmitter caepTransmitter, example testing_
 	}); err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(db).UserRepo
 	now := time.Now().UTC()
 	for _, id := range userIDs {
-		if err := users.Save(ctx, &userdomain.User{ID: id, TenantID: caepTenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := users.Save(ctx, &userdomain.User{ID: rows.ID(id), TenantID: caepTenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	r := caepReceiver{epochs: ssmemory.NewUserRevocationEpochRepository(), ended: &[]string{}, events: &[]spec.DomainEvent{}, saved: &[]ssdomain.ReceivedSecurityEvent{}, example: example}
+	r := caepReceiver{epochs: stores.UserRevocationEpochRepo, ended: &[]string{}, events: &[]spec.DomainEvent{}, saved: &[]ssdomain.ReceivedSecurityEvent{}, example: example}
 	r.deps = ssusecases.ReceiveDeps{
 		StreamRepo: streams, ReceiverConfigRepo: configs,
-		ReceivedEventRepo: savingReceivedEvents{ReceivedSecurityEventRepository: ssmemory.NewReceivedSecurityEventRepository(), saved: r.saved},
-		EpochRepo:         ssmemory.NewAgentRevocationEpochRepository(), AgentRepo: idmanagement.NewMemoryModule().AgentRepo,
+		ReceivedEventRepo: savingReceivedEvents{ReceivedSecurityEventRepository: stores.ReceivedEventRepo, saved: r.saved},
+		EpochRepo:         stores.RevocationEpochRepo, AgentRepo: idmanagement.NewPostgresModule(db).AgentRepo,
 		Users: users, UserEpochRepo: r.epochs,
 		EndUserSessions: func(_ context.Context, userID string) error { *r.ended = append(*r.ended, userID); return nil },
 		Verifier:        &verify_jose.Verifier{JWKResolver: tokens_jose.NewJWKResolver()},
@@ -156,7 +162,7 @@ func (r caepReceiver) assertNotReflected(t *testing.T, err error, userIDs ...str
 		t.Fatalf("%s: a rejected SET ended the sessions of %v", r.example.Name, *r.ended)
 	}
 	for _, id := range userIDs {
-		if epoch, _ := r.epochs.FindByUser(context.Background(), caepTenant, id); epoch != nil {
+		if epoch, _ := r.epochs.FindByUser(context.Background(), caepTenant, rows.ID(id)); epoch != nil {
 			t.Fatalf("%s: a rejected SET advanced the revocation epoch of %s", r.example.Name, id)
 		}
 	}
@@ -181,7 +187,7 @@ func (r caepReceiver) assertLeftUntouched(t *testing.T, err error, userIDs ...st
 		t.Fatalf("%s: ended the sessions of %v", r.example.Name, *r.ended)
 	}
 	for _, id := range userIDs {
-		if epoch, _ := r.epochs.FindByUser(context.Background(), caepTenant, id); epoch != nil {
+		if epoch, _ := r.epochs.FindByUser(context.Background(), caepTenant, rows.ID(id)); epoch != nil {
 			t.Fatalf("%s: advanced the revocation epoch of %s", r.example.Name, id)
 		}
 	}
@@ -225,10 +231,10 @@ func TestReceiveSecurityEvent_CAEPExamples(t *testing.T) {
 		if err := r.receive(t, transmitter); err != nil {
 			t.Fatalf("ReceiveSecurityEvent: %v", err)
 		}
-		if len(*r.ended) != 1 || (*r.ended)[0] != sessionSubject {
+		if len(*r.ended) != 1 || (*r.ended)[0] != rows.ID(sessionSubject) {
 			t.Fatalf("ended sessions = %v, want only %s", *r.ended, sessionSubject)
 		}
-		if epoch, _ := r.epochs.FindByUser(context.Background(), caepTenant, sessionSubject); epoch == nil || epoch.Reason != ssdomain.RevocationReasonInboundSecurityEvent {
+		if epoch, _ := r.epochs.FindByUser(context.Background(), caepTenant, rows.ID(sessionSubject)); epoch == nil || epoch.Reason != ssdomain.RevocationReasonInboundSecurityEvent {
 			t.Fatalf("epoch = %+v, want an InboundSecurityEvent revocation", epoch)
 		}
 	})
@@ -261,7 +267,7 @@ func TestReceiveSecurityEvent_CAEPExamples(t *testing.T) {
 			}
 			record := (*r.saved)[0]
 			if record.VerificationResult != ssdomain.SecurityEventVerificationAccepted || record.ReflectedAt != nil ||
-				record.Subject.SubjectType != ssdomain.SsfSubjectTypeUser || record.Subject.PrincipalID != "jane.smith@example.com" {
+				record.Subject.SubjectType != ssdomain.SsfSubjectTypeUser || record.Subject.PrincipalID != rows.ID("jane.smith@example.com") {
 				t.Fatalf("record = %+v, want an accepted record for jane.smith@example.com without reflected_at", record)
 			}
 		})
@@ -285,3 +291,10 @@ func TestReceiveSecurityEvent_CAEPExamples(t *testing.T) {
 		}
 	}
 }
+
+var (
+	caepTenant = rows.ID("tenant-a")
+	caepStream = rows.ID("stream-caep")
+)
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }

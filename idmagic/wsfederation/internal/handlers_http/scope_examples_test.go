@@ -17,15 +17,16 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
 
@@ -38,7 +39,7 @@ const (
 	wsfedScopeWtrealm   = "urn:idmagic:scoped-rp"
 	// wsfedScopeSeededRealm は、スコープのテストのサーバーが最初から持つ RP である。
 	wsfedScopeSeededRealm = "urn:idmagic:scope-seeded-rp"
-	wsfedScopeAdminID     = "admin-1"
+	wsfedScopeAdminID     = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a11"
 )
 
 func wsfedScopeRPBody() string {
@@ -65,24 +66,23 @@ type wsfedScopeServer struct {
 func newWsFedScopeServer(t *testing.T) *wsfedScopeServer {
 	t.Helper()
 	ctx := context.Background()
-	identity := idmanagement.NewMemoryModule()
+	identity := idmModule(t)
 	if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{protectedSourceAnchor()},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	for i, user := range []struct{ id, username, role string }{{wsfedScopeAdminID, "admin", "admin"}, {"user-1", "user", "user"}} {
+	for i, user := range []struct{ id, username, role string }{{wsfedScopeAdminID, "admin", "admin"}, {rows.ID("user-1"), "user", "user"}} {
 		guid := []string{"6f9619ff-8b86-d011-b42d-00c04fc964ff", "7a9619ff-8b86-d011-b42d-00c04fc964ff"}[i]
-		if err := identity.UserRepo.Save(ctx, &userdomain.User{
+		seedUser(t, identity.UserRepo, &userdomain.User{
 			ID: user.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: user.username, Roles: []string{user.role},
 			Lifecycle:  userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			Attributes: map[string]userdomain.AttributeValue{"object_guid": {Type: idmdomain.AttributeTypeString, String: &guid}},
-		}); err != nil {
-			t.Fatal(err)
-		}
+		})
 	}
-	module := wsfederation.NewMemoryModule()
+	module := wsfedStores(t)
 	if err := module.RPRepo.Save(ctx, &wsfeddomain.WsFedRelyingParty{
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		Wtrealm: wsfedScopeSeededRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{
 			Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", SourceAttribute: "user_id",
@@ -90,10 +90,10 @@ func newWsFedScopeServer(t *testing.T) *wsfedScopeServer {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	seedEntraRelyingParty(t, module.RPRepo)
+	seedEntraRelyingParty(t)
 	identities := testing_http.NewIdentities()
 	return &wsfedScopeServer{
-		e: newWsFedServer(wsfedServer{
+		e: newWsFedServer(t, wsfedServer{
 			WsFederation: module, UserRepo: identity.UserRepo, AttrSchemaRepo: identity.AttrSchemaRepo,
 			FederationSigner: devSigner(t), Identities: identities,
 		}),

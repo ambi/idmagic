@@ -20,7 +20,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// roleDefinitionServer は、ロールの定義を製品と同じメモリの保存先に置く管理 API である。
+// roleDefinitionServer は、ロールの定義を製品と同じPostgreSQL の保存先に置く管理 API である。
 type roleDefinitionServer struct {
 	echo   *echo.Echo
 	users  *pgstore.UserRepository

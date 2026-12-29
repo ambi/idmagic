@@ -16,7 +16,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
-const controlPlaneTargetTenant = "acme-control"
+const controlPlaneTargetTenant = "79a0c0c0-2f80-4b31-ad4d-a9eb3fb0d401"
 
 // controlPlaneToken は、system_admin の alice が amr と auth_time の認証で得たアクセストークンを返す。
 func controlPlaneToken(t *testing.T, f *tiFixture, amr []string, authenticatedAt time.Time) string {
@@ -44,9 +44,7 @@ func controlPlaneToken(t *testing.T, f *tiFixture, amr []string, authenticatedAt
 
 func seedControlPlaneTarget(t *testing.T, f *tiFixture) {
 	t.Helper()
-	if err := f.tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: controlPlaneTargetTenant, Realm: controlPlaneTargetTenant, Status: tenancydomain.TenantStatusActive,
-	}); err != nil {
+	if err := f.tenants.Save(t.Context(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: controlPlaneTargetTenant, Realm: controlPlaneTargetTenant, Status: tenancydomain.TenantStatusActive}); err != nil {
 		t.Fatal(err)
 	}
 }

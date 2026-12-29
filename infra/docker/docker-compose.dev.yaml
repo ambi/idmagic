@@ -91,7 +91,6 @@ services:
       WEBAUTHN_RP_ID: localhost
       WEBAUTHN_RP_ORIGINS: http://localhost:8080
       WEBAUTHN_RP_DISPLAY_NAME: IdMagic Local
-      PERSISTENCE: postgres
       # 秘密鍵は signing_keys.private_jwk に平文で入る。ローカル開発なので
       # 選ぶが、選んだことを書き残す (REQ-SIGNINGKEYS-012)。
       KEY_PROVIDER: local
@@ -141,7 +140,6 @@ services:
     environment:
       # 失効を外部へ伝える SET の iss に使うので、api と同じ値にする。
       ISSUER: http://localhost:8080
-      PERSISTENCE: postgres
       KEY_PROVIDER: local
       # DEK も永続化されるので、マスター鍵をプロセスの外に置く (REQ-DATAKEYS-011)。
       # api と worker が同じ鍵を読む。リポジトリにある開発専用の鍵である。

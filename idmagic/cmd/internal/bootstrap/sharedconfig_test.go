@@ -1,14 +1,13 @@
 package bootstrap
 
 import (
-	"context"
 	"strings"
 	"testing"
 )
 
-func TestLoadSharedConfigPostgresRequiresDatabaseURL(t *testing.T) {
+func TestLoadSharedConfigRequiresDatabaseURL(t *testing.T) {
 	t.Parallel()
-	l := NewConfigLoader(stubEnv(map[string]string{"PERSISTENCE": "postgres"}))
+	l := NewConfigLoader(stubEnv(map[string]string{}))
 	LoadSharedConfig(l)
 	err := l.Err()
 	if err == nil || !strings.Contains(err.Error(), "DATABASE_URL") {
@@ -16,28 +15,20 @@ func TestLoadSharedConfigPostgresRequiresDatabaseURL(t *testing.T) {
 	}
 }
 
-// TestLoadSharedConfigPostgresRequiresExplicitKeyProvider covers
+// TestLoadSharedConfigRequiresExplicitKeyProvider covers
 // 未指定を既定として通すと、秘密鍵がバックアップに入る構成が誰も選ばないまま
 // 成立する。
 //
 //spec:covers REQ-SIGNINGKEYS-012: 鍵素材が永続化される配備では鍵の保管先を運用者が選ぶ。
-func TestLoadSharedConfigPostgresRequiresExplicitKeyProvider(t *testing.T) {
+func TestLoadSharedConfigRequiresExplicitKeyProvider(t *testing.T) {
 	t.Parallel()
 	l := NewConfigLoader(stubEnv(map[string]string{
-		"PERSISTENCE": "postgres", "DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic",
+		"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic",
 	}))
 	LoadSharedConfig(l)
 	err := l.Err()
 	if err == nil || !strings.Contains(err.Error(), "KEY_PROVIDER") {
 		t.Fatalf("err=%v, want a KEY_PROVIDER required error", err)
-	}
-}
-
-func TestLoadSharedConfigMemoryDoesNotRequireDatabaseURL(t *testing.T) {
-	t.Parallel()
-	cfg := loadSharedConfigOrFatal(t, map[string]string{})
-	if cfg.Persistence != "memory" {
-		t.Fatalf("Persistence = %q, want default memory", cfg.Persistence)
 	}
 }
 
@@ -59,23 +50,12 @@ func TestLoadSharedConfigReadsIssuer(t *testing.T) {
 
 // 失効の反応器は Dependencies.Issuer で SET に署名する。Assemble が写し忘れると、worker は空の iss で署名に失敗する。
 func TestAssembleHandsTheIssuerToTheDependencies(t *testing.T) {
-	cfg := loadSharedConfigOrFatal(t, map[string]string{"ISSUER": "https://idp.example"})
-	deps, err := Assemble(context.Background(), cfg)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer deps.Close()
-	if deps.Issuer != "https://idp.example" {
-		t.Fatalf("Dependencies.Issuer = %q, want https://idp.example", deps.Issuer)
-	}
-}
-
-func TestLoadSharedConfigRejectsUnknownPersistence(t *testing.T) {
-	t.Parallel()
-	l := NewConfigLoader(stubEnv(map[string]string{"PERSISTENCE": "sqlite"}))
-	LoadSharedConfig(l)
-	if err := l.Err(); err == nil || !strings.Contains(err.Error(), "PERSISTENCE") {
-		t.Fatalf("err=%v, want unsupported PERSISTENCE error", err)
+	if deps.Issuer != "http://idp.test" {
+		t.Fatalf("Dependencies.Issuer = %q, want http://idp.test", deps.Issuer)
 	}
 }
 
@@ -180,7 +160,7 @@ func TestLoadSharedConfigOpenBaoDataKeyPrefix(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			env := map[string]string{"DATA_KEY_PROVIDER": "openbao", "OPENBAO_ADDR": "https://openbao.internal:8200", "OPENBAO_TOKEN": "token"}
+			env := withRequiredSettings(map[string]string{"DATA_KEY_PROVIDER": "openbao", "OPENBAO_ADDR": "https://openbao.internal:8200", "OPENBAO_TOKEN": "token"})
 			if tc.prefix != "" {
 				env["OPENBAO_DATA_KEY_PREFIX"] = tc.prefix
 			}
@@ -207,7 +187,6 @@ func TestLoadSharedConfigOpenBaoDataKeyPrefix(t *testing.T) {
 func TestLoadSharedConfigReportsEveryUnrelatedProblemTogether(t *testing.T) {
 	t.Parallel()
 	l := NewConfigLoader(stubEnv(map[string]string{
-		"PERSISTENCE":  "postgres",
 		"KEY_PROVIDER": "vault",
 		"EMAIL_SENDER": "smtp",
 	}))
@@ -226,7 +205,6 @@ func TestLoadSharedConfigReportsEveryUnrelatedProblemTogether(t *testing.T) {
 func TestLoadSharedConfigSecretsAreRedactedInLoaderErrors(t *testing.T) {
 	t.Parallel()
 	l := NewConfigLoader(stubEnv(map[string]string{
-		"PERSISTENCE":             "postgres",
 		"KEY_PROVIDER":            "local",
 		"DATA_KEY_PROVIDER":       "static",
 		"DATA_MASTER_KEYSET_FILE": "/run/secrets/data-master-keyset.json",

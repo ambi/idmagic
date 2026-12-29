@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 )
 
@@ -141,7 +143,7 @@ func TestSamlVerifiesRedirectSignaturesOverTheReceivedEncoding(t *testing.T) {
 			`IssueInstant="` + time.Now().UTC().Format(time.RFC3339) + `" ` +
 			`Destination="https://idp.example/realms/default/saml/slo">` +
 			`<saml:Issuer>https://sp.example.com</saml:Issuer>` +
-			`<saml:NameID>user-1</saml:NameID></samlp:LogoutRequest>`
+			`<saml:NameID>` + rows.ID("user-1") + `</saml:NameID></samlp:LogoutRequest>`
 		query := sp.signedRedirectQuery(t, logoutRequest, relayState, otherSPEncoding)
 
 		recorder := get(e, "/saml/slo?"+query)

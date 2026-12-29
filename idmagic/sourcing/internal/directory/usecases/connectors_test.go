@@ -12,14 +12,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	directorydb "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_postgres"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
 	directoryinternalports "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/ports"
 )
 
 // racingRepository は、Update の前に stale 回だけほかの更新が割り込んだように振る舞う。
 type racingRepository struct {
-	*db_memory.ConnectorRepository
+	*directorydb.ConnectorRepository
 	stale   int
 	updates int
 }
@@ -35,10 +37,10 @@ func (r *racingRepository) Update(ctx context.Context, c directorydomain.Connect
 
 func newRacingService(t *testing.T) (*Service, *racingRepository, Grant) {
 	t.Helper()
-	repo := &racingRepository{ConnectorRepository: db_memory.NewConnectorRepository()}
+	repo := &racingRepository{ConnectorRepository: &directorydb.ConnectorRepository{Pool: rows.DB(t)}}
 	now := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
 	service := New(repo, nil, nil, WithClock(func() time.Time { return now }))
-	grant, err := service.Create(context.Background(), "tenant", "東京の AD")
+	grant, err := service.Create(context.Background(), rows.ID("tenant-a"), "東京の AD")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +57,7 @@ var ecJWK = map[string]any{
 func TestEnrollThatLosesARaceIsAnInvalidToken(t *testing.T) {
 	service, repo, grant := newRacingService(t)
 	repo.stale = 1
-	if _, err := service.Enroll(context.Background(), "tenant", grant.Token, ecJWK); !errors.Is(err, ErrInvalidToken) {
+	if _, err := service.Enroll(context.Background(), rows.ID("tenant-a"), grant.Token, ecJWK); !errors.Is(err, ErrInvalidToken) {
 		t.Fatalf("Enroll error = %v", err)
 	}
 	if repo.updates != 1 {
@@ -84,7 +86,7 @@ func TestEnrollStoresOnlyThePublicMembersOfTheKey(t *testing.T) {
 		{ecWithExtras, []string{"crv", "kid", "kty", "x", "y"}},
 	} {
 		service, _, grant := newRacingService(t)
-		enrolled, err := service.Enroll(context.Background(), "tenant", grant.Token, tc.jwk)
+		enrolled, err := service.Enroll(context.Background(), rows.ID("tenant-a"), grant.Token, tc.jwk)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -101,7 +103,7 @@ func TestEnrollStoresOnlyThePublicMembersOfTheKey(t *testing.T) {
 func TestDisableRereadsAfterAConcurrentUpdate(t *testing.T) {
 	service, repo, grant := newRacingService(t)
 	repo.stale = maxStaleRetries - 1
-	disabled, err := service.Disable(context.Background(), "tenant", grant.Connector.ID)
+	disabled, err := service.Disable(context.Background(), rows.ID("tenant-a"), grant.Connector.ID)
 	if err != nil || disabled.Status != directorydomain.StatusDisabled {
 		t.Fatalf("Disable = %+v, %v", disabled, err)
 	}
@@ -111,7 +113,7 @@ func TestDisableRereadsAfterAConcurrentUpdate(t *testing.T) {
 
 	service, repo, grant = newRacingService(t)
 	repo.stale = maxStaleRetries
-	if _, err := service.Disable(context.Background(), "tenant", grant.Connector.ID); !errors.Is(err, directoryinternalports.ErrStaleConnector) {
+	if _, err := service.Disable(context.Background(), rows.ID("tenant-a"), grant.Connector.ID); !errors.Is(err, directoryinternalports.ErrStaleConnector) {
 		t.Fatalf("Disable with a repository that is never current = %v", err)
 	}
 }

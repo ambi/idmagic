@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -43,7 +45,7 @@ func TestApplicationCategoryCRUDAndPortalGrouping(t *testing.T) {
 
 	// ポータル応答にカテゴリ定義とアプリの category_ids が含まれる。
 	request := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/applications", http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, request)
 	if rec.Code != http.StatusOK {

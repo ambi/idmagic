@@ -5,8 +5,9 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -14,7 +15,7 @@ import (
 
 //spec:covers REQ-SIGNINGKEYS-015: バッチは作成済みの OIDC 鍵だけを独立して回し、猶予後に旧鍵をアーカイブし、鍵のないテナントに OIDC 鍵を作らないこと。
 func TestOIDCKeyLifecycleRotatesOnlyExistingKeys(t *testing.T) {
-	store, err := keys_memory.NewInMemoryKeyStore()
+	store, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,7 @@ func TestOIDCKeyLifecycleRotatesOnlyExistingKeys(t *testing.T) {
 	if archived, err := store.FindByKID(oidc, old.Kid); err != nil || archived == nil || archived.ArchivedAt == nil {
 		t.Fatalf("OIDC old key was not archived: %+v err=%v", archived, err)
 	}
-	empty := tenantports.WithTenantID(ctx, "without-oidc")
+	empty := tenantports.WithTenantID(ctx, rows.ID("without-oidc"))
 	if err := RunSigningKeyLifecycle(empty, deps, now, 90*24*time.Hour, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}

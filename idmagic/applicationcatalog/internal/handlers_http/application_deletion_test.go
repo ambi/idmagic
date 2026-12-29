@@ -5,40 +5,71 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/idmanagement"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+
+	"github.com/ambi/idmagic/idmagic/authentication"
+	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 //spec:covers REQ-APPLICATION-018: HTTP の削除は専用のトークン、同意、資格情報、セッションと使用量を消し、他のアプリを維持する。
 //verify:operation DeleteAdminApplication: トークンを持つアプリの削除は空の 204 となり、関連状態が残らない。
 func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := quotaRepository(t)
 	f := newSecretExampleFixtureWithQuota(t, quotas)
 	appID, clientID := f.createApplication(t)
 	_, otherClientID := f.createApplication(t)
 	now := time.Now().UTC()
 	for _, id := range []string{clientID, otherClientID} {
-		if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: id, Hash: id, ClientID: id, TenantID: tenancydomain.DefaultTenantID, UserID: "admin", IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+		if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: id, Hash: id, FamilyID: rows.ID("family-" + id), ClientID: id, TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := f.oauth.ConsentRepo.Save(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: "admin", ClientID: clientID, State: oauthdomain.ConsentGranted, GrantedAt: now}); err != nil {
+	if err := f.oauth.ConsentRepo.Save(t.Context(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{UserID: rows.ID("admin"), ClientID: clientID, State: oauthdomain.ConsentGranted, GrantedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	if err := quotas.CheckAndIncrement(t.Context(), tenancydomain.DefaultTenantID, tenancydomain.ResourceConsents, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.oauth.ClientSessionStore.Upsert(t.Context(), &oauthdomain.ClientSession{TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, Sid: "session", FirstIssuedAt: now, LastIssuedAt: now}); err != nil {
+	if err := authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore.Save(t.Context(), &sessiondomain.LoginSession{
+		ID: rows.ID("session"), TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), AuthTime: now.Unix(), AMR: []string{}, ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: "other-tenant", Hash: "other-tenant", ClientID: clientID, TenantID: "other-tenant", UserID: "admin"}); err != nil {
+	if err := f.oauth.ClientSessionStore.Upsert(t.Context(), &oauthdomain.ClientSession{TenantID: tenancydomain.DefaultTenantID, ClientID: clientID, Sid: rows.ID("session"), FirstIssuedAt: now, LastIssuedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.oauth.ConsentRepo.Save(t.Context(), "other-tenant", &oauthdomain.Consent{UserID: "admin", ClientID: clientID, State: oauthdomain.ConsentGranted}); err != nil {
+	// 別テナントには、同じ client_id を持つクライアントと、その利用者とブラウザーのセッションを置く。
+	// 登録クライアントの client_id は全テナントで一意なので、重複できるメタデータ文書のクライアントにする。
+	otherTenant := rows.ID("other-tenant")
+	otherClient, err := f.oauth.ClientRepo.FindByID(t.Context(), tenancydomain.DefaultTenantID, clientID)
+	if err != nil || otherClient == nil {
+		t.Fatalf("client=%+v error=%v", otherClient, err)
+	}
+	otherClient.TenantID, otherClient.MetadataDocument = otherTenant, true
+	if err := f.oauth.ClientRepo.Save(t.Context(), otherClient); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.oauth.ClientSessionStore.Upsert(t.Context(), &oauthdomain.ClientSession{TenantID: "other-tenant", ClientID: clientID, Sid: "session"}); err != nil {
+	if err := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(t.Context(), &userdomain.User{ID: rows.ID("other-admin"), TenantID: otherTenant, PreferredUsername: "other-admin", CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore.Save(t.Context(), &sessiondomain.LoginSession{
+		ID: rows.ID("other-session"), TenantID: otherTenant, UserID: rows.ID("other-admin"), AuthTime: now.Unix(), AMR: []string{}, ExpiresAt: now.Add(time.Hour), LastSeenAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: rows.ID("other-tenant"), Hash: "other-tenant", FamilyID: rows.ID("other-family"), ClientID: clientID, TenantID: otherTenant, UserID: rows.ID("other-admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.oauth.ConsentRepo.Save(t.Context(), otherTenant, &oauthdomain.Consent{UserID: rows.ID("other-admin"), ClientID: clientID, State: oauthdomain.ConsentGranted, GrantedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.oauth.ClientSessionStore.Upsert(t.Context(), &oauthdomain.ClientSession{TenantID: otherTenant, ClientID: clientID, Sid: rows.ID("other-session"), FirstIssuedAt: now, LastIssuedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	response := adminJSON(t, f.e, http.MethodDelete, "/api/admin/v1/applications/"+appID, f.csrf, f.cookie, nil)
@@ -51,13 +82,13 @@ func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
 	if token, err := f.oauth.RefreshStore.FindByHash(t.Context(), otherClientID); err != nil || token == nil {
 		t.Fatalf("other token=%+v error=%v", token, err)
 	}
-	if consent, err := f.oauth.ConsentRepo.Find(t.Context(), tenancydomain.DefaultTenantID, "admin", clientID); err != nil || consent != nil {
+	if consent, err := f.oauth.ConsentRepo.Find(t.Context(), tenancydomain.DefaultTenantID, rows.ID("admin"), clientID); err != nil || consent != nil {
 		t.Fatalf("consent=%+v error=%v", consent, err)
 	}
 	if credentials, err := f.clients.ListClientSecretCredentials(t.Context(), clientID); err != nil || len(credentials) != 0 {
 		t.Fatalf("credentials=%+v error=%v", credentials, err)
 	}
-	if sessions, err := f.oauth.ClientSessionStore.ListBySid(t.Context(), tenancydomain.DefaultTenantID, "session"); err != nil || len(sessions) != 0 {
+	if sessions, err := f.oauth.ClientSessionStore.ListBySid(t.Context(), tenancydomain.DefaultTenantID, rows.ID("session")); err != nil || len(sessions) != 0 {
 		t.Fatalf("sessions=%+v error=%v", sessions, err)
 	}
 	usage, err := quotas.GetUsage(t.Context(), tenancydomain.DefaultTenantID)
@@ -70,10 +101,10 @@ func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
 	if token, err := f.oauth.RefreshStore.FindByHash(t.Context(), "other-tenant"); err != nil || token == nil {
 		t.Fatalf("other tenant token=%+v error=%v", token, err)
 	}
-	if consent, err := f.oauth.ConsentRepo.Find(t.Context(), "other-tenant", "admin", clientID); err != nil || consent == nil {
+	if consent, err := f.oauth.ConsentRepo.Find(t.Context(), otherTenant, rows.ID("other-admin"), clientID); err != nil || consent == nil {
 		t.Fatalf("other tenant consent=%+v error=%v", consent, err)
 	}
-	if sessions, err := f.oauth.ClientSessionStore.ListBySid(t.Context(), "other-tenant", "session"); err != nil || len(sessions) != 1 {
+	if sessions, err := f.oauth.ClientSessionStore.ListBySid(t.Context(), otherTenant, rows.ID("other-session")); err != nil || len(sessions) != 1 {
 		t.Fatalf("other tenant sessions=%+v error=%v", sessions, err)
 	}
 }

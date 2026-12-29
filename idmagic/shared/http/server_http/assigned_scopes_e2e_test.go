@@ -8,9 +8,12 @@ import (
 	"net/url"
 	"testing"
 
+	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
-	ratelimitmemory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -32,7 +35,9 @@ type assignedScopePath struct {
 func newAssignedScopePath(t *testing.T) *assignedScopePath {
 	t.Helper()
 	access := &resourceAccessFixture{agentRevocationFixture: newAgentRevocationFixtureWith(t, []stack.Option{
-		stack.WithBrowserFlow(), stack.WithAccessControl(), stack.WithRateLimiter(routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)}),
+		stack.WithBrowserFlow(), stack.WithAccessControl(), stack.WithRateLimiterOn(func(db postgres.DB) rlports.RateLimiter {
+			return routeLimitsOpen{&ratelimitpostgres.RateLimiter{Pool: db}}
+		}),
 	})}
 	access.cookie = access.s.AdminSessionCookie(t, "default")
 	f := &assignedScopePath{resourceAccessFixture: access, clientID: agentClientID(assignedAgent)}

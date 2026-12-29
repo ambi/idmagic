@@ -31,7 +31,6 @@ idmagic/<module>/
   usecases/          # 仕様で定めた操作を行うアプリケーションロジック
   ports/             # Repository、ストア、外部サービスの抽象
   handlers_http/     # 受信 HTTP アダプター
-  db_memory/         # メモリ実装の Repository アダプター
   db_postgres/       # PostgreSQL 実装の Repository アダプター
 ```
 
@@ -83,7 +82,7 @@ idmagic/<module>/
   domain/                   # 機能間で共有する型と計算だけ
   ports/                    # 機能間で共有するポートだけ
   usecases/                 # 機能をまたぐユースケース補助とエラー値だけ
-  db_memory/  db_postgres/  # 機能間で共有するポートのアダプター
+  db_postgres/              # 機能間で共有するポートのアダプター
   handlers_http/            # ルート登録と機能をまたぐ統合テスト
   <feature-a>/  <feature-b>/  # 各機能の domain、ports、usecases、アダプター
 ```
@@ -266,7 +265,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | WorkloadIdentity | `internal` | `idmagic/workloadidentity/domain` |
 | Authentication | `internal` | `idmagic/authentication/domain`, `idmagic/authentication/mfa/domain`, `idmagic/authentication/password/domain`, `idmagic/authentication/password/ports`, `idmagic/authentication/recovery/domain`, `idmagic/authentication/recovery/ports`, `idmagic/authentication/session/domain`, `idmagic/authentication/session/ports`, `idmagic/authentication/signin/ports`, `idmagic/authentication/testing_federation`, `idmagic/authentication/testing_kerberos`, `idmagic/authentication/totp/domain`, `idmagic/authentication/totp/ports`, `idmagic/authentication/trusteddevice/domain`, `idmagic/authentication/trusteddevice/ports`, `idmagic/authentication/webauthn/domain`, `idmagic/authentication/webauthn/ports` |
 | AccessControl | `internal` | `idmagic/accesscontrol/ports` |
-| Application | `internal` | `idmagic/application/domain`, `idmagic/application/ports`, `idmagic/application/usecases` |
+| Application | `internal` | `idmagic/application/domain`, `idmagic/application/ports`, `idmagic/application/testing_applications`, `idmagic/application/usecases` |
 | SignInPolicy | `internal` | `idmagic/signinpolicy/domain`, `idmagic/signinpolicy/ports`, `idmagic/signinpolicy/usecases` |
 | ApplicationCatalog | `internal` | なし |
 | ClaimMapping | `internal` | `idmagic/claimmapping/domain`, `idmagic/claimmapping/ports` |
@@ -390,6 +389,25 @@ MCP Gateway の実行ファイルには、間接の依存も含めて、McpGatew
 wire 名は Go のフィールド名を snake_case にしたもので、入れ子の値は `.`、要素は `[i]` で区切る。
 文字数と索引の鍵の違反を含むエラーは長さの違反として区別し、HTTP 層はそれを [422](api-guidelines.md#400-と-422-の区別) に写像する。
 長さ以外の違反は区別せず、保存済みデータの破損をサーバーの不具合として扱う余地を残す。
+
+### 要求の文字列
+
+外部から届いた入力は、保存先へ渡す前に検証する。検証は次の 2 段で行う。
+
+1. 受け口の共通の検査が、どの入力にも満たさせる条件を確かめる。経路、クエリ、フォーム、JSON の文字列は、UTF-8 として正しく、NUL 文字を含まない（[REQ-SYSTEM-041](../../modules/system/features/http-api.md)）。`ConfigureServer` が全経路に適用する。
+2. 項目ごとの形式、長さ、列挙値は、ドメイン型の検証と、次の識別子の規則が確かめる。
+
+受け口の検査は、ヘッダー、Basic 認証や JWT のように復号して取り出す値、アップロードしたファイルの中身には及ばない。これらを保存するか照会に使うコードは、自分で確かめる。
+
+### 外部から届く識別子
+
+外部から届いた識別子は、SQL へ渡す前に形を確かめる。
+`uuid` 型の列と照会する値が UUID でなければ、PostgreSQL は型の誤りで失敗し、要求は 500 になる。
+
+- 確認はリポジトリで行う。URL の経路だけでなく、本文、クエリ、SCIM、ジョブの引数から届く値にも同じ確認が効く。
+- `uuid` 型の列と照会する引数は、`db_postgres.IsUUIDText` で確かめる。UUID でなければ、照会せずに、その値の行が存在しないときと同じ結果を返す。
+- クライアントは識別子を不透明な文字列として扱うので、形の誤りを 400 で区別しない。
+- **担保手段**：登録済みの全経路の識別子に UUID でない値を送り、500 にならないことを確かめるテスト（`malformed_id_sweep_test.go`）。本文とクエリの識別子はこのテストの対象外なので、リポジトリを足すときに確かめる。
 
 ### 文字列長の検証
 

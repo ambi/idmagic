@@ -10,23 +10,26 @@ import (
 	"testing"
 	"time"
 
-	memory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
 )
 
-func newAdminDeps() (provisioningusecases.AdminDeps, *memory.ProvisioningConnectionRepository, *memory.ProvisioningTaskRepository) {
-	taskRepo := memory.NewProvisioningTaskRepository()
-	connRepo := memory.NewProvisioningConnectionRepository(taskRepo, memory.NewRemoteResourceLinkRepository())
+//nolint:contextcheck,nolintlint // テストの文脈で準備するので、呼び出し側の文脈は引き継がない。
+func newAdminDeps(t *testing.T) (provisioningusecases.AdminDeps, provisioningports.ProvisioningConnectionRepository, provisioningports.ProvisioningTaskRepository) {
+	t.Helper()
+	taskRepo := stores(t).TaskRepo
+	connRepo := stores(t).ConnectionRepo
 	return provisioningusecases.AdminDeps{ConnectionRepo: connRepo, TaskRepo: taskRepo}, connRepo, taskRepo
 }
 
 //spec:covers EX-PROVISIONING-002-02: https ではない base_url の接続登録を拒否し、接続を作らない。
 func TestRegisterConnection_SeedsDefaultsAndRejectsUnsafeURL(t *testing.T) {
-	deps, _, _ := newAdminDeps()
+	deps, _, _ := newAdminDeps(t)
 	_, err := provisioningusecases.RegisterConnection(context.Background(), deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "http://insecure.example.com",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "http://insecure.example.com",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        time.Now(),
 	})
@@ -37,10 +40,10 @@ func TestRegisterConnection_SeedsDefaultsAndRejectsUnsafeURL(t *testing.T) {
 
 //spec:covers EX-PROVISIONING-002-03: 同じ Application への二重登録を AlreadyExists として拒否する。
 func TestRegisterConnection_SeedsDefaultAttributeMappingAndRejectsDuplicate(t *testing.T) {
-	deps, _, _ := newAdminDeps()
+	deps, _, _ := newAdminDeps(t)
 	now := time.Now()
 	conn, err := provisioningusecases.RegisterConnection(context.Background(), deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
@@ -54,7 +57,7 @@ func TestRegisterConnection_SeedsDefaultAttributeMappingAndRejectsDuplicate(t *t
 		t.Errorf("RegisterConnection() default scope = %v, want assigned_only", conn.Scope)
 	}
 	_, err = provisioningusecases.RegisterConnection(context.Background(), deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok2"},
 		Now:        now,
 	})
@@ -64,11 +67,11 @@ func TestRegisterConnection_SeedsDefaultAttributeMappingAndRejectsDuplicate(t *t
 }
 
 func TestUpdateConnection_PartialUpdateOnlyChangesGivenFields(t *testing.T) {
-	deps, connRepo, _ := newAdminDeps()
+	deps, connRepo, _ := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now()
 	_, err := provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
@@ -77,7 +80,7 @@ func TestUpdateConnection_PartialUpdateOnlyChangesGivenFields(t *testing.T) {
 	}
 	newURL := "https://downstream.example.com/scim/v2/updated"
 	updated, err := provisioningusecases.UpdateConnection(ctx, deps, provisioningusecases.UpdateConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: &newURL, Now: now,
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: &newURL, Now: now,
 	})
 	if err != nil {
 		t.Fatalf("UpdateConnection() error = %v", err)
@@ -88,28 +91,28 @@ func TestUpdateConnection_PartialUpdateOnlyChangesGivenFields(t *testing.T) {
 	if updated.Scope != provisioningdomain.ScopeAssignedOnly {
 		t.Errorf("UpdateConnection() unexpectedly changed Scope to %v", updated.Scope)
 	}
-	secret, err := connRepo.CredentialSecret(ctx, "tenant-a", "app-1")
+	secret, err := connRepo.CredentialSecret(ctx, rows.ID("tenant-a"), rows.ID("app-1"))
 	if err != nil || secret != "tok" {
 		t.Errorf("CredentialSecret() after non-rotating update = (%q, %v), want (tok, nil)", secret, err)
 	}
 }
 
 func TestUpdateConnection_RotatesCredentialWhenProvided(t *testing.T) {
-	deps, connRepo, _ := newAdminDeps()
+	deps, connRepo, _ := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now()
 	_, _ = provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
 	newCred := provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok-rotated"}
 	if _, err := provisioningusecases.UpdateConnection(ctx, deps, provisioningusecases.UpdateConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", Credential: &newCred, Now: now,
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), Credential: &newCred, Now: now,
 	}); err != nil {
 		t.Fatalf("UpdateConnection() error = %v", err)
 	}
-	secret, err := connRepo.CredentialSecret(ctx, "tenant-a", "app-1")
+	secret, err := connRepo.CredentialSecret(ctx, rows.ID("tenant-a"), rows.ID("app-1"))
 	if err != nil || secret != "tok-rotated" {
 		t.Errorf("CredentialSecret() after rotation = (%q, %v), want (tok-rotated, nil)", secret, err)
 	}
@@ -117,15 +120,15 @@ func TestUpdateConnection_RotatesCredentialWhenProvided(t *testing.T) {
 
 //spec:covers EX-PROVISIONING-011-02: quarantined ではない接続を再開せず、状態変更を拒否する。
 func TestResumeConnection_RequiresQuarantined(t *testing.T) {
-	deps, _, _ := newAdminDeps()
+	deps, _, _ := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now()
 	_, _ = provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
-	if _, err := provisioningusecases.ResumeConnection(ctx, deps, "tenant-a", "app-1", now); !errors.Is(err, provisioningdomain.ErrConnectionNotQuarantined) {
+	if _, err := provisioningusecases.ResumeConnection(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), now); !errors.Is(err, provisioningdomain.ErrConnectionNotQuarantined) {
 		t.Errorf("ResumeConnection() on a non-quarantined connection error = %v, want ErrConnectionNotQuarantined", err)
 	}
 }
@@ -137,11 +140,11 @@ func TestResumeConnection_RequiresQuarantined(t *testing.T) {
 // tasks for it again (a still-quarantined connection is skipped by
 // CaptureLifecycleEvent, per TestCaptureLifecycleEvent_SkipsDisabledAndQuarantinedConnections).
 func TestResumeConnection_ClearsQuarantineAndAllowsNextTask(t *testing.T) {
-	deps, connRepo, taskRepo := newAdminDeps()
+	deps, connRepo, taskRepo := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now().UTC()
 	conn, err := provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
@@ -157,7 +160,7 @@ func TestResumeConnection_ClearsQuarantineAndAllowsNextTask(t *testing.T) {
 		t.Fatalf("Update() error = %v", err)
 	}
 
-	resumed, err := provisioningusecases.ResumeConnection(ctx, deps, "tenant-a", "app-1", now)
+	resumed, err := provisioningusecases.ResumeConnection(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), now)
 	if err != nil {
 		t.Fatalf("ResumeConnection() error = %v", err)
 	}
@@ -169,10 +172,10 @@ func TestResumeConnection_ClearsQuarantineAndAllowsNextTask(t *testing.T) {
 	}
 
 	captureDeps := provisioningusecases.CaptureDeps{ConnectionRepo: connRepo, TaskRepo: taskRepo}
-	if err := provisioningusecases.CaptureLifecycleEvent(ctx, captureDeps, "tenant-a", provisioningdomain.SourceTypeUser, "user-1", provisioningports.TriggerUserCreated, "", now); err != nil {
+	if err := provisioningusecases.CaptureLifecycleEvent(ctx, captureDeps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", now); err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
-	tasks, err := taskRepo.ListByConnection(ctx, "tenant-a", "app-1", nil, 10)
+	tasks, err := taskRepo.ListByConnection(ctx, rows.ID("tenant-a"), rows.ID("app-1"), nil, 10)
 	if err != nil || len(tasks) != 1 {
 		t.Fatalf("ListByConnection() = %+v, err=%v, want 1 task after resume", tasks, err)
 	}
@@ -180,38 +183,38 @@ func TestResumeConnection_ClearsQuarantineAndAllowsNextTask(t *testing.T) {
 
 //spec:covers EX-PROVISIONING-010-02: dead_letter 以外のプロビジョニングタスクを pending へ戻さず、再試行を拒否する。
 func TestRetryTask_RequiresDeadLetter(t *testing.T) {
-	deps, connRepo, taskRepo := newAdminDeps()
+	deps, connRepo, taskRepo := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now()
 	_, _ = provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
 	_ = connRepo
 	d := &provisioningdomain.ProvisioningTask{
-		ID: "task-1", TenantID: "tenant-a", ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
+		ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
 		SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: now, UpdatedAt: now,
 	}
 	if _, err := taskRepo.Save(ctx, d); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
-	if _, err := provisioningusecases.RetryTask(ctx, deps, "tenant-a", "app-1", "task-1"); !errors.Is(err, provisioningusecases.ErrTaskNotRetryable) {
+	if _, err := provisioningusecases.RetryTask(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), rows.ID("task-1")); !errors.Is(err, provisioningusecases.ErrTaskNotRetryable) {
 		t.Errorf("RetryTask() on a pending task error = %v, want ErrTaskNotRetryable", err)
 	}
 }
 
 //spec:covers EX-PROVISIONING-012-02: assigned_only の範囲外の subject に pending プロビジョニングタスクを作らず、要求を拒否する。
 func TestProvisionOnDemand_RejectsSubjectOutOfScope(t *testing.T) {
-	deps, _, _ := newAdminDeps()
+	deps, _, _ := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now()
 	_, _ = provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
-	_, err := provisioningusecases.ProvisionOnDemand(ctx, deps, "tenant-a", "app-1", provisioningdomain.SourceTypeUser, "user-1", now)
+	_, err := provisioningusecases.ProvisionOnDemand(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), now)
 	if !errors.Is(err, provisioningusecases.ErrSubjectNotInScope) {
 		t.Errorf("ProvisionOnDemand() for an unassigned user (scope=assigned_only) error = %v, want ErrSubjectNotInScope", err)
 	}
@@ -219,11 +222,11 @@ func TestProvisionOnDemand_RejectsSubjectOutOfScope(t *testing.T) {
 
 //spec:covers EX-PROVISIONING-012-01: scope 内の subject を On-Demand Provision すると、pending プロビジョニングタスクをただちに作成する。
 func TestProvisionOnDemand_CreatesPendingTaskForSubjectInScope(t *testing.T) {
-	deps, _, taskRepo := newAdminDeps()
+	deps, _, taskRepo := newAdminDeps(t)
 	ctx := context.Background()
 	now := time.Now()
 	conn, err := provisioningusecases.RegisterConnection(ctx, deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        now,
 	})
@@ -235,14 +238,14 @@ func TestProvisionOnDemand_CreatesPendingTaskForSubjectInScope(t *testing.T) {
 		t.Fatalf("ConnectionRepo.Update() error = %v", err)
 	}
 
-	task, err := provisioningusecases.ProvisionOnDemand(ctx, deps, "tenant-a", "app-1", provisioningdomain.SourceTypeUser, "user-1", now)
+	task, err := provisioningusecases.ProvisionOnDemand(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), now)
 	if err != nil {
 		t.Fatalf("ProvisionOnDemand() error = %v", err)
 	}
 	if task.Status != provisioningdomain.TaskPending {
 		t.Fatalf("task.Status = %q, want pending", task.Status)
 	}
-	stored, err := taskRepo.Find(ctx, "tenant-a", task.ID)
+	stored, err := taskRepo.Find(ctx, rows.ID("tenant-a"), task.ID)
 	if err != nil || stored == nil || stored.Status != provisioningdomain.TaskPending {
 		t.Fatalf("stored task = (%+v, %v), want pending task", stored, err)
 	}
@@ -253,9 +256,9 @@ func TestProvisionOnDemand_CreatesPendingTaskForSubjectInScope(t *testing.T) {
 //spec:covers RFC7643-OUT-EXTERNAL-ID: 既定の属性対応付けは、IdMagic 側の識別子を作成時だけ
 //spec:covers RFC7643-OUT-SCHEMA-EXTENSIONS: 既定の対応付けは拡張スキーマの属性を 1 件も含まない。
 func TestRegisterConnection_DefaultMappingSendsExternalIdOnCreateOnly(t *testing.T) {
-	deps, _, _ := newAdminDeps()
+	deps, _, _ := newAdminDeps(t)
 	conn, err := provisioningusecases.RegisterConnection(context.Background(), deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        time.Now(),
 	})
@@ -291,9 +294,9 @@ func TestRegisterConnection_DefaultMappingSendsExternalIdOnCreateOnly(t *testing
 //
 //spec:covers RFC7643-OUT-DEFAULT-MAPPING: 既定の対応付けの対象パスは、externalId、userName、active、name.givenName、name.familyName、displayName、emails[type eq "work"].value の 7 つちょうどである。
 func TestRegisterConnection_DefaultMappingTargetsTheSevenCoreAttributes(t *testing.T) {
-	deps, _, _ := newAdminDeps()
+	deps, _, _ := newAdminDeps(t)
 	conn, err := provisioningusecases.RegisterConnection(context.Background(), deps, provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://downstream.example.com/scim/v2",
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://downstream.example.com/scim/v2",
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "tok"},
 		Now:        time.Now(),
 	})
@@ -317,13 +320,13 @@ func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 	now := time.Now().UTC()
 
 	// 明示指定は一覧の引き当てを要さないので、GroupRepo が無くても再同期できる。
-	setup := func(t *testing.T, flags provisioningdomain.ProvisioningFeatureFlags, push *provisioningdomain.GroupPushConfig) (provisioningusecases.AdminDeps, *memory.ProvisioningTaskRepository) {
+	setup := func(t *testing.T, flags provisioningdomain.ProvisioningFeatureFlags, push *provisioningdomain.GroupPushConfig) (provisioningusecases.AdminDeps, provisioningports.ProvisioningTaskRepository) {
 		t.Helper()
-		deps, connRepo, taskRepo := newAdminDeps()
+		deps, connRepo, taskRepo := newAdminDeps(t)
 		conn := &provisioningdomain.ProvisioningConnection{
-			ApplicationID: "app-1", TenantID: "tenant-a", Status: provisioningdomain.ConnectionActive,
+			ApplicationID: rows.ID("app-1"), TenantID: rows.ID("tenant-a"), Status: provisioningdomain.ConnectionActive,
 			BaseURL:      "https://downstream.example.com/scim/v2",
-			Credential:   provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: "cred", AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
+			Credential:   provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: rows.ID("cred"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
 			FeatureFlags: flags, GroupPush: push,
 			Scope:              provisioningdomain.ScopeAssignedOnly,
 			Matching:           provisioningdomain.MatchingRule{ConflictMatchAttribute: "userName"},
@@ -337,9 +340,9 @@ func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 		return deps, taskRepo
 	}
 
-	groupTasks := func(t *testing.T, repo *memory.ProvisioningTaskRepository) []string {
+	groupTasks := func(t *testing.T, repo provisioningports.ProvisioningTaskRepository) []string {
 		t.Helper()
-		tasks, err := repo.ListByConnection(ctx, "tenant-a", "app-1", nil, 50)
+		tasks, err := repo.ListByConnection(ctx, rows.ID("tenant-a"), rows.ID("app-1"), nil, 50)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -354,8 +357,8 @@ func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 
 	t.Run("明示指定の Group を再同期する", func(t *testing.T) {
 		deps, taskRepo := setup(t, provisioningdomain.ProvisioningFeatureFlags{PushGroups: true},
-			&provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{"g1", "g2"}})
-		if _, err := provisioningusecases.StartFullResync(ctx, deps, "tenant-a", "app-1", now); err != nil {
+			&provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{rows.ID("g1"), rows.ID("g2")}})
+		if _, err := provisioningusecases.StartFullResync(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), now); err != nil {
 			t.Fatalf("StartFullResync() error = %v", err)
 		}
 		if got := groupTasks(t, taskRepo); len(got) != 2 {
@@ -366,8 +369,8 @@ func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 	t.Run("push_groups が無効なら Group は再同期しない", func(t *testing.T) {
 		// 対象の設定は残したまま機能フラグだけを落とす。2 つの番人を分ける。
 		deps, taskRepo := setup(t, provisioningdomain.ProvisioningFeatureFlags{PushGroups: false},
-			&provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{"g1"}})
-		if _, err := provisioningusecases.StartFullResync(ctx, deps, "tenant-a", "app-1", now); err != nil {
+			&provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{rows.ID("g1")}})
+		if _, err := provisioningusecases.StartFullResync(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), now); err != nil {
 			t.Fatalf("StartFullResync() error = %v", err)
 		}
 		if got := groupTasks(t, taskRepo); len(got) != 0 {
@@ -378,7 +381,7 @@ func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 	t.Run("対象の設定が無いなら Group は再同期しない", func(t *testing.T) {
 		// 機能フラグは有効のまま、対象の設定だけを落とす。fail-closed。
 		deps, taskRepo := setup(t, provisioningdomain.ProvisioningFeatureFlags{PushGroups: true}, nil)
-		if _, err := provisioningusecases.StartFullResync(ctx, deps, "tenant-a", "app-1", now); err != nil {
+		if _, err := provisioningusecases.StartFullResync(ctx, deps, rows.ID("tenant-a"), rows.ID("app-1"), now); err != nil {
 			t.Fatalf("StartFullResync() error = %v", err)
 		}
 		if got := groupTasks(t, taskRepo); len(got) != 0 {

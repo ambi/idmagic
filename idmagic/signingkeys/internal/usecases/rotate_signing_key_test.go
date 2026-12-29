@@ -12,14 +12,13 @@ import (
 	"time"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	signingcrypto "github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
 func TestRotateSigningKeyKeepsPreviousKidInJWKS(t *testing.T) {
-	keyStore, err := signingcrypto.NewInMemoryKeyStore()
+	keyStore, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +65,7 @@ func TestRotateSigningKeyKeepsPreviousKidInJWKS(t *testing.T) {
 
 // SCL objective SigningKeyLifecycle: cadence 未到来の batch 評価は鍵を増やさない。
 func TestRotateSigningKeyIfDueSkipsFreshActiveKey(t *testing.T) {
-	keyStore, err := signingcrypto.NewInMemoryKeyStore()
+	keyStore, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}

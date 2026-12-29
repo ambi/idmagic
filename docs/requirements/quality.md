@@ -79,7 +79,7 @@ SAML IdP、管理 API、SCIM、監査、ワーカー、バッチの数値目標�
 
 | ID | 母集団と条件 | 目標 |
 | --- | --- | --- |
-| CAP-RESOURCE-ACCESS-THROUGHPUT | 同一プロセスの正式な HTTP ルート。メモリと PostgreSQL の両構成で、一クライアント、並行数 8、64 件のウォームアップ後の 2,048 件を測る。直接関係と深さ 4、Bearer と DPoP、失効済みトークンを個別に測る | 各条件で 500 件/秒以上、SLO-RESOURCE-ACCESS-LATENCY を満たし、期待する許可または拒否を全件返す |
+| CAP-RESOURCE-ACCESS-THROUGHPUT | 同一プロセスの正式な HTTP ルート。PostgreSQL の構成で、一クライアント、並行数 8、64 件のウォームアップ後の 2,048 件を測る。直接関係と深さ 4、Bearer と DPoP、失効済みトークンを個別に測る | 各条件で 500 件/秒以上、SLO-RESOURCE-ACCESS-LATENCY を満たし、期待する許可または拒否を全件返す |
 
 この目標は局所的な性能劣化の判断に使う。
 ソケット、TLS、ネットワーク、混合負荷と本番規模のデータは含めず、上記のキャパシティ受入れや 30 日の SLO 達成の証拠にはしない。

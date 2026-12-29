@@ -9,9 +9,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 )
 
 const (
@@ -21,18 +24,17 @@ const (
 
 func newQuotaContractServer(t *testing.T) (*rulesServer, *observedQuotaRepository) {
 	t.Helper()
-	quotas := &observedQuotaRepository{QuotaRepository: memory.NewQuotaRepository()}
-	users := 100
-	for _, key := range []string{quotaContractID, quotaContractRealm} {
-		if err := quotas.QuotaRepository.SetQuota(t.Context(), key, &tenancydomain.TenantQuota{Users: &users}); err != nil {
-			t.Fatal(err)
-		}
-	}
+	quotas := &observedQuotaRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.DB(t))}
 	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: quotas})
 	if err := s.tenants.Save(t.Context(), &tenancydomain.Tenant{
 		ID: quotaContractID, Realm: quotaContractRealm, DisplayName: "Quota contract",
-		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
+		t.Fatal(err)
+	}
+	// realm を内部 ID として扱う保存は、UUID の列で失敗するので、応答に現れる。
+	users := 100
+	if err := quotas.QuotaRepository.SetQuota(t.Context(), quotaContractID, &tenancydomain.TenantQuota{Users: &users}); err != nil {
 		t.Fatal(err)
 	}
 	return s, quotas
@@ -63,7 +65,6 @@ func TestTenantQuotaResolvesRealmAndReturnsStoredQuota(t *testing.T) {
 		t.Errorf("quota response = %v, want users 120, groups 8", body)
 	}
 	assertQuotaUsers(t, quotas, quotaContractID, 120)
-	assertQuotaUsers(t, quotas, quotaContractRealm, 100)
 	stored, err := quotas.GetQuota(t.Context(), quotaContractID)
 	if err != nil || stored.Groups == nil || *stored.Groups != 8 {
 		t.Fatalf("stored quota = %+v, error = %v", stored, err)
@@ -111,7 +112,6 @@ func TestTenantQuotaRefusesMissingRealm(t *testing.T) {
 				rec := s.sendRaw(t, http.MethodPut, tenantsPath+"/"+target+"/quota", "application/json", bytes.NewReader([]byte(body)))
 				assertTenancyProblem(t, rec, http.StatusNotFound, "tenant_not_found")
 				assertQuotaUsers(t, quotas, quotaContractID, 100)
-				assertQuotaUsers(t, quotas, quotaContractRealm, 100)
 				if quotas.setQuotaCalls.Load() != 0 || len(*s.events) != 0 {
 					t.Fatal("missing realm caused a save or an event")
 				}
@@ -139,7 +139,7 @@ func TestTenantQuotaRefusesInvalidBody(t *testing.T) {
 //spec:covers REQ-SYSTEM-023, REQ-TENANCY-012: 保存失敗の内部エラーは応答へ出さず、監査イベントを発行しない。
 //verify:operation UpdateTenantQuota: 保存失敗は内部情報を含まない 500 internal_server_error の Problem Details を返す。
 func TestTenantQuotaHidesSaveFailure(t *testing.T) {
-	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: quotaSaveFailingRepository{QuotaRepository: memory.NewQuotaRepository()}})
+	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: quotaSaveFailingRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.DB(t))}})
 	rec := s.send(t, http.MethodPut, tenantsPath+"/acme/quota", map[string]int{"users": 120})
 	assertTenancyProblem(t, rec, http.StatusInternalServerError, "internal_server_error")
 	if strings.Contains(rec.Body.String(), "quota store unavailable") {
@@ -171,12 +171,12 @@ func TestTenantQuotaRefusesNonSystemAdmin(t *testing.T) {
 		code   string
 	}{
 		{settingsActor("tenant-admin", tenancydomain.DefaultTenantID, []string{"admin"}), http.StatusForbidden, "access_denied"},
-		{settingsActor("foreign-system-admin", "acme", []string{"system_admin"}), http.StatusUnauthorized, "authentication_required"},
+		{settingsActor(rows.ID("foreign-system-admin"), rows.ID("acme"), []string{"system_admin"}), http.StatusUnauthorized, "authentication_required"},
 	} {
 		t.Run(tc.actor.ID, func(t *testing.T) {
-			quotas := &observedQuotaRepository{QuotaRepository: memory.NewQuotaRepository()}
+			quotas := &observedQuotaRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.DB(t))}
 			users := 100
-			if err := quotas.QuotaRepository.SetQuota(t.Context(), "acme", &tenancydomain.TenantQuota{Users: &users}); err != nil {
+			if err := quotas.QuotaRepository.SetQuota(t.Context(), rows.ID("acme"), &tenancydomain.TenantQuota{Users: &users}); err != nil {
 				t.Fatal(err)
 			}
 			s := newRulesServer(t, tc.actor, rulesOptions{quotas: quotas})
@@ -184,7 +184,7 @@ func TestTenantQuotaRefusesNonSystemAdmin(t *testing.T) {
 				rec := s.sendRaw(t, http.MethodPut, tenantsPath+"/"+target+"/quota", "application/json", bytes.NewReader([]byte(`{"users":`)))
 				assertTenancyProblem(t, rec, tc.status, tc.code)
 			}
-			assertQuotaUsers(t, quotas, "acme", 100)
+			assertQuotaUsers(t, quotas, rows.ID("acme"), 100)
 			if quotas.setQuotaCalls.Load() != 0 || len(*s.events) != 0 {
 				t.Fatal("unauthorized request caused a save or an event")
 			}

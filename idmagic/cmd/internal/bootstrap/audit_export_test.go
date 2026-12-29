@@ -10,13 +10,10 @@ import (
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditdomain "github.com/ambi/idmagic/idmagic/audit/domain"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -26,9 +23,13 @@ func TestAuditExportLifecycleAndQuotaWiring(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	sink := &recordingEventSink{}
-	deps := &Dependencies{Audit: audit.NewMemoryModule(100), Jobs: jobs.NewMemoryModule(), Tenancy: tenancy.NewMemoryModule(), IdManagement: idmanagement.NewMemoryModule(), OAuth2: oauth2.Module{EventSink: sink}}
+	deps, err := assembleForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.OAuth2.EventSink = sink
 	tenantID := tenancydomain.DefaultTenantID
-	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive}); err != nil {
+	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: tenancydomain.DefaultRealm, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	emit := deps.NewEmitFunc(logging.New(io.Discard, slog.LevelInfo, "audit-test", "test"))

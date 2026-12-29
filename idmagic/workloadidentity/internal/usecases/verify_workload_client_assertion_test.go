@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 )
@@ -58,9 +60,9 @@ func clientAssertionFixture(t *testing.T) (*fixture, *workloaddomain.WorkloadTru
 	t.Helper()
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, spiffeBundle(""))
-	f.registerAgent(t, "agent_1", true)
-	f.registerAgent(t, "agent_2", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerAgent(t, rows.ID(rows.ID("agent_2")), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 	return f, bundle
 }
 
@@ -72,7 +74,7 @@ func TestVerifyWorkloadClientAssertion_Success(t *testing.T) {
 		t.Fatalf("VerifyWorkloadClientAssertion: %v (rejects %+v)", err, f.rejects)
 	}
 	want := workloaddomain.WorkloadClientAuthentication{
-		AgentID: "agent_1", ClientID: "agent_1-client", TrustBundleID: bundle.ID, BindingID: got.BindingID,
+		AgentID: rows.ID("agent_1"), ClientID: "agent_1-client", TrustBundleID: bundle.ID, BindingID: got.BindingID,
 		Subject: testSubject, JTI: "svid-1", ExpiresAt: time.Unix(f.now.Add(5*time.Minute).Unix(), 0).UTC(),
 	}
 	if got.BindingID == "" || *got != want {
@@ -112,9 +114,9 @@ func TestVerifyWorkloadClientAssertion_Rejections(t *testing.T) {
 					tc.bundle(b)
 				}
 			})
-			f.registerAgent(t, "agent_1", true)
-			f.registerAgent(t, "agent_2", true)
-			f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+			f.registerAgent(t, rows.ID("agent_1"), true)
+			f.registerAgent(t, rows.ID(rows.ID("agent_2")), true)
+			f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 			got, err := f.authenticate(t, tc.clientID, f.signClientSVID(t, tc.mutate))
 			if err == nil || got != nil {
 				t.Fatalf("result=%+v err=%v, want rejection", got, err)
@@ -133,8 +135,8 @@ func TestVerifyWorkloadClientAssertion_Rejections(t *testing.T) {
 func TestVerifyWorkloadClientAssertion_DoesNotSelectByIssuer(t *testing.T) {
 	f := newFixture(t)
 	bundle := f.registerBundle(t, testTenant, nil) // oidc、発行者は testIssuer
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 	got, err := f.authenticate(t, "agent_1-client", f.signClientSVID(t, func(c map[string]any) { c["iss"] = testIssuer }))
 	if err == nil || got != nil || len(f.rejects) != 1 || f.rejects[0].Reason != "unregistered_issuer" {
 		t.Fatalf("result=%+v err=%v rejects=%+v, want unregistered_issuer", got, err, f.rejects)

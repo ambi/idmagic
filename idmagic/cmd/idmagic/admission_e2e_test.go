@@ -17,10 +17,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
 	httpsupport "github.com/ambi/idmagic/idmagic/shared/http/support_http"
-	"github.com/ambi/idmagic/idmagic/signingkeys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	"github.com/labstack/echo/v5"
@@ -96,11 +97,8 @@ func TestAdmissionMiddlewareShedsLowerPriorityFirst(t *testing.T) {
 	startupComplete.Store(true)
 	spy := &admissionSpy{}
 
-	tenancyModule := tenancy.NewMemoryModule()
-	tenantRepo := tenancyModule.TenantRepo
-	if err := tenancyModule.EnsureDefault(context.Background(), signingkeys.NewMemoryModule(), time.Now().UTC()); err != nil {
-		t.Fatalf("ensure default tenant: %v", err)
-	}
+	// テスト用のデータベースには、デフォルトテナントが投入済みである。
+	tenantRepo := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{

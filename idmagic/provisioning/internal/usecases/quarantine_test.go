@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
@@ -34,11 +36,11 @@ func TestExecuteTask_QuarantineStopsEveryOperationBeforeClient(t *testing.T) {
 	for _, operation := range []provisioningdomain.ProvisioningOperation{provisioningdomain.OperationCreate, provisioningdomain.OperationUpdate, provisioningdomain.OperationDeactivate, provisioningdomain.OperationDelete, provisioningdomain.OperationMembershipAdd, provisioningdomain.OperationMembershipRemove} {
 		t.Run(string(operation), func(t *testing.T) {
 			ctx := t.Context()
-			deps, connections, tasks, _ := newExecuteTaskDeps(&fakeTargetClient{}, &fakeAttributeSource{exists: true})
+			deps, connections, tasks, _ := newExecuteTaskDeps(t, &fakeTargetClient{}, &fakeAttributeSource{exists: true})
 			task := setupConnectionAndTask(t, connections, tasks, operation)
 			if operation == provisioningdomain.OperationMembershipAdd || operation == provisioningdomain.OperationMembershipRemove {
 				groupTask := *task
-				groupTask.ID, groupTask.SourceType = "group-task", provisioningdomain.SourceTypeGroup
+				groupTask.ID, groupTask.SourceType = rows.ID("group-task"), provisioningdomain.SourceTypeGroup
 				if _, err := tasks.Save(ctx, &groupTask); err != nil {
 					t.Fatal(err)
 				}
@@ -71,8 +73,8 @@ func TestExecuteTask_QuarantineStopsEveryOperationBeforeClient(t *testing.T) {
 //spec:covers REQ-PROVISIONING-012, REQ-PROVISIONING-013: 隔離は対象の列挙より先に拒否され、空のフル同期、タスクと完了イベントを作らない。
 func TestManualSynchronization_QuarantineCreatesNothing(t *testing.T) {
 	ctx := t.Context()
-	deps, connections, tasks := newAdminDeps()
-	conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+	deps, connections, tasks := newAdminDeps(t)
+	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	if err := conn.Quarantine("unavailable", time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -83,13 +85,13 @@ func TestManualSynchronization_QuarantineCreatesNothing(t *testing.T) {
 	deps.Emit = recorder.emit
 	repository := &quarantineTaskRepository{ProvisioningTaskRepository: tasks}
 	deps.TaskRepo = repository
-	if _, err := provisioningusecases.StartFullResync(ctx, deps, testTenantID, "app-1", time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
+	if _, err := provisioningusecases.StartFullResync(ctx, deps, testTenantID, rows.ID("app-1"), time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
 		t.Fatalf("resync error=%v; want quarantine before reading subjects", err)
 	}
-	if _, err := provisioningusecases.ProvisionOnDemand(ctx, deps, testTenantID, "app-1", provisioningdomain.SourceTypeUser, "user-1", time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
+	if _, err := provisioningusecases.ProvisionOnDemand(ctx, deps, testTenantID, rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
 		t.Fatalf("on-demand error=%v; want quarantine", err)
 	}
-	stored, err := tasks.ListByConnection(ctx, testTenantID, "app-1", nil, 10)
+	stored, err := tasks.ListByConnection(ctx, testTenantID, rows.ID("app-1"), nil, 10)
 	if err != nil || len(stored) != 0 || len(recorder.events) != 0 || repository.resyncs != 0 {
 		t.Fatalf("tasks=%v resyncs=%d events=%v error=%v; want no synchronization effects", stored, repository.resyncs, recorder.types(), err)
 	}
@@ -99,7 +101,7 @@ func TestManualSynchronization_QuarantineCreatesNothing(t *testing.T) {
 func TestProvisioningTaskHandler_QuarantineSaveFailureIsReturned(t *testing.T) {
 	ctx := t.Context()
 	client := &fakeTargetClient{}
-	deps, connections, tasks := newJobHandlerDeps(client, &fakeAttributeSource{exists: true})
+	deps, connections, tasks := newJobHandlerDeps(t, client, &fakeAttributeSource{exists: true})
 	task := setupConnectionAndTask(t, connections, tasks, provisioningdomain.OperationDelete)
 	conn, err := connections.Find(ctx, testTenantID, task.ConnectionID)
 	if err != nil {

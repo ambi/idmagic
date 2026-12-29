@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
@@ -16,13 +19,13 @@ import (
 
 //spec:covers REQ-APPLICATION-007: User は取得後の tenant_id を照合し、Group は tenant-scoped lookup を使って同一テナントの主体だけを公開する。
 func TestIDManagementSubjectDirectoryIsTenantScoped(t *testing.T) {
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{ID: "tenant-user", TenantID: "tenant-1", PreferredUsername: "tenant-user"})
-	_ = users.Save(context.Background(), &userdomain.User{ID: "foreign-user", TenantID: "tenant-2", PreferredUsername: "foreign-user"})
-	groups := idmanagement.NewMemoryModule().GroupRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	_ = users.Save(context.Background(), &userdomain.User{ID: rows.ID("tenant-user"), TenantID: rows.ID("tenant-a"), PreferredUsername: "tenant-user", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	_ = users.Save(context.Background(), &userdomain.User{ID: rows.ID("foreign-user"), TenantID: rows.ID("tenant-b"), PreferredUsername: "foreign-user", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	groups := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	for _, group := range []*groupdomain.Group{
-		{ID: "tenant-group", TenantID: "tenant-1", Name: "Tenant Group"},
-		{ID: "foreign-group", TenantID: "tenant-2", Name: "Foreign Group"},
+		{ID: rows.ID("tenant-group"), TenantID: rows.ID("tenant-a"), Name: "Tenant Group", CreatedAt: time.Now(), UpdatedAt: time.Now()},
+		{ID: rows.ID("foreign-group"), TenantID: rows.ID("tenant-b"), Name: "Foreign Group", CreatedAt: time.Now(), UpdatedAt: time.Now()},
 	} {
 		if err := groups.Save(t.Context(), group); err != nil {
 			t.Fatalf("seed group: %v", err)
@@ -36,17 +39,17 @@ func TestIDManagementSubjectDirectoryIsTenantScoped(t *testing.T) {
 		subjectID   string
 		want        bool
 	}{
-		{name: "tenant user", subjectType: appdomain.AssignmentSubjectUser, subjectID: "tenant-user", want: true},
-		{name: "foreign user", subjectType: appdomain.AssignmentSubjectUser, subjectID: "foreign-user"},
-		{name: "missing user", subjectType: appdomain.AssignmentSubjectUser, subjectID: "missing-user"},
-		{name: "tenant group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: "tenant-group", want: true},
-		{name: "foreign group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: "foreign-group"},
-		{name: "missing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: "missing-group"},
-		{name: "invalid type", subjectType: appdomain.AssignmentSubjectType("invalid"), subjectID: "tenant-user"},
+		{name: "tenant user", subjectType: appdomain.AssignmentSubjectUser, subjectID: rows.ID("tenant-user"), want: true},
+		{name: "foreign user", subjectType: appdomain.AssignmentSubjectUser, subjectID: rows.ID("foreign-user")},
+		{name: "missing user", subjectType: appdomain.AssignmentSubjectUser, subjectID: rows.ID("missing-user")},
+		{name: "tenant group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("tenant-group"), want: true},
+		{name: "foreign group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("foreign-group")},
+		{name: "missing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("missing-group")},
+		{name: "invalid type", subjectType: appdomain.AssignmentSubjectType("invalid"), subjectID: rows.ID("tenant-user")},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := directory.SubjectExists(t.Context(), "tenant-1", test.subjectType, test.subjectID)
+			got, err := directory.SubjectExists(t.Context(), rows.ID("tenant-a"), test.subjectType, test.subjectID)
 			if err != nil {
 				t.Fatalf("SubjectExists() error: %v", err)
 			}
@@ -93,7 +96,7 @@ func TestIDManagementSubjectDirectoryPropagatesLookupFailures(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := test.directory.SubjectExists(t.Context(), "tenant-1", test.subjectType, "subject-1")
+			_, err := test.directory.SubjectExists(t.Context(), rows.ID("tenant-a"), test.subjectType, rows.ID("subject-1"))
 			if !errors.Is(err, lookupFailure) {
 				t.Fatalf("SubjectExists() error=%v, want %v", err, lookupFailure)
 			}

@@ -10,9 +10,11 @@ import (
 	"net/url"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
-	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 )
 
 var guardrailPolicyPath = "/api/admin/v1/agents/" + resourceAccessAgentID + "/guardrail-policy"
@@ -25,7 +27,7 @@ type guardrailFixture struct {
 
 func newGuardrailFixture(t *testing.T) *guardrailFixture {
 	t.Helper()
-	f := &guardrailFixture{resourceAccessFixture: newResourceAccessFixture(t, routeLimitsOpen{ratememory.NewRateLimiter(nil)}, withApiTokens())}
+	f := &guardrailFixture{resourceAccessFixture: newResourceAccessFixture(t, routeLimitsOpen{&ratelimitpostgres.RateLimiter{Pool: rows.DB(t)}}, withApiTokens())}
 	f.adminToken = f.IssueApiToken(t, apitokendomain.ScopeAgentsWrite, apitokendomain.ScopeAgentsRead)
 	return f
 }

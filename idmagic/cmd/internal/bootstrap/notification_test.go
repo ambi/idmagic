@@ -3,6 +3,9 @@ package bootstrap
 import (
 	"context"
 	"testing"
+	"time"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -13,20 +16,21 @@ import (
 // 繋がっていないと、管理画面で保存した文面が実送信に反映されない。
 func TestAssembleNotificationAppliesTenantOverrides(t *testing.T) {
 	ctx := context.Background()
-	templates := tenancy.NewMemoryModule().NotificationTemplates
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	module := tenancy.NewPostgresModule(rows.Isolated(t))
+	templates := module.NotificationTemplates
+	tenants := module.TenantRepo
 	deps := &Dependencies{Tenancy: tenancy.Module{
 		TenantRepo:            tenants,
-		BrandingRepo:          tenancy.NewMemoryModule().BrandingRepo,
+		BrandingRepo:          module.BrandingRepo,
 		NotificationTemplates: templates,
 	}}
 	if err := tenants.Save(ctx, &tenancydomain.Tenant{
-		ID: "tenant-a", Realm: "acme", DisplayName: "Acme Inc.", Status: tenancydomain.TenantStatusActive,
+		ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := templates.Save(ctx, &notificationports.TemplateOverride{
-		TenantID: "tenant-a", Key: notificationports.TemplateKeyPasswordReset, Locale: "en",
+		TenantID: rows.ID("tenant-a"), Key: notificationports.TemplateKeyPasswordReset, Locale: "en",
 		Subject: "OVERRIDDEN", BodyText: "{{reset_url}}", BodyHTML: "<p>{{reset_url}}</p>",
 	}); err != nil {
 		t.Fatal(err)
@@ -50,7 +54,7 @@ func TestAssembleNotificationAppliesTenantOverrides(t *testing.T) {
 	}
 
 	if !deps.Notification.Notifier.Notify(ctx, notificationports.Notification{
-		TenantID: "tenant-a", To: "alice@example.test",
+		TenantID: rows.ID("tenant-a"), To: "alice@example.test",
 		Key: notificationports.TemplateKeyPasswordReset, RecipientLocale: "en",
 		Vars: map[string]string{
 			"user_display_name": "alice", "reset_url": "https://idp.test/reset", "expires_in_minutes": "30",
@@ -66,19 +70,20 @@ func TestAssembleNotificationAppliesTenantOverrides(t *testing.T) {
 // テナント既定 locale も Notifier から見えていなければ、解決順序の第 2 段が死ぬ。
 func TestAssembleNotificationUsesTenantDefaultLocale(t *testing.T) {
 	ctx := context.Background()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	module := tenancy.NewPostgresModule(rows.Isolated(t))
+	tenants := module.TenantRepo
 	locale := "ja"
 	if err := tenants.Save(ctx, &tenancydomain.Tenant{
-		ID: "tenant-a", Realm: "acme", DisplayName: "Acme Inc.",
-		Status: tenancydomain.TenantStatusActive, DefaultLocale: &locale,
+		ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.",
+		Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DefaultLocale: &locale,
 	}); err != nil {
 		t.Fatal(err)
 	}
 	sender := &captureEmailSender{}
 	deps := &Dependencies{Tenancy: tenancy.Module{
 		TenantRepo:            tenants,
-		BrandingRepo:          tenancy.NewMemoryModule().BrandingRepo,
-		NotificationTemplates: tenancy.NewMemoryModule().NotificationTemplates,
+		BrandingRepo:          module.BrandingRepo,
+		NotificationTemplates: module.NotificationTemplates,
 	}}
 	deps.Notification.EmailSender = sender
 	if err := AssembleNotification(deps, loadSharedConfigOrFatal(t, map[string]string{})); err != nil {
@@ -86,7 +91,7 @@ func TestAssembleNotificationUsesTenantDefaultLocale(t *testing.T) {
 	}
 
 	if !deps.Notification.Notifier.Notify(ctx, notificationports.Notification{
-		TenantID: "tenant-a", To: "alice@example.test",
+		TenantID: rows.ID("tenant-a"), To: "alice@example.test",
 		Key: notificationports.TemplateKeyPasswordReset,
 		Vars: map[string]string{
 			"user_display_name": "alice", "reset_url": "https://idp.test/reset", "expires_in_minutes": "30",

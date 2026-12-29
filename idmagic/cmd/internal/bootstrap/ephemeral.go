@@ -13,8 +13,8 @@ import (
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 )
 
-// ephemeralPurger は期限切れ行の一括削除境界。DeleteExpiredBatch を実装するのは postgres
-// adapter だけで、memory adapter は実装しないため sweep から自動的に除外される
+// ephemeralPurger は期限切れ行の一括削除境界。DeleteExpiredBatch を実装する保存先だけが対象で、
+// 実装しない保存先は sweep から自動的に除外される
 // (RunRetentionSweepOnce の Purger 型アサーションと同じパターン)。
 type ephemeralPurger interface {
 	DeleteExpiredBatch(ctx context.Context, cutoff time.Time, limit int) (int, error)

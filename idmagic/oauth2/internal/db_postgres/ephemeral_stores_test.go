@@ -11,7 +11,7 @@ import (
 )
 
 // TestReplayStore は DPoP / client-assertion jti リプレイ予約 を検証する。
-// once-only、tenant / kind 名前空間分離、期限切れ後の再予約を memory adapter とのパリティで確認する。
+// once-only、tenant / kind 名前空間分離、期限切れ後の再予約を確認する。
 func TestReplayStore(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := seedTenant(t, db)

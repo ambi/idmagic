@@ -27,7 +27,7 @@ func runServerUntil(t *testing.T, observability string, requests func(base strin
 		t.Fatal(err)
 	}
 	env := cleartexttest.StaticEnv(t)
-	env["PERSISTENCE"], env["DATABASE_URL"] = "postgres", pgtest.Require(t).Config().ConnString()
+	env["DATABASE_URL"] = pgtest.Require(t).Config().ConnString()
 	env["KEY_PROVIDER"], env["ADDR"] = "local", address
 	env["OBSERVABILITY"], env["DRAIN_GRACE_PERIOD_SECONDS"] = observability, "0"
 	for key, value := range env {

@@ -21,6 +21,9 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -33,7 +36,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	tenancyusecases "github.com/ambi/idmagic/idmagic/tenancy/internal/usecases"
 
 	"github.com/labstack/echo/v5"
@@ -44,8 +46,8 @@ import (
 // 拒否は組み立て地点のテストが確かめる。
 type refusalServer struct {
 	e        *echo.Echo
-	branding *memory.TenantBrandingRepository
-	quotas   *memory.QuotaRepository
+	branding tenantports.TenantBrandingRepository
+	quotas   tenantports.QuotaRepository
 	sender   *email_memory.NoopEmailSender
 	events   *[]spec.DomainEvent
 }
@@ -57,21 +59,23 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 	t.Helper()
 	ctx := context.Background()
 
-	tenantRepo := memory.NewTenantRepository()
+	tenantRepo := tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		activeTenant(tenancydomain.DefaultTenantID, "Default"),
-		activeTenant("acme", "Acme"),
-		activeTenant("beta", "Beta"),
+		postgresTenant("acme", "Acme"),
+		postgresTenant("beta", "Beta"),
 	} {
 		if err := tenantRepo.Save(ctx, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
 	resolver := &fakeAuthnResolver{}
 	for index, actor := range actors {
-		_ = userRepo.Save(context.Background(), actor)
+		if err := userRepo.Save(context.Background(), actor); err != nil {
+			t.Fatal(err)
+		}
 		if index == 0 {
 			resolver.ctx = &authdomain.AuthenticationContext{
 				UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
@@ -80,24 +84,24 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 	}
 
 	server := &refusalServer{
-		branding: memory.NewTenantBrandingRepository(),
-		quotas:   memory.NewQuotaRepository(),
+		branding: tenancy.NewPostgresModule(rows.EmptyDB(t)).BrandingRepo,
+		quotas:   tenancy.NewQuotaRepository(rows.EmptyDB(t)),
 		sender:   &email_memory.NoopEmailSender{},
 	}
 	events := make([]spec.DomainEvent, 0)
 	server.events = &events
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.EmptyDB(t))
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tenantID := range []string{"acme", "beta"} {
+	for _, tenantID := range []string{rows.ID("acme"), rows.ID("beta")} {
 		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(ctx, tenantID, time.Now().UTC()); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	templates := memory.NewNotificationTemplateRepository()
+	templates := tenancy.NewPostgresModule(rows.EmptyDB(t)).NotificationTemplates
 	// Notifier は production と同じ形で組む。テナント上書きは Tenancy 由来なので、
 	// TenantNotificationSource を張らない既定構成では上書きが送信に反映されず、
 	// 「上書きが保存されていない」の効果を読めない。
@@ -114,7 +118,7 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 		Module: tenancy.Module{
 			TenantRepo:            tenantRepo,
 			BrandingRepo:          server.branding,
-			BrandingAssetStore:    memory.NewTenantBrandingAssetStore(),
+			BrandingAssetStore:    tenancy.NewPostgresModule(rows.EmptyDB(t)).BrandingAssetStore,
 			NotificationTemplates: templates,
 			QuotaRepo:             server.quotas,
 		},
@@ -175,7 +179,7 @@ func refusalAdmin(tenantID string) *userdomain.User {
 //
 //spec:covers EX-TENANCY-001-02: 連携エンドポイント画面には対象テナントの指定手段が無く、
 func TestAdminIntegrationEndpointsRefuseCrossTenantTargetingAndLeakNoSecret(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 
 	// 1. クエリで他テナントを指す。対象指定パラメータは存在しないので、
 	//    どの名前で渡しても解決済みテナントの情報しか返らない。
@@ -303,7 +307,7 @@ func (s *refusalServer) assertNoBrandingStoredAndSystemDefault(t *testing.T) {
 //
 //spec:covers EX-TENANCY-005-01: `javascript:` スキームの footer リンクと SVG のロゴは
 func TestUpdateBrandingRefusesUnsafeInputAndKeepsTheSystemDefault(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 	const path = "/realms/acme/api/admin/v1/tenant/branding"
 
 	// 未設定のテナントは組込みデフォルトを使う。拒否の後もここへ戻ることを確かめる。
@@ -328,7 +332,7 @@ func TestUpdateBrandingRefusesUnsafeInputAndKeepsTheSystemDefault(t *testing.T) 
 		t.Fatalf("svg body=%s, want invalid_request", refusedLogo.Body.String())
 	}
 	server.assertNoBrandingStoredAndSystemDefault(t)
-	if stored, err := server.branding.FindByTenant(context.Background(), "acme"); err != nil || stored != nil {
+	if stored, err := server.branding.FindByTenant(context.Background(), rows.ID("acme")); err != nil || stored != nil {
 		t.Fatalf("拒否されたのに branding が保存されている: %+v, %v", stored, err)
 	}
 
@@ -352,7 +356,7 @@ func TestUpdateBrandingRefusesUnsafeInputAndKeepsTheSystemDefault(t *testing.T) 
 //
 //spec:covers EX-TENANCY-005-02: label だけを指定した footer リンクは `invalid_branding` で拒否され、
 func TestUpdateBrandingRefusesIncompleteFooterLinkAndSavesNothing(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 	const path = "/realms/acme/api/admin/v1/tenant/branding"
 
 	refused := server.send(t, http.MethodPatch, path, map[string]any{
@@ -418,7 +422,7 @@ func (s *refusalServer) templateDetail(t *testing.T) struct {
 //spec:covers EX-TENANCY-017-01: 許可集合外の差し込み変数を含む上書きは拒否され、保存されない。
 //verify:operation UpdateNotificationTemplate: 許可されていない差し込み変数は 400 invalid_notification_template の Problem Details で拒否し、上書きを保存しない。
 func TestNotificationTemplateRefusesUnknownPlaceholderAndSendsTheBuiltinDefault(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 	before := server.templateDetail(t)
 
 	// 拒否の前に 1 通送っておく。「以後も組込みデフォルトが届く」は、保存された文面では
@@ -492,7 +496,7 @@ func TestNotificationTemplateRefusesUnknownPlaceholderAndSendsTheBuiltinDefault(
 //
 //spec:covers EX-TENANCY-017-02: テキスト本文だけ、あるいは HTML 本文だけの上書きは拒否され、
 func TestNotificationTemplateRefusesPartialBodyAndCreatesNoOverride(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 	before := server.templateDetail(t)
 
 	for _, body := range []map[string]any{
@@ -528,7 +532,7 @@ func TestNotificationTemplateRefusesPartialBodyAndCreatesNoOverride(t *testing.T
 //
 //spec:covers EX-TENANCY-017-03: カタログに無い locale を指定した上書きは拒否され、
 func TestNotificationTemplateRefusesUnknownLocaleAndCreatesNoOverride(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 	body := map[string]any{"subject": "件名", "body_text": "{{reset_url}}", "body_html": "<p>{{reset_url}}</p>"}
 
 	for _, path := range []string{"password_reset/fr", "made_up/ja"} {
@@ -578,7 +582,7 @@ func TestNotificationTemplateRefusesUnknownLocaleAndCreatesNoOverride(t *testing
 //
 //spec:covers REQ-PLATFORM-005, EX-PLATFORM-005-01, EX-TENANCY-017-04: 未知の差出人アドレスを無視し、既知の表示名だけを保存する。
 func TestNotificationTemplateIgnoresFromAddressOverrideAndKeepsDisplayNameOnly(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 
 	for _, field := range []string{"from_email", "from_address", "from"} {
 		accepted := server.send(t, http.MethodPut, refusalTemplatePath+"/password_reset/ja", map[string]any{
@@ -613,7 +617,7 @@ func TestNotificationTemplateIgnoresFromAddressOverrideAndKeepsDisplayNameOnly(t
 //
 //spec:covers EX-TENANCY-018-03: テスト送信には宛先の指定手段が無く、常に操作者本人へ送られる。
 func TestSendTestNotificationRefusesARequestedRecipient(t *testing.T) {
-	server := newRefusalServer(t, refusalAdmin("acme"))
+	server := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 
 	// 宛先らしい名前を 1 つずつ単独で送る。まとめて送ると、本文の厳格な復号が
 	// 「知らないフィールドがある」という別の理由で先に落ち、宛先を読む実装が
@@ -659,7 +663,7 @@ func TestSendTestNotificationRefusesARequestedRecipient(t *testing.T) {
 //
 //spec:covers EX-TENANCY-018-04: 検証済みメールアドレスを持たない操作者のテスト送信は
 func TestSendTestNotificationRefusesUnverifiedActorAndSendsNothing(t *testing.T) {
-	unverified := settingsActor("operator", "acme", []string{"admin"})
+	unverified := settingsActor(rows.ID("operator"), rows.ID("acme"), []string{"admin"})
 	address := "operator@example.test"
 	unverified.Email = &address // EmailVerified は false のまま。
 	server := newRefusalServer(t, unverified)
@@ -674,7 +678,7 @@ func TestSendTestNotificationRefusesUnverifiedActorAndSendsNothing(t *testing.T)
 
 	// 対照: 同じ操作者のアドレスが検証済みなら、同じ入口で本人へ届く。
 	// 拒否が検証状態に由来し、送信の配線が無かったのではないことを示す。
-	verified := newRefusalServer(t, refusalAdmin("acme"))
+	verified := newRefusalServer(t, refusalAdmin(rows.ID("acme")))
 	sent := verified.send(t, http.MethodPost, refusalTemplatePath+"/password_reset/ja/test", nil)
 	if sent.Code != http.StatusOK {
 		t.Fatalf("対照 status=%d body=%s, want 200", sent.Code, sent.Body.String())

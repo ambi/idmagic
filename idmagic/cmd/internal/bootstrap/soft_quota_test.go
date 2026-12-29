@@ -8,13 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/audit"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
-	"github.com/ambi/idmagic/idmagic/jobs"
-	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -23,23 +20,27 @@ func TestRetentionSweepReconcilesSoftQuotas(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	sink := &recordingEventSink{}
-	deps := &Dependencies{Jobs: jobs.NewMemoryModule(), Tenancy: tenancy.NewMemoryModule(), Audit: audit.NewMemoryModule(100), IdManagement: idmanagement.NewMemoryModule(), OAuth2: oauth2.Module{EventSink: sink}}
-	for _, id := range []string{"tenant-a", "tenant-b"} {
-		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive}); err != nil {
+	deps, err := assembleForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.OAuth2.EventSink = sink
+	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
+		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
-		if err := deps.Audit.AuditEventRepo.Append(ctx, &auditports.AuditEventRecord{ID: id, TenantID: id, Type: "TenantCreated", OccurredAt: now}); err != nil {
+		if err := deps.Audit.AuditEventRepo.Append(ctx, &auditports.AuditEventRecord{ID: rows.ID("created-" + id), TenantID: id, Type: "TenantCreated", OccurredAt: now}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := deps.IdManagement.CSVArtifacts.PutCSVArtifact(ctx, id, time.Now().UTC(), func(w io.Writer) error { _, err := io.WriteString(w, "abc"); return err }); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := deps.Audit.AuditEventRepo.Append(ctx, &auditports.AuditEventRecord{ID: "second", TenantID: "tenant-a", Type: "TenantUpdated", OccurredAt: now}); err != nil {
+	if err := deps.Audit.AuditEventRepo.Append(ctx, &auditports.AuditEventRecord{ID: rows.ID("second"), TenantID: rows.ID("tenant-a"), Type: "TenantUpdated", OccurredAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	one, three := 1, 3
-	for _, id := range []string{"tenant-a", "tenant-b"} {
+	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
 		if err := deps.Tenancy.QuotaRepo.SetQuota(ctx, id, &tenancydomain.TenantQuota{AuditEventsRetained: &one, ExportArtifactsBytes: &three}); err != nil {
 			t.Fatal(err)
 		}
@@ -50,10 +51,10 @@ func TestRetentionSweepReconcilesSoftQuotas(t *testing.T) {
 	if err := RunRetentionSweepOnce(ctx, deps, now); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"tenant-a", "tenant-b"} {
+	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
 		usage, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, id)
 		wantCount := 1
-		if id == "tenant-a" {
+		if id == rows.ID("tenant-a") {
 			wantCount = 2
 		}
 		if err != nil || usage.AuditEventsRetained != wantCount || usage.ExportArtifactsBytes != 3 || usage.Groups != 2 {
@@ -71,10 +72,10 @@ func TestRetentionSweepReconcilesSoftQuotas(t *testing.T) {
 	if err := json.Unmarshal(wire, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload["type"] != "QuotaExceeded" || payload["tenantId"] != "tenant-a" || payload["resource"] != "audit_events_retained" || payload["hardLimit"] != false {
+	if payload["type"] != "QuotaExceeded" || payload["tenantId"] != rows.ID("tenant-a") || payload["resource"] != "audit_events_retained" || payload["hardLimit"] != false {
 		t.Fatalf("warning payload=%s", wire)
 	}
-	records, err := deps.Audit.AuditEventRepo.List(ctx, auditports.AuditEventQuery{TenantID: "tenant-a", Type: "QuotaExceeded"})
+	records, err := deps.Audit.AuditEventRepo.List(ctx, auditports.AuditEventQuery{TenantID: rows.ID("tenant-a"), Type: "QuotaExceeded"})
 	if err != nil || len(records) != 1 || records[0].Payload["hardLimit"] != false {
 		t.Fatalf("audit warnings=%+v err=%v", records, err)
 	}
@@ -82,7 +83,7 @@ func TestRetentionSweepReconcilesSoftQuotas(t *testing.T) {
 	if err := RunRetentionSweepOnce(ctx, deps, now.Add(10*365*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	usage, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, "tenant-b")
+	usage, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, rows.ID("tenant-b"))
 	if err != nil || usage.ExportArtifactsBytes != 0 {
 		t.Fatalf("after purge usage=%+v err=%v", usage, err)
 	}
@@ -93,7 +94,7 @@ type quotaCountFailure struct {
 }
 
 func (r quotaCountFailure) Count(ctx context.Context, query auditports.AuditEventQuery) (int64, error) {
-	if query.TenantID == "tenant-a" {
+	if query.TenantID == rows.ID("tenant-a") {
 		return 0, errors.New("audit unavailable")
 	}
 	return r.AuditEventRepository.Count(ctx, query)
@@ -103,9 +104,13 @@ func (r quotaCountFailure) Count(ctx context.Context, query auditports.AuditEven
 func TestRetentionSweepKeepsUsageWhenMeasurementFails(t *testing.T) {
 	ctx := context.Background()
 	sink := &recordingEventSink{}
-	deps := &Dependencies{Jobs: jobs.NewMemoryModule(), Tenancy: tenancy.NewMemoryModule(), Audit: audit.NewMemoryModule(100), IdManagement: idmanagement.NewMemoryModule(), OAuth2: oauth2.Module{EventSink: sink}}
-	for _, id := range []string{"tenant-a", "tenant-b"} {
-		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive}); err != nil {
+	deps, err := assembleForTest(t)
+	if err != nil {
+		t.Fatal(err)
+	}
+	deps.OAuth2.EventSink = sink
+	for _, id := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
+		if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: id, Realm: id, Status: tenancydomain.TenantStatusActive, DisplayName: "T", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 		if err := deps.Tenancy.QuotaRepo.SetSoftUsage(ctx, id, tenancydomain.SoftQuotaUsage{AuditEventsRetained: 12, ExportArtifactsBytes: 34}); err != nil {
@@ -116,11 +121,11 @@ func TestRetentionSweepKeepsUsageWhenMeasurementFails(t *testing.T) {
 	if err := RunRetentionSweepOnce(ctx, deps, time.Now()); err == nil {
 		t.Fatal("measurement failure was ignored")
 	}
-	a, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, "tenant-a")
+	a, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, rows.ID("tenant-a"))
 	if err != nil || a.AuditEventsRetained != 12 || a.ExportArtifactsBytes != 34 {
 		t.Fatalf("failed tenant usage=%+v err=%v", a, err)
 	}
-	b, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, "tenant-b")
+	b, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, rows.ID("tenant-b"))
 	if err != nil || b.AuditEventsRetained != 0 || b.ExportArtifactsBytes != 0 {
 		t.Fatalf("healthy tenant usage=%+v err=%v", b, err)
 	}

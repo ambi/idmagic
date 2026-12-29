@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
@@ -56,10 +58,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	deps := newServerDeps(t, cpIssuer)
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
 	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))
-	keyStore, err := testing_keys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	keyStore := testing_keys.NewPostgresKeyStore(rows.DB(t))
 	if err := tenancyModule.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: keyStore}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}

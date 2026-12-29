@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -26,7 +28,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 
 	"github.com/labstack/echo/v5"
 )
@@ -35,13 +36,15 @@ const notificationTemplatePath = "/realms/acme/api/admin/v1/tenant/notification-
 
 func newNotificationTemplateServer(t *testing.T, actor *userdomain.User) (*echo.Echo, *email_memory.NoopEmailSender, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
-	}
-	tenantRepo := memory.NewTenantRepository()
-	if err := tenantRepo.Save(context.Background(), activeTenant("acme", "Acme")); err != nil {
+	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
+	tenantRepo := tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo
+	if err := tenantRepo.Save(context.Background(), postgresTenant("acme", "Acme")); err != nil {
 		t.Fatal(err)
+	}
+	if actor != nil {
+		if err := userRepo.Save(context.Background(), actor); err != nil {
+			t.Fatal(err)
+		}
 	}
 	resolver := &fakeAuthnResolver{}
 	if actor != nil {
@@ -55,8 +58,8 @@ func newNotificationTemplateServer(t *testing.T, actor *userdomain.User) (*echo.
 		Emit: func(event spec.DomainEvent) { events = append(events, event) },
 		Module: tenancy.Module{
 			TenantRepo:            tenantRepo,
-			BrandingRepo:          memory.NewTenantBrandingRepository(),
-			NotificationTemplates: memory.NewNotificationTemplateRepository(),
+			BrandingRepo:          tenancy.NewPostgresModule(rows.EmptyDB(t)).BrandingRepo,
+			NotificationTemplates: tenancy.NewPostgresModule(rows.EmptyDB(t)).NotificationTemplates,
 		},
 		UserRepo:      userRepo,
 		AuthnResolver: resolver,
@@ -67,7 +70,7 @@ func newNotificationTemplateServer(t *testing.T, actor *userdomain.User) (*echo.
 }
 
 func notificationAdmin() *userdomain.User {
-	actor := settingsActor("admin", "acme", []string{"admin"})
+	actor := settingsActor(rows.ID("admin"), rows.ID("acme"), []string{"admin"})
 	email := "operator@example.test"
 	actor.Email = &email
 	actor.EmailVerified = true
@@ -104,7 +107,7 @@ func notificationRequest(t *testing.T, e *echo.Echo, method, path string, body a
 //verify:operation PreviewNotificationTemplate: 非管理者のプレビューは 403 access_denied の Problem Details で拒否する。
 //verify:operation SendTestNotification: 非管理者の試し送りは 403 access_denied の Problem Details で拒否する。
 func TestNotificationTemplatesRejectNonAdmin(t *testing.T) {
-	e, _, _ := newNotificationTemplateServer(t, settingsActor("alice", "acme", nil))
+	e, _, _ := newNotificationTemplateServer(t, settingsActor(rows.ID("alice"), rows.ID("acme"), nil))
 	for _, request := range []struct{ method, suffix string }{
 		{http.MethodGet, ""}, {http.MethodGet, "/password_reset/ja"}, {http.MethodPut, "/password_reset/ja"}, {http.MethodDelete, "/password_reset/ja"}, {http.MethodPost, "/password_reset/ja/preview"}, {http.MethodPost, "/password_reset/ja/test"},
 	} {
@@ -325,7 +328,7 @@ func TestNotificationTemplateTestSendGoesToTheActorOnly(t *testing.T) {
 // scenario `Tenancy: プレビューは実送信せずテスト送信は操作者本人にしか届かない`
 // (extension at 4): 操作者に検証済みアドレスが無ければ拒否する。
 func TestNotificationTemplateTestSendRequiresVerifiedActorAddress(t *testing.T) {
-	actor := settingsActor("admin", "acme", []string{"admin"})
+	actor := settingsActor(rows.ID("admin"), rows.ID("acme"), []string{"admin"})
 	unverified := "operator@example.test"
 	actor.Email = &unverified
 	e, sender, _ := newNotificationTemplateServer(t, actor)

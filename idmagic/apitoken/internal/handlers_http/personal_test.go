@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 )
 
 const personalTokensPath = "/realms/default/api/account/v1/api-tokens"
@@ -23,11 +25,14 @@ func TestPersonalApiTokenRefusals(t *testing.T) {
 	if err != nil || stored == nil {
 		t.Fatalf("session=%v error=%v", stored, err)
 	}
+	// 認証時刻はセッションの寿命の間変わらず、保存し直しても更新されない。古い認証時刻の
+	// セッションは、別の ID で作る。
+	stored.ID = rows.ID("stale-session")
 	stored.AuthTime = time.Now().Add(-time.Hour).Unix()
 	if err := s.Sessions.Store.Save(s.RealmContext(t, realm), stored); err != nil {
 		t.Fatal(err)
 	}
-	client := sessionClient{s: s, sessionID: stale.SessionID, csrfHeader: csrfTokenValue}
+	client := sessionClient{s: s, sessionID: stored.ID, csrfHeader: csrfTokenValue}
 	denied := client.do(t, http.MethodPost, personalTokensPath, body)
 	if denied.Code != http.StatusForbidden || problemType(t, denied) != "urn:idmagic:error:step_up_required" {
 		t.Fatalf("stale auth: %d %s", denied.Code, denied.Body.String())

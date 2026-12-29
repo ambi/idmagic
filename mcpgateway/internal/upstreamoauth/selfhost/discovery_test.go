@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth"
+	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/testing_postgres"
 	upstreamoauthusecases "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/usecases"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/selfhost"
 )
@@ -124,11 +125,15 @@ type fixture struct {
 	events     *eventLog
 }
 
-func newFixture(world *notesWorld) *fixture { return newFixtureAt(world, screenURL) }
+func newFixture(t *testing.T, world *notesWorld) *fixture {
+	t.Helper()
+	return newFixtureAt(t, world, screenURL)
+}
 
-func newFixtureAt(world *notesWorld, screen string) *fixture {
+func newFixtureAt(t *testing.T, world *notesWorld, screen string) *fixture {
+	t.Helper()
 	log := &eventLog{}
-	module := upstreamoauth.NewMemoryModule().WithUpstreamHTTPClient(&http.Client{Transport: world})
+	module := upstreamoauth.NewPostgresModule(testing_postgres.Pool(t), testing_postgres.PlainCipher{}).WithUpstreamHTTPClient(&http.Client{Transport: world})
 	return &fixture{
 		module: module, events: log, management: selfhost.NewManagement(module, tenantID, tenantIssuer, screen, log.Record),
 		deps: upstreamoauthusecases.Deps{Connectors: module.Connectors, Connections: module.Connections, Attempts: module.Attempts, Upstream: module.Upstream, Emit: log.Record},
@@ -243,7 +248,7 @@ func TestDiscoveryReportsWhyItCannotConnect(t *testing.T) {
 			t.Parallel()
 			world := newNotesWorld()
 			tc.change(world)
-			result := newFixture(world).discover(t)
+			result := newFixture(t, world).discover(t)
 			if result.Authentication != "unknown" || result.Failure != tc.want || result.Server != nil {
 				t.Fatalf("result = %+v, want %s", result, tc.want)
 			}
@@ -297,7 +302,7 @@ func TestDiscoveryFindsTheAuthorizationServer(t *testing.T) {
 			t.Parallel()
 			world := newNotesWorld()
 			tc.change(world)
-			f := newFixture(world)
+			f := newFixture(t, world)
 			result := f.discover(t)
 			if slices.Contains(world.requested, notesRegister) || len(f.connectors(t)) != 0 {
 				t.Fatalf("discovery registered a client or a connector: %v", world.requested)
@@ -321,7 +326,7 @@ func TestDiscoveryFindsTheAuthorizationServer(t *testing.T) {
 func TestDiscoveryRefusesBeforeConnecting(t *testing.T) {
 	t.Parallel()
 	world := newNotesWorld()
-	f := newFixture(world)
+	f := newFixture(t, world)
 	for _, target := range []string{"", "http://notes.example/mcp", "https://127.0.0.1/mcp", "https://localhost/mcp", "https://user@notes.example/mcp"} {
 		if _, err := f.management.Discover(t.Context(), target); !errors.Is(err, selfhost.ErrInvalidDiscoveryTarget) {
 			t.Fatalf("%q: %v", target, err)
@@ -368,7 +373,7 @@ func TestDiscoveredRegistrationRefusals(t *testing.T) {
 			if tc.world != nil {
 				tc.world(world)
 			}
-			f := newFixture(world)
+			f := newFixture(t, world)
 			if _, err := f.register(t, tc.definition); !errors.Is(err, tc.want) {
 				t.Fatalf("err = %v, want %v", err, tc.want)
 			}
@@ -388,7 +393,7 @@ func TestDiscoveredRegistrationRefusals(t *testing.T) {
 func TestDiscoveredRegistrationChecksTheNameFirst(t *testing.T) {
 	t.Parallel()
 	world := newNotesWorld()
-	f := newFixture(world)
+	f := newFixture(t, world)
 	if _, err := f.register(t, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -404,7 +409,7 @@ func TestDiscoveredRegistrationWithoutAPublicScreen(t *testing.T) {
 	for _, screen := range []string{"http://gateway.example/connections", "https://localhost/connections", "https://192.168.0.10/connections"} {
 		world := newNotesWorld()
 		world.responses[notesMetadata] = ok(serverDocument(map[string]any{"client_id_metadata_document_supported": true, "token_endpoint_auth_methods_supported": []string{"client_secret_post", "none"}}))
-		connector, err := newFixtureAt(world, screen).register(t, nil)
+		connector, err := newFixtureAt(t, world, screen).register(t, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,7 +427,7 @@ func TestDiscoveredRegistrationWithManualCredentials(t *testing.T) {
 	t.Parallel()
 	world := newNotesWorld()
 	world.responses[notesMetadata] = ok(serverDocument(map[string]any{"token_endpoint_auth_methods_supported": []string{"client_secret_post"}}))
-	connector, err := newFixture(world).register(t, func(d *selfhost.DiscoveredConnector) {
+	connector, err := newFixture(t, world).register(t, func(d *selfhost.DiscoveredConnector) {
 		d.ClientID, d.ClientSecret = "manual", "manual-secret"
 	})
 	if err != nil {
@@ -437,7 +442,7 @@ func TestDiscoveredRegistrationWithManualCredentials(t *testing.T) {
 //spec:covers REQ-UPSTREAMOAUTH-021: 検出で登録したコネクタの束縛は更新で変えられず、シークレットは結果とイベントに現れない。
 func TestDiscoveredConnectorKeepsItsBinding(t *testing.T) {
 	t.Parallel()
-	f := newFixture(newNotesWorld())
+	f := newFixture(t, newNotesWorld())
 	created, err := f.register(t, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -490,7 +495,7 @@ func TestCallbackChecksTheResponseIssuer(t *testing.T) {
 			t.Parallel()
 			world := newNotesWorld()
 			world.responses[notesMetadata] = ok(serverDocument(map[string]any{"authorization_response_iss_parameter_supported": tc.declared}))
-			f := newFixture(world)
+			f := newFixture(t, world)
 			connector, err := f.register(t, nil)
 			if err != nil {
 				t.Fatal(err)
@@ -510,7 +515,7 @@ func TestCallbackChecksTheResponseIssuer(t *testing.T) {
 func TestForwardStaysWithinTheResource(t *testing.T) {
 	t.Parallel()
 	world := newNotesWorld()
-	f := newFixture(world)
+	f := newFixture(t, world)
 	connector, err := f.register(t, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -546,7 +551,7 @@ func TestForwardStaysWithinTheResource(t *testing.T) {
 func TestClientMetadataDocument(t *testing.T) {
 	t.Parallel()
 	world := newNotesWorld()
-	f := newFixture(world)
+	f := newFixture(t, world)
 	dynamic, err := f.register(t, func(d *selfhost.DiscoveredConnector) { d.Name = "Dynamic" })
 	if err != nil {
 		t.Fatal(err)
@@ -594,7 +599,7 @@ func TestClientMetadataDocument(t *testing.T) {
 func TestCallbackBindsStateToUserAndConsumesItOnce(t *testing.T) {
 	t.Parallel()
 	world := newNotesWorld()
-	f := newFixture(world)
+	f := newFixture(t, world)
 	connector, err := f.register(t, nil)
 	if err != nil {
 		t.Fatal(err)

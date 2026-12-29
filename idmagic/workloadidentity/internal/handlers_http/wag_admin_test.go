@@ -15,10 +15,12 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/workloadidentity"
-	workloadmemory "github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 )
 
 const (
@@ -32,9 +34,9 @@ type wagAdmin func(t *testing.T, method, path string, value any, want int) map[s
 func newWAGAdmin(t *testing.T, keys workloadidentity.WAGRemoteKeys, sinks ...func(spec.DomainEvent)) wagAdmin {
 	t.Helper()
 	e := newWorkloadIdentityModuleHandler(t, workloadidentity.Module{
-		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
-		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
-		WAGRepo:         workloadmemory.NewWAGRepository(),
+		TrustBundleRepo: &db_postgres.WorkloadTrustBundleRepository{Pool: rows.Isolated(t)},
+		BindingRepo:     &db_postgres.AgentWorkloadBindingRepository{Pool: rows.Isolated(t)},
+		WAGRepo:         &db_postgres.WAGRepository{Pool: rows.Isolated(t)},
 		WAGRemoteKeys:   keys,
 	}, sinks...)
 	csrf, cookie := browserCSRF()
@@ -48,7 +50,7 @@ func newWAGAdmin(t *testing.T, keys workloadidentity.WAGRemoteKeys, sinks ...fun
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Origin", "http://idp.test")
 		request.Header.Set(support.CSRFHeader, csrf)
-		request.Header.Set("X-Demo-Sub", "admin")
+		request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 		request.AddCookie(cookie)
 		recorder := httptest.NewRecorder()
 		e.ServeHTTP(recorder, request)
@@ -132,12 +134,12 @@ func TestWAGAgentLinkAdministration(t *testing.T) {
 	}
 	providerID := provider["id"].(string)
 	input := func(changes map[string]any) map[string]any {
-		value := map[string]any{"provider_id": providerID, "agent_id": "agent-1"}
+		value := map[string]any{"provider_id": providerID, "agent_id": rows.ID("agent-1")}
 		maps.Copy(value, changes)
 		return value
 	}
 	individual := admin(t, http.MethodPost, wagLinksPath, input(map[string]any{"subject": "worker-1"}), http.StatusCreated)
-	if _, found := individual["claims"]; found || individual["subject"] != "worker-1" || individual["agent_id"] != "agent-1" || individual["enabled"] != true {
+	if _, found := individual["claims"]; found || individual["subject"] != "worker-1" || individual["agent_id"] != rows.ID("agent-1") || individual["enabled"] != true {
 		t.Fatalf("individual link = %+v", individual)
 	}
 	everyone := admin(t, http.MethodPost, wagLinksPath, input(map[string]any{"claims": []any{}}), http.StatusCreated)
@@ -169,11 +171,11 @@ func TestWAGAgentLinkAdministration(t *testing.T) {
 		}
 	}
 	updated := admin(t, http.MethodPatch, wagLinksPath+"/"+individual["id"].(string), map[string]any{"enabled": false}, http.StatusOK)
-	if updated["enabled"] != false || updated["agent_id"] != "agent-1" || updated["subject"] != "worker-1" {
+	if updated["enabled"] != false || updated["agent_id"] != rows.ID("agent-1") || updated["subject"] != "worker-1" {
 		t.Fatalf("disabled link = %+v", updated)
 	}
 	admin(t, http.MethodDelete, wagLinksPath+"/"+everyone["id"].(string), nil, http.StatusNoContent)
-	for query, want := range map[string]int{"": 1, "?provider_id=" + providerID: 1, "?agent_id=agent-1": 1, "?agent_id=other": 0} {
+	for query, want := range map[string]int{"": 1, "?provider_id=" + providerID: 1, "?agent_id=" + rows.ID("agent-1"): 1, "?agent_id=other": 0} {
 		if links := admin(t, http.MethodGet, wagLinksPath+query, nil, http.StatusOK)["agent_links"].([]any); len(links) != want {
 			t.Fatalf("list %q = %+v", query, links)
 		}

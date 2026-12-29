@@ -98,7 +98,7 @@ func TestScimInternalErrors(t *testing.T) {
 			previous := logging.Default()
 			logging.SetDefault(logging.New(&logs, slog.LevelError, "test", ""))
 			t.Cleanup(func() { logging.SetDefault(previous) })
-			h := newScimHarness()
+			h := newScimHarness(t)
 			token := issueAllScimToken(t, h.apiTokens)
 			userID := createScimUserForTest(t, h.echo, token, map[string]any{"userName": "alice", "active": true})
 			groupID := createScimGroupForTest(t, h, token, map[string]any{"displayName": "Workforce"})

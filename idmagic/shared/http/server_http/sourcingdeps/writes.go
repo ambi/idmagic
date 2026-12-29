@@ -56,7 +56,6 @@ func newWrites(identity idmanagement.Module, lifecycle idmanagement.LifecycleDep
 }
 
 // create は、inTransaction が開くトランザクションへ所有者の操作を結び付けて apply を実行する。
-// inTransaction はメモリの構成では nil の tx を渡す。
 func (w *writes) create(inTransaction func(body func(pgx.Tx) error) error, apply func(idmanagement.SourceCommands) error) error {
 	effects := &creationEffects{identity: w.identity, emit: w.emit}
 	err := inTransaction(func(tx pgx.Tx) error {

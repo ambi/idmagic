@@ -99,7 +99,7 @@ async function startDatabase(): Promise<string> {
 export async function spawnIdmagic(port: number, origin: string) {
   const databaseURL = await startDatabase();
   return spawnLogged("idmagic", [required("IDMAGIC_BIN")], {
-    ADDR: `127.0.0.1:${port}`, ISSUER: origin, PERSISTENCE: "postgres",
+    ADDR: `127.0.0.1:${port}`, ISSUER: origin,
     DATABASE_URL: databaseURL, KEY_PROVIDER: "local",
     // マスター鍵は常にプロセスの外から渡す (REQ-DATAKEYS-011)。開発専用の鍵である。
     DATA_KEY_PROVIDER: "static",

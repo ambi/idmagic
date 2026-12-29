@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -40,8 +42,8 @@ func TestRegisterSsfStream_HardQuota(t *testing.T) {
 	newDeps := func(t *testing.T, limit int) ssusecases.AdminStreamDeps {
 		t.Helper()
 		deps, _ := newAdminStreamDeps(t)
-		quotaRepo := tenancy.NewMemoryModule().QuotaRepo
-		if err := quotaRepo.SetQuota(context.Background(), "tenant-a", &tenancydomain.TenantQuota{
+		quotaRepo := tenancy.NewQuotaRepository(rows.Isolated(t))
+		if err := quotaRepo.SetQuota(context.Background(), rows.ID("tenant-a"), &tenancydomain.TenantQuota{
 			SsfStreams: &limit,
 		}); err != nil {
 			t.Fatalf("seed quota: %v", err)
@@ -68,7 +70,7 @@ func TestRegisterSsfStream_HardQuota(t *testing.T) {
 		}
 		_, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, transmitterInput(), now)
 		assertQuotaExceeded(t, err)
-		streams, listErr := deps.StreamRepo.ListAll(ctx, "tenant-a")
+		streams, listErr := deps.StreamRepo.ListAll(ctx, rows.ID("tenant-a"))
 		if listErr != nil {
 			t.Fatal(listErr)
 		}
@@ -103,8 +105,8 @@ func TestRegisterSsfStream_HardQuota(t *testing.T) {
 	t.Run("QuotaExceededIsEmitted", func(t *testing.T) {
 		deps, events := newAdminStreamDeps(t)
 		limit := 0
-		quotaRepo := tenancy.NewMemoryModule().QuotaRepo
-		if err := quotaRepo.SetQuota(ctx, "tenant-a", &tenancydomain.TenantQuota{SsfStreams: &limit}); err != nil {
+		quotaRepo := tenancy.NewQuotaRepository(rows.Isolated(t))
+		if err := quotaRepo.SetQuota(ctx, rows.ID("tenant-a"), &tenancydomain.TenantQuota{SsfStreams: &limit}); err != nil {
 			t.Fatal(err)
 		}
 		deps.QuotaRepo = quotaRepo

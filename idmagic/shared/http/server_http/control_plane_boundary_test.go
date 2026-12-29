@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -40,26 +42,26 @@ type controlPlaneBoundaryServer struct {
 func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *controlPlaneBoundaryServer {
 	t.Helper()
 	now := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
-		{ID: "acme", Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
+		{ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), actor)
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), actor))
 
-	jobStore := jobs.NewJobRepository()
+	jobStore := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	lane, ok := jobsdomain.LaneFor(jobsdomain.KindNoopEcho)
 	if !ok {
 		t.Fatal("noop_echo の実行レーンが登録されていない")
 	}
 	otherJob, _, err := jobStore.Enqueue(t.Context(), jobsports.EnqueueInput{
-		TenantID: "acme", Kind: jobsdomain.KindNoopEcho, Lane: lane,
+		TenantID: rows.ID("acme"), Kind: jobsdomain.KindNoopEcho, Lane: lane,
 		Params: json.RawMessage(`{"message":"other tenant"}`), MaxAttempts: 3, RunAt: now, Now: now,
 	})
 	if err != nil {
@@ -74,10 +76,10 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 
 	// 監査イベントは 2 テナント分置く。横断参照が「全件返っているか」ではなく
 	// 「他テナントの記録が現に混じるか」で判定できるようにするためである。
-	auditStore := audit.NewAuditEventStore(0)
+	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	for _, rec := range []*auditports.AuditEventRecord{
-		{ID: "audit-acme", TenantID: "acme", Type: "UserCreated", OccurredAt: now},
-		{ID: "audit-control", TenantID: tenancydomain.DefaultTenantID, Type: "UserCreated", OccurredAt: now.Add(time.Minute)},
+		{ID: rows.ID("audit-acme"), TenantID: rows.ID("acme"), Type: "UserCreated", OccurredAt: now},
+		{ID: rows.ID("audit-control"), TenantID: tenancydomain.DefaultTenantID, Type: "UserCreated", OccurredAt: now.Add(time.Minute)},
 	} {
 		if err := auditStore.Append(t.Context(), rec); err != nil {
 			t.Fatal(err)
@@ -89,11 +91,11 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 	Register(e, Deps{
 		Issuer: "http://idp.test", Contract: spec.CurrentRuntimeContract(),
 		TenantRepo: tenants, UserRepo: users, AuthnResolver: &fixedAuthnResolver{sub: actor.ID}, Emit: emit,
-		Jobs:  jobs.Module{Repo: jobStore, Canceler: jobs.NewCanceler(jobStore, tenancy.NewMemoryModule().QuotaRepo, emit)},
+		Jobs:  jobs.Module{Repo: jobStore, Canceler: jobs.NewCanceler(jobStore, tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo, emit)},
 		Audit: audit.Module{AuditEventRepo: auditStore},
 	})
 	return &controlPlaneBoundaryServer{
-		e: e, jobs: jobStore, otherJob: otherJob, otherAuditID: "audit-acme", controlAuditID: "audit-control",
+		e: e, jobs: jobStore, otherJob: otherJob, otherAuditID: rows.ID("audit-acme"), controlAuditID: rows.ID("audit-control"),
 	}
 }
 
@@ -156,7 +158,7 @@ func browserPost(t *testing.T, e *echo.Echo, path string) *httptest.ResponseReco
 //spec:covers EX-AUDIT-007-02, EX-JOBS-015-02, EX-SYSTEM-020-03: 制御面主体でない実行者はシステム経路から
 func TestSystemRoutesRefuseNonControlPlaneActor(t *testing.T) {
 	t.Parallel()
-	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser("acme-operator", "acme", "system_admin", "admin"))
+	srv := newControlPlaneBoundaryServer(t, controlPlaneTestUser(rows.ID("acme-operator"), rows.ID("acme"), "system_admin", "admin"))
 
 	for _, path := range []string{
 		"/realms/acme/api/admin/v1/system/audit-events",
@@ -184,7 +186,7 @@ func TestSystemRoutesRefuseNonControlPlaneActor(t *testing.T) {
 func TestTenantAdminApisStayInsideRequestTenant(t *testing.T) {
 	t.Parallel()
 	srv := newControlPlaneBoundaryServer(t,
-		controlPlaneTestUser("control-operator", tenancydomain.DefaultTenantID, "system_admin", "admin"))
+		controlPlaneTestUser(rows.ID("control-operator"), tenancydomain.DefaultTenantID, "system_admin", "admin"))
 
 	list := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/jobs?all_tenants=true")
 	if list.Code != http.StatusOK {
@@ -210,6 +212,11 @@ func TestTenantAdminApisStayInsideRequestTenant(t *testing.T) {
 	if auditDetail.Code != http.StatusNotFound {
 		t.Errorf("cross-tenant audit detail status = %d, want %d; body = %s",
 			auditDetail.Code, http.StatusNotFound, auditDetail.Body.String())
+	}
+
+	// UUID でない ID も、保存先の型の誤りではなく不在として返す。
+	if malformed := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/audit-events/not-a-uuid"); malformed.Code != http.StatusNotFound {
+		t.Errorf("malformed audit id status = %d, want %d; body = %s", malformed.Code, http.StatusNotFound, malformed.Body.String())
 	}
 
 	cancel := browserPost(t, srv.e, "/realms/default/api/admin/v1/jobs/"+srv.otherJob.ID+"/cancel")

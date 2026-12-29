@@ -7,7 +7,7 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
@@ -19,7 +19,7 @@ func TestPushAuthorizationRequest(t *testing.T) {
 	ctx := tenantContext()
 	clientRepo := pgstore.NewClientRepository(t)
 	parStore := pgstore.NewPARStore(t)
-	authzDetailRepo := oauth2memory.NewAuthorizationDetailTypeRepository()
+	authzDetailRepo := &testing_detailtypes.Repository{}
 
 	var emitted []spec.DomainEvent
 	emitFunc := func(e spec.DomainEvent) {
@@ -147,7 +147,7 @@ func TestPushAuthorizationRequestRejectsARequestURI(t *testing.T) {
 	var emitted []spec.DomainEvent
 	deps := PARDeps{
 		ClientRepo: clientRepo, Store: pgstore.NewPARStore(t),
-		AuthzDetailTypeRepo: oauth2memory.NewAuthorizationDetailTypeRepository(),
+		AuthzDetailTypeRepo: &testing_detailtypes.Repository{},
 		Emit:                func(e spec.DomainEvent) { emitted = append(emitted, e) },
 	}
 	_, err := PushAuthorizationRequest(tenantContext(), deps, PARInput{

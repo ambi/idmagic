@@ -6,12 +6,13 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 )
@@ -36,7 +37,7 @@ func nativeUserEvent(jti, tenantID, userID string) *ssports.VerifiedSecurityEven
 func TestReceiveSecurityEventRevokesUser(t *testing.T) {
 	now := time.Now().UTC()
 	tenantID := receiveTestTenantID
-	const localUser, foreignUser = "user-local", "user-foreign"
+	localUser, foreignUser := rows.ID("user-local"), rows.ID("user-foreign")
 	cases := []struct {
 		name     string
 		event    *ssports.VerifiedSecurityEvent
@@ -54,19 +55,19 @@ func TestReceiveSecurityEventRevokesUser(t *testing.T) {
 		{name: "自身の形式", event: nativeUserEvent("j1", tenantID, localUser), accepted: true},
 		{name: "別テナントの User", event: opaqueEvent("j1", foreignUser)},
 		{name: "未知の主体", event: opaqueEvent("j1", "nobody")},
-		{name: "別テナントを名乗る", event: nativeUserEvent("j1", "other-tenant", localUser)},
+		{name: "別テナントを名乗る", event: nativeUserEvent("j1", rows.ID("other-tenant"), localUser)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			d := newReceiveTestDeps(t, &fakeVerifier{result: tc.event})
 			seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
-			users := idmanagement.NewMemoryModule().UserRepo
-			for id, tenant := range map[string]string{localUser: tenantID, foreignUser: "other-tenant"} {
+			users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+			for id, tenant := range map[string]string{localUser: tenantID, foreignUser: rows.ID("other-tenant")} {
 				if err := users.Save(context.Background(), &userdomain.User{ID: id, TenantID: tenant, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now}); err != nil {
 					t.Fatal(err)
 				}
 			}
-			epochs := ssmemory.NewUserRevocationEpochRepository()
+			epochs := ssStores(t).UserRevocationEpochRepo
 			var ended []string
 			deps := d.deps
 			deps.Users, deps.UserEpochRepo = users, epochs

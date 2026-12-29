@@ -4,10 +4,12 @@ import (
 	"context"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	"github.com/ambi/idmagic/idmagic/sourcing"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	scimmemory "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -17,12 +19,12 @@ import (
 // "SCIM clientはUsersとGroups collectionを検索できる")。
 func TestListUsersTenantIsolation(t *testing.T) {
 	ctx := context.Background()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
-	u := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
+	u := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
 
-	const tenantB = "tenant-b"
+	tenantB := rows.ID("tenant-b")
 	if _, err := u.CreateUser(ctx, tenancydomain.DefaultTenantID, map[string]any{"userName": "a-user@example.com"}); err != nil {
 		t.Fatal(err)
 	}
@@ -53,12 +55,12 @@ func TestListUsersTenantIsolation(t *testing.T) {
 
 func TestListGroupsTenantIsolation(t *testing.T) {
 	ctx := context.Background()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
-	scimRepo := scimmemory.NewScimRepository()
-	u := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
+	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
+	u := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
 
-	const tenantB = "tenant-b"
+	tenantB := rows.ID("tenant-b")
 	if _, err := u.CreateGroup(ctx, tenancydomain.DefaultTenantID, map[string]any{"displayName": "A-Team"}); err != nil {
 		t.Fatal(err)
 	}

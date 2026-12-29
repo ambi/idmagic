@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	"github.com/ambi/idmagic/idmagic/provisioning"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -17,26 +20,28 @@ import (
 //spec:covers REQ-PROVISIONING-021, REQ-PROVISIONING-022: 正式なメモリ構築から削除すると旧状態を失い、再登録後の旧ジョブは新しいタスクと資格情報を使わない。
 func TestMemoryModuleDeletionSeparatesRecreatedConnection(t *testing.T) {
 	ctx := t.Context()
-	m := provisioning.NewMemoryModule()
+	db := rows.Isolated(t)
+	apps.Seed(t, db, rows.ID(rows.ID("tenant-a")), rows.ID(rows.ID("app-1")))
+	m := provisioning.NewPostgresModule(db)
 	var events []spec.DomainEvent
 	admin := provisioningusecases.AdminDeps{ConnectionRepo: m.ConnectionRepo, TaskRepo: m.TaskRepo, Emit: func(e spec.DomainEvent) { events = append(events, e) }}
 	now := time.Now().UTC()
 	input := provisioningusecases.RegisterConnectionInput{
-		TenantID: "tenant-a", ApplicationID: "app-1", BaseURL: "https://old.example/scim/v2", Now: now,
+		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://old.example/scim/v2", Now: now,
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "old-secret"},
 	}
 	if _, err := provisioningusecases.RegisterConnection(ctx, admin, input); err != nil {
 		t.Fatal(err)
 	}
 	oldTask := &provisioningdomain.ProvisioningTask{
-		ID: "old-task", TenantID: input.TenantID, ConnectionID: input.ApplicationID, SourceType: provisioningdomain.SourceTypeUser,
-		SourceID: "user-1", SourceVersion: 1, Operation: provisioningdomain.OperationUpdate,
+		ID: rows.ID("old-task"), TenantID: input.TenantID, ConnectionID: input.ApplicationID, SourceType: provisioningdomain.SourceTypeUser,
+		SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationUpdate,
 		Status: provisioningdomain.TaskPending, CreatedAt: now, UpdatedAt: now,
 	}
 	if _, err := m.TaskRepo.Save(ctx, oldTask); err != nil {
 		t.Fatal(err)
 	}
-	if attached, err := m.TaskRepo.AttachJob(ctx, input.TenantID, oldTask.ID, "old-job", nil); err != nil || !attached {
+	if attached, err := m.TaskRepo.AttachJob(ctx, input.TenantID, oldTask.ID, rows.ID("old-job"), nil); err != nil || !attached {
 		t.Fatalf("attach=%v error=%v", attached, err)
 	}
 	if err := m.RemoteLinkRepo.Upsert(ctx, &provisioningdomain.RemoteResourceLink{
@@ -66,7 +71,7 @@ func TestMemoryModuleDeletionSeparatesRecreatedConnection(t *testing.T) {
 		t.Fatal(err)
 	}
 	newTask := *oldTask
-	newTask.ID, newTask.CreatedAt, newTask.UpdatedAt = "new-task", input.Now, input.Now
+	newTask.ID, newTask.CreatedAt, newTask.UpdatedAt = rows.ID("new-task"), input.Now, input.Now
 	if created, err := m.TaskRepo.Save(ctx, &newTask); err != nil || !created {
 		t.Fatalf("new task=%v error=%v", created, err)
 	}
@@ -76,7 +81,7 @@ func TestMemoryModuleDeletionSeparatesRecreatedConnection(t *testing.T) {
 	}, admin.Emit, nil)
 	for range 2 {
 		if _, err := provisioning.Handler(deps)(ctx, &jobsdomain.Job{
-			ID: "old-job", TenantID: input.TenantID, Params: []byte(`{"task_id":"old-task"}`), Attempts: 1, MaxAttempts: 8,
+			ID: rows.ID("old-job"), TenantID: input.TenantID, Params: []byte(`{"task_id":"` + rows.ID("old-task") + `"}`), Attempts: 1, MaxAttempts: 8,
 		}); err != nil {
 			t.Fatalf("old job=%v", err)
 		}

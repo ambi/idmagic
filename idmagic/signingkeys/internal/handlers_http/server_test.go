@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -15,7 +17,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -24,7 +25,7 @@ import (
 // signingKeyServer は、SigningKeys の経路だけを組み立てる入力である。
 //
 // SigningKeys 以外のモジュールの経路は組み立てない。主体と Group 由来のロールは IdManagement の
-// メモリの保存先から、ログインセッションは Authentication の部品から引く。回した鍵でほかのモジュールが
+// PostgreSQL の保存先から、ログインセッションは Authentication の部品から引く。回した鍵でほかのモジュールが
 // 署名することは、組み立て地点のテストが確かめる。
 type signingKeyServer struct {
 	Issuer         string
@@ -63,19 +64,23 @@ func newSigningKeyServer(s signingKeyServer) *echo.Echo {
 }
 
 const (
-	exampleIssuer  = "https://idp.example"
-	exampleAdminID = "admin-1"
-	// otherRealm はテナント境界を観測するための 2 つ目のテナントで、id と realm が同じである。
+	exampleIssuer = "https://idp.example"
+	// otherRealm はテナント境界を観測するための 2 つ目のテナントの realm である。
 	otherRealm = "acme"
+)
+
+var (
+	exampleAdminID = rows.ID("admin-1")
+	otherTenantID  = rows.ID("acme")
 )
 
 // newExampleTenants は、default と acme を持つテナントの保存先を返す。
 func newExampleTenants(t *testing.T) tenantports.TenantRepository {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	for id, realmName := range map[string]string{tenancydomain.DefaultTenantID: realm, otherRealm: otherRealm} {
+	tenants := tenantRepo(t)
+	for id, realmName := range map[string]string{tenancydomain.DefaultTenantID: realm, otherTenantID: otherRealm} {
 		if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realmName, DisplayName: realmName, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+			ID: id, Realm: realmName, DisplayName: realmName, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -99,26 +104,26 @@ type exampleStack struct {
 func newExampleStack(t *testing.T) *exampleStack {
 	t.Helper()
 	now := time.Now().UTC()
-	keyStore, err := testing_keys.NewInMemoryKeyStore()
+	keyStore, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	tenants := newExampleTenants(t)
-	for _, id := range []string{tenancydomain.DefaultTenantID, otherRealm} {
+	for _, id := range []string{tenancydomain.DefaultTenantID, otherTenantID} {
 		// 本番のテナントの作成と同じ操作で、テナントの鍵の集合を始める。
 		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), id, now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := identities(t).UserRepo
 	if err := users.Save(context.Background(), keyAdminUser(exampleAdminID, tenancydomain.DefaultTenantID, []string{"admin"})); err != nil {
 		t.Fatal(err)
 	}
-	sessions := authentication.NewMemoryModule(users).NewSessionManager()
+	sessions := authentication.NewPostgresModule(rows.Isolated(t), nil, nil).NewSessionManager()
 	identities := testing_http.NewIdentities()
 	identities.UseAudience(exampleIssuer + "/realms/" + realm)
 	stack := &exampleStack{
-		Events: &testing_http.EventLog{}, AuditEvents: audit.NewMemoryModule(10_000).AuditEventRepo,
+		Events: &testing_http.EventLog{}, AuditEvents: audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo,
 		KeyStore: keyStore, Sessions: sessions, Identities: identities, tenants: tenants,
 	}
 	stack.Echo = newSigningKeyServer(signingKeyServer{

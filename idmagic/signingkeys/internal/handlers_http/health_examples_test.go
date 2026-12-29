@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -30,10 +32,8 @@ import (
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	signinghttp "github.com/ambi/idmagic/idmagic/signingkeys/internal/handlers_http"
-	signingmemory "github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	signingvault "github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_vault"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -41,6 +41,9 @@ import (
 )
 
 const tenantA = "acme"
+
+// tenantAID は tenantA を realm にもつテナントの ID である。
+var tenantAID = rows.ID("acme")
 
 // countedTenants はテナント横断の収集が始まったかを、全テナントの読み出し回数で観測する。
 type countedTenants struct {
@@ -67,16 +70,16 @@ type healthServer struct {
 // newHealthServer は actor が認証済みのスタックを組む。制御面テナントは default である。
 func newHealthServer(t *testing.T, keyStore signingports.KeyStore, groups groupports.GroupRepository, actor *userdomain.User) healthServer {
 	t.Helper()
-	tenants := &countedTenants{TenantRepository: tenancy.NewMemoryModule().TenantRepo}
+	tenants := &countedTenants{TenantRepository: tenantRepo(t)}
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive},
-		{ID: tenantA, Realm: tenantA, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()},
+		{ID: tenantAID, Realm: tenantA, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()},
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := identities(t).UserRepo
 	_ = users.Save(context.Background(), actor)
 	e := newSigningKeyServer(signingKeyServer{
 		Issuer: exampleIssuer, KeyStore: keyStore, TenantRepo: tenants,
@@ -95,7 +98,7 @@ func (h healthServer) get(t *testing.T, path string) *httptest.ResponseRecorder 
 
 func healthUser(id, tenantID string, roles ...string) *userdomain.User {
 	now := time.Now().UTC()
-	return &userdomain.User{ID: id, TenantID: tenantID, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}
+	return &userdomain.User{ID: rows.ID(id), TenantID: tenantID, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}
 }
 
 func tenantContext(id string) context.Context {
@@ -186,21 +189,21 @@ func decodeHealth(t *testing.T, recorder *httptest.ResponseRecorder) map[string]
 func TestKeyProviderOutageIsVisibleInHealthWhileJWKSServesCachedKeys(t *testing.T) {
 	transit := &transitDouble{keys: map[string]*rsa.PrivateKey{}, reachable: true}
 	keyStore := signingvault.NewVaultKeyStore(transit, "idmagic-signing-")
-	cached, err := keyStore.Provision(tenantContext(tenantA), time.Now().UTC())
+	cached, err := keyStore.Provision(tenantContext(tenantAID), time.Now().UTC())
 	if err != nil {
 		t.Fatalf("load tenant-a key while Vault is reachable: %v", err)
 	}
-	server := newHealthServer(t, keyStore, idmanagement.NewMemoryModule().GroupRepo, healthUser("sys-operator", tenancydomain.DefaultTenantID, "system_admin"))
+	server := newHealthServer(t, keyStore, identities(t).GroupRepo, healthUser("sys-operator", tenancydomain.DefaultTenantID, "system_admin"))
 	const healthPath = "/realms/" + tenancydomain.DefaultRealm + "/api/admin/v1/keys/health"
 
-	if before := decodeHealth(t, server.get(t, healthPath))[tenantA]; !before.Healthy || before.ActiveKid != cached.Kid {
+	if before := decodeHealth(t, server.get(t, healthPath))[tenantAID]; !before.Healthy || before.ActiveKid != cached.Kid {
 		t.Fatalf("tenant-a health while reachable = %+v, want healthy with active kid %q", before, cached.Kid)
 	}
 
 	transit.setReachable(false)
 
-	during := decodeHealth(t, server.get(t, healthPath))[tenantA]
-	if during.TenantID != tenantA || during.Healthy {
+	during := decodeHealth(t, server.get(t, healthPath))[tenantAID]
+	if during.TenantID != tenantAID || during.Healthy {
 		t.Fatalf("tenant-a health during the outage = %+v, want provider_healthy false", during)
 	}
 	jwks := server.get(t, "/realms/"+tenantA+"/jwks")
@@ -211,12 +214,12 @@ func TestKeyProviderOutageIsVisibleInHealthWhileJWKSServesCachedKeys(t *testing.
 
 //spec:covers REQ-SIGNINGKEYS-009, EX-SIGNINGKEYS-009-01: 制御面テナントで admin だけを持つ operator と、他テナントで system_admin を直接持つ acme-operator と、Group 経由で持つ tenant-operator は、署名鍵ヘルス一覧を access_denied で拒否され、応答は他テナントの識別子、提供元、active_kid、鍵数、到達性を含まず、全テナントの読み出しも起きない。tenant-operator が自テナントの鍵一覧は読めることで、Group 由来のロールが効いていることを対照にする。
 func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
-	keyStore, err := signingmemory.NewInMemoryKeyStore()
+	keyStore, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var kids []string
-	for _, tenantID := range []string{tenancydomain.DefaultTenantID, tenantA} {
+	for _, tenantID := range []string{tenancydomain.DefaultTenantID, tenantAID} {
 		key, err := keyStore.Provision(tenantContext(tenantID), time.Now().UTC())
 		if err != nil {
 			t.Fatal(err)
@@ -224,15 +227,18 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 		kids = append(kids, key.Kid)
 	}
 
-	groups := idmanagement.NewMemoryModule().GroupRepo
+	groups := identities(t).GroupRepo
 	if err := groups.Save(t.Context(), &groupdomain.Group{
-		ID: "ops", TenantID: tenantA, Name: "ops", Roles: []string{"system_admin"},
-		MembershipType: groupdomain.GroupMembershipManual,
+		ID: rows.ID("ops"), TenantID: tenantAID, Name: "ops", Roles: []string{"system_admin"},
+		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatal(err)
 	}
+	if err := identities(t).UserRepo.Save(t.Context(), healthUser("tenant-operator", tenantAID)); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := groups.AddMember(t.Context(), &groupdomain.GroupMember{
-		GroupID: "ops", UserID: "tenant-operator", Source: groupdomain.MembershipSourceManual,
+		GroupID: rows.ID("ops"), UserID: rows.ID("tenant-operator"), Source: groupdomain.MembershipSourceManual,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -243,8 +249,8 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 		realm string
 	}{
 		{"operator", healthUser("operator", tenancydomain.DefaultTenantID, "admin"), tenancydomain.DefaultRealm},
-		{"acme-operator", healthUser("acme-operator", tenantA, "system_admin"), tenantA},
-		{"tenant-operator", healthUser("tenant-operator", tenantA), tenantA},
+		{"acme-operator", healthUser("acme-operator", tenantAID, "system_admin"), tenantA},
+		{"tenant-operator", healthUser("tenant-operator", tenantAID), tenantA},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			server := newHealthServer(t, keyStore, groups, tc.actor)
@@ -264,7 +270,7 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 		})
 	}
 
-	own := newHealthServer(t, keyStore, groups, healthUser("tenant-operator", tenantA)).get(t, "/realms/"+tenantA+"/api/admin/v1/keys")
+	own := newHealthServer(t, keyStore, groups, healthUser("tenant-operator", tenantAID)).get(t, "/realms/"+tenantA+"/api/admin/v1/keys")
 	if own.Code != http.StatusOK {
 		t.Fatalf("tenant-operator own key list status=%d body=%s, want 200 through the Group-derived role", own.Code, own.Body.String())
 	}

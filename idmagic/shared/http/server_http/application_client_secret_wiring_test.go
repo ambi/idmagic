@@ -23,9 +23,10 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -52,24 +53,24 @@ type clientSecretFixture struct {
 func newClientSecretFixture(t *testing.T) *clientSecretFixture {
 	t.Helper()
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
-	})
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	}))
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
+		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner("http://idp.test", keyStore)
-	policies := signinpolicy.NewMemoryModule()
+	policies := signinpolicy.NewPostgresModule(rows.Isolated(t))
 	// 個別のサインインポリシーを保存しない構成を使う。
 	policies.ApplicationRepo = nil
 	events := &[]spec.DomainEvent{}
@@ -78,11 +79,11 @@ func newClientSecretFixture(t *testing.T) *clientSecretFixture {
 		Issuer:     "http://idp.test",
 		TenantRepo: tenants,
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
-		UserRepo:   users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo,
-		Application: application.NewMemoryModule(), SignInPolicy: policies,
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		WsFederation: wsfederation.NewMemoryModule(),
-		OAuth2:       oauth2.NewMemoryModule(),
+		UserRepo:   users, GroupRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo,
+		Application: appModule(t), SignInPolicy: policies,
+		Saml:         saml.Module{SPRepo: saml.NewPostgresModule(rows.Isolated(t)).SPRepo},
+		WsFederation: wsfederation.NewPostgresModule(rows.Isolated(t)),
+		OAuth2:       oauth2.NewPostgresModule(rows.Isolated(t)),
 		KeyStore:     keyStore, TokenIssuer: signer, TokenIntrospector: signer,
 		AuthnResolver: authentication.DemoHeaderResolver{},
 	})
@@ -101,7 +102,7 @@ func (f *clientSecretFixture) admin(t *testing.T, method, path string, body any)
 	request := httptest.NewRequest(method, "/realms/default"+path, bytes.NewReader(payload))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", "http://idp.test")
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	request.Header.Set(support.CSRFHeader, clientSecretCSRF)
 	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: clientSecretCSRF})
 	response := httptest.NewRecorder()
@@ -391,7 +392,7 @@ func TestRotatingAClientSecretHonoursTheGraceWindow(t *testing.T) {
 			if !ok {
 				continue
 			}
-			if rotatedEvent.ActorUserID != "admin" || rotatedEvent.ClientID != example.clientID {
+			if rotatedEvent.ActorUserID != rows.ID("admin") || rotatedEvent.ClientID != example.clientID {
 				t.Fatalf("ClientSecretRotated が actor とクライアントを運んでいない: %+v", rotatedEvent)
 			}
 		}

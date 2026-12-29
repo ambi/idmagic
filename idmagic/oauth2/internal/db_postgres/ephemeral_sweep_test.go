@@ -23,8 +23,7 @@ type sweptStore struct {
 }
 
 // TestEphemeralSweepDeletesOnlyExpiredRows は、常駐ワーカーの掃除（bootstrap.RunEphemeralSweepOnce）が呼ぶ
-// DeleteExpiredBatch が、期限を過ぎた行だけを上限まで消すことを確かめる。メモリのアダプターは掃除の対象外なので、
-// PostgreSQL のアダプターだけで確かめる。
+// DeleteExpiredBatch が、期限を過ぎた行だけを上限まで消すことを確かめる。
 func TestEphemeralSweepDeletesOnlyExpiredRows(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := seedTenant(t, db)

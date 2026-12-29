@@ -12,7 +12,6 @@ import (
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/handlers_http"
-	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_vault"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/signers_saml"
 	signingusecases "github.com/ambi/idmagic/idmagic/signingkeys/internal/usecases"
@@ -24,18 +23,6 @@ import (
 
 // KeyStore は組み立て地点が選択する署名鍵の契約である。
 type KeyStore = signingports.KeyStore
-
-// NewInMemoryKeyStore は、テナントと用途ごとに鍵を新しく生成するメモリの鍵置き場を作る。
-// テストの組み立ては、生成済みの鍵を使い回す testing_keys の NewInMemoryKeyStore を使う。
-func NewInMemoryKeyStore() (*keys_memory.InMemoryKeyStore, error) {
-	return keys_memory.NewInMemoryKeyStore()
-}
-
-// NewMemoryModule は鍵素材をプロセスのメモリに置く SigningKeys を作る。
-func NewMemoryModule() Module {
-	store, _ := keys_memory.NewInMemoryKeyStore() // メモリの鍵ストアの作成は失敗しない。
-	return Module{KeyStore: store}
-}
 
 func NewKeyStore(ctx context.Context, pool postgres.DB) (signingports.KeyStore, error) {
 	return db_postgres.NewKeyStore(ctx, pool)

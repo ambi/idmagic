@@ -10,7 +10,7 @@ import (
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -70,7 +70,7 @@ func assertOAuthError(t *testing.T, err error, code string) {
 	}
 }
 
-func seedPaymentType(repo *oauth2memory.AuthorizationDetailTypeRepository) {
+func seedPaymentType(repo *testing_detailtypes.Repository) {
 	repo.Seed(&oauthdomain.AuthorizationDetailType{
 		TenantID: tenancydomain.DefaultTenantID, Type: "payment_initiation", State: oauthdomain.DetailTypeEnabled,
 		Schema: oauthdomain.AuthorizationDetailsSchema{Rules: []oauthdomain.AuthorizationDetailFieldRule{

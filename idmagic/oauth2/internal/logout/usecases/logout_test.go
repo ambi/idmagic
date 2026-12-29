@@ -248,7 +248,7 @@ func TestBackChannelLogoutRedeliveredJobDoesNotResendTheNotification(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	jobs := jobsmodule.NewJobRepository()
+	jobs := jobsmodule.NewPostgresModule(pgstore.DB(t)).Repo
 	dedupKey := "logout-notification:notification-1"
 	job, err := jobsmodule.NewEnqueuer(jobs, tenancy.NewQuotaRepository(pgstore.DB(t)), func(spec.DomainEvent) {}).Enqueue(ctx, jobsports.EnqueueInput{
 		TenantID: tenancydomain.DefaultTenantID, Kind: logoutdomain.KindBackChannelLogoutDelivery, Params: params, DedupKey: &dedupKey,

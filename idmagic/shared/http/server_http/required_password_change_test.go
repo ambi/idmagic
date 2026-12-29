@@ -141,6 +141,7 @@ func TestClearedPasswordChangeReturnsToLogin(t *testing.T) {
 func TestRequiredPasswordChangeEvaluatesTheSignInPolicyAgain(t *testing.T) {
 	f := signInWithRequiredChange(t)
 	f.request.ClientID = authFirstPartyClientID
+	mustSave(t, f.requests.Save(testing_tenant.Default(t.Context()), f.request))
 	if err := f.policies.Save(testing_tenant.Default(t.Context()), &policydomain.TenantDefaultSignInPolicy{
 		TenantID: tenancydomain.DefaultTenantID,
 		Rules: []policydomain.SignInRule{{

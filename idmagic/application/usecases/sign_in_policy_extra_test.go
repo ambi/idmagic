@@ -7,24 +7,26 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/application"
-	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyusecases "github.com/ambi/idmagic/idmagic/signinpolicy/usecases"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appmemory "github.com/ambi/idmagic/idmagic/application/internal/db_memory"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 )
 
-func newPolicyDeps() (policyusecases.SignInPolicyDeps, appusecases.ApplicationDeps) {
-	apps := appmemory.NewApplicationRepository()
-	appDeps := appusecases.ApplicationDeps{Repo: apps, AssignmentRepo: appmemory.NewApplicationAssignmentRepository()}
+func newPolicyDeps(t *testing.T) (policyusecases.SignInPolicyDeps, appusecases.ApplicationDeps) {
+	t.Helper()
+	t.Helper()
+	apps := appRepo(t)
+	appDeps := appusecases.ApplicationDeps{Repo: apps, AssignmentRepo: assignmentRepo(t)}
 	policyDeps := policyusecases.SignInPolicyDeps{
 		AppRepo:     application.Module{Repo: apps},
-		PolicyRepo:  signinpolicy.NewMemoryModule().ApplicationRepo,
-		DefaultRepo: signinpolicy.NewMemoryModule().DefaultRepo,
+		PolicyRepo:  signInPolicies(t).ApplicationRepo,
+		DefaultRepo: signInPolicies(t).DefaultRepo,
 	}
 	return policyDeps, appDeps
 }
@@ -38,7 +40,7 @@ func mfaRule() policydomain.SignInRule {
 
 func TestGetAndUpdateSignInPolicy(t *testing.T) {
 	ctx := tenantContext()
-	policyDeps, appDeps := newPolicyDeps()
+	policyDeps, appDeps := newPolicyDeps(t)
 	app := seedApp(ctx, t, appDeps, "Payroll")
 	policyDeps.AppRepo = application.Module{Repo: appDeps.Repo}
 
@@ -53,7 +55,7 @@ func TestGetAndUpdateSignInPolicy(t *testing.T) {
 
 	// 更新して再取得すると 1 ルール。
 	saved, err := policyusecases.UpdateSignInPolicy(ctx, policyDeps, policyusecases.UpdateSignInPolicyInput{
-		ActorUserID: "admin", ApplicationID: app.ID, Rules: []policydomain.SignInRule{mfaRule()},
+		ActorUserID: rows.ID("admin"), ApplicationID: app.ID, Rules: []policydomain.SignInRule{mfaRule()},
 	})
 	if err != nil {
 		t.Fatalf("update: %v", err)
@@ -67,11 +69,11 @@ func TestGetAndUpdateSignInPolicy(t *testing.T) {
 	}
 
 	// 存在しないアプリは not found。
-	if _, err := policyusecases.GetSignInPolicy(ctx, policyDeps, "ghost"); !errors.Is(err, policyusecases.ErrApplicationNotFound) {
+	if _, err := policyusecases.GetSignInPolicy(ctx, policyDeps, rows.ID("ghost")); !errors.Is(err, policyusecases.ErrApplicationNotFound) {
 		t.Fatalf("expected ErrApplicationNotFound, got %v", err)
 	}
 	if _, err := policyusecases.UpdateSignInPolicy(ctx, policyDeps, policyusecases.UpdateSignInPolicyInput{
-		ApplicationID: "ghost", Rules: []policydomain.SignInRule{mfaRule()},
+		ApplicationID: rows.ID("ghost"), Rules: []policydomain.SignInRule{mfaRule()},
 	}); !errors.Is(err, policyusecases.ErrApplicationNotFound) {
 		t.Fatalf("expected ErrApplicationNotFound, got %v", err)
 	}
@@ -85,14 +87,14 @@ func TestGetAndUpdateSignInPolicy(t *testing.T) {
 
 func TestGetAndUpdateDefaultSignInPolicy(t *testing.T) {
 	ctx := tenantContext()
-	policyDeps, _ := newPolicyDeps()
+	policyDeps, _ := newPolicyDeps(t)
 
 	def, err := policyusecases.GetDefaultSignInPolicy(ctx, policyDeps)
 	if err != nil || len(def.Rules) != 0 {
 		t.Fatalf("empty default = %+v err=%v", def, err)
 	}
 	saved, err := policyusecases.UpdateDefaultSignInPolicy(ctx, policyDeps, policyusecases.UpdateDefaultSignInPolicyInput{
-		ActorUserID: "admin", Rules: []policydomain.SignInRule{mfaRule()},
+		ActorUserID: rows.ID("admin"), Rules: []policydomain.SignInRule{mfaRule()},
 	})
 	if err != nil || len(saved.Rules) != 1 {
 		t.Fatalf("update default = %+v err=%v", saved, err)
@@ -115,10 +117,10 @@ func TestGetAndUpdateDefaultSignInPolicy(t *testing.T) {
 
 func TestSignInPolicyNilRepoFallbacks(t *testing.T) {
 	ctx := tenantContext()
-	apps := appmemory.NewApplicationRepository()
+	apps := appRepo(t)
 	deps := policyusecases.SignInPolicyDeps{AppRepo: application.Module{Repo: apps}}
-	app, err := appusecases.CreateApplication(ctx, appusecases.ApplicationDeps{Repo: apps, AssignmentRepo: appmemory.NewApplicationAssignmentRepository()},
-		appusecases.CreateApplicationInput{ActorUserID: "admin", Name: "X", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"}})
+	app, err := appusecases.CreateApplication(ctx, appusecases.ApplicationDeps{Repo: apps, AssignmentRepo: assignmentRepo(t)},
+		appusecases.CreateApplicationInput{ActorUserID: rows.ID("admin"), Name: "X", Kind: appdomain.ApplicationFederated, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "test-client"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +200,7 @@ func TestEvaluateSignInPolicyDecisions(t *testing.T) {
 
 func TestSignInPolicySettingsFromRulesAndClientIP(t *testing.T) {
 	ctx := tenantContext()
-	policyDeps, appDeps := newPolicyDeps()
+	policyDeps, appDeps := newPolicyDeps(t)
 	app := seedApp(ctx, t, appDeps, "Payroll")
 	policyDeps.AppRepo = application.Module{Repo: appDeps.Repo}
 
@@ -241,7 +243,7 @@ func TestSignInPolicySettingsFromRulesAndClientIP(t *testing.T) {
 
 func TestEnsureApplicationExistsErrors(t *testing.T) {
 	ctx := tenantContext()
-	policyDeps, _ := newPolicyDeps()
+	policyDeps, _ := newPolicyDeps(t)
 
 	// repo is nil
 	policyDeps.AppRepo = nil
@@ -298,18 +300,18 @@ func TestValidateSignInPolicyRulesExtraErrors(t *testing.T) {
 
 func TestUpdateDefaultSignInPolicyUpdatesExisting(t *testing.T) {
 	ctx := tenantContext()
-	policyDeps, _ := newPolicyDeps()
+	policyDeps, _ := newPolicyDeps(t)
 
 	// 1回目
 	_, err := policyusecases.UpdateDefaultSignInPolicy(ctx, policyDeps, policyusecases.UpdateDefaultSignInPolicyInput{
-		ActorUserID: "admin", Rules: []policydomain.SignInRule{mfaRule()},
+		ActorUserID: rows.ID("admin"), Rules: []policydomain.SignInRule{mfaRule()},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// 2回目 (existing が存在)
 	_, err = policyusecases.UpdateDefaultSignInPolicy(ctx, policyDeps, policyusecases.UpdateDefaultSignInPolicyInput{
-		ActorUserID: "admin", Rules: []policydomain.SignInRule{mfaRule()},
+		ActorUserID: rows.ID("admin"), Rules: []policydomain.SignInRule{mfaRule()},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -318,11 +320,11 @@ func TestUpdateDefaultSignInPolicyUpdatesExisting(t *testing.T) {
 
 func TestGetDefaultSignInPolicyNullRules(t *testing.T) {
 	ctx := tenantContext()
-	policyDeps, _ := newPolicyDeps()
+	policyDeps, _ := newPolicyDeps(t)
 
 	// Rules が nil の policy を seed
 	policy := &policydomain.TenantDefaultSignInPolicy{
-		TenantID: "acme",
+		TenantID: rows.ID("acme"),
 		Rules:    nil,
 	}
 	_ = policyDeps.DefaultRepo.Save(ctx, policy)

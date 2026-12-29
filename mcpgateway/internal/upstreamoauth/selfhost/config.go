@@ -10,7 +10,6 @@ import (
 
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth"
-	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_memory"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 )
 
@@ -87,17 +86,18 @@ func Open(ctx context.Context, config Config, issuer string) (upstreamoauth.Modu
 	tenant := NamespaceID(issuer)
 	module := upstreamoauth.NewPostgresModule(pool, cipher)
 	// セルフホスト型のコネクタの設定は配布したファイルから読む。
-	module.Connectors = db_memory.NewStore().Connectors()
+	connectors := configConnectors{}
 	for _, definition := range config.Connectors {
 		connector, err := definition.connector(tenant)
 		if err == nil {
-			err = module.Connectors.Create(ctx, connector)
+			err = connectors.add(*connector)
 		}
 		if err != nil {
 			pool.Close()
 			return upstreamoauth.Module{}, nil, "", nil, errors.New("invalid upstream OAuth connector")
 		}
 	}
+	module.Connectors = connectors
 	// 接続テーブルの存在と読み取りの配線を起動時に確認する。
 	if _, err := module.Connections.ListByUser(ctx, tenant, tenant); err != nil {
 		pool.Close()

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -27,7 +29,7 @@ import (
 
 const (
 	adminJSONBodyIssuer       = "https://idp.example"
-	adminJSONBodyTargetTenant = "acme"
+	adminJSONBodyTargetTenant = "7a1d6c52-3b0e-4f19-9a51-0d5e2b7c9a34"
 	// adminJSONBodyEntraApplication は、本文の上限で拒む要求のパスに置くだけのアプリの ID である。
 	adminJSONBodyEntraApplication = "3f6e3d0a-5b1c-4c8e-9a2d-7e5f6a1b2c3d"
 	adminJSONBodySeededUsers      = 100
@@ -44,15 +46,15 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 	t.Helper()
 	now := time.Date(2026, 9, 21, 0, 0, 0, 0, time.UTC)
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 		{
-			ID: adminJSONBodyTargetTenant, Realm: adminJSONBodyTargetTenant, DisplayName: "Acme",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			ID: adminJSONBodyTargetTenant, Realm: "acme", DisplayName: "Acme",
+			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
 		if err := tenants.Save(context.Background(), tenant); err != nil {
@@ -61,19 +63,19 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 	}
 
 	objectGUID := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "ops", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "ops@example.test",
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
+		ID: rows.ID("ops"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "ops@example.test",
 		Roles: []string{"admin", "system_admin"}, CreatedAt: now, UpdatedAt: now,
 		Attributes: map[string]userdomain.AttributeValue{
 			"object_guid": {Type: idmdomain.AttributeTypeString, String: &objectGUID},
 		},
-	})
+	}))
 
-	samlSPs := saml.NewSamlServiceProviderRepository()
-	wsfedModule := wsfederation.NewMemoryModule()
+	samlSPs := samlRepository(rows.Isolated(t))
+	wsfedModule := wsfederation.NewPostgresModule(rows.Isolated(t))
 	wsfedRPs := wsfedModule.RPRepo
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo
 	seededUsers := adminJSONBodySeededUsers
 	if err := quotas.SetQuota(context.Background(), adminJSONBodyTargetTenant, &tenancydomain.TenantQuota{Users: &seededUsers}); err != nil {
 		t.Fatal(err)
@@ -86,7 +88,7 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 		TenantRepo:    tenants,
 		Tenancy:       tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
 		UserRepo:      users,
-		AuthnResolver: &fixedAuthnResolver{sub: "ops"},
+		AuthnResolver: &fixedAuthnResolver{sub: rows.ID("ops")},
 		Saml:          saml.Module{SPRepo: samlSPs, ProfileRepo: samlSPs},
 		WsFederation:  wsfedModule,
 	})

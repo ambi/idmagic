@@ -1,6 +1,6 @@
 // Package ports defines the Provisioning module's repository
 // abstractions (docs/modules/provisioning/). Implementations live in
-// idmagic/provisioning/{db_memory,db_postgres}.
+// idmagic/provisioning/internal/db_postgres.
 package ports
 
 import (

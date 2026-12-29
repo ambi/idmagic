@@ -82,6 +82,9 @@ func (r *Repository) List(ctx context.Context, tenantID string) ([]*apitokendoma
 }
 
 func (r *Repository) Revoke(ctx context.Context, tenantID, id string, at time.Time) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).RevokeApiToken(ctx, RevokeApiTokenParams{TenantID: tenantID, ID: id, RevokedAt: timestamptzOrNil(&at)})
 }
 

@@ -7,7 +7,6 @@ package handlers_http_test
 // 渡す。組み立てが本番と違うと、入口を通したという事実そのものが根拠にならない。
 
 import (
-	"context"
 	"encoding/base64"
 	"encoding/xml"
 	"net/http"
@@ -19,16 +18,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/saml"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
-	samlmemory "github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	"github.com/beevik/etree"
 	"github.com/labstack/echo/v5"
@@ -151,7 +148,7 @@ func issuedAnAssertion(t *testing.T, recorder *httptest.ResponseRecorder) bool {
 //spec:covers SAML2Profile-WebBrowserSSO-FailClosed, SAML2Core-AuthnRequestValidity: 未対応の ACS インデックスと NameID 形式は、フェイルクローズで
 //spec:covers EX-SAML-006-04: Version、IssueInstant、ProtocolBinding、ACS インデックス、NameIDPolicy の
 func TestSamlWebBrowserSSOFailsClosedOnUnsupportedRequestParameters(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	intact := authnRequestOptions{acsURL: "https://sp.example.com/acs"}
 	if !issuedAnAssertion(t, redirectSSO(t, e, intact)) {
@@ -265,7 +262,7 @@ func TestSamlWebBrowserSSOReturnsNoPassiveWhenLoginIsRequired(t *testing.T) {
 	}
 
 	// 対照: 同じ要求でも認証済みなら Assertion が出る。
-	authenticated, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	authenticated, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 	if !issuedAnAssertion(t, redirectSSO(t, authenticated, options)) {
 		t.Fatal("認証済みの IsPassive 要求で Assertion が発行されない")
 	}
@@ -287,7 +284,7 @@ func responseXMLString(t *testing.T, document *etree.Document) string {
 //
 //spec:covers SAML2Profile-ECP: Enhanced Client or Proxy プロファイルは提供していない。
 func TestSamlDoesNotOfferTheECPProfile(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	metadata := get(e, "/saml/metadata")
 	if metadata.Code != http.StatusOK {
@@ -342,7 +339,7 @@ func TestSamlDoesNotOfferTheECPProfile(t *testing.T) {
 //
 //spec:covers SAML2Core-EncryptedAssertion: 暗号化 Assertion は提供していない。
 func TestSamlDoesNotOfferEncryptedAssertions(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	recorder := redirectSSO(t, e, authnRequestOptions{acsURL: "https://sp.example.com/acs"})
 	if !issuedAnAssertion(t, recorder) {
@@ -403,7 +400,7 @@ func TestSamlDoesNotOfferEncryptedAssertions(t *testing.T) {
 //
 //spec:covers SAML2CORE-AUTHNREQUEST-OMITTED-ATTRIBUTES, SAML2CORE-NAMEIDPOLICY-UNSPECIFIED: Destination、AssertionConsumerServiceURL、ProtocolBinding、NameIDPolicy を省いた AuthnRequest と unspecified の NameIDPolicy に、既定の ACS へ HTTP-POST で、SP の NameID 形式の Assertion を返す。
 func TestSamlAcceptsAuthnRequestWithoutOptionalAttributes(t *testing.T) {
-	authn := &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+	authn := &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 
 	for _, tc := range []struct {
 		name    string
@@ -452,7 +449,7 @@ func TestSamlAcceptsAuthnRequestWithoutOptionalAttributes(t *testing.T) {
 //
 //spec:covers SAML2Bindings-RedirectPost, SAML2Bindings-ProtocolBindingPost, SAML2Bindings-ResponsePost: AuthnRequest は HTTP-Redirect と HTTP-POST の両方で受理され、
 func TestSamlAcceptsRedirectAndPostBindingsAndRepliesByPost(t *testing.T) {
-	authn := &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+	authn := &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
 	options := authnRequestOptions{acsURL: "https://sp.example.com/acs"}
 
 	t.Run("HTTP-Redirect binding is accepted", func(t *testing.T) {
@@ -654,7 +651,7 @@ func TestSamlServiceProviderTrustPolicyCanRequireSignedAuthnRequests(t *testing.
 
 	// 対照: 同じ署名の無い要求でも、ポリシーを有効にしていない SP では通る。
 	// これが無いと、上の拒否が署名ポリシーによるものだと言えない。
-	permissive, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	permissive, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 	if !issuedAnAssertion(t, redirectSSO(t, permissive, options)) {
 		t.Fatal("ポリシーを有効にしていない SP で署名の無い要求が通らない")
 	}
@@ -672,8 +669,8 @@ func newServerRequiringSignedAuthnRequests(t *testing.T) *echo.Echo {
 // sloURL を与えると、その SP は LogoutRequest も受ける。
 func newServerRequiringSignedRequests(t *testing.T, signingCertificatePEM, sloURL string) *echo.Echo {
 	t.Helper()
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID:                          "https://sp.example.com",
 		ACSURLs:                           []string{"https://sp.example.com/acs"},
 		SLOURL:                            sloURL,
@@ -684,18 +681,18 @@ func newServerRequiringSignedRequests(t *testing.T, signingCertificatePEM, sloUR
 			Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",
 		}},
 	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), PreferredUsername: "alice"})
+	keyStore, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := newSamlServer(samlServer{
-		Saml:             saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver: stubResolver{ctx: &authdomain.AuthenticationContext{
-			UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+			UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
 		}},
 	})
 	return e

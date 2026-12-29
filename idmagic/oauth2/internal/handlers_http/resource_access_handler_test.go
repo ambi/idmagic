@@ -15,9 +15,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -101,12 +103,13 @@ type resourceAccessClock struct {
 	unavailable bool
 }
 
-func newResourceAccessLimiter(maxRequests int) *resourceAccessClock {
-	return &resourceAccessClock{limiter: ratememory.NewRateLimiter(rlports.RateLimitConfigs{
+func newResourceAccessLimiter(t *testing.T, maxRequests int) *resourceAccessClock {
+	t.Helper()
+	return &resourceAccessClock{limiter: &ratelimitpostgres.RateLimiter{Pool: rows.DB(t), Configs: rlports.RateLimitConfigs{
 		"resource_access":            {MaxRequests: maxRequests, WindowSeconds: 60},
 		"token":                      {MaxRequests: 100_000, WindowSeconds: 60},
 		"backchannel_authentication": {MaxRequests: 100_000, WindowSeconds: 60},
-	}), now: time.Now().UTC()}
+	}}, now: time.Now().UTC()}
 }
 
 func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ time.Time) (rlports.RateLimitResult, error) {
@@ -119,7 +122,7 @@ func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ t
 //spec:covers REQ-OAUTH2-062: 上限までの許可、429 の本文と再試行指示、超過後の評価と業務作用の不実行
 //verify:operation ApproveResourceAccess: 429 の本文、no-store と Retry-After、窓の上限と復帰
 func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
-	limiter := newResourceAccessLimiter(2)
+	limiter := newResourceAccessLimiter(t, 2)
 	f := newResourceAccessFixture(t, limiter)
 	token := f.approvedToken(t)
 	for range 2 {
@@ -149,7 +152,7 @@ func TestApprovalRateLimitAndWindowRecovery(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062: 入力不正と認証失敗は予算を消費せず、不許可の評価は消費し、提示トークンや資源では予算を分けない
 func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(2))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 2))
 	token := f.approvedToken(t)
 	if w, _ := f.evaluate(t, evaluatorClientID, "wrong", evalForm(token)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("認証失敗: %d", w.Code)
@@ -185,7 +188,7 @@ func TestResourceAccessRateLimitCountsOnlyAuthenticatedValidRequests(t *testing.
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-063: 超過で止めた要求の DPoP 証明は次の窓で一度だけ使える
 func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
-	limiter := newResourceAccessLimiter(1)
+	limiter := newResourceAccessLimiter(t, 1)
 	f := newResourceAccessFixture(t, limiter)
 	f.requireDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
@@ -230,7 +233,7 @@ func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
 		t.Run(fmt.Sprint(unavailable), func(t *testing.T) {
 			var limiter rlports.RateLimiter
 			if unavailable {
-				clock := newResourceAccessLimiter(2)
+				clock := newResourceAccessLimiter(t, 2)
 				clock.unavailable = true
 				limiter = clock
 			}
@@ -269,7 +272,7 @@ func requireReason(t *testing.T, body map[string]any, reason string) {
 
 //spec:covers REQ-OAUTH2-062: 別のテナントのトークンの拒否
 func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	token, _, err := f.Signer.SignAccessToken(f.RealmContext(t, stackOtherRealm), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: resourceAccessClientID}, Sub: resourceAccessClientID,
 		Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{resourceAccessURI}, AgentID: resourceAccessAgentID,
@@ -284,7 +287,7 @@ func TestEvaluateRejectsTokenFromAnotherTenant(t *testing.T) {
 //spec:covers REQ-OAUTH2-062: 応答の再利用の禁止、許可の内容、申告した主体を使わないこと
 //verify:operation ApproveResourceAccess: 許可と不許可の本文、no-store、拒否の状態コード
 func TestEvaluateResourceAccessContract(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	token, _, err := f.Signer.SignAccessToken(f.RealmContext(t, "default"), oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: resourceAccessClientID}, Sub: resourceAccessClientID,
 		ScopesNarrowed: true, Audiences: []string{resourceAccessURI}, AgentID: resourceAccessAgentID,
@@ -327,7 +330,7 @@ func TestEvaluateResourceAccessContract(t *testing.T) {
 }
 
 func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	token := f.approvedToken(t)
 	for _, path := range []string{"/resource-access/evaluate", "/resource-access/tools"} {
 		w, _ := f.evaluate(t, evaluatorClientID, evaluatorClientSecret, approvedForm(token, "unused"), func(r *http.Request) {
@@ -343,7 +346,7 @@ func TestRemovedResourceEvaluationRoutesAreNotExposed(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-062: audience の不一致、未束縛のクライアント、Disabled の登録
 func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	f.saveResource(t, "mcp-other", otherResourceURI, nil)
 	other := f.resourceToken(t, otherResourceURI)
 	_, body := f.evaluate(t, evaluatorClientID, evaluatorClientSecret, evalForm(other))
@@ -365,7 +368,7 @@ func TestEvaluateRejectsOtherAudienceAndUnboundClient(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-063: 証明の欠落、鍵の不一致、再利用、htu の範囲、正しい証明の許可
 func TestEvaluateRequiresSenderProof(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	f.requireDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
 	otherKey, otherJWK, _ := tpDPoPKey(t)
@@ -409,7 +412,7 @@ func (l *resourceAccessClock) AllowWithin(ctx context.Context, policy, key strin
 }
 
 // routeLimitsOpen は経路ごとの予算を通し、要求ごとの上限だけを実物のカウンターで数える。
-type routeLimitsOpen struct{ *ratememory.RateLimiter }
+type routeLimitsOpen struct{ *ratelimitpostgres.RateLimiter }
 
 func (routeLimitsOpen) Allow(context.Context, string, string, time.Time) (rlports.RateLimitResult, error) {
 	return rlports.RateLimitResult{Allowed: true}, nil
@@ -417,7 +420,7 @@ func (routeLimitsOpen) Allow(context.Context, string, string, time.Time) (rlport
 
 //spec:covers REQ-OAUTH2-062: 廃止した gateway_rule は、値の形によらず 400 で拒否する。
 func TestApprovalEndpointRejectsRemovedRuleResults(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	token := f.resourceToken(t, resourceAccessURI)
 	for name, raw := range map[string]string{
 		"valid rule": `{"version":"` + strings.Repeat("a", 64) + `","outcome":"allow"}`,
@@ -439,7 +442,7 @@ func TestApprovalEndpointRejectsRemovedRuleResults(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-093: PEP の資格情報と他人の承認 ID で他人の承認を起票または消費できない。
 func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	ctx := f.RealmContext(t, "default")
 	userToken := f.userToken(t, stackUserID)
 	otherToken := f.userToken(t, stackAdminUserID)
@@ -486,7 +489,7 @@ func TestApprovalEndpointBindsRequestsToThePresentedSubject(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-093: approval_start の真偽値以外と UUID でない approval_request_id を 400 の invalid_request で拒否すること
 func TestEvaluationRejectsMalformedApprovalInputs(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	token := f.userToken(t, stackUserID)
 	for name, change := range map[string]func(url.Values){
 		"approval_start yes":       func(form url.Values) { form.Set("approval_start", "yes") },
@@ -513,7 +516,7 @@ func TestEvaluationRejectsMalformedApprovalInputs(t *testing.T) {
 
 //spec:covers RFC8693-SUBJECT-TOKEN: イントロスペクションの失効判定を通らない subject_token
 func TestTokenExchangeRejectsRevokedSubjectToken(t *testing.T) {
-	f := newResourceAccessFixture(t, newResourceAccessLimiter(100_000))
+	f := newResourceAccessFixture(t, newResourceAccessLimiter(t, 100_000))
 	f.addAgent(t, resourceAccessPeerAgent, resourceAccessPeer)
 	subject := f.resourceToken(t, resourceAccessURI)
 	exchange := func() (int, map[string]any) {

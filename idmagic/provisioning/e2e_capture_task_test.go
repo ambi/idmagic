@@ -23,6 +23,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/provisioning"
+
+	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -33,7 +38,6 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	scim "github.com/ambi/idmagic/idmagic/provisioning/internal/client_scim"
-	memoryprov "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	identitysource "github.com/ambi/idmagic/idmagic/provisioning/internal/source_idmanagement"
@@ -141,9 +145,9 @@ func (f *fakeSCIMDownstream) find(method, path string) *recordedRequest {
 type e2eHarness struct {
 	t               *testing.T
 	userRepo        userports.UserRepository
-	connRepo        *memoryprov.ProvisioningConnectionRepository
-	taskRepo        *memoryprov.ProvisioningTaskRepository
-	linkRepo        *memoryprov.RemoteResourceLinkRepository
+	connRepo        provisioningports.ProvisioningConnectionRepository
+	taskRepo        provisioningports.ProvisioningTaskRepository
+	linkRepo        provisioningports.RemoteResourceLinkRepository
 	groupRepo       groupports.GroupRepository
 	groupNotifier   provisioningusecases.GroupMutationNotifier
 	idm             idmanagement.Module
@@ -163,12 +167,12 @@ func newE2EHarness(t *testing.T) *e2eHarness {
 	server := httptest.NewServer(downstream.handler(t))
 	t.Cleanup(server.Close)
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
+	db := rows.Isolated(t)
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(db).GroupRepo
 
-	taskRepo := memoryprov.NewProvisioningTaskRepository()
-	linkRepo := memoryprov.NewRemoteResourceLinkRepository()
-	connRepo := memoryprov.NewProvisioningConnectionRepository(taskRepo, linkRepo)
+	stores := provisioning.NewPostgresModule(db)
+	taskRepo, linkRepo, connRepo := stores.TaskRepo, stores.RemoteLinkRepo, stores.ConnectionRepo
 
 	captureDeps := provisioningusecases.CaptureDeps{ConnectionRepo: connRepo, TaskRepo: taskRepo}
 	notifier := provisioningusecases.UserMutationNotifier{CaptureDeps: captureDeps}
@@ -177,7 +181,7 @@ func newE2EHarness(t *testing.T) *e2eHarness {
 	idm := idmanagement.Module{UserRepo: userRepo, ProvisioningNotifier: notifier}
 	lifecycle := idmanagement.LifecycleDeps{
 		ValidateInitialPassword: authentication.ValidateInitialPassword, UserCredentials: authentication.Module{}.UserCredentials(), PasswordHasher: testing_passwords.NewHasher(),
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo: authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx).PasswordHistoryRepo,
 	}
 
 	executeTaskDeps := provisioningusecases.ExecuteTaskDeps{
@@ -193,11 +197,12 @@ func newE2EHarness(t *testing.T) *e2eHarness {
 		},
 	}
 
+	apps.Seed(t, db, tenancydomain.DefaultTenantID, rows.ID(rows.ID("app-e2e")))
 	h := &e2eHarness{
 		t: t, userRepo: userRepo, connRepo: connRepo, taskRepo: taskRepo, linkRepo: linkRepo,
 		groupRepo: groupRepo, groupNotifier: groupNotifier,
 		idm: idm, lifecycle: lifecycle, executeTaskDeps: executeTaskDeps, downstream: downstream, server: server,
-		tenantID: tenancydomain.DefaultTenantID, connectionID: "app-e2e",
+		tenantID: tenancydomain.DefaultTenantID, connectionID: rows.ID("app-e2e"),
 	}
 	h.registerActiveConnection()
 	return h
@@ -214,7 +219,7 @@ func (h *e2eHarness) registerActiveConnection() {
 	conn := &provisioningdomain.ProvisioningConnection{
 		ApplicationID: h.connectionID, TenantID: h.tenantID, Status: provisioningdomain.ConnectionActive,
 		BaseURL:    h.server.URL,
-		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: "cred-e2e", AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
+		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: rows.ID("cred-e2e"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
 		FeatureFlags: provisioningdomain.ProvisioningFeatureFlags{
 			CreateUsers: true, UpdateUsers: true, DeactivateUsers: true, DeleteUsers: true,
 		},
@@ -388,17 +393,18 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	groupRepo := idmanagement.NewMemoryModule().GroupRepo
+	db := rows.Isolated(t)
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	groupRepo := idmanagement.NewPostgresModule(db).GroupRepo
 
-	taskRepo := memoryprov.NewProvisioningTaskRepository()
-	linkRepo := memoryprov.NewRemoteResourceLinkRepository()
-	connRepo := memoryprov.NewProvisioningConnectionRepository(taskRepo, linkRepo)
+	stores := provisioning.NewPostgresModule(db)
+	taskRepo, linkRepo, connRepo := stores.TaskRepo, stores.RemoteLinkRepo, stores.ConnectionRepo
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Now().UTC()
+	apps.Seed(t, db, tenancydomain.DefaultTenantID, rows.ID("app-retry"))
 	conn := &provisioningdomain.ProvisioningConnection{
-		ApplicationID: "app-retry", TenantID: tenancydomain.DefaultTenantID, Status: provisioningdomain.ConnectionActive, BaseURL: server.URL,
-		Credential:         provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: "cred-retry", AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
+		ApplicationID: rows.ID("app-retry"), TenantID: tenancydomain.DefaultTenantID, Status: provisioningdomain.ConnectionActive, BaseURL: server.URL,
+		Credential:         provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: rows.ID("cred-retry"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
 		FeatureFlags:       provisioningdomain.ProvisioningFeatureFlags{CreateUsers: true},
 		Scope:              provisioningdomain.ScopeAllUsers,
 		Matching:           provisioningdomain.MatchingRule{ConflictMatchAttribute: "userName"},
@@ -410,16 +416,16 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 		t.Fatalf("Register() error = %v", err)
 	}
 	if err := userRepo.Save(ctx, &userdomain.User{
-		ID: "user-retry", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "carol-e2e",
+		ID: rows.ID("user-retry"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "carol-e2e",
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("Save() user error = %v", err)
 	}
 	deps := provisioningusecases.CaptureDeps{ConnectionRepo: connRepo, TaskRepo: taskRepo}
-	if err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, tenancydomain.DefaultTenantID, provisioningdomain.SourceTypeUser, "user-retry", provisioningports.TriggerUserCreated, "", now); err != nil {
+	if err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, tenancydomain.DefaultTenantID, provisioningdomain.SourceTypeUser, rows.ID("user-retry"), provisioningports.TriggerUserCreated, "", now); err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
-	tasks, err := taskRepo.ListByConnection(ctx, tenancydomain.DefaultTenantID, "app-retry", nil, 10)
+	tasks, err := taskRepo.ListByConnection(ctx, tenancydomain.DefaultTenantID, rows.ID("app-retry"), nil, 10)
 	if err != nil || len(tasks) != 1 {
 		t.Fatalf("ListByConnection() = %v, err=%v, want 1 task", tasks, err)
 	}
@@ -549,7 +555,7 @@ func (h *e2eHarness) enablePushGroups() {
 // 検査が明示指定に書く id (group-eng) と揃えてある。
 func (h *e2eHarness) seedGroup() *groupdomain.Group {
 	h.t.Helper()
-	const id, name = "group-eng", "engineering"
+	id, name := rows.ID("group-eng"), "engineering"
 	now := time.Now().UTC()
 	group := &groupdomain.Group{
 		ID: id, TenantID: h.tenantID, Name: name,
@@ -613,8 +619,14 @@ func TestE2E_GroupMembership_PatchesOnlyProvisionedMembers(t *testing.T) {
 		t.Fatalf("CreateUser() error = %v", err)
 	}
 	h.executePendingTask(provisioned.ID)
+	if err := h.userRepo.Save(ctx, &userdomain.User{
+		ID: rows.ID("user-never-provisioned"), TenantID: h.tenantID, PreferredUsername: "never-provisioned", CreatedAt: now, UpdatedAt: now,
+		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
+	}); err != nil {
+		t.Fatalf("Save() user error = %v", err)
+	}
 	h.addMember(group.ID, provisioned.ID)
-	h.addMember(group.ID, "user-never-provisioned")
+	h.addMember(group.ID, rows.ID("user-never-provisioned"))
 
 	if err := h.groupNotifier.NotifyGroupMutation(
 		ctx, h.tenantID, group.ID, groupports.ProvisioningGroupMembershipChanged, now,
@@ -639,7 +651,7 @@ func TestE2E_GroupMembership_PatchesOnlyProvisionedMembers(t *testing.T) {
 		t.Fatalf("PATCH members = %v, want exactly the provisioned member", members)
 	}
 	// 相関を持たないメンバーの id をこちらで作って送っていないこと。
-	if members[0] == "user-never-provisioned" {
+	if members[0] == rows.ID("user-never-provisioned") {
 		t.Fatalf("下流の相関が無いメンバーを送っている: %v", members)
 	}
 }
@@ -709,7 +721,7 @@ func TestE2E_GroupChange_EachGuardStopsTaskOnItsOwn(t *testing.T) {
 		h.enablePushGroups()
 		// 明示指定で、別の Group だけを対象にする。機能フラグは有効のままである。
 		h.setGroupPush(&provisioningdomain.GroupPushConfig{
-			Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{"group-other"},
+			Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{rows.ID("group-other")},
 		})
 		group := h.seedGroup()
 
@@ -735,7 +747,7 @@ func TestE2E_GroupChange_EachGuardStopsTaskOnItsOwn(t *testing.T) {
 		h := newE2EHarness(t)
 		h.enablePushGroups()
 		h.setGroupPush(&provisioningdomain.GroupPushConfig{
-			Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{"group-eng"},
+			Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{rows.ID("group-eng")},
 		})
 		group := h.seedGroup()
 

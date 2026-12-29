@@ -3,6 +3,8 @@ package handlers_http_test
 import (
 	"net/http"
 	"testing"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 )
 
 //spec:covers REQ-APPLICATION-007: 表示設定、カテゴリーと割り当ての変更は HTTP の再読と解除に反映される。
@@ -57,7 +59,7 @@ func TestApplicationDisplayAndCategoryHTTPContracts(t *testing.T) {
 	if ids, ok := app["category_ids"].([]any); !ok || len(ids) != 0 {
 		t.Fatalf("deleted category retained: %v", app)
 	}
-	assertApplicationNoContent(t, adminJSON(t, e, http.MethodDelete, path+"/assignments/user/admin", csrf, cookie, nil))
+	assertApplicationNoContent(t, adminJSON(t, e, http.MethodDelete, path+"/assignments/user/"+rows.ID("admin"), csrf, cookie, nil))
 	assignments := applicationContractJSON(t, adminJSON(t, e, http.MethodGet, path+"/assignments", csrf, cookie, nil), http.StatusOK)
 	if items, ok := assignments["assignments"].([]any); !ok || len(items) != 0 {
 		t.Fatalf("unassigned item retained: %v", assignments)
@@ -112,8 +114,8 @@ func TestApplicationManagementHTTPContractsRefuseNonAdmin(t *testing.T) {
 		{http.MethodDelete, path + "/oidc/client-secrets/credential", nil},
 		{http.MethodPost, path + "/oidc/rotate-secret", map[string]any{"grace_days": 7}},
 		{http.MethodGet, path + "/assignments", nil},
-		{http.MethodPost, path + "/assignments", map[string]any{"subject_type": "user", "subject_id": "regular"}},
-		{http.MethodDelete, path + "/assignments/user/admin", nil},
+		{http.MethodPost, path + "/assignments", map[string]any{"subject_type": "user", "subject_id": rows.ID("regular")}},
+		{http.MethodDelete, path + "/assignments/user/" + rows.ID("admin"), nil},
 		{http.MethodGet, path + "/sign-in-policy", nil},
 		{http.MethodPut, path + "/sign-in-policy", map[string]any{"rules": []any{}}},
 		{http.MethodGet, "/api/admin/v1/default-sign-in-policy", nil},

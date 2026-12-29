@@ -7,10 +7,13 @@ import (
 	"testing"
 	"time"
 
+	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	memory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -22,7 +25,7 @@ type fullResyncFixture struct {
 	admin    provisioningusecases.AdminDeps
 	handler  provisioningusecases.JobHandlerDeps
 	client   *fakeTargetClient
-	taskRepo *memory.ProvisioningTaskRepository
+	taskRepo provisioningports.ProvisioningTaskRepository
 	events   []spec.DomainEvent
 }
 
@@ -30,12 +33,12 @@ func newFullResyncFixture(t *testing.T, userIDs ...string) *fullResyncFixture {
 	t.Helper()
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "someone"}, exists: true}
-	handlerDeps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	handlerDeps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	now := time.Now().UTC()
 	conn := &provisioningdomain.ProvisioningConnection{
-		ApplicationID: "app-1", TenantID: testTenantID, Status: provisioningdomain.ConnectionActive,
+		ApplicationID: rows.ID("app-1"), TenantID: testTenantID, Status: provisioningdomain.ConnectionActive,
 		BaseURL:      "https://downstream.example.com/scim/v2",
-		Credential:   provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: "cred", AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
+		Credential:   provisioningdomain.ProvisioningConnectionCredentialMetadata{CredentialID: rows.ID("cred"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now},
 		FeatureFlags: provisioningdomain.ProvisioningFeatureFlags{CreateUsers: true, UpdateUsers: true},
 		Scope:        provisioningdomain.ScopeAllUsers,
 		Matching:     provisioningdomain.MatchingRule{ConflictMatchAttribute: "userName"},
@@ -48,7 +51,7 @@ func newFullResyncFixture(t *testing.T, userIDs ...string) *fullResyncFixture {
 	if err := connRepo.Register(context.Background(), conn, "tok"); err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	for _, id := range userIDs {
 		_ = users.Save(context.Background(), &userdomain.User{ID: id, TenantID: testTenantID, PreferredUsername: id, CreatedAt: now, UpdatedAt: now})
 	}
@@ -72,10 +75,10 @@ func (f *fullResyncFixture) completed() []*provisioningdomain.FullResyncComplete
 
 func (f *fullResyncFixture) start() []*provisioningdomain.ProvisioningTask {
 	f.t.Helper()
-	if _, err := provisioningusecases.StartFullResync(context.Background(), f.admin, testTenantID, "app-1", time.Now().UTC()); err != nil {
+	if _, err := provisioningusecases.StartFullResync(context.Background(), f.admin, testTenantID, rows.ID("app-1"), time.Now().UTC()); err != nil {
 		f.t.Fatalf("StartFullResync() error = %v", err)
 	}
-	tasks, err := f.taskRepo.ListByConnection(context.Background(), testTenantID, "app-1", nil, 50)
+	tasks, err := f.taskRepo.ListByConnection(context.Background(), testTenantID, rows.ID("app-1"), nil, 50)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -90,7 +93,7 @@ func (f *fullResyncFixture) run(task *provisioningdomain.ProvisioningTask, attem
 
 //spec:covers EX-PROVISIONING-013-01: 成功と失敗が混じっても、最後のプロビジョニングタスクが終端になったときだけ FullResyncCompleted を一度発行し、再実行では増やさない。
 func TestFullResyncCompletesOnceWhenTheLastTaskSettles(t *testing.T) {
-	f := newFullResyncFixture(t, "u1", "u2", "u3")
+	f := newFullResyncFixture(t, rows.ID("u1"), rows.ID("u2"), rows.ID("u3"))
 	tasks := f.start()
 	if len(tasks) != 3 || len(f.completed()) != 0 {
 		t.Fatalf("after start: tasks = %d, completed = %d; want 3 pending tasks and no completion", len(tasks), len(f.completed()))
@@ -127,7 +130,7 @@ func TestFullResyncCompletesOnceWhenTheLastTaskSettles(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("FullResyncCompleted = %d events, want exactly one", len(got))
 	}
-	if got[0].TenantID != testTenantID || got[0].ApplicationID != "app-1" ||
+	if got[0].TenantID != testTenantID || got[0].ApplicationID != rows.ID("app-1") ||
 		got[0].TotalSubjects != 3 || got[0].SucceededCount != 2 || got[0].FailedCount != 1 {
 		t.Fatalf("FullResyncCompleted = %+v, want 3 subjects, 2 succeeded, 1 failed on app-1", *got[0])
 	}
@@ -139,12 +142,12 @@ func TestFullResyncCompletesOnceWhenTheLastTaskSettles(t *testing.T) {
 //spec:covers EX-PROVISIONING-013-01: 明示指定に同じ Group が重複していても subject は一件と数え、そのプロビジョニングタスクの終端で完了する。
 func TestFullResyncCountsADuplicatedSubjectOnce(t *testing.T) {
 	f := newFullResyncFixture(t)
-	conn, err := f.admin.ConnectionRepo.Find(context.Background(), testTenantID, "app-1")
+	conn, err := f.admin.ConnectionRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 	if err != nil || conn == nil {
 		t.Fatalf("Find() = %+v, %v", conn, err)
 	}
 	conn.FeatureFlags.PushGroups = true
-	conn.GroupPush = &provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{"g1", "g1"}}
+	conn.GroupPush = &provisioningdomain.GroupPushConfig{Selection: provisioningdomain.GroupSelectionExplicit, ExplicitGroupIDs: []string{rows.ID("g1"), rows.ID("g1")}}
 	if err := f.admin.ConnectionRepo.Update(context.Background(), conn, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +166,7 @@ func TestFullResyncCountsADuplicatedSubjectOnce(t *testing.T) {
 // staleFullResyncRepo は、別のジョブが完了させる前に読んだ running のフル同期を返し続ける。
 // 最後の二件を同時に終えた二つのジョブが、どちらも running を読んで完了を判定する場面を決定的に再現する。
 type staleFullResyncRepo struct {
-	*memory.ProvisioningTaskRepository
+	provisioningports.ProvisioningTaskRepository
 	stale *provisioningdomain.FullResync
 }
 
@@ -174,7 +177,7 @@ func (r staleFullResyncRepo) FindFullResyncByTask(context.Context, string, strin
 
 //spec:covers EX-PROVISIONING-013-01: 同時に完了を判定した二つのジョブがどちらも running を読んでも、FullResyncCompleted は一度だけ発行される。
 func TestFullResyncConcurrentSettlementEmitsOnce(t *testing.T) {
-	f := newFullResyncFixture(t, "u1")
+	f := newFullResyncFixture(t, rows.ID("u1"))
 	tasks := f.start()
 	stale, err := f.taskRepo.FindFullResyncByTask(context.Background(), testTenantID, tasks[0].ID)
 	if err != nil || stale == nil {
@@ -206,7 +209,7 @@ func TestStartFullResyncCompletesAnEmptyScopeImmediately(t *testing.T) {
 
 //spec:covers EX-PROVISIONING-013-01: フル同期に属さないプロビジョニングタスクの終端化は完了イベントを発行しない。
 func TestTaskOutsideAFullResyncDoesNotComplete(t *testing.T) {
-	f := newFullResyncFixture(t, "u1")
+	f := newFullResyncFixture(t, rows.ID("u1"))
 	task := saveTask(t, f.taskRepo, provisioningdomain.OperationCreate, 1)
 	if err := f.run(task, 1); err != nil {
 		t.Fatalf("run() error = %v", err)

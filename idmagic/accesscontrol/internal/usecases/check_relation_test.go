@@ -29,7 +29,7 @@ func relationCheck() accessports.RelationCheck {
 
 func relationHarness(t *testing.T) *harness {
 	t.Helper()
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.deps.Principals = principalsByID{"user:alice": true, "agent:researcher": true}
 	_, err := accesscontrolusecases.WriteRelationTuples(t.Context(), h.deps, tenantID, accessinternalports.TupleWrite{Writes: []accessdomain.RelationTuple{
 		{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: "user", ID: "alice"}},

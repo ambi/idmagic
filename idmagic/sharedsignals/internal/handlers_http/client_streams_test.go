@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -141,7 +143,7 @@ func setPayload(t *testing.T, compact string) map[string]any {
 //verify:operation GetSsfTransmitterPathConfiguration: 発行者のホストとパスの間に挟む URL の 200 JSON は、後に続ける URL と同じ内容を返す。
 func TestTransmitterMetadataIsTheSameAtBothLocations(t *testing.T) {
 	s := newExampleStack(t)
-	issuer := exampleIssuer + "/realms/" + exampleOtherTenant
+	issuer := exampleIssuer + "/realms/" + exampleOtherRealm
 	want := map[string]any{
 		"spec_version": "1_0", "issuer": issuer, "jwks_uri": issuer + "/jwks",
 		"delivery_methods_supported": []any{"urn:ietf:rfc:8935"},
@@ -149,7 +151,7 @@ func TestTransmitterMetadataIsTheSameAtBothLocations(t *testing.T) {
 		"authorization_schemes": []any{map[string]any{"spec_urn": "urn:ietf:rfc:6749"}}, "default_subjects": "ALL",
 	}
 	for _, path := range []string{
-		"/.well-known/ssf-configuration/realms/" + exampleOtherTenant, "/realms/" + exampleOtherTenant + "/.well-known/ssf-configuration",
+		"/.well-known/ssf-configuration/realms/" + exampleOtherRealm, "/realms/" + exampleOtherRealm + "/.well-known/ssf-configuration",
 	} {
 		rec := httptest.NewRecorder()
 		s.e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, http.NoBody))
@@ -224,7 +226,7 @@ func TestClientStreamAuthorization(t *testing.T) {
 			}{
 				"no credentials":      {"", "authentication_required", `Bearer resource_metadata=`, 401},
 				"unknown token":       {"nope", "invalid_token", `error="invalid_token"`, 401},
-				"user token":          {token("alice", func(a *support.AccessToken) { a.Subject = "alice" }), "invalid_token", `error="invalid_token"`, 401},
+				"user token":          {token("alice", func(a *support.AccessToken) { a.Subject = rows.ID("alice") }), "invalid_token", `error="invalid_token"`, 401},
 				"admin console token": {token("managed", func(a *support.AccessToken) { a.Managed = true }), "invalid_token", `error="invalid_token"`, 401},
 				"other audience":      {token("aud", func(a *support.AccessToken) { a.Audience = []string{"C1", exampleIssuer + "/realms/acme"} }), "invalid_token", `error="invalid_token"`, 401},
 				"unproven dpop":       {token("dpop", func(a *support.AccessToken) { a.DPoPBound, a.DPoPJKT = true, "jkt" }), "invalid_token", `error="invalid_token"`, 401},

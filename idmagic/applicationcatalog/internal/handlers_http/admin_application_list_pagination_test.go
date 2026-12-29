@@ -9,18 +9,18 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
-	"github.com/ambi/idmagic/idmagic/saml"
 
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 	"github.com/labstack/echo/v5"
 )
 
@@ -29,21 +29,21 @@ import (
 // Deps.PaginationCodec が nil のままなので cursor pagination のテストには使えない。
 func newApplicationPaginationHandler(t *testing.T) (*echo.Echo, appports.ApplicationRepository) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmModule(t).UserRepo
 	now := time.Now().UTC()
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	module := newCatalogApplicationModule()
+	module := newCatalogApplicationModule(t)
 	appRepo := module.Repo
-	e := newCatalogServer(catalogServer{
+	e := newCatalogServer(t, catalogServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		Application:     module, SignInPolicy: newCatalogSignInPolicyModule(),
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
-		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
-		WsFederation: wsfederation.NewMemoryModule(),
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo},
+		Application:     module, SignInPolicy: newCatalogSignInPolicyModule(t),
+		Saml:         samlModule(t),
+		OAuth2:       oauth2.Module{ClientRepo: oauth2Module(t).ClientRepo},
+		WsFederation: wsfedModule(t),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmModule(t).GroupRepo},
 	})
 	return e, appRepo
 }
@@ -53,7 +53,7 @@ func adminApplicationListRequest(e interface {
 }, path string,
 ) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, defaultRealmPath(path), http.NoBody)
-	request.Header.Set("X-Demo-Sub", "admin")
+	request.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	response := httptest.NewRecorder()
 	e.ServeHTTP(response, request)
 	return response
@@ -62,7 +62,7 @@ func adminApplicationListRequest(e interface {
 func seedApplication(t *testing.T, repo appports.ApplicationRepository, id, name string, now time.Time) {
 	t.Helper()
 	if err := repo.Save(context.Background(), &appdomain.Application{
-		TenantID: tenancydomain.DefaultTenantID, ID: id, Name: name,
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID(id), Name: name,
 		Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,
 		LaunchURL: "https://example.com/" + id, CategoryIDs: []string{},
 		CreatedAt: now, UpdatedAt: now,
@@ -166,7 +166,7 @@ func TestAdminApplicationListRejectsCursorFromAnotherTenant(t *testing.T) {
 	e, _ := newApplicationPaginationHandler(t)
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
-		TenantID: "some-other-tenant", QueryHash: "ListAdminApplications",
+		TenantID: rows.ID("some-other-tenant"), QueryHash: "ListAdminApplications",
 		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
 	})
 	if err != nil {

@@ -8,27 +8,14 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	directoryports "github.com/ambi/idmagic/idmagic/sourcing/directory/ports"
-	directorymemory "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_memory"
 	directorypostgres "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_postgres"
 	directoryinternalports "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/ports"
-	"github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	"github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_postgres"
 	"github.com/ambi/idmagic/idmagic/sourcing/internal/scim/source_idmanagement"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
 	"github.com/jackc/pgx/v5"
 )
-
-func NewMemoryModule() Module {
-	correlations := directorymemory.NewCorrelationRepository()
-	groupCorrelations := directorymemory.NewGroupCorrelationRepository()
-	return Module{
-		ScimRepo: db_memory.NewScimRepository(), connectors: directorymemory.NewConnectorRepository(),
-		correlations: correlations, memoryCorrelations: correlations, runs: directorymemory.NewIngestionRunRepository(),
-		groupCorrelations: groupCorrelations, memoryGroupCorrelations: groupCorrelations,
-		passwordChallenges: directorymemory.NewPasswordChallengeStore(),
-	}
-}
 
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{
@@ -113,7 +100,6 @@ func (m Module) Usecases(users userports.UserRepository, groups groupports.Group
 }
 
 // CreateInTransaction は、所有者の作成と SCIM の対応表を同じ Tx で確定する。
-// メモリの対応表には I/O と保存の失敗がなく、tx は nil になる。
 func (m Module) CreateInTransaction(ctx context.Context, create func(pgx.Tx, scimports.ScimRepository) error) error {
 	return m.inTransaction(ctx, func(tx pgx.Tx) error {
 		if tx == nil {
@@ -124,23 +110,16 @@ func (m Module) CreateInTransaction(ctx context.Context, create func(pgx.Tx, sci
 }
 
 // CreateDirectoryUserInTransaction は、所有者の作成と Directory Connector の対応を同じ Tx で確定する。
-// メモリの対応には I/O と保存の失敗がなく、tx は nil になる。
 func (m Module) CreateDirectoryUserInTransaction(ctx context.Context, create func(pgx.Tx, directoryports.CorrelationWriter) error) error {
 	return m.inTransaction(ctx, func(tx pgx.Tx) error {
-		if tx == nil {
-			return create(nil, m.memoryCorrelations)
-		}
 		return create(tx, &directorypostgres.CorrelationRepository{Pool: postgres.BindTransaction(tx)})
 	})
 }
 
 // CreateDirectoryGroupInTransaction は、所有者の Group の作成と Directory Connector の対応を同じ Tx で
-// 確定する。メモリの対応には I/O と保存の失敗がなく、tx は nil になる。
+// 確定する。
 func (m Module) CreateDirectoryGroupInTransaction(ctx context.Context, create func(pgx.Tx, directoryports.GroupCorrelationWriter) error) error {
 	return m.inTransaction(ctx, func(tx pgx.Tx) error {
-		if tx == nil {
-			return create(nil, m.memoryGroupCorrelations)
-		}
 		return create(tx, &directorypostgres.GroupCorrelationRepository{Pool: postgres.BindTransaction(tx)})
 	})
 }

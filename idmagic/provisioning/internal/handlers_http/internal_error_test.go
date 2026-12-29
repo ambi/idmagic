@@ -79,8 +79,8 @@ func TestProvisioningInternalErrors(t *testing.T) {
 				if method == http.MethodPatch {
 					registerProvisioningConnection(t, request)
 				}
-				before, _ := stored.Find(t.Context(), tenancydomain.DefaultTenantID, "app-1")
-				secretBefore, _ := stored.CredentialSecret(t.Context(), tenancydomain.DefaultTenantID, "app-1")
+				before, _ := stored.Find(t.Context(), tenancydomain.DefaultTenantID, appOne)
+				secretBefore, _ := stored.CredentialSecret(t.Context(), tenancydomain.DefaultTenantID, appOne)
 				eventCount := len(events)
 				repo.failure = failure
 				response := request("admin", method, provisioningConnectionPath, map[string]any{
@@ -93,8 +93,8 @@ func TestProvisioningInternalErrors(t *testing.T) {
 				if !strings.Contains(logs.String(), "private-marker") || !strings.Contains(logs.String(), "provisioning-request") {
 					t.Fatalf("missing diagnostic: %s", logs.String())
 				}
-				after, _ := stored.Find(t.Context(), tenancydomain.DefaultTenantID, "app-1")
-				secretAfter, _ := stored.CredentialSecret(t.Context(), tenancydomain.DefaultTenantID, "app-1")
+				after, _ := stored.Find(t.Context(), tenancydomain.DefaultTenantID, appOne)
+				secretAfter, _ := stored.CredentialSecret(t.Context(), tenancydomain.DefaultTenantID, appOne)
 				if !reflect.DeepEqual(before, after) || secretBefore != secretAfter || len(events) != eventCount {
 					t.Fatalf("state changed: before=%+v after=%+v events=%d", before, after, len(events))
 				}
@@ -138,7 +138,7 @@ func TestProvisioningDiscoveryErrorIsNotDisclosed(t *testing.T) {
 		}
 	})
 	registerProvisioningConnection(t, request)
-	before, _ := connections.Find(t.Context(), tenancydomain.DefaultTenantID, "app-1")
+	before, _ := connections.Find(t.Context(), tenancydomain.DefaultTenantID, appOne)
 	response := request("admin", http.MethodPost, provisioningConnectionPath+"/test", nil)
 	body := provisioningContractJSON(t, response, http.StatusOK)
 	if body["reachable"] != false || body["error"] == "" || strings.Contains(response.Body.String()+fmt.Sprint(response.Header()), "private-marker") {
@@ -147,7 +147,7 @@ func TestProvisioningDiscoveryErrorIsNotDisclosed(t *testing.T) {
 	if !strings.Contains(logs.String(), "private-marker") {
 		t.Fatalf("missing diagnostic: %s", logs.String())
 	}
-	after, _ := connections.Find(t.Context(), tenancydomain.DefaultTenantID, "app-1")
+	after, _ := connections.Find(t.Context(), tenancydomain.DefaultTenantID, appOne)
 	if !reflect.DeepEqual(before, after) {
 		t.Fatalf("connection changed: before=%+v after=%+v", before, after)
 	}

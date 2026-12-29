@@ -38,4 +38,4 @@ export KERBEROS_USER_SID
 export KERBEROS_KEYTAB_FILE="$fixture_dir/http.keytab"
 export KERBEROS_LEGACY_KEYTAB_FILE="$fixture_dir/legacy.keytab"
 mise run test-go-one -- ./idmagic/authentication/internal/negotiate/protocol_kerberos TestVerifierAgainstSambaAD
-mise run test-go-one -- ./idmagic/sourcing TestSambaKerberosDirectorySignIn
+bun run tools/verification/src/main.ts --report .verification/test-kerberos-ad.json -- -count=1 -tags=kerberos ./idmagic/sourcing -run '^TestSambaKerberosDirectorySignIn$'

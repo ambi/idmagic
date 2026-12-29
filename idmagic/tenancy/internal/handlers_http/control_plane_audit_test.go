@@ -17,10 +17,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/tenancy"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	"github.com/ambi/idmagic/idmagic/signingkeys"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -28,7 +32,6 @@ import (
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	tenancyhttp "github.com/ambi/idmagic/idmagic/tenancy/internal/handlers_http"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -39,13 +42,13 @@ const (
 	auditTestActor = "ops"
 	// auditTestTenantID と auditTestRealm を別の値にするのは、イベントが realm ではなく
 	// テナントの ID を載せることを区別して確かめるためである。
-	auditTestTenantID = "tenant-acme"
+	auditTestTenantID = "acme"
 	auditTestRealm    = "acme"
 )
 
 // quotaSaveFailingRepository は上書きの保存だけを失敗させる。
 type quotaSaveFailingRepository struct {
-	*memory.QuotaRepository
+	tenantports.QuotaRepository
 }
 
 func (quotaSaveFailingRepository) SetQuota(context.Context, string, *tenancydomain.TenantQuota) error {
@@ -66,15 +69,15 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 	t.Helper()
 	now := time.Now().UTC()
 
-	tenantRepo := memory.NewTenantRepository()
+	tenantRepo := tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 		{
-			ID: auditTestTenantID, Realm: auditTestRealm, DisplayName: "Acme",
-			Status: tenancydomain.TenantStatusActive, EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now,
+			ID: rows.ID(auditTestTenantID), Realm: auditTestRealm, DisplayName: "Acme",
+			Status: tenancydomain.TenantStatusActive, EndpointStyle: tenancydomain.TenantEndpointStylePath, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
 		if err := tenantRepo.Save(testing_tenant.Default(context.Background()), tenant); err != nil {
@@ -82,12 +85,14 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 		}
 	}
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
 	actor := &userdomain.User{
-		ID: auditTestActor, PreferredUsername: auditTestActor, TenantID: tenancydomain.DefaultTenantID,
+		ID: rows.ID(auditTestActor), PreferredUsername: auditTestActor, TenantID: tenancydomain.DefaultTenantID,
 		Roles: []string{"system_admin"}, CreatedAt: now, UpdatedAt: now,
 	}
-	_ = userRepo.Save(context.Background(), actor)
+	if err := userRepo.Save(context.Background(), actor); err != nil {
+		t.Fatal(err)
+	}
 
 	deps := tenancyhttp.Deps{
 		Issuer: quotaTestIssuer, Contract: spec.CurrentRuntimeContract(), TenantBaseDomain: opts.tenantBaseDomain,
@@ -101,11 +106,11 @@ func newAuditTestServer(t *testing.T, opts auditTestOptions) *auditTestServer {
 		},
 		TenantRepo:            tenantRepo,
 		TestNotificationActor: testNotificationActors(userRepo),
-		QuotaRepo:             memory.NewQuotaRepository(),
-		KeyProvisioner:        signingkeys.NewMemoryModule(),
+		QuotaRepo:             tenancy.NewQuotaRepository(rows.EmptyDB(t)),
+		KeyProvisioner:        postgresSigningKeys(t),
 	}
 	if opts.failQuotaSave {
-		deps.QuotaRepo = quotaSaveFailingRepository{QuotaRepository: memory.NewQuotaRepository()}
+		deps.QuotaRepo = quotaSaveFailingRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.EmptyDB(t))}
 	}
 	srv := &auditTestServer{e: echo.New()}
 	deps.Emit = func(event spec.DomainEvent) { srv.events = append(srv.events, event) }
@@ -156,24 +161,24 @@ var controlPlaneStateChanges = map[string]controlPlaneStateChange{
 	},
 	"PATCH /api/admin/v1/tenants/:target_tenant_id": {
 		path: "/api/admin/v1/tenants/" + auditTestRealm, body: `{"display_name":"Acme Renamed"}`,
-		eventType: "TenantUpdated", tenantID: auditTestTenantID,
+		eventType: "TenantUpdated", tenantID: rows.ID(auditTestTenantID),
 	},
 	"PUT /api/admin/v1/tenants/:target_tenant_id/endpoint-style": {
 		path: "/api/admin/v1/tenants/" + auditTestRealm + "/endpoint-style", body: `{"endpoint_style":"subdomain"}`,
-		eventType: "TenantEndpointStyleChanged", tenantID: auditTestTenantID,
+		eventType: "TenantEndpointStyleChanged", tenantID: rows.ID(auditTestTenantID),
 	},
 	"POST /api/admin/v1/tenants/:target_tenant_id/disable": {
 		path:      "/api/admin/v1/tenants/" + auditTestRealm + "/disable",
-		eventType: "TenantDisabled", tenantID: auditTestTenantID,
+		eventType: "TenantDisabled", tenantID: rows.ID(auditTestTenantID),
 	},
 	"POST /api/admin/v1/tenants/:target_tenant_id/enable": {
 		path:      "/api/admin/v1/tenants/" + auditTestRealm + "/enable",
-		eventType: "TenantEnabled", tenantID: auditTestTenantID,
+		eventType: "TenantEnabled", tenantID: rows.ID(auditTestTenantID),
 	},
 	// クォータの更新はパス引数をテナントの ID として扱う。
 	"PUT /api/admin/v1/tenants/:target_tenant_id/quota": {
 		path: "/api/admin/v1/tenants/" + auditTestRealm + "/quota", body: `{"users":20000}`,
-		eventType: "TenantQuotaUpdated", tenantID: auditTestTenantID,
+		eventType: "TenantQuotaUpdated", tenantID: rows.ID(auditTestTenantID),
 	},
 }
 
@@ -182,12 +187,15 @@ var controlPlaneStateChanges = map[string]controlPlaneStateChange{
 //spec:covers REQ-TENANCY-011, REQ-TENANCY-012: 制御面に登録した状態を変える経路は、成功するたびに操作者と対象テナントを載せた監査イベントをちょうど一つ発行する
 func TestEveryControlPlaneStateChangeEmitsAnAuditEvent(t *testing.T) {
 	registered := []string{}
-	for _, route := range newAuditTestServer(t, auditTestOptions{}).e.Router().Routes() {
-		switch route.Method {
-		case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
-			registered = append(registered, route.Method+" "+route.Path)
+	// データベースは一度に一つのテストが使うので、経路の一覧も子のテストで読む。
+	t.Run("routes", func(t *testing.T) {
+		for _, route := range newAuditTestServer(t, auditTestOptions{}).e.Router().Routes() {
+			switch route.Method {
+			case http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete:
+				registered = append(registered, route.Method+" "+route.Path)
+			}
 		}
-	}
+	})
 	inventoried := []string{}
 	for route := range controlPlaneStateChanges {
 		inventoried = append(inventoried, route)
@@ -215,7 +223,7 @@ func TestEveryControlPlaneStateChangeEmitsAnAuditEvent(t *testing.T) {
 			if fields["type"] != change.eventType {
 				t.Errorf("type = %v, want %s", fields["type"], change.eventType)
 			}
-			if fields["actorUserId"] != auditTestActor {
+			if fields["actorUserId"] != rows.ID(auditTestActor) {
 				t.Errorf("actorUserId = %v, want %s", fields["actorUserId"], auditTestActor)
 			}
 			tenantID, _ := fields["tenantId"].(string)

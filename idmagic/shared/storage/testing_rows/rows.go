@@ -21,7 +21,7 @@ var tenants = []string{
 }
 
 const seedTenants = `INSERT INTO tenants (id, realm, display_name, status, created_at, updated_at)
-SELECT id::uuid, 'realm-' || n, 'Test', 'active', now(), now()
+SELECT id::uuid, CASE id WHEN '00000000-0000-4000-8000-000000000000' THEN 'default' ELSE 'realm-' || n END, 'Test', 'active', now(), now()
 FROM unnest($1::text[]) WITH ORDINALITY AS t(id, n)`
 
 // deleteRowsStatement は、全テーブルの行を消す文を作る。一度も書き込まれず、ファイルが空のままのテーブルは省く。
@@ -39,14 +39,31 @@ var (
 // DB は、テナントだけが入ったデータベースを返す。同じテストの中では、何度呼んでも同じ内容を指す。
 func DB(tb testing.TB) sharedpg.DB {
 	tb.Helper()
+	return acquire(tb, true)
+}
+
+func acquire(tb testing.TB, withTenants bool) sharedpg.DB {
+	tb.Helper()
+	db, ok := tryAcquire(tb, withTenants)
+	if !ok {
+		mu.Lock()
+		defer mu.Unlock()
+		tb.Fatalf("%s がデータベースを使っている間は、%s で使えない", owner.Name(), tb.Name())
+	}
+	return db
+}
+
+// tryAcquire は共有のデータベースを tb に割り当てる。ほかのテストが使っていれば false を返す。
+func tryAcquire(tb testing.TB, withTenants bool) (sharedpg.DB, bool) {
+	tb.Helper()
 	pool := pgtest.Require(tb)
 	mu.Lock()
 	defer mu.Unlock()
 	if owner == tb {
-		return pool
+		return pool, true
 	}
 	if owner != nil {
-		tb.Fatalf("%s がデータベースを使っている間は、%s で使えない", owner.Name(), tb.Name())
+		return nil, false
 	}
 	owner = tb
 	// 後始末は、テストの文脈が取り消された後に動く。
@@ -59,20 +76,39 @@ func DB(tb testing.TB) sharedpg.DB {
 			tb.Errorf("delete rows: %v", err)
 		}
 	})
+	if withTenants {
+		seed(ctx, tb, pool)
+	}
+	return pool, true
+}
+
+func seed(ctx context.Context, tb testing.TB, db sharedpg.DB) {
+	tb.Helper()
 	//sql:raw テナントのモジュールに依存せず、外部キーの親の行だけを作る。
-	if _, err := pool.Exec(ctx, seedTenants, tenants); err != nil {
+	if _, err := db.Exec(ctx, seedTenants, tenants); err != nil {
 		tb.Fatalf("seed tenants: %v", err)
 	}
-	return pool
 }
 
 func deleteRows(ctx context.Context, db sharedpg.DB) error {
-	var statement string
+	var statement *string
 	//sql:raw テーブルの一覧をカタログから読む。
 	if err := db.QueryRow(ctx, deleteRowsStatement).Scan(&statement); err != nil {
 		return err
 	}
+	// どのテーブルも空なら、消す文はない。
+	if statement == nil {
+		return nil
+	}
 	//sql:raw カタログから組み立てた DELETE をまとめて送る。
-	_, err := db.Exec(ctx, statement)
+	_, err := db.Exec(ctx, *statement)
 	return err
+}
+
+// holds は、tb が共有のデータベースをすでに使っているかを返す。
+func holds(tb testing.TB) bool {
+	tb.Helper()
+	mu.Lock()
+	defer mu.Unlock()
+	return owner == tb
 }

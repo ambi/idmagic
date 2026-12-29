@@ -38,6 +38,9 @@ func (r *TrustedDeviceRepository) FindByID(
 	ctx context.Context,
 	tenantID, userID, deviceID string,
 ) (*trusteddevicedomain.TrustedDevice, error) {
+	if !sharedpg.IsUUIDText(userID) || !sharedpg.IsUUIDText(deviceID) {
+		return nil, nil
+	}
 	row, err := r.queries().FindTrustedDeviceByID(ctx, FindTrustedDeviceByIDParams{
 		TenantID: tenantID, UserID: userID, ID: deviceID,
 	})
@@ -55,6 +58,9 @@ func (r *TrustedDeviceRepository) ListActiveByUser(
 	tenantID, userID string,
 	now time.Time,
 ) ([]*trusteddevicedomain.TrustedDevice, error) {
+	if !sharedpg.IsUUIDText(userID) {
+		return []*trusteddevicedomain.TrustedDevice{}, nil
+	}
 	rows, err := r.queries().ListActiveTrustedDevicesByUser(ctx, ListActiveTrustedDevicesByUserParams{
 		TenantID: tenantID, UserID: userID, ExpiresAt: now,
 	})
@@ -86,6 +92,9 @@ func (r *TrustedDeviceRepository) RevokeAllForUser(
 	reason spec.TrustedDeviceRevokeReason,
 	now time.Time,
 ) ([]*trusteddevicedomain.TrustedDevice, error) {
+	if !sharedpg.IsUUIDText(userID) {
+		return []*trusteddevicedomain.TrustedDevice{}, nil
+	}
 	rows, err := r.queries().RevokeTrustedDevicesForUser(ctx, RevokeTrustedDevicesForUserParams{
 		TenantID: tenantID, UserID: userID,
 		RevokedAt:    pgtype.Timestamptz{Time: now, Valid: true},
@@ -102,6 +111,9 @@ func (r *TrustedDeviceRepository) RevokeAllForUser(
 }
 
 func (r *TrustedDeviceRepository) DeleteAllForSub(ctx context.Context, userID string) error {
+	if !sharedpg.IsUUIDText(userID) {
+		return nil
+	}
 	return r.queries().DeleteTrustedDevicesForSub(ctx, userID)
 }
 

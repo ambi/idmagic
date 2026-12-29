@@ -5,8 +5,11 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -79,7 +82,7 @@ func (h *ingestion) members(groupID string) []string {
 func (h *ingestion) localGroup(name string, memberIDs ...string) *groupdomain.Group {
 	h.t.Helper()
 	now := time.Now()
-	group := &groupdomain.Group{ID: fmt.Sprintf("local-%s", name), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
+	group := &groupdomain.Group{ID: rows.ID("local-" + name), TenantID: tenancydomain.DefaultTenantID, Name: name, Roles: []string{}, CreatedAt: now, UpdatedAt: now}
 	if err := h.identity.GroupRepo.Save(context.Background(), group); err != nil {
 		h.t.Fatal(err)
 	}
@@ -142,7 +145,7 @@ func TestDirectoryGroupBatchesCorrelateByExternalID(t *testing.T) {
 func TestGroupItemsDoNotAdoptExistingGroupsByName(t *testing.T) {
 	h := newIngestion(t)
 	ad := h.enrolled()
-	local := h.localGroup("Admins", "member")
+	local := h.localGroup("Admins", rows.ID("member"))
 	run := h.startRun(ad, "full")
 	h.apply(ad, run, "u1", person("guid-a", "alice"))
 	expectResults(t, h.applyGroups(ad, run, "g1", adGroup("guid-admins", "Admins", "guid-a")),
@@ -236,7 +239,7 @@ func TestRunCompletionReconcilesTheMembershipOfReportedGroups(t *testing.T) {
 	h.applyGroups(ad, run, "g1", adGroup("guid-sales", "Sales", "guid-a", "guid-b", "guid-c"), adGroup("guid-ops", "Ops", "guid-c"))
 	expectStatus(t, h.complete(ad, run, 5), http.StatusOK, "")
 	sales := h.group("Sales")
-	if _, err := h.identity.GroupRepo.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: sales.ID, UserID: "member", Source: groupdomain.MembershipSourceManual, CreatedAt: time.Now()}); err != nil {
+	if _, err := h.identity.GroupRepo.AddMember(context.Background(), &groupdomain.GroupMember{GroupID: sales.ID, UserID: rows.ID("member"), Source: groupdomain.MembershipSourceManual, CreatedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -286,65 +289,67 @@ func TestFullResyncDeletesUnseenGroupsWithinTheThresholds(t *testing.T) {
 //spec:covers REQ-SOURCING-031, REQ-SOURCING-019, REQ-SOURCING-021, REQ-SOURCING-022: Group の候補がしきい値を超える完全な再同期は User の候補によらず保留し、承認で Group を削除し、破棄で残す。
 func TestGroupDeletionBeyondTheThresholdIsHeld(t *testing.T) {
 	for _, approve := range []bool{true, false} {
-		h := newIngestion(t)
-		ad := h.enrolled()
-		run := h.startRun(ad, "full")
-		h.apply(ad, run, "u1", person("guid-a", "alice"))
-		h.applyGroups(ad, run, "g1", adGroup("guid-1", "One"), adGroup("guid-2", "Two"))
-		expectStatus(t, h.complete(ad, run, 3), http.StatusOK, "")
-		two := h.group("Two")
+		t.Run(strconv.FormatBool(approve), func(t *testing.T) {
+			h := newIngestion(t)
+			ad := h.enrolled()
+			run := h.startRun(ad, "full")
+			h.apply(ad, run, "u1", person("guid-a", "alice"))
+			h.applyGroups(ad, run, "g1", adGroup("guid-1", "One"), adGroup("guid-2", "Two"))
+			expectStatus(t, h.complete(ad, run, 3), http.StatusOK, "")
+			two := h.group("Two")
 
-		next := h.startRun(ad, "full")
-		h.apply(ad, next, "u1", person("guid-a", "alice"))
-		h.applyGroups(ad, next, "g1", adGroup("guid-1", "One"))
-		held := h.complete(ad, next, 2)
-		expectStatus(t, held, http.StatusOK, "")
-		protection := decodeBody[struct {
-			Status     string `json:"status"`
-			Protection struct {
-				CandidateCount      int `json:"candidate_count"`
-				GroupCandidateCount int `json:"group_candidate_count"`
-				GroupCount          int `json:"group_count"`
-			} `json:"protection"`
-		}](t, held)
-		if protection.Status != "awaiting_approval" || protection.Protection.CandidateCount != 0 || protection.Protection.GroupCandidateCount != 1 || protection.Protection.GroupCount != 2 {
-			t.Fatalf("held run = %+v", protection)
-		}
-		if h.group("Two") == nil {
-			t.Fatal("a held run deleted a group")
-		}
-		base := "/api/admin/v1/directory-connectors/" + ad.id + "/ingestion-runs/" + next
-		candidates := h.do(request{method: http.MethodGet, path: base + "/candidates", admin: "admin"})
-		expectStatus(t, candidates, http.StatusOK, "")
-		listed := decodeBody[struct {
-			Candidates []struct {
-				Kind       string `json:"kind"`
-				GroupID    string `json:"group_id"`
-				UserID     string `json:"user_id"`
-				ExternalID string `json:"external_id"`
-			} `json:"candidates"`
-			Total int `json:"total"`
-		}](t, candidates)
-		if listed.Total != 1 || listed.Candidates[0].Kind != "group" || listed.Candidates[0].GroupID != two.ID || listed.Candidates[0].ExternalID != "guid-2" {
-			t.Fatalf("candidates = %+v", listed)
-		}
-		if approve {
-			expectStatus(t, h.do(request{method: http.MethodPost, path: base + "/approve", admin: "admin"}), http.StatusOK, "")
-			if h.group("Two") != nil {
-				t.Fatal("approval did not delete the group candidate")
+			next := h.startRun(ad, "full")
+			h.apply(ad, next, "u1", person("guid-a", "alice"))
+			h.applyGroups(ad, next, "g1", adGroup("guid-1", "One"))
+			held := h.complete(ad, next, 2)
+			expectStatus(t, held, http.StatusOK, "")
+			protection := decodeBody[struct {
+				Status     string `json:"status"`
+				Protection struct {
+					CandidateCount      int `json:"candidate_count"`
+					GroupCandidateCount int `json:"group_candidate_count"`
+					GroupCount          int `json:"group_count"`
+				} `json:"protection"`
+			}](t, held)
+			if protection.Status != "awaiting_approval" || protection.Protection.CandidateCount != 0 || protection.Protection.GroupCandidateCount != 1 || protection.Protection.GroupCount != 2 {
+				t.Fatalf("held run = %+v", protection)
 			}
-			if h.eventCount("GroupDeleted") != 1 {
-				t.Fatalf("GroupDeleted events = %d", h.eventCount("GroupDeleted"))
-			}
-		} else {
-			expectStatus(t, h.do(request{method: http.MethodPost, path: base + "/discard", admin: "admin"}), http.StatusOK, "")
 			if h.group("Two") == nil {
-				t.Fatal("discarding deleted the group candidate")
+				t.Fatal("a held run deleted a group")
 			}
-		}
-		if h.status("alice") != idmdomain.UserStatusActive {
-			t.Fatal("the decision changed an unrelated user")
-		}
+			base := "/api/admin/v1/directory-connectors/" + ad.id + "/ingestion-runs/" + next
+			candidates := h.do(request{method: http.MethodGet, path: base + "/candidates", admin: "admin"})
+			expectStatus(t, candidates, http.StatusOK, "")
+			listed := decodeBody[struct {
+				Candidates []struct {
+					Kind       string `json:"kind"`
+					GroupID    string `json:"group_id"`
+					UserID     string `json:"user_id"`
+					ExternalID string `json:"external_id"`
+				} `json:"candidates"`
+				Total int `json:"total"`
+			}](t, candidates)
+			if listed.Total != 1 || listed.Candidates[0].Kind != "group" || listed.Candidates[0].GroupID != two.ID || listed.Candidates[0].ExternalID != "guid-2" {
+				t.Fatalf("candidates = %+v", listed)
+			}
+			if approve {
+				expectStatus(t, h.do(request{method: http.MethodPost, path: base + "/approve", admin: "admin"}), http.StatusOK, "")
+				if h.group("Two") != nil {
+					t.Fatal("approval did not delete the group candidate")
+				}
+				if h.eventCount("GroupDeleted") != 1 {
+					t.Fatalf("GroupDeleted events = %d", h.eventCount("GroupDeleted"))
+				}
+			} else {
+				expectStatus(t, h.do(request{method: http.MethodPost, path: base + "/discard", admin: "admin"}), http.StatusOK, "")
+				if h.group("Two") == nil {
+					t.Fatal("discarding deleted the group candidate")
+				}
+			}
+			if h.status("alice") != idmdomain.UserStatusActive {
+				t.Fatal("the decision changed an unrelated user")
+			}
+		})
 	}
 }
 

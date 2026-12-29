@@ -44,7 +44,6 @@ compose run --rm schema
 
 echo "== seeding representative data ==" >&2
 DATABASE_URL="postgres://${PGUSER}:${PGPASSWORD}@${PGHOST}:${PGPORT}/${PGDATABASE}?sslmode=disable" \
-  PERSISTENCE=postgres \
   KEY_PROVIDER=local \
   DATA_KEY_PROVIDER=static \
   DATA_MASTER_KEYSET_FILE="$PWD/infra/docker/data-master-keyset.dev.json" \

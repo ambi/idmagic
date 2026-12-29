@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -36,7 +38,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	tenancyusecases "github.com/ambi/idmagic/idmagic/tenancy/internal/usecases"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -57,9 +58,9 @@ type rulesOptions struct {
 
 type rulesServer struct {
 	e         *echo.Echo
-	tenants   *memory.TenantRepository
-	branding  *memory.TenantBrandingRepository
-	templates *memory.NotificationTemplateRepository
+	tenants   tenantports.TenantRepository
+	branding  tenantports.TenantBrandingRepository
+	templates tenantports.NotificationTemplateRepository
 	events    *[]spec.DomainEvent
 }
 
@@ -73,22 +74,24 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 		amr = []string{"pwd", "otp"}
 	}
 	s := &rulesServer{
-		tenants:   memory.NewTenantRepository(),
-		branding:  memory.NewTenantBrandingRepository(),
-		templates: memory.NewNotificationTemplateRepository(),
+		tenants:   tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo,
+		branding:  tenancy.NewPostgresModule(rows.EmptyDB(t)).BrandingRepo,
+		templates: tenancy.NewPostgresModule(rows.EmptyDB(t)).NotificationTemplates,
 	}
-	for _, tenant := range []*tenancydomain.Tenant{activeTenant(tenancydomain.DefaultTenantID, "Default"), activeTenant("acme", "Acme")} {
+	for _, tenant := range []*tenancydomain.Tenant{activeTenant(tenancydomain.DefaultTenantID, "Default"), postgresTenant("acme", "Acme")} {
 		if err := s.tenants.Save(ctx, tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), actor)
+	userRepo := idmanagement.NewPostgresModule(rows.EmptyDB(t)).UserRepo
+	if err := userRepo.Save(context.Background(), actor); err != nil {
+		t.Fatal(err)
+	}
 	events := make([]spec.DomainEvent, 0)
 	s.events = &events
 	quotas := options.quotas
 	if quotas == nil {
-		quotas = memory.NewQuotaRepository()
+		quotas = tenancy.NewQuotaRepository(rows.EmptyDB(t))
 	}
 	sender := options.sender
 	if sender == nil {
@@ -96,7 +99,7 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 	}
 	keys := options.keys
 	if keys.KeyStore == nil {
-		keys = signingkeys.NewMemoryModule()
+		keys = postgresSigningKeys(t)
 	}
 	notifier := &template.Notifier{
 		Sender: sender,
@@ -118,7 +121,7 @@ func newRulesServer(t *testing.T, actor *userdomain.User, options rulesOptions) 
 		Module: tenancy.Module{
 			TenantRepo:            s.tenants,
 			BrandingRepo:          s.branding,
-			BrandingAssetStore:    memory.NewTenantBrandingAssetStore(),
+			BrandingAssetStore:    tenancy.NewPostgresModule(rows.EmptyDB(t)).BrandingAssetStore,
 			NotificationTemplates: s.templates,
 			QuotaRepo:             quotas,
 		},
@@ -440,7 +443,7 @@ func TestListTenantsPaginatesThroughLinkCursors(t *testing.T) {
 
 //spec:covers EX-TENANCY-026-02: 上限と使用量を読み取れなくても一覧は 200 で返り、各テナントは quota と usage を持たない。
 func TestListTenantsOmitsQuotaItCannotRead(t *testing.T) {
-	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: failingQuotaRepository{memory.NewQuotaRepository()}})
+	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: failingQuotaRepository{tenancy.NewQuotaRepository(rows.EmptyDB(t))}})
 
 	response := s.get(t, tenantsPath)
 	requireStatus(t, response, http.StatusOK)
@@ -479,7 +482,7 @@ func TestGetTenantReturnsTheRealmWithQuotaAndUsage(t *testing.T) {
 	}
 	requireProblem(t, s.get(t, tenantsPath+"/ghost"), http.StatusNotFound, "tenant_not_found")
 
-	unreadable := newRulesServer(t, systemAdmin(), rulesOptions{quotas: failingQuotaRepository{memory.NewQuotaRepository()}})
+	unreadable := newRulesServer(t, systemAdmin(), rulesOptions{quotas: failingQuotaRepository{tenancy.NewQuotaRepository(rows.EmptyDB(t))}})
 	omitted := unreadable.get(t, tenantsPath+"/acme")
 	requireStatus(t, omitted, http.StatusOK)
 	for _, field := range []string{"quota", "usage"} {
@@ -575,12 +578,12 @@ func TestDisablingWithoutRecentMfaSessionRequiresStepUp(t *testing.T) {
 
 //spec:covers REQ-TENANCY-037: 負の上限を含む更新は 400 invalid_request で拒否し、保存済みの上書きを変えない。0 の上限は保存する。
 func TestQuotaUpdateRefusesNegativeLimits(t *testing.T) {
-	quotas := memory.NewQuotaRepository()
+	quotas := tenancy.NewQuotaRepository(rows.EmptyDB(t))
 	s := newRulesServer(t, systemAdmin(), rulesOptions{quotas: quotas})
 	path := tenantsPath + "/acme/quota"
 	storedUsers := func() *int {
 		t.Helper()
-		quota, err := quotas.GetQuota(context.Background(), "acme")
+		quota, err := quotas.GetQuota(context.Background(), rows.ID("acme"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -614,7 +617,7 @@ func (s *rulesServer) settings(t *testing.T) map[string]any {
 
 //spec:covers EX-TENANCY-028-01, EX-TENANCY-028-02, EX-TENANCY-028-03: 正の値は上限とともに返り、上限を超える値は 422 で保存済みの値を変えず、0 は項目を消す。
 func TestTrustedDeviceMaxAgeKeepsTheStoredValueOnRefusal(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 	const thirtyDays = 2592000
 
 	requireStatus(t, s.send(t, http.MethodPatch, settingsPath, map[string]int{"trusted_device_max_age_seconds": thirtyDays}), http.StatusOK)
@@ -640,7 +643,7 @@ func TestTrustedDeviceMaxAgeKeepsTheStoredValueOnRefusal(t *testing.T) {
 
 //spec:covers EX-TENANCY-029-01, EX-TENANCY-029-02, EX-TENANCY-029-03: 同梱翻訳のある言語は保存され、同梱翻訳のない言語は 400 で保存済みの値を変えず、空文字列は設定を消す。
 func TestDefaultLocaleAcceptsBundledLanguagesOnly(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	requireStatus(t, s.send(t, http.MethodPatch, settingsPath, map[string]string{"default_locale": " ja "}), http.StatusOK)
 	settings := s.settings(t)
@@ -663,7 +666,7 @@ func TestDefaultLocaleAcceptsBundledLanguagesOnly(t *testing.T) {
 
 //spec:covers EX-TENANCY-030-01, EX-TENANCY-030-02, EX-TENANCY-030-03: 表示名だけの更新は基準時刻を動かさず、同じ上書きの再送は基準時刻を進め、すべて 0 の上書きは上書きを消す。
 func TestPasswordPolicyOverrideNormalizationAndReferenceTime(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 	storedAt := func() time.Time {
 		t.Helper()
 		tenant, err := s.tenants.FindByRealm(context.Background(), "acme")
@@ -702,7 +705,7 @@ func TestPasswordPolicyOverrideNormalizationAndReferenceTime(t *testing.T) {
 
 //spec:covers EX-TENANCY-031-01, EX-TENANCY-031-02: 保存済みと同じ表示名の更新も changed_fields に display_name を載せ、拒否した更新は何も保存せずイベントも発行しない。
 func TestSettingsUpdateEventListsTheFieldsInTheRequest(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	requireStatus(t, s.send(t, http.MethodPatch, settingsPath, map[string]string{"display_name": "Acme"}), http.StatusOK)
 	updated := s.eventsOfType("TenantUpdated")
@@ -728,7 +731,7 @@ const brandingAdminPath = "/realms/acme/api/admin/v1/tenant/branding"
 
 //spec:covers EX-TENANCY-032-01: 文字列は前後の空白を除いて保存し、空文字列は項目を未設定に戻す。
 func TestBrandingTrimsTextAndEmptyStringUnsets(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	requireStatus(t, s.send(t, http.MethodPatch, brandingAdminPath, map[string]string{"product_name": " Acme ID "}), http.StatusOK)
 	if got := decodeJSON(t, s.get(t, "/realms/acme/api/branding"))["product_name"]; got != "Acme ID" {
@@ -750,10 +753,10 @@ func TestBrandingRefusesLongMultibyteLabelsAndUppercaseSchemes(t *testing.T) {
 		"https in the wrong place": {"label": "Help", "url": "javascript:https://help.example.test"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+			s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 			assertTenancyProblem(t, s.send(t, http.MethodPatch, brandingAdminPath, map[string]any{"footer_link_1": link}),
 				http.StatusBadRequest, "invalid_branding")
-			if saved, _ := s.branding.FindByTenant(context.Background(), "acme"); saved != nil {
+			if saved, _ := s.branding.FindByTenant(context.Background(), rows.ID("acme")); saved != nil {
 				t.Fatalf("branding saved: %+v", saved)
 			}
 		})
@@ -761,35 +764,34 @@ func TestBrandingRefusesLongMultibyteLabelsAndUppercaseSchemes(t *testing.T) {
 
 	// 対照: 長さは文字数で数えるので、80 文字 (240 バイト) のラベルと、2,048 文字で 2,048 バイトを
 	// 超える URL は受け付ける。
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 	url := "https://help.example.test/" + strings.Repeat("ヘ", 2048-len("https://help.example.test/"))
 	requireStatus(t, s.send(t, http.MethodPatch, brandingAdminPath, map[string]any{
 		"footer_link_1": map[string]string{"label": label(80), "url": url},
 	}), http.StatusOK)
-	if saved, _ := s.branding.FindByTenant(context.Background(), "acme"); saved == nil || saved.FooterLink1.Label != label(80) {
+	if saved, _ := s.branding.FindByTenant(context.Background(), rows.ID("acme")); saved == nil || saved.FooterLink1.Label != label(80) {
 		t.Fatalf("branding = %+v, want the 80-character label saved", saved)
 	}
 }
 
 //spec:covers EX-TENANCY-033-01, EX-TENANCY-033-02: 262,144 バイトの PNG は受け付け、262,145 バイトの PNG は 400 で拒否してロゴを保存しない。
 func TestBrandingAssetSizeLimitIs256KiB(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
+	requireProblem(t, s.upload(t, "logo", pngOfSize(262145)), http.StatusBadRequest, "invalid_request")
+	if _, ok := decodeJSON(t, s.get(t, "/realms/acme/api/branding"))["logo_url"]; ok {
+		t.Fatal("a refused upload stored a logo")
+	}
+
 	accepted := s.upload(t, "logo", pngOfSize(262144))
 	requireStatus(t, accepted, http.StatusOK)
 	if !strings.Contains(accepted.Body.String(), "logo_url") {
 		t.Fatalf("body = %s, want logo_url", accepted.Body.String())
 	}
-
-	s = newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
-	requireProblem(t, s.upload(t, "logo", pngOfSize(262145)), http.StatusBadRequest, "invalid_request")
-	if _, ok := decodeJSON(t, s.get(t, "/realms/acme/api/branding"))["logo_url"]; ok {
-		t.Fatal("a refused upload stored a logo")
-	}
 }
 
 //spec:covers EX-TENANCY-033-03: ブランド設定が未設定のテナントでロゴを削除しても 200 と空のブランド設定が返る。
 func TestDeletingABrandingAssetOfAnUnconfiguredTenantSucceeds(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	response := s.send(t, http.MethodDelete, brandingAdminPath+"/assets/logo", nil)
 	requireStatus(t, response, http.StatusOK)
@@ -802,7 +804,7 @@ func TestDeletingABrandingAssetOfAnUnconfiguredTenantSucceeds(t *testing.T) {
 //spec:covers EX-TENANCY-034-01, EX-TENANCY-034-02, EX-TENANCY-034-03: 未設定の ETag は "branding-default" で public, max-age=60 を付け、一致する If-None-Match には本文のない 304 を返し、更新のたびに ETag が変わる。
 //verify:operation GetTenantBranding: 公開 GET は 200 の JSON、バージョンの ETag とキャッシュ設定を返し、If-None-Match 一致時は空の 304 を返す。
 func TestPublicBrandingCarriesAVersionETag(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	unconfigured := s.get(t, "/realms/acme/api/branding")
 	requireStatus(t, unconfigured, http.StatusOK)
@@ -836,7 +838,7 @@ func TestPublicBrandingCarriesAVersionETag(t *testing.T) {
 
 //spec:covers EX-TENANCY-035-01, EX-TENANCY-035-02: 配信するロゴは判定した形式、nosniff、private, max-age=3600 を持ち、未知の種別は 404 not_found になる。
 func TestBrandingAssetDeliveryHeaders(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 	requireStatus(t, s.upload(t, "logo", pngOfSize(64)), http.StatusOK)
 	logoURL, _ := decodeJSON(t, s.get(t, "/realms/acme/api/branding"))["logo_url"].(string)
 
@@ -862,7 +864,7 @@ const passwordResetTemplate = "/realms/acme/api/admin/v1/tenant/notification-tem
 
 //spec:covers EX-TENANCY-038-01: 件名だけを指定したプレビューは、本文を組み込みの ja の文面で、テナントの表示名を使って描画する。
 func TestPreviewFillsBlankFieldsFromTheEffectiveTemplate(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 	builtin, err := template.Builtin(notificationports.TemplateKeyPasswordReset, "ja")
 	if err != nil {
 		t.Fatal(err)
@@ -886,7 +888,7 @@ func TestPreviewFillsBlankFieldsFromTheEffectiveTemplate(t *testing.T) {
 
 //spec:covers EX-TENANCY-038-02: プレビューの product_name には、サンプル値ではなくテナントのブランド設定の値を使う。
 func TestPreviewUsesTheTenantProductName(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 	requireStatus(t, s.send(t, http.MethodPatch, brandingAdminPath, map[string]string{"product_name": "Acme ID"}), http.StatusOK)
 
 	response := s.send(t, http.MethodPost, passwordResetTemplate+"ja/preview", map[string]string{"subject": "{{product_name}} のお知らせ"})
@@ -900,21 +902,21 @@ func TestPreviewUsesTheTenantProductName(t *testing.T) {
 //verify:operation PreviewNotificationTemplate: 許可されていない差し込み変数は 400 invalid_notification_template の Problem Details で拒否し、メールを送らない。
 func TestPreviewRefusesAnUnknownPlaceholder(t *testing.T) {
 	sender := &recordingSender{}
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{sender: sender})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{sender: sender})
 
 	response := s.send(t, http.MethodPost, passwordResetTemplate+"ja/preview", map[string]string{"subject": "{{password}}"})
 	assertTenancyProblem(t, response, http.StatusBadRequest, "invalid_notification_template")
 	if len(sender.sent) != 0 {
 		t.Fatalf("refused preview sent %d email(s)", len(sender.sent))
 	}
-	if overrides, err := s.templates.ListAll(context.Background(), "acme"); err != nil || len(overrides) != 0 {
+	if overrides, err := s.templates.ListAll(context.Background(), rows.ID("acme")); err != nil || len(overrides) != 0 {
 		t.Fatalf("refused preview saved overrides %v, err=%v", overrides, err)
 	}
 }
 
 //spec:covers EX-TENANCY-039-01: 上書きがないテンプレートのリセットも 200 と組み込みの文面を返し、NotificationTemplateReset を発行する。
 func TestResetWithoutAnOverrideStillEmitsTheEvent(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	response := s.send(t, http.MethodDelete, passwordResetTemplate+"ja", nil)
 	requireStatus(t, response, http.StatusOK)
@@ -936,7 +938,7 @@ func (s *rulesServer) overrideTemplate(t *testing.T, locale, subject string) {
 //spec:covers EX-TENANCY-040-01: テナントの既定言語が en でも、ja の試し送りは ja の文面を操作者へ送る。
 func TestTestSendUsesTheEditedLocale(t *testing.T) {
 	sender := &recordingSender{}
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{sender: sender})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{sender: sender})
 	requireStatus(t, s.send(t, http.MethodPatch, settingsPath, map[string]string{"default_locale": "en"}), http.StatusOK)
 	s.overrideTemplate(t, "ja", "JA-OVERRIDE")
 	s.overrideTemplate(t, "en", "EN-OVERRIDE")
@@ -950,7 +952,7 @@ func TestTestSendUsesTheEditedLocale(t *testing.T) {
 
 //spec:covers EX-TENANCY-040-02: 送信に失敗しても 200 を返し、delivered は false、to は操作者のアドレスである。
 func TestTestSendReportsAFailedDelivery(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{sender: &recordingSender{fail: true}})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{sender: &recordingSender{fail: true}})
 
 	response := s.send(t, http.MethodPost, passwordResetTemplate+"ja/test", nil)
 	requireStatus(t, response, http.StatusOK)
@@ -997,7 +999,7 @@ func federationSigner(t *testing.T) (*samltoken.Signer, *x509.Certificate) {
 //spec:covers EX-TENANCY-041-01: 署名証明書のフィンガープリントは DER の SHA-256 をコロンで区切った大文字の 16 進で、有効期間は UTC で返る。
 func TestIntegrationEndpointsFingerprintFormat(t *testing.T) {
 	signer, cert := federationSigner(t)
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{signer: signer})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{signer: signer})
 
 	response := s.get(t, integrationPath)
 	requireStatus(t, response, http.StatusOK)
@@ -1036,7 +1038,7 @@ func (unavailableSigner) Resolve(context.Context) (*samltoken.Signer, error) {
 //spec:covers EX-TENANCY-042-01: 署名用の資格情報を解決できないときは 503 federation_credentials_unavailable を返し、どの URL も返さない。
 //verify:operation GetAdminIntegrationEndpoints: 署名用の資格情報がなければ 503 federation_credentials_unavailable の Problem Details を返し、URL を返さない。
 func TestIntegrationEndpointsWithoutCredentialsReturnNothing(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{signer: unavailableSigner{}})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{signer: unavailableSigner{}})
 
 	response := s.get(t, integrationPath)
 	requireProblem(t, response, http.StatusServiceUnavailable, "federation_credentials_unavailable")
@@ -1048,7 +1050,7 @@ func TestIntegrationEndpointsWithoutCredentialsReturnNothing(t *testing.T) {
 
 //spec:covers EX-TENANCY-028-01: 上限ちょうどの 7,776,000 は保存され、その 1 秒上は拒否される。
 func TestTrustedDeviceMaxAgeAcceptsExactlyTheCeiling(t *testing.T) {
-	s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+	s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 
 	requireStatus(t, s.send(t, http.MethodPatch, settingsPath, map[string]int{"trusted_device_max_age_seconds": 7776000}), http.StatusOK)
 	if got := s.settings(t)["trusted_device_max_age_seconds"]; got != float64(7776000) {
@@ -1070,7 +1072,7 @@ func TestPasswordPolicyOverrideBoundaries(t *testing.T) {
 		{"max_age_days", 3650, 3651},
 	} {
 		t.Run(fmt.Sprintf("%s=%d", tc.field, tc.accepted), func(t *testing.T) {
-			s := newRulesServer(t, refusalAdmin("acme"), rulesOptions{})
+			s := newRulesServer(t, refusalAdmin(rows.ID("acme")), rulesOptions{})
 			requireStatus(t, s.send(t, http.MethodPatch, settingsPath, map[string]any{
 				"password_policy_override": map[string]int{tc.field: tc.accepted},
 			}), http.StatusOK)

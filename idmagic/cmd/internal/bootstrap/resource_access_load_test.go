@@ -46,83 +46,79 @@ import (
 // 明示した性能測定だけで走らせる。起動、シード、DPoP の署名時間を応答時間へ混ぜない。
 func BenchmarkResourceAccessLoad(t *testing.B) {
 	t.Logf("実行環境: %s %s/%s cpu=%d", runtime.Version(), runtime.GOOS, runtime.GOARCH, runtime.NumCPU())
-	for _, storage := range []string{"memory", "postgres"} {
-		t.Run(storage, func(t *testing.B) {
-			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "1000000", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60"})
-			for _, scenario := range []struct {
-				name    string
-				dpop    bool
-				revoked bool
-			}{
-				{name: "direct-bearer"},
-				{name: "direct-dpop", dpop: true},
-				// 失効エポックを進めるケースは、このフィクスチャを使う最後に置く。
-				{name: "revoked", revoked: true},
-			} {
-				t.Run(scenario.name, func(t *testing.B) {
-					const warmup, samples, workers = 64, 2048, 8
-					key, jwk, thumbprint := resourceLoadDPoPKey(t)
-					client := &oauthdomain.OAuth2Client{ClientID: f.agentClient}
-					input := oauthports.AccessTokenInput{
-						Client: client, Sub: f.agentClient, AgentID: f.agentID,
-						Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
-					}
-					if scenario.dpop {
-						input.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: thumbprint}
-					}
-					token, _, err := f.signer.SignAccessToken(f.ctx, input)
-					if err != nil {
-						t.Fatal(err)
-					}
-					if scenario.revoked {
-						now := time.Now().UTC().Add(time.Second)
-						if err := f.deps.SharedSignals.RevocationEpochRepo.Advance(f.ctx, ssdomain.AgentRevocationEpoch{
-							AgentID: f.agentID, TenantID: f.tenantID, Epoch: now, AdvancedAt: now, Reason: ssdomain.RevocationReasonAgentKilled,
-						}); err != nil {
-							t.Fatal(err)
-						}
-					}
-					forms := make([]string, warmup+samples)
-					sum := sha256.Sum256([]byte(token))
-					for i := range forms {
-						form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
-						if scenario.dpop {
-							htu := f.resource
-							form.Set("htm", http.MethodPost)
-							form.Set("htu", htu)
-							form.Set("dpop_proof", resourceLoadProof(t, key, jwk, htu, base64.RawURLEncoding.EncodeToString(sum[:]), fmt.Sprintf("%s-%d", token[len(token)-16:], i)))
-						}
-						forms[i] = form.Encode()
-					}
-					for _, form := range forms[:warmup] {
-						f.evaluate(t, form, scenario.revoked)
-					}
-					durations := make([]time.Duration, samples)
-					responses := make([]*httptest.ResponseRecorder, samples)
-					started := time.Now()
-					var group sync.WaitGroup
-					for worker := range workers {
-						group.Go(func() {
-							for i := worker; i < samples; i += workers {
-								now := time.Now()
-								responses[i] = f.response(forms[warmup+i])
-								durations[i] = time.Since(now)
-							}
-						})
-					}
-					group.Wait()
-					elapsed := time.Since(started)
-					for _, response := range responses {
-						assertResourceLoadResponse(t, response, scenario.revoked)
-					}
-					slices.Sort(durations)
-					rps, p99 := float64(samples)/elapsed.Seconds(), durations[(samples*99+99)/100-1]
-					t.Logf("resource-load samples=%d workers=%d elapsed=%s rps=%.2f p50=%s p95=%s p99=%s", samples, workers, elapsed,
-						rps, durations[(samples+1)/2-1], durations[(samples*95+99)/100-1], p99)
-					if rps < 500 || p99 > 100*time.Millisecond {
-						t.Errorf("局所測定の目標未達: rps=%.2f p99=%s", rps, p99)
+	f := newResourceLoadFixture(t, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "1000000", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60"})
+	for _, scenario := range []struct {
+		name    string
+		dpop    bool
+		revoked bool
+	}{
+		{name: "direct-bearer"},
+		{name: "direct-dpop", dpop: true},
+		// 失効エポックを進めるケースは、このフィクスチャを使う最後に置く。
+		{name: "revoked", revoked: true},
+	} {
+		t.Run(scenario.name, func(t *testing.B) {
+			const warmup, samples, workers = 64, 2048, 8
+			key, jwk, thumbprint := resourceLoadDPoPKey(t)
+			client := &oauthdomain.OAuth2Client{ClientID: f.agentClient}
+			input := oauthports.AccessTokenInput{
+				Client: client, Sub: f.agentClient, AgentID: f.agentID,
+				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
+			}
+			if scenario.dpop {
+				input.SenderConstraint = &oauthdomain.SenderConstraint{Type: spec.SenderConstraintDPoP, JKT: thumbprint}
+			}
+			token, _, err := f.signer.SignAccessToken(f.ctx, input)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if scenario.revoked {
+				now := time.Now().UTC().Add(time.Second)
+				if err := f.deps.SharedSignals.RevocationEpochRepo.Advance(f.ctx, ssdomain.AgentRevocationEpoch{
+					AgentID: f.agentID, TenantID: f.tenantID, Epoch: now, AdvancedAt: now, Reason: ssdomain.RevocationReasonAgentKilled,
+				}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			forms := make([]string, warmup+samples)
+			sum := sha256.Sum256([]byte(token))
+			for i := range forms {
+				form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
+				if scenario.dpop {
+					htu := f.resource
+					form.Set("htm", http.MethodPost)
+					form.Set("htu", htu)
+					form.Set("dpop_proof", resourceLoadProof(t, key, jwk, htu, base64.RawURLEncoding.EncodeToString(sum[:]), fmt.Sprintf("%s-%d", token[len(token)-16:], i)))
+				}
+				forms[i] = form.Encode()
+			}
+			for _, form := range forms[:warmup] {
+				f.evaluate(t, form, scenario.revoked)
+			}
+			durations := make([]time.Duration, samples)
+			responses := make([]*httptest.ResponseRecorder, samples)
+			started := time.Now()
+			var group sync.WaitGroup
+			for worker := range workers {
+				group.Go(func() {
+					for i := worker; i < samples; i += workers {
+						now := time.Now()
+						responses[i] = f.response(forms[warmup+i])
+						durations[i] = time.Since(now)
 					}
 				})
+			}
+			group.Wait()
+			elapsed := time.Since(started)
+			for _, response := range responses {
+				assertResourceLoadResponse(t, response, scenario.revoked)
+			}
+			slices.Sort(durations)
+			rps, p99 := float64(samples)/elapsed.Seconds(), durations[(samples*99+99)/100-1]
+			t.Logf("resource-load samples=%d workers=%d elapsed=%s rps=%.2f p50=%s p95=%s p99=%s", samples, workers, elapsed,
+				rps, durations[(samples+1)/2-1], durations[(samples*95+99)/100-1], p99)
+			if rps < 500 || p99 > 100*time.Millisecond {
+				t.Errorf("局所測定の目標未達: rps=%.2f p99=%s", rps, p99)
 			}
 		})
 	}
@@ -142,94 +138,84 @@ func resourceLoadGatewayRule(outcome string) string {
 	return `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"` + outcome + `"}`
 }
 
-//spec:covers REQ-OAUTH2-062: 両保存構成で、廃止した gateway_rule を持つ要求を 400 で拒否する。
+//spec:covers REQ-OAUTH2-062: 廃止した gateway_rule を持つ要求を 400 で拒否する。
 //verify:operation ApproveResourceAccess: gateway_rule を持つ要求の 400
-func TestApprovalEndpointRejectsRuleResultsInBothStorageModes(t *testing.T) {
-	for _, storage := range []string{"memory", "postgres"} {
-		t.Run(storage, func(t *testing.T) {
-			f := newResourceLoadFixture(t, storage, nil)
-			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
-				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
-				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
-			})
-			if err != nil {
-				t.Fatal(err)
+func TestApprovalEndpointRejectsRuleResults(t *testing.T) {
+	f := newResourceLoadFixture(t, nil)
+	token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
+		Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
+		Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
+	for _, step := range []struct {
+		name, gatewayRule, reason string
+		status                    int
+	}{
+		{"許可の申告", resourceLoadGatewayRule("allow"), "", http.StatusBadRequest},
+		{"拒否の申告", resourceLoadGatewayRule("deny"), "", http.StatusBadRequest},
+		{"評価不能の申告", resourceLoadGatewayRule("indeterminate"), "", http.StatusBadRequest},
+		{"規則なし", "", "approval_required", http.StatusOK},
+		{"未知の結果", resourceLoadGatewayRule("maybe"), "", http.StatusBadRequest},
+		{"未知の項目", `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"allow","attributes":{}}`, "", http.StatusBadRequest},
+		{"JSON でない", `{`, "", http.StatusBadRequest},
+	} {
+		t.Run(step.name, func(t *testing.T) {
+			form.Set("gateway_rule", step.gatewayRule)
+			response := f.response(form.Encode())
+			if response.Code != step.status {
+				t.Fatalf("状態: status=%d body=%s", response.Code, response.Body.String())
 			}
-			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}
-			for _, step := range []struct {
-				name, gatewayRule, reason string
-				status                    int
-			}{
-				{"許可の申告", resourceLoadGatewayRule("allow"), "", http.StatusBadRequest},
-				{"拒否の申告", resourceLoadGatewayRule("deny"), "", http.StatusBadRequest},
-				{"評価不能の申告", resourceLoadGatewayRule("indeterminate"), "", http.StatusBadRequest},
-				{"規則なし", "", "approval_required", http.StatusOK},
-				{"未知の結果", resourceLoadGatewayRule("maybe"), "", http.StatusBadRequest},
-				{"未知の項目", `{"version":"` + strings.Repeat("0f", 32) + `","outcome":"allow","attributes":{}}`, "", http.StatusBadRequest},
-				{"JSON でない", `{`, "", http.StatusBadRequest},
-			} {
-				t.Run(step.name, func(t *testing.T) {
-					form.Set("gateway_rule", step.gatewayRule)
-					response := f.response(form.Encode())
-					if response.Code != step.status {
-						t.Fatalf("状態: status=%d body=%s", response.Code, response.Body.String())
-					}
-					if step.status != http.StatusOK {
-						return
-					}
-					var body struct {
-						Decision bool     `json:"decision"`
-						Reasons  []string `json:"reasons"`
-					}
-					if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Decision != (step.reason == "") {
-						t.Fatalf("評価: body=%s err=%v", response.Body.String(), err)
-					}
-					if step.reason != "" && !slices.Equal(body.Reasons, []string{step.reason}) {
-						t.Fatalf("拒否の理由: got=%v want=%s", body.Reasons, step.reason)
-					}
-				})
+			if step.status != http.StatusOK {
+				return
+			}
+			var body struct {
+				Decision bool     `json:"decision"`
+				Reasons  []string `json:"reasons"`
+			}
+			if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || body.Decision != (step.reason == "") {
+				t.Fatalf("評価: body=%s err=%v", response.Body.String(), err)
+			}
+			if step.reason != "" && !slices.Equal(body.Reasons, []string{step.reason}) {
+				t.Fatalf("拒否の理由: got=%v want=%s", body.Reasons, step.reason)
 			}
 		})
 	}
 }
 
-//spec:covers REQ-OAUTH2-062: 設定から正式な両アダプターを経て HTTP の評価が上限で止まる
+//spec:covers REQ-OAUTH2-062: 設定から正式なアダプターを経て HTTP の評価が上限で止まる
 //verify:operation ApproveResourceAccess: 許可の本文と、設定した固定窓の 429 の本文と再試行指示
 func TestResourceAccessConfiguredBudgetReachesHTTP(t *testing.T) {
-	for _, storage := range []string{"memory", "postgres"} {
-		t.Run(storage, func(t *testing.T) {
-			f := newResourceLoadFixture(t, storage, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "2", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60", "TRUSTED_PROXY_CIDRS": "192.0.2.1/32, 10.0.0.1/32"})
-			token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
-				Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
-				Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}.Encode()
-			f.evaluate(t, form, false)
-			f.evaluate(t, form, false)
-			w := f.response(form, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1") })
-			var body map[string]any
-			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-				t.Fatal(err)
-			}
-			if w.Code != http.StatusTooManyRequests || body["error"] != "rate_limited" || body["retry_after_seconds"] != float64(60) || w.Header().Get("Retry-After") != "60" || w.Header().Get("Cache-Control") != "no-store" {
-				t.Fatalf("設定した予算: status=%d headers=%v body=%v", w.Code, w.Header(), body)
-			}
-		})
+	f := newResourceLoadFixture(t, map[string]string{"RATE_LIMIT_RESOURCE_ACCESS_MAX_REQUESTS": "2", "RATE_LIMIT_RESOURCE_ACCESS_WINDOW_SECONDS": "60", "TRUSTED_PROXY_CIDRS": "192.0.2.1/32, 10.0.0.1/32"})
+	token, _, err := f.signer.SignAccessToken(f.ctx, oauthports.AccessTokenInput{
+		Client: &oauthdomain.OAuth2Client{ClientID: f.agentClient}, Sub: f.agentClient, AgentID: f.agentID,
+		Scopes: []string{"tools:read"}, ScopesNarrowed: true, Audiences: []string{f.resource},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	form := url.Values{"token": {token}, "resource": {f.resource}, "resource_type": {spec.ResourceTypeMcpOperation}, "resource_id": {"read_document"}, "relation": {spec.RelationMcpInvoke}, "operation_key": {"load-operation"}}.Encode()
+	f.evaluate(t, form, false)
+	f.evaluate(t, form, false)
+	w := f.response(form, func(r *http.Request) { r.Header.Set("X-Forwarded-For", "203.0.113.10, 10.0.0.1") })
+	var body map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if w.Code != http.StatusTooManyRequests || body["error"] != "rate_limited" || body["retry_after_seconds"] != float64(60) || w.Header().Get("Retry-After") != "60" || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("設定した予算: status=%d headers=%v body=%v", w.Code, w.Header(), body)
 	}
 }
 
 // 公開モジュールの正式なアダプターを Assemble し、モデルとタプルは管理 HTTP 契約から入れる。
-func newResourceLoadFixture(tb testing.TB, storage string, settings map[string]string) *resourceLoadFixture {
+func newResourceLoadFixture(tb testing.TB, settings map[string]string) *resourceLoadFixture {
 	tb.Helper()
-	env := map[string]string{"PERSISTENCE": storage, "ISSUER": "https://load.example", "KEY_PROVIDER": "local"}
+	env := map[string]string{"ISSUER": "https://load.example", "KEY_PROVIDER": "local"}
 	maps.Copy(env, settings)
 	maps.Copy(env, cleartexttest.StaticEnv(tb))
-	if storage == "postgres" {
-		env["DATABASE_URL"] = pgtest.Require(tb).Config().ConnString()
-	}
+	env["DATABASE_URL"] = pgtest.Require(tb).Config().ConnString()
 	loader := NewConfigLoader(func(key string) string { return env[key] })
 	shared, api := LoadSharedConfig(loader), LoadAPIConfig(loader)
 	if err := loader.Err(); err != nil {

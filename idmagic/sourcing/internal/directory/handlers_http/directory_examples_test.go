@@ -19,6 +19,8 @@ import (
 	"time"
 	"uuid"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -27,7 +29,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	"github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_memory"
+	directorydb "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_postgres"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
 	directoryhttp "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/handlers_http"
 	directoryusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/usecases"
@@ -38,7 +40,7 @@ import (
 const issuer = "http://idp.test"
 
 // otherTenantID は、X-Test-Realm: other の要求が解決するテナント。
-const otherTenantID = "00000000-0000-0000-0000-0000000000b2"
+var otherTenantID = rows.ID("other-tenant")
 
 type replayStore struct {
 	mu   sync.Mutex
@@ -63,25 +65,25 @@ type server struct {
 	events         []string
 	delegation     *directoryusecases.Delegation
 	users          userports.UserRepository
-	correlations   *db_memory.CorrelationRepository
+	correlations   *directorydb.CorrelationRepository
 	diagnosticGate *diagnosticGate
 }
 
 func newServer(t *testing.T) *server {
 	t.Helper()
 	s := &server{t: t, now: time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.DB(t)).UserRepo
 	for _, u := range []userdomain.User{
-		{ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
-		{ID: "member", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member"},
-		{ID: "other-admin", TenantID: otherTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
+		{ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
+		{ID: rows.ID("member"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member"},
+		{ID: rows.ID("other-admin"), TenantID: otherTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
 	} {
 		u.PasswordHash, u.CreatedAt, u.UpdatedAt = "unused", s.now, s.now
 		if err := users.Save(context.Background(), &u); err != nil {
 			t.Fatal(err)
 		}
 	}
-	service := directoryusecases.New(db_memory.NewConnectorRepository(), &replayStore{seen: map[string]bool{}},
+	service := directoryusecases.New(&directorydb.ConnectorRepository{Pool: rows.DB(t)}, &replayStore{seen: map[string]bool{}},
 		func(event spec.DomainEvent) {
 			s.mu.Lock()
 			defer s.mu.Unlock()
@@ -90,8 +92,8 @@ func newServer(t *testing.T) *server {
 		directoryusecases.WithClock(func() time.Time { return s.now }),
 	)
 	s.users = users
-	s.correlations = db_memory.NewCorrelationRepository()
-	s.delegation = &directoryusecases.Delegation{Service: service, Correlations: s.correlations, Challenges: db_memory.NewPasswordChallengeStore(), Locks: db_memory.NewIngestionRunRepository(), Users: users, Now: time.Now}
+	s.correlations = &directorydb.CorrelationRepository{Pool: rows.DB(t)}
+	s.delegation = &directoryusecases.Delegation{Service: service, Correlations: s.correlations, Challenges: &directorydb.PasswordChallengeStore{Pool: rows.DB(t)}, Locks: &directorydb.IngestionRunRepository{Pool: rows.DB(t)}, Users: users, Now: time.Now}
 	s.diagnosticGate = &diagnosticGate{}
 	deps := support.Deps{Issuer: issuer}
 	authenticator := &support.Authenticator{
@@ -139,7 +141,7 @@ func (s *server) do(c call) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(c.method, c.path, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	if c.user != "" {
-		req.Header.Set("X-Demo-Sub", c.user)
+		req.Header.Set("X-Demo-Sub", rows.ID(c.user))
 		req.Header.Set("Origin", issuer)
 		if !c.noCSRF {
 			req.Header.Set(support.CSRFHeader, "csrf")

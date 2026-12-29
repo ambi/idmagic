@@ -11,7 +11,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	"github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/sharedsignals/internal/handlers_http"
 	"github.com/ambi/idmagic/idmagic/sharedsignals/internal/push_http"
@@ -25,36 +24,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 )
-
-func NewAgentRevocationEpochRepository() ssports.AgentRevocationEpochRepository {
-	return db_memory.NewAgentRevocationEpochRepository()
-}
-
-// NewUserRevocationEpochRepository はメモリの User の失効エポックを返す。
-func NewUserRevocationEpochRepository() ssports.UserRevocationEpochRepository {
-	return db_memory.NewUserRevocationEpochRepository()
-}
-
-func NewSsfTransmitterConfigRepository() ssports.SsfTransmitterConfigRepository {
-	return db_memory.NewSsfTransmitterConfigRepository()
-}
-
-func NewSsfReceiverConfigRepository() ssports.SsfReceiverConfigRepository {
-	return db_memory.NewSsfReceiverConfigRepository()
-}
-
-func NewReceivedSecurityEventRepository() ssports.ReceivedSecurityEventRepository {
-	return db_memory.NewReceivedSecurityEventRepository()
-}
-
-func NewMemoryModule() Module {
-	streams, deliveries := db_memory.NewLinkedRepositories()
-	return Module{
-		RevocationEpochRepo: NewAgentRevocationEpochRepository(), UserRevocationEpochRepo: NewUserRevocationEpochRepository(), StreamRepo: streams,
-		TransmitterConfigRepo: NewSsfTransmitterConfigRepository(), ReceiverConfigRepo: NewSsfReceiverConfigRepository(),
-		DeliveryRepo: deliveries, ReceivedEventRepo: NewReceivedSecurityEventRepository(),
-	}
-}
 
 func NewPostgresModule(pool sharedpg.DB) Module {
 	return Module{
@@ -160,14 +129,6 @@ func (c AuditCapture) event() ssdomain.AuditSetEvent {
 // CaptureAuditEventInTx は監査の記録と同じ Tx で配送を作る（REQ-SHAREDSIGNALS-015）。
 func CaptureAuditEventInTx(ctx context.Context, tx pgx.Tx, capture AuditCapture, now time.Time) error {
 	return db_postgres.CaptureAuditEventInTx(ctx, tx, capture.event(), now)
-}
-
-// CaptureAuditEvent はメモリの保存先の経路で、監査の記録の追記と同時に配送を作る。
-func (m Module) CaptureAuditEvent(ctx context.Context, capture AuditCapture, now time.Time) error {
-	if !ssdomain.CapturableAuditType(capture.EventType) || capture.TenantID == "" {
-		return nil
-	}
-	return ssusecases.CaptureAuditEvent(ctx, m.StreamRepo, m.DeliveryRepo, capture.event(), now)
 }
 
 // PurgeExpiredDeliveries は保持期間を過ぎた配送を、状態を問わず消す。

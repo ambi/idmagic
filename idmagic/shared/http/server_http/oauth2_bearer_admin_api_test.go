@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -39,9 +41,9 @@ func (s stubIntrospector) IntrospectAccessToken(
 
 func newBearerAdminServer(t *testing.T, actor *userdomain.User, introspector oauthports.TokenIntrospector) *echo.Echo {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
+		mustSave(t, userRepo.Save(context.Background(), actor))
 	}
 	e := echo.New()
 	httpadapter.Register(e, httpadapter.Deps{
@@ -75,9 +77,9 @@ func tokenWithScope(sub, scope string) *oauthports.IntrospectionResult {
 }
 
 func TestBearerAccessTokenAuthorizesAdmin(t *testing.T) {
-	admin := keyAdminUser("user_alice", []string{"admin"})
+	admin := keyAdminUser(rows.ID("user_alice"), []string{"admin"})
 	e := newBearerAdminServer(t, admin, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
-		"good": activeToken("user_alice"),
+		"good": activeToken(rows.ID("user_alice")),
 	}})
 	rec := getWithBearer(e, "good")
 	if rec.Code != http.StatusOK {
@@ -86,7 +88,7 @@ func TestBearerAccessTokenAuthorizesAdmin(t *testing.T) {
 }
 
 func TestBearerMissingTokenIsUnauthorized(t *testing.T) {
-	admin := keyAdminUser("user_alice", []string{"admin"})
+	admin := keyAdminUser(rows.ID("user_alice"), []string{"admin"})
 	e := newBearerAdminServer(t, admin, stubIntrospector{})
 	rec := getWithBearer(e, "")
 	if rec.Code != http.StatusUnauthorized {
@@ -95,7 +97,7 @@ func TestBearerMissingTokenIsUnauthorized(t *testing.T) {
 }
 
 func TestBearerInactiveTokenIsUnauthorized(t *testing.T) {
-	admin := keyAdminUser("user_alice", []string{"admin"})
+	admin := keyAdminUser(rows.ID("user_alice"), []string{"admin"})
 	e := newBearerAdminServer(t, admin, stubIntrospector{}) // 未知 token は Active:false
 	rec := getWithBearer(e, "revoked")
 	if rec.Code != http.StatusUnauthorized {
@@ -131,10 +133,10 @@ func TestBearerInactiveTokenChallengeUsesSubdomainMetadata(t *testing.T) {
 }
 
 func TestBearerWithoutPortalScopeIsForbidden(t *testing.T) {
-	admin := keyAdminUser("user_alice", []string{"admin"})
+	admin := keyAdminUser(rows.ID("user_alice"), []string{"admin"})
 	// admin ロールはあるが token に idmagic.admin scope が無い → fail-closed。
 	e := newBearerAdminServer(t, admin, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
-		"good": tokenWithScope("user_alice", "openid profile"),
+		"good": tokenWithScope(rows.ID("user_alice"), "openid profile"),
 	}})
 	rec := getWithBearer(e, "good")
 	if rec.Code != http.StatusForbidden {
@@ -147,10 +149,10 @@ func TestBearerWithoutPortalScopeIsForbidden(t *testing.T) {
 }
 
 func TestBearerAccountScopeRejectedOnAdminAPI(t *testing.T) {
-	admin := keyAdminUser("user_alice", []string{"admin"})
+	admin := keyAdminUser(rows.ID("user_alice"), []string{"admin"})
 	// account portal の token (idmagic.account) で admin API を叩く cross-portal 利用を拒否。
 	e := newBearerAdminServer(t, admin, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
-		"good": tokenWithScope("user_alice", "openid profile idmagic.account"),
+		"good": tokenWithScope(rows.ID("user_alice"), "openid profile idmagic.account"),
 	}})
 	rec := getWithBearer(e, "good")
 	if rec.Code != http.StatusForbidden {
@@ -159,9 +161,9 @@ func TestBearerAccountScopeRejectedOnAdminAPI(t *testing.T) {
 }
 
 func TestBearerNonAdminIsForbidden(t *testing.T) {
-	plain := keyAdminUser("user_bob", nil)
+	plain := keyAdminUser(rows.ID("user_bob"), nil)
 	e := newBearerAdminServer(t, plain, stubIntrospector{byToken: map[string]*oauthports.IntrospectionResult{
-		"good": activeToken("user_bob"),
+		"good": activeToken(rows.ID("user_bob")),
 	}})
 	rec := getWithBearer(e, "good")
 	if rec.Code != http.StatusForbidden {

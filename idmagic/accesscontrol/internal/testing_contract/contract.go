@@ -29,7 +29,6 @@ func (f Fixture) Tenant(name string) string {
 }
 
 // NewFixture は指定した記号名のテナントが存在する状態の Repository を組み立てる。
-// PostgreSQL 版は tenants 行を用意し、メモリ版は記号名をそのまま使う。
 type NewFixture func(t *testing.T, tenantNames ...string) Fixture
 
 func tuple(resourceID, relation, subjectID string) accessdomain.RelationTuple {

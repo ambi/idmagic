@@ -88,7 +88,7 @@ type ConfigField struct {
 	Allowed    []string
 	Required   bool
 	// RequiredWhen は、宣言から表示用の式へ生成した必須条件である。
-	// PERSISTENCE=postgres や SEED_PROFILE != "" のように、キーの式で表示する。
+	// KEY_PROVIDER=vault や SEED_PROFILE != "" のように、キーの式で表示する。
 	// 同じ条件の宣言から、実行時に Require を呼ぶ Go の条件分岐も生成する。
 	// この文字列自体を実行時に解釈することはない。
 	RequiredWhen string

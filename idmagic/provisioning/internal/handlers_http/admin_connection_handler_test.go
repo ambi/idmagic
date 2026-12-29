@@ -9,12 +9,13 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	provisioningmemory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioninghttp "github.com/ambi/idmagic/idmagic/provisioning/internal/handlers_http"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
@@ -70,20 +71,20 @@ func newProvisioningAdminServer(t *testing.T) provisioningRequest {
 	return request
 }
 
-func newProvisioningContractServer(t *testing.T, configure ...func(*provisioninghttp.Deps, *echo.Echo)) (provisioningRequest, *provisioningmemory.ProvisioningConnectionRepository, *provisioningmemory.ProvisioningTaskRepository) {
+func newProvisioningContractServer(t *testing.T, configure ...func(*provisioninghttp.Deps, *echo.Echo)) (provisioningRequest, provisioningports.ProvisioningConnectionRepository, provisioningports.ProvisioningTaskRepository) {
 	t.Helper()
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	stores := provisioningStores(t)
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "member", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member", PasswordHash: "unused",
+		ID: rows.ID("member"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})
-	tasks := provisioningmemory.NewProvisioningTaskRepository()
-	connections := provisioningmemory.NewProvisioningConnectionRepository(tasks, provisioningmemory.NewRemoteResourceLinkRepository())
+	tasks, connections := stores.TaskRepo, stores.ConnectionRepo
 	e := echo.New()
 	e.HTTPErrorHandler = support.ErrorHandler(nil, nil)
 	deps := provisioninghttp.Deps{
@@ -117,7 +118,7 @@ func newProvisioningContractServer(t *testing.T, configure ...func(*provisioning
 		}
 		req := httptest.NewRequest(method, path, bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Demo-Sub", sub)
+		req.Header.Set("X-Demo-Sub", rows.ID(sub))
 		if method != http.MethodGet {
 			req.Header.Set("Origin", "http://idp.test")
 			req.Header.Set("X-Csrf-Token", csrf)
@@ -130,7 +131,7 @@ func newProvisioningContractServer(t *testing.T, configure ...func(*provisioning
 	return request, connections, tasks
 }
 
-const provisioningConnectionPath = "/api/admin/v1/applications/app-1/provisioning"
+var provisioningConnectionPath = "/api/admin/v1/applications/" + appOne + "/provisioning"
 
 func registerProvisioningConnection(t *testing.T, request provisioningRequest) {
 	t.Helper()

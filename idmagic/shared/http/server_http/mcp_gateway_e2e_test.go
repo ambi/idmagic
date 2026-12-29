@@ -18,11 +18,13 @@ import (
 	"sync/atomic"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
-	ratelimitmemory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/mcpgateway"
@@ -82,7 +84,7 @@ func newUnassignedMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
 func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFixture {
 	t.Helper()
 	f := &mcpGatewayFixture{
-		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)}, fixtureAgentA1),
+		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, routeLimitsOpen{&ratelimitpostgres.RateLimiter{Pool: rows.Isolated(t)}}, fixtureAgentA1),
 		audit:                 &bytes.Buffer{},
 	}
 	serverRegistration, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)

@@ -17,9 +17,11 @@ import (
 	"testing"
 	"time"
 
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
-	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -36,14 +38,16 @@ func newPublicSetupPath(t *testing.T, extra ...stack.Option) *publicSetupPath {
 	t.Helper()
 	options := append([]stack.Option{
 		stack.WithAuthorizationCodeFlow(), stack.WithTokenIssuance(),
-		stack.WithAgentRevocation(), stack.WithAccountApi(), stack.WithRateLimiter(ratememory.NewRateLimiter(rlports.RateLimitConfigs{
-			"resource_access":            {MaxRequests: 100_000, WindowSeconds: 60},
-			"authorize":                  {MaxRequests: 100_000, WindowSeconds: 60},
-			"login":                      {MaxRequests: 100_000, WindowSeconds: 60},
-			"token":                      {MaxRequests: 100_000, WindowSeconds: 60},
-			"backchannel_authentication": {MaxRequests: 100_000, WindowSeconds: 60},
-			"device_authorization":       {MaxRequests: 100_000, WindowSeconds: 60},
-		})),
+		stack.WithAgentRevocation(), stack.WithAccountApi(), stack.WithRateLimiterOn(func(db postgres.DB) rlports.RateLimiter {
+			return &ratelimitpostgres.RateLimiter{Pool: db, Configs: rlports.RateLimitConfigs{
+				"resource_access":            {MaxRequests: 100_000, WindowSeconds: 60},
+				"authorize":                  {MaxRequests: 100_000, WindowSeconds: 60},
+				"login":                      {MaxRequests: 100_000, WindowSeconds: 60},
+				"token":                      {MaxRequests: 100_000, WindowSeconds: 60},
+				"backchannel_authentication": {MaxRequests: 100_000, WindowSeconds: 60},
+				"device_authorization":       {MaxRequests: 100_000, WindowSeconds: 60},
+			}}
+		}),
 	}, extra...)
 	s := stack.New(t, options...)
 	return &publicSetupPath{s: s, admin: s.AdminSessionCookie(t, "default")}

@@ -26,7 +26,11 @@ type KeyStore struct {
 }
 
 func NewKeyStore(_ context.Context, pool sharedpostgres.DB) (*KeyStore, error) {
-	return &KeyStore{Pool: pool, newKey: signingcrypto.GenerateRSAKey}, nil
+	return NewKeyStoreWithKeySource(pool, signingcrypto.GenerateRSAKey), nil
+}
+
+func NewKeyStoreWithKeySource(pool sharedpostgres.DB, source func() (*rsa.PrivateKey, error)) *KeyStore {
+	return &KeyStore{Pool: pool, newKey: source}
 }
 
 func timePtr(t pgtype.Timestamptz) *time.Time {

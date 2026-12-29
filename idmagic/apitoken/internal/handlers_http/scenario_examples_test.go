@@ -18,6 +18,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -88,7 +90,7 @@ func (m managedToken) sign(t *testing.T, s *exampleStack) string {
 	}
 	recordExpiry := time.Now().Add(time.Hour)
 	record := &apitokendomain.ApiToken{
-		ID: "token-" + jti, TenantID: tenantID, UserID: exampleAdminID, JTI: jti,
+		ID: rows.ID("token-" + jti), TenantID: tenantID, UserID: exampleAdminID, JTI: jti,
 		ClientID: apitokendomain.BuiltinClientID, Scopes: apitokendomain.Scopes{apitokendomain.ScopeGroupsRead},
 		Audience: realmAudience, CreatedAt: time.Now().UTC(), ExpiresAt: &recordExpiry,
 	}
@@ -330,7 +332,7 @@ func TestIssueApiTokenRequiresTheAdminOrSystemAdminRole(t *testing.T) {
 		t.Fatalf("find user: %v", err)
 	}
 	withSystemAdmin := *systemAdmin
-	withSystemAdmin.ID, withSystemAdmin.PreferredUsername = "system-admin-1", "system-admin"
+	withSystemAdmin.ID, withSystemAdmin.PreferredUsername = rows.ID("system-admin-1"), "system-admin"
 	withSystemAdmin.Roles = []string{"system_admin"}
 	_ = s.Users.Save(context.Background(), &withSystemAdmin)
 	issueRequest := map[string]any{

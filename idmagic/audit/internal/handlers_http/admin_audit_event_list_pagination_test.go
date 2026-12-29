@@ -10,10 +10,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/audit"
-	auditmemory "github.com/ambi/idmagic/idmagic/audit/internal/db_memory"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 
@@ -26,10 +27,10 @@ import (
 // テストには使えない。
 func newAuditAdminPaginationServer(t *testing.T, events []*auditports.AuditEventRecord) *echo.Echo {
 	t.Helper()
-	actor := auditUser("admin", "acme", []string{"admin"})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	actor := auditUser("admin", acmeID, []string{"admin"})
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = userRepo.Save(context.Background(), actor)
-	auditStore := auditmemory.NewAuditEventStore(0)
+	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	for _, ev := range events {
 		if err := auditStore.Append(t.Context(), ev); err != nil {
 			t.Fatalf("append audit event: %v", err)
@@ -60,9 +61,9 @@ func decodeAuditEventListBody(t *testing.T, body []byte) []map[string]any {
 func TestAdminAuditEventListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
-		auditEvent("acme", "TypeA", "admin", base),
-		auditEvent("acme", "TypeB", "admin", base.Add(time.Minute)),
-		auditEvent("acme", "TypeC", "admin", base.Add(2*time.Minute)),
+		auditEvent(acmeID, "TypeA", "admin", base),
+		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
+		auditEvent(acmeID, "TypeC", "admin", base.Add(2*time.Minute)),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -81,7 +82,7 @@ func TestAdminAuditEventListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminAuditEventListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	events := []*auditports.AuditEventRecord{
-		auditEvent("acme", "TypeA", "admin", time.Now().UTC()),
+		auditEvent(acmeID, "TypeA", "admin", time.Now().UTC()),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -98,9 +99,9 @@ func TestAdminAuditEventListOmitsLinkHeaderOnLastPage(t *testing.T) {
 func TestAdminAuditEventListNextPageContinuesWithoutOverlap(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
-		auditEvent("acme", "TypeA", "admin", base),
-		auditEvent("acme", "TypeB", "admin", base.Add(time.Minute)),
-		auditEvent("acme", "TypeC", "admin", base.Add(2*time.Minute)),
+		auditEvent(acmeID, "TypeA", "admin", base),
+		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
+		auditEvent(acmeID, "TypeC", "admin", base.Add(2*time.Minute)),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -167,9 +168,9 @@ func TestAdminAuditEventListRejectsCursorFromAnotherTenant(t *testing.T) {
 func TestAdminAuditEventListRejectsTamperedCursor(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
-		auditEvent("acme", "TypeA", "admin", base),
-		auditEvent("acme", "TypeB", "admin", base.Add(time.Minute)),
-		auditEvent("acme", "TypeC", "admin", base.Add(2*time.Minute)),
+		auditEvent(acmeID, "TypeA", "admin", base),
+		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
+		auditEvent(acmeID, "TypeC", "admin", base.Add(2*time.Minute)),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -214,7 +215,7 @@ func TestAdminAuditEventListRejectsExpiredLegacyCursor(t *testing.T) {
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	// auditEventQueryHash はフィルタ無しのリクエスト (?limit=... のみ) では空文字列になる。
 	expired, err := codec.Encode(support.Cursor{
-		TenantID: "acme", QueryHash: "",
+		TenantID: acmeID, QueryHash: "",
 		After: "zzz", ExpiresAt: time.Now().Add(-time.Hour),
 	})
 	if err != nil {
@@ -230,9 +231,9 @@ func TestAdminAuditEventListRejectsExpiredLegacyCursor(t *testing.T) {
 func TestAdminAuditEventListReturnsEmptyPageWhenFilterMatchesNothing(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
-		auditEvent("acme", "TypeA", "admin", base),
-		auditEvent("acme", "TypeB", "admin", base.Add(time.Minute)),
-		auditEvent("acme", "TypeC", "admin", base.Add(2*time.Minute)),
+		auditEvent(acmeID, "TypeA", "admin", base),
+		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
+		auditEvent(acmeID, "TypeC", "admin", base.Add(2*time.Minute)),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -260,7 +261,7 @@ func TestAdminAuditEventListReturnsEmptyPageWhenFilterMatchesNothing(t *testing.
 // 「正確な件数の取得に失敗する」を、他は成功する構成から Count だけ個別に崩して観測するための
 // 最小の test double。
 type countFailingAuditRepo struct {
-	*auditmemory.AuditEventStore
+	auditports.AuditEventRepository
 }
 
 func (r *countFailingAuditRepo) Count(context.Context, auditports.AuditEventQuery) (int64, error) {
@@ -269,11 +270,11 @@ func (r *countFailingAuditRepo) Count(context.Context, auditports.AuditEventQuer
 
 //spec:covers EX-AUDIT-004-03: 正確な件数の取得に失敗したとき、0 件として成功させず、リクエスト全体をサーバーエラーで失敗させることを固定する。
 func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
-	actor := auditUser("admin", "acme", []string{"admin"})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	actor := auditUser("admin", acmeID, []string{"admin"})
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = userRepo.Save(context.Background(), actor)
-	store := auditmemory.NewAuditEventStore(0)
-	if err := store.Append(t.Context(), auditEvent("acme", "TypeA", "admin", time.Now().UTC())); err != nil {
+	store := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
+	if err := store.Append(t.Context(), auditEvent(acmeID, "TypeA", "admin", time.Now().UTC())); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
@@ -281,7 +282,7 @@ func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
 	}}
 	e := newAuditServer(auditServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
-		Module:          audit.Module{AuditEventRepo: &countFailingAuditRepo{AuditEventStore: store}},
+		Module:          audit.Module{AuditEventRepo: &countFailingAuditRepo{AuditEventRepository: store}},
 		TenantRepo:      newSingleTenantRepo(), UserRepo: userRepo, AuthnResolver: resolver,
 	})
 
@@ -295,9 +296,9 @@ func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
 func TestAdminAuditEventListRejectsCursorWhenFilterChanges(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
-		auditEvent("acme", "TypeA", "admin", base),
-		auditEvent("acme", "TypeB", "admin", base.Add(time.Minute)),
-		auditEvent("acme", "TypeC", "admin", base.Add(2*time.Minute)),
+		auditEvent(acmeID, "TypeA", "admin", base),
+		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
+		auditEvent(acmeID, "TypeC", "admin", base.Add(2*time.Minute)),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -335,7 +336,7 @@ func TestAdminAuditEventListFollowsPrevLastAndFirstLinks(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Hour)
 	events := make([]*auditports.AuditEventRecord, 5)
 	for i := range events {
-		events[i] = auditEvent("acme", "Type"+string(rune('A'+i)), "admin", base.Add(time.Duration(i)*time.Minute))
+		events[i] = auditEvent(acmeID, "Type"+string(rune('A'+i)), "admin", base.Add(time.Duration(i)*time.Minute))
 	}
 	e := newAuditAdminPaginationServer(t, events)
 

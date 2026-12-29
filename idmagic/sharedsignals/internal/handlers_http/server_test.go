@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -23,7 +25,7 @@ import (
 
 // sharedSignalsServer は、SharedSignals の経路だけを組み立てる入力である。
 //
-// 主体、SET の主体を引く User と Agent は IdManagement のメモリの保存先を渡す。Agent の停止が
+// 主体、SET の主体を引く User と Agent は IdManagement のPostgreSQL の保存先を渡す。Agent の停止が
 // 失効エポックを進め、OAuth2 の判定へ届く結線は、組み立て地点のテストが確かめる。
 type sharedSignalsServer struct {
 	Module       sharedsignals.Module
@@ -43,12 +45,12 @@ func newSharedSignalsServer(t *testing.T, s sharedSignalsServer) *echo.Echo {
 	if emit == nil {
 		emit = func(spec.DomainEvent) {}
 	}
-	tenants := tenancy.NewMemoryModule()
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t))
 	for id, realm := range map[string]string{
-		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenant: exampleOtherTenant,
+		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, exampleOtherTenant: exampleOtherRealm,
 	} {
 		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
+			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}); err != nil {
 			t.Fatalf("seed tenant: %v", err)
 		}

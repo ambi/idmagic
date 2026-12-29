@@ -90,6 +90,10 @@ func (r *WorkloadTrustBundleRepository) ListAll(ctx context.Context, tenantID st
 }
 
 func (r *WorkloadTrustBundleRepository) FindByID(ctx context.Context, tenantID, id string) (*workloaddomain.WorkloadTrustBundle, error) {
+	// UUID の形でない ID の行はない。
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindWorkloadTrustBundleByID(ctx, FindWorkloadTrustBundleByIDParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -162,6 +166,9 @@ func (r *WorkloadTrustBundleRepository) Save(ctx context.Context, b *workloaddom
 }
 
 func (r *WorkloadTrustBundleRepository) RecordJWKSFetched(ctx context.Context, tenantID, id string, jwksURI *string, fetched workloaddomain.JWKSSnapshot) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	keys := fetched.Keys
 	if keys == nil {
 		keys = []map[string]any{}
@@ -177,5 +184,8 @@ func (r *WorkloadTrustBundleRepository) RecordJWKSFetched(ctx context.Context, t
 }
 
 func (r *WorkloadTrustBundleRepository) Delete(ctx context.Context, tenantID, id string) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).DeleteWorkloadTrustBundle(ctx, DeleteWorkloadTrustBundleParams{TenantID: tenantID, ID: id})
 }

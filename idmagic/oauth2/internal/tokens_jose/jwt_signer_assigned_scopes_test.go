@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -12,7 +14,7 @@ import (
 
 //spec:covers REQ-OAUTH2-124: 接続先宛てのアクセストークンは、スコープを割当に絞っていなければ署名しない。
 func TestSignAccessTokenRefusesResourceTokensThatWereNotNarrowed(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

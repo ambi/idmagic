@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	jose "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -19,7 +21,7 @@ import (
 
 //spec:covers REQ-OAUTH2-104, REQ-SIGNINGKEYS-015: 発行時にもプロファイルを強制し、RS256 の ID トークンを hint と交換だけが受け入れ、用途や方式の異なる鍵では検証しないこと。
 func TestIDTokenAlgorithmsAreBoundToClientProfileAndKeyUsage(t *testing.T) {
-	store, err := testing_keys.NewDefaultTenantKeyStore()
+	store, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

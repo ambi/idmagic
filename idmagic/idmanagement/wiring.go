@@ -12,19 +12,15 @@ import (
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
-	agentmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_memory"
 	agentpostgres "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/db_postgres"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
-	idmmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_memory"
 	idmpostgres "github.com/ambi/idmagic/idmagic/idmanagement/internal/db_postgres"
 	idmhttpdeps "github.com/ambi/idmagic/idmagic/idmanagement/internal/deps_http"
-	groupmemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_memory"
 	grouppostgres "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/db_postgres"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmhttp "github.com/ambi/idmagic/idmagic/idmanagement/internal/handlers_http"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
-	usermemory "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_memory"
 	userpostgres "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/db_postgres"
 	userhttp "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/handlers_http"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
@@ -38,50 +34,6 @@ import (
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
-
-// NewMemoryModule は IdManagement が所有する保存先をメモリで作る。User と Group の CSV の取り込みの
-// 確定はほかのモジュールの保存先も使うので、WithMemoryImports で設定する。ここで設定する Group の
-// committer は使用量を扱わない。
-func NewMemoryModule() Module {
-	users, userSchemas := usermemory.NewUserStore()
-	groups := groupmemory.NewGroupRepository()
-	agents := agentmemory.NewAgentRepository()
-	return Module{
-		UserRepo:              users,
-		GroupRepo:             groups,
-		AgentRepo:             agents,
-		AgentObservationRepo:  agentmemory.NewAgentObservationRepository(agents),
-		EmailChangeTokenStore: usermemory.NewEmailChangeTokenStore(users),
-		CSVArtifacts:          idmmemory.NewCSVArtifactStore(),
-		newGroupImportCommitter: func(_ func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, _ func(spec.DomainEvent)) groupports.GroupImportRowCommitter {
-			return groupmemory.NewGroupImportRowCommitter(groups, nil)
-		},
-		memoryGroups:                   groups,
-		GroupMembershipImportCommitter: groupmemory.NewGroupMembershipImportRowCommitter(groups),
-		AttrSchemaRepo:                 userSchemas,
-		GroupAttrSchemaRepo:            groupmemory.NewTenantGroupAttributeSchemaRepository(),
-		RoleDefinitions:                idmmemory.NewRoleDefinitionRepository(),
-	}
-}
-
-// WithMemoryImports は、User の CSV の取り込みの 1 行を、パスワードの履歴、使用量、監査の記録と
-// まとめて確定する committer と、Group の CSV の取り込みの 1 行を使用量とまとめて確定する
-// committer を設定した Module を返す。
-func (m Module) WithMemoryImports(
-	passwordHistory userports.PasswordHistoryWriter, quota tenantports.QuotaRepository, audit auditports.AuditEventRepository,
-) Module {
-	m.UserImportCommitter = usermemory.UserImportRowCommitter{
-		Users: m.UserRepo, PasswordHistory: passwordHistory, Quota: quota, Audit: audit,
-	}
-	groups := m.memoryGroups
-	if groups == nil {
-		panic("idmanagement: WithMemoryImports requires a module built by NewMemoryModule")
-	}
-	m.newGroupImportCommitter = func(_ func(pgx.Tx, tenantports.QuotaRepository, func(spec.DomainEvent)) jobsports.Enqueuer, _ func(spec.DomainEvent)) groupports.GroupImportRowCommitter {
-		return groupmemory.NewGroupImportRowCommitter(groups, quota)
-	}
-	return m
-}
 
 // NewPostgresModule は IdManagement が所有する保存先を PostgreSQL で作る。
 // CSV の行の確定は、他モジュールの操作とともに WithPostgresImports で組み立てる。

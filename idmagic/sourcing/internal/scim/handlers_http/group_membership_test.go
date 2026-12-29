@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -29,7 +31,7 @@ func groupMemberUserIDs(t *testing.T, h scimHarness, groupScimID string) []strin
 
 //spec:covers EX-SOURCING-003-02: displayName のない Group の PUT を 400 invalidValue で拒否し、読み直した Group が拒否の前と同じである。
 func TestScimReplaceGroup_RefusesAMissingDisplayNameAndLeavesTheGroupUnchanged(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	member := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "kept-member@example.com"})
 	groupPath := "/scim/v2/Groups/" + createScimGroupForTest(t, h, tokenStr, map[string]any{
@@ -52,10 +54,10 @@ func TestScimReplaceGroup_RefusesAMissingDisplayNameAndLeavesTheGroupUnchanged(t
 //spec:covers EX-SOURCING-005-02: 別テナントに属する User を追加する PatchScimGroup を 400 の SCIM 誤り応答で拒否し、保存先のメンバーシップと読み直した Group が拒否の前と同じである。
 func TestScimPatchGroup_RefusesAUserOfAnotherTenant(t *testing.T) {
 	ctx := context.Background()
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	insider := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "insider@example.com"})
-	outsider, err := h.usecases.CreateUser(ctx, "other-tenant", map[string]any{"userName": "outsider@example.com"})
+	outsider, err := h.usecases.CreateUser(ctx, rows.ID("other-tenant"), map[string]any{"userName": "outsider@example.com"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +88,7 @@ func TestScimPatchGroup_RefusesAUserOfAnotherTenant(t *testing.T) {
 func TestScimPatchGroup_RefusesAMemberTypeOtherThanUser(t *testing.T) {
 	for _, memberType := range []string{"Group", "Device"} {
 		t.Run(memberType, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			existing := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "existing@example.com"})
 			candidate := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "candidate@example.com"})

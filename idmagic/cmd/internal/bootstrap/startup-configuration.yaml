@@ -11,7 +11,6 @@ sections:
       - {key: AUDIT_EXPORT_TTL, parser: PositiveDuration, default: 24h, description: 完成した監査エクスポートを取得できる期間。}
       - {key: ISSUER, parser: URL, default: 'http://localhost:8080', description: このデプロイメントがトークンと Security Event Token を発行する公開のベース URL。Relying Party と SSF の受信者が解決する値と一致させる。}
       - {key: TENANT_BASE_DOMAIN, parser: String, default: '', description: '`{realm}.<domain>` のサブドメイン形式のエンドポイントを有効にする親ホスト名。例：`id.example.com`。未設定ではすべてのテナントをパスで振り分ける。'}
-      - {key: PERSISTENCE, parser: Enum, default: memory, allowed: [memory, postgres], description: 'ストレージのバックエンド。`postgres` には DATABASE_URL が必要である。'}
       - {key: OBSERVABILITY, parser: EnumFold, default: noop, allowed: [noop, otel], description: '`otel` にすると OTLP でトレースとメトリクスを送る。この設定にかかわらず、取得型の /metrics は常に提供する。'}
       - {key: AUTHZEN, parser: Enum, default: local, allowed: [local, remote], description: '認可の判定点。`remote` は判定を AuthZEN の PDP へ委ね、AUTHZEN_URL を必要とする。'}
       - key: AUTHZEN_URL
@@ -26,10 +25,7 @@ sections:
         requiredWhen: [{key: WEBAUTHN_RP_ID, notEmpty: true}]
         description: 'WebAuthn のセレモニーを実行してよいブラウザーのオリジン。例：`http://localhost:5173`。WEBAUTHN_RP_ID を設定したとき必須である。'
       - {key: WEBAUTHN_RP_DISPLAY_NAME, parser: String, default: idmagic, description: 認証器が表示する Relying Party の表示名。}
-      - key: DATABASE_URL
-        parser: Secret
-        requiredWhen: [{key: PERSISTENCE, equals: postgres}]
-        description: PostgreSQL の接続文字列。PERSISTENCE=postgres のとき必須である。
+      - {key: DATABASE_URL, parser: RequiredSecret, description: PostgreSQL の接続文字列。}
       - {key: DB_MAX_CONNS, parser: NonNegativeInt32, default: 20, description: PostgreSQL のコネクションプールの上限。}
       - {key: DB_MIN_CONNS, parser: NonNegativeInt32, default: 2, description: プールが常に確保しておく接続の数。}
       - {key: DB_MAX_CONN_IDLE_TIME, parser: PositiveDuration, default: 30s, description: プール内の接続を閉じるまでのアイドル時間。}
@@ -40,15 +36,14 @@ sections:
       - {key: DB_BREAKER_COOLDOWN, parser: PositiveDuration, default: 30s, description: PostgreSQL のサーキットブレーカーが開いてから、再び試行するまでの時間。}
       - {key: DB_BREAKER_MIN_REQUESTS, parser: NonNegativeUint32, default: 10, description: 失敗率でブレーカーを開いてよくなるまでに、一つのウィンドウで観測するリクエストの数。}
       - key: KEY_PROVIDER
-        parser: OptionalEnumFold
+        parser: RequiredEnumFold
         allowed: [local, vault]
-        requiredWhen: [{key: PERSISTENCE, equals: postgres}]
-        description: '署名鍵の保管先。鍵を永続化するときは明示的に選ぶ。`local` は秘密 JWK を平文のままアプリケーションのデータベースへ保存するので、そのデータベースのバックアップにも含まれる。`vault` は Vault に保管し、VAULT_ADDR と VAULT_TOKEN を必要とする。PERSISTENCE=postgres のとき必須である。'
+        description: '署名鍵の保管先。明示的に選ぶ。`local` は秘密 JWK を平文のままアプリケーションのデータベースへ保存するので、そのデータベースのバックアップにも含まれる。`vault` は Vault に保管し、VAULT_ADDR と VAULT_TOKEN を必要とする。'
       - {key: VAULT_ADDR, parser: String, default: '', requiredWhen: [{key: KEY_PROVIDER, equals: vault}], description: Vault のベースアドレス。KEY_PROVIDER=vault のとき必須である。}
       - {key: VAULT_TOKEN, parser: Secret, requiredWhen: [{key: KEY_PROVIDER, equals: vault}], description: Vault のトークン。KEY_PROVIDER=vault のとき必須である。}
       - {key: VAULT_TRANSIT_MOUNT, parser: String, default: '', description: 署名鍵に使う Vault Transit エンジンのマウントパス。}
       - {key: VAULT_KEY_PREFIX, parser: String, default: '', description: テナントごとの Vault Transit 署名鍵の名前に付ける接頭辞。}
-      - {key: DATA_KEY_PROVIDER, parser: RequiredEnumFold, allowed: [static, openbao], description: 'エンベロープ暗号化した可逆なシークレットのマスター鍵の保管先。`static` は DATA_MASTER_KEYSET_FILE の鍵セットを、`openbao` は OPENBAO_ADDR と OPENBAO_TOKEN を必要とする。PERSISTENCE によらず必須であり、プロセスの中で鍵を生成して起動することはない。'}
+      - {key: DATA_KEY_PROVIDER, parser: RequiredEnumFold, allowed: [static, openbao], description: 'エンベロープ暗号化した可逆なシークレットのマスター鍵の保管先。`static` は DATA_MASTER_KEYSET_FILE の鍵セットを、`openbao` は OPENBAO_ADDR と OPENBAO_TOKEN を必要とする。常に必須であり、プロセスの中で鍵を生成して起動することはない。'}
       - {key: DATA_MASTER_KEYSET_FILE, parser: String, default: '', requiredWhen: [{key: DATA_KEY_PROVIDER, equals: static}], description: 'DATA_KEY_PROVIDER=static で読む、Tink の JSON 形式の平文の鍵セットのファイル。`idmagic-batch generate-data-master-keyset` で作る。データベースのバックアップと別の場所に保管する。DATA_KEY_PROVIDER=static のとき必須である。'}
       - {key: OPENBAO_ADDR, parser: String, default: '', requiredWhen: [{key: DATA_KEY_PROVIDER, equals: openbao}], description: OpenBao のベースアドレス。DATA_KEY_PROVIDER=openbao のとき必須である。}
       - {key: OPENBAO_TOKEN, parser: Secret, requiredWhen: [{key: DATA_KEY_PROVIDER, equals: openbao}], description: OpenBao のトークン。DATA_KEY_PROVIDER=openbao のとき必須である。}

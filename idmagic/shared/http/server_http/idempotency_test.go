@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
+
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -22,7 +24,7 @@ func TestAdminIdempotencyReplaysTheSameToken(t *testing.T) {
 	s := stack.New(t, stack.WithApiTokens(), stack.WithIdempotency())
 	ctx := s.RealmContext(t, "default")
 	token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, "default"), ClientID: "admin-portal"},
+		Client: &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: s.TenantID(t, "default"), ClientID: "admin-portal"},
 		Sub:    stack.AdminUserID, Scopes: []string{"idmagic.admin"},
 		ExpiresAt: time.Now().Add(time.Hour).Unix(),
 	})
@@ -85,7 +87,7 @@ func TestEveryDeclaredAdminIdempotencyOperationUsesTheLedger(t *testing.T) {
 	ctx := s.RealmContext(t, "default")
 	tenantID := s.TenantID(t, "default")
 	token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
-		Client: &oauthdomain.OAuth2Client{TenantID: s.TenantID(t, "default"), ClientID: "admin-portal"},
+		Client: &oauthdomain.OAuth2Client{FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: s.TenantID(t, "default"), ClientID: "admin-portal"},
 		Sub:    stack.AdminUserID, Scopes: []string{"idmagic.admin"}, ExpiresAt: time.Now().Add(time.Hour).Unix(),
 	})
 	if err != nil {

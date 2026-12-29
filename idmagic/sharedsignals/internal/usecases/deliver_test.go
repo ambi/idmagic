@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 )
@@ -25,16 +26,17 @@ func (f *fakePusher) Push(_ context.Context, _, _, _ string) error {
 	return f.err
 }
 
-const deliveryTestTenantID = "tenant-a"
+var deliveryTestTenantID = rows.ID("tenant-a")
 
-func seedDelivery(t *testing.T, repo *ssmemory.SecurityEventDeliveryRepository, streamID string, status ssdomain.SecurityEventDeliveryStatus, attemptCount int) {
+func seedDelivery(t *testing.T, repo ssports.SecurityEventDeliveryRepository, streamID string, status ssdomain.SecurityEventDeliveryStatus, attemptCount int) {
 	t.Helper()
-	const id = "d1"
+	ensureStream(t, deliveryTestTenantID, streamID)
+	id := rows.ID("d1")
 	d := &ssdomain.SecurityEventDelivery{
 		ID: id, TenantID: deliveryTestTenantID, StreamID: streamID, SetJTI: "jti_" + id,
 		Event: &ssdomain.CaepEvent{
 			EventType:      ssdomain.CaepEventTypeSessionRevoked,
-			Subject:        ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: deliveryTestTenantID, PrincipalID: "agent_1"},
+			Subject:        ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: deliveryTestTenantID, PrincipalID: rows.ID("agent_1")},
 			EventTimestamp: time.Now().UTC(), InitiatingEntity: ssdomain.InitiatingEntityAdmin,
 		},
 		Status: status, AttemptCount: attemptCount, CreatedAt: time.Now().UTC(),
@@ -45,10 +47,10 @@ func seedDelivery(t *testing.T, repo *ssmemory.SecurityEventDeliveryRepository, 
 }
 
 // deliverDeps は、有効なストリーム stream_1 と orphan_stream を持つ配送の依存を返す。署名は形だけである。
-func deliverDeps(t *testing.T, deliveries *ssmemory.SecurityEventDeliveryRepository, configs *ssmemory.SsfTransmitterConfigRepository, pusher ssports.SecurityEventPusher) ssusecases.DeliverDeps {
+func deliverDeps(t *testing.T, deliveries ssports.SecurityEventDeliveryRepository, configs ssports.SsfTransmitterConfigRepository, pusher ssports.SecurityEventPusher) ssusecases.DeliverDeps {
 	t.Helper()
-	streams := ssmemory.NewSsfStreamRepository()
-	for _, id := range []string{"stream_1", "orphan_stream"} {
+	streams := ssStores(t).StreamRepo
+	for _, id := range []string{rows.ID("stream_1"), rows.ID("orphan_stream")} {
 		if err := streams.Save(t.Context(), &ssdomain.SsfStream{
 			ID: id, TenantID: deliveryTestTenantID, Direction: ssdomain.SsfStreamDirectionTransmit, Status: ssdomain.SsfStreamStatusEnabled,
 			EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, CreatedAt: time.Now().UTC(),
@@ -62,9 +64,10 @@ func deliverDeps(t *testing.T, deliveries *ssmemory.SecurityEventDeliveryReposit
 	}
 }
 
-func seedConfigForStream(t *testing.T, repo *ssmemory.SsfTransmitterConfigRepository, maxAttempts int) {
+func seedConfigForStream(t *testing.T, repo ssports.SsfTransmitterConfigRepository, maxAttempts int) {
 	t.Helper()
-	const streamID = "stream_1"
+	streamID := rows.ID("stream_1")
+	ensureStream(t, deliveryTestTenantID, streamID)
 	if err := repo.Save(context.Background(), deliveryTestTenantID, &ssdomain.SsfTransmitterConfig{
 		StreamID: streamID, DeliveryEndpoint: "https://receiver.example/" + streamID, Audience: "https://receiver.example/" + streamID,
 		MaxDeliveryAttempts: maxAttempts,
@@ -77,10 +80,10 @@ func seedConfigForStream(t *testing.T, repo *ssmemory.SsfTransmitterConfigReposi
 // delivered へ遷移し SecurityEventTransmitted を emit する。
 func TestProcessDueDeliveries_SuccessMarksDelivered(t *testing.T) {
 	ctx := context.Background()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	configRepo := ssmemory.NewSsfTransmitterConfigRepository()
+	deliveryRepo := ssStores(t).DeliveryRepo
+	configRepo := ssStores(t).TransmitterConfigRepo
 	seedConfigForStream(t, configRepo, 3)
-	seedDelivery(t, deliveryRepo, "stream_1", ssdomain.SecurityEventDeliveryStatusPending, 0)
+	seedDelivery(t, deliveryRepo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, 0)
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{}
@@ -95,7 +98,7 @@ func TestProcessDueDeliveries_SuccessMarksDelivered(t *testing.T) {
 		t.Fatalf("processed=%d pusher.calls=%d, want 1/1", n, pusher.calls)
 	}
 
-	deliveries, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "stream_1")
+	deliveries, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("stream_1"))
 	if len(deliveries) != 1 || deliveries[0].Status != ssdomain.SecurityEventDeliveryStatusDelivered || deliveries[0].DeliveredAt == nil {
 		t.Fatalf("unexpected delivery state: %+v", deliveries)
 	}
@@ -109,10 +112,10 @@ func TestProcessDueDeliveries_SuccessMarksDelivered(t *testing.T) {
 // backoff で設定、SecurityEventDeliveryFailed を emit する。
 func TestProcessDueDeliveries_FailureBelowMaxSchedulesBackoffRetry(t *testing.T) {
 	ctx := context.Background()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	configRepo := ssmemory.NewSsfTransmitterConfigRepository()
+	deliveryRepo := ssStores(t).DeliveryRepo
+	configRepo := ssStores(t).TransmitterConfigRepo
 	seedConfigForStream(t, configRepo, 5)
-	seedDelivery(t, deliveryRepo, "stream_1", ssdomain.SecurityEventDeliveryStatusPending, 0)
+	seedDelivery(t, deliveryRepo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, 0)
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{err: errors.New("receiver unreachable")}
@@ -124,7 +127,7 @@ func TestProcessDueDeliveries_FailureBelowMaxSchedulesBackoffRetry(t *testing.T)
 		t.Fatalf("ProcessDueDeliveries: %v", err)
 	}
 
-	deliveries, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "stream_1")
+	deliveries, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("stream_1"))
 	d := deliveries[0]
 	if d.Status != ssdomain.SecurityEventDeliveryStatusFailed || d.AttemptCount != 1 {
 		t.Fatalf("unexpected delivery state: %+v", d)
@@ -155,10 +158,10 @@ func TestProcessDueDeliveries_RandomizesRetryTime(t *testing.T) {
 	} {
 		for _, chosen := range []time.Duration{0, tc.limit / 2, tc.limit} {
 			ctx := context.Background()
-			repo := ssmemory.NewSecurityEventDeliveryRepository()
-			configs := ssmemory.NewSsfTransmitterConfigRepository()
+			repo := ssStores(t).DeliveryRepo
+			configs := ssStores(t).TransmitterConfigRepo
 			seedConfigForStream(t, configs, 100)
-			seedDelivery(t, repo, "stream_1", ssdomain.SecurityEventDeliveryStatusPending, tc.attempts)
+			seedDelivery(t, repo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, tc.attempts)
 			now := time.Now().UTC()
 			var limit time.Duration
 			deps := deliverDeps(t, repo, configs, &fakePusher{err: errors.New("unavailable")})
@@ -167,7 +170,7 @@ func TestProcessDueDeliveries_RandomizesRetryTime(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			deliveries, err := repo.ListByStream(ctx, deliveryTestTenantID, "stream_1")
+			deliveries, err := repo.ListByStream(ctx, deliveryTestTenantID, rows.ID("stream_1"))
 			if err != nil || len(deliveries) != 1 {
 				t.Fatalf("deliveries=%v err=%v", deliveries, err)
 			}
@@ -191,10 +194,10 @@ func TestProcessDueDeliveries_RandomizesRetryTime(t *testing.T) {
 //spec:covers EX-SHAREDSIGNALS-006-01: 2 回の失敗は failed と次の試行時刻を残して Retried で再試行され、3 回目の失敗で dead_letter へ遷移し、3 回の失敗それぞれが Failed を、最終失敗が続けて DeadLettered を発行する。
 func TestProcessDueDeliveries_ExhaustingMaxAttemptsDeadLetters(t *testing.T) {
 	ctx := context.Background()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	configRepo := ssmemory.NewSsfTransmitterConfigRepository()
+	deliveryRepo := ssStores(t).DeliveryRepo
+	configRepo := ssStores(t).TransmitterConfigRepo
 	seedConfigForStream(t, configRepo, 3)
-	seedDelivery(t, deliveryRepo, "stream_1", ssdomain.SecurityEventDeliveryStatusPending, 0)
+	seedDelivery(t, deliveryRepo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, 0)
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{err: errors.New("receiver unreachable")}
@@ -215,14 +218,14 @@ func TestProcessDueDeliveries_ExhaustingMaxAttemptsDeadLetters(t *testing.T) {
 		if _, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10); err != nil {
 			t.Fatalf("attempt %d: ProcessDueDeliveries: %v", i+1, err)
 		}
-		scheduled, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "stream_1")
+		scheduled, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("stream_1"))
 		if scheduled[0].NextAttemptAt == nil {
 			t.Fatalf("attempt %d: expected a failed delivery below the limit to be scheduled for retry, got %+v", i+1, scheduled[0])
 		}
 		delays = append(delays, scheduled[0].NextAttemptAt.Sub(now))
 		now = now.Add(time.Hour)
 	}
-	mid, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "stream_1")
+	mid, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("stream_1"))
 	if mid[0].Status != ssdomain.SecurityEventDeliveryStatusFailed || mid[0].AttemptCount != 2 {
 		t.Fatalf("expected failed/attempt=2 after 2 failures, got %+v", mid[0])
 	}
@@ -234,7 +237,7 @@ func TestProcessDueDeliveries_ExhaustingMaxAttemptsDeadLetters(t *testing.T) {
 	if _, err := ssusecases.ProcessDueDeliveries(ctx, deps, now, 10); err != nil {
 		t.Fatalf("attempt 3: ProcessDueDeliveries: %v", err)
 	}
-	final, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "stream_1")
+	final, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("stream_1"))
 	if final[0].Status != ssdomain.SecurityEventDeliveryStatusDeadLetter || final[0].AttemptCount != 3 {
 		t.Fatalf("expected dead_letter/attempt=3, got %+v", final[0])
 	}
@@ -283,10 +286,10 @@ func (p *scriptedPusher) Push(context.Context, string, string, string) error {
 //spec:covers EX-SHAREDSIGNALS-006-02: 2 回失敗した配送が 3 回目で成功すると、上限の試行であっても delivered へ遷移して配達時刻を残し、SecurityEventTransmitted を発行して DeadLettered を発行しない。
 func TestProcessDueDeliveries_SuccessOnTheLastAllowedAttemptDelivers(t *testing.T) {
 	ctx := context.Background()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	configRepo := ssmemory.NewSsfTransmitterConfigRepository()
+	deliveryRepo := ssStores(t).DeliveryRepo
+	configRepo := ssStores(t).TransmitterConfigRepo
 	seedConfigForStream(t, configRepo, 3)
-	seedDelivery(t, deliveryRepo, "stream_1", ssdomain.SecurityEventDeliveryStatusPending, 0)
+	seedDelivery(t, deliveryRepo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusPending, 0)
 
 	var emitted []spec.DomainEvent
 	unreachable := errors.New("receiver unreachable")
@@ -301,7 +304,7 @@ func TestProcessDueDeliveries_SuccessOnTheLastAllowedAttemptDelivers(t *testing.
 		now = now.Add(time.Hour)
 	}
 
-	deliveries, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "stream_1")
+	deliveries, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("stream_1"))
 	d := deliveries[0]
 	if d.Status != ssdomain.SecurityEventDeliveryStatusDelivered || d.AttemptCount != 3 || d.DeliveredAt == nil {
 		t.Fatalf("expected delivered on the 3rd attempt, got %+v", d)
@@ -332,10 +335,10 @@ func eventTypes(events []spec.DomainEvent) []string {
 // SecurityEventDeliveryRetried を emit する。
 func TestProcessDueDeliveries_RetryEmitsRetriedBeforeOutcome(t *testing.T) {
 	ctx := context.Background()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	configRepo := ssmemory.NewSsfTransmitterConfigRepository()
+	deliveryRepo := ssStores(t).DeliveryRepo
+	configRepo := ssStores(t).TransmitterConfigRepo
 	seedConfigForStream(t, configRepo, 5)
-	seedDelivery(t, deliveryRepo, "stream_1", ssdomain.SecurityEventDeliveryStatusFailed, 1)
+	seedDelivery(t, deliveryRepo, rows.ID("stream_1"), ssdomain.SecurityEventDeliveryStatusFailed, 1)
 
 	var emitted []spec.DomainEvent
 	pusher := &fakePusher{}
@@ -354,9 +357,9 @@ func TestProcessDueDeliveries_RetryEmitsRetriedBeforeOutcome(t *testing.T) {
 // 通常の失敗として扱う (エラーで batch 全体を止めない)。
 func TestProcessDueDeliveries_MissingTransmitterConfigFailsClosed(t *testing.T) {
 	ctx := context.Background()
-	deliveryRepo := ssmemory.NewSecurityEventDeliveryRepository()
-	configRepo := ssmemory.NewSsfTransmitterConfigRepository() // no config seeded
-	seedDelivery(t, deliveryRepo, "orphan_stream", ssdomain.SecurityEventDeliveryStatusPending, 0)
+	deliveryRepo := ssStores(t).DeliveryRepo
+	configRepo := ssStores(t).TransmitterConfigRepo // no config seeded
+	seedDelivery(t, deliveryRepo, rows.ID("orphan_stream"), ssdomain.SecurityEventDeliveryStatusPending, 0)
 
 	pusher := &fakePusher{}
 	deps := deliverDeps(t, deliveryRepo, configRepo, pusher)
@@ -366,7 +369,7 @@ func TestProcessDueDeliveries_MissingTransmitterConfigFailsClosed(t *testing.T) 
 	if pusher.calls != 0 {
 		t.Fatalf("expected push not to be attempted without a transmitter config, got %d calls", pusher.calls)
 	}
-	deliveries, _ := deliveryRepo.ListByStream(ctx, "tenant-a", "orphan_stream")
+	deliveries, _ := deliveryRepo.ListByStream(ctx, rows.ID("tenant-a"), rows.ID("orphan_stream"))
 	if deliveries[0].Status != ssdomain.SecurityEventDeliveryStatusFailed {
 		t.Fatalf("expected failed status, got %+v", deliveries[0])
 	}

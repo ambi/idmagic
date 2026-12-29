@@ -10,6 +10,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	idempotencypg "github.com/ambi/idmagic/idmagic/shared/idempotency/db_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/labstack/echo/v5"
@@ -39,7 +42,7 @@ func idempotentRequest(t *testing.T, ledger *idempotency.Ledger, key, principal,
 	e.POST("/api/admin/v1/resources", func(c *echo.Context) error {
 		return WithIdempotency(c, Deps{Idempotency: ledger}, principal, handler)
 	})
-	request := httptest.NewRequestWithContext(tenantports.WithTenantID(t.Context(), "tenant-a"), http.MethodPost, "/api/admin/v1/resources", strings.NewReader(body))
+	request := httptest.NewRequestWithContext(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), http.MethodPost, "/api/admin/v1/resources", strings.NewReader(body))
 	request.Header.Set("Content-Type", "application/json")
 	if key != "" {
 		request.Header.Set("Idempotency-Key", key)
@@ -51,7 +54,7 @@ func idempotentRequest(t *testing.T, ledger *idempotency.Ledger, key, principal,
 
 //spec:covers REQ-SYSTEM-036: 応答を保存できなくても受付を消さず、同じ要求の再送を 409 で拒否して作用を繰り返さない。
 func TestIdempotencyKeepsIndeterminateRequestsReserved(t *testing.T) {
-	ledger := idempotency.New(brokenResponseStore{Store: idempotency.NewMemoryStore()}, responseTestCipher{})
+	ledger := idempotency.New(brokenResponseStore{Store: &idempotencypg.Store{Pool: rows.Isolated(t)}}, responseTestCipher{})
 	executions := 0
 	handler := func(c *echo.Context) error {
 		executions++
@@ -69,7 +72,7 @@ func TestIdempotencyKeepsIndeterminateRequestsReserved(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-036: 認証済みの主体ごとに応答を分離し、500 を含む保存済み応答を作用なしで再生する。
 func TestIdempotencyReplaysFailuresAndSeparatesPrincipals(t *testing.T) {
-	ledger := idempotency.New(idempotency.NewMemoryStore(), responseTestCipher{})
+	ledger := idempotency.New(&idempotencypg.Store{Pool: rows.Isolated(t)}, responseTestCipher{})
 	executions := 0
 	handler := func(c *echo.Context) error { executions++; return errors.New("injected dependency failure") }
 	first := idempotentRequest(t, ledger, `"key"`, "admin", `{}`, handler)
@@ -85,7 +88,7 @@ func TestIdempotencyReplaysFailuresAndSeparatesPrincipals(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-036: 初回が実行中の同じ要求は待たずに 409、異なる要求は 422 で拒否する。
 func TestIdempotencyRefusesConcurrentRequests(t *testing.T) {
-	ledger := idempotency.New(idempotency.NewMemoryStore(), responseTestCipher{})
+	ledger := idempotency.New(&idempotencypg.Store{Pool: rows.Isolated(t)}, responseTestCipher{})
 	started, finish := make(chan struct{}), make(chan struct{})
 	var executions atomic.Int32
 	handler := func(c *echo.Context) error {
@@ -191,7 +194,7 @@ func TestIdempotencyRequestFingerprint(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-036: 再生には表現用のヘッダーだけを使い、Problem Details は再送の相関 ID を返す。
 func TestIdempotencyResponseHeadersAndCorrelation(t *testing.T) {
-	ledger := idempotency.New(idempotency.NewMemoryStore(), responseTestCipher{})
+	ledger := idempotency.New(&idempotencypg.Store{Pool: rows.Isolated(t)}, responseTestCipher{})
 	e := echo.New()
 	e.Use(RequestIDMiddleware(true))
 	e.POST("/api/admin/v1/resources", func(c *echo.Context) error {
@@ -202,7 +205,7 @@ func TestIdempotencyResponseHeadersAndCorrelation(t *testing.T) {
 		})
 	})
 	for _, id := range []string{"first-request", "retry-request"} {
-		request := httptest.NewRequestWithContext(tenantports.WithTenantID(t.Context(), "tenant-a"), http.MethodPost, "/api/admin/v1/resources", strings.NewReader(`{}`))
+		request := httptest.NewRequestWithContext(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), http.MethodPost, "/api/admin/v1/resources", strings.NewReader(`{}`))
 		request.Header.Set("Content-Type", "application/json")
 		request.Header.Set("Idempotency-Key", `"key"`)
 		request.Header.Set(RequestIDHeader, id)
@@ -219,7 +222,7 @@ func TestIdempotencyResponseHeadersAndCorrelation(t *testing.T) {
 
 //spec:covers REQ-SYSTEM-036: ハンドラーの panic の後も受付記録を保持し、同じ要求を実行し直さない。
 func TestIdempotencyKeepsPanicOutcomeReserved(t *testing.T) {
-	ledger := idempotency.New(idempotency.NewMemoryStore(), responseTestCipher{})
+	ledger := idempotency.New(&idempotencypg.Store{Pool: rows.Isolated(t)}, responseTestCipher{})
 	e := echo.New()
 	e.HTTPErrorHandler = ErrorHandler(nil, nil)
 	e.Use(RecoverMiddleware(nil))
@@ -228,7 +231,7 @@ func TestIdempotencyKeepsPanicOutcomeReserved(t *testing.T) {
 		return WithIdempotency(c, Deps{Idempotency: ledger}, "admin", func(_ *echo.Context) error { executions++; panic("injected failure") })
 	})
 	for _, want := range []int{500, 409} {
-		request := httptest.NewRequestWithContext(tenantports.WithTenantID(t.Context(), "tenant-a"), http.MethodPost, "/api/admin/v1/resources", strings.NewReader(`{}`))
+		request := httptest.NewRequestWithContext(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), http.MethodPost, "/api/admin/v1/resources", strings.NewReader(`{}`))
 		request.Header.Set("Idempotency-Key", `"key"`)
 		response := httptest.NewRecorder()
 		e.ServeHTTP(response, request)

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -33,10 +35,8 @@ func (r *fixedAuthnResolver) Resolve(
 //spec:covers EX-OAUTH2-033-01, EX-TENANCY-006-01, EX-TENANCY-010-01: realm 接頭辞付きの Discovery Metadata は、issuer と endpoint URL を同じ path 形式の正規ロケーションから組み立てる。
 func TestRealmDiscoveryUsesTenantIssuer(t *testing.T) {
 	t.Parallel()
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-		ID: "acme", Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(),
-	}); err != nil {
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
+	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{UpdatedAt: time.Now().UTC(), ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	e := echo.New()
@@ -62,11 +62,11 @@ func TestRealmDiscoveryUsesTenantIssuer(t *testing.T) {
 //spec:covers EX-TENANCY-006-02: 無効化済みの path 形式テナントは存在を漏らさない invalid request として拒否される。
 func TestBareRouteUsesDefaultAndDisabledTenantIsRejected(t *testing.T) {
 	t.Parallel()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now},
-		{ID: "acme", Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusDisabled, CreatedAt: now, DisabledAt: &now},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},
+		{ID: rows.ID("acme"), Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusDisabled, CreatedAt: now, UpdatedAt: now, DisabledAt: &now},
 	} {
 		if err := tenants.Save(context.Background(), tenant); err != nil {
 			t.Fatal(err)

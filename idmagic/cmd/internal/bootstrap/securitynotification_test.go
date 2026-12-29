@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/audit"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -30,33 +32,38 @@ func newSecurityNotificationDeps(t *testing.T) (*Dependencies, *captureEmailSend
 	ctx := context.Background()
 	now := time.Now().UTC()
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	db := rows.Isolated(t)
+	module := tenancy.NewPostgresModule(db)
+	tenants := module.TenantRepo
 	if err := tenants.Save(ctx, &tenancydomain.Tenant{
-		ID: "tenant-a", Realm: "acme", DisplayName: "Acme Inc.",
-		Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+		ID: rows.ID("tenant-a"), Realm: "acme", DisplayName: "Acme Inc.",
+		Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(db).UserRepo
 	email := "alice@example.test"
-	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "user-1", TenantID: "tenant-a", PreferredUsername: "alice",
+	err := users.Save(context.Background(), &userdomain.User{
+		ID: rows.ID("user-1"), TenantID: rows.ID("tenant-a"), PreferredUsername: "alice",
 		Email: &email, EmailVerified: true,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 		CreatedAt: now, UpdatedAt: now,
 	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	sender := &captureEmailSender{}
 	deps := &Dependencies{
 		Tenancy: tenancy.Module{
 			TenantRepo:            tenants,
-			BrandingRepo:          tenancy.NewMemoryModule().BrandingRepo,
-			NotificationTemplates: tenancy.NewMemoryModule().NotificationTemplates,
+			BrandingRepo:          module.BrandingRepo,
+			NotificationTemplates: module.NotificationTemplates,
 		},
 		IdManagement: idmanagement.Module{UserRepo: users},
 		Authentication: authentication.Module{
-			NotificationPreferenceRepo: authentication.NewMemoryModule(nil).NotificationPreferenceRepo,
-			KnownSignInDeviceRepo:      authentication.NewMemoryModule(nil).KnownSignInDeviceRepo,
+			NotificationPreferenceRepo: authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx).NotificationPreferenceRepo,
+			KnownSignInDeviceRepo:      authentication.NewPostgresModule(db, nil, idmanagement.UserWriterInTx).KnownSignInDeviceRepo,
 		},
 		Audit:  audit.Module{},
 		OAuth2: oauth2.Module{EventSink: sinks_console.NewConsoleSink()},
@@ -77,7 +84,7 @@ func TestEmitFuncSendsSecurityNotificationsForCatalogEvents(t *testing.T) {
 	deps, sender := newSecurityNotificationDeps(t)
 	emit := deps.NewEmitFunc(logging.Default())
 
-	emit(&authdomain.PasswordChanged{At: time.Now().UTC(), TenantID: "tenant-a", UserID: "user-1"})
+	emit(&authdomain.PasswordChanged{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), UserID: rows.ID("user-1")})
 	if len(sender.sent) != 1 {
 		t.Fatalf("sent=%d, want 1 security notification", len(sender.sent))
 	}
@@ -97,10 +104,10 @@ func TestEmitFuncIgnoresEventsOutsideTheCatalog(t *testing.T) {
 	emit := deps.NewEmitFunc(logging.Default())
 
 	emit(&authdomain.AuthenticationFailed{
-		At: time.Now().UTC(), TenantID: "tenant-a", Username: "alice", Reason: "invalid_credentials",
+		At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), Username: "alice", Reason: "invalid_credentials",
 	})
 	emit(&authdomain.StepUpCompleted{
-		At: time.Now().UTC(), TenantID: "tenant-a", UserID: "user-1", SessionID: "s1", Method: "password",
+		At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), UserID: rows.ID("user-1"), SessionID: "s1", Method: "password",
 	})
 	if len(sender.sent) != 0 {
 		t.Fatalf("sent=%d, want none for events outside the catalog", len(sender.sent))
@@ -113,7 +120,7 @@ func TestEmitFuncDoesNotChainNotifications(t *testing.T) {
 	deps, sender := newSecurityNotificationDeps(t)
 	emit := deps.NewEmitFunc(logging.Default())
 
-	emit(&authdomain.PasswordChanged{At: time.Now().UTC(), TenantID: "tenant-a", UserID: "user-1"})
+	emit(&authdomain.PasswordChanged{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), UserID: rows.ID("user-1")})
 	if len(sender.sent) != 1 {
 		t.Fatalf("sent=%d, want exactly one message rather than a chain", len(sender.sent))
 	}

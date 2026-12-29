@@ -25,6 +25,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -53,7 +55,7 @@ const (
 	cpRedirectURI  = "https://app.example/cb"
 	cpScope        = "openid profile email"
 	cpUsername     = "alice"
-	cpUserID       = "user_alice"
+	cpUserID       = "5c5c2c16-4ead-4e3f-8aa2-e8db34327753"
 	cpPassword     = "client-profile-standards-password-1234"
 	cpVerifier     = "client-profile-standards-verifier-0123456789"
 )
@@ -66,9 +68,9 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
-	clients := oauth2.NewMemoryModule().ClientRepo
+	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	secretHash := oauthdomain.HashClientSecret(cpClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID,
 		ClientID: cpClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{cpRedirectURI},
@@ -82,7 +84,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
 		UpdatedAt:                now,
-	})
+	}))
 
 	hasher := testingpasswords.NewHasher()
 	passwordHash, err := hasher.Hash(cpPassword)
@@ -90,25 +92,22 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 		t.Fatal(err)
 	}
 	email := "alice@example.test"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
 		ID: cpUserID, PreferredUsername: cpUsername, PasswordHash: passwordHash,
 		Email: &email, EmailVerified: true,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
-	tenancyModule := tenancy.NewMemoryModule()
+	tenancyModule := tenancy.NewPostgresModule(rows.Isolated(t))
 	tenants := tenancyModule.TenantRepo
-	keyStore, err := testing_keys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatal(err)
-	}
+	keyStore := testing_keys.NewPostgresKeyStore(rows.Isolated(t))
 	if err := tenancyModule.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: keyStore}, now); err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(cpIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+	sessionManager := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 
 	startupComplete := &atomic.Bool{}
 	startupComplete.Store(true)
@@ -121,15 +120,15 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 		Contract:        spec.CurrentRuntimeContract(),
 		OAuth2: oauth2.Module{
 			ClientRepo:                 clients,
-			ConsentRepo:                oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore:               oauth2.NewMemoryModule().RequestStore,
-			CodeStore:                  oauth2.NewMemoryModule().CodeStore,
-			PARStore:                   oauth2.NewMemoryModule().PARStore,
-			RefreshStore:               oauth2.NewMemoryModule().RefreshStore,
-			McpResourceServerRepo:      oauth2.NewMemoryModule().McpResourceServerRepo,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			DpopReplayStore:            oauth2.NewMemoryModule().DpopReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
+			ConsentRepo:                oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo,
+			RequestStore:               oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore,
+			CodeStore:                  oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore,
+			PARStore:                   oauth2.NewPostgresModule(rows.Isolated(t)).PARStore,
+			RefreshStore:               oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore,
+			McpResourceServerRepo:      oauth2.NewPostgresModule(rows.Isolated(t)).McpResourceServerRepo,
+			ClientAssertionReplayStore: oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore,
+			DpopReplayStore:            oauth2.NewPostgresModule(rows.Isolated(t)).DpopReplayStore,
+			AccessTokenDenylist:        oauth2.NewPostgresModule(rows.Isolated(t)).AccessTokenDenylist,
 			TokenIssuer:                signer,
 			TokenIntrospector:          signer,
 		},

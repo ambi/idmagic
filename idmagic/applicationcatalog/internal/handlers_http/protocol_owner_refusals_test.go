@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	"github.com/ambi/idmagic/idmagic/saml"
@@ -42,14 +44,19 @@ func TestCreateProtocolApplicationRefusesAnExistingKey(t *testing.T) {
 			name: "entra relying party",
 			seed: func(t *testing.T, _ func(map[string]any) string, _ saml.Module, rps wsfederation.Module) map[string]any {
 				t.Helper()
-				if err := rps.CreateMemoryEntra(context.Background(), tenantID, "m365-app", "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0"); err != nil {
+				now := time.Now().UTC()
+				if err := applications(t).RegisterMicrosoft365(t.Context(), &appdomain.Application{
+					TenantID: tenantID, ID: rows.ID(rows.ID("m365-app")), Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,
+					Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
+					Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: wsfeddomain.EntraRealm},
+				}, "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0", nil); err != nil {
 					t.Fatal(err)
 				}
 				return map[string]any{"name": "Fake Entra", "type": "wsfed", "wtrealm": wsfeddomain.EntraRealm, "reply_urls": []string{"https://attacker.example/reply"}}
 			},
 			unchanged: func(t *testing.T, _ saml.Module, rps wsfederation.Module) {
 				t.Helper()
-				rp, err := rps.RPRepo.FindEntra(context.Background(), tenantID, "m365-app")
+				rp, err := rps.RPRepo.FindEntra(context.Background(), tenantID, rows.ID("m365-app"))
 				if err != nil || rp == nil || rp.EntraProfile == nil || !slices.Equal(rp.ReplyURLs, []string{"https://login.microsoftonline.com/login.srf"}) {
 					t.Fatalf("entra relying party changed: %+v", rp)
 				}
@@ -123,8 +130,8 @@ func TestCreateProtocolApplicationRefusesAnExistingKey(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			sps := saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()}
-			rps := wsfederation.NewMemoryModule()
+			sps := samlModule(t)
+			rps := wsfedModule(t)
 			e, events, _ := newApplicationHandlerWithProtocolOwners(t, sps, rps)
 			csrf, cookie := appCSRF(t, e)
 			body := tc.seed(t, func(body map[string]any) string { return createApplication(t, e, csrf, cookie, body) }, sps, rps)
@@ -158,8 +165,8 @@ func TestCreateProtocolApplicationRefusesAKeyOverTheCeiling(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			sps := saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()}
-			rps := wsfederation.NewMemoryModule()
+			sps := samlModule(t)
+			rps := wsfedModule(t)
 			e, _, _ := newApplicationHandlerWithProtocolOwners(t, sps, rps)
 			csrf, cookie := appCSRF(t, e)
 
@@ -233,7 +240,7 @@ func TestUpdateProtocolConfigEmitsApplicationUpdated(t *testing.T) {
 				t.Fatalf("events=%v, want one ApplicationUpdated", events.types())
 			}
 			got := slices.Sorted(slices.Values(updates[0].ChangedFields))
-			if updates[0].ApplicationID != applicationID || updates[0].ActorUserID != "admin" || !slices.Equal(got, tc.want) {
+			if updates[0].ApplicationID != applicationID || updates[0].ActorUserID != rows.ID("admin") || !slices.Equal(got, tc.want) {
 				t.Fatalf("ApplicationUpdated=%+v, want application %s, actor admin, fields %v", updates[0], applicationID, tc.want)
 			}
 

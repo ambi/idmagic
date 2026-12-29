@@ -7,7 +7,8 @@ import (
 	"testing"
 	"time"
 
-	memory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
@@ -29,11 +30,11 @@ func TestExecuteTask_DisabledStopsEveryOperationBeforeCredentials(t *testing.T) 
 		for _, operation := range []provisioningdomain.ProvisioningOperation{provisioningdomain.OperationCreate, provisioningdomain.OperationUpdate, provisioningdomain.OperationDeactivate, provisioningdomain.OperationDelete, provisioningdomain.OperationMembershipAdd, provisioningdomain.OperationMembershipRemove} {
 			t.Run(string(sourceType)+"/"+string(operation), func(t *testing.T) {
 				ctx := t.Context()
-				deps, connections, tasks, _ := newExecuteTaskDeps(&fakeTargetClient{}, &fakeAttributeSource{exists: true})
+				deps, connections, tasks, _ := newExecuteTaskDeps(t, &fakeTargetClient{}, &fakeAttributeSource{exists: true})
 				task := setupConnectionAndTask(t, connections, tasks, operation)
 				if sourceType == provisioningdomain.SourceTypeGroup {
 					groupTask := *task
-					groupTask.ID, groupTask.SourceType = "group-task", sourceType
+					groupTask.ID, groupTask.SourceType = rows.ID("group-task"), sourceType
 					if _, err := tasks.Save(ctx, &groupTask); err != nil {
 						t.Fatal(err)
 					}
@@ -68,7 +69,7 @@ func TestExecuteTask_DisabledStopsEveryOperationBeforeCredentials(t *testing.T) 
 func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testing.T) {
 	ctx := t.Context()
 	connections := dispatcherConnections(t)
-	conn, err := connections.Find(ctx, testTenantID, "app-1")
+	conn, err := connections.Find(ctx, testTenantID, rows.ID("app-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,12 +77,13 @@ func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testin
 	if err := connections.Update(ctx, conn, nil); err != nil {
 		t.Fatal(err)
 	}
-	tasks := memory.NewProvisioningTaskRepository()
+	dispatcherConnections(t)
+	tasks := stores(t).TaskRepo
 	now := time.Now()
-	for i, id := range []string{"held-1", "held-2", "healthy"} {
-		connectionID := "app-1"
-		if id == "healthy" {
-			connectionID = "app-2"
+	for i, id := range []string{rows.ID("held-1"), rows.ID("held-2"), rows.ID("healthy")} {
+		connectionID := rows.ID("app-1")
+		if id == rows.ID("healthy") {
+			connectionID = rows.ID("app-2")
 		}
 		if _, err := tasks.Save(ctx, &provisioningdomain.ProvisioningTask{
 			ID: id, TenantID: testTenantID, ConnectionID: connectionID, SourceType: provisioningdomain.SourceTypeUser,
@@ -91,12 +93,12 @@ func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testin
 			t.Fatal(err)
 		}
 	}
-	enqueuer := &fakeEnqueuer{nextJob: "job-healthy"}
+	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-healthy")}
 	count, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: connections, TaskRepo: tasks, Enqueuer: enqueuer}, 1, now)
-	if err != nil || count != 1 || len(enqueuer.calls) != 1 || enqueuer.calls[0].taskID != "healthy" {
+	if err != nil || count != 1 || len(enqueuer.calls) != 1 || enqueuer.calls[0].taskID != rows.ID("healthy") {
 		t.Fatalf("count=%d calls=%v error=%v", count, enqueuer.calls, err)
 	}
-	for _, id := range []string{"held-1", "held-2"} {
+	for _, id := range []string{rows.ID("held-1"), rows.ID("held-2")} {
 		stored, err := tasks.Find(ctx, testTenantID, id)
 		if err != nil || stored.Status != provisioningdomain.TaskPending || stored.JobID != nil {
 			t.Fatalf("held=%+v error=%v", stored, err)
@@ -106,13 +108,13 @@ func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testin
 
 //spec:covers REQ-PROVISIONING-020: 無効化で保留するタスクをフル同期の完了として数えず、失敗数や成功失敗のイベントも変えない。
 func TestDisabledTaskDoesNotCompleteFullResync(t *testing.T) {
-	f := newFullResyncFixture(t, "user-1")
+	f := newFullResyncFixture(t, rows.ID("user-1"))
 	task := f.start()[0]
 	ctx := t.Context()
-	if attached, err := f.taskRepo.AttachJob(ctx, testTenantID, task.ID, "job-1", nil); err != nil || !attached {
+	if attached, err := f.taskRepo.AttachJob(ctx, testTenantID, task.ID, rows.ID("job-1"), nil); err != nil || !attached {
 		t.Fatalf("attach=%v error=%v", attached, err)
 	}
-	conn, err := f.admin.ConnectionRepo.Find(ctx, testTenantID, "app-1")
+	conn, err := f.admin.ConnectionRepo.Find(ctx, testTenantID, rows.ID("app-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,13 +128,13 @@ func TestDisabledTaskDoesNotCompleteFullResync(t *testing.T) {
 		t.Fatal(err)
 	}
 	stored, err := f.taskRepo.Find(ctx, testTenantID, task.ID)
-	if err != nil || stored.Status != provisioningdomain.TaskPending || stored.JobID == nil || *stored.JobID != "job-1" {
+	if err != nil || stored.Status != provisioningdomain.TaskPending || stored.JobID == nil || *stored.JobID != rows.ID("job-1") {
 		t.Fatalf("held=%+v error=%v", stored, err)
 	}
 	if len(f.completed()) != 0 || len(f.events) != before || f.client.createCalls != 0 || f.client.updateCalls != 0 {
 		t.Fatalf("events=%v client=%+v; want no completion or send", f.events, f.client)
 	}
-	conn, err = f.admin.ConnectionRepo.Find(ctx, testTenantID, "app-1")
+	conn, err = f.admin.ConnectionRepo.Find(ctx, testTenantID, rows.ID("app-1"))
 	if err != nil || conn.ConsecutiveFailureCount != 3 || !reflect.DeepEqual(conn.LastFullSyncAt, beforeFullSyncAt) {
 		t.Fatalf("connection=%+v error=%v", conn, err)
 	}
@@ -142,12 +144,12 @@ func TestDisabledTaskDoesNotCompleteFullResync(t *testing.T) {
 func TestDisabledTaskSuspensionSaveFailureIsReturned(t *testing.T) {
 	ctx := t.Context()
 	client := &fakeTargetClient{}
-	deps, connections, tasks := newJobHandlerDeps(client, &fakeAttributeSource{exists: true})
+	deps, connections, tasks := newJobHandlerDeps(t, client, &fakeAttributeSource{exists: true})
 	task := setupConnectionAndTask(t, connections, tasks, provisioningdomain.OperationDelete)
 	if err := tasks.UpdateStatus(ctx, testTenantID, task.ID, provisioningdomain.TaskPending, nil); err != nil {
 		t.Fatal(err)
 	}
-	if attached, err := tasks.AttachJob(ctx, testTenantID, task.ID, "job-1", nil); err != nil || !attached {
+	if attached, err := tasks.AttachJob(ctx, testTenantID, task.ID, rows.ID("job-1"), nil); err != nil || !attached {
 		t.Fatalf("attach=%v error=%v", attached, err)
 	}
 	conn, err := connections.Find(ctx, testTenantID, task.ConnectionID)

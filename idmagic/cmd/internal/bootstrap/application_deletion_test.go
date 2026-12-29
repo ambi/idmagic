@@ -20,7 +20,7 @@ import (
 //spec:covers REQ-APPLICATION-018: 本番の PostgreSQL 組み立てが所有者の削除と同一 Tx の使用量を接続する。
 func TestAssembledPostgresApplicationDeletion(t *testing.T) {
 	db := pgtest.Require(t)
-	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
+	settings := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })
 	config := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {
@@ -55,7 +55,7 @@ func TestAssembledPostgresApplicationDeletion(t *testing.T) {
 //spec:covers REQ-OAUTH2-118, REQ-APPLICATION-018: PostgreSQL は URL のクライアントの同意、トークンとセッションを保存し、アプリケーションの削除で消す。
 func TestAssembledPostgresCIMDApplicationDeletion(t *testing.T) {
 	db := pgtest.Require(t)
-	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
+	settings := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })
 	config := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {

@@ -4,7 +4,6 @@ x-runtime: &runtime
   image: ${IDMAGIC_IMAGE:?Set a digest-pinned backend image}
   restart: unless-stopped
   environment: &environment
-    PERSISTENCE: postgres
     DATABASE_URL: postgres://idmagic:${POSTGRES_PASSWORD:?Set a URL-safe random password}@postgres:5432/idmagic?sslmode=disable
     ISSUER: https://${PUBLIC_HOST:?Set the public hostname}
     WEBAUTHN_RP_ID: ${PUBLIC_HOST}

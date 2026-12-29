@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 )
 
@@ -27,7 +29,7 @@ func createAndAssignWeblink(t *testing.T, e *echo.Echo, csrf string, cookie *htt
 	}
 	assign := adminJSON(t, e, http.MethodPost,
 		"/api/admin/v1/applications/"+created.Application.ID+"/assignments",
-		csrf, cookie, map[string]any{"subject_type": "user", "subject_id": "admin"})
+		csrf, cookie, map[string]any{"subject_type": "user", "subject_id": rows.ID("admin")})
 	if assign.Code != http.StatusCreated {
 		t.Fatalf("assign %s status=%d body=%s", name, assign.Code, assign.Body.String())
 	}
@@ -96,7 +98,7 @@ func TestAccountApplicationReorderAndDefaultSort(t *testing.T) {
 
 	// GET order が保存済み順を返す。
 	getOrder := httptest.NewRequest(http.MethodGet, "/realms/default/api/account/v1/applications/order", http.NoBody)
-	getOrder.Header.Set("X-Demo-Sub", "admin")
+	getOrder.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, getOrder)
 	if rec.Code != http.StatusOK {

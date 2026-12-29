@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -26,7 +28,7 @@ func seedAudit(t *testing.T, m audit.Module, id, eventType string, at time.Time,
 	}
 	payload["tenantId"] = tenancydomain.DefaultTenantID
 	if err := m.AuditEventRepo.Append(testing_tenant.Default(context.Background()), &auditports.AuditEventRecord{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, Type: eventType, OccurredAt: at, Payload: payload,
+		ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, Type: eventType, OccurredAt: at, Payload: payload,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -48,12 +50,12 @@ func remainingAuditIDs(t *testing.T, m audit.Module) map[string]bool {
 func assertRetention(t *testing.T, got map[string]bool, kept, gone []string) {
 	t.Helper()
 	for _, id := range kept {
-		if !got[id] {
+		if !got[rows.ID(id)] {
 			t.Errorf("%s は保持期間の内側なので残っていなければならない", id)
 		}
 	}
 	for _, id := range gone {
-		if got[id] {
+		if got[rows.ID(id)] {
 			t.Errorf("%s は保持期間の外側なので消えていなければならない", id)
 		}
 	}
@@ -63,7 +65,7 @@ func assertRetention(t *testing.T, got map[string]bool, kept, gone []string) {
 func TestRetentionSweepAppliesThePeriodOfEachEventType(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	m := audit.NewMemoryModule(0)
+	m := audit.NewPostgresModule(rows.Isolated(t))
 
 	periods := []struct {
 		name string
@@ -104,13 +106,13 @@ func TestRetentionSweepKeepsFailureUsernamePlaintext(t *testing.T) {
 	// AuthenticationFailed.username は redact されず、失敗の保持期間の間そのまま残る。
 	ctx := testing_tenant.Default(context.Background())
 	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
-	m := audit.NewMemoryModule(0)
+	m := audit.NewPostgresModule(rows.Isolated(t))
 	seedAudit(t, m, "fail-8", (&authdomain.AuthenticationFailed{}).EventType(), daysAgo(now, 8), map[string]any{"username": "alice"})
 
 	if _, err := m.PurgeExpiredEvents(ctx, now); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := m.AuditEventRepo.FindByID(ctx, "fail-8")
+	got, _ := m.AuditEventRepo.FindByID(ctx, rows.ID("fail-8"))
 	if got == nil {
 		t.Fatal("fail-8 should survive the 30-day failure period at day 8")
 	}
@@ -130,7 +132,7 @@ func TestRetentionSweepKeepsFailureUsernamePlaintext(t *testing.T) {
 func TestRetentionKeepsSecurityAndAuthorizationRecordsWithinTheDefinedPeriod(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 9, 8, 12, 0, 0, 0, time.UTC)
-	m := audit.NewMemoryModule(0)
+	m := audit.NewPostgresModule(rows.Isolated(t))
 
 	securityType := (&authdomain.AuthenticationFailed{}).EventType()
 	authorizationType := (&oauthdomain.ConsentRevokedEvent{}).EventType()

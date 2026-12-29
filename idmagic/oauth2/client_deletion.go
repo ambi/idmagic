@@ -24,15 +24,8 @@ type PostgresClientDeletionParticipants struct {
 }
 
 // clientDeletionWiring は、組み立て地点が選んだ単独の削除の参加者である。
-// メモリ実行の保存先は組み立ての後に差し替わり得るので、削除の操作は使うときの Module から作る。
 type clientDeletionWiring struct {
 	postgres *postgresClientDeletion
-	memory   *memoryClientDeletionParticipants
-}
-
-type memoryClientDeletionParticipants struct {
-	deleteBindings func(ctx context.Context, tenantID, clientID string) error
-	quota          tenantports.QuotaRepository
 }
 
 // WithPostgresClientDeletion は、単独のクライアントの削除を一つの PostgreSQL の Tx で確定する Module を返す。
@@ -41,23 +34,11 @@ func (m Module) WithPostgresClientDeletion(db postgres.DB, participants Postgres
 	return m
 }
 
-// WithMemoryClientDeletion は、メモリ実行の単独のクライアントの削除を組み立てた Module を返す。
-// deleteBindings と quota が nil なら、その参加者を省く。
-func (m Module) WithMemoryClientDeletion(
-	deleteBindings func(ctx context.Context, tenantID, clientID string) error, quota tenantports.QuotaRepository,
-) Module {
-	m.clientDeletion = clientDeletionWiring{memory: &memoryClientDeletionParticipants{deleteBindings: deleteBindings, quota: quota}}
-	return m
-}
-
 // StandaloneClientDeletion は、管理 API が使う単独のクライアントの削除を返す。
 // 組み立て地点が参加者を設定していなければ nil を返し、管理 API の削除は失敗する。
 func (m Module) StandaloneClientDeletion() clientports.ClientDeletion {
-	switch {
-	case m.clientDeletion.postgres != nil:
+	if m.clientDeletion.postgres != nil {
 		return *m.clientDeletion.postgres
-	case m.clientDeletion.memory != nil:
-		return memoryClientDeletion{module: m, participants: *m.clientDeletion.memory}
 	}
 	return nil
 }
@@ -110,48 +91,6 @@ func (d postgresClientDeletion) DeleteStandalone(ctx context.Context, tenantID, 
 		return err
 	}
 	return tx.Commit(ctx)
-}
-
-// memoryClientDeletion は、保存先が検証の後に失敗しないメモリ実行で、PostgreSQL と同じ参加者を同じ順に消す。
-type memoryClientDeletion struct {
-	module       Module
-	participants memoryClientDeletionParticipants
-}
-
-func (d memoryClientDeletion) DeleteStandalone(ctx context.Context, tenantID, clientID string, checks ...func(*oauthdomain.OAuth2Client) error) error {
-	var consents int
-	_, err := d.module.ClientRepo.Update(ctx, tenantID, clientID, func(client *oauthdomain.OAuth2Client) (*oauthdomain.OAuth2Client, error) {
-		if client == nil {
-			return nil, clientports.ErrCatalogClientNotFound
-		}
-		if err := clientports.StandaloneDeletionRefusal(client.FirstParty, client.ApplicationID != ""); err != nil {
-			return nil, err
-		}
-		for _, check := range checks {
-			if err := check(client); err != nil {
-				return nil, err
-			}
-		}
-		// メモリの参加者だけを、ルートの排他を保ったまま消す。通知は確定後のユースケースへ残す。
-		var err error
-		consents, err = d.module.deleteApplicationClientState(ctx, tenantID, clientID)
-		if err != nil {
-			return nil, err
-		}
-		if d.participants.deleteBindings != nil {
-			if err := d.participants.deleteBindings(ctx, tenantID, clientID); err != nil {
-				return nil, err
-			}
-		}
-		return nil, nil //nolint:nilnil // nil の変更結果は排他したクライアントの削除を表す。
-	})
-	if err != nil {
-		return err
-	}
-	if d.participants.quota == nil {
-		return nil
-	}
-	return releaseStandaloneClientQuota(ctx, d.participants.quota, tenantID, consents)
 }
 
 func releaseStandaloneClientQuota(ctx context.Context, quota tenantports.QuotaRepository, tenantID string, consents int) error {

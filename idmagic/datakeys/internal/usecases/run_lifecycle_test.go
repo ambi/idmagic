@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
@@ -84,18 +86,18 @@ func TestRunTenantDataKeyLifecycleBeforeCadenceRecoversOnlyPendingMigrators(t *t
 	deps.Migrators.Register("pending", lifecycleMigrator{pending: 1})
 	deps.Migrators.Register("clean", lifecycleMigrator{})
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := BootstrapTenantDataKey(t.Context(), deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(t.Context(), deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
 
-	if err := RunTenantDataKeyLifecycle(t.Context(), deps, "tenant-a", now.Add(lifecycleCadence-time.Second), lifecycleCadence); err != nil {
+	if err := RunTenantDataKeyLifecycle(t.Context(), deps, rows.ID("tenant-a"), now.Add(lifecycleCadence-time.Second), lifecycleCadence); err != nil {
 		t.Fatal(err)
 	}
 
-	if got := lifecycleActiveVersion(t, deps, "tenant-a"); got != 1 {
+	if got := lifecycleActiveVersion(t, deps, rows.ID("tenant-a")); got != 1 {
 		t.Fatalf("active version = %d, want 1", got)
 	}
-	want := ReencryptionDedupKey("tenant-a", "pending")
+	want := ReencryptionDedupKey(rows.ID("tenant-a"), "pending")
 	if len(jobs.enqueued) != 1 || jobs.enqueued[0] != want {
 		t.Fatalf("enqueued = %v, want only %q", jobs.enqueued, want)
 	}
@@ -105,13 +107,13 @@ func TestRunTenantDataKeyLifecycleBeforeCadenceRecoversOnlyPendingMigrators(t *t
 func TestRunTenantDataKeyLifecycleRotatesAtCadence(t *testing.T) {
 	deps := newTestDeps(t)
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := BootstrapTenantDataKey(t.Context(), deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(t.Context(), deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := RunTenantDataKeyLifecycle(t.Context(), deps, "tenant-a", now.Add(lifecycleCadence), lifecycleCadence); err != nil {
+	if err := RunTenantDataKeyLifecycle(t.Context(), deps, rows.ID("tenant-a"), now.Add(lifecycleCadence), lifecycleCadence); err != nil {
 		t.Fatal(err)
 	}
-	if got := lifecycleActiveVersion(t, deps, "tenant-a"); got != 2 {
+	if got := lifecycleActiveVersion(t, deps, rows.ID("tenant-a")); got != 2 {
 		t.Fatalf("active version = %d, want 2", got)
 	}
 }
@@ -119,10 +121,10 @@ func TestRunTenantDataKeyLifecycleRotatesAtCadence(t *testing.T) {
 //spec:covers REQ-DATAKEYS-007: DEK を持たないテナントには DEK を作らず、失敗にもしない。
 func TestRunTenantDataKeyLifecycleSkipsTenantWithoutDataKey(t *testing.T) {
 	deps := newTestDeps(t)
-	if err := RunTenantDataKeyLifecycle(t.Context(), deps, "tenant-a", time.Now().UTC(), lifecycleCadence); err != nil {
+	if err := RunTenantDataKeyLifecycle(t.Context(), deps, rows.ID("tenant-a"), time.Now().UTC(), lifecycleCadence); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := deps.Repository.FindActive(t.Context(), "tenant-a"); !errors.Is(err, datakeysdomain.ErrNoActiveDataKey) {
+	if _, err := deps.Repository.FindActive(t.Context(), rows.ID("tenant-a")); !errors.Is(err, datakeysdomain.ErrNoActiveDataKey) {
 		t.Fatalf("FindActive error = %v, want ErrNoActiveDataKey", err)
 	}
 }
@@ -134,10 +136,10 @@ func TestRunTenantDataKeyLifecycleReportsPendingCountFailure(t *testing.T) {
 	deps.Migrators.Register("broken", lifecycleMigrator{pendingErr: pendingErr})
 	deps.Jobs = &lifecycleJobs{}
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := BootstrapTenantDataKey(t.Context(), deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(t.Context(), deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := RunTenantDataKeyLifecycle(t.Context(), deps, "tenant-a", now, lifecycleCadence); !errors.Is(err, pendingErr) {
+	if err := RunTenantDataKeyLifecycle(t.Context(), deps, rows.ID("tenant-a"), now, lifecycleCadence); !errors.Is(err, pendingErr) {
 		t.Fatalf("error = %v, want %v", err, pendingErr)
 	}
 }
@@ -149,10 +151,10 @@ func TestRunTenantDataKeyLifecycleToleratesEnqueueFailure(t *testing.T) {
 	deps.Migrators.Register("pending", lifecycleMigrator{pending: 1})
 	deps.Jobs = &lifecycleJobs{err: errors.New("over quota")}
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	if _, err := BootstrapTenantDataKey(t.Context(), deps, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(t.Context(), deps, rows.ID("tenant-a"), now); err != nil {
 		t.Fatal(err)
 	}
-	if err := RunTenantDataKeyLifecycle(t.Context(), deps, "tenant-a", now, lifecycleCadence); err != nil {
+	if err := RunTenantDataKeyLifecycle(t.Context(), deps, rows.ID("tenant-a"), now, lifecycleCadence); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -9,7 +9,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
-	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/github_repository"
 	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/handlers_http"
@@ -20,15 +19,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/labstack/echo/v5"
 )
-
-func NewMemoryModule() Module {
-	return Module{
-		TrustBundleRepo: db_memory.NewWorkloadTrustBundleRepository(), BindingRepo: db_memory.NewAgentWorkloadBindingRepository(),
-		WAGRepo:       db_memory.NewWAGRepository(),
-		WAGRemoteKeys: newWAGRemoteKeys(),
-		jwksFallback:  newJWKSFallbackMetrics(),
-	}
-}
 
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{

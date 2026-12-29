@@ -2,12 +2,11 @@
 
 ## Rule: REQ-DATAKEYS-011 プロセスはマスター鍵の提供元の明示を要する
 
-### Example: EX-DATAKEYS-011-01 DEK を永続化しない構成でも提供元が要る
+### Example: EX-DATAKEYS-011-01 どの起動にも提供元が要る
 
-- Given `PERSISTENCE` が `memory` または `postgres` で、`KEY_PROVIDER` は指定してある
-- And `DATA_KEY_PROVIDER` を指定していない
+- Given `KEY_PROVIDER` は指定してあり、`DATA_KEY_PROVIDER` は指定していない
 - When プロセスを起動する
-- Then どちらの `PERSISTENCE` でも、`DATA_KEY_PROVIDER` を名指す設定エラーで起動が拒否される
+- Then `DATA_KEY_PROVIDER` を名指す設定エラーで起動が拒否される
 - Then マスター鍵も DEK も作られない
 
 ## Rule: REQ-DATAKEYS-012 同じ鍵ファイルを読むプロセスは互いにラップした DEK をアンラップする

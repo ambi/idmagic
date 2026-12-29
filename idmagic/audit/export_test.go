@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	auditdomain "github.com/ambi/idmagic/idmagic/audit/domain"
 	auditusecases "github.com/ambi/idmagic/idmagic/audit/internal/usecases"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
@@ -36,18 +38,19 @@ type exportFixture struct {
 
 func newExportFixture(tb testing.TB, count int) *exportFixture {
 	tb.Helper()
-	f := &exportFixture{module: NewMemoryModule(count + 100), now: time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC)}
-	repo := jobs.NewJobRepository()
+	db := rows.Isolated(tb)
+	f := &exportFixture{module: NewPostgresModule(db), now: time.Date(2026, 10, 25, 0, 0, 0, 0, time.UTC)}
+	repo := jobs.NewPostgresModule(db).Repo
 	emit := func(event spec.DomainEvent) { f.events = append(f.events, event) }
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewQuotaRepository(db)
 	activeJobs := 100
-	if err := quotas.SetQuota(context.Background(), "a", &tenancydomain.TenantQuota{ActiveJobs: &activeJobs}); err != nil {
+	if err := quotas.SetQuota(context.Background(), tenantA, &tenancydomain.TenantQuota{ActiveJobs: &activeJobs}); err != nil {
 		tb.Fatal(err)
 	}
 	f.quotas = quotas
 	f.deps = ExportDeps{Events: f.module.AuditEventRepo, Artifacts: f.module.ExportArtifacts, Jobs: repo, Enqueuer: jobs.NewEnqueuer(repo, quotas, emit), Canceler: jobs.NewCanceler(repo, quotas, emit), Codec: f.module.ExportCodec, Emit: emit, Now: func() time.Time { return f.now }}
 	for i := range count {
-		if err := f.deps.Events.Append(context.Background(), &auditports.AuditEventRecord{ID: fmt.Sprintf("%08d", i), TenantID: "a", Type: "UserAuthenticated", OccurredAt: f.now.Add(-time.Minute), Payload: map[string]any{"userId": "alice"}}); err != nil {
+		if err := f.deps.Events.Append(context.Background(), &auditports.AuditEventRecord{ID: exportEventID(i), TenantID: tenantA, Type: "UserAuthenticated", OccurredAt: f.now.Add(-time.Minute), Payload: map[string]any{"userId": rows.ID("alice")}}); err != nil {
 			tb.Fatal(err)
 		}
 	}
@@ -56,7 +59,7 @@ func newExportFixture(tb testing.TB, count int) *exportFixture {
 
 func (f *exportFixture) start(tb testing.TB, policy auditdomain.ExportPolicy) *jobsdomain.Job {
 	tb.Helper()
-	view, err := StartExport(context.Background(), f.deps, auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: "a"}, RequestedBy: "owner", Format: "json", Policy: policy})
+	view, err := StartExport(context.Background(), f.deps, auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: tenantA}, RequestedBy: "owner", Format: "json", Policy: policy})
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -99,7 +102,7 @@ func TestAuditExportCompletesAllPages(t *testing.T) {
 				t.Fatalf("params=%+v job=%+v", params, job)
 			}
 			meta := f.complete(t, job)
-			scope := ExportScope{TenantID: "a", RequestedBy: "owner"}
+			scope := ExportScope{TenantID: tenantA, RequestedBy: "owner"}
 			reader, got, err := DownloadExport(context.Background(), f.deps, scope, job.ID)
 			if err != nil {
 				t.Fatal(err)
@@ -122,7 +125,7 @@ func TestAuditExportCompletesAllPages(t *testing.T) {
 				t.Fatalf("events=%d metadata=%+v", len(body.Events), meta)
 			}
 			for i, event := range body.Events {
-				if event.ID != fmt.Sprintf("%08d", count-1-i) || event.Tenant != "a" {
+				if event.ID != exportEventID(count-1-i) || event.Tenant != tenantA {
 					t.Fatalf("event[%d]=%+v", i, event)
 				}
 			}
@@ -158,7 +161,7 @@ func TestAuditExportLimitsAndFailurePublication(t *testing.T) {
 	}
 	f := newExportFixture(t, 2)
 	var encoded bytes.Buffer
-	p := auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: "a"}, Policy: policy}
+	p := auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: tenantA}, Policy: policy}
 	if _, err := auditusecases.StreamExport(context.Background(), f.deps, p, &encoded, nil, false); err != nil {
 		t.Fatal(err)
 	}
@@ -185,7 +188,7 @@ func TestAuditExportLimitsAndFailurePublication(t *testing.T) {
 
 func assertNoExport(t *testing.T, f *exportFixture, id string) {
 	t.Helper()
-	reader, _, err := f.deps.Artifacts.Open(context.Background(), "a", id)
+	reader, _, err := f.deps.Artifacts.Open(context.Background(), tenantA, id)
 	if reader != nil {
 		reader.Close()
 	}
@@ -247,10 +250,10 @@ func TestAuditExportCancellationReleasesTheActiveJobsQuota(t *testing.T) {
 	job := f.start(t, auditdomain.DefaultExportPolicy())
 	// 拒否が枠を変えないことを、0 で止まる減算と区別するために、もう一件の枠を残す。
 	f.start(t, auditdomain.DefaultExportPolicy())
-	scope := ExportScope{TenantID: "a", RequestedBy: "owner"}
+	scope := ExportScope{TenantID: tenantA, RequestedBy: "owner"}
 	assertActiveJobs := func(want int) {
 		t.Helper()
-		usage, err := f.quotas.GetUsage(context.Background(), "a")
+		usage, err := f.quotas.GetUsage(context.Background(), tenantA)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -295,12 +298,12 @@ func (*failingArtifacts) Write(context.Context, string, string, func(io.Writer) 
 func TestAuditExportDownloadScopeAndExpiry(t *testing.T) {
 	f := newExportFixture(t, 1)
 	job := f.start(t, auditdomain.DefaultExportPolicy())
-	scope := ExportScope{TenantID: "a", RequestedBy: "owner"}
+	scope := ExportScope{TenantID: tenantA, RequestedBy: "owner"}
 	if _, _, err := DownloadExport(context.Background(), f.deps, scope, job.ID); !errors.Is(err, auditusecases.ErrExportUnavailable) {
 		t.Fatal(err)
 	}
 	meta := f.complete(t, job)
-	for _, wrong := range []ExportScope{{TenantID: "b", RequestedBy: "owner"}, {TenantID: "a", RequestedBy: "another"}, {TenantID: "a", RequestedBy: "owner", System: true}} {
+	for _, wrong := range []ExportScope{{TenantID: tenantB, RequestedBy: "owner"}, {TenantID: tenantA, RequestedBy: "another"}, {TenantID: tenantA, RequestedBy: "owner", System: true}} {
 		if _, _, err := DownloadExport(context.Background(), f.deps, wrong, job.ID); !errors.Is(err, auditusecases.ErrExportNotFound) {
 			t.Fatalf("scope=%+v err=%v", wrong, err)
 		}
@@ -323,7 +326,7 @@ func TestAuditExportDownloadScopeAndExpiry(t *testing.T) {
 	if err := f.module.PurgeExpiredExports(context.Background(), f.deps.Jobs, f.now, f.deps.Emit); err != nil {
 		t.Fatal(err)
 	}
-	usage, err := f.module.ExportUsage(context.Background(), "a")
+	usage, err := f.module.ExportUsage(context.Background(), tenantA)
 	if err != nil || usage != 0 {
 		t.Fatalf("usage=%d err=%v", usage, err)
 	}
@@ -340,7 +343,7 @@ func TestAuditExportDownloadScopeAndExpiry(t *testing.T) {
 		if err := json.Unmarshal(wire, &payload); err != nil {
 			t.Fatal(err)
 		}
-		if payload["tenantId"] != "a" || payload["exportId"] != job.ID ||
+		if payload["tenantId"] != tenantA || payload["exportId"] != job.ID ||
 			payload["actorUserId"] != "owner" || payload["scope"] != "tenant" ||
 			payload["occurredAt"] != event.OccurredAt().UTC().Format(time.RFC3339Nano) {
 			t.Fatalf("event payload = %s", wire)
@@ -394,15 +397,15 @@ func TestAuditExportRequestsDoNotWaitForWorker(t *testing.T) {
 	deps.Enqueuer = jobs.NewEnqueuer(deps.Jobs, f.quotas, deps.Emit)
 	deps.Canceler = jobs.NewCanceler(deps.Jobs, f.quotas, deps.Emit)
 	for range 20 {
-		view, err := StartExport(ctx, deps, auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: "a"}, RequestedBy: "owner", Format: "json", Policy: auditdomain.DefaultExportPolicy()})
+		view, err := StartExport(ctx, deps, auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: tenantA}, RequestedBy: "owner", Format: "json", Policy: auditdomain.DefaultExportPolicy()})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := GetExport(ctx, deps, ExportScope{TenantID: "a", RequestedBy: "owner"}, view.ID); err != nil {
+		if _, err := GetExport(ctx, deps, ExportScope{TenantID: tenantA, RequestedBy: "owner"}, view.ID); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := auditusecases.CancelExport(ctx, deps, ExportScope{TenantID: "a", RequestedBy: "owner"}, job.ID); err != nil {
+	if _, err := auditusecases.CancelExport(ctx, deps, ExportScope{TenantID: tenantA, RequestedBy: "owner"}, job.ID); err != nil {
 		t.Fatal(err)
 	}
 	// 解放後に取消しを確認して終了する。
@@ -420,10 +423,10 @@ func BenchmarkAuditExportRequest(b *testing.B) {
 			b.ResetTimer()
 			for b.Loop() {
 				deps := f.deps
-				deps.Jobs = jobs.NewJobRepository()
+				deps.Jobs = jobs.NewPostgresModule(rows.Isolated(b)).Repo
 				deps.Emit = func(spec.DomainEvent) {}
-				deps.Enqueuer = jobs.NewEnqueuer(deps.Jobs, tenancy.NewMemoryModule().QuotaRepo, deps.Emit)
-				if _, err := StartExport(context.Background(), deps, auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: "a"}, RequestedBy: "owner", Format: "json", Policy: auditdomain.DefaultExportPolicy()}); err != nil {
+				deps.Enqueuer = jobs.NewEnqueuer(deps.Jobs, tenancy.NewQuotaRepository(rows.Isolated(b)), deps.Emit)
+				if _, err := StartExport(context.Background(), deps, auditports.ExportParams{Query: auditports.AuditEventQuery{TenantID: tenantA}, RequestedBy: "owner", Format: "json", Policy: auditdomain.DefaultExportPolicy()}); err != nil {
 					b.Fatal(err)
 				}
 			}

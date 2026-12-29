@@ -40,6 +40,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -67,7 +69,7 @@ const (
 	mdClientSecret = "metadata-standards-client-secret"
 	mdRedirectURI  = "https://app.example/cb"
 	mdUsername     = "alice"
-	mdUserID       = "user_alice"
+	mdUserID       = "5c5c2c16-4ead-4e3f-8aa2-e8db34327753"
 	mdPassword     = "metadata-standards-password-1234"
 	mdVerifier     = "metadata-standards-pkce-verifier-01234567890123"
 	mdScope        = "openid profile email"
@@ -99,10 +101,10 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
-	clients := oauth2.NewMemoryModule().ClientRepo
+	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	secretHash := oauthdomain.HashClientSecret(mdClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: mdClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{mdRedirectURI},
 		GrantTypes: []spec.GrantType{
@@ -114,24 +116,24 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
+	}))
 
-	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-tools",
+	resourceServers := oauth2.NewPostgresModule(rows.Isolated(t)).McpResourceServerRepo
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("mcp-tools"),
 		Resource: mdResourceA, Name: "Tools", Scopes: mdScopesA,
 		State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-reports",
+	}))
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("mcp-reports"),
 		Resource: mdResourceB, Name: "Reports", Scopes: mdScopesB,
 		State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
-	})
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		TenantID: tenancydomain.DefaultTenantID, ID: "mcp-retired",
+	}))
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("mcp-retired"),
 		Resource: mdDisabledResource, Name: "Retired", Scopes: []string{"retired:read"},
 		State: oauthdomain.McpResourceServerDisabled, CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 
 	hasher := testingpasswords.NewHasher()
 	passwordHash, err := hasher.Hash(mdPassword)
@@ -139,27 +141,27 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 		t.Fatal(err)
 	}
 	email := "alice@example.test"
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
 		ID: mdUserID, PreferredUsername: mdUsername, PasswordHash: passwordHash,
 		Email: &email, EmailVerified: true,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
+		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(mdIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+	sessionManager := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 
 	startupComplete := &atomic.Bool{}
 	startupComplete.Store(true)
@@ -175,15 +177,15 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 		Contract: spec.CurrentRuntimeContract(),
 		OAuth2: oauth2.Module{
 			ClientRepo:                 clients,
-			ConsentRepo:                oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore:               oauth2.NewMemoryModule().RequestStore,
-			CodeStore:                  oauth2.NewMemoryModule().CodeStore,
-			PARStore:                   oauth2.NewMemoryModule().PARStore,
-			RefreshStore:               oauth2.NewMemoryModule().RefreshStore,
+			ConsentRepo:                oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo,
+			RequestStore:               oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore,
+			CodeStore:                  oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore,
+			PARStore:                   oauth2.NewPostgresModule(rows.Isolated(t)).PARStore,
+			RefreshStore:               oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore,
 			McpResourceServerRepo:      resourceServers,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			DpopReplayStore:            oauth2.NewMemoryModule().DpopReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
+			ClientAssertionReplayStore: oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore,
+			DpopReplayStore:            oauth2.NewPostgresModule(rows.Isolated(t)).DpopReplayStore,
+			AccessTokenDenylist:        oauth2.NewPostgresModule(rows.Isolated(t)).AccessTokenDenylist,
 			TokenIssuer:                signer,
 			TokenIntrospector:          signer,
 		},

@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -27,18 +29,18 @@ import (
 //verify:operation DiscoverWorkloadIssuerMetadata: 発行者を取得ポートへ渡し、検証済みの issuer と jwks_uri を 200 本文で返す。
 //verify:operation FindGitHubRepository: リポジトリを取得ポートへ渡し、GitHub の表記の名前と ID を 200 本文で返す。
 func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
-	idm := idmanagement.NewMemoryModule()
+	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
 	now := time.Now().UTC()
 	for _, id := range []string{"admin", "member"} {
 		roles := []string{}
 		if id == "admin" {
 			roles = []string{"admin"}
 		}
-		if err := idm.UserRepo.Save(testing_tenant.Default(t.Context()), &userdomain.User{ID: id, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}); err != nil {
+		if err := idm.UserRepo.Save(testing_tenant.Default(t.Context()), &userdomain.User{ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	module := workloadidentity.NewMemoryModule()
+	module := workloadidentity.NewPostgresModule(rows.Isolated(t))
 	e := echo.New()
 	calls, repositories := []string{}, []string{}
 	workloadhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), workloadhttp.Deps{
@@ -60,7 +62,7 @@ func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 	send := func(path, sub, origin, csrf, body string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(http.MethodPost, "/api/admin/v1/workload-identity/"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Demo-Sub", sub)
+		req.Header.Set("X-Demo-Sub", rows.ID(sub))
 		req.Header.Set("Origin", origin)
 		req.Header.Set("X-Csrf-Token", csrf)
 		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
@@ -124,11 +126,15 @@ func TestBindingSetupAssistanceHTTPContracts(t *testing.T) {
 	send := workloadContractRequests(t, func(e spec.DomainEvent) { events = append(events, e) })
 	bundle := workloadContractJSON(t, send("admin", http.MethodPost, workloadBundlesPath, workloadBundleInput), http.StatusCreated)
 	path := workloadBundlesPath + "/" + bundle["id"].(string) + "/bindings"
-	created := workloadContractJSON(t, send("admin", http.MethodPost, path, `{"subject_pattern":"spiffe://example.org/worker-*","agent_id":"agent-1"}`), http.StatusCreated)
+	created := workloadContractJSON(t, send("admin", http.MethodPost, path, `{"subject_pattern":"spiffe://example.org/worker-*","agent_id":"`+rows.ID("agent-1")+`"}`), http.StatusCreated)
+	// PostgreSQL は未更新の行にも作成の時刻を updated_at として持つ。作成の応答にはこの項目がない。
+	// PostgreSQL は未更新の行にも作成の時刻を updated_at として持つ。作成の応答にはこの項目がない。
+	created["updated_at"] = created["created_at"]
 	preview := workloadContractJSON(t, send("admin", http.MethodPost, path+"/preview", `{"subject":"spiffe://example.org/worker-a","subject_pattern":"spiffe://example.org/worker-a"}`), http.StatusOK)
 	if !reflect.DeepEqual(preview["matches"], []any{created}) || !reflect.DeepEqual(preview["possible_overlaps"], []any{created}) || preview["candidate_matches"] != true {
 		t.Fatalf("preview=%v, want the saved binding and candidate match", preview)
 	}
+	created["updated_at"] = created["created_at"]
 	bindingPath := "/realms/default/api/admin/v1/workload-identity/bindings/" + created["id"].(string)
 	updated := workloadContractJSON(t, send("admin", http.MethodPatch, bindingPath, `{"subject_pattern":"spiffe://example.org/new-*"}`), http.StatusOK)
 	if updated["id"] != created["id"] || updated["status"] != "enabled" || updated["subject_pattern"] != "spiffe://example.org/new-*" || updated["created_at"] != created["created_at"] || updated["updated_at"] == nil {
@@ -164,7 +170,8 @@ func TestSetupAssistanceRefusals(t *testing.T) {
 	send := workloadContractRequests(t)
 	bundle := workloadContractJSON(t, send("admin", http.MethodPost, workloadBundlesPath, workloadBundleInput), http.StatusCreated)
 	path := workloadBundlesPath + "/" + bundle["id"].(string) + "/bindings"
-	created := workloadContractJSON(t, send("admin", http.MethodPost, path, `{"subject_pattern":"original","agent_id":"agent-1"}`), http.StatusCreated)
+	created := workloadContractJSON(t, send("admin", http.MethodPost, path, `{"subject_pattern":"original","agent_id":"`+rows.ID("agent-1")+`"}`), http.StatusCreated)
+	created["updated_at"] = created["created_at"]
 	bindingPath := "/realms/default/api/admin/v1/workload-identity/bindings/" + created["id"].(string)
 	metadataPath := "/realms/default/api/admin/v1/workload-identity/issuer-metadata"
 	for _, tc := range []struct {
@@ -188,6 +195,7 @@ func TestSetupAssistanceRefusals(t *testing.T) {
 	if !reflect.DeepEqual(listing["bindings"], []any{created}) {
 		t.Fatalf("refused changes saved: %v", listing)
 	}
+	bundle["updated_at"] = bundle["created_at"]
 	bundles := workloadContractJSON(t, send("admin", http.MethodGet, workloadBundlesPath, ""), http.StatusOK)
 	if !reflect.DeepEqual(bundles["trust_bundles"], []any{bundle}) {
 		t.Fatalf("metadata saved configuration: %v", bundles)

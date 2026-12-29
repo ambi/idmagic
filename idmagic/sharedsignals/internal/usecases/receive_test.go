@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 
@@ -13,7 +15,6 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
-	ssmemory "github.com/ambi/idmagic/idmagic/sharedsignals/internal/db_memory"
 	ssusecases "github.com/ambi/idmagic/idmagic/sharedsignals/internal/usecases"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -43,10 +44,10 @@ func validAgentEvent(jti, tenantID, agentID string) *ssports.VerifiedSecurityEve
 
 type receiveTestDeps struct {
 	deps         ssusecases.ReceiveDeps
-	streamRepo   *ssmemory.SsfStreamRepository
-	configRepo   *ssmemory.SsfReceiverConfigRepository
-	receivedRepo *ssmemory.ReceivedSecurityEventRepository
-	epochRepo    *ssmemory.AgentRevocationEpochRepository
+	streamRepo   ssports.SsfStreamRepository
+	configRepo   ssports.SsfReceiverConfigRepository
+	receivedRepo ssports.ReceivedSecurityEventRepository
+	epochRepo    ssports.AgentRevocationEpochRepository
 	agentRepo    agentports.AgentRepository
 	events       *[]spec.DomainEvent
 }
@@ -55,9 +56,9 @@ func newReceiveTestDeps(t *testing.T, verifier ssports.SecurityEventTokenVerifie
 	t.Helper()
 	events := &[]spec.DomainEvent{}
 	d := receiveTestDeps{
-		streamRepo: ssmemory.NewSsfStreamRepository(), configRepo: ssmemory.NewSsfReceiverConfigRepository(),
-		receivedRepo: ssmemory.NewReceivedSecurityEventRepository(), epochRepo: ssmemory.NewAgentRevocationEpochRepository(),
-		agentRepo: idmanagement.NewMemoryModule().AgentRepo, events: events,
+		streamRepo: ssStores(t).StreamRepo, configRepo: ssStores(t).ReceiverConfigRepo,
+		receivedRepo: ssStores(t).ReceivedEventRepo, epochRepo: ssStores(t).RevocationEpochRepo,
+		agentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo, events: events,
 	}
 	d.deps = ssusecases.ReceiveDeps{
 		StreamRepo: d.streamRepo, ReceiverConfigRepo: d.configRepo, ReceivedEventRepo: d.receivedRepo,
@@ -67,9 +68,9 @@ func newReceiveTestDeps(t *testing.T, verifier ssports.SecurityEventTokenVerifie
 	return d
 }
 
-const (
-	receiveTestTenantID = "tenant-a"
-	receiveTestStreamID = "stream-1"
+var (
+	receiveTestTenantID = rows.ID("tenant-a")
+	receiveTestStreamID = rows.ID("stream-1")
 )
 
 func seedReceiveStream(t *testing.T, d receiveTestDeps, status ssdomain.SsfStreamStatus) {
@@ -93,10 +94,11 @@ func seedReceiveStream(t *testing.T, d receiveTestDeps, status ssdomain.SsfStrea
 // 「失効エポックが進んでいない」ことを観測するには、進みうる相手が居る必要がある。
 func seedReceiveAgent(t *testing.T, d receiveTestDeps, agentID string) {
 	t.Helper()
+	ensureOwner(t, receiveTestTenantID, rows.ID("owner_1"))
 	now := time.Now().UTC()
 	if err := d.agentRepo.Save(context.Background(), &agentdomain.Agent{
 		ID: agentID, TenantID: receiveTestTenantID, Name: agentID,
-		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: "owner_1", Status: idmdomain.AgentStatusActive,
+		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: rows.ID("owner_1"), Status: idmdomain.AgentStatusActive,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
@@ -152,7 +154,7 @@ func TestReceiveSecurityEvent_RejectsOnVerificationFailure(t *testing.T) {
 			ctx := receiveTestCtx()
 			now := time.Now().UTC()
 			seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
-			seedReceiveAgent(t, d, "agent_1")
+			seedReceiveAgent(t, d, rows.ID("agent_1"))
 
 			if err := ssusecases.ReceiveSecurityEvent(ctx, d.deps, receiveTestStreamID, "bad-token", now); !errors.Is(err, ssusecases.ErrSecurityEventRejected) {
 				t.Fatalf("expected ErrSecurityEventRejected, got %v", err)
@@ -165,7 +167,7 @@ func TestReceiveSecurityEvent_RejectsOnVerificationFailure(t *testing.T) {
 				t.Fatalf("expected SecurityEventRejected(%s), got %+v", failure.state, (*d.events)[0])
 			}
 
-			epoch, err := d.epochRepo.FindByAgent(context.Background(), receiveTestTenantID, "agent_1")
+			epoch, err := d.epochRepo.FindByAgent(context.Background(), receiveTestTenantID, rows.ID("agent_1"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -179,15 +181,15 @@ func TestReceiveSecurityEvent_RejectsOnVerificationFailure(t *testing.T) {
 // TestReceiveSecurityEvent_RejectsReplay — RED: 既に受理済みの jti は
 // rejected_replay として拒否する。
 func TestReceiveSecurityEvent_RejectsReplay(t *testing.T) {
-	verified := validAgentEvent("jti-1", receiveTestTenantID, "agent_1")
+	verified := validAgentEvent("jti-1", receiveTestTenantID, rows.ID("agent_1"))
 	verifier := &fakeVerifier{result: verified}
 	d := newReceiveTestDeps(t, verifier)
 	ctx := receiveTestCtx()
 	now := time.Now().UTC()
 	seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 	if err := d.receivedRepo.Save(context.Background(), &ssdomain.ReceivedSecurityEvent{
-		ID: "existing", TenantID: receiveTestTenantID, StreamID: receiveTestStreamID, SetJTI: "jti-1", EventType: ssdomain.CaepEventTypeSessionRevoked,
-		Subject:            ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: receiveTestTenantID, PrincipalID: "agent_1"},
+		ID: rows.ID("existing"), TenantID: receiveTestTenantID, StreamID: receiveTestStreamID, SetJTI: "jti-1", EventType: ssdomain.CaepEventTypeSessionRevoked,
+		Subject:            ssdomain.SsfSubject{SubjectType: ssdomain.SsfSubjectTypeAgent, TenantID: receiveTestTenantID, PrincipalID: rows.ID("agent_1")},
 		VerificationResult: ssdomain.SecurityEventVerificationAccepted, ReceivedAt: now,
 	}); err != nil {
 		t.Fatalf("seed prior received event: %v", err)
@@ -224,7 +226,7 @@ func TestReceiveSecurityEvent_RejectsUnresolvedSubject(t *testing.T) {
 	})
 
 	t.Run("cross-tenant subject", func(t *testing.T) {
-		verified := validAgentEvent("jti-cross", "tenant-b", "agent_1")
+		verified := validAgentEvent("jti-cross", rows.ID("tenant-b"), rows.ID("agent_1"))
 		verifier := &fakeVerifier{result: verified}
 		d := newReceiveTestDeps(t, verifier)
 		ctx := receiveTestCtx()
@@ -241,15 +243,16 @@ func TestReceiveSecurityEvent_RejectsUnresolvedSubject(t *testing.T) {
 // イベントは ReceivedSecurityEvent(accepted) を記録し、AdvanceRevocationEpoch で
 // LocalRevocation へ反映し、SecurityEventReceived を emit する。
 func TestReceiveSecurityEvent_AcceptsAndReflectsLocalRevocation(t *testing.T) {
-	verified := validAgentEvent("jti-ok", receiveTestTenantID, "agent_1")
+	verified := validAgentEvent("jti-ok", receiveTestTenantID, rows.ID("agent_1"))
 	verifier := &fakeVerifier{result: verified}
 	d := newReceiveTestDeps(t, verifier)
 	ctx := receiveTestCtx()
 	now := time.Now().UTC()
 	seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
+	ensureOwner(t, receiveTestTenantID, rows.ID("user_1"))
 	if err := d.agentRepo.Save(context.Background(), &agentdomain.Agent{
-		ID: "agent_1", TenantID: receiveTestTenantID, Name: "agent_1", Kind: idmdomain.AgentKindAutonomous,
-		OwnerUserID: "user_1", Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
+		ID: rows.ID("agent_1"), TenantID: receiveTestTenantID, Name: rows.ID("agent_1"), Kind: idmdomain.AgentKindAutonomous,
+		OwnerUserID: rows.ID("user_1"), Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("seed agent: %v", err)
 	}
@@ -262,7 +265,7 @@ func TestReceiveSecurityEvent_AcceptsAndReflectsLocalRevocation(t *testing.T) {
 	if err != nil || !replayed {
 		t.Fatalf("expected the accepted event recorded for replay dedup, exists=%v err=%v", replayed, err)
 	}
-	epoch, err := d.epochRepo.FindByAgent(context.Background(), receiveTestTenantID, "agent_1")
+	epoch, err := d.epochRepo.FindByAgent(context.Background(), receiveTestTenantID, rows.ID("agent_1"))
 	if err != nil || epoch == nil || epoch.Reason != ssdomain.RevocationReasonInboundSecurityEvent {
 		t.Fatalf("expected epoch advanced with reason=InboundSecurityEvent, got %+v err=%v", epoch, err)
 	}

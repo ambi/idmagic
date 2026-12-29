@@ -13,10 +13,11 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/beevik/etree"
 	"github.com/labstack/echo/v5"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
@@ -60,7 +61,7 @@ func (r wsfedResolver) Resolve(context.Context, authdomain.Headers) (*authdomain
 // wsfedSigner は、default テナントの XML 署名鍵を持つ鍵置き場と、その時点で署名に使う証明書を返す。
 func wsfedSigner(t *testing.T) (signingkeys.Module, *x509.Certificate) {
 	t.Helper()
-	store, err := testing_keys.NewDefaultTenantKeyStore()
+	store, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func wsfedSigner(t *testing.T) (signingkeys.Module, *x509.Certificate) {
 }
 
 func wsfedTenantContext() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, "", "")
 }
 
 // newWsFedStack は、RP を一つと、パスワードを持つ alice（user-1）を置き、ログインセッションのない
@@ -83,9 +84,9 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 	t.Helper()
 	var authn *authdomain.AuthenticationContext
 	captured := &[]spec.DomainEvent{}
-	module := wsfederation.NewMemoryModule()
+	module := wsfederation.NewPostgresModule(rows.Isolated(t))
 	if err := module.RPRepo.Save(context.Background(), &wsfeddomain.WsFedRelyingParty{
-		Wtrealm: wsfedRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), Wtrealm: wsfedRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{
 			NameID: claimdomain.NameIdConfiguration{Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", SourceAttribute: "user_id"},
 			Rules: []claimdomain.ClaimMappingRule{
@@ -95,7 +96,7 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 	}); err != nil {
 		t.Fatal(err)
 	}
-	identity := idmanagement.NewMemoryModule()
+	identity := idmanagement.NewPostgresModule(rows.Isolated(t))
 	hasher := testing_passwords.NewHasher()
 	passwordHash, err := hasher.Hash(wsfedPassword)
 	if err != nil {
@@ -105,7 +106,7 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := identity.UserRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice", PasswordHash: passwordHash}); err != nil {
+	if err := identity.UserRepo.Save(context.Background(), &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("user-1"), PreferredUsername: "alice", PasswordHash: passwordHash}); err != nil {
 		t.Fatal(err)
 	}
 	keys, certificate := wsfedSigner(t)
@@ -117,7 +118,7 @@ func newWsFedStack(t *testing.T, configure ...func(*httpadapter.Deps)) (*echo.Ec
 		AttrSchemaRepo:       identity.AttrSchemaRepo,
 		PasswordHasher:       hasher,
 		SentinelPasswordHash: sentinel,
-		OAuth2:               oauth2.Module{ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore},
+		OAuth2:               oauth2.Module{ClientAssertionReplayStore: oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore},
 		SigningKeys:          keys,
 		FederationSigner:     keys.FederationSigner(),
 		AuthnResolver:        wsfedResolver{current: &authn},
@@ -136,10 +137,10 @@ type wsfedEntraUser struct {
 }
 
 var (
-	wsfedEntraAdmin = wsfedEntraUser{"admin-1", "admin@local.example", ""}
-	wsfedEntraAlice = wsfedEntraUser{"alice-1", "alice@contoso.com", "/xmWb4aLEdC0LQDAT8lk/w=="}
+	wsfedEntraAdmin = wsfedEntraUser{rows.ID("admin-1"), "admin@local.example", ""}
+	wsfedEntraAlice = wsfedEntraUser{rows.ID("alice-1"), "alice@contoso.com", "/xmWb4aLEdC0LQDAT8lk/w=="}
 	// サブドメインの利用者は、親のドメインの IssuerUri で発行される。
-	wsfedEntraCarol = wsfedEntraUser{"carol-1", "carol@corp.contoso.com", "ESIzRFVmd4iZqrvM3e7/AA=="}
+	wsfedEntraCarol = wsfedEntraUser{rows.ID("carol-1"), "carol@corp.contoso.com", "ESIzRFVmd4iZqrvM3e7/AA=="}
 )
 
 // wsfedEntraStack は、Microsoft 365 のアプリとその連携を持つ組み立てと、行為者を差し替える関数である。
@@ -167,7 +168,7 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 		}
 		all := append([]wsfedEntraUser{wsfedEntraAdmin}, users...)
 		now := time.Now().UTC()
-		d.Application = application.NewMemoryModule()
+		d.Application = appModule(t)
 		if err := d.Application.Repo.Save(ctx, &appdomain.Application{
 			ID: wsfedEntraAppID, TenantID: tenancydomain.DefaultTenantID, Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,
 			Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
@@ -175,8 +176,9 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 		}); err != nil {
 			t.Fatal(err)
 		}
+		federateWsFedApplication(ctx, t, wsfedEntraAppID, wsfedEntraTenant)
 		for _, u := range all {
-			user := &userdomain.User{ID: u.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: u.upn}
+			user := &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: u.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: u.upn}
 			if u == wsfedEntraAdmin {
 				user.Roles = []string{"admin"}
 			}
@@ -193,9 +195,6 @@ func newWsFedEntraStack(t *testing.T, configure func(*httpadapter.Deps), users .
 			}); err != nil {
 				t.Fatal(err)
 			}
-		}
-		if err := d.WsFederation.CreateMemoryEntra(ctx, tenancydomain.DefaultTenantID, wsfedEntraAppID, wsfedEntraTenant); err != nil {
-			t.Fatal(err)
 		}
 		d.AuthnResolver = wsfedResolver{current: &current}
 		if configure != nil {

@@ -5,7 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_memory"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -53,19 +55,19 @@ func (f *fakeTenantRepo) Update(context.Context, string, func(*tenancydomain.Ten
 // provider/provider_reachable is returned without key material, and a
 // tenant with no DataEncryptionKey yet is simply absent rather than erroring.
 func TestListTenantDataKeyHealth_ReportsBootstrappedTenantsAndOmitsUnbootstrapped(t *testing.T) {
-	repo := db_memory.NewDataKeyRepository()
+	repo := &db_postgres.DataKeyRepository{Pool: rows.DB(t)}
 	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
 	now := time.Now().UTC()
-	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, "tenant-a", now); err != nil {
+	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, rows.ID("tenant-a"), now); err != nil {
 		t.Fatalf("bootstrap tenant-a: %v", err)
 	}
 
 	tenantRepo := &fakeTenantRepo{tenants: []*tenancydomain.Tenant{
-		{ID: "tenant-a"}, {ID: "tenant-b"},
+		{ID: rows.ID("tenant-a")}, {ID: rows.ID(rows.ID("tenant-b"))},
 	}}
 
 	health, err := ListTenantDataKeyHealth(context.Background(), ListTenantDataKeyHealthDeps{
@@ -77,22 +79,22 @@ func TestListTenantDataKeyHealth_ReportsBootstrappedTenantsAndOmitsUnbootstrappe
 	if len(health) != 1 {
 		t.Fatalf("expected 1 tenant reported (tenant-b never bootstrapped), got %d: %+v", len(health), health)
 	}
-	if health[0].TenantID != "tenant-a" || health[0].ActiveVersion != 1 || health[0].Provider != "static" || !health[0].ProviderReachable {
+	if health[0].TenantID != rows.ID("tenant-a") || health[0].ActiveVersion != 1 || health[0].Provider != "static" || !health[0].ProviderReachable {
 		t.Fatalf("unexpected health entry: %+v", health[0])
 	}
 }
 
 func TestListTenantDataKeyHealth_ReflectsUnreachableProvider(t *testing.T) {
-	repo := db_memory.NewDataKeyRepository()
+	repo := &db_postgres.DataKeyRepository{Pool: rows.DB(t)}
 	master, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
 		t.Fatalf("NewMasterKeyProvider failed: %v", err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
-	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, "tenant-a", time.Now().UTC()); err != nil {
+	if _, err := BootstrapTenantDataKey(context.Background(), Deps{Repository: repo, Crypto: crypto}, rows.ID("tenant-a"), time.Now().UTC()); err != nil {
 		t.Fatalf("bootstrap tenant-a: %v", err)
 	}
-	tenantRepo := &fakeTenantRepo{tenants: []*tenancydomain.Tenant{{ID: "tenant-a"}}}
+	tenantRepo := &fakeTenantRepo{tenants: []*tenancydomain.Tenant{{ID: rows.ID("tenant-a")}}}
 
 	health, err := ListTenantDataKeyHealth(context.Background(), ListTenantDataKeyHealthDeps{
 		TenantRepo: tenantRepo, Repository: repo, Crypto: &unhealthyCrypto{EnvelopeCrypto: crypto},

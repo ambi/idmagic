@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -23,22 +25,23 @@ func newReencryptionSweepWorld(t *testing.T) (*reencryptionSweepWorld, launch) {
 	t.Helper()
 	w := &reencryptionSweepWorld{}
 	in := launch{
-		loader: bootstrap.NewConfigLoader(memoryEnv(t)),
+		loader: bootstrap.NewConfigLoader(testEnv(t)),
 		assemble: func(ctx context.Context, cfg bootstrap.SharedConfig) (*bootstrap.Dependencies, error) {
 			deps, err := bootstrap.Assemble(ctx, cfg)
 			if err != nil {
 				return nil, err
 			}
+			keepOpenUntilCleanup(t, deps)
 			w.deps = deps
 			now := time.Now().UTC()
-			for _, id := range []string{"tenant-1", "tenant-2-limited", "tenant-3"} {
+			for _, id := range []string{rows.ID("tenant-1"), rows.ID("tenant-2-limited"), rows.ID("tenant-3")} {
 				tenant := &tenancydomain.Tenant{ID: id, Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
 				if err := deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
 					t.Fatal(err)
 				}
 			}
 			one := 1
-			if err := deps.Tenancy.QuotaRepo.SetQuota(ctx, "tenant-2-limited", &tenancydomain.TenantQuota{ActiveJobs: &one}); err != nil {
+			if err := deps.Tenancy.QuotaRepo.SetQuota(ctx, rows.ID("tenant-2-limited"), &tenancydomain.TenantQuota{ActiveJobs: &one}); err != nil {
 				t.Fatal(err)
 			}
 			deps.DataKeys.Migrators.Register("fixture", stubFieldMigrator{})
@@ -82,13 +85,13 @@ func TestDataKeyReencryptionSweepEnqueuesEveryTenantAndMigratorPastQuota(t *test
 		t.Fatalf("sweep = %v, want success even when a tenant is over its active_jobs quota", err)
 	}
 
-	all := []string{"fixture", "http_idempotency_response"}
-	for _, tenantID := range []string{"tenant-1", "tenant-3"} {
+	all := []string{"fixture", "http_idempotency_response", "identity_provider_client_secret", "mfa_totp_secret"}
+	for _, tenantID := range []string{rows.ID("tenant-1"), rows.ID("tenant-3")} {
 		if got := w.queuedMigrators(t, tenantID); !slices.Equal(got, all) {
 			t.Errorf("%s queued migrators = %v, want %v", tenantID, got, all)
 		}
 	}
-	if got := w.queuedMigrators(t, "tenant-2-limited"); len(got) != 1 {
+	if got := w.queuedMigrators(t, rows.ID("tenant-2-limited")); len(got) != 1 {
 		t.Errorf("limited queued migrators = %v, want only the one under the active_jobs quota", got)
 	}
 }

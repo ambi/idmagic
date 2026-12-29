@@ -27,8 +27,7 @@
 
 ### Example: EX-SIGNINGKEYS-012-01 通常経路
 
-- Given デプロイ先の `PERSISTENCE` が `postgres` である
-- And `KEY_PROVIDER` が指定されていない
+- Given デプロイ先で `KEY_PROVIDER` が指定されていない
 - When `system_admin` が起動時設定を読むプロセスを起動する
 - Then 起動は設定エラーで拒否され、`KEY_PROVIDER` を明示するよう示す
 - Then 秘密鍵素材をデータベースへ平文で保存する KeyStore は構築されず、署名鍵も作成されない

@@ -68,7 +68,7 @@ func TestScimPatchReplace_ChangesOnlyTheTargetAttribute(t *testing.T) {
 	for _, tc := range cases {
 		target := targets[tc.target]
 		t.Run(target.name+" "+tc.path, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			resourcePath := target.create(t, h, tokenStr)
 			value := tc.value(t, h, tokenStr)
@@ -123,7 +123,7 @@ func TestScimPatch_RefusesUnsupportedPathsAndOpsAndLeavesTheResourceUnchanged(t 
 	for _, target := range scimPatchTargets() {
 		for _, tc := range cases {
 			t.Run(target.name+" "+tc.name, func(t *testing.T) {
-				h := newScimHarness()
+				h := newScimHarness(t)
 				tokenStr := issueAllScimToken(t, h.apiTokens)
 				resourcePath := target.create(t, h, tokenStr)
 				_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -183,7 +183,7 @@ func TestScimPatchWithoutPath_AppliesEachValueMemberAsItsPath(t *testing.T) {
 	for _, tc := range cases {
 		target := targets[tc.target]
 		t.Run(tc.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			resourcePath := target.create(t, h, tokenStr)
 			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -241,7 +241,7 @@ func TestScimPatchWithoutPath_RefusesAndLeavesTheResourceUnchanged(t *testing.T)
 				continue
 			}
 			t.Run(target.name+" "+tc.name, func(t *testing.T) {
-				h := newScimHarness()
+				h := newScimHarness(t)
 				tokenStr := issueAllScimToken(t, h.apiTokens)
 				resourcePath := target.create(t, h, tokenStr)
 				_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -276,7 +276,7 @@ func TestScimPatchWithoutPath_IgnoresTheResourcesOwnID(t *testing.T) {
 		change := changes[target.name]
 		for _, tc := range cases {
 			t.Run(target.name+" "+tc.name, func(t *testing.T) {
-				h := newScimHarness()
+				h := newScimHarness(t)
 				tokenStr := issueAllScimToken(t, h.apiTokens)
 				resourcePath := target.create(t, h, tokenStr)
 				_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -309,7 +309,7 @@ func TestScimPatchWithoutPath_IgnoresTheResourcesOwnID(t *testing.T) {
 			})
 		}
 		t.Run(target.name+" id differing only in case", func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			resourcePath := target.create(t, h, tokenStr)
 			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -366,7 +366,7 @@ func TestScimPatchValuePath_CreatesOrRefusesWithoutAMatch(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			resourcePath := "/scim/v2/Users/" + createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "no-email@example.com"})
 			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -413,7 +413,7 @@ func TestScimPatchValuePath_AppliesToTheProjectedEmail(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			resourcePath := scimPatchTargets()[0].create(t, h, tokenStr)
 			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)
@@ -442,7 +442,7 @@ func TestScimPatchValuePath_AppliesToTheProjectedEmail(t *testing.T) {
 //
 //spec:covers RFC7644-VALUE-PATH-PATCH-APPLY, RFC7644-VALUE-PATH-REMOVE-NO-MATCH: members の valuePath の remove が条件を満たすメンバーだけを外し、一致のない remove はメンバーを変えずに成功すること
 func TestScimPatchValuePath_RemovesOnlyTheSelectedMembers(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	a := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "a@example.com"})
 	b := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "b@example.com"})
@@ -502,7 +502,7 @@ func TestScimPatchValuePath_RefusesMalformedPathsAndLeavesTheResourceUnchanged(t
 	for _, tc := range cases {
 		target := targets[tc.target]
 		t.Run(target.name+" "+tc.name, func(t *testing.T) {
-			h := newScimHarness()
+			h := newScimHarness(t)
 			tokenStr := issueAllScimToken(t, h.apiTokens)
 			resourcePath := target.create(t, h, tokenStr)
 			_, before := doScimGet(t, h.echo, tokenStr, resourcePath)

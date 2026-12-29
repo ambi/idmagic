@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 
@@ -30,7 +30,6 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/saml"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
-	samlmemory "github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
@@ -38,7 +37,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
-	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 
 	"github.com/beevik/etree"
 	"github.com/labstack/echo/v5"
@@ -107,20 +105,20 @@ func newServer(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Ech
 	return e, captured
 }
 
-func newServerWithRepository(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository) {
+func newServerWithRepository(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Echo, *[]spec.DomainEvent, samlports.SamlServiceProviderRepository) {
 	t.Helper()
 	e, captured, spRepo, _ := newServerWithKeys(t, authn)
 	return e, captured, spRepo
 }
 
 // newServerWithKeys は newServerWithRepository と同じ組み立てで、プロファイルの鍵を作るための鍵ストアも返す。
-func newServerWithKeys(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Echo, *[]spec.DomainEvent, *samlmemory.SamlServiceProviderRepository, signingports.KeyStore) {
+func newServerWithKeys(t *testing.T, authn *authdomain.AuthenticationContext) (*echo.Echo, *[]spec.DomainEvent, samlports.SamlServiceProviderRepository, signingports.KeyStore) {
 	t.Helper()
 
 	captured := &[]spec.DomainEvent{}
 
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID:      "https://sp.example.com",
 		ACSURLs:       []string{"https://sp.example.com/acs"},
 		SignAssertion: true,
@@ -132,22 +130,22 @@ func newServerWithKeys(t *testing.T, authn *authdomain.AuthenticationContext) (*
 		},
 	})
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), PreferredUsername: "alice"})
+	keyStore, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	// 管理 API へは、SSO と同じセッションの利用者が管理者ではない主体として届く。
 	identities := testing_http.NewIdentities()
-	identities.AddPrincipal("user-1", tenancydomain.DefaultTenantID, "user")
+	identities.AddPrincipal(rows.ID("user-1"), tenancydomain.DefaultTenantID, "user")
 	if authn != nil {
 		identities.UseSession(authn)
 	}
 	e := newSamlServer(samlServer{
 		Emit:             func(ev spec.DomainEvent) { *captured = append(*captured, ev) },
-		Saml:             saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
 		UserRepo:         userRepo,
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		AuthnResolver:    stubResolver{ctx: authn},
@@ -210,7 +208,7 @@ func authnRequestRedirectWith(t *testing.T, issuer, acsURL, destination string, 
 //spec:covers SAML2Profile-WebBrowserSSO, SAML2Core-BearerAssertion: SP 起点の Web Browser SSO は提供されている。発行した Assertion の Audience、Recipient、InResponseTo は検証済みの要求と一致する。
 //spec:covers EX-SAML-006-01: 登録済み SP の AuthnRequest を検証したうえで、署名済み SAMLResponse を
 func TestSamlSSO_SPInitiatedAuthenticatedIssuesPostForm(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	samlReq := authnRequestRedirect(t, "https://sp.example.com", "https://sp.example.com/acs")
 	rec := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(samlReq)+"&RelayState=state-1")
@@ -317,7 +315,7 @@ func idpSigningCertificate(t *testing.T, e *echo.Echo) *x509.Certificate {
 //
 //spec:covers SAML2Profile-WebBrowserSSO: IdP 起点の Web Browser SSO も提供されている。
 func TestSamlSSO_IdPInitiatedIssuesPostForm(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 
 	rec := get(e, "/saml/sso?entityID="+url.QueryEscape("https://sp.example.com"))
 	if rec.Code != http.StatusOK {
@@ -362,7 +360,7 @@ func TestSamlSSO_UnauthenticatedRedirectsToLogin(t *testing.T) {
 //
 //spec:covers EX-SAML-008-01: ForceAuthn=true で認証時刻が再認証猶予より古いとき、古い認証コンテキストを
 func TestSamlSSO_ForceAuthnWithStaleSessionRedirectsToLogin(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Add(-10 * time.Minute).Unix(), AMR: []string{"pwd"}})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Add(-10 * time.Minute).Unix(), AMR: []string{"pwd"}})
 
 	samlReq := authnRequestRedirectWith(t, "https://sp.example.com", "", "https://idp.example/realms/default/saml/sso", true)
 	rec := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(samlReq))
@@ -377,7 +375,7 @@ func TestSamlSSO_ForceAuthnWithStaleSessionRedirectsToLogin(t *testing.T) {
 	}
 
 	// 対照: 認証したばかりなら、同じ ForceAuthn の要求が発行に進む。
-	fresh, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	fresh, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 	freshRequest := authnRequestRedirectWith(t, "https://sp.example.com", "https://sp.example.com/acs", "https://idp.example/realms/default/saml/sso", true)
 	if !issuedAnAssertion(t, get(fresh, "/saml/sso?SAMLRequest="+url.QueryEscape(freshRequest))) {
 		t.Fatal("認証したばかりの ForceAuthn 要求で Assertion が発行されない")
@@ -385,7 +383,7 @@ func TestSamlSSO_ForceAuthnWithStaleSessionRedirectsToLogin(t *testing.T) {
 }
 
 func TestSamlSSO_UnknownServiceProviderRejected(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1"})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")})
 	samlReq := authnRequestRedirect(t, "https://evil.example.com", "")
 	if rec := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(samlReq)); rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d, want 400", rec.Code)
@@ -396,7 +394,7 @@ func TestSamlSSO_UnknownServiceProviderRejected(t *testing.T) {
 }
 
 func TestSamlSSO_DisallowedACSRejected(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1"})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")})
 	samlReq := authnRequestRedirect(t, "https://sp.example.com", "https://evil.example.com/steal")
 	rec := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(samlReq))
 	if rec.Code != http.StatusBadRequest {
@@ -405,7 +403,7 @@ func TestSamlSSO_DisallowedACSRejected(t *testing.T) {
 }
 
 func TestSamlSSO_DestinationMismatchRejected(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1"})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")})
 	samlReq := authnRequestRedirectWith(t, "https://sp.example.com", "", "https://evil-idp.example/saml/sso", false)
 	rec := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(samlReq))
 	if rec.Code != http.StatusBadRequest {
@@ -414,8 +412,8 @@ func TestSamlSSO_DestinationMismatchRejected(t *testing.T) {
 }
 
 func TestSamlSSO_UnsignedRequestRejectedWhenSignatureRequired(t *testing.T) {
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID:                          "https://sp.example.com",
 		ACSURLs:                           []string{"https://sp.example.com/acs"},
 		SignAssertion:                     true,
@@ -425,13 +423,13 @@ func TestSamlSSO_UnsignedRequestRejectedWhenSignatureRequired(t *testing.T) {
 			Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",
 		}},
 	})
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), PreferredUsername: "alice"})
 	e := newSamlServer(samlServer{
-		Saml:             saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
+		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
 		UserRepo:         userRepo,
 		FederationSigner: devSigner(t),
-		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()}},
+		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()}},
 	})
 	samlReq := authnRequestRedirect(t, "https://sp.example.com", "https://sp.example.com/acs")
 	rec := get(e, "/saml/sso?SAMLRequest="+url.QueryEscape(samlReq))
@@ -442,8 +440,8 @@ func TestSamlSSO_UnsignedRequestRejectedWhenSignatureRequired(t *testing.T) {
 
 func TestSamlSLO_RedirectsToRegisteredSLOURL(t *testing.T) {
 	captured := &[]spec.DomainEvent{}
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID: "https://sp.example.com",
 		ACSURLs:  []string{"https://sp.example.com/acs"},
 		SLOURL:   "https://sp.example.com/saml/slo",
@@ -452,8 +450,8 @@ func TestSamlSLO_RedirectsToRegisteredSLOURL(t *testing.T) {
 		},
 	})
 	e := newSamlServer(samlServer{
-		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
-		UserRepo:         idmanagement.NewMemoryModule().UserRepo,
+		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
+		UserRepo:         idmModule(t).UserRepo,
 		FederationSigner: devSigner(t),
 		AuthnResolver:    stubResolver{ctx: nil},
 	})
@@ -475,8 +473,8 @@ func TestSamlSLO_RedirectsToRegisteredSLOURL(t *testing.T) {
 
 func TestSamlSLO_LogoutRequestReturnsLogoutResponse(t *testing.T) {
 	captured := &[]spec.DomainEvent{}
-	spRepo := samlmemory.NewSamlServiceProviderRepository()
-	spRepo.Seed(&samldomain.SamlServiceProvider{
+	spRepo := samlStores(t).SPRepo
+	seedSP(t, spRepo, &samldomain.SamlServiceProvider{
 		EntityID: "https://sp.example.com",
 		ACSURLs:  []string{"https://sp.example.com/acs"},
 		SLOURL:   "https://sp.example.com/saml/slo",
@@ -485,8 +483,8 @@ func TestSamlSLO_LogoutRequestReturnsLogoutResponse(t *testing.T) {
 		},
 	})
 	e := newSamlServer(samlServer{
-		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ReplayStore: samlmemory.NewAuthnRequestReplayStore()},
-		UserRepo:         idmanagement.NewMemoryModule().UserRepo,
+		Emit: func(ev spec.DomainEvent) { *captured = append(*captured, ev) }, Saml: saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo, ReplayStore: samlStores(t).ReplayStore},
+		UserRepo:         idmModule(t).UserRepo,
 		FederationSigner: devSigner(t),
 		AuthnResolver:    stubResolver{ctx: nil},
 	})
@@ -494,7 +492,7 @@ func TestSamlSLO_LogoutRequestReturnsLogoutResponse(t *testing.T) {
 		`xmlns:saml="urn:oasis:names:tc:SAML:2.0:assertion" ID="_logout-1" Version="2.0" ` +
 		`Destination="https://idp.example/realms/default/saml/slo">` +
 		`<saml:Issuer>https://sp.example.com</saml:Issuer>` +
-		`<saml:NameID>user-1</saml:NameID></samlp:LogoutRequest>`
+		`<saml:NameID>` + rows.ID("user-1") + `</saml:NameID></samlp:LogoutRequest>`
 	samlReq, err := samldomain.EncodeRedirect([]byte(xml))
 	if err != nil {
 		t.Fatalf("encode LogoutRequest: %v", err)
@@ -566,12 +564,12 @@ func TestSamlSigningCertificateDownloadMatchesMetadata(t *testing.T) {
 }
 
 func TestSamlIDPProfilePublishesIsolatedMetadataAndRejectsCrossProfileRequest(t *testing.T) {
-	e, _, repo, keys := newServerWithKeys(t, nil)
+	e, _, _, keys := newServerWithKeys(t, nil)
 	profile := &samldomain.SamlIdentityProviderProfile{
 		TenantID: tenancydomain.DefaultTenantID, ProfileID: "partner-a",
 		Name: "Partner A", Mode: samldomain.IDPProfileModeDedicated, UpdatedAt: time.Now().UTC(),
 	}
-	saveProvisionedProfile(t, repo, keys, profile)
+	saveProvisionedProfile(t, samlStores(t).ProfileRepo, keys, profile)
 
 	defaultMetadata := get(e, "/saml/metadata")
 	profileMetadata := get(e, "/saml/idp/partner-a/metadata")
@@ -617,13 +615,13 @@ func TestSamlIDPProfilePublishesIsolatedMetadataAndRejectsCrossProfileRequest(t 
 
 func newAdminServer(t *testing.T) *echo.Echo {
 	t.Helper()
-	return newAdminServerWith(t, samlmemory.NewSamlServiceProviderRepository())
+	return newAdminServerWith(t, samlStores(t).SPRepo)
 }
 
 // newAdminServerWith は、テストが SP を直接置いた保存先で管理 API を組み立てる。
 func newAdminServerWith(t *testing.T, spRepo samlports.SamlServiceProviderRepository) *echo.Echo {
 	t.Helper()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := newTenantKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -633,13 +631,13 @@ func newAdminServerWith(t *testing.T, spRepo samlports.SamlServiceProviderReposi
 // newAdminServerWithKeys は、プロファイルの作成が鍵を作る鍵ストアを指定して管理 API を組み立てる。
 func newAdminServerWithKeys(t *testing.T, spRepo samlports.SamlServiceProviderRepository, keyStore signingports.KeyStore) *echo.Echo {
 	t.Helper()
-	admin := &authdomain.AuthenticationContext{UserID: "admin-1"}
+	admin := &authdomain.AuthenticationContext{UserID: rows.ID("admin-1")}
 	identities := testing_http.NewIdentities()
-	identities.AddPrincipal("admin-1", tenancydomain.DefaultTenantID, "admin")
+	identities.AddPrincipal(rows.ID("admin-1"), tenancydomain.DefaultTenantID, "admin")
 	identities.UseSession(admin)
 	return newSamlServer(samlServer{
-		Saml:             saml.Module{SPRepo: spRepo},
-		UserRepo:         idmanagement.NewMemoryModule().UserRepo,
+		Saml:             saml.Module{SPRepo: spRepo, ProfileRepo: samlStores(t).ProfileRepo},
+		UserRepo:         idmModule(t).UserRepo,
 		AuthnResolver:    stubResolver{ctx: admin},
 		FederationSigner: signingkeys.Module{KeyStore: keyStore}.FederationSigner(),
 		Identities:       identities,
@@ -769,7 +767,7 @@ func TestAdminServiceProvider_RejectsUnsupportedSignedAuthnRequests(t *testing.T
 //
 //spec:covers EX-SAML-005-04: admin のロールを持たない利用者の SP の管理は 403 の access_denied で拒否され、SP は残る
 func TestAdminServiceProvider_ForbiddenForNonAdmin(t *testing.T) {
-	e, _, spRepo := newServerWithRepository(t, &authdomain.AuthenticationContext{UserID: "user-1"}) // 非 admin
+	e, _, spRepo := newServerWithRepository(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")}) // 非 admin
 	if rec := get(e, "/api/admin/v1/saml/service-providers"); rec.Code != http.StatusForbidden ||
 		!strings.Contains(rec.Body.String(), "urn:idmagic:error:access_denied") {
 		t.Fatalf("list status=%d body=%s, want 403 access_denied", rec.Code, rec.Body.String())

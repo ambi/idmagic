@@ -57,7 +57,7 @@ func newWsFedScopeStack(t *testing.T) (*stack.Stack, string) {
 		user.Attributes = map[string]userdomain.AttributeValue{
 			"object_guid": {Type: idmdomain.AttributeTypeString, String: &guid},
 		}
-		_ = s.Users.Save(context.Background(), user)
+		mustSave(t, s.Users.Save(context.Background(), user))
 	}
 	response := adminPost(t, s, "/api/admin/v1/applications/microsoft-365", map[string]any{
 		"entra_tenant_id": wsfedEntraTenant,

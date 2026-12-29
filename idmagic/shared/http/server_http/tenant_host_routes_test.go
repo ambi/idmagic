@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauth2signing "github.com/ambi/idmagic/idmagic/oauth2"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -26,7 +28,7 @@ import (
 // テストは配線を要らないが、Bearer の challenge を読むテストは検証器が要る。
 func hostRoutingFixture(t *testing.T, baseDomain string, decorate ...func(*Deps)) *echo.Echo {
 	t.Helper()
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	now := time.Now().UTC()
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
@@ -210,7 +212,7 @@ func TestHostIsNormalizedBeforeMatching(t *testing.T) {
 //spec:covers EX-OAUTH2-044-03: ホストルート形式のレルムの resource_metadata は、ホストルートの発行者配下にある /.well-known/oauth-protected-resource を指す。
 func TestBearerChallengeOnAHostRoutedRealmPointsAtTheHostRootMetadata(t *testing.T) {
 	t.Parallel()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

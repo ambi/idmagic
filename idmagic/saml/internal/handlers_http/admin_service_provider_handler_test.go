@@ -7,9 +7,16 @@ import (
 	"testing"
 	"time"
 
+	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
+
+	"github.com/ambi/idmagic/idmagic/saml"
+
+	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
-	samlmemory "github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -36,17 +43,38 @@ func TestRegisterServiceProviderRequiresSigningCertificate(t *testing.T) {
 //spec:covers REQ-SAML-005: Application に属する SP と同じ entityID の登録は 409 の application_owned_protocol で拒否し、SP を変えない。
 func TestRegisterServiceProviderRefusesApplicationOwnedProvider(t *testing.T) {
 	const entityID = "https://owned-sp.example.com"
-	repo := samlmemory.NewSamlServiceProviderRepository()
+	repo := samlStores(t).SPRepo
 	owned := &samldomain.SamlServiceProvider{
 		TenantID: tenancydomain.DefaultTenantID, EntityID: entityID, DisplayName: "Owned",
-		ApplicationID: "app-1", IDPProfileID: samldomain.DefaultIDPProfileID,
+		ApplicationID: rows.ID("app-1"), IDPProfileID: samldomain.DefaultIDPProfileID,
 		ACSURLs: []string{"https://owned-sp.example.com/acs"}, SignAssertion: true,
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{
 			Format: samldomain.SamlNameIDFormatPersistent, SourceAttribute: "user_id",
 		}},
 		CreatedAt: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 	}
+	// SP が参照する Application を先に置く。
+	if err := testapps.Module(rows.Isolated(t)).Repo.Save(t.Context(), &appdomain.Application{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-1"), Name: "owned",
+		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
+		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolSAML, EntityID: entityID},
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if err := repo.Save(context.Background(), owned); err != nil {
+		t.Fatal(err)
+	}
+	// PostgreSQL の保存先は所属を Save で書かないので、本番と同じ結び付けを使う。
+	tx, err := rows.Isolated(t).Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.Background()) }()
+	if err := saml.LinkApplicationInTx(t.Context(), tx, tenancydomain.DefaultTenantID, rows.ID("app-1"), entityID); err != nil {
+		t.Fatal(err)
+	}
+	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	e := newAdminServerWith(t, repo)
@@ -61,7 +89,7 @@ func TestRegisterServiceProviderRefusesApplicationOwnedProvider(t *testing.T) {
 	if err != nil || stored == nil {
 		t.Fatalf("stored=%v err=%v", stored, err)
 	}
-	if stored.ApplicationID != "app-1" || stored.DisplayName != "Owned" || stored.ACSURLs[0] != "https://owned-sp.example.com/acs" {
+	if stored.ApplicationID != rows.ID("app-1") || stored.DisplayName != "Owned" || stored.ACSURLs[0] != "https://owned-sp.example.com/acs" {
 		t.Fatalf("refused registration changed the service provider: %+v", stored)
 	}
 }

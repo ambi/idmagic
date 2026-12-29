@@ -1,8 +1,7 @@
 package db_postgres
 
 // AuditEventRepository は AuditEventRepository (SCL Audit module) を PostgreSQL に
-// 永続化する読み出しモデル。in-memory 実装 (memory.AuditEventStore) と同じ port 契約を
-// 満たし、admin の時系列調査 / 本人サインイン履歴 / 認証イベント検索が共有する。
+// 永続化する読み出しモデル。admin の時系列調査 / 本人サインイン履歴 / 認証イベント検索が共有する。
 // 付加属性 (ip_truncated / ip_hash / session_id 等) は payload JSONB に載るため、本テーブルは
 // 構造化カラムを増やさず type / user_id / occurred_at の絞り込みだけを担う。
 
@@ -327,6 +326,10 @@ func (r *AuditEventRepository) LatestByAttribute(ctx context.Context, tenantID, 
 }
 
 func (r *AuditEventRepository) FindByID(ctx context.Context, id string) (*auditports.AuditEventRecord, error) {
+	// 経路の値がそのまま届く。UUID でない値はどの記録の ID でもないので、不在として返す。
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetAuditEventByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil

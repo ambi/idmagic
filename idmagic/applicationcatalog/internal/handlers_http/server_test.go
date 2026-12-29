@@ -2,6 +2,8 @@ package handlers_http_test
 
 import (
 	"context"
+	"testing"
+	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -25,7 +27,7 @@ import (
 //
 // ApplicationCatalog は Application と各プロトコルの管理を編成するので、Application、
 // SignInPolicy、OAuth2、SAML、WS-Federation、IdManagement の保存先と管理の操作を、それぞれの
-// モジュールのメモリ実装から作って渡す。それらのモジュールの経路は組み立てない。カタログで発行した
+// モジュールの PostgreSQL の実装から作って渡す。それらのモジュールの経路は組み立てない。カタログで発行した
 // クライアントのシークレットでトークンエンドポイントの認証が通ることのように、ほかのモジュールの経路と
 // 結線した振る舞いは組み立て地点のテストが確かめる。
 type catalogServer struct {
@@ -49,7 +51,8 @@ type catalogServer struct {
 // newCatalogServer は、組み立て地点と同じ Echo の設定とテナントの解決の上に、ApplicationCatalog の
 // 経路だけを載せたサーバーを返す。要求の主体は X-Demo-Sub ヘッダーが与え、IdManagement.UserRepo から
 // 引き当てる。
-func newCatalogServer(s catalogServer) *echo.Echo {
+func newCatalogServer(t *testing.T, s catalogServer) *echo.Echo {
+	t.Helper()
 	deps := s.Deps
 	if deps.Issuer == "" {
 		deps.Issuer = "http://idp.test"
@@ -62,7 +65,7 @@ func newCatalogServer(s catalogServer) *echo.Echo {
 	}
 	tenants := s.TenantRepo
 	if tenants == nil {
-		tenants = defaultTenantOnly()
+		tenants = defaultTenantOnly(t)
 	}
 	sessions := authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}
 	authenticator := &support.Authenticator{
@@ -104,13 +107,15 @@ func newCatalogServer(s catalogServer) *echo.Echo {
 }
 
 // defaultTenantOnly は、default テナントだけを持つテナントの保存先である。
-func defaultTenantOnly() tenantports.TenantRepository {
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
+func defaultTenantOnly(t *testing.T) tenantports.TenantRepository {
+	t.Helper()
+	repo := tenants(t)
+	if err := repo.Save(context.Background(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-		Status: tenancydomain.TenantStatusActive,
+		Status:    tenancydomain.TenantStatusActive,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 	}); err != nil {
-		panic(err)
+		t.Fatal(err)
 	}
-	return tenants
+	return repo
 }

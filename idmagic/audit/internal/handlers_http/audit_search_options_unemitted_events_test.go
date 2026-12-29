@@ -10,7 +10,7 @@ import (
 )
 
 func TestAdminAuditSearchOptionsOmitsUnemittedFederationEvents(t *testing.T) {
-	e := newAuditAdminServer(t, auditUser("user_admin", "acme", []string{"admin"}), nil)
+	e := newAuditAdminServer(t, auditUser("user_admin", acmeID, []string{"admin"}), nil)
 	rec := getAdminAuditEvents(e, "/realms/acme/api/admin/v1/audit-events/search-options")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())

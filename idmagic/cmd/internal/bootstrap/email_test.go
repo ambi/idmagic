@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+
 	emailConsole "github.com/ambi/idmagic/idmagic/shared/notification/email_console"
 	emailSMTP "github.com/ambi/idmagic/idmagic/shared/notification/email_smtp"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
@@ -13,7 +15,7 @@ import (
 
 func loadSharedConfigOrFatal(t *testing.T, env map[string]string) SharedConfig {
 	t.Helper()
-	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, env)))
+	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, withRequiredSettings(env))))
 	cfg := LoadSharedConfig(l)
 	if err := l.Err(); err != nil {
 		t.Fatalf("LoadSharedConfig: %v", err)
@@ -139,21 +141,30 @@ func stubEnv(values map[string]string) func(string) string {
 	}
 }
 
-// memoryTestConfig は、PERSISTENCE=memory で組み立てるテストの共有設定を返す。
-// マスター鍵の提供元は常に必須なので、新しい鍵セットを読む static を入れる。
-func memoryTestConfig(tb testing.TB) SharedConfig {
+// assembleForTest は、テストごとに新しい PostgreSQL のデータベースで本番と同じ構成を組み立て、
+// パスワードのハッシュだけを安いコストにする。本番のコストで保存することは
+// TestProductionBootstrapCreatesAdminWithoutOverwriting が確かめる。
+func assembleForTest(tb testing.TB) (*Dependencies, error) {
 	tb.Helper()
-	return SharedConfig{DataKeyProvider: "static", DataMasterKeysetFile: cleartexttest.KeysetFile(tb)}
-}
-
-// assembleMemoryForTest は、パスワードのハッシュを安いコストで計算するメモリ構成を組み立てる。
-// 本番のコストで保存することは TestProductionBootstrapCreatesAdminWithoutOverwriting が確かめる。
-func assembleMemoryForTest(tb testing.TB) (*Dependencies, error) {
-	tb.Helper()
-	deps, err := assembleMemory(memoryTestConfig(tb))
+	db := pgtest.NewDatabase(tb)
+	settings := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(tb)}
+	loader := NewConfigLoader(func(key string) string { return settings[key] })
+	config := LoadSharedConfig(loader)
+	if err := loader.Err(); err != nil {
+		return nil, err
+	}
+	deps, err := Assemble(tb.Context(), config)
 	if err != nil {
 		return nil, err
 	}
+	tb.Cleanup(deps.Close)
 	deps.Authentication.PasswordHasher = testing_passwords.NewHasher()
 	return deps, nil
+}
+
+// withRequiredSettings は、接続しないテストのために、常に必須の設定を仮の値で補う。
+func withRequiredSettings(env map[string]string) map[string]string {
+	out := map[string]string{"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic", "KEY_PROVIDER": "local"}
+	maps.Copy(out, env)
+	return out
 }

@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 )
@@ -31,12 +33,20 @@ func TestParseSigningKeyLifecycleConfigRejectsGraceAtCadence(t *testing.T) {
 // countedLaunch は環境変数を map から読み、依存の組み立てが呼ばれた回数を数える起動入力である。
 // 組み立ては実行せず errAssembled を返す。KeyStore は組み立ての中でしか作られないので、
 // 呼ばれていなければ鍵のローテーションも作成も起こり得ない。
-// memoryEnv は、PERSISTENCE=memory で組み立てるのに要る最小の環境を返す。マスター鍵の
-// 提供元は常に必須なので (REQ-DATAKEYS-011)、新しい鍵セットを読む static を入れる。
-func memoryEnv(tb testing.TB) func(string) string {
+// testEnv は、テストごとに新しいデータベースで組み立てる起動の設定を返す。マスター鍵の提供元は
+// 常に必須なので (REQ-DATAKEYS-011)、新しい鍵セットを読む static を入れる。
+func testEnv(tb testing.TB) func(string) string {
 	tb.Helper()
 	env := cleartexttest.StaticEnv(tb)
+	env["DATABASE_URL"], env["KEY_PROVIDER"] = pgtest.NewDatabase(tb).Config().ConnString(), "local"
 	return func(key string) string { return env[key] }
+}
+
+// keepOpenUntilCleanup は、run が終わりに閉じる接続を、実行後の状態を確かめるまで開けておく。
+func keepOpenUntilCleanup(tb testing.TB, deps *bootstrap.Dependencies) {
+	tb.Helper()
+	tb.Cleanup(deps.Close)
+	deps.Close = func() {}
 }
 
 // countedLaunch は組み立てを数えるだけの起動を返す。組み立てないので鍵ファイルは読まない。
@@ -48,6 +58,11 @@ func countedLaunch(env map[string]string) (launch, *int) {
 			env = map[string]string{}
 		}
 		env["DATA_KEY_PROVIDER"], env["DATA_MASTER_KEYSET_FILE"] = "static", "/run/secrets/data-master-keyset.json"
+	}
+	// DATABASE_URL を書いていない env には、常に必須の接続先と鍵の保管先を仮の値で補う。
+	if _, ok := env["DATABASE_URL"]; !ok {
+		env = maps.Clone(env)
+		env["DATABASE_URL"], env["KEY_PROVIDER"] = "postgres://idmagic@db.internal:5432/idmagic", "local"
 	}
 	calls := 0
 	return launch{
@@ -86,10 +101,9 @@ func TestSigningKeyLifecycleRefusesGraceNotBelowCadenceBeforeTouchingKeys(t *tes
 	}
 }
 
-//spec:covers EX-SIGNINGKEYS-012-01: PERSISTENCE=postgres で KEY_PROVIDER が無い起動は KEY_PROVIDER を名指す設定エラーで拒否され、依存を組み立てないので平文の鍵素材を持つ KeyStore も署名鍵も作られない。KEY_PROVIDER=local を明示すれば組み立てへ進むことを対照にする。
+//spec:covers EX-SIGNINGKEYS-012-01: KEY_PROVIDER が無い起動は KEY_PROVIDER を名指す設定エラーで拒否され、依存を組み立てないので平文の鍵素材を持つ KeyStore も署名鍵も作られない。KEY_PROVIDER=local を明示すれば組み立てへ進むことを対照にする。
 func TestBatchRefusesImplicitPlaintextKeyCustodyBeforeAssembling(t *testing.T) {
 	env := map[string]string{
-		"PERSISTENCE":  "postgres",
 		"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic",
 	}
 	in, assembled := countedLaunch(env)
@@ -102,7 +116,7 @@ func TestBatchRefusesImplicitPlaintextKeyCustodyBeforeAssembling(t *testing.T) {
 	}
 
 	env["KEY_PROVIDER"] = "local"
-	// DEK の提供元も永続化する構成では明示が要る (REQ-DATAKEYS-011)。署名鍵の判定だけを
+	// DEK の提供元も明示が要る (REQ-DATAKEYS-011)。署名鍵の判定だけを
 	// 見るため、ここでは満たしておく。鍵ファイルは組み立ての中でしか読まない。
 	env["DATA_KEY_PROVIDER"] = "static"
 	env["DATA_MASTER_KEYSET_FILE"] = "/run/secrets/data-master-keyset.json"

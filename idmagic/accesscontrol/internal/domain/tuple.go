@@ -82,7 +82,7 @@ func (t RelationTuple) String() string {
 	return t.Resource.String() + "#" + t.Relation + "@" + t.Subject.String()
 }
 
-// Key は writes と deletes の重複検出、およびメモリアダプターの一意キーに使う。
+// Key は writes と deletes の重複検出に使う。
 func (t RelationTuple) Key() string { return t.String() }
 
 // Compare はテナントの一覧が使う並び — 主キーと同じ (resource_type, resource_id,

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -15,7 +15,7 @@ import (
 func exchangeDepsWithDetailTypes(t *testing.T, issuer *recordingIssuer, results map[string]*oauthports.IntrospectionResult) ExchangeTokenDeps {
 	t.Helper()
 	deps := newExchangeTokenDeps(t, issuer, results)
-	types := oauth2memory.NewAuthorizationDetailTypeRepository()
+	types := &testing_detailtypes.Repository{}
 	seedPaymentType(types)
 	deps.AuthzDetailTypeRepo = types
 	return deps

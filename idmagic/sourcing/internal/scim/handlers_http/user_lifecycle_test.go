@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/apitoken"
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -23,20 +25,20 @@ var scimUserWriteScopes = []string{string(apitokendomain.ScopeScimUsersRead), st
 func TestScimCreateUser_RefusesAnUnusableTokenAndCreatesNoUser(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
-	h := newScimHarness(apitoken.WithClock(func() time.Time { return now }))
+	h := newScimHarness(t, apitoken.WithClock(func() time.Time { return now }))
 
-	revoked, revokedMetadata, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", "revoked", scimUserWriteScopes, 30, "")
+	revoked, revokedMetadata, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), "revoked", scimUserWriteScopes, 30, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := h.apiTokens.Revoke(ctx, tenancydomain.DefaultTenantID, revokedMetadata.ID); err != nil {
 		t.Fatal(err)
 	}
-	expired, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", "expired", scimUserWriteScopes, 1, "")
+	expired, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), "expired", scimUserWriteScopes, 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherTenant, _, err := h.apiTokens.Issue(ctx, "other-tenant", "admin-test", "other tenant", scimUserWriteScopes, 30, "")
+	otherTenant, _, err := h.apiTokens.Issue(ctx, rows.ID("other-tenant"), rows.ID("admin-test"), "other tenant", scimUserWriteScopes, 30, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func TestScimCreateUser_RefusesAnUnusableTokenAndCreatesNoUser(t *testing.T) {
 				t.Errorf("schemas = %v, want [%s]", body["schemas"], scimErrorSchemaURN)
 			}
 			// 拒否が防いだ効果。要求先テナントにも、トークンの発行先テナントにも User は増えない。
-			for _, tenantID := range []string{tenancydomain.DefaultTenantID, "other-tenant"} {
+			for _, tenantID := range []string{tenancydomain.DefaultTenantID, rows.ID("other-tenant")} {
 				if count, err := h.userRepo.Count(ctx, tenantID); err != nil || count != 0 {
 					t.Errorf("tenant %s user count = %d (%v), want 0", tenantID, count, err)
 				}
@@ -76,7 +78,7 @@ func TestScimCreateUser_RefusesAnUnusableTokenAndCreatesNoUser(t *testing.T) {
 //
 //spec:covers EX-SOURCING-002-03: 空または欠けた Operations、オブジェクトでない操作、op の欠落、真偽値でない active を含む PatchScimUser を 400 invalidValue で拒否し、内部 User が Active のまま変わらないことを観測する。
 func TestScimPatchUser_RefusesMalformedOperationsAndLeavesTheUserActive(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	scimID := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "steady@example.com"})
 	_, before := doScimGet(t, h.echo, tokenStr, "/scim/v2/Users/"+scimID)
@@ -110,7 +112,7 @@ func TestScimPatchUser_RefusesMalformedOperationsAndLeavesTheUserActive(t *testi
 //
 //spec:covers EX-SOURCING-002-04: 存在しない id への DeleteScimUser が 404 の SCIM 誤り応答を返し、既存の Disabled な User を PendingDeletion へ進めない。
 func TestScimDeleteUser_UnknownIDIsNotFound(t *testing.T) {
-	h := newScimHarness()
+	h := newScimHarness(t)
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 	scimID := createScimUserForTest(t, h.echo, tokenStr, map[string]any{"userName": "bystander@example.com"})
 	patchRec, patched := doScimJSON(t, h.echo, http.MethodPatch, tokenStr, "/scim/v2/Users/"+scimID, patchOp("replace", "active", false))

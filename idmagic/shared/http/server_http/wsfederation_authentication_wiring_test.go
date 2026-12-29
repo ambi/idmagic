@@ -19,6 +19,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	dsig "github.com/russellhaering/goxmldsig"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -48,10 +50,11 @@ func postWsTrustFrom(e *echo.Echo, body, clientIP string) *httptest.ResponseReco
 }
 
 // withWsTrustLoginThrottle は、ログインの API と同じ試行の制限を、IP 単位の閾値を小さくして組み立てる。
-func withWsTrustLoginThrottle(ipMaxFailures int) func(*httpadapter.Deps) {
+func withWsTrustLoginThrottle(t *testing.T, ipMaxFailures int) func(*httpadapter.Deps) {
+	t.Helper()
 	return func(deps *httpadapter.Deps) {
 		deps.TrustedProxies = []netip.Prefix{netip.MustParsePrefix("192.0.2.1/32"), netip.MustParsePrefix("10.0.0.1/32")}
-		deps.Authentication.LoginAttemptThrottle = authentication.NewMemoryModule(nil).NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{
+		deps.Authentication.LoginAttemptThrottle = pgAuthn(t).NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{
 			Account: sessionports.LoginThrottleConfig{MaxFailures: 100, WindowSeconds: 900, LockoutSeconds: 900},
 			IP:      sessionports.LoginThrottleConfig{MaxFailures: ipMaxFailures, WindowSeconds: 900, LockoutSeconds: 900},
 		})
@@ -65,7 +68,7 @@ func withWsTrustLoginThrottle(ipMaxFailures int) func(*httpadapter.Deps) {
 //spec:covers REQ-WSFEDERATION-004: UsernameToken の照合がログインの API と同じ IP 単位の試行の制限と失敗の監査を使い、同じ発信元の失敗が閾値に達すると、別のアカウントの正しい資格情報も 401 で拒否されてトークンが出ず、失敗ごとに AuthenticationFailed が残ること。
 func TestWsTrustIssue_SharesTheLoginThrottleAndFailureAudit(t *testing.T) {
 	const attacker = "203.0.113.9"
-	e, events, _ := newWsFedStack(t, withWsTrustLoginThrottle(3))
+	e, events, _ := newWsFedStack(t, withWsTrustLoginThrottle(t, 3))
 	for i, username := range []string{"mallory", "eve", "trudy"} {
 		rec := postWsTrustFrom(e, wsTrustUsernameTokenRST("urn:uuid:spray-"+username, username, "guess"), attacker)
 		if rec.Code != http.StatusUnauthorized {
@@ -114,19 +117,19 @@ func TestPassiveWIAAuthenticatesThroughConfiguredRouter(t *testing.T) {
 func assertPassiveKerberosAuthentication(t *testing.T, passwordSession bool) {
 	t.Helper()
 	f := kerberosfixture.New(t)
-	f.Config.Bindings[0].UserID = "kerberos-user"
+	f.Config.Bindings[0].UserID = rows.ID("kerberos-user")
 	path := f.WriteConfiguration(t, tenancydomain.DefaultTenantID, false)
 	var initialCookies []*http.Cookie
 	e, events, certificate := newWsFedStack(t, func(deps *httpadapter.Deps) {
 		deps.Issuer = "https://sso.example.com"
 		user := &userdomain.User{
-			ID: "kerberos-user", TenantID: tenancydomain.DefaultTenantID,
+			ID: rows.ID("kerberos-user"), TenantID: tenancydomain.DefaultTenantID,
 			PreferredUsername: "kerberos-user", Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
 		if err := deps.UserRepo.Save(context.Background(), user); err != nil {
 			t.Fatal(err)
 		}
-		deps.Authentication = authentication.NewMemoryModule(deps.UserRepo)
+		deps.Authentication = pgAuthn(t)
 		deps.Authentication.SessionManager = deps.Authentication.NewSessionManager()
 		deps.Authentication.AuthnResolver = deps.Authentication.SessionManager
 		if _, err := deps.Authentication.ConfigureNegotiate(path, deps.UserRepo); err != nil {
@@ -195,7 +198,7 @@ func TestConfiguredKerberosPreservesNormalPassiveLogin(t *testing.T) {
 	path := f.WriteConfiguration(t, tenancydomain.DefaultTenantID, false)
 	e, _, _ := newWsFedStack(t, func(deps *httpadapter.Deps) {
 		deps.Issuer = "https://sso.example.com"
-		deps.Authentication = authentication.NewMemoryModule(deps.UserRepo)
+		deps.Authentication = pgAuthn(t)
 		deps.Authentication.SessionManager = deps.Authentication.NewSessionManager()
 		deps.Authentication.AuthnResolver = deps.Authentication.SessionManager
 		if _, err := deps.Authentication.ConfigureNegotiate(path, deps.UserRepo); err != nil {
@@ -237,8 +240,9 @@ type wsfedEntraMFAStack struct {
 // carol には第二要素を持たせない組み立てを返す。
 func newWsFedEntraMFAStack(t *testing.T) wsfedEntraMFAStack {
 	t.Helper()
-	sessions := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	codes := authentication.NewMemoryModule(nil).RecoveryCodeRepo
+	sessions := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
+	codes := pgAuthn(t).RecoveryCodeRepo
+	seedUserRow(t, wsfedEntraAlice.id, wsfedEntraAlice.upn)
 	sum := sha256.Sum256([]byte(strings.ReplaceAll(wsfedRecoveryCode, "-", "")))
 	if err := codes.ReplaceAll(context.Background(), wsfedEntraAlice.id, []*recoverydomain.RecoveryCode{{
 		UserID: wsfedEntraAlice.id, CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: time.Now().UTC(),

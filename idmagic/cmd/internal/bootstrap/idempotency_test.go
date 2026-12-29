@@ -70,7 +70,7 @@ func TestPostgresIdempotencySurvivesReassembly(t *testing.T) {
 	}))
 	t.Cleanup(transit.Close)
 	env := map[string]string{
-		"PERSISTENCE": "postgres", "DATABASE_URL": pool.Config().ConnString(), "KEY_PROVIDER": "local",
+		"DATABASE_URL": pool.Config().ConnString(), "KEY_PROVIDER": "local",
 		"DATA_KEY_PROVIDER": "openbao", "OPENBAO_ADDR": transit.URL, "OPENBAO_TOKEN": "test-token",
 	}
 	loader := NewConfigLoader(func(key string) string { return env[key] })

@@ -8,9 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ambi/idmagic/idmagic/signinpolicy"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
-	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -194,7 +193,7 @@ func TestCIMDApplicationAdministration(t *testing.T) {
 
 //spec:covers REQ-APPLICATION-007: アプリケーションの上限で拒否した CIMD の許可は、クライアントと使用量を残さない。
 func TestCIMDApplicationQuotaRefusalRemovesAllowance(t *testing.T) {
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := quotaRepository(t)
 	tenantID := tenancydomain.DefaultTenantID
 	if err := quotas.SetQuota(t.Context(), tenantID, &tenancydomain.TenantQuota{Applications: new(0)}); err != nil {
 		t.Fatal(err)
@@ -224,7 +223,7 @@ func TestOIDCCatalogQuotaRefusalPreservesTheExistingCommitOrder(t *testing.T) {
 		{"application quota", tenancydomain.TenantQuota{Applications: new(0)}, 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			quotas := tenancy.NewMemoryModule().QuotaRepo
+			quotas := quotaRepository(t)
 			if err := quotas.SetQuota(t.Context(), tenancydomain.DefaultTenantID, &tc.quota); err != nil {
 				t.Fatal(err)
 			}
@@ -255,7 +254,7 @@ func TestOIDCCatalogQuotaRefusalPreservesTheExistingCommitOrder(t *testing.T) {
 
 //spec:covers REQ-APPLICATION-007: 関連付けたクライアントを削除し、両方のクォータを一度だけ解放して再作成できる。
 func TestOIDCCatalogDeleteReleasesQuotaAndRemovesTheOwnedClient(t *testing.T) {
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := quotaRepository(t)
 	if err := quotas.SetQuota(t.Context(), tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Applications: new(1), OAuth2Clients: new(1)}); err != nil {
 		t.Fatal(err)
 	}
@@ -277,8 +276,8 @@ func TestOIDCCatalogDeleteReleasesQuotaAndRemovesTheOwnedClient(t *testing.T) {
 //spec:covers REQ-APPLICATION-017: 組み込みクライアントの Application は、関連状態と使用量を変えずに削除を拒否する。
 //verify:operation DeleteAdminApplication: 組み込みアプリケーションは 409 の Problem Details で削除を拒否する。
 func TestFirstPartyApplicationDeletionIsRefused(t *testing.T) {
-	quotas := tenancy.NewMemoryModule().QuotaRepo
-	f := newSecretExampleFixtureWithPolicy(t, quotas, signinpolicy.NewMemoryModule())
+	quotas := quotaRepository(t)
+	f := newSecretExampleFixtureWithPolicy(t, quotas, signInPolicies(t))
 	applicationID, clientID := f.createApplication(t)
 	client, err := f.clients.FindByID(t.Context(), tenancydomain.DefaultTenantID, clientID)
 	if err != nil || client == nil {
@@ -290,7 +289,7 @@ func TestFirstPartyApplicationDeletionIsRefused(t *testing.T) {
 	}
 	path := "/api/admin/v1/applications/" + applicationID
 	assignment := adminJSON(t, f.e, http.MethodPost, path+"/assignments", f.csrf, f.cookie, map[string]any{
-		"subject_type": "user", "subject_id": "admin", "visibility": "visible",
+		"subject_type": "user", "subject_id": rows.ID("admin"), "visibility": "visible",
 	})
 	if assignment.Code != http.StatusCreated && assignment.Code != http.StatusOK {
 		t.Fatalf("assignment status=%d body=%s", assignment.Code, assignment.Body.String())

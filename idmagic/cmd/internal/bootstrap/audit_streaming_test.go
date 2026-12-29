@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/audit"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
@@ -41,24 +43,24 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	const tenantID = "11111111-1111-4111-8111-111111111111"
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	module := deps.SharedSignals
-	if err := module.StreamRepo.Save(ctx, &ssdomain.SsfStream{ID: "s1", TenantID: tenantID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"*"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
+	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := module.TransmitterConfigRepo.Save(ctx, tenantID, &ssdomain.SsfTransmitterConfig{StreamID: "s1", DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
+	if err := module.StreamRepo.Save(ctx, &ssdomain.SsfStream{ID: rows.ID("s1"), TenantID: tenantID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"*"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := module.TransmitterConfigRepo.Save(ctx, tenantID, &ssdomain.SsfTransmitterConfig{StreamID: rows.ID("s1"), DeliveryEndpoint: "https://receiver.example", Audience: "aud", MaxDeliveryAttempts: 8}); err != nil {
 		t.Fatal(err)
 	}
 	if err := deps.SigningKeys.ProvisionTenantKeys(ctx, tenantID, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := deps.Tenancy.TenantRepo.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now}); err != nil {
-		t.Fatal(err)
-	}
-	deps.NewEmitFunc(logging.Default())(&streamedEvent{At: now, TenantID: tenantID, UserID: "u1", Email: "a@example.com"})
+	deps.NewEmitFunc(logging.Default())(&streamedEvent{At: now, TenantID: tenantID, UserID: rows.ID("u1"), Email: "a@example.com"})
 
 	pusher := &capturingPusher{}
 	process := module.DeliveryProcessorWithPusher(pusher, deps.SecurityEventDeliverySources(), func(spec.DomainEvent) error { return nil })
@@ -84,7 +86,7 @@ func TestEmittedEventReachesSsfStream(t *testing.T) {
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := claims.Events["urn:idmagic:secevent:audit:UserCreated"]; !ok || claims.SubID["sub"] != "u1" ||
+	if _, ok := claims.Events["urn:idmagic:secevent:audit:UserCreated"]; !ok || claims.SubID["sub"] != rows.ID("u1") ||
 		claims.Issuer != deps.Issuer+"/realms/acme" || claims.SubID["iss"] != claims.Issuer {
 		t.Fatalf("claims = %s", raw)
 	}
@@ -107,7 +109,7 @@ func TestPostgresAppendCapturesIntoStream(t *testing.T) {
 	if err := module.StreamRepo.Save(ctx, &ssdomain.SsfStream{ID: streamID, TenantID: tenant.ID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"UserCreated"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	repo := audit.NewPostgresModule(db).WithCapture(captureAuditRecordInTx, nil).AuditEventRepo
+	repo := audit.NewPostgresModule(db).WithCapture(captureAuditRecordInTx).AuditEventRepo
 	id, err := spec.NewUUIDv4()
 	if err != nil {
 		t.Fatal(err)

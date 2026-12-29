@@ -5,7 +5,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -17,7 +17,7 @@ func parDepsWithResourceServer(t *testing.T, servers ...*oauthdomain.McpResource
 	deps := PARDeps{
 		ClientRepo:            clientRepo,
 		Store:                 pgstore.NewPARStore(t),
-		AuthzDetailTypeRepo:   oauth2memory.NewAuthorizationDetailTypeRepository(),
+		AuthzDetailTypeRepo:   &testing_detailtypes.Repository{},
 		McpResourceServerRepo: newFakeMcpResourceServerRepo(servers...),
 	}
 	return deps, clientRepo

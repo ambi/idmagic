@@ -1,18 +1,15 @@
 package audit
 
 import (
-	"context"
 	"crypto/rand"
 
 	auditdomain "github.com/ambi/idmagic/idmagic/audit/domain"
-	"github.com/ambi/idmagic/idmagic/audit/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/audit/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/audit/internal/handlers_http"
 	auditusecases "github.com/ambi/idmagic/idmagic/audit/internal/usecases"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
-	"github.com/ambi/idmagic/idmagic/shared/security/salts_memory"
 	"github.com/ambi/idmagic/idmagic/shared/security/salts_postgres"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/jackc/pgx/v5"
@@ -20,16 +17,7 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-func NewAuditEventStore(maxEvents int) *db_memory.AuditEventStore {
-	return db_memory.NewAuditEventStore(maxEvents)
-}
-
 func withExportMetrics(m Module) Module { m.metrics = newExportMetrics(m.ExportArtifacts); return m }
-
-func NewMemoryModule(maxEvents int) Module {
-	events := NewAuditEventStore(maxEvents)
-	return withExportMetrics(Module{AuditEventRepo: events, eventPurger: events, TenantSaltStore: salts_memory.NewInMemoryTenantSaltStore(), ExportArtifacts: db_memory.NewExportArtifactStore(), ExportPolicy: auditdomain.DefaultExportPolicy(), ExportCodec: support.NewCursorCodec([]byte(rand.Text()))})
-}
 
 func NewPostgresModule(pool postgres.DB) Module {
 	events := &db_postgres.AuditEventRepository{Pool: pool}
@@ -45,14 +33,10 @@ func RecordWriterInTxCapturing(capture CaptureInTx) func(pgx.Tx) auditports.Audi
 	return func(tx pgx.Tx) auditports.AuditEventWriter { return db_postgres.RecordWriterInTxCapturing(tx, capture) }
 }
 
-// WithCapture は記録と同時に確定する作用を結ぶ。Audit は呼び先を知らず、組み立て地点が渡す。
-// PostgreSQL は inTx を同じ Tx で、メモリは inMemory を追記の中で呼ぶ。
-func (m Module) WithCapture(inTx CaptureInTx, inMemory func(context.Context, *auditports.AuditEventRecord) error) Module {
-	switch repo := m.AuditEventRepo.(type) {
-	case *db_postgres.AuditEventRepository:
+// WithCapture は記録と同じ Tx で確定する作用を結ぶ。Audit は呼び先を知らず、組み立て地点が渡す。
+func (m Module) WithCapture(inTx CaptureInTx) Module {
+	if repo, ok := m.AuditEventRepo.(*db_postgres.AuditEventRepository); ok {
 		repo.CaptureInTx = inTx
-	case *db_memory.AuditEventStore:
-		repo.SetCapture(inMemory)
 	}
 	return m
 }

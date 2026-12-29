@@ -19,6 +19,8 @@ import (
 	"time"
 	"uuid"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -39,7 +41,7 @@ import (
 const testIssuer = "http://idp.test"
 
 // otherTenant は、X-Test-Realm: other の要求が解決するテナント。
-const otherTenant = "00000000-0000-0000-0000-0000000000b2"
+var otherTenant = rows.ID("other-tenant")
 
 // ingestion は、本番と同じ部品で Sourcing を組み立て、Connector と管理者の要求を送る。
 type ingestion struct {
@@ -54,12 +56,12 @@ type ingestion struct {
 
 func newIngestion(t *testing.T, decorate ...func(directoryports.UserLifecycle) directoryports.UserLifecycle) *ingestion {
 	t.Helper()
-	h := &ingestion{t: t, identity: idmanagement.NewMemoryModule()}
+	h := &ingestion{t: t, identity: idmanagement.NewPostgresModule(rows.DB(t))}
 	for _, u := range []userdomain.User{
-		{ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
-		{ID: "member", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member"},
-		{ID: "other-admin", TenantID: otherTenant, PreferredUsername: "admin", Roles: []string{"admin"}},
-		{ID: "taken", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "taken"},
+		{ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", Roles: []string{"admin"}},
+		{ID: rows.ID("member"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "member"},
+		{ID: rows.ID("other-admin"), TenantID: otherTenant, PreferredUsername: "admin", Roles: []string{"admin"}},
+		{ID: rows.ID("taken"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "taken"},
 	} {
 		u.PasswordHash, u.CreatedAt, u.UpdatedAt = "unused", time.Now(), time.Now()
 		u.Lifecycle = userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}
@@ -72,9 +74,9 @@ func newIngestion(t *testing.T, decorate ...func(directoryports.UserLifecycle) d
 		defer h.mu.Unlock()
 		h.events = append(h.events, event)
 	}
-	h.quotas = tenancy.NewMemoryModule().QuotaRepo
+	h.quotas = tenancy.NewQuotaRepository(rows.DB(t))
 	lifecycle := idmanagement.LifecycleDeps{QuotaRepo: h.quotas}
-	module := sourcing.NewMemoryModule()
+	module := sourcing.NewPostgresModule(rows.DB(t))
 	module.DirectoryUserLifecycle = h.identity.UserLifecycleCommands(lifecycle, func(event spec.DomainEvent) error { emit(event); return nil }, ignoreRevocation{}, "directory_connector")
 	for _, wrap := range decorate {
 		module.DirectoryUserLifecycle = wrap(module.DirectoryUserLifecycle)
@@ -142,7 +144,7 @@ func (h *ingestion) do(r request) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(r.method, r.path, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
 	if r.admin != "" {
-		req.Header.Set("X-Demo-Sub", r.admin)
+		req.Header.Set("X-Demo-Sub", rows.ID(r.admin))
 		req.Header.Set("Origin", testIssuer)
 		req.Header.Set(support.CSRFHeader, "csrf")
 		req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
@@ -665,11 +667,11 @@ func TestDirectoryUsersAreSourceManaged(t *testing.T) {
 	run := h.startRun(ad, "incremental")
 	h.apply(ad, run, "b1", alice("alice"))
 	ingested := h.user("alice")
-	managed, err := h.module.UserOwnershipGuard().SourceManagedUserIDs(t.Context(), tenancydomain.DefaultTenantID, []string{ingested.ID, "taken"})
+	managed, err := h.module.UserOwnershipGuard().SourceManagedUserIDs(t.Context(), tenancydomain.DefaultTenantID, []string{ingested.ID, rows.ID("taken")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !managed[ingested.ID] || managed["taken"] {
+	if !managed[ingested.ID] || managed[rows.ID("taken")] {
 		t.Fatalf("source managed = %v, want only %s", managed, ingested.ID)
 	}
 	other, err := h.module.UserOwnershipGuard().SourceManagedUserIDs(t.Context(), otherTenant, []string{ingested.ID})

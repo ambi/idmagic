@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 	"uuid"
 
@@ -248,14 +249,17 @@ func (d *Delegation) Poll(ctx context.Context, c directorydomain.Connector) (*di
 	for {
 		latest, err := d.Service.Get(wait, c.TenantID, c.ID)
 		if err != nil {
-			return nil, err
+			return nil, pollError(wait, err)
 		}
 		if latest.Status != directorydomain.StatusActive || latest.Revision != c.Revision {
 			return nil, directoryinternalports.ErrDelegationUnavailable
 		}
 		item, err := d.Challenges.Claim(wait, c.TenantID, c.ID, c.Revision, d.Now())
-		if err != nil || item != nil {
-			return item, err
+		if err != nil {
+			return nil, pollError(wait, err)
+		}
+		if item != nil {
+			return item, nil
 		}
 		select {
 		case <-wait.Done():
@@ -274,4 +278,12 @@ func (d *Delegation) Complete(ctx context.Context, c directorydomain.Connector, 
 		return directoryinternalports.ErrDelegationUnavailable
 	}
 	return d.Challenges.Complete(ctx, c.TenantID, c.ID, id, c.Revision, result, d.Now())
+}
+
+// pollError は、待機の終了で中断した照会を失敗にしない。待機の期限は照会の途中でも切れる。
+func pollError(wait context.Context, err error) error {
+	if wait.Err() != nil && errors.Is(err, wait.Err()) {
+		return nil
+	}
+	return err
 }

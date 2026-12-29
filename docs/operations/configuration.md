@@ -21,14 +21,13 @@
 | `AUDIT_EXPORT_TTL` | duration (> 0) | `24h0m0s` | いいえ | 完成した監査エクスポートを取得できる期間。 |
 | `ISSUER` | url | `http://localhost:8080` | いいえ | このデプロイメントがトークンと Security Event Token を発行する公開のベース URL。Relying Party と SSF の受信者が解決する値と一致させる。 |
 | `TENANT_BASE_DOMAIN` | string | — | いいえ | `{realm}.<domain>` のサブドメイン形式のエンドポイントを有効にする親ホスト名。例：`id.example.com`。未設定ではすべてのテナントをパスで振り分ける。 |
-| `PERSISTENCE` | enum: `memory`, `postgres` | `memory` | いいえ | ストレージのバックエンド。`postgres` には DATABASE_URL が必要である。 |
 | `OBSERVABILITY` | enum: `noop`, `otel` | `noop` | いいえ | `otel` にすると OTLP でトレースとメトリクスを送る。この設定にかかわらず、取得型の /metrics は常に提供する。 |
 | `AUTHZEN` | enum: `local`, `remote` | `local` | いいえ | 認可の判定点。`remote` は判定を AuthZEN の PDP へ委ね、AUTHZEN_URL を必要とする。 |
 | `AUTHZEN_URL` | url | — | `AUTHZEN=remote` のとき | AuthZEN のポリシー判定点のエンドポイント。AUTHZEN=remote のとき必須である。 |
 | `WEBAUTHN_RP_ID` | string | — | いいえ | WebAuthn の Relying Party ID。例：`localhost`。未設定の間は WebAuthn とパスキーを無効のままにする。 |
 | `WEBAUTHN_RP_ORIGINS` | list | — | `WEBAUTHN_RP_ID != ""` のとき | WebAuthn のセレモニーを実行してよいブラウザーのオリジン。例：`http://localhost:5173`。WEBAUTHN_RP_ID を設定したとき必須である。 |
 | `WEBAUTHN_RP_DISPLAY_NAME` | string | `idmagic` | いいえ | 認証器が表示する Relying Party の表示名。 |
-| `DATABASE_URL` | secret | — | `PERSISTENCE=postgres` のとき | PostgreSQL の接続文字列。PERSISTENCE=postgres のとき必須である。 |
+| `DATABASE_URL` | secret | — | はい | PostgreSQL の接続文字列。 |
 | `DB_MAX_CONNS` | integer (>= 0) | `20` | いいえ | PostgreSQL のコネクションプールの上限。 |
 | `DB_MIN_CONNS` | integer (>= 0) | `2` | いいえ | プールが常に確保しておく接続の数。 |
 | `DB_MAX_CONN_IDLE_TIME` | duration (> 0) | `30s` | いいえ | プール内の接続を閉じるまでのアイドル時間。 |
@@ -38,12 +37,12 @@
 | `DB_BREAKER_FAILURE_THRESHOLD` | number (0..1) | `0.5` | いいえ | PostgreSQL のサーキットブレーカーを開く失敗率。 |
 | `DB_BREAKER_COOLDOWN` | duration (> 0) | `30s` | いいえ | PostgreSQL のサーキットブレーカーが開いてから、再び試行するまでの時間。 |
 | `DB_BREAKER_MIN_REQUESTS` | integer (>= 0) | `10` | いいえ | 失敗率でブレーカーを開いてよくなるまでに、一つのウィンドウで観測するリクエストの数。 |
-| `KEY_PROVIDER` | enum: `local`, `vault` | — | `PERSISTENCE=postgres` のとき | 署名鍵の保管先。鍵を永続化するときは明示的に選ぶ。`local` は秘密 JWK を平文のままアプリケーションのデータベースへ保存するので、そのデータベースのバックアップにも含まれる。`vault` は Vault に保管し、VAULT_ADDR と VAULT_TOKEN を必要とする。PERSISTENCE=postgres のとき必須である。 |
+| `KEY_PROVIDER` | enum: `local`, `vault` | — | はい | 署名鍵の保管先。明示的に選ぶ。`local` は秘密 JWK を平文のままアプリケーションのデータベースへ保存するので、そのデータベースのバックアップにも含まれる。`vault` は Vault に保管し、VAULT_ADDR と VAULT_TOKEN を必要とする。 |
 | `VAULT_ADDR` | string | — | `KEY_PROVIDER=vault` のとき | Vault のベースアドレス。KEY_PROVIDER=vault のとき必須である。 |
 | `VAULT_TOKEN` | secret | — | `KEY_PROVIDER=vault` のとき | Vault のトークン。KEY_PROVIDER=vault のとき必須である。 |
 | `VAULT_TRANSIT_MOUNT` | string | — | いいえ | 署名鍵に使う Vault Transit エンジンのマウントパス。 |
 | `VAULT_KEY_PREFIX` | string | — | いいえ | テナントごとの Vault Transit 署名鍵の名前に付ける接頭辞。 |
-| `DATA_KEY_PROVIDER` | enum: `static`, `openbao` | — | はい | エンベロープ暗号化した可逆なシークレットのマスター鍵の保管先。`static` は DATA_MASTER_KEYSET_FILE の鍵セットを、`openbao` は OPENBAO_ADDR と OPENBAO_TOKEN を必要とする。PERSISTENCE によらず必須であり、プロセスの中で鍵を生成して起動することはない。 |
+| `DATA_KEY_PROVIDER` | enum: `static`, `openbao` | — | はい | エンベロープ暗号化した可逆なシークレットのマスター鍵の保管先。`static` は DATA_MASTER_KEYSET_FILE の鍵セットを、`openbao` は OPENBAO_ADDR と OPENBAO_TOKEN を必要とする。常に必須であり、プロセスの中で鍵を生成して起動することはない。 |
 | `DATA_MASTER_KEYSET_FILE` | string | — | `DATA_KEY_PROVIDER=static` のとき | DATA_KEY_PROVIDER=static で読む、Tink の JSON 形式の平文の鍵セットのファイル。`idmagic-batch generate-data-master-keyset` で作る。データベースのバックアップと別の場所に保管する。DATA_KEY_PROVIDER=static のとき必須である。 |
 | `OPENBAO_ADDR` | string | — | `DATA_KEY_PROVIDER=openbao` のとき | OpenBao のベースアドレス。DATA_KEY_PROVIDER=openbao のとき必須である。 |
 | `OPENBAO_TOKEN` | secret | — | `DATA_KEY_PROVIDER=openbao` のとき | OpenBao のトークン。DATA_KEY_PROVIDER=openbao のとき必須である。 |

@@ -17,12 +17,14 @@ import (
 	"strings"
 	"testing"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 )
 
 //spec:covers REQ-AUTHENTICATION-042: 起動入口が指定された Kerberos の信頼ファイルを読み、無効な信頼を無視して API を公開しない。
 func TestRunRefusesInvalidKerberosTrustBeforeListening(t *testing.T) {
-	setUpRefusedMemoryStartup(t)
+	setUpRefusedStartup(t)
 	t.Setenv("NEGOTIATE_CONFIG_FILE", filepath.Join(t.TempDir(), "missing-negotiate.json"))
 	err := Run()
 	if err == nil || !strings.Contains(err.Error(), "configure Kerberos authentication") {
@@ -32,7 +34,7 @@ func TestRunRefusesInvalidKerberosTrustBeforeListening(t *testing.T) {
 
 //spec:covers REQ-AUTHENTICATION-055: 起動入口が指定された IP の情報のファイルを読み、開けないファイルをすべて示して API を公開しない。
 func TestRunRefusesUnreadableIPIntelligenceBeforeListening(t *testing.T) {
-	setUpRefusedMemoryStartup(t)
+	setUpRefusedStartup(t)
 	database, torExits := filepath.Join(t.TempDir(), "missing.mmdb"), filepath.Join(t.TempDir(), "missing-exits.txt")
 	t.Setenv("IP_INTELLIGENCE_DATABASES", database)
 	t.Setenv("TOR_EXIT_LIST_FILE", torExits)
@@ -43,9 +45,9 @@ func TestRunRefusesUnreadableIPIntelligenceBeforeListening(t *testing.T) {
 	}
 }
 
-// setUpRefusedMemoryStartup は、メモリの保存先で起動する設定を環境変数に置く。待ち受けのポートは
+// setUpRefusedStartup は、テスト用のデータベースで起動する設定を環境変数に置く。待ち受けのポートは
 // 占有しておくので、拒否すべき設定を無視して先へ進む実装では、bind の失敗を観測する。
-func setUpRefusedMemoryStartup(t *testing.T) {
+func setUpRefusedStartup(t *testing.T) {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -53,7 +55,8 @@ func setUpRefusedMemoryStartup(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = listener.Close() })
 	t.Setenv("ADDR", listener.Addr().String())
-	t.Setenv("PERSISTENCE", "memory")
+	t.Setenv("DATABASE_URL", pgtest.NewDatabase(t).Config().ConnString())
+	t.Setenv("KEY_PROVIDER", "local")
 	for key, value := range cleartexttest.StaticEnv(t) {
 		t.Setenv(key, value)
 	}
@@ -82,8 +85,11 @@ func freeLoopbackAddr(t *testing.T) string {
 func TestRunRefusesInvalidStartupConfigurationBeforeAnySideEffect(t *testing.T) {
 	addr := freeLoopbackAddr(t)
 	t.Setenv("ADDR", addr)
-	// 矛盾する組み合わせ (016-04): postgres を選んで DSN を空にする。
-	t.Setenv("PERSISTENCE", "postgres")
+	// 矛盾する組み合わせ (016-04): Vault を選んで接続先を与えない。
+	t.Setenv("KEY_PROVIDER", "vault")
+	t.Setenv("VAULT_ADDR", "")
+	t.Setenv("VAULT_TOKEN", "")
+	// 必須値の欠落 (016-02): DSN を空にする。
 	t.Setenv("DATABASE_URL", "")
 	// 必須値の欠落 (016-02): SMTP を選んで host と from を与えない。
 	t.Setenv("EMAIL_SENDER", "smtp")
@@ -100,7 +106,7 @@ func TestRunRefusesInvalidStartupConfigurationBeforeAnySideEffect(t *testing.T) 
 	if !strings.Contains(err.Error(), "load startup configuration") {
 		t.Fatalf("Run() error = %v, want the startup configuration to be refused before assembly", err)
 	}
-	for _, key := range []string{"DATABASE_URL", "SMTP_HOST", "SMTP_FROM", "TRUSTED_PROXY_CIDRS"} {
+	for _, key := range []string{"DATABASE_URL", "VAULT_ADDR", "SMTP_HOST", "SMTP_FROM", "TRUSTED_PROXY_CIDRS"} {
 		if !strings.Contains(err.Error(), key) {
 			t.Errorf("Run() error = %v, want it to name %s", err, key)
 		}

@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/http/server_http/sourcingdeps"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/sourcing"
-	scimmemory "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -30,12 +31,13 @@ func (n *ownerNotifications) NotifyGroupMutation(_ context.Context, _, _ string,
 	return nil
 }
 
-func scimOwnerWrites() (*scimusecases.Usecases, *[]string, *ownerNotifications, tenantports.QuotaRepository) {
-	identity := idmanagement.NewMemoryModule()
-	refs := scimmemory.NewScimRepository()
+func scimOwnerWrites(t *testing.T) (*scimusecases.Usecases, *[]string, *ownerNotifications, tenantports.QuotaRepository) {
+	t.Helper()
+	identity := idmanagement.NewPostgresModule(rows.Isolated(t))
+	refs := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 	notifications := &ownerNotifications{}
 	identity.ProvisioningNotifier, identity.GroupProvisioningNotifier = notifications, notifications
-	quota := tenancy.NewMemoryModule().QuotaRepo
+	quota := tenancy.NewQuotaRepository(rows.Isolated(t))
 	var events []string
 	emit := func(event spec.DomainEvent) { events = append(events, event.EventType()) }
 	writes := sourcingdeps.NewWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: quota}, sourcing.Module{ScimRepo: refs}, emit)
@@ -45,7 +47,7 @@ func scimOwnerWrites() (*scimusecases.Usecases, *[]string, *ownerNotifications, 
 
 //spec:covers REQ-SOURCING-002: SCIM の作成と属性変更が、所有者の UserCreated と UserUpdated を発行する。
 func TestSCIMUserWritesUseIdentityCommands(t *testing.T) {
-	u, events, notifications, quota := scimOwnerWrites()
+	u, events, notifications, quota := scimOwnerWrites(t)
 	ctx := context.Background()
 	created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "alice"})
 	if err != nil {
@@ -65,7 +67,7 @@ func TestSCIMUserWritesUseIdentityCommands(t *testing.T) {
 		t.Fatalf("usage=%+v error=%v", usage, err)
 	}
 	t.Run("initially disabled", func(t *testing.T) {
-		u, events, notifications, _ := scimOwnerWrites()
+		u, events, notifications, _ := scimOwnerWrites(t)
 		created, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "disabled", "active": false})
 		if err != nil || created["active"] != false {
 			t.Fatalf("created=%v error=%v", created, err)
@@ -78,7 +80,7 @@ func TestSCIMUserWritesUseIdentityCommands(t *testing.T) {
 
 //spec:covers REQ-SOURCING-005: SCIM の Group の作成、変更、所属の追加と削除が所有者のイベントを発行する。
 func TestSCIMGroupWritesUseIdentityCommands(t *testing.T) {
-	u, events, notifications, quota := scimOwnerWrites()
+	u, events, notifications, quota := scimOwnerWrites(t)
 	ctx := context.Background()
 	user, err := u.CreateUser(ctx, scimTenant, map[string]any{"userName": "member"})
 	if err != nil {
@@ -110,7 +112,7 @@ func TestSCIMGroupWritesUseIdentityCommands(t *testing.T) {
 
 //spec:covers REQ-SOURCING-005: 複数の所属の削除は、指定されたすべての所属を消す。
 func TestSCIMGroupRemovesAllRequestedMembers(t *testing.T) {
-	u, events, notifications, _ := scimOwnerWrites()
+	u, events, notifications, _ := scimOwnerWrites(t)
 	ctx := t.Context()
 	var memberIDs []string
 	for _, name := range []string{"alice", "bob"} {

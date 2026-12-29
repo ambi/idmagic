@@ -6,13 +6,14 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
+	dbpg "github.com/ambi/idmagic/idmagic/tenancy/internal/db_postgres"
 )
 
-func newTrustedDeviceTenant(t *testing.T) (*memory.TenantRepository, string) {
+func newTrustedDeviceTenant(t *testing.T) (*dbpg.TenantRepository, string) {
 	t.Helper()
-	repo := memory.NewTenantRepository()
+	repo := &dbpg.TenantRepository{Pool: rows.DB(t)}
 	created, err := Create(context.Background(), repo, &recordingKeys{}, "acme", "Acme", time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)

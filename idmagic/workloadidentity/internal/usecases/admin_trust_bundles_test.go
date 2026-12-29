@@ -10,11 +10,13 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
-	workloadmemory "github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
 )
 
@@ -22,10 +24,11 @@ func withTenant(tenantID string) context.Context {
 	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenantID}, "https://idp.example", "")
 }
 
-func newAdminDeps() workloadusecases.AdminWorkloadIdentityDeps {
+func newAdminDeps(t *testing.T) workloadusecases.AdminWorkloadIdentityDeps {
+	t.Helper()
 	return workloadusecases.AdminWorkloadIdentityDeps{
-		TrustBundleRepo: workloadmemory.NewWorkloadTrustBundleRepository(),
-		BindingRepo:     workloadmemory.NewAgentWorkloadBindingRepository(),
+		TrustBundleRepo: &db_postgres.WorkloadTrustBundleRepository{Pool: rows.Isolated(t)},
+		BindingRepo:     &db_postgres.AgentWorkloadBindingRepository{Pool: rows.Isolated(t)},
 	}
 }
 
@@ -39,8 +42,8 @@ func validRegisterInput() workloadusecases.RegisterWorkloadTrustBundleInput {
 
 //spec:covers REQ-WORKLOADIDENTITY-008: 同一テナント内で名前または発行者が重複する信頼設定を保存しない。
 func TestRegisterWorkloadTrustBundle(t *testing.T) {
-	deps := newAdminDeps()
-	ctx := withTenant("tenant-a")
+	deps := newAdminDeps(t)
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
@@ -108,7 +111,7 @@ func TestRegisterWorkloadTrustBundle(t *testing.T) {
 	})
 
 	t.Run("allows the same issuer in a different tenant", func(t *testing.T) {
-		otherCtx := withTenant("tenant-b")
+		otherCtx := withTenant(rows.ID("tenant-b"))
 		if _, err := workloadusecases.RegisterWorkloadTrustBundle(otherCtx, deps, validRegisterInput(), now); err != nil {
 			t.Fatalf("cross-tenant registration should succeed: %v", err)
 		}
@@ -116,13 +119,13 @@ func TestRegisterWorkloadTrustBundle(t *testing.T) {
 }
 
 func TestGetWorkloadTrustBundle_CrossTenantIsNotFound(t *testing.T) {
-	deps := newAdminDeps()
+	deps := newAdminDeps(t)
 	now := time.Now().UTC()
-	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(withTenant("tenant-a"), deps, validRegisterInput(), now)
+	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(withTenant(rows.ID("tenant-a")), deps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
 	}
-	if _, err := workloadusecases.GetWorkloadTrustBundle(withTenant("tenant-b"), deps, bundle.ID); !errors.Is(err, workloadusecases.ErrTrustBundleNotFound) {
+	if _, err := workloadusecases.GetWorkloadTrustBundle(withTenant(rows.ID("tenant-b")), deps, bundle.ID); !errors.Is(err, workloadusecases.ErrTrustBundleNotFound) {
 		t.Fatalf("err = %v, want ErrTrustBundleNotFound", err)
 	}
 }
@@ -151,8 +154,8 @@ func TestWorkloadTrustBundleDisableEnableLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
 	}
-	f.registerAgent(t, "agent_1", true)
-	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", "agent_1")
+	f.registerAgent(t, rows.ID("agent_1"), true)
+	f.registerBinding(t, bundle.ID, "spiffe://example.org/ns/prod/sa/*", rows.ID("agent_1"))
 	token := signSVID(t, f.key, f.kid, testIssuer, f.now, f.now.Add(10*time.Minute))
 	exchange := func() error {
 		_, err := workloadusecases.VerifyWorkloadAttestation(
@@ -194,8 +197,8 @@ func TestWorkloadTrustBundleDisableEnableLifecycle(t *testing.T) {
 }
 
 func TestUpdateWorkloadTrustBundlePreservesIssuer(t *testing.T) {
-	deps := newAdminDeps()
-	ctx := withTenant("tenant-a")
+	deps := newAdminDeps(t)
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
@@ -218,8 +221,8 @@ func TestUpdateWorkloadTrustBundlePreservesIssuer(t *testing.T) {
 //
 //spec:covers REQ-WORKLOADIDENTITY-008: 更新で取得元を指定すると、もう一方の取得元を消し、両方の指定は拒否する。
 func TestUpdateWorkloadTrustBundleSwitchesJWKSSource(t *testing.T) {
-	deps := newAdminDeps()
-	ctx := withTenant("tenant-a")
+	deps := newAdminDeps(t)
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
@@ -270,13 +273,13 @@ func TestUpdateWorkloadTrustBundleSwitchesJWKSSource(t *testing.T) {
 // 「削除は... 配下の binding を cascade で削除する」を usecase 層でも検証する。
 func TestDeleteWorkloadTrustBundleCascadesBindings(t *testing.T) {
 	agentDeps := newAdminBindingDeps(t)
-	ctx := withTenant("tenant-a")
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, agentDeps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
 	}
-	agentID := seedActiveAgent(ctx, t, agentDeps.AgentRepo, "tenant-a")
+	agentID := seedActiveAgent(ctx, t, agentDeps.AgentRepo, rows.ID("tenant-a"))
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(ctx, agentDeps, bundle.ID, workloadusecases.CreateAgentWorkloadBindingInput{
 		SubjectPattern: "spiffe://example.org/ns/prod/sa/*", AgentID: agentID,
 	}, now)
@@ -287,7 +290,7 @@ func TestDeleteWorkloadTrustBundleCascadesBindings(t *testing.T) {
 	if err := workloadusecases.DeleteWorkloadTrustBundle(ctx, agentDeps.AdminWorkloadIdentityDeps, bundle.ID, now); err != nil {
 		t.Fatalf("DeleteWorkloadTrustBundle: %v", err)
 	}
-	remaining, err := agentDeps.BindingRepo.FindByID(ctx, "tenant-a", binding.ID)
+	remaining, err := agentDeps.BindingRepo.FindByID(ctx, rows.ID("tenant-a"), binding.ID)
 	if err != nil {
 		t.Fatalf("FindByID: %v", err)
 	}
@@ -297,8 +300,8 @@ func TestDeleteWorkloadTrustBundleCascadesBindings(t *testing.T) {
 }
 
 func TestRefreshWorkloadTrustBundleJWKS(t *testing.T) {
-	deps := newAdminDeps()
-	ctx := withTenant("tenant-a")
+	deps := newAdminDeps(t)
+	ctx := withTenant(rows.ID("tenant-a"))
 	now := time.Now().UTC()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
@@ -330,8 +333,8 @@ func TestJWKSRefreshPreservesConcurrentConfigurationChanges(t *testing.T) {
 		{name: "jwks_uri の変更", changeURI: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := newAdminDeps()
-			ctx := withTenant("tenant-a")
+			deps := newAdminDeps(t)
+			ctx := withTenant(rows.ID("tenant-a"))
 			now := time.Date(2026, 10, 21, 0, 0, 0, 0, time.UTC)
 			bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 			if err != nil {
@@ -340,7 +343,7 @@ func TestJWKSRefreshPreservesConcurrentConfigurationChanges(t *testing.T) {
 			fetchedKeys := []map[string]any{{"kid": "fetched-key"}}
 			var edited *workloaddomain.WorkloadTrustBundle
 			deps.FetchJWKS = func(ctx context.Context, fetched *workloaddomain.WorkloadTrustBundle) ([]map[string]any, error) {
-				if fetched.ID != bundle.ID || fetched.TenantID != "tenant-a" || fetched.JWKSURI == nil || *fetched.JWKSURI != *bundle.JWKSURI {
+				if fetched.ID != bundle.ID || fetched.TenantID != rows.ID("tenant-a") || fetched.JWKSURI == nil || *fetched.JWKSURI != *bundle.JWKSURI {
 					t.Fatalf("取得元=%+v, want the original trust bundle", fetched)
 				}
 				if _, err := workloadusecases.DisableWorkloadTrustBundle(ctx, deps, bundle.ID, now.Add(time.Minute)); err != nil {
@@ -363,7 +366,7 @@ func TestJWKSRefreshPreservesConcurrentConfigurationChanges(t *testing.T) {
 			if err != nil || result == nil || !result.Reachable || result.KeyCount != 1 {
 				t.Fatalf("refresh=(%+v, %v), want reachable", result, err)
 			}
-			stored, err := deps.TrustBundleRepo.FindByID(ctx, "tenant-a", bundle.ID)
+			stored, err := deps.TrustBundleRepo.FindByID(ctx, rows.ID("tenant-a"), bundle.ID)
 			if err != nil || stored == nil || edited == nil {
 				t.Fatalf("stored=(%+v, %v), edited=%+v", stored, err, edited)
 			}

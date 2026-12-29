@@ -621,8 +621,8 @@ run = "sqlc generate"
 
 [tasks.lint-go]
 description = "Run Go lint"
-# samlconsumers の tag は mise run test-saml-consumers だけが使うテストのファイルを、既定の lint に含める。
-run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers ./..."
+# samlconsumers と kerberos の tag は、専用のタスクだけが使うテストのファイルを、デフォルトの lint に含める。
+run = "golangci-lint run --allow-serial-runners --build-tags=samlconsumers,kerberos,easyssf,openldap,sambaad,agentgateway,msalrecord,kerberosrecord ./..."
 
 [tasks.test-go]
 description = "Run Go tests without Docker-dependent OpenLDAP integration or E2E tests"
@@ -766,7 +766,7 @@ done
 '''
 
 [tasks.measure-resource-access]
-description = "Measure resource access evaluation with memory and PostgreSQL adapters"
+description = "Measure resource access evaluation with the PostgreSQL adapters"
 run = '''
 #!/usr/bin/env sh
 set -eu

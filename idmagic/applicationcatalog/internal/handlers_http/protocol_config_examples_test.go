@@ -15,19 +15,19 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	claimports "github.com/ambi/idmagic/idmagic/claimmapping/ports"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/saml"
-	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -41,7 +41,7 @@ import (
 // 定義が無ければ規則の保存そのものが可視性 floor で拒否され、許可側を観測できない。
 func seedAttributeSchema(t *testing.T) userports.TenantUserAttributeSchemaRepository {
 	t.Helper()
-	repo := idmanagement.NewMemoryModule().AttrSchemaRepo
+	repo := idmModule(t).AttrSchemaRepo
 	now := time.Now().UTC()
 	if err := repo.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
@@ -387,7 +387,7 @@ func newApplicationHandlerRecordingEvents(
 	t *testing.T,
 ) (*echo.Echo, *recordedEvents, userports.TenantUserAttributeSchemaRepository) {
 	t.Helper()
-	return newApplicationHandlerWithProtocolOwners(t, saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()}, wsfederation.NewMemoryModule())
+	return newApplicationHandlerWithProtocolOwners(t, samlModule(t), wsfedModule(t))
 }
 
 // newApplicationHandlerWithProtocolOwners は、SP と RP の保存先を呼び出し側に渡す。所有者の
@@ -396,35 +396,35 @@ func newApplicationHandlerWithProtocolOwners(
 	t *testing.T, samlModule saml.Module, wsfedModule wsfederation.Module,
 ) (*echo.Echo, *recordedEvents, userports.TenantUserAttributeSchemaRepository) {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmModule(t).UserRepo
 	now := time.Now().UTC()
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	// 具体例が名指す被割り当て者。割り当ての保存は主体の実在を確かめないが、
 	// 実在しない id で観測すると具体例と違う世界を固定することになる。
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "alice", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
+		ID: rows.ID("alice"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})
 	// admin ロールを持たない認証済み利用者。ロール境界の拒否は、認証が通ったうえで
 	// ロールだけが足りない要求でなければ観測できない。
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "regular", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
+		ID: rows.ID("regular"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "regular",
 		PasswordHash: "unused", CreatedAt: now, UpdatedAt: now,
 	})
 	events := &recordedEvents{}
 	schema := seedAttributeSchema(t)
-	e := newCatalogServer(catalogServer{
+	e := newCatalogServer(t, catalogServer{
 		Emit:         events.record,
-		Application:  application.NewMemoryModule(),
-		SignInPolicy: signinpolicy.NewMemoryModule(),
+		Application:  applications(t),
+		SignInPolicy: signInPolicies(t),
 		Saml:         samlModule,
-		OAuth2:       oauth2.Module{ClientRepo: oauth2.NewMemoryModule().ClientRepo},
+		OAuth2:       oauth2.Module{ClientRepo: oauth2Module(t).ClientRepo},
 		WsFederation: wsfedModule,
 		IdManagement: idmanagement.Module{
-			UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AttrSchemaRepo: schema,
+			UserRepo: users, GroupRepo: idmModule(t).GroupRepo, AttrSchemaRepo: schema,
 		},
 	})
 	return e, events, schema

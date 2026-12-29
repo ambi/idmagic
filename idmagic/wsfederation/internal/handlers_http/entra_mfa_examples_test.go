@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -47,10 +49,10 @@ type entraMFAServer struct {
 }
 
 // newEntraMFAServer は、contoso.com をフェデレーションし、ログインセッションを
-// Authentication のメモリの保存先に持つサーバーを返す。
+// Authentication のPostgreSQL の保存先に持つサーバーを返す。
 func newEntraMFAServer(t *testing.T) entraMFAServer {
 	t.Helper()
-	sessions := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
+	sessions := authentication.Module{SessionStore: authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore}.NewSessionManager()
 	var current *authdomain.AuthenticationContext
 	s := newEntraServerConfigured(t, protectedSourceAnchor(), func(s *wsfedServer) {
 		current = &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: time.Now().Unix()}

@@ -36,7 +36,7 @@ func Run(ctx context.Context, request seedingdomain.Request, contributor Contrib
 	if request.Mode == seedingdomain.ModeDryRun {
 		return plan, nil
 	}
-	// メモリ構成も同じ要求を直列化する。PostgreSQL 構成の追加の排他は
+	// 同じプロセス内の同じ要求を直列化する。プロセスをまたぐ排他は
 	// 構成入口が再計画と適用後の確認までを包む。
 	lock := lockFor(request)
 	lock.Lock()

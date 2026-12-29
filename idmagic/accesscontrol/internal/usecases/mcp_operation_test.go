@@ -17,7 +17,7 @@ var connection = accessdomain.ObjectRef{Type: "idmagic_mcp_operation", ID: "serv
 
 //spec:covers REQ-AUTHORIZATION-016: モデルを発行せず、割当と全行為者、現在の状態、scopeを合成する
 func TestMcpOperationWithoutPublishedModel(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.deps.Principals = principalsByID{"agent:reader": true, "agent:parent": true}
 	tuple := accessdomain.RelationTuple{Resource: connection, Relation: "use", Subject: accessdomain.SubjectRef{Type: "agent", ID: "reader"}}
 	parent := tuple
@@ -53,7 +53,7 @@ func TestMcpOperationWithoutPublishedModel(t *testing.T) {
 
 //spec:covers REQ-AUTHORIZATION-016: 「すべて」の割当はどのスコープも許し、選んだスコープの割当はそのスコープだけを許す。スコープを指定しない判定は「すべて」だけを根拠にし、廃止した関係は書けず、読まれない。
 func TestMcpOperationScopesLimitTheAssignment(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.deps.Principals = principalsByID{"agent:reader": true, "agent:all": true, "agent:mixed": true, "agent:legacy": true}
 	h.deps.Groups = groupsByPrincipal{groups: map[string][]string{"agent:mixed": {"writers"}}}
 	ctx := context.Background()
@@ -94,7 +94,7 @@ func TestMcpOperationScopesLimitTheAssignment(t *testing.T) {
 
 //spec:covers REQ-AUTHORIZATION-002: 既にある組の追加はスコープの範囲を置き換え、広げも狭めもその後の判定に効く。
 func TestRewritingAnAssignmentReplacesItsScopes(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.assign(t, tenantID, assignment("user", "alice"))
 	narrowed := assignment("user", "alice")
 	narrowed.Scopes = []string{"docs.write", "docs.read"}
@@ -125,7 +125,7 @@ func (g groupsByPrincipal) GroupIDs(_ context.Context, _, principalType, princip
 
 //spec:covers REQ-AUTHORIZATION-016: Group への割当は判定のたびに IdManagement の現在の所属で解決し、タプルの成員を数えず、Agent はエージェントの Group の所属で解き、解決の失敗を拒否にする。
 func TestMcpOperationGroupAssignmentUsesCurrentMembership(t *testing.T) {
-	h := newBareHarness()
+	h := newBareHarness(t)
 	h.deps.Principals = principalsByID{"user:alice": true, "agent:reader": true}
 	ctx := context.Background()
 	groupAssignment := func(groupID string) accessdomain.RelationTuple {

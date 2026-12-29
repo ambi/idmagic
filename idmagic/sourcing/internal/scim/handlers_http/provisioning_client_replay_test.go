@@ -43,7 +43,7 @@ func newClientReplay(t *testing.T, recording, base string) *clientReplay {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := newScimHarness()
+	h := newScimHarness(t)
 	return &clientReplay{t: t, h: h, token: issueAllScimToken(t, h.apiTokens), rec: rec, base: base, sent: map[string]bool{}}
 }
 

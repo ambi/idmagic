@@ -33,7 +33,7 @@ func TestProductionBootstrapCreatesAdminWithoutOverwriting(t *testing.T) {
 	ctx := t.Context()
 	db := pgtest.StartCrashable(t).Pool()
 	settings := map[string]string{
-		"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local",
+		"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local",
 		"ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t),
 	}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })

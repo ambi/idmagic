@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/idmanagement"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 
@@ -32,7 +32,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/wsfederation"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
-	wsfedmemory "github.com/ambi/idmagic/idmagic/wsfederation/internal/db_memory"
 	wstrust "github.com/ambi/idmagic/idmagic/wsfederation/internal/requests_wstrust"
 
 	"github.com/beevik/etree"
@@ -90,8 +89,8 @@ func newServerWithSigner(t *testing.T, authn *authdomain.AuthenticationContext, 
 
 	captured := &[]spec.DomainEvent{}
 
-	rpRepo := wsfedmemory.NewWsFedRelyingPartyRepository()
-	rpRepo.Seed(&wsfeddomain.WsFedRelyingParty{
+	rpRepo := wsfedStores(t).RPRepo
+	seedRP(t, rpRepo, &wsfeddomain.WsFedRelyingParty{
 		Wtrealm: "urn:idmagic:demo-rp",
 		// 2 つ目の返信先は既定 (先頭) ではないので、wreply を指定した要求がその指定どおりに
 		// 届いたのか、単に先頭が使われただけなのかを区別できる。
@@ -107,13 +106,13 @@ func newServerWithSigner(t *testing.T, authn *authdomain.AuthenticationContext, 
 		},
 	})
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{ID: "user-1", PreferredUsername: "alice"})
+	userRepo := idmModule(t).UserRepo
+	seedUser(t, userRepo, &userdomain.User{ID: rows.ID("user-1"), PreferredUsername: "alice"})
 
 	signer := devSigner(t)
 	server := wsfedServer{
 		Emit:             func(ev spec.DomainEvent) { *captured = append(*captured, ev) },
-		WsFederation:     wsfederation.Module{RPRepo: rpRepo, ObservationRepo: wsfederation.NewMemoryModule().ObservationRepo},
+		WsFederation:     wsfederation.Module{RPRepo: rpRepo, ObservationRepo: wsfedStores(t).ObservationRepo},
 		UserRepo:         userRepo,
 		FederationSigner: signer,
 		AuthnResolver:    stubResolver{ctx: authn},
@@ -121,7 +120,7 @@ func newServerWithSigner(t *testing.T, authn *authdomain.AuthenticationContext, 
 	for _, apply := range configure {
 		apply(&server)
 	}
-	return newWsFedServer(server), captured, signer
+	return newWsFedServer(t, server), captured, signer
 }
 
 // hasEvent は指定 EventType の event が捕捉されたかを返す。
@@ -142,7 +141,7 @@ func get(e *echo.Echo, target string) *httptest.ResponseRecorder {
 }
 
 func TestWsFedSignIn_AuthenticatedIssuesPassiveForm(t *testing.T) {
-	e, events, signer := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+	e, events, signer := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wctx=ctx-42")
 	if rec.Code != http.StatusOK {
@@ -211,7 +210,7 @@ func idAttributeForAssertion(assertion *etree.Element) string {
 }
 
 func TestWsFedSignIn_DefaultsToSAML11Token(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp")
 	if rec.Code != http.StatusOK {
@@ -231,7 +230,7 @@ func TestWsFedSignIn_DefaultsToSAML11Token(t *testing.T) {
 func TestWsFedSignIn_StaleSessionWithWfreshRedirectsToLogin(t *testing.T) {
 	// 認証から十分時間が経過したセッションに wfresh=0 を要求すると再認証へ誘導される。
 	staleAuthTime := time.Now().Add(-30 * time.Minute).Unix()
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: staleAuthTime, AMR: []string{"pwd"}})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: staleAuthTime, AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wfresh=0")
 	if rec.Code != http.StatusSeeOther {
@@ -243,7 +242,7 @@ func TestWsFedSignIn_StaleSessionWithWfreshRedirectsToLogin(t *testing.T) {
 }
 
 func TestWsFedSignIn_UnsupportedWauthRejected(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wauth=urn:federation:authentication:windows")
 	if rec.Code != http.StatusBadRequest {
@@ -273,7 +272,7 @@ func TestWsFedSignIn_UnauthenticatedRedirectsToLogin(t *testing.T) {
 }
 
 func TestWsFedSignIn_UnknownRelyingParty(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1"})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")})
 	if rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:unknown"); rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d, want 400", rec.Code)
 	}
@@ -283,7 +282,7 @@ func TestWsFedSignIn_UnknownRelyingParty(t *testing.T) {
 }
 
 func TestWsFedSignIn_DisallowedWreplyRejected(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1"})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")})
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wreply=https://evil.example/steal")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d, want 400 (open redirect prevention)", rec.Code)
@@ -318,7 +317,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 	const allowedReply = "https://rp.example/wsfed/alternate"
 
 	t.Run("registered wtrealm with an allowed wreply receives the token", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wreply="+url.QueryEscape(allowedReply))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -337,7 +336,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 	})
 
 	t.Run("unregistered wtrealm receives no token", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 		// wreply は登録済み RP の許可集合に属する値なので、拒否の理由は wtrealm が未登録であることに限られる。
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:not-registered&wreply="+url.QueryEscape(allowedReply))
 		if rec.Code != http.StatusBadRequest {
@@ -347,7 +346,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 	})
 
 	t.Run("wreply outside the allowed set receives no token", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wreply="+url.QueryEscape("https://evil.example/steal"))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status=%d, want 400 for a wreply outside the allowed set", rec.Code)
@@ -368,7 +367,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 //spec:covers WSFED-PASSIVE-OMITTED-PARAMETERS, WSFED-PASSIVE-OMITTED-WREPLY, WSFED-PASSIVE-OMITTED-WCTX, WSFED-PASSIVE-OMITTED-WFRESH: wreply、wctx、wfresh を省いた wsignin1.0 に、最初の許可済みの返信先へ wctx のない自動 POST フォームでトークンを返し、認証から時間の経ったセッションでも再認証へ誘導しない。
 func TestWsFedPassiveSignIn_AcceptsOmittedOptionalParameters(t *testing.T) {
 	staleAuthTime := time.Now().Add(-30 * time.Minute).Unix()
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: staleAuthTime, AMR: []string{"pwd"}})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: staleAuthTime, AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp")
 	if rec.Code != http.StatusOK {
@@ -412,7 +411,7 @@ func TestWsFedSilentSignIn_NotProvided(t *testing.T) {
 
 	t.Run("the integrated Windows wauth that would authenticate silently is refused", func(t *testing.T) {
 		// セッションはあるので、拒否の理由は「要求された無音の方式を提供しない」ことに限られる。
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: "user-1", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wauth=urn:federation:authentication:windows")
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status=%d, want 400: the silent integrated-Windows method is not provided", rec.Code)
@@ -834,15 +833,15 @@ func wsTrustRST(now time.Time, messageID, appliesTo string) string {
 
 func newAdminServer(t *testing.T) *echo.Echo {
 	t.Helper()
-	module := wsfederation.NewMemoryModule()
-	seedEntraRelyingParty(t, module.RPRepo)
+	module := wsfedStores(t)
+	seedEntraRelyingParty(t)
 	return newAdminServerWith(t, module)
 }
 
 // newAdminServerWith は、テストが RP を直接置いたモジュールで管理 API を組み立てる。
 func newAdminServerWith(t *testing.T, module wsfederation.Module) *echo.Echo {
 	t.Helper()
-	identity := idmanagement.NewMemoryModule()
+	identity := idmModule(t)
 	userRepo := identity.UserRepo
 	if err := identity.AttrSchemaRepo.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID, Attributes: []userdomain.UserAttributeDef{protectedSourceAnchor()},
@@ -850,8 +849,8 @@ func newAdminServerWith(t *testing.T, module wsfederation.Module) *echo.Echo {
 		t.Fatal(err)
 	}
 	objectGUID := "6f9619ff-8b86-d011-b42d-00c04fc964ff"
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID:                "admin-1",
+	seedUser(t, userRepo, &userdomain.User{
+		ID:                rows.ID("admin-1"),
 		TenantID:          tenancydomain.DefaultTenantID,
 		PreferredUsername: "admin@contoso.com",
 		Roles:             []string{"admin"},
@@ -859,11 +858,11 @@ func newAdminServerWith(t *testing.T, module wsfederation.Module) *echo.Echo {
 			"object_guid": {Type: idmdomain.AttributeTypeString, String: &objectGUID},
 		},
 	})
-	return newWsFedServer(wsfedServer{
+	return newWsFedServer(t, wsfedServer{
 		WsFederation:     module,
 		UserRepo:         userRepo,
 		AttrSchemaRepo:   identity.AttrSchemaRepo,
-		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: "admin-1"}},
+		AuthnResolver:    stubResolver{ctx: &authdomain.AuthenticationContext{UserID: rows.ID("admin-1")}},
 		FederationSigner: devSigner(t),
 	})
 }
@@ -928,7 +927,7 @@ func TestAdminRelyingParty_RejectsInvalid(t *testing.T) {
 //spec:covers EX-WSFEDERATION-001-04: admin のロールを持たない利用者の RP の管理は 403 の access_denied で拒否され、RP は残る
 func TestAdminRelyingParty_ForbiddenForNonAdmin(t *testing.T) {
 	var deps wsfedServer
-	e, _, _ := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: "user-1"}, // 非 admin
+	e, _, _ := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1")}, // 非 admin
 		func(d *wsfedServer) { deps = *d })
 	if rec := get(e, "/api/admin/v1/wsfed/relying-parties"); rec.Code != http.StatusForbidden ||
 		!strings.Contains(rec.Body.String(), "urn:idmagic:error:access_denied") {

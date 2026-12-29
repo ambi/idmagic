@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
@@ -58,7 +60,7 @@ const (
 	tiM2MClientID      = "token-issuance-m2m-client"
 	tiRedirectURI      = "https://app.example/cb"
 	tiUsername         = "alice"
-	tiUserID           = "user_alice"
+	tiUserID           = "5c5c2c16-4ead-4e3f-8aa2-e8db34327753"
 	tiPassword         = "token-issuance-password-1234"
 	tiResource         = "https://api.example/orders"
 	tiOtherResource    = "https://api.example/invoices"
@@ -87,10 +89,10 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 
 	assertionKey := testing_rsa.Key(t)
 
-	clients := oauth2.NewMemoryModule().ClientRepo
+	clients := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
 	secretHash := oauthdomain.HashClientSecret(tiClientSecret)
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiClientID, ClientSecretHash: &secretHash,
 		ClientType: spec.ClientConfidential, RedirectURIs: []string{tiRedirectURI},
 		GrantTypes: []spec.GrantType{
@@ -103,10 +105,10 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
+	}))
 	// public クライアントは client_credentials を宣言していても使えない。
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiPublicClientID, ClientType: spec.ClientPublic,
 		RedirectURIs:             []string{tiRedirectURI},
 		GrantTypes:               []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantClientCredentials},
@@ -116,11 +118,11 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
+	}))
 	// client_credentials だけを使うクライアント。利用者の主体を要るスコープを登録しないので、
 	// 登録したスコープ全体をそのまま要求として扱える。
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiM2MClientID, ClientSecretHash: &secretHash,
 		ClientType:               spec.ClientConfidential,
 		GrantTypes:               []spec.GrantType{spec.GrantClientCredentials},
@@ -129,9 +131,9 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
-	_ = clients.Save(context.Background(), &oauthdomain.OAuth2Client{
-		TenantID: tenancydomain.DefaultTenantID,
+	}))
+	mustSave(t, clients.Save(context.Background(), &oauthdomain.OAuth2Client{
+		UpdatedAt: time.Now().UTC(), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: tiAssertionClient, ClientType: spec.ClientConfidential,
 		RedirectURIs:            []string{tiRedirectURI},
 		GrantTypes:              []spec.GrantType{spec.GrantClientCredentials},
@@ -146,57 +148,57 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 		FapiProfile:              oauthdomain.FapiNone,
 		CreatedAt:                now,
-	})
+	}))
 
 	hasher := testingpasswords.NewHasher()
 	passwordHash, err := hasher.Hash(tiPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
-	_ = users.Save(context.Background(), &userdomain.User{
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	mustSave(t, users.Save(context.Background(), &userdomain.User{
 		ID: tiUserID, PreferredUsername: tiUsername, PasswordHash: passwordHash,
 		TenantID: tenancydomain.DefaultTenantID, CreatedAt: now, UpdatedAt: now,
-	})
+	}))
 
-	resourceServers := oauth2.NewMemoryModule().McpResourceServerRepo
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-orders", Resource: tiResource, Name: "Orders API",
+	resourceServers := oauth2.NewPostgresModule(rows.Isolated(t)).McpResourceServerRepo
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-orders"), Resource: tiResource, Name: "Orders API",
 		Scopes: []string{"openid", "profile", "offline_access", "read", "write"},
 		State:  oauthdomain.McpResourceServerActive,
-	})
+	}))
 	// MCP のリソースサーバー。OpenID Connect のスコープも offline_access も登録しない。
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-mcp", Resource: tiMcpResource, Name: "MCP",
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-mcp"), Resource: tiMcpResource, Name: "MCP",
 		Scopes: []string{"read", "tools:call"}, State: oauthdomain.McpResourceServerActive,
-	})
+	}))
 	// どのクライアントにも登録していないスコープだけを持つ MCP のリソースサーバー。
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-mcp-unshared", Resource: tiUnsharedResource, Name: "MCP unshared",
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-mcp-unshared"), Resource: tiUnsharedResource, Name: "MCP unshared",
 		Scopes: []string{"tools:call"}, State: oauthdomain.McpResourceServerActive,
-	})
+	}))
 	// 無効な資源サーバー。登録済みでも `Active` でなければ audience にできない。
-	_ = resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
-		DPoPRequired: new(false), ID: "rs-invoices", Resource: tiOtherResource, Name: "Invoices API",
+	mustSave(t, resourceServers.Save(context.Background(), &oauthdomain.McpResourceServer{
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), DPoPRequired: new(false), ID: rows.ID("rs-invoices"), Resource: tiOtherResource, Name: "Invoices API",
 		Scopes: []string{"read"}, State: oauthdomain.McpResourceServerDisabled,
-	})
+	}))
 
-	tenants := tenancy.NewMemoryModule().TenantRepo
+	tenants := tenancy.NewPostgresModule(rows.Isolated(t)).TenantRepo
 	if err := tenants.Save(t.Context(), &tenancydomain.Tenant{
-		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
+		DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm,
 		Status: tenancydomain.TenantStatusActive,
 	}); err != nil {
 		t.Fatal(err)
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(tiIssuer, keyStore)
-	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
-	refreshTokens := oauth2.NewMemoryModule().RefreshStore
-	codes := oauth2.NewMemoryModule().CodeStore
+	sessionManager := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
+	refreshTokens := oauth2.NewPostgresModule(rows.Isolated(t)).RefreshStore
+	codes := oauth2.NewPostgresModule(rows.Isolated(t)).CodeStore
 
 	startupComplete := &atomic.Bool{}
 	startupComplete.Store(true)
@@ -209,25 +211,25 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		ShuttingDown:    &atomic.Bool{},
 		Emit:            events.record,
 		OAuth2: oauth2.Module{
-			ClientRepo: clients, ConsentRepo: oauth2.NewMemoryModule().ConsentRepo,
-			RequestStore: oauth2.NewMemoryModule().RequestStore,
+			ClientRepo: clients, ConsentRepo: oauth2.NewPostgresModule(rows.Isolated(t)).ConsentRepo,
+			RequestStore: oauth2.NewPostgresModule(rows.Isolated(t)).RequestStore,
 			CodeStore:    codes,
-			PARStore:     oauth2.NewMemoryModule().PARStore, RefreshStore: refreshTokens,
+			PARStore:     oauth2.NewPostgresModule(rows.Isolated(t)).PARStore, RefreshStore: refreshTokens,
 			McpResourceServerRepo:      resourceServers,
-			ClientAssertionReplayStore: oauth2.NewMemoryModule().ClientAssertionReplayStore,
-			AccessTokenDenylist:        oauth2.NewMemoryModule().AccessTokenDenylist,
+			ClientAssertionReplayStore: oauth2.NewPostgresModule(rows.Isolated(t)).ClientAssertionReplayStore,
+			AccessTokenDenylist:        oauth2.NewPostgresModule(rows.Isolated(t)).AccessTokenDenylist,
 			Authorizer:                 authorizationlocal.Local{},
 		},
 		// 接続先を指す発行はスコープを割当に絞る (REQ-OAUTH2-124)。本番と同じく割当を読めるようにする。
-		AccessControl:     accesscontrol.NewMemoryModule(),
+		AccessControl:     accesscontrol.NewPostgresModule(rows.Isolated(t)),
 		UserRepo:          users,
-		Authentication:    authentication.Module{TrustedDeviceRepo: authentication.NewMemoryModule(nil).TrustedDeviceRepo},
+		Authentication:    authentication.Module{TrustedDeviceRepo: pgAuthn(t).TrustedDeviceRepo},
 		KeyStore:          keyStore,
 		TokenIssuer:       signer,
 		TokenIntrospector: signer,
 		PasswordHasher:    hasher,
 		// アカウント API のステップアップを Bearer で確かめるテストが、パスワードの変更まで進む。
-		PasswordHistoryRepo: authentication.NewMemoryModule(nil).PasswordHistoryRepo,
+		PasswordHistoryRepo: pgAuthn(t).PasswordHistoryRepo,
 		SessionManager:      sessionManager,
 		AuthnResolver:       sessionManager,
 	})

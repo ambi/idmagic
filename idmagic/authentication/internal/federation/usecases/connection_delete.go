@@ -12,7 +12,7 @@ var ErrConnectionInUse = errors.New("identity provider connection still has link
 //
 // 連携が残る接続は削除しない。削除すると、連携した利用者はその接続でサインインできなく
 // なるうえ、どの接続に連携していたかも失われる。PostgreSQL の外部キーも同じ削除を
-// 止めるが、それは 500 にしかならず、メモリの保存先では止まらないため、ここで判定する。
+// 止めるが、それは 500 にしかならないため、ここで判定する。
 func DeleteConnection(ctx context.Context, deps BrokerDeps, tenantID, providerID string) error {
 	connection, err := deps.Connections.Find(ctx, tenantID, providerID)
 	if err != nil {

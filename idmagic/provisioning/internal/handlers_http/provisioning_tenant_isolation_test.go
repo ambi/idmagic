@@ -9,15 +9,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/provisioning"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
-const (
-	isolatedApplicationID = "app-1"
-	isolatedTaskID        = "task-1"
-	isolatedBaseURL       = "https://downstream.example/scim/v2"
+const isolatedBaseURL = "https://downstream.example/scim/v2"
+
+var (
+	isolatedApplicationID = appOne
+	isolatedTaskID        = rows.ID("task-1")
 )
 
 // seedDefaultTenantProvisioning は default テナントに接続を 1 件と、その接続に属するプロビジョニングタスクを
@@ -31,7 +33,7 @@ func seedDefaultTenantProvisioning(t *testing.T, s provisioningServer) {
 		ApplicationID: isolatedApplicationID, TenantID: tenantID,
 		Status: provisioningdomain.ConnectionActive, BaseURL: isolatedBaseURL,
 		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{
-			CredentialID: "credential-1", AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now,
+			CredentialID: rows.ID("credential-1"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now,
 		},
 		Scope: provisioningdomain.ScopeAssignedOnly,
 		DeprovisionPolicy: provisioningdomain.DeprovisionPolicy{
@@ -45,7 +47,7 @@ func seedDefaultTenantProvisioning(t *testing.T, s provisioningServer) {
 	}
 	if _, err := s.Module.TaskRepo.Save(ctx, &provisioningdomain.ProvisioningTask{
 		ID: isolatedTaskID, TenantID: tenantID, ConnectionID: isolatedApplicationID,
-		SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1", SourceVersion: 1,
+		SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1,
 		Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -87,7 +89,7 @@ func decodeProvisioningProblem(t *testing.T, recorder *httptest.ResponseRecorder
 //
 //spec:covers REQ-PROVISIONING-015, EX-PROVISIONING-015-01: 他テナントの管理者が同じ id で接続とプロビジョニングタスクを参照すると、存在しない id と同じ 404 provisioning_not_found になり、接続先 URL とプロビジョニングタスク id を返さない。
 func TestForeignTenantAdminSeesProvisioningAsMissing(t *testing.T) {
-	s := newProvisioningServer(t, provisioning.NewMemoryModule())
+	s := newProvisioningServer(t, provisioningStores(t))
 	seedDefaultTenantProvisioning(t, s)
 
 	cases := []struct {
