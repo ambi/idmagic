@@ -81,6 +81,7 @@ RefreshToken のライフサイクル。Rotate で子トークンに引き継が
 #### REQ-OAUTH2-026 client_credentials グラントで M2M トークンが発行される
 
 - `client_credentials` を登録した confidential のクライアントが許可したスコープのトークンを要求したとき、OAuth2 は、`sub` を `client_id` にしたアクセストークンを、リフレッシュトークンなしで返し、`AccessTokenIssued` を発行する。
+- クライアントを主体とするトークンを `client_credentials` か、そのトークンの交換で発行するとき、OAuth2 は、`AccessTokenIssued` の `userId` を空にする。
 - 公開のクライアントが `client_credentials` でトークンを要求した場合、OAuth2 は、400 と `unauthorized_client` で拒否し、トークンを発行しない。
 - **例**：EX-OAUTH2-026-01
 

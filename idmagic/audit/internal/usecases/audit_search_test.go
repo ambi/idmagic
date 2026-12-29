@@ -251,3 +251,22 @@ func TestExtractSearchAttributesLeavesDelegationAxesAbsent(t *testing.T) {
 		}
 	}
 }
+
+//spec:covers REQ-AUDIT-005: Agent のトークン発行は、利用者がいなければ行為者を Agent にし、利用者がいれば行為者を利用者のままにする。
+func TestExtractSearchAttributesAgentIssuanceActor(t *testing.T) {
+	for _, tc := range []struct{ userID, actorID, actorType string }{
+		{"", "agent-a", auditports.ActorTypeAgent},
+		{"user-alice", "user-alice", auditports.ActorTypeUser},
+	} {
+		attrs := ExtractSearchAttributes(&auditports.AuditEventRecord{
+			Type:    "AccessTokenIssued",
+			Payload: map[string]any{"agentId": "agent-a", "clientId": "agent-app", "userId": tc.userID},
+		})
+		if got := attrs["actor.id"]; len(got) != 1 || got[0] != tc.actorID {
+			t.Errorf("userId=%q: actor.id = %v, want [%s]", tc.userID, got, tc.actorID)
+		}
+		if got := attrs["actor.type"]; len(got) != 1 || got[0] != tc.actorType {
+			t.Errorf("userId=%q: actor.type = %v, want [%s]", tc.userID, got, tc.actorType)
+		}
+	}
+}

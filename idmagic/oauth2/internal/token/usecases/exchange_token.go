@@ -386,15 +386,13 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 	sc = constraint
 
 	// --- 本人の代行の付与 (REQ-OAUTH2-060) ---
+	userSubject, err := isUserSubject(ctx, deps.ClientRepo, tenantID, subject.Sub)
+	if err != nil {
+		return nil, err
+	}
 	var delegatingAgents []string
-	if agents := oauthdomain.MergeAgentChain([]string{subject.AgentID}, subject.AgentChain, actorAgents, []string{actingAgentID}); workloadGrant == nil && len(agents) > 0 {
-		user, err := isUserSubject(ctx, deps.ClientRepo, tenantID, subject.Sub)
-		if err != nil {
-			return nil, err
-		}
-		if user {
-			delegatingAgents = agents
-		}
+	if agents := oauthdomain.MergeAgentChain([]string{subject.AgentID}, subject.AgentChain, actorAgents, []string{actingAgentID}); workloadGrant == nil && userSubject {
+		delegatingAgents = agents
 	}
 	// 交換を経ていないトークンは、本人が認可画面で Agent のクライアントに同意して得たものである。
 	var direct agentConsent
@@ -459,9 +457,14 @@ func ExchangeToken(ctx context.Context, deps ExchangeTokenDeps, in ExchangeToken
 		}
 	}
 
+	// クライアントが主体のトークンには利用者が関わらないので、userId は空にする。
+	issuedUserID := ""
+	if userSubject {
+		issuedUserID = subject.Sub
+	}
 	emit(deps.Emit, &oauthdomain.AccessTokenIssued{
 		At: now, TenantID: tenantID, JTI: jti, ClientID: client.ClientID,
-		UserID: subject.Sub, Scopes: grantedScopes, SenderConstraint: senderConstraintTag(sc),
+		UserID: issuedUserID, Scopes: grantedScopes, SenderConstraint: senderConstraintTag(sc),
 		AgentID: actingAgentID,
 	})
 	// 委譲モードは introspection と同じ導出関数を通す。ここで別の規則を書くと、
