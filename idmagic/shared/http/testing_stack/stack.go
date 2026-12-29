@@ -712,6 +712,11 @@ func WithWsFederation() Option {
 	}
 }
 
+// WithRateLimiterOn は、スタックのデータベースを使うカウンターを配線する。
+func WithRateLimiterOn(build func(postgres.DB) rlports.RateLimiter) Option {
+	return func(b *builder) { b.deps.RateLimiter = build(b.db) }
+}
+
 // New は既定のテナントと利用者を持つスタックを建て、渡された option の配線を足す。
 //
 // 基盤が常に持つのはテナント、利用者、署名鍵、署名器、そして `Register` である。

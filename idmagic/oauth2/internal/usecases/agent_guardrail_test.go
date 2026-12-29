@@ -14,9 +14,10 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
-	ratememory "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_memory"
+	ratelimitpostgres "github.com/ambi/idmagic/idmagic/shared/ratelimit/db_postgres"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -72,7 +73,7 @@ func newGuardrailFixture(t *testing.T) *guardrailFixture {
 	}
 	f := &guardrailFixture{ctx: ctx, now: now, policies: pgstore.NewAgentGuardrailPolicyRepository(t), signer: &guardrailSigner{}}
 	f.deps = oauthusecases.AgentGuardrailDeps{
-		Policies: f.policies, Limiter: ratememory.NewRateLimiter(rlports.RateLimitConfigs{}), AgentRepo: module.AgentRepo, UserRepo: module.UserRepo,
+		Policies: f.policies, Limiter: &ratelimitpostgres.RateLimiter{Pool: rows.DB(t), Configs: rlports.RateLimitConfigs{}}, AgentRepo: module.AgentRepo, UserRepo: module.UserRepo,
 		ClientID: "agent-app", GrantType: "client_credentials", RequestID: "req-1", RequestingAgentID: pgstore.ID("a1"), Now: now,
 		Emit: func(event spec.DomainEvent) {
 			if evaluated, ok := event.(*oauthdomain.AgentGuardrailEvaluated); ok {

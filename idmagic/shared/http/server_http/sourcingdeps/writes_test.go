@@ -85,27 +85,29 @@ func (n *notifications) NotifyGroupMutation(_ context.Context, _, _ string, trig
 
 //spec:covers REQ-SOURCING-005: 確定後の通知が失敗しても、確定した初期所属のイベントを発行し、対応表を保つ。
 func TestSCIMCommittedGroupEventsSurviveNotificationFailure(t *testing.T) {
-	ctx := t.Context()
-	identity := idmanagement.NewMemoryModule()
-	member := &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: "member", TenantID: "tenant", PreferredUsername: "member"}
+	pool := pgtest.Require(t)
+	tenant := pgfixtures.SeedTenant(t, pool)
+	ctx := tenantports.WithTenant(t.Context(), tenant, "", "")
+	identity := idmanagement.NewPostgresModule(pool)
+	member := &userdomain.User{CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: pgfixtures.NewUUID(t), TenantID: tenant.ID, PreferredUsername: "member"}
 	if err := identity.UserRepo.Save(ctx, member); err != nil {
 		t.Fatal(err)
 	}
 	notificationError := errors.New("injected downstream failure")
 	notifier := &notifications{err: notificationError}
 	identity.GroupProvisioningNotifier = notifier
-	source := sourcing.NewMemoryModule()
+	source := sourcing.NewPostgresModule(pool)
 	var events []string
-	writes := sourcingdeps.NewWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: tenancy.NewMemoryModule().QuotaRepo}, source,
+	writes := sourcingdeps.NewWrites(identity, idmanagement.LifecycleDeps{QuotaRepo: tenancy.NewPostgresModule(pool).QuotaRepo}, source,
 		func(event spec.DomainEvent) { events = append(events, event.EventType()) })
-	_, err := writes.CreateGroup(ctx, "external", &groupdomain.Group{UpdatedAt: time.Now().UTC(), TenantID: "tenant", Name: "team", CreatedAt: time.Now()}, []string{member.ID})
+	_, err := writes.CreateGroup(ctx, "external", &groupdomain.Group{UpdatedAt: time.Now().UTC(), TenantID: tenant.ID, Name: "team", CreatedAt: time.Now()}, []string{member.ID})
 	if !errors.Is(err, notificationError) {
 		t.Fatalf("error=%v, want notification failure", err)
 	}
 	if !slices.Equal(events, []string{"GroupCreated", "GroupMemberAdded"}) || len(notifier.calls) != 2 {
 		t.Fatalf("events=%v notifications=%v", events, notifier.calls)
 	}
-	ref, err := source.ScimRepo.FindGroupRefByScimID(ctx, "tenant", "external")
+	ref, err := source.ScimRepo.FindGroupRefByScimID(ctx, tenant.ID, "external")
 	if err != nil || ref == nil {
 		t.Fatalf("committed reference=%+v error=%v", ref, err)
 	}

@@ -33,7 +33,7 @@ type approvedOperationFixture struct {
 
 func newApprovedOperationFixture(t *testing.T) *approvedOperationFixture {
 	t.Helper()
-	return newApprovedOperationFixtureWithLimiter(t, newResourceAccessLimiter(100_000))
+	return newApprovedOperationFixtureWithLimiter(t, newResourceAccessLimiter(t, 100_000))
 }
 
 func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLimiter) *approvedOperationFixture {
@@ -64,7 +64,7 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 //spec:covers REQ-OAUTH2-062, REQ-OAUTH2-065: 超過時に承認の使用権を消費せず、別の操作キーで最初の許可を得られる
 func TestResourceAccessRateLimitDoesNotClaimApproval(t *testing.T) {
 	t.Parallel()
-	limiter := newResourceAccessLimiter(1)
+	limiter := newResourceAccessLimiter(t, 1)
 	f := newApprovedOperationFixtureWithLimiter(t, limiter)
 	token := f.approvedToken(t)
 	if w, _ := f.evaluate(t, approvedForm("invalid", "burn", approvedParameters)); w.Code != http.StatusOK {
