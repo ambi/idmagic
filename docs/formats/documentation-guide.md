@@ -87,6 +87,7 @@ docs/
     security/
       README.md
       threat-model.md
+      asvs.md
       authorization.md
       secrets.md
     reliability/
@@ -347,7 +348,7 @@ requirement は「要件」と訳し、文書の区分にも機能仕様の `REQ
 | `design/application/user-interface.md` | どの画面にも適用する情報の順序、操作、表示状態、エラーの文言、国際化、アクセシビリティの実装手段 | 画面ごとの文言と見た目、アクセシビリティの規範（`standards.md` が定める） |
 | `design/data/` | `database.md` に型の選択と制約の置き場所とテーブル一覧つきの ER 図、`schema-management.md` に拡張と縮小の段階による変更、`lifecycle.md` にデータが消えるまでの横断的な扱い | カラムと索引（スキーマファイルが定める）、テーブルごとの説明（所有モジュールの `data.md` が書く） |
 | `design/infrastructure/` | `platform.md` にコンピューティング、ストレージ、環境差、構成管理、`network.md` に入口、出口、名前解決、TLS 終端、隔離 | 信頼境界（セキュリティ設計が定める） |
-| `design/security/` | `authorization.md` に主体、境界ごとの受け入れ、スコープ、テナント境界の規則とその検証手段、`threat-model.md` に信頼境界、資産、脅威と応える統制、`secrets.md` に鍵と証明書のライフサイクル | 操作とスコープの割り当て表（TypeSpec が定める）、是正を担う issue |
+| `design/security/` | `authorization.md` に主体、境界ごとの受け入れ、スコープ、テナント境界の規則とその検証手段、`threat-model.md` に信頼境界、資産、脅威と応える統制、`secrets.md` に鍵と証明書のライフサイクル、`asvs.md` に採用するセキュリティ基準と要件ごとの判定 | 操作とスコープの割り当て表（TypeSpec が定める）、是正を担う issue |
 | `design/reliability/`、`design/performance/` | 障害単位、冗長化、復旧の順序、過負荷時の振る舞いと再試行の層、利用規模の見積もり、スケーリングの単位と律速点 | 目標値（品質要件が定める）、上限値だけを集めた一覧 |
 | `design/observability/` | 相関 ID、シグナル間の関係、監視対象と通知、ログの扱い、トレースの伝播と標本化 | SLO の目標値、監査イベント名（TypeSpec が定める） |
 
