@@ -12,9 +12,10 @@ import (
 	"uuid"
 
 	"github.com/ambi/idmagic/mcpgateway/internal/shared/events"
-	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_memory"
+	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_postgres"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"
+	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/testing_postgres"
 )
 
 type fakeUpstream struct {
@@ -51,8 +52,8 @@ func (*fakeUpstream) Revoke(context.Context, upstreamoauthports.OAuthClient, str
 }
 
 const (
-	testTenant = "tenant"
-	testUser   = "user"
+	testTenant = "00000000-0000-4000-8000-000000000001"
+	testUser   = "00000000-0000-4000-8000-0000000000a1"
 )
 
 type fixture struct {
@@ -65,14 +66,17 @@ type fixture struct {
 
 func newFixture(t *testing.T, access, refresh string, expiresIn time.Duration) *fixture {
 	t.Helper()
-	store := db_memory.NewStore()
+	pool, cipher := testing_postgres.Pool(t), testing_postgres.PlainCipher{}
 	f := &fixture{upstream: &fakeUpstream{}, now: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)}
 	f.connector = &upstreamoauthdomain.Connector{
 		ID: uuid.NewV4().String(), TenantID: testTenant, Name: "c", Status: upstreamoauthdomain.ConnectorActive,
 		TokenEndpoint: "https://idp.example.com/t", Version: 1,
+		RegistrationMethod: upstreamoauthdomain.RegistrationManual, TokenEndpointAuthMethod: upstreamoauthdomain.AuthMethodClientSecretBasic,
+		CreatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), UpdatedAt: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
 	}
 	f.deps = Deps{
-		Connectors: store.Connectors(), Connections: store.Connections(), Attempts: store.Attempts(), Upstream: f.upstream,
+		Connectors:  &db_postgres.ConnectorRepository{Pool: pool, Cipher: cipher},
+		Connections: &db_postgres.ConnectionRepository{Pool: pool, Cipher: cipher}, Attempts: &db_postgres.AttemptStore{Pool: pool, Cipher: cipher}, Upstream: f.upstream,
 		Now:  func() time.Time { return f.now },
 		Emit: func(event events.Event) { f.events = append(f.events, event) },
 		// 待機の間に時間だけを進める。

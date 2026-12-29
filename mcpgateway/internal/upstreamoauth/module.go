@@ -5,7 +5,6 @@ import (
 	"net/http"
 
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
-	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_memory"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_postgres"
 	upstreamoauthports "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/ports"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/upstream_http"
@@ -19,12 +18,6 @@ type Module struct {
 	Upstream    upstreamoauthports.UpstreamClient
 	Discovery   upstreamoauthports.DiscoveryClient
 	Lifecycle   upstreamoauthports.SubjectLifecycle
-}
-
-// NewMemoryModule はメモリの保存先のモジュールを返す。
-func NewMemoryModule() Module {
-	store, client := db_memory.NewStore(), upstream_http.New()
-	return Module{Connectors: store.Connectors(), Connections: store.Connections(), Attempts: store.Attempts(), Upstream: client, Discovery: client, Lifecycle: store}
 }
 
 // WithUpstreamHTTPClient は外向きの通信を差し替える。テストがソケットを開かずに上流を演じるために使う。

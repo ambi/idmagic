@@ -18,6 +18,7 @@ import (
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/db_postgres"
 	upstreamoauthdomain "github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/domain"
 	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/testing_contract"
+	"github.com/ambi/idmagic/mcpgateway/internal/upstreamoauth/internal/testing_postgres"
 )
 
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
@@ -25,27 +26,7 @@ func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 // requireStore は、配布するスキーマの SQL だけを適用した専用の名前空間への接続を返す。
 func requireStore(t *testing.T) *pgxpool.Pool {
 	t.Helper()
-	base := pgtest.Require(t)
-	schema := "upstream_oauth_" + strings.ReplaceAll(newID(), "-", "")
-	config := base.Config()
-	config.ConnConfig.RuntimeParams["search_path"] = schema
-	pool, err := pgxpool.NewWithConfig(t.Context(), config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	statements := "CREATE SCHEMA " + schema + ";\n"
-	for _, path := range []string{"schema.sql", "connectors.sql"} {
-		raw, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		statements += string(raw)
-	}
-	if _, err := pool.Exec(t.Context(), statements); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return testing_postgres.Pool(t)
 }
 
 func newID() string { return uuid.NewV4().String() }
