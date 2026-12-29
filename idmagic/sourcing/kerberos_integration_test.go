@@ -44,7 +44,7 @@ func TestSambaKerberosDirectorySignIn(t *testing.T) {
 	expectResults(t, h.apply(ad, run, "b1", item{"external_id": "guid-alice", "preferred_username": "local-alice", "ad_object_sid": sid}), result{"guid-alice", "created", ""})
 	user := h.user("local-alice")
 	users := h.identity.UserRepo
-	m := authentication.NewPostgresModule(rows.Isolated(t), nil, nil)
+	m := authentication.NewPostgresModule(rows.DB(t), nil, nil)
 	m.SessionManager = m.NewSessionManager()
 	m.AuthnResolver = m.SessionManager
 	f := fixture.New(t)
