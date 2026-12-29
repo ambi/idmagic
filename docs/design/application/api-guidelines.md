@@ -732,7 +732,9 @@ CSP と `frame-ancestors` は、経路ごとの判断を要するため IdMagic 
 ### HSTS
 
 HSTS は TLS を終端する側が設定する。
-`Strict-Transport-Security` はデフォルトで無効とし、TLS がこの区間またはその手前で終端される場合にのみ有効にする（`HSTS_ENABLED`、`HSTS_MAX_AGE_SECONDS`、`HSTS_INCLUDE_SUBDOMAINS`）。
+同梱のゲートウェイ（`idmagic/frontend/Caddyfile`）は、自分で TLS を終端した要求の応答に、`max-age` が 1 年で `includeSubDomains` の付いた `Strict-Transport-Security` を付ける。
+公開ホストの下のサブドメインを平文の `http` で提供している組織は、公開ホストを分ける。
+バックエンドの `Strict-Transport-Security` はデフォルトで無効とし、TLS がこの区間またはその手前で終端される場合にのみ有効にする（`HSTS_ENABLED`、`HSTS_MAX_AGE_SECONDS`、`HSTS_INCLUDE_SUBDOMAINS`）。
 構成ごとのヘッダーは [REQ-SYSTEM-029](../../modules/system/features/http-api.md) が定める。
 
 - **目的**：平文の `http` を用いる開発環境に影響させない。
