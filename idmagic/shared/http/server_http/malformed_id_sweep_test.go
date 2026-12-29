@@ -67,3 +67,29 @@ func TestMalformedPathIDsNeverCauseServerErrors(t *testing.T) {
 		t.Fatalf("sent = %d, want the registered routes with path IDs", sent)
 	}
 }
+
+// どの項目の値でも、NUL 文字と不正な UTF-8 は保存先へ渡る前に 400 になる (REQ-SYSTEM-041)。
+func TestUnstorableTextIsRejectedBeforeHandlers(t *testing.T) {
+	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithAccessControl(), stack.WithSCIM(), stack.WithAudit())
+	for _, tc := range []struct {
+		name, method, path, contentType, body string
+	}{
+		{"JSON の値", http.MethodPost, "/api/admin/v1/groups", "application/json", `{"name":"a\u0000b"}`},
+		{"JSON の入れ子の名前", http.MethodPost, "/api/admin/v1/groups", "application/json", `{"x":[{"a\u0000":1}]}`},
+		{"JSON の不正な UTF-8", http.MethodPost, "/api/admin/v1/groups", "application/json", "{\"name\":\"\xff\"}"},
+		{"SCIM の JSON", http.MethodPost, "/scim/v2/Users", "application/scim+json", `{"userName":"a\u0000b"}`},
+		{"クエリ", http.MethodGet, "/api/admin/v1/audit-events?type=%00", "", ""},
+		{"経路", http.MethodGet, "/api/admin/v1/clients/%ff", "", ""},
+		{"フォーム", http.MethodPost, "/token", "application/x-www-form-urlencoded", "client_id=%00"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "/realms/default"+tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Content-Type", tc.contentType)
+			rec := httptest.NewRecorder()
+			s.Echo.ServeHTTP(rec, req)
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "NUL character") {
+				t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}

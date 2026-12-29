@@ -1369,7 +1369,9 @@ func WithBackedAdminWrites() Option {
 		b.deps.Authentication.NotificationPreferenceRepo = stores.NotificationPreferenceRepo
 		b.deps.Authentication.SignInRiskRepo = stores.SignInRiskRepo
 		b.deps.Authentication.UserRiskRepo = stores.UserRiskRepo
-		b.deps.IdManagement.CSVArtifacts = idmanagement.NewPostgresModule(b.db).CSVArtifacts
+		idm := idmanagement.NewPostgresModule(b.db)
+		b.deps.IdManagement.CSVArtifacts = idm.CSVArtifacts
+		b.deps.IdManagement.RoleDefinitions = idm.RoleDefinitions
 		b.deps.IdManagement = b.deps.IdManagement.WithPostgresImports(b.db, idmanagement.PostgresImportDeps{
 			QuotasInTx: tenancy.QuotaRepositoryInTx, AuditInTx: audit.RecordWriterInTxCapturing(nil),
 			HistoryInTx: authentication.PasswordHistoryWriterInTx,

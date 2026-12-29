@@ -193,6 +193,9 @@ func (r *ApplicationRepository) Save(ctx context.Context, app *appdomain.Applica
 }
 
 func (r *ApplicationRepository) Update(ctx context.Context, tenantID, applicationID string, change func(*appdomain.Application) (*appdomain.Application, error)) (*appdomain.Application, error) {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return nil, appports.ErrApplicationNotFound
+	}
 	return sharedpg.InTransaction(ctx, r.Pool, func(tx pgx.Tx) (*appdomain.Application, error) {
 		if _, err := New(tx).LockApplicationForDeletion(ctx, LockApplicationForDeletionParams{TenantID: tenantID, ID: applicationID}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -292,6 +295,9 @@ func (r *ApplicationRepository) Create(ctx context.Context, app *appdomain.Appli
 }
 
 func (r *ApplicationRepository) Delete(ctx context.Context, tenantID, applicationID string) error {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return nil
+	}
 	return New(r.Pool).DeleteApplication(ctx, DeleteApplicationParams{
 		TenantID: tenantID, ID: applicationID,
 	})
@@ -457,6 +463,9 @@ func (r *ApplicationAssignmentRepository) Save(ctx context.Context, a *appdomain
 }
 
 func (r *ApplicationAssignmentRepository) Delete(ctx context.Context, tenantID, applicationID string, subjectType appdomain.AssignmentSubjectType, subjectID string) error {
+	if !sharedpg.IsUUIDText(applicationID) || !sharedpg.IsUUIDText(subjectID) {
+		return nil
+	}
 	return New(r.Pool).DeleteApplicationAssignment(ctx, DeleteApplicationAssignmentParams{
 		TenantID: tenantID, ApplicationID: applicationID, SubjectType: string(subjectType), SubjectID: subjectID,
 	})

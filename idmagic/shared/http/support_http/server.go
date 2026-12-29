@@ -36,6 +36,8 @@ func ConfigureServer(e *echo.Echo, config ServerConfig) {
 	// 置くのは、E2E がこの配線ごと通るようにするためである。
 	e.Use(AdmissionMiddleware(config.Admission, config.Classify, config.Metrics))
 	e.Use(DeprecationHeadersMiddleware(config.Contract))
+	// 文字列の検査は本文を読むので、拒否する要求の本文を読まない入場制御より内側に置く。
+	e.Use(InputTextMiddleware)
 }
 
 // RegisterTenantRoutes は、テナント単位の経路をテナントの二つの正規ロケーションへ登録し、
