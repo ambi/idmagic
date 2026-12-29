@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -26,6 +27,7 @@ import (
 	httpsupport "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	metricsPrometheus "github.com/ambi/idmagic/idmagic/shared/observability/metrics_prometheus"
+	"github.com/ambi/idmagic/idmagic/shared/observability/telemetry_otlp"
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	passwordsArgon2id "github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -49,10 +51,6 @@ func Run() error {
 	if err := loader.Err(); err != nil {
 		return fmt.Errorf("load startup configuration: %w", err)
 	}
-
-	runtime := bootstrap.LoadRuntimeConfig(shared)
-	issuer := shared.Issuer
-	addr := api.Addr
 
 	shuttingDown := &atomic.Bool{}
 	startupComplete := &atomic.Bool{}
@@ -82,7 +80,6 @@ func Run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	hasher := passwordsArgon2id.NewArgon2idPasswordHasher()
 	if err := deps.Tenancy.EnsureDefault(ctx, deps.SigningKeys, clock.Now()); err != nil {
 		return fmt.Errorf("ensure default tenant: %w", err)
 	}
@@ -91,11 +88,47 @@ func Run() error {
 			return fmt.Errorf("explicit startup seed: %w", err)
 		}
 	}
+	server, err := newAPIServer(ctx, deps, apiServerInput{
+		shared: shared, api: api, logger: logger, slogLogger: slogLogger, telemetry: telemetry,
+		shuttingDown: shuttingDown, startupComplete: startupComplete,
+	})
+	if err != nil {
+		return err
+	}
+	return server.serve(ctx)
+}
+
+// apiServerInput は、HTTP サーバーの組み立てに要る、依存の外の入力である。
+type apiServerInput struct {
+	shared          bootstrap.SharedConfig
+	api             bootstrap.APIConfig
+	logger          logging.Logger
+	slogLogger      *slog.Logger
+	telemetry       *telemetry_otlp.Provider
+	shuttingDown    *atomic.Bool
+	startupComplete *atomic.Bool
+}
+
+type apiServer struct {
+	apiServerInput
+	echo    *echo.Echo
+	metrics *metricsPrometheus.Metrics
+}
+
+// newAPIServer は、待ち受けを始める前の HTTP サーバーを組み立てる。全経路に不正な入力を送る検査も
+// これを呼ぶので、経路、保存先、ミドルウェアの配線はすべてここに置く。
+//
+//nolint:contextcheck // ミドルウェアとイベントの配線は要求より長く生きるので、組み立ての ctx を引き継がない。
+func newAPIServer(ctx context.Context, deps *bootstrap.Dependencies, in apiServerInput) (*apiServer, error) {
+	shared, api, logger := in.shared, in.api, in.logger
+	runtime := bootstrap.LoadRuntimeConfig(shared)
+	issuer := shared.Issuer
+	hasher := passwordsArgon2id.NewArgon2idPasswordHasher()
 	federationSigner := deps.SigningKeys.FederationSigner()
 	runtimeContract := spec.CurrentRuntimeContract()
 	sentinelPasswordHash, err := hasher.Hash("idmagic-invalid-user-password")
 	if err != nil {
-		return fmt.Errorf("create sentinel password hash: %w", err)
+		return nil, fmt.Errorf("create sentinel password hash: %w", err)
 	}
 	breachedChecker := bootstrap.ResolveBreachedPasswordChecker(shared)
 	loginThrottle := deps.Authentication.NewLoginAttemptThrottle(sessionports.LoginThrottleConfigs{
@@ -136,12 +169,12 @@ func Run() error {
 	deps.Authentication.SessionManager = sessionManager
 	deps.Authentication.AuthnResolver = sessionManager
 	if fingerprint, err := deps.Authentication.ConfigureNegotiate(api.NegotiateConfigFile, deps.IdManagement.UserRepo, deps.Sourcing.ResolveKerberosUser); err != nil {
-		return fmt.Errorf("configure Kerberos authentication: %w", err)
+		return nil, fmt.Errorf("configure Kerberos authentication: %w", err)
 	} else if fingerprint != "" {
 		logger.Info(context.Background(), "Kerberos trust configured", "configuration_sha256", fingerprint)
 	}
 	if watch, err := deps.Authentication.ConfigureIPIntelligence(api.IPIntelligenceDatabases, api.TorExitListFile); err != nil {
-		return fmt.Errorf("configure IP intelligence: %w", err)
+		return nil, fmt.Errorf("configure IP intelligence: %w", err)
 	} else if watch != nil {
 		logger.Info(context.Background(), "IP intelligence loaded",
 			"databases", len(api.IPIntelligenceDatabases), "tor_exit_list", api.TorExitListFile != "")
@@ -155,26 +188,26 @@ func Run() error {
 	// 常時構築する。RED middleware はここで組み立てた Meter へ記録する。
 	appMetrics, err := metricsPrometheus.NewMetrics(api.OTelServiceName, version.Get().Version)
 	if err != nil {
-		return fmt.Errorf("initialize metrics: %w", err)
+		return nil, fmt.Errorf("initialize metrics: %w", err)
 	}
 	deps.AuditFailures = appMetrics
 	if err := appMetrics.RegisterCollector(deps.Audit.ExportCollector()); err != nil {
-		return fmt.Errorf("register audit export metrics: %w", err)
+		return nil, fmt.Errorf("register audit export metrics: %w", err)
 	}
 	if err := appMetrics.RegisterCollector(deps.WorkloadIdentity.JWKSFallbackCollector()); err != nil {
-		return fmt.Errorf("register workload JWKS fallback metrics: %w", err)
+		return nil, fmt.Errorf("register workload JWKS fallback metrics: %w", err)
 	}
 
 	// Echo フレームワークのログも同じ構造化ハンドラ (field 規約) に載せる。
-	e.Logger = slogLogger
+	e.Logger = in.slogLogger
 	// RequestFaultIsolation objective: request_id を最外で付与し、その内側で
 	// panic を捕捉して 500 に局所化する。以降の otel / ハンドラの panic とログは
 	// 同じ request_id 配下に入る。受信 X-Request-ID は secure-by-default で無視し
 	// 自前生成する。信頼できる境界プロキシが所有・消毒している構成でのみ
 	// REQUEST_ID_TRUST_INBOUND=true で受信値の再利用を許可する。
 	e.Use(httpsupport.RequestIDMiddleware(api.RequestIDTrustInbound))
-	if telemetry != nil {
-		e.Use(telemetry.Middleware)
+	if in.telemetry != nil {
+		e.Use(in.telemetry.Middleware)
 	}
 	e.Use(httpsupport.LoggingMiddleware())
 	e.Use(httpsupport.RecoverMiddleware(logger))
@@ -224,8 +257,8 @@ func Run() error {
 		Metrics:                   appMetrics,
 		Emit:                      emit,
 		DbPing:                    deps.DbPing,
-		ShuttingDown:              shuttingDown,
-		StartupComplete:           startupComplete,
+		ShuttingDown:              in.shuttingDown,
+		StartupComplete:           in.startupComplete,
 		TenantRepo:                deps.Tenancy.TenantRepo,
 		PaginationCodec:           httpsupport.NewCursorCodec(bootstrap.PaginationCursorSecret(api.PaginationCursorSecret)),
 		HealthInfo: httpsupport.HealthInfo{
@@ -262,8 +295,19 @@ func Run() error {
 	// 返す生エラー (panic ではないもの) が 500 になったとき原因を追えるようにする。
 	e.HTTPErrorHandler = httpsupport.ErrorHandler(logger, appMetrics)
 
+	return &apiServer{apiServerInput: in, echo: e, metrics: appMetrics}, nil
+}
+
+// serve は待ち受けを始め、SIGINT か SIGTERM を受けたら接続を流しきって止める。
+//
+//nolint:contextcheck // 受け取った ctx はシグナルで取り消されるので、停止処理は別の context で行う。
+func (s *apiServer) serve(ctx context.Context) error {
+	api, logger, e := s.api, s.logger, s.echo
+	issuer, addr, hardening := s.shared.Issuer, api.Addr, api.Hardening
+	buildInfo := version.Get()
+
 	// 起動準備がすべて完了したので、startupComplete を true に設定する
-	startupComplete.Store(true)
+	s.startupComplete.Store(true)
 
 	logger.Info(ctx, "server listening",
 		"commit", buildInfo.GitCommit, "build_date", buildInfo.BuildDate,
@@ -301,7 +345,7 @@ func Run() error {
 	case sig := <-sigChan:
 		logger.Info(context.Background(), "received signal, starting graceful drain", "signal", sig.String())
 		// 1. readiness probe を unready に落とす
-		shuttingDown.Store(true)
+		s.shuttingDown.Store(true)
 
 		// 2. ドレイン猶予待機
 		drainGracePeriod := time.Duration(api.DrainGracePeriod) * time.Second
@@ -319,7 +363,7 @@ func Run() error {
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := appMetrics.Shutdown(shutdownCtx); err != nil {
+	if err := s.metrics.Shutdown(shutdownCtx); err != nil {
 		logger.Error(shutdownCtx, "shutdown metrics failed", "error", err)
 	}
 	return runErr
