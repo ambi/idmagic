@@ -146,7 +146,6 @@ export async function startAPIStack(apiPort: number): Promise<void> {
       ...process.env,
       ADDR: `:${apiPort}`,
       ISSUER: uiOrigin,
-      PERSISTENCE: 'postgres',
       DATABASE_URL: databaseURL,
       KEY_PROVIDER: 'local',
       // マスター鍵は常にプロセスの外から渡す (REQ-DATAKEYS-011)。開発専用の鍵である。
