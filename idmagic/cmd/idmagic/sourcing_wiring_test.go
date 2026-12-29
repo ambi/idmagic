@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -24,12 +26,12 @@ import (
 //spec:covers EX-IDMANAGEMENT-081-03: API の起動が組み立てた Sourcing で、SCIM の active=false が IdManagement の無効化を通り、所有する Agent を止めて UserDisabled を scim の操作者で発行すること。
 func TestServerWiresScimUserStopsThroughIdManagement(t *testing.T) {
 	ctx := context.Background()
-	users := idmanagement.NewMemoryModule().UserRepo
-	groups := idmanagement.NewMemoryModule().GroupRepo
-	agents := idmanagement.NewMemoryModule().AgentRepo
+	db := rows.Isolated(t)
+	idm := idmanagement.NewPostgresModule(db)
+	users, groups, agents := idm.UserRepo, idm.GroupRepo, idm.AgentRepo
 	deps := &bootstrap.Dependencies{
 		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: groups, AgentRepo: agents},
-		Sourcing:     sourcing.NewMemoryModule(), Tenancy: tenancy.NewMemoryModule(),
+		Sourcing:     sourcing.NewPostgresModule(db), Tenancy: tenancy.NewPostgresModule(db),
 	}
 	var events []spec.DomainEvent
 	module := sourcingModule(deps, func(event spec.DomainEvent) { events = append(events, event) })
@@ -46,7 +48,7 @@ func TestServerWiresScimUserStopsThroughIdManagement(t *testing.T) {
 	}
 	now := time.Now()
 	if err := agents.Save(ctx, &agentdomain.Agent{
-		ID: "deploy-bot", TenantID: tenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
+		ID: rows.ID("deploy-bot"), TenantID: tenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -60,7 +62,7 @@ func TestServerWiresScimUserStopsThroughIdManagement(t *testing.T) {
 	if _, err := scim.PatchUser(ctx, tenant, scimID, body); err != nil {
 		t.Fatal(err)
 	}
-	if agent, err := agents.FindByID(ctx, tenant, "deploy-bot"); err != nil || agent.Status != idmdomain.AgentStatusDisabled {
+	if agent, err := agents.FindByID(ctx, tenant, rows.ID("deploy-bot")); err != nil || agent.Status != idmdomain.AgentStatusDisabled {
 		t.Fatalf("agent=%+v err=%v, want disabled", agent, err)
 	}
 	var disabled *idmdomain.UserDisabled
@@ -80,14 +82,14 @@ func TestServerWiresScimUserStopsThroughIdManagement(t *testing.T) {
 //spec:covers REQ-PLATFORM-001: API の起動が組み立てた Sourcing で SCIM の active=false が User を止めると、所有する Agent の失効エポックが所有者の無効化を理由に進むことを固定する。
 func TestSCIMUserLifecycleAdvancesTheRevocationEpochOfOwnedAgents(t *testing.T) {
 	ctx := context.Background()
-	users := idmanagement.NewMemoryModule().UserRepo
-	groups := idmanagement.NewMemoryModule().GroupRepo
-	agents := idmanagement.NewMemoryModule().AgentRepo
-	epochs := sharedsignals.NewAgentRevocationEpochRepository()
+	db := rows.Isolated(t)
+	idm := idmanagement.NewPostgresModule(db)
+	users, groups, agents := idm.UserRepo, idm.GroupRepo, idm.AgentRepo
+	epochs := sharedsignals.NewPostgresModule(db).RevocationEpochRepo
 	deps := &bootstrap.Dependencies{
 		IdManagement:  idmanagement.Module{UserRepo: users, GroupRepo: groups, AgentRepo: agents},
-		Sourcing:      sourcing.NewMemoryModule(),
-		SharedSignals: sharedsignals.Module{RevocationEpochRepo: epochs}, Tenancy: tenancy.NewMemoryModule(),
+		Sourcing:      sourcing.NewPostgresModule(db),
+		SharedSignals: sharedsignals.Module{RevocationEpochRepo: epochs}, Tenancy: tenancy.NewPostgresModule(db),
 	}
 	module := sourcingModule(deps, func(spec.DomainEvent) {})
 	scim := module.Usecases(users, groups, func(spec.DomainEvent) {})
@@ -103,7 +105,7 @@ func TestSCIMUserLifecycleAdvancesTheRevocationEpochOfOwnedAgents(t *testing.T) 
 	}
 	now := time.Now()
 	if err := agents.Save(ctx, &agentdomain.Agent{
-		ID: "deploy-bot", TenantID: tenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
+		ID: rows.ID("deploy-bot"), TenantID: tenant, Name: "deploy-bot", Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: owner.ID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
@@ -117,7 +119,7 @@ func TestSCIMUserLifecycleAdvancesTheRevocationEpochOfOwnedAgents(t *testing.T) 
 	if _, err := scim.PatchUser(ctx, tenant, scimID, body); err != nil {
 		t.Fatal(err)
 	}
-	epoch, err := epochs.FindByAgent(ctx, tenant, "deploy-bot")
+	epoch, err := epochs.FindByAgent(ctx, tenant, rows.ID("deploy-bot"))
 	if err != nil || epoch == nil || epoch.Reason != ssdomain.RevocationReasonOwnerDisabled {
 		t.Fatalf("revocation epoch = %+v, %v; want advanced for %s", epoch, err, ssdomain.RevocationReasonOwnerDisabled)
 	}
@@ -128,16 +130,23 @@ func TestSCIMUserLifecycleAdvancesTheRevocationEpochOfOwnedAgents(t *testing.T) 
 //spec:covers REQ-SOURCING-016, REQ-SOURCING-018: API の起動が組み立てた Sourcing で、Directory Connector の作成が対応を一緒に確定し、
 func TestServerWiresDirectoryIngestionThroughIdManagement(t *testing.T) {
 	ctx := context.Background()
-	users := idmanagement.NewMemoryModule().UserRepo
+	db := rows.Isolated(t)
+	idm := idmanagement.NewPostgresModule(db)
+	users := idm.UserRepo
 	deps := &bootstrap.Dependencies{
-		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idmanagement.NewMemoryModule().GroupRepo, AgentRepo: idmanagement.NewMemoryModule().AgentRepo},
-		Sourcing:     sourcing.NewMemoryModule(), Tenancy: tenancy.NewMemoryModule(),
+		IdManagement: idmanagement.Module{UserRepo: users, GroupRepo: idm.GroupRepo, AgentRepo: idm.AgentRepo},
+		Sourcing:     sourcing.NewPostgresModule(db), Tenancy: tenancy.NewPostgresModule(db),
 	}
 	var events []spec.DomainEvent
 	module := sourcingModule(deps, func(event spec.DomainEvent) { events = append(events, event) })
 
 	tenant := tenancydomain.DefaultTenantID
-	created, err := module.DirectoryWrites.CreateUser(ctx, directoryports.UserCorrelation{ConnectorID: "connector", ExternalID: "guid", LastSeenRunID: "run"},
+	// 対応の行はコネクタの行を要る。コネクタの保存先は Sourcing の内部なので、行を直接置く。
+	if _, err := db.Exec(ctx, `INSERT INTO directory_connectors (id, tenant_id, display_name, status, created_at, revision) VALUES ($1, $2, $3, $4, now(), 1)`,
+		rows.ID("connector"), tenant, "AD", "disabled"); err != nil {
+		t.Fatal(err)
+	}
+	created, err := module.DirectoryWrites.CreateUser(ctx, directoryports.UserCorrelation{ConnectorID: rows.ID("connector"), ExternalID: "guid", LastSeenRunID: rows.ID("run")},
 		&userdomain.User{TenantID: tenant, PreferredUsername: "alice", Roles: []string{}, CreatedAt: time.Now()})
 	if err != nil {
 		t.Fatal(err)

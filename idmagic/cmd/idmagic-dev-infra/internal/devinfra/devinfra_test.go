@@ -79,7 +79,7 @@ func TestEmbeddedInfrastructureSharesJobQueueWithRunner(t *testing.T) {
 
 	// API と同じ投入の入口を通す。レーンは種別の登録から決まり、呼び出し元は指定しない。
 	repo := jobs.NewPostgresModule(pool).Repo
-	job, err := jobs.NewEnqueuer(repo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {}).Enqueue(t.Context(), jobsports.EnqueueInput{
+	job, err := jobs.NewEnqueuer(repo, tenancy.NewPostgresModule(pool).QuotaRepo, func(spec.DomainEvent) {}).Enqueue(t.Context(), jobsports.EnqueueInput{
 		TenantID: tenantID, Kind: jobsdomain.KindNoopEcho, Params: json.RawMessage(`{"smoke":true}`),
 	}, time.Now().UTC())
 	if err != nil {
