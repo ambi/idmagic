@@ -7,7 +7,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -17,7 +17,7 @@ import (
 //spec:covers REQ-OAUTH2-053: 登録済みのクライアントの認可と PAR の要求の authorization_details を拒否したときだけ、理由 invalid_authorization_details の AuthorizationDetailsRejected が記録され、未登録のクライアントの要求と受理した要求では記録されないことを固定する。
 func TestAuthorizationDetailsRefusalEmitsRejected(t *testing.T) {
 	ctx := tenantContext()
-	types := oauth2memory.NewAuthorizationDetailTypeRepository()
+	types := &testing_detailtypes.Repository{}
 	seedPaymentType(types)
 	var emitted []spec.DomainEvent
 	record := func(event spec.DomainEvent) { emitted = append(emitted, event) }

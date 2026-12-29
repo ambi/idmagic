@@ -9,14 +9,14 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
-	oauth2memory "github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
+	"github.com/ambi/idmagic/idmagic/oauth2/internal/testing_detailtypes"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-func seedPaymentType(repo *oauth2memory.AuthorizationDetailTypeRepository) {
+func seedPaymentType(repo *testing_detailtypes.Repository) {
 	repo.Seed(&oauthdomain.AuthorizationDetailType{
 		TenantID: tenancydomain.DefaultTenantID, Type: "payment_initiation", State: oauthdomain.DetailTypeEnabled,
 		Schema: oauthdomain.AuthorizationDetailsSchema{Rules: []oauthdomain.AuthorizationDetailFieldRule{
@@ -30,7 +30,7 @@ func seedPaymentType(repo *oauth2memory.AuthorizationDetailTypeRepository) {
 func authorizeDepsWithTypes(t *testing.T) AuthorizeDeps {
 	t.Helper()
 	deps := newAuthorizeDeps(t, false)
-	types := oauth2memory.NewAuthorizationDetailTypeRepository()
+	types := &testing_detailtypes.Repository{}
 	seedPaymentType(types)
 	deps.AuthzDetailTypeRepo = types
 	return deps
