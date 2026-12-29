@@ -20,7 +20,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
-	"github.com/ambi/idmagic/idmagic/signingkeys"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -28,9 +27,11 @@ import (
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	tenancyhttp "github.com/ambi/idmagic/idmagic/tenancy/internal/handlers_http"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/labstack/echo/v5"
@@ -40,6 +41,7 @@ const (
 	quotaTestIssuer   = "http://idp.test"
 	quotaTestTenant   = "acme"
 	quotaTestTenantID = "00000000-0000-4000-8000-000000000467"
+	quotaOperatorID   = "00000000-0000-4000-8000-000000000468"
 	// quotaTestSeededUsers は要求より前に保存されているユーザー上限。拒否された要求が
 	// これを書き換えていないことを、応答コードとは別に確かめるための基準値である。
 	quotaTestSeededUsers = 100
@@ -49,7 +51,7 @@ const (
 // observedQuotaRepository は SetQuota の呼び出し回数を数える。403 を書いた後に保存へ
 // 進む誤実装は応答からは見えないため、ポートの呼び出しそのものを観測する。
 type observedQuotaRepository struct {
-	*memory.QuotaRepository
+	tenantports.QuotaRepository
 	setQuotaCalls atomic.Int32
 }
 
@@ -84,15 +86,17 @@ func newQuotaControlPlaneServer(t *testing.T) *quotaTestServer {
 	t.Helper()
 	now := time.Now().UTC()
 
-	tenantRepo := memory.NewTenantRepository()
+	db := rows.DB(t)
+	module := tenancy.NewPostgresModule(db)
+	tenantRepo := module.TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
 			ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 		{
 			ID: quotaTestTenantID, Realm: quotaTestTenant, DisplayName: "Acme",
-			Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+			Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 		},
 	} {
 		if err := tenantRepo.Save(testing_tenant.Default(context.Background()), tenant); err != nil {
@@ -100,14 +104,16 @@ func newQuotaControlPlaneServer(t *testing.T) *quotaTestServer {
 		}
 	}
 
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	actor := &userdomain.User{
-		ID: "ops", PreferredUsername: "ops", TenantID: tenancydomain.DefaultTenantID,
+		ID: quotaOperatorID, PreferredUsername: "ops", TenantID: tenancydomain.DefaultTenantID,
 		Roles: []string{"system_admin"}, CreatedAt: now, UpdatedAt: now,
 	}
-	_ = userRepo.Save(context.Background(), actor)
+	if err := userRepo.Save(t.Context(), actor); err != nil {
+		t.Fatal(err)
+	}
 
-	quotas := &observedQuotaRepository{QuotaRepository: memory.NewQuotaRepository()}
+	quotas := &observedQuotaRepository{QuotaRepository: module.QuotaRepo}
 	seeded := quotaTestSeededUsers
 	if err := quotas.QuotaRepository.SetQuota(testing_tenant.Default(context.Background()), quotaTestTenantID, &tenancydomain.TenantQuota{Users: &seeded}); err != nil {
 		t.Fatal(err)
@@ -128,7 +134,6 @@ func newQuotaControlPlaneServer(t *testing.T) *quotaTestServer {
 		TenantRepo:            tenantRepo,
 		TestNotificationActor: testNotificationActors(userRepo),
 		QuotaRepo:             quotas,
-		KeyProvisioner:        signingkeys.NewMemoryModule(),
 	})
 	return &quotaTestServer{e: e, quotas: quotas, authn: authn}
 }
@@ -147,7 +152,7 @@ func TestUpdateTenantQuotaHTTPContractRefusesAuthenticationAndScope(t *testing.T
 		t.Run(tc.name, func(t *testing.T) {
 			srv := newQuotaControlPlaneServer(t)
 			srv.authn.Sessions = authentication.Module{AuthnResolver: &fakeAuthnResolver{}}.SessionAuthentications()
-			srv.authn.AccessTokens = oauth2.Module{TokenIntrospector: staticIntrospector{sub: "ops", scope: tc.scope}}.ResourceAccessTokens(nil, nil, nil, nil, nil)
+			srv.authn.AccessTokens = oauth2.Module{TokenIntrospector: staticIntrospector{sub: quotaOperatorID, scope: tc.scope}}.ResourceAccessTokens(nil, nil, nil, nil, nil)
 			rec := srv.updateQuota(func(req *http.Request) {
 				withBrowserCredentials(quotaTestIssuer, "token", "token")(req)
 				if tc.scope != "" {

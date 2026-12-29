@@ -20,9 +20,9 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	tenantmemory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	tenancyhttp "github.com/ambi/idmagic/idmagic/tenancy/internal/handlers_http"
 
 	"github.com/labstack/echo/v5"
@@ -31,17 +31,23 @@ import (
 func integrationEndpointServer(t *testing.T, endpointStyle tenancydomain.TenantEndpointStyle) *echo.Echo {
 	t.Helper()
 	const tenantID = "11111111-1111-4111-8111-111111111111"
-	tenantRepo := tenantmemory.NewTenantRepository()
-	if err := tenantRepo.Save(context.Background(), &tenancydomain.Tenant{
+	const adminID = "11111111-1111-4111-8111-111111111112"
+	db := rows.DB(t)
+	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
+	now := time.Now().UTC()
+	if err := tenantRepo.Save(t.Context(), &tenancydomain.Tenant{
 		ID: tenantID, Realm: "acme", DisplayName: "Acme", Status: tenancydomain.TenantStatusActive,
-		EndpointStyle: endpointStyle, CreatedAt: time.Now().UTC(),
+		EndpointStyle: endpointStyle, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	_ = userRepo.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenantID, PreferredUsername: "admin", Roles: []string{"admin"},
-	})
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
+	if err := userRepo.Save(t.Context(), &userdomain.User{
+		ID: adminID, TenantID: tenantID, PreferredUsername: "admin", Roles: []string{"admin"},
+		CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -71,7 +77,7 @@ func integrationEndpointServer(t *testing.T, endpointStyle tenancydomain.TenantE
 		Issuer: "https://idp.example", TenantBaseDomain: "idp.example",
 		Module:           tenancy.Module{TenantRepo: tenantRepo},
 		UserRepo:         userRepo,
-		AuthnResolver:    stubIntegrationAuthnResolver{userID: "admin"},
+		AuthnResolver:    stubIntegrationAuthnResolver{userID: adminID},
 		FederationSigner: signer,
 	})
 }

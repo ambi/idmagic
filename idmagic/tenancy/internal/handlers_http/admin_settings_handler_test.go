@@ -9,7 +9,6 @@ package handlers_http_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -19,32 +18,34 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancyhttp "github.com/ambi/idmagic/idmagic/tenancy/internal/handlers_http"
 
 	"github.com/labstack/echo/v5"
 )
 
-func newSettingsServer(t *testing.T, actor *userdomain.User, tenants ...*tenancydomain.Tenant) (*echo.Echo, *memory.TenantRepository, *[]spec.DomainEvent) {
+func newSettingsServer(t *testing.T, actor *userdomain.User, tenants ...*tenancydomain.Tenant) (*echo.Echo, tenantports.TenantRepository, *[]spec.DomainEvent) {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
-	if actor != nil {
-		_ = userRepo.Save(context.Background(), actor)
-	}
-	tenantRepo := memory.NewTenantRepository()
+	db := rows.DB(t)
+	tenantRepo := tenancy.NewPostgresModule(db).TenantRepo
 	for _, tenant := range tenants {
-		if err := tenantRepo.Save(context.Background(), tenant); err != nil {
+		if err := tenantRepo.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
 		}
 	}
+	userRepo := idmanagement.NewPostgresModule(db).UserRepo
 	resolver := &fakeAuthnResolver{}
 	if actor != nil {
+		if err := userRepo.Save(t.Context(), actor); err != nil {
+			t.Fatal(err)
+		}
 		resolver.ctx = &authdomain.AuthenticationContext{
 			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
 		}
@@ -69,20 +70,21 @@ func settingsActor(sub, tenantID string, roles []string) *userdomain.User {
 }
 
 func activeTenant(id, displayName string) *tenancydomain.Tenant {
+	now := time.Now().UTC()
 	realm := id
 	if id == tenancydomain.DefaultTenantID {
 		realm = tenancydomain.DefaultRealm
 	}
 	return &tenancydomain.Tenant{
 		ID: id, Realm: realm, DisplayName: displayName, Status: tenancydomain.TenantStatusActive,
-		CreatedAt: time.Now().UTC(),
+		CreatedAt: now, UpdatedAt: now,
 	}
 }
 
 //verify:operation GetAdminSettings: 非管理者の参照は 403 access_denied の Problem Details で拒否する。
 //verify:operation UpdateAdminSettings: 非管理者の変更は 403 access_denied の Problem Details で拒否する。
 func TestAdminSettingsGetRejectsNonAdmin(t *testing.T) {
-	e, _, _ := newSettingsServer(t, settingsActor("alice", "acme", nil), activeTenant("acme", "Acme"))
+	e, _, _ := newSettingsServer(t, settingsActor(rows.ID("settings-alice"), rows.ID("acme"), nil), postgresTenant("acme", "Acme"))
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/settings", http.NoBody))
 	if rec.Code != http.StatusForbidden {
@@ -95,9 +97,9 @@ func TestAdminSettingsGetRejectsNonAdmin(t *testing.T) {
 //verify:operation GetAdminSettings: 200 JSON は自身のテナントと表示名、保存したパスワード上書きと既定値を返す。
 func TestAdminSettingsGetReturnsCurrentTenant(t *testing.T) {
 	minLength := 16
-	tenant := activeTenant("acme", "Acme")
+	tenant := postgresTenant("acme", "Acme")
 	tenant.PasswordPolicyOverride = &tenancydomain.PasswordPolicyOverride{MinLength: &minLength}
-	e, _, _ := newSettingsServer(t, settingsActor("admin", "acme", []string{"admin"}), tenant)
+	e, _, _ := newSettingsServer(t, settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}), tenant)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/realms/acme/api/admin/v1/settings", http.NoBody))
 	if rec.Code != http.StatusOK {
@@ -107,7 +109,7 @@ func TestAdminSettingsGetReturnsCurrentTenant(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.TenantID != "acme" || body.DisplayName != "Acme" {
+	if body.TenantID != rows.ID("acme") || body.DisplayName != "Acme" {
 		t.Fatalf("body=%+v", body)
 	}
 	if body.PasswordPolicyOverride == nil || body.PasswordPolicyOverride.MinLength == nil ||
@@ -124,7 +126,7 @@ func TestAdminSettingsGetReturnsCurrentTenant(t *testing.T) {
 func TestAdminSettingsGetAllowsSystemAdmin(t *testing.T) {
 	e, _, _ := newSettingsServer(
 		t,
-		settingsActor("ops", tenancydomain.DefaultTenantID, []string{"system_admin"}),
+		settingsActor(quotaOperatorID, tenancydomain.DefaultTenantID, []string{"system_admin"}),
 		activeTenant(tenancydomain.DefaultTenantID, "Default"),
 	)
 	rec := httptest.NewRecorder()
@@ -139,8 +141,8 @@ func TestAdminSettingsGetAllowsSystemAdmin(t *testing.T) {
 func TestAdminSettingsPatchUpdatesAndEmitsEvent(t *testing.T) {
 	e, repo, events := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
 	)
 	resp := patchSettings(t, e, map[string]any{
 		"display_name": "Acme Inc.",
@@ -155,10 +157,10 @@ func TestAdminSettingsPatchUpdatesAndEmitsEvent(t *testing.T) {
 	if err := json.Unmarshal(resp.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	if body.TenantID != "acme" || body.DisplayName != "Acme Inc." || body.PasswordPolicyOverride == nil || body.PasswordPolicyOverride.MinLength == nil || *body.PasswordPolicyOverride.MinLength != 16 || body.PasswordPolicyOverride.HistoryDepth == nil || *body.PasswordPolicyOverride.HistoryDepth != 10 {
+	if body.TenantID != rows.ID("acme") || body.DisplayName != "Acme Inc." || body.PasswordPolicyOverride == nil || body.PasswordPolicyOverride.MinLength == nil || *body.PasswordPolicyOverride.MinLength != 16 || body.PasswordPolicyOverride.HistoryDepth == nil || *body.PasswordPolicyOverride.HistoryDepth != 10 {
 		t.Fatalf("updated settings=%+v", body)
 	}
-	tenant, err := repo.FindByID(context.Background(), "acme")
+	tenant, err := repo.FindByID(t.Context(), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +179,7 @@ func TestAdminSettingsPatchUpdatesAndEmitsEvent(t *testing.T) {
 	if !ok {
 		t.Fatalf("event type=%T", (*events)[0])
 	}
-	if updated.TenantID != "acme" {
+	if updated.TenantID != rows.ID("acme") {
 		t.Fatalf("event tenant=%q", updated.TenantID)
 	}
 }
@@ -187,8 +189,8 @@ func TestAdminSettingsPatchUpdatesAndEmitsEvent(t *testing.T) {
 func TestAdminSettingsExposeAndUpdateTrustedDeviceMaxAge(t *testing.T) {
 	e, repo, _ := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
 	)
 
 	rec := httptest.NewRecorder()
@@ -214,7 +216,7 @@ func TestAdminSettingsExposeAndUpdateTrustedDeviceMaxAge(t *testing.T) {
 	}); resp.Code != http.StatusOK {
 		t.Fatalf("patch status=%d body=%s", resp.Code, resp.Body.String())
 	}
-	stored, err := repo.FindByID(context.Background(), "acme")
+	stored, err := repo.FindByID(t.Context(), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +230,7 @@ func TestAdminSettingsExposeAndUpdateTrustedDeviceMaxAge(t *testing.T) {
 	}); resp.Code != http.StatusOK {
 		t.Fatalf("disable status=%d body=%s", resp.Code, resp.Body.String())
 	}
-	stored, err = repo.FindByID(context.Background(), "acme")
+	stored, err = repo.FindByID(t.Context(), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,8 +250,8 @@ func TestAdminSettingsExposeAndUpdateTrustedDeviceMaxAge(t *testing.T) {
 func TestAdminSettingsExposeAndUpdateMaxDelegationDepth(t *testing.T) {
 	e, repo, _ := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
 	)
 
 	rec := httptest.NewRecorder()
@@ -269,7 +271,7 @@ func TestAdminSettingsExposeAndUpdateMaxDelegationDepth(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("patch status=%d body=%s", resp.Code, resp.Body.String())
 	}
-	stored, err := repo.FindByID(context.Background(), "acme")
+	stored, err := repo.FindByID(t.Context(), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -288,8 +290,8 @@ func TestAdminSettingsExposeAndUpdateMaxDelegationDepth(t *testing.T) {
 func TestAdminSettingsPatchRejectsWeakerPolicy(t *testing.T) {
 	e, _, _ := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
 	)
 	resp := patchSettings(t, e, map[string]any{
 		"password_policy_override": map[string]int{"min_length": 4},
@@ -307,9 +309,9 @@ func TestAdminSettingsPatchRejectsWeakerPolicy(t *testing.T) {
 func TestAdminSettingsPatchStaysWithinActorTenant(t *testing.T) {
 	e, repo, _ := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
-		activeTenant("other", "Other"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
+		postgresTenant("other", "Other"),
 	)
 	resp := patchSettings(t, e, map[string]any{
 		"display_name": "Modified",
@@ -317,7 +319,7 @@ func TestAdminSettingsPatchStaysWithinActorTenant(t *testing.T) {
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}
-	other, err := repo.FindByID(context.Background(), "other")
+	other, err := repo.FindByID(t.Context(), rows.ID("other"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -329,8 +331,8 @@ func TestAdminSettingsPatchStaysWithinActorTenant(t *testing.T) {
 func TestAdminSettingsPatchRequiresCSRF(t *testing.T) {
 	e, _, _ := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
 	)
 	body, err := json.Marshal(map[string]string{"display_name": "X"})
 	if err != nil {
@@ -371,8 +373,8 @@ func patchSettings(t *testing.T, e *echo.Echo, body any) *httptest.ResponseRecor
 func TestAdminSettingsExposeDefaultLocale(t *testing.T) {
 	e, repo, _ := newSettingsServer(
 		t,
-		settingsActor("admin", "acme", []string{"admin"}),
-		activeTenant("acme", "Acme"),
+		settingsActor(rows.ID("settings-admin"), rows.ID("acme"), []string{"admin"}),
+		postgresTenant("acme", "Acme"),
 	)
 
 	rec := httptest.NewRecorder()
@@ -396,7 +398,7 @@ func TestAdminSettingsExposeDefaultLocale(t *testing.T) {
 	}); resp.Code != http.StatusOK {
 		t.Fatalf("patch status=%d body=%s", resp.Code, resp.Body.String())
 	}
-	tenant, err := repo.FindByID(context.Background(), "acme")
+	tenant, err := repo.FindByID(t.Context(), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
