@@ -733,6 +733,7 @@ IdMagic が採番するクライアント ID は、部分一意索引で全テ�
 | テナントに属する Aggregate | `tenant_id` カラムを置く | `users`、`groups`、`oauth2_clients` | Aggregate がどのテナントに属するかを、そのレコード自身が示す |
 | テナント単位で外部に由来する自然キー | `tenant_id` を複合主キーの一部にする | `scim_user_refs` と `scim_group_refs` の `(tenant_id, scim_id)`、`oauth2_clients` の `(tenant_id, client_id)` | 同じ外部 ID を複数のテナントが使える |
 | テナント単位で外部の ID を持つ親の子 | `tenant_id` を複合外部キーの一部にする | `consents`、`refresh_tokens`、`oauth2_client_sessions` | 同じテナントのクライアントを参照する |
+| 全体で一意な親の子のうち、親の ID を要求で受け取って作り、`tenant_id` も持つもの | `tenant_id` を複合外部キーの一部にする | `provisioning_connections` | 別のテナントの親を指す行を、保存の時点で拒否する。親の ID だけの外部キーでは、別のテナントの親でも通る |
 | 全体で一意な親の子 | 全体で一意な鍵で識別する | `password_history` の `user_id` | 親からテナントを特定でき、テナントごとの検索や保持期間を必要としない |
 | 全体で一意な親の子のうち、不透明な値を鍵として毎回照合するもの | `tenant_id` カラムを置き、フェイルクローズな多層防御の条件として使う | `authentication_sessions`、不透明なトークン、認可コード、チャレンジを鍵とする一時的な認証情報 | Cookie 値などの不透明な鍵をすべてのリクエストで照合するため、親への結合なしにテナント境界を確かめる。テナントごとの有効な一覧にも使う |
 

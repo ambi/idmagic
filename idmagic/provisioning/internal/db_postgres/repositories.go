@@ -122,6 +122,15 @@ func (r *ProvisioningConnectionRepository) Register(ctx context.Context, conn *p
 		UpdatedAt:                          conn.UpdatedAt,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
+		// 接続は必ずアプリケーションと同じテナントにある。このテナントに見えなければ、別のテナントの
+		// アプリケーションなので、接続があることを知らせない。
+		existing, err := r.Find(ctx, conn.TenantID, conn.ApplicationID)
+		if err != nil {
+			return err
+		}
+		if existing == nil {
+			return provisioningports.ErrApplicationNotFound
+		}
 		return provisioningports.ErrConnectionAlreadyExists
 	}
 	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "provisioning_connections_application_fkey" {

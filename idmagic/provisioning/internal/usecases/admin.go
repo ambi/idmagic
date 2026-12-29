@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"time"
+	"uuid"
 
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -300,6 +301,12 @@ var ErrSubjectNotInScope = errors.New("provisioning: subject is not in this conn
 // ProvisionOnDemand creates an immediate pending task for a single subject
 // (docs/modules/provisioning/ interfaces.ProvisionOnDemand).
 func ProvisionOnDemand(ctx context.Context, deps AdminDeps, tenantID, applicationID string, sourceType provisioningdomain.ProvisioningSourceType, sourceID string, now time.Time) (*provisioningdomain.ProvisioningTask, error) {
+	if !sourceType.Valid() {
+		return nil, &InvalidInputError{cause: errors.New("subject_type must be user or group")}
+	}
+	if _, err := uuid.Parse(sourceID); err != nil {
+		return nil, &InvalidInputError{cause: errors.New("subject_id must be a UUID")}
+	}
 	conn, err := deps.ConnectionRepo.Find(ctx, tenantID, applicationID)
 	if err != nil {
 		return nil, err

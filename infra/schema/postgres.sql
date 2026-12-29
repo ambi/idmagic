@@ -937,6 +937,8 @@ CREATE TABLE applications (
         OR (kind = 'service' AND protocol_type = 'oidc')
         OR (kind = 'federated' AND protocol_type IN ('oidc', 'saml', 'wsfed'))
     ),
+    CONSTRAINT applications_tenant_identity_unique
+        UNIQUE (id, tenant_id),
     CONSTRAINT applications_protocol_identity_unique
         UNIQUE (id, tenant_id, protocol_type)
 );
@@ -1803,7 +1805,7 @@ CREATE TABLE provisioning_connections (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CONSTRAINT provisioning_connections_application_fkey
-        FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
+        FOREIGN KEY (application_id, tenant_id) REFERENCES applications(id, tenant_id) ON DELETE CASCADE,
     CONSTRAINT provisioning_connections_tenant_id_fkey
         FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE RESTRICT,
     CONSTRAINT provisioning_connections_quarantine_check

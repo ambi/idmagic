@@ -1562,6 +1562,15 @@
           ]
         },
         {
+          "name": "applications_tenant_identity_unique",
+          "def": "CREATE UNIQUE INDEX applications_tenant_identity_unique ON public.applications USING btree (id, tenant_id)",
+          "table": "public.applications",
+          "columns": [
+            "id",
+            "tenant_id"
+          ]
+        },
+        {
           "name": "applications_tenant_name_id_idx",
           "def": "CREATE INDEX applications_tenant_name_id_idx ON public.applications USING btree (tenant_id, name, id)",
           "table": "public.applications",
@@ -1637,6 +1646,17 @@
           ],
           "referenced_columns": [
             "id"
+          ]
+        },
+        {
+          "name": "applications_tenant_identity_unique",
+          "type": "UNIQUE",
+          "def": "UNIQUE (id, tenant_id)",
+          "table": "public.applications",
+          "referenced_table": "",
+          "columns": [
+            "id",
+            "tenant_id"
           ]
         }
       ]
@@ -8498,14 +8518,16 @@
         {
           "name": "provisioning_connections_application_fkey",
           "type": "FOREIGN KEY",
-          "def": "FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE",
+          "def": "FOREIGN KEY (application_id, tenant_id) REFERENCES applications(id, tenant_id) ON DELETE CASCADE",
           "table": "public.provisioning_connections",
           "referenced_table": "public.applications",
           "columns": [
-            "application_id"
+            "application_id",
+            "tenant_id"
           ],
           "referenced_columns": [
-            "id"
+            "id",
+            "tenant_id"
           ]
         },
         {
@@ -15780,15 +15802,17 @@
     {
       "table": "public.provisioning_connections",
       "columns": [
-        "application_id"
+        "application_id",
+        "tenant_id"
       ],
-      "cardinality": "zero_or_one",
+      "cardinality": "zero_or_more",
       "parent_table": "public.applications",
       "parent_columns": [
-        "id"
+        "id",
+        "tenant_id"
       ],
       "parent_cardinality": "exactly_one",
-      "def": "FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE"
+      "def": "FOREIGN KEY (application_id, tenant_id) REFERENCES applications(id, tenant_id) ON DELETE CASCADE"
     },
     {
       "table": "public.provisioning_connections",

@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
@@ -172,6 +173,47 @@ func TestAdminProvisioningConnectionRefusesNonAdmin(t *testing.T) {
 	}
 	if kept := request("admin", http.MethodGet, provisioningConnectionPath, nil); kept.Code != http.StatusOK {
 		t.Fatalf("拒否した削除で接続が消えた: status=%d body=%s", kept.Code, kept.Body.String())
+	}
+}
+
+// 別のテナントのアプリケーションは、そのテナントに接続があってもなくても、存在しないものとして拒否する。
+// 接続の有無で応答が変わると、別のテナントのアプリケーションの存在が分かる。
+func TestRegisterProvisioningConnectionRejectsForeignApplication(t *testing.T) {
+	request, connections, _ := newProvisioningContractServer(t)
+	owner := rows.ID("tenant-b")
+	unconnected, connected := rows.ID("foreign-unconnected"), rows.ID("foreign-connected")
+	apps.Seed(t, rows.Isolated(t), owner, unconnected, connected)
+	now := clock.Now()
+	if err := connections.Register(t.Context(), &provisioningdomain.ProvisioningConnection{
+		ApplicationID: connected, TenantID: owner,
+		Status: provisioningdomain.ConnectionActive, BaseURL: "https://owner.example/scim/v2",
+		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{
+			CredentialID: rows.ID("owner-credential"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: now,
+		},
+		Scope: provisioningdomain.ScopeAssignedOnly,
+		DeprovisionPolicy: provisioningdomain.DeprovisionPolicy{
+			OnUnassign: provisioningdomain.DeprovisionDeactivate, OnDelete: provisioningdomain.DeprovisionDeactivate,
+		},
+		RateLimitPerMinute: 60, MaxAttempts: 8, QuarantineAfterConsecutiveFailure: 10,
+		Health: provisioningdomain.HealthOK, CreatedAt: now, UpdatedAt: now,
+	}, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	for _, applicationID := range []string{unconnected, connected} {
+		created := request("admin", http.MethodPost, "/api/admin/v1/applications/"+applicationID+"/provisioning", map[string]any{
+			"base_url":   "https://downstream.example/scim/v2",
+			"credential": map[string]any{"auth_method": "bearer_token", "bearer_token": "secret"},
+		})
+		if created.Code != http.StatusNotFound || !bytes.Contains(created.Body.Bytes(), []byte("application_not_found")) {
+			t.Errorf("application=%q status=%d body=%s", applicationID, created.Code, created.Body.String())
+		}
+	}
+	if all, err := connections.ListAll(t.Context(), tenancydomain.DefaultTenantID); err != nil || len(all) != 0 {
+		t.Errorf("connections=%v err=%v", all, err)
+	}
+	kept, err := connections.Find(t.Context(), owner, connected)
+	if err != nil || kept == nil || kept.BaseURL != "https://owner.example/scim/v2" {
+		t.Errorf("owner connection=%+v err=%v", kept, err)
 	}
 }
 
