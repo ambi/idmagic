@@ -53,7 +53,7 @@ type Querier interface {
 	FindDeviceCodeByHash(ctx context.Context, arg FindDeviceCodeByHashParams) (*FindDeviceCodeByHashRow, error)
 	FindDeviceCodeByUserCode(ctx context.Context, arg FindDeviceCodeByUserCodeParams) (*FindDeviceCodeByUserCodeRow, error)
 	FindLogoutNotificationByID(ctx context.Context, arg FindLogoutNotificationByIDParams) (*Oauth2LogoutNotification, error)
-	// 期限フィルタは付けない (memory adapter とのパリティ: 期限判定は呼び出し側の domain が行う)。
+	// 期限フィルタは付けない (期限判定は呼び出し側の domain が行う)。
 	// tenant_id は fail-closed 述語として必ず含める。used 列を read で payload に overlay する。
 	FindPARRequest(ctx context.Context, arg FindPARRequestParams) (*FindPARRequestRow, error)
 	FindPendingResourceServerApproval(ctx context.Context, arg FindPendingResourceServerApprovalParams) (*FindPendingResourceServerApprovalRow, error)

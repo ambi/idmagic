@@ -25,7 +25,7 @@ import (
 
 // accessControlServer は、AccessControl の経路だけを組み立てる入力である。
 //
-// 主体と代行チェーンの記録は IdManagement のメモリの保存先から引く。ほかのモジュールの経路は
+// 主体と代行チェーンの記録は IdManagement のPostgreSQL の保存先から引く。ほかのモジュールの経路は
 // 組み立てない。
 type accessControlServer struct {
 	Module       accesscontrol.Module

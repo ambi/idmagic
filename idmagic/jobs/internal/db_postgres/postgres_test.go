@@ -258,7 +258,7 @@ func TestClaimBatch_ClaimsARowWhoseLaneWasOmitted(t *testing.T) {
 }
 
 // TestClaimBatch_ConcurrentClaimIsExclusive proves the actual `FOR UPDATE SKIP
-// LOCKED` SQL, not just the memory adapter's mutex approximation:
+// LOCKED` SQL:
 // many concurrent callers claiming from the same real PostgreSQL table must
 // never claim the same job twice (JobLeaseExclusivity). Run with -race.
 func TestClaimBatch_ConcurrentClaimIsExclusive(t *testing.T) {

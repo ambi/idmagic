@@ -364,7 +364,7 @@ func (d Deps) createCatalogApp(ctx context.Context, actorUserID string, req crea
 		return nil, err
 	}
 	// 通常 protocol CRUD は ownership を変更しない。Application 作成経路だけが
-	// memory adapter の domain projection に application_id を同期する。
+	// domain projection に application_id を同期する。
 	switch protocol.Type {
 	case appdomain.ApplicationProtocolOIDC:
 		if err := d.Clients.BindApplication(ctx, app.TenantID, protocol.ClientID, app.ID); err != nil {

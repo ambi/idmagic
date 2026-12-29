@@ -25,7 +25,7 @@ import (
 
 // sharedSignalsServer は、SharedSignals の経路だけを組み立てる入力である。
 //
-// 主体、SET の主体を引く User と Agent は IdManagement のメモリの保存先を渡す。Agent の停止が
+// 主体、SET の主体を引く User と Agent は IdManagement のPostgreSQL の保存先を渡す。Agent の停止が
 // 失効エポックを進め、OAuth2 の判定へ届く結線は、組み立て地点のテストが確かめる。
 type sharedSignalsServer struct {
 	Module       sharedsignals.Module

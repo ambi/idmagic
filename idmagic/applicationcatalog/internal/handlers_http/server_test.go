@@ -27,7 +27,7 @@ import (
 //
 // ApplicationCatalog は Application と各プロトコルの管理を編成するので、Application、
 // SignInPolicy、OAuth2、SAML、WS-Federation、IdManagement の保存先と管理の操作を、それぞれの
-// モジュールのメモリ実装から作って渡す。それらのモジュールの経路は組み立てない。カタログで発行した
+// モジュールの PostgreSQL の実装から作って渡す。それらのモジュールの経路は組み立てない。カタログで発行した
 // クライアントのシークレットでトークンエンドポイントの認証が通ることのように、ほかのモジュールの経路と
 // 結線した振る舞いは組み立て地点のテストが確かめる。
 type catalogServer struct {

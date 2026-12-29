@@ -2,7 +2,7 @@
 // job queue and worker leasing operations backing docs/modules/jobs/
 // interfaces (EnqueueJob / ClaimJobs / HeartbeatJob / CompleteJob / FailJob /
 // CancelJob). Implementations live in
-// idmagic/jobs/{db_memory,db_postgres}.
+// idmagic/jobs/internal/db_postgres.
 package ports
 
 import (

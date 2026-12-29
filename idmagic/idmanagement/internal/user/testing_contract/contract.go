@@ -1,5 +1,5 @@
 // Package testing_contract defines the persistence contract shared by the
-// in-memory and PostgreSQL adapters in the User subdomain.
+// PostgreSQL adapter in the User subdomain.
 package testing_contract
 
 import (

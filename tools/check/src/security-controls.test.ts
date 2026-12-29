@@ -143,7 +143,7 @@ describe('checkSecurityGuards', () => {
 
   it('does not flag a discarded call that merely shares a name with a guard', () => {
     const repository = {
-      path: 'idmagic/saml/db_memory/saml_service_providers.go',
+      path: 'idmagic/saml/db_postgres/saml_service_providers.go',
       source: ['func (r *Repo) prune() {', '\t_ = r.Save(ctx, sp)', '}'].join('\n'),
     }
     const guarded = {

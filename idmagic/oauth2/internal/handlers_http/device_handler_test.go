@@ -159,7 +159,7 @@ func TestDeviceAuthorizationAPI(t *testing.T) {
 		}
 		oauthContractJSON(t, rec, http.StatusOK)
 
-		// 承認されていることをインメモリで確認
+		// 承認されていることを保存先で確認
 		stored, _ := fix.deviceStore.FindByUserCode(ctx, oauthdomain.NormalizeUserCode(fix.userCode))
 		if stored.State != spec.DeviceFlowApproved {
 			t.Errorf("expected state DeviceFlowApproved, got %v", stored.State)

@@ -118,8 +118,7 @@ func TestUpdateUserFullReplace(t *testing.T) {
 	}
 }
 
-// 失敗する書き込みは、保存先が返した User を途中まで書き換えてはいけない。in-memory の
-// リポジトリは保存済みの値そのものを返すので、Save を呼ばなくても書き換えが残る。
+// 失敗する書き込みは、保存先の User を途中まで書き換えてはいけない。
 //
 //spec:covers EX-SOURCING-007-03: UpdateUser と PatchUser は、テナントに存在しない manager で失敗したとき、先に適用しうる userName・email・active・employeeNumber の変更も保存先へ残さない。
 func TestWriteUserRefusedByAnUnresolvableManagerLeavesTheStoredUserUnchanged(t *testing.T) {

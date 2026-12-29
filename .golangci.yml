@@ -199,7 +199,7 @@ linters:
           - staticcheck
       # time.Now の禁止は domain とストレージのアダプターだけに適用する。
       # 診断は別名の綴りで出るので、理由の文で選ぶ。
-      - path-except: ^(?:idmagic|mcpgateway)/(?:[^/]+/)*(?:domain|db_memory|db_postgres)/
+      - path-except: ^(?:idmagic|mcpgateway)/(?:[^/]+/)*(?:domain|db_postgres)/
         text: "domain とストレージのアダプターは現在時刻"
         linters:
           - forbidigo
@@ -263,7 +263,7 @@ linters:
       # Persistence repository Find* methods use nil result + nil error for
       # "not found" to match existing port contracts. Matches both the
       # Per-context, per-feature, and shared persistence adapters in Flat Architecture.
-      - path: (?:idmagic/[^/]+|mcpgateway|mcpgateway/internal/upstreamoauth)/(?:internal/)?(?:[^/]+/)?db_(?:memory|postgres|valkey)/
+      - path: (?:idmagic/[^/]+|mcpgateway|mcpgateway/internal/upstreamoauth)/(?:internal/)?(?:[^/]+/)?db_(?:postgres|valkey)/
         text: "return both a `nil` error and an invalid value"
         linters:
           - nilnil

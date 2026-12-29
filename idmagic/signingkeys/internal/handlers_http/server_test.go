@@ -25,7 +25,7 @@ import (
 // signingKeyServer は、SigningKeys の経路だけを組み立てる入力である。
 //
 // SigningKeys 以外のモジュールの経路は組み立てない。主体と Group 由来のロールは IdManagement の
-// メモリの保存先から、ログインセッションは Authentication の部品から引く。回した鍵でほかのモジュールが
+// PostgreSQL の保存先から、ログインセッションは Authentication の部品から引く。回した鍵でほかのモジュールが
 // 署名することは、組み立て地点のテストが確かめる。
 type signingKeyServer struct {
 	Issuer         string

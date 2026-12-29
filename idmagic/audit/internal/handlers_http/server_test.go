@@ -22,7 +22,7 @@ import (
 // auditServer は、Audit の経路だけを組み立てる入力である。
 //
 // Audit 以外のモジュールの経路は組み立てない。相手のモジュールのポートは、保存先なら所有する
-// モジュールのメモリ実装を渡す。Tenancy の発行したイベントを Audit で検索できることのように、
+// モジュールの PostgreSQL の実装を渡す。Tenancy の発行したイベントを Audit で検索できることのように、
 // ほかのモジュールと結線した振る舞いは組み立て地点のテストが確かめる。
 type auditServer struct {
 	support.Deps

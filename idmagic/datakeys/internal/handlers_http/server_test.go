@@ -28,7 +28,7 @@ import (
 
 // dataKeyServer は、DataKeys の経路だけを組み立てる入力である。
 //
-// DataKeys 以外のモジュールは組み立てない。主体は IdManagement のメモリの保存先から、ログイン
+// DataKeys 以外のモジュールは組み立てない。主体は IdManagement のPostgreSQL の保存先から、ログイン
 // セッションは AuthnResolver から引く。API アクセストークンのスコープを観測するテストは Identities を
 // 渡す。
 type dataKeyServer struct {

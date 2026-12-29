@@ -18,7 +18,7 @@ mise run test-easyssf
 タスクは次を順に行う。
 
 1. 固定した版の JAR を Maven Central から `.easyssf/` へ取得し、SHA-256 を照合する。
-2. build tag `easyssf` の付いた `TestEasyssfConnectsToIdMagic` が、メモリの保存先で組んだ IdMagic を loopback で待ち受けさせ、デフォルト以外のテナントに `ssf.read` と `ssf.manage` を許可したクライアントを一つ置く。
+2. build tag `easyssf` の付いた `TestEasyssfConnectsToIdMagic` が、PostgreSQL の保存先で組んだ IdMagic を loopback で待ち受けさせ、デフォルト以外のテナントに `ssf.read` と `ssf.manage` を許可したクライアントを一つ置く。
 3. `tools/easyssf-receiver/` の受信側を、発行者の URL、`client_id`、シークレットだけを渡して起動する。
 
 SET の形、設定メタデータ、受信側によるストリームの管理を変えたときと、リリースの前に手で実行する。

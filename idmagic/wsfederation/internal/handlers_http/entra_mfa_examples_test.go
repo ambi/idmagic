@@ -49,7 +49,7 @@ type entraMFAServer struct {
 }
 
 // newEntraMFAServer は、contoso.com をフェデレーションし、ログインセッションを
-// Authentication のメモリの保存先に持つサーバーを返す。
+// Authentication のPostgreSQL の保存先に持つサーバーを返す。
 func newEntraMFAServer(t *testing.T) entraMFAServer {
 	t.Helper()
 	sessions := authentication.Module{SessionStore: authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore}.NewSessionManager()

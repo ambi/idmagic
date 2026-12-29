@@ -173,7 +173,7 @@ func TestScimRoutesRequireOperationScope(t *testing.T) {
 	}
 }
 
-// scimHarness は SCIM の HTTP 入口を in-memory のリポジトリへ結線した一式である。
+// scimHarness は SCIM の HTTP 入口を リポジトリへ結線した一式である。
 // 要求が製品側の状態に及ぼした効果、および拒否が効果を防いだことを応答の外側から
 // 読めるよう、リポジトリを公開する。
 type scimHarness struct {
@@ -208,7 +208,7 @@ func newScimHarness(t *testing.T, tokenOptions ...apitoken.Option) scimHarness {
 	}
 }
 
-// newScimTestHarness wires the SCIM HTTP handler against in-memory
+// newScimTestHarness wires the SCIM HTTP handler against the
 // repositories, matching the setup TestScimInboundProvisioning /
 // TestScimGroupSync use, for tests that only need list/filter behavior.
 func newScimTestHarness(t *testing.T) (*echo.Echo, *scimusecases.Usecases, *apitoken.Service) {

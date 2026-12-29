@@ -21,7 +21,7 @@ const (
 	freshScope      = "profile-fresh"
 )
 
-// xmlLifecycleWorld は、本番と同じ組み立てで作ったメモリの構成と、組み立ての直後に置いた鍵である。
+// xmlLifecycleWorld は、本番と同じ組み立てで作った構成と、組み立ての直後に置いた鍵である。
 // tenant-a の default と profile-x のスコープには、作成から 100 日たった有効な XML 鍵と、
 // 猶予期間を過ぎた旧鍵がある。profile-fresh のスコープの有効な鍵は今作ったものである。
 // tenant-b は XML 鍵を持たない。

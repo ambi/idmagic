@@ -99,7 +99,7 @@ type FieldMigrator interface {
 }
 
 // RegisterFieldMigrators は、PostgreSQL の保存先が暗号化する MFA の秘密と外部 IdP の秘密の移行器を
-// 名前とともに register へ渡す。メモリの保存先は暗号化しないので何も渡さない。
+// 名前とともに register へ渡す。
 func (m Module) RegisterFieldMigrators(register func(name string, migrator FieldMigrator)) {
 	if factors, ok := m.MfaFactorRepo.(*totppostgres.MfaFactorRepository); ok {
 		register(totppostgres.MfaFactorMigratorName, &totppostgres.MfaFactorReencryptor{Repo: factors})

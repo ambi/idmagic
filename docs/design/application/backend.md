@@ -31,7 +31,6 @@ idmagic/<module>/
   usecases/          # 仕様で定めた操作を行うアプリケーションロジック
   ports/             # Repository、ストア、外部サービスの抽象
   handlers_http/     # 受信 HTTP アダプター
-  db_memory/         # メモリ実装の Repository アダプター
   db_postgres/       # PostgreSQL 実装の Repository アダプター
 ```
 
@@ -83,7 +82,7 @@ idmagic/<module>/
   domain/                   # 機能間で共有する型と計算だけ
   ports/                    # 機能間で共有するポートだけ
   usecases/                 # 機能をまたぐユースケース補助とエラー値だけ
-  db_memory/  db_postgres/  # 機能間で共有するポートのアダプター
+  db_postgres/              # 機能間で共有するポートのアダプター
   handlers_http/            # ルート登録と機能をまたぐ統合テスト
   <feature-a>/  <feature-b>/  # 各機能の domain、ports、usecases、アダプター
 ```

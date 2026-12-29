@@ -22,7 +22,7 @@ func withTenant(ctx context.Context, tenant *tenancydomain.Tenant) context.Conte
 
 // TestRateLimiter verifies the shared endpoint rate limiter: fixed-window Allow
 // blocks at threshold, resets after window expiry, isolates by tenant/policy/key, and GC
-// reclaims expired rows. Parity with the memory adapter's contract.
+// reclaims expired rows.
 func TestRateLimiter(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)

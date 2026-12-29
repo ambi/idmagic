@@ -18,7 +18,7 @@ mise run test-saml-consumers
 
 タスクは次を順に行う。
 
-1. build tag `samlconsumers` の付いた `TestExportOutputsForSAMLConsumers` が、メモリの保存先で組んだ IdMagic の HTTP ハンドラーから出力を得て、`.saml-consumers/<時刻>/` に書き出す。
+1. build tag `samlconsumers` の付いた `TestExportOutputsForSAMLConsumers` が、PostgreSQL の保存先で組んだ IdMagic の HTTP ハンドラーから出力を得て、`.saml-consumers/<時刻>/` に書き出す。
    出力は、IdP の署名の証明書、Assertion に署名した Response、Response に署名した Response、HTTP-Redirect の LogoutResponse のクエリ、SP の登録と要求に与えた値（`expectations.json`）である。
 2. `tools/saml-consumers/` が、書き出した出力を [node-saml](https://github.com/node-saml/node-saml)（`tools/package.json` で版を固定する）の SP の処理で判定し、結果を同じディレクトリの `node-saml.txt` にも残す。
 

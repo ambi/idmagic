@@ -24,7 +24,7 @@ const testIssuer = "https://idp.example"
 // samlServer は、SAML の経路だけを組み立てる入力である。
 //
 // SAML 以外のモジュールは組み立てない。相手のモジュールのポートは、保存先なら所有する
-// モジュールのメモリ実装を、判断なら固定の判断を返すダブルを渡す。ほかのモジュールと結線した
+// モジュールの PostgreSQL の実装を、判断なら固定の判断を返すダブルを渡す。ほかのモジュールと結線した
 // 振る舞いは、組み立て地点のテストが確かめる。
 type samlServer struct {
 	Saml             saml.Module

@@ -16,8 +16,6 @@ import (
 )
 
 // DataKeyRepository persists TenantDataEncryptionKey per ports.DataKeyRepository.
-// It must never diverge in behavior from db_memory.DataKeyRepository, which is
-// the reference implementation used by tests and the local demo.
 type DataKeyRepository struct {
 	Pool sharedpostgres.DB
 }

@@ -44,7 +44,7 @@ func RegisterJobHandlers(registry jobsports.HandlerRegistrar, deps JobHandlerDep
 }
 
 // Module は oauth2 context が所有する repository の束。bootstrap は永続化 backend
-// (memory / postgres) に応じてこれらを組み立て、Module へ渡すだけでよい。
+// これらを組み立て、Module へ渡すだけでよい。
 type Module struct {
 	metadataClients *cimdhttp.ClientRepositoryWithCIMD
 	// mcpMetadata は公開された MCP サーバーのメタデータの取得の通信である (REQ-OAUTH2-137)。nil なら本番の
