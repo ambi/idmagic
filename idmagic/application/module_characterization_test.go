@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
@@ -21,7 +23,6 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appmemory "github.com/ambi/idmagic/idmagic/application/internal/db_memory"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
@@ -31,7 +32,7 @@ import (
 var errCharacterizedStore = errors.New("characterized store failure")
 
 type faultyApplications struct {
-	*appmemory.ApplicationRepository
+	appports.ApplicationRepository
 	findErr error
 }
 
@@ -45,7 +46,7 @@ func (r *faultyApplications) FindByProtocol(
 }
 
 type faultyAssignments struct {
-	*appmemory.ApplicationAssignmentRepository
+	appports.AssignmentRepository
 	listErr error
 }
 
@@ -55,7 +56,7 @@ func (r *faultyAssignments) ListBySubjects(
 	if r.listErr != nil {
 		return nil, r.listErr
 	}
-	return r.ApplicationAssignmentRepository.ListBySubjects(ctx, tenantID, subjects)
+	return r.AssignmentRepository.ListBySubjects(ctx, tenantID, subjects)
 }
 
 type faultySignInPolicies struct {
@@ -108,15 +109,16 @@ func newGateFixture(t *testing.T) *gateFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
+	linked := linkedModule(t, "c1")
 	f := &gateFixture{
-		apps:        &faultyApplications{ApplicationRepository: appmemory.NewApplicationRepository()},
-		assignments: &faultyAssignments{ApplicationAssignmentRepository: appmemory.NewApplicationAssignmentRepository()},
-		policies:    &faultySignInPolicies{SignInPolicyRepository: signinpolicy.NewMemoryModule().ApplicationRepo},
-		defaults:    &faultyDefaultSignInPolicies{DefaultSignInPolicyRepository: signinpolicy.NewMemoryModule().DefaultRepo},
-		groups:      &faultyGroups{GroupRepository: idmanagement.NewMemoryModule().GroupRepo},
+		apps:        &faultyApplications{ApplicationRepository: linked.Repo},
+		assignments: &faultyAssignments{AssignmentRepository: linked.AssignmentRepo},
+		policies:    &faultySignInPolicies{SignInPolicyRepository: signinpolicy.NewPostgresModule(rows.Isolated(t)).ApplicationRepo},
+		defaults:    &faultyDefaultSignInPolicies{DefaultSignInPolicyRepository: signinpolicy.NewPostgresModule(rows.Isolated(t)).DefaultRepo},
+		groups:      &faultyGroups{GroupRepository: idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo},
 	}
-	if err := f.apps.Save(ctx, &appdomain.Application{
-		TenantID: tenancydomain.DefaultTenantID, ID: "app-1", Name: "Payroll",
+	if err := f.apps.Create(ctx, &appdomain.Application{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-1"), Name: "Payroll",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "c1"},
 		CreatedAt: now, UpdatedAt: now,
@@ -124,8 +126,8 @@ func newGateFixture(t *testing.T) *gateFixture {
 		t.Fatal(err)
 	}
 	if err := f.assignments.Save(ctx, &appdomain.ApplicationAssignment{
-		TenantID: tenancydomain.DefaultTenantID, ApplicationID: "app-1", SubjectType: appdomain.AssignmentSubjectUser,
-		SubjectID: "alice", Visibility: appdomain.AssignmentVisible, CreatedAt: now,
+		TenantID: tenancydomain.DefaultTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser,
+		SubjectID: rows.ID("alice"), Visibility: appdomain.AssignmentVisible, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -138,8 +140,8 @@ func newGateFixture(t *testing.T) *gateFixture {
 func (f *gateFixture) evaluate(t *testing.T) (string, error) {
 	t.Helper()
 	decision, err := f.module.Gate(f.groups, f.policies, f.defaults, nil).EvaluateApplicationAccess(
-		context.Background(), tenancydomain.DefaultTenantID, appdomain.ApplicationProtocolOIDC, "c1", "alice",
-		&authdomain.AuthenticationContext{UserID: "alice", AMR: []string{"pwd"}}, "",
+		context.Background(), tenancydomain.DefaultTenantID, appdomain.ApplicationProtocolOIDC, "c1", rows.ID("alice"),
+		&authdomain.AuthenticationContext{UserID: rows.ID("alice"), AMR: []string{"pwd"}}, "",
 	)
 	return fmt.Sprintf("%+v", decision), err
 }
@@ -153,21 +155,21 @@ func TestCharacterizeApplicationGateDecision(t *testing.T) {
 		{
 			name:      "assigned subject",
 			configure: func(*gateFixture) {},
-			want:      "{Allowed:true StepUpRequired:false ApplicationID:app-1 Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
+			want:      "{Allowed:true StepUpRequired:false ApplicationID:" + rows.ID("app-1") + " Reason: TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},
 		{
 			name: "disabled application",
 			configure: func(f *gateFixture) {
-				app, _ := f.apps.FindByID(context.Background(), tenancydomain.DefaultTenantID, "app-1")
+				app, _ := f.apps.FindByID(context.Background(), tenancydomain.DefaultTenantID, rows.ID("app-1"))
 				app.Status = appdomain.ApplicationDisabled
 				_ = f.apps.Save(context.Background(), app)
 			},
-			want: "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application is disabled TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
+			want: "{Allowed:false StepUpRequired:false ApplicationID:" + rows.ID("app-1") + " Reason:application is disabled TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},
 		{
 			name:      "assignments are not wired",
 			configure: func(f *gateFixture) { f.module.AssignmentRepo = nil },
-			want:      "{Allowed:false StepUpRequired:false ApplicationID:app-1 Reason:application assignments are unavailable TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
+			want:      "{Allowed:false StepUpRequired:false ApplicationID:" + rows.ID("app-1") + " Reason:application assignments are unavailable TrustedDeviceAllowed:false EnrollmentAllowed:false PasswordChangeRequired:false}",
 		},
 	}
 	for _, tc := range cases {
@@ -214,7 +216,7 @@ func (r *countingClients) FindClientName(ctx context.Context, tenantID, clientID
 
 func TestCharacterizeClientDisplayNamesResolveEachClientOnce(t *testing.T) {
 	clients := &countingClients{OAuth2ClientRepository: fixedClientNames{}}
-	module := application.Module{Repo: appmemory.NewApplicationRepository()}
+	module := linkedModule(t)
 	names := module.ClientDisplayNames(clients).ResolveAll(
 		context.Background(), tenancydomain.DefaultTenantID, []string{"a", "b", "a"},
 	)

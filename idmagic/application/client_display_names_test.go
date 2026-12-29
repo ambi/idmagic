@@ -5,11 +5,12 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	appmemory "github.com/ambi/idmagic/idmagic/application/internal/db_memory"
 )
 
 // fixedClientNames は、テナントとクライアント ID ごとに決めた client_name を返す ClientNames の
@@ -23,7 +24,7 @@ func (n fixedClientNames) FindClientName(_ context.Context, tenantID, clientID s
 
 func TestClientDisplayNameResolverFallbackOrder(t *testing.T) {
 	ctx := context.Background()
-	apps := appmemory.NewApplicationRepository()
+	apps := linkedModule(t, "client-catalog").Repo
 	now := time.Now().UTC()
 
 	named := "Admin Console"
@@ -33,8 +34,8 @@ func TestClientDisplayNameResolverFallbackOrder(t *testing.T) {
 		tenancydomain.DefaultTenantID + "/client-named":   &named,
 		tenancydomain.DefaultTenantID + "/client-catalog": &blank,
 	}
-	if err := apps.Save(ctx, &appdomain.Application{
-		TenantID: tenancydomain.DefaultTenantID, ID: "app-1", Name: "Catalog App",
+	if err := apps.Create(ctx, &appdomain.Application{
+		TenantID: tenancydomain.DefaultTenantID, ID: rows.ID("app-1"), Name: "Catalog App",
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: "client-catalog"},
 		CreatedAt: now, UpdatedAt: now,
