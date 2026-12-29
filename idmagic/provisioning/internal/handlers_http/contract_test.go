@@ -166,6 +166,19 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	resumed := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/resume", nil), http.StatusOK)
 	assertProvisioningConnection(t, resumed, "all_users")
 	assertProvisioningProblem(t, request("admin", http.MethodPost, path+"/resume", nil), http.StatusBadRequest, "invalid_request")
+	for _, invalid := range []map[string]any{
+		{},
+		{"subject_type": "user"},
+		{"subject_type": "device", "subject_id": rows.ID("member")},
+		{"subject_type": "user", "subject_id": "not-a-uuid"},
+		{"subject_type": "group", "subject_id": "not-a-uuid"},
+	} {
+		assertProvisioningProblem(t, request("admin", http.MethodPost, path+"/on-demand", invalid), http.StatusBadRequest, "invalid_request")
+	}
+	untouched := provisioningContractJSON(t, request("admin", http.MethodGet, path+"/tasks", nil), http.StatusOK)
+	if refused, _ := untouched["tasks"].([]any); len(refused) != 0 {
+		t.Fatalf("refused on-demand requests created tasks: %v", refused)
+	}
 	onDemand := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/on-demand", map[string]any{"subject_type": "user", "subject_id": rows.ID("member")}), http.StatusCreated)
 	id, _ := onDemand["id"].(string)
 	if id == "" || onDemand["tenant_id"] != tenancydomain.DefaultTenantID || onDemand["connection_id"] != appOne || onDemand["source_type"] != "user" || onDemand["source_id"] != rows.ID("member") || onDemand["status"] != "pending" || onDemand["operation"] != "update" {

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -192,5 +193,30 @@ func TestRevokeClientSecretIsScopedAndIdempotent(t *testing.T) {
 	}
 	if len(events) != 1 {
 		t.Fatalf("missing-credential refusal emitted events: %#v", events)
+	}
+}
+
+//spec:covers REQ-OAUTH2-036: 期限の切れた資格情報の失効を入力の誤りとして拒否し、資格情報を変えない。
+func TestRevokeClientSecretRefusesAnExpiredCredential(t *testing.T) {
+	ctx := tenantContext(pgstore.DefaultTenant)
+	now := time.Date(2026, 8, 1, 12, 0, 0, 0, time.UTC)
+	repo := pgstore.NewClientRepository(t)
+	client := secretClient(ctx, t, repo, now)
+	expired := now.Add(-time.Minute)
+	if err := repo.SaveClientSecretCredential(ctx, oauthdomain.ClientSecretCredential{
+		ID: pgstore.ID("old"), ClientID: client.ClientID, SecretHash: oauthdomain.HashClientSecret("old"),
+		CreatedAt: now.Add(-time.Hour), ExpiresAt: &expired,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := RevokeClientSecret(ctx, AdminOAuth2ClientDeps{ClientRepo: repo}, RevokeClientSecretInput{
+		ActorUserID: "admin", ClientID: client.ClientID, CredentialID: pgstore.ID("old"), Now: now,
+	})
+	if _, ok := errors.AsType[*clientports.ClientSecretRefusal](err); !ok {
+		t.Fatalf("error=%v, want a client secret refusal", err)
+	}
+	credentials, err := repo.ListClientSecretCredentials(ctx, client.ClientID)
+	if err != nil || len(credentials) != 1 || credentials[0].RevokedAt != nil {
+		t.Fatalf("credentials=%#v err=%v, want unchanged", credentials, err)
 	}
 }

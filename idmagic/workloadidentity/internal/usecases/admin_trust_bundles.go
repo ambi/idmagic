@@ -77,7 +77,7 @@ func RegisterWorkloadTrustBundle(ctx context.Context, deps AdminWorkloadIdentity
 	if issuer == "" && profile != workloaddomain.WorkloadTrustBundleProfileSPIFFE {
 		return nil, ErrTrustBundleIssuerRequired
 	}
-	if profile == workloaddomain.WorkloadTrustBundleProfileSPIFFE && !workloaddomain.ValidTrustDomain(trustDomain) {
+	if trustDomain == "" || profile == workloaddomain.WorkloadTrustBundleProfileSPIFFE && !workloaddomain.ValidTrustDomain(trustDomain) {
 		return nil, ErrTrustBundleInvalidTrustDomain
 	}
 	in.JWKSURI = nonEmpty(in.JWKSURI)

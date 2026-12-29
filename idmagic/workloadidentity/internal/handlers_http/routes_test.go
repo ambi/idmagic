@@ -511,3 +511,49 @@ func TestRegisterTrustBundleRejectsNonHTTPSIssuer(t *testing.T) {
 		}
 	}
 }
+
+//spec:covers REQ-WORKLOADIDENTITY-009: 不正な glob のパターンを 400 で拒否し、関連付けを作らない。
+func TestWorkloadIdentityRefusesMalformedInput(t *testing.T) {
+	e := newWorkloadIdentityHandler(t)
+	csrf, cookie := browserCSRF()
+	const bundles = "/realms/default/api/admin/v1/workload-identity/trust-bundles"
+	send := func(method, path string, body map[string]any) (int, map[string]any) {
+		t.Helper()
+		payload, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(method, path, bytes.NewReader(payload))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", "http://idp.test")
+		request.Header.Set("X-Csrf-Token", csrf)
+		request.Header.Set("X-Demo-Sub", rows.ID("admin"))
+		request.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, request)
+		var decoded map[string]any
+		_ = json.Unmarshal(rec.Body.Bytes(), &decoded)
+		return rec.Code, decoded
+	}
+	bundle := map[string]any{
+		"name": "prod", "trust_domain": " ", "issuer": "https://issuer.example",
+		"accepted_audiences": []string{"https://idmagic.example"}, "jwks_uri": "https://issuer.example/jwks",
+	}
+	if code, body := send(http.MethodPost, bundles, bundle); code != http.StatusUnprocessableEntity ||
+		body["type"] != "urn:idmagic:error:workload_trust_bundle_invalid_trust_domain" {
+		t.Errorf("trust domain: status=%d body=%v", code, body)
+	}
+	bundle["trust_domain"] = "issuer.example"
+	code, created := send(http.MethodPost, bundles, bundle)
+	if code != http.StatusCreated {
+		t.Fatalf("create status=%d body=%v", code, created)
+	}
+	bindings := bundles + "/" + created["id"].(string) + "/bindings"
+	if code, body := send(http.MethodPost, bindings, map[string]any{"subject_pattern": "[", "agent_id": rows.ID("agent-1")}); code != http.StatusBadRequest ||
+		body["type"] != "urn:idmagic:error:invalid_request" {
+		t.Errorf("binding: status=%d body=%v", code, body)
+	}
+	if code, body := send(http.MethodGet, bindings, nil); code != http.StatusOK || len(body["bindings"].([]any)) != 0 {
+		t.Errorf("bindings status=%d body=%v, want none", code, body)
+	}
+}

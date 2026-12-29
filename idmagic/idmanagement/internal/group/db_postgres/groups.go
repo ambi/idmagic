@@ -416,6 +416,9 @@ func (r *GroupRepository) SaveDynamicRule(ctx context.Context, rule *groupdomain
 }
 
 func (r *GroupRepository) RemoveMember(ctx context.Context, tenantID, groupID, userID string) (bool, error) {
+	if !sharedpg.IsUUIDText(groupID) || !sharedpg.IsUUIDText(userID) {
+		return false, nil
+	}
 	n, err := New(r.Pool).RemoveGroupMember(ctx, RemoveGroupMemberParams{
 		TenantID: tenantID, GroupID: groupID, UserID: userID,
 	})

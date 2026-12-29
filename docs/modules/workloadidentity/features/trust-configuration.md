@@ -100,6 +100,7 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - `oidc` の信頼設定では、発行者のない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_issuer_required` で拒否する。
 - `https://` で始まらない発行者を指定した登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_issuer` で拒否する。
 - `spiffe` の信頼設定では、トラストドメインが SPIFFE のトラストドメインの構文を満たさない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_trust_domain` で拒否する。
+- `oidc` の信頼設定では、トラストドメインのない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_trust_domain` で拒否する。
 - `jwks_uri` と `jwks` のどちらもない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_jwks_required` で拒否する。
 - 管理者が空の `jwks_uri` を指定したとき、WorkloadIdentity は、`jwks_uri` を指定しなかったものとして扱う。
 - `jwks_uri` と `jwks` の両方を指定した登録または更新を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_jwks_source_conflict` で拒否する。
@@ -127,6 +128,7 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - 関連付けがすでにその状態の間、管理者が無効化または再有効化を要求したとき、WorkloadIdentity は、204 を返し、イベントを発行しない。
 - 存在しないか、別のテナントに属する Agent を指定された場合、WorkloadIdentity は、422 と `agent_workload_binding_agent_not_found` で拒否し、関連付けを作らない。
 - 主体のパターンが空の作成を要求された場合、WorkloadIdentity は、422 と `agent_workload_binding_pattern_required` で拒否し、関連付けを作らない。
+- 主体のパターンが不正な glob である作成を要求された場合、WorkloadIdentity は、400 と `invalid_request` で拒否し、関連付けを作らない。
 - 同じ信頼設定に同じ主体のパターンの関連付けがある場合、WorkloadIdentity は、409 と `agent_workload_binding_pattern_conflict` で拒否し、関連付けを作らない。
 - 存在しないか別のテナントの関連付けを指定された場合、WorkloadIdentity は、404 と `agent_workload_binding_not_found` で拒否する。
 - **例**：EX-WORKLOADIDENTITY-009-01

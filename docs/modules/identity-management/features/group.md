@@ -62,6 +62,7 @@ User の実効ロールは、User に直接付与したロールと、所属す�
 - 管理者が Group を作成したとき、IdManagement は、指定した名前、説明、連絡先、ロール、所属の種類、属性で Group を作り、`GroupCreated` を発行し、下流のプロビジョニングへ通知する。
 - メールアドレスの形式を満たさない連絡先を指定された場合、IdManagement は、InvalidEmailError で拒否し、Group を作らない。
 - 定義していないキーの属性、または定義した型と一致しない値の属性を指定された場合、IdManagement は、InvalidGroupAttributeError で拒否し、Group を作らない。
+- 所属の種類（`membership_type`）か成員の種類（`member_type`）に定義した値以外を指定された場合、IdManagement は、400 と `invalid_request` で拒否し、Group を作らない。
 - **例**：EX-IDMANAGEMENT-024-01、EX-IDMANAGEMENT-024-03
 
 #### REQ-IDMANAGEMENT-060 Group の作成と更新は、名前、説明、連絡先を正規化して保存する

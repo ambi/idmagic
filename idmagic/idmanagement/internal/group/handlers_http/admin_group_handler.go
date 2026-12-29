@@ -267,7 +267,7 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	var input groupCreateRequest
-	if err := support.DecodeJSON(c.Request(), &input); err != nil || !input.MemberType.Valid() {
+	if err := support.DecodeJSON(c.Request(), &input); err != nil || !input.MemberType.Valid() || !input.MembershipType.Valid() {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
 	if input.MemberType.Effective() == groupdomain.GroupMemberAgent && input.DynamicRule != nil {

@@ -125,8 +125,8 @@ func TestIssueClientSecretOutOfRangeExpiryAddsNoCredential(t *testing.T) {
 	for _, days := range []int{0, -1, 731} {
 		if status := issueSecret(t, e, csrf, cookie, applicationID, map[string]any{
 			"expires_in_days": days,
-		}); status == http.StatusCreated {
-			t.Fatalf("expires_in_days=%d が受理された", days)
+		}); status != http.StatusBadRequest {
+			t.Fatalf("expires_in_days=%d が status=%d、期待は 400", days, status)
 		}
 	}
 	assertCredentialsUnchanged(t, before, readSecretCredentials(t, e, csrf, cookie, applicationID))
@@ -170,8 +170,8 @@ func TestIssueClientSecretForUnsupportedAuthMethodAddsNoCredential(t *testing.T)
 
 	if status := issueSecret(t, e, csrf, cookie, applicationID, map[string]any{
 		"expires_in_days": 90,
-	}); status == http.StatusCreated {
-		t.Fatal("シークレットを持てないクライアントへ追加発行が通った")
+	}); status != http.StatusBadRequest {
+		t.Fatalf("シークレットを持てないクライアントへの追加発行が status=%d、期待は 400", status)
 	}
 	assertCredentialsUnchanged(t, before, readSecretCredentials(t, e, csrf, cookie, applicationID))
 }
@@ -192,11 +192,11 @@ func TestRevokeClientSecretWithForeignCredentialLeavesItActive(t *testing.T) {
 	foreignID := otherCredentials[0].CredentialID
 	targetBefore := readSecretCredentials(t, e, csrf, cookie, target)
 
-	for _, credentialID := range []string{foreignID, "00000000-0000-4000-8000-000000000000"} {
+	for _, credentialID := range []string{foreignID, "00000000-0000-4000-8000-000000000000", "not-a-uuid"} {
 		response := adminJSON(t, e, http.MethodDelete,
 			"/api/admin/v1/applications/"+target+"/oidc/client-secrets/"+credentialID, csrf, cookie, nil)
-		if response.Code == http.StatusOK {
-			t.Fatalf("credential_id=%s の失効が通った: body=%s", credentialID, response.Body.String())
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("credential_id=%s の失効が status=%d body=%s、期待は 400", credentialID, response.Code, response.Body.String())
 		}
 	}
 
@@ -226,8 +226,8 @@ func TestRotateClientSecretOutOfRangeGraceDaysDoesNotRotate(t *testing.T) {
 		response := adminJSON(t, e, http.MethodPost,
 			"/api/admin/v1/applications/"+applicationID+"/oidc/rotate-secret", csrf, cookie,
 			map[string]any{"grace_days": days})
-		if response.Code == http.StatusOK {
-			t.Fatalf("grace_days=%d が受理された: body=%s", days, response.Body.String())
+		if response.Code != http.StatusBadRequest {
+			t.Fatalf("grace_days=%d が status=%d body=%s、期待は 400", days, response.Code, response.Body.String())
 		}
 		if response.Body.Len() > 0 && bodyCarriesClientSecret(t, response.Body.Bytes()) {
 			t.Fatalf("拒否された応答が client_secret を運んでいる: %s", response.Body.String())
@@ -249,8 +249,8 @@ func TestRotateClientSecretForUnsupportedAuthMethodDoesNotRotate(t *testing.T) {
 	response := adminJSON(t, e, http.MethodPost,
 		"/api/admin/v1/applications/"+applicationID+"/oidc/rotate-secret", csrf, cookie,
 		map[string]any{"grace_days": 7})
-	if response.Code == http.StatusOK {
-		t.Fatalf("シークレットを持てないクライアントのローテーションが通った: body=%s", response.Body.String())
+	if response.Code != http.StatusBadRequest {
+		t.Fatalf("シークレットを持てないクライアントのローテーションが status=%d body=%s、期待は 400", response.Code, response.Body.String())
 	}
 	if response.Body.Len() > 0 && bodyCarriesClientSecret(t, response.Body.Bytes()) {
 		t.Fatalf("拒否された応答が client_secret を運んでいる: %s", response.Body.String())

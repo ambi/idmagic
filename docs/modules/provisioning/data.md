@@ -20,6 +20,7 @@
 
 - `credential_oauth2_token_url`、`credential_oauth2_client_id`：`auth_method` が `oauth2_client_credentials` の接続がトークンを取得するための設定で、秘密ではない。秘密の client secret は `credential_secret` に暗号化して入る。`bearer_token` の接続では空文字である。
 - `provisioning_connections_oauth2_credential_check`：上の二つが揃わない接続は `active` になれない。有効なまま置くと、動かない設定がプロビジョニングタスクの失敗としてしか現れず、原因が分からないまま残るためである。
+- `provisioning_connections_application_fkey`：`tenant_id` を含めて `applications` を参照し、別のテナントのアプリケーションに接続を作れないようにする。
 - `quarantine_reason`：連携先が返したエラー文。書き込み側が切り詰めるので、長さの制約で失敗するのは、切り詰めを通らない経路ができたときだけである。
 
 ### `provisioning_remote_links`

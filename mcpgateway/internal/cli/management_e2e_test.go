@@ -649,6 +649,13 @@ func TestManagedConnectionsWithAnotherIdentityProvider(t *testing.T) {
 	connector := admin.createConnector()
 	admin.call(http.MethodPost, "connectors", managedConnector, http.StatusConflict)
 	admin.call(http.MethodPost, "connectors", strings.Replace(strings.Replace(managedConnector, "Example", "Plain", 1), externalTokenURL, "http://idp.upstream.example/token", 1), http.StatusBadRequest)
+	// 保存先が受け付けない文字は、障害ではなく入力の誤りとして返す。
+	for _, text := range []string{`\u0000`, "\xff"} {
+		refused := admin.call(http.MethodPost, "connectors", strings.Replace(managedConnector, "Example", "Bad"+text, 1), http.StatusBadRequest)
+		if !strings.Contains(string(refused), "invalid_request") {
+			t.Fatalf("保存できない文字の名前: %s", refused)
+		}
+	}
 	admin.save(0, `{"upstreams":[{"path":"mail","upstream":"https://mail.example/mcp","scopes":["mail.read"],"connector_id":"`+connector+`"}],"aggregations":[]}`, http.StatusOK)
 	if refused := admin.call(http.MethodDelete, "connectors/"+connector, nil, http.StatusConflict); !strings.Contains(string(refused), `"paths":["mail"]`) {
 		t.Fatalf("使っているコネクタの削除: %s", refused)
@@ -919,6 +926,13 @@ func TestManagedSecurityEventPurgesConnections(t *testing.T) {
 	f := newManagedFixture(t, "gateway_managed_events")
 	admin := f.administrator("corp")
 	connector := admin.createConnector()
+	// 保存先が受け付けない文字は、障害ではなく入力の誤りとして返す。
+	for _, text := range []string{`\u0000`, "\xff"} {
+		refused := admin.call(http.MethodPost, "connectors", strings.Replace(managedConnector, "Example", "Bad"+text, 1), http.StatusBadRequest)
+		if !strings.Contains(string(refused), "invalid_request") {
+			t.Fatalf("保存できない文字の名前: %s", refused)
+		}
+	}
 	admin.save(0, `{"upstreams":[{"path":"mail","upstream":"https://mail.example/mcp","scopes":["mail.read"],"connector_id":"`+connector+`"}],"aggregations":[]}`, http.StatusOK)
 	const user = "11111111-1111-4111-8111-111111111111"
 	_, cookie := f.login("corp", "connections", map[string]any{"sub": user})

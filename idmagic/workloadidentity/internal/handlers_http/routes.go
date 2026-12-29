@@ -350,6 +350,9 @@ func (d Deps) handleCreateBinding(c *echo.Context) error {
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), c.Param("trust_bundle_id"), workloadusecases.CreateAgentWorkloadBindingInput{
 		SubjectPattern: req.SubjectPattern, AgentID: req.AgentID,
 	}, clock.Now())
+	if body, ok := workloadRequestInvalid(err); ok {
+		return r.Status400(c, body)
+	}
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -449,7 +452,7 @@ func invalidWorkload(err error) (contract.Body, bool) {
 	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidIssuer):
 		return contract.Problem("workload_trust_bundle_invalid_issuer", "issuer must be an https URL."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidTrustDomain):
-		return contract.Problem("workload_trust_bundle_invalid_trust_domain", "trust_domain is not a valid SPIFFE trust domain."), true
+		return contract.Problem("workload_trust_bundle_invalid_trust_domain", "trust_domain is missing or is not a valid SPIFFE trust domain."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleMissingJWKS):
 		return contract.Problem("workload_trust_bundle_jwks_required", "jwks_uri or jwks is required."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleJWKSSourceConflict):

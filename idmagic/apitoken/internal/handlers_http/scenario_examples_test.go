@@ -12,6 +12,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -303,12 +304,12 @@ func problemType(t *testing.T, recorder *httptest.ResponseRecorder) string {
 	return problem.Type
 }
 
-//spec:covers EX-APITOKENS-003-02: expiry_days が 0 と負の値の発行要求を invalid_request で拒否し、保存先に記録が 1 件も増えないこと。
+//spec:covers EX-APITOKENS-003-02: expiry_days が 0、負の値、9999 年を超える値の発行要求を invalid_request で拒否し、保存先に記録が 1 件も増えないこと。
 func TestIssueApiTokenRejectsANonPositiveExpiry(t *testing.T) {
 	s := newExampleStack(t)
 	admin := signedIn(t, s, exampleAdminID)
 
-	for _, expiryDays := range []int{0, -3} {
+	for _, expiryDays := range []int{0, -3, 2_914_000, math.MaxInt64} {
 		rejected := admin.do(t, http.MethodPost, apiTokensPath, map[string]any{
 			"description": "Directory sync", "scopes": []string{"groups:read"}, "expiry_days": expiryDays,
 		})

@@ -12,6 +12,7 @@ import (
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
+	"github.com/ambi/idmagic/idmagic/shared/textlimit"
 	scimdomain "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/domain"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
@@ -114,6 +115,9 @@ func (h *Handler) writeMutationError(c *echo.Context, notFoundDetail string, err
 	}
 	if mutErr, ok := errors.AsType[*scimdomain.MutationError](err); ok {
 		return h.writeScimError(c, http.StatusBadRequest, err.Error(), mutErr.ScimType)
+	}
+	if _, ok := errors.AsType[*textlimit.LengthError](err); ok {
+		return h.writeScimError(c, http.StatusBadRequest, err.Error(), "invalidValue")
 	}
 	return h.writeInternalError(c, err)
 }
