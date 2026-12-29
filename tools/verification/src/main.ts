@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
@@ -23,6 +24,8 @@ import {
   parseGoEvents,
 } from './evidence.ts'
 import { changedFiles, verificationInput } from './input.ts'
+import { failureLines, failureOutput, testOutcomes } from './outcome.ts'
+import { packageArgumentError } from './package-argument.ts'
 import { heaviestFirst, parseShard, shardPackages } from './shard.ts'
 
 /** go test と同じ対象を go list から得る。 */
@@ -37,7 +40,7 @@ const args = process.argv.slice(2)
 const separator = args.indexOf('--')
 if (separator < 0)
   throw new Error(
-    'usage: main.ts [--full] [--report path] [--require-test pattern] [--shard index/count] -- <go test arguments>',
+    'usage: main.ts [--full] [--report path] [--package package] [--require-test pattern] [--shard index/count] -- <go test arguments>',
   )
 const options = args.slice(0, separator)
 const full = options.includes('--full')
@@ -58,7 +61,12 @@ const requireDB =
   process.env.VERIFICATION_REQUIRE_DB === '1' || process.env.PGTEST_ALLOW_SKIP !== '1'
 // 入力が変わらないパッケージは Go の結果キャッシュから返り、報告の cachedPackages に残る。
 // 実行し直すには clean-test-cache を使い、CI は GOFLAGS=-count=1 で再利用を止める。
-const goArguments = args.slice(separator + 1)
+const packageIndex = options.indexOf('--package')
+const packageArgument = packageIndex < 0 ? undefined : (options[packageIndex + 1] ?? '')
+const goArguments = [
+  ...args.slice(separator + 1),
+  ...(packageArgument === undefined ? [] : [packageArgument]),
+]
 const command = ['go', 'test', '-json', ...goArguments]
 const modulePath = (await snapshot.read('go.mod'))
   .split('\n')
@@ -66,6 +74,15 @@ const modulePath = (await snapshot.read('go.mod'))
   ?.slice(7)
   .trim()
 if (!modulePath) throw new Error('go.mod declares no module path')
+if (packageArgument !== undefined) {
+  const problem = packageArgumentError(packageArgument, modulePath, (path) =>
+    existsSync(resolve(snapshot.root, path)),
+  )
+  if (problem) {
+    console.error(problem)
+    process.exit(2)
+  }
+}
 const patterns = goArguments.filter(
   (argument) => argument.startsWith('./') || argument.startsWith(`${modulePath}/`),
 )
@@ -164,10 +181,11 @@ const [output, stderr, code] = await Promise.all([
 if (stderr) process.stderr.write(stderr)
 const eventLog = `${reportPath}.jsonl`
 await Bun.write(eventLog, output)
-const { events, failures } = parseGoEvents(output)
+const { events, buildOutput, failures } = parseGoEvents(output)
 if (code !== 0) failures.push(`go test exited ${code}`)
 if (events.length === 0) failures.push('go test produced no execution events')
 const tests = executionResults(events)
+const outcomes = testOutcomes(events)
 const cached = cachedPackages(events)
 if (tests.some((test) => test.state === 'failed'))
   failures.push('go test reported failed execution')
@@ -208,6 +226,7 @@ const result = {
   checks,
   changedOperations: [...changed],
   tests,
+  outcomes,
   references: facts,
   databases,
   changeResistance: {
@@ -222,18 +241,17 @@ for (const db of databases)
   console.log(
     `DB ${db.state} ${db.package}${db.reasons.length ? ` (${db.reasons.join(', ')})` : ''}`,
   )
-for (const state of ['passed', 'failed', 'skipped', 'not-run'])
-  console.log(`tests ${state}: ${tests.filter((test) => test.name && test.state === state).length}`)
+// 名指した一つのテストは観測のために実行することが多いので、成功しても記録を示す。
+if (requiredTestPattern && !failures.length)
+  process.stdout.write(events.map((event) => event.Output ?? '').join(''))
+for (const [state, count] of Object.entries(outcomes.counts))
+  console.log(`tests ${state}: ${count}`)
 console.log(`cached packages: ${cached.length}; replayed from an earlier run with the same inputs`)
 console.log(`verification report: ${reportPath}`)
 if (failures.length) {
+  console.error(`full test output: ${eventLog}`)
   for (const failure of result.failures) console.error(`fail ${failure}`)
-  for (const event of events) {
-    if (
-      event.Output &&
-      tests.some((test) => test.package === event.Package && test.state === 'failed')
-    )
-      process.stderr.write(event.Output)
-  }
+  for (const line of failureLines(outcomes)) console.error(line)
+  process.stderr.write(buildOutput + failureOutput(events))
   process.exit(1)
 }

@@ -2,11 +2,14 @@ import { appendFile } from 'node:fs/promises'
 import { createWorkspaceSnapshot } from '../../workspace/src/workspace.ts'
 import { type InputSet, verificationInput } from './input.ts'
 import type { DBVerification, ReferenceResult, TestExecution } from './evidence.ts'
+import { failureLines, type TestOutcomes } from './outcome.ts'
 import type { CheckResult } from '../../check/src/runner.ts'
 
 export type VerificationReport = {
   input: { revision: string; fingerprint: string; inputSet?: InputSet }
   tests: TestExecution[]
+  /** 古い報告にはないので、そのときは証拠の状態を数える。 */
+  outcomes?: TestOutcomes
   references: ReferenceResult[]
   databases: DBVerification[]
   checks: CheckResult[]
@@ -35,7 +38,7 @@ export function renderVerificationReport(
   const states = ['passed', 'failed', 'skipped', 'not-run'] as const
   const rows = states.map(
     (state) =>
-      `| ${state} | ${report.tests.filter((test) => test.name && test.state === state).length} |`,
+      `| ${state} | ${report.outcomes?.counts[state] ?? report.tests.filter((test) => test.name && test.state === state).length} |`,
   )
   return [
     `Verification revision: \`${report.input.revision}\``,
@@ -56,6 +59,7 @@ export function renderVerificationReport(
     `Change-resistance evidence: **${report.changeResistance.state}**; passing tests do not measure detection ability.`,
     `Gate failures: ${report.failures.length}`,
     ...report.failures.map((failure) => `- ${failure}`),
+    ...(report.outcomes ? failureLines(report.outcomes).map((line) => `- ${line}`) : []),
   ].join('\n')
 }
 

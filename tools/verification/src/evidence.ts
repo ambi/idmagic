@@ -17,13 +17,38 @@ export type DBVerification = {
   reasons: string[]
 }
 
-/** Go が出したイベント以外を成功の証拠にせず、壊れた出力も結果へ残す。 */
-export function parseGoEvents(output: string): { events: GoTestEvent[]; failures: string[] } {
+/** go test がビルドの対象について出すイベント。テストのイベントと違い `Package` を持たない。 */
+type GoBuildEvent = { Action: 'build-output' | 'build-fail'; ImportPath: string; Output?: string }
+
+function isBuildEvent(event: GoTestEvent | GoBuildEvent): event is GoBuildEvent {
+  return (
+    (event.Action === 'build-output' || event.Action === 'build-fail') &&
+    'ImportPath' in event &&
+    typeof event.ImportPath === 'string' &&
+    (event.Output === undefined || typeof event.Output === 'string')
+  )
+}
+
+/**
+ * Go が出したイベント以外を成功の証拠にせず、壊れた出力も結果へ残す。
+ * ビルドの出力は原因を読むための文章なので、切らずに `buildOutput` へ集める。
+ */
+export function parseGoEvents(output: string): {
+  events: GoTestEvent[]
+  buildOutput: string
+  failures: string[]
+} {
   const events: GoTestEvent[] = []
   const failures: string[] = []
+  let buildOutput = ''
   for (const line of output.split('\n').filter(Boolean)) {
     try {
-      const event = JSON.parse(line) as GoTestEvent
+      const event = JSON.parse(line) as GoTestEvent | GoBuildEvent
+      if (isBuildEvent(event)) {
+        if (event.Action === 'build-fail') failures.push(`build failed: ${event.ImportPath}`)
+        buildOutput += event.Output ?? ''
+        continue
+      }
       if (
         typeof event.Action !== 'string' ||
         typeof event.Package !== 'string' ||
@@ -36,7 +61,7 @@ export function parseGoEvents(output: string): { events: GoTestEvent[]; failures
       failures.push(`invalid go test JSON event: ${line.slice(0, 200)}`)
     }
   }
-  return { events, failures }
+  return { events, buildOutput, failures }
 }
 
 export function executionResults(events: readonly GoTestEvent[]): TestExecution[] {

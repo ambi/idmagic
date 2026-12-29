@@ -612,7 +612,7 @@ CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o "$1" ./mcpgateway/cmd/idmag
 '''
 
 [tasks.format-go]
-description = "Format Go code"
+description = "Format Go code; pass --enable goimports to also remove unused imports and add missing ones"
 run = "golangci-lint fmt"
 
 [tasks.generate-sqlc]
@@ -689,7 +689,7 @@ run = '''
 #!/usr/bin/env sh
 set -eu
 test "$#" -ge 2 || { echo "usage: mise run test-go-one -- <package> <test>" >&2; exit 2; }
-bun run tools/verification/src/main.ts --require-test "$2" --report .verification/test-go-one.json -- "$1" -run "^(?:$2)\$"
+bun run tools/verification/src/main.ts --package "$1" --require-test "$2" --report .verification/test-go-one.json -- -run "^(?:$2)\$"
 '''
 
 [tasks.test-go-package]
@@ -704,7 +704,7 @@ case "$#:${2:-}" in
   2:--race) race="-race" ;;
   *) echo "usage: mise run test-go-package -- <package> [--race]" >&2; exit 2 ;;
 esac
-bun run tools/verification/src/main.ts --report .verification/test-go-package.json -- $race "$1"
+bun run tools/verification/src/main.ts --package "$1" --report .verification/test-go-package.json -- $race
 '''
 
 [tasks.test-go-race]
@@ -1123,7 +1123,7 @@ bun test --config=tests/scenarios/bunfig.toml "${1:-tests/scenarios/}" ${2:+-t "
 '''
 
 [tasks.test-ui-unit]
-description = "Run UI unit tests; pass a file to run only that file"
+description = "Run UI unit tests; pass a file path relative to idmagic/frontend, such as src/App.test.tsx, to run only that file"
 dir = "idmagic/frontend"
 depends = ["install-ui"]
 run = '''
