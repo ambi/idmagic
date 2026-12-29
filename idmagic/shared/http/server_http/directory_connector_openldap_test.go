@@ -233,7 +233,7 @@ ldap:
 	}
 
 	admin(http.MethodPost, "/users",
-		`{"preferred_username":"alice@blocked.test","name":"Local Alice","email":"local@example.test","password":"local-password-1234"}`, http.StatusCreated)
+		`{"preferred_username":"alice@blocked.test","name":"Local Alice","email":"local@example.test","password":"river-stone-lantern-42"}`, http.StatusCreated)
 	before, err := stack.Users.FindByUsername(t.Context(), tenancydomain.DefaultTenantID, "alice@blocked.test")
 	if err != nil || before == nil {
 		t.Fatalf("collision target = %+v, err=%v", before, err)
