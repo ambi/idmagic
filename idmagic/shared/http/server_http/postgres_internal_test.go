@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 
+	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
+
 	"github.com/jackc/pgx/v5"
 
 	"github.com/ambi/idmagic/idmagic/application"
@@ -57,4 +60,13 @@ func (plaintextCipher) Encrypt(_ context.Context, _, _, _, _, _, plaintext strin
 
 func (plaintextCipher) Decrypt(_ context.Context, _, _, _, _, _ string, _ int, ciphertext []byte) (string, error) {
 	return string(ciphertext), nil
+}
+
+// samlRepository は、SP と IdP profile の保存先を組み立て地点と同じ一つの値にまとめる。
+func samlRepository(db postgres.DB) saml.ServiceProviderRepository {
+	module := saml.NewPostgresModule(db)
+	return struct {
+		samlports.SamlServiceProviderRepository
+		samlports.SamlIdentityProviderProfileRepository
+	}{module.SPRepo, module.ProfileRepo}
 }

@@ -81,7 +81,7 @@ func newClientSecretFixture(t *testing.T) *clientSecretFixture {
 		Emit:       func(event spec.DomainEvent) { *events = append(*events, event) },
 		UserRepo:   users, GroupRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo,
 		Application: appModule(t), SignInPolicy: policies,
-		Saml:         saml.Module{SPRepo: saml.NewSamlServiceProviderRepository()},
+		Saml:         saml.Module{SPRepo: saml.NewPostgresModule(rows.Isolated(t)).SPRepo},
 		WsFederation: wsfederation.NewPostgresModule(rows.Isolated(t)),
 		OAuth2:       oauth2.NewPostgresModule(rows.Isolated(t)),
 		KeyStore:     keyStore, TokenIssuer: signer, TokenIntrospector: signer,

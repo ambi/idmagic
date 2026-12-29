@@ -301,7 +301,7 @@ func (i activeAgentTokenIntrospector) IntrospectAccessToken(context.Context, str
 //spec:covers REQ-SHAREDSIGNALS-001: TestAdminAgentKill_AdvancesRevocationEpoch は composition-root wiring
 func TestAdminAgentKill_AdvancesRevocationEpoch(t *testing.T) {
 	agentRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo
-	epochRepo := sharedsignals.NewAgentRevocationEpochRepository()
+	epochRepo := sharedsignals.NewPostgresModule(rows.Isolated(t)).RevocationEpochRepo
 	server := newIdmWiringServer(t, httpadapter.Deps{
 		IdManagement:  idmanagement.Module{AgentRepo: agentRepo},
 		SharedSignals: sharedsignals.Module{RevocationEpochRepo: epochRepo},

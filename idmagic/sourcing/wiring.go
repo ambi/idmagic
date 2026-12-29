@@ -8,27 +8,14 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	directoryports "github.com/ambi/idmagic/idmagic/sourcing/directory/ports"
-	directorymemory "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_memory"
 	directorypostgres "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/db_postgres"
 	directoryinternalports "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/ports"
-	"github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_memory"
 	"github.com/ambi/idmagic/idmagic/sourcing/internal/scim/db_postgres"
 	"github.com/ambi/idmagic/idmagic/sourcing/internal/scim/source_idmanagement"
 	scimusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/usecases"
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
 	"github.com/jackc/pgx/v5"
 )
-
-func NewMemoryModule() Module {
-	correlations := directorymemory.NewCorrelationRepository()
-	groupCorrelations := directorymemory.NewGroupCorrelationRepository()
-	return Module{
-		ScimRepo: db_memory.NewScimRepository(), connectors: directorymemory.NewConnectorRepository(),
-		correlations: correlations, memoryCorrelations: correlations, runs: directorymemory.NewIngestionRunRepository(),
-		groupCorrelations: groupCorrelations, memoryGroupCorrelations: groupCorrelations,
-		passwordChallenges: directorymemory.NewPasswordChallengeStore(),
-	}
-}
 
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{

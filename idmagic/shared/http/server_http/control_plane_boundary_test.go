@@ -55,7 +55,7 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	mustSave(t, users.Save(context.Background(), actor))
 
-	jobStore := jobs.NewJobRepository()
+	jobStore := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	lane, ok := jobsdomain.LaneFor(jobsdomain.KindNoopEcho)
 	if !ok {
 		t.Fatal("noop_echo の実行レーンが登録されていない")
@@ -76,7 +76,7 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 
 	// 監査イベントは 2 テナント分置く。横断参照が「全件返っているか」ではなく
 	// 「他テナントの記録が現に混じるか」で判定できるようにするためである。
-	auditStore := audit.NewAuditEventStore(0)
+	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	for _, rec := range []*auditports.AuditEventRecord{
 		{ID: rows.ID("audit-acme"), TenantID: rows.ID("acme"), Type: "UserCreated", OccurredAt: now},
 		{ID: rows.ID("audit-control"), TenantID: tenancydomain.DefaultTenantID, Type: "UserCreated", OccurredAt: now.Add(time.Minute)},
@@ -95,7 +95,7 @@ func newControlPlaneBoundaryServer(t *testing.T, actor *userdomain.User) *contro
 		Audit: audit.Module{AuditEventRepo: auditStore},
 	})
 	return &controlPlaneBoundaryServer{
-		e: e, jobs: jobStore, otherJob: otherJob, otherAuditID: "audit-acme", controlAuditID: "audit-control",
+		e: e, jobs: jobStore, otherJob: otherJob, otherAuditID: rows.ID("audit-acme"), controlAuditID: rows.ID("audit-control"),
 	}
 }
 
@@ -212,6 +212,11 @@ func TestTenantAdminApisStayInsideRequestTenant(t *testing.T) {
 	if auditDetail.Code != http.StatusNotFound {
 		t.Errorf("cross-tenant audit detail status = %d, want %d; body = %s",
 			auditDetail.Code, http.StatusNotFound, auditDetail.Body.String())
+	}
+
+	// UUID でない ID も、保存先の型の誤りではなく不在として返す。
+	if malformed := getControlPlaneBoundary(srv.e, "/realms/default/api/admin/v1/audit-events/not-a-uuid"); malformed.Code != http.StatusNotFound {
+		t.Errorf("malformed audit id status = %d, want %d; body = %s", malformed.Code, http.StatusNotFound, malformed.Body.String())
 	}
 
 	cancel := browserPost(t, srv.e, "/realms/default/api/admin/v1/jobs/"+srv.otherJob.ID+"/cancel")

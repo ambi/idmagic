@@ -4,7 +4,6 @@ import (
 	"context"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/datakeys/internal/db_postgres"
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	"github.com/ambi/idmagic/idmagic/datakeys/internal/handlers_http"
@@ -18,11 +17,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 )
-
-func NewMemoryModule(crypto envelope_crypto.EnvelopeCrypto) Module {
-	repo := db_memory.NewDataKeyRepository()
-	return Module{Repository: repo, Crypto: crypto, Cache: datakeysusecases.NewDataKeyCache(repo, crypto), Migrators: datakeysusecases.NewMigratorRegistry()}
-}
 
 func NewPostgresModule(ctx context.Context, pool postgres.DB, crypto envelope_crypto.EnvelopeCrypto) (Module, error) {
 	repo, err := db_postgres.NewDataKeyRepository(ctx, pool)

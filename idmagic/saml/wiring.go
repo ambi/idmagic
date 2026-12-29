@@ -1,7 +1,6 @@
 package saml
 
 import (
-	"github.com/ambi/idmagic/idmagic/saml/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/saml/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/saml/internal/handlers_http"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
@@ -18,19 +17,6 @@ type (
 	Sessions       = handlers_http.Sessions
 	SessionRevoker = handlers_http.SessionRevoker
 )
-
-func NewSamlServiceProviderRepository() ServiceProviderRepository {
-	return db_memory.NewSamlServiceProviderRepository()
-}
-
-func NewAuthnRequestReplayStore() samlports.AuthnRequestReplayStore {
-	return db_memory.NewAuthnRequestReplayStore()
-}
-
-func NewMemoryModule() Module {
-	repo := NewSamlServiceProviderRepository()
-	return Module{SPRepo: repo, ProfileRepo: repo, ReplayStore: NewAuthnRequestReplayStore()}
-}
 
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{SPRepo: &db_postgres.SamlServiceProviderRepository{Pool: pool}, ProfileRepo: &db_postgres.SamlIdentityProviderProfileRepository{Pool: pool}, ReplayStore: &db_postgres.AuthnRequestReplayStore{Pool: pool}}

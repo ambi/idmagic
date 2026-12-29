@@ -19,15 +19,9 @@ import (
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	"github.com/ambi/idmagic/idmagic/signingkeys/internal/db_postgres"
-	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
-
-// NewInMemoryKeyStore は、使い回しの鍵から署名鍵を作るメモリの鍵置き場を返す。
-func NewInMemoryKeyStore() (*keys_memory.InMemoryKeyStore, error) {
-	return keys_memory.NewInMemoryKeyStoreWithKeySource(Source()), nil
-}
 
 // NewPostgresKeyStore は、使い回しの鍵を PostgreSQL に保存するテスト用の鍵置き場を返す。
 func NewPostgresKeyStore(db postgres.DB) signingkeys.KeyStore {

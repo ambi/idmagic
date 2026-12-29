@@ -71,7 +71,7 @@ func newControlPlaneAuditServer(t *testing.T) *controlPlaneAuditServer {
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	mustSave(t, users.Save(context.Background(), controlPlaneTestUser(controlPlaneAuditActor, tenancydomain.DefaultTenantID, "system_admin")))
 
-	auditStore := audit.NewAuditEventStore(0)
+	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	emit := func(event spec.DomainEvent) {
 		wire, err := spec.MarshalDomainEvent(event)
 		if err != nil {

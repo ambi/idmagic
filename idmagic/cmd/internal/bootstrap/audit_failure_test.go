@@ -13,7 +13,9 @@ import (
 	"testing"
 	"time"
 
-	auditmemory "github.com/ambi/idmagic/idmagic/audit"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
+	"github.com/ambi/idmagic/idmagic/audit"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
@@ -34,7 +36,7 @@ func TestAuditWriteFailureIsObservable(t *testing.T) {
 			t.Cleanup(func() { _ = m.Shutdown(t.Context()) })
 			deps.AuditFailures = m
 			deps.OAuth2.EventSink = auditTestSink{}
-			repo := &auditAppendFailure{AuditEventRepository: auditmemory.NewAuditEventStore(100)}
+			repo := &auditAppendFailure{AuditEventRepository: audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo}
 			deps.Audit.AuditEventRepo = repo
 			var logs bytes.Buffer
 			emit := deps.NewEmitFunc(logging.New(&logs, slog.LevelDebug, "audit-test", "test"))
@@ -42,7 +44,7 @@ func TestAuditWriteFailureIsObservable(t *testing.T) {
 			assertAuditFailureCount(t, m, "append", 0)
 			now := time.Date(2026, 10, 11, 1, 2, 3, 0, time.UTC)
 			var event spec.DomainEvent = &idmdomain.UserUpdated{
-				At: now, TenantID: "tenant-a", ActorUserID: "admin", TargetUserID: "alice", ChangedFields: []string{"private-field"},
+				At: now, TenantID: rows.ID("tenant-a"), ActorUserID: "admin", TargetUserID: "alice", ChangedFields: []string{"private-field"},
 			}
 			if stage == "conversion" {
 				event = &unserializableAuditEvent{At: now, Secret: "private-field", Unsupported: make(chan int)}
@@ -67,7 +69,7 @@ func TestAuditWriteFailureIsObservable(t *testing.T) {
 				t.Fatalf("event body leaked into failure log: %s", logs.String())
 			}
 			if stage == "append" {
-				if repo.record == nil || entry["audit_event_id"] != repo.record.ID || entry["tenant_id"] != "tenant-a" || repo.tenantID != "tenant-a" {
+				if repo.record == nil || entry["audit_event_id"] != repo.record.ID || entry["tenant_id"] != rows.ID("tenant-a") || repo.tenantID != rows.ID("tenant-a") {
 					t.Fatalf("append correlation = %#v, record=%+v, tenant=%s", entry, repo.record, repo.tenantID)
 				}
 			} else if repo.attempts != 0 {
@@ -76,12 +78,12 @@ func TestAuditWriteFailureIsObservable(t *testing.T) {
 			// 原因が直った後の正常な発生を、既存の経路で記録できる。
 			repo.err = nil
 			deps.OAuth2.EventSink = auditTestSink{err: errors.New("console unavailable")}
-			emit(&idmdomain.UserUpdated{At: now, TenantID: "tenant-a", TargetUserID: "alice"})
+			emit(&idmdomain.UserUpdated{At: now, TenantID: rows.ID("tenant-a"), TargetUserID: "alice"})
 			assertAuditFailureCount(t, m, stage, 1)
 			assertAuditFailureCount(t, m, other, 0)
-			rows, err := repo.List(t.Context(), auditports.AuditEventQuery{TenantID: "tenant-a"})
-			if err != nil || len(rows) != 1 {
-				t.Fatalf("later delivery = %v, %v", rows, err)
+			records, err := repo.List(t.Context(), auditports.AuditEventQuery{TenantID: rows.ID("tenant-a")})
+			if err != nil || len(records) != 1 {
+				t.Fatalf("later delivery = %v, %v", records, err)
 			}
 		})
 	}

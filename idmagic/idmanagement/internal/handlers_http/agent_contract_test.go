@@ -32,7 +32,7 @@ func (repo *failNextEpochWrite) Advance(ctx context.Context, epoch ssdomain.Agen
 
 //spec:covers REQ-IDMANAGEMENT-076, EX-IDMANAGEMENT-076-01: Agent の無効化の確定後に失効が失敗したら、再実行で元の時刻まで失効させ、AgentDisabled を重ねないこと。
 func TestAgentDisableRetriesRevocationAtTheOriginalTime(t *testing.T) {
-	epochs := &failNextEpochWrite{AgentRevocationEpochRepository: sharedsignals.NewAgentRevocationEpochRepository(), fail: true}
+	epochs := &failNextEpochWrite{AgentRevocationEpochRepository: sharedsignals.NewPostgresModule(pgstore.DB(t)).RevocationEpochRepo, fail: true}
 	// 失効の反応器は SharedSignals の本物を、失敗を一度だけ注入した失効エポックの保存先で動かす。
 	// 確定後に失効が失敗しても、再実行が元の時刻で失効させることを観測するのに、反応器が書く
 	// エポックと AgentAccessRevoked の両方を読み戻す。

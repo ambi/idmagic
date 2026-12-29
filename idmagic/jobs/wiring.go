@@ -4,7 +4,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/labstack/echo/v5"
 
-	"github.com/ambi/idmagic/idmagic/jobs/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/jobs/internal/db_postgres"
 	jobshttp "github.com/ambi/idmagic/idmagic/jobs/internal/handlers_http"
 	"github.com/ambi/idmagic/idmagic/jobs/internal/metrics_prometheus"
@@ -25,14 +24,9 @@ type (
 	Metrics         = metrics_prometheus.Metrics
 )
 
-func NewMemoryModule() Module { return Module{Repo: db_memory.NewJobRepository()} }
-
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{Repo: &db_postgres.JobRepository{Pool: pool}}
 }
-
-// NewJobRepository はメモリのジョブ保存先を返す。
-func NewJobRepository() jobsports.JobRepository { return db_memory.NewJobRepository() }
 
 // NewEnqueuer は、repo へジョブを作り、quotas で active_jobs を確認し、emit で JobEnqueued を発行する投入器を返す。
 func NewEnqueuer(repo jobsports.JobRepository, quotas tenantports.QuotaRepository, emit func(spec.DomainEvent)) jobsports.Enqueuer {

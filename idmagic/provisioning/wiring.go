@@ -8,7 +8,6 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
-	"github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/provisioning/internal/db_postgres"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
@@ -18,12 +17,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 )
-
-func NewMemoryModule() Module {
-	tasks := db_memory.NewProvisioningTaskRepository()
-	links := db_memory.NewRemoteResourceLinkRepository()
-	return Module{ConnectionRepo: db_memory.NewProvisioningConnectionRepository(tasks, links), RemoteLinkRepo: links, TaskRepo: tasks}
-}
 
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{ConnectionRepo: &db_postgres.ProvisioningConnectionRepository{Pool: pool}, RemoteLinkRepo: &db_postgres.RemoteResourceLinkRepository{Pool: pool}, TaskRepo: &db_postgres.ProvisioningTaskRepository{Pool: pool}}

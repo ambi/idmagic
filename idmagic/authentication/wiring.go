@@ -8,10 +8,8 @@ import (
 	"github.com/labstack/echo/v5"
 
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
-	authnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/db_memory"
 	authnpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/db_postgres"
 	authhttpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
-	federationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_memory"
 	federationpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/federation/db_postgres"
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationhttp "github.com/ambi/idmagic/idmagic/authentication/internal/federation/handlers_http"
@@ -19,31 +17,21 @@ import (
 	federationsecrets "github.com/ambi/idmagic/idmagic/authentication/internal/federation/secrets_env"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
 	authhttp "github.com/ambi/idmagic/idmagic/authentication/internal/handlers_http"
-	mfamemory "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/db_memory"
 	mfapostgres "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/db_postgres"
-	passwordmemory "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_memory"
 	passwordpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/password/db_postgres"
 	authnports "github.com/ambi/idmagic/idmagic/authentication/internal/ports"
-	recoverymemory "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_memory"
 	recoverypostgres "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/db_postgres"
-	securitynotificationmemory "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_memory"
 	securitynotificationpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/db_postgres"
 	securitynotificationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/usecases"
-	sessionmemory "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_memory"
 	sessionpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/session/db_postgres"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	signinhttp "github.com/ambi/idmagic/idmagic/authentication/internal/signin/handlers_http"
-	signinriskmemory "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/db_memory"
 	signinriskpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/db_postgres"
-	totpmemory "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_memory"
 	totppostgres "github.com/ambi/idmagic/idmagic/authentication/internal/totp/db_postgres"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
-	trusteddevicememory "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_memory"
 	trusteddevicepostgres "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/db_postgres"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
-	userriskmemory "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/db_memory"
 	userriskpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/db_postgres"
-	webauthnmemory "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_memory"
 	webauthnpostgres "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/db_postgres"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
@@ -73,38 +61,6 @@ type AuthEventBucketStore = authnports.AuthEventBucketStore
 
 // FederatedClaims は、外部の IdP の主張を正規化したものである。
 type FederatedClaims = federationdomain.NormalizedClaims
-
-// NewMemoryModule は Authentication が所有する保存先をメモリで作る。users はパスワードの再設定が
-// 確定するときに書き込む IdManagement の User の保存先である。
-func NewMemoryModule(users userports.UserRepository) Module {
-	federation := federationmemory.NewRepositories()
-	history := passwordmemory.NewPasswordHistoryRepository()
-	return Module{
-		FederationConnectionRepo: federation.Connections,
-		FederationIdentityRepo:   federation.Identities,
-		FederationAttemptStore:   federation.Attempts,
-		FederationReplayStore:    federation.Replay,
-		FederationSecretResolver: federationsecrets.Resolver{},
-		MfaFactorRepo:            totpmemory.NewMfaFactorRepository(),
-		MfaEnrollmentBypassRepo:  mfamemory.NewMfaEnrollmentBypassRepository(),
-		PasswordHistoryRepo:      history,
-		PasswordResetTokenStore:  passwordmemory.NewPasswordResetTokenStore(users, history),
-		SessionStore:             sessionmemory.NewSessionStore(),
-		WebAuthnCredentialRepo:   webauthnmemory.NewWebAuthnCredentialRepository(),
-		WebAuthnSessionStore:     webauthnmemory.NewWebAuthnSessionStore(),
-		RecoveryCodeRepo:         recoverymemory.NewRecoveryCodeRepository(),
-		TrustedDeviceRepo:        trusteddevicememory.NewTrustedDeviceRepository(),
-
-		NotificationPreferenceRepo: securitynotificationmemory.NewPreferenceRepository(),
-		KnownSignInDeviceRepo:      securitynotificationmemory.NewKnownDeviceRepository(),
-		SignInRiskRepo:             signinriskmemory.NewRepository(),
-		UserRiskRepo:               userriskmemory.NewRepository(),
-		NewLoginAttemptThrottle: func(configs sessionports.LoginThrottleConfigs) sessionports.LoginAttemptThrottle {
-			return sessionmemory.NewLoginAttemptThrottle(configs)
-		},
-		AuthEventBucketStore: authnmemory.NewAuthEventBucketStore(),
-	}
-}
 
 // NewPostgresModule は Authentication が所有する保存先を PostgreSQL で作る。cipher は MFA と外部 IdP の
 // 秘密情報を暗号化し、usersInTx はパスワードの再設定と同じトランザクションで User を保存する。

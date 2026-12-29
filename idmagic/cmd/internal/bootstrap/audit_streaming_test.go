@@ -109,7 +109,7 @@ func TestPostgresAppendCapturesIntoStream(t *testing.T) {
 	if err := module.StreamRepo.Save(ctx, &ssdomain.SsfStream{ID: streamID, TenantID: tenant.ID, Direction: ssdomain.SsfStreamDirectionTransmit, AuditEventTypes: []string{"UserCreated"}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	repo := audit.NewPostgresModule(db).WithCapture(captureAuditRecordInTx, nil).AuditEventRepo
+	repo := audit.NewPostgresModule(db).WithCapture(captureAuditRecordInTx).AuditEventRepo
 	id, err := spec.NewUUIDv4()
 	if err != nil {
 		t.Fatal(err)

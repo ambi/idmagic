@@ -84,7 +84,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 		t.Fatal(err)
 	}
 	notifications := oauth2.NewPostgresModule(rows.Isolated(t)).LogoutNotificationStore
-	jobRepo := jobs.NewJobRepository()
+	jobRepo := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)

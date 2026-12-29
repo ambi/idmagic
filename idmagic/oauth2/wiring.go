@@ -18,11 +18,9 @@ import (
 	cimdhttp "github.com/ambi/idmagic/idmagic/oauth2/internal/client/cimd_http"
 	clientpostgres "github.com/ambi/idmagic/idmagic/oauth2/internal/client/db_postgres"
 	consentpostgres "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/db_postgres"
-	"github.com/ambi/idmagic/idmagic/oauth2/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/discovery_http"
 	oauth2http "github.com/ambi/idmagic/idmagic/oauth2/internal/handlers_http"
-	logoutmemory "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/db_memory"
 	logoutpostgres "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/db_postgres"
 	logoutpush "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/push_http"
 	tokenpostgres "github.com/ambi/idmagic/idmagic/oauth2/internal/token/db_postgres"
@@ -48,31 +46,6 @@ type JWTSigner = tokensjose.JWTSigner
 // NewJWTSigner は OAuth2 のトークンの組み立てと署名を行うアダプターを返す。
 func NewJWTSigner(issuer string, ks signingports.KeyStore) *JWTSigner {
 	return tokensjose.NewJWTSigner(issuer, ks)
-}
-
-// NewMemoryModule は OAuth2 が所有する保存先をメモリで作る。トークンの発行器、検証器、
-// イベントの出力先は組み立て地点が設定する。
-func NewMemoryModule() Module {
-	return Module{
-		ClientRepo:                 db_memory.NewClientRepository(),
-		ConsentRepo:                db_memory.NewConsentRepository(),
-		AuthzDetailTypeRepo:        oauthusecases.BuiltinAuthorizationDetailTypes{},
-		McpResourceServerRepo:      db_memory.NewMcpResourceServerRepository(),
-		AgentGuardrailPolicies:     db_memory.NewAgentGuardrailPolicyRepository(),
-		CrossAppAccessPolicies:     db_memory.NewCrossAppAccessPolicyRepository(),
-		IDJAGReplayStore:           db_memory.NewClientAssertionReplayStore(),
-		RequestStore:               db_memory.NewAuthorizationRequestStore(),
-		CodeStore:                  db_memory.NewAuthorizationCodeStore(),
-		PARStore:                   db_memory.NewPARStore(),
-		RefreshStore:               db_memory.NewRefreshTokenStore(),
-		DeviceCodeStore:            db_memory.NewDeviceCodeStore(),
-		ApprovalRequestStore:       db_memory.NewApprovalRequestStore(),
-		DpopReplayStore:            db_memory.NewDpopReplayStore(),
-		ClientAssertionReplayStore: db_memory.NewClientAssertionReplayStore(),
-		ClientSessionStore:         logoutmemory.NewClientSessionStore(),
-		LogoutNotificationStore:    logoutmemory.NewLogoutNotificationStore(),
-		AccessTokenDenylist:        db_memory.NewAccessTokenDenylist(),
-	}
 }
 
 // NewPostgresModule は OAuth2 が所有する保存先を PostgreSQL で作る。トークンの発行器、検証器、

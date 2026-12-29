@@ -5,7 +5,6 @@
 package accesscontrol
 
 import (
-	"github.com/ambi/idmagic/idmagic/accesscontrol/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/accesscontrol/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/accesscontrol/internal/handlers_http"
 	accessinternalports "github.com/ambi/idmagic/idmagic/accesscontrol/internal/ports"
@@ -26,14 +25,6 @@ import (
 // bootstrap が永続層 (memory / postgres) ごとに組み立てて渡す。
 type Module struct {
 	TupleRepo accessinternalports.RelationTupleRepository
-}
-
-// NewMemoryModule は接続先の割当をプロセス内に保存する Module を作る。
-func NewMemoryModule() Module {
-	store := db_memory.NewStore()
-	return Module{
-		TupleRepo: db_memory.NewRelationTupleRepository(store),
-	}
 }
 
 // NewPostgresModule は PostgreSQL に保存する Module を作る。

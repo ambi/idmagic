@@ -11,23 +11,11 @@ import (
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/tenancy/internal/db_postgres"
 	tenancyhttp "github.com/ambi/idmagic/idmagic/tenancy/internal/handlers_http"
 	tenancyusecases "github.com/ambi/idmagic/idmagic/tenancy/internal/usecases"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
-
-// NewMemoryModule は Tenancy が所有する保存先をメモリで作る。
-func NewMemoryModule() Module {
-	return Module{
-		TenantRepo:            db_memory.NewTenantRepository(),
-		BrandingRepo:          db_memory.NewTenantBrandingRepository(),
-		BrandingAssetStore:    db_memory.NewTenantBrandingAssetStore(),
-		NotificationTemplates: db_memory.NewNotificationTemplateRepository(),
-		QuotaRepo:             db_memory.NewQuotaRepository(),
-	}
-}
 
 // NewPostgresModule は Tenancy が所有する保存先を PostgreSQL で作る。
 func NewPostgresModule(pool postgres.DB) Module {

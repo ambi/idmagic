@@ -72,7 +72,7 @@ func newAdminJSONBodyFixture(t *testing.T) *adminJSONBodyFixture {
 		},
 	}))
 
-	samlSPs := saml.NewSamlServiceProviderRepository()
+	samlSPs := samlRepository(rows.Isolated(t))
 	wsfedModule := wsfederation.NewPostgresModule(rows.Isolated(t))
 	wsfedRPs := wsfedModule.RPRepo
 	quotas := tenancy.NewPostgresModule(rows.Isolated(t)).QuotaRepo

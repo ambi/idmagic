@@ -163,7 +163,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 	// SAML を配線するのは、別のテナントのトークンを SAML の参照、登録、削除のどれでも拒否する
 	// 具体例（EX-SAML-005-03）のためである。拒否の応答だけを読むと、保存が起こったかどうかは
 	// 分からない。
-	samlSPs := saml.NewSamlServiceProviderRepository()
+	samlSPs := samlRepository(rows.Isolated(t))
 	sessions := authentication.Module{SessionStore: pgAuthn(t).SessionStore}
 
 	e := echo.New()

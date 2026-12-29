@@ -149,7 +149,7 @@ func newAuthCharacterization(t *testing.T) *authCharacterization {
 		t.Fatal(err)
 	}
 	signer := oauth2.NewJWTSigner(characterizationIssuer, keyStore)
-	apiTokenRepo := apitoken.NewRepository()
+	apiTokenRepo := apitoken.NewPostgresModule(rows.Isolated(t)).Repo
 	sessionStore := pgAuthn(t).SessionStore
 	sessions := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
 	h := &authCharacterization{

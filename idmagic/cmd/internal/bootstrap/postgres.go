@@ -133,7 +133,7 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 		OAuth2:           oauth2Module,
 		SigningKeys:      signingKeysModule,
 		DataKeys:         dataKeysModule,
-		Audit:            audit.NewPostgresModule(resilientDB).WithCapture(captureAuditRecordInTx, nil),
+		Audit:            audit.NewPostgresModule(resilientDB).WithCapture(captureAuditRecordInTx),
 		WsFederation:     wsfederation.NewPostgresModule(resilientDB),
 		Saml:             saml.NewPostgresModule(resilientDB),
 		Sourcing:         sourcing.NewPostgresModule(resilientDB),

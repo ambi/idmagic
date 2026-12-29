@@ -1,12 +1,7 @@
 package wsfederation
 
 import (
-	"context"
-	"time"
-
 	postgres "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
-	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
-	"github.com/ambi/idmagic/idmagic/wsfederation/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/wsfederation/internal/db_postgres"
 	wsfedhttp "github.com/ambi/idmagic/idmagic/wsfederation/internal/handlers_http"
 	"github.com/ambi/idmagic/idmagic/wsfederation/internal/realm_http"
@@ -29,20 +24,6 @@ func NewEntraRealmDiscovery(rawURL string) (wsfedports.EntraRealmDiscovery, erro
 		return nil, err
 	}
 	return discovery, nil
-}
-
-// NewMemoryModule は WsFederation が所有する RP と Entra の観測記録の保存先をメモリで作る。
-func NewMemoryModule() Module {
-	return Module{RPRepo: db_memory.NewWsFedRelyingPartyRepository(), ObservationRepo: db_memory.NewEntraFederationObservationRepository()}
-}
-
-// CreateMemoryEntra は、メモリ構成で Microsoft 365 のアプリのドメインのない Entra の連携を作る。
-func (m Module) CreateMemoryEntra(_ context.Context, tenantID, applicationID, entraTenantID string) error {
-	repo, ok := m.RPRepo.(*db_memory.WsFedRelyingPartyRepository)
-	if !ok {
-		panic("wsfederation: memory Entra creation requires a memory repository")
-	}
-	return repo.InsertEntra(wsfeddomain.NewEntraRelyingParty(tenantID, applicationID, entraTenantID, time.Now().UTC()))
 }
 
 // NewPostgresModule は WsFederation が所有する RP と Entra の観測記録の保存先を PostgreSQL で作る。

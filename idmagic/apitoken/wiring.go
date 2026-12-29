@@ -3,7 +3,6 @@ package apitoken
 import (
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/apitoken/internal/db_memory"
 	"github.com/ambi/idmagic/idmagic/apitoken/internal/db_postgres"
 	"github.com/ambi/idmagic/idmagic/apitoken/internal/handlers_http"
 	apitokenusecases "github.com/ambi/idmagic/idmagic/apitoken/internal/usecases"
@@ -18,13 +17,9 @@ type (
 	Option  = apitokenusecases.Option
 )
 
-func NewMemoryModule() Module { return Module{Repo: db_memory.NewRepository()} }
-
 func NewPostgresModule(pool postgres.DB) Module {
 	return Module{Repo: &db_postgres.Repository{Pool: pool}}
 }
-
-func NewRepository() apitokenports.Repository { return db_memory.NewRepository() }
 
 func New(repo apitokenports.Repository, options ...Option) *Service {
 	return apitokenusecases.New(repo, options...)

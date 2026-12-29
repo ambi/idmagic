@@ -327,6 +327,10 @@ func (r *AuditEventRepository) LatestByAttribute(ctx context.Context, tenantID, 
 }
 
 func (r *AuditEventRepository) FindByID(ctx context.Context, id string) (*auditports.AuditEventRecord, error) {
+	// 経路の値がそのまま届く。UUID でない値はどの記録の ID でもないので、不在として返す。
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).GetAuditEventByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
