@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	directoryports "github.com/ambi/idmagic/idmagic/sourcing/directory/ports"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
@@ -44,11 +46,11 @@ func TestDelegationHTTPContracts(t *testing.T) {
 	if registered["key_id"] == "" || registered["key_id"] == enrollment.KeyID {
 		t.Fatal("encryption key is not separate")
 	}
-	userID := "directory-user"
+	userID := rows.ID("directory-user")
 	if err := s.users.Save(t.Context(), &userdomain.User{ID: userID, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "directory-user", CreatedAt: s.now, UpdatedAt: s.now}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.correlations.SaveUserCorrelation(t.Context(), directoryports.UserCorrelation{TenantID: tenancydomain.DefaultTenantID, ConnectorID: enrollment.ConnectorID, ExternalID: "external-user", UserID: userID}); err != nil {
+	if err := s.correlations.SaveUserCorrelation(t.Context(), directoryports.UserCorrelation{TenantID: tenancydomain.DefaultTenantID, ConnectorID: enrollment.ConnectorID, ExternalID: "external-user", UserID: userID, LastSeenRunID: rows.ID("run")}); err != nil {
 		t.Fatal(err)
 	}
 	adminPath := "/api/admin/v1/directory-connectors/" + enrollment.ConnectorID + "/delegated-authentication"
@@ -123,9 +125,10 @@ func TestDelegationHTTPContracts(t *testing.T) {
 		decode[map[string]any](t, throttled)["type"] != "urn:idmagic:error:rate_limited" {
 		t.Fatalf("diagnostic throttle=%d %s", throttled.Code, throttled.Body.String())
 	}
-	cancelled, cancel := context.WithCancel(t.Context())
-	cancel()
-	req := httptest.NewRequest(http.MethodPost, challengePath, http.NoBody).WithContext(cancelled)
+	// 認証の照会が終わってから待ち受けを打ち切るように、取り消し済みではなく期限つきの文脈を使う。
+	waiting, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	req := httptest.NewRequest(http.MethodPost, challengePath, http.NoBody).WithContext(waiting)
 	req.Header.Set("Authorization", "Bearer "+s.sign(key, enrollment, nil))
 	empty := httptest.NewRecorder()
 	s.e.ServeHTTP(empty, req)
