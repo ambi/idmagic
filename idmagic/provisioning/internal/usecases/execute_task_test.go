@@ -482,6 +482,9 @@ func TestExecuteTask_DeactivateOfAUserGoneDownstreamDoesNotRecreateIt(t *testing
 	if err != nil || event != nil || client.createCalls != 0 {
 		t.Fatalf("ExecuteTask() = %v, %v with createCalls = %d; want no event, no error, no recreate", event, err, client.createCalls)
 	}
+	if got, err := linkRepo.Find(context.Background(), rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1")); err != nil || got != nil {
+		t.Fatalf("link after a 404 = %+v, err=%v, want none: nothing is left downstream", got, err)
+	}
 }
 
 // リンクは、下流へ送った active を記録する。インクリメンタル同期はこれを User の有効状態と比べるので、無効化の後も

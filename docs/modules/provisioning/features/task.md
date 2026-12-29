@@ -64,10 +64,11 @@
 - `worker` がタスクを実行するとき、Provisioning は、実行の時点の User と Group の属性を読み、下流での手動の変更を上書きする。
 - **例**：EX-PROVISIONING-007-01
 
-#### REQ-PROVISIONING-008 下流で消失したリソースは 404 の検出後に再作成する
+#### REQ-PROVISIONING-008 下流で消失したリソースは、無効化のタスクを除き、404 の検出後に再作成する
 
-- `worker` が下流へ PATCH して 404 を受けたとき、Provisioning は、下流へ新たに POST し、`RemoteResourceLink.remote_id` を更新し、タスクを `succeeded` にし、`UserProvisioned` を発行する。
-- **例**：EX-PROVISIONING-008-01
+- `worker` が作成または更新のタスクで下流へ PATCH して 404 を受けたとき、Provisioning は、下流へ新たに POST し、`RemoteResourceLink.remote_id` を更新し、タスクを `succeeded` にし、`UserProvisioned` を発行する。
+- `worker` が無効化のタスクで下流へ PATCH して 404 を受けたとき、Provisioning は、下流へ POST せず、`RemoteResourceLink` を消し、タスクを `succeeded` にし、`UserDeprovisioned` を発行しない。
+- **例**：EX-PROVISIONING-008-01、EX-PROVISIONING-008-02
 
 #### REQ-PROVISIONING-009 下流の一時的な 429 と 5xx はバックオフして再試行し、復旧後に収束する
 

@@ -11,7 +11,7 @@
 - Then 以後のプロビジョニングタスクはこの RemoteResourceLink を使い PATCH で更新する
 - Then UserProvisioned が発行されプロビジョニングタスクが succeeded になる
 
-## Rule: REQ-PROVISIONING-008 下流で消失したリソースは 404 の検出後に再作成する
+## Rule: REQ-PROVISIONING-008 下流で消失したリソースは、無効化のタスクを除き、404 の検出後に再作成する
 
 ### Example: EX-PROVISIONING-008-01 通常経路
 
@@ -19,6 +19,14 @@
 - When `worker` プロセスが下流へ PATCH し、HTTP 404 Not Found を受け取る
 - Then `worker` プロセスが下流へ新たに POST し、`RemoteResourceLink.remote_id` を更新する
 - Then UserProvisioned が発行されプロビジョニングタスクが succeeded になる
+
+### Example: EX-PROVISIONING-008-02 無効化する User が下流から消えている
+
+- Given User "ユーザー-1" は無効化され、下流で有効な RemoteResourceLink が存在するが、下流の resource は削除されている
+- When `worker` プロセスが `operation=deactivate` のプロビジョニングタスクで下流へ PATCH し、HTTP 404 Not Found を受け取る
+- Then 下流へ POST せず、RemoteResourceLink が消え、プロビジョニングタスクが succeeded になる
+- When `worker` プロセスのインクリメンタル同期が接続を処理する
+- Then "ユーザー-1" の新しいプロビジョニングタスクは作成されない
 
 ## Rule: REQ-PROVISIONING-009 下流の一時的な 429 と 5xx はバックオフして再試行し、復旧後に収束する
 
