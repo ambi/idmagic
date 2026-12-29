@@ -290,6 +290,34 @@ IPv4 のアドレスと一緒に返る場合も失敗する。
 IPv4 で外へ出られるネットワークか、IPv4 と IPv6 の両方を持つネットワークに置き、DNS64 を使わなければ影響しない。
 IPv6 だけのネットワークで DNS64 に頼る構成には対応しない。
 
+### 接続先の一覧
+
+IdMagic と MCP Gateway が外へ接続する相手である。
+「宛先を決める人」が管理者かクライアントの行は、利用者が指定する宛先なので、[REQ-SYSTEM-042](../../modules/system/features/startup-configuration.md#req-system-042-利用者が指定できる宛先へは公開アドレスと運用者が許した範囲だけに接続する)に従い、内部のアドレスへの接続を拒否する。
+接続先を増減する変更は、同じ変更でこの表を直す。
+
+| 接続先 | 目的 | 宛先を決める人 | 使う条件 |
+| --- | --- | --- | --- |
+| PostgreSQL | 業務データと状態の保存 | 運用者 | 常時 |
+| OpenBao | マスター鍵による DEK のラップ | 運用者 | `DATA_KEY_PROVIDER=openbao` |
+| Vault | 署名鍵の保管と署名 | 運用者 | `KEY_PROVIDER=vault` |
+| SMTP サーバー | パスワードの再設定と通知のメール | 運用者 | `EMAIL_SENDER=smtp` |
+| OTLP の受け口 | トレースとメトリクスの送信 | 運用者 | `OBSERVABILITY=otel` |
+| AuthZEN の PDP | 認可の判定 | 運用者 | `AUTHZEN=remote` |
+| 転送プロキシ | 外向きの HTTP の中継 | 運用者 | `HTTP_PROXY`、`HTTPS_PROXY` |
+| Have I Been Pwned | 漏えいしたパスワードの照合 | 固定 | `BREACHED_PASSWORD_CHECKER=hibp` |
+| Microsoft のレルム探索 | Entra のドメインの状態の確認 | 固定。運用者が差し替えられる | `ENTRA_REALM_DISCOVERY=microsoft` |
+| GitHub の API | ワークロードの信頼に使うリポジトリの確認 | 固定 | GitHub のワークロードを登録するとき |
+| 外部の OpenID Provider | メタデータ、トークン、公開鍵の取得 | テナントの管理者 | 外部 IdP との連携 |
+| ワークロードの発行者 | メタデータと公開鍵の取得 | テナントの管理者 | ワークロードの連携 |
+| SCIM の受信側 | 利用者とグループの配信 | テナントの管理者 | プロビジョニング |
+| イベントの受信者 | セキュリティイベントの配送 | テナントの管理者かクライアント | Shared Signals の配送 |
+| クライアントの公開鍵、メタデータ、ログアウトの受け口 | `jwks_uri` とクライアントのメタデータの取得、Back-Channel Logout の送信 | クライアントを登録する人。メタデータの URL はクライアント | それぞれを使うクライアント |
+| MCP サーバーのメタデータ | 保護されたリソースのメタデータの取得 | テナントの管理者 | MCP サーバーの登録 |
+| 上流の MCP サーバーと、その認可サーバー | MCP Gateway による中継とトークンの取得 | MCP Gateway の管理者 | MCP Gateway を使うとき |
+| IdMagic | トークンの検証、交換、承認、ディレクトリの同期 | MCP Gateway と Directory Connector の運用者 | それぞれの構成要素を使うとき |
+| ディレクトリサーバー（LDAP） | 利用者とグループの読み取り、パスワードの照合 | Directory Connector の運用者 | Directory Connector を使うとき |
+
 ## DNS と証明書の管理責任
 
 DNS レコード、公開証明書、ワイルドカード証明書の発行と更新は、IdMagic ではなくデプロイ基盤が行う。
