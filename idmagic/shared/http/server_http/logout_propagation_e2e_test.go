@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
@@ -82,7 +84,7 @@ func newLogoutE2EFixture(t *testing.T, mutate func(*oauthdomain.OAuth2Client)) l
 	}
 	notifications := oauth2.NewMemoryModule().LogoutNotificationStore
 	jobRepo := jobs.NewJobRepository()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

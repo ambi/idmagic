@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -18,13 +20,13 @@ import (
 //
 //spec:covers REQ-OAUTH2-001, RFC9068-DEFAULT-AUDIENCE: resource を指定しない発行では、account または SSF のスコープを含めば aud がテナント文脈の発行者識別子に、含まなければ client_id になり、resource の指定は推定より優先する。
 func TestAccessTokenWithoutResourceInfersAudienceFromScope(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore("acme")
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	signer := NewJWTSigner("https://idp.test", ks)
 	const realmAPI = "https://idp.test/realms/acme"
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "acme"}, realmAPI, "/realms/acme")
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("acme")}, realmAPI, "/realms/acme")
 
 	for _, tc := range []struct {
 		name      string

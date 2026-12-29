@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/accesscontrol"
 	"github.com/ambi/idmagic/idmagic/authentication"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
@@ -189,7 +191,7 @@ func newTokenIssuanceFixture(t *testing.T) *tiFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

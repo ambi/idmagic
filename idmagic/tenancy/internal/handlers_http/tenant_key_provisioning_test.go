@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -41,10 +43,7 @@ func TestTenantCreationProvisionsSigningKeysBeforeSaving(t *testing.T) {
 	})
 
 	t.Run("provider failure leaves no tenant", func(t *testing.T) {
-		store, err := testing_keys.NewInMemoryKeyStore()
-		if err != nil {
-			t.Fatal(err)
-		}
+		store := testing_keys.NewPostgresKeyStore(rows.EmptyDB(t))
 		s := newRulesServer(t, systemAdmin(), rulesOptions{keys: signingkeys.Module{KeyStore: failingProvision{KeyStore: store}}})
 
 		response := s.send(t, http.MethodPost, tenantsPath, map[string]string{"realm": "globex", "display_name": "Globex"})

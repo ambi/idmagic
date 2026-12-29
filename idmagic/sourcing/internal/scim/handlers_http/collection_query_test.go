@@ -162,7 +162,7 @@ func TestScimCollectionQuery_RefusesATokenOfAnotherTenant(t *testing.T) {
 		t.Run(collection.name, func(t *testing.T) {
 			h := newScimHarness(t)
 			seedScimCollection(t, h, collection)
-			otherTenant, _, err := h.apiTokens.Issue(context.Background(), rows.ID("other-tenant"), "admin-test", "other tenant", []string{
+			otherTenant, _, err := h.apiTokens.Issue(context.Background(), rows.ID("other-tenant"), rows.ID("admin-test"), "other tenant", []string{
 				string(apitokendomain.ScopeScimUsersRead), string(apitokendomain.ScopeScimGroupsRead),
 			}, 1, "")
 			if err != nil {

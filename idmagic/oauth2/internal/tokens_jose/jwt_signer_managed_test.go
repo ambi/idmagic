@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -12,7 +14,7 @@ import (
 )
 
 func TestManagedAccessTokenUsesRFC9068ProfileAndExplicitExpiry(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

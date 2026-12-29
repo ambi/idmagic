@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
 )
@@ -22,7 +24,7 @@ func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted 
 	if err := l.Err(); err != nil {
 		return nil, nil, err
 	}
-	persisted, storeErr := testing_keys.NewDefaultTenantKeyStore()
+	persisted, storeErr := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if storeErr != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", storeErr)
 	}

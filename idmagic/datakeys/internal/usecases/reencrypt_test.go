@@ -181,9 +181,9 @@ func TestReencryptionHandler_ReturnsResultJSONWithoutEnqueueingWhenDone(t *testi
 	repo := newReencryptTestRepo(t)
 	migrators := NewMigratorRegistry()
 	migrators.Register("mfa_totp_secret", &fakeReencryptMigrator{batchReturns: []int{2}, pending: 0})
-	jobRepo := jobsmodule.NewJobRepository()
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
 
-	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
+	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(t, jobRepo)})
 	params, err := json.Marshal(ReencryptParams{TenantID: rows.ID("tenant-a"), Migrator: "mfa_totp_secret"})
 	if err != nil {
 		t.Fatalf("marshal params: %v", err)
@@ -224,8 +224,8 @@ func TestReencryptionHandler_RefusesParamsNamingAnotherTenant(t *testing.T) {
 	migrators := NewMigratorRegistry()
 	migrator := &fakeReencryptMigrator{batchReturns: []int{2}}
 	migrators.Register("mfa_totp_secret", migrator)
-	jobRepo := jobsmodule.NewJobRepository()
-	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
+	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(t, jobRepo)})
 
 	params, err := json.Marshal(ReencryptParams{TenantID: rows.ID(rows.ID("tenant-b")), Migrator: "mfa_totp_secret"})
 	if err != nil {
@@ -253,9 +253,9 @@ func TestReencryptionHandler_ReenqueuesContinuationWhenRemaining(t *testing.T) {
 	repo := newReencryptTestRepo(t)
 	migrators := NewMigratorRegistry()
 	migrators.Register("mfa_totp_secret", &fakeReencryptMigrator{batchReturns: []int{2}, pending: 500})
-	jobRepo := jobsmodule.NewJobRepository()
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
 
-	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
+	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(t, jobRepo)})
 	params, err := json.Marshal(ReencryptParams{TenantID: rows.ID("tenant-a"), Migrator: "mfa_totp_secret"})
 	if err != nil {
 		t.Fatalf("marshal params: %v", err)
@@ -281,8 +281,8 @@ func TestReencryptionHandlerDoesNotReenqueueWithoutProgress(t *testing.T) {
 	repo := newReencryptTestRepo(t)
 	migrators := NewMigratorRegistry()
 	migrators.Register("fixture", &fakeReencryptMigrator{pending: 1})
-	jobRepo := jobsmodule.NewJobRepository()
-	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(jobRepo)})
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
+	handler := ReencryptionHandler(ReencryptDeps{Repository: repo, Migrators: migrators, Jobs: testEnqueuer(t, jobRepo)})
 	result, err := handler(context.Background(), &jobsdomain.Job{
 		TenantID: rows.ID("tenant-a"), Params: json.RawMessage(`{"tenant_id":"` + rows.ID("tenant-a") + `","migrator":"fixture"}`),
 	})
@@ -304,9 +304,9 @@ func TestReencryptionHandlerDoesNotReenqueueWithoutProgress(t *testing.T) {
 
 //spec:covers REQ-JOBS-002: 再暗号化のジョブを新しく作った投入は JobEnqueued を一件発行し、重複排除で既存のジョブを返した投入は発行しない。
 func TestEnqueueReencryptionJobEmitsJobEnqueued(t *testing.T) {
-	jobRepo := jobsmodule.NewJobRepository()
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
 	var events []spec.DomainEvent
-	jobs := jobsmodule.NewEnqueuer(jobRepo, tenancy.NewMemoryModule().QuotaRepo, func(event spec.DomainEvent) { events = append(events, event) })
+	jobs := jobsmodule.NewEnqueuer(jobRepo, tenancy.NewQuotaRepository(rows.Isolated(t)), func(event spec.DomainEvent) { events = append(events, event) })
 	now := time.Now().UTC()
 	for range 2 {
 		if err := EnqueueReencryptionJob(context.Background(), jobs, rows.ID("tenant-a"), "mfa_totp_secret", now); err != nil {
@@ -325,12 +325,12 @@ func TestEnqueueReencryptionJobEmitsJobEnqueued(t *testing.T) {
 //spec:covers REQ-TENANCY-013: active_jobs の上限に達したテナントでは再暗号化のジョブの投入を QuotaExceededError で拒否し、使用量を変えない。
 func TestEnqueueReencryptionJobRespectsActiveJobsQuota(t *testing.T) {
 	ctx := context.Background()
-	quotas := tenancy.NewMemoryModule().QuotaRepo
+	quotas := tenancy.NewQuotaRepository(rows.Isolated(t))
 	limit := 0
 	if err := quotas.SetQuota(ctx, rows.ID("tenant-a"), &tenancydomain.TenantQuota{ActiveJobs: &limit}); err != nil {
 		t.Fatalf("SetQuota: %v", err)
 	}
-	jobs := jobsmodule.NewEnqueuer(jobsmodule.NewJobRepository(), quotas, func(spec.DomainEvent) {})
+	jobs := jobsmodule.NewEnqueuer(jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo, quotas, func(spec.DomainEvent) {})
 
 	err := EnqueueReencryptionJob(ctx, jobs, rows.ID("tenant-a"), "mfa_totp_secret", time.Now().UTC())
 	var exceeded *tenancydomain.QuotaExceededError
@@ -347,8 +347,8 @@ func TestEnqueueReencryptionJobRespectsActiveJobsQuota(t *testing.T) {
 }
 
 func TestEnqueueReencryptionJob_DedupsRepeatedCalls(t *testing.T) {
-	jobRepo := jobsmodule.NewJobRepository()
-	enqueue := testEnqueuer(jobRepo)
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
+	enqueue := testEnqueuer(t, jobRepo)
 	now := time.Now().UTC()
 	if err := EnqueueReencryptionJob(context.Background(), enqueue, rows.ID("tenant-a"), "mfa_totp_secret", now); err != nil {
 		t.Fatalf("first EnqueueReencryptionJob failed: %v", err)
@@ -367,6 +367,7 @@ func TestEnqueueReencryptionJob_DedupsRepeatedCalls(t *testing.T) {
 }
 
 // testEnqueuer は、repo へジョブを作り、上限のないクォータで数え、イベントを捨てる投入器を返す。
-func testEnqueuer(repo jobsports.JobRepository) jobsports.Enqueuer {
-	return jobsmodule.NewEnqueuer(repo, tenancy.NewMemoryModule().QuotaRepo, func(spec.DomainEvent) {})
+func testEnqueuer(t *testing.T, repo jobsports.JobRepository) jobsports.Enqueuer {
+	t.Helper()
+	return jobsmodule.NewEnqueuer(repo, tenancy.NewQuotaRepository(rows.Isolated(t)), func(spec.DomainEvent) {})
 }

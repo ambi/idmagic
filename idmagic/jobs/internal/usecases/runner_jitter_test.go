@@ -8,6 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsusecases "github.com/ambi/idmagic/idmagic/jobs/internal/usecases"
@@ -23,9 +25,9 @@ func TestRunnerRetryUsesRandomDelay(t *testing.T) {
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				now := time.Now().UTC()
-				repo := jobs.NewJobRepository()
+				repo := jobs.NewPostgresModule(rows.Isolated(t)).Repo
 				job, err := jobsusecases.Enqueue(ctx, jobsusecases.EnqueueDeps{Repo: repo}, jobsports.EnqueueInput{
-					TenantID: "tenant-a", Kind: jobsdomain.KindNoopEcho, MaxAttempts: 3,
+					TenantID: tenantA, Kind: jobsdomain.KindNoopEcho, MaxAttempts: 3, Params: json.RawMessage(`{}`),
 				}, now)
 				if err != nil {
 					t.Fatal(err)

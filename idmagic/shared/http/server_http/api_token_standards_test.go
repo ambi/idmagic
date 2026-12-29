@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
@@ -136,7 +138,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		})
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(apiTokenOtherRealm, apiTokenHostRealm)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), apiTokenOtherRealm, apiTokenHostRealm)
 	if err != nil {
 		t.Fatal(err)
 	}

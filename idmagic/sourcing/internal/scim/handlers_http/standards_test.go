@@ -218,12 +218,12 @@ func TestScimBearerAuthorization_RefusesAndLeavesTheResourceUnchanged(t *testing
 	}
 	scimID := created["id"].(string)
 
-	readOnly, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", "read only",
+	readOnly, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), "read only",
 		[]string{string(apitokendomain.ScopeScimUsersRead)}, 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherTenant, _, err := h.apiTokens.Issue(ctx, rows.ID("other-tenant"), "admin-test", "other tenant",
+	otherTenant, _, err := h.apiTokens.Issue(ctx, rows.ID("other-tenant"), rows.ID("admin-test"), "other tenant",
 		[]string{string(apitokendomain.ScopeScimUsersRead), string(apitokendomain.ScopeScimUsersWrite)}, 1, "")
 	if err != nil {
 		t.Fatal(err)
@@ -293,7 +293,7 @@ func TestScimErrorResponse_FailuresCarryTheScimErrorBody(t *testing.T) {
 	ctx := context.Background()
 	tokenStr := issueAllScimToken(t, h.apiTokens)
 
-	readOnly, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", "read only",
+	readOnly, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), "read only",
 		[]string{string(apitokendomain.ScopeScimUsersRead)}, 1, "")
 	if err != nil {
 		t.Fatal(err)

@@ -76,7 +76,7 @@ func TestTransmitterStreamLifecycleAndDelivery(t *testing.T) {
 		t.Fatalf("stream=%+v err=%v", stream, err)
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

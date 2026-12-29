@@ -27,18 +27,18 @@ func TestScimCreateUser_RefusesAnUnusableTokenAndCreatesNoUser(t *testing.T) {
 	now := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
 	h := newScimHarness(t, apitoken.WithClock(func() time.Time { return now }))
 
-	revoked, revokedMetadata, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", "revoked", scimUserWriteScopes, 30, "")
+	revoked, revokedMetadata, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), "revoked", scimUserWriteScopes, 30, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := h.apiTokens.Revoke(ctx, tenancydomain.DefaultTenantID, revokedMetadata.ID); err != nil {
 		t.Fatal(err)
 	}
-	expired, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", "expired", scimUserWriteScopes, 1, "")
+	expired, _, err := h.apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), "expired", scimUserWriteScopes, 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	otherTenant, _, err := h.apiTokens.Issue(ctx, rows.ID("other-tenant"), "admin-test", "other tenant", scimUserWriteScopes, 30, "")
+	otherTenant, _, err := h.apiTokens.Issue(ctx, rows.ID("other-tenant"), rows.ID("admin-test"), "other tenant", scimUserWriteScopes, 30, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,6 +20,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -72,7 +74,7 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	if err := tenants.TenantRepo.Save(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := testing_keys.NewDefaultTenantKeyStore(tenantID)
+	keys, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), tenantID)
 	if err != nil {
 		t.Fatal(err)
 	}

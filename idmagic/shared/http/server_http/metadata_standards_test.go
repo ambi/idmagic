@@ -40,6 +40,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -154,7 +156,7 @@ func newMetadataFixture(t *testing.T) *mdFixture {
 		t.Fatal(err)
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

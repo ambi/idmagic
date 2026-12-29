@@ -24,6 +24,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 
@@ -281,10 +283,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 	t.Helper()
 	created := time.Now().UTC()
 
-	keyStore, err := testing_keys.NewInMemoryKeyStore()
-	if err != nil {
-		t.Fatalf("key store: %v", err)
-	}
+	keyStore := testing_keys.NewPostgresKeyStore(rows.Isolated(t))
 	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{

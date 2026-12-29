@@ -76,10 +76,18 @@ func (c *scimTokenCodec) IntrospectAccessToken(_ context.Context, token string) 
 	return &oauthports.IntrospectionResult{Active: false}, nil
 }
 
-func newTestApiTokenService(options ...apitoken.Option) *apitoken.Service {
+func newTestApiTokenService(t *testing.T, options ...apitoken.Option) *apitoken.Service {
+	t.Helper()
+	// トークンが参照する利用者を先に置く。SCIM の一覧に混ざらないように、別のテナントに置く。
+	now := time.Now().UTC()
+	if err := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo.Save(t.Context(), &userdomain.User{
+		ID: rows.ID("admin-test"), TenantID: rows.ID("tenant-b"), PreferredUsername: "admin-test", CreatedAt: now, UpdatedAt: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	codec := newScimTokenCodec()
 	options = append(options, apitoken.WithTokenIssuer(codec), apitoken.WithTokenIntrospector(codec))
-	return apitoken.New(apitoken.NewRepository(), options...)
+	return apitoken.New(apitoken.NewPostgresModule(rows.Isolated(t)).Repo, options...)
 }
 
 func newScopedScimHarness(t *testing.T) (*echo.Echo, *apitoken.Service) {
@@ -88,7 +96,7 @@ func newScopedScimHarness(t *testing.T) (*echo.Echo, *apitoken.Service) {
 	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 	scimUsecases := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
-	apiTokens := newTestApiTokenService()
+	apiTokens := newTestApiTokenService(t)
 
 	e := echo.New()
 	deps := support.Deps{Emit: func(spec.DomainEvent) {}}
@@ -135,11 +143,11 @@ func TestScimRoutesRequireOperationScope(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			valid, _, err := apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", tc.name, []string{string(tc.scope)}, 1, "")
+			valid, _, err := apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), tc.name, []string{string(tc.scope)}, 1, "")
 			if err != nil {
 				t.Fatal(err)
 			}
-			invalid, _, err := apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, "admin-test", tc.name+" wrong", []string{string(tc.wrong)}, 1, "")
+			invalid, _, err := apiTokens.Issue(ctx, tenancydomain.DefaultTenantID, rows.ID("admin-test"), tc.name+" wrong", []string{string(tc.wrong)}, 1, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,7 +194,7 @@ func newScimHarness(t *testing.T, tokenOptions ...apitoken.Option) scimHarness {
 	groupRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
-	apiTokens := newTestApiTokenService(tokenOptions...)
+	apiTokens := newTestApiTokenService(t, tokenOptions...)
 
 	sd := support.Deps{Emit: func(spec.DomainEvent) {}}
 	authenticator := &support.Authenticator{Principals: idmanagement.Module{UserRepo: userRepo, GroupRepo: groupRepo}.Principals()}
@@ -211,7 +219,7 @@ func newScimTestHarness(t *testing.T) (*echo.Echo, *scimusecases.Usecases, *apit
 
 func issueAllScimToken(t *testing.T, apiTokens *apitoken.Service) string {
 	t.Helper()
-	literal, _, err := apiTokens.Issue(context.Background(), tenancydomain.DefaultTenantID, "admin-test", "SCIM integration", []string{
+	literal, _, err := apiTokens.Issue(context.Background(), tenancydomain.DefaultTenantID, rows.ID("admin-test"), "SCIM integration", []string{
 		string(apitokendomain.ScopeScimUsersRead), string(apitokendomain.ScopeScimUsersWrite),
 		string(apitokendomain.ScopeScimGroupsRead), string(apitokendomain.ScopeScimGroupsWrite),
 	}, 30, "")
@@ -500,7 +508,7 @@ func TestScimInboundProvisioning(t *testing.T) {
 	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 
 	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
-	apiTokens := newTestApiTokenService()
+	apiTokens := newTestApiTokenService(t)
 
 	sd := support.Deps{Issuer: "https://idp.example", Contract: spec.CurrentRuntimeContract(), Emit: func(spec.DomainEvent) {}}
 	authenticator := &support.Authenticator{
@@ -677,7 +685,7 @@ func TestScimGroupSync(t *testing.T) {
 	scimRepo := sourcing.NewPostgresModule(rows.Isolated(t)).ScimRepo
 
 	usecasesInst := scimusecases.NewUsecases(scimRepo, userRepo, groupRepo, scimUserLifecycle(userRepo), func(spec.DomainEvent) {}, scimIdentityWrites(t, scimRepo, userRepo, groupRepo, func(spec.DomainEvent) {}))
-	apiTokens := newTestApiTokenService()
+	apiTokens := newTestApiTokenService(t)
 
 	sd := support.Deps{Emit: func(spec.DomainEvent) {}}
 	authenticator := &support.Authenticator{

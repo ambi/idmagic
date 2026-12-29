@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -188,7 +190,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		}
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

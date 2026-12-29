@@ -40,7 +40,7 @@ func TestIssuerMetadataHTTPContractAndRefusalEffects(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	module := workloadidentity.NewMemoryModule()
+	module := workloadidentity.NewPostgresModule(rows.Isolated(t))
 	e := echo.New()
 	calls, repositories := []string{}, []string{}
 	workloadhttp.RegisterRoutes(e.Group("", testing_tenant.ResolveDefault), workloadhttp.Deps{

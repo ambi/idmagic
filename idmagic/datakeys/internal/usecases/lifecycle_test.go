@@ -322,9 +322,9 @@ func TestRotateTenantDataKeyEnqueuesReencryptionJobForRegisteredMigrators(t *tes
 
 	migrators := NewMigratorRegistry()
 	migrators.Register("mfa_totp_secret", &fakeReencryptMigrator{})
-	jobRepo := jobsmodule.NewJobRepository()
+	jobRepo := jobsmodule.NewPostgresModule(rows.Isolated(t)).Repo
 	deps.Migrators = migrators
-	deps.Jobs = testEnqueuer(jobRepo)
+	deps.Jobs = testEnqueuer(t, jobRepo)
 
 	if _, err := RotateTenantDataKey(ctx, deps, rows.ID("tenant-a"), now.Add(time.Hour)); err != nil {
 		t.Fatalf("RotateTenantDataKey failed: %v", err)

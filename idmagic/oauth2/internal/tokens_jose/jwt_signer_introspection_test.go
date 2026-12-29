@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/signingkeys/testing_keys"
@@ -12,7 +14,7 @@ import (
 )
 
 func TestAccessTokenAndIDTokenTTLSeconds(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +29,7 @@ func TestAccessTokenAndIDTokenTTLSeconds(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-134: 接続先の上限と発行経路の絶対期限のうち、早い時刻を exp にする。
 func TestSignAccessTokenUsesEarlierOfResourceAndAbsoluteExpiry(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +52,7 @@ func TestSignAccessTokenUsesEarlierOfResourceAndAbsoluteExpiry(t *testing.T) {
 }
 
 func TestSignIDTokenIncludesAtHash(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +71,7 @@ func TestSignIDTokenIncludesAtHash(t *testing.T) {
 }
 
 func TestSignAccessTokenIncludesAMRACRAndAgentBinding(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +98,7 @@ func TestSignAccessTokenIncludesAMRACRAndAgentBinding(t *testing.T) {
 }
 
 func TestSignAccessTokenMultiAudienceAndCnf(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +134,7 @@ func TestSignAccessTokenMultiAudienceAndCnf(t *testing.T) {
 }
 
 func TestSignAccessTokenMTLSCnf(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +156,7 @@ func TestSignAccessTokenMTLSCnf(t *testing.T) {
 }
 
 func TestSignAccessTokenActAndAgentIntrospection(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +181,7 @@ func TestSignAccessTokenActAndAgentIntrospection(t *testing.T) {
 }
 
 func TestIntrospectAccessTokenInactiveCases(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +262,7 @@ func TestNormalizeAudience(t *testing.T) {
 }
 
 func TestVerifyIDTokenHintReturnsAudienceArray(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore()
+	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

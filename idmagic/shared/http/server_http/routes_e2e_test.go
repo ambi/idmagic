@@ -22,6 +22,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/signinpolicy"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 
@@ -254,7 +256,7 @@ func newTOTPServerWithEvents(t *testing.T, opts totpServerOptions) (*httptest.Se
 		}
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}
@@ -1148,7 +1150,7 @@ func TestHealthProbes(t *testing.T) {
 	t.Parallel()
 	clientRepo := oauth2.NewMemoryModule().ClientRepo
 	userRepo := idmanagement.NewMemoryModule().UserRepo
-	keyStore, _ := testing_keys.NewDefaultTenantKeyStore()
+	keyStore, _ := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	tokenIssuer := oauth2.NewJWTSigner("http://test", keyStore)
 	sessionManager := authentication.Module{SessionStore: authentication.NewMemoryModule(nil).SessionStore}.NewSessionManager()
 	hasher := testing_passwords.NewHasher()

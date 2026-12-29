@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
@@ -223,7 +225,7 @@ func TestEndSessionRejectsIDTokenHintFromOtherIssuer(t *testing.T) {
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
 
-	otherKS, err := testing_keys.NewDefaultTenantKeyStore()
+	otherKS, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
