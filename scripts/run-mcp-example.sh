@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# IdMagic と MCP Gateway をビルドし、examples/mcp-client-walkthrough のスクリプトを実行する。
+# IdMagic、MCP Gateway、開発用 PostgreSQL の起動コマンドをビルドし、MCP の例を実行する。
 
 set -euo pipefail
 
@@ -10,8 +10,9 @@ trap 'rm -rf "$BIN_DIR"' EXIT
 trap : INT TERM
 
 cd "$ROOT_DIR"
-echo "Building IdMagic and the MCP Gateway..."
-go build -o "$BIN_DIR/" ./idmagic/cmd/idmagic ./mcpgateway/cmd/idmagic-mcp-gateway
+echo "IdMagic、MCP Gateway、開発環境の起動コマンドをビルドしています"
+go build -o "$BIN_DIR/" ./idmagic/cmd/idmagic ./idmagic/cmd/idmagic-dev-infra ./mcpgateway/cmd/idmagic-mcp-gateway
 cd examples/mcp-client-walkthrough
 bun install --frozen-lockfile --silent
-IDMAGIC_BIN="$BIN_DIR/idmagic" MCP_GATEWAY_BIN="$BIN_DIR/idmagic-mcp-gateway" bun run "$@"
+IDMAGIC_BIN="$BIN_DIR/idmagic" IDMAGIC_DEV_INFRA_BIN="$BIN_DIR/idmagic-dev-infra" \
+  MCP_GATEWAY_BIN="$BIN_DIR/idmagic-mcp-gateway" bun run "$@"

@@ -185,7 +185,8 @@ async function main() {
   const idmagicFront = tlsFront(tls, `http://127.0.0.1:${apiPort}`);
   const origin = `https://localhost:${idmagicFront.port}`;
   const realm = `${origin}/realms/default`;
-  await waitUntilServing(spawnIdmagic(apiPort, origin), `${realm}/.well-known/openid-configuration`, tls.cert);
+  const idmagic = await spawnIdmagic(apiPort, origin);
+  await waitUntilServing(idmagic, `${realm}/.well-known/openid-configuration`, tls.cert);
 
   // 2. 管理者としてログインする。以降の設定は管理画面と同じ管理 API で行う。
   const admin = await connectAdmin(realm, tls.cert);
