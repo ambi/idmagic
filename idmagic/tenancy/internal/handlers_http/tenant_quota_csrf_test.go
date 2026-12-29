@@ -7,7 +7,6 @@ package handlers_http_test
 // 経路だけが検査を外れていないかを見るため、ハンドラーを直接構築せずサーバーへ要求を投げる。
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -21,15 +20,15 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	memory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 const (
 	quotaCsrfIssuer      = "http://idp.test"
-	quotaCsrfTargetID    = "acme"
+	quotaCsrfTargetID    = quotaTestTenantID
 	quotaCsrfSeededUsers = 100
 	quotaCsrfRequested   = 20000
 )
@@ -43,21 +42,23 @@ type quotaCsrfServer struct {
 // ログインセッションである。制御面の操作は直近の MFA の認証を求める (REQ-SYSTEM-033)。
 func systemConsoleOperator(t *testing.T) (*fakeAuthnResolver, *idmanagement.Module) {
 	t.Helper()
-	module := idmanagement.NewMemoryModule()
-	if err := module.UserRepo.Save(context.Background(), settingsActor("ops", tenancydomain.DefaultTenantID, []string{"system_admin"})); err != nil {
+	module := idmanagement.NewPostgresModule(rows.DB(t))
+	if err := module.UserRepo.Save(t.Context(), settingsActor(quotaOperatorID, tenancydomain.DefaultTenantID, []string{"system_admin"})); err != nil {
 		t.Fatal(err)
 	}
 	return &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-		UserID: "ops", AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+		UserID: quotaOperatorID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
 	}}, &module
 }
 
 func quotaCsrfTenants(t *testing.T) tenantports.TenantRepository {
 	t.Helper()
-	tenants := memory.NewTenantRepository()
+	tenants := tenancy.NewPostgresModule(rows.DB(t)).TenantRepo
+	target := activeTenant(quotaCsrfTargetID, "Acme")
+	target.Realm = quotaTestTenant
 	for _, tenant := range []*tenancydomain.Tenant{
 		activeTenant(tenancydomain.DefaultTenantID, "Default"),
-		activeTenant(quotaCsrfTargetID, "Acme"),
+		target,
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
@@ -68,14 +69,15 @@ func quotaCsrfTenants(t *testing.T) tenantports.TenantRepository {
 
 func newQuotaCsrfServer(t *testing.T) *quotaCsrfServer {
 	t.Helper()
-	quotas := &observedQuotaRepository{QuotaRepository: memory.NewQuotaRepository()}
+	tenants := quotaCsrfTenants(t)
+	quotas := &observedQuotaRepository{QuotaRepository: tenancy.NewQuotaRepository(rows.DB(t))}
 	seeded := quotaCsrfSeededUsers
 	if err := quotas.QuotaRepository.SetQuota(t.Context(), quotaCsrfTargetID, &tenancydomain.TenantQuota{Users: &seeded}); err != nil {
 		t.Fatal(err)
 	}
 	resolver, users := systemConsoleOperator(t)
 	e := newTenancyServer(tenancyServer{
-		Module:        tenancy.Module{TenantRepo: quotaCsrfTenants(t), QuotaRepo: quotas},
+		Module:        tenancy.Module{TenantRepo: tenants, QuotaRepo: quotas},
 		UserRepo:      users.UserRepo,
 		AuthnResolver: resolver,
 	})
@@ -86,7 +88,7 @@ func (s *quotaCsrfServer) updateQuota(mutate func(*http.Request)) *httptest.Resp
 	body := strings.NewReader(`{"users":` + strconv.Itoa(quotaCsrfRequested) + `}`)
 	req := httptest.NewRequest(
 		http.MethodPut,
-		"/realms/"+tenancydomain.DefaultRealm+"/api/admin/v1/tenants/"+quotaCsrfTargetID+"/quota",
+		"/realms/"+tenancydomain.DefaultRealm+"/api/admin/v1/tenants/"+quotaTestTenant+"/quota",
 		body,
 	)
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -125,7 +127,6 @@ func withSystemConsoleCSRF(token string) func(*http.Request) {
 //
 //spec:covers REQ-TENANCY-012 / REQ-PLATFORM-004 / EX-PLATFORM-004-01 / EX-PLATFORM-004-02: セッション Cookie
 func TestUpdateTenantQuotaRejectsCookieSessionWithoutCSRF(t *testing.T) {
-	t.Parallel()
 	for _, tc := range []struct {
 		name, code string
 		mutate     func(*http.Request)
@@ -163,7 +164,6 @@ func TestUpdateTenantQuotaRejectsCookieSessionWithoutCSRF(t *testing.T) {
 //
 //spec:covers REQ-TENANCY-012, EX-TENANCY-012-01: 正しい Origin と double-submit された CSRF トークンを持つ
 func TestUpdateTenantQuotaAcceptsSystemConsoleSessionWithCSRF(t *testing.T) {
-	t.Parallel()
 	srv := newQuotaCsrfServer(t)
 
 	rec := srv.updateQuota(withSystemConsoleCSRF("console-token"))
@@ -182,11 +182,7 @@ func TestUpdateTenantQuotaAcceptsSystemConsoleSessionWithCSRF(t *testing.T) {
 // 時点で落ちる。属性スキーマの経路は IdManagement が登録するので、IdManagement のテストが
 // 同じ棚卸しを持つ。
 func TestTenancyStateChangingAdminRoutesVerifyBrowserRequests(t *testing.T) {
-	t.Parallel()
-	tenants := memory.NewTenantRepository()
-	if err := tenants.Save(t.Context(), activeTenant(tenancydomain.DefaultTenantID, "Default")); err != nil {
-		t.Fatal(err)
-	}
+	tenants := quotaCsrfTenants(t)
 	resolver, users := systemConsoleOperator(t)
 	e := newTenancyServer(tenancyServer{
 		Module:        tenancy.Module{TenantRepo: tenants},
@@ -209,11 +205,11 @@ func TestTenancyStateChangingAdminRoutesVerifyBrowserRequests(t *testing.T) {
 		{http.MethodPost, prefix + "/api/admin/v1/tenant/notification-templates/password_reset/ja/preview"},
 		{http.MethodPost, prefix + "/api/admin/v1/tenant/notification-templates/password_reset/ja/test"},
 		{http.MethodPost, prefix + "/api/admin/v1/tenants"},
-		{http.MethodPatch, prefix + "/api/admin/v1/tenants/acme"},
-		{http.MethodPut, prefix + "/api/admin/v1/tenants/acme/endpoint-style"},
-		{http.MethodPost, prefix + "/api/admin/v1/tenants/acme/disable"},
-		{http.MethodPost, prefix + "/api/admin/v1/tenants/acme/enable"},
-		{http.MethodPut, prefix + "/api/admin/v1/tenants/acme/quota"},
+		{http.MethodPatch, prefix + "/api/admin/v1/tenants/" + quotaTestTenant},
+		{http.MethodPut, prefix + "/api/admin/v1/tenants/" + quotaTestTenant + "/endpoint-style"},
+		{http.MethodPost, prefix + "/api/admin/v1/tenants/" + quotaTestTenant + "/disable"},
+		{http.MethodPost, prefix + "/api/admin/v1/tenants/" + quotaTestTenant + "/enable"},
+		{http.MethodPut, prefix + "/api/admin/v1/tenants/" + quotaTestTenant + "/quota"},
 	} {
 		t.Run(route.method+" "+route.path, func(t *testing.T) {
 			req := httptest.NewRequest(route.method, route.path, strings.NewReader("{}"))

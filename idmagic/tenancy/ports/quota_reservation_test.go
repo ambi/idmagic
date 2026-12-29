@@ -3,12 +3,17 @@ package ports_test
 import (
 	"context"
 	"errors"
+	"os"
 	"testing"
 
+	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
+
+func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
 
 func groupsUsage(t *testing.T, repo tenantports.QuotaRepository, tenantID string) int {
 	t.Helper()
@@ -22,8 +27,8 @@ func groupsUsage(t *testing.T, repo tenantports.QuotaRepository, tenantID string
 //spec:covers REQ-TENANCY-050: 確定しなかった予約は加算を戻し、Keep した予約は加算を残す。上限の超過では予約を返さない。
 func TestQuotaReservationReleasesUnlessKept(t *testing.T) {
 	ctx := context.Background()
-	const tenantID = "acme"
-	repo := tenancy.NewMemoryModule().QuotaRepo
+	tenantID := rows.ID("acme")
+	repo := tenancy.NewQuotaRepository(rows.DB(t))
 	limit := 1
 	if err := repo.SetQuota(ctx, tenantID, &tenancydomain.TenantQuota{Groups: &limit}); err != nil {
 		t.Fatal(err)

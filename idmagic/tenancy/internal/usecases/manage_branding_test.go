@@ -8,12 +8,13 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	tenancymemory "github.com/ambi/idmagic/idmagic/tenancy/internal/db_memory"
+	dbpg "github.com/ambi/idmagic/idmagic/tenancy/internal/db_postgres"
 )
 
 func TestGetBrandingReturnsEmptyForUnconfiguredTenant(t *testing.T) {
-	repo := tenancymemory.NewTenantBrandingRepository()
+	repo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
 	branding, err := GetBranding(context.Background(), repo, tenancydomain.DefaultTenantID)
 	if err != nil {
 		t.Fatal(err)
@@ -24,7 +25,7 @@ func TestGetBrandingReturnsEmptyForUnconfiguredTenant(t *testing.T) {
 }
 
 func TestUpdateBrandingPersistsAndClearsFields(t *testing.T) {
-	repo := tenancymemory.NewTenantBrandingRepository()
+	repo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
 	ctx := context.Background()
 	now := time.Now().UTC()
 
@@ -59,7 +60,7 @@ func TestUpdateBrandingPersistsAndClearsFields(t *testing.T) {
 }
 
 func TestUpdateBrandingRejectsNonHTTPSLinks(t *testing.T) {
-	repo := tenancymemory.NewTenantBrandingRepository()
+	repo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
 	cases := []string{"javascript:alert(1)", "http://example.com", "data:text/html,<script>1</script>"}
 	for _, link := range cases {
 		if _, err := UpdateBranding(context.Background(), repo, tenancydomain.DefaultTenantID, BrandingUpdateInput{
@@ -71,7 +72,7 @@ func TestUpdateBrandingRejectsNonHTTPSLinks(t *testing.T) {
 }
 
 func TestUpdateBrandingRejectsIncompleteFooterLinks(t *testing.T) {
-	repo := tenancymemory.NewTenantBrandingRepository()
+	repo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
 	for _, link := range []tenancydomain.TenantFooterLink{{Label: "ヘルプ"}, {URL: "https://help.example.com"}} {
 		if _, err := UpdateBranding(context.Background(), repo, tenancydomain.DefaultTenantID, BrandingUpdateInput{FooterLink1: &link}, time.Now().UTC()); !errors.Is(err, ErrInvalidBranding) {
 			t.Fatalf("link %#v: expected ErrInvalidBranding, got %v", link, err)
@@ -80,7 +81,7 @@ func TestUpdateBrandingRejectsIncompleteFooterLinks(t *testing.T) {
 }
 
 func TestUpdateBrandingPersistsLowContrastColor(t *testing.T) {
-	repo := tenancymemory.NewTenantBrandingRepository()
+	repo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
 	branding, err := UpdateBranding(context.Background(), repo, tenancydomain.DefaultTenantID, BrandingUpdateInput{
 		PrimaryColor: new("#eeeeee"),
 	}, time.Now().UTC())
@@ -93,8 +94,8 @@ func TestUpdateBrandingPersistsLowContrastColor(t *testing.T) {
 }
 
 func TestUploadAndDeleteBrandingAssetRoundTrip(t *testing.T) {
-	brandingRepo := tenancymemory.NewTenantBrandingRepository()
-	assetStore := tenancymemory.NewTenantBrandingAssetStore()
+	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
+	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
 	ctx := context.Background()
 	png := []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 0}
 
@@ -126,8 +127,8 @@ func TestUploadAndDeleteBrandingAssetRoundTrip(t *testing.T) {
 }
 
 func TestUploadBrandingAssetRejectsSVG(t *testing.T) {
-	brandingRepo := tenancymemory.NewTenantBrandingRepository()
-	assetStore := tenancymemory.NewTenantBrandingAssetStore()
+	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
+	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
 	_, err := UploadBrandingAsset(context.Background(), brandingRepo, assetStore, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
 		Kind: tenancydomain.TenantBrandingAssetKindLogo, Data: []byte("<svg onload=alert(1)></svg>"), Now: time.Now().UTC(),
 	})
@@ -137,8 +138,8 @@ func TestUploadBrandingAssetRejectsSVG(t *testing.T) {
 }
 
 func TestUploadBrandingAssetRejectsInvalidKind(t *testing.T) {
-	brandingRepo := tenancymemory.NewTenantBrandingRepository()
-	assetStore := tenancymemory.NewTenantBrandingAssetStore()
+	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
+	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
 	_, err := UploadBrandingAsset(context.Background(), brandingRepo, assetStore, tenancydomain.DefaultTenantID, UploadBrandingAssetInput{
 		Kind: "logo-mark", Data: []byte{0x89, 'P', 'N', 'G'}, Now: time.Now().UTC(),
 	})
@@ -148,8 +149,8 @@ func TestUploadBrandingAssetRejectsInvalidKind(t *testing.T) {
 }
 
 func TestDeleteBrandingAssetIsIdempotentForUnconfiguredTenant(t *testing.T) {
-	brandingRepo := tenancymemory.NewTenantBrandingRepository()
-	assetStore := tenancymemory.NewTenantBrandingAssetStore()
+	brandingRepo := &dbpg.TenantBrandingRepository{Pool: rows.DB(t)}
+	assetStore := &dbpg.TenantBrandingAssetStore{Pool: rows.DB(t)}
 	branding, err := DeleteBrandingAsset(context.Background(), brandingRepo, assetStore, tenancydomain.DefaultTenantID, tenancydomain.TenantBrandingAssetKindFavicon, time.Now().UTC())
 	if err != nil {
 		t.Fatalf("expected no-op delete to succeed, got %v", err)
