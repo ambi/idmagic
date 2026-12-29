@@ -57,7 +57,7 @@ func idTokenTestUser() *userdomain.User {
 }
 
 func TestSignIDTokenIncludesAttributeClaimsByScope(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestSignIDTokenIncludesAttributeClaimsByScope(t *testing.T) {
 
 func TestSignIDTokenIncludesSidWhenPresent(t *testing.T) {
 	// browser session に束縛された発行では sid claim を含める。
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSignIDTokenIncludesSidWhenPresent(t *testing.T) {
 
 func TestSignIDTokenOmitsSidWhenAbsent(t *testing.T) {
 	// client_credentials 等 browser session を持たない発行では sid claim を含めない。
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,7 +126,7 @@ func TestSignIDTokenOmitsSidWhenAbsent(t *testing.T) {
 }
 
 func TestSignIDTokenOmitsAttributeClaimsWithoutScope(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestSignIDTokenOmitsAttributeClaimsWithoutScope(t *testing.T) {
 // TestSignIDTokenClaimPolicyAddsOverrideClaim: a client's per-application
 // claim_policy can release attributes standard OIDC scopes never expose.
 func TestSignIDTokenClaimPolicyAddsOverrideClaim(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSignIDTokenClaimPolicyAddsOverrideClaim(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-138: 属性と既存の対応付けの値で予約済みの段階のクレームを作ったり上書きしたりできない。
 func TestSignIDTokenProtectsMCPEntitlementClaim(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +231,7 @@ func TestSignIDTokenProtectsMCPEntitlementClaim(t *testing.T) {
 // rejects issuance when a claim_policy rule targets an undefined/Private
 // attribute.
 func TestSignIDTokenClaimPolicyRejectsPrivateAttribute(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestSignIDTokenClaimPolicyRejectsPrivateAttribute(t *testing.T) {
 //
 //spec:covers REQ-OAUTH2-107: ID トークンは typ ヘッダーを持たず、本文の token_use が id_token であり、
 func TestSignIDTokenMarksItsTypeWithTokenUse(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestSignIDTokenMarksItsTypeWithTokenUse(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-106: profile のスコープでは、UserInfo と同じく given_name、family_name、updated_at も載せる。
 func TestSignIDTokenCarriesTheProfileClaimsOfUserInfo(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

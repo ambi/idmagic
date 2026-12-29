@@ -74,7 +74,7 @@ func TestEasyssfConnectsToIdMagic(t *testing.T) {
 	if err := tenants.TenantRepo.Save(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), tenantID)
+	keys, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), tenantID)
 	if err != nil {
 		t.Fatal(err)
 	}

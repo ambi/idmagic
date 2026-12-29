@@ -283,7 +283,7 @@ func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 	t.Helper()
 	created := time.Now().UTC()
 
-	keyStore := testing_keys.NewPostgresKeyStore(rows.Isolated(t))
+	keyStore := testing_keys.NewPostgresKeyStore(rows.DB(t))
 	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
 	for _, tenant := range []*tenancydomain.Tenant{
 		{

@@ -12,6 +12,7 @@ import (
 	"crypto/rsa"
 	"errors"
 	"sync"
+	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
@@ -52,13 +53,22 @@ var stores sync.Map
 // 鍵置き場を返す。テナントの作成を経ずに署名器を組み立てるテストが、テナントの作成と
 // 同じ操作で鍵を用意する。テナントの行は db に置いておく。
 //
-// 同じ db には同じ鍵置き場を返す。別の鍵置き場は同じ鍵を同じ順に作るので、鍵の行が衝突する。
-func NewDefaultTenantKeyStore(db postgres.DB, otherTenantIDs ...string) (Store, error) {
+// 1 件のテストの同じ db には同じ鍵置き場を返す。別の鍵置き場は同じ鍵を同じ順に作るので、鍵の行が衝突する。
+func NewDefaultTenantKeyStore(tb testing.TB, db postgres.DB, otherTenantIDs ...string) (Store, error) {
+	tb.Helper()
 	store, ok := NewPostgresKeyStore(db).(Store)
 	if !ok {
 		return nil, errors.New("the PostgreSQL key store cannot rotate keys")
 	}
-	value, _ := stores.LoadOrStore(db, &provisioned{store: store, tenants: map[string]bool{}})
+	// データベースはテストをまたいで使い回すので、テストの終わりに忘れる。
+	type key struct {
+		tb testing.TB
+		db postgres.DB
+	}
+	value, loaded := stores.LoadOrStore(key{tb, db}, &provisioned{store: store, tenants: map[string]bool{}})
+	if !loaded {
+		tb.Cleanup(func() { stores.Delete(key{tb, db}) })
+	}
 	entry, ok := value.(*provisioned)
 	if !ok {
 		return nil, errors.New("unexpected key store cache entry")

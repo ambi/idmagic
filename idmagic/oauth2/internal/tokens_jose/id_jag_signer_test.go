@@ -22,7 +22,7 @@ import (
 //spec:covers REQ-OAUTH2-067, IDJAG-ISSUANCE, RFC8693-SUBJECT-TOKEN-ID-JAG: 自身が署名した ID Token だけを受け、アクセストークン、ID-JAG、ログアウトトークン、token_use のない JWT を受けないこと
 func TestVerifyIDTokenAssertion_REQ_OAUTH2_067(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	store, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	store, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestVerifyIDTokenAssertion_REQ_OAUTH2_067(t *testing.T) {
 //spec:covers REQ-SIGNINGKEYS-013, IDJAG-SIGNING-ALG: ID-JAG は専用鍵の RS256 で署名し、アクセストークンの検証を通らないこと
 func TestSignIDJAGUsesDedicatedRS256Key_REQ_SIGNINGKEYS_013(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
-	store, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	store, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

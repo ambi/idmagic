@@ -144,7 +144,7 @@ func newAuthCharacterization(t *testing.T) *authCharacterization {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

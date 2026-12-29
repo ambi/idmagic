@@ -91,7 +91,7 @@ func newRefusalServer(t *testing.T, actors ...*userdomain.User) *refusalServer {
 	events := make([]spec.DomainEvent, 0)
 	server.events = &events
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.EmptyDB(t))
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.EmptyDB(t))
 	if err != nil {
 		t.Fatal(err)
 	}

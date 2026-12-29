@@ -58,7 +58,7 @@ func newClientProfileFixture(t *testing.T) *cpFixture {
 	deps := newServerDeps(t, cpIssuer)
 	// 本番の起動と同じく、default テナントと、その鍵の集合を起動時の確認で作る。
 	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))
-	keyStore := testing_keys.NewPostgresKeyStore(rows.Isolated(t))
+	keyStore := testing_keys.NewPostgresKeyStore(rows.DB(t))
 	if err := tenancyModule.EnsureDefault(t.Context(), signingkeys.Module{KeyStore: keyStore}, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}

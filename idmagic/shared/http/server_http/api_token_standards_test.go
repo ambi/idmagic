@@ -138,7 +138,7 @@ func newApiTokenStack(t *testing.T) *apiTokenStack {
 		})
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), apiTokenOtherRealm, apiTokenHostRealm)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), apiTokenOtherRealm, apiTokenHostRealm)
 	if err != nil {
 		t.Fatal(err)
 	}

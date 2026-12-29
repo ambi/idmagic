@@ -24,7 +24,7 @@ func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted 
 	if err := l.Err(); err != nil {
 		return nil, nil, err
 	}
-	persisted, storeErr := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	persisted, storeErr := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if storeErr != nil {
 		t.Fatalf("NewInMemoryKeyStore: %v", storeErr)
 	}

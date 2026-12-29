@@ -48,7 +48,7 @@ const defaultRealmBase = "/realms/default"
 // 飛ばすものがあるためである。欠けた構成を試すテストは、欄を nil に戻してそのことを書く。
 func newServerDeps(t *testing.T, issuer string, otherTenants ...string) serverDeps {
 	t.Helper()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), tenantIDs(otherTenants)...)
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.DB(t), tenantIDs(otherTenants)...)
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

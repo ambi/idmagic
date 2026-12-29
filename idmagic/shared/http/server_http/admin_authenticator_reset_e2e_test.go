@@ -190,7 +190,7 @@ func newServerForAuthenticatorResetWithEvents(t *testing.T, options ...resetServ
 		}
 	}
 
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

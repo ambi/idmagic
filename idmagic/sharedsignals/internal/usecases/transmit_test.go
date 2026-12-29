@@ -54,7 +54,7 @@ type transmitFixture struct {
 
 func newTransmitFixture(t *testing.T) *transmitFixture {
 	t.Helper()
-	keys, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), rows.ID("tenant-a"))
+	keys, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), rows.ID("tenant-a"))
 	if err != nil {
 		t.Fatal(err)
 	}

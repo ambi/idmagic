@@ -62,7 +62,7 @@ func (r wsfedResolver) Resolve(context.Context, authdomain.Headers) (*authdomain
 // wsfedSigner は、default テナントの XML 署名鍵を持つ鍵置き場と、その時点で署名に使う証明書を返す。
 func wsfedSigner(t *testing.T) (signingkeys.Module, *x509.Certificate) {
 	t.Helper()
-	store, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	store, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -212,7 +212,7 @@ func TestHostIsNormalizedBeforeMatching(t *testing.T) {
 //spec:covers EX-OAUTH2-044-03: ホストルート形式のレルムの resource_metadata は、ホストルートの発行者配下にある /.well-known/oauth-protected-resource を指す。
 func TestBearerChallengeOnAHostRoutedRealmPointsAtTheHostRootMetadata(t *testing.T) {
 	t.Parallel()
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

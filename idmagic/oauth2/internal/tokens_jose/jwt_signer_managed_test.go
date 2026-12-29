@@ -14,7 +14,7 @@ import (
 )
 
 func TestManagedAccessTokenUsesRFC9068ProfileAndExplicitExpiry(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

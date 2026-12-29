@@ -225,7 +225,7 @@ func TestEndSessionRejectsIDTokenHintFromOtherIssuer(t *testing.T) {
 	s.seedSession(t, sid)
 	s.seedRefreshToken(t, hintClientID, sid)
 
-	otherKS, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	otherKS, err := testing_keys.NewDefaultTenantKeyStore(t, rows.DB(t))
 	if err != nil {
 		t.Fatal(err)
 	}

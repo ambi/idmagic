@@ -20,7 +20,7 @@ import (
 //
 //spec:covers REQ-OAUTH2-001, RFC9068-DEFAULT-AUDIENCE: resource を指定しない発行では、account または SSF のスコープを含めば aud がテナント文脈の発行者識別子に、含まなければ client_id になり、resource の指定は推定より優先する。
 func TestAccessTokenWithoutResourceInfersAudienceFromScope(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), rows.ID("acme"))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), rows.ID("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}

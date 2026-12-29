@@ -16,7 +16,7 @@ import (
 )
 
 func TestSignAccessTokenIncludesAuthorizationDetails(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestSignAccessTokenIncludesAuthorizationDetails(t *testing.T) {
 }
 
 func TestSignAccessTokenOmitsAuthorizationDetailsWhenAbsent(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

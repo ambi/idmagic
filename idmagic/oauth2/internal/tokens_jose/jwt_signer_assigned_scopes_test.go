@@ -14,7 +14,7 @@ import (
 
 //spec:covers REQ-OAUTH2-124: 接続先宛てのアクセストークンは、スコープを割当に絞っていなければ署名しない。
 func TestSignAccessTokenRefusesResourceTokensThatWereNotNarrowed(t *testing.T) {
-	ks, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	ks, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}

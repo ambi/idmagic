@@ -47,7 +47,7 @@ func TestDeliveryProcessorDefaultsRandomizeRetryTime(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t), tenant)
+	keys, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t), tenant)
 	if err != nil {
 		t.Fatal(err)
 	}

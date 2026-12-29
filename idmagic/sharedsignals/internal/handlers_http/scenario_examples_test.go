@@ -156,7 +156,7 @@ func newExampleStack(t *testing.T) *exampleStack {
 		tokens:             map[string]*support.AccessToken{}, scopes: map[string][]string{},
 		quotas: quotas,
 	}
-	keys, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	keys, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatalf("key store: %v", err)
 	}

@@ -19,7 +19,7 @@ import (
 //
 //spec:covers OIDC-BACKCHANNEL-LOGOUT-TOKEN: logout token が iss、sub、aud、iat、jti、sid と
 func TestSignLogoutToken_REQ_OAUTH2_025(t *testing.T) {
-	keyStore, err := testing_keys.NewDefaultTenantKeyStore(rows.Isolated(t))
+	keyStore, err := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if err != nil {
 		t.Fatal(err)
 	}
