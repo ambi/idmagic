@@ -11,6 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/apitoken"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -19,7 +23,6 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/ambi/idmagic/idmagic/apitoken/internal/db_memory"
 	apitokenhttp "github.com/ambi/idmagic/idmagic/apitoken/internal/handlers_http"
 	apitokenusecases "github.com/ambi/idmagic/idmagic/apitoken/internal/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -42,13 +45,13 @@ func (fakeIssuer) IDTokenTTLSeconds() int     { return 3600 }
 
 func newHandler(t *testing.T) *echo.Echo {
 	t.Helper()
-	users := idmanagement.NewMemoryModule().UserRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	now := time.Now().UTC()
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	service := apitokenusecases.New(db_memory.NewRepository(), apitokenusecases.WithTokenIssuer(fakeIssuer{}))
+	service := apitokenusecases.New(apitoken.NewPostgresModule(rows.Isolated(t)).Repo, apitokenusecases.WithTokenIssuer(fakeIssuer{}))
 	deps := support.Deps{Issuer: "http://idp.test"}
 	authenticator := &support.Authenticator{Principals: idmanagement.Module{UserRepo: users}.Principals(), Sessions: authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}.SessionAuthentications()}
 	e := echo.New()
@@ -80,7 +83,7 @@ func request(t *testing.T, e *echo.Echo, method, path string, body any, admin bo
 
 // asBrowserAdmin は管理画面と同じく、Origin と CSRF の二重送信を揃えた管理者の要求にする。
 func asBrowserAdmin(req *http.Request) {
-	req.Header.Set("X-Demo-Sub", "admin")
+	req.Header.Set("X-Demo-Sub", rows.ID("admin"))
 	req.Header.Set("Origin", "http://idp.test")
 	req.Header.Set(support.CSRFHeader, "csrf")
 	req.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "csrf"})
