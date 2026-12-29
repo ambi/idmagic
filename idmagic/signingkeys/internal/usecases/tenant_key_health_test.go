@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -55,7 +57,7 @@ func (f *fakeKeyStore) Healthy(ctx context.Context) bool    { return true }
 
 func TestListTenantKeyHealth(t *testing.T) {
 	ctx := context.Background()
-	tenantRepo := tenancy.NewMemoryModule().TenantRepo
+	tenantRepo := tenancy.NewPostgresModule(rows.EmptyDB(t)).TenantRepo
 	keyStore := &fakeKeyStore{}
 
 	deps := TenantKeyHealthDeps{
@@ -64,8 +66,14 @@ func TestListTenantKeyHealth(t *testing.T) {
 	}
 
 	// テナントを 2 つ作成
-	_ = tenantRepo.Save(ctx, &tenancydomain.Tenant{ID: "tenant-a"})
-	_ = tenantRepo.Save(ctx, &tenancydomain.Tenant{ID: "tenant-b"})
+	for _, realm := range []string{"tenant-a", "tenant-b"} {
+		if err := tenantRepo.Save(ctx, &tenancydomain.Tenant{
+			ID: rows.ID(realm), Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive,
+			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	t.Run("Succeeds", func(t *testing.T) {
 		keyStore.keys = []*signingdomain.SigningKey{

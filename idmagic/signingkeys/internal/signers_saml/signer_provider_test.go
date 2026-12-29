@@ -8,23 +8,24 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
 func TestKeyStoreSignerProviderResolvesTenantXMLCredential(t *testing.T) {
-	store, err := keys_memory.NewInMemoryKeyStore()
+	store, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	provider := KeyStoreSignerProvider{KeyStore: store}
-	ctxA := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
-	ctxB := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-b"}, "", "")
+	ctxA := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("tenant-a")}, "", "")
+	ctxB := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("tenant-b")}, "", "")
 	for _, ctx := range []context.Context{ctxA, ctxB, samltoken.WithSignerScope(ctxA, "profile-a")} {
 		if err := provider.Provision(ctx, time.Now().UTC()); err != nil {
 			t.Fatal(err)
@@ -65,12 +66,12 @@ func (unavailableKeyList) GetAllKeys(context.Context) ([]*signingdomain.SigningK
 
 //spec:covers REQ-SIGNINGKEYS-006: 準備済みの証明書は有効な証明書と分け、要求のプロファイルの範囲で読むこと。
 func TestPreparedCertificateUsesTheRequestedScope(t *testing.T) {
-	store, err := keys_memory.NewInMemoryKeyStore()
+	store, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
 	provider := KeyStoreSignerProvider{KeyStore: store}
-	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: "tenant-a"}, "", "")
+	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: rows.ID("tenant-a")}, "", "")
 	if cert, err := provider.PreparedCertificate(ctx); err != nil || cert != nil {
 		t.Fatalf("unexpected candidate: %v %v", cert, err)
 	}

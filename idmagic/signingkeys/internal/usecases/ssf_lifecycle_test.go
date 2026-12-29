@@ -6,14 +6,13 @@ import (
 	"time"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	"github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_memory"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
 //spec:covers REQ-SIGNINGKEYS-017: バッチは SET の鍵を PS256 の鍵と独立にローテーションし、猶予の間は旧鍵を公開すること。
 func TestSsfKeyLifecycleRotatesIndependently(t *testing.T) {
-	store, err := keys_memory.NewInMemoryKeyStore()
+	store, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)
 	}
