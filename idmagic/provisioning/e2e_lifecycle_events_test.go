@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	"github.com/ambi/idmagic/idmagic/tenancy"
@@ -44,7 +46,7 @@ func newLifecycleRun(h *e2eHarness) *lifecycleRun {
 	return &lifecycleRun{
 		h:      h,
 		module: provisioning.Module{ConnectionRepo: h.connRepo, RemoteLinkRepo: h.linkRepo, TaskRepo: h.taskRepo},
-		jobs:   jobsmodule.NewJobRepository(),
+		jobs:   jobsmodule.NewPostgresModule(rows.Isolated(h.t)).Repo,
 		target: h.server.URL,
 	}
 }
@@ -74,7 +76,7 @@ func (r *lifecycleRun) dispatch() {
 // dispatchAt は worker の周期処理を now の時点として 1 回実行する。
 func (r *lifecycleRun) dispatchAt(now time.Time) {
 	r.h.t.Helper()
-	if _, err := provisioningusecases.DispatchPendingTasks(testing_tenant.Default(context.Background()), r.module.DispatcherDeps(jobsmodule.NewEnqueuer(r.jobs, tenancy.NewMemoryModule().QuotaRepo, r.emit), r.emit), 100, now); err != nil {
+	if _, err := provisioningusecases.DispatchPendingTasks(testing_tenant.Default(context.Background()), r.module.DispatcherDeps(jobsmodule.NewEnqueuer(r.jobs, tenancy.NewQuotaRepository(rows.Isolated(r.h.t)), r.emit), r.emit), 100, now); err != nil {
 		r.h.t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
 }

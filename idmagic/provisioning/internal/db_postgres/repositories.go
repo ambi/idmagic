@@ -323,6 +323,9 @@ func mapListConnection(row *ListProvisioningConnectionsByTenantRow) (*provisioni
 }
 
 func (r *ProvisioningConnectionRepository) Find(ctx context.Context, tenantID, applicationID string) (*provisioningdomain.ProvisioningConnection, error) {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindProvisioningConnection(ctx, FindProvisioningConnectionParams{
 		TenantID:      tenantID,
 		ApplicationID: applicationID,
@@ -337,6 +340,9 @@ func (r *ProvisioningConnectionRepository) Find(ctx context.Context, tenantID, a
 }
 
 func (r *ProvisioningConnectionRepository) CredentialSecret(ctx context.Context, tenantID, applicationID string) (string, error) {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return "", nil
+	}
 	secret, err := New(r.Pool).GetProvisioningConnectionSecret(ctx, GetProvisioningConnectionSecretParams{
 		TenantID:      tenantID,
 		ApplicationID: applicationID,
@@ -348,6 +354,9 @@ func (r *ProvisioningConnectionRepository) CredentialSecret(ctx context.Context,
 }
 
 func (r *ProvisioningConnectionRepository) Delete(ctx context.Context, tenantID, applicationID string) error {
+	if !sharedpg.IsUUIDText(applicationID) {
+		return nil
+	}
 	return New(r.Pool).DeleteProvisioningConnection(ctx, DeleteProvisioningConnectionParams{
 		TenantID:      tenantID,
 		ApplicationID: applicationID,
@@ -493,6 +502,9 @@ func (r *ProvisioningTaskRepository) Save(ctx context.Context, d *provisioningdo
 }
 
 func (r *ProvisioningTaskRepository) Find(ctx context.Context, tenantID, taskID string) (*provisioningdomain.ProvisioningTask, error) {
+	if !sharedpg.IsUUIDText(taskID) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindProvisioningTask(ctx, FindProvisioningTaskParams{
 		TenantID: tenantID,
 		ID:       taskID,
@@ -507,6 +519,9 @@ func (r *ProvisioningTaskRepository) Find(ctx context.Context, tenantID, taskID 
 }
 
 func (r *ProvisioningTaskRepository) ListByConnection(ctx context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, limit int) ([]*provisioningdomain.ProvisioningTask, error) {
+	if !sharedpg.IsUUIDText(connectionID) {
+		return nil, nil
+	}
 	var rows []*ProvisioningTask
 	var err error
 	if status != nil {
@@ -542,6 +557,9 @@ func (r *ProvisioningTaskRepository) ListByConnection(ctx context.Context, tenan
 // : keyset pagination ordered by (created_at, id) descending —
 // matching ListByConnection's pre-existing "most recent first" order.
 func (r *ProvisioningTaskRepository) ListPageByConnection(ctx context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, afterCreatedAt time.Time, afterID string, limit int) ([]*provisioningdomain.ProvisioningTask, error) {
+	if !sharedpg.IsUUIDText(connectionID) {
+		return nil, nil
+	}
 	q := New(r.Pool)
 	filterStatus, filterSourceType := "", ""
 	if status != nil {
@@ -580,6 +598,9 @@ func (r *ProvisioningTaskRepository) ListPageByConnection(ctx context.Context, t
 }
 
 func (r *ProvisioningTaskRepository) ListPageBeforeByConnection(ctx context.Context, tenantID, connectionID string, status *provisioningdomain.ProvisioningTaskStatus, sourceType *provisioningdomain.ProvisioningSourceType, beforeCreatedAt time.Time, beforeID string, limit int) ([]*provisioningdomain.ProvisioningTask, error) {
+	if !sharedpg.IsUUIDText(connectionID) {
+		return nil, nil
+	}
 	filterStatus, filterSourceType := "", ""
 	if status != nil {
 		filterStatus = string(*status)
@@ -660,6 +681,9 @@ func (r *ProvisioningTaskRepository) Suspend(ctx context.Context, tenantID, task
 }
 
 func (r *ProvisioningTaskRepository) RetryDeadLetter(ctx context.Context, tenantID, taskID string) (bool, error) {
+	if !sharedpg.IsUUIDText(taskID) {
+		return false, nil
+	}
 	affected, err := New(r.Pool).RetryDeadLetterProvisioningTask(ctx, RetryDeadLetterProvisioningTaskParams{
 		TenantID: tenantID,
 		ID:       taskID,

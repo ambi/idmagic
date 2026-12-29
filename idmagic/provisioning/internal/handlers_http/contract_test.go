@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -61,7 +63,7 @@ func TestQuarantineRejectsManualSynchronizationWithoutSideEffects(t *testing.T) 
 	}), http.StatusCreated)
 	provisioningContractJSON(t, request("admin", http.MethodPatch, path, map[string]any{"scope": "all_users"}), http.StatusOK)
 	ctx := t.Context()
-	conn, err := connections.Find(ctx, tenancydomain.DefaultTenantID, "app-1")
+	conn, err := connections.Find(ctx, tenancydomain.DefaultTenantID, appOne)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +77,7 @@ func TestQuarantineRejectsManualSynchronizationWithoutSideEffects(t *testing.T) 
 		path string
 		body any
 	}{
-		{path + "/on-demand", map[string]any{"subject_type": "user", "subject_id": "member"}},
+		{path + "/on-demand", map[string]any{"subject_type": "user", "subject_id": rows.ID("member")}},
 		{path + "/full-resync", nil},
 	} {
 		assertProvisioningProblem(t, request("admin", http.MethodPost, operation.path, operation.body), http.StatusConflict, "provisioning_conflict")
@@ -92,7 +94,7 @@ func TestQuarantineRejectsManualSynchronizationWithoutSideEffects(t *testing.T) 
 
 func assertProvisioningConnection(t *testing.T, body map[string]any, scope string) {
 	t.Helper()
-	if body["application_id"] != "app-1" || body["tenant_id"] != tenancydomain.DefaultTenantID || body["status"] != "active" || body["health"] != "ok" || body["scope"] != scope || body["base_url"] != "https://downstream.example/scim/v2" {
+	if body["application_id"] != appOne || body["tenant_id"] != tenancydomain.DefaultTenantID || body["status"] != "active" || body["health"] != "ok" || body["scope"] != scope || body["base_url"] != "https://downstream.example/scim/v2" {
 		t.Fatalf("connection=%v", body)
 	}
 	credential, _ := body["credential"].(map[string]any)
@@ -131,7 +133,7 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	if strings.Contains(created.Body.String(), "contract-secret") {
 		t.Fatalf("registration exposes the secret: %s", created.Body.String())
 	}
-	assertProvisioningProblem(t, request("admin", http.MethodPost, path+"/on-demand", map[string]any{"subject_type": "user", "subject_id": "member"}), http.StatusConflict, "provisioning_conflict")
+	assertProvisioningProblem(t, request("admin", http.MethodPost, path+"/on-demand", map[string]any{"subject_type": "user", "subject_id": rows.ID("member")}), http.StatusConflict, "provisioning_conflict")
 	tested := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/test", nil), http.StatusOK)
 	caps, _ := tested["capabilities"].(map[string]any)
 	if tested["reachable"] != true || caps["supports_patch"] != true || caps["supports_filter"] != true || caps["supports_bulk"] != false {
@@ -150,7 +152,7 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	if len(items) != 1 || !reflect.DeepEqual(items[0], got) {
 		t.Fatalf("connections=%v, want %v", listed, got)
 	}
-	conn, err := connections.Find(context.Background(), tenancydomain.DefaultTenantID, "app-1")
+	conn, err := connections.Find(context.Background(), tenancydomain.DefaultTenantID, appOne)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,9 +165,9 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	resumed := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/resume", nil), http.StatusOK)
 	assertProvisioningConnection(t, resumed, "all_users")
 	assertProvisioningProblem(t, request("admin", http.MethodPost, path+"/resume", nil), http.StatusBadRequest, "invalid_request")
-	onDemand := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/on-demand", map[string]any{"subject_type": "user", "subject_id": "member"}), http.StatusCreated)
+	onDemand := provisioningContractJSON(t, request("admin", http.MethodPost, path+"/on-demand", map[string]any{"subject_type": "user", "subject_id": rows.ID("member")}), http.StatusCreated)
 	id, _ := onDemand["id"].(string)
-	if id == "" || onDemand["tenant_id"] != tenancydomain.DefaultTenantID || onDemand["connection_id"] != "app-1" || onDemand["source_type"] != "user" || onDemand["source_id"] != "member" || onDemand["status"] != "pending" || onDemand["operation"] != "update" {
+	if id == "" || onDemand["tenant_id"] != tenancydomain.DefaultTenantID || onDemand["connection_id"] != appOne || onDemand["source_type"] != "user" || onDemand["source_id"] != rows.ID("member") || onDemand["status"] != "pending" || onDemand["operation"] != "update" {
 		t.Fatalf("on demand task=%v", onDemand)
 	}
 	if version, ok := onDemand["source_version"].(float64); !ok || version <= 0 {
@@ -182,7 +184,7 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	if len(items) != 1 || !reflect.DeepEqual(items[0], onDemand) {
 		t.Fatalf("tasks=%v", taskList)
 	}
-	if _, err := tasks.AttachJob(context.Background(), tenancydomain.DefaultTenantID, id, "contract-job", nil); err != nil {
+	if _, err := tasks.AttachJob(context.Background(), tenancydomain.DefaultTenantID, id, rows.ID("contract-job"), nil); err != nil {
 		t.Fatal(err)
 	}
 	lastError := "downstream_unavailable"

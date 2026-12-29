@@ -7,9 +7,10 @@ import (
 	"testing"
 	"time"
 
+	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -21,7 +22,7 @@ func newCaptureDeps(t *testing.T) (provisioningusecases.CaptureDeps, provisionin
 	t.Helper()
 	taskRepo := stores(t).TaskRepo
 	connRepo := stores(t).ConnectionRepo
-	assignmentRepo := application.NewPostgresModule(rows.Isolated(t), linkers).AssignmentRepo
+	assignmentRepo := apps.Module(rows.Isolated(t)).AssignmentRepo
 	return provisioningusecases.CaptureDeps{ConnectionRepo: connRepo, TaskRepo: taskRepo, AssignmentRepo: assignmentRepo}, connRepo, taskRepo, assignmentRepo
 }
 

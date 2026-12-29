@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/ambi/idmagic/idmagic/provisioning"
-	provisioningmemory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
+	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
+
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -20,16 +22,23 @@ import (
 // newAdminTaskPaginationHandler は、タスクを直接置ける保存先を持つサーバーを返す。GetTask/RetryTask
 // は connection_id (= application id) の文字列一致しか見ないため、実在する Application/
 // ProvisioningConnection レコードは不要 (usecases/admin_test.go と同じ前提)。
-func newAdminTaskPaginationHandler(t *testing.T) (*echo.Echo, *provisioningmemory.ProvisioningTaskRepository) {
+func newAdminTaskPaginationHandler(t *testing.T) (*echo.Echo, provisioningports.ProvisioningTaskRepository) {
 	t.Helper()
-	taskRepo := provisioningmemory.NewProvisioningTaskRepository()
-	links := provisioningmemory.NewRemoteResourceLinkRepository()
-	server := newProvisioningServer(t, provisioning.Module{
-		ConnectionRepo: provisioningmemory.NewProvisioningConnectionRepository(taskRepo, links),
-		RemoteLinkRepo: links,
-		TaskRepo:       taskRepo,
-	})
-	return server.Echo, taskRepo
+	stores := provisioningStores(t)
+	if err := stores.ConnectionRepo.Register(t.Context(), &provisioningdomain.ProvisioningConnection{
+		ApplicationID: appOne, TenantID: tenancydomain.DefaultTenantID, Status: provisioningdomain.ConnectionActive,
+		BaseURL: "https://downstream.example/scim/v2",
+		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{
+			CredentialID: rows.ID("credential-1"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: time.Now().UTC(),
+		},
+		Scope:              provisioningdomain.ScopeAssignedOnly,
+		DeprovisionPolicy:  provisioningdomain.DeprovisionPolicy{OnUnassign: provisioningdomain.DeprovisionDeactivate, OnDelete: provisioningdomain.DeprovisionDeactivate},
+		RateLimitPerMinute: 60, MaxAttempts: 8, QuarantineAfterConsecutiveFailure: 10, Health: provisioningdomain.HealthOK,
+		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+	}, "secret"); err != nil {
+		t.Fatalf("register connection: %v", err)
+	}
+	return newProvisioningServer(t, stores).Echo, stores.TaskRepo
 }
 
 // defaultRealmPath は bare path を default テナントの正規ロケーション配下へ移す。
@@ -51,14 +60,14 @@ func adminTaskListRequest(e interface {
 	return response
 }
 
-func seedTask(t *testing.T, repo *provisioningmemory.ProvisioningTaskRepository, id string, now time.Time) {
+func seedTask(t *testing.T, repo provisioningports.ProvisioningTaskRepository, id string, now time.Time) {
 	t.Helper()
 	// SourceID を id ごとに変える: Save の idempotency key は
 	// (TenantID, ConnectionID, SourceType, SourceID, SourceVersion) なので、同一 SourceID/
 	// SourceVersion で複数件シードすると 2件目以降が無視される (IdempotencyKey 参照)。
 	if _, err := repo.Save(context.Background(), &provisioningdomain.ProvisioningTask{
-		ID: id, TenantID: tenancydomain.DefaultTenantID, ConnectionID: "app-1",
-		SourceType: provisioningdomain.SourceTypeUser, SourceID: id, SourceVersion: 1,
+		ID: rows.ID(id), TenantID: tenancydomain.DefaultTenantID, ConnectionID: appOne,
+		SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID(id), SourceVersion: 1,
 		Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
 		CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -84,7 +93,7 @@ func TestAdminTaskListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 		seedTask(t, repo, id, base.Add(time.Duration(i)*time.Minute))
 	}
 
-	resp := adminTaskListRequest(e, "/api/admin/v1/applications/app-1/provisioning/tasks?limit=2")
+	resp := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?limit=2")
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}
@@ -98,7 +107,7 @@ func TestAdminTaskListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newAdminTaskPaginationHandler(t)
 	seedTask(t, repo, "solo", time.Now().UTC())
 
-	resp := adminTaskListRequest(e, "/api/admin/v1/applications/app-1/provisioning/tasks?limit=200")
+	resp := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?limit=200")
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}
@@ -114,7 +123,7 @@ func TestAdminTaskListNextPageContinuesWithoutOverlap(t *testing.T) {
 		seedTask(t, repo, id, base.Add(time.Duration(i)*time.Minute))
 	}
 
-	first := adminTaskListRequest(e, "/api/admin/v1/applications/app-1/provisioning/tasks?limit=2")
+	first := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?limit=2")
 	link := first.Header().Get("Link")
 	if link == "" {
 		t.Fatal("expected a Link header on the first page")
@@ -151,27 +160,27 @@ func TestAdminTaskListFiltersBySourceType(t *testing.T) {
 	now := time.Now().UTC()
 	seedTask(t, repo, "user-task", now)
 	if _, err := repo.Save(context.Background(), &provisioningdomain.ProvisioningTask{
-		ID: "group-task", TenantID: tenancydomain.DefaultTenantID, ConnectionID: "app-1",
-		SourceType: provisioningdomain.SourceTypeGroup, SourceID: "group-1", SourceVersion: 1,
+		ID: rows.ID("group-task"), TenantID: tenancydomain.DefaultTenantID, ConnectionID: appOne,
+		SourceType: provisioningdomain.SourceTypeGroup, SourceID: rows.ID("group-1"), SourceVersion: 1,
 		Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending,
 		CreatedAt: now.Add(time.Minute), UpdatedAt: now.Add(time.Minute),
 	}); err != nil {
 		t.Fatalf("seed group task: %v", err)
 	}
 
-	resp := adminTaskListRequest(e, "/api/admin/v1/applications/app-1/provisioning/tasks?source_type=group")
+	resp := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?source_type=group")
 	if resp.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}
 	tasks := decodeTaskListBody(t, resp.Body.Bytes())
-	if len(tasks) != 1 || tasks[0]["id"] != "group-task" {
+	if len(tasks) != 1 || tasks[0]["id"] != rows.ID("group-task") {
 		t.Fatalf("unexpected source_type result: %+v", tasks)
 	}
 }
 
 func TestAdminTaskListRejectsInvalidCursor(t *testing.T) {
 	e, _ := newAdminTaskPaginationHandler(t)
-	resp := adminTaskListRequest(e, "/api/admin/v1/applications/app-1/provisioning/tasks?cursor=not-a-real-cursor")
+	resp := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?cursor=not-a-real-cursor")
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}
@@ -196,7 +205,7 @@ func TestAdminTaskListRejectsCursorFromAnotherTenant(t *testing.T) {
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)
 	}
-	resp := adminTaskListRequest(e, "/api/admin/v1/applications/app-1/provisioning/tasks?cursor="+foreignCursor)
+	resp := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?cursor="+foreignCursor)
 	if resp.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", resp.Code, resp.Body.String())
 	}

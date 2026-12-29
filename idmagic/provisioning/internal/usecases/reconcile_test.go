@@ -5,6 +5,8 @@ import (
 	"testing"
 	"time"
 
+	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
@@ -12,7 +14,6 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -36,7 +37,7 @@ func newReconcileFixture(t *testing.T, conn *provisioningdomain.ProvisioningConn
 	f := &reconcileFixture{
 		t: t, taskRepo: stores(t).TaskRepo,
 		linkRepo: stores(t).RemoteLinkRepo, userRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo,
-		assignmentRepo: application.NewPostgresModule(rows.Isolated(t), linkers).AssignmentRepo,
+		assignmentRepo: apps.Module(rows.Isolated(t)).AssignmentRepo,
 	}
 	f.connRepo = stores(t).ConnectionRepo
 	f.deps = provisioningusecases.ReconcileDeps{

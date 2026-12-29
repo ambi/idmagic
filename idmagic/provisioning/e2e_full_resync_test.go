@@ -9,11 +9,13 @@ import (
 	"testing"
 	"time"
 
+	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
-	"github.com/ambi/idmagic/idmagic/application"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	"github.com/ambi/idmagic/idmagic/provisioning"
@@ -29,18 +31,18 @@ func (r *lifecycleRun) startFullResyncOverHTTP() {
 	r.h.t.Helper()
 	now := time.Now().UTC()
 	_ = r.h.userRepo.Save(context.Background(), &userdomain.User{
-		ID: "resync-admin", TenantID: r.h.tenantID, PreferredUsername: "resync-admin", PasswordHash: "unused",
+		ID: rows.ID("resync-admin"), TenantID: r.h.tenantID, PreferredUsername: "resync-admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
 	e := echo.New()
 	e.HTTPErrorHandler = support.ErrorHandler(nil, nil)
 	r.module.Register(e.Group("", testing_tenant.ResolveDefault), support.Deps{Issuer: "http://idp.test", Emit: r.emit},
 		&support.Authenticator{Principals: idmanagement.Module{UserRepo: r.h.userRepo}.Principals(), Sessions: authentication.Module{AuthnResolver: authentication.DemoHeaderResolver{}}.SessionAuthentications()},
-		application.NewMemoryModule().AssignmentRepo, r.h.userRepo, r.h.groupRepo, provisioning.NewTargetClient)
+		apps.Module(rows.Isolated(r.h.t)).AssignmentRepo, r.h.userRepo, r.h.groupRepo, provisioning.NewTargetClient)
 
 	const csrf = "csrf-token"
 	req := httptest.NewRequest(http.MethodPost, "/api/admin/v1/applications/"+r.h.connectionID+"/provisioning/full-resync", http.NoBody)
-	req.Header.Set("X-Demo-Sub", "resync-admin")
+	req.Header.Set("X-Demo-Sub", rows.ID("resync-admin"))
 	req.Header.Set("Origin", "http://idp.test")
 	req.Header.Set("X-Csrf-Token", csrf)
 	req.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: csrf})
@@ -70,7 +72,7 @@ func TestE2E_FullResyncEmitsCompletedOnceAllTasksSettle(t *testing.T) {
 	// イベント同期を通らない User は下流と乖離している。
 	now := time.Now().UTC()
 	_ = h.userRepo.Save(context.Background(), &userdomain.User{
-		ID: "carol-resync", TenantID: h.tenantID, PreferredUsername: "carol-resync", PasswordHash: "unused",
+		ID: rows.ID("carol-resync"), TenantID: h.tenantID, PreferredUsername: "carol-resync", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
 	})
 	run.events = nil

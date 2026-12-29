@@ -11,12 +11,13 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
-	provisioningmemory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioninghttp "github.com/ambi/idmagic/idmagic/provisioning/internal/handlers_http"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
@@ -34,12 +35,12 @@ import (
 //spec:covers EX-PROVISIONING-002-01: 管理 API で接続を登録すると ProvisioningConnectionRegistered が発行され、接続テストで capabilities がキャッシュされる。
 func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 	now := time.Now().UTC()
-	users := idmanagement.NewMemoryModule().UserRepo
+	connections := provisioningStores(t).ConnectionRepo
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
-		ID: "admin", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
+		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	})
-	connections := provisioningmemory.NewProvisioningConnectionRepository(provisioningmemory.NewProvisioningTaskRepository(), provisioningmemory.NewRemoteResourceLinkRepository())
 	var events []spec.DomainEvent
 	e := echo.New()
 	e.HTTPErrorHandler = support.ErrorHandler(nil, nil)
@@ -56,7 +57,7 @@ func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 		},
 	})
 	request := adminRequester(t, e)
-	const base = "/api/admin/v1/applications/app-1/provisioning"
+	base := "/api/admin/v1/applications/" + appOne + "/provisioning"
 
 	if got := request(http.MethodPost, base, map[string]any{
 		"base_url":   "https://downstream.example/scim/v2",
@@ -67,7 +68,7 @@ func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 	if got := request(http.MethodPost, base+"/test", nil); got.Code != http.StatusOK {
 		t.Fatalf("test status=%d body=%s", got.Code, got.Body.String())
 	}
-	saved, _ := connections.Find(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "app-1")
+	saved, _ := connections.Find(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, appOne)
 	if saved == nil || saved.Capabilities == nil {
 		t.Fatalf("connection after test = %+v, want cached capabilities", saved)
 	}
@@ -76,7 +77,7 @@ func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 	}); got.Code != http.StatusOK {
 		t.Fatalf("rotate status=%d body=%s", got.Code, got.Body.String())
 	}
-	saved, _ = connections.Find(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, "app-1")
+	saved, _ = connections.Find(testing_tenant.Default(context.Background()), tenancydomain.DefaultTenantID, appOne)
 	if err := saved.Quarantine("too many failures", now); err != nil {
 		t.Fatal(err)
 	}
@@ -91,9 +92,9 @@ func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
 	}
 
 	want := []map[string]any{
-		{"type": "ProvisioningConnectionRegistered", "tenantId": tenancydomain.DefaultTenantID, "applicationId": "app-1"},
-		{"type": "ProvisioningCredentialRotated", "tenantId": tenancydomain.DefaultTenantID, "applicationId": "app-1", "credentialId": saved.Credential.CredentialID},
-		{"type": "ProvisioningConnectionQuarantineCleared", "tenantId": tenancydomain.DefaultTenantID, "applicationId": "app-1"},
+		{"type": "ProvisioningConnectionRegistered", "tenantId": tenancydomain.DefaultTenantID, "applicationId": appOne},
+		{"type": "ProvisioningCredentialRotated", "tenantId": tenancydomain.DefaultTenantID, "applicationId": appOne, "credentialId": saved.Credential.CredentialID},
+		{"type": "ProvisioningConnectionQuarantineCleared", "tenantId": tenancydomain.DefaultTenantID, "applicationId": appOne},
 	}
 	if len(events) != len(want) {
 		t.Fatalf("events = %d, want %d (%v)", len(events), len(want), eventTypes(events))
@@ -129,7 +130,7 @@ func adminRequester(t *testing.T, e *echo.Echo) func(method, path string, body a
 		}
 		req := httptest.NewRequest(method, path, bytes.NewReader(payload))
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("X-Demo-Sub", "admin")
+		req.Header.Set("X-Demo-Sub", rows.ID("admin"))
 		if method != http.MethodGet {
 			req.Header.Set("Origin", "http://idp.test")
 			req.Header.Set("X-Csrf-Token", csrf)
