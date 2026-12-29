@@ -33,7 +33,7 @@ TypeSpec の UI 宣言から `mise run generate-ui-pages` で生成する。手�
 | confirmTotp | ready | TOTP の登録を完了 | コードの確認成功 | IdMagic.Authentication.Operations.ConfirmTotpEnrollment | 登録済みの表示へ切り替える | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
 | cancelTotp | ready | 登録をキャンセル | 登録中 | UI 内の操作 | 未確定の設定キーを破棄する | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
 | removeTotp | ready | TOTP を解除 | 再認証と解除が成功 | IdMagic.Authentication.Operations.RemoveTotpFactor | 登録状態を更新する | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
-| registerPasskey | ready | パスキー登録 | ブラウザーの認証器で登録が成功 | IdMagic.Authentication.Operations.StartWebAuthnRegistration、IdMagic.Authentication.Operations.FinishWebAuthnRegistration | 再読込して一覧を更新する | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
+| registerPasskey | ready | パスキー登録 | 再認証と、ブラウザーの認証器での登録が成功 | IdMagic.Authentication.Operations.StartWebAuthnRegistration、IdMagic.Authentication.Operations.FinishWebAuthnRegistration | 再読込して一覧を更新する | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
 | removePasskey | ready | パスキー削除 | 再認証と削除が成功 | IdMagic.Authentication.Operations.RemoveWebAuthnCredential | 対象の資格情報を一覧から除く | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
 | recovery | ready | 回復コードを発行・再発行 | 再認証が成功 | IdMagic.Authentication.Operations.GenerateRecoveryCodes | 新しいコードを一度だけ表示し、旧コードを置き換える | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |
 | revokeRecovery | ready | 回復コードをすべて失効 | 再認証が成功 | IdMagic.Authentication.Operations.RevokeRecoveryCodes | 表示中のコードを消し、残数を更新する | [本人のセキュリティ設定](account-security.md) / ready | 対象の識別子と操作の入力値 |

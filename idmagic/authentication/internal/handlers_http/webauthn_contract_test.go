@@ -11,9 +11,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/fxamacker/cbor/v2"
 
+	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -64,8 +66,8 @@ func TestWebAuthnRegistrationHTTPContracts(t *testing.T) {
 func TestWebAuthnRegistrationRefusesAnAlreadyRegisteredCredentialID(t *testing.T) {
 	f := newAuthRefusalServer(t)
 	ctx := testing_tenant.Default(t.Context())
-	alice := f.seedSession(t, "webauthn-owner", tenancydomain.DefaultTenantID, authRefusalAlice)
-	bob := f.seedSession(t, "webauthn-claimant", tenancydomain.DefaultTenantID, authRefusalBob)
+	alice := f.seedSession(t, "webauthn-owner", tenancydomain.DefaultTenantID, authRefusalAlice, withFreshStepUp)
+	bob := f.seedSession(t, "webauthn-claimant", tenancydomain.DefaultTenantID, authRefusalBob, withFreshStepUp)
 
 	register := func(session string, id []byte, signCount uint32, label string) (*httptest.ResponseRecorder, string, string) {
 		start := authContractJSON(t, f.send(t, authRefusalRequest{method: http.MethodPost, path: "/api/account/v1/mfa/webauthn/register/start", sessionID: session, csrf: authRefusalCSRF}), http.StatusOK)
@@ -183,5 +185,34 @@ func TestWebAuthnRegistrationHTTPContractsRefuseCSRF(t *testing.T) {
 	stored, err := f.credentials.ListBySub(testing_tenant.Default(t.Context()), authRefusalAlice)
 	if err != nil || len(stored) != 0 || len(*f.events) != 0 || len(f.challenges.keys) != 0 {
 		t.Fatalf("refusal changed state: credentials=%v err=%v", stored, err)
+	}
+}
+
+// 盗んだセッションだけでは、攻撃者のパスキーを足せないことを固定する。
+//
+//verify:operation StartWebAuthnRegistration: ステップアップ認証の不足による 403 Problem Details
+//verify:operation FinishWebAuthnRegistration: ステップアップ認証の不足による 403 Problem Details
+//spec:covers REQ-AUTHENTICATION-038: ステップアップ認証を満たさない登録の開始と確定を拒否し、challenge も資格情報も作らないこと
+func TestWebAuthnRegistrationRequiresStepUp(t *testing.T) {
+	f := newAuthRefusalServer(t)
+	stale := f.seedSession(t, "webauthn-stale", tenancydomain.DefaultTenantID, authRefusalAlice, func(session *sessiondomain.LoginSession) {
+		session.AuthTime = time.Now().Add(-time.Hour).UTC().Unix()
+	})
+	fresh := f.seedSession(t, "webauthn-fresh", tenancydomain.DefaultTenantID, authRefusalAlice, withFreshStepUp)
+	const start, finish = "/api/account/v1/mfa/webauthn/register/start", "/api/account/v1/mfa/webauthn/register/finish"
+
+	authContractProblem(t, f.send(t, authRefusalRequest{method: http.MethodPost, path: start, sessionID: stale, csrf: authRefusalCSRF}), http.StatusForbidden, "step_up_required")
+	if len(f.challenges.keys) != 0 {
+		t.Errorf("challenges = %v, want none", f.challenges.keys)
+	}
+
+	options := authContractJSON(t, f.send(t, authRefusalRequest{method: http.MethodPost, path: start, sessionID: fresh, csrf: authRefusalCSRF}), http.StatusOK)
+	attestation, _, _ := authContractAttestation(t, options["publicKey"].(map[string]any)["challenge"].(string))
+	authContractProblem(t, f.send(t, authRefusalRequest{
+		method: http.MethodPost, path: finish, sessionID: stale, csrf: authRefusalCSRF, body: map[string]any{"attestation": attestation},
+	}), http.StatusForbidden, "step_up_required")
+	stored, err := f.credentials.ListBySub(testing_tenant.Default(t.Context()), authRefusalAlice)
+	if err != nil || len(stored) != 0 || len(*f.events) != 0 {
+		t.Errorf("credentials = %v, events = %v, err = %v, want none", stored, eventTypes(*f.events), err)
 	}
 }

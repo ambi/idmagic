@@ -44,9 +44,10 @@ func HandleStartWebAuthnRegistration(d httpdeps.Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
+	// 盗んだセッションで攻撃者の資格情報を足せないよう、解除と同じ再認証を求める (REQ-AUTHENTICATION-038)。
+	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return contract.RefuseAccount(c, err, r)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	creation, err := webauthnusecases.StartWebAuthnRegistration(c.Request().Context(), WebAuthnAccountDeps(d, c), sub)
 	switch {
@@ -63,9 +64,10 @@ func HandleFinishWebAuthnRegistration(d httpdeps.Deps, c *echo.Context) error {
 	if err := d.VerifyBrowserRequest(c); err != nil {
 		return err
 	}
-	sub, err := httpdeps.RequireAuthenticatedSub(d, c)
+	// 盗んだセッションで攻撃者の資格情報を足せないよう、解除と同じ再認証を求める (REQ-AUTHENTICATION-038)。
+	sub, err := httpdeps.RequireStepUpSub(d, c)
 	if err != nil {
-		return contract.RefuseAccount(c, err, r)
+		return httpdeps.RefuseWithoutStepUp(c, err, r)
 	}
 	var input webAuthnRegistrationFinishRequest
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {

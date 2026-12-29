@@ -715,6 +715,7 @@ union StartWebAuthnRegistrationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model StartWebAuthnRegistrationError403 {
@@ -723,13 +724,13 @@ model StartWebAuthnRegistrationError403 {
   @body body: StartWebAuthnRegistrationError403Body;
 }
 
-@doc("認証済みのユーザーが、WebAuthn またはパスキーの登録を開始する（セルフサービス）。PublicKeyCredentialCreationOptions を返し、チャレンジをサーバー側のセッションに結び付ける。まだ何も永続化しない。")
+@doc("認証済みのユーザーが、WebAuthn またはパスキーの登録を開始する（セルフサービス。ステップアップが必要）。PublicKeyCredentialCreationOptions を返し、チャレンジをサーバー側のセッションに結び付ける。まだ何も永続化しない。")
 @TypeSpec.OpenAPI.operationId("StartWebAuthnRegistration")
 @route("/api/account/v1/mfa/webauthn/register/start")
 @post
 op StartWebAuthnRegistration(
 
-): StartWebAuthnRegistrationSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartWebAuthnRegistrationError403 | WebAuthnUnavailable;
+): StartWebAuthnRegistrationSuccess_200 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | StartWebAuthnRegistrationError403 | WebAuthnUnavailable;
 
 union FinishWebAuthnRegistrationError400Body {
   IdMagic.Contract.InvalidRequestError,
@@ -747,6 +748,7 @@ union FinishWebAuthnRegistrationError403Body {
   IdMagic.Contract.CsrfFailedError,
   IdMagic.Contract.InvalidOriginError,
   IdMagic.Contract.AccessDeniedError,
+  IdMagic.Contract.StepUpRequiredError,
 }
 
 model FinishWebAuthnRegistrationError403 {
@@ -759,13 +761,13 @@ model FinishWebAuthnRegistrationSuccess_204 {
   @statusCode statusCode: 204;
 }
 
-@doc("アテステーションを検証し、WebAuthn の資格情報を永続化する（セルフサービス）。対象は `subject.id` に固定され、最初の資格情報で `User.mfa_enrolled` を true にする。RP ID、オリジン、チャレンジをすべて検証する。")
+@doc("アテステーションを検証し、WebAuthn の資格情報を永続化する（セルフサービス。ステップアップが必要）。対象は `subject.id` に固定され、最初の資格情報で `User.mfa_enrolled` を true にする。RP ID、オリジン、チャレンジをすべて検証する。")
 @TypeSpec.OpenAPI.operationId("FinishWebAuthnRegistration")
 @route("/api/account/v1/mfa/webauthn/register/finish")
 @post
 op FinishWebAuthnRegistration(
   @body body: IdMagic.Contract.WebAuthnRegistrationRequest
-): FinishWebAuthnRegistrationSuccess_204 | IdMagic.Contract.AuthenticationRequiredResponse | FinishWebAuthnRegistrationError400 | FinishWebAuthnRegistrationError403 | WebAuthnUnavailable;
+): FinishWebAuthnRegistrationSuccess_204 | IdMagic.Contract.StepUpAuthenticationRequiredResponse | FinishWebAuthnRegistrationError400 | FinishWebAuthnRegistrationError403 | WebAuthnUnavailable;
 
 union RemoveWebAuthnCredentialError400Body {
   IdMagic.Contract.InvalidRequestError,
