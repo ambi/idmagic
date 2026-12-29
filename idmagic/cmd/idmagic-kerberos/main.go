@@ -7,7 +7,6 @@ import (
 	"os"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
-	"github.com/ambi/idmagic/idmagic/idmanagement"
 )
 
 func main() {
@@ -17,9 +16,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "--check-file is required")
 		os.Exit(2)
 	}
-	users := idmanagement.NewMemoryModule().UserRepo
-	module := authentication.NewMemoryModule(users)
-	fingerprint, err := module.ConfigureNegotiate(*path, users)
+	fingerprint, err := authentication.CheckNegotiateConfiguration(*path)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

@@ -30,6 +30,24 @@ type Config struct {
 	DirectoryConnectorID string    `json:"directory_connector_id,omitempty"`
 }
 
+// ValidateConfigs は利用者を検索せず、テナントとサービスの割り当てを検査する。
+func ValidateConfigs(configs []Config) error {
+	tenants := make(map[string]bool, len(configs))
+	services := make(map[string]bool, len(configs))
+	for _, config := range configs {
+		if err := config.Validate(); err != nil {
+			return err
+		}
+		service := config.Realm + "\x00" + config.ServicePrincipal
+		if tenants[config.TenantID] || services[service] {
+			return fmt.Errorf("negotiate: duplicate tenant or service principal")
+		}
+		tenants[config.TenantID] = true
+		services[service] = true
+	}
+	return nil
+}
+
 func (c Config) Validate() error {
 	if c.TenantID == "" || strings.TrimSpace(c.TenantID) != c.TenantID ||
 		c.Realm == "" || strings.ContainsAny(c.Realm, " /@\t\r\n") ||

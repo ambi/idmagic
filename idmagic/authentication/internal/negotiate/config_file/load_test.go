@@ -2,9 +2,11 @@ package config_file_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/authentication"
 	"github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/config_file"
 	fixture "github.com/ambi/idmagic/idmagic/authentication/testing_kerberos"
 )
@@ -17,11 +19,14 @@ func TestTrustConfigurationValidatesFilesAndSecret(t *testing.T) {
 	if err != nil || len(secret) != 32 || len(fingerprint) != 64 || config.AttemptSecret != "" || len(config.Tenants) != 1 {
 		t.Fatalf("invalid configuration result: err=%v", err)
 	}
+	if actual, err := authentication.CheckNegotiateConfiguration(path); err != nil || actual != fingerprint {
+		t.Fatalf("standalone check returned fingerprint=%q err=%v", actual, err)
+	}
 	original, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"unknown", "secret", "spn", "keytab", "certificate", "trailing"} {
+	for _, name := range []string{"unknown", "secret", "spn", "keytab", "certificate", "trailing", "shared service"} {
 		t.Run(name, func(t *testing.T) {
 			var input map[string]any
 			if err := json.Unmarshal(original, &input); err != nil {
@@ -39,6 +44,10 @@ func TestTrustConfigurationValidatesFilesAndSecret(t *testing.T) {
 				tenant["keytab_file"] = path + ".missing"
 			case "certificate":
 				tenant["certificate_file"] = path
+			case "shared service":
+				other := maps.Clone(tenant)
+				other["tenant_id"] = "other"
+				input["tenants"] = []any{tenant, other}
 			}
 			data, err := json.Marshal(input)
 			if err != nil {
@@ -50,7 +59,7 @@ func TestTrustConfigurationValidatesFilesAndSecret(t *testing.T) {
 			if err := os.WriteFile(path, data, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if _, _, _, err := config_file.Load(path); err == nil {
+			if _, err := authentication.CheckNegotiateConfiguration(path); err == nil {
 				t.Fatal("invalid trust accepted")
 			}
 		})

@@ -11,6 +11,12 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
+// CheckNegotiateConfiguration は信頼設定と参照先のファイルを検査し、設定の fingerprint を返す。
+func CheckNegotiateConfiguration(path string) (string, error) {
+	_, _, fingerprint, err := config_file.Load(path)
+	return fingerprint, err
+}
+
 // ConfigureNegotiate は起動時だけに呼び、管理者が配備した信頼設定を読み込む。
 // 返す fingerprint は配備の監査用であり、鍵と principal の内容をログへ出さない。
 func (m *Module) ConfigureNegotiate(path string, users userports.UserRepository, directoryUser ...func(context.Context, string, string, string) (string, error)) (fingerprint string, err error) {

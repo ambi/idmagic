@@ -39,10 +39,10 @@ func Load(path string) (Configuration, []byte, string, error) {
 		return Configuration{}, nil, "", fmt.Errorf("negotiate: attempt_secret must be at least 32 random bytes in base64")
 	}
 	config.AttemptSecret = ""
+	if err := negotiatedomain.ValidateConfigs(config.Tenants); err != nil {
+		return Configuration{}, nil, "", err
+	}
 	for _, tenant := range config.Tenants {
-		if err := tenant.Validate(); err != nil {
-			return Configuration{}, nil, "", err
-		}
 		if err := protocol_kerberos.CheckFiles(tenant); err != nil {
 			return Configuration{}, nil, "", err
 		}
