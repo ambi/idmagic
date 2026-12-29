@@ -266,7 +266,7 @@ System の実装パスは責務表で組み立て地点として宣言する。
 | WorkloadIdentity | `internal` | `idmagic/workloadidentity/domain` |
 | Authentication | `internal` | `idmagic/authentication/domain`, `idmagic/authentication/mfa/domain`, `idmagic/authentication/password/domain`, `idmagic/authentication/password/ports`, `idmagic/authentication/recovery/domain`, `idmagic/authentication/recovery/ports`, `idmagic/authentication/session/domain`, `idmagic/authentication/session/ports`, `idmagic/authentication/signin/ports`, `idmagic/authentication/testing_federation`, `idmagic/authentication/testing_kerberos`, `idmagic/authentication/totp/domain`, `idmagic/authentication/totp/ports`, `idmagic/authentication/trusteddevice/domain`, `idmagic/authentication/trusteddevice/ports`, `idmagic/authentication/webauthn/domain`, `idmagic/authentication/webauthn/ports` |
 | AccessControl | `internal` | `idmagic/accesscontrol/ports` |
-| Application | `internal` | `idmagic/application/domain`, `idmagic/application/ports`, `idmagic/application/usecases` |
+| Application | `internal` | `idmagic/application/domain`, `idmagic/application/ports`, `idmagic/application/testing_applications`, `idmagic/application/usecases` |
 | SignInPolicy | `internal` | `idmagic/signinpolicy/domain`, `idmagic/signinpolicy/ports`, `idmagic/signinpolicy/usecases` |
 | ApplicationCatalog | `internal` | なし |
 | ClaimMapping | `internal` | `idmagic/claimmapping/domain`, `idmagic/claimmapping/ports` |

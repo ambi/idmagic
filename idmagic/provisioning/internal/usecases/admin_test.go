@@ -17,6 +17,7 @@ import (
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
 )
 
+//nolint:contextcheck,nolintlint // テストの文脈で準備するので、呼び出し側の文脈は引き継がない。
 func newAdminDeps(t *testing.T) (provisioningusecases.AdminDeps, provisioningports.ProvisioningConnectionRepository, provisioningports.ProvisioningTaskRepository) {
 	t.Helper()
 	taskRepo := stores(t).TaskRepo
@@ -321,7 +322,7 @@ func TestStartFullResync_CoversTheGroupsPushGroupsTargets(t *testing.T) {
 	// 明示指定は一覧の引き当てを要さないので、GroupRepo が無くても再同期できる。
 	setup := func(t *testing.T, flags provisioningdomain.ProvisioningFeatureFlags, push *provisioningdomain.GroupPushConfig) (provisioningusecases.AdminDeps, provisioningports.ProvisioningTaskRepository) {
 		t.Helper()
-		deps, connRepo, taskRepo := newAdminDeps(t) //nolint:contextcheck // テストの後始末は、テストの文脈が取り消された後に動く。
+		deps, connRepo, taskRepo := newAdminDeps(t)
 		conn := &provisioningdomain.ProvisioningConnection{
 			ApplicationID: rows.ID("app-1"), TenantID: rows.ID("tenant-a"), Status: provisioningdomain.ConnectionActive,
 			BaseURL:      "https://downstream.example.com/scim/v2",

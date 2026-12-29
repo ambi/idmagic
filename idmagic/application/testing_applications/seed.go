@@ -2,23 +2,25 @@
 package testing_applications
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/application"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
-	"github.com/ambi/idmagic/idmagic/oauth2"
-	"github.com/ambi/idmagic/idmagic/saml"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
+	"github.com/jackc/pgx/v5"
 )
 
-// Module は、本番と同じ連携方式の結び付けを持つ Application の PostgreSQL の組み立てを返す。
+// Module は、weblink アプリケーションと割り当てを扱う Application の PostgreSQL の組み立てを返す。
+// 連携方式の結び付けは何もしないので、連携方式を持つアプリケーションの保存には使えない。
+// 本物の結び付けを渡すと、Application と各連携方式のモジュールが循環して依存する。
 func Module(db sharedpg.DB) application.Module {
+	unused := func(context.Context, pgx.Tx, string, string, string) error { return nil }
 	return application.NewPostgresModule(db, application.ProtocolLinkers{
-		OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
-		PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
+		OIDC: unused, SAML: unused, WsFed: unused,
+		PrepareWsFedDeletion: func(context.Context, pgx.Tx, string, string) error { return nil },
 	})
 }
 
