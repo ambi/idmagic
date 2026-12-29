@@ -11,17 +11,18 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
 )
 
-func lookupTo(addrs ...string) func(context.Context, string) ([]netip.Addr, error) {
-	return func(context.Context, string) ([]netip.Addr, error) {
+func resolvingTo(addrs ...string) safehttp.Destinations {
+	return safehttp.Destinations{Lookup: func(context.Context, string) ([]netip.Addr, error) {
 		out := make([]netip.Addr, len(addrs))
 		for i, addr := range addrs {
 			out[i] = netip.MustParseAddr(addr)
 		}
 		return out, nil
-	}
+	}}
 }
 
 //spec:covers REQ-SHAREDSIGNALS-017: 解決先に一つでも非公開があれば接続しない。
@@ -33,7 +34,7 @@ func TestPusherRefusesNonPublicResolution(t *testing.T) {
 	port := server.URL[strings.LastIndex(server.URL, ":"):]
 	for name, addrs := range map[string][]string{"loopback": {"127.0.0.1"}, "mixed": {"8.8.8.8", "127.0.0.1"}, "metadata": {"169.254.169.254"}, "cgnat": {"100.100.1.1"}} {
 		t.Run(name, func(t *testing.T) {
-			p := newPusher(lookupTo(addrs...))
+			p := newPusher(resolvingTo(addrs...))
 			err := p.Push(t.Context(), "https://hooks.example.com"+port+"/in", "", "set")
 			if !errors.Is(err, errNonPublicDestination) {
 				t.Fatalf("Push = %v", err)
@@ -53,7 +54,7 @@ func TestProductionClientRefusesBypasses(t *testing.T) {
 	for _, variable := range []string{"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"} {
 		t.Setenv(variable, "")
 	}
-	p := newPusher(lookupTo("8.8.8.8"))
+	p := newPusher(resolvingTo("8.8.8.8"))
 	transport := p.Client.Transport.(*http.Transport)
 	if transport.Proxy != nil || !transport.DisableKeepAlives {
 		t.Fatalf("proxy set=%v keepalives disabled=%v", transport.Proxy != nil, transport.DisableKeepAlives)
@@ -93,7 +94,7 @@ func TestPusherConnectsThroughTheConfiguredProxy(t *testing.T) {
 	t.Setenv("NO_PROXY", "")
 	t.Setenv("no_proxy", "")
 
-	p := newPusher(lookupTo("8.8.8.8"))
+	p := newPusher(resolvingTo("8.8.8.8"))
 	// The tunnel is closed by the test proxy, so the push fails; what
 	// matters is that the delivery was handed to the proxy for the
 	// checked destination.
@@ -115,7 +116,7 @@ func TestPusherRejectsPrivateDestinationBeforeTheProxy(t *testing.T) {
 	t.Setenv("NO_PROXY", "")
 	t.Setenv("no_proxy", "")
 
-	p := newPusher(lookupTo("127.0.0.1"))
+	p := newPusher(resolvingTo("127.0.0.1"))
 	if err := p.Push(t.Context(), "https://hooks.example.com/in", "", "set"); !errors.Is(err, errNonPublicDestination) {
 		t.Fatalf("Push = %v, want errNonPublicDestination", err)
 	}
@@ -125,7 +126,7 @@ func TestPusherRejectsPrivateDestinationBeforeTheProxy(t *testing.T) {
 }
 
 func TestTransportErrorDoesNotLeakAddress(t *testing.T) {
-	p := newPusher(lookupTo("8.8.8.8"))
+	p := newPusher(resolvingTo("8.8.8.8"))
 	p.Client.Transport.(*http.Transport).DialContext = func(context.Context, string, string) (netConn, error) {
 		return nil, errors.New("dial tcp 10.0.0.1:443: refused")
 	}

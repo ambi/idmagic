@@ -2,49 +2,12 @@ package safehttp
 
 import (
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 	"time"
 )
-
-func mustParseIP(t *testing.T, s string) net.IP {
-	t.Helper()
-	ip := net.ParseIP(s)
-	if ip == nil {
-		t.Fatalf("invalid test IP literal %q", s)
-	}
-	return ip
-}
-
-func TestIsPublicIPRejectsInternalRanges(t *testing.T) {
-	for _, host := range []string{"127.0.0.1", "::1", "10.0.0.1", "169.254.169.254", "192.168.1.1", "100.64.0.1", "0.0.0.0"} {
-		if IsPublicIP(mustParseIP(t, host)) {
-			t.Errorf("%s accepted, want rejected", host)
-		}
-	}
-}
-
-func TestIsPublicIPAcceptsPublicAddresses(t *testing.T) {
-	for _, host := range []string{"8.8.8.8", "1.1.1.1"} {
-		if !IsPublicIP(mustParseIP(t, host)) {
-			t.Errorf("%s rejected, want accepted", host)
-		}
-	}
-}
-
-func TestIsPublicIPRejectsEntireCGNATRange(t *testing.T) {
-	for _, host := range []string{"100.64.0.0", "100.127.255.255"} {
-		if IsPublicIP(mustParseIP(t, host)) {
-			t.Errorf("%s accepted, want rejected as CGNAT", host)
-		}
-	}
-	if !IsPublicIP(mustParseIP(t, "100.128.0.1")) {
-		t.Error("100.128.0.1 rejected, want accepted outside CGNAT range")
-	}
-}
 
 //spec:covers REQ-SYSTEM-038: プロキシの設定がなければ検査済みの直接接続だけを使う。
 func TestNewClientWithoutProxyEnvironmentStaysDirect(t *testing.T) {
@@ -136,11 +99,5 @@ func TestNewClientFailsTheRequestOnAnUnusableProxy(t *testing.T) {
 	client := NewClient(Config{})
 	if _, err := client.Get("http://93.184.216.34/"); err == nil {
 		t.Fatal("request with an unusable proxy configuration succeeded, want failure")
-	}
-}
-
-func TestSafeIPsRejectsNonPublicIPLiteralHost(t *testing.T) {
-	if _, err := SafeIPs(t.Context(), nil, "127.0.0.1"); err == nil {
-		t.Fatal("expected error for loopback IP literal host")
 	}
 }

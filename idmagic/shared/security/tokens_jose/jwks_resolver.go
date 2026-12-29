@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"sync"
@@ -23,16 +22,15 @@ type cachedJWKS struct {
 }
 
 type JWKResolver struct {
-	mu       sync.Mutex
-	cache    map[string]cachedJWKS
-	resolver *net.Resolver
-	client   *http.Client
+	mu     sync.Mutex
+	cache  map[string]cachedJWKS
+	client *http.Client
 	// now は再利用の期限の時計。nil なら time.Now を使う。
 	now func() time.Time
 }
 
 func NewJWKResolver() *JWKResolver {
-	r := &JWKResolver{cache: map[string]cachedJWKS{}, resolver: net.DefaultResolver}
+	r := &JWKResolver{cache: map[string]cachedJWKS{}}
 	r.client = safehttp.NewClient(safehttp.Config{
 		DialTimeout:    2 * time.Second,
 		TLSTimeout:     2 * time.Second,
@@ -144,7 +142,7 @@ func (r *JWKResolver) fetchDocument(
 		return nil, err
 	}
 	parsed, _ := url.Parse(raw)
-	if _, err := r.safeIPs(ctx, parsed.Hostname()); err != nil {
+	if _, err := (safehttp.Destinations{}).Resolve(ctx, parsed.Hostname()); err != nil {
 		return nil, err
 	}
 	cacheKey := cacheKeyPrefix + raw
@@ -202,11 +200,4 @@ func (r *JWKResolver) clock() time.Time {
 		return r.now()
 	}
 	return time.Now()
-}
-
-// safeIPs delegates to safehttp.SafeIPs; kept as a method (rather than
-// calling safehttp directly at call sites) so existing tests and the
-// pre-fetch check in fetch() don't need to know about the shared resolver.
-func (r *JWKResolver) safeIPs(ctx context.Context, host string) ([]net.IP, error) {
-	return safehttp.SafeIPs(ctx, r.resolver, host)
 }

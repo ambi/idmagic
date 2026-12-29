@@ -29,7 +29,7 @@ func replayedJWKS(t *testing.T, file, jwksPath string) []map[string]any {
 	}
 	server := testing_httprecord.Replay{}.Serve(t, rec.Exchange(t, "jwks"))
 	r := &JWKResolver{cache: map[string]cachedJWKS{}, client: testing_httprecord.RoutedClient(server)}
-	uri := "https://192.0.2.1" + jwksPath
+	uri := "https://93.184.216.34" + jwksPath
 	keys, err := r.ResolveJWKSSource(t.Context(), &uri, nil)
 	if err != nil {
 		t.Fatalf("ResolveJWKSSource: %v", err)

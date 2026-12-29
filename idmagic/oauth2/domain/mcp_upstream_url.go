@@ -22,7 +22,7 @@ func ValidateMcpUpstreamURL(raw string) error {
 	if err != nil || u.Scheme != "https" {
 		return errMcpUpstreamURL
 	}
-	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !safehttp.IsPublicIP(ip.AsSlice()) {
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil && !safehttp.IsPublicAddress(ip) {
 		return errors.New("upstream_url must not use a non-public IP address")
 	}
 	return validateUnambiguousURL(u)

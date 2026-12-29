@@ -31,7 +31,7 @@ func TestParseExecutionTargetRefusesAmbiguousURLs(t *testing.T) {
 		"https://api.example.com/a/../b", "https://api.example.com/./b", "https://api.example.com/a%2Fb",
 		"https://api.example.com/a%2fb", "https://api.example.com/a%5cb", "https://api.example.com/a\\b",
 		"https://api.example.com/%2e%2e/b", "https://127.0.0.1/a", "https://[::1]/a", "https://10.0.0.1/a",
-		"https://169.254.169.254/latest", "https://localhost/a",
+		"https://169.254.169.254/latest", "https://localhost/a", "https://100.64.0.1/a", "https://[64:ff9b::a9fe:a9fe]/a",
 	} {
 		if _, err := ParseExecutionTarget(raw); err == nil {
 			t.Errorf("%q was accepted", raw)

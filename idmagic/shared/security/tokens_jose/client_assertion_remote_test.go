@@ -39,7 +39,7 @@ func TestClientAssertionUsesRemoteJWKSAndExpiresCachedKeys(t *testing.T) {
 		}
 	}))
 	t.Cleanup(host.Close)
-	const uri = "https://192.0.2.1/keys"
+	const uri = "https://93.184.216.34/keys"
 	resolver := newStubResolver(func(req *http.Request) (*http.Response, error) {
 		if req.URL.String() != uri {
 			t.Errorf("JWKS の要求先=%s", req.URL)

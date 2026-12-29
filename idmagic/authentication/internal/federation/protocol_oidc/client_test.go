@@ -308,3 +308,16 @@ func TestRefreshDiscoveryRequiresAnExactIssuerAndHTTPSAuthorities(t *testing.T) 
 		t.Fatalf("the accepted document returned the wrong candidate: %+v", connection)
 	}
 }
+
+//spec:covers REQ-SYSTEM-042: 上流の URL に内部の IP アドレスを直接書いた場合も、接続時と同じ定義で拒否する。
+func TestValidateRemoteURLUsesTheSharedAddressRule(t *testing.T) {
+	t.Parallel()
+	for host, accepted := range map[string]bool{
+		"idp.example.com": true, "93.184.216.34": true, "10.0.0.1": false, "100.64.0.1": false,
+		"[::ffff:10.0.0.1]": false, "[64:ff9b::a9fe:a9fe]": false, "240.0.0.1": false,
+	} {
+		if err := validateRemoteURL("https://" + host + "/"); (err == nil) != accepted {
+			t.Errorf("%s: err = %v, want accepted %v", host, err, accepted)
+		}
+	}
+}

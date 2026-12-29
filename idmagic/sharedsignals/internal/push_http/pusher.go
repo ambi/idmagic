@@ -7,14 +7,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"strings"
 	"time"
-
-	"golang.org/x/net/http/httpproxy"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
@@ -26,9 +22,8 @@ import (
 var errNonPublicDestination = errors.New("delivery_endpoint does not resolve to a public address")
 
 // HTTPSecurityEventPusher POSTs the SET's compact serialization to the
-// receiver's delivery_endpoint. 接続のたびに解決先を検査し、検査したアドレスへだけ接続する
-// (REQ-SHAREDSIGNALS-017)。運用者の転送プロキシは検査済みの宛先に限って使う
-// (REQ-SYSTEM-038)。接続の再利用は次の要求の解決先を検査しないので使わない。
+// receiver's delivery_endpoint. 接続のたびに safehttp が解決先を検査し、検査したアドレスへだけ接続する
+// (REQ-SHAREDSIGNALS-017)。接続の再利用は次の要求の解決先を検査しないので使わない。
 // リダイレクトには従わない。
 type HTTPSecurityEventPusher struct {
 	// Client is exported so tests can inject httptest.Server.Client()
@@ -36,92 +31,32 @@ type HTTPSecurityEventPusher struct {
 	// test servers (idmagic/provisioning/client_scim.Client.HTTPClient
 	// precedent). NewHTTPSecurityEventPusher sets it to the SSRF-safe
 	// client; production code should always go through that constructor.
-	Client      *http.Client
-	lookup      func(ctx context.Context, host string) ([]netip.Addr, error)
-	isProxyDial func(address string) bool
+	Client       *http.Client
+	destinations safehttp.Destinations
 }
 
 // NewHTTPSecurityEventPusher builds the production pusher.
 func NewHTTPSecurityEventPusher() *HTTPSecurityEventPusher {
-	p := newPusher(func(ctx context.Context, host string) ([]netip.Addr, error) {
-		return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	})
+	p := newPusher(safehttp.Destinations{})
 	p.Client.Transport = tracing.Transport("security_event_receiver", p.Client.Transport)
 	return p
 }
 
-func newPusher(lookup func(ctx context.Context, host string) ([]netip.Addr, error)) *HTTPSecurityEventPusher {
-	p := &HTTPSecurityEventPusher{lookup: lookup}
-	proxy, isProxyDial := safehttp.ProxyFunc(httpproxy.FromEnvironment(), func(ctx context.Context, host string) error {
-		_, err := p.safeAddrs(ctx, host)
-		return err
+func newPusher(destinations safehttp.Destinations) *HTTPSecurityEventPusher {
+	transport := safehttp.NewTransport(safehttp.Config{
+		DialTimeout: 3 * time.Second, TLSTimeout: 3 * time.Second, Destinations: destinations,
 	})
-	p.isProxyDial = isProxyDial
-	p.Client = &http.Client{
-		Transport: &http.Transport{
-			Proxy:               proxy,
-			DialContext:         p.dial,
-			TLSHandshakeTimeout: 3 * time.Second,
-			DisableKeepAlives:   true,
-		},
-		Timeout: 10 * time.Second,
+	transport.DisableKeepAlives = true
+	return &HTTPSecurityEventPusher{destinations: destinations, Client: &http.Client{
+		Transport: transport,
+		Timeout:   10 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
-	}
-	return p
+	}}
 }
 
 var _ ssports.SecurityEventPusher = (*HTTPSecurityEventPusher)(nil)
-
-func (p *HTTPSecurityEventPusher) dial(ctx context.Context, network, address string) (net.Conn, error) {
-	host, port, err := net.SplitHostPort(address)
-	if err != nil {
-		return nil, err
-	}
-	dialer := &net.Dialer{Timeout: 3 * time.Second}
-	if p.isProxyDial != nil && p.isProxyDial(address) {
-		// The dial reaches the configured proxy itself; the destination
-		// check already ran when the proxy was selected.
-		return dialer.DialContext(ctx, network, address)
-	}
-	addrs, err := p.safeAddrs(ctx, host)
-	if err != nil {
-		return nil, err
-	}
-	var lastErr error
-	for _, addr := range addrs {
-		conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(addr.String(), port))
-		if err == nil {
-			return conn, nil
-		}
-		lastErr = err
-	}
-	return nil, lastErr
-}
-
-// safeAddrs は解決先を返す。一つでも非公開なら拒否し、公開と非公開を混ぜた応答で検査を抜けさせない。
-func (p *HTTPSecurityEventPusher) safeAddrs(ctx context.Context, host string) ([]netip.Addr, error) {
-	if addr, err := netip.ParseAddr(host); err == nil {
-		if !ssdomain.IsPublicAddress(addr) {
-			return nil, errNonPublicDestination
-		}
-		return []netip.Addr{addr}, nil
-	}
-	addrs, err := p.lookup(ctx, host)
-	if err != nil {
-		return nil, errors.New("delivery_endpoint could not be resolved")
-	}
-	if len(addrs) == 0 {
-		return nil, errNonPublicDestination
-	}
-	for _, addr := range addrs {
-		if !ssdomain.IsPublicAddress(addr) {
-			return nil, errNonPublicDestination
-		}
-	}
-	return addrs, nil
-}
 
 // CheckDestination は配送先の字句と解決先を検査する。登録時に使う。
 func (p *HTTPSecurityEventPusher) CheckDestination(ctx context.Context, endpoint string) error {
@@ -132,8 +67,12 @@ func (p *HTTPSecurityEventPusher) CheckDestination(ctx context.Context, endpoint
 	if err != nil {
 		return ssdomain.ErrDeliveryEndpointNotAllowed
 	}
-	if _, err := p.safeAddrs(ctx, parsed.Hostname()); err != nil {
-		return fmt.Errorf("%w: %s", ssdomain.ErrDeliveryEndpointNotAllowed, err.Error())
+	if _, err := p.destinations.Resolve(ctx, parsed.Hostname()); err != nil {
+		reason := "delivery_endpoint could not be resolved"
+		if errors.Is(err, safehttp.ErrAddressNotAllowed) {
+			reason = errNonPublicDestination.Error()
+		}
+		return fmt.Errorf("%w: %s", ssdomain.ErrDeliveryEndpointNotAllowed, reason)
 	}
 	return nil
 }
@@ -170,7 +109,7 @@ func (p *HTTPSecurityEventPusher) Push(ctx context.Context, endpoint, authorizat
 }
 
 func sanitizeTransportError(err error) error {
-	if errors.Is(err, errNonPublicDestination) {
+	if errors.Is(err, safehttp.ErrAddressNotAllowed) {
 		return errNonPublicDestination
 	}
 	var timeout interface{ Timeout() bool }

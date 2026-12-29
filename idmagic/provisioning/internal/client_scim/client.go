@@ -24,7 +24,7 @@ var _ provisioningports.ProvisioningTargetClient = (*Client)(nil)
 // to a downstream SCIM service provider (docs/modules/provisioning/ §配送・信頼性).
 // HTTPClient is injectable so tests can point it at an httptest.Server without
 // the SSRF-safe dialer NewClient builds for production use (mirrors
-// idmagic/shared/security/tokens_jose.JWKResolver's ValidateJWKSURI/safeIPs split).
+// idmagic/shared/security/tokens_jose.JWKResolver's ValidateJWKSURI/Destinations split).
 type Client struct {
 	HTTPClient *http.Client
 	BaseURL    string
