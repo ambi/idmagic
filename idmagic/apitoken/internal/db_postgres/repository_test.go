@@ -2,6 +2,7 @@ package db_postgres
 
 import (
 	"context"
+	"slices"
 	"testing"
 	"time"
 
@@ -46,7 +47,9 @@ func TestRepositoryRoundTripScopesAndTenantRevoke(t *testing.T) {
 	token := &apitokendomain.ApiToken{
 		ID: newUUID(t), TenantID: tenant.ID, UserID: userID, JTI: "jti-" + newUUID(t),
 		ClientID: "idmagic-api-token", Audience: "https://idp.test/realms/" + tenant.Realm,
-		Scopes:      apitokendomain.Scopes{apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite},
+		Scopes: apitokendomain.Scopes{
+			apitokendomain.ScopeScimUsersRead, apitokendomain.ScopeScimUsersWrite, apitokendomain.ScopeAgentObservationsImport,
+		},
 		Description: "SCIM", CreatedAt: now, ExpiresAt: &expiresAt,
 	}
 	repository := &Repository{Pool: db}
@@ -54,7 +57,7 @@ func TestRepositoryRoundTripScopesAndTenantRevoke(t *testing.T) {
 		t.Fatal(err)
 	}
 	found, err := repository.FindByJTI(ctx, tenant.ID, token.JTI)
-	if err != nil || found == nil || found.ID != token.ID || !found.Scopes.Has(apitokendomain.ScopeScimUsersWrite) {
+	if err != nil || found == nil || found.ID != token.ID || !slices.Equal(found.Scopes, token.Scopes) {
 		t.Fatalf("found = %+v, err = %v", found, err)
 	}
 	listed, err := repository.List(ctx, tenant.ID)
