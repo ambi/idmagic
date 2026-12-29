@@ -11,8 +11,9 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
-	memory "github.com/ambi/idmagic/idmagic/provisioning/internal/db_memory"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
@@ -20,8 +21,9 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
-func newJobHandlerDeps(client *fakeTargetClient, attrSource *fakeAttributeSource) (provisioningusecases.JobHandlerDeps, *memory.ProvisioningConnectionRepository, *memory.ProvisioningTaskRepository) {
-	executeTaskDeps, connRepo, taskRepo, _ := newExecuteTaskDeps(client, attrSource)
+func newJobHandlerDeps(t *testing.T, client *fakeTargetClient, attrSource *fakeAttributeSource) (provisioningusecases.JobHandlerDeps, provisioningports.ProvisioningConnectionRepository, provisioningports.ProvisioningTaskRepository) {
+	t.Helper()
+	executeTaskDeps, connRepo, taskRepo, _ := newExecuteTaskDeps(t, client, attrSource)
 	return provisioningusecases.JobHandlerDeps{
 		ExecuteTaskDeps: executeTaskDeps,
 		ConnectionRepo:  connRepo,
@@ -38,15 +40,15 @@ func newTestJob(t *testing.T, taskID string, attempts int) *jobsdomain.Job {
 	if err != nil {
 		t.Fatalf("json.Marshal() error = %v", err)
 	}
-	return &jobsdomain.Job{ID: "job-1", TenantID: testTenantID, Kind: provisioningusecases.KindProvisioningTask, Params: params, Attempts: attempts, MaxAttempts: testJobMaxAttempts}
+	return &jobsdomain.Job{ID: rows.ID("job-1"), TenantID: testTenantID, Kind: provisioningusecases.KindProvisioningTask, Params: params, Attempts: attempts, MaxAttempts: testJobMaxAttempts}
 }
 
 func TestProvisioningTaskHandler_SuccessReturnsNilAndResetsFailureCount(t *testing.T) {
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
-	conn, _ := connRepo.Find(context.Background(), testTenantID, "app-1")
+	conn, _ := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 	conn.ConsecutiveFailureCount = 3
 	_ = connRepo.Update(context.Background(), conn, nil)
 
@@ -55,7 +57,7 @@ func TestProvisioningTaskHandler_SuccessReturnsNilAndResetsFailureCount(t *testi
 	if err != nil {
 		t.Fatalf("handler() error = %v", err)
 	}
-	got, _ := connRepo.Find(context.Background(), testTenantID, "app-1")
+	got, _ := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 	if got.ConsecutiveFailureCount != 0 {
 		t.Errorf("ConsecutiveFailureCount = %d, want 0 after success", got.ConsecutiveFailureCount)
 	}
@@ -64,7 +66,7 @@ func TestProvisioningTaskHandler_SuccessReturnsNilAndResetsFailureCount(t *testi
 func TestProvisioningTaskHandler_NonTerminalFailureLeavesTaskInFlight(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: someRetryableErr()}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 
 	handler := provisioningusecases.ProvisioningTaskHandler(deps)
@@ -81,7 +83,7 @@ func TestProvisioningTaskHandler_NonTerminalFailureLeavesTaskInFlight(t *testing
 func TestProvisioningTaskHandler_TerminalFailureMarksDeadLetter(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: someRetryableErr()}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 
 	handler := provisioningusecases.ProvisioningTaskHandler(deps)
@@ -98,8 +100,8 @@ func TestProvisioningTaskHandler_TerminalFailureMarksDeadLetter(t *testing.T) {
 func TestProvisioningTaskHandler_QuarantinesConnectionAfterConsecutiveFailureThreshold(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: someRetryableErr()}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
-	conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
+	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	conn.QuarantineAfterConsecutiveFailure = 2
 	if err := connRepo.Register(context.Background(), conn, "secret"); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -108,7 +110,7 @@ func TestProvisioningTaskHandler_QuarantinesConnectionAfterConsecutiveFailureThr
 
 	for i := range 2 {
 		d := &provisioningdomain.ProvisioningTask{
-			ID: idFor(i), TenantID: testTenantID, ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
+			ID: idFor(i), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
 			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
 		if _, err := taskRepo.Save(context.Background(), d); err != nil {
@@ -118,7 +120,7 @@ func TestProvisioningTaskHandler_QuarantinesConnectionAfterConsecutiveFailureThr
 			t.Fatal("handler() should return the downstream error")
 		}
 	}
-	got, err := connRepo.Find(context.Background(), testTenantID, "app-1")
+	got, err := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 	if err != nil {
 		t.Fatalf("Find() error = %v", err)
 	}
@@ -138,12 +140,12 @@ func (n *recordingNotifier) Notify(_ context.Context, notification notificationp
 }
 
 // failTerminally は接続 app-1 のプロビジョニングタスクを count 回、最終試行で失敗させる。
-func failTerminally(t *testing.T, deps provisioningusecases.JobHandlerDeps, taskRepo *memory.ProvisioningTaskRepository, count int) {
+func failTerminally(t *testing.T, deps provisioningusecases.JobHandlerDeps, taskRepo provisioningports.ProvisioningTaskRepository, count int) {
 	t.Helper()
 	handler := provisioningusecases.ProvisioningTaskHandler(deps)
 	for i := range count {
 		task := &provisioningdomain.ProvisioningTask{
-			ID: idFor(i), TenantID: testTenantID, ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
+			ID: idFor(i), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
 			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
 		if _, err := taskRepo.Save(context.Background(), task); err != nil {
@@ -159,12 +161,12 @@ func failTerminally(t *testing.T, deps provisioningusecases.JobHandlerDeps, task
 func TestProvisioningTaskHandler_QuarantineNotifiesTheNotificationEmailOnce(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: someRetryableErr()}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	notifier := &recordingNotifier{}
 	deps.Notifier = notifier
 	quarantinedAt := time.Date(2026, 9, 26, 3, 4, 59, 0, time.UTC)
 	deps.Now = func() time.Time { return quarantinedAt }
-	conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	conn.QuarantineAfterConsecutiveFailure = 2
 	conn.NotificationEmail = new("provisioning-alerts@example.test")
 	if err := connRepo.Register(context.Background(), conn, "secret"); err != nil {
@@ -173,8 +175,8 @@ func TestProvisioningTaskHandler_QuarantineNotifiesTheNotificationEmailOnce(t *t
 
 	failTerminally(t, deps, taskRepo, 2)
 	held := &provisioningdomain.ProvisioningTask{
-		ID: idFor(2), TenantID: testTenantID, ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
-		SourceVersion: 3, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, JobID: new("job-1"), CreatedAt: quarantinedAt, UpdatedAt: quarantinedAt,
+		ID: idFor(2), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
+		SourceVersion: 3, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, JobID: new(rows.ID("job-1")), CreatedAt: quarantinedAt, UpdatedAt: quarantinedAt,
 	}
 	if _, err := taskRepo.Save(t.Context(), held); err != nil {
 		t.Fatal(err)
@@ -189,7 +191,7 @@ func TestProvisioningTaskHandler_QuarantineNotifiesTheNotificationEmailOnce(t *t
 		Key:      notificationports.TemplateKeyProvisioningConnectionQuarantined,
 		Vars: map[string]string{
 			"user_display_name": "",
-			"application_id":    "app-1",
+			"application_id":    rows.ID("app-1"),
 			"quarantine_reason": someRetryableErr().Error(),
 			"quarantined_at":    "2026-09-26 03:04 UTC",
 		},
@@ -201,32 +203,34 @@ func TestProvisioningTaskHandler_QuarantineNotifiesTheNotificationEmailOnce(t *t
 
 func TestProvisioningTaskHandler_QuarantineSendsNothingWithoutANotificationEmail(t *testing.T) {
 	for _, email := range []*string{nil, new(" \t")} {
-		client := &fakeTargetClient{createUserErr: someRetryableErr()}
-		attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-		deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
-		notifier := &recordingNotifier{}
-		deps.Notifier = notifier
-		conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
-		conn.QuarantineAfterConsecutiveFailure = 1
-		conn.NotificationEmail = email
-		if err := connRepo.Register(context.Background(), conn, "secret"); err != nil {
-			t.Fatalf("Register() error = %v", err)
-		}
+		t.Run(fmt.Sprintf("%v", email != nil), func(t *testing.T) {
+			client := &fakeTargetClient{createUserErr: someRetryableErr()}
+			attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
+			deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
+			notifier := &recordingNotifier{}
+			deps.Notifier = notifier
+			conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
+			conn.QuarantineAfterConsecutiveFailure = 1
+			conn.NotificationEmail = email
+			if err := connRepo.Register(context.Background(), conn, "secret"); err != nil {
+				t.Fatalf("Register() error = %v", err)
+			}
 
-		failTerminally(t, deps, taskRepo, 1)
+			failTerminally(t, deps, taskRepo, 1)
 
-		got, _ := connRepo.Find(context.Background(), testTenantID, "app-1")
-		if got.Health != provisioningdomain.HealthQuarantined {
-			t.Fatalf("connection.Health = %v, want quarantined", got.Health)
-		}
-		if len(notifier.sent) != 0 {
-			t.Fatalf("notification_email=%v: notifications = %+v, want none", email, notifier.sent)
-		}
+			got, _ := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
+			if got.Health != provisioningdomain.HealthQuarantined {
+				t.Fatalf("connection.Health = %v, want quarantined", got.Health)
+			}
+			if len(notifier.sent) != 0 {
+				t.Fatalf("notification_email=%v: notifications = %+v, want none", email, notifier.sent)
+			}
+		})
 	}
 }
 
 func idFor(i int) string {
-	return []string{"task-a", "task-b", "task-c"}[i]
+	return []string{rows.ID("task-a"), rows.ID("task-b"), rows.ID("task-c")}[i]
 }
 
 func someRetryableErr() error { return &retryableTestErr{} }
@@ -243,7 +247,7 @@ type emittedWith struct {
 	health     provisioningdomain.ProvisioningHealth
 }
 
-func recordEmissions(deps *provisioningusecases.JobHandlerDeps, connRepo *memory.ProvisioningConnectionRepository, taskRepo *memory.ProvisioningTaskRepository) *[]emittedWith {
+func recordEmissions(deps *provisioningusecases.JobHandlerDeps, connRepo provisioningports.ProvisioningConnectionRepository, taskRepo provisioningports.ProvisioningTaskRepository) *[]emittedWith {
 	var emitted []emittedWith
 	deps.Emit = func(event spec.DomainEvent) {
 		record := emittedWith{event: event}
@@ -258,7 +262,7 @@ func recordEmissions(deps *provisioningusecases.JobHandlerDeps, connRepo *memory
 			d, _ := taskRepo.Find(context.Background(), testTenantID, taskID)
 			record.taskStatus = d.Status
 		}
-		conn, _ := connRepo.Find(context.Background(), testTenantID, "app-1")
+		conn, _ := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 		record.health = conn.Health
 		emitted = append(emitted, record)
 	}
@@ -269,7 +273,7 @@ func recordEmissions(deps *provisioningusecases.JobHandlerDeps, connRepo *memory
 func TestProvisioningTaskHandler_EmitsTheTransitionEventOnceAfterSucceeding(t *testing.T) {
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 	emitted := recordEmissions(&deps, connRepo, taskRepo)
 	handler := provisioningusecases.ProvisioningTaskHandler(deps)
@@ -294,8 +298,8 @@ func TestProvisioningTaskHandler_EmitsTheTransitionEventOnceAfterSucceeding(t *t
 func TestProvisioningTaskHandler_TerminalFailureEmitsFailedThenQuarantinedOnce(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: someRetryableErr()}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
-	conn := activeConnection("app-1", provisioningdomain.ScopeAllUsers)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
+	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	conn.QuarantineAfterConsecutiveFailure = 2
 	if err := connRepo.Register(context.Background(), conn, "secret"); err != nil {
 		t.Fatalf("Register() error = %v", err)
@@ -305,11 +309,11 @@ func TestProvisioningTaskHandler_TerminalFailureEmitsFailedThenQuarantinedOnce(t
 
 	for i := range 3 {
 		d := &provisioningdomain.ProvisioningTask{
-			ID: idFor(i), TenantID: testTenantID, ConnectionID: "app-1", SourceType: provisioningdomain.SourceTypeUser, SourceID: "user-1",
+			ID: idFor(i), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
 			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
 		if i == 2 {
-			d.JobID = new("job-1")
+			d.JobID = new(rows.ID("job-1"))
 		}
 		if _, err := taskRepo.Save(context.Background(), d); err != nil {
 			t.Fatalf("Save() error = %v", err)
@@ -342,11 +346,11 @@ func TestProvisioningTaskHandler_TerminalFailureEmitsFailedThenQuarantinedOnce(t
 	}
 	failed := (*emitted)[0]
 	if e := failed.event.(*provisioningdomain.UserProvisioningFailed); e.TaskID != idFor(0) || e.SourceType != provisioningdomain.SourceTypeUser ||
-		e.SourceID != "user-1" || e.Error != "downstream unavailable" || failed.taskStatus != provisioningdomain.TaskDeadLetter {
+		e.SourceID != rows.ID("user-1") || e.Error != "downstream unavailable" || failed.taskStatus != provisioningdomain.TaskDeadLetter {
 		t.Errorf("first failure = %+v with task status %v, want task-a/user-1 after dead_letter", e, failed.taskStatus)
 	}
 	quarantined := (*emitted)[2]
-	if e := quarantined.event.(*provisioningdomain.ConnectionQuarantined); e.ApplicationID != "app-1" || e.ConsecutiveFailures != 2 ||
+	if e := quarantined.event.(*provisioningdomain.ConnectionQuarantined); e.ApplicationID != rows.ID("app-1") || e.ConsecutiveFailures != 2 ||
 		e.Reason != "downstream unavailable" || quarantined.health != provisioningdomain.HealthQuarantined {
 		t.Errorf("quarantine = %+v with health %v, want app-1 after 2 failures once quarantined", e, quarantined.health)
 	}
@@ -356,7 +360,7 @@ func TestProvisioningTaskHandler_TerminalFailureEmitsFailedThenQuarantinedOnce(t
 func TestProvisioningTaskHandler_UnresolvedRequiredMappingDeadLettersOnFirstAttempt(t *testing.T) {
 	client := &fakeTargetClient{createUserErr: fmt.Errorf("mapping emails: %w", provisioningports.ErrRequiredAttributeUnresolved)}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "alice"}, exists: true}
-	deps, connRepo, taskRepo := newJobHandlerDeps(client, attrSource)
+	deps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
 	d := setupConnectionAndTask(t, connRepo, taskRepo, provisioningdomain.OperationCreate)
 	emitted := recordEmissions(&deps, connRepo, taskRepo)
 
@@ -364,7 +368,7 @@ func TestProvisioningTaskHandler_UnresolvedRequiredMappingDeadLettersOnFirstAtte
 		t.Fatalf("handler() error = %v, want nil so Jobs does not retry a settled task", err)
 	}
 	got, _ := taskRepo.Find(context.Background(), testTenantID, d.ID)
-	conn, _ := connRepo.Find(context.Background(), testTenantID, "app-1")
+	conn, _ := connRepo.Find(context.Background(), testTenantID, rows.ID("app-1"))
 	if got.Status != provisioningdomain.TaskDeadLetter || len(*emitted) != 1 || (*emitted)[0].event.EventType() != "UserProvisioningFailed" {
 		t.Fatalf("status = %v, emitted = %+v; want dead_letter and one UserProvisioningFailed on the first attempt", got.Status, *emitted)
 	}
