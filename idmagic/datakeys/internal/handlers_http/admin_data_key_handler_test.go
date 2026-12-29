@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -27,7 +29,7 @@ import (
 // TenantRepo.FindAll has something to report.
 func newDataKeyAdminServer(t *testing.T, actor *userdomain.User) *echo.Echo {
 	t.Helper()
-	userRepo := idmanagement.NewMemoryModule().UserRepo
+	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	if actor != nil {
 		_ = userRepo.Save(context.Background(), actor)
 	}
@@ -41,8 +43,11 @@ func newDataKeyAdminServer(t *testing.T, actor *userdomain.User) *echo.Echo {
 		t.Fatal(err)
 	}
 	crypto := envelope_crypto.NewTinkEnvelopeCrypto(master)
-	module := datakeys.NewMemoryModule(crypto)
-	if _, err := module.BootstrapTenantDataKey(context.Background(), "acme", time.Now().UTC()); err != nil {
+	module, err := datakeys.NewPostgresModule(t.Context(), rows.Isolated(t), crypto)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := module.BootstrapTenantDataKey(context.Background(), acmeID, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -73,7 +78,7 @@ func TestAdminDataKeysHealthListsBootstrappedTenants(t *testing.T) {
 		t.Fatalf("expected 1 tenant reported, got %+v", body.Tenants)
 	}
 	got := body.Tenants[0]
-	if got.TenantID != "acme" || got.ActiveVersion != 1 || got.Provider != "static" || !got.ProviderReachable {
+	if got.TenantID != acmeID || got.ActiveVersion != 1 || got.Provider != "static" || !got.ProviderReachable {
 		t.Fatalf("unexpected health entry: %+v", got)
 	}
 }

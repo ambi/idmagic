@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/labstack/echo/v5"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -76,7 +78,7 @@ func newDataKeyServer(s dataKeyServer) *echo.Echo {
 func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
 	now := time.Now().UTC()
 	return &userdomain.User{
-		ID: sub, PreferredUsername: sub, TenantID: tenantID, Roles: roles,
+		ID: rows.ID(sub), PreferredUsername: sub, TenantID: tenantID, Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -97,10 +99,13 @@ func defaultRealmPath(path string) string {
 
 // newSingleTenantRepo は、"acme" テナントだけを一覧に返し、default テナントも解決できる保存先である。
 // 健全性の一覧が DEK を持つテナントだけを報告することを確かめるために、一覧から default を外す。
+// acmeID は realm が acme のテナントの ID である。
+var acmeID = rows.ID("acme")
+
 func newSingleTenantRepo() *singleTenantRepo {
 	now := time.Now().UTC()
 	return &singleTenantRepo{tenant: &tenancydomain.Tenant{
-		ID: "acme", Realm: "acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now,
+		ID: acmeID, Realm: "acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now,
 	}}
 }
 
