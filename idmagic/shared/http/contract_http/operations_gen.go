@@ -551,6 +551,10 @@ func (ChangePassword) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
 }
 
+func (ChangePassword) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
+}
+
 // ChangeRequiredPassword は操作 ChangeRequiredPassword が宣言した状態コードの応答だけを書く。
 type ChangeRequiredPassword struct{}
 
@@ -572,6 +576,10 @@ func (ChangeRequiredPassword) Status403(c *echo.Context, body Body) error {
 
 func (ChangeRequiredPassword) Status422(c *echo.Context, body Body) error {
 	return body.writeWith(c, 422)
+}
+
+func (ChangeRequiredPassword) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
 }
 
 // CheckMcpAssignment は操作 CheckMcpAssignment が宣言した状態コードの応答だけを書く。
@@ -747,6 +755,10 @@ func (CompleteStepUpAuthentication) Status401(c *echo.Context, body Body) error 
 
 func (CompleteStepUpAuthentication) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+func (CompleteStepUpAuthentication) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
 }
 
 func (CompleteStepUpAuthentication) Status503(c *echo.Context, body Body) error {
@@ -6650,6 +6662,10 @@ func (RemoveTotpFactor) Status404(c *echo.Context, body Body) error {
 	return body.writeWith(c, 404)
 }
 
+func (RemoveTotpFactor) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
+}
+
 // RemoveWebAuthnCredential は操作 RemoveWebAuthnCredential が宣言した状態コードの応答だけを書く。
 type RemoveWebAuthnCredential struct{}
 
@@ -8016,6 +8032,10 @@ func (SubmitBrowserRecoveryCode) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
 }
 
+func (SubmitBrowserRecoveryCode) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
+}
+
 func (SubmitBrowserRecoveryCode) Status503(c *echo.Context, body Body) error {
 	return body.writeWith(c, 503)
 }
@@ -8037,6 +8057,10 @@ func (SubmitBrowserTotp) Status401(c *echo.Context, body Body) error {
 
 func (SubmitBrowserTotp) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+func (SubmitBrowserTotp) Status429(c *echo.Context, body Body) error {
+	return body.writeWith(c, 429)
 }
 
 func (SubmitBrowserTotp) Status503(c *echo.Context, body Body) error {

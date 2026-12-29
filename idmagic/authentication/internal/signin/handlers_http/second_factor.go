@@ -13,8 +13,10 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
 	totpusecases "github.com/ambi/idmagic/idmagic/authentication/internal/totp/usecases"
+	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	webauthnhttp "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/handlers_http"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
@@ -235,9 +237,16 @@ func (d Deps) handleRecoveryCodeAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if _, err := recoveryusecases.ConsumeRecoveryCode(
-		c.Request().Context(), d.recoveryCodesDeps(), authn.UserID, input.Code, clock.Now(),
-	); err != nil {
+	if err := d.CredentialAttempts().Attempt(c.Request().Context(), sessionports.LoginThrottleSecondFactor, authn.UserID, func() (bool, error) {
+		_, err := recoveryusecases.ConsumeRecoveryCode(
+			c.Request().Context(), d.recoveryCodesDeps(), authn.UserID, input.Code, clock.Now(),
+		)
+		return err == nil, err
+	}); err != nil {
+		if throttled, ok := errors.AsType[*authusecases.AttemptsThrottledError](err); ok {
+			d.recordLoginOutcome("throttled", "", "recovery_code")
+			return support.WriteRateLimited(c, throttled.RetryAfterSeconds)
+		}
 		if errors.Is(err, recoveryusecases.ErrRecoveryCodeInvalid) {
 			d.recordLoginOutcome("failure", "recovery_code_invalid", "recovery_code")
 			d.emitAuthenticationFailure(c, authn.UserID, "recovery_code_invalid")
@@ -272,13 +281,21 @@ func (d Deps) handleTOTPAPI(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	result, err := totpusecases.VerifyTOTPFactor(
-		c.Request().Context(),
-		d.MfaFactorRepo,
-		authn.UserID,
-		input.Code,
-		clock.Now(),
-	)
+	var result *totpusecases.VerifyTOTPFactorResult
+	err = d.CredentialAttempts().Attempt(c.Request().Context(), sessionports.LoginThrottleSecondFactor, authn.UserID, func() (bool, error) {
+		result, err = totpusecases.VerifyTOTPFactor(
+			c.Request().Context(),
+			d.MfaFactorRepo,
+			authn.UserID,
+			input.Code,
+			clock.Now(),
+		)
+		return err == nil && result.OK, err
+	})
+	if throttled, ok := errors.AsType[*authusecases.AttemptsThrottledError](err); ok {
+		d.recordLoginOutcome("throttled", "", "otp")
+		return support.WriteRateLimited(c, throttled.RetryAfterSeconds)
+	}
 	if err != nil {
 		return err
 	}

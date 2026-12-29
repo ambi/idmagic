@@ -33,7 +33,7 @@ CSV には呼び出し側の Tx に束縛した履歴 writer を渡し、保存�
 | [パスワード](features/sign-in.md) | ローカルのパスワードか、[Directory Connector へ委譲](../sourcing/README.md)した照合 | `urn:idmagic:acr:pwd` | 識別子と IP ごとの流量の制限 |
 | [統合 Windows 認証](features/negotiate.md) | Kerberos のチケット | `urn:idmagic:acr:pwd` | 秘密を入力しないので当たらない |
 | [外部 IdP](features/federation.md) | OIDC か SAML のアサーション | `urn:idmagic:acr:pwd`。上流が何を確かめたかによらず、最も弱い強度とみなす | 上流の IdP が担う |
-| 第二要素（[TOTP](features/totp.md)、[WebAuthn](features/webauthn.md)、[復旧コード](features/recovery.md)、[信頼済みデバイス](features/trusted-device.md)） | 上のどれかで始めたセッションに足す要素 | `urn:idmagic:acr:mfa` | 一度受け付けたコードの拒否。試行回数の制限はまだない |
+| 第二要素（[TOTP](features/totp.md)、[WebAuthn](features/webauthn.md)、[復旧コード](features/recovery.md)、[信頼済みデバイス](features/trusted-device.md)） | 上のどれかで始めたセッションに足す要素 | `urn:idmagic:acr:mfa` | 利用者ごとの試行回数の制限（REQ-AUTHENTICATION-060。WebAuthn と信頼済みデバイスを除く）。一度受け付けたコードの拒否 |
 
 - メール、SMS、電話を認証の要素にしない。メールはパスワードの再設定のリンクを送るだけに使い、再設定した後もサインインと第二要素が要る。
 - 秘密の質問とパスワードのヒントを設けない。

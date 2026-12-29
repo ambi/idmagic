@@ -1064,9 +1064,9 @@ model LoginThrottled {
   occurredAt: utcDateTime;
   @doc("抑制が起きたテナント。リクエストのパスから得る。")
   tenantId: string;
-  @doc("`account` または `ip` のどちらか。")
+  @doc("`account`、`ip`、`second_factor`、`reauthentication` のどれか。後の二つは、第二要素のコードと再認証のパスワードの試行を利用者ごとに数えた抑制である。")
   kind: string;
-  @doc("小文字にしたユーザー名、または IP の SHA-256 の 16 進数。")
+  @doc("小文字にしたユーザー名、IP、または User の ID の SHA-256 の 16 進数。")
   keyHash: string;
   retryAfterSeconds: int64;
 }
@@ -1081,7 +1081,7 @@ model AuthenticationEventAggregated {
   kind: string;
   @doc("複合キー `kind:keyHash:windowStartUnix`。")
   bucketKey: string;
-  @doc("小文字にしたユーザー名、または IP の SHA-256 の 16 進数。")
+  @doc("小文字にしたユーザー名、IP、または User の ID の SHA-256 の 16 進数。")
   keyHash: string;
   @doc("発行時にウィンドウに入った数。実際の数はバケットのストアで増え続ける。")
   count: int64;

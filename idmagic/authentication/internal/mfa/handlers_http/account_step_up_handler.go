@@ -12,8 +12,10 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
+	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
 	webauthnhttp "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/handlers_http"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
+	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -103,15 +105,26 @@ func HandleCompleteStepUp(d httpdeps.Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	err = mfausecases.CompleteStepUp(c.Request().Context(), stepUpDeps(d, c), mfausecases.CompleteStepUpInput{
-		Sub:       authn.UserID,
-		SessionID: authn.SessionID,
-		Method:    mfausecases.StepUpMethod(input.Method),
-		Password:  input.Password,
-		Code:      input.Code,
-		Assertion: []byte(input.Assertion),
-		Now:       clock.Now(),
-	})
+	complete := func() (bool, error) {
+		err := mfausecases.CompleteStepUp(c.Request().Context(), stepUpDeps(d, c), mfausecases.CompleteStepUpInput{
+			Sub:       authn.UserID,
+			SessionID: authn.SessionID,
+			Method:    mfausecases.StepUpMethod(input.Method),
+			Password:  input.Password,
+			Code:      input.Code,
+			Assertion: []byte(input.Assertion),
+			Now:       clock.Now(),
+		})
+		return err == nil, err
+	}
+	if kind, guessable := stepUpThrottleKind(mfausecases.StepUpMethod(input.Method)); guessable {
+		err = d.CredentialAttempts().Attempt(c.Request().Context(), kind, authn.UserID, complete)
+	} else {
+		_, err = complete()
+	}
+	if throttled, ok := errors.AsType[*authusecases.AttemptsThrottledError](err); ok {
+		return support.WriteRateLimited(c, throttled.RetryAfterSeconds)
+	}
 	switch {
 	case errors.Is(err, mfausecases.ErrStepUpFailed):
 		return r.Status403(c, contract.Problem("step_up_failed", "Reauthentication failed. Check the input."))
@@ -129,4 +142,16 @@ func HandleCompleteStepUp(d httpdeps.Deps, c *echo.Context) error {
 		return err
 	}
 	return r.Status204(c, contract.NoContent())
+}
+
+// stepUpThrottleKind は、推測で突破できる手段の試行の種類を返す。WebAuthn は数えない (REQ-AUTHENTICATION-060)。
+func stepUpThrottleKind(method mfausecases.StepUpMethod) (sessionports.LoginThrottleKind, bool) {
+	switch method {
+	case mfausecases.StepUpMethodPassword:
+		return sessionports.LoginThrottleReauthentication, true
+	case mfausecases.StepUpMethodTOTP, mfausecases.StepUpMethodRecoveryCode:
+		return sessionports.LoginThrottleSecondFactor, true
+	default:
+		return "", false
+	}
 }

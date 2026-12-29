@@ -30,6 +30,7 @@ func RunThrottle(t *testing.T, newFixture func(*testing.T) ThrottleFixture) {
 		{"成功による解除", throttleSuccess},
 		{"同時の失敗", throttleBurst},
 		{"窓の中の失敗の回数", throttleRecentFailures},
+		{"照合の前の予約", throttleReserve},
 	} {
 		t.Run(p.name, func(t *testing.T) { p.check(t, newFixture(t)) })
 	}
@@ -193,5 +194,55 @@ func throttleRecentFailures(t *testing.T, f ThrottleFixture) {
 	}
 	if got := tryAcquire(ctx, t, throttle, kind, key, f.Now.Add(121*time.Second)); !got.Allowed || got.RecentFailures != 0 {
 		t.Fatalf("窓の後の TryAcquire = %+v、失敗 0 回のはず", got)
+	}
+}
+
+// throttleReserve は、並行な予約のうち閾値の回数だけを許し、ロックの間は拒み、成功で解けることを確かめる。
+// 第二要素の照合は、予約が許した試行だけで行う。
+//
+//spec:covers REQ-AUTHENTICATION-060: 並行な試行のうち閾値の回数だけを許し、残りを残り秒数とともに拒み、成功が回数とロックを消すこと。
+func throttleReserve(t *testing.T, f ThrottleFixture) {
+	t.Helper()
+	const limit, concurrency = 3, 24
+	throttle, ctx, kind := f.New(throttleConfigs), f.Context(context.Background()), sessionports.LoginThrottleSecondFactor
+	var (
+		wg              sync.WaitGroup
+		allowed, locked atomic.Int32
+	)
+	start := make(chan struct{})
+	for range concurrency {
+		wg.Go(func() {
+			<-start
+			got, err := throttle.Reserve(ctx, kind, "user", f.Now)
+			if err != nil {
+				t.Errorf("Reserve: %v", err)
+				return
+			}
+			if got.Allowed {
+				allowed.Add(1)
+				if got.Locked {
+					locked.Add(1)
+				}
+			} else if got.RetryAfterSeconds != 300 {
+				t.Errorf("拒んだ Reserve = %+v、300 秒のはず", got)
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if allowed.Load() != limit || locked.Load() != 1 {
+		t.Fatalf("許した試行 = %d、ロックを張った試行 = %d、%d と 1 のはず", allowed.Load(), locked.Load(), limit)
+	}
+	if err := throttle.RecordSuccess(ctx, kind, "user"); err != nil {
+		t.Fatalf("RecordSuccess: %v", err)
+	}
+	if got, err := throttle.Reserve(ctx, kind, "user", f.Now); err != nil || !got.Allowed || got.Locked {
+		t.Fatalf("成功の後の Reserve = (%+v, %v)、許すはず", got, err)
+	}
+	for range limit {
+		recordFailure(ctx, t, throttle, kind, "later", f.Now)
+	}
+	if got, err := throttle.Reserve(ctx, kind, "later", f.Now.Add(301*time.Second)); err != nil || !got.Allowed {
+		t.Fatalf("ロックの後の Reserve = (%+v, %v)、許すはず", got, err)
 	}
 }

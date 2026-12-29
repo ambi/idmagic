@@ -282,8 +282,12 @@ func (p PasswordAuthentication) recordLoginFailure(ctx context.Context, username
 // tenant salt により cross-tenant で相関を集約しない。salt store が無い構成 (一部テスト) では
 // unsalted SHA-256 にフォールバックする。
 func (p PasswordAuthentication) correlationHash(ctx context.Context, value string) string {
-	if p.TenantSaltStore != nil {
-		if salt, err := p.TenantSaltStore.GetSalt(ctx); err == nil {
+	return throttleKeyHash(ctx, p.TenantSaltStore, value)
+}
+
+func throttleKeyHash(ctx context.Context, salts auditports.TenantSaltStore, value string) string {
+	if salts != nil {
+		if salt, err := salts.GetSalt(ctx); err == nil {
 			return spec.SaltedHash(salt, value)
 		}
 	}

@@ -2,6 +2,8 @@ import { IconArrowRight, IconEye, IconEyeOff, IconLock } from '@tabler/icons-rea
 import type { FormEvent } from 'react'
 import { AuthenticationAPIError, PasswordPolicyError } from '../api'
 import { useDictionary } from '../lib/i18n'
+import { localizedErrorMessage } from '../lib/i18n/errorMessage'
+import type { Locale } from '../lib/i18n/locale'
 import { passwordChangeFormDictionary } from './PasswordChangeForm.i18n'
 import { Button } from './ui/button'
 import { Input } from './ui/input'
@@ -28,7 +30,11 @@ export function passwordViolationMessage(
 }
 
 // passwordChangeErrorMessage は、パスワードの変更の失敗を画面に出す文面へ写す。
-export function passwordChangeErrorMessage(cause: unknown, t: PasswordChangeText): string {
+export function passwordChangeErrorMessage(
+  cause: unknown,
+  t: PasswordChangeText,
+  locale: Locale,
+): string {
   if (cause instanceof PasswordPolicyError) {
     return (
       cause.violations.map((violation) => passwordViolationMessage(violation, t)).join(' ') ||
@@ -43,6 +49,8 @@ export function passwordChangeErrorMessage(cause: unknown, t: PasswordChangeText
       return t.reuse
     case 'authentication_required':
       return t.sessionExpired
+    case 'rate_limited':
+      return localizedErrorMessage(locale, cause.code, cause.message, cause.retryAfterSeconds)
     default:
       return cause.message
   }

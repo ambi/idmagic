@@ -299,3 +299,15 @@ func TestAuthenticatePasswordChecksTheIPThrottleOnlyForAKnownSource(t *testing.T
 		}
 	})
 }
+
+func (fakeLockedThrottle) Reserve(
+	context.Context, sessionports.LoginThrottleKind, string, time.Time,
+) (sessionports.LoginThrottleResult, error) {
+	return sessionports.LoginThrottleResult{Locked: true, RetryAfterSeconds: 900}, nil
+}
+
+func (s stubLoginThrottle) Reserve(
+	context.Context, sessionports.LoginThrottleKind, string, time.Time,
+) (sessionports.LoginThrottleResult, error) {
+	return s.result, s.err
+}

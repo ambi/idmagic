@@ -122,6 +122,13 @@ func (d Deps) PasswordAuthentication() authusecases.PasswordAuthentication {
 	}
 }
 
+// CredentialAttempts は、第二要素のコードと再認証のパスワードの試行の制限を組み立てる。
+func (d Deps) CredentialAttempts() authusecases.CredentialAttempts {
+	return authusecases.CredentialAttempts{
+		Throttle: d.LoginAttemptThrottle, TenantSaltStore: d.TenantSaltStore, Metrics: d.Metrics, Emit: d.Emit,
+	}
+}
+
 // ResolveAuthentication はリクエストの認証を、AMR や保留の目的まで読める認証の文脈として返す。
 func (d Deps) ResolveAuthentication(c *echo.Context) (*authdomain.AuthenticationContext, error) {
 	authn, err := d.Authenticate(c)

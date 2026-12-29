@@ -49,12 +49,16 @@ import { Card } from '../../components/ui/card'
 import { Input } from '../../components/ui/input'
 import { Label } from '../../components/ui/label'
 import { useDictionary, useLocale } from '../../lib/i18n'
+import { localizedErrorMessage } from '../../lib/i18n/errorMessage'
+import type { Locale } from '../../lib/i18n/locale'
 import { accountSecurityDictionary } from './AccountSecurityPage.i18n'
 import { LinkedIdentitiesCard } from './LinkedIdentitiesCard'
 import { formatAccountSecurityDateTime } from './accountSecurityPresentation'
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof AuthenticationAPIError ? cause.message : fallback
+function errorMessage(cause: unknown, fallback: string, locale: Locale): string {
+  return cause instanceof AuthenticationAPIError
+    ? localizedErrorMessage(locale, cause.code, cause.message, cause.retryAfterSeconds)
+    : fallback
 }
 
 export function AccountSecurityPage({
@@ -75,6 +79,7 @@ export function AccountSecurityPage({
   notificationPreferences?: AccountNotificationPreferences
 }) {
   const t = useDictionary(accountSecurityDictionary)
+  const { locale } = useLocale()
   const [enrolled, setEnrolled] = useState(security.totp_enrolled)
   const [enrollment, setEnrollment] = useState<TOTPEnrollmentStart | null>(null)
   const [enrollCode, setEnrollCode] = useState('')
@@ -118,7 +123,7 @@ export function AccountSecurityPage({
       setNotice(t.notificationUpdated)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.notificationUpdateFailed))
+      setError(errorMessage(cause, t.notificationUpdateFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -138,7 +143,7 @@ export function AccountSecurityPage({
       setNotice(t.trustedDeviceRevoked)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.trustedDeviceRevokeFailed))
+      setError(errorMessage(cause, t.trustedDeviceRevokeFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -154,7 +159,7 @@ export function AccountSecurityPage({
       setNotice(t.trustedDeviceRevoked)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.trustedDeviceRevokeFailed))
+      setError(errorMessage(cause, t.trustedDeviceRevokeFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -173,7 +178,7 @@ export function AccountSecurityPage({
       if (cause instanceof DOMException) {
         setError(t.passkeyCancelled)
       } else {
-        setError(errorMessage(cause, t.passkeyRegisterFailed))
+        setError(errorMessage(cause, t.passkeyRegisterFailed, locale))
       }
       setBusy(false)
     }
@@ -189,7 +194,7 @@ export function AccountSecurityPage({
       setNotice(t.passkeyRemoved)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.passkeyRemoveFailed))
+      setError(errorMessage(cause, t.passkeyRemoveFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -209,7 +214,7 @@ export function AccountSecurityPage({
       })
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.recoveryGenerateFailed))
+      setError(errorMessage(cause, t.recoveryGenerateFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -226,7 +231,7 @@ export function AccountSecurityPage({
       setNotice(t.recoveryRevoked)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.recoveryRevokeFailed))
+      setError(errorMessage(cause, t.recoveryRevokeFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -240,7 +245,7 @@ export function AccountSecurityPage({
       setEnrollment(await startTotpEnrollment(csrfToken))
       setEnrollCode('')
     } catch (cause) {
-      setError(errorMessage(cause, t.totpStartFailed))
+      setError(errorMessage(cause, t.totpStartFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -258,7 +263,7 @@ export function AccountSecurityPage({
       setEnrollCode('')
       setNotice(t.totpEnrolled)
     } catch (cause) {
-      setError(errorMessage(cause, t.totpEnrollFailed))
+      setError(errorMessage(cause, t.totpEnrollFailed, locale))
     } finally {
       setBusy(false)
     }
@@ -275,7 +280,7 @@ export function AccountSecurityPage({
       setNotice(t.totpRemoved)
     } catch (cause) {
       if (cause instanceof StepUpCancelledError) return
-      setError(errorMessage(cause, t.totpRemoveFailed))
+      setError(errorMessage(cause, t.totpRemoveFailed, locale))
     } finally {
       setBusy(false)
     }

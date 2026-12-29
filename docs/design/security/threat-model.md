@@ -174,7 +174,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 
 | ID | 分類 | 脅威 | モジュール | 制御 | 状態 |
 |---|---|---|---|---|---|
-| THREAT-033 | Spoofing | 資格情報の総当たりでアカウントへ到達する | Authentication | REQ-AUTHENTICATION-008、[可用性設計：共有状態](../reliability/availability.md#共有状態) | `covered` |
+| THREAT-033 | Spoofing | 資格情報の総当たりでアカウントへ到達する | Authentication | REQ-AUTHENTICATION-008、REQ-AUTHENTICATION-060、[可用性設計：共有状態](../reliability/availability.md#共有状態) | `covered` |
 | THREAT-034 | Spoofing | 他所で漏洩したパスワードの使い回しでアカウントへ到達する | Authentication | NIST63B4-PASSWORD-MINIMUM、[パスワード：セキュリティ上の考慮](../../modules/authentication/features/password.md#セキュリティ上の考慮) | `accepted` |
 | THREAT-035 | Information disclosure | データベースの流出からパスワードが復元される | Authentication | NIST63B4-PASSWORD-STORAGE | `covered` |
 | THREAT-153 | Spoofing | 入力中または入力済みの TOTP のコードを盗み、有効な間に使う | Authentication | REQ-AUTHENTICATION-059、[TOTP](../../modules/authentication/features/totp.md) | `accepted` |

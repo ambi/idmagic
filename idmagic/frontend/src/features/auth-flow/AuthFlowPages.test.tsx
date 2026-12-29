@@ -332,6 +332,18 @@ describe('auth-flow pages', () => {
     )
   })
 
+  it('explains in the display language when attempts are throttled', async () => {
+    stubGlobal(
+      'fetch',
+      mock().mockResolvedValue(response(429, { error: 'rate_limited', retry_after_seconds: 900 })),
+    )
+    render(<TotpPage csrfToken="csrf" secondFactorMethods={['totp']} />)
+    fireEvent.change(screen.getByLabelText(totpT.codeLabel), { target: { value: '123456' } })
+    fireEvent.click(screen.getByRole('button', { name: totpT.verifyCode }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Try again in 900 seconds.')
+  })
+
   it('submits a TOTP code and continues the browser flow', async () => {
     render(<TotpPage csrfToken="csrf" secondFactorMethods={['totp']} />)
     fireEvent.change(screen.getByLabelText(totpT.codeLabel), { target: { value: '123456' } })
