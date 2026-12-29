@@ -28,7 +28,7 @@ import (
 // newAgentSignalsFixture は A1 を束縛し、管理者のログインセッションも使える組み立てを返す。
 func newAgentSignalsFixture(t *testing.T) *agentRevocationFixture {
 	t.Helper()
-	return newAgentRevocationFixtureWith(t, []stack.Option{stack.WithAuthorizationCodeFlow()}, "A1")
+	return newAgentRevocationFixtureWith(t, []stack.Option{stack.WithAuthorizationCodeFlow()}, fixtureAgentA1)
 }
 
 // registerTransmitter は管理 API で送信ストリームを登録する。SharedSignals の管理 API は
@@ -99,7 +99,7 @@ func (f *agentRevocationFixture) reissueAt(t *testing.T, token string, issuedAt 
 func (f *agentRevocationFixture) killA1(t *testing.T) (time.Time, time.Time) {
 	t.Helper()
 	before := time.Now().UTC()
-	f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+	f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/kill", nil)
 	return before, time.Now().UTC()
 }
 
@@ -107,7 +107,7 @@ func (f *agentRevocationFixture) killA1(t *testing.T) (time.Time, time.Time) {
 // RevocationEpochAdvanced と AgentAccessRevoked を A1 について発行したことを確かめる。
 func (f *agentRevocationFixture) assertA1Revoked(t *testing.T, reason ssdomain.RevocationReason, before, after time.Time) {
 	t.Helper()
-	epoch := f.epoch(t, "A1")
+	epoch := f.epoch(t, fixtureAgentA1)
 	if epoch == nil || epoch.Epoch.Before(before) || epoch.Epoch.After(after) || epoch.Reason != reason {
 		t.Fatalf("epoch=%+v, want reason=%s within [%s, %s]", epoch, reason, before, after)
 	}
@@ -115,9 +115,9 @@ func (f *agentRevocationFixture) assertA1Revoked(t *testing.T, reason ssdomain.R
 	for _, event := range f.s.Events.All() {
 		switch e := event.(type) {
 		case *ssdomain.RevocationEpochAdvanced:
-			advanced = advanced || (e.AgentID == "A1" && e.Epoch.Equal(epoch.Epoch) && e.Reason == reason)
+			advanced = advanced || (e.AgentID == fixtureAgentA1 && e.Epoch.Equal(epoch.Epoch) && e.Reason == reason)
 		case *ssdomain.AgentAccessRevoked:
-			revoked = revoked || (e.AgentID == "A1" && e.Reason == reason)
+			revoked = revoked || (e.AgentID == fixtureAgentA1 && e.Reason == reason)
 		}
 	}
 	if !advanced || !revoked {
@@ -141,7 +141,7 @@ func (f *agentRevocationFixture) deliveries(t *testing.T, streamID string) []*ss
 func TestKillAgentRevokesTokensIssuedBeforeIt(t *testing.T) {
 	t.Parallel()
 	f := newAgentSignalsFixture(t)
-	at1 := f.clientCredentials(t, agentClientID("A1"))
+	at1 := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	f.requireActive(t, "A1 のトークン", at1)
 
 	before, after := f.killA1(t)
@@ -161,19 +161,19 @@ func TestKillAgentRevokesTokensIssuedBeforeIt(t *testing.T) {
 func TestTokenIssuedAfterTheEpochStaysActive(t *testing.T) {
 	t.Parallel()
 	f := newAgentSignalsFixture(t)
-	at1 := f.clientCredentials(t, agentClientID("A1"))
+	at1 := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 
 	for _, action := range []string{"disable", "enable"} {
-		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/"+action, nil)
+		f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/"+action, nil)
 	}
 
-	epoch := f.epoch(t, "A1")
+	epoch := f.epoch(t, fixtureAgentA1)
 	if epoch == nil || epoch.Reason != ssdomain.RevocationReasonAgentDisabled {
 		t.Fatalf("epoch=%+v, want reason=AgentDisabled", epoch)
 	}
 	body := f.s.Introspect(t, "default", f.reissueAt(t, at1, epoch.Epoch.Add(time.Second)))
-	if body["active"] != true || body["client_id"] != agentClientID("A1") {
-		t.Fatalf("token issued after the epoch: introspection=%v, want active=true for %s", body, agentClientID("A1"))
+	if body["active"] != true || body["client_id"] != agentClientID(fixtureAgentA1) {
+		t.Fatalf("token issued after the epoch: introspection=%v, want active=true for %s", body, agentClientID(fixtureAgentA1))
 	}
 	f.requireInactive(t, "エポックより前に発行したトークン", at1)
 }
@@ -186,7 +186,7 @@ func TestKillAdvancesTheEpochWhileTheReceiverIsUnreachable(t *testing.T) {
 	t.Parallel()
 	f := newAgentSignalsFixture(t)
 	streamID := f.registerTransmitter(t, "https://unreachable.invalid/events")
-	at1 := f.clientCredentials(t, agentClientID("A1"))
+	at1 := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 
 	before, after := f.killA1(t)
 
@@ -214,11 +214,11 @@ func TestDeletingAgentPropagatesRevocation(t *testing.T) {
 	t.Parallel()
 	f := newAgentSignalsFixture(t)
 	streamID := f.registerTransmitter(t, "https://receiver.example/events")
-	at1 := f.clientCredentials(t, agentClientID("A1"))
+	at1 := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	f.requireActive(t, "A1 のトークン", at1)
 
 	before := time.Now().UTC().Add(-time.Second)
-	f.admin(t, http.MethodDelete, "/api/admin/v1/agents/A1", nil)
+	f.admin(t, http.MethodDelete, "/api/admin/v1/agents/"+fixtureAgentA1, nil)
 	after := time.Now().UTC().Add(time.Second)
 
 	f.assertA1Revoked(t, ssdomain.RevocationReasonAgentDeleted, before, after)
@@ -227,7 +227,7 @@ func TestDeletingAgentPropagatesRevocation(t *testing.T) {
 		t.Fatalf("deliveries=%+v, want one pending delivery", deliveries)
 	}
 	set := deliveries[0].Event
-	if set == nil || set.Subject.PrincipalID != "A1" || set.Reason == nil || *set.Reason != ssdomain.RevocationReasonAgentDeleted || set.InitiatingEntity != ssdomain.InitiatingEntityAdmin {
+	if set == nil || set.Subject.PrincipalID != fixtureAgentA1 || set.Reason == nil || *set.Reason != ssdomain.RevocationReasonAgentDeleted || set.InitiatingEntity != ssdomain.InitiatingEntityAdmin {
 		t.Fatalf("SET event=%+v, want subject A1, reason AgentDeleted, initiating_entity admin", set)
 	}
 	f.requireInactive(t, "削除した A1 のトークン", at1)

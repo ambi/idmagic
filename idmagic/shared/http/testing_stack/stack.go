@@ -34,6 +34,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -194,7 +195,8 @@ type Stack struct {
 	// AuditEvents は WithAudit が配る監査の保存先である。
 	AuditEvents auditports.AuditEventRepository
 
-	apiTokens *apitoken.Service
+	apiTokens    *apitoken.Service
+	otherAdminID string
 	// owner は New を呼んだテストである。HTTP サーバーの後始末はここへ登録する。
 	// Browser を呼んだ subtest へ登録すると、その subtest が終わった時点でサーバーが
 	// 閉じ、同じスタックを使う次の subtest が接続できなくなる。
@@ -405,13 +407,13 @@ func WithCrossAppAccess() Option {
 		if b.stack.Sessions == nil {
 			WithBrowserFlow()(b)
 		}
-		memory := oauth2.NewMemoryModule()
-		b.stack.CrossAppAccessPolicies = memory.CrossAppAccessPolicies
-		b.deps.OAuth2.CrossAppAccessPolicies = memory.CrossAppAccessPolicies
-		b.deps.OAuth2.IDJAGReplayStore = memory.IDJAGReplayStore
+		stores := b.oauthStores()
+		b.stack.CrossAppAccessPolicies = stores.CrossAppAccessPolicies
+		b.deps.OAuth2.CrossAppAccessPolicies = stores.CrossAppAccessPolicies
+		b.deps.OAuth2.IDJAGReplayStore = stores.IDJAGReplayStore
 		b.deps.OAuth2.IDJAGSigner = b.stack.Signer
 		b.deps.OAuth2.IDTokenAssertionVerifier = b.stack.Signer
-		federation := authentication.NewMemoryModule(b.stack.Users)
+		federation := b.authnStores()
 		b.deps.Authentication.FederationConnectionRepo = federation.FederationConnectionRepo
 		b.deps.Authentication.FederationIdentityRepo = federation.FederationIdentityRepo
 		b.stack.Federation = federation
@@ -555,8 +557,13 @@ func WithApiTokens() Option {
 func WithSCIM() Option {
 	return func(b *builder) {
 		WithApiTokens()(b)
-		b.deps.Sourcing = sourcing.NewMemoryModule()
-		b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+		if b.db == nil {
+			b.deps.Sourcing = sourcing.NewMemoryModule()
+			b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
+		} else {
+			b.deps.Sourcing = sourcing.NewPostgresModule(b.db)
+			b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(b.db)
+		}
 		b.stack.Quotas = b.deps.Tenancy.QuotaRepo
 		b.stack.SCIMReferences = b.deps.Sourcing.ScimRepo
 	}
@@ -611,11 +618,19 @@ func WithWAGRemoteKeys(keys workloadidentity.WAGRemoteKeys) Option {
 // WithAccessControl は関係タプルの保存先と、製品のローカル評価器を配線する。
 func WithAccessControl() Option {
 	return func(b *builder) {
-		b.deps.AccessControl = accesscontrol.NewMemoryModule()
+		if b.db == nil {
+			b.deps.AccessControl = accesscontrol.NewMemoryModule()
+		} else {
+			b.deps.AccessControl = accesscontrol.NewPostgresModule(b.db)
+		}
 		b.deps.OAuth2.Authorizer = authorizationlocal.Local{}
 		// 割当を読む Agent の代理の判定は、サインインポリシーも読む (REQ-OAUTH2-142)。
 		if b.deps.SignInPolicy.AgentRepo == nil {
-			b.deps.SignInPolicy = signinpolicy.NewMemoryModule()
+			if b.db == nil {
+				b.deps.SignInPolicy = signinpolicy.NewMemoryModule()
+			} else {
+				b.deps.SignInPolicy = signinpolicy.NewPostgresModule(b.db)
+			}
 		}
 	}
 }
@@ -626,7 +641,12 @@ func WithAccessControl() Option {
 // この追記が無いと何も記録されていない状態しか観測できない。
 func WithAudit() Option {
 	return func(b *builder) {
-		module := audit.NewMemoryModule(10_000)
+		var module audit.Module
+		if b.db == nil {
+			module = audit.NewMemoryModule(10_000)
+		} else {
+			module = audit.NewPostgresModule(b.db)
+		}
 		b.stack.AuditEvents = module.AuditEventRepo
 		b.deps.Audit = module
 		record := b.deps.Emit
@@ -689,7 +709,11 @@ func WithProvisioning() Option {
 		if b.stack.ApplicationAssignments == nil {
 			WithApplicationApi()(b)
 		}
-		b.stack.Provisioning = provisioning.NewMemoryModule()
+		if b.db == nil {
+			b.stack.Provisioning = provisioning.NewMemoryModule()
+		} else {
+			b.stack.Provisioning = provisioning.NewPostgresModule(b.db)
+		}
 		b.deps.Provisioning = b.stack.Provisioning
 	}
 }
@@ -757,17 +781,13 @@ func WithWsFederation() Option {
 //
 // 基盤が常に持つのはテナント、利用者、署名鍵、署名器、そして `Register` である。
 // この 5 つはどの入口も前提にしていて、外しても呼び出し側が同じものを建て直すだけになる。
+// 移行中は IDMAGIC_TEST_STACK_POSTGRES=1 で、移行済みの保存先を PostgreSQL に切り替える。
 func New(t *testing.T, options ...Option) *Stack {
 	t.Helper()
+	if os.Getenv("IDMAGIC_TEST_STACK_POSTGRES") == "1" {
+		return newStack(t, pgtest.NewDatabase(t), options...)
+	}
 	return newStack(t, nil, options...)
-}
-
-// NewPostgres はテナントと利用者に加え、default レルムでのブラウザー認可、ログイン制限、
-// OAuth2 トークンの発行、API トークン、および Agent と利用者の失効を PostgreSQL に接続する。
-// スタックごとに専用のデータベースを作るので、同じパッケージのテストを並行して実行できる。
-func NewPostgres(t *testing.T, options ...Option) *Stack {
-	t.Helper()
-	return newStack(t, pgtest.NewDatabase(t), options...)
 }
 
 func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
@@ -819,9 +839,19 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 	}
 
 	users := idmModule.UserRepo
-	for _, actor := range []struct{ id, name string }{{AdminUserID, "admin"}, {UserID, "user"}} {
+	type actorFixture struct{ id, tenantID, name string }
+	actors := []actorFixture{
+		{AdminUserID, tenancydomain.DefaultTenantID, "admin"},
+		{UserID, tenancydomain.DefaultTenantID, "user"},
+	}
+	var otherAdminID string
+	if db != nil {
+		otherAdminID = "00000000-0000-4000-8000-000000000104"
+		actors = append(actors, actorFixture{otherAdminID, otherTenantID, "admin"})
+	}
+	for _, actor := range actors {
 		if err := users.Save(ctx, &userdomain.User{
-			ID: actor.id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: actor.name,
+			ID: actor.id, TenantID: actor.tenantID, PreferredUsername: actor.name,
 			PasswordHash: "unused", Roles: []string{actor.name},
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive},
 			CreatedAt: created, UpdatedAt: created,
@@ -834,7 +864,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 	signer := oauth2.NewJWTSigner(Issuer, keyStore)
 
 	stack := &Stack{
-		Echo: echo.New(), Events: &EventLog{}, owner: t,
+		Echo: echo.New(), Events: &EventLog{}, owner: t, otherAdminID: otherAdminID,
 		Tenants: tenants, Users: users, UserAttributeSchemas: idmModule.AttrSchemaRepo, Groups: groups, KeyStore: keyStore, Signer: signer,
 	}
 	b := &builder{
@@ -929,8 +959,12 @@ func (s *Stack) IssueApiToken(
 	if s.apiTokens == nil {
 		t.Fatal("IssueApiToken には WithApiTokens が要る")
 	}
+	adminID := AdminUserID
+	if realm == OtherRealm && s.otherAdminID != "" {
+		adminID = s.otherAdminID
+	}
 	literal, metadata, err := s.apiTokens.Issue(
-		s.RealmContext(t, realm), s.TenantID(t, realm), AdminUserID, "testing_stack",
+		s.RealmContext(t, realm), s.TenantID(t, realm), adminID, "testing_stack",
 		apitokendomain.Scopes(scopes).Strings(), 1, "",
 	)
 	if err != nil {
@@ -953,7 +987,9 @@ func (s *Stack) AdminSessionCookie(t *testing.T, realm string) *http.Cookie {
 		t.Fatal("AdminSessionCookie には WithAuthorizationCodeFlow が要る")
 	}
 	userID := AdminUserID
-	if realm != tenancydomain.DefaultRealm {
+	if realm == OtherRealm && s.otherAdminID != "" {
+		userID = s.otherAdminID
+	} else if realm != tenancydomain.DefaultRealm {
 		userID = AdminUserID + "@" + realm
 		now := time.Now().UTC()
 		_ = s.Users.Save(context.Background(), &userdomain.User{
@@ -989,7 +1025,7 @@ func (s *Stack) Introspect(t *testing.T, realm, token string) map[string]any {
 		t.Context(), http.MethodPost, Issuer+"/realms/"+realm+"/introspect",
 		strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(ResourceServerClientID, ResourceServerSecret)
+	request.SetBasicAuth(s.FixtureClientID(realm, ResourceServerClientID), ResourceServerSecret)
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusOK {
@@ -1008,8 +1044,17 @@ func (s *Stack) Introspect(t *testing.T, realm, token string) map[string]any {
 // である。認可トランザクション、CSRF、ログインセッションの 3 つが cookie で運ばれ、
 // 手で付け替える fixture は「どの cookie を運ぶか」を毎回書き直すことになる。
 type Browser struct {
-	base   string
-	client *http.Client
+	base     string
+	clientID string
+	client   *http.Client
+}
+
+// FixtureClientID は WithOAuth2Clients または WithBrowserFlow が realm に登録したクライアントの ID を返す。
+func (s *Stack) FixtureClientID(realm, clientID string) string {
+	if realm == OtherRealm && s.otherAdminID != "" {
+		return clientID + "-" + OtherRealm
+	}
+	return clientID
 }
 
 // Browser は realm の入口を指す browser を返す。スタックごとに 1 つの HTTP サーバーを
@@ -1025,7 +1070,7 @@ func (s *Stack) Browser(t *testing.T, realm string) *Browser {
 		t.Fatalf("cookie jar: %v", err)
 	}
 	return &Browser{
-		base: s.server.URL + "/realms/" + realm,
+		base: s.server.URL + "/realms/" + realm, clientID: s.FixtureClientID(realm, BrowserClientID),
 		client: &http.Client{
 			Jar: jar,
 			// リダイレクトは追わない。Location そのものが観測対象だからである。
@@ -1268,7 +1313,7 @@ func (b *Browser) PostToken(t *testing.T, form url.Values) (int, map[string]any)
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(BrowserClientID, BrowserClientSecret)
+	request.SetBasicAuth(b.clientID, BrowserClientSecret)
 	response, err := b.client.Do(request)
 	if err != nil {
 		t.Fatalf("POST /token: %v", err)
@@ -1374,7 +1419,7 @@ func (b *Browser) PushAuthorizationRequest(t *testing.T, query url.Values) (int,
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(BrowserClientID, BrowserClientSecret)
+	request.SetBasicAuth(b.clientID, BrowserClientSecret)
 	response, err := b.client.Do(request)
 	if err != nil {
 		t.Fatalf("POST /par: %v", err)

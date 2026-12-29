@@ -39,8 +39,8 @@ func newApprovedOperationFixture(t *testing.T) *approvedOperationFixture {
 func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLimiter) *approvedOperationFixture {
 	t.Helper()
 	f := &approvedOperationFixture{
-		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, limiter, "A1"),
-		clientID:              agentClientID("A1"),
+		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, limiter, fixtureAgentA1),
+		clientID:              agentClientID(fixtureAgentA1),
 	}
 	ctx := context.Background()
 	client, err := f.s.Clients.FindByID(ctx, tenancydomain.DefaultTenantID, f.clientID)
@@ -56,7 +56,7 @@ func newApprovedOperationFixtureWithLimiter(t *testing.T, limiter rlports.RateLi
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	f.assignEverything(t, server.ID, "agent", "A1")
+	f.assignEverything(t, server.ID, "agent", fixtureAgentA1)
 	f.assignEverything(t, server.ID, "user", stack.UserID)
 	return f
 }
@@ -200,7 +200,7 @@ func TestApprovedOperationIsNotInheritedByOtherTokens(t *testing.T) {
 	token := f.approvedToken(t)
 	now := time.Now().UTC()
 	if err := f.s.Consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
-		UserID: stack.UserID, AgentID: "A1", Scopes: []string{"tools:read", "tools:write"},
+		UserID: stack.UserID, AgentID: fixtureAgentA1, Scopes: []string{"tools:read", "tools:write"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(-time.Minute), ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestApprovedOperationStopsAfterRevocationKillAndExpiry(t *testing.T) {
 	t.Run("Agent の停止", func(t *testing.T) {
 		f := newApprovedOperationFixture(t)
 		token := f.approvedToken(t)
-		f.admin(t, http.MethodPost, "/api/admin/v1/agents/A1/kill", nil)
+		f.admin(t, http.MethodPost, "/api/admin/v1/agents/"+fixtureAgentA1+"/kill", nil)
 		_, body := f.evaluate(t, approvedForm(token, "k1", approvedParameters))
 		requireReason(t, body, oauthdomain.ReasonTokenRejected)
 	})

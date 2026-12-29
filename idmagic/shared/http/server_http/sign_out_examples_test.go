@@ -47,7 +47,7 @@ func TestSignOutRevokesTheServerSideSessionForEveryEndpointShape(t *testing.T) {
 			{"パス形式 (接頭辞なし)", authentication.SessionCookie},
 		} {
 			t.Run(signOut.name+"/"+shape.name, func(t *testing.T) {
-				s := stack.NewPostgres(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+				s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
 				seedSamlLogoutServiceProvider(t, s)
 				sessionID := seedSignOutSession(t, s)
 				cookie := shape.cookieName + "=" + sessionID

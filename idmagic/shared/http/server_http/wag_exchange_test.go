@@ -34,7 +34,7 @@ const (
 	wagProvidersPath  = "/api/admin/v1/workload-identity/wag-providers"
 	wagLinksPath      = "/api/admin/v1/workload-identity/wag-agent-links"
 	// wagAgentID は registerProvider が条件の対応付けの対応先にする Agent である。
-	wagAgentID = "wag-agent"
+	wagAgentID = "00000000-0000-4000-8000-000000000302"
 )
 
 //spec:covers REQ-WORKLOADIDENTITY-020, REQ-OAUTH2-110, REQ-OAUTH2-112, REQ-OAUTH2-113, REQ-OAUTH2-114

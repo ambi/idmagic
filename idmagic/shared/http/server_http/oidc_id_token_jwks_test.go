@@ -27,7 +27,7 @@ const oidcCodeVerifier = "oidc-id-token-jwks-pkce-verifier-0123456789"
 //
 //spec:covers OIDC-CORE-ID-TOKEN, OIDC-CORE-ID-TOKEN-SIGNING: 公開の JWKS と Discovery が示す方式で ID トークンの署名を検証でき、iss、aud、sub、exp、iat が Core §2 の意味を持つ。
 func TestOIDCIDTokenVerifiesWithThePublishedJWKSAndCarriesTheCoreClaims(t *testing.T) {
-	s := stack.NewPostgres(t, stack.WithBrowserFlow())
+	s := stack.New(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	discovery := discoveryDocument(t, browser)
 

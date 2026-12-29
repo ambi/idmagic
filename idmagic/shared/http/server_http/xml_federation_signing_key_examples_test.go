@@ -47,7 +47,7 @@ const exampleCSRFToken = "csrf-token-for-signing-key-examples"
 // newFederationStack は SAML と WS-Federation を配線し、default テナントに SP を 1 つ置く。
 func newFederationStack(t *testing.T) (*stack.Stack, string) {
 	t.Helper()
-	s := stack.NewPostgres(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+	s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
 	now := pgtest.Now()
 	if err := s.SamlSPs.Save(t.Context(), &samldomain.SamlServiceProvider{
 		TenantID:      tenancydomain.DefaultTenantID,

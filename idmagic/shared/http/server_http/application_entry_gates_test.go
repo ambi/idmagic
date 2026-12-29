@@ -70,10 +70,13 @@ func newFederationEntryProbe(t *testing.T, entry string) federationEntryProbe {
 	if entry == "id-jag" {
 		f := newXAAFixture(t, stack.WithApplicationApi())
 		probe := federationEntryProbe{s: f.s, userID: stack.UserID, app: &appdomain.Application{
-			ID: "id-jag-app", TenantID: f.s.TenantID(t, "default"), Name: "ID-JAG", Kind: appdomain.ApplicationFederated,
+			ID: "00000000-0000-4000-8000-000000000209", TenantID: f.s.TenantID(t, "default"), Name: "ID-JAG", Kind: appdomain.ApplicationFederated,
 			Status: appdomain.ApplicationActive, Protocol: &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolOIDC, ClientID: stack.BrowserClientID},
 			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}}
+		if err := f.s.Applications.Create(t.Context(), probe.app); err != nil {
+			t.Fatal(err)
+		}
 		probe.invoke = func(t *testing.T, allowed bool) {
 			t.Helper()
 			status, body := f.issue(t)

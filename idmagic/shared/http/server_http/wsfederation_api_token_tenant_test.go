@@ -19,7 +19,6 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
-	"github.com/ambi/idmagic/idmagic/wsfederation"
 )
 
 const (
@@ -38,9 +37,9 @@ func wsfedScopeRPBody() string {
 //
 // sourceAnchor を一意かつ本人が編集できない属性にして、構成が属性スキーマの不備による 422 で
 // 止まらないようにする。
-func newWsFedScopeStack(t *testing.T) *stack.Stack {
+func newWsFedScopeStack(t *testing.T) (*stack.Stack, string) {
 	t.Helper()
-	s := stack.New(t, stack.WithApiTokens(), stack.WithWsFederation())
+	s := stack.New(t, stack.WithApiTokens(), stack.WithWsFederation(), stack.WithAuthorizationCodeFlow())
 	if err := s.UserAttributeSchemas.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{{
@@ -60,10 +59,17 @@ func newWsFedScopeStack(t *testing.T) *stack.Stack {
 		}
 		_ = s.Users.Save(context.Background(), user)
 	}
-	if err := (wsfederation.Module{RPRepo: s.WsFedRPs}).CreateMemoryEntra(context.Background(), tenancydomain.DefaultTenantID, wsfedEntraAppID, wsfedEntraTenant); err != nil {
-		t.Fatal(err)
+	response := adminPost(t, s, "/api/admin/v1/applications/microsoft-365", map[string]any{
+		"entra_tenant_id": wsfedEntraTenant,
+		"assignments":     []any{map[string]any{"subject_type": "user", "subject_id": stack.UserID}},
+	})
+	var application struct {
+		ID string `json:"application_id"`
 	}
-	return s
+	if err := json.Unmarshal(response.Body.Bytes(), &application); response.Code != http.StatusCreated || err != nil || application.ID == "" {
+		t.Fatalf("register Microsoft 365: status=%d body=%s error=%v", response.Code, response.Body.String(), err)
+	}
+	return s, application.ID
 }
 
 // wsfedAdminRequest は 1 本のトークンで WS-Federation の管理 API を 1 回叩く。
@@ -120,7 +126,8 @@ func assertWsFedInvalidToken(t *testing.T, recorder *httptest.ResponseRecorder, 
 //
 //spec:covers EX-WSFEDERATION-001-03: acme で発行した wsfed:read と wsfed:write のトークンを default の RP の一覧、登録、削除と Entra フェデレーションの構成へ提示した 8 通りすべてが 401 の InvalidAccessTokenError で拒否され、保存先の RP が増えも減りもしないこと。同じ削除が default 発行の wsfed:write なら通ることを対照にする。
 func TestForeignTenantApiTokenCannotOperateWsFedTrustSettings(t *testing.T) {
-	s := newWsFedScopeStack(t)
+	s, appID := newWsFedScopeStack(t)
+	entraDomains := "/api/admin/v1/wsfed/entra-federations/" + appID + "/domains"
 	read, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedRead)
 	write, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedWrite)
 	operations := []struct {
@@ -129,7 +136,7 @@ func TestForeignTenantApiTokenCannotOperateWsFedTrustSettings(t *testing.T) {
 		{"RP の一覧", http.MethodGet, wsfedScopeRPPath, ""},
 		{"RP の登録", http.MethodPost, wsfedScopeRPPath, wsfedScopeRPBody()},
 		{"RP の削除", http.MethodDelete, wsfedScopeRPPath + "?wtrealm=" + stack.WsFedRealm, ""},
-		{"Entra フェデレーションの構成", http.MethodPost, wsfedEntraDomains, wsfedEntraContoso},
+		{"Entra フェデレーションの構成", http.MethodPost, entraDomains, wsfedEntraContoso},
 	}
 	before := storedWtrealms(t, s)
 
@@ -156,14 +163,15 @@ func TestForeignTenantApiTokenCannotOperateWsFedTrustSettings(t *testing.T) {
 //
 //spec:covers REQ-WSFEDERATION-001: 別テナントのトークンによる観測文書の取り込みとドメインの解除を 401 で拒否し、観測記録と RP を変えないこと。
 func TestForeignTenantApiTokenCannotChangeEntraFederationDomains(t *testing.T) {
-	s := newWsFedScopeStack(t)
+	s, appID := newWsFedScopeStack(t)
+	entraDomains := "/api/admin/v1/wsfed/entra-federations/" + appID + "/domains"
 	read, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedRead)
 	write, _ := s.IssueApiToken(t, tenancydomain.DefaultRealm, apitokendomain.ScopeWsFedWrite)
 	foreign, _ := s.IssueApiToken(t, stack.OtherRealm, apitokendomain.ScopeWsFedWrite)
-	if rec := wsfedAdminRequest(s, http.MethodPost, wsfedEntraDomains, write, wsfedEntraContoso); rec.Code != http.StatusCreated {
+	if rec := wsfedAdminRequest(s, http.MethodPost, entraDomains, write, wsfedEntraContoso); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	domain := wsfedEntraDomains + "/contoso.com"
+	domain := entraDomains + "/contoso.com"
 	status := func() string {
 		t.Helper()
 		rec := wsfedAdminRequest(s, http.MethodGet, domain, read, "")
@@ -179,7 +187,7 @@ func TestForeignTenantApiTokenCannotChangeEntraFederationDomains(t *testing.T) {
 	}
 	domains := func() int {
 		t.Helper()
-		rp, err := s.WsFedRPs.FindEntra(s.RealmContext(t, tenancydomain.DefaultRealm), tenancydomain.DefaultTenantID, wsfedEntraAppID)
+		rp, err := s.WsFedRPs.FindEntra(s.RealmContext(t, tenancydomain.DefaultRealm), tenancydomain.DefaultTenantID, appID)
 		if err != nil || rp == nil || rp.EntraProfile == nil {
 			t.Fatalf("Entra federation: rp=%+v err=%v", rp, err)
 		}

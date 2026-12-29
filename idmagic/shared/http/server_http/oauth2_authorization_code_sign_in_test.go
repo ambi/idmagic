@@ -20,7 +20,7 @@ const signInCodeVerifier = "authorization-code-examples-pkce-verifier-0123456789
 
 //spec:covers EX-OAUTH2-005-01, EX-OAUTH2-021-01: 同意済みの認可リクエストを正しい verifier で交換すると access_token・id_token・refresh_token を Bearer として返し、認証・発行・交換の 5 つのイベントが残る。
 func TestAuthorizationCodeFlowIssuesTheDeclaredTokensAndRecords(t *testing.T) {
-	s := stack.NewPostgres(t, stack.WithBrowserFlow())
+	s := stack.New(t, stack.WithBrowserFlow())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 
 	// offline_access を要求するのは、refresh トークンを返す条件がそれだからである

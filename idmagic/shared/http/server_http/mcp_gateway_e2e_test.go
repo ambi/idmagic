@@ -82,7 +82,7 @@ func newUnassignedMcpGatewayFixture(t *testing.T) *mcpGatewayFixture {
 func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFixture {
 	t.Helper()
 	f := &mcpGatewayFixture{
-		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)}, "A1"),
+		resourceAccessFixture: newResourceAccessFixtureWithLimiter(t, routeLimitsOpen{ratelimitmemory.NewRateLimiter(nil)}, fixtureAgentA1),
 		audit:                 &bytes.Buffer{},
 	}
 	serverRegistration, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
@@ -91,7 +91,7 @@ func newGatewayFixture(t *testing.T, grant bool, settings string) *mcpGatewayFix
 	}
 	f.serverID = serverRegistration.ID
 	if grant {
-		f.assignEverything(t, serverRegistration.ID, "agent", "A1")
+		f.assignEverything(t, serverRegistration.ID, "agent", fixtureAgentA1)
 	}
 	// 本番の cmd/idmagic と同じく要求 ID を入口で付ける。受信した値は信頼しない。
 	f.s.Echo.Use(support.RequestIDMiddleware(false))
@@ -275,8 +275,8 @@ func TestMcpGatewayRunsOnlyPermittedToolCalls(t *testing.T) {
 	t.Parallel()
 	f := newMcpGatewayFixture(t)
 	// tools:read だけへ狭め、必要なスコープを決めていない delete_document を範囲の外に置く。
-	f.assignScopes(t, f.serverID, "agent", "A1", "tools:read")
-	token := f.resourceToken(t, agentClientID("A1"), nil)
+	f.assignScopes(t, f.serverID, "agent", fixtureAgentA1, "tools:read")
+	token := f.resourceToken(t, agentClientID(fixtureAgentA1), nil)
 	session := f.connect(t, token)
 
 	result, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "read_document", Arguments: readDocumentInput{DocumentID: "d1"}})

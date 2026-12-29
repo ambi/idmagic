@@ -49,8 +49,8 @@ func TestGatewayRequiresTheScopesOfEachTool(t *testing.T) {
 	}
 	issue := func(scopes ...string) {
 		t.Helper()
-		f.assignScopes(t, f.serverID, "agent", "A1", scopes...)
-		token = f.resourceToken(t, agentClientID("A1"), nil)
+		f.assignScopes(t, f.serverID, "agent", fixtureAgentA1, scopes...)
+		token = f.resourceToken(t, agentClientID(fixtureAgentA1), nil)
 	}
 
 	issue("tools:read")
@@ -64,14 +64,14 @@ func TestGatewayRequiresTheScopesOfEachTool(t *testing.T) {
 	listed()
 
 	// 割当の拡大は、発行済みのトークンの範囲を広げない。
-	f.assignEverything(t, f.serverID, "agent", "A1")
+	f.assignEverything(t, f.serverID, "agent", fixtureAgentA1)
 	expect("read_document", "tools:read")
-	token = f.resourceToken(t, agentClientID("A1"), nil)
+	token = f.resourceToken(t, agentClientID(fixtureAgentA1), nil)
 	expect("read_document", "")
 	expect("delete_document", "")
 	listed("delete_document", "read_document")
 
 	// 割当の取消も、発行済みのトークンの範囲を変えない。
-	f.unassign(t, f.serverID, "agent", "A1")
+	f.unassign(t, f.serverID, "agent", fixtureAgentA1)
 	expect("delete_document", "")
 }

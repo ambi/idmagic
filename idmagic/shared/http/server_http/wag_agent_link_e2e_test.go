@@ -258,9 +258,9 @@ func TestWAGTokenCannotBeExchanged(t *testing.T) {
 	t.Parallel()
 	f := newWAGGatewayFixture(t)
 	f.assign(t)
-	f.assignScopes(t, f.server.ID, "agent", "A1", "tools:read")
+	f.assignScopes(t, f.server.ID, "agent", fixtureAgentA1, "tools:read")
 	token := f.token(t, "exchange")
-	own := f.clientCredentials(t, agentClientID("A1"))
+	own := f.clientCredentials(t, agentClientID(fixtureAgentA1))
 	const accessTokenType = "urn:ietf:params:oauth:token-type:access_token"
 	// 理由の文で、委任の有無などの後段の判定ではなく、発行の根拠による拒否であることを確かめる。
 	descriptions := map[string]string{"subject": "The subject_token is invalid or expired.", "actor": "actor_token is invalid or revoked"}
@@ -270,7 +270,7 @@ func TestWAGTokenCannotBeExchanged(t *testing.T) {
 	} {
 		form.Set("grant_type", "urn:ietf:params:oauth:grant-type:token-exchange")
 		form.Set("resource", agentRevocationResource)
-		if status, body := f.agentRevocationFixture.post(t, "token", agentClientID("A1"), form); status != http.StatusBadRequest || body["error"] != "invalid_grant" || body["error_description"] != descriptions[name] {
+		if status, body := f.agentRevocationFixture.post(t, "token", agentClientID(fixtureAgentA1), form); status != http.StatusBadRequest || body["error"] != "invalid_grant" || body["error_description"] != descriptions[name] {
 			t.Errorf("%s: %d %v", name, status, body)
 		}
 	}

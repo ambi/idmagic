@@ -42,7 +42,7 @@ func englishText(t *testing.T, what, value string) {
 
 //spec:covers EX-SYSTEM-013-01: 不正な JSON を送った HTTP API が既存のエラーコードとステータスを保ったまま英語の本文を返し、認可リクエストを拒否するリダイレクトが OAuth のエラーコードと英語の error_description を返すこと。
 func TestAPIErrorTextStaysEnglish(t *testing.T) {
-	s := stack.NewPostgres(t, stack.WithBrowserFlow())
+	s := stack.New(t, stack.WithBrowserFlow())
 
 	// 1. 不正な JSON。トランザクションを開いてから送るのは、復号より前に立つ
 	// ブラウザー要求の検証を通し、拒否の理由が JSON の不正であると読めるようにするため。

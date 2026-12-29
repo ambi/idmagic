@@ -245,17 +245,17 @@ func TestAuthorizationBeyondTheAssignmentIsRejected(t *testing.T) {
 //spec:covers REQ-OAUTH2-124: scope を省いた接続先宛ての要求は、登録したすべてのスコープを要求したものとして絞る
 func TestOmittedScopeDefaultsToTheAssignedScopesOfTheAgent(t *testing.T) {
 	t.Parallel()
-	f := newResourceAccessFixture(t, "A1")
+	f := newResourceAccessFixture(t, fixtureAgentA1)
 	server, err := f.s.McpResourceServers.FindByResource(t.Context(), tenancydomain.DefaultTenantID, agentRevocationResource)
 	if err != nil || server == nil {
 		t.Fatalf("resource server: %v %v", server, err)
 	}
-	f.assignScopes(t, server.ID, "agent", "A1", "tools:write")
-	status, body := f.post(t, "token", agentClientID("A1"), url.Values{"grant_type": {"client_credentials"}, "resource": {agentRevocationResource}})
+	f.assignScopes(t, server.ID, "agent", fixtureAgentA1, "tools:write")
+	status, body := f.post(t, "token", agentClientID(fixtureAgentA1), url.Values{"grant_type": {"client_credentials"}, "resource": {agentRevocationResource}})
 	if status != http.StatusOK || body["scope"] != "tools:write" {
 		t.Fatalf("client_credentials status=%d body=%v", status, body)
 	}
-	status, body = f.post(t, "token", agentClientID("A1"), url.Values{"grant_type": {"client_credentials"}, "scope": {"tools:read"}, "resource": {agentRevocationResource}})
+	status, body = f.post(t, "token", agentClientID(fixtureAgentA1), url.Values{"grant_type": {"client_credentials"}, "scope": {"tools:read"}, "resource": {agentRevocationResource}})
 	if status != http.StatusBadRequest || body["error"] != "invalid_scope" {
 		t.Fatalf("beyond the assignment status=%d body=%v", status, body)
 	}

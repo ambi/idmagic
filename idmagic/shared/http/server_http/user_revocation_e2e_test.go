@@ -25,7 +25,7 @@ const userRevocationRefreshToken = "user-revocation-refresh-token"
 
 func newUserRevocationStack(t *testing.T) *stack.Stack {
 	t.Helper()
-	return stack.NewPostgres(t, stack.WithBrowserFlow(), stack.WithApiTokens(), stack.WithAgentRevocation())
+	return stack.New(t, stack.WithBrowserFlow(), stack.WithApiTokens(), stack.WithAgentRevocation())
 }
 
 // userToken は Web アプリへ発行した User のアクセストークンである。失効の判定の主題は発行の

@@ -35,8 +35,8 @@ const (
 	xaaIssuerRealm   = stack.Issuer + "/realms/default"
 	xaaAudienceRealm = stack.Issuer + "/realms/" + stack.OtherRealm
 	xaaResource      = "https://api.chat.example/"
-	xaaLocalUser     = "acme-local-user"
-	xaaProvider      = "corporate-idp"
+	xaaLocalUser     = "00000000-0000-4000-8000-000000000207"
+	xaaProvider      = "00000000-0000-4000-8000-000000000208"
 )
 
 type xaaFixture struct {
@@ -54,6 +54,7 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	now := time.Now().UTC()
 	otherTenant := s.TenantID(t, stack.OtherRealm)
 	defaultTenant := s.TenantID(t, "default")
+	targetClientID := s.FixtureClientID(stack.OtherRealm, stack.BrowserClientID)
 
 	client, err := s.Clients.FindByID(ctx, defaultTenant, stack.BrowserClientID)
 	if err != nil || client == nil {
@@ -63,7 +64,7 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	if err := s.Clients.Save(ctx, client); err != nil {
 		t.Fatal(err)
 	}
-	target, err := s.Clients.FindByID(ctx, otherTenant, stack.BrowserClientID)
+	target, err := s.Clients.FindByID(ctx, otherTenant, targetClientID)
 	if err != nil || target == nil {
 		t.Fatalf("target client: %v %v", target, err)
 	}
@@ -88,14 +89,14 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	testing_federation.LinkIdentity(t, s.Federation, otherTenant, xaaProvider, stack.UserID, xaaLocalUser)
 	if err := s.CrossAppAccessPolicies.CreateIssuePolicy(ctx, &oauthdomain.CrossAppAccessIssuePolicy{
 		TenantID: defaultTenant, ID: "11111111-1111-4111-8111-111111111111", ClientID: stack.BrowserClientID,
-		Audience: xaaAudienceRealm, RelyingPartyClientID: stack.BrowserClientID, TargetClientID: stack.BrowserClientID,
+		Audience: xaaAudienceRealm, RelyingPartyClientID: stack.BrowserClientID, TargetClientID: targetClientID,
 		Resources: []string{xaaResource}, Scopes: []string{"chat.read"},
 	}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.CrossAppAccessPolicies.CreateRedeemPolicy(ctx, &oauthdomain.CrossAppAccessRedeemPolicy{
 		TenantID: otherTenant, ID: "33333333-3333-4333-8333-333333333333", ProviderID: xaaProvider,
-		ClientID: stack.BrowserClientID, Scopes: []string{"chat.read"},
+		ClientID: targetClientID, Scopes: []string{"chat.read"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +114,7 @@ func newXAAFixture(t *testing.T, extra ...stack.Option) *xaaFixture {
 	}
 	accessToken, _ := body["access_token"].(string)
 	f := &xaaFixture{s: s, idToken: idToken, access: accessToken, issuer: issuer, audience: s.Browser(t, stack.OtherRealm)}
-	bindClientToApplication(t, s, otherTenant, stack.BrowserClientID, xaaLocalUser)
+	bindClientToApplication(t, s, otherTenant, targetClientID, xaaLocalUser)
 	// 償還したトークンの主体は連携先の利用者なので、その利用者に接続先を割り当てる。
 	if assigned := f.admin(t, stack.OtherRealm, http.MethodPost, "/api/admin/v1/mcp-assignments", map[string]any{"writes": []any{map[string]any{
 		"resource_type": "idmagic_mcp_operation", "resource_id": "22222222-2222-4222-8222-222222222222", "relation": "use", "subject_type": "user", "subject_id": xaaLocalUser,
@@ -182,7 +183,7 @@ func TestCrossAppAccessIssueAndRedeem_REQ_OAUTH2_066(t *testing.T) {
 	}
 	claims := xaaDecodeSegment(t, assertion, 1)
 	if claims["iss"] != xaaIssuerRealm || claims["aud"] != xaaAudienceRealm || claims["sub"] != stack.UserID ||
-		claims["client_id"] != stack.BrowserClientID || claims["resource"] != xaaResource {
+		claims["client_id"] != f.s.FixtureClientID(stack.OtherRealm, stack.BrowserClientID) || claims["resource"] != xaaResource {
 		t.Fatalf("claims = %v", claims)
 	}
 
@@ -295,8 +296,9 @@ func TestCrossAppAccessPolicyAdministration_REQ_OAUTH2_072(t *testing.T) {
 		t.Errorf("unknown provider: %d %s", res.Code, res.Body)
 	}
 
+	resourceClientID := f.s.FixtureClientID(stack.OtherRealm, stack.ResourceServerClientID)
 	redeemRequest := map[string]any{
-		"provider_id": xaaProvider, "client_id": stack.ResourceServerClientID, "scopes": []string{"chat.read"},
+		"provider_id": xaaProvider, "client_id": resourceClientID, "scopes": []string{"chat.read"},
 	}
 	createdRedeem := f.admin(t, stack.OtherRealm, http.MethodPost, redeemPath, redeemRequest)
 	if createdRedeem.Code != http.StatusCreated || !strings.Contains(createdRedeem.Body.String(), `"provider_id":"`+xaaProvider+`"`) {
@@ -305,7 +307,7 @@ func TestCrossAppAccessPolicyAdministration_REQ_OAUTH2_072(t *testing.T) {
 	if again := f.admin(t, stack.OtherRealm, http.MethodPost, redeemPath, redeemRequest); again.Code != http.StatusConflict {
 		t.Fatalf("duplicate redeem %d %s", again.Code, again.Body)
 	}
-	if listed := f.admin(t, stack.OtherRealm, http.MethodGet, redeemPath, nil); !strings.Contains(listed.Body.String(), stack.ResourceServerClientID) {
+	if listed := f.admin(t, stack.OtherRealm, http.MethodGet, redeemPath, nil); !strings.Contains(listed.Body.String(), resourceClientID) {
 		t.Fatalf("list redeem = %s", listed.Body)
 	}
 
@@ -457,7 +459,7 @@ func (f *xaaFixture) postDPoP(t *testing.T, realm string, form url.Values, key *
 	endpoint := stack.Issuer + "/realms/" + realm + "/token"
 	request := httptest.NewRequest(http.MethodPost, endpoint, strings.NewReader(form.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.SetBasicAuth(stack.BrowserClientID, stack.BrowserClientSecret)
+	request.SetBasicAuth(f.s.FixtureClientID(realm, stack.BrowserClientID), stack.BrowserClientSecret)
 	request.Header.Set("DPoP", xaaDPoPProof(t, key, jwk, endpoint, jti))
 	recorder := httptest.NewRecorder()
 	f.s.Echo.ServeHTTP(recorder, request)
@@ -473,7 +475,7 @@ func TestCrossAppAccessDPoPBinding_REQ_OAUTH2_071(t *testing.T) {
 	t.Parallel()
 	f := newXAAFixture(t)
 	ctx := context.Background()
-	target, err := f.s.Clients.FindByID(ctx, f.s.TenantID(t, stack.OtherRealm), stack.BrowserClientID)
+	target, err := f.s.Clients.FindByID(ctx, f.s.TenantID(t, stack.OtherRealm), f.s.FixtureClientID(stack.OtherRealm, stack.BrowserClientID))
 	if err != nil || target == nil {
 		t.Fatalf("target client: %v %v", target, err)
 	}

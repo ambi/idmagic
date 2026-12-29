@@ -20,7 +20,7 @@ const clientIPVerifier = "client-ip-examples-pkce-verifier-0123456789abcdefgh"
 //spec:covers REQ-SYSTEM-032: 信頼する代理を設定しない構成では、X-Forwarded-For を変えても接続相手が同じなら同じ送信元として数える。
 func TestLoginIPThrottleKeysOnDirectPeer_REQ_SYSTEM_032(t *testing.T) {
 	t.Parallel()
-	s := stack.NewPostgres(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies())
+	s := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies())
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	_ = browser.Authorize(t, stack.AuthorizationQuery(clientIPVerifier, nil)).Body.Close()
 
@@ -40,7 +40,7 @@ func TestLoginIPThrottleKeysOnDirectPeer_REQ_SYSTEM_032(t *testing.T) {
 func TestLoginIPThrottleIgnoresForgedEntriesBehindProxy_REQ_SYSTEM_032(t *testing.T) {
 	// 代理は接続相手の 127.0.0.1 の 1 段だけである。代理はクライアントが送った
 	// X-Forwarded-For の右に、自分が見た送信元 203.0.113.7 を付ける。
-	s := stack.NewPostgres(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies("127.0.0.1/32"))
+	s := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies("127.0.0.1/32"))
 	browser := s.Browser(t, tenancydomain.DefaultRealm)
 	_ = browser.Authorize(t, stack.AuthorizationQuery(clientIPVerifier, nil)).Body.Close()
 
@@ -56,7 +56,7 @@ func TestLoginIPThrottleIgnoresForgedEntriesBehindProxy_REQ_SYSTEM_032(t *testin
 	}
 
 	// 対照：代理が付けた送信元が違えば別の送信元として数え、締め出さない。
-	other := stack.NewPostgres(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies("127.0.0.1/32"))
+	other := stack.New(t, stack.WithBrowserFlow(), stack.WithLoginThrottle(100, 2), stack.WithTrustedProxies("127.0.0.1/32"))
 	fresh := other.Browser(t, tenancydomain.DefaultRealm)
 	_ = fresh.Authorize(t, stack.AuthorizationQuery(clientIPVerifier, nil)).Body.Close()
 	for i, origin := range []string{"203.0.113.1", "203.0.113.2"} {
