@@ -59,6 +59,10 @@ func invalidUser(err error) (contract.Body, bool) {
 		return contract.Problem("self_delete_forbidden", "Administrators cannot delete themselves."), true
 	case errors.Is(err, userusecases.ErrSelfDisableForbidden):
 		return contract.Problem("self_disable_forbidden", "Administrators cannot disable themselves."), true
+	case errors.Is(err, userusecases.ErrInvalidUsername):
+		return contract.Problem("invalid_username", "The username is required."), true
+	case errors.Is(err, userusecases.ErrInvalidEmail):
+		return contract.Problem("invalid_email", "The email address is invalid."), true
 	case errors.Is(err, userusecases.ErrInvalidAttribute):
 		return contract.Problem("invalid_attribute", "The attribute does not conform to the schema."), true
 	case errors.Is(err, userusecases.ErrInvalidRequiredAction):

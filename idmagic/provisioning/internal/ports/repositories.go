@@ -16,6 +16,9 @@ import (
 // errors.ProvisioningConnectionAlreadyExistsError, "1 Application 1 connection").
 var ErrConnectionAlreadyExists = errors.New("provisioning: connection already exists for this application")
 
+// ErrApplicationNotFound は、接続を登録する Application がテナントに存在しないことを表す。
+var ErrApplicationNotFound = errors.New("provisioning: application not found")
+
 // ProvisioningConnectionRepository persists ProvisioningConnection aggregates.
 // CredentialSecret is a narrow accessor separate from Find: only the provisioning
 // engine (T006) may call it to authenticate outbound requests, so admin read
@@ -23,7 +26,8 @@ var ErrConnectionAlreadyExists = errors.New("provisioning: connection already ex
 // (docs/modules/provisioning/ credential write-only 契約).
 type ProvisioningConnectionRepository interface {
 	// Register inserts a new connection together with its credential secret.
-	// Returns ErrConnectionAlreadyExists if the Application already has one.
+	// Returns ErrConnectionAlreadyExists if the Application already has one,
+	// and ErrApplicationNotFound if the tenant has no such Application.
 	Register(ctx context.Context, conn *provisioningdomain.ProvisioningConnection, secret string) error
 	// Update replaces the full connection record. secret is non-nil only when
 	// the caller is rotating the credential (ProvisioningCredentialRotated).

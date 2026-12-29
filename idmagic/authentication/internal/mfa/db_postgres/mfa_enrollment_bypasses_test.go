@@ -39,3 +39,16 @@ func TestMfaEnrollmentBypassRepositoryConsumesOnce(t *testing.T) {
 		t.Fatalf("second consume=%#v err=%v", again, err)
 	}
 }
+
+// 経路から届く利用者 ID は UUID とは限らない。存在しない利用者と同じく、取り消す対象がないとして扱う。
+func TestMfaEnrollmentBypassRepositoryRevokesNothingForMalformedUserID(t *testing.T) {
+	db := pgtest.Require(t)
+	tenant := pgfixtures.SeedTenant(t, db)
+	repo := &MfaEnrollmentBypassRepository{Pool: db}
+	for _, userID := range []string{"not-a-uuid", "..", ""} {
+		revoked, err := repo.RevokeActive(t.Context(), tenant.ID, userID, pgfixtures.TestClock())
+		if err != nil || revoked != nil {
+			t.Fatalf("userID=%q revoked=%#v err=%v", userID, revoked, err)
+		}
+	}
+}

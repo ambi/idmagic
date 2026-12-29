@@ -475,3 +475,39 @@ func TestWorkloadIdentityAdminOperationsRejectNonAdmin(t *testing.T) {
 		t.Fatalf("信頼設定が変わった: %+v -> %+v", beforeBundle, afterBundle)
 	}
 }
+
+// https でない発行者は、入力の拒否として 422 で返し、信頼バンドルを保存しない。
+func TestRegisterTrustBundleRejectsNonHTTPSIssuer(t *testing.T) {
+	repo := &db_postgres.WorkloadTrustBundleRepository{Pool: rows.Isolated(t)}
+	e := newWorkloadIdentityModuleHandler(t, workloadidentity.Module{TrustBundleRepo: repo})
+	csrf, cookie := browserCSRF()
+	for _, issuer := range []string{"a", "http://issuer.example"} {
+		payload, err := json.Marshal(map[string]any{
+			"name": "bad-issuer", "trust_domain": "issuer.example", "issuer": issuer,
+			"accepted_audiences": []string{"https://idmagic.example"}, "jwks_uri": "https://issuer.example/jwks",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost,
+			"/realms/default/api/admin/v1/workload-identity/trust-bundles", bytes.NewReader(payload))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", "http://idp.test")
+		request.Header.Set("X-Csrf-Token", csrf)
+		request.Header.Set("X-Demo-Sub", rows.ID("admin"))
+		request.AddCookie(cookie)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, request)
+
+		var problem support.Problem
+		if err := json.Unmarshal(rec.Body.Bytes(), &problem); err != nil {
+			t.Fatalf("unmarshal body: %v (body=%s)", err, rec.Body.String())
+		}
+		if rec.Code != http.StatusUnprocessableEntity || problem.Type != "urn:idmagic:error:workload_trust_bundle_invalid_issuer" {
+			t.Fatalf("issuer=%q status=%d type=%q", issuer, rec.Code, problem.Type)
+		}
+		if bundles, err := repo.ListAll(t.Context(), tenancydomain.DefaultTenantID); err != nil || len(bundles) != 0 {
+			t.Fatalf("bundles=%v err=%v", bundles, err)
+		}
+	}
+}

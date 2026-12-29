@@ -159,6 +159,9 @@ model WorkloadTrustBundleTrustDomainConflictError is ProblemDetails;
 @doc("`spiffe` の WorkloadTrustBundle の `trust_domain` が、SPIFFE のトラストドメインの構文を満たさない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:workload_trust_bundle_invalid_trust_domain` である。")
 model WorkloadTrustBundleInvalidTrustDomainError is ProblemDetails;
 
+@doc("WorkloadTrustBundle の `issuer` が https の URL でない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:workload_trust_bundle_invalid_issuer` である。")
+model WorkloadTrustBundleInvalidIssuerError is ProblemDetails;
+
 @doc("IdManagement モジュールが公開する Agent の主体を、公開契約として写したもの。バインディングの検証に必要な属性だけを含む。")
 model AgentRef {
   id: string;

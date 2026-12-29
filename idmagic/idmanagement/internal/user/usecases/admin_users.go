@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -40,7 +41,17 @@ var (
 	// ErrInvalidAttribute は attributes が実効スキーマ (組み込み ∪ tenant) に
 	// 適合しない場合に返る。
 	ErrInvalidAttribute = errors.New("attribute does not conform to schema")
+	ErrInvalidUsername  = errors.New("preferred username must not be empty")
 )
+
+// checkEmailFormat は、User の検証で拒否される形式のメールアドレスを、入力の誤りとして先に拒否する。
+// 空文字はアドレスを持たない指定である。長さの超過は、上限の違反として User の検証に任せる。
+func checkEmailFormat(email *string) error {
+	if email == nil || *email == "" || utf8.RuneCountInString(*email) > spec.LengthEmail || spec.IsEmailAddress(*email) {
+		return nil
+	}
+	return ErrInvalidEmail
+}
 
 // deletedPasswordHashSentinel は tombstone 用に PasswordHash へ設定する
 // 非ハッシュ形式の値。Argon2id のフォーマットと一致しないため、どんなパスワードでも
@@ -120,7 +131,10 @@ type CreateUserInput struct {
 func CreateUser(ctx context.Context, deps AdminUserDeps, in CreateUserInput) (*userdomain.User, error) {
 	username := strings.TrimSpace(in.PreferredUsername)
 	if username == "" {
-		return nil, errors.New("preferred username is required")
+		return nil, ErrInvalidUsername
+	}
+	if err := checkEmailFormat(normalizeEmail(in.Email)); err != nil {
+		return nil, err
 	}
 	tenantID := tenantports.TenantID(ctx)
 	// テナントのポリシーの解決と検証は認証情報の所有者へ委ねる。ロールを拒否する前には
@@ -250,7 +264,7 @@ func updateUser(ctx context.Context, deps AdminUserDeps, in UpdateUserInput, fro
 	if in.PreferredUsername != nil {
 		username := strings.TrimSpace(*in.PreferredUsername)
 		if username == "" {
-			return nil, errors.New("preferred username must not be empty")
+			return nil, ErrInvalidUsername
 		}
 		if username != user.PreferredUsername {
 			if err := ensureUserIdentityAvailable(ctx, deps.UserRepo, user.TenantID, user.ID, username, nil); err != nil {
@@ -289,6 +303,9 @@ func updateUser(ctx context.Context, deps AdminUserDeps, in UpdateUserInput, fro
 		changed = append(changed, changedAttributeFields(user.Attributes, updated.Attributes)...)
 	}
 	if in.Email != nil && !idmusecases.EqualOptionalString(user.Email, in.Email) {
+		if err := checkEmailFormat(in.Email); err != nil {
+			return nil, err
+		}
 		if err := ensureUserIdentityAvailable(ctx, deps.UserRepo, user.TenantID, user.ID, "", in.Email); err != nil {
 			return nil, err
 		}

@@ -36,6 +36,10 @@ func (r *MfaEnrollmentBypassRepository) ConsumeActive(ctx context.Context, tenan
 }
 
 func (r *MfaEnrollmentBypassRepository) RevokeActive(ctx context.Context, tenantID, userID string, now time.Time) (*mfadomain.MfaEnrollmentBypass, error) {
+	// userID は経路から届くので、UUID でなければ該当する利用者がない。
+	if !sharedpg.IsUUIDText(userID) {
+		return nil, nil
+	}
 	row, err := r.queries().RevokeActiveMfaEnrollmentBypass(ctx, RevokeActiveMfaEnrollmentBypassParams{TenantID: tenantID, UserID: userID, RevokedAt: pgtype.Timestamptz{Time: now, Valid: true}})
 	return enrollmentBypassFromRow(row, err)
 }

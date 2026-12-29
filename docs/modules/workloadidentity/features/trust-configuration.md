@@ -98,6 +98,7 @@ JWKS の再取得は到達確認を行い、成功時に取得時刻を記録す
 - JWKS に到達できない場合、WorkloadIdentity は、再取得をエラーにせず、`reachable` を `false` として返す。
 - 名前のない登録または更新を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_name_required` で拒否する。
 - `oidc` の信頼設定では、発行者のない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_issuer_required` で拒否する。
+- `https://` で始まらない発行者を指定した登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_issuer` で拒否する。
 - `spiffe` の信頼設定では、トラストドメインが SPIFFE のトラストドメインの構文を満たさない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_invalid_trust_domain` で拒否する。
 - `jwks_uri` と `jwks` のどちらもない登録を要求された場合、WorkloadIdentity は、422 と `workload_trust_bundle_jwks_required` で拒否する。
 - 管理者が空の `jwks_uri` を指定したとき、WorkloadIdentity は、`jwks_uri` を指定しなかったものとして扱う。

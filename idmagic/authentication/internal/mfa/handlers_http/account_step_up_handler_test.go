@@ -61,7 +61,7 @@ func activeTenant(id, displayName string) *tenancydomain.Tenant {
 	}
 }
 
-func newStepUpServer(t *testing.T) (*echo.Echo, *pgstore.SessionRepository, *[]spec.DomainEvent) {
+func newStepUpServer(t *testing.T, configure ...func(*authentication.Module)) (*echo.Echo, *pgstore.SessionRepository, *[]spec.DomainEvent) {
 	t.Helper()
 	ctx := testing_tenant.Default(t.Context())
 	now := pgtest.Now()
@@ -104,6 +104,9 @@ func newStepUpServer(t *testing.T) (*echo.Echo, *pgstore.SessionRepository, *[]s
 	module.SessionManager, module.AuthnResolver = sm, sm
 	module.MfaFactorRepo = mfaRepo
 	module.PasswordHasher = hasher
+	for _, apply := range configure {
+		apply(&module)
+	}
 	var events []spec.DomainEvent
 
 	e := newModuleServer(&testing_server.Server{
@@ -276,5 +279,19 @@ func TestStepUpCompleteWrongPasswordFails(t *testing.T) {
 	rec = postAccount(t, e, "/realms/default/api/account/v1/mfa/totp/remove", stale, map[string]any{"code": "000000"})
 	if rec.Code != http.StatusForbidden || errorCode(t, rec) != "step_up_required" {
 		t.Fatalf("after refused step-up: status=%d body=%s", rec.Code, rec.Body)
+	}
+}
+
+// パスキーを登録していない利用者のチャレンジの要求は、ログインと同じ 404 の webauthn_not_enrolled で拒否する。
+func TestStepUpWebAuthnChallengeRejectsUserWithoutPasskey(t *testing.T) {
+	rp, err := authentication.NewWebAuthn("idp.test", "idmagic", []string{"http://idp.test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, store, _ := newStepUpServer(t, func(module *authentication.Module) { module.WebAuthnRP = rp })
+	session := seedSession(t, store, "sess-no-passkey", time.Now())
+	rec := postAccount(t, e, "/realms/default/api/account/v1/step-up/webauthn/challenge", session, map[string]any{})
+	if rec.Code != http.StatusNotFound || errorCode(t, rec) != "webauthn_not_enrolled" {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 }

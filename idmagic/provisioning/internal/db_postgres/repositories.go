@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -80,6 +81,10 @@ func (r *ProvisioningConnectionRepository) Register(ctx context.Context, conn *p
 	if err := conn.Validate(); err != nil {
 		return err
 	}
+	// ApplicationID は経路から届くので、UUID でなければ該当する Application がない。
+	if !sharedpg.IsUUIDText(conn.ApplicationID) {
+		return provisioningports.ErrApplicationNotFound
+	}
 	j, err := marshalConnectionJSON(conn)
 	if err != nil {
 		return err
@@ -118,6 +123,9 @@ func (r *ProvisioningConnectionRepository) Register(ctx context.Context, conn *p
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return provisioningports.ErrConnectionAlreadyExists
+	}
+	if pgErr, ok := errors.AsType[*pgconn.PgError](err); ok && pgErr.ConstraintName == "provisioning_connections_application_fkey" {
+		return provisioningports.ErrApplicationNotFound
 	}
 	return err
 }

@@ -174,3 +174,21 @@ func TestAdminProvisioningConnectionRefusesNonAdmin(t *testing.T) {
 		t.Fatalf("拒否した削除で接続が消えた: status=%d body=%s", kept.Code, kept.Body.String())
 	}
 }
+
+// 存在しないアプリへの接続の登録は、404 の application_not_found で拒否する。
+func TestRegisterProvisioningConnectionRejectsUnknownApplication(t *testing.T) {
+	request, connections, _ := newProvisioningContractServer(t)
+	for _, applicationID := range []string{rows.ID("no-such-application"), "not-a-uuid"} {
+		created := request("admin", http.MethodPost, "/api/admin/v1/applications/"+applicationID+"/provisioning", map[string]any{
+			"base_url":   "https://downstream.example/scim/v2",
+			"credential": map[string]any{"auth_method": "bearer_token", "bearer_token": "secret"},
+		})
+		if created.Code != http.StatusNotFound || !bytes.Contains(created.Body.Bytes(), []byte("application_not_found")) {
+			t.Fatalf("application=%q status=%d body=%s", applicationID, created.Code, created.Body.String())
+		}
+		all, err := connections.ListAll(t.Context(), tenancydomain.DefaultTenantID)
+		if err != nil || len(all) != 0 {
+			t.Fatalf("connections=%v err=%v", all, err)
+		}
+	}
+}

@@ -50,6 +50,9 @@ func (d Deps) handleRegisterConnection(c *echo.Context) error {
 		TenantID: support.RequestTenantID(c), ApplicationID: c.Param("id"),
 		BaseURL: req.BaseURL, Credential: req.Credential.toDomain(), Now: clock.Now(),
 	})
+	if body, ok := applicationMissing(err); ok {
+		return r.Status404(c, body)
+	}
 	if body, ok := invalidProvisioningRequest(err); ok {
 		return r.Status400(c, body)
 	}

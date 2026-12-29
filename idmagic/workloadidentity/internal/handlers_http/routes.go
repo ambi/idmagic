@@ -446,6 +446,8 @@ func workloadConflict(err error) (contract.Body, bool) {
 // invalidWorkload は、信頼バンドルか結び付けの内容が意味の検証に失敗していれば、その本文を返す。
 func invalidWorkload(err error) (contract.Body, bool) {
 	switch {
+	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidIssuer):
+		return contract.Problem("workload_trust_bundle_invalid_issuer", "issuer must be an https URL."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleInvalidTrustDomain):
 		return contract.Problem("workload_trust_bundle_invalid_trust_domain", "trust_domain is not a valid SPIFFE trust domain."), true
 	case errors.Is(err, workloadusecases.ErrTrustBundleMissingJWKS):

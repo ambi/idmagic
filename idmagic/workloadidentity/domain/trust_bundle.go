@@ -101,7 +101,7 @@ func (b WorkloadTrustBundle) Validate() error {
 		return ErrInvalidTrustDomain
 	}
 	if (b.Issuer != "" || !b.IsSPIFFE()) && !strings.HasPrefix(b.Issuer, "https://") {
-		return errInvalidIssuer
+		return ErrInvalidIssuer
 	}
 	if b.JWKSURI == nil && b.JWKS == nil {
 		return errMissingJWKSSource

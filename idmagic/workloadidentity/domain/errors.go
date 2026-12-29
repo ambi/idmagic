@@ -3,9 +3,11 @@ package domain
 import "errors"
 
 var (
-	errInvalidIssuer           = errors.New("workload trust bundle: issuer must be an https URL")
 	errMissingJWKSSource       = errors.New("workload trust bundle: jwks_uri or jwks is required")
 	errMalformedSubjectPattern = errors.New("agent workload binding: subject_pattern is not a valid glob pattern")
+
+	// ErrInvalidIssuer は信頼設定の issuer が https の URL でないことを表す。
+	ErrInvalidIssuer = errors.New("workload trust bundle: issuer must be an https URL")
 
 	// ErrInvalidTrustDomain は spiffe の信頼設定のトラストドメインが SPIFFE の
 	// トラストドメインの構文を満たさないことを表す。

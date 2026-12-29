@@ -223,6 +223,9 @@ model InvalidAgentKindError is ProblemDetails;
 @doc("指定したメールアドレスの形式が正しくない。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:invalid_email` である。")
 model InvalidEmailError is ProblemDetails;
 
+@doc("利用者名が空である。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:invalid_username` である。")
+model InvalidUsernameError is ProblemDetails;
+
 
 @doc("指定した新しいメールアドレスが現在のものと同じである。RFC 9457 の Problem Details で、`type` は `urn:idmagic:error:email_unchanged` である。")
 model EmailUnchangedError is ProblemDetails;

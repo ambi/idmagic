@@ -330,6 +330,7 @@ union RegisterWorkloadTrustBundleError422Body {
   IdMagic.Contract.WorkloadTrustBundleAudiencesRequiredError,
   IdMagic.Contract.WorkloadTrustBundleInvalidTtlError,
   IdMagic.Contract.WorkloadTrustBundleInvalidTrustDomainError,
+  IdMagic.Contract.WorkloadTrustBundleInvalidIssuerError,
 }
 
 model RegisterWorkloadTrustBundleError422 {
