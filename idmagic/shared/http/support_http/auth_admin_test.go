@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -33,7 +35,7 @@ func newAdminTestContext(sub string) *echo.Context {
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodGet, "http://idp.test/api/admin/v1/whatever", http.NoBody)
 	if sub != "" {
-		req.Header.Set("X-Demo-Sub", sub)
+		req.Header.Set("X-Demo-Sub", rows.ID(sub))
 	}
 	ctx := tenantports.WithTenant(req.Context(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm}, "", "")
 	req = req.WithContext(ctx)
@@ -48,11 +50,13 @@ func seedAdminUser(t *testing.T, users userports.UserRepository, sub string, act
 		status = idmdomain.UserStatusDisabled
 	}
 	user := &userdomain.User{
-		ID: sub, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: sub, PasswordHash: "unused",
+		ID: rows.ID(sub), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: sub, PasswordHash: "unused",
 		Roles: roles, Lifecycle: userdomain.UserLifecycle{Status: status, StatusChangedAt: &now},
 		CreatedAt: now, UpdatedAt: now,
 	}
-	_ = users.Save(context.Background(), user)
+	if err := users.Save(context.Background(), user); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // groupRepoWithAdminGroup seeds a group granting "admin" and adds sub as a
@@ -60,17 +64,26 @@ func seedAdminUser(t *testing.T, users userports.UserRepository, sub string, act
 // that only exists via group membership.
 func groupRepoWithAdminGroup(t *testing.T, sub string) groupports.GroupRepository {
 	t.Helper()
-	repo := idmanagement.NewMemoryModule().GroupRepo
+	// 所属の行は利用者の行を要る。呼び出し側が先に置いた利用者は書き換えない。
+	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
+	existing, err := users.FindBySub(t.Context(), rows.ID(sub))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if existing == nil {
+		seedAdminUser(t, users, sub, true)
+	}
+	repo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	now := time.Now().UTC()
 	group := &groupdomain.Group{
-		ID: "group-admins", TenantID: tenancydomain.DefaultTenantID, Name: "Admins",
+		ID: rows.ID("group-admins"), TenantID: tenancydomain.DefaultTenantID, Name: "Admins",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := repo.Save(context.Background(), group); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := repo.AddMember(context.Background(), &groupdomain.GroupMember{
-		GroupID: group.ID, UserID: sub, Source: groupdomain.MembershipSourceManual, CreatedAt: now,
+		GroupID: group.ID, UserID: rows.ID(sub), Source: groupdomain.MembershipSourceManual, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -85,7 +98,7 @@ func (erroringGroupRepo) ListGroupsByUser(context.Context, string, string) ([]*g
 
 func TestRequireAdmin(t *testing.T) {
 	t.Run("requires an authenticated session", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("")
 		if _, err := a.RequireAdmin(c); !errors.Is(err, support.ErrAdminAuthenticationRequired) {
@@ -94,7 +107,7 @@ func TestRequireAdmin(t *testing.T) {
 	})
 
 	t.Run("rejects a non-admin user", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", true)
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("alice")
@@ -108,7 +121,7 @@ func TestRequireAdmin(t *testing.T) {
 		// as unauthenticated (defense-in-depth), so RequireAdmin's own inactive
 		// check downstream never sees a disabled user — the caller observes
 		// support.ErrAdminAuthenticationRequired, not support.ErrAdminAccessDenied.
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", false, "admin")
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("alice")
@@ -118,18 +131,18 @@ func TestRequireAdmin(t *testing.T) {
 	})
 
 	t.Run("accepts an active admin", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", true, "admin")
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("alice")
 		user, err := a.RequireAdmin(c)
-		if err != nil || user == nil || user.ID != "alice" {
+		if err != nil || user == nil || user.ID != rows.ID("alice") {
 			t.Fatalf("user=%+v err=%v", user, err)
 		}
 	})
 
 	t.Run("admin role granted only through group membership is honored", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", true)
 		groups := groupRepoWithAdminGroup(t, "alice")
 		a := adminAuthenticator(users, groups)
@@ -208,7 +221,7 @@ func TestWriteAdminAccessErrorPreservesInvalidTokenClassification(t *testing.T) 
 
 func TestResolveAdminActor(t *testing.T) {
 	t.Run("requires authentication", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("")
 		if _, err := a.ResolveAdminActor(c); !errors.Is(err, support.ErrAdminAuthenticationRequired) {
@@ -219,7 +232,7 @@ func TestResolveAdminActor(t *testing.T) {
 	t.Run("rejects a disabled user", func(t *testing.T) {
 		// Same defense-in-depth path as RequireAdmin: ResolveAuthentication
 		// already turns an inactive user's session into "unauthenticated".
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", false)
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("alice")
@@ -229,7 +242,7 @@ func TestResolveAdminActor(t *testing.T) {
 	})
 
 	t.Run("returns the actor with group-derived roles composed in", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", true, "editor")
 		groups := groupRepoWithAdminGroup(t, "alice")
 		a := adminAuthenticator(users, groups)
@@ -251,7 +264,7 @@ func TestResolveAdminActor(t *testing.T) {
 
 func TestRequireAdministrator(t *testing.T) {
 	t.Run("rejects a user without either role", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "alice", true)
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("alice")
@@ -261,7 +274,7 @@ func TestRequireAdministrator(t *testing.T) {
 	})
 
 	t.Run("accepts system_admin as well as admin", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		seedAdminUser(t, users, "bob", true, "system_admin")
 		a := adminAuthenticator(users, nil)
 		c := newAdminTestContext("bob")
@@ -292,7 +305,7 @@ func TestEffectiveRolesComposesGroupRolesIntoAFreshSlice(t *testing.T) {
 	// With a GroupRepo wired, EffectiveRoles builds a new slice (groupdomain.EffectiveRoles),
 	// so the composed roles no longer alias the principal's backing array.
 	a := &support.Authenticator{Principals: idmanagement.Module{GroupRepo: groupRepoWithAdminGroup(t, "alice")}.Principals()}
-	original := support.Principal{ID: "alice", TenantID: tenancydomain.DefaultTenantID, Roles: []string{"editor"}}
+	original := support.Principal{ID: rows.ID("alice"), TenantID: tenancydomain.DefaultTenantID, Roles: []string{"editor"}}
 	composed := a.EffectiveRoles(context.Background(), original)
 	composed[0] = "mutated"
 	if original.Roles[0] != "editor" {

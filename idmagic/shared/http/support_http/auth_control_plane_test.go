@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -54,10 +56,10 @@ func controlPlaneAuthenticator(
 
 func groupRepoWithRole(t *testing.T, sub, tenantID, role string) groupports.GroupRepository {
 	t.Helper()
-	repo := idmanagement.NewMemoryModule().GroupRepo
+	repo := idmanagement.NewPostgresModule(rows.Isolated(t)).GroupRepo
 	now := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
 	group := &groupdomain.Group{
-		ID: "group-" + role, TenantID: tenantID, Name: "Role group", Roles: []string{role}, CreatedAt: now, UpdatedAt: now,
+		ID: rows.ID("group-" + role), TenantID: tenantID, Name: "Role group", Roles: []string{role}, CreatedAt: now, UpdatedAt: now,
 	}
 	if err := repo.Save(t.Context(), group); err != nil {
 		t.Fatal(err)
@@ -99,13 +101,13 @@ func TestIsControlPlaneActor(t *testing.T) {
 }
 
 func controlPlaneTestPrincipal(tenantID string, roles ...string) *support.Principal {
-	return &support.Principal{ID: "operator", TenantID: tenantID, Roles: roles, Active: true}
+	return &support.Principal{ID: rows.ID("operator"), TenantID: tenantID, Roles: roles, Active: true}
 }
 
 func controlPlaneTestActor(roles ...string) *userdomain.User {
 	now := time.Date(2026, 9, 3, 0, 0, 0, 0, time.UTC)
 	return &userdomain.User{
-		ID: "operator", TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "operator", PasswordHash: "unused", Roles: roles,
+		ID: rows.ID("operator"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "operator", PasswordHash: "unused", Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
 	}
 }
@@ -113,9 +115,11 @@ func controlPlaneTestActor(roles ...string) *userdomain.User {
 //spec:covers REQ-SIGNINGKEYS-009: 認証状態と Group 由来を含む有効ロールを共通境界で検証する。
 func TestRequireControlPlaneUser(t *testing.T) {
 	t.Run("requires completed authentication", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		actor := controlPlaneTestActor("system_admin")
-		_ = users.Save(context.Background(), actor)
+		if err := users.Save(context.Background(), actor); err != nil {
+			t.Fatal(err)
+		}
 		a := controlPlaneAuthenticator(users, nil, &authdomain.AuthenticationContext{
 			UserID: actor.ID, AuthenticationPending: true,
 		})
@@ -125,9 +129,11 @@ func TestRequireControlPlaneUser(t *testing.T) {
 	})
 
 	t.Run("accepts a direct effective role", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		actor := controlPlaneTestActor("system_admin")
-		_ = users.Save(context.Background(), actor)
+		if err := users.Save(context.Background(), actor); err != nil {
+			t.Fatal(err)
+		}
 		a := controlPlaneAuthenticator(users, nil, &authdomain.AuthenticationContext{UserID: actor.ID, AMR: []string{"pwd", "otp"}})
 		got, err := a.RequireControlPlaneUser(newControlPlaneTestContext())
 		if err != nil || got == nil || !slices.Contains(got.Roles, "system_admin") {
@@ -136,9 +142,11 @@ func TestRequireControlPlaneUser(t *testing.T) {
 	})
 
 	t.Run("accepts a group-derived effective role", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		actor := controlPlaneTestActor()
-		_ = users.Save(context.Background(), actor)
+		if err := users.Save(context.Background(), actor); err != nil {
+			t.Fatal(err)
+		}
 		a := controlPlaneAuthenticator(users, groupRepoWithRole(t, actor.ID, actor.TenantID, "system_admin"),
 			&authdomain.AuthenticationContext{UserID: actor.ID, AMR: []string{"pwd", "otp"}})
 		got, err := a.RequireControlPlaneUser(newControlPlaneTestContext())
@@ -148,9 +156,11 @@ func TestRequireControlPlaneUser(t *testing.T) {
 	})
 
 	t.Run("rejects another role", func(t *testing.T) {
-		users := idmanagement.NewMemoryModule().UserRepo
+		users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 		actor := controlPlaneTestActor("admin")
-		_ = users.Save(context.Background(), actor)
+		if err := users.Save(context.Background(), actor); err != nil {
+			t.Fatal(err)
+		}
 		a := controlPlaneAuthenticator(users, nil, &authdomain.AuthenticationContext{UserID: actor.ID, AMR: []string{"pwd", "otp"}})
 		if _, err := a.RequireControlPlaneUser(newControlPlaneTestContext()); !errors.Is(err, support.ErrAdminAccessDenied) {
 			t.Fatalf("err = %v, want ErrAdminAccessDenied", err)
