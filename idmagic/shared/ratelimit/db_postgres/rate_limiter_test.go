@@ -43,6 +43,10 @@ func TestRateLimiter(t *testing.T) {
 	if err != nil || r.Allowed || r.RetryAfterSeconds <= 0 {
 		t.Fatalf("4th request=%+v err=%v (want blocked with positive retry)", r, err)
 	}
+	// 設定にないポリシー名は、上限がないものとして通さず、エラーにする。
+	if r, err := limiter.Allow(ctx, "unknown", "client-1|203.0.113.1", now); err == nil || r.Allowed {
+		t.Fatalf("unknown policy=%+v err=%v (want an error)", r, err)
+	}
 	// other tenant is independent (isolation).
 	if r, err := limiter.Allow(otherCtx, "token", "client-1|203.0.113.1", now); err != nil || !r.Allowed {
 		t.Fatalf("cross-tenant request=%+v err=%v (want allowed)", r, err)

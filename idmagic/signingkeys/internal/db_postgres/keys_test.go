@@ -2,6 +2,7 @@ package db_postgres
 
 import (
 	"context"
+	"crypto/x509"
 	"os"
 	"sync"
 	"testing"
@@ -21,6 +22,39 @@ import (
 )
 
 func TestMain(m *testing.M) { os.Exit(pgtest.Main(m)) }
+
+//spec:covers REQ-SIGNINGKEYS-005: XML フェデレーションの鍵は、JWT の署名用の鍵とも、ほかのテナントの鍵とも別で、証明書を持つ。
+func TestXMLFederationKeysAreSeparateByUsageAndTenant(t *testing.T) {
+	db := testing_rows.DB(t)
+	store, err := newTestKeyStore(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kids := map[string]bool{}
+	for range 2 {
+		ctx := newContractTenant(t, db)
+		jwtKey, err := store.Provision(ctx, pgtest.Now())
+		if err != nil || len(jwtKey.CertificateDER) != 0 {
+			t.Fatalf("JWT key=%+v err=%v, want no certificate", jwtKey, err)
+		}
+		xmlCtx := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning)
+		xmlKey, err := store.Provision(xmlCtx, pgtest.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := x509.ParseCertificate(xmlKey.CertificateDER); err != nil {
+			t.Fatalf("XML federation certificate: %v", err)
+		}
+		xmlKeys, err := store.ListPublicKeys(xmlCtx, pgtest.Now())
+		if err != nil || len(xmlKeys) != 1 || xmlKeys[0].Kid != xmlKey.Kid || xmlKeys[0].Usage != signingdomain.KeyUsageXMLFederationSigning {
+			t.Fatalf("XML keys=%+v err=%v, want only %s", xmlKeys, err, xmlKey.Kid)
+		}
+		kids[jwtKey.Kid], kids[xmlKey.Kid] = true, true
+	}
+	if len(kids) != 4 {
+		t.Fatalf("kids=%v, want a distinct key per tenant and usage", kids)
+	}
+}
 
 func TestKeyStoreRotateAndLookup(t *testing.T) {
 	db := testing_rows.DB(t)
