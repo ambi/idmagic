@@ -84,7 +84,7 @@ issue を作らずに直した変更でも、頼まれた操作だけを次の�
 | `work-on-issue commit` | [コミット](references/commit.md) |
 | `work-on-issue merge` | コミット済みの作業を[直接取り込み](references/merge-without-pr.md)。検査後に作業ブランチを片付ける |
 | `work-on-issue push <ブランチ>` | 指定された[ブランチを push](references/merge-without-pr.md#ブランチを-push-する)する |
-| `work-on-issue land` | 必要なら[コミット](references/commit.md)し、[直接取り込み](references/merge-without-pr.md)の手順で検査、基準ブランチの push、ローカルの作業ブランチの片付けを行う。対象の issue があれば[完了を記録する](references/issue-records.md#完了の記録) |
+| `work-on-issue land` | 必要なら[コミット](references/commit.md)し、[直接取り込み](references/merge-without-pr.md)の手順で検査、基準ブランチの push、作業ブランチの片付けを行う。対象の issue があれば[完了を記録する](references/issue-records.md#完了の記録) |
 | コミットして基準ブランチへ直接取り込む | [コミット](references/commit.md) → [直接取り込み](references/merge-without-pr.md)。取り込んだ作業ブランチの片付けも含む |
 | コミットして Pull Request を出す | [コミット](references/commit.md) → [Pull Request の作成](references/open-pull-request.md) |
 
