@@ -1472,7 +1472,7 @@ CREATE TABLE api_tokens (
         scopes <@ ARRAY[
             'users:read', 'users:write',
             'groups:read', 'groups:write',
-            'agents:read', 'agents:write',
+            'agents:read', 'agents:write', 'agent-observations:import',
             'sessions:read', 'sessions:write',
             'consents:read', 'consents:write',
             'tenants:read', 'tenants:write',
