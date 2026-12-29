@@ -105,12 +105,12 @@ type configurationEnvironment struct {
 
 func newConfigurationEnvironment(t *testing.T, clientSecret string, tenants map[string]string) configurationEnvironment {
 	t.Helper()
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
-		t.Fatalf("assembleMemory: %v", err)
+		t.Fatalf("assembleForTest: %v", err)
 	}
 	for realm, id := range tenants {
-		if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive}); err != nil {
+		if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 	}

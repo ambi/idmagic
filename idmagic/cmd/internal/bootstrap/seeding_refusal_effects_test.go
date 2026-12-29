@@ -74,9 +74,9 @@ func readSeedStoreState(t *testing.T, deps *Dependencies) seedStoreState {
 
 func newSeedRefusalDeps(t *testing.T) *Dependencies {
 	t.Helper()
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
-		t.Fatalf("assembleMemory: %v", err)
+		t.Fatalf("assembleForTest: %v", err)
 	}
 	if before := readSeedStoreState(t, deps); before != (seedStoreState{}) {
 		t.Fatalf("投入前のストアが空でない: %+v", before)

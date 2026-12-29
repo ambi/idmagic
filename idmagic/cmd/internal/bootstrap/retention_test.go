@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -24,12 +26,15 @@ import (
 
 //spec:covers REQ-SYSTEM-036: 正式なメモリの組み立てで受付記録を作り、retention sweep が期限の直前には残し、期限に達したら削除する。
 func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: rows.ID("tenant-a"), Realm: "tenant-a", DisplayName: "A", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Now().UTC().Truncate(time.Microsecond)
-	first, _, err := deps.Idempotency.Claim(t.Context(), "tenant-a", "admin", "key", "fingerprint", now)
+	first, _, err := deps.Idempotency.Claim(t.Context(), rows.ID("tenant-a"), "admin", "key", "fingerprint", now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +44,7 @@ func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
 	if err := RunRetentionSweepOnce(t.Context(), deps, first.ExpiresAt.Add(-time.Microsecond)); err != nil {
 		t.Fatal(err)
 	}
-	found, acquired, err := deps.Idempotency.Claim(t.Context(), "tenant-a", "admin", "key", "fingerprint", now)
+	found, acquired, err := deps.Idempotency.Claim(t.Context(), rows.ID("tenant-a"), "admin", "key", "fingerprint", now)
 	if err != nil || acquired || found.ID != first.ID {
 		t.Fatalf("live record acquired=%v error=%v", acquired, err)
 	}
@@ -47,7 +52,7 @@ func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	// 照会に過去の時刻を使い、Claim 自体の期限切れ置換ではなく sweep の削除を観測する。
-	_, acquired, err = deps.Idempotency.Claim(t.Context(), "tenant-a", "admin", "key", "fingerprint", now)
+	_, acquired, err = deps.Idempotency.Claim(t.Context(), rows.ID("tenant-a"), "admin", "key", "fingerprint", now)
 	if err != nil || !acquired {
 		t.Fatalf("purged record acquired=%v error=%v", acquired, err)
 	}
@@ -59,12 +64,15 @@ func TestRetentionSweepPurgesIdempotencyRecords(t *testing.T) {
 //spec:covers REQ-IDMANAGEMENT-080: 本番と同じ組み立ての Batch が期限切れ入力のジョブを取り消し、入力を削除する。
 func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 	ctx := context.Background()
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := deps.Tenancy.TenantRepo.Save(t.Context(), &tenancydomain.Tenant{ID: rows.ID("tenant-a"), Realm: "tenant-a", DisplayName: "A", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
 	store := deps.IdManagement.CSVArtifacts
-	metadata, err := store.PutCSVArtifact(ctx, "tenant-a", time.Now().UTC(), func(output io.Writer) error {
+	metadata, err := store.PutCSVArtifact(ctx, rows.ID("tenant-a"), time.Now().UTC(), func(output io.Writer) error {
 		_, err := io.WriteString(output, "preferred_username\nalice\n")
 		return err
 	})
@@ -76,7 +84,7 @@ func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	enqueuer := jobs.NewEnqueuer(deps.Jobs.Repo, deps.Tenancy.QuotaRepo, deps.NewEmitFunc(logging.Default()))
-	job, err := enqueuer.Enqueue(ctx, jobsports.EnqueueInput{TenantID: "tenant-a", Kind: jobsdomain.KindUserImportPreview, Params: params}, time.Now().UTC())
+	job, err := enqueuer.Enqueue(ctx, jobsports.EnqueueInput{TenantID: rows.ID("tenant-a"), Kind: jobsdomain.KindUserImportPreview, Params: params}, time.Now().UTC())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,16 +92,16 @@ func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 	if err := RunRetentionSweepOnce(ctx, deps, time.Now().UTC().Add(10*365*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := store.OpenCSVArtifact(ctx, "tenant-a", metadata.Ref); err == nil {
+	if _, _, err := store.OpenCSVArtifact(ctx, rows.ID("tenant-a"), metadata.Ref); err == nil {
 		t.Fatal("保持期限を過ぎた成果物が残った")
 	}
 	if stored, err := deps.Jobs.Repo.Get(ctx, job.ID); err != nil || stored.Status != jobsdomain.StatusCanceled {
 		t.Fatalf("期限切れ入力のジョブ=%+v err=%v", stored, err)
 	}
-	if events, err := deps.Audit.AuditEventRepo.List(ctx, auditports.AuditEventQuery{TenantID: "tenant-a", Type: "JobCanceled"}); err != nil || len(events) != 1 || events[0].Payload["jobId"] != job.ID {
+	if events, err := deps.Audit.AuditEventRepo.List(ctx, auditports.AuditEventQuery{TenantID: rows.ID("tenant-a"), Type: "JobCanceled"}); err != nil || len(events) != 1 || events[0].Payload["jobId"] != job.ID {
 		t.Fatalf("JobCanceled=%v err=%v", events, err)
 	}
-	if usage, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, "tenant-a"); err != nil || usage.ActiveJobs != 0 {
+	if usage, err := deps.Tenancy.QuotaRepo.GetUsage(ctx, rows.ID("tenant-a")); err != nil || usage.ActiveJobs != 0 {
 		t.Fatalf("usage=%+v err=%v", usage, err)
 	}
 }
@@ -104,7 +112,7 @@ func TestRetentionSweepPurgesExpiredCSVArtifacts(t *testing.T) {
 //spec:covers REQ-AUDIT-013: 保持期間の掃引のバッチが、期間を過ぎた監査の記録を消し、期間の内側の記録を残す。
 func TestRetentionSweepPurgesAuditEventsPastTheirPeriod(t *testing.T) {
 	ctx := context.Background()
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +133,7 @@ func TestRetentionSweepPurgesAuditEventsPastTheirPeriod(t *testing.T) {
 	}
 	for _, s := range seed {
 		if err := deps.Audit.AuditEventRepo.Append(ctx, &auditports.AuditEventRecord{
-			ID: s.id, TenantID: tenancydomain.DefaultTenantID, Type: s.typ, OccurredAt: now.Add(-s.age),
+			ID: rows.ID(s.id), TenantID: tenancydomain.DefaultTenantID, Type: s.typ, OccurredAt: now.Add(-s.age),
 			Payload: map[string]any{"tenantId": tenancydomain.DefaultTenantID},
 		}); err != nil {
 			t.Fatal(err)
@@ -136,7 +144,7 @@ func TestRetentionSweepPurgesAuditEventsPastTheirPeriod(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range seed {
-		got, err := deps.Audit.AuditEventRepo.FindByID(ctx, s.id)
+		got, err := deps.Audit.AuditEventRepo.FindByID(ctx, rows.ID(s.id))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -157,15 +165,16 @@ func (s *recordingEventSink) Emit(_ context.Context, event spec.DomainEvent) err
 func TestRetentionSweepPurgesUsersPastTheGracePeriod(t *testing.T) {
 	now := time.Date(2026, 3, 1, 12, 0, 0, 0, time.UTC)
 	ctx := context.Background()
-	tenants := tenancy.NewMemoryModule().TenantRepo
-	users := idmanagement.NewMemoryModule().UserRepo
+	db := rows.Isolated(t)
+	tenants := tenancy.NewPostgresModule(db).TenantRepo
+	users := idmanagement.NewPostgresModule(db).UserRepo
 	pending := func(tenantID, id string, since time.Time) {
 		t.Helper()
-		if err := tenants.Save(ctx, &tenancydomain.Tenant{ID: tenantID, Realm: tenantID, Status: tenancydomain.TenantStatusActive}); err != nil {
+		if err := tenants.Save(ctx, &tenancydomain.Tenant{ID: rows.ID(tenantID), Realm: tenantID, DisplayName: tenantID, Status: tenancydomain.TenantStatusActive, CreatedAt: since, UpdatedAt: since}); err != nil {
 			t.Fatal(err)
 		}
 		if err := users.Save(ctx, &userdomain.User{
-			ID: id, TenantID: tenantID, PreferredUsername: id, PasswordHash: "hash",
+			ID: rows.ID(id), TenantID: rows.ID(tenantID), PreferredUsername: id, PasswordHash: "hash",
 			Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusPendingDeletion, StatusChangedAt: &since},
 			CreatedAt: since, UpdatedAt: since,
 		}); err != nil {
@@ -188,11 +197,11 @@ func TestRetentionSweepPurgesUsersPastTheGracePeriod(t *testing.T) {
 	}
 
 	for _, id := range []string{"expired-a", "expired-b"} {
-		if stored, err := users.FindBySubIncludingDeleted(ctx, id); err != nil || stored == nil || !stored.IsDeleted() {
+		if stored, err := users.FindBySubIncludingDeleted(ctx, rows.ID(id)); err != nil || stored == nil || !stored.IsDeleted() {
 			t.Fatalf("%s: stored=%+v err=%v, want deleted", id, stored, err)
 		}
 	}
-	if stored, _ := users.FindBySub(ctx, "within-grace"); stored == nil || stored.Lifecycle.Status != idmdomain.UserStatusPendingDeletion {
+	if stored, _ := users.FindBySub(ctx, rows.ID("within-grace")); stored == nil || stored.Lifecycle.Status != idmdomain.UserStatusPendingDeletion {
 		t.Fatalf("within-grace=%+v, want pending_deletion", stored)
 	}
 	purged := map[string]bool{}
@@ -204,7 +213,7 @@ func TestRetentionSweepPurgesUsersPastTheGracePeriod(t *testing.T) {
 			purged[deleted.TenantID+"/"+deleted.TargetUserID] = true
 		}
 	}
-	if len(purged) != 2 || !purged["tenant-a/expired-a"] || !purged["tenant-b/expired-b"] {
+	if len(purged) != 2 || !purged[rows.ID("tenant-a")+"/"+rows.ID("expired-a")] || !purged[rows.ID("tenant-b")+"/"+rows.ID("expired-b")] {
 		t.Fatalf("UserDeleted targets=%v, want tenant-a/expired-a and tenant-b/expired-b", purged)
 	}
 }

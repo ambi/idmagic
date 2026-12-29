@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/seeding"
@@ -239,7 +241,7 @@ func seedDemoSnapshot(t *testing.T, d *Dependencies) []any {
 
 //spec:covers REQ-SEEDING-006, REQ-SEEDING-010: 合成 User も上限で拒否され、上限の引き上げ後に未完了分だけ作成する。
 func TestPerformanceSeedRespectsQuotaAndResumesWithoutDuplicateEvents(t *testing.T) {
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +302,7 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
         locator: SEED_TOTP_SECRET
         version: v1
 `)
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,13 +317,15 @@ func TestSeedTOTPUsesEnrollmentEffectsAndDetectsDrift(t *testing.T) {
 	if err != nil || events != 1 {
 		t.Fatalf("enrollment events = %d, %v", events, err)
 	}
-	factor, err := deps.Authentication.MfaFactorRepo.Find(ctx, seedUserAliceID, spec.MfaFactorTOTP)
+	// 保存先は、テナントを文脈から読む。
+	tenantCtx := tenantports.WithTenantID(ctx, tenancydomain.DefaultTenantID)
+	factor, err := deps.Authentication.MfaFactorRepo.Find(tenantCtx, seedUserAliceID, spec.MfaFactorTOTP)
 	if err != nil || factor == nil {
 		t.Fatalf("factor = %+v, %v", factor, err)
 	}
 	manual := "KRUGS4ZANFZSAYJA"
 	factor.Secret = &manual
-	if err := deps.Authentication.MfaFactorRepo.Save(ctx, factor); err != nil {
+	if err := deps.Authentication.MfaFactorRepo.Save(tenantCtx, factor); err != nil {
 		t.Fatal(err)
 	}
 	request.Mode = seedingdomain.ModeDryRun

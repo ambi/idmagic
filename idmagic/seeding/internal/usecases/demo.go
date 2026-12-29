@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
+
 	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -46,6 +48,8 @@ func SeedDemoData(
 	operations *resourceOperations,
 	commands ResourceCommands,
 ) error {
+	// デモはデフォルトテナントへ投入する。保存先は、テナントを文脈から読む。
+	ctx = tenantports.WithTenantID(ctx, tenancydomain.DefaultTenantID)
 	secretHash := oauthdomain.HashClientSecret(clientSecret)
 	now := time.Now().UTC()
 	demoClientName := "Demo Client"

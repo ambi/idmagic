@@ -23,9 +23,9 @@ import (
 
 func applySeedProfile(t *testing.T, profile seedingdomain.Profile) *Dependencies {
 	t.Helper()
-	deps, err := assembleMemoryForTest(t)
+	deps, err := assembleForTest(t)
 	if err != nil {
-		t.Fatalf("assembleMemoryForTest(t) error = %v", err)
+		t.Fatalf("assembleForTest(t) error = %v", err)
 	}
 	request := seedingdomain.Request{
 		Environment: seedingdomain.EnvironmentDevelopment,
