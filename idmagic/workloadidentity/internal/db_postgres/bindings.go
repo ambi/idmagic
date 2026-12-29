@@ -28,6 +28,9 @@ func bindingFromRow(row *AgentWorkloadBinding) (*workloaddomain.AgentWorkloadBin
 }
 
 func (r *AgentWorkloadBindingRepository) ListByTrustBundle(ctx context.Context, tenantID, trustBundleID string) ([]*workloaddomain.AgentWorkloadBinding, error) {
+	if !sharedpg.IsUUIDText(trustBundleID) {
+		return []*workloaddomain.AgentWorkloadBinding{}, nil
+	}
 	rows, err := New(r.Pool).ListAgentWorkloadBindingsByTrustBundle(ctx, ListAgentWorkloadBindingsByTrustBundleParams{
 		TenantID: tenantID, TrustBundleID: trustBundleID,
 	})
@@ -46,6 +49,10 @@ func (r *AgentWorkloadBindingRepository) ListByTrustBundle(ctx context.Context, 
 }
 
 func (r *AgentWorkloadBindingRepository) FindByID(ctx context.Context, tenantID, id string) (*workloaddomain.AgentWorkloadBinding, error) {
+	// UUID の形でない ID の行はない。
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).FindAgentWorkloadBindingByID(ctx, FindAgentWorkloadBindingByIDParams{TenantID: tenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -75,10 +82,17 @@ func (r *AgentWorkloadBindingRepository) Save(ctx context.Context, b *workloaddo
 }
 
 func (r *AgentWorkloadBindingRepository) Delete(ctx context.Context, tenantID, id string) error {
+	if !sharedpg.IsUUIDText(id) {
+		return nil
+	}
 	return New(r.Pool).DeleteAgentWorkloadBinding(ctx, DeleteAgentWorkloadBindingParams{TenantID: tenantID, ID: id})
 }
 
 func (r *AgentWorkloadBindingRepository) UpdateMapping(ctx context.Context, tenantID, id string, pattern, agentID *string, at time.Time) (*workloaddomain.AgentWorkloadBinding, error) {
+	// UUID の形でない ID の行はない。
+	if !sharedpg.IsUUIDText(id) {
+		return nil, nil
+	}
 	row, err := New(r.Pool).UpdateAgentWorkloadBindingMapping(ctx, UpdateAgentWorkloadBindingMappingParams{TenantID: tenantID, ID: id, SubjectPattern: textOrNilPtr(pattern), AgentID: textOrNilPtr(agentID), UpdatedAt: at})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
