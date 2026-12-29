@@ -2,8 +2,6 @@ package support_http
 
 import (
 	"bytes"
-	"encoding/json"
-	"errors"
 	"io"
 	"mime"
 	"net/http"
@@ -12,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ambi/idmagic/idmagic/shared/protocol/jsonobject"
 	"github.com/labstack/echo/v5"
 )
 
@@ -37,7 +36,7 @@ func InputTextMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			return err
 		}
 		request.Body = io.NopCloser(bytes.NewReader(body))
-		if (isForm && !validEncoded(string(body))) || (isJSON && !validJSONText(body)) {
+		if (isForm && !validEncoded(string(body))) || (isJSON && !jsonobject.ValidText(body)) {
 			return writeInvalidInput(c)
 		}
 		return next(c)
@@ -63,27 +62,6 @@ func validEncoded(encoded string) bool {
 		}
 	}
 	return true
-}
-
-func validJSONText(body []byte) bool {
-	// JSON のデコーダーは不正な UTF-8 を U+FFFD に置き換えるので、復号の前に確かめる。
-	if !utf8.Valid(body) {
-		return false
-	}
-	// NUL 文字は JSON では \u0000 とだけ書ける。含まなければ解析し直さない。
-	if !bytes.Contains(body, []byte(`\u0000`)) {
-		return true
-	}
-	decoder := json.NewDecoder(bytes.NewReader(body))
-	for {
-		token, err := decoder.Token()
-		if errors.Is(err, io.EOF) || err != nil {
-			return true
-		}
-		if text, ok := token.(string); ok && !validText(text) {
-			return false
-		}
-	}
 }
 
 func writeInvalidInput(c *echo.Context) error {
