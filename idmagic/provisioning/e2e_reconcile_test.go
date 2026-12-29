@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,7 @@ import (
 
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	"github.com/ambi/idmagic/idmagic/provisioning"
+	scim "github.com/ambi/idmagic/idmagic/provisioning/internal/client_scim"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
@@ -215,6 +217,44 @@ func TestE2E_ReconcileCreatesNothingForATaskCompletedBetweenItsReads(t *testing.
 	h.assertNoPendingTask(user.ID)
 	if got := h.downstream.count(); got != 1 {
 		t.Fatalf("downstream requests = %d, want only the create", got)
+	}
+}
+
+//spec:covers EX-PROVISIONING-008-02: 無効化に下流が 404 を返すと、作り直さずにリンクを消してプロビジョニングタスクを succeeded にし、次のインクリメンタル同期は何も作らない。User を再有効化すると、下流へ新しく作成する。
+func TestE2E_ReconcileStopsDeactivatingAUserGoneDownstream(t *testing.T) {
+	h := newE2EHarness(t)
+	h.mapActive()
+	ctx := testing_tenant.Default(context.Background())
+	userID := h.provisionActiveUser("reconcile-gone")
+
+	gone := httptest.NewServer(http.NotFoundHandler())
+	t.Cleanup(gone.Close)
+	reachable := h.executeTaskDeps.NewTargetClient
+	h.executeTaskDeps.NewTargetClient = func(_ *provisioningdomain.ProvisioningConnection, secret string) (provisioningports.ProvisioningTargetClient, error) {
+		return scim.NewBearerTokenClient(gone.Client(), gone.URL, secret), nil
+	}
+	if _, err := h.adminUsers().SetUserDisabled(ctx, "actor", userID, true, clock.Now()); err != nil {
+		t.Fatalf("SetUserDisabled(true) error = %v", err)
+	}
+	if task := h.executePendingTask(userID); task.Operation != provisioningdomain.OperationDeactivate || task.Status != provisioningdomain.TaskSucceeded {
+		t.Fatalf("task = %+v, want succeeded deactivate", task)
+	}
+	link, err := h.linkRepo.Find(ctx, h.connectionID, provisioningdomain.SourceTypeUser, userID)
+	if err != nil || link != nil {
+		t.Errorf("link after a 404 = %+v, err=%v, want none", link, err)
+	}
+	created, err := provisioningusecases.ReconcileConnections(ctx, h.reconcileDeps(), 100, clock.Now())
+	if err != nil || created != 0 {
+		t.Fatalf("ReconcileConnections() = %d, %v; want 0 for a user already gone downstream", created, err)
+	}
+
+	h.executeTaskDeps.NewTargetClient = reachable
+	if _, err := h.adminUsers().SetUserDisabled(ctx, "actor", userID, false, clock.Now()); err != nil {
+		t.Fatalf("SetUserDisabled(false) error = %v", err)
+	}
+	h.executePendingTask(userID)
+	if last := h.downstream.last(); last.method != http.MethodPost || last.path != "/Users" || last.body["active"] != true {
+		t.Fatalf("downstream request after re-enabling = %+v, want POST /Users with active=true", last)
 	}
 }
 

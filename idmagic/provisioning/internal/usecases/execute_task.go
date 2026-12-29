@@ -158,6 +158,10 @@ func executeUserTask(ctx context.Context, deps ExecuteTaskDeps, client provision
 		var notFound *provisioningports.NotFoundError
 		switch {
 		case provisioningports.AsNotFoundError(err, &notFound) && deactivating:
+			// リンクを有効のまま残すと、インクリメンタル同期が同じ無効化を周期ごとに作り続ける。
+			if err := deps.LinkRepo.Delete(ctx, conn.ApplicationID, task.SourceType, task.SourceID); err != nil {
+				return nil, err
+			}
 			return nil, nil //nolint:nilnil // 無効化する対象が下流から消えている
 		case provisioningports.AsNotFoundError(err, &notFound):
 			newID, _, createErr := client.CreateUser(ctx, conn.AttributeMappings, attrs)
