@@ -88,13 +88,18 @@ func reconcileConnection(ctx context.Context, deps ReconcileDeps, conn provision
 }
 
 // readReconcileInput は、接続のスコープ内の User と、リンクだけが残る User を読む。
+//
+// 読み取りは一つのトランザクションではないので、タスク、リンク、割り当てと User の順を入れ替えてはならない。
+// ExecuteTask はリンクを保存してからタスクを succeeded にする。リンクを先に読むと、その後に完了したタスクは
+// リンクにも未確定のタスクにも現れず、反映済みの User にタスクを作り直してしまう。
+// 割り当てをリンクより先に読むと、その間に解除を反映した User を、古い割り当てを根拠に再有効化してしまう。
 func readReconcileInput(ctx context.Context, deps ReconcileDeps, conn provisioningdomain.ProvisioningConnection) (provisioningdomain.ReconcileInput, error) {
 	tenantID := conn.TenantID
-	links, err := deps.LinkRepo.ListByConnection(ctx, tenantID, conn.ApplicationID, provisioningdomain.SourceTypeUser)
+	tasks, err := deps.TaskRepo.ListUnsettledByConnection(ctx, tenantID, conn.ApplicationID, provisioningdomain.SourceTypeUser)
 	if err != nil {
 		return provisioningdomain.ReconcileInput{}, err
 	}
-	tasks, err := deps.TaskRepo.ListUnsettledByConnection(ctx, tenantID, conn.ApplicationID, provisioningdomain.SourceTypeUser)
+	links, err := deps.LinkRepo.ListByConnection(ctx, tenantID, conn.ApplicationID, provisioningdomain.SourceTypeUser)
 	if err != nil {
 		return provisioningdomain.ReconcileInput{}, err
 	}

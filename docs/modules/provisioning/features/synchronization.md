@@ -78,8 +78,9 @@
 - 適用範囲の中で有効だがリンクのない User があるとき、Provisioning は、`operation=create` のタスクを作る。
 - 割り当てを解除された User のリンクが残っているとき、Provisioning は、`operation=deactivate` のタスクを作る。
 - 対象に未完了のタスクがある間、インクリメンタル同期が接続を処理するとき、Provisioning は、その対象に新しいタスクを作らない。
+- 対象の未完了のタスクがインクリメンタル同期の途中で完了し、対象がそのタスクを作った後に変わっていないとき、Provisioning は、その対象に新しいタスクを作らない。
 - 猶予期間つきの削除の対象では、インクリメンタル同期が接続を処理するとき、Provisioning は、`operation=delete` のタスクを作らず、猶予期間の後に削除する予約を作る。
-- **例**：EX-PROVISIONING-019-01、EX-PROVISIONING-019-02、EX-PROVISIONING-019-03、EX-PROVISIONING-019-04
+- **例**：EX-PROVISIONING-019-01、EX-PROVISIONING-019-02、EX-PROVISIONING-019-03、EX-PROVISIONING-019-04、EX-PROVISIONING-019-05
 
 #### REQ-PROVISIONING-011 誤削除ガードの閾値を超えると接続を隔離し、管理者が解除する
 
@@ -114,6 +115,12 @@ Provisioning は、一致する有効な接続ごとに `pending` のタスク�
 | 接続のスコープ | `all_users` なら全 User、`assigned_only` なら割り当てのある User |
 | `RemoteResourceLink` | 反映済みの状態。リンクの有無、下流で有効として反映したかを表す `active`、最後に反映したバージョン |
 | `succeeded` 以外のタスク | 決着を待つべき User |
+
+読み取りは一つのトランザクションにまとめず、`succeeded` 以外のタスク、`RemoteResourceLink`、割り当てと User の順に行う。
+タスクの実行はリンクを保存してからタスクを `succeeded` にするので、タスクを先に読めば、読み取りの間に完了したタスクは、未完了のタスクとして見えるか、その結果がリンクに現れる。
+割り当てと User を最後に読むのは、リンクより古い割り当てで、解除を反映済みの User を再有効化しないためである。
+タスクを読んだ後に User が変わり、イベント同期がそのタスクを作った場合は、同じ変更のタスクをインクリメンタル同期も作ることがある。
+どちらのタスクも実行の時点の User とリンクを読むので、下流は同じ状態に収束する。
 
 | あるべき状態 | 反映済みの状態 | 作るもの |
 | --- | --- | --- |
