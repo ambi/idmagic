@@ -177,7 +177,7 @@ type LifecycleDeps struct {
 	SessionStore            userports.SessionPurger
 	UserCredentials         userports.UserCredentialPurger
 	TrustedDevices          userports.UserDeviceRevoker
-	ValidateInitialPassword func(context.Context, string) error
+	ValidateInitialPassword func(ctx context.Context, password string, identifiers ...string) error
 	PasswordHasher          userports.PasswordHasher
 	PasswordHistoryRepo     userports.PasswordHistoryWriter
 }

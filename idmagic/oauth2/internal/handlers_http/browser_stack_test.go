@@ -743,7 +743,11 @@ func resumeWithLoginSession(
 	if err != nil {
 		t.Fatal(err)
 	}
-	client.Jar.SetCookies(target, []*http.Cookie{{Name: authentication.SessionCookie, Value: authn.SessionID, Path: "/"}})
+	// Cookie の名前は組み立ての発行者が HTTPS かで変わる。base からは分からないので、両方の名前で置く。
+	client.Jar.SetCookies(target, []*http.Cookie{
+		{Name: authentication.SessionCookie, Value: authn.SessionID, Path: "/"},
+		{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID, Path: "/"},
+	})
 
 	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, base+"/authorize/resume", http.NoBody)
 	if err != nil {

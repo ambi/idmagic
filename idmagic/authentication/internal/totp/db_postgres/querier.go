@@ -9,6 +9,8 @@ import (
 )
 
 type Querier interface {
+	// 比較と記録を一つの文で行い、並行する提示のうち一つだけを成立させる。
+	ConsumeTOTPStep(ctx context.Context, arg ConsumeTOTPStepParams) (int64, error)
 	CountMfaFactorsPendingReencryption(ctx context.Context, arg CountMfaFactorsPendingReencryptionParams) (int64, error)
 	DeleteMfaFactor(ctx context.Context, arg DeleteMfaFactorParams) error
 	DeleteMfaFactorsForSub(ctx context.Context, userID string) error

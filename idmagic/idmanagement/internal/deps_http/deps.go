@@ -70,7 +70,7 @@ type Deps struct {
 	UserCredentials      userports.UserCredentialPurger
 	// TrustedDevices は無効化と削除の予約で信頼済みデバイスをすべて失効させる。
 	TrustedDevices          userports.UserDeviceRevoker
-	ValidateInitialPassword func(context.Context, string) error
+	ValidateInitialPassword func(ctx context.Context, password string, identifiers ...string) error
 	AccountIdentity         AccountIdentity
 	PasswordHasher          userports.PasswordHasher
 	PasswordHistoryRepo     userports.PasswordHistoryWriter

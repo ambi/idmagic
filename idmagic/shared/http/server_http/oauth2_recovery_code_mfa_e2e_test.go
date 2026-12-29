@@ -6,8 +6,6 @@ package server_http_test
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -28,6 +26,7 @@ import (
 	recoverydomain "github.com/ambi/idmagic/idmagic/authentication/recovery/domain"
 	totpdomain "github.com/ambi/idmagic/idmagic/authentication/totp/domain"
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
@@ -72,9 +71,13 @@ func newRecoveryCodeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore,
 
 	codes := pgAuthn(t).RecoveryCodeRepo
 	seedUserRow(t, rows.ID("user_alice"), "alice")
-	sum := sha256.Sum256([]byte(strings.ReplaceAll(recoveryCodePlaintext, "-", "")))
+	hasher := testing_passwords.NewHasher()
+	codeHash, err := hasher.Hash(strings.ReplaceAll(recoveryCodePlaintext, "-", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := codes.ReplaceAll(context.Background(), rows.ID("user_alice"), []*recoverydomain.RecoveryCode{{
-		UserID: rows.ID("user_alice"), CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: now,
+		UserID: rows.ID("user_alice"), CodeHash: codeHash, GeneratedAt: now,
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +100,7 @@ func newRecoveryCodeServer(t *testing.T) (*echo.Echo, sessionports.SessionStore,
 			deps.AuthnResolver = nil
 			deps.SessionManager = manager
 			deps.RecoveryCodeRepo = codes
+			deps.PasswordHasher = hasher
 			deps.MfaFactorRepo = factors
 			deps.SignInPolicy.DefaultRepo = mfaEveryTimePolicy(t)
 		},

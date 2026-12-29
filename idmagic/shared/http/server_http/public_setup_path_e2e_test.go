@@ -68,7 +68,7 @@ func (f *publicSetupPath) request(t *testing.T, method, path string, body any, c
 	}
 	req.Header.Set("Origin", stack.Issuer)
 	req.Header.Set("X-Csrf-Token", "public-setup-csrf")
-	req.AddCookie(&http.Cookie{Name: "idmagic_csrf", Value: "public-setup-csrf"})
+	req.AddCookie(&http.Cookie{Name: "__Secure-idmagic_csrf", Value: "public-setup-csrf"})
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
@@ -213,7 +213,7 @@ func (f *publicSetupPath) login(t *testing.T, username, clientID, scope string, 
 	if code == "" || redirect.Query().Get("state") != "opaque-state" {
 		t.Fatalf("authorization did not return a code and state: %s", redirect)
 	}
-	return code, &http.Cookie{Name: authentication.SessionCookie, Value: browser.SessionCookie(t)}
+	return code, &http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: browser.SessionCookie(t)}
 }
 
 // resource は、承認と交換に gatewayClient を使う接続先を登録する。ツールは登録しない（ツールに必要なスコープは Gateway の規則が決める）。

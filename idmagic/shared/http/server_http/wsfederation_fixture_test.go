@@ -74,7 +74,7 @@ func wsfedSigner(t *testing.T) (signingkeys.Module, *x509.Certificate) {
 }
 
 func wsfedTenantContext() context.Context {
-	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, "", "")
+	return tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{DisplayName: "Tenant", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(), ID: tenancydomain.DefaultTenantID}, wsfedIssuer+"/realms/default", "/realms/default")
 }
 
 // newWsFedStack は、RP を一つと、パスワードを持つ alice（user-1）を置き、ログインセッションのない

@@ -6,10 +6,8 @@ package server_http_test
 
 import (
 	"context"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -31,6 +29,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
+	"github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -140,7 +139,7 @@ func assertPassiveKerberosAuthentication(t *testing.T, passwordSession bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			initialCookies = []*http.Cookie{{Name: "idmagic_session", Value: session.SessionID}}
+			initialCookies = []*http.Cookie{{Name: "__Secure-idmagic_session", Value: session.SessionID}}
 		}
 	})
 	if passwordSession {
@@ -243,9 +242,13 @@ func newWsFedEntraMFAStack(t *testing.T) wsfedEntraMFAStack {
 	sessions := authentication.Module{SessionStore: pgAuthn(t).SessionStore}.NewSessionManager()
 	codes := pgAuthn(t).RecoveryCodeRepo
 	seedUserRow(t, wsfedEntraAlice.id, wsfedEntraAlice.upn)
-	sum := sha256.Sum256([]byte(strings.ReplaceAll(wsfedRecoveryCode, "-", "")))
+	hasher := testing_passwords.NewHasher()
+	codeHash, err := hasher.Hash(strings.ReplaceAll(wsfedRecoveryCode, "-", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := codes.ReplaceAll(context.Background(), wsfedEntraAlice.id, []*recoverydomain.RecoveryCode{{
-		UserID: wsfedEntraAlice.id, CodeHash: hex.EncodeToString(sum[:]), GeneratedAt: time.Now().UTC(),
+		UserID: wsfedEntraAlice.id, CodeHash: codeHash, GeneratedAt: time.Now().UTC(),
 	}}); err != nil {
 		t.Fatal(err)
 	}
@@ -255,6 +258,7 @@ func newWsFedEntraMFAStack(t *testing.T) wsfedEntraMFAStack {
 		d.AuthnResolver = wsfedSessionOrActor{sessions: sessions, current: &current}
 		d.SessionManager = sessions
 		d.RecoveryCodeRepo = codes
+		d.PasswordHasher = hasher
 	}, wsfedEntraAlice, wsfedEntraCarol)
 	if rec := wsfedConfigureEntra(s.e, wsfedEntraContoso); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
@@ -271,13 +275,13 @@ func (s wsfedEntraMFAStack) signIn(t *testing.T, userID string, amr ...string) (
 	if err != nil {
 		t.Fatal(err)
 	}
-	return authn.SessionID, authentication.SessionCookie + "=" + authn.SessionID
+	return authn.SessionID, "__Secure-" + authentication.SessionCookie + "=" + authn.SessionID
 }
 
 func (s wsfedEntraMFAStack) storedSession(t *testing.T, sessionID string) *authdomain.AuthenticationContext {
 	t.Helper()
 	authn, err := s.sessions.Resolve(wsfedTenantContext(), authdomain.HTTPHeadersAdapter{H: http.Header{
-		"Cookie": []string{authentication.SessionCookie + "=" + sessionID},
+		"Cookie": []string{"__Secure-" + authentication.SessionCookie + "=" + sessionID},
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -298,7 +302,7 @@ func (s wsfedEntraMFAStack) postJSON(target, cookie, body string) *httptest.Resp
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", wsfedIssuer)
 	req.Header.Set("X-Csrf-Token", "csrf-val")
-	req.Header.Set("Cookie", cookie+"; idmagic_csrf=csrf-val")
+	req.Header.Set("Cookie", cookie+"; __Secure-idmagic_csrf=csrf-val")
 	rec := httptest.NewRecorder()
 	s.e.ServeHTTP(rec, req)
 	return rec

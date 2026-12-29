@@ -47,7 +47,7 @@ func (f *agentRevocationFixture) registerTransmitter(t *testing.T, endpoint stri
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", stack.Issuer)
 	request.Header.Set(support.CSRFHeader, "agent-signals-csrf")
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "agent-signals-csrf"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "agent-signals-csrf"})
 	request.AddCookie(f.s.AdminSessionCookie(t, "default"))
 	recorder := httptest.NewRecorder()
 	f.s.Echo.ServeHTTP(recorder, request)

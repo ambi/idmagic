@@ -99,7 +99,7 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	}
 	// リカバリコードは製品の生成経路から作る。平文はここでしか手に入らないので、消去前に
 	// 実際に 1 本消費して「認証として成立する」ことまで確かめられる。
-	recoveryDeps := recoveryusecases.RecoveryCodesDeps{UserRepo: users, RecoveryCodeRepo: codes}
+	recoveryDeps := recoveryusecases.RecoveryCodesDeps{UserRepo: users, RecoveryCodeRepo: codes, Hasher: hasher}
 	generated, err := recoveryusecases.GenerateRecoveryCodes(ctx, recoveryDeps, credentialSubject, now)
 	if err != nil {
 		t.Fatal(err)

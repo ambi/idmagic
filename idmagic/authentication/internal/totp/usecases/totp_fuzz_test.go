@@ -40,20 +40,20 @@ func FuzzVerifyTOTP(f *testing.F) {
 			t.Fatalf("GenerateTOTP(%d): %v", at, err)
 		}
 
-		accepted := VerifyTOTP(secret, code, unixSeconds, window)
+		_, accepted := VerifyTOTP(secret, code, unixSeconds, window)
 		withinWindow := offsetSteps >= -window && offsetSteps <= window
 		if withinWindow && !accepted {
 			t.Fatalf("rejected a code derived %d steps away with window %d", offsetSteps, window)
 		}
 		// 窓の外でも、別のステップが同じ 6 桁を生むことは起こりうるので、拒否は断定しない。
 		// 代わりに、桁数と文字種の検査が効いていることを表明する。
-		if VerifyTOTP(secret, code+"0", unixSeconds, window) {
+		if _, ok := VerifyTOTP(secret, code+"0", unixSeconds, window); ok {
 			t.Fatalf("accepted a 7 digit code %q", code+"0")
 		}
-		if VerifyTOTP(secret, code[:len(code)-1], unixSeconds, window) {
+		if _, ok := VerifyTOTP(secret, code[:len(code)-1], unixSeconds, window); ok {
 			t.Fatalf("accepted a 5 digit code %q", code[:len(code)-1])
 		}
-		if VerifyTOTP(secret, "abcdef", unixSeconds, window) {
+		if _, ok := VerifyTOTP(secret, "abcdef", unixSeconds, window); ok {
 			t.Fatal("accepted a non numeric code")
 		}
 	})

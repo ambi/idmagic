@@ -51,25 +51,29 @@ func GenerateTOTP(secretBase32 string, unixSeconds int64) (string, error) {
 	return fmt.Sprintf("%06d", value%1_000_000), nil
 }
 
-func VerifyTOTP(secretBase32, submitted string, unixSeconds int64, window int) bool {
+// VerifyTOTP は、submitted が前後 window ステップのどれかのコードに一致すれば、そのステップを返す。
+// 一致しただけでは受け付けたことにならない。呼び出し元はステップを使用済みとして記録する
+// (REQ-AUTHENTICATION-059)。
+func VerifyTOTP(secretBase32, submitted string, unixSeconds int64, window int) (step int64, ok bool) {
 	if len(submitted) != totpDigits {
-		return false
+		return 0, false
 	}
 	for _, r := range submitted {
 		if r < '0' || r > '9' {
-			return false
+			return 0, false
 		}
 	}
 	for i := -window; i <= window; i++ {
-		candidate, err := GenerateTOTP(secretBase32, unixSeconds+int64(i)*totpStepSeconds)
+		at := unixSeconds + int64(i)*totpStepSeconds
+		candidate, err := GenerateTOTP(secretBase32, at)
 		if err != nil {
-			return false
+			return 0, false
 		}
 		if subtle.ConstantTimeCompare([]byte(candidate), []byte(submitted)) == 1 {
-			return true
+			return at / totpStepSeconds, true
 		}
 	}
-	return false
+	return 0, false
 }
 
 func BuildOTPAuthURI(secretBase32, accountName, issuer string) string {

@@ -57,7 +57,7 @@ func (d Deps) webAuthnLoginDeps(c *echo.Context) webauthnusecases.WebAuthnDeps {
 
 func (d Deps) recoveryCodesDeps() recoveryusecases.RecoveryCodesDeps {
 	return recoveryusecases.RecoveryCodesDeps{
-		UserRepo: d.UserRepo, RecoveryCodeRepo: d.RecoveryCodeRepo, Emit: d.Emit,
+		UserRepo: d.UserRepo, RecoveryCodeRepo: d.RecoveryCodeRepo, Hasher: d.PasswordHasher, Emit: d.Emit,
 	}
 }
 

@@ -63,3 +63,19 @@ func URLPrefix(ctx context.Context) string {
 	_, prefix, _ := HTTPLocation(ctx)
 	return prefix
 }
+
+// CookieName は、要求のテナントで name の Cookie に使う唯一の名前を返す。発行と読み取りの両方が使う。
+//
+// 提供側が host-only を求めれば __Host-、そうでなく発行者が HTTPS なら __Secure- を付ける。どちらも、
+// 平文の HTTP から同名の Cookie を書き込めないことをブラウザーに保証させる。
+func CookieName(ctx context.Context, name string) string {
+	issuer, _, hostOnly := HTTPLocation(ctx)
+	switch {
+	case hostOnly:
+		return "__Host-" + name
+	case strings.HasPrefix(issuer, "https://"):
+		return "__Secure-" + name
+	default:
+		return name
+	}
+}

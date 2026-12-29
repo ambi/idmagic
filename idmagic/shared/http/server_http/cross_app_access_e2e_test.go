@@ -245,7 +245,7 @@ func (f *xaaFixture) admin(t *testing.T, realm, method, path string, body any) *
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", stack.Issuer)
 	request.Header.Set(support.CSRFHeader, "xaa-csrf")
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "xaa-csrf"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "xaa-csrf"})
 	request.AddCookie(f.s.AdminSessionCookie(t, realm))
 	recorder := httptest.NewRecorder()
 	f.s.Echo.ServeHTTP(recorder, request)

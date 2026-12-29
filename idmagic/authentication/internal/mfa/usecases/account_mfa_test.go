@@ -145,7 +145,8 @@ func TestRemoveTOTPFactorRequiresValidCode(t *testing.T) {
 	}
 
 	// valid code removes the factor and clears the flag.
-	removeCode, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
+	// 登録を確認したコードは使用済みなので、次のステップのコードを使う。
+	removeCode, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix()+totpusecases.TOTPStepSeconds)
 	if err := mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{
 		Sub: pgstore.ID("user-alice"), Code: removeCode, Now: now,
 	}); err != nil {
@@ -246,7 +247,8 @@ func TestTOTPEnrollmentAndRemovalKeepADisableMadeWhileTheyRecordTheFlag(t *testi
 	if err := userRepo.Save(ctx, stored); err != nil {
 		t.Fatal(err)
 	}
-	removeCode, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix())
+	// 登録を確認したコードは使用済みなので、次のステップのコードを使う。
+	removeCode, _ := totpusecases.GenerateTOTP(start.Secret, now.Unix()+totpusecases.TOTPStepSeconds)
 	race.armed = true
 	if err := mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{
 		Sub: pgstore.ID("user-alice"), Code: removeCode, Now: now,
@@ -256,5 +258,67 @@ func TestTOTPEnrollmentAndRemovalKeepADisableMadeWhileTheyRecordTheFlag(t *testi
 	stored, _ = userRepo.FindBySub(ctx, pgstore.ID("user-alice"))
 	if race.armed || stored.Lifecycle.Status != idmdomain.UserStatusDisabled || stored.MfaEnrolled {
 		t.Fatalf("after removal: armed=%v lifecycle=%+v mfa_enrolled=%v, want disabled and not enrolled", race.armed, stored.Lifecycle, stored.MfaEnrolled)
+	}
+}
+
+// 一度受け付けたコードは、有効な時間のうちでもどの操作でも二度は通らない。登録の確認、
+// ステップアップ認証、解除は別々の関数が受け付けるので、入口をまたいで提示する。
+//
+//spec:covers REQ-AUTHENTICATION-059: 登録を確認したコードとステップアップ認証で使ったコードを、別の操作が誤ったコードと同じ結果で拒否し、要素を残すこと。次のステップのコードは受け付けること。
+func TestAcceptedTOTPCodeIsRejectedByEveryOtherOperation(t *testing.T) {
+	ctx := testing_tenant.Default(context.Background())
+	deps, _, _ := newMfaDeps(t)
+	sub := pgstore.ID("user-alice")
+	now := time.Date(2026, 6, 21, 12, 0, 0, 0, time.UTC)
+	start, err := mfausecases.StartTOTPEnrollment(ctx, deps, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	codeAt := func(at time.Time) string {
+		t.Helper()
+		code, err := totpusecases.GenerateTOTP(start.Secret, at.Unix())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	if err := mfausecases.ConfirmTOTPEnrollment(ctx, deps, mfausecases.ConfirmTOTPEnrollmentInput{
+		Sub: sub, Secret: start.Secret, Code: codeAt(now), Now: now,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	stepUp := func(code string, at time.Time) error {
+		return mfausecases.CompleteStepUp(ctx, mfausecases.StepUpDeps{UserRepo: deps.UserRepo, MfaFactorRepo: deps.MfaFactorRepo},
+			mfausecases.CompleteStepUpInput{Sub: sub, Method: mfausecases.StepUpMethodTOTP, Code: code, Now: at})
+	}
+	remove := func(code string, at time.Time) error {
+		return mfausecases.RemoveTOTPFactor(ctx, deps, mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: code, Now: at})
+	}
+
+	if err := stepUp(codeAt(now), now); !errors.Is(err, mfausecases.ErrStepUpFailed) {
+		t.Fatalf("登録を確認したコードでのステップアップ = %v, want ErrStepUpFailed", err)
+	}
+	if err := remove(codeAt(now), now); !errors.Is(err, mfausecases.ErrInvalidTOTPCode) {
+		t.Fatalf("登録を確認したコードでの解除 = %v, want ErrInvalidTOTPCode", err)
+	}
+
+	next := now.Add(30 * time.Second)
+	if err := stepUp(codeAt(next), next); err != nil {
+		t.Fatalf("次のコードでのステップアップ: %v", err)
+	}
+	if err := remove(codeAt(next), next); !errors.Is(err, mfausecases.ErrInvalidTOTPCode) {
+		t.Fatalf("ステップアップで使ったコードでの解除 = %v, want ErrInvalidTOTPCode", err)
+	}
+	// 許容する窓に残っている、受け付けたものより古いコードも通さない。
+	if err := remove(codeAt(now), next); !errors.Is(err, mfausecases.ErrInvalidTOTPCode) {
+		t.Fatalf("前のステップのコードでの解除 = %v, want ErrInvalidTOTPCode", err)
+	}
+	if factor, err := deps.MfaFactorRepo.Find(ctx, sub, spec.MfaFactorTOTP); err != nil || factor == nil {
+		t.Fatalf("拒否した解除が要素を消した: (%+v, %v)", factor, err)
+	}
+
+	last := next.Add(30 * time.Second)
+	if err := remove(codeAt(last), last); err != nil {
+		t.Fatalf("未使用のコードでの解除: %v", err)
 	}
 }

@@ -31,11 +31,11 @@ func TestTenantRouteCookiePathAndName(t *testing.T) {
 		if got := TenantCookiePath(c); got != "/realms/acme" {
 			t.Fatalf("TenantCookiePath = %q", got)
 		}
-		if got := TenantCookieName(c, CSRFCookie); got != CSRFCookie {
-			t.Fatalf("TenantCookieName = %q, want unprefixed", got)
+		if got := TenantCookieName(c, CSRFCookie); got != "__Secure-"+CSRFCookie {
+			t.Fatalf("TenantCookieName = %q, want __Secure- prefixed", got)
 		}
-		if TenantCookieSecure(c) {
-			t.Fatal("path style tenant must not require Secure __Host- cookies")
+		if !TenantCookieSecure(c) {
+			t.Fatal("path style tenant over HTTPS must require Secure cookies")
 		}
 	})
 

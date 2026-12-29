@@ -157,5 +157,5 @@ func (s *exampleStack) AdminSessionCookie(t *testing.T, realm string) *http.Cook
 	if err != nil {
 		t.Fatalf("admin session for realm %q: %v", realm, err)
 	}
-	return &http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID}
+	return &http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID}
 }

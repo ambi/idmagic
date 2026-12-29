@@ -39,7 +39,7 @@ func CreateSeedUser(ctx context.Context, deps AdminUserDeps, desired *userdomain
 		if deps.ValidateInitialPassword == nil || deps.PasswordHasher == nil {
 			return errors.New("initial password dependencies are required")
 		}
-		if err := deps.ValidateInitialPassword(ctx, password); err != nil {
+		if err := deps.ValidateInitialPassword(ctx, password, passwordIdentifiers(user.PreferredUsername, user.Email)...); err != nil {
 			return err
 		}
 		user.PasswordHash, err = deps.PasswordHasher.Hash(password)

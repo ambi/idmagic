@@ -657,7 +657,7 @@ func doAdminJSON(e *echo.Echo, method, target, body string) *httptest.ResponseRe
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Origin", "https://idp.example")
 	req.Header.Set("X-Csrf-Token", "csrf")
-	req.Header.Set("Cookie", "idmagic_csrf=csrf")
+	req.Header.Set("Cookie", "__Secure-idmagic_csrf=csrf")
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	return rec

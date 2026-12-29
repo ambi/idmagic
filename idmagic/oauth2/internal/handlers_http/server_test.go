@@ -92,7 +92,7 @@ type signInSteps interface {
 
 // loginSessions は、ログアウトが読む Authentication のログインセッションである。
 type loginSessions interface {
-	SessionIDFromCookie(cookieHeader string) string
+	SessionIDFromCookie(ctx context.Context, cookieHeader string) string
 	Owner(ctx context.Context, sid string) (sub string, ok bool, err error)
 	End(ctx context.Context, sid string, now time.Time) (subject string, found bool, err error)
 }

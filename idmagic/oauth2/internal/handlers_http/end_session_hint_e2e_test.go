@@ -124,7 +124,7 @@ func (f hintE2EFixture) endSession(t *testing.T, cookieSid string, query url.Val
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: cookieSid})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: cookieSid})
 	response, err := client.Do(request)
 	if err != nil {
 		t.Fatal(err)

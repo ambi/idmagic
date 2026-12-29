@@ -12,10 +12,12 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
+	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 )
 
 // postRefused は 2xx を期待しない POST を送る。postJSON は非 200 で失敗するので、
@@ -135,5 +137,46 @@ func TestWrongTotpCodeLeavesTheLoginSessionPending(t *testing.T) {
 	}
 	if got := sessionCookieValue(t, client, srv.URL+"/realms/default/"); got != pendingSession {
 		t.Fatalf("同じセッションで継続しなかった: %q -> %q", pendingSession, got)
+	}
+}
+
+// 盗み見たコードは、本人が使った後なら有効な時間のうちでも別のブラウザーで通らない。
+//
+//spec:covers REQ-AUTHENTICATION-059, EX-AUTHENTICATION-059-01: ログインに使ったコードを別の LoginSession で提示すると 401 と invalid_totp で拒否され、そのセッションが保留中のまま残り、MfaChallengeFailed が発行されること。
+func TestReplayedTotpCodeDoesNotCompleteAnotherLogin(t *testing.T) {
+	t.Parallel()
+	srv, events := newTOTPServerWithEvents(t, totpServerOptions{totpSecret: totpTestSecret, requireMFA: true})
+	defer srv.Close()
+	base := srv.URL + "/realms/default"
+
+	pendingLogin := func() (*http.Client, string) {
+		t.Helper()
+		next, client := signInWithPasswordOn(t, browserClient(t), base)
+		if next != "/realms/default/totp" {
+			t.Fatalf("前提が壊れている: login next=%q", next)
+		}
+		return client, getJSON[authTransaction](t, client, base+"/api/auth/transaction").CSRFToken
+	}
+	victim, victimCSRF := pendingLogin()
+	attacker, attackerCSRF := pendingLogin()
+
+	code, err := authentication.GenerateTOTP(totpTestSecret, time.Now().UTC().Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string]string{"code": code}
+	if accepted := postJSON[map[string]string](t, victim, base+"/api/auth/totp", victimCSRF, payload); accepted["next"] == "" {
+		t.Fatal("前提が壊れている: 本人のコードが通らない")
+	}
+
+	status, body := postRefused(t, attacker, base+"/api/auth/totp", attackerCSRF, payload)
+	if status != http.StatusUnauthorized || !strings.Contains(body, "invalid_totp") {
+		t.Fatalf("使用済みのコードの応答 = %d %s, want 401 invalid_totp", status, body)
+	}
+	if kind := getJSON[authTransaction](t, attacker, base+"/api/auth/transaction").Kind; kind != "totp" {
+		t.Fatalf("拒否のあとに kind=%q になった、期待は totp のまま", kind)
+	}
+	if failed := emittedOf[*authdomain.MfaChallengeFailed](events); len(failed) != 1 {
+		t.Fatalf("MfaChallengeFailed = %+v, want one", failed)
 	}
 }

@@ -644,6 +644,19 @@ export function totpCode(secret: string, now = Date.now()): string {
   return String(binary % 1_000_000).padStart(6, '0')
 }
 
+const usedTotpSteps = new Map<string, number>()
+
+// freshTotpCode は、この実行でまだ送っていないコードを返す。サーバーは受け付けたステップ以前の
+// コードを拒否し、時計のずれとして次のステップまでを許す。続けて呼ぶと、次のステップのコードを返すか、
+// サーバーがそれを受け付ける時刻まで待つ。
+export async function freshTotpCode(secret: string): Promise<string> {
+  const currentStep = () => Math.floor(Date.now() / 1000 / 30)
+  const step = Math.max(currentStep(), (usedTotpSteps.get(secret) ?? 0) + 1)
+  usedTotpSteps.set(secret, step)
+  while (step > currentStep() + 1) await Bun.sleep(POLL_INTERVAL_MS)
+  return totpCode(secret, step * 30_000)
+}
+
 function decodeBase32(value: string): Buffer {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
   let bits = ''
@@ -679,14 +692,14 @@ export async function navigateAndLoginAsSystemAdmin(
       await view.evaluate('document.querySelector("#totp-secret")?.value ?? ""'),
     )
     if (secret === '') throw new Error('the TOTP enrollment showed no setup key')
-    await setInputValue(view, '#totp-code', totpCode(secret))
+    await setInputValue(view, '#totp-code', await freshTotpCode(secret))
     await clickButtonByText(view, accountSecurityDictionary.en.completeEnrollment)
     await waitForText(view, accountSecurityDictionary.en.totpEnrolled)
     systemAdminTotpSecret = secret
   }
   const secret = systemAdminTotpSecret
   await view.navigate(`${uiOrigin}${path}`)
-  const deadline = Date.now() + 30_000
+  let deadline = Date.now() + 30_000
   while (Date.now() < deadline) {
     let page: unknown
     try {
@@ -699,7 +712,10 @@ export async function navigateAndLoginAsSystemAdmin(
       await loginFromCurrentPage(view, demo.systemAdminUsername)
       await waitForPageToLeave(view, 'login')
     } else if (page === 'totp') {
-      await setInputValue(view, '#code', totpCode(secret))
+      const code = await freshTotpCode(secret)
+      // コードを待った時間は、画面の遷移を待つ期限に数えない。
+      deadline = Date.now() + 30_000
+      await setInputValue(view, '#code', code)
       await clickEnabledButtonByText(view, totpPageDictionary.en.verifyCode)
       await waitForPageToLeave(view, 'totp')
     } else {

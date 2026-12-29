@@ -4,6 +4,8 @@ export const passwordChangeFormDictionary = defineDictionary(
   {
     tooShort: 'パスワードが短すぎます。',
     tooLong: 'パスワードが長すぎます。',
+    containsIdentifier: 'ユーザー名、メールアドレス、製品名を含むパスワードは使用できません。',
+    common: 'よく使われているパスワードのため、使用できません。',
     policy: 'パスワードがセキュリティ要件を満たしていません。',
     currentMismatch: '現在のパスワードが一致しません。',
     reuse: '新しいパスワードは最近使用したものを再利用できません。',
@@ -20,6 +22,9 @@ export const passwordChangeFormDictionary = defineDictionary(
   {
     tooShort: 'The password is too short.',
     tooLong: 'The password is too long.',
+    containsIdentifier:
+      'The password cannot contain your username, your email address, or the product name.',
+    common: 'This password is too common. Choose a different one.',
     policy: 'The password does not meet the security requirements.',
     currentMismatch: 'The current password does not match.',
     reuse: 'You cannot reuse a recently used password.',

@@ -43,7 +43,12 @@ func TestTotpEnrollmentHTTPContracts(t *testing.T) {
 	if err != nil || factor == nil || factor.Secret == nil || *factor.Secret != secret {
 		t.Fatalf("factor=%v err=%v", factor, err)
 	}
-	authContractEmpty(t, send("/api/account/v1/mfa/totp/remove", map[string]string{"code": code}))
+	// 登録を確認したコードは使用済みなので、次のステップのコードで解除する。
+	next, err := totpusecases.GenerateTOTP(secret, time.Now().Unix()+totpusecases.TOTPStepSeconds)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authContractEmpty(t, send("/api/account/v1/mfa/totp/remove", map[string]string{"code": next}))
 	factor, err = f.factors.Find(ctx, authRefusalAlice, spec.MfaFactorTOTP)
 	if err != nil || factor != nil {
 		t.Fatalf("removed factor=%v err=%v", factor, err)

@@ -29,6 +29,7 @@
 - 復旧コードで第二要素を成立させた後、同じセッションの次の認可の要求を受けたとき、Authentication は、第二要素を再び求めない。
 - 本人がステップアップ認証を経て復旧コードを生成または再生成したとき、Authentication は、紛らわしい文字を除いた 10 文字のコードを 10 個返し、以前の一式を置き換え、`RecoveryCodesGenerated` を発行する。
 - 本人がステップアップ認証を経て復旧コードを失効させたとき、Authentication は、一式を消し、`RecoveryCodesRevoked` を発行する。
+- 復旧コードを生成したとき、Authentication は、各コードを salt 付きの Argon2id のハッシュとしてだけ保存する。
 - Authentication は、復旧コードを `mfa_enrolled` に数えない。
 - 誤った復旧コードか使用済みの復旧コードを受けた場合、Authentication は、401 と `invalid_recovery_code` で拒否し、`AuthenticationFailed` を発行する。
 - 復旧コードの保管先へ到達できない場合、Authentication は、503 と `recovery_unavailable` で拒否する。
@@ -38,6 +39,11 @@
 
 ### データ
 
-`recovery_codes` は平文のコードを保存せず、`code_hash`（SHA-256 の 16 進）だけを持つ。
+`recovery_codes` は平文のコードを保存せず、`code_hash`（Argon2id の PHC の文字列）だけを持つ。
+コードは約 50 ビットの乱数であり、速いハッシュで保存すると、流出したデータベースから総当たりで復元できるからである。
+一式の 10 個は、生成のたびに作る 16 バイトの乱数の salt を共有する。
+コードごとに salt を分けると、誤ったコード 1 個の照合に Argon2id を 10 回計算することになり、照合の要求がサーバーの負荷を増やす手段になる。
+salt を共有しても、ほかの利用者やほかの一式と計算を使い回せない。
+Argon2id の形式でない `code_hash` は、どのコードとも一致しない。
 `consumed_at` が `NULL` でなければ、そのコードは使用済みで、送り直せない。
 再生成は、ユーザーの一式をまとめて置き換える。

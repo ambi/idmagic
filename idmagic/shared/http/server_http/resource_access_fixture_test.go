@@ -61,7 +61,7 @@ func (f *resourceAccessFixture) writeAssignments(t *testing.T, body any) {
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Origin", stack.Issuer)
 	request.Header.Set(support.CSRFHeader, "resource-access-csrf")
-	request.AddCookie(&http.Cookie{Name: support.CSRFCookie, Value: "resource-access-csrf"})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + support.CSRFCookie, Value: "resource-access-csrf"})
 	request.AddCookie(f.cookie)
 	recorder := httptest.NewRecorder()
 	f.s.Echo.ServeHTTP(recorder, request)

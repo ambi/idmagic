@@ -48,7 +48,7 @@ import {
   waitForUrl,
   waitForEmailURL,
   waitForText,
-  totpCode,
+  freshTotpCode,
   type Page,
 } from './fixtures'
 
@@ -359,11 +359,11 @@ test('account TOTP enrollment and removal step-up work from the browser', async 
       await view.evaluate('document.querySelector("#totp-secret")?.value ?? ""'),
     )
     expect(secret).not.toBe('')
-    await setInputValue(view, '#totp-code', totpCode(secret))
+    await setInputValue(view, '#totp-code', await freshTotpCode(secret))
     await clickButtonByText(view, accountSecurityDictionary.en.completeEnrollment)
     await waitForText(view, accountSecurityDictionary.en.totpEnrolled)
 
-    await setInputValue(view, '#remove-code', totpCode(secret))
+    await setInputValue(view, '#remove-code', await freshTotpCode(secret))
     await clickButtonByText(view, accountSecurityDictionary.en.removeTotp)
     // ログインの直後のトークンは直近の認証を示すので、再認可を求められずに解除が通る。
     await waitForText(view, accountSecurityDictionary.en.totpRemoved)
@@ -765,7 +765,7 @@ test('admin can reset a user authenticator from the browser', async () => {
       await view.evaluate('document.querySelector("#totp-secret")?.value ?? ""'),
     )
     expect(secret).not.toBe('')
-    await setInputValue(view, '#totp-code', totpCode(secret))
+    await setInputValue(view, '#totp-code', await freshTotpCode(secret))
     await clickButtonByText(view, accountSecurityDictionary.en.completeEnrollment)
     await waitForText(view, accountSecurityDictionary.en.totpEnrolled)
 

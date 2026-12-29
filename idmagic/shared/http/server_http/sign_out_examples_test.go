@@ -5,7 +5,7 @@ package server_http_test
 //
 // この規則が言っているのは「テナントのエンドポイント形式によらず、サーバー側の
 // セッションが失効する」ことである。形式の違いは、ブラウザーが送るセッション Cookie の
-// 名前として現れる。サブドメイン形式では `__Host-` 接頭辞が付き、パス形式では付かない。
+// 名前として現れる。サブドメイン形式では `__Host-`、HTTPS のパス形式では `__Secure-` の接頭辞が付く。
 // 失効そのものは応答に現れないので、保存層と、同じ Cookie の再提示の双方から読み直す。
 
 import (
@@ -26,10 +26,11 @@ import (
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
+	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
 
-//spec:covers EX-AUTHENTICATION-035-01, EX-AUTHENTICATION-035-02, EX-AUTHENTICATION-035-03: SAML シングルログアウトと WS-Federation のサインアウトのどちらでも、`__Host-` 接頭辞つきの Cookie でも接頭辞のない Cookie でも、サーバー側のセッションが失効し、同じセッション ID を再提示しても認証されないことを固定する。
+//spec:covers EX-AUTHENTICATION-035-01, EX-AUTHENTICATION-035-02, EX-AUTHENTICATION-035-03: SAML シングルログアウトと WS-Federation のサインアウトのどちらでも、サブドメイン形式の `__Host-` の Cookie でも HTTPS のパス形式の `__Secure-` の Cookie でも、サーバー側のセッションが失効し、同じセッション ID を再提示しても認証されないことを固定する。
 func TestSignOutRevokesTheServerSideSessionForEveryEndpointShape(t *testing.T) {
 	t.Parallel()
 	for _, signOut := range []struct {
@@ -42,23 +43,36 @@ func TestSignOutRevokesTheServerSideSessionForEveryEndpointShape(t *testing.T) {
 	} {
 		for _, shape := range []struct {
 			name, cookieName string
+			style            tenancydomain.TenantEndpointStyle
+			base             string
 		}{
-			{"サブドメイン形式 (__Host- 接頭辞つき)", "__Host-" + authentication.SessionCookie},
-			{"パス形式 (接頭辞なし)", authentication.SessionCookie},
+			{"サブドメイン形式", "__Host-" + authentication.SessionCookie, tenancydomain.TenantEndpointStyleSubdomain, "https://" + tenancydomain.DefaultRealm + "." + stack.TenantBaseDomain},
+			{"パス形式", "__Secure-" + authentication.SessionCookie, tenancydomain.TenantEndpointStylePath, stack.Issuer + "/realms/" + tenancydomain.DefaultRealm},
 		} {
 			t.Run(signOut.name+"/"+shape.name, func(t *testing.T) {
-				s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation())
+				s := stack.New(t, stack.WithAuthorizationCodeFlow(), stack.WithSaml(), stack.WithWsFederation(), stack.WithTenantBaseDomain())
+				tenant, err := s.Tenants.Update(t.Context(), tenancydomain.DefaultTenantID, func(tenant *tenancydomain.Tenant) (*tenancydomain.Tenant, error) {
+					tenant.EndpointStyle = shape.style
+					return tenant, nil
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				location, err := url.Parse(shape.base)
+				if err != nil {
+					t.Fatal(err)
+				}
+				ctx := tenantports.WithTenant(t.Context(), tenant, shape.base, location.Path)
 				seedSamlLogoutServiceProvider(t, s)
 				sessionID := seedSignOutSession(t, s)
 				cookie := shape.cookieName + "=" + sessionID
 
 				// 前提: サインアウトの前は、その Cookie で認証が解決できる。
-				if resolved := resolveSignOutSession(t, s, cookie); resolved == nil {
+				if resolved := resolveSignOutSession(ctx, t, s, cookie); resolved == nil {
 					t.Fatal("前提が壊れている: サインアウトの前から認証されていない")
 				}
 
-				request := httptest.NewRequest(http.MethodGet,
-					"/realms/"+tenancydomain.DefaultRealm+signOut.target, http.NoBody)
+				request := httptest.NewRequest(http.MethodGet, shape.base+signOut.target, http.NoBody)
 				request.Header.Set("Cookie", cookie)
 				recorder := httptest.NewRecorder()
 				s.Echo.ServeHTTP(recorder, request)
@@ -75,7 +89,7 @@ func TestSignOutRevokesTheServerSideSessionForEveryEndpointShape(t *testing.T) {
 					t.Fatalf("サインアウトのあともセッションが有効なまま残っている: %+v", found)
 				}
 				// ブラウザーの Cookie を復元して同じセッション ID を再提示しても認証されない。
-				if resolved := resolveSignOutSession(t, s, cookie); resolved != nil {
+				if resolved := resolveSignOutSession(ctx, t, s, cookie); resolved != nil {
 					t.Fatalf("復元した Cookie で認証された: %+v", resolved)
 				}
 			})
@@ -99,11 +113,11 @@ func seedSignOutSession(t *testing.T, s *stack.Stack) string {
 
 // resolveSignOutSession は Cookie ヘッダ 1 本から認証文脈を解決する。
 func resolveSignOutSession(
-	t *testing.T, s *stack.Stack, cookie string,
+	ctx context.Context, t *testing.T, s *stack.Stack, cookie string,
 ) *authdomain.AuthenticationContext {
 	t.Helper()
 	resolved, err := s.Sessions.Resolve(
-		s.RealmContext(t, tenancydomain.DefaultRealm),
+		ctx,
 		authdomain.HTTPHeadersAdapter{H: http.Header{"Cookie": []string{cookie}}},
 	)
 	if err != nil {

@@ -3,6 +3,8 @@ import { type FormEvent, useState } from 'react'
 import { AuthenticationAPIError, PasswordPolicyError, resetPassword } from '../../api'
 import { tenantURL } from '../../api/core'
 import { AuthShell } from '../../components/AuthShell'
+import { passwordViolationMessage } from '../../components/PasswordChangeForm'
+import { passwordChangeFormDictionary } from '../../components/PasswordChangeForm.i18n'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
@@ -12,6 +14,7 @@ import { passwordRecoveryDictionary } from './PasswordRecoveryPages.i18n'
 
 export function ResetPasswordPage({ csrfToken, token }: { csrfToken: string; token: string }) {
   const t = useDictionary(passwordRecoveryDictionary)
+  const changeText = useDictionary(passwordChangeFormDictionary)
   const [submitting, setSubmitting] = useState(false)
   const [success, setSuccess] = useState(false)
   const [error, setError] = useState(token ? '' : t.invalidResetLink)
@@ -26,7 +29,10 @@ export function ResetPasswordPage({ csrfToken, token }: { csrfToken: string; tok
       setSuccess(true)
     } catch (cause) {
       if (cause instanceof PasswordPolicyError) {
-        setError(t.passwordPolicy)
+        const reasons = cause.violations.map((violation) =>
+          passwordViolationMessage(violation, changeText),
+        )
+        setError([t.passwordPolicy, ...reasons].join(' '))
       } else if (cause instanceof AuthenticationAPIError) {
         setError(cause.message)
       } else {

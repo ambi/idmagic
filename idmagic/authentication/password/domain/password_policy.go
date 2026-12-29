@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/ambi/idmagic/idmagic/authentication/internal/password/common_passwords"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -14,6 +15,16 @@ const (
 	ViolationTooShort PasswordPolicyViolation = "too_short"
 	ViolationTooLong  PasswordPolicyViolation = "too_long"
 	ViolationBreached PasswordPolicyViolation = "breached"
+	// ViolationContainsIdentifier は、本人の識別子か製品名を含むことを表す。
+	ViolationContainsIdentifier PasswordPolicyViolation = "contains_identifier"
+	// ViolationCommon は、同梱の辞書にあることを表す。
+	ViolationCommon PasswordPolicyViolation = "common"
+)
+
+const (
+	productName = "idmagic"
+	// 短い識別子は無関係なパスワードにも現れるので照合しない。
+	minMatchedIdentifierLength = 4
 )
 
 // 設定 API と同じ製品共通の既定値を参照する。パスワードの検証と期限の判定は
@@ -72,6 +83,40 @@ func ValidatePasswordWith(plain string, snap PasswordPolicySnapshot) PasswordPol
 		violations = append(violations, ViolationTooLong)
 	}
 	return PasswordPolicyResult{OK: len(violations) == 0, Violations: violations}
+}
+
+// ValidateNewPassword は、これから決めるパスワードを評価する。長さに加えて、identifiers（ユーザー名と
+// メールアドレス）と製品名を含むこと、同梱の辞書にあることを拒否する。既に決めたパスワードの認証には
+// 使わない。規則を加える前に決めたパスワードの利用者を締め出すからである。
+func ValidateNewPassword(plain string, snap PasswordPolicySnapshot, identifiers ...string) PasswordPolicyResult {
+	violations := ValidatePasswordWith(plain, snap).Violations
+	if containsIdentifier(plain, identifiers) {
+		violations = append(violations, ViolationContainsIdentifier)
+	}
+	if common_passwords.Contains(plain) {
+		violations = append(violations, ViolationCommon)
+	}
+	return PasswordPolicyResult{OK: len(violations) == 0, Violations: violations}
+}
+
+func containsIdentifier(plain string, identifiers []string) bool {
+	folded := strings.ToLower(plain)
+	if strings.Contains(folded, productName) {
+		return true
+	}
+	for _, identifier := range identifiers {
+		identifier = strings.ToLower(strings.TrimSpace(identifier))
+		if at := strings.LastIndexByte(identifier, '@'); at >= 0 {
+			if utf8.RuneCountInString(identifier) >= minMatchedIdentifierLength && strings.Contains(folded, identifier) {
+				return true
+			}
+			identifier = identifier[:at]
+		}
+		if utf8.RuneCountInString(identifier) >= minMatchedIdentifierLength && strings.Contains(folded, identifier) {
+			return true
+		}
+	}
+	return false
 }
 
 type PasswordPolicyError struct {

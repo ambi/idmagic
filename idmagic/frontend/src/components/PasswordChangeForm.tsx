@@ -18,6 +18,10 @@ export function passwordViolationMessage(
       return t.tooShort
     case 'too_long':
       return t.tooLong
+    case 'contains_identifier':
+      return t.containsIdentifier
+    case 'common':
+      return t.common
     default:
       return t.policy
   }

@@ -171,7 +171,7 @@ func CompleteStepUp(ctx context.Context, deps StepUpDeps, in CompleteStepUpInput
 		if deps.RecoveryCodeRepo == nil {
 			return ErrStepUpUnsupportedMethod
 		}
-		recoveryDeps := recoveryusecases.RecoveryCodesDeps{UserRepo: deps.UserRepo, RecoveryCodeRepo: deps.RecoveryCodeRepo, Emit: deps.Emit}
+		recoveryDeps := recoveryusecases.RecoveryCodesDeps{UserRepo: deps.UserRepo, RecoveryCodeRepo: deps.RecoveryCodeRepo, Hasher: deps.PasswordHasher, Emit: deps.Emit}
 		if _, verr := recoveryusecases.ConsumeRecoveryCode(ctx, recoveryDeps, in.Sub, in.Code, now); verr != nil {
 			return ErrStepUpFailed
 		}

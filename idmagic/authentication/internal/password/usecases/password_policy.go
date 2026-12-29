@@ -7,6 +7,7 @@ package usecases
 
 import (
 	passworddomain "github.com/ambi/idmagic/idmagic/authentication/password/domain"
+	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 )
 
 type PasswordPolicyViolation = passworddomain.PasswordPolicyViolation
@@ -24,11 +25,11 @@ const (
 	PasswordPolicyMaxAgeDays   = passworddomain.PasswordPolicyMaxAgeDays
 )
 
-// PasswordPolicyBreachedCheckEnabled is the declared default for the breached
-// password check. It is false, which selects NoopBreachedPasswordChecker; a
-// deployment enables the check by swapping the adapter with
+// PasswordPolicyBreachedCheckEnabled is the declared default for the external
+// breached password check. It is false, which selects NoopBreachedPasswordChecker;
+// a deployment enables the check by swapping the adapter with
 // BREACHED_PASSWORD_CHECKER=hibp. The choice of adapter is deployment-wide, not
-// per tenant.
+// per tenant. The embedded dictionary of common passwords applies regardless.
 const PasswordPolicyBreachedCheckEnabled = false
 
 type PasswordPolicyResult = passworddomain.PasswordPolicyResult
@@ -59,4 +60,13 @@ func resolveSnapshot(snap PasswordPolicySnapshot, legacyDepth int) PasswordPolic
 		}
 	}
 	return result
+}
+
+// passwordIdentifiers は、パスワードに含めてはならない user の識別子を返す。
+func passwordIdentifiers(user *userdomain.User) []string {
+	identifiers := []string{user.PreferredUsername}
+	if user.Email != nil {
+		identifiers = append(identifiers, *user.Email)
+	}
+	return identifiers
 }

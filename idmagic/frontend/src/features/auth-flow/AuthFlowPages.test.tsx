@@ -233,7 +233,7 @@ describe('auth-flow pages', () => {
     stubGlobal(
       'fetch',
       mock().mockResolvedValue(
-        response(422, { type: 'urn:idmagic:error:password_policy', violations: ['too_short'] }),
+        response(422, { type: 'urn:idmagic:error:password_policy', violations: ['common'] }),
       ),
     )
     render(<ResetPasswordPage csrfToken="csrf" token="reset-token" />)
@@ -241,7 +241,9 @@ describe('auth-flow pages', () => {
       target: { value: 'a long new password' },
     })
     fireEvent.click(screen.getByRole('button', { name: recoveryT.updatePassword }))
-    expect(await screen.findByText(recoveryT.passwordPolicy)).toBeInTheDocument()
+    expect(
+      await screen.findByText(`${recoveryT.passwordPolicy} ${passwordFormT.common}`),
+    ).toBeInTheDocument()
   })
 
   it('continues an allowed consent request and exposes a denied request failure', async () => {

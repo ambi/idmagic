@@ -56,7 +56,8 @@
 
 - 利用者が OIDC、SAML のシングルログアウト、WS-Federation のサインアウトでサインアウトしたとき、Authentication は、サーバーの側のセッションを失効させ、以後の認証の解決で未認証として扱う。
 - 失効させたセッションの ID を Cookie で再び提示されたとき、Authentication は、認証しない。
-- パスの形式のテナントで接頭辞のない Cookie を受けたとき、Authentication は、同じセッションとして読んで失効させる。
+- 発行者が HTTPS のパスの形式のテナントでサインアウトを受けたとき、Authentication は、`__Secure-` 接頭辞の付いた Cookie からセッションを読んで失効させる。
+- 発行者が HTTP のパスの形式のテナントでサインアウトを受けたとき、Authentication は、接頭辞のない Cookie からセッションを読んで失効させる。
 - **例**：EX-AUTHENTICATION-035-01、EX-AUTHENTICATION-035-02、EX-AUTHENTICATION-035-03
 
 ### セッションの終了
@@ -105,5 +106,16 @@ PostgreSQL の `authentication_sessions` を `LoginSession` の唯一の正と�
 
 Cookie のヘッダーの解析は手書きであり、値に URL のデコードを適用する点で `net/http` と異なる。
 Cookie ヘッダーからセッション ID を選ぶ処理は一か所に集約し、解決、失効、参照のすべてがそこを通る。
-サブドメインの形式のテナントは `__Host-` 付きの名前を、パスの形式は接頭辞のない名前を使うので、両方が存在するときは host-only を採る。
+IdMagic が発行する Cookie の名前は、テナントのエンドポイントの形式と発行者の URL から一つに決まる。
+
+| テナントの形式と発行者 | 名前の接頭辞 | `Path` |
+| --- | --- | --- |
+| サブドメインの形式 | `__Host-` | `/` |
+| パスの形式で、発行者が HTTPS | `__Secure-` | `/realms/{realm}` |
+| パスの形式で、発行者が HTTP（ローカルの開発環境） | なし | `/realms/{realm}` |
+
+ブラウザーは、接頭辞の付いた Cookie を、`Secure` 属性と HTTPS の応答がそろうときだけ受け入れる。
+読み取りでは、要求のテナントについて決まる名前の Cookie だけを使う。
+接頭辞のない名前も受け入れると、平文の HTTP の応答に割り込める攻撃者が、自分のセッションの Cookie を利用者のブラウザーへ書き込めるからである。
+パスの形式で `__Host-` を使わないのは、`__Host-` が `Path=/` を条件とし、同じホストの上のテナントの Cookie を `Path` で分けられなくなるためである（[脅威モデル](../../../design/security/threat-model.md)の THREAT-154）。
 この選択が入口ごとに食い違うと、サインアウトが成功を返したままセッションが生き残る（REQ-AUTHENTICATION-035）。

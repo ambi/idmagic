@@ -81,6 +81,8 @@ type resetServer struct {
 
 	mu     sync.Mutex
 	events []spec.DomainEvent
+	// totpSteps は、秘密鍵ごとに最後に送ったコードの時間ステップである。
+	totpSteps map[string]int64
 }
 
 // newResetServer は、デフォルトのサインインポリシーが MFA を求め (強制の開始は過去、管理者の
@@ -157,7 +159,7 @@ func newResetServer(t *testing.T, opts resetServerOptions) *resetServer {
 		}
 	}
 
-	server := &resetServer{module: module}
+	server := &resetServer{module: module, totpSteps: map[string]int64{}}
 	e := newModuleServer(&testing_server.Server{
 		Emit: func(event spec.DomainEvent) {
 			server.mu.Lock()
@@ -295,10 +297,15 @@ func (b *resetBrowser) login(t *testing.T, username, password string) map[string
 	return result
 }
 
-// submitTOTP は保留中のログインに TOTP を送り、応答の redirect_to を返す。
+// submitTOTP は保留中のログインに TOTP を送り、応答の redirect_to を返す。同じ秘密鍵で続けて
+// 呼ぶときは、使用済みのコードを避けて次のステップのコードを送る。
 func (b *resetBrowser) submitTOTP(t *testing.T, secret string) string {
 	t.Helper()
-	code, err := authentication.GenerateTOTP(secret, time.Now().UTC().Unix())
+	b.server.mu.Lock()
+	step := max(time.Now().Unix()/30, b.server.totpSteps[secret]+1)
+	b.server.totpSteps[secret] = step
+	b.server.mu.Unlock()
+	code, err := authentication.GenerateTOTP(secret, step*30)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -126,12 +126,15 @@ func ConfirmTOTPEnrollment(ctx context.Context, deps AccountMfaDeps, in ConfirmT
 	if _, decodeErr := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret); decodeErr != nil {
 		return ErrInvalidTOTPSecret
 	}
-	if !totpusecases.VerifyTOTP(secret, strings.TrimSpace(in.Code), now.Unix(), totpusecases.TOTPWindow) {
+	step, ok := totpusecases.VerifyTOTP(secret, strings.TrimSpace(in.Code), now.Unix(), totpusecases.TOTPWindow)
+	if !ok {
 		return ErrInvalidTOTPCode
 	}
 	label := totpFactorLabel
 	factor := &totpdomain.MfaFactor{
 		UserID: user.ID, Type: spec.MfaFactorTOTP, Secret: &secret, Label: &label, CreatedAt: now,
+		// 登録を確認したコードも受け付けたコードなので、続くログインでは使わせない。
+		LastUsedStep: &step,
 	}
 	return enrollTOTP(ctx, deps, user, factor, now)
 }
@@ -212,14 +215,14 @@ func RemoveTOTPFactor(ctx context.Context, deps AccountMfaDeps, in RemoveTOTPFac
 	if err != nil {
 		return err
 	}
-	factor, err := deps.MfaFactorRepo.Find(ctx, in.Sub, spec.MfaFactorTOTP)
+	result, err := totpusecases.VerifyTOTPFactor(ctx, deps.MfaFactorRepo, in.Sub, strings.TrimSpace(in.Code), now)
 	if err != nil {
 		return err
 	}
-	if factor == nil || factor.Secret == nil || *factor.Secret == "" {
+	if result.Reason == totpusecases.ReasonNoFactor {
 		return ErrMfaNotEnrolled
 	}
-	if !totpusecases.VerifyTOTP(*factor.Secret, strings.TrimSpace(in.Code), now.Unix(), totpusecases.TOTPWindow) {
+	if !result.OK {
 		return ErrInvalidTOTPCode
 	}
 	if err := deps.MfaFactorRepo.Delete(ctx, in.Sub, spec.MfaFactorTOTP); err != nil {

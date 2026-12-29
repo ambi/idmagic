@@ -27,7 +27,7 @@ func TestCreateUserValidatesPasswordBeforeRolesAndHashesAfterRoles(t *testing.T)
 			f := newUserRulesFixture(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 			var calls []string
 			policyError := errors.New("rejected password")
-			f.deps.ValidateInitialPassword = func(context.Context, string) error {
+			f.deps.ValidateInitialPassword = func(context.Context, string, ...string) error {
 				calls = append(calls, "validate")
 				if invalidPassword {
 					return policyError

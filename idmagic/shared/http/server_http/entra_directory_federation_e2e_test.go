@@ -75,7 +75,7 @@ func TestEntraSignInForADirectoryIngestedUser(t *testing.T) {
 	}
 	request := httptest.NewRequest(http.MethodGet, testing_stack.Issuer+"/realms/default/wsfed/entra/"+application.ApplicationID+"?wa=wsignin1.0&wtrealm="+
 		url.QueryEscape("urn:federation:MicrosoftOnline"), http.NoBody)
-	request.AddCookie(&http.Cookie{Name: authentication.SessionCookie, Value: authn.SessionID})
+	request.AddCookie(&http.Cookie{Name: "__Secure-" + authentication.SessionCookie, Value: authn.SessionID})
 	recorder := httptest.NewRecorder()
 	s.Echo.ServeHTTP(recorder, request)
 	match := wresultField.FindStringSubmatch(recorder.Body.String())

@@ -89,4 +89,4 @@
   | example_id | condition |
   | --- | --- |
   | EX-AUTHENTICATION-035-02 | WS-Federation のサインアウトを使う |
-  | EX-AUTHENTICATION-035-03 | パス形式のテナントで接頭辞のない Cookie を送る |
+  | EX-AUTHENTICATION-035-03 | パス形式のテナントで、発行者の URL に応じた名前（HTTPS は `__Secure-` 接頭辞つき、HTTP は接頭辞なし）の Cookie を送る |

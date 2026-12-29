@@ -220,6 +220,9 @@ func TestAdminDiscoversLoopbackMcpServerScopesOnlyInDevelopment(t *testing.T) {
 		request.Header.Set("Origin", issuer)
 		request.Header.Set("X-Csrf-Token", csrf)
 		request.Header.Set("X-Demo-Sub", pgstore.ID("admin"))
+		if strings.HasPrefix(issuer, "https://") {
+			cookie.Name = "__Secure-" + cookie.Name
+		}
 		request.AddCookie(cookie)
 		answer := httptest.NewRecorder()
 		e.ServeHTTP(answer, request)

@@ -62,14 +62,28 @@ func (h *Argon2idPasswordHasher) Hash(password string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", fmt.Errorf("argon2id: read salt: %w", err)
 	}
-	digest := argon2.IDKey([]byte(password), salt, h.TimeCost, h.MemoryCost, h.Parallelism, keyLen)
+	params := argon2idParams{memoryCost: h.MemoryCost, timeCost: h.TimeCost, parallelism: h.Parallelism}
+	return encodePHC(password, params, salt, keyLen), nil
+}
+
+func (h *Argon2idPasswordHasher) HashWithSaltOf(password, encoded string) (string, error) {
+	params, salt, digest, err := decodePHC(encoded)
+	if err != nil {
+		return "", err
+	}
+	// len(digest) は decodePHC が maxDigestLen 以下に収めているので MaxUint32 を超えない。
+	return encodePHC(password, params, salt, uint32(len(digest))), nil //nolint:gosec // len bound by maxDigestLen
+}
+
+func encodePHC(password string, p argon2idParams, salt []byte, digestLen uint32) string {
+	digest := argon2.IDKey([]byte(password), salt, p.timeCost, p.memoryCost, p.parallelism, digestLen)
 	return fmt.Sprintf(
 		"$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s",
 		argon2.Version,
-		h.MemoryCost, h.TimeCost, h.Parallelism,
+		p.memoryCost, p.timeCost, p.parallelism,
 		base64.RawStdEncoding.EncodeToString(salt),
 		base64.RawStdEncoding.EncodeToString(digest),
-	), nil
+	)
 }
 
 func (h *Argon2idPasswordHasher) Verify(password, encoded string) (bool, error) {

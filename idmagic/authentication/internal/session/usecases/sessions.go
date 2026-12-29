@@ -309,8 +309,8 @@ type LogoutSessions struct {
 }
 
 // SessionIDFromCookie は Cookie ヘッダーが指すセッションの ID を返す。
-func (l LogoutSessions) SessionIDFromCookie(cookieHeader string) string {
-	return l.Manager.SessionIDFromCookie(cookieHeader)
+func (l LogoutSessions) SessionIDFromCookie(ctx context.Context, cookieHeader string) string {
+	return l.Manager.SessionIDFromCookie(ctx, cookieHeader)
 }
 
 // Owner は sid のセッションの主体を返す。有効なセッションがなければ ok=false を返す。

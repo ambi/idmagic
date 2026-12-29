@@ -17,8 +17,8 @@ func (m Module) UserCredentials() authusecases.UserCredentials {
 	}
 }
 
-func ValidateInitialPassword(ctx context.Context, password string) error {
-	return passwordusecases.ValidateInitialPassword(ctx, password)
+func ValidateInitialPassword(ctx context.Context, password string, identifiers ...string) error {
+	return passwordusecases.ValidateInitialPassword(ctx, password, identifiers...)
 }
 
 // AccountIdentity は、同じ HTTP の認証器で本人と再認証を確認する操作を組み立てる。
