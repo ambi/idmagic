@@ -90,7 +90,7 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
-          sbom: false
+          sbom: true
           tags: ${{ steps.version.outputs.backend }}
           build-args: |
             VERSION=${{ steps.version.outputs.value }}
@@ -103,7 +103,7 @@ jobs:
           platforms: linux/amd64
           push: true
           provenance: false
-          sbom: false
+          sbom: true
           tags: ${{ steps.version.outputs.frontend }}
       - name: Record deployable digests
         env:
