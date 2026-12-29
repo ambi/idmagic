@@ -204,6 +204,16 @@ model StartStepUpWebAuthnChallengeError403 {
   @body body: StartStepUpWebAuthnChallengeError403Body;
 }
 
+union StartStepUpWebAuthnChallengeError404Body {
+  IdMagic.Contract.WebAuthnNotEnrolledError,
+}
+
+model StartStepUpWebAuthnChallengeError404 {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: StartStepUpWebAuthnChallengeError404Body;
+}
+
 union StartStepUpWebAuthnChallengeError503Body {
   IdMagic.Contract.WebAuthnUnavailableError,
 }
@@ -220,7 +230,7 @@ model StartStepUpWebAuthnChallengeError503 {
 @post
 op StartStepUpWebAuthnChallenge(
 
-): StartStepUpWebAuthnChallengeSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartStepUpWebAuthnChallengeError403 | StartStepUpWebAuthnChallengeError503;
+): StartStepUpWebAuthnChallengeSuccess_200 | IdMagic.Contract.AuthenticationRequiredResponse | StartStepUpWebAuthnChallengeError403 | StartStepUpWebAuthnChallengeError404 | StartStepUpWebAuthnChallengeError503;
 
 model SubmitBrowserLoginHttpRequest {
   username: string;

@@ -35,6 +35,7 @@
 - 管理者が `status` を `disabled` にして接続を更新したとき、Provisioning は、保存の後に `ProvisioningConnectionDisabled` を発行する。
 - 管理者がテナントの接続を一覧したとき、Provisioning は、テナントのすべての接続を 200 で返す。
 - HTTPS でないか、内部のアドレスかリンクローカルのアドレスを指す下流の URL を指定された場合、Provisioning は、400 と `invalid_request` で拒否し、接続を作らない。
+- テナントに存在しないアプリケーションへの接続の登録を要求された場合、Provisioning は、404 と `application_not_found` で拒否し、接続を作らない。
 - アプリケーションにすでに接続がある場合、Provisioning は、登録を 409 と `provisioning_conflict` で拒否する。
 - **例**：EX-PROVISIONING-002-01、EX-PROVISIONING-002-02、EX-PROVISIONING-002-03
 

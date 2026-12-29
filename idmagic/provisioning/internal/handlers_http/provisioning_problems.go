@@ -13,6 +13,14 @@ import (
 // use case を呼ぶ操作が、宣言した型のメソッドで選ぶ。判定の関数は本文だけを返し、応答を書かない。
 var problemInvalidJSONBody = contract.Problem("invalid_request", "The JSON request body is invalid.")
 
+// applicationMissing は、接続を登録する Application がなければ application_not_found の本文を返す。
+func applicationMissing(err error) (contract.Body, bool) {
+	if errors.Is(err, provisioningports.ErrApplicationNotFound) {
+		return contract.Problem("application_not_found", "The application does not exist."), true
+	}
+	return contract.Body{}, false
+}
+
 // provisioningMissing は、対象の接続かタスクがなければ provisioning_not_found の本文を返す。
 func provisioningMissing(err error) (contract.Body, bool) {
 	if errors.Is(err, provisioningusecases.ErrConnectionNotFound) || errors.Is(err, provisioningusecases.ErrTaskNotFound) {

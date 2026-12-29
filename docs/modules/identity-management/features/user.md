@@ -132,7 +132,8 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 - 管理者が User を作成したとき、IdManagement は、ユーザー名を[名前](../data.md#値オブジェクト)の定義で正規化して保存する。
 - 同じテナントの削除されていない User と名前が同じユーザー名を指定された場合、IdManagement は、409 と `username_conflict` で拒否し、User を作らない。
 - 同じテナントの削除されていない User とメールアドレスが同じメールアドレスを指定された場合、IdManagement は、409 と `email_taken` で拒否し、User を作らない。
-- 前後の空白を除くと空になるユーザー名を指定された場合、IdManagement は、拒否し、User を作らない。
+- 前後の空白を除くと空になるユーザー名を指定された場合、IdManagement は、422 と `invalid_username` で拒否し、User を作らない。
+- メールアドレスの形式でない値を指定された場合、IdManagement は、422 と `invalid_email` で拒否し、User を作らない。
 - テナントのパスワードポリシーに違反するパスワードを指定された場合、IdManagement は、422 と `password_policy` で、違反した規則のコードとともに拒否し、User を作らない。
 - **例**：EX-IDMANAGEMENT-042-01、EX-IDMANAGEMENT-042-02
 
@@ -207,6 +208,8 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 
 - **上位の要件**：[REQ-IDMANAGEMENT-089](#作成の経路に共通する規則)
 - 管理者が User のユーザー名を大文字と小文字だけが異なる表記へ変えたとき、IdManagement は、その表記で保存する。
+- 前後の空白を除くと空になるユーザー名へ変える更新を要求された場合、IdManagement は、422 と `invalid_username` で拒否し、User を変えない。
+- メールアドレスの形式でない値へ変える更新を要求された場合、IdManagement は、422 と `invalid_email` で拒否し、User を変えない。
 - 同じテナントの削除されていないほかの User と[名前](../data.md#値オブジェクト)が同じユーザー名へ変える更新を要求された場合、IdManagement は、409 と `username_conflict` で拒否し、User を変えない。
 - 同じテナントの削除されていないほかの User と[メールアドレス](../data.md#値オブジェクト)が同じメールアドレスへ変える更新を要求された場合、IdManagement は、409 と `email_taken` で拒否し、User を変えない。
 - 同じテナントの削除されていないほかの User と同じ値へ `unique` の属性を変える更新を要求された場合、IdManagement は、409 と `attribute_value_conflict` で拒否し、User を変えない。

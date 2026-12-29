@@ -62,6 +62,8 @@ func HandleStepUpWebAuthnChallenge(d httpdeps.Deps, c *echo.Context) error {
 	switch {
 	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
 		return r.Status503(c, httpdeps.ProblemWebAuthnUnavailable)
+	case errors.Is(err, webauthnusecases.ErrWebAuthnNoCredential):
+		return r.Status404(c, contract.Problem("webauthn_not_enrolled", "No passkey is enrolled."))
 	case err != nil:
 		return err
 	}

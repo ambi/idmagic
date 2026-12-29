@@ -46,6 +46,16 @@ model RegisterProvisioningConnectionError403 {
   @body body: RegisterProvisioningConnectionError403Body;
 }
 
+union RegisterProvisioningConnectionError404Body {
+  IdMagic.Contract.ApplicationNotFoundError,
+}
+
+model RegisterProvisioningConnectionError404 {
+  @statusCode statusCode: 404;
+  @header contentType: "application/problem+json";
+  @body body: RegisterProvisioningConnectionError404Body;
+}
+
 model RegisterProvisioningConnectionSuccess_201 {
   @statusCode statusCode: 201;
   @body body: IdMagic.Contract.ProvisioningConnection;
@@ -59,7 +69,7 @@ model RegisterProvisioningConnectionSuccess_201 {
 op RegisterProvisioningConnection(
   @path id: string,
   @body body: RegisterProvisioningConnectionHttpRequest
-): RegisterProvisioningConnectionSuccess_201 | RegisterProvisioningConnectionError400 | IdMagic.Contract.AuthenticationRequiredResponse | RegisterProvisioningConnectionError409 | RegisterProvisioningConnectionError403;
+): RegisterProvisioningConnectionSuccess_201 | RegisterProvisioningConnectionError400 | IdMagic.Contract.AuthenticationRequiredResponse | RegisterProvisioningConnectionError409 | RegisterProvisioningConnectionError403 | RegisterProvisioningConnectionError404;
 
 model GetProvisioningConnectionSuccess_200 {
   @statusCode statusCode: 200;

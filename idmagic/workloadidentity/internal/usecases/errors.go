@@ -3,10 +3,13 @@ package usecases
 import (
 	"errors"
 
+	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadports "github.com/ambi/idmagic/idmagic/workloadidentity/internal/ports"
 )
 
 var (
+	ErrTrustBundleInvalidIssuer = workloaddomain.ErrInvalidIssuer
+
 	ErrTrustBundleNotFound            = errors.New("workload trust bundle not found")
 	ErrTrustBundleNameConflict        = errors.New("workload trust bundle name already exists in this tenant")
 	ErrTrustBundleIssuerConflict      = errors.New("workload trust bundle issuer already registered in this tenant")

@@ -6400,6 +6400,10 @@ func (RegisterProvisioningConnection) Status403(c *echo.Context, body Body) erro
 	return body.writeWith(c, 403)
 }
 
+func (RegisterProvisioningConnection) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
+}
+
 func (RegisterProvisioningConnection) Status409(c *echo.Context, body Body) error {
 	return body.writeWith(c, 409)
 }
@@ -7795,6 +7799,10 @@ func (StartStepUpWebAuthnChallenge) Status401(c *echo.Context, body Body) error 
 
 func (StartStepUpWebAuthnChallenge) Status403(c *echo.Context, body Body) error {
 	return body.writeWith(c, 403)
+}
+
+func (StartStepUpWebAuthnChallenge) Status404(c *echo.Context, body Body) error {
+	return body.writeWith(c, 404)
 }
 
 func (StartStepUpWebAuthnChallenge) Status503(c *echo.Context, body Body) error {

@@ -531,6 +531,8 @@ union CreateAdminUserError422Body {
   IdMagic.Contract.QuotaExceededError,
   IdMagic.Contract.InvalidRoleError,
   IdMagic.Contract.PasswordPolicyError,
+  IdMagic.Contract.InvalidUsernameError,
+  IdMagic.Contract.InvalidEmailError,
 }
 
 model CreateAdminUserError422 {
@@ -1664,6 +1666,8 @@ model UpdateAdminUserError409 {
 union UpdateAdminUserError422Body {
   IdMagic.Contract.InvalidRoleError,
   IdMagic.Contract.InvalidUserAttributeError,
+  IdMagic.Contract.InvalidUsernameError,
+  IdMagic.Contract.InvalidEmailError,
 }
 
 model UpdateAdminUserError422 {
