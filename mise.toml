@@ -766,7 +766,7 @@ done
 '''
 
 [tasks.measure-resource-access]
-description = "Measure resource access evaluation with memory and PostgreSQL adapters"
+description = "Measure resource access evaluation with the PostgreSQL adapters"
 run = '''
 #!/usr/bin/env sh
 set -eu

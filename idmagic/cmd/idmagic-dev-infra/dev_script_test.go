@@ -24,10 +24,10 @@ idmagic-dev-infra)
   done
   exec sleep 30 ;;
 idmagic)
-  echo "api PERSISTENCE=$PERSISTENCE DATABASE_URL=$DATABASE_URL" >> "$DEV_LOG"
+  echo "api DATABASE_URL=$DATABASE_URL" >> "$DEV_LOG"
   exec sleep 30 ;;
 idmagic-worker)
-  echo "worker PERSISTENCE=$PERSISTENCE DATABASE_URL=$DATABASE_URL" >> "$DEV_LOG"
+  echo "worker DATABASE_URL=$DATABASE_URL" >> "$DEV_LOG"
   # 自分から終わり、dev.sh に全体を止めさせる。他のプロセスが記録を書く時間を残す。
   sleep 2
   exit 0 ;;
@@ -118,7 +118,7 @@ func TestDevScriptStartsEveryProcessAgainstTheSharedQueue(t *testing.T) {
 	}
 	api := strings.TrimPrefix(startedWith(run, "api")[0], "api ")
 	worker := strings.TrimPrefix(startedWith(run, "worker")[0], "worker ")
-	if !strings.Contains(api, "PERSISTENCE=postgres") || !strings.Contains(api, "DATABASE_URL=postgres://") {
+	if !strings.Contains(api, "DATABASE_URL=postgres://") {
 		t.Fatalf("API did not start against PostgreSQL: %q", api)
 	}
 	if api != worker {

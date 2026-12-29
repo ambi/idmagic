@@ -19,9 +19,8 @@
 | `static` | `DATA_MASTER_KEYSET_FILE` が指す Tink の鍵セットのファイル |
 | `openbao` | OpenBao Transit |
 
-マスター鍵は、`PERSISTENCE` によらず常にプロセスの外に置く。
+マスター鍵は、常にプロセスの外に置く。
 プロセスの中で生成したマスター鍵では、ほかのプロセスが包んだ DEK も、再起動の前に包んだ DEK も開けないためである。
-DEK を永続化しない構成（`PERSISTENCE=memory`）でも例外を設けず、起動の経路を一つにする。
 
 鍵セットは複数の鍵を持てる。
 `static` は主鍵で DEK をラップし、鍵セットにあるどの鍵でラップした DEK もアンラップする。
@@ -39,7 +38,7 @@ DEK を永続化しない構成（`PERSISTENCE=memory`）でも例外を設け�
 
 #### REQ-DATAKEYS-011 プロセスはマスター鍵の提供元の明示を要する
 
-- `DATA_KEY_PROVIDER` を指定せずにプロセスを起動した場合、DataKeys は、`PERSISTENCE` によらず、`DATA_KEY_PROVIDER` の明示を求める設定エラーで起動を拒否し、マスター鍵を作らない。
+- `DATA_KEY_PROVIDER` を指定せずにプロセスを起動した場合、DataKeys は、`DATA_KEY_PROVIDER` の明示を求める設定エラーで起動を拒否し、マスター鍵を作らない。
 - **例**：EX-DATAKEYS-011-01
 
 #### REQ-DATAKEYS-012 同じ鍵ファイルを読むプロセスは互いにラップした DEK をアンラップする

@@ -50,7 +50,7 @@ func newRetentionWorld(t *testing.T) (*retentionWorld, launch) {
 	resetTables(t)
 	db := pgtest.Require(t)
 	w := &retentionWorld{t: t, db: db}
-	env := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
+	env := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	in := launch{
 		loader: bootstrap.NewConfigLoader(func(key string) string { return env[key] }),
 		assemble: func(ctx context.Context, cfg bootstrap.SharedConfig) (*bootstrap.Dependencies, error) {

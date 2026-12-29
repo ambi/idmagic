@@ -11,7 +11,7 @@ import (
 // データベースも読まずに作れる (組み立てが呼ばれない)。
 func TestGenerateDataMasterKeysetWritesAKeysetTheStaticProviderReads(t *testing.T) {
 	var out bytes.Buffer
-	in, assembled := countedLaunch(map[string]string{"PERSISTENCE": "postgres"})
+	in, assembled := countedLaunch(map[string]string{})
 	in.stdout = &out
 	if err := run(t.Context(), []string{"generate-data-master-keyset"}, in); err != nil {
 		t.Fatalf("generate-data-master-keyset: %v", err)

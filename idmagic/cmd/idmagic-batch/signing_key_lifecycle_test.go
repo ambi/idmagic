@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
+
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -33,13 +35,17 @@ func newXMLLifecycleWorld(t *testing.T) (*xmlLifecycleWorld, launch) {
 	t.Helper()
 	w := &xmlLifecycleWorld{active: map[string]string{}, expired: map[string]string{}}
 	in := launch{
-		loader: bootstrap.NewConfigLoader(memoryEnv(t)),
+		loader: bootstrap.NewConfigLoader(testEnv(t)),
 		assemble: func(ctx context.Context, cfg bootstrap.SharedConfig) (*bootstrap.Dependencies, error) {
 			deps, err := bootstrap.Assemble(ctx, cfg)
 			if err != nil {
 				return nil, err
 			}
+			keepOpenUntilCleanup(t, deps)
 			w.deps = deps
+			if w.tenantA != nil {
+				return deps, nil // 初期データは最初の実行だけ置き、再実行は同じ状態に対して走らせる。
+			}
 			tenantA := w.saveTenant(ctx, t, "tenant-a")
 			w.tenantA, w.tenantB = tenantA, w.saveTenant(ctx, t, "tenant-b")
 			for _, scope := range []string{signingports.DefaultKeyScope, xmlProfileScope} {
@@ -57,7 +63,7 @@ func newXMLLifecycleWorld(t *testing.T) (*xmlLifecycleWorld, launch) {
 func (w *xmlLifecycleWorld) saveTenant(ctx context.Context, t *testing.T, realm string) context.Context {
 	t.Helper()
 	now := time.Now().UTC()
-	tenant := &tenancydomain.Tenant{ID: realm + "-id", Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
+	tenant := &tenancydomain.Tenant{ID: rows.ID(realm + "-id"), Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now}
 	if err := w.deps.Tenancy.TenantRepo.Save(ctx, tenant); err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +119,7 @@ func (w *xmlLifecycleWorld) published(t *testing.T, scope string) []string {
 
 func (w *xmlLifecycleWorld) auditedKids(t *testing.T, eventType string) []string {
 	t.Helper()
-	records, err := w.deps.Audit.AuditEventRepo.List(w.tenantA, auditports.AuditEventQuery{TenantID: "tenant-a-id", Type: eventType})
+	records, err := w.deps.Audit.AuditEventRepo.List(w.tenantA, auditports.AuditEventQuery{TenantID: rows.ID("tenant-a-id"), Type: eventType})
 	if err != nil {
 		t.Fatal(err)
 	}

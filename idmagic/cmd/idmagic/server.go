@@ -228,7 +228,7 @@ func Run() error {
 		TenantRepo:                deps.Tenancy.TenantRepo,
 		PaginationCodec:           httpsupport.NewCursorCodec(bootstrap.PaginationCursorSecret(api.PaginationCursorSecret)),
 		HealthInfo: httpsupport.HealthInfo{
-			Persistence:   runtime.Persistence,
+			Persistence:   "postgres",
 			Observability: runtime.Observability,
 			AuthZEN:       runtime.AuthZEN,
 			Features:      healthFeatureMetadata(runtime.Features),

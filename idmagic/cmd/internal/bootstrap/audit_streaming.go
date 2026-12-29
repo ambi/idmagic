@@ -18,10 +18,3 @@ func auditCapture(rec *auditports.AuditEventRecord) sharedsignals.AuditCapture {
 func captureAuditRecordInTx(ctx context.Context, tx pgx.Tx, rec *auditports.AuditEventRecord) error {
 	return sharedsignals.CaptureAuditEventInTx(ctx, tx, auditCapture(rec), time.Now().UTC())
 }
-
-// captureAuditRecordInMemory はメモリの保存先の経路で同じ捕捉を行う。
-func captureAuditRecordInMemory(module sharedsignals.Module) func(context.Context, *auditports.AuditEventRecord) error {
-	return func(ctx context.Context, rec *auditports.AuditEventRecord) error {
-		return module.CaptureAuditEvent(ctx, auditCapture(rec), time.Now().UTC())
-	}
-}

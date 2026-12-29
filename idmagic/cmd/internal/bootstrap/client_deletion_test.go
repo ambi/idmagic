@@ -18,7 +18,7 @@ import (
 //spec:covers REQ-OAUTH2-035, REQ-TENANCY-036: 本番の PostgreSQL 組み立てで、利用された単独のクライアントを同意、トークン、束縛とともに消し、使用量を減らす。
 func TestAssembledPostgresStandaloneClientDeletion(t *testing.T) {
 	db := pgtest.Require(t)
-	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
+	settings := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })
 	config := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {

@@ -16,7 +16,7 @@ func TestRunExportsOneTracePerBatch(t *testing.T) {
 			t.Run(observability+"/"+command, func(t *testing.T) {
 				collector := testing_tracing.StartCollector(t)
 				env := cleartexttest.StaticEnv(t)
-				env["PERSISTENCE"], env["DATABASE_URL"] = "postgres", pgtest.Require(t).Config().ConnString()
+				env["DATABASE_URL"] = pgtest.Require(t).Config().ConnString()
 				env["KEY_PROVIDER"], env["OBSERVABILITY"] = "local", observability
 				in := launch{loader: bootstrap.NewConfigLoader(func(key string) string { return env[key] }), assemble: bootstrap.Assemble}
 				if err := run(t.Context(), []string{command}, in); err != nil {

@@ -109,7 +109,7 @@ echo "Starting idmagic API at $DEV_API_ADDR"
   export DEMO_CLIENT_SECRET DEMO_USER_PASSWORD
   export ADDR="$DEV_API_ADDR" ISSUER="$DEV_ISSUER" SEED_ENVIRONMENT=development SEED_PROFILE=development
   # 鍵素材が永続化されるので保管先を明示する (REQ-SIGNINGKEYS-012)。
-  export PERSISTENCE=postgres KEY_PROVIDER=local DATABASE_URL
+  export KEY_PROVIDER=local DATABASE_URL
   exec "$RUN_DIR/idmagic"
 ) &
 API_PID=$!
@@ -117,7 +117,7 @@ API_PID=$!
 echo "Starting idmagic worker"
 (
   cd "$ROOT_DIR"
-  export PERSISTENCE=postgres KEY_PROVIDER=local DATABASE_URL
+  export KEY_PROVIDER=local DATABASE_URL
   exec "$RUN_DIR/idmagic-worker"
 ) &
 WORKER_PID=$!

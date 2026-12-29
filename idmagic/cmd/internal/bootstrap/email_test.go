@@ -15,7 +15,7 @@ import (
 
 func loadSharedConfigOrFatal(t *testing.T, env map[string]string) SharedConfig {
 	t.Helper()
-	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, env)))
+	l := NewConfigLoader(stubEnv(withDataMasterKeyset(t, withRequiredSettings(env))))
 	cfg := LoadSharedConfig(l)
 	if err := l.Err(); err != nil {
 		t.Fatalf("LoadSharedConfig: %v", err)
@@ -147,7 +147,7 @@ func stubEnv(values map[string]string) func(string) string {
 func assembleForTest(tb testing.TB) (*Dependencies, error) {
 	tb.Helper()
 	db := pgtest.NewDatabase(tb)
-	settings := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(tb)}
+	settings := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "ISSUER": "http://idp.test", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(tb)}
 	loader := NewConfigLoader(func(key string) string { return settings[key] })
 	config := LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {
@@ -160,4 +160,11 @@ func assembleForTest(tb testing.TB) (*Dependencies, error) {
 	tb.Cleanup(deps.Close)
 	deps.Authentication.PasswordHasher = testing_passwords.NewHasher()
 	return deps, nil
+}
+
+// withRequiredSettings は、接続しないテストのために、常に必須の設定を仮の値で補う。
+func withRequiredSettings(env map[string]string) map[string]string {
+	out := map[string]string{"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic", "KEY_PROVIDER": "local"}
+	maps.Copy(out, env)
+	return out
 }

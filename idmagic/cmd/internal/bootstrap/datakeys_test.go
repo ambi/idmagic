@@ -9,22 +9,14 @@ import (
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext/cleartexttest"
 )
 
-//spec:covers EX-DATAKEYS-011-01: PERSISTENCE が memory でも postgres でも、DATA_KEY_PROVIDER が無ければ DATA_KEY_PROVIDER を名指す設定エラーで起動を拒否する。拒否は組み立ての前に起きるので、マスター鍵も DEK も作られない。
-func TestLoadSharedConfigRequiresDataKeyProviderForEveryPersistence(t *testing.T) {
+//spec:covers EX-DATAKEYS-011-01: DATA_KEY_PROVIDER が無ければ DATA_KEY_PROVIDER を名指す設定エラーで起動を拒否する。拒否は組み立ての前に起きるので、マスター鍵も DEK も作られない。
+func TestLoadSharedConfigRequiresDataKeyProvider(t *testing.T) {
 	t.Parallel()
-	for name, env := range map[string]map[string]string{
-		"memory":   {"PERSISTENCE": "memory"},
-		"postgres": {"PERSISTENCE": "postgres", "DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic", "KEY_PROVIDER": "local"},
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			l := NewConfigLoader(stubEnv(env))
-			LoadSharedConfig(l)
-			err := l.Err()
-			if err == nil || !strings.Contains(err.Error(), "DATA_KEY_PROVIDER") {
-				t.Fatalf("err=%v, want a DATA_KEY_PROVIDER required error", err)
-			}
-		})
+	l := NewConfigLoader(stubEnv(map[string]string{"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic", "KEY_PROVIDER": "local"}))
+	LoadSharedConfig(l)
+	err := l.Err()
+	if err == nil || !strings.Contains(err.Error(), "DATA_KEY_PROVIDER") {
+		t.Fatalf("err=%v, want a DATA_KEY_PROVIDER required error", err)
 	}
 }
 

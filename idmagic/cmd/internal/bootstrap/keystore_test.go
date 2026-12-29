@@ -13,7 +13,7 @@ import (
 
 // assembleKeyStore は Run() と同じ順序を辿る。起動時設定を読み、拒否が 1 つも
 // 無いときにだけ永続層の KeyStore を組み立てて KeyProvider の選択へ渡す。
-// PERSISTENCE=postgres での fallback は signingkeys/db_postgres の KeyStore で
+// fallback は signingkeys/db_postgres の KeyStore で
 // あり (postgres.go)、秘密 JWK を signing_keys.private_jwk に平文で持つ。ここ
 // では同じ位置に代役を置き、返った KeyStore がその代役と同一かどうかで、平文の
 // 鍵素材を持つ経路が選ばれたかを判定する。
@@ -26,7 +26,7 @@ func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted 
 	}
 	persisted, storeErr := testing_keys.NewDefaultTenantKeyStore(t, rows.Isolated(t))
 	if storeErr != nil {
-		t.Fatalf("NewInMemoryKeyStore: %v", storeErr)
+		t.Fatalf("NewDefaultTenantKeyStore: %v", storeErr)
 	}
 	return selectKeyStore(cfg, persisted), persisted, nil
 }
@@ -34,7 +34,6 @@ func assembleKeyStore(t *testing.T, env map[string]string) (selected, persisted 
 // persistentEnv は鍵素材が永続化される最小の環境に choice を重ねる。
 func persistentEnv(choice map[string]string) map[string]string {
 	env := map[string]string{
-		"PERSISTENCE":  "postgres",
 		"DATABASE_URL": "postgres://idmagic@db.internal:5432/idmagic",
 		// DEK の提供元の明示 (REQ-DATAKEYS-011) は満たし、署名鍵の判定だけを見る。
 		"DATA_KEY_PROVIDER":       "static",
@@ -53,7 +52,7 @@ func TestPlaintextKeyCustodyIsNeverImplicit(t *testing.T) {
 
 	selected, _, err := assembleKeyStore(t, persistentEnv(nil))
 	if err == nil {
-		t.Fatal("PERSISTENCE=postgres without KEY_PROVIDER must be refused before any key store is assembled")
+		t.Fatal("startup without KEY_PROVIDER must be refused before any key store is assembled")
 	}
 	if !strings.Contains(err.Error(), "KEY_PROVIDER") {
 		t.Errorf("err=%v, want the refusal to name KEY_PROVIDER", err)
@@ -80,16 +79,5 @@ func TestPlaintextKeyCustodyIsNeverImplicit(t *testing.T) {
 	}
 	if selected == persisted {
 		t.Error("KEY_PROVIDER=vault must not fall back to the key store that persists cleartext key material")
-	}
-}
-
-// TestMemoryPersistenceNeedsNoKeyCustodyChoice guards the other half of
-// REQ-SIGNINGKEYS-012's precondition: 鍵素材がプロセスの外へ出ない配備まで
-// KEY_PROVIDER の明示を求めると、要求が「平文で永続化される構成を選んだこと」
-// を表さなくなる。
-func TestMemoryPersistenceNeedsNoKeyCustodyChoice(t *testing.T) {
-	t.Parallel()
-	if _, _, err := assembleKeyStore(t, map[string]string{}); err != nil {
-		t.Fatalf("PERSISTENCE=memory must load without KEY_PROVIDER: %v", err)
 	}
 }

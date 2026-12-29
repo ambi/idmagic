@@ -45,6 +45,7 @@ const parsers: Record<string, string> = {
   OptionalEnum: 'string',
   OptionalEnumFold: 'string',
   RequiredEnumFold: 'string',
+  RequiredSecret: 'Secret',
   StringList: '[]string',
   EnumList: '[]string',
 }
@@ -161,7 +162,7 @@ export function parseConfiguration(input: unknown): Configuration {
           throw new Error(`${field.key}: declare allowed or allowedFrom`)
       } else if (field.allowed || field.allowedFrom)
         throw new Error(`${field.key}: allowed values require an enum parser`)
-      if (field.parser === 'Secret' && (field.default !== undefined || field.defaultFrom))
+      if (parsers[field.parser] === 'Secret' && (field.default !== undefined || field.defaultFrom))
         throw new Error(`${field.key}: secrets must not declare defaults or value validators`)
       if (
         ['OptionalEnum', 'OptionalEnumFold', 'RequiredEnumFold'].includes(field.parser) &&
@@ -174,7 +175,7 @@ export function parseConfiguration(input: unknown): Configuration {
         if (field.default !== undefined || !dependency || dependency.parser !== field.parser)
           throw new Error(`${field.key}: invalid defaultFrom ${field.defaultFrom}`)
       } else if (
-        !['Secret', 'OptionalEnum', 'OptionalEnumFold', 'RequiredEnumFold'].includes(field.parser)
+        !['Secret', 'RequiredSecret', 'OptionalEnum', 'OptionalEnumFold', 'RequiredEnumFold'].includes(field.parser)
       ) {
         if (parser === '[]string') {
           array(field.default, field.key)
@@ -258,7 +259,7 @@ function fallback(field: Field): string {
 }
 function parserCall(field: Field, defaultValue = fallback(field)): string {
   const args = [quote(field.key)]
-  if (!['Secret', 'OptionalEnum', 'OptionalEnumFold', 'RequiredEnumFold'].includes(field.parser))
+  if (!['Secret', 'RequiredSecret', 'OptionalEnum', 'OptionalEnumFold', 'RequiredEnumFold'].includes(field.parser))
     args.push(defaultValue)
   if (field.allowedFrom) args.push('registry...')
   else if (field.allowed) args.push(...field.allowed.map(quote))
@@ -338,7 +339,7 @@ export function renderConfiguration(schema: Configuration, priorities?: Prioriti
       if (field.constraint) out.push(`l.constrain(${quote(field.key)}, ${quote(field.constraint)})`)
       if (field.requiredWhen)
         out.push(`l.RequiredWhen(${quote(field.key)}, ${quote(conditionText(field.requiredWhen))})`)
-      out.push(`}, ${quote(field.parser === 'RequiredEnumFold' ? field.allowed![0]! : '')}),`)
+      out.push(`}, ${quote(field.parser === 'RequiredEnumFold' ? field.allowed![0]! : field.parser === 'RequiredSecret' ? 'described' : '')}),`)
     }
     out.push('}')
     for (const [index, field] of section.fields.entries()) {

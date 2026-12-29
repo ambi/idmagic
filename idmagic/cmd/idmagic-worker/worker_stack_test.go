@@ -48,7 +48,7 @@ func newWorkerStack(t *testing.T, newClient provisioning.TargetClientFactory) *w
 	t.Helper()
 	db := pgtest.Require(t)
 	ctx := context.Background()
-	values := map[string]string{"PERSISTENCE": "postgres", "DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
+	values := map[string]string{"DATABASE_URL": db.Config().ConnString(), "KEY_PROVIDER": "local", "DATA_KEY_PROVIDER": "static", "DATA_MASTER_KEYSET_FILE": cleartexttest.KeysetFile(t)}
 	loader := bootstrap.NewConfigLoader(func(key string) string { return values[key] })
 	config := bootstrap.LoadSharedConfig(loader)
 	if err := loader.Err(); err != nil {

@@ -24,7 +24,6 @@ type SharedConfig struct {
 	Issuer           string
 	TenantBaseDomain string
 
-	Persistence   string
 	Observability string
 	Features      FeatureResolution
 
@@ -84,7 +83,6 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 
 	cfg.Issuer = values.ISSUER
 	cfg.TenantBaseDomain = values.TENANT_BASE_DOMAIN
-	cfg.Persistence = values.PERSISTENCE
 	cfg.Observability = values.OBSERVABILITY
 	cfg.Features = LoadFeatureConfig(l, ProductFeatureRegistry())
 
@@ -111,8 +109,7 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 		MinRequests:      values.DB_BREAKER_MIN_REQUESTS,
 	}
 
-	// 鍵素材が永続化されるのは PERSISTENCE=postgres のときだけであり、そこでは
-	// local が秘密 JWK を signing_keys.private_jwk に平文で残す。保管先の選択を
+	// local は秘密 JWK を signing_keys.private_jwk に平文で残す。保管先の選択を
 	// 既定に委ねさせず、運用者に書かせる (REQ-SIGNINGKEYS-012)。
 	cfg.KeyProvider = values.KEY_PROVIDER
 	cfg.VaultAddr = values.VAULT_ADDR
@@ -120,7 +117,7 @@ func LoadSharedConfig(l *ConfigLoader) SharedConfig {
 	cfg.VaultTransitMount = values.VAULT_TRANSIT_MOUNT
 	cfg.VaultKeyPrefix = values.VAULT_KEY_PREFIX
 
-	// マスター鍵は永続化の方式によらず常にプロセスの外から受け取る。プロセスの
+	// マスター鍵は常にプロセスの外から受け取る。プロセスの
 	// 中で生成した鍵では、ほかのプロセスも再起動後のプロセスも DEK を開けない
 	// (REQ-DATAKEYS-011)。
 	cfg.DataKeyProvider = values.DATA_KEY_PROVIDER

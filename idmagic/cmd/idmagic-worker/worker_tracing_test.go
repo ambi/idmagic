@@ -157,7 +157,7 @@ func TestJobWithABrokenTraceParentStillSucceeds(t *testing.T) {
 func runWorkerUntil(t *testing.T, observability string, ready func()) {
 	t.Helper()
 	env := cleartexttest.StaticEnv(t)
-	env["PERSISTENCE"], env["DATABASE_URL"] = "postgres", pgtest.Require(t).Config().ConnString()
+	env["DATABASE_URL"] = pgtest.Require(t).Config().ConnString()
 	env["KEY_PROVIDER"], env["ADDR"] = "local", "127.0.0.1:0"
 	env["OBSERVABILITY"], env["JOB_POLL_INTERVAL"] = observability, "10ms"
 	for key, value := range env {

@@ -70,7 +70,7 @@ func TestRenderConfigReferenceRecordsTypeDefaultAndRequirement(t *testing.T) {
 		t.Fatalf("RenderConfigReference: %v", err)
 	}
 	for key, want := range map[string]string{
-		"PERSISTENCE":         "enum: `memory`, `postgres`",
+		"AUTHZEN":             "enum: `local`, `remote`",
 		"TRUSTED_PROXY_CIDRS": "list (CIDR)",
 		"JOB_POLL_INTERVAL":   "duration (> 0)",
 	} {
@@ -82,8 +82,8 @@ func TestRenderConfigReferenceRecordsTypeDefaultAndRequirement(t *testing.T) {
 	if row := referenceRow(t, rendered, "ADDR"); !strings.Contains(row, "| `:8080` |") {
 		t.Errorf("row for ADDR = %s, want the :8080 default", row)
 	}
-	if row := referenceRow(t, rendered, "DATABASE_URL"); !strings.Contains(row, "| `PERSISTENCE=postgres` のとき |") {
-		t.Errorf("row for DATABASE_URL = %s, want its conditional requirement", row)
+	if row := referenceRow(t, rendered, "VAULT_ADDR"); !strings.Contains(row, "| `KEY_PROVIDER=vault` のとき |") {
+		t.Errorf("row for VAULT_ADDR = %s, want its conditional requirement", row)
 	}
 }
 
