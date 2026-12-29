@@ -181,6 +181,7 @@ LINDDUN は併用しない。7 分類のうちこのプロダクトで意味を�
 | THREAT-154 | Spoofing | 同じ親ドメインの別のホストから Cookie を書き込み、利用者を攻撃者のセッションで操作させる | Authentication, Tenancy | REQ-TENANCY-006、REQ-TENANCY-007、[セッション：セキュリティ](../../modules/authentication/features/session.md#セキュリティ) | `accepted` |
 | THREAT-155 | Spoofing | 盗んだか推測したセッションの Cookie を、期限か失効まで使う | Authentication | [セッション：期限と同時セッション](../../modules/authentication/features/session.md#期限と同時セッション)、REQ-AUTHENTICATION-013 | `accepted` |
 | THREAT-159 | Spoofing | 第二要素を求めないテナントで、盗んだパスワードだけを使ってサインインする | Authentication, SignInPolicy | [サインインポリシー](../../modules/application/features/sign-in-policy.md)、REQ-AUTHENTICATION-007、REQ-SYSTEM-033 | `accepted` |
+| THREAT-160 | Spoofing | 初期パスワードを決めた管理者が、その値で利用者になりすましてサインインする | IdManagement, Authentication | REQ-IDMANAGEMENT-042、REQ-IDMANAGEMENT-047 | `accepted` |
 | THREAT-036 | Spoofing | 端末の記憶を悪用して第二要素を省略する | Authentication | REQ-AUTHENTICATION-027、REQ-AUTHENTICATION-028、REQ-AUTHENTICATION-029 | `covered` |
 | THREAT-037 | Spoofing | パスワード再設定の導線を使ってアカウントを乗っ取る | Authentication | REQ-AUTHENTICATION-016、REQ-AUTHENTICATION-008 | `covered` |
 | THREAT-038 | Information disclosure | 認証と復旧のレスポンス差から、利用者名の存在を暴く | Authentication | REQ-AUTHENTICATION-016、[パスワード：セキュリティ上の考慮](../../modules/authentication/features/password.md#セキュリティ上の考慮) | `covered` |
@@ -409,6 +410,8 @@ Keycloak も Kubernetes のトークンでは再生を確かめず、Microsoft E
 **THREAT-158（クライアントに求める強さ）**：ASVS は Level 3 で、すべてのクライアントに PAR、非対称鍵のクライアント認証、用途に合う `response_mode` だけの許可を求める。IdMagic は FAPI 2.0 のクライアントにだけこれを強制し、ほかでは管理者が選ぶ。公開クライアントと `client_secret` しか扱えない製品をつなげなくなるからである。公開クライアントには PKCE を、すべてのクライアントにはリダイレクト先の完全一致を求める。`authorization_details` は、PAR を使わなければブラウザーで書き換えられるが、書き換えた内容を利用者が同意の画面で確かめる。同意済みのスコープでは同意の画面を省くので、端末で動く公開クライアントのリダイレクト先を乗っ取った者は、利用者に気付かれずに認可を得られる。毎回尋ねると、利用者が内容を読まずに許可するようになる。**再検討の条件**は、非対称鍵のクライアント認証が接続先の製品に広まったときである。
 
 **THREAT-159（パスワードだけのサインイン）**：新しいテナントのサインインポリシーは空で、第二要素を求めない。最初から求めると、登録の許可を発行する管理者がまだいないテナントで、誰もサインインできなくなる。制御面の操作には、ポリシーによらず第二要素を求める。テナントの管理者がポリシーを決めるまで、利用者はパスワードの辞書の照合と流量の制限だけで守られる。**再検討の条件**は、管理者の許可なしに安全に第二要素を登録できる流れを作ったときである。
+
+**THREAT-160（管理者が決める初期パスワード）**：管理者は User を作るときに初期パスワードを決める。本人は最初のサインインでパスワードを変えるが、管理者は、その必須操作を解除して初期パスワードを使わせ続けるか、本人より先にサインインして自分の選んだ値に変えられる。User を作れる管理者は、もともと強く信頼する相手である。User の作成と必須操作の解除は、操作した管理者とともに監査イベントに残る。解除を禁じても先にサインインする方法は防げず、対話のサインインをしない User を作れなくなる。管理者に値を決めさせない方式は、本人に届くメールを前提にするので、メールのない環境で User を作れなくなる。**再検討の条件**は、本人がリンクから初めのパスワードを決める方式を入れるときか、利用者を管理者からも守ることを製品の要件にするときである。
 
 **THREAT-077（実行環境を取得した者）** — `Seeding` は権限ではなく実行環境そのものを境界とする。プロセスを起動できる者は既にデータベースへ到達できるので、この経路を塞いでも実効的な防御にならない。**再検討の条件**は、`Seeding` に HTTP の入口を与えるときである。
 

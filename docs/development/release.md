@@ -73,6 +73,7 @@ VM の OS パッケージとコンテナイメージは、それぞれ Ubuntu �
 4. `mise run update-api-baseline` で公開する OpenAPI の互換性ベースラインを固定し、差分があればリリース準備コミットに含める。初回公開では、このタスクが `spec/idmagic/idmagic.openapi.baseline.json` を新しく作る。必要な公開文書も確定し、同じ準備コミットで `spec/idmagic/release-state.json` の `phase` を `published` にする。通常の機能変更ではこのタスクを実行しない。
 5. `mise run check-rule -- published-api-compat` を実行し、公開状態で検査が通ることを確認する。公開済み契約が生じた後は `unpublished` へ戻さない。
 6. リリースコミットへ `vMAJOR.MINOR.PATCH` タグを付けて push する。そのコミットの公開ジョブを `gh run rerun --job <ジョブ ID>` で再実行する。ジョブ要約のダイジェスト、コミット、バージョンの対応を保存する。
+7. イメージを初めて公開したときと、公開のワークフローかイメージの構成を変えたときは、二つのイメージに SBOM が付いていることを `docker buildx imagetools inspect <イメージ>@<ダイジェスト> --format "{{ json .SBOM }}"` で確かめる。空なら、そのイメージをリリースに使わない。
 
 ## 段階的な展開
 
