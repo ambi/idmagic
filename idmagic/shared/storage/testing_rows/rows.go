@@ -64,10 +64,10 @@ func acquire(tb testing.TB, withTenants bool) sharedpg.DB {
 			tb.Errorf("delete rows: %v", err)
 		}
 	})
-	//sql:raw テナントのモジュールに依存せず、外部キーの親の行だけを作る。
 	if !withTenants {
 		return pool
 	}
+	//sql:raw テナントのモジュールに依存せず、外部キーの親の行だけを作る。
 	if _, err := pool.Exec(ctx, seedTenants, tenants); err != nil {
 		tb.Fatalf("seed tenants: %v", err)
 	}
