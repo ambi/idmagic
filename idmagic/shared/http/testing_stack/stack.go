@@ -216,21 +216,15 @@ type builder struct {
 }
 
 func (b *builder) oauthStores() oauth2.Module {
-	if b.db != nil {
-		return oauth2.NewPostgresModule(b.db)
-	}
-	return oauth2.NewMemoryModule()
+	return oauth2.NewPostgresModule(b.db)
 }
 
 func (b *builder) authnStores() authentication.Module {
-	if b.db != nil {
-		return authentication.NewPostgresModule(b.db, b.deps.DataKeys.FieldCipher(), idmanagement.UserWriterInTx)
-	}
-	return authentication.NewMemoryModule(b.stack.Users)
+	return authentication.NewPostgresModule(b.db, b.deps.DataKeys.FieldCipher(), idmanagement.UserWriterInTx)
 }
 
 func (b *builder) fixtureClientID(tenantID, clientID string) string {
-	if b.db != nil && tenantID == b.otherTenantID {
+	if tenantID == b.otherTenantID {
 		return clientID + "-" + OtherRealm
 	}
 	return clientID
@@ -508,17 +502,7 @@ func WithRateLimiter(limiter rlports.RateLimiter) Option {
 func WithIdempotency() Option {
 	return func(b *builder) {
 		keys := b.deps.DataKeys
-		var store idempotency.Store
-		if b.db != nil {
-			store = &idempotencypg.Store{Pool: b.db}
-		} else {
-			provider, err := cleartexttest.NewMasterKeyProvider()
-			if err != nil {
-				b.t.Fatal(err)
-			}
-			keys = datakeys.NewMemoryModule(envelope_crypto.NewTinkEnvelopeCrypto(provider))
-			store = idempotency.NewMemoryStore()
-		}
+		store := &idempotencypg.Store{Pool: b.db}
 		ledger := idempotency.New(store, keys.FieldCipher())
 		keys.Migrators.Register("http_idempotency_response", ledger)
 		b.deps.DataKeys, b.deps.Idempotency = keys, ledger
@@ -535,12 +519,7 @@ func WithIdempotency() Option {
 // 有効に見える。入口を通すことに意味があるのは、入口の組み立てが製品と同じときだけである。
 func WithApiTokens() Option {
 	return func(b *builder) {
-		var repo apitokenports.Repository
-		if b.db != nil {
-			repo = apitoken.NewPostgresModule(b.db).Repo
-		} else {
-			repo = apitoken.NewRepository()
-		}
+		repo := apitoken.NewPostgresModule(b.db).Repo
 		b.stack.ApiTokens = repo
 		b.stack.apiTokens = apitoken.New(repo,
 			apitoken.WithTokenIssuer(b.stack.Signer),
@@ -557,13 +536,8 @@ func WithApiTokens() Option {
 func WithSCIM() Option {
 	return func(b *builder) {
 		WithApiTokens()(b)
-		if b.db == nil {
-			b.deps.Sourcing = sourcing.NewMemoryModule()
-			b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
-		} else {
-			b.deps.Sourcing = sourcing.NewPostgresModule(b.db)
-			b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(b.db)
-		}
+		b.deps.Sourcing = sourcing.NewPostgresModule(b.db)
+		b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(b.db)
 		b.stack.Quotas = b.deps.Tenancy.QuotaRepo
 		b.stack.SCIMReferences = b.deps.Sourcing.ScimRepo
 	}
@@ -587,16 +561,9 @@ func WithAccountApi() Option {
 // 発行済みトークンを無効と判定する。エポックの保存先が nil だと反応器は何もしない。
 func WithAgentRevocation() Option {
 	return func(b *builder) {
-		var idmModule idmanagement.Module
-		if b.db != nil {
-			idmModule = idmanagement.NewPostgresModule(b.db)
-			b.stack.WorkloadIdentity = workloadidentity.NewPostgresModule(b.db)
-			b.stack.SharedSignals = sharedsignals.NewPostgresModule(b.db)
-		} else {
-			idmModule = idmanagement.NewMemoryModule()
-			b.stack.WorkloadIdentity = workloadidentity.NewMemoryModule()
-			b.stack.SharedSignals = sharedsignals.NewMemoryModule()
-		}
+		idmModule := idmanagement.NewPostgresModule(b.db)
+		b.stack.WorkloadIdentity = workloadidentity.NewPostgresModule(b.db)
+		b.stack.SharedSignals = sharedsignals.NewPostgresModule(b.db)
 		b.stack.Agents = idmModule.AgentRepo
 		b.stack.RevocationEpochs = b.stack.SharedSignals.RevocationEpochRepo
 		b.stack.UserRevocationEpochs = b.stack.SharedSignals.UserRevocationEpochRepo
@@ -618,19 +585,11 @@ func WithWAGRemoteKeys(keys workloadidentity.WAGRemoteKeys) Option {
 // WithAccessControl は関係タプルの保存先と、製品のローカル評価器を配線する。
 func WithAccessControl() Option {
 	return func(b *builder) {
-		if b.db == nil {
-			b.deps.AccessControl = accesscontrol.NewMemoryModule()
-		} else {
-			b.deps.AccessControl = accesscontrol.NewPostgresModule(b.db)
-		}
+		b.deps.AccessControl = accesscontrol.NewPostgresModule(b.db)
 		b.deps.OAuth2.Authorizer = authorizationlocal.Local{}
 		// 割当を読む Agent の代理の判定は、サインインポリシーも読む (REQ-OAUTH2-142)。
 		if b.deps.SignInPolicy.AgentRepo == nil {
-			if b.db == nil {
-				b.deps.SignInPolicy = signinpolicy.NewMemoryModule()
-			} else {
-				b.deps.SignInPolicy = signinpolicy.NewPostgresModule(b.db)
-			}
+			b.deps.SignInPolicy = signinpolicy.NewPostgresModule(b.db)
 		}
 	}
 }
@@ -641,12 +600,7 @@ func WithAccessControl() Option {
 // この追記が無いと何も記録されていない状態しか観測できない。
 func WithAudit() Option {
 	return func(b *builder) {
-		var module audit.Module
-		if b.db == nil {
-			module = audit.NewMemoryModule(10_000)
-		} else {
-			module = audit.NewPostgresModule(b.db)
-		}
+		module := audit.NewPostgresModule(b.db)
 		b.stack.AuditEvents = module.AuditEventRepo
 		b.deps.Audit = module
 		record := b.deps.Emit
@@ -670,27 +624,20 @@ func WithAudit() Option {
 // WithApplicationApi は Application の admin / account API と、拒否後に読み直す保存先を配線する。
 func WithApplicationApi() Option {
 	return func(b *builder) {
-		var module application.Module
-		var policies signinpolicy.Module
-		if b.db == nil {
-			module = application.NewMemoryModule()
-			policies = signinpolicy.NewMemoryModule()
-		} else {
-			module = application.NewPostgresModule(b.db, application.ProtocolLinkers{
-				OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
-				PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
-				CreateEntra:          wsfederation.CreateEntraInTx,
-				QuotaInTx:            tenancy.QuotaRepositoryInTx,
-				DeleteOIDC: func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error) {
-					count, err := oauth2.PrepareApplicationDeletionInTx(ctx, tx, tenantID, clientID)
-					if err != nil {
-						return 0, err
-					}
-					return count, idmanagement.DeleteClientBindingsInTx(ctx, tx, tenantID, clientID)
-				},
-			})
-			policies = signinpolicy.NewPostgresModule(b.db)
-		}
+		module := application.NewPostgresModule(b.db, application.ProtocolLinkers{
+			OIDC: oauth2.LinkApplicationInTx, SAML: saml.LinkApplicationInTx, WsFed: wsfederation.LinkApplicationInTx,
+			PrepareWsFedDeletion: wsfederation.PrepareApplicationDeletionInTx,
+			CreateEntra:          wsfederation.CreateEntraInTx,
+			QuotaInTx:            tenancy.QuotaRepositoryInTx,
+			DeleteOIDC: func(ctx context.Context, tx pgx.Tx, tenantID, clientID string) (int, error) {
+				count, err := oauth2.PrepareApplicationDeletionInTx(ctx, tx, tenantID, clientID)
+				if err != nil {
+					return 0, err
+				}
+				return count, idmanagement.DeleteClientBindingsInTx(ctx, tx, tenantID, clientID)
+			},
+		})
+		policies := signinpolicy.NewPostgresModule(b.db)
 		b.stack.Applications = module.Repo
 		b.stack.ApplicationAssignments = module.AssignmentRepo
 		b.stack.ApplicationOrderings = module.OrderingRepo
@@ -709,11 +656,7 @@ func WithProvisioning() Option {
 		if b.stack.ApplicationAssignments == nil {
 			WithApplicationApi()(b)
 		}
-		if b.db == nil {
-			b.stack.Provisioning = provisioning.NewMemoryModule()
-		} else {
-			b.stack.Provisioning = provisioning.NewPostgresModule(b.db)
-		}
+		b.stack.Provisioning = provisioning.NewPostgresModule(b.db)
 		b.deps.Provisioning = b.stack.Provisioning
 	}
 }
@@ -736,11 +679,7 @@ func WithAdmissionBudget(budget support.AdmissionBudget) Option {
 // WithSaml は SAML の保存先と管理 API を配線する。
 func WithSaml() Option {
 	return func(b *builder) {
-		if b.db == nil {
-			b.deps.Saml = saml.NewMemoryModule()
-		} else {
-			b.deps.Saml = saml.NewPostgresModule(b.db)
-		}
+		b.deps.Saml = saml.NewPostgresModule(b.db)
 		b.stack.SamlSPs = b.deps.Saml.SPRepo
 		b.deps.FederationSigner = signingkeys.Module{KeyStore: b.stack.KeyStore}.FederationSigner()
 	}
@@ -750,11 +689,7 @@ func WithSaml() Option {
 // サインアウトはその RP を名指しで呼ぶので、登録が無いと入口そのものが無い。
 func WithWsFederation() Option {
 	return func(b *builder) {
-		if b.db == nil {
-			b.deps.WsFederation = wsfederation.NewMemoryModule()
-		} else {
-			b.deps.WsFederation = wsfederation.NewPostgresModule(b.db)
-		}
+		b.deps.WsFederation = wsfederation.NewPostgresModule(b.db)
 		b.stack.WsFedRPs = b.deps.WsFederation.RPRepo
 		now := pgtest.Now()
 		if err := b.stack.WsFedRPs.Save(b.t.Context(), &wsfeddomain.WsFedRelyingParty{
@@ -792,29 +727,17 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 	ctx := t.Context()
 	created := pgtest.Now()
 
-	keyStore, err := testing_keys.NewInMemoryKeyStore()
+	keyStore := testing_keys.NewPostgresKeyStore(db)
+	tenants := tenancy.NewPostgresModule(db).TenantRepo
+	idmModule := idmanagement.NewPostgresModule(db)
+	const otherTenantID = "00000000-0000-4000-8000-000000000103"
+	provider, err := cleartexttest.NewMasterKeyProvider()
 	if err != nil {
-		t.Fatalf("key store: %v", err)
+		t.Fatal(err)
 	}
-	var tenants tenantports.TenantRepository
-	var idmModule idmanagement.Module
-	var dataKeys datakeys.Module
-	otherTenantID := OtherRealm
-	if db == nil {
-		tenants = tenancy.NewMemoryModule().TenantRepo
-		idmModule = idmanagement.NewMemoryModule()
-	} else {
-		tenants = tenancy.NewPostgresModule(db).TenantRepo
-		idmModule = idmanagement.NewPostgresModule(db)
-		otherTenantID = "00000000-0000-4000-8000-000000000103"
-		provider, err := cleartexttest.NewMasterKeyProvider()
-		if err != nil {
-			t.Fatal(err)
-		}
-		dataKeys, err = datakeys.NewPostgresModule(ctx, db, envelope_crypto.NewTinkEnvelopeCrypto(provider))
-		if err != nil {
-			t.Fatalf("compose data keys: %v", err)
-		}
+	dataKeys, err := datakeys.NewPostgresModule(ctx, db, envelope_crypto.NewTinkEnvelopeCrypto(provider))
+	if err != nil {
+		t.Fatalf("compose data keys: %v", err)
 	}
 	for _, tenant := range []*tenancydomain.Tenant{
 		{
@@ -836,15 +759,12 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 	}
 
 	users := idmModule.UserRepo
+	const otherAdminID = "00000000-0000-4000-8000-000000000104"
 	type actorFixture struct{ id, tenantID, name string }
 	actors := []actorFixture{
 		{AdminUserID, tenancydomain.DefaultTenantID, "admin"},
 		{UserID, tenancydomain.DefaultTenantID, "user"},
-	}
-	var otherAdminID string
-	if db != nil {
-		otherAdminID = "00000000-0000-4000-8000-000000000104"
-		actors = append(actors, actorFixture{otherAdminID, otherTenantID, "admin"})
+		{otherAdminID, otherTenantID, "admin"},
 	}
 	for _, actor := range actors {
 		if err := users.Save(ctx, &userdomain.User{
@@ -891,15 +811,8 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 			WithApplicationApi()(b)
 		}
 		if b.deps.Tenancy.QuotaRepo == nil {
-			if db == nil {
-				b.deps.Tenancy.QuotaRepo = tenancy.NewMemoryModule().QuotaRepo
-			} else {
-				b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(db)
-			}
+			b.deps.Tenancy.QuotaRepo = tenancy.NewQuotaRepository(db)
 			b.stack.Quotas = b.deps.Tenancy.QuotaRepo
-		}
-		if db == nil {
-			b.deps.Application = b.deps.Application.WithMemoryMicrosoft365(b.deps.WsFederation.CreateMemoryEntra, b.deps.Tenancy.QuotaRepo)
 		}
 	}
 	if b.deps.Sourcing.ScimRepo != nil {

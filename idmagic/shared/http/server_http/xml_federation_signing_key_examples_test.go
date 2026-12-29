@@ -38,7 +38,6 @@ import (
 	stack "github.com/ambi/idmagic/idmagic/shared/http/testing_stack"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
-	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -219,17 +218,10 @@ func TestAdministratorRotatesTheXmlFederationKeyWithoutBreakingTrust(t *testing.
 		}
 	}
 
-	// 猶予期間の終了は K1 の expires_at を過去へ動かして表す。メモリの鍵ストアは保持する鍵を
-	// そのまま返すので、この書き換えは次の読み出しに効く。
-	keys, err := s.KeyStore.GetAllKeys(signingports.WithKeyUsage(s.RealmContext(t, tenancydomain.DefaultRealm), signingdomain.KeyUsageXMLFederationSigning))
-	if err != nil {
+	// 猶予期間の終了は、引退した鍵の expires_at を過去へ動かして表す。
+	if _, err := s.DB.Exec(t.Context(), `UPDATE signing_keys SET expires_at = now() - interval '1 second' WHERE tenant_id = $1 AND key_usage = $2 AND NOT active`,
+		tenancydomain.DefaultTenantID, string(signingdomain.KeyUsageXMLFederationSigning)); err != nil {
 		t.Fatal(err)
-	}
-	for _, key := range keys {
-		if !key.Active {
-			elapsed := time.Now().UTC().Add(-time.Second)
-			key.ExpiresAt = &elapsed
-		}
 	}
 	for _, path := range metadataPaths {
 		published := publishedCertificates(t, getFrom(t, s, path).Body.Bytes())
