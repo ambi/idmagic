@@ -167,15 +167,19 @@ func TestUnbindingAClientStopsItsMCPTokens(t *testing.T) {
 	t.Parallel()
 	f := newUnboundClientPath(t)
 	app := bindClientToApplication(t, f.s, tenancydomain.DefaultTenantID, f.clientID, f.member)
-	protocol := app.Protocol
 	setBound := func(bound bool) {
 		t.Helper()
-		app.Protocol = nil
+		var applicationID any
 		if bound {
-			app.Protocol = protocol
+			applicationID = app.ID
 		}
-		if err := f.s.Applications.Save(t.Context(), app); err != nil {
-			t.Fatal(err)
+		// クライアントと発行済みの状態を残し、関連付けだけを付け外しする。
+		result, err := f.s.DB.Exec(t.Context(),
+			"UPDATE oauth2_clients SET application_id = $1 WHERE tenant_id = $2 AND client_id = $3",
+			applicationID, app.TenantID, f.clientID,
+		)
+		if err != nil || result.RowsAffected() != 1 {
+			t.Fatalf("set application binding: rows=%d error=%v", result.RowsAffected(), err)
 		}
 	}
 	issued := f.token(t, f.codeForm(f.authorizedCode(t)), http.StatusOK)

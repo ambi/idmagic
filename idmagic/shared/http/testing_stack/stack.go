@@ -34,7 +34,6 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -145,6 +144,7 @@ type EventLog = testing_http.EventLog
 // 保存先を公開するのは、拒否が防いだ効果を読み直すためである。nil のままの field は
 // その option を渡していないことを意味する。
 type Stack struct {
+	DB                   postgres.DB
 	Idempotency          *idempotency.Ledger
 	Echo                 *echo.Echo
 	Events               *EventLog
@@ -781,13 +781,10 @@ func WithWsFederation() Option {
 //
 // 基盤が常に持つのはテナント、利用者、署名鍵、署名器、そして `Register` である。
 // この 5 つはどの入口も前提にしていて、外しても呼び出し側が同じものを建て直すだけになる。
-// 移行中は IDMAGIC_TEST_STACK_POSTGRES=1 で、移行済みの保存先を PostgreSQL に切り替える。
+// スタックごとに PostgreSQL のデータベースを用意し、同じパッケージのテストから分離する。
 func New(t *testing.T, options ...Option) *Stack {
 	t.Helper()
-	if os.Getenv("IDMAGIC_TEST_STACK_POSTGRES") == "1" {
-		return newStack(t, pgtest.NewDatabase(t), options...)
-	}
-	return newStack(t, nil, options...)
+	return newStack(t, pgtest.NewDatabase(t), options...)
 }
 
 func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
@@ -864,7 +861,7 @@ func newStack(t *testing.T, db postgres.DB, options ...Option) *Stack {
 	signer := oauth2.NewJWTSigner(Issuer, keyStore)
 
 	stack := &Stack{
-		Echo: echo.New(), Events: &EventLog{}, owner: t, otherAdminID: otherAdminID,
+		DB: db, Echo: echo.New(), Events: &EventLog{}, owner: t, otherAdminID: otherAdminID,
 		Tenants: tenants, Users: users, UserAttributeSchemas: idmModule.AttrSchemaRepo, Groups: groups, KeyStore: keyStore, Signer: signer,
 	}
 	b := &builder{
