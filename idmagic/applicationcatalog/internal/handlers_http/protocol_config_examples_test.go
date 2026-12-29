@@ -13,8 +13,8 @@ import (
 	"slices"
 	"sync"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -42,7 +42,7 @@ import (
 func seedAttributeSchema(t *testing.T) userports.TenantUserAttributeSchemaRepository {
 	t.Helper()
 	repo := idmModule(t).AttrSchemaRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := repo.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
@@ -397,7 +397,7 @@ func newApplicationHandlerWithProtocolOwners(
 ) (*echo.Echo, *recordedEvents, userports.TenantUserAttributeSchemaRepository) {
 	t.Helper()
 	users := idmModule(t).UserRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	_ = users.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,

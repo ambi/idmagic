@@ -18,6 +18,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -104,7 +105,7 @@ func TestAuthorizePromptNoneWithoutSessionReturnsLoginRequired(t *testing.T) {
 
 func TestAuthorizePromptLoginForcesReauthentication(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{
-		UserID: pgstore.ID("user_alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+		UserID: pgstore.ID("user_alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"},
 	}
 	e, _ := newAuthorizeTestServer(t, authn, nil)
 	rec := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"login"}}))
@@ -119,7 +120,7 @@ func TestAuthorizePromptLoginForcesReauthentication(t *testing.T) {
 //spec:covers REQ-OAUTH2-005, OIDC-CORE-PROMPT-LOGIN: prompt の login はほかのトークンと組み合わせても既存のセッションに再認証を求める。
 func TestAuthorizePromptLoginWithConsentForcesReauthentication(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{
-		UserID: pgstore.ID("user_alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+		UserID: pgstore.ID("user_alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"},
 	}
 	e, _ := newAuthorizeTestServer(t, authn, nil)
 	rec := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"login consent"}}))
@@ -133,7 +134,7 @@ func TestAuthorizePromptLoginWithConsentForcesReauthentication(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-005: prompt=none でも max_age を過ぎたセッションには認可コードを発行せず login_required を返す。
 func TestAuthorizePromptNoneWithExpiredMaxAgeReturnsLoginRequired(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	authn := &authdomain.AuthenticationContext{
 		UserID: pgstore.ID("user_alice"), AuthTime: now.Add(-time.Hour).Unix(), AMR: []string{"pwd"},
 	}
@@ -155,7 +156,7 @@ func TestAuthorizePromptNoneWithExpiredMaxAgeReturnsLoginRequired(t *testing.T) 
 func TestAuthorizeMaxAgeBeyondLastAuthForcesReauthentication(t *testing.T) {
 	// auth_time が 1 時間前、max_age=60 → NeedsReauthentication=true。
 	authn := &authdomain.AuthenticationContext{
-		UserID: pgstore.ID("user_alice"), AuthTime: time.Now().Add(-time.Hour).Unix(), AMR: []string{"pwd"},
+		UserID: pgstore.ID("user_alice"), AuthTime: clock.Now().Add(-time.Hour).Unix(), AMR: []string{"pwd"},
 	}
 	e, _ := newAuthorizeTestServer(t, authn, nil)
 	rec := runAuthorize(t, e, authorizeQuery(url.Values{"max_age": {"60"}}))
@@ -169,7 +170,7 @@ func TestAuthorizeMaxAgeBeyondLastAuthForcesReauthentication(t *testing.T) {
 
 //spec:covers OIDC-CORE-PROMPT-CONSENT: 同意済みのクライアントでも、prompt=consent の要求は同意画面へ進む。
 func TestAuthorizePromptConsentBypassesExistingConsent(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	authn := &authdomain.AuthenticationContext{
 		UserID: pgstore.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
@@ -193,7 +194,7 @@ func TestAuthorizePromptConsentBypassesExistingConsent(t *testing.T) {
 // first-party クライアントは consent 画面をスキップし、同意レコードが
 // 無くても即 authorization code を発行する (redirect_uri へ code 付きで 303)。
 func TestAuthorizeFirstPartyClientSkipsConsent(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	authn := &authdomain.AuthenticationContext{
 		UserID: pgstore.ID("user_alice"), AuthTime: now.Unix(), AMR: []string{"pwd"},
 	}
@@ -226,7 +227,7 @@ func TestAuthorizeFirstPartyClientSkipsConsent(t *testing.T) {
 
 //spec:covers REQ-OAUTH2-005: 画面での操作なしにコードか login_required を返す要求は、別のタブのトランザクションの Cookie を書き換えも消しもせず、操作を求める要求だけが設定する。
 func TestAuthorizeWithoutInteractionKeepsTheTransactionOfAnotherTab(t *testing.T) {
-	signedIn := &authdomain.AuthenticationContext{UserID: pgstore.ID("user_alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+	signedIn := &authdomain.AuthenticationContext{UserID: pgstore.ID("user_alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}}
 	firstParty := url.Values{"client_id": {authFirstPartyClientID}, "scope": {"openid profile idmagic.admin"}}
 	for name, tc := range map[string]struct {
 		authn    *authdomain.AuthenticationContext
@@ -260,7 +261,7 @@ func TestAuthorizeWithoutInteractionKeepsTheTransactionOfAnotherTab(t *testing.T
 // endpoint must continue the authorization transaction using the newly created
 // session and issue a code for a first-party client.
 func TestAuthorizeResumeCompletesFederatedSession(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	authn := &authdomain.AuthenticationContext{
 		UserID: pgstore.ID("user_alice"), SessionID: "session_federated",
 		AuthTime: now.Unix(), AMR: []string{"federated"},

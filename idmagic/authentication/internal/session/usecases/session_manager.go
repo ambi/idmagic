@@ -14,6 +14,7 @@ import (
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -42,7 +43,7 @@ func (m *SessionManager) now() time.Time {
 	if m.Now != nil {
 		return m.Now()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 func NewSessionManager(s sessionports.SessionStore) *SessionManager {
@@ -81,7 +82,7 @@ func (m *SessionManager) create(
 	risk *authdomain.SignInRisk,
 ) (*authdomain.AuthenticationContext, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	tenantID := tenantports.TenantID(ctx)
 	if m.QuotaRepo != nil {
@@ -299,7 +300,7 @@ func (m *SessionManager) RecordStepUp(
 	now time.Time,
 ) (*authdomain.AuthenticationContext, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	sess, err := m.Store.Find(ctx, sessionID, now)
 	if err != nil || sess == nil {
@@ -342,14 +343,14 @@ func (m *SessionManager) Resolve(ctx context.Context, headers authdomain.Headers
 	// touch 契機を分散配線しない。実際の書き込み量は adapter 側の粗粒度ガード
 	// (LoginSessionTouchInterval) が抑える。best-effort であり
 	// 失敗しても認証解決自体は妨げない。
-	_ = m.Store.Touch(ctx, sess.ID, time.Now().UTC())
+	_ = m.Store.Touch(ctx, sess.ID, clock.Now())
 	return authenticationContextFromSession(sess), nil
 }
 
 // Revoke は、SAML のシングルログアウトと WS-Federation のサインアウトで、Cookie が指すセッションを
 // logout として終える。
 func (m *SessionManager) Revoke(ctx context.Context, cookieHeader string) error {
-	return m.End(ctx, sessionIDFromCookieHeader(cookieHeader), spec.SessionEndLogout, time.Now().UTC())
+	return m.End(ctx, sessionIDFromCookieHeader(cookieHeader), spec.SessionEndLogout, clock.Now())
 }
 
 // End は、要求のテナントの有効なセッション sid を reason で終え、使用量の減算と SessionEnded を

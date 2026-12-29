@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/kernel"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -386,7 +387,7 @@ func (a *Authenticator) authenticateAccessToken(c *echo.Context, raw, scheme str
 	// (REQ-AUTHENTICATION-039)。
 	authTime := token.AuthTime
 	if token.Managed {
-		authTime = time.Now().UTC().Unix()
+		authTime = clock.Now().Unix()
 	}
 	result := accessTokenAuthentication{
 		subject: token.Subject, authTime: authTime, amr: slices.Clone(token.AMR), acr: token.ACR,
@@ -631,7 +632,7 @@ func (a *Authenticator) requireControlPlane(c *echo.Context, level ControlPlaneA
 	if token, ok := authn.(accessTokenAuthentication); ok && token.apiTokenID != "" {
 		return actor, nil
 	}
-	if a.Privileged == nil || !a.Privileged.SatisfiesControlPlane(authn, level, time.Now().UTC()) {
+	if a.Privileged == nil || !a.Privileged.SatisfiesControlPlane(authn, level, clock.Now()) {
 		return nil, &ControlPlaneAssuranceError{Level: level}
 	}
 	return actor, nil

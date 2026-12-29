@@ -3,10 +3,10 @@ package handlers_http
 
 import (
 	"net/http"
-	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -33,7 +33,7 @@ func (d Deps) handleProtectedResourceMetadata(c *echo.Context) error {
 		if eventResource == "" {
 			eventResource = meta.Resource
 		}
-		d.Emit(&oauthdomain.ProtectedResourceMetadataServed{At: time.Now().UTC(), TenantID: tenantID, Resource: eventResource})
+		d.Emit(&oauthdomain.ProtectedResourceMetadataServed{At: clock.Now(), TenantID: tenantID, Resource: eventResource})
 	}
 	return c.JSON(http.StatusOK, meta)
 }

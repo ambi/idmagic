@@ -3,7 +3,6 @@ package usecases
 import (
 	"context"
 	"errors"
-	"time"
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -13,6 +12,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
 )
@@ -169,7 +169,7 @@ func (d AgentDelegation) EvaluateSignIn(
 	if err != nil {
 		return appdomain.ApplicationAccessDecision{}, err
 	}
-	evaluation := policydomain.EvaluateSignInRules(rules, authn, userRisk, clientIP, time.Now().UTC())
+	evaluation := policydomain.EvaluateSignInRules(rules, authn, userRisk, clientIP, clock.Now())
 	return appdomain.ApplicationAccessDecision{
 		Allowed:        evaluation.Decision == policydomain.PolicyAllow,
 		StepUpRequired: evaluation.Decision == policydomain.PolicyStepUpRequired, Reason: evaluation.Reason,

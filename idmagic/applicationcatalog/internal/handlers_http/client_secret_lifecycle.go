@@ -2,11 +2,11 @@ package handlers_http
 
 import (
 	"net/http"
-	"time"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -46,7 +46,7 @@ func (d Deps) handleRotateOIDCClientSecret(c *echo.Context) error {
 		if req.GraceDays != nil {
 			graceDays = *req.GraceDays
 		}
-		result, err := d.Clients.RotateSecret(c.Request().Context(), clientports.RotateClientSecretInput{ActorUserID: actor.ID, ClientID: clientID, GraceDays: graceDays, Now: time.Now().UTC()})
+		result, err := d.Clients.RotateSecret(c.Request().Context(), clientports.RotateClientSecretInput{ActorUserID: actor.ID, ClientID: clientID, GraceDays: graceDays, Now: clock.Now()})
 		if invalid, ok := invalidClientMetadata(err); ok {
 			return r.Status400(c, invalid)
 		}
@@ -58,7 +58,7 @@ func (d Deps) handleRotateOIDCClientSecret(c *echo.Context) error {
 		case err != nil:
 			return err
 		}
-		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"client_secret": result.ClientSecret, "grace_until": result.GraceUntil, "credentials": secretMetadata(result.Credentials, time.Now().UTC())})
+		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"client_secret": result.ClientSecret, "grace_until": result.GraceUntil, "credentials": secretMetadata(result.Credentials, clock.Now())})
 	})
 }
 
@@ -95,7 +95,7 @@ func (d Deps) handleIssueOIDCClientSecret(c *echo.Context) error {
 		if req.ExpiresInDays != nil {
 			expiresInDays = *req.ExpiresInDays
 		}
-		now := time.Now().UTC()
+		now := clock.Now()
 		result, err := d.Clients.IssueSecret(c.Request().Context(), clientports.IssueClientSecretInput{
 			ActorUserID: actor.ID, ClientID: clientID, ExpiresInDays: expiresInDays, Now: now,
 		})
@@ -138,7 +138,7 @@ func (d Deps) handleRevokeOIDCClientSecret(c *echo.Context) error {
 	if clientID == "" {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The OIDC binding does not exist.")
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	result, err := d.Clients.RevokeSecret(c.Request().Context(), clientports.RevokeClientSecretInput{
 		ActorUserID: actor.ID, ClientID: clientID, CredentialID: c.Param("credential_id"), Now: now,
 	})

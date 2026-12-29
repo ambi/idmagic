@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
@@ -100,7 +101,7 @@ func TestVerifyWorkloadClientAssertion_Rejections(t *testing.T) {
 		"SPIFFE ID でない sub":    {"agent_1-client", func(c map[string]any) { c["sub"] = "worker" }, nil, "invalid_spiffe_id"},
 		"未登録のトラストドメイン":         {"agent_1-client", func(c map[string]any) { c["sub"] = "spiffe://other.org/ns/prod/sa/w" }, nil, "unregistered_issuer"},
 		"関連付けに一致しない":           {"agent_1-client", func(c map[string]any) { c["sub"] = "spiffe://example.org/ns/dev/sa/w" }, nil, "no_binding_match"},
-		"期限切れ":                 {"agent_1-client", func(c map[string]any) { c["exp"] = time.Now().Add(-10 * time.Minute).Unix() }, nil, "expired"},
+		"期限切れ":                 {"agent_1-client", func(c map[string]any) { c["exp"] = clock.Now().Add(-10 * time.Minute).Unix() }, nil, "expired"},
 		"無効の信頼設定": {"agent_1-client", nil, func(b *workloaddomain.WorkloadTrustBundle) {
 			b.Status = workloaddomain.WorkloadTrustBundleStatusDisabled
 		}, "trust_bundle_disabled"},

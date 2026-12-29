@@ -21,6 +21,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -71,7 +72,7 @@ func (f *consentRefusalFixture) issueToken(t *testing.T, tenantID, sub, scope st
 	)
 	token, _, err := f.signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: "api"}, Sub: sub,
-		Scopes: strings.Fields(scope), AuthTime: time.Now().UTC().Unix(),
+		Scopes: strings.Fields(scope), AuthTime: clock.Now().Unix(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +89,7 @@ func realmOf(tenantID string) string {
 
 func (f *consentRefusalFixture) seedConsent(t *testing.T, tenantID, userID string) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := saveConsent(t, f.consents, tenantID, &oauthdomain.Consent{
 		UserID: userID, ClientID: consentClientID, Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),

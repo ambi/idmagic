@@ -11,6 +11,7 @@ import (
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/provisioning"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/security/passwords_argon2id"
@@ -29,7 +30,7 @@ type workerSchedule struct {
 
 func productionSchedule(cfg bootstrap.WorkerConfig) workerSchedule {
 	return workerSchedule{
-		Now:                   time.Now,
+		Now:                   clock.Now,
 		ProvisioningDispatch:  2 * time.Second,
 		ProvisioningReconcile: cfg.ProvisioningReconcileInterval,
 		EphemeralSweep:        cfg.EphemeralSweepInterval,
@@ -51,7 +52,7 @@ func startWorker(ctx context.Context, deps *bootstrap.Dependencies, logger loggi
 	deps.Audit.RegisterExportHandler(handlers, audit.ExportJobDeps{Jobs: deps.Jobs.Repo, Emit: emit})
 	oauth2.RegisterJobHandlers(handlers, oauth2.JobHandlerDeps{
 		Notifications: deps.OAuth2.LogoutNotificationStore, TokenSigner: oauth2.NewJWTSigner("", deps.SigningKeys.KeyStore),
-		BackChannelClient: oauth2.NewBackChannelLogoutClient(nil), Now: time.Now,
+		BackChannelClient: oauth2.NewBackChannelLogoutClient(nil), Now: clock.Now,
 	})
 	deps.IdManagement.RegisterJobHandlers(handlers, idmanagement.JobHandlerDeps{
 		EnqueuerInTx:        jobs.NewEnqueuerInTx,

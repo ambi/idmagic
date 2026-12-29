@@ -5,12 +5,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -37,7 +37,7 @@ func HandleImportAdminUsers(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
-		job, err := userusecases.StartUserImportPreview(c.Request().Context(), userImportStartDeps(d), actor.ID, c.Request().Body, time.Now().UTC())
+		job, err := userusecases.StartUserImportPreview(c.Request().Context(), userImportStartDeps(d), actor.ID, c.Request().Body, clock.Now())
 		if body, ok := csvRejected(err); ok {
 			return r.Status400(c, body)
 		}
@@ -58,7 +58,7 @@ func HandleApplyAdminUserImport(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 
-	job, err := userusecases.StartUserImportApply(c.Request().Context(), userImportStartDeps(d), actor.ID, c.Param("preview_job_id"), time.Now().UTC())
+	job, err := userusecases.StartUserImportApply(c.Request().Context(), userImportStartDeps(d), actor.ID, c.Param("preview_job_id"), clock.Now())
 	if body, ok := userImportMissing(err); ok {
 		return r.Status404(c, body)
 	}

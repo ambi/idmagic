@@ -9,6 +9,7 @@ import (
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	idmports "github.com/ambi/idmagic/idmagic/idmanagement/internal/ports"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -97,7 +98,7 @@ func handleCreateRoleDefinition(d Deps, c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	def, err := idmusecases.CreateRoleDefinition(c.Request().Context(), roleDefinitionDeps(d), idmusecases.CreateRoleDefinitionInput{
-		TenantID: actor.TenantID, ActorUserID: actor.ID, Name: input.Name, Description: input.Description, Now: time.Now().UTC(),
+		TenantID: actor.TenantID, ActorUserID: actor.ID, Name: input.Name, Description: input.Description, Now: clock.Now(),
 	})
 	switch {
 	case errors.Is(err, idmdomain.ErrInvalidRoleDefinition):
@@ -126,7 +127,7 @@ func handleUpdateRoleDefinition(d Deps, c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	def, err := idmusecases.UpdateRoleDefinition(c.Request().Context(), roleDefinitionDeps(d), idmusecases.UpdateRoleDefinitionInput{
-		TenantID: actor.TenantID, ActorUserID: actor.ID, ID: c.Param("role_id"), Description: *input.Description, Now: time.Now().UTC(),
+		TenantID: actor.TenantID, ActorUserID: actor.ID, ID: c.Param("role_id"), Description: *input.Description, Now: clock.Now(),
 	})
 	switch {
 	case errors.Is(err, idmusecases.ErrRoleDefinitionBuiltIn):
@@ -151,7 +152,7 @@ func handleDeleteRoleDefinition(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	err = idmusecases.DeleteRoleDefinition(c.Request().Context(), roleDefinitionDeps(d), idmusecases.DeleteRoleDefinitionInput{
-		TenantID: actor.TenantID, ActorUserID: actor.ID, ID: c.Param("role_id"), Now: time.Now().UTC(),
+		TenantID: actor.TenantID, ActorUserID: actor.ID, ID: c.Param("role_id"), Now: clock.Now(),
 	})
 	switch {
 	case errors.Is(err, idmusecases.ErrRoleDefinitionBuiltIn):

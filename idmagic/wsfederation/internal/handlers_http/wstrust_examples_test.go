@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -41,7 +42,7 @@ type brokenRST struct {
 
 func (b brokenRST) body(t *testing.T) string {
 	t.Helper()
-	out := wsTrustRST(time.Now().UTC().Add(b.shift), brokenMessageID, b.appliesTo)
+	out := wsTrustRST(clock.Now().Add(b.shift), brokenMessageID, b.appliesTo)
 	if b.old == "" {
 		return out
 	}
@@ -116,7 +117,7 @@ func TestWsTrustIssue_ValidatesEveryRequiredElementAndAnswersAValidRST(t *testin
 	t.Run("a valid RST receives a signed RSTR for the authenticated user", func(t *testing.T) {
 		e, events, signer := newServerWithSigner(t, nil)
 		const messageID = "urn:uuid:valid-rst"
-		rec := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), messageID, "urn:idmagic:demo-rp"))
+		rec := postWsTrustSOAP(e, wsTrustRST(clock.Now(), messageID, "urn:idmagic:demo-rp"))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -180,12 +181,12 @@ func TestWsTrustIssue_ValidatesEveryRequiredElementAndAnswersAValidRST(t *testin
 func TestWsTrustIssue_RejectsAReusedMessageIDWithinTheAssertionLifetime(t *testing.T) {
 	e, events := newServer(t, nil)
 	const messageID = "urn:uuid:reused"
-	first := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), messageID, "urn:idmagic:demo-rp"))
+	first := postWsTrustSOAP(e, wsTrustRST(clock.Now(), messageID, "urn:idmagic:demo-rp"))
 	if first.Code != http.StatusOK {
 		t.Fatalf("first status=%d body=%s", first.Code, first.Body.String())
 	}
 
-	replayed := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), messageID, "urn:idmagic:demo-rp"))
+	replayed := postWsTrustSOAP(e, wsTrustRST(clock.Now(), messageID, "urn:idmagic:demo-rp"))
 	if replayed.Code != http.StatusBadRequest {
 		t.Fatalf("replay status=%d body=%s, want 400", replayed.Code, replayed.Body.String())
 	}
@@ -194,7 +195,7 @@ func TestWsTrustIssue_RejectsAReusedMessageIDWithinTheAssertionLifetime(t *testi
 		t.Fatalf("WsTrustTokenRejected reasons = %v, want one replayed MessageID", reasons)
 	}
 
-	fresh := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:fresh", "urn:idmagic:demo-rp"))
+	fresh := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:fresh", "urn:idmagic:demo-rp"))
 	if fresh.Code != http.StatusOK {
 		t.Fatalf("control status=%d body=%s: a new MessageID must still be accepted", fresh.Code, fresh.Body.String())
 	}

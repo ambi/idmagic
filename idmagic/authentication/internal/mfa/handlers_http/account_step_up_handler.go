@@ -8,13 +8,13 @@ package handlers_http
 import (
 	"encoding/json"
 	"errors"
-	"time"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
 	webauthnhttp "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/handlers_http"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -108,7 +108,7 @@ func HandleCompleteStepUp(d httpdeps.Deps, c *echo.Context) error {
 		Password:  input.Password,
 		Code:      input.Code,
 		Assertion: []byte(input.Assertion),
-		Now:       time.Now().UTC(),
+		Now:       clock.Now(),
 	})
 	switch {
 	case errors.Is(err, mfausecases.ErrStepUpFailed):

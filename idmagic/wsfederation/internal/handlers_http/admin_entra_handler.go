@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	claimports "github.com/ambi/idmagic/idmagic/claimmapping/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
@@ -88,7 +88,7 @@ func (d Deps) handleConfigureEntraFederation(c *echo.Context) error {
 		return err
 	}
 
-	now := time.Now().UTC()
+	now := clock.Now()
 	var (
 		saved       *wsfeddomain.WsFedRelyingParty
 		domainPair  wsfeddomain.EntraDomainFederation

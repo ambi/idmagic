@@ -15,6 +15,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/provisioning"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	notificationtemplate "github.com/ambi/idmagic/idmagic/shared/notification/template"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -52,7 +53,7 @@ func (h *e2eHarness) reconcileDeps() provisioningusecases.ReconcileDeps {
 func (h *e2eHarness) provisionActiveUser(username string) string {
 	h.t.Helper()
 	user, err := h.adminUsers().CreateUser(testing_tenant.Default(context.Background()), idmanagement.CreateUserInput{
-		PreferredUsername: username, Password: "correct-horse-battery-staple-9", Now: time.Now().UTC(),
+		PreferredUsername: username, Password: "correct-horse-battery-staple-9", Now: clock.Now(),
 	})
 	if err != nil {
 		h.t.Fatalf("CreateUser() error = %v", err)
@@ -80,7 +81,7 @@ func (h *e2eHarness) assertNoPendingTask(userID string) {
 func (h *e2eHarness) reconcileAndExecuteDeactivation(userID string) {
 	h.t.Helper()
 	remoteID := h.remoteUserID(userID)
-	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), h.reconcileDeps(), 100, time.Now().UTC())
+	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), h.reconcileDeps(), 100, clock.Now())
 	if err != nil {
 		h.t.Fatalf("ReconcileConnections() error = %v", err)
 	}
@@ -108,7 +109,7 @@ func TestE2E_ReconcileDeactivatesAUserDisabledWithoutCapture(t *testing.T) {
 
 	withoutCapture := h.idm
 	withoutCapture.ProvisioningNotifier = nil
-	if _, err := withoutCapture.AdminUsers(h.lifecycle, nil, ignoreRevocation{}).SetUserDisabled(testing_tenant.Default(context.Background()), "actor", userID, true, time.Now().UTC()); err != nil {
+	if _, err := withoutCapture.AdminUsers(h.lifecycle, nil, ignoreRevocation{}).SetUserDisabled(testing_tenant.Default(context.Background()), "actor", userID, true, clock.Now()); err != nil {
 		t.Fatalf("SetUserDisabled() error = %v", err)
 	}
 	h.assertNoPendingTask(userID)
@@ -124,7 +125,7 @@ func TestE2E_ReconcileRecoversAFailedCapture(t *testing.T) {
 
 	failingCapture := h.idm
 	failingCapture.ProvisioningNotifier = failingNotifier{}
-	if _, err := failingCapture.AdminUsers(h.lifecycle, nil, ignoreRevocation{}).SetUserDisabled(testing_tenant.Default(context.Background()), "actor", userID, true, time.Now().UTC()); err != nil {
+	if _, err := failingCapture.AdminUsers(h.lifecycle, nil, ignoreRevocation{}).SetUserDisabled(testing_tenant.Default(context.Background()), "actor", userID, true, clock.Now()); err != nil {
 		t.Fatalf("SetUserDisabled() error = %v, want the change to commit despite the failed capture", err)
 	}
 	user, err := h.userRepo.FindBySub(testing_tenant.Default(context.Background()), userID)
@@ -143,7 +144,7 @@ func TestE2E_ReconcileCreatesNothingWhenCaptureAlreadyConverged(t *testing.T) {
 	h.provisionActiveUser("reconcile-converged")
 	before := h.downstream.count()
 
-	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), h.reconcileDeps(), 100, time.Now().UTC())
+	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), h.reconcileDeps(), 100, clock.Now())
 	if err != nil {
 		t.Fatalf("ReconcileConnections() error = %v", err)
 	}
@@ -178,7 +179,7 @@ func (g *guardRun) reconcile() int {
 	module := provisioning.Module{ConnectionRepo: g.h.connRepo, RemoteLinkRepo: g.h.linkRepo, TaskRepo: g.h.taskRepo}
 	emit := func(event spec.DomainEvent) { g.events = append(g.events, event) }
 	notifier := &notificationtemplate.Notifier{Sender: &g.mails, SystemDefaultLocale: "en"}
-	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), module.ReconcileDeps(g.h.userRepo, nil, emit, notifier), 100, time.Now().UTC())
+	created, err := provisioningusecases.ReconcileConnections(testing_tenant.Default(context.Background()), module.ReconcileDeps(g.h.userRepo, nil, emit, notifier), 100, clock.Now())
 	if err != nil {
 		g.h.t.Fatalf("ReconcileConnections() error = %v", err)
 	}
@@ -301,7 +302,7 @@ func TestE2E_ReconcileOverTheGuardNotifiesAndIsResumed(t *testing.T) {
 
 	var cleared []spec.DomainEvent
 	adminDeps := provisioningusecases.AdminDeps{ConnectionRepo: h.connRepo, TaskRepo: h.taskRepo, Emit: func(event spec.DomainEvent) { cleared = append(cleared, event) }}
-	if _, err := provisioningusecases.ResumeConnection(testing_tenant.Default(context.Background()), adminDeps, h.tenantID, h.connectionID, time.Now().UTC()); err != nil {
+	if _, err := provisioningusecases.ResumeConnection(testing_tenant.Default(context.Background()), adminDeps, h.tenantID, h.connectionID, clock.Now()); err != nil {
 		t.Fatalf("ResumeConnection() error = %v", err)
 	}
 	if len(cleared) != 1 || cleared[0].EventType() != "ProvisioningConnectionQuarantineCleared" {

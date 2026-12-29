@@ -3,10 +3,10 @@ package usecases
 import (
 	"context"
 	"errors"
-	"time"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -32,7 +32,7 @@ func RegisterMicrosoft365(ctx context.Context, register appports.RegisterMicroso
 	if err != nil {
 		return "", err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenantID := tenantports.TenantID(ctx)
 	app := &appdomain.Application{
 		ID: id, TenantID: tenantID, Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,

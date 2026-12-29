@@ -14,6 +14,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/idmanagement/internal/deps_http"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -290,10 +291,10 @@ func HandleCreateGroup(d Deps, c *echo.Context) error {
 	group, err := groupusecases.CreateGroup(c.Request().Context(), adminGroupDeps(d), groupusecases.CreateGroupInput{
 		ActorUserID: actor.ID, Name: input.Name, Description: input.Description,
 		Email: input.Email, Attributes: input.Attributes,
-		Roles: input.Roles, MembershipType: input.MembershipType, MemberType: input.MemberType, Now: time.Now().UTC(),
+		Roles: input.Roles, MembershipType: input.MembershipType, MemberType: input.MemberType, Now: clock.Now(),
 	})
 	if input.DynamicRule != nil && err == nil && group.MembershipType.Effective() == groupdomain.GroupMembershipDynamic {
-		_, err = groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, group.ID, input.DynamicRule.Expression, time.Now().UTC())
+		_, err = groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, group.ID, input.DynamicRule.Expression, clock.Now())
 	}
 	if body, ok := groupConflict(err); ok {
 		return r.Status409(c, body)
@@ -320,7 +321,7 @@ func HandleUpdateDynamicGroupRule(d Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	rule, err := groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, c.Param("group_id"), input.Expression, time.Now().UTC())
+	rule, err := groupusecases.UpdateDynamicGroupRule(c.Request().Context(), dynamicGroupDeps(d), actor.ID, c.Param("group_id"), input.Expression, clock.Now())
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -375,7 +376,7 @@ func handleSetDynamicGroupRuleEnabled(d Deps, c *echo.Context, enabled bool, r d
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	rule, err := groupusecases.SetDynamicGroupRuleEnabled(c.Request().Context(), dynamicGroupDeps(d), actor.ID, c.Param("group_id"), enabled, time.Now().UTC())
+	rule, err := groupusecases.SetDynamicGroupRuleEnabled(c.Request().Context(), dynamicGroupDeps(d), actor.ID, c.Param("group_id"), enabled, clock.Now())
 	if body, ok := invalidGroup(err); ok {
 		return r.Status422(c, body)
 	}
@@ -415,7 +416,7 @@ func HandleUpdateGroup(d Deps, c *echo.Context) error {
 		ActorUserID:  actor.ID, ID: c.Param("group_id"),
 		Name: input.Name, Description: input.Description,
 		Email: input.Email, Attributes: input.Attributes,
-		Roles: input.Roles, Now: time.Now().UTC(),
+		Roles: input.Roles, Now: clock.Now(),
 	})
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
@@ -457,7 +458,7 @@ func HandleSetGroupRoleDelegation(d Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil || input.Roles == nil || input.Expression == nil {
 		return r.Status400(c, contract.Problem("invalid_request", "Roles and expression are required."))
 	}
-	group, err := groupusecases.SetGroupRoleDelegation(c.Request().Context(), adminGroupDeps(d), groupusecases.SetGroupRoleDelegationInput{ActorUserID: actor.ID, GroupID: c.Param("group_id"), Roles: *input.Roles, Expression: *input.Expression, Now: time.Now().UTC()})
+	group, err := groupusecases.SetGroupRoleDelegation(c.Request().Context(), adminGroupDeps(d), groupusecases.SetGroupRoleDelegationInput{ActorUserID: actor.ID, GroupID: c.Param("group_id"), Roles: *input.Roles, Expression: *input.Expression, Now: clock.Now()})
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -491,7 +492,7 @@ func HandleDeleteGroup(d Deps, c *echo.Context) error {
 	if check != nil {
 		checks = append(checks, check)
 	}
-	err = groupusecases.DeleteGroup(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), time.Now().UTC(), checks...)
+	err = groupusecases.DeleteGroup(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), clock.Now(), checks...)
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -511,7 +512,7 @@ func HandleAddGroupMember(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = groupusecases.AddMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), time.Now().UTC())
+	err = groupusecases.AddMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), clock.Now())
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -537,7 +538,7 @@ func HandleRemoveGroupMember(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = groupusecases.RemoveMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), time.Now().UTC())
+	err = groupusecases.RemoveMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("user_sub"), clock.Now())
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -561,7 +562,7 @@ func HandleAddGroupAgentMember(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = groupusecases.AddAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
+	err = groupusecases.AddAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), clock.Now())
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -585,7 +586,7 @@ func HandleRemoveGroupAgentMember(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = groupusecases.RemoveAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), time.Now().UTC())
+	err = groupusecases.RemoveAgentMember(c.Request().Context(), adminGroupDeps(d), actor.ID, c.Param("group_id"), c.Param("agent_id"), clock.Now())
 	if body, ok := groupMissing(err); ok {
 		return r.Status404(c, body)
 	}

@@ -24,6 +24,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -386,7 +387,7 @@ func TestFirstPartyClientDeletionIsRefused(t *testing.T) {
 func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	tenantID := tenancydomain.DefaultTenantID
-	now := time.Now().UTC()
+	now := clock.Now()
 	clients := pgstore.NewClientRepository(t)
 	consents := pgstore.NewConsentRepository(t)
 	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))
@@ -446,7 +447,7 @@ func TestAdminClientDeletionRemovesConsentsAndReleasesQuota(t *testing.T) {
 func TestAdminClientDeletionOfApplicationOwnedClientKeepsItsState(t *testing.T) {
 	ctx := testing_tenant.Default(context.Background())
 	tenantID := tenancydomain.DefaultTenantID
-	now := time.Now().UTC()
+	now := clock.Now()
 	clients := pgstore.NewClientRepository(t)
 	consents := pgstore.NewConsentRepository(t)
 	tenancyModule := tenancy.NewPostgresModule(pgstore.DB(t))

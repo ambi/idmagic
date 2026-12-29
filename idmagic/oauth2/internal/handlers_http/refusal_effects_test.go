@@ -43,6 +43,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	tokendomain "github.com/ambi/idmagic/idmagic/oauth2/internal/token/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -139,7 +140,7 @@ func seedAuthorizationCodeFor(
 ) {
 	t.Helper()
 	challenge := sha256.Sum256([]byte(refusalVerifier))
-	now := time.Now().UTC()
+	now := clock.Now()
 	record := &authorizationdomain.AuthorizationCodeRecord{
 		Code: code, TenantID: tenantID, AuthorizationRequestID: pgstore.ID("req-" + code),
 		ClientID: clientID, UserID: refusalUserFor(tenantID), Scopes: scopes,
@@ -166,7 +167,7 @@ func seedRefreshToken(
 	absoluteExpiresAt time.Time,
 ) *tokendomain.RefreshTokenRecord {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	record := &tokendomain.RefreshTokenRecord{
 		ID: uuid.NewV4().String(), TenantID: tenantID, Hash: oauthdomain.HashRefreshToken(token),
 		FamilyID: uuid.NewV4().String(), ClientID: refusalClientID, UserID: refusalUserFor(tenantID),
@@ -385,7 +386,7 @@ func TestTokenWithoutOfflineAccessIssuesAndStoresNoRefreshToken(t *testing.T) {
 func TestTokenRefreshBeyondAbsoluteLifetimeIssuesNothing(t *testing.T) {
 	fixture := newRefusalServer(t)
 	record := seedRefreshToken(t, fixture, tenancydomain.DefaultTenantID, "RT1",
-		time.Now().UTC().Add(-time.Hour))
+		clock.Now().Add(-time.Hour))
 
 	response := postTokenForm(t, fixture, tenancydomain.DefaultRealm, url.Values{
 		"grant_type":    {"refresh_token"},
@@ -433,7 +434,7 @@ func TestTokenCrossTenantCredentialIsRejectedAndLeftUsable(t *testing.T) {
 		"リフレッシュトークン": {
 			func(t *testing.T, f *refusalFixture) {
 				t.Helper()
-				seedRefreshToken(t, f, refusalOtherTenant, "RT1", time.Now().UTC().Add(time.Hour))
+				seedRefreshToken(t, f, refusalOtherTenant, "RT1", clock.Now().Add(time.Hour))
 			},
 			withClient(refusalClientID, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {"RT1"}}), "invalid_grant",
 		},
@@ -477,7 +478,7 @@ func TestTokenCrossTenantCredentialIsRejectedAndLeftUsable(t *testing.T) {
 // seedApprovedDeviceCode は承認済みの device_code を 1 本置く。
 func seedApprovedDeviceCode(t *testing.T, fixture *refusalFixture, tenantID, deviceCode, userCode string) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	userID := refusalUserFor(tenantID)
 	authTime := now.Unix()
 	record := &devicedomain.DeviceAuthorization{
@@ -709,14 +710,14 @@ func TestTokenStaleDPoPProofIssuesNothingAndLeavesCodeUnredeemed(t *testing.T) {
 	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
 
 	stale := signTokenDPoPProof(t, key, jwk, refusalTokenHTU, "jti-stale",
-		time.Now().UTC().Add(-90*time.Second))
+		clock.Now().Add(-90*time.Second))
 	refused := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
 		codeExchangeForm("AC1", refusalClientID, refusalClientSecret), withDPoPProof(stale))
 	assertOAuthError(t, refused, "invalid_dpop_proof")
 	assertNoTokenIssued(t, refused.Body.Bytes())
 
 	// 認可コードが消費されていないことは、新しい証明での再交換が通ることで示す。
-	fresh := signTokenDPoPProof(t, key, jwk, refusalTokenHTU, "jti-fresh", time.Now().UTC())
+	fresh := signTokenDPoPProof(t, key, jwk, refusalTokenHTU, "jti-fresh", clock.Now())
 	retried := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
 		codeExchangeForm("AC1", refusalClientID, refusalClientSecret), withDPoPProof(fresh))
 	if retried.Code != http.StatusOK {
@@ -735,7 +736,7 @@ func TestTokenReplayedDPoPJTIIssuesNoSecondToken(t *testing.T) {
 	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC1", []string{"openid", "profile"})
 	seedAuthorizationCode(t, fixture, tenancydomain.DefaultTenantID, "AC2", []string{"openid", "profile"})
 
-	proof := signTokenDPoPProof(t, key, jwk, refusalTokenHTU, "jti-reused", time.Now().UTC())
+	proof := signTokenDPoPProof(t, key, jwk, refusalTokenHTU, "jti-reused", clock.Now())
 	first := postTokenForm(t, fixture, tenancydomain.DefaultRealm,
 		codeExchangeForm("AC1", refusalClientID, refusalClientSecret), withDPoPProof(proof))
 	if first.Code != http.StatusOK {
@@ -783,7 +784,7 @@ func seedPrivateKeyJWTClient(t *testing.T, fixture *refusalFixture) *rsa.Private
 
 func signClientAssertion(t *testing.T, key *rsa.PrivateKey, jti string) string {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	header, err := json.Marshal(map[string]any{"alg": "PS256", "kid": "key-1"})
 	if err != nil {
 		t.Fatal(err)

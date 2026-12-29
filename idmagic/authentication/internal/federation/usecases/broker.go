@@ -15,6 +15,7 @@ import (
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/shared/textlimit"
 )
@@ -246,7 +247,7 @@ func emit(sink func(spec.DomainEvent), event spec.DomainEvent) {
 
 func normalizedNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

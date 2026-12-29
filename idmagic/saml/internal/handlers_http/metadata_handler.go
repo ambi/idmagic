@@ -3,9 +3,9 @@ package handlers_http
 import (
 	"encoding/pem"
 	"net/http"
-	"time"
 
 	metadata "github.com/ambi/idmagic/idmagic/saml/internal/metadata_saml"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 
 	"github.com/labstack/echo/v5"
 )
@@ -23,7 +23,7 @@ func (d Deps) handleSamlMetadata(c *echo.Context) error {
 		SSOURL: d.idpProfileURL(c, profile.ProfileID, "sso"),
 		SLOURL: d.idpProfileURL(c, profile.ProfileID, "slo"),
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	certs, err := d.FederationSigner.Certificates(idpProfileSigningContext(c, profile.ProfileID), now)
 	if err != nil {
 		return c.String(http.StatusInternalServerError, "saml metadata unavailable")

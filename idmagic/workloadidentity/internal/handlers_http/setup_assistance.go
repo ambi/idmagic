@@ -2,8 +2,8 @@ package handlers_http
 
 import (
 	"strings"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
@@ -27,7 +27,7 @@ func (d Deps) handleUpdateBinding(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	binding, err := workloadusecases.UpdateAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), c.Param("binding_id"), workloadusecases.UpdateAgentWorkloadBindingInput{SubjectPattern: req.SubjectPattern, AgentID: req.AgentID}, time.Now().UTC())
+	binding, err := workloadusecases.UpdateAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), c.Param("binding_id"), workloadusecases.UpdateAgentWorkloadBindingInput{SubjectPattern: req.SubjectPattern, AgentID: req.AgentID}, clock.Now())
 	if body, ok := workloadRequestInvalid(err); ok {
 		return r.Status400(c, body)
 	}

@@ -14,6 +14,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -238,7 +239,7 @@ func DeleteAdminOAuth2Client(
 
 func adminNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

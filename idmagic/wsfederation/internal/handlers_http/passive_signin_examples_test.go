@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/beevik/etree"
@@ -82,30 +83,30 @@ type brokenPassive struct {
 
 func unregisteredRealm() brokenPassive {
 	// wreply は登録済み RP の許可集合に属する値なので、崩れているのは wtrealm だけである。
-	return brokenPassive{name: "unregistered wtrealm", target: passiveSignInURL("urn:not-registered", passiveAllowedReply, nil), assigned: true, authTime: time.Now()}
+	return brokenPassive{name: "unregistered wtrealm", target: passiveSignInURL("urn:not-registered", passiveAllowedReply, nil), assigned: true, authTime: clock.Now()}
 }
 
 func disallowedReply() brokenPassive {
-	return brokenPassive{name: "wreply outside the allowed set", target: passiveSignInURL(passiveRealm, "https://evil.example/steal", nil), assigned: true, authTime: time.Now()}
+	return brokenPassive{name: "wreply outside the allowed set", target: passiveSignInURL(passiveRealm, "https://evil.example/steal", nil), assigned: true, authTime: clock.Now()}
 }
 
 func unsupportedWauth() brokenPassive {
 	return brokenPassive{
 		name:     "wauth the IdP cannot satisfy",
 		target:   passiveSignInURL(passiveRealm, passiveAllowedReply, url.Values{"wauth": {"urn:federation:authentication:windows"}}),
-		assigned: true, authTime: time.Now(),
+		assigned: true, authTime: clock.Now(),
 	}
 }
 
 func unassignedSubject() brokenPassive {
-	return brokenPassive{name: "subject not assigned to the application", target: passiveSignInURL(passiveRealm, passiveAllowedReply, nil), assigned: false, authTime: time.Now()}
+	return brokenPassive{name: "subject not assigned to the application", target: passiveSignInURL(passiveRealm, passiveAllowedReply, nil), assigned: false, authTime: clock.Now()}
 }
 
 func staleAuthentication() brokenPassive {
 	return brokenPassive{
 		name:     "authentication older than wfresh",
 		target:   passiveSignInURL(passiveRealm, passiveAllowedReply, url.Values{"wfresh": {"5"}}),
-		assigned: true, authTime: time.Now().Add(-30 * time.Minute),
+		assigned: true, authTime: clock.Now().Add(-30 * time.Minute),
 	}
 }
 
@@ -127,7 +128,7 @@ func (b brokenPassive) serve(t *testing.T) (*httptest.ResponseRecorder, []spec.D
 func TestWsFedPassiveSignIn_ValidatesTheRequestAndReturnsASignedRSTRForm(t *testing.T) {
 	t.Run("a valid wsignin1.0 receives a signed RSTR form carrying wctx back", func(t *testing.T) {
 		const wctx = `rm=0&id=passive&ru=/app?x="1"`
-		e, events, signer := newServerWithSigner(t, authenticatedAt(time.Now()), behindAnApplication(t, true))
+		e, events, signer := newServerWithSigner(t, authenticatedAt(clock.Now()), behindAnApplication(t, true))
 		rec := get(e, passiveSignInURL(passiveRealm, passiveAllowedReply, url.Values{"wfresh": {"5"}, "wctx": {wctx}}))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -191,7 +192,7 @@ func TestWsFedPassiveSignIn_StaleAuthenticationIsSentToReauthenticateWithoutATok
 	assertNoPassiveTokenIssued(t, rec, events)
 
 	fresh := stale
-	fresh.authTime = time.Now()
+	fresh.authTime = clock.Now()
 	control, controlEvents := fresh.serve(t)
 	if control.Code != http.StatusOK || !hasEvent(controlEvents, "WsFedSignInIssued") {
 		t.Fatalf("control status=%d: a fresh authentication with the same wfresh must be issued", control.Code)
@@ -241,7 +242,7 @@ func TestWsFedPassiveSignIn_FailsClosedOnEveryUntrustedDimension(t *testing.T) {
 	// 対照: 同じ入口で、4 つの次元をすべて満たす要求は発行に進む。これが無いと、上の 4 件は
 	// サインインを配線していないスタックでもそのまま緑になる。
 	t.Run("control: an intact request is issued", func(t *testing.T) {
-		intact := brokenPassive{target: passiveSignInURL(passiveRealm, passiveAllowedReply, nil), assigned: true, authTime: time.Now()}
+		intact := brokenPassive{target: passiveSignInURL(passiveRealm, passiveAllowedReply, nil), assigned: true, authTime: clock.Now()}
 		rec, events := intact.serve(t)
 		if rec.Code != http.StatusOK || !hasEvent(events, "WsFedSignInIssued") {
 			t.Fatalf("control status=%d body=%s", rec.Code, rec.Body.String())
@@ -286,7 +287,7 @@ func TestEntraPassiveSignInUsesTheApplicationEndpoint(t *testing.T) {
 	if active.Code != http.StatusOK {
 		t.Fatalf("application WS-Trust: status=%d body=%s", active.Code, active.Body.String())
 	}
-	sharedTo := wsTrustRST(time.Now().UTC(), "urn:uuid:endpoint-shared-to", entraRealm)
+	sharedTo := wsTrustRST(clock.Now(), "urn:uuid:endpoint-shared-to", entraRealm)
 	if rec := postWsTrustSOAPTo(e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), sharedTo); rec.Code != http.StatusBadRequest {
 		t.Fatalf("WS-Trust with the shared To: status=%d body=%s, want 400", rec.Code, rec.Body.String())
 	}

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	consentusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -48,7 +49,7 @@ func (d Deps) handleConsentAPI(c *echo.Context) error {
 		if _, err := consentusecases.GrantConsent(ctx, d.ConsentDeps(), support.RequestTenantID(c), consentusecases.ConsentGrant{
 			UserID: authn.UserID, ClientID: req.ClientID,
 			Scopes: strings.Fields(req.Scope), AuthorizationDetails: req.AuthorizationDetails,
-		}, time.Now().UTC()); err != nil {
+		}, clock.Now()); err != nil {
 			return err
 		}
 	}

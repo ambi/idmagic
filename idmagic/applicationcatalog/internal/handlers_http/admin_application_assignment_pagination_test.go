@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -31,7 +32,7 @@ import (
 func newApplicationAssignmentPaginationHandler(t *testing.T) (*echo.Echo, appports.AssignmentRepository, string) {
 	t.Helper()
 	users := idmModule(t).UserRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	_ = users.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
@@ -94,7 +95,7 @@ func decodeApplicationAssignmentListBody(t *testing.T, body []byte) []map[string
 
 func TestAdminApplicationAssignmentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, assignmentRepo, appID := newApplicationAssignmentPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, subjectID := range []string{"charlie-id", "delta-id", "echo-id"} {
 		seedApplicationAssignment(t, assignmentRepo, appID, subjectID, now)
 	}
@@ -111,7 +112,7 @@ func TestAdminApplicationAssignmentListSetsLinkHeaderWhenMorePagesExist(t *testi
 
 func TestAdminApplicationAssignmentListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, assignmentRepo, appID := newApplicationAssignmentPaginationHandler(t)
-	seedApplicationAssignment(t, assignmentRepo, appID, "solo-id", time.Now().UTC())
+	seedApplicationAssignment(t, assignmentRepo, appID, "solo-id", clock.Now())
 
 	resp := adminApplicationAssignmentListRequest(e, "/api/admin/v1/applications/"+appID+"/assignments?limit=200")
 	if resp.Code != http.StatusOK {
@@ -124,7 +125,7 @@ func TestAdminApplicationAssignmentListOmitsLinkHeaderOnLastPage(t *testing.T) {
 
 func TestAdminApplicationAssignmentListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, assignmentRepo, appID := newApplicationAssignmentPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, subjectID := range []string{"charlie-id", "delta-id", "echo-id"} {
 		seedApplicationAssignment(t, assignmentRepo, appID, subjectID, now)
 	}
@@ -174,7 +175,7 @@ func TestAdminApplicationAssignmentListRejectsCursorFromAnotherTenant(t *testing
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
 		TenantID: rows.ID("some-other-tenant"), QueryHash: "ListApplicationAssignments",
-		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)

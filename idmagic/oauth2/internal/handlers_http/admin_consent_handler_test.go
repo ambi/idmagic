@@ -13,6 +13,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -24,7 +25,7 @@ import (
 //verify:operation RevokeAdminConsent: 同意の取得、失効の HTTP 応答とテナント内の保存結果
 func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 	e, consents, events := newAdminConsentHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	data := []struct {
 		tenantID string
 		consent  oauthdomain.Consent
@@ -138,7 +139,7 @@ func TestAdminConsentListsGetsAndRevokesWithinTenant(t *testing.T) {
 //spec:covers EX-OAUTH2-038-01: 同意管理 API は別テナントの同意を公開せず、
 func TestAdminConsentRequiresAdminAndHidesOtherTenant(t *testing.T) {
 	e, consents, _ := newAdminConsentHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := saveConsent(t, consents, pgstore.ID("acme"), &oauthdomain.Consent{
 		UserID: pgstore.ID("acme-alice"), ClientID: "portal", Scopes: []string{"openid"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),

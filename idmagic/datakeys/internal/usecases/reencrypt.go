@@ -11,6 +11,7 @@ import (
 	datakeysports "github.com/ambi/idmagic/idmagic/datakeys/internal/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 )
 
@@ -41,7 +42,7 @@ type ReencryptDeps struct {
 	// always sets it.
 	Jobs jobsports.Enqueuer
 	// Now returns the current time for the continuation Job's enqueue;
-	// defaults to time.Now().UTC() when nil.
+	// defaults to clock.Now() when nil.
 	Now func() time.Time
 }
 
@@ -49,7 +50,7 @@ func (d ReencryptDeps) now() time.Time {
 	if d.Now != nil {
 		return d.Now()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 // ReencryptTenantField drives migratorName through up to

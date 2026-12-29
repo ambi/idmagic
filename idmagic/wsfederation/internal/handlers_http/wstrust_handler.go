@@ -9,6 +9,7 @@ import (
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
@@ -19,7 +20,7 @@ import (
 )
 
 func (d Deps) handleWsTrustUsernameMixed(c *echo.Context) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenantID := support.RequestTenantID(c)
 	body, err := io.ReadAll(io.LimitReader(c.Request().Body, 1<<20))
 	if err != nil {

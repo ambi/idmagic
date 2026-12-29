@@ -3,10 +3,10 @@ package handlers_http
 import (
 	"net/http"
 	"slices"
-	"time"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/notification/template"
@@ -128,7 +128,7 @@ func (d Deps) handleUpdateAdminSettings(c *echo.Context) error {
 		response.Quota, response.Usage = toTenantQuotaResponse(quota), toTenantUsageResponse(usage)
 		return response
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenant, err := tenancyusecases.Update(
 		c.Request().Context(), d.TenantRepo, actor.TenantID,
 		tenancyusecases.UpdateInput{

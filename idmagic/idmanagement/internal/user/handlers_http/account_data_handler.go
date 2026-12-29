@@ -7,6 +7,7 @@ import (
 	"time"
 
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 
 	"github.com/labstack/echo/v5"
@@ -50,7 +51,7 @@ func HandleExportAccountData(d Deps, c *echo.Context) error {
 		return err
 	}
 	body := accountDataExport{
-		ExportedAt: time.Now().UTC(),
+		ExportedAt: clock.Now(),
 		Profile:    toAccountProfileResponse(me.user, me.defs),
 		Consents:   toAccountConsentResponses(consents),
 	}

@@ -18,6 +18,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/cmd/internal/bootstrap"
 	"github.com/ambi/idmagic/idmagic/datakeys"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_cleartext"
@@ -67,7 +68,7 @@ func run(ctx context.Context, args []string, in launch) error {
 			return errors.New("retention-sweep accepts no flags")
 		}
 		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
-			return bootstrap.RunRetentionSweepOnce(ctx, deps, time.Now().UTC())
+			return bootstrap.RunRetentionSweepOnce(ctx, deps, clock.Now())
 		})
 	case "signing-key-lifecycle":
 		cfg, err := parseSigningKeyLifecycleConfig(args[1:])
@@ -75,7 +76,7 @@ func run(ctx context.Context, args []string, in launch) error {
 			return err
 		}
 		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
-			return runSigningKeyLifecycle(ctx, deps, cfg, time.Now().UTC())
+			return runSigningKeyLifecycle(ctx, deps, cfg, clock.Now())
 		})
 	case "data-key-lifecycle":
 		cfg, err := parseDataKeyLifecycleConfig(args[1:])
@@ -83,14 +84,14 @@ func run(ctx context.Context, args []string, in launch) error {
 			return err
 		}
 		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
-			return runDataKeyLifecycle(ctx, deps, cfg, time.Now().UTC())
+			return runDataKeyLifecycle(ctx, deps, cfg, clock.Now())
 		})
 	case "data-key-reencryption-sweep":
 		if len(args) != 1 {
 			return errors.New("data-key-reencryption-sweep accepts no flags")
 		}
 		return withDependencies(ctx, args[0], in, func(ctx context.Context, deps *bootstrap.Dependencies) error {
-			return runDataKeyReencryptionSweep(ctx, deps, time.Now().UTC())
+			return runDataKeyReencryptionSweep(ctx, deps, clock.Now())
 		})
 	case "restore-consistency-check":
 		if len(args) != 1 {

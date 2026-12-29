@@ -2,8 +2,8 @@ package wsfederation
 
 import (
 	"context"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	"github.com/ambi/idmagic/idmagic/wsfederation/internal/db_postgres"
 	"github.com/jackc/pgx/v5"
@@ -13,7 +13,7 @@ import (
 // CreateEntraInTx は、Application が Microsoft 365 のアプリを作る確定の中で、ドメインのない Entra の連携を
 // 作る。同じテナントに同じ Entra のテナント ID の連携があれば wsfeddomain.ErrEntraTenantInUse を返す。
 func CreateEntraInTx(ctx context.Context, tx pgx.Tx, tenantID, applicationID, entraTenantID string) error {
-	return db_postgres.InsertEntraRelyingParty(ctx, tx, wsfeddomain.NewEntraRelyingParty(tenantID, applicationID, entraTenantID, time.Now().UTC()))
+	return db_postgres.InsertEntraRelyingParty(ctx, tx, wsfeddomain.NewEntraRelyingParty(tenantID, applicationID, entraTenantID, clock.Now()))
 }
 
 // PrepareApplicationDeletionInTx は、Application がアプリを削除する確定の中で、そのアプリの Entra の連携を

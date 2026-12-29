@@ -7,7 +7,6 @@ import (
 	"net/url"
 	"reflect"
 	"testing"
-	"time"
 
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -19,6 +18,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -52,7 +52,7 @@ func newAgentIssuanceFixture(t *testing.T, key *testing_clientauth.PrivateKeyJWT
 	fixture := agentIssuanceFixture{refusalFixture: f, agents: agents, key: key}
 	fixture.setState(t, idmdomain.AgentStatusActive, "active")
 	if _, err := agents.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
-		AgentID: pgstore.ID("agent-issuance"), ClientID: refusalClientID, CreatedAt: time.Now().UTC(),
+		AgentID: pgstore.ID("agent-issuance"), ClientID: refusalClientID, CreatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func newAgentIssuanceFixture(t *testing.T, key *testing_clientauth.PrivateKeyJWT
 func (f agentIssuanceFixture) setState(t *testing.T, status idmdomain.AgentStatus, ownerState string) {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	now := time.Now().UTC()
+	now := clock.Now()
 	const ownerID = "issuance-owner"
 	ownerStatus := map[string]idmdomain.UserStatus{
 		"active": idmdomain.UserStatusActive, "disabled": idmdomain.UserStatusDisabled, "deleted": idmdomain.UserStatusDeleted,

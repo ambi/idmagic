@@ -11,6 +11,7 @@ import (
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
@@ -88,7 +89,7 @@ func (d Deps) handleLoginAPI(c *echo.Context) error {
 	}
 	user := outcome.User
 
-	authTime := time.Now().UTC()
+	authTime := clock.Now()
 	authn, err := d.CreatePrimarySession(
 		c, user.ID, []string{"pwd"}, authTime, outcome.AccountRecentFailures, outcome.IPRecentFailures,
 	)
@@ -235,7 +236,7 @@ func (d Deps) enforceDefaultSignInPolicy(
 	if err != nil {
 		return false, err
 	}
-	evaluation := policydomain.EvaluateSignInRules(policy.Rules, authn, userRisk, c.RealIP(), time.Now().UTC())
+	evaluation := policydomain.EvaluateSignInRules(policy.Rules, authn, userRisk, c.RealIP(), clock.Now())
 	switch evaluation.Decision {
 	case policydomain.PolicyAllow:
 		return false, nil

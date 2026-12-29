@@ -11,9 +11,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -80,7 +80,7 @@ func TestAccountApiRefusesAccountScopedTokenForAnotherAudience(t *testing.T) {
 		t.Helper()
 		token, _, err := s.Signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 			Client: client, Sub: stackUserID, Scopes: strings.Fields(scope), Audiences: audiences, ScopesNarrowed: true,
-			AuthTime: time.Now().Unix(),
+			AuthTime: clock.Now().Unix(),
 		})
 		if err != nil {
 			t.Fatalf("sign: %v", err)

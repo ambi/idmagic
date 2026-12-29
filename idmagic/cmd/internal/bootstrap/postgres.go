@@ -2,8 +2,8 @@ package bootstrap
 
 import (
 	"context"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
 	idempotencypg "github.com/ambi/idmagic/idmagic/shared/idempotency/db_postgres"
 
@@ -79,7 +79,7 @@ func assemblePostgres(ctx context.Context, cfg SharedConfig) (*Dependencies, err
 	// The default tenant is the root aggregate that tenant-scoped rows reference, and its
 	// signing keys reference the tenant row. Fresh databases (including `mise run dev`) must
 	// establish both before assembling dependent adapters (REQ-SIGNINGKEYS-016).
-	if err := tenancyModule.EnsureDefault(ctx, signingKeysModule, time.Now().UTC()); err != nil {
+	if err := tenancyModule.EnsureDefault(ctx, signingKeysModule, clock.Now()); err != nil {
 		pool.Close()
 		return nil, err
 	}

@@ -6,11 +6,11 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	wsfedusecases "github.com/ambi/idmagic/idmagic/wsfederation/internal/usecases"
@@ -84,7 +84,7 @@ func (d Deps) handleUpsertRelyingParty(c *echo.Context) error {
 
 	rp, created, err := d.relyingParties().Register(c.Request().Context(), wsfedusecases.RegisterRelyingPartyInput{
 		TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, DisplayName: req.DisplayName,
-		ReplyURLs: req.ReplyURLs, Audience: req.Audience, ClaimPolicy: req.ClaimPolicy, Now: time.Now().UTC(),
+		ReplyURLs: req.ReplyURLs, Audience: req.Audience, ClaimPolicy: req.ClaimPolicy, Now: clock.Now(),
 		UsernameTokenIdentifier: req.UsernameTokenIdentifier,
 	})
 	if body, ok := entraRealmReserved(err); ok {

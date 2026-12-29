@@ -22,8 +22,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
@@ -281,7 +281,7 @@ func (s *oauthStack) IssueApiToken(t *testing.T, scopes ...apitokendomain.Scope)
 // newOAuthStack は既定のテナントと利用者を持つ OAuth2 の経路を建て、渡された option の配線を足す。
 func newOAuthStack(t *testing.T, options ...stackOption) *oauthStack {
 	t.Helper()
-	created := time.Now().UTC()
+	created := clock.Now()
 
 	keyStore := testing_keys.NewPostgresKeyStore(rows.DB(t))
 	tenants := tenancy.NewPostgresModule(pgstore.DB(t)).TenantRepo
@@ -735,7 +735,7 @@ func resumeWithLoginSession(
 	sessions *authentication.SessionManager, sub string,
 ) map[string]string {
 	t.Helper()
-	authn, err := sessions.Create(tenantports.WithTenantID(t.Context(), tenantID), sub, []string{"pwd"}, time.Now().UTC())
+	authn, err := sessions.Create(tenantports.WithTenantID(t.Context(), tenantID), sub, []string{"pwd"}, clock.Now())
 	if err != nil {
 		t.Fatalf("login session: %v", err)
 	}

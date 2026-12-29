@@ -8,6 +8,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
 	userriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -85,7 +86,7 @@ func HandleClearUserRisk(d httpdeps.Deps, c *echo.Context) error {
 		return err
 	}
 	if err := d.UserRiskDeps().Clear(
-		c.Request().Context(), risk.TenantID, risk.UserID, actor.ID, userriskusecases.RemediatedByAdmin, time.Now().UTC(),
+		c.Request().Context(), risk.TenantID, risk.UserID, actor.ID, userriskusecases.RemediatedByAdmin, clock.Now(),
 	); err != nil {
 		return err
 	}

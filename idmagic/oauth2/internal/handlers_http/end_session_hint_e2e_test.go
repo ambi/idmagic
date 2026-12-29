@@ -27,6 +27,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -69,7 +70,7 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 	sessionManager := authentication.Module{SessionStore: sessionStore}.NewSessionManager()
 	deps.AuthnResolver = sessionManager
 	deps.LoginSessions = authentication.Module{SessionManager: sessionManager}.LogoutSessions(nil)
-	authenticated, err := sessionManager.Create(testing_tenant.Default(context.Background()), pgstore.ID("alice"), []string{"pwd"}, time.Now().UTC())
+	authenticated, err := sessionManager.Create(testing_tenant.Default(context.Background()), pgstore.ID("alice"), []string{"pwd"}, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +78,7 @@ func newHintE2EFixture(t *testing.T) hintE2EFixture {
 	if err := deps.OAuth2.RefreshStore.Save(testing_tenant.Default(context.Background()), &oauthdomain.RefreshTokenRecord{
 		ID: pgstore.ID("hint-e2e-rt"), Hash: hintE2ERefresh, FamilyID: pgstore.ID("hint-e2e-fam"), TenantID: tenancydomain.DefaultTenantID,
 		ClientID: hintE2EClientID, UserID: pgstore.ID("alice"), Scopes: []string{"openid", "offline_access"},
-		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
+		IssuedAt: clock.Now(), ExpiresAt: clock.Now().Add(time.Hour), AbsoluteExpiresAt: clock.Now().Add(24 * time.Hour),
 		Sid: &sid,
 	}); err != nil {
 		t.Fatal(err)
@@ -138,7 +139,7 @@ func (f hintE2EFixture) endSession(t *testing.T, cookieSid string, query url.Val
 
 func (f hintE2EFixture) assertNothingRevoked(t *testing.T) {
 	t.Helper()
-	session, err := f.sessions.Find(testing_tenant.Default(context.Background()), f.sessionID, time.Now().UTC())
+	session, err := f.sessions.Find(testing_tenant.Default(context.Background()), f.sessionID, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +165,7 @@ func TestEndSessionAcceptsCompleteIDTokenHint(t *testing.T) {
 	if response.status != http.StatusSeeOther {
 		t.Fatalf("status=%d body=%s, want 303", response.status, response.body)
 	}
-	session, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, time.Now().UTC())
+	session, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +188,7 @@ func TestEndSessionAcceptsCompleteIDTokenHint(t *testing.T) {
 //spec:covers OIDC-LOGOUT-ID-TOKEN-HINT: 検証済みヒントの `sid` と `aud` がログアウト対象の
 func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *testing.T) {
 	fixture := newHintE2EFixture(t)
-	other, err := fixture.manager.Create(testing_tenant.Default(context.Background()), pgstore.ID("alice"), []string{"pwd"}, time.Now().UTC())
+	other, err := fixture.manager.Create(testing_tenant.Default(context.Background()), pgstore.ID("alice"), []string{"pwd"}, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,14 +201,14 @@ func TestEndSessionResolvesTargetFromIDTokenHint_OIDC_LOGOUT_ID_TOKEN_HINT(t *te
 	if response.status != http.StatusFound || response.location != "https://rp.example/logged-out" {
 		t.Fatalf("status=%d location=%q body=%s", response.status, response.location, response.body)
 	}
-	hinted, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, time.Now().UTC())
+	hinted, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if hinted != nil {
 		t.Fatal("ヒントが指す LoginSession が失効していない")
 	}
-	cookieSession, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), other.SessionID, time.Now().UTC())
+	cookieSession, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), other.SessionID, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +298,7 @@ func TestDynamicallyRegisteredLogoutRedirect(t *testing.T) {
 	if accepted.status != http.StatusFound || accepted.location != logoutRedirect+"?state=s1" {
 		t.Fatalf("registered logout redirect: status=%d location=%q body=%s", accepted.status, accepted.location, accepted.body)
 	}
-	session, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, time.Now().UTC())
+	session, err := fixture.sessions.Find(testing_tenant.Default(context.Background()), fixture.sessionID, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

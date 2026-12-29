@@ -7,6 +7,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -63,7 +64,7 @@ func handleGetAgentAccessSummary(d Deps, authenticator *support.Authenticator, c
 	if d.OAuth2.ClientRepo == nil || d.OAuth2.ConsentRepo == nil || d.Audit.AuditEventRepo == nil {
 		return errors.New("agent access summary requires client, consent, and audit repositories")
 	}
-	result := agentAccessSummary{AsOf: time.Now().UTC(), Clients: []agentAccessClient{}, Delegations: []agentAccessDelegation{}}
+	result := agentAccessSummary{AsOf: clock.Now(), Clients: []agentAccessClient{}, Delegations: []agentAccessDelegation{}}
 	bindings, err := d.IdManagement.AgentRepo.ListBindings(ctx, tenantID, agentID)
 	if err != nil {
 		return err

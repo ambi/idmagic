@@ -5,7 +5,6 @@ import (
 	"os"
 	"sync"
 	"testing"
-	"time"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
@@ -16,6 +15,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
@@ -60,7 +60,7 @@ func newTenantKeyStore(t *testing.T) (rotatingKeyStore, error) {
 	}
 	keyStores.Store(t, store)
 	t.Cleanup(func() { keyStores.Delete(t) })
-	err := (signingkeys.Module{KeyStore: store}).ProvisionTenantKeys(t.Context(), tenancydomain.DefaultTenantID, time.Now().UTC())
+	err := (signingkeys.Module{KeyStore: store}).ProvisionTenantKeys(t.Context(), tenancydomain.DefaultTenantID, clock.Now())
 	return store, err
 }
 
@@ -71,7 +71,7 @@ func seedRP(t *testing.T, repo wsfedports.WsFedRelyingPartyRepository, rp *wsfed
 	}
 	// PostgreSQL の保存先は作成の時刻のない行を読み戻せない。
 	if rp.CreatedAt.IsZero() {
-		rp.CreatedAt, rp.UpdatedAt = time.Now().UTC(), time.Now().UTC()
+		rp.CreatedAt, rp.UpdatedAt = clock.Now(), clock.Now()
 	}
 	if err := repo.Save(t.Context(), rp); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func seedUser(t *testing.T, repo userports.UserRepository, user *userdomain.User
 	if user.TenantID == "" {
 		user.TenantID = tenancydomain.DefaultTenantID
 	}
-	user.CreatedAt, user.UpdatedAt = time.Now().UTC(), time.Now().UTC()
+	user.CreatedAt, user.UpdatedAt = clock.Now(), clock.Now()
 	if err := repo.Save(t.Context(), user); err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +96,7 @@ func seedWsFedApplication(t *testing.T, applicationID, wtrealm string) {
 		TenantID: tenancydomain.DefaultTenantID, ID: applicationID, Name: "app " + applicationID,
 		Kind: appdomain.ApplicationFederated, Status: appdomain.ApplicationActive,
 		Protocol:  &appdomain.ApplicationProtocol{Type: appdomain.ApplicationProtocolWsFed, Wtrealm: wtrealm},
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}

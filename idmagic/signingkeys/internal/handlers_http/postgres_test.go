@@ -3,9 +3,9 @@ package handlers_http_test
 import (
 	"os"
 	"testing"
-	"time"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
@@ -30,7 +30,7 @@ func newTenantKeyStore(t *testing.T, otherTenantIDs ...string) (signingkeys.KeyS
 	t.Helper()
 	store := testing_keys.NewPostgresKeyStore(rows.Isolated(t))
 	for _, tenantID := range append([]string{tenancydomain.DefaultTenantID}, otherTenantIDs...) {
-		if err := (signingkeys.Module{KeyStore: store}).ProvisionTenantKeys(t.Context(), tenantID, time.Now().UTC()); err != nil {
+		if err := (signingkeys.Module{KeyStore: store}).ProvisionTenantKeys(t.Context(), tenantID, clock.Now()); err != nil {
 			return nil, err
 		}
 	}

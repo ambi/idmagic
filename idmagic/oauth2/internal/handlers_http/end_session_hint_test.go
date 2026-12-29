@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -59,7 +60,7 @@ func newHintTestServer(t *testing.T) hintTestServer {
 
 func (s hintTestServer) seedSession(t *testing.T, sid string) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("alice"))
 	if err := s.sessionStore.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
 		ID: sid, TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"), AuthTime: now.Unix(),
@@ -76,7 +77,7 @@ func (s hintTestServer) seedRefreshToken(t *testing.T, clientID, sid string) {
 	rec := &oauthdomain.RefreshTokenRecord{
 		TenantID: tenancydomain.DefaultTenantID, ID: pgstore.ID(clientID + "-rt"), Hash: "hash-" + clientID, FamilyID: pgstore.ID(clientID + "-fam"),
 		ClientID: clientID, UserID: pgstore.ID("alice"), Scopes: []string{"openid", "offline_access"},
-		IssuedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour), AbsoluteExpiresAt: time.Now().Add(24 * time.Hour),
+		IssuedAt: clock.Now(), ExpiresAt: clock.Now().Add(time.Hour), AbsoluteExpiresAt: clock.Now().Add(24 * time.Hour),
 		Sid: &sid,
 	}
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, clientID)
@@ -115,10 +116,10 @@ func (s hintTestServer) signExpiredIDTokenHint(t *testing.T, clientID, sub, sid 
 	if err := json.Unmarshal(raw, &claims); err != nil {
 		t.Fatal(err)
 	}
-	expired := time.Now().Add(-2 * time.Hour).Unix()
+	expired := clock.Now().Add(-2 * time.Hour).Unix()
 	claims["iat"] = expired
 	claims["exp"] = expired + 60
-	key, err := s.keyStore.GetActiveKey(testing_tenant.Default(context.Background()), time.Now().UTC())
+	key, err := s.keyStore.GetActiveKey(testing_tenant.Default(context.Background()), clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestEndSessionWithValidIDTokenHintRevokesSessionAndAllClientTokens(t *testi
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	if sess, _ := s.sessionStore.Find(testing_tenant.Default(context.Background()), sid, time.Now().UTC()); sess != nil {
+	if sess, _ := s.sessionStore.Find(testing_tenant.Default(context.Background()), sid, clock.Now()); sess != nil {
 		t.Fatal("LoginSession was not revoked")
 	}
 	rec1, _ := s.refreshStore.FindByHash(testing_tenant.Default(context.Background()), "hash-"+hintClientID)
@@ -166,7 +167,7 @@ func TestEndSessionWithValidIDTokenHintRevokesSessionAndAllClientTokens(t *testi
 // テストは「拒否を返し、そのうえでログアウトも実行する」実装を通してしまう。
 func assertSessionAndTokensSurvived(t *testing.T, s hintTestServer, sid string) {
 	t.Helper()
-	if session, _ := s.sessionStore.Find(testing_tenant.Default(context.Background()), sid, time.Now().UTC()); session == nil {
+	if session, _ := s.sessionStore.Find(testing_tenant.Default(context.Background()), sid, clock.Now()); session == nil {
 		t.Fatal("拒否されたヒントでセッションが失効した")
 	}
 	record, _ := s.refreshStore.FindByHash(testing_tenant.Default(context.Background()), "hash-"+hintClientID)
@@ -265,7 +266,7 @@ func TestEndSessionAcceptsExpiredIDTokenHint(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	if sess, _ := s.sessionStore.Find(testing_tenant.Default(context.Background()), sid, time.Now().UTC()); sess != nil {
+	if sess, _ := s.sessionStore.Find(testing_tenant.Default(context.Background()), sid, clock.Now()); sess != nil {
 		t.Fatal("session should be resolved and revoked via sid despite hint being old")
 	}
 }

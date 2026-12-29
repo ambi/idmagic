@@ -12,7 +12,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -23,6 +22,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/labstack/echo/v5"
@@ -51,7 +51,7 @@ func TestUserInfoInternalErrors(t *testing.T) {
 				previous := logging.Default()
 				logging.SetDefault(logging.New(&logs, slog.LevelError, "test", ""))
 				t.Cleanup(func() { logging.SetDefault(previous) })
-				now := time.Now().UTC()
+				now := clock.Now()
 				users := idmanagement.NewPostgresModule(pgstore.DB(t)).UserRepo
 				user := &userdomain.User{
 					ID: pgstore.ID("user-1"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "alice",

@@ -10,6 +10,7 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -83,7 +84,7 @@ func (d Deps) rememberDeviceIfRequested(c *echo.Context, sub, factor string, req
 	}
 	cookie, err := trusteddeviceusecases.Issue(
 		c.Request().Context(), d.trustedDeviceDeps(),
-		support.RequestTenantID(c), sub, factor, c.Request().UserAgent(), maxAge, time.Now().UTC(),
+		support.RequestTenantID(c), sub, factor, c.Request().UserAgent(), maxAge, clock.Now(),
 	)
 	if err != nil {
 		return err
@@ -119,7 +120,7 @@ func (d Deps) trustedDeviceSatisfiesSecondFactor(
 	}
 	result, err := trusteddeviceusecases.Evaluate(
 		c.Request().Context(), d.trustedDeviceDeps(),
-		support.RequestTenantID(c), authn.UserID, cookie, maxAge, time.Now().UTC(),
+		support.RequestTenantID(c), authn.UserID, cookie, maxAge, clock.Now(),
 	)
 	if err != nil {
 		return false, err

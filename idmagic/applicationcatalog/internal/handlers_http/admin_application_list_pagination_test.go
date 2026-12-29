@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -30,7 +31,7 @@ import (
 func newApplicationPaginationHandler(t *testing.T) (*echo.Echo, appports.ApplicationRepository) {
 	t.Helper()
 	users := idmModule(t).UserRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	_ = users.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
@@ -84,7 +85,7 @@ func decodeApplicationListBody(t *testing.T, body []byte) []map[string]any {
 
 func TestAdminApplicationListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newApplicationPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, name := range []string{"charlie", "delta", "echo"} {
 		seedApplication(t, repo, name+"-id", name, now)
 	}
@@ -104,7 +105,7 @@ func TestAdminApplicationListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminApplicationListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newApplicationPaginationHandler(t)
-	seedApplication(t, repo, "solo-id", "solo", time.Now().UTC())
+	seedApplication(t, repo, "solo-id", "solo", clock.Now())
 
 	resp := adminApplicationListRequest(e, "/api/admin/v1/applications?limit=200")
 	if resp.Code != http.StatusOK {
@@ -117,7 +118,7 @@ func TestAdminApplicationListOmitsLinkHeaderOnLastPage(t *testing.T) {
 
 func TestAdminApplicationListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, repo := newApplicationPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, name := range []string{"charlie", "delta", "echo"} {
 		seedApplication(t, repo, name+"-id", name, now)
 	}
@@ -167,7 +168,7 @@ func TestAdminApplicationListRejectsCursorFromAnotherTenant(t *testing.T) {
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
 		TenantID: rows.ID("some-other-tenant"), QueryHash: "ListAdminApplications",
-		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)

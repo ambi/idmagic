@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
@@ -20,7 +20,7 @@ func TestProjectAccountLifecycle(t *testing.T) {
 	deps, streams, configs, deliveries := newProjectorDeps(t)
 	seedTransmitStream(t, streams, configs, rows.ID("risc"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.RiscEventTypeAccountPurged})
 	seedTransmitStream(t, streams, configs, rows.ID("caep"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
-	if err := ssusecases.ProjectAccountLifecycle(t.Context(), deps, projectTestTenantID, rows.ID("user-one"), ssdomain.RiscEventTypeAccountPurged, time.Now().UTC()); err != nil {
+	if err := ssusecases.ProjectAccountLifecycle(t.Context(), deps, projectTestTenantID, rows.ID("user-one"), ssdomain.RiscEventTypeAccountPurged, clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	stored, err := deliveries.ListByStream(t.Context(), projectTestTenantID, rows.ID("risc"))
@@ -52,7 +52,7 @@ func seedTransmitStream(t *testing.T, streamRepo ssports.SsfStreamRepository, co
 	ctx := context.Background()
 	if err := streamRepo.Save(ctx, &ssdomain.SsfStream{
 		ID: id, TenantID: projectTestTenantID, Direction: ssdomain.SsfStreamDirectionTransmit,
-		EventTypes: eventTypes, Status: status, CreatedAt: time.Now().UTC(),
+		EventTypes: eventTypes, Status: status, CreatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatalf("seed stream %s: %v", id, err)
 	}
@@ -72,7 +72,7 @@ func TestProjectAgentAccessRevoked_EnqueuesForSubscribedEnabledStream(t *testing
 	deps, streamRepo, configRepo, deliveryRepo := newProjectorDeps(t)
 	seedTransmitStream(t, streamRepo, configRepo, rows.ID("stream_1"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
 
-	event := &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonAgentKilled}
+	event := &ssdomain.AgentAccessRevoked{At: clock.Now(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonAgentKilled}
 	if err := ssusecases.ProjectAgentAccessRevoked(ctx, deps, event); err != nil {
 		t.Fatalf("ProjectAgentAccessRevoked: %v", err)
 	}
@@ -103,12 +103,12 @@ func TestProjectAgentAccessRevoked_SkipsDisabledUnsubscribedAndReceiveStreams(t 
 	seedTransmitStream(t, streamRepo, configRepo, rows.ID("unsubscribed_stream"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeCredentialChange})
 	if err := streamRepo.Save(ctx, &ssdomain.SsfStream{
 		ID: rows.ID("receive_stream"), TenantID: rows.ID("tenant-a"), Direction: ssdomain.SsfStreamDirectionReceive,
-		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: time.Now().UTC(),
+		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, Status: ssdomain.SsfStreamStatusEnabled, CreatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatalf("seed receive stream: %v", err)
 	}
 
-	event := &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonAgentKilled}
+	event := &ssdomain.AgentAccessRevoked{At: clock.Now(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonAgentKilled}
 	if err := ssusecases.ProjectAgentAccessRevoked(ctx, deps, event); err != nil {
 		t.Fatalf("ProjectAgentAccessRevoked: %v", err)
 	}
@@ -131,7 +131,7 @@ func TestProjectAgentAccessRevoked_SkipsDisabledUnsubscribedAndReceiveStreams(t 
 // 保証する必要がある。
 func TestProjectAgentAccessRevoked_NilStreamRepoIsNoop(t *testing.T) {
 	ctx := context.Background()
-	event := &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonAgentKilled}
+	event := &ssdomain.AgentAccessRevoked{At: clock.Now(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonAgentKilled}
 	if err := ssusecases.ProjectAgentAccessRevoked(ctx, ssusecases.ProjectorDeps{}, event); err != nil {
 		t.Fatalf("ProjectAgentAccessRevoked (nil StreamRepo): %v", err)
 	}
@@ -145,7 +145,7 @@ func TestProjectAgentAccessRevoked_FansOutToMultipleStreams(t *testing.T) {
 	seedTransmitStream(t, streamRepo, configRepo, rows.ID("stream_1"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
 	seedTransmitStream(t, streamRepo, configRepo, rows.ID("stream_2"), ssdomain.SsfStreamStatusEnabled, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked, ssdomain.CaepEventTypeCredentialChange})
 
-	event := &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonOwnerDeleted}
+	event := &ssdomain.AgentAccessRevoked{At: clock.Now(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1"), Reason: ssdomain.RevocationReasonOwnerDeleted}
 	if err := ssusecases.ProjectAgentAccessRevoked(ctx, deps, event); err != nil {
 		t.Fatalf("ProjectAgentAccessRevoked: %v", err)
 	}
@@ -165,7 +165,7 @@ func TestProjectAgentAccessRevoked_FansOutToMultipleStreams(t *testing.T) {
 //
 //spec:covers REQ-SHAREDSIGNALS-007: 組み立てた反応器が AgentKilled で失効エポックを進め、RevocationEpochAdvanced と AgentAccessRevoked を記録し、購読する Transmit ストリームへ pending の配送を 1 件作ること、投影が失敗しても React が成功しエポックが進むことを固定する。
 func TestNewAgentRevocationReactor_RecordsAndProjectsTheRevocation(t *testing.T) {
-	event := &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: projectTestTenantID, AgentID: rows.ID("agent_1")}
+	event := &idmdomain.AgentKilled{At: clock.Now(), TenantID: projectTestTenantID, AgentID: rows.ID("agent_1")}
 
 	t.Run("Projects", func(t *testing.T) {
 		projector, streamRepo, configRepo, deliveryRepo := newProjectorDeps(t)
@@ -218,7 +218,7 @@ func (failingDeliveries) Save(context.Context, *ssdomain.SecurityEventDelivery) 
 func TestProjectionKeepsEventsForPausedStreams(t *testing.T) {
 	deps, streams, configs, deliveries := newProjectorDeps(t)
 	seedTransmitStream(t, streams, configs, rows.ID("paused"), ssdomain.SsfStreamStatusPaused, []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked})
-	if err := ssusecases.ProjectAgentAccessRevoked(t.Context(), deps, &ssdomain.AgentAccessRevoked{At: time.Now().UTC(), TenantID: projectTestTenantID, AgentID: "a", Reason: ssdomain.RevocationReasonAgentKilled}); err != nil {
+	if err := ssusecases.ProjectAgentAccessRevoked(t.Context(), deps, &ssdomain.AgentAccessRevoked{At: clock.Now(), TenantID: projectTestTenantID, AgentID: "a", Reason: ssdomain.RevocationReasonAgentKilled}); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := deliveries.ListByStream(t.Context(), projectTestTenantID, rows.ID("paused")); err != nil || len(got) != 1 {

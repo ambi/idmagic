@@ -17,6 +17,7 @@ import (
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -56,12 +57,12 @@ func (d Deps) handleToken(c *echo.Context) error {
 // prepareTokenIssuance は公開 token と内部の交換に同じ発行前の条件を適用する。
 // 発行器は値のコピーに載せ、別の要求へ Agent やガードレールを持ち越さない。
 func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAuth2Client, grantType string) (Deps, *agentdomain.Agent, error) {
-	if err := tokenusecases.RejectAgentClientWithoutKeyProof(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, Emit: d.Emit}, client, grantType, time.Now().UTC()); err != nil {
+	if err := tokenusecases.RejectAgentClientWithoutKeyProof(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, Emit: d.Emit}, client, grantType, clock.Now()); err != nil {
 		return d, nil, err
 	}
 	agent, err := tokenusecases.ResolveIssuableAgent(ctx, tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo}, client.ClientID)
 	if err != nil {
-		if refusal := oauthusecases.RejectUnknownAgentKind(ctx, d.Emit, err, client.ClientID, grantType, time.Now().UTC()); refusal != nil {
+		if refusal := oauthusecases.RejectUnknownAgentKind(ctx, d.Emit, err, client.ClientID, grantType, clock.Now()); refusal != nil {
 			return d, nil, refusal
 		}
 		return d, nil, err
@@ -73,7 +74,7 @@ func (d Deps) prepareTokenIssuance(ctx context.Context, client *oauthdomain.OAut
 	d.TokenIssuer = tokenusecases.IssuerWithAgentGuardrail(tokenusecases.IssuerForRequestingAgent(d.TokenIssuer, requestingAgentID), tokenusecases.AgentGuardrailDeps{
 		Policies: d.AgentGuardrailPolicies, Limiter: d.RateLimiter, AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, Emit: d.Emit,
 		ClientID: client.ClientID, GrantType: grantType, RequestID: logging.RequestIDFromContext(ctx),
-		RequestingAgentID: requestingAgentID, Now: time.Now().UTC(),
+		RequestingAgentID: requestingAgentID, Now: clock.Now(),
 	})
 	d.Emit = tokenusecases.EmitForRequestingAgent(d.Emit, requestingAgentID)
 	if !slices.Contains(client.GrantTypes, spec.GrantType(grantType)) {
@@ -158,7 +159,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 		htu := support.RequestHTU(c, d.Issuer)
 		// No ath is required here: the access token it would bind to does not exist
 		// at token request time (RFC 9449 §4.3).
-		r, err := tokens_jose.VerifyDPoPForToken(c.Request().Context(), proof, "POST", htu, d.DpopReplayStore, time.Now().UTC())
+		r, err := tokens_jose.VerifyDPoPForToken(c.Request().Context(), proof, "POST", htu, d.DpopReplayStore, clock.Now())
 		if err != nil {
 			return writeOAuthError(c, tokenusecases.NewOAuthError("invalid_dpop_proof", err.Error()))
 		}
@@ -177,7 +178,7 @@ func (d Deps) dispatchToken(c *echo.Context) error {
 
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	switch grantType {
 	case "authorization_code":
@@ -432,7 +433,7 @@ func (d Deps) handleRevoke(c *echo.Context) error {
 		RefreshStore: d.RefreshStore, Introspector: d.TokenIntrospector,
 		AccessTokenDenylist: d.AccessTokenDenylist, Emit: d.Emit,
 		ManagedTokenRevoker: d.ManagedTokenRevoker,
-	}, client.ID, c.Request().PostFormValue("token"), time.Now().UTC()); err != nil {
+	}, client.ID, c.Request().PostFormValue("token"), clock.Now()); err != nil {
 		return writeOAuthError(c, err)
 	}
 	return c.NoContent(http.StatusOK)
@@ -461,7 +462,7 @@ func (d Deps) handleIntrospect(c *echo.Context) error {
 	resp, err := tokenusecases.IntrospectToken(c.Request().Context(), d.introspectDeps(), tokenusecases.IntrospectInput{
 		Token:         c.Request().PostFormValue("token"),
 		TokenTypeHint: c.Request().PostFormValue("token_type_hint"),
-	}, time.Now().UTC())
+	}, clock.Now())
 	if err != nil {
 		return writeOAuthError(c, err)
 	}
@@ -475,7 +476,7 @@ func (d Deps) handleIntrospect(c *echo.Context) error {
 		}
 	}
 	if d.Emit != nil {
-		d.Emit(&oauthdomain.TokenIntrospected{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), RSClientID: clientStub.ID, TokenID: resp.JTI, Active: resp.Active})
+		d.Emit(&oauthdomain.TokenIntrospected{At: clock.Now(), TenantID: support.RequestTenantID(c), RSClientID: clientStub.ID, TokenID: resp.JTI, Active: resp.Active})
 	}
 	return c.JSON(http.StatusOK, resp)
 }

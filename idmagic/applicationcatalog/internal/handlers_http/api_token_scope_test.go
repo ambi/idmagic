@@ -15,8 +15,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -70,7 +70,7 @@ func newTokenStack(t *testing.T) *tokenStack {
 	// アカウント API は、トークンの宛先に要求先レルムの発行者識別子を求める。
 	identities.UseAudience(tokenStackIssuer + "/realms/" + tenancydomain.DefaultRealm)
 	idm := idmModule(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	// アカウント API はトークンの主体を IdManagement の利用者として引き直すので、トークンの
 	// 主体も利用者として置く。
 	for _, id := range []string{tokenAdminID, tokenUserID} {
@@ -140,7 +140,7 @@ func (s *tokenStack) request(t *testing.T, method, path, token string, body any)
 func (s *tokenStack) seedAssignedApplication(t *testing.T) {
 	t.Helper()
 	ctx := s.realmContext()
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, id := range []string{assignedApplicationID, unassignedApplicationID} {
 		if err := s.applications.Repo.Save(ctx, &appdomain.Application{
 			TenantID: tenancydomain.DefaultTenantID, ID: id, Name: id,
@@ -163,7 +163,7 @@ func (s *tokenStack) seedOrdering(t *testing.T, applicationIDs ...string) {
 	t.Helper()
 	if err := s.applications.OrderingRepo.Save(s.realmContext(), &appdomain.ApplicationOrdering{
 		UserID: tokenAdminID, ApplicationIDs: applicationIDs,
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatalf("seed ordering: %v", err)
 	}
@@ -382,7 +382,7 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 			name: "existing group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("group-1"),
 			seed: func(t *testing.T, s *tokenStack) {
 				t.Helper()
-				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: rows.ID("group-1"), TenantID: tenancydomain.DefaultTenantID, Name: "Group 1", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: rows.ID("group-1"), TenantID: tenancydomain.DefaultTenantID, Name: "Group 1", CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 					t.Fatalf("seed group: %v", err)
 				}
 			},
@@ -396,7 +396,7 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 				t.Helper()
 				if err := s.users.Save(context.Background(), &userdomain.User{
 					ID: rows.ID("foreign-user"), TenantID: tokenOtherTenantID, PreferredUsername: "foreign-user",
-					Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+					Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive}, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 				}); err != nil {
 					t.Fatalf("seed foreign user: %v", err)
 				}
@@ -407,7 +407,7 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 			name: "foreign group", subjectType: appdomain.AssignmentSubjectGroup, subjectID: rows.ID("foreign-group"),
 			seed: func(t *testing.T, s *tokenStack) {
 				t.Helper()
-				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: rows.ID("foreign-group"), TenantID: tokenOtherTenantID, Name: "Foreign Group", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+				if err := s.groups.Save(t.Context(), &groupdomain.Group{ID: rows.ID("foreign-group"), TenantID: tokenOtherTenantID, Name: "Foreign Group", CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 					t.Fatalf("seed foreign group: %v", err)
 				}
 			},
@@ -420,7 +420,7 @@ func TestApplicationAssignmentAcceptsOnlyExistingTenantSubjects(t *testing.T) {
 			t.Parallel()
 			s := newTokenStack(t)
 			applicationID := rows.ID("assignment-app")
-			now := time.Now().UTC()
+			now := clock.Now()
 			if err := s.applications.Repo.Save(context.Background(), &appdomain.Application{
 				TenantID: tenancydomain.DefaultTenantID, ID: applicationID, Name: "Assignment App",
 				Kind: appdomain.ApplicationWeblink, Status: appdomain.ApplicationActive,

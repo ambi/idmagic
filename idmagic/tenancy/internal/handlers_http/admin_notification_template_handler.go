@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
@@ -151,7 +152,7 @@ func (d Deps) handleUpdateNotificationTemplate(c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	key, locale := notificationTemplateKeyParam(c), c.Param("locale")
-	now := time.Now().UTC()
+	now := clock.Now()
 	condition, err := support.ReadIfMatch(c)
 	if err != nil {
 		return err
@@ -203,7 +204,7 @@ func (d Deps) handleResetNotificationTemplate(c *echo.Context) error {
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.NotificationTemplateReset{
-			At: time.Now().UTC(), TenantID: actor.TenantID, ActorUserID: actor.ID,
+			At: clock.Now(), TenantID: actor.TenantID, ActorUserID: actor.ID,
 			TemplateKey: string(key), Locale: locale,
 		})
 	}
@@ -261,7 +262,7 @@ func (d Deps) handleSendTestNotification(c *echo.Context) error {
 	}
 	recipient := tenancyusecases.TestNotificationActor{DisplayName: operator.DisplayName, Email: operator.Email}
 	result, err := tenancyusecases.SendTestNotification(c.Request().Context(), d.notificationTemplateDeps(),
-		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"), recipient, time.Now().UTC())
+		actor.TenantID, notificationTemplateKeyParam(c), c.Param("locale"), recipient, clock.Now())
 	if body, ok := notificationTemplateRejected(err); ok {
 		return r.Status400(c, body)
 	}

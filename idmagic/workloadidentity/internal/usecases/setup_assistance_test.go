@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -89,7 +90,7 @@ func TestUpdateBindingPreservesStateAndRefusesForeignReferences(t *testing.T) {
 func TestPreviewBindingsUsesEnabledTenantLocalPatterns(t *testing.T) {
 	deps := newAdminBindingDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatal(err)

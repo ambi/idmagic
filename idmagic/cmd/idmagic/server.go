@@ -20,6 +20,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/tenancy"
 
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	httpadapter "github.com/ambi/idmagic/idmagic/shared/http/server_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/server_http/sourcingdeps"
 	httpsupport "github.com/ambi/idmagic/idmagic/shared/http/support_http"
@@ -82,7 +83,7 @@ func Run() error {
 	defer stop()
 
 	hasher := passwordsArgon2id.NewArgon2idPasswordHasher()
-	if err := deps.Tenancy.EnsureDefault(ctx, deps.SigningKeys, time.Now().UTC()); err != nil {
+	if err := deps.Tenancy.EnsureDefault(ctx, deps.SigningKeys, clock.Now()); err != nil {
 		return fmt.Errorf("ensure default tenant: %w", err)
 	}
 	if seed.Configured() {

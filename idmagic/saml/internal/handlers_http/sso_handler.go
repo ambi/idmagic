@@ -12,6 +12,7 @@ import (
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	samlresponse "github.com/ambi/idmagic/idmagic/saml/internal/responses_saml"
 	samlusecases "github.com/ambi/idmagic/idmagic/saml/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -207,7 +208,7 @@ func (d Deps) rejectSSO(c *echo.Context, entityID, reason string, cause error) e
 	if cause != nil {
 		msg = reason + ": " + cause.Error()
 	}
-	d.emit(&samldomain.SamlSignInRejected{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), EntityID: entityID, Reason: msg})
+	d.emit(&samldomain.SamlSignInRejected{At: clock.Now(), TenantID: support.RequestTenantID(c), EntityID: entityID, Reason: msg})
 	return c.String(http.StatusBadRequest, reason)
 }
 

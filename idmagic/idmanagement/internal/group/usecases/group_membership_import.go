@@ -19,6 +19,7 @@ import (
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
@@ -174,7 +175,7 @@ func (d GroupMembershipImportJobDeps) now() time.Time {
 	if d.Now != nil {
 		return d.Now().UTC()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 func GroupMembershipImportJobHandler(

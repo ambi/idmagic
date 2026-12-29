@@ -3,8 +3,8 @@ package handlers_http_test
 import (
 	"context"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -29,7 +29,7 @@ func boundAgent(t *testing.T, users userports.UserRepository, clientID string) a
 // bindActiveAgent は、Active な所有者と Autonomous な Agent を置き、clientID に束縛する。
 func bindActiveAgent(t *testing.T, users userports.UserRepository, agents agentports.AgentRepository, agentID, clientID string) {
 	t.Helper()
-	ctx, now := testing_tenant.Default(context.Background()), time.Now().UTC()
+	ctx, now := testing_tenant.Default(context.Background()), clock.Now()
 	ownerID := "owner-" + clientID
 	// クライアントを後で登録するテストのために、束縛の親の行だけを先に作る。
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, clientID)

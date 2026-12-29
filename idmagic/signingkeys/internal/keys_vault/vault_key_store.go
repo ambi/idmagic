@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	keysJOSE "github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_jose"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -96,7 +97,7 @@ func (s *VaultKeyStore) GetActiveKey(ctx context.Context, now time.Time) (*signi
 		return key, nil
 	}
 	// プロセスにまだ取り込んでいない集合は Vault の最新鍵を読む。鍵は作らない。
-	return s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultReadExisting, time.Now().UTC(), 7*24*time.Hour)
+	return s.loadOrRotate(ctx, tenantID, usage, scopeID, vaultReadExisting, clock.Now(), 7*24*time.Hour)
 }
 
 func (s *VaultKeyStore) Provision(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
@@ -233,7 +234,7 @@ func (s *VaultKeyStore) Disable(ctx context.Context, kid string) (*signingdomain
 		if k.ArchivedAt != nil {
 			return k, false, nil
 		}
-		at := time.Now().UTC()
+		at := clock.Now()
 		snapshot := *k
 		snapshot.ArchivedAt = &at
 		tk.keys[i] = &snapshot
@@ -279,7 +280,7 @@ func (s *VaultKeyStore) Healthy(ctx context.Context) bool {
 // advance=true のときは新しいバージョンへ回転してから取り込む。
 func (s *VaultKeyStore) loadOrRotate(ctx context.Context, tenantID string, usage signingdomain.KeyUsage, scopeID string, mode vaultLoad, now time.Time, grace time.Duration) (*signingdomain.SigningKey, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if grace < 0 {
 		return nil, errors.New("signing key grace period must not be negative")

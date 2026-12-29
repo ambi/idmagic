@@ -5,12 +5,12 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"time"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -135,7 +135,7 @@ func (d Deps) handleReorderMyApplications(c *echo.Context) error {
 	}
 	ctx := c.Request().Context()
 	subjects := d.subjectsForUser(ctx, user)
-	saved, err := appusecases.SaveMyApplicationOrder(ctx, d.assignmentDeps(), user.ID, subjects, req.ApplicationIDs, time.Now().UTC())
+	saved, err := appusecases.SaveMyApplicationOrder(ctx, d.assignmentDeps(), user.ID, subjects, req.ApplicationIDs, clock.Now())
 	if errors.Is(err, appusecases.ErrUnassignedInOrder) {
 		return r.Status400(c, contract.Problem("invalid_request", "Unassigned applications cannot be included in the ordering."))
 	}

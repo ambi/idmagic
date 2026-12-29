@@ -2,10 +2,10 @@ package handlers_http
 
 import (
 	"net/http"
-	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/labstack/echo/v5"
@@ -31,7 +31,7 @@ func (d Deps) handleWAG(c *echo.Context) error {
 	ctx, cancel := d.OperationContext(request.Context())
 	defer cancel()
 	out, err := tokenusecases.RedeemWAG(ctx, tokenusecases.RedeemWAGDeps{
-		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, Issuer: d.TokenIssuer, Emit: d.Emit, Now: time.Now,
+		Trust: d.WAGTrust, Servers: d.McpResourceServerRepo, Relations: d.RelationChecker, Issuer: d.TokenIssuer, Emit: d.Emit, Now: clock.Now,
 		Agents: tokenusecases.AgentIssuanceDeps{AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo, Emit: d.Emit},
 		Guardrails: tokenusecases.AgentGuardrailDeps{
 			Policies: d.AgentGuardrailPolicies, Limiter: d.RateLimiter, AgentRepo: d.AgentRepo, UserRepo: d.UserRepo, GroupRepo: d.GroupRepo,
@@ -56,7 +56,7 @@ func hasWAGClientCredentials(request *http.Request) bool {
 //status:follow
 func (d Deps) rejectWAGRequest(c *echo.Context, reason, code, description string) error {
 	if d.Emit != nil {
-		d.Emit(&oauthdomain.WorkloadAuthorizationGrantExchanged{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), Outcome: "denied", Reason: reason})
+		d.Emit(&oauthdomain.WorkloadAuthorizationGrantExchanged{At: clock.Now(), TenantID: support.RequestTenantID(c), Outcome: "denied", Reason: reason})
 	}
 	return writeOAuthError(c, tokenusecases.NewOAuthError(code, description))
 }

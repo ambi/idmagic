@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -23,6 +22,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -124,14 +124,14 @@ func (f *resourceAccessFixture) addAgent(t *testing.T, agentID, clientID string)
 	t.Helper()
 	f.addKeyClient(t, clientID)
 	f.saveAgent(t, tenancydomain.DefaultTenantID, agentID)
-	if _, err := f.agents.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: clientID, CreatedAt: time.Now().UTC()}); err != nil {
+	if _, err := f.agents.AddBinding(t.Context(), &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: clientID, CreatedAt: clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func (f *resourceAccessFixture) saveAgent(t *testing.T, tenantID, agentID string) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := f.agents.Save(t.Context(), &agentdomain.Agent{
 		ID: agentID, TenantID: tenantID, Name: agentID, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: stackUserID, Status: idmdomain.AgentStatusActive, CreatedAt: now, UpdatedAt: now,
@@ -198,7 +198,7 @@ func (f *resourceAccessFixture) evaluate(t *testing.T, clientID, secret string, 
 // 認証済みとし、承認の判断に要るステップアップ認証を満たす。
 func (s *oauthStack) sessionJSON(t *testing.T, subject, method, path string, body any) (int, map[string]any) {
 	t.Helper()
-	authn, err := s.Sessions.Create(s.RealmContext(t, "default"), subject, []string{"pwd", "otp"}, time.Now().UTC())
+	authn, err := s.Sessions.Create(s.RealmContext(t, "default"), subject, []string{"pwd", "otp"}, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

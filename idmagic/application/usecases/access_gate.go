@@ -8,8 +8,8 @@ package usecases
 
 import (
 	"context"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
 	policyports "github.com/ambi/idmagic/idmagic/signinpolicy/ports"
 
@@ -199,7 +199,7 @@ func (g *AccessGate) evaluatePolicy(
 	if err != nil {
 		return appdomain.ApplicationAccessDecision{}, err
 	}
-	evaluation := policydomain.EvaluateSignInPolicy(effective, authn, userRisk, clientIP, time.Now().UTC())
+	evaluation := policydomain.EvaluateSignInPolicy(effective, authn, userRisk, clientIP, clock.Now())
 	switch evaluation.Decision {
 	case policydomain.PolicyAllow:
 		return appdomain.ApplicationAccessDecision{Allowed: true, ApplicationID: app.ID}, nil

@@ -9,12 +9,12 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"time"
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -42,7 +42,7 @@ func HandleImportAdminGroups(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	return support.WithIdempotency(c, d.Deps, actor.ID, func(c *echo.Context) error {
-		job, err := groupusecases.StartGroupImportPreview(c.Request().Context(), groupImportStartDeps(d), actor.ID, c.Request().Body, time.Now().UTC())
+		job, err := groupusecases.StartGroupImportPreview(c.Request().Context(), groupImportStartDeps(d), actor.ID, c.Request().Body, clock.Now())
 		if body, ok := csvRejected(err); ok {
 			return r.Status400(c, body)
 		}
@@ -63,7 +63,7 @@ func HandleApplyAdminGroupImport(d Deps, c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 
-	job, err := groupusecases.StartGroupImportApply(c.Request().Context(), groupImportStartDeps(d), actor.ID, c.Param("preview_job_id"), time.Now().UTC())
+	job, err := groupusecases.StartGroupImportApply(c.Request().Context(), groupImportStartDeps(d), actor.ID, c.Param("preview_job_id"), clock.Now())
 	if body, ok := groupImportMissing(err); ok {
 		return r.Status404(c, body)
 	}

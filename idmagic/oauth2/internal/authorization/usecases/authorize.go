@@ -15,6 +15,7 @@ import (
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -155,7 +156,7 @@ func authorizeForKnownRedirectURI(
 	// RFC 8707 resource indicator: 登録済み Active な McpResourceServer に限定する。
 	mcp, err := ResolveResourceIndicator(ctx, deps.McpResourceServerRepo, tenantID, in.Resource, requestedScopes)
 	if err != nil {
-		emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: time.Now().UTC(), TenantID: tenantID, ClientID: in.ClientID, Reason: errorCode(err)})
+		emit(deps.Emit, &oauthdomain.ResourceAudienceRejected{At: clock.Now(), TenantID: tenantID, ClientID: in.ClientID, Reason: errorCode(err)})
 		return nil, err
 	}
 	var resource *string
@@ -167,7 +168,7 @@ func authorizeForKnownRedirectURI(
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	req := &oauthdomain.AuthorizationRequest{
 		TenantID:             tenantID,
 		ID:                   id,

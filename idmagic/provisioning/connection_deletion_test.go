@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -25,7 +26,7 @@ func TestMemoryModuleDeletionSeparatesRecreatedConnection(t *testing.T) {
 	m := provisioning.NewPostgresModule(db)
 	var events []spec.DomainEvent
 	admin := provisioningusecases.AdminDeps{ConnectionRepo: m.ConnectionRepo, TaskRepo: m.TaskRepo, Emit: func(e spec.DomainEvent) { events = append(events, e) }}
-	now := time.Now().UTC()
+	now := clock.Now()
 	input := provisioningusecases.RegisterConnectionInput{
 		TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), BaseURL: "https://old.example/scim/v2", Now: now,
 		Credential: provisioningdomain.ProvisioningCredentialInput{AuthMethod: provisioningdomain.AuthBearerToken, BearerToken: "old-secret"},

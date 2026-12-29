@@ -5,10 +5,10 @@ package usecases_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -34,7 +34,7 @@ func newFullResyncFixture(t *testing.T, userIDs ...string) *fullResyncFixture {
 	client := &fakeTargetClient{createUserID: "remote-1"}
 	attrSource := &fakeAttributeSource{attrs: map[string]any{"preferred_username": "someone"}, exists: true}
 	handlerDeps, connRepo, taskRepo := newJobHandlerDeps(t, client, attrSource)
-	now := time.Now().UTC()
+	now := clock.Now()
 	conn := &provisioningdomain.ProvisioningConnection{
 		ApplicationID: rows.ID("app-1"), TenantID: testTenantID, Status: provisioningdomain.ConnectionActive,
 		BaseURL:      "https://downstream.example.com/scim/v2",
@@ -75,7 +75,7 @@ func (f *fullResyncFixture) completed() []*provisioningdomain.FullResyncComplete
 
 func (f *fullResyncFixture) start() []*provisioningdomain.ProvisioningTask {
 	f.t.Helper()
-	if _, err := provisioningusecases.StartFullResync(context.Background(), f.admin, testTenantID, rows.ID("app-1"), time.Now().UTC()); err != nil {
+	if _, err := provisioningusecases.StartFullResync(context.Background(), f.admin, testTenantID, rows.ID("app-1"), clock.Now()); err != nil {
 		f.t.Fatalf("StartFullResync() error = %v", err)
 	}
 	tasks, err := f.taskRepo.ListByConnection(context.Background(), testTenantID, rows.ID("app-1"), nil, 50)

@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -44,7 +44,7 @@ func TestCreateProtocolApplicationRefusesAnExistingKey(t *testing.T) {
 			name: "entra relying party",
 			seed: func(t *testing.T, _ func(map[string]any) string, _ saml.Module, rps wsfederation.Module) map[string]any {
 				t.Helper()
-				now := time.Now().UTC()
+				now := clock.Now()
 				if err := applications(t).RegisterMicrosoft365(t.Context(), &appdomain.Application{
 					TenantID: tenantID, ID: rows.ID(rows.ID("m365-app")), Name: "Microsoft 365", Kind: appdomain.ApplicationFederated,
 					Status: appdomain.ApplicationActive, CreatedAt: now, UpdatedAt: now,
@@ -113,7 +113,7 @@ func TestCreateProtocolApplicationRefusesAnExistingKey(t *testing.T) {
 				t.Helper()
 				if err := sps.SPRepo.Save(context.Background(), &samldomain.SamlServiceProvider{
 					TenantID: tenantID, EntityID: "https://registered.example/sp", ACSURLs: []string{"https://registered.example/acs"},
-					CreatedAt: time.Now().UTC(),
+					CreatedAt: clock.Now(),
 				}); err != nil {
 					t.Fatal(err)
 				}
@@ -308,7 +308,7 @@ func listApplicationNames(t *testing.T, e *echo.Echo, csrf string, cookie *http.
 func saveRelyingParty(t *testing.T, rps wsfederation.Module, rp *wsfeddomain.WsFedRelyingParty) {
 	t.Helper()
 	rp.ClaimPolicy = claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{Format: "urn:oasis:names:tc:SAML:1.1:nameid-format:unspecified", SourceAttribute: "user_id"}}
-	rp.CreatedAt = time.Now().UTC()
+	rp.CreatedAt = clock.Now()
 	if err := rps.RPRepo.Save(context.Background(), rp); err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/notification/template"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -347,7 +348,7 @@ func SetEndpointStyle(
 
 func normalizeNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

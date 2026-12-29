@@ -16,6 +16,7 @@ import (
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -186,7 +187,7 @@ func newEntraVerificationServerWith(t *testing.T, configure func(*wsfedServer), 
 	}
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	xmlCtx := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning)
-	active, err := store.GetActiveKey(xmlCtx, time.Now().UTC())
+	active, err := store.GetActiveKey(xmlCtx, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -266,7 +267,7 @@ func TestEntraVerificationFollowsObservedSettings(t *testing.T) {
 	wrapped := applied["signing_certificate"]
 	applied["signing_certificate"] = wrapped[:64] + "\r\n " + wrapped[64:]
 	applied["federated_idp_mfa_behavior"] = "AcceptIfMfaDoneByFederatedIdp"
-	retrievedAt := time.Now().UTC().Add(-time.Minute)
+	retrievedAt := clock.Now().Add(-time.Minute)
 	recorded := decodeBody[struct {
 		Verification entraVerificationBody `json:"verification"`
 	}](t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, strings.ToUpper(contosoTenantID), "Contoso.com", retrievedAt, applied)), http.StatusOK)
@@ -286,7 +287,7 @@ func TestEntraVerificationFollowsObservedSettings(t *testing.T) {
 	}
 
 	// 鍵を準備すると Entra に次の証明書の登録が要るので、前の一致は今の証拠にならない。
-	prepared, err := keys.store.Prepare(keys.xmlCtx, time.Now().UTC())
+	prepared, err := keys.store.Prepare(keys.xmlCtx, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +305,7 @@ func TestEntraVerificationFollowsObservedSettings(t *testing.T) {
 	drifted["issuer_uri"] = "urn:other"
 	mismatched := decodeBody[struct {
 		Verification entraVerificationBody `json:"verification"`
-	}](t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, "99999999-9999-9999-9999-999999999999", "contoso.com", time.Now().UTC(), drifted)), http.StatusOK)
+	}](t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, "99999999-9999-9999-9999-999999999999", "contoso.com", clock.Now(), drifted)), http.StatusOK)
 	if got := strings.Join(mismatched.Verification.fields(), ","); mismatched.Verification.Status != "mismatched" ||
 		got != "entra_tenant_id,issuer_uri,next_signing_certificate" {
 		t.Fatalf("drifted observation = %+v (fields %s)", mismatched.Verification, got)
@@ -312,7 +313,7 @@ func TestEntraVerificationFollowsObservedSettings(t *testing.T) {
 	// Entra に構成がないことの観測は、未確認ではなく不一致である。
 	absent := decodeBody[struct {
 		Verification entraVerificationBody `json:"verification"`
-	}](t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, contosoTenantID, "contoso.com", time.Now().UTC())), http.StatusOK)
+	}](t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, contosoTenantID, "contoso.com", clock.Now())), http.StatusOK)
 	if got := strings.Join(absent.Verification.fields(), ","); absent.Verification.Status != "mismatched" || got != "federation_configurations" {
 		t.Fatalf("absent configuration = %+v", absent.Verification)
 	}
@@ -335,7 +336,7 @@ func TestEntraObservationRefusalsKeepTheRecord(t *testing.T) {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 	applied := appliedContosoConfig(keys.current)
-	retrievedAt := time.Now().UTC().Add(-time.Hour)
+	retrievedAt := clock.Now().Add(-time.Hour)
 	if rec := doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, contosoTenantID, "contoso.com", retrievedAt, applied)); rec.Code != http.StatusOK {
 		t.Fatalf("record: status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -347,7 +348,7 @@ func TestEntraObservationRefusalsKeepTheRecord(t *testing.T) {
 			t.Fatalf("%s changed the record: %+v -> %+v", label, before, after)
 		}
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	valid := observationDocument(t, contosoTenantID, "contoso.com", now, applied)
 	missingNext := appliedContosoConfig(keys.current)
 	delete(missingNext, "next_signing_certificate")
@@ -381,7 +382,7 @@ func TestEntraObservationRefusalsKeepTheRecord(t *testing.T) {
 	s.actAs(entraAlice.id)
 	problemOf(t, get(s.e, contosoDomainPath), http.StatusForbidden, "access_denied")
 	problemOf(t, get(s.e, entraDomainsPath), http.StatusForbidden, "access_denied")
-	problemOf(t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, contosoTenantID, "contoso.com", time.Now().UTC(), applied)), http.StatusForbidden, "access_denied")
+	problemOf(t, doJSON(s.e, http.MethodPost, contosoObservePath, observationDocument(t, contosoTenantID, "contoso.com", clock.Now(), applied)), http.StatusForbidden, "access_denied")
 	s.actAs(entraAdmin.id)
 	unchanged("non-admin")
 }
@@ -418,7 +419,7 @@ func TestEntraVerificationOperationsFollowTheGranularScopes(t *testing.T) {
 	if rec := wsfedAdminRequest(s, http.MethodGet, contosoDomainPath, write, ""); rec.Code != http.StatusForbidden {
 		t.Fatalf("wsfed:write detail: status=%d", rec.Code)
 	}
-	document := observationDocument(t, contosoTenantID, "contoso.com", time.Now().UTC())
+	document := observationDocument(t, contosoTenantID, "contoso.com", clock.Now())
 	refused := wsfedAdminRequest(s, http.MethodPost, contosoObservePath, read, document)
 	problemOf(t, refused, http.StatusForbidden, "insufficient_scope")
 	if got := refused.Header().Get("WWW-Authenticate"); !strings.Contains(got, `scope="wsfed:write"`) {

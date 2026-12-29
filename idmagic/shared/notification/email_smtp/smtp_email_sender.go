@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 )
@@ -57,7 +58,7 @@ func NewSMTPEmailSender(cfg SMTPEmailSenderConfig) *SMTPEmailSender {
 }
 
 func (s *SMTPEmailSender) SendEmail(ctx context.Context, message notificationports.EmailMessage) bool {
-	if err := s.send(ctx, message, time.Now().UTC()); err != nil {
+	if err := s.send(ctx, message, clock.Now()); err != nil {
 		// 宛先アドレスは PII なのでマスクする。
 		logging.Error(ctx, "smtp send failed",
 			"to", logging.MaskEmail(message.To),

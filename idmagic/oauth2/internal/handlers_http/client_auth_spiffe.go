@@ -7,6 +7,7 @@ import (
 	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -45,7 +46,7 @@ func (d Deps) authenticateSpiffeClient(c *echo.Context) (authedClient, error) {
 	if err != nil || client == nil || client.TokenEndpointAuthMethod != oauthdomain.AuthMethodSpiffeJwt || d.WorkloadVerifier == nil {
 		return authedClient{}, invalidClientError()
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	result, err := d.WorkloadVerifier.VerifyClientAssertion(
 		ctx, tenantID, workloaddomain.WorkloadTrustBundleProfileSPIFFE, clientID, assertion, support.RequestIssuer(c, d.Issuer), now,
 	)

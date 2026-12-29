@@ -15,6 +15,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
 	"github.com/labstack/echo/v5"
@@ -59,7 +60,7 @@ func TestIntrospectReturnsActiveTrueWithClaims(t *testing.T) {
 	intro := &fakeIntrospector{result: &oauthports.IntrospectionResult{
 		Active: true, JTI: "jti-active", ClientID: "demo-client", Sub: pgstore.ID("user_alice"),
 		Scope: "openid profile",
-		Exp:   time.Now().Add(time.Hour).Unix(), Iat: time.Now().Unix(),
+		Exp:   clock.Now().Add(time.Hour).Unix(), Iat: clock.Now().Unix(),
 	}}
 	e := newIntrospectServer(t, intro, nil)
 	status, body := postIntrospect(t, e, "atoken")

@@ -18,6 +18,7 @@ import (
 
 	negotiatedomain "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/domain"
 	negotiateports "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/otuschhoff/gokrb5/v9/gssapi"
 	"github.com/otuschhoff/gokrb5/v9/iana/etypeid"
 	"github.com/otuschhoff/gokrb5/v9/keytab"
@@ -129,7 +130,7 @@ func (Verifier) Verify(ctx context.Context, config negotiatedomain.Config, token
 	if err != nil || !valid {
 		return negotiateports.Verified{}, fmt.Errorf("negotiate: AP_REQ validation failed")
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if !request.Ticket.DecryptedEncPart.EndTime.After(now) || request.Authenticator.CRealm != config.Realm || len(request.Authenticator.CName.NameString) != 1 {
 		return negotiateports.Verified{}, fmt.Errorf("negotiate: ticket is expired or client realm is not accepted")
 	}

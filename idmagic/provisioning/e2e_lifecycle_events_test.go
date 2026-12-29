@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -70,7 +71,7 @@ func (r *lifecycleRun) types() []string {
 
 func (r *lifecycleRun) dispatch() {
 	r.h.t.Helper()
-	r.dispatchAt(time.Now().UTC())
+	r.dispatchAt(clock.Now())
 }
 
 // dispatchAt は worker の周期処理を now の時点として 1 回実行する。
@@ -86,7 +87,7 @@ func (r *lifecycleRun) drainAt(now time.Time) {
 	r.h.t.Helper()
 	r.dispatchAt(now)
 	for {
-		jobs, err := r.jobs.ClaimBatch(testing_tenant.Default(context.Background()), "worker-e2e", jobsdomain.LaneDefault, 10, time.Minute, time.Now().UTC())
+		jobs, err := r.jobs.ClaimBatch(testing_tenant.Default(context.Background()), "worker-e2e", jobsdomain.LaneDefault, 10, time.Minute, clock.Now())
 		if err != nil {
 			r.h.t.Fatalf("ClaimBatch() error = %v", err)
 		}
@@ -97,7 +98,7 @@ func (r *lifecycleRun) drainAt(now time.Time) {
 			if err := r.handle(job); err != nil {
 				r.h.t.Fatalf("handle(%s) error = %v", job.ID, err)
 			}
-			if _, err := r.jobs.Complete(testing_tenant.Default(context.Background()), job.ID, "worker-e2e", nil, time.Now().UTC()); err != nil {
+			if _, err := r.jobs.Complete(testing_tenant.Default(context.Background()), job.ID, "worker-e2e", nil, clock.Now()); err != nil {
 				r.h.t.Fatalf("Complete(%s) error = %v", job.ID, err)
 			}
 		}
@@ -107,7 +108,7 @@ func (r *lifecycleRun) drainAt(now time.Time) {
 // claim は投入済みのジョブを 1 件確保する。
 func (r *lifecycleRun) claim() *jobsdomain.Job {
 	r.h.t.Helper()
-	jobs, err := r.jobs.ClaimBatch(testing_tenant.Default(context.Background()), "worker-e2e", jobsdomain.LaneDefault, 1, time.Minute, time.Now().UTC())
+	jobs, err := r.jobs.ClaimBatch(testing_tenant.Default(context.Background()), "worker-e2e", jobsdomain.LaneDefault, 1, time.Minute, clock.Now())
 	if err != nil || len(jobs) != 1 {
 		r.h.t.Fatalf("ClaimBatch() = %v, %v; want one job", jobs, err)
 	}
@@ -155,7 +156,7 @@ func TestQuarantinedTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 		t.Fatal(err)
 	}
 	conn.ConsecutiveFailureCount = 3
-	if err := conn.Quarantine("downstream unavailable", time.Now()); err != nil {
+	if err := conn.Quarantine("downstream unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := h.connRepo.Update(ctx, conn, nil); err != nil {
@@ -176,7 +177,7 @@ func TestQuarantinedTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 	if err := run.handle(job); err != nil {
 		t.Fatalf("replayed held job: %v", err)
 	}
-	if _, err := provisioningusecases.ResumeConnection(ctx, provisioningusecases.AdminDeps{ConnectionRepo: h.connRepo, TaskRepo: h.taskRepo}, h.tenantID, h.connectionID, time.Now()); err != nil {
+	if _, err := provisioningusecases.ResumeConnection(ctx, provisioningusecases.AdminDeps{ConnectionRepo: h.connRepo, TaskRepo: h.taskRepo}, h.tenantID, h.connectionID, clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	// 前のジョブを running のまま残しても、解除後の投入は新しいジョブへ関連付ける。
@@ -223,7 +224,7 @@ func TestDisabledTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 	}
 	admin := provisioningusecases.AdminDeps{ConnectionRepo: h.connRepo, TaskRepo: h.taskRepo}
 	if _, err := provisioningusecases.UpdateConnection(ctx, admin, provisioningusecases.UpdateConnectionInput{
-		TenantID: h.tenantID, ApplicationID: h.connectionID, Status: new(provisioningdomain.ConnectionDisabled), Now: time.Now(),
+		TenantID: h.tenantID, ApplicationID: h.connectionID, Status: new(provisioningdomain.ConnectionDisabled), Now: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +244,7 @@ func TestDisabledTasksResumeWithoutLosingQueuedWork(t *testing.T) {
 		t.Fatalf("replayed held job: %v", err)
 	}
 	if _, err := provisioningusecases.UpdateConnection(ctx, admin, provisioningusecases.UpdateConnectionInput{
-		TenantID: h.tenantID, ApplicationID: h.connectionID, Status: new(provisioningdomain.ConnectionActive), Now: time.Now(),
+		TenantID: h.tenantID, ApplicationID: h.connectionID, Status: new(provisioningdomain.ConnectionActive), Now: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +284,7 @@ func wire(t *testing.T, event spec.DomainEvent) map[string]any {
 func (h *e2eHarness) createUser(username string) string {
 	h.t.Helper()
 	user, err := h.adminUsers().CreateUser(testing_tenant.Default(context.Background()), idmanagement.CreateUserInput{
-		PreferredUsername: username, Password: "correct-horse-battery-staple-9", Now: time.Now().UTC(),
+		PreferredUsername: username, Password: "correct-horse-battery-staple-9", Now: clock.Now(),
 	})
 	if err != nil {
 		h.t.Fatalf("CreateUser() error = %v", err)
@@ -351,7 +352,7 @@ func TestE2E_UnassignmentSendsActiveFalseAndEmitsDeprovisioned(t *testing.T) {
 	run.events = nil
 
 	notifier := run.module.AssignmentNotifier(nil)
-	if err := notifier.NotifyAssignmentMutation(testing_tenant.Default(context.Background()), h.tenantID, h.connectionID, userID, appports.ProvisioningAssignmentRemoved, time.Now().UTC()); err != nil {
+	if err := notifier.NotifyAssignmentMutation(testing_tenant.Default(context.Background()), h.tenantID, h.connectionID, userID, appports.ProvisioningAssignmentRemoved, clock.Now()); err != nil {
 		t.Fatalf("NotifyAssignmentMutation() error = %v", err)
 	}
 	run.dispatch()
@@ -480,7 +481,7 @@ func TestE2E_DisablingAUserSendsActiveFalseAndEmitsDeprovisioned(t *testing.T) {
 	remoteID := h.remoteUserID(userID)
 	run.events = nil
 
-	if _, err := h.adminUsers().SetUserDisabled(testing_tenant.Default(context.Background()), "actor", userID, true, time.Now().UTC()); err != nil {
+	if _, err := h.adminUsers().SetUserDisabled(testing_tenant.Default(context.Background()), "actor", userID, true, clock.Now()); err != nil {
 		t.Fatalf("SetUserDisabled() error = %v", err)
 	}
 	run.dispatch()
@@ -522,7 +523,7 @@ func TestE2E_DeletionWithAGracePeriodSendsDELETEOnlyAfterItElapses(t *testing.T)
 	run := newLifecycleRun(h)
 	userID := h.provisionUser("frank-grace")
 	remoteID := h.remoteUserID(userID)
-	deletedAt := time.Now().UTC()
+	deletedAt := clock.Now()
 
 	h.softDeleteUser(userID, deletedAt)
 	run.drainAt(deletedAt.Add(7*24*time.Hour - time.Second))
@@ -550,7 +551,7 @@ func TestE2E_ReassignmentWithinTheGracePeriodCancelsTheDELETE(t *testing.T) {
 	run := newLifecycleRun(h)
 	userID := h.provisionUser("grace-reassigned")
 	remoteID := h.remoteUserID(userID)
-	deletedAt := time.Now().UTC()
+	deletedAt := clock.Now()
 
 	h.softDeleteUser(userID, deletedAt)
 	notifier := run.module.AssignmentNotifier(nil)
@@ -574,7 +575,7 @@ func TestE2E_RestoreWithinTheGracePeriodCancelsTheDELETE(t *testing.T) {
 	run := newLifecycleRun(h)
 	userID := h.provisionUser("grace-restored")
 	remoteID := h.remoteUserID(userID)
-	deletedAt := time.Now().UTC()
+	deletedAt := clock.Now()
 
 	h.softDeleteUser(userID, deletedAt)
 	if _, err := h.adminUsers().RestoreUser(testing_tenant.Default(context.Background()), "actor", userID, deletedAt.Add(24*time.Hour)); err != nil {

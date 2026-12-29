@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -67,7 +68,7 @@ func TestQuarantineRejectsManualSynchronizationWithoutSideEffects(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Quarantine("downstream unavailable", time.Now()); err != nil {
+	if err := conn.Quarantine("downstream unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := connections.Update(ctx, conn, nil); err != nil {
@@ -156,7 +157,7 @@ func TestProvisioningManagementHTTPContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Quarantine("contract quarantine", time.Now().UTC()); err != nil {
+	if err := conn.Quarantine("contract quarantine", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := connections.Update(context.Background(), conn, nil); err != nil {

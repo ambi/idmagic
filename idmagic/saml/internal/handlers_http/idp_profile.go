@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
@@ -27,7 +27,7 @@ func (d Deps) resolveIDPProfile(ctx context.Context, tenantID, profileID string)
 		return nil, errIDPProfileRepositoryUnavailable
 	}
 	if profileID == samldomain.DefaultIDPProfileID {
-		return d.IDPProfileRepo.EnsureDefaultIDPProfile(ctx, tenantID, time.Now().UTC())
+		return d.IDPProfileRepo.EnsureDefaultIDPProfile(ctx, tenantID, clock.Now())
 	}
 	return d.IDPProfileRepo.FindIDPProfileByID(ctx, tenantID, profileID)
 }

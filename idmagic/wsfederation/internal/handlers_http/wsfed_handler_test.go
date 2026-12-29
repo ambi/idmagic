@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
@@ -57,8 +58,8 @@ func devSigner(t *testing.T) *samltoken.Signer {
 	tmpl := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: "test fed signing"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
+		NotBefore:    clock.Now().Add(-time.Hour),
+		NotAfter:     clock.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
@@ -141,7 +142,7 @@ func get(e *echo.Echo, target string) *httptest.ResponseRecorder {
 }
 
 func TestWsFedSignIn_AuthenticatedIssuesPassiveForm(t *testing.T) {
-	e, events, signer := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
+	e, events, signer := newServerWithSigner(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix()})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wctx=ctx-42")
 	if rec.Code != http.StatusOK {
@@ -210,7 +211,7 @@ func idAttributeForAssertion(assertion *etree.Element) string {
 }
 
 func TestWsFedSignIn_DefaultsToSAML11Token(t *testing.T) {
-	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp")
 	if rec.Code != http.StatusOK {
@@ -229,7 +230,7 @@ func TestWsFedSignIn_DefaultsToSAML11Token(t *testing.T) {
 
 func TestWsFedSignIn_StaleSessionWithWfreshRedirectsToLogin(t *testing.T) {
 	// 認証から十分時間が経過したセッションに wfresh=0 を要求すると再認証へ誘導される。
-	staleAuthTime := time.Now().Add(-30 * time.Minute).Unix()
+	staleAuthTime := clock.Now().Add(-30 * time.Minute).Unix()
 	e, _ := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: staleAuthTime, AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wfresh=0")
@@ -242,7 +243,7 @@ func TestWsFedSignIn_StaleSessionWithWfreshRedirectsToLogin(t *testing.T) {
 }
 
 func TestWsFedSignIn_UnsupportedWauthRejected(t *testing.T) {
-	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wauth=urn:federation:authentication:windows")
 	if rec.Code != http.StatusBadRequest {
@@ -317,7 +318,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 	const allowedReply = "https://rp.example/wsfed/alternate"
 
 	t.Run("registered wtrealm with an allowed wreply receives the token", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix()})
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wreply="+url.QueryEscape(allowedReply))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
@@ -336,7 +337,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 	})
 
 	t.Run("unregistered wtrealm receives no token", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix()})
 		// wreply は登録済み RP の許可集合に属する値なので、拒否の理由は wtrealm が未登録であることに限られる。
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:not-registered&wreply="+url.QueryEscape(allowedReply))
 		if rec.Code != http.StatusBadRequest {
@@ -346,7 +347,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 	})
 
 	t.Run("wreply outside the allowed set receives no token", func(t *testing.T) {
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix()})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix()})
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wreply="+url.QueryEscape("https://evil.example/steal"))
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status=%d, want 400 for a wreply outside the allowed set", rec.Code)
@@ -366,7 +367,7 @@ func TestWsFedPassiveSignIn_IssuesOnlyToTheRegisteredRealmAndAllowedReply(t *tes
 //
 //spec:covers WSFED-PASSIVE-OMITTED-PARAMETERS, WSFED-PASSIVE-OMITTED-WREPLY, WSFED-PASSIVE-OMITTED-WCTX, WSFED-PASSIVE-OMITTED-WFRESH: wreply、wctx、wfresh を省いた wsignin1.0 に、最初の許可済みの返信先へ wctx のない自動 POST フォームでトークンを返し、認証から時間の経ったセッションでも再認証へ誘導しない。
 func TestWsFedPassiveSignIn_AcceptsOmittedOptionalParameters(t *testing.T) {
-	staleAuthTime := time.Now().Add(-30 * time.Minute).Unix()
+	staleAuthTime := clock.Now().Add(-30 * time.Minute).Unix()
 	e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: staleAuthTime, AMR: []string{"pwd"}})
 
 	rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp")
@@ -411,7 +412,7 @@ func TestWsFedSilentSignIn_NotProvided(t *testing.T) {
 
 	t.Run("the integrated Windows wauth that would authenticate silently is refused", func(t *testing.T) {
 		// セッションはあるので、拒否の理由は「要求された無音の方式を提供しない」ことに限られる。
-		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}})
+		e, events := newServer(t, &authdomain.AuthenticationContext{UserID: rows.ID("user-1"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}})
 		rec := get(e, "/wsfed?wa=wsignin1.0&wtrealm=urn:idmagic:demo-rp&wauth=urn:federation:authentication:windows")
 		if rec.Code != http.StatusBadRequest {
 			t.Fatalf("status=%d, want 400: the silent integrated-Windows method is not provided", rec.Code)
@@ -502,7 +503,7 @@ func TestTrustMEX_Published(t *testing.T) {
 
 func TestWsTrustUsernameMixed_IssuesRSTR(t *testing.T) {
 	e, events := newServer(t, nil)
-	rec := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:issue-1", "urn:idmagic:demo-rp"))
+	rec := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:issue-1", "urn:idmagic:demo-rp"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -524,7 +525,7 @@ func TestWsTrustUsernameMixed_IssuesRSTR(t *testing.T) {
 
 func TestWsTrustUsernameMixed_RejectsUnknownAppliesTo(t *testing.T) {
 	e, events := newServer(t, nil)
-	rec := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:issue-2", "urn:unknown"))
+	rec := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:issue-2", "urn:unknown"))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status=%d, want 400 body=%s", rec.Code, rec.Body.String())
 	}
@@ -535,7 +536,7 @@ func TestWsTrustUsernameMixed_RejectsUnknownAppliesTo(t *testing.T) {
 
 func TestWsTrustUsernameMixed_RejectsExpiredTimestamp(t *testing.T) {
 	e, _ := newServer(t, nil)
-	expired := time.Now().UTC().Add(-10 * time.Minute)
+	expired := clock.Now().Add(-10 * time.Minute)
 	if rec := postWsTrustSOAP(e, wsTrustRST(expired, "urn:uuid:expired", "urn:idmagic:demo-rp")); rec.Code != http.StatusBadRequest {
 		t.Fatalf("expired status=%d, want 400", rec.Code)
 	}
@@ -580,7 +581,7 @@ func assertNoWsTrustTokenIssued(t *testing.T, rec *httptest.ResponseRecorder, ev
 //spec:covers WSTRUST13-ISSUE-BEARER: Issue 要求に対して Bearer の SAML assertion を RSTR で返すことを固定する。
 func TestWsTrustIssueBearer_ReturnsABearerSAMLAssertionInTheRSTR(t *testing.T) {
 	e, events := newServer(t, nil)
-	rec := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:issue-bearer", "urn:idmagic:demo-rp"))
+	rec := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:issue-bearer", "urn:idmagic:demo-rp"))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -622,7 +623,7 @@ func TestWsTrustIssueBearer_ReturnsABearerSAMLAssertionInTheRSTR(t *testing.T) {
 func TestWsTrustUsernameTokenPassword_AuthenticatesTheSuppliedCredential(t *testing.T) {
 	t.Run("the registered username and password are authenticated", func(t *testing.T) {
 		e, events := newServer(t, nil)
-		rec := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:password-ok", "urn:idmagic:demo-rp"))
+		rec := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:password-ok", "urn:idmagic:demo-rp"))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -634,7 +635,7 @@ func TestWsTrustUsernameTokenPassword_AuthenticatesTheSuppliedCredential(t *test
 	t.Run("a wrong password receives no token", func(t *testing.T) {
 		e, events := newServer(t, nil)
 		body := strings.Replace(
-			wsTrustRST(time.Now().UTC(), "urn:uuid:password-wrong", "urn:idmagic:demo-rp"),
+			wsTrustRST(clock.Now(), "urn:uuid:password-wrong", "urn:idmagic:demo-rp"),
 			"<o:Password>correct-password</o:Password>",
 			"<o:Password>wrong-password</o:Password>",
 			1,
@@ -652,7 +653,7 @@ func TestWsTrustUsernameTokenPassword_AuthenticatesTheSuppliedCredential(t *test
 	t.Run("an unknown username receives no token", func(t *testing.T) {
 		e, events := newServer(t, nil)
 		body := strings.Replace(
-			wsTrustRST(time.Now().UTC(), "urn:uuid:username-unknown", "urn:idmagic:demo-rp"),
+			wsTrustRST(clock.Now(), "urn:uuid:username-unknown", "urn:idmagic:demo-rp"),
 			"<o:Username>alice</o:Username>",
 			"<o:Username>mallory</o:Username>",
 			1,
@@ -678,7 +679,7 @@ func TestWsTrustAddressing_ValidatesMessageIDToAndAction(t *testing.T) {
 
 	t.Run("the unmodified request is accepted", func(t *testing.T) {
 		e, _ := newServer(t, nil)
-		rec := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:addressing-baseline", "urn:idmagic:demo-rp"))
+		rec := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:addressing-baseline", "urn:idmagic:demo-rp"))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("baseline status=%d body=%s", rec.Code, rec.Body.String())
 		}
@@ -686,13 +687,13 @@ func TestWsTrustAddressing_ValidatesMessageIDToAndAction(t *testing.T) {
 
 	t.Run("a replayed MessageID receives no second token", func(t *testing.T) {
 		e, events := newServer(t, nil)
-		first := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:addressing-replay", "urn:idmagic:demo-rp"))
+		first := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:addressing-replay", "urn:idmagic:demo-rp"))
 		if first.Code != http.StatusOK {
 			t.Fatalf("first status=%d body=%s", first.Code, first.Body.String())
 		}
 		issued := countEvents(*events, "WsTrustTokenIssued")
 		// MessageID 以外はすべて新しく有効な要求。通らない理由は MessageID の再利用に限られる。
-		second := postWsTrustSOAP(e, wsTrustRST(time.Now().UTC(), "urn:uuid:addressing-replay", "urn:idmagic:demo-rp"))
+		second := postWsTrustSOAP(e, wsTrustRST(clock.Now(), "urn:uuid:addressing-replay", "urn:idmagic:demo-rp"))
 		if second.Code != http.StatusBadRequest {
 			t.Fatalf("replay status=%d, want 400", second.Code)
 		}
@@ -702,7 +703,7 @@ func TestWsTrustAddressing_ValidatesMessageIDToAndAction(t *testing.T) {
 	t.Run("a To outside the active STS endpoint receives no token", func(t *testing.T) {
 		e, events := newServer(t, nil)
 		body := strings.Replace(
-			wsTrustRST(time.Now().UTC(), "urn:uuid:addressing-to", "urn:idmagic:demo-rp"),
+			wsTrustRST(clock.Now(), "urn:uuid:addressing-to", "urn:idmagic:demo-rp"),
 			"<a:To>"+validTo+"</a:To>",
 			"<a:To>https://evil.example/trust/usernamemixed</a:To>",
 			1,
@@ -718,7 +719,7 @@ func TestWsTrustAddressing_ValidatesMessageIDToAndAction(t *testing.T) {
 		e, events := newServer(t, nil)
 		// RequestType は Issue のまま残す。崩すのは WS-Addressing の Action だけ。
 		body := strings.Replace(
-			wsTrustRST(time.Now().UTC(), "urn:uuid:addressing-action", "urn:idmagic:demo-rp"),
+			wsTrustRST(clock.Now(), "urn:uuid:addressing-action", "urn:idmagic:demo-rp"),
 			"<a:Action>"+wstrust.ActionIssue+"</a:Action>",
 			"<a:Action>http://docs.oasis-open.org/ws-sx/ws-trust/200512/Renew</a:Action>",
 			1,
@@ -746,7 +747,7 @@ func TestWsTrustWindowsTransport_NotProvided(t *testing.T) {
 		"/realms/default/trust/13/kerberosmixed",
 		"/realms/default/trust/windowstransport",
 	} {
-		rec := postWsTrustSOAPTo(e, path, wsTrustRST(time.Now().UTC(), "urn:uuid:windows-"+path, "urn:idmagic:demo-rp"))
+		rec := postWsTrustSOAPTo(e, path, wsTrustRST(clock.Now(), "urn:uuid:windows-"+path, "urn:idmagic:demo-rp"))
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("%s status=%d, want 404: no active Windows/Kerberos endpoint is provided", path, rec.Code)
 		}
@@ -771,7 +772,7 @@ func TestWsTrustWindowsTransport_NotProvided(t *testing.T) {
 func TestWsTrustUsernameMixed_RejectsNonBearerKeyType(t *testing.T) {
 	e, _ := newServer(t, nil)
 	body := strings.Replace(
-		wsTrustRST(time.Now().UTC(), "urn:uuid:public-key", "urn:idmagic:demo-rp"),
+		wsTrustRST(clock.Now(), "urn:uuid:public-key", "urn:idmagic:demo-rp"),
 		"<wsp:AppliesTo>",
 		"<t:KeyType>http://docs.oasis-open.org/ws-sx/ws-trust/200512/PublicKey</t:KeyType><wsp:AppliesTo>",
 		1,

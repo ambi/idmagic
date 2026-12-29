@@ -6,13 +6,13 @@ import (
 	"crypto/subtle"
 	"net/http"
 	"strings"
-	"time"
 
 	claimports "github.com/ambi/idmagic/idmagic/claimmapping/ports"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	certificatesMTLS "github.com/ambi/idmagic/idmagic/shared/security/certificates_mtls"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -49,7 +49,7 @@ func (d Deps) handleUserInfo(c *echo.Context) error {
 		return writeUserInfoError(c, tokenusecases.NewOAuthError("invalid_token", "The token is invalid."))
 	}
 	if d.AccessTokenDenylist != nil && intro.JTI != "" {
-		revoked, err := d.AccessTokenDenylist.IsRevoked(c.Request().Context(), intro.JTI, time.Now().UTC())
+		revoked, err := d.AccessTokenDenylist.IsRevoked(c.Request().Context(), intro.JTI, clock.Now())
 		if err != nil {
 			return writeUserInfoError(c, err)
 		}
@@ -76,7 +76,7 @@ func (d Deps) handleUserInfo(c *echo.Context) error {
 			r, err := tokensJOSE.VerifyDPoPForResource(
 				c.Request().Context(), dpopHeader,
 				c.Request().Method, support.RequestHTU(c, d.Issuer), token,
-				d.DpopReplayStore, time.Now().UTC(),
+				d.DpopReplayStore, clock.Now(),
 			)
 			if err != nil || r == nil || subtle.ConstantTimeCompare(
 				[]byte(r.JKT), []byte(intro.SenderConstraint.JKT),

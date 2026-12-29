@@ -8,6 +8,7 @@ import (
 	"time"
 
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	scimdomain "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/domain"
 )
 
@@ -36,7 +37,7 @@ func (u *Usecases) CreateGroup(ctx context.Context, tenantID string, body map[st
 	}
 	scimID := hex.EncodeToString(scimIDBytes)
 
-	now := time.Now()
+	now := clock.Now()
 	group := &groupdomain.Group{
 		TenantID:  tenantID,
 		Name:      w.DisplayName,
@@ -170,9 +171,9 @@ func (u *Usecases) resolveMemberUserIDs(ctx context.Context, tenantID string, sc
 func (u *Usecases) addMembers(ctx context.Context, tenantID, groupID string, userIDs []string) error {
 	added := make([]string, 0, len(userIDs))
 	for _, userID := range userIDs {
-		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, userID, true, time.Now()); err != nil {
+		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, userID, true, clock.Now()); err != nil {
 			for _, a := range added {
-				_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, a, false, time.Now())
+				_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, a, false, clock.Now())
 			}
 			return err
 		}
@@ -192,9 +193,9 @@ func (u *Usecases) replaceMembers(ctx context.Context, tenantID, groupID string,
 
 	removed := make([]string, 0, len(existing))
 	for _, m := range existing {
-		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, m.UserID, false, time.Now()); err != nil {
+		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, m.UserID, false, clock.Now()); err != nil {
 			for _, r := range removed {
-				_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, r, true, time.Now())
+				_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, r, true, clock.Now())
 			}
 			return err
 		}
@@ -203,7 +204,7 @@ func (u *Usecases) replaceMembers(ctx context.Context, tenantID, groupID string,
 
 	if err := u.addMembers(ctx, tenantID, groupID, newUserIDs); err != nil {
 		for _, r := range removed {
-			_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, r, true, time.Now())
+			_, _ = u.Writes.SetGroupMembership(ctx, tenantID, groupID, r, true, clock.Now())
 		}
 		return err
 	}
@@ -240,7 +241,7 @@ func (u *Usecases) removeMemberScimIDs(ctx context.Context, tenantID, groupID st
 		if userRef == nil {
 			continue
 		}
-		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, userRef.UserID, false, time.Now()); err != nil {
+		if _, err := u.Writes.SetGroupMembership(ctx, tenantID, groupID, userRef.UserID, false, clock.Now()); err != nil {
 			return err
 		}
 	}
@@ -290,7 +291,7 @@ func (u *Usecases) UpdateGroup(ctx context.Context, tenantID, scimID string, bod
 	}
 
 	group.Name = w.DisplayName
-	group.UpdatedAt = time.Now()
+	group.UpdatedAt = clock.Now()
 	group, err = u.Writes.UpdateGroup(ctx, group)
 	if err != nil {
 		return nil, err
@@ -350,7 +351,7 @@ func (u *Usecases) PatchGroup(ctx context.Context, tenantID, scimID string, body
 		}
 	}
 
-	group.UpdatedAt = time.Now()
+	group.UpdatedAt = clock.Now()
 	group, err = u.Writes.UpdateGroup(ctx, group)
 	if err != nil {
 		return nil, err
@@ -404,7 +405,7 @@ func (u *Usecases) DeleteGroup(ctx context.Context, tenantID, scimID string) err
 		return ErrNotFound
 	}
 
-	if err := u.Writes.DeleteGroup(ctx, tenantID, ref.GroupID, time.Now()); err != nil {
+	if err := u.Writes.DeleteGroup(ctx, tenantID, ref.GroupID, clock.Now()); err != nil {
 		return err
 	}
 	return u.ScimRepo.DeleteGroupRef(ctx, tenantID, scimID)

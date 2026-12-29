@@ -11,6 +11,7 @@ import (
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsusecases "github.com/ambi/idmagic/idmagic/jobs/internal/usecases"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/labstack/echo/v5"
@@ -226,7 +227,7 @@ func (d Deps) cancelJob(c *echo.Context, r cancelJobResponses, scope jobsusecase
 		return r.Status404(c, problemJobNotFound)
 	}
 	job, err := jobsusecases.CancelJobForAdmin(c.Request().Context(), d.adminDeps(),
-		c.Param("job_id"), scope, time.Now().UTC())
+		c.Param("job_id"), scope, clock.Now())
 	switch {
 	case errors.Is(err, jobsports.ErrJobNotFound):
 		return r.Status404(c, problemJobNotFound)

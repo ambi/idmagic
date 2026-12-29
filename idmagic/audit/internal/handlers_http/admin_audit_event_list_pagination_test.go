@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -37,7 +38,7 @@ func newAuditAdminPaginationServer(t *testing.T, events []*auditports.AuditEvent
 		}
 	}
 	resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-		UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+		UserID: actor.ID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"},
 	}}
 	return newAuditServer(auditServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
@@ -59,7 +60,7 @@ func decodeAuditEventListBody(t *testing.T, body []byte) []map[string]any {
 
 //spec:covers EX-AUDIT-004-01: 先頭ページの応答は絞り込みに一致する正確な総件数・総ページ数・現在のページ・ページサイズを返し、Link ヘッダーに rel="next" のカーソルを含むことを固定する。
 func TestAdminAuditEventListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "TypeA", "admin", base),
 		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
@@ -82,7 +83,7 @@ func TestAdminAuditEventListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminAuditEventListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	events := []*auditports.AuditEventRecord{
-		auditEvent(acmeID, "TypeA", "admin", time.Now().UTC()),
+		auditEvent(acmeID, "TypeA", "admin", clock.Now()),
 	}
 	e := newAuditAdminPaginationServer(t, events)
 
@@ -97,7 +98,7 @@ func TestAdminAuditEventListOmitsLinkHeaderOnLastPage(t *testing.T) {
 
 //spec:covers EX-AUDIT-004-01: 取得済みのカーソルで次ページを取得すると、直前のページと重複や欠落なく後続のイベントが返ることを固定する。
 func TestAdminAuditEventListNextPageContinuesWithoutOverlap(t *testing.T) {
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "TypeA", "admin", base),
 		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
@@ -153,7 +154,7 @@ func TestAdminAuditEventListRejectsCursorFromAnotherTenant(t *testing.T) {
 	// (cursor/limit を除いた残りの query をそのまま hash にするため)。
 	foreignCursor, err := codec.Encode(support.Cursor{
 		TenantID: "some-other-tenant", QueryHash: "",
-		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)
@@ -166,7 +167,7 @@ func TestAdminAuditEventListRejectsCursorFromAnotherTenant(t *testing.T) {
 
 //spec:covers EX-AUDIT-004-06: 改ざんされたカーソルは署名検証で InvalidRequestError として拒否されることを固定する。
 func TestAdminAuditEventListRejectsTamperedCursor(t *testing.T) {
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "TypeA", "admin", base),
 		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
@@ -216,7 +217,7 @@ func TestAdminAuditEventListRejectsExpiredLegacyCursor(t *testing.T) {
 	// auditEventQueryHash はフィルタ無しのリクエスト (?limit=... のみ) では空文字列になる。
 	expired, err := codec.Encode(support.Cursor{
 		TenantID: acmeID, QueryHash: "",
-		After: "zzz", ExpiresAt: time.Now().Add(-time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(-time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode expired cursor: %v", err)
@@ -229,7 +230,7 @@ func TestAdminAuditEventListRejectsExpiredLegacyCursor(t *testing.T) {
 
 //spec:covers EX-AUDIT-004-02: 絞り込みに一致するイベントが 0 件のとき、空の一覧と総件数・総ページ数・現在ページとして 0/0/0 を返し、first/prev/next/last のいずれの Link も返さないことを固定する。
 func TestAdminAuditEventListReturnsEmptyPageWhenFilterMatchesNothing(t *testing.T) {
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "TypeA", "admin", base),
 		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
@@ -274,11 +275,11 @@ func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = userRepo.Save(context.Background(), actor)
 	store := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
-	if err := store.Append(t.Context(), auditEvent(acmeID, "TypeA", "admin", time.Now().UTC())); err != nil {
+	if err := store.Append(t.Context(), auditEvent(acmeID, "TypeA", "admin", clock.Now())); err != nil {
 		t.Fatalf("append: %v", err)
 	}
 	resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-		UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+		UserID: actor.ID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"},
 	}}
 	e := newAuditServer(auditServer{
 		PaginationCodec: support.NewCursorCodec([]byte("test-pagination-secret")),
@@ -294,7 +295,7 @@ func TestAdminAuditEventListFailsClosedWhenCountFails(t *testing.T) {
 
 //spec:covers EX-AUDIT-004-05: category や filter などを変更した状態で、元の絞り込み条件で発行されたカーソルを送ると InvalidRequestError で拒否され、先頭ページからの検索し直しを促すことを固定する。
 func TestAdminAuditEventListRejectsCursorWhenFilterChanges(t *testing.T) {
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "TypeA", "admin", base),
 		auditEvent(acmeID, "TypeB", "admin", base.Add(time.Minute)),
@@ -333,7 +334,7 @@ func linkPath(header, rel string) string {
 //
 //spec:covers EX-AUDIT-004-01: rel="prev" のカーソルで前ページへ戻ると正規の時系列降順で返り、rel="last" の終端カーソルは端数を含む最終ページを返し、rel="first" のカーソルを含まない URL は正規の先頭ページを返すことを固定する。
 func TestAdminAuditEventListFollowsPrevLastAndFirstLinks(t *testing.T) {
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := make([]*auditports.AuditEventRecord, 5)
 	for i := range events {
 		events[i] = auditEvent(acmeID, "Type"+string(rune('A'+i)), "admin", base.Add(time.Duration(i)*time.Minute))

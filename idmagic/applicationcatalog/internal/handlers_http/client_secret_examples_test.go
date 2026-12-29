@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -54,7 +55,7 @@ func newSecretExampleFixtureWithQuota(t *testing.T, quota tenantports.QuotaRepos
 
 func newSecretExampleFixtureWithPolicy(t *testing.T, quota tenantports.QuotaRepository, policies signinpolicy.Module) *secretExampleFixture {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	users := idmModule(t).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",

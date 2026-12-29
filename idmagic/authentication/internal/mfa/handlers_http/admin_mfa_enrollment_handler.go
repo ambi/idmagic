@@ -7,6 +7,7 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -44,7 +45,7 @@ func HandleIssueMfaEnrollmentBypass(d httpdeps.Deps, c *echo.Context) error {
 		}
 		bypass, err := mfausecases.IssueMfaEnrollmentBypass(
 			c.Request().Context(), mfaEnrollmentDeps(d), actor.ID, c.Param("sub"),
-			time.Duration(input.ExpiresInSeconds)*time.Second, time.Now().UTC(),
+			time.Duration(input.ExpiresInSeconds)*time.Second, clock.Now(),
 		)
 		if body, ok := bypassConflict(err); ok {
 			return r.Status409(c, body)
@@ -67,7 +68,7 @@ func HandleRevokeMfaEnrollmentBypass(d httpdeps.Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	if err := mfausecases.RevokeMfaEnrollmentBypass(c.Request().Context(), mfaEnrollmentDeps(d), actor.ID, c.Param("sub"), time.Now().UTC()); err != nil {
+	if err := mfausecases.RevokeMfaEnrollmentBypass(c.Request().Context(), mfaEnrollmentDeps(d), actor.ID, c.Param("sub"), clock.Now()); err != nil {
 		return err
 	}
 	c.Response().Header().Set("Cache-Control", "no-store")

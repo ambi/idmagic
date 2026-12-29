@@ -17,6 +17,7 @@ import (
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 )
 
 //spec:covers REQ-OAUTH2-028, REQ-OAUTH2-014, REQ-OAUTH2-030, RFC7523-CLIENT-ASSERTION: 事前登録した通常のクライアントは CIMD も Poppy 設定も使わず PS384 で認証できる。
@@ -24,7 +25,7 @@ import (
 func TestRegisteredClientAuthenticatesWithPS384(t *testing.T) {
 	s := newOAuthStack(t, withApiTokens(), withAuthorizationCodeFlow(), withTokenIssuance())
 	clientID, key := registerPS384Client(t, s)
-	now := time.Now().UTC()
+	now := clock.Now()
 	header, err := json.Marshal(map[string]any{"alg": "PS384", "kid": "setup-key"})
 	if err != nil {
 		t.Fatal(err)

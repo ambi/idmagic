@@ -8,6 +8,7 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 
 	"github.com/labstack/echo/v5"
@@ -36,7 +37,7 @@ func HandleGenerateRecoveryCodes(d httpdeps.Deps, c *echo.Context) error {
 	if d.RecoveryCodeRepo == nil {
 		return r.Status503(c, problemRecoveryUnavailable)
 	}
-	result, err := recoveryusecases.GenerateRecoveryCodes(c.Request().Context(), recoveryCodesDeps(d), sub, time.Now().UTC())
+	result, err := recoveryusecases.GenerateRecoveryCodes(c.Request().Context(), recoveryCodesDeps(d), sub, clock.Now())
 	if err != nil {
 		return err
 	}
@@ -57,7 +58,7 @@ func HandleRevokeRecoveryCodes(d httpdeps.Deps, c *echo.Context) error {
 	if d.RecoveryCodeRepo == nil {
 		return r.Status503(c, problemRecoveryUnavailable)
 	}
-	if err := recoveryusecases.RevokeRecoveryCodes(c.Request().Context(), recoveryCodesDeps(d), sub, time.Now().UTC()); err != nil {
+	if err := recoveryusecases.RevokeRecoveryCodes(c.Request().Context(), recoveryCodesDeps(d), sub, clock.Now()); err != nil {
 		return err
 	}
 	return r.Status204(c, contract.NoContent())

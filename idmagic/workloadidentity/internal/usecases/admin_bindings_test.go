@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -23,7 +23,7 @@ func newAdminBindingDeps(t *testing.T) workloadusecases.AdminAgentWorkloadBindin
 	// 各テナントに置く Agent の所有者の利用者を先に置く。
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	for _, tenant := range []string{rows.ID("tenant-a"), rows.ID("tenant-b")} {
-		if err := users.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + tenant), TenantID: tenant, PreferredUsername: "owner-" + tenant, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+		if err := users.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + tenant), TenantID: tenant, PreferredUsername: "owner-" + tenant, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -43,7 +43,7 @@ func seedActiveAgent(ctx context.Context, t *testing.T, repo agentports.AgentRep
 	agent := &agentdomain.Agent{
 		ID: id, TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: rows.ID("owner-" + tenantID), Status: idmdomain.AgentStatusActive,
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}
 	if err := repo.Save(ctx, agent); err != nil {
 		t.Fatal(err)
@@ -54,7 +54,7 @@ func seedActiveAgent(ctx context.Context, t *testing.T, repo agentports.AgentRep
 func TestCreateAgentWorkloadBinding(t *testing.T) {
 	deps := newAdminBindingDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
@@ -121,7 +121,7 @@ func TestCreateAgentWorkloadBinding(t *testing.T) {
 func TestAgentWorkloadBindingDisableEnableDeleteLifecycle(t *testing.T) {
 	deps := newAdminBindingDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)

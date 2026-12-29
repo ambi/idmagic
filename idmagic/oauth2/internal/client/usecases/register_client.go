@@ -16,6 +16,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -37,7 +38,7 @@ type RegisterClientDeps struct {
 
 func RegisterClient(ctx context.Context, deps RegisterClientDeps, in RegisterClientInput, now time.Time) (*RegisterClientResult, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if in.ClientType == "" {
 		in.ClientType = spec.ClientConfidential

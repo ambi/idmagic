@@ -19,6 +19,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -118,7 +119,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 			return s.rejected(in.TenantID, in.Request.Issuer, err.Error(), nil), nil
 		}
 	}
-	validated, err := samldomain.ValidateSignIn(in.Request, *sp, in.ExpectedDestination, time.Now().UTC())
+	validated, err := samldomain.ValidateSignIn(in.Request, *sp, in.ExpectedDestination, clock.Now())
 	if err != nil {
 		return s.rejected(in.TenantID, in.Request.Issuer, err.Error(), nil), nil
 	}
@@ -126,11 +127,11 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 	authn := in.Authn
 	if authn == nil || authn.UserID == "" || authn.AuthenticationPending {
 		if in.Request.IsPassive && in.Request.ID != "" {
-			return SignInOutcome{Kind: SignInProtocolError, SP: *sp, Validated: validated, Now: time.Now().UTC(), ProtocolStatus: "urn:oasis:names:tc:SAML:2.0:status:NoPassive"}, nil
+			return SignInOutcome{Kind: SignInProtocolError, SP: *sp, Validated: validated, Now: clock.Now(), ProtocolStatus: "urn:oasis:names:tc:SAML:2.0:status:NoPassive"}, nil
 		}
 		return SignInOutcome{Kind: SignInNeedLogin}, nil
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if samldomain.RequiresFreshAuth(in.Request.ForceAuthn, time.Unix(authn.AuthTime, 0).UTC(), now) {
 		return SignInOutcome{Kind: SignInNeedLogin}, nil
 	}
@@ -202,7 +203,7 @@ func (s SignInService) rejected(tenantID, entityID, reason string, cause error) 
 	if cause != nil {
 		msg = reason + ": " + cause.Error()
 	}
-	s.emit(&samldomain.SamlSignInRejected{At: time.Now().UTC(), TenantID: tenantID, EntityID: entityID, Reason: msg})
+	s.emit(&samldomain.SamlSignInRejected{At: clock.Now(), TenantID: tenantID, EntityID: entityID, Reason: msg})
 	return SignInOutcome{Kind: SignInRejected, Message: reason}
 }
 

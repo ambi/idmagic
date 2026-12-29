@@ -3,6 +3,7 @@ package usecases
 import (
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -14,7 +15,7 @@ func emit(sink func(spec.DomainEvent), event spec.DomainEvent) {
 
 func adminNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

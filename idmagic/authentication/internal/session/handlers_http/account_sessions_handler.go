@@ -11,6 +11,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -76,7 +77,7 @@ func HandleListAccountSessions(d httpdeps.Deps, c *echo.Context) error {
 	if err != nil {
 		return contract.RefuseAccount(c, err, contract.ListMySessions{})
 	}
-	views, err := sessionusecases.ListSessions(c.Request().Context(), sessionStore(d), sub, sessionID, time.Now().UTC())
+	views, err := sessionusecases.ListSessions(c.Request().Context(), sessionStore(d), sub, sessionID, clock.Now())
 	if err != nil {
 		return err
 	}
@@ -98,7 +99,7 @@ func HandleRevokeAccountSession(d httpdeps.Deps, c *echo.Context) error {
 	}
 	targetSessionID := c.Param("id")
 	err = sessionusecases.RevokeOwnSession(
-		c.Request().Context(), accountSessionDeps(d), sub, targetSessionID, time.Now().UTC(),
+		c.Request().Context(), accountSessionDeps(d), sub, targetSessionID, clock.Now(),
 	)
 	switch {
 	case errors.Is(err, sessionusecases.ErrSessionNotFound):
@@ -138,7 +139,7 @@ func HandleAdminListSessions(d httpdeps.Deps, c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	views, err := sessionusecases.AdminListSessions(c.Request().Context(), sessionStore(d), c.Param("sub"), time.Now().UTC())
+	views, err := sessionusecases.AdminListSessions(c.Request().Context(), sessionStore(d), c.Param("sub"), clock.Now())
 	if err != nil {
 		return err
 	}
@@ -163,7 +164,7 @@ func HandleAdminRevokeSession(d httpdeps.Deps, c *echo.Context) error {
 	targetUserID := c.Param("sub")
 	targetSessionID := c.Param("id")
 	err = sessionusecases.AdminRevokeSession(
-		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, targetSessionID, time.Now().UTC(),
+		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, targetSessionID, clock.Now(),
 	)
 	switch {
 	case errors.Is(err, sessionusecases.ErrSessionNotFound):
@@ -191,7 +192,7 @@ func HandleAdminRevokeAllSessions(d httpdeps.Deps, c *echo.Context) error {
 	}
 	targetUserID := c.Param("sub")
 	revokedIDs, err := sessionusecases.AdminRevokeUserSessions(
-		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, time.Now().UTC(),
+		c.Request().Context(), accountSessionDeps(d), actor.ID, targetUserID, clock.Now(),
 	)
 	if err != nil {
 		return err
@@ -215,7 +216,7 @@ func HandleRevokeOtherAccountSessions(d httpdeps.Deps, c *echo.Context) error {
 		return httpdeps.RefuseWithoutStepUp(c, err, contract.RevokeMyOtherSessions{})
 	}
 	revokedIDs, err := sessionusecases.RevokeOtherSessions(
-		c.Request().Context(), accountSessionDeps(d), sub, sessionID, time.Now().UTC(),
+		c.Request().Context(), accountSessionDeps(d), sub, sessionID, clock.Now(),
 	)
 	if err != nil {
 		return err

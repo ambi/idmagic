@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -50,7 +50,7 @@ func TestExecuteTask_QuarantineStopsEveryOperationBeforeClient(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := conn.Quarantine("unavailable", time.Now()); err != nil {
+			if err := conn.Quarantine("unavailable", clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 			if err := connections.Update(ctx, conn, nil); err != nil {
@@ -61,7 +61,7 @@ func TestExecuteTask_QuarantineStopsEveryOperationBeforeClient(t *testing.T) {
 				built = true
 				return &fakeTargetClient{}, nil
 			}
-			event, execErr := provisioningusecases.ExecuteTask(ctx, deps, testTenantID, task.ID, time.Now())
+			event, execErr := provisioningusecases.ExecuteTask(ctx, deps, testTenantID, task.ID, clock.Now())
 			stored, err := tasks.Find(ctx, testTenantID, task.ID)
 			if err != nil || execErr == nil || event != nil || built || stored.Status != provisioningdomain.TaskInFlight {
 				t.Fatalf("event=%v error=%v built=%v task=%+v read=%v; want stopped before client construction", event, execErr, built, stored, err)
@@ -75,7 +75,7 @@ func TestManualSynchronization_QuarantineCreatesNothing(t *testing.T) {
 	ctx := t.Context()
 	deps, connections, tasks := newAdminDeps(t)
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
-	if err := conn.Quarantine("unavailable", time.Now()); err != nil {
+	if err := conn.Quarantine("unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := connections.Register(ctx, conn, "secret"); err != nil {
@@ -85,10 +85,10 @@ func TestManualSynchronization_QuarantineCreatesNothing(t *testing.T) {
 	deps.Emit = recorder.emit
 	repository := &quarantineTaskRepository{ProvisioningTaskRepository: tasks}
 	deps.TaskRepo = repository
-	if _, err := provisioningusecases.StartFullResync(ctx, deps, testTenantID, rows.ID("app-1"), time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
+	if _, err := provisioningusecases.StartFullResync(ctx, deps, testTenantID, rows.ID("app-1"), clock.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
 		t.Fatalf("resync error=%v; want quarantine before reading subjects", err)
 	}
-	if _, err := provisioningusecases.ProvisionOnDemand(ctx, deps, testTenantID, rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
+	if _, err := provisioningusecases.ProvisionOnDemand(ctx, deps, testTenantID, rows.ID("app-1"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), clock.Now()); !errors.Is(err, provisioningusecases.ErrConnectionQuarantined) {
 		t.Fatalf("on-demand error=%v; want quarantine", err)
 	}
 	stored, err := tasks.ListByConnection(ctx, testTenantID, rows.ID("app-1"), nil, 10)
@@ -107,7 +107,7 @@ func TestProvisioningTaskHandler_QuarantineSaveFailureIsReturned(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := conn.Quarantine("unavailable", time.Now()); err != nil {
+	if err := conn.Quarantine("unavailable", clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := connections.Update(ctx, conn, nil); err != nil {

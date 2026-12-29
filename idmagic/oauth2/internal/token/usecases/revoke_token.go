@@ -7,6 +7,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -25,7 +26,7 @@ type ManagedTokenRevoker interface {
 
 func RevokeToken(ctx context.Context, deps RevokeDeps, clientID, token string, now time.Time) error {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	hash := oauthdomain.HashRefreshToken(token)
 	rec, err := deps.RefreshStore.FindByHash(ctx, hash)
@@ -68,7 +69,7 @@ func (r SessionTokenRevoker) RevokeTokensBySid(ctx context.Context, sid string) 
 	if r.RefreshStore == nil {
 		return nil
 	}
-	return RevokeTokensBySid(ctx, RevokeDeps{RefreshStore: r.RefreshStore}, sid, time.Now().UTC())
+	return RevokeTokensBySid(ctx, RevokeDeps{RefreshStore: r.RefreshStore}, sid, clock.Now())
 }
 
 func revokeAccessToken(

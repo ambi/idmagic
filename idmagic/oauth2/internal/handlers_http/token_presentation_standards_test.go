@@ -35,6 +35,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -345,8 +346,8 @@ func tpClientCertificate(t *testing.T, commonName string) (header, thumbprint st
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: commonName},
-		NotBefore:    time.Now().Add(-time.Minute),
-		NotAfter:     time.Now().Add(time.Hour),
+		NotBefore:    clock.Now().Add(-time.Minute),
+		NotAfter:     clock.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -932,7 +933,7 @@ func TestSenderConstraintIsRecordedInCnfAndCheckedAtTheResource(t *testing.T) {
 	fixture := newTokenPresentationFixture(t)
 	key, jwk, jkt := tpDPoPKey(t)
 	certificate, thumbprint := tpClientCertificate(t, "token-presentation-mtls-client")
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	// 1. 制約なし。cnf を持たず、ヘッダーだけで通る。
 	plain := fixture.userToken(t, "openid profile")
@@ -1122,7 +1123,7 @@ func TestDPoPProofElementsAreVerifiedAtTheTokenEndpointAndTheProtectedResource(t
 	fixture := newTokenPresentationFixture(t)
 	key, jwk, jkt := tpDPoPKey(t)
 	otherKey, _, _ := tpDPoPKey(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	clientCredentials := url.Values{
 		"grant_type": {"client_credentials"}, "scope": {"read"},
@@ -1253,7 +1254,7 @@ func TestDPoPHTUIsComparedWithoutNormalization(t *testing.T) {
 	present := func(t *testing.T, htu string) (int, string) {
 		t.Helper()
 		proof := tpDPoPProof(t, key, jwk, tpDPoPProofInput{
-			htm: http.MethodPost, htu: htu, jti: "htu-" + t.Name(), iat: time.Now().UTC(),
+			htm: http.MethodPost, htu: htu, jti: "htu-" + t.Name(), iat: clock.Now(),
 		})
 		return fixture.postToken(t, url.Values{"grant_type": {"client_credentials"}, "scope": {"read"}},
 			func(request *http.Request) {
@@ -1300,7 +1301,7 @@ func TestDPoPProofWithoutNonceIsAcceptedAndNoNonceIsIssued(t *testing.T) {
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.SetBasicAuth(tpClientID, tpClientSecret)
 	request.Header.Set("DPoP", tpDPoPProof(t, key, jwk, tpDPoPProofInput{
-		htm: http.MethodPost, htu: tpHTU(tpTokenPath), jti: "without-nonce", iat: time.Now().UTC(),
+		htm: http.MethodPost, htu: tpHTU(tpTokenPath), jti: "without-nonce", iat: clock.Now(),
 	}))
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {

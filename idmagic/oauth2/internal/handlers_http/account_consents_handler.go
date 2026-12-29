@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	consentusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -43,7 +44,7 @@ func (d Deps) handleListMyConsents(c *echo.Context) error {
 		return contract.RefuseAccount(c, err, r)
 	}
 	ctx := c.Request().Context()
-	consents, err := d.accountConsents().ListGranted(ctx, sub, time.Now().UTC())
+	consents, err := d.accountConsents().ListGranted(ctx, sub, clock.Now())
 	if err != nil {
 		return err
 	}
@@ -69,7 +70,7 @@ func (d Deps) handleRevokeMyConsent(c *echo.Context) error {
 		return contract.RefuseAccount(c, err, r)
 	}
 	// 操作者も対象も自分の sub に固定する。URL の client_id 以外は信用しない。
-	err = d.accountConsents().Revoke(c.Request().Context(), sub, support.PathParam(c, "client_id"), time.Now().UTC())
+	err = d.accountConsents().Revoke(c.Request().Context(), sub, support.PathParam(c, "client_id"), clock.Now())
 	if body, ok := consentMissing(err); ok {
 		return r.Status404(c, body)
 	}

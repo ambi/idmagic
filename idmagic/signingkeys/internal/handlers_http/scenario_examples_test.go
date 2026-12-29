@@ -23,6 +23,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -48,7 +49,7 @@ type sessionClient struct {
 
 func signedInAdmin(t *testing.T, s *exampleStack) sessionClient {
 	t.Helper()
-	authn, err := s.Sessions.Create(s.RealmContext(t, realm), exampleAdminID, []string{"pwd", "otp"}, time.Now().UTC())
+	authn, err := s.Sessions.Create(s.RealmContext(t, realm), exampleAdminID, []string{"pwd", "otp"}, clock.Now())
 	if err != nil || authn == nil || authn.SessionID == "" {
 		t.Fatalf("create admin session: authn=%+v err=%v", authn, err)
 	}
@@ -110,7 +111,7 @@ func jwksKids(t *testing.T, s *exampleStack, jwksRealm string) []string {
 
 func activeKid(t *testing.T, s *exampleStack, keyRealm string, usage signingdomain.KeyUsage) string {
 	t.Helper()
-	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(s.RealmContext(t, keyRealm), usage), time.Now().UTC())
+	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(s.RealmContext(t, keyRealm), usage), clock.Now())
 	if err != nil || key == nil {
 		t.Fatalf("active %s key of %s: key=%v err=%v", usage, keyRealm, key, err)
 	}
@@ -191,7 +192,7 @@ func TestArchivingAnExpiredVerifyingKeyRemovesItFromTheJWKS(t *testing.T) {
 	s := newExampleStack(t)
 	ctx := s.RealmContext(t, realm)
 	kidOld := activeKid(t, s, realm, signingdomain.KeyUsageSigning)
-	now := time.Now().UTC()
+	now := clock.Now()
 	retiredAt := now.Add(-8 * 24 * time.Hour)
 	const grace = 7 * 24 * time.Hour
 	current, err := s.KeyStore.Rotate(ctx, retiredAt, grace)
@@ -380,9 +381,9 @@ func TestRotationWithXmlFederationUsageRotatesOnlyTheXmlKey(t *testing.T) {
 	decodeRotation(t, admin.post(t, rotatePath, `{"usage":"xml_federation_signing"}`))
 	s.Events.AssertEmitted(t, "SigningKeyPrepared")
 	s.Events.AssertNotEmitted(t, "SigningKeyRotated")
-	before := time.Now().UTC()
+	before := clock.Now()
 	rotation := decodeRotation(t, admin.post(t, rotatePath, `{"usage":"xml_federation_signing","action":"activate","trust_updated":true,"kid":"`+prepared.Next.Kid+`"}`))
-	after := time.Now().UTC()
+	after := clock.Now()
 	decodeRotation(t, admin.post(t, rotatePath, `{"usage":"xml_federation_signing","action":"activate","trust_updated":true,"kid":"`+prepared.Next.Kid+`"}`))
 	counts := map[string]int{}
 	for _, event := range s.Events.All() {
@@ -419,7 +420,7 @@ func TestAdminCanReadAndCancelPreparedXMLProfileKey(t *testing.T) {
 	admin := signedInAdmin(t, s)
 	// プロファイルの作成と同じく、プロファイルのスコープの鍵の集合を先に始める。
 	profileKeys := signingports.WithKeyScope(signingports.WithKeyUsage(s.RealmContext(t, realm), signingdomain.KeyUsageXMLFederationSigning), "profile")
-	if _, err := s.KeyStore.Provision(profileKeys, time.Now().UTC()); err != nil {
+	if _, err := s.KeyStore.Provision(profileKeys, clock.Now()); err != nil {
 		t.Fatal(err)
 	}
 	prepared := decodeRotation(t, admin.post(t, rotatePath, `{"usage":"xml_federation_signing","scope_id":"profile","action":"prepare"}`))

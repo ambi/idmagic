@@ -5,6 +5,7 @@ import (
 	"time"
 
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
 	directoryusecases "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/usecases"
@@ -45,5 +46,5 @@ func (m Module) PasswordDelegation(users userports.UserRepository) *directoryuse
 	if m.connectors == nil {
 		return nil
 	}
-	return &directoryusecases.Delegation{Service: directoryusecases.New(m.connectors, nil, nil), Correlations: m.correlations, Challenges: m.passwordChallenges, Locks: m.runs, Users: users, ScimRefs: m.ScimRepo, Now: time.Now}
+	return &directoryusecases.Delegation{Service: directoryusecases.New(m.connectors, nil, nil), Correlations: m.correlations, Challenges: m.passwordChallenges, Locks: m.runs, Users: users, ScimRefs: m.ScimRepo, Now: clock.Now}
 }

@@ -23,6 +23,7 @@ import (
 	recoveryports "github.com/ambi/idmagic/idmagic/authentication/recovery/ports"
 	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -104,7 +105,7 @@ func StepUpStart(
 	}
 	if deps.Emit != nil {
 		deps.Emit(&authdomain.StepUpRequested{
-			At: time.Now().UTC(), TenantID: tenantports.TenantID(ctx), UserID: sub, SessionID: sessionID,
+			At: clock.Now(), TenantID: tenantports.TenantID(ctx), UserID: sub, SessionID: sessionID,
 		})
 	}
 	return stepUpMethods(ctx, deps, sub), nil
@@ -126,7 +127,7 @@ type CompleteStepUpInput struct {
 func CompleteStepUp(ctx context.Context, deps StepUpDeps, in CompleteStepUpInput) error {
 	now := in.Now
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	user, err := deps.UserRepo.FindBySub(ctx, in.Sub)
 	if err != nil {

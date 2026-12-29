@@ -13,6 +13,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	consentusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -108,7 +109,7 @@ func (d Deps) handleListMyAgentDelegations(c *echo.Context) error {
 		return contract.RefuseAccount(c, err, r)
 	}
 	ctx := c.Request().Context()
-	grants, err := consentusecases.ListGrantedAgentDelegations(ctx, d.ConsentDeps(), sub, time.Now().UTC())
+	grants, err := consentusecases.ListGrantedAgentDelegations(ctx, d.ConsentDeps(), sub, clock.Now())
 	if err != nil {
 		return err
 	}
@@ -146,7 +147,7 @@ func (d Deps) handleGrantMyAgentDelegation(c *echo.Context) error {
 		ConsentDeps: d.ConsentDeps(), Agents: d.AgentRepo,
 	}, consentusecases.AgentDelegationGrant{
 		Sub: sub, AgentID: req.AgentID, Scopes: req.Scopes, ExpiresAt: req.ExpiresAt,
-	}, time.Now().UTC())
+	}, clock.Now())
 	switch {
 	case errors.Is(err, consentusecases.ErrInvalidDelegationGrant):
 		return r.Status400(c, contract.Problem("invalid_request", "The scopes or the expiry are invalid."))
@@ -177,7 +178,7 @@ func (d Deps) handleRevokeMyAgentDelegation(c *echo.Context) error {
 		return contract.RefuseAccount(c, err, r)
 	}
 	// 対象は自分の sub に固定する。URL の agent_id 以外は信用しない。
-	err = consentusecases.RevokeAgentDelegation(c.Request().Context(), d.ConsentDeps(), sub, c.Param("agent_id"), time.Now().UTC())
+	err = consentusecases.RevokeAgentDelegation(c.Request().Context(), d.ConsentDeps(), sub, c.Param("agent_id"), clock.Now())
 	if body, ok := consentMissing(err); ok {
 		return r.Status404(c, body)
 	}

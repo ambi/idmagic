@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 	"uuid"
 
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/labstack/echo/v5"
@@ -82,7 +82,7 @@ func (d Deps) handleListIDPProfiles(c *echo.Context) error {
 	if d.IDPProfileRepo == nil {
 		return support.NoStoreJSON(c, http.StatusOK, map[string]any{"profiles": []any{}})
 	}
-	profiles, err := d.IDPProfileRepo.ListIDPProfilesByTenant(c.Request().Context(), support.RequestTenantID(c), time.Now().UTC())
+	profiles, err := d.IDPProfileRepo.ListIDPProfilesByTenant(c.Request().Context(), support.RequestTenantID(c), clock.Now())
 	if err != nil {
 		return err
 	}
@@ -118,7 +118,7 @@ func (d Deps) handleCreateIDPProfile(c *echo.Context) error {
 		if err := support.DecodeJSON(c.Request(), &req); err != nil {
 			return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 		}
-		now := time.Now().UTC()
+		now := clock.Now()
 		profile := &samldomain.SamlIdentityProviderProfile{
 			TenantID: support.RequestTenantID(c), ProfileID: uuid.NewV4().String(),
 			Name: strings.TrimSpace(req.Name), Mode: req.Mode, CreatedAt: now, UpdatedAt: now,
@@ -178,7 +178,7 @@ func (d Deps) handleUpdateIDPProfile(c *echo.Context) error {
 	if profile == nil {
 		return r.Status404(c, contract.Problem("not_found", "The SAML identity provider profile does not exist."))
 	}
-	profile.Name, profile.Mode, profile.UpdatedAt = strings.TrimSpace(req.Name), req.Mode, time.Now().UTC()
+	profile.Name, profile.Mode, profile.UpdatedAt = strings.TrimSpace(req.Name), req.Mode, clock.Now()
 	err = d.IDPProfileRepo.SaveIDPProfile(c.Request().Context(), profile)
 	if body, ok := invalidIDPProfile(err); ok {
 		return r.Status400(c, body)

@@ -5,8 +5,8 @@ import (
 	"context"
 	"net/http"
 	"sync"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -53,7 +53,7 @@ func (d Deps) handleJWKS(c *echo.Context) error {
 
 // publicKeys は JWKS に載せる用途の鍵を集める (REQ-SIGNINGKEYS-013)。
 func publicKeys(ctx context.Context, store signingports.KeyStore) ([]*signingdomain.SigningKey, error) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	keys, err := store.ListPublicKeys(ctx, now)
 	if err != nil {
 		return nil, err

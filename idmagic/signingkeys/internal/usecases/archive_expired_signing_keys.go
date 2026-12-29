@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -17,7 +18,7 @@ type ArchiveExpiredSigningKeysDeps struct {
 // ArchiveExpiredSigningKeys removes grace-expired keys from JWKS and records their lifecycle event.
 func ArchiveExpiredSigningKeys(ctx context.Context, deps ArchiveExpiredSigningKeysDeps, now time.Time) ([]*signingdomain.SigningKey, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	keys, err := deps.KeyStore.ArchiveExpired(ctx, now)
 	if err != nil {

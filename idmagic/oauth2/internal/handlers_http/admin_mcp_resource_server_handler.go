@@ -13,6 +13,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -116,7 +117,7 @@ func (d Deps) handleCreateAdminMcpResourceServer(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	state := req.State
 	if state == "" {
 		state = oauthdomain.McpResourceServerActive
@@ -232,7 +233,7 @@ func (d Deps) handleUpdateAdminMcpResourceServer(c *echo.Context) error {
 	if err := d.applyMcpExchangeSettings(c, existing, req); err != nil {
 		return err
 	}
-	existing.UpdatedAt = time.Now().UTC().Truncate(time.Microsecond)
+	existing.UpdatedAt = clock.Now().Truncate(time.Microsecond)
 	if !existing.UpdatedAt.After(expectedUpdatedAt) {
 		existing.UpdatedAt = expectedUpdatedAt.Add(time.Microsecond)
 	}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -18,7 +19,7 @@ type IssuanceClock struct {
 // SystemIssuanceClock は実時間の時刻と、context の取り消しで打ち切る待機を返す。
 func SystemIssuanceClock() IssuanceClock {
 	return IssuanceClock{
-		Now: time.Now,
+		Now: clock.Now,
 		Sleep: func(ctx context.Context, d time.Duration) error {
 			timer := time.NewTimer(d)
 			defer timer.Stop()
@@ -39,11 +40,11 @@ func SystemIssuanceClock() IssuanceClock {
 // 判定の側で見分けられない。失効の後の発行を次の秒へずらせば、失効の前のトークンを止めたまま、
 // 資格情報の変更の直後に正常な流れで起きる再認証のトークンを通せる。グラントごとではなく
 // 発行器で行うのは、ガードレールと同じく、グラントを足すたびに書き写さずに済ませるためである。
-func IssuerAfterUserRevocation(issuer oauthports.TokenIssuer, epochs ssports.UserRevocationEpochRepository, clock IssuanceClock) oauthports.TokenIssuer {
+func IssuerAfterUserRevocation(issuer oauthports.TokenIssuer, epochs ssports.UserRevocationEpochRepository, issuance IssuanceClock) oauthports.TokenIssuer {
 	if epochs == nil {
 		return issuer
 	}
-	return userRevocationIssuer{TokenIssuer: issuer, epochs: epochs, clock: clock}
+	return userRevocationIssuer{TokenIssuer: issuer, epochs: epochs, clock: issuance}
 }
 
 type userRevocationIssuer struct {

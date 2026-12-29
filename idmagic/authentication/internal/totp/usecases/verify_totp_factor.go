@@ -5,6 +5,7 @@ import (
 	"time"
 
 	totpports "github.com/ambi/idmagic/idmagic/authentication/totp/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -21,7 +22,7 @@ func VerifyTOTPFactor(
 	now time.Time,
 ) (*VerifyTOTPFactorResult, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	factor, err := repo.Find(ctx, sub, spec.MfaFactorTOTP)
 	if err != nil {

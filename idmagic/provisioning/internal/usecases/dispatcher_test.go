@@ -9,6 +9,7 @@ import (
 
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -91,7 +92,7 @@ func TestDispatchPendingTasks_DelayedAttachDoesNotReviveSuspendedJob(t *testing.
 	ctx := t.Context()
 	dispatcherConnections(t)
 	tasks := stores(t).TaskRepo
-	now := time.Now()
+	now := clock.Now()
 	if _, err := tasks.Save(ctx, &provisioningdomain.ProvisioningTask{
 		ID: rows.ID("held"), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser,
 		SourceID: rows.ID("user"), SourceVersion: 1, Operation: provisioningdomain.OperationDelete, Status: provisioningdomain.TaskPending, CreatedAt: now, UpdatedAt: now,
@@ -123,7 +124,7 @@ func TestDispatchPendingTasks_HonorsLimitAcrossQuarantinePages(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
+	now := clock.Now()
 	if err := conn.Quarantine("unavailable", now); err != nil {
 		t.Fatal(err)
 	}
@@ -167,12 +168,12 @@ func TestDispatchPendingTasks_AttachesJobToEachUnenqueuedTask(t *testing.T) {
 	dispatcherConnections(t)
 	taskRepo := stores(t).TaskRepo
 	ctx := context.Background()
-	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
 	if _, err := taskRepo.Save(ctx, d); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-1")}
-	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}, 10, time.Now())
+	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}, 10, clock.Now())
 	if err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
@@ -192,12 +193,12 @@ func TestDispatchPendingTasks_SkipsAlreadyAttached(t *testing.T) {
 	dispatcherConnections(t)
 	taskRepo := stores(t).TaskRepo
 	ctx := context.Background()
-	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
 	_, _ = taskRepo.Save(ctx, d)
 	_, _ = taskRepo.AttachJob(ctx, rows.ID("tenant-a"), rows.ID("task-1"), rows.ID("job-existing"), nil)
 
 	enqueuer := &fakeEnqueuer{nextJob: rows.ID("job-new")}
-	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}, 10, time.Now())
+	dispatched, err := provisioningusecases.DispatchPendingTasks(ctx, provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: enqueuer}, 10, clock.Now())
 	if err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
@@ -211,14 +212,14 @@ func TestDispatchPendingTasks_StartsTheTaskAndEmitsStartedAfterAttaching(t *test
 	dispatcherConnections(t)
 	taskRepo := stores(t).TaskRepo
 	ctx := context.Background()
-	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
 	if _, err := taskRepo.Save(ctx, d); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
 	recorder := &eventRecorder{}
 	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: &fakeEnqueuer{nextJob: rows.ID("job-1")}, Emit: recorder.emit}
 
-	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, time.Now()); err != nil {
+	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, clock.Now()); err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
 	found, _ := taskRepo.Find(ctx, rows.ID("tenant-a"), rows.ID("task-1"))
@@ -234,7 +235,7 @@ func TestDispatchPendingTasks_EmitsNothingWhenAnotherWorkerAttachedFirst(t *test
 	dispatcherConnections(t)
 	taskRepo := stores(t).TaskRepo
 	ctx := context.Background()
-	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: time.Now(), UpdatedAt: time.Now()}
+	d := &provisioningdomain.ProvisioningTask{ID: rows.ID("task-1"), TenantID: rows.ID("tenant-a"), ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"), SourceVersion: 1, Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskPending, CreatedAt: clock.Now(), UpdatedAt: clock.Now()}
 	if _, err := taskRepo.Save(ctx, d); err != nil {
 		t.Fatalf("Save() error = %v", err)
 	}
@@ -242,7 +243,7 @@ func TestDispatchPendingTasks_EmitsNothingWhenAnotherWorkerAttachedFirst(t *test
 	racing := racingEnqueuer{attach: func() { _, _ = taskRepo.AttachJob(ctx, rows.ID("tenant-a"), rows.ID("task-1"), rows.ID("job-1"), nil) }}
 	deps := provisioningusecases.DispatcherDeps{ConnectionRepo: dispatcherConnections(t), TaskRepo: taskRepo, Enqueuer: racing, Emit: recorder.emit}
 
-	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, time.Now()); err != nil {
+	if _, err := provisioningusecases.DispatchPendingTasks(ctx, deps, 10, clock.Now()); err != nil {
 		t.Fatalf("DispatchPendingTasks() error = %v", err)
 	}
 	if len(recorder.events) != 0 {

@@ -2,9 +2,8 @@
 package handlers_http
 
 import (
-	"time"
-
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 
@@ -24,7 +23,7 @@ func (d Deps) authenticateFederatedClient(c *echo.Context, client *oauthdomain.O
 	}
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
-	now := time.Now().UTC()
+	now := clock.Now()
 	result, err := d.WorkloadVerifier.VerifyClientAssertion(
 		ctx, tenantID, workloaddomain.WorkloadTrustBundleProfileOIDC, client.ClientID, assertion,
 		support.RequestIssuer(c, d.Issuer), now,

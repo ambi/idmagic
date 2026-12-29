@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -73,7 +73,7 @@ func newProvisioningAdminServer(t *testing.T) provisioningRequest {
 
 func newProvisioningContractServer(t *testing.T, configure ...func(*provisioninghttp.Deps, *echo.Echo)) (provisioningRequest, provisioningports.ProvisioningConnectionRepository, provisioningports.ProvisioningTaskRepository) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	stores := provisioningStores(t)
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{

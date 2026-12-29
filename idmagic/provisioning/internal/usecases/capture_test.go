@@ -9,6 +9,7 @@ import (
 
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
@@ -29,7 +30,7 @@ func newCaptureDeps(t *testing.T) (provisioningusecases.CaptureDeps, provisionin
 var testTenantID = rows.ID("tenant-a")
 
 func activeConnection(applicationID string, scope provisioningdomain.ProvisioningScope) *provisioningdomain.ProvisioningConnection {
-	now := time.Now().UTC()
+	now := clock.Now()
 	return &provisioningdomain.ProvisioningConnection{
 		ApplicationID: applicationID,
 		TenantID:      testTenantID,
@@ -56,7 +57,7 @@ func TestCaptureLifecycleEvent_UserCreated_AllUsersScope(t *testing.T) {
 	if err := connRepo.Register(ctx, conn, "secret"); err != nil {
 		t.Fatalf("Register() error = %v", err)
 	}
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -75,7 +76,7 @@ func TestCaptureLifecycleEvent_UserCreated_AssignedOnlyScopeSkipsUnassignedUser(
 	ctx := context.Background()
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAssignedOnly)
 	_ = connRepo.Register(ctx, conn, "secret")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -91,7 +92,7 @@ func TestCaptureLifecycleEvent_UserCreated_AssignedOnlyScopeIncludesAssignedUser
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAssignedOnly)
 	_ = connRepo.Register(ctx, conn, "secret")
 	_ = assignmentRepo.Save(ctx, &appdomain.ApplicationAssignment{TenantID: rows.ID("tenant-a"), ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("user-1"), Visibility: appdomain.AssignmentVisible})
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -106,7 +107,7 @@ func TestCaptureLifecycleEvent_UserDisabled_TranslatesToFixedDeactivate(t *testi
 	ctx := context.Background()
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, conn, "secret")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDisabled, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDisabled, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -121,7 +122,7 @@ func TestCaptureLifecycleEvent_UserAttributesChanged_TranslatesToUpdate(t *testi
 	ctx := context.Background()
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, conn, "secret")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserAttributes, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserAttributes, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -136,7 +137,7 @@ func TestCaptureLifecycleEvent_UserEnabled_TranslatesToUpdate(t *testing.T) {
 	ctx := context.Background()
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, conn, "secret")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserEnabled, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserEnabled, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -152,7 +153,7 @@ func TestCaptureLifecycleEvent_UserDeleted_UsesConnectionDeprovisionPolicy(t *te
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	conn.DeprovisionPolicy.OnDelete = provisioningdomain.DeprovisionDelete
 	_ = connRepo.Register(ctx, conn, "secret")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDeleted, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDeleted, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -168,7 +169,7 @@ func TestCaptureLifecycleEvent_UserDeleted_PolicyNoneSkipsTask(t *testing.T) {
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	conn.DeprovisionPolicy.OnDelete = provisioningdomain.DeprovisionNone
 	_ = connRepo.Register(ctx, conn, "secret")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDeleted, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDeleted, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -185,7 +186,7 @@ func TestCaptureLifecycleEvent_AssignmentRemoved_OnlyTargetsAssignedApplication(
 	connB := activeConnection(rows.ID("app-2"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, connA, "secret-a")
 	_ = connRepo.Register(ctx, connB, "secret-b")
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerAssignmentRemoved, rows.ID("app-1"), time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerAssignmentRemoved, rows.ID("app-1"), clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -207,10 +208,10 @@ func TestCaptureLifecycleEvent_SkipsDisabledAndQuarantinedConnections(t *testing
 	_ = connRepo.Register(ctx, disabled, "secret-1")
 	quarantined := activeConnection(rows.ID("app-2"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, quarantined, "secret-2")
-	_ = quarantined.Quarantine("too many failures", time.Now())
+	_ = quarantined.Quarantine("too many failures", clock.Now())
 	_ = connRepo.Update(ctx, quarantined, nil)
 
-	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", time.Now())
+	err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", clock.Now())
 	if err != nil {
 		t.Fatalf("CaptureLifecycleEvent() error = %v", err)
 	}
@@ -227,7 +228,7 @@ func TestCaptureLifecycleEvent_IdempotentAcrossRepeatedCapture(t *testing.T) {
 	ctx := context.Background()
 	conn := activeConnection(rows.ID("app-1"), provisioningdomain.ScopeAllUsers)
 	_ = connRepo.Register(ctx, conn, "secret")
-	now := time.Now()
+	now := clock.Now()
 	if err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, rows.ID("tenant-a"), provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserCreated, "", now); err != nil {
 		t.Fatalf("first CaptureLifecycleEvent() error = %v", err)
 	}
@@ -352,7 +353,7 @@ func TestCaptureLifecycleEvent_UserDeletedWithoutGracePeriodCreatesTaskImmediate
 	if err := connRepo.Register(ctx, deleteWithGracePeriodConnection(rows.ID("app-1"), 0), "secret"); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	if err := provisioningusecases.CaptureLifecycleEvent(ctx, deps, testTenantID, provisioningdomain.SourceTypeUser, rows.ID("user-1"), provisioningports.TriggerUserDeleted, "", now); err != nil {
 		t.Fatal(err)

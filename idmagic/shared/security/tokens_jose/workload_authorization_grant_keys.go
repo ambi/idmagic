@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 )
 
@@ -35,7 +36,7 @@ func NewWAGKeyResolver() *WAGKeyResolver {
 			DialTimeout: 2 * time.Second, TLSTimeout: 2 * time.Second, RequestTimeout: 3 * time.Second,
 			ValidateURL: ValidateWAGKeyURI,
 		}),
-		now: time.Now, cache: make(map[string]*wagKeyEntry),
+		now: clock.Now, cache: make(map[string]*wagKeyEntry),
 	}
 }
 

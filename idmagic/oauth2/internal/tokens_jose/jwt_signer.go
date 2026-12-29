@@ -23,6 +23,7 @@ import (
 	tokendomain "github.com/ambi/idmagic/idmagic/oauth2/internal/token/domain"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	jose "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -89,7 +90,7 @@ func (s *JWTSigner) SignAccessToken(ctx context.Context, in oauthports.AccessTok
 	if len(in.Audiences) > 0 && !in.ScopesNarrowed && !in.Managed {
 		return "", "", errors.New("access token names a resource without narrowing its scopes to the assignments")
 	}
-	key, err := s.KeyStore.GetActiveKey(ctx, time.Now().UTC())
+	key, err := s.KeyStore.GetActiveKey(ctx, clock.Now())
 	if err != nil {
 		return "", "", err
 	}
@@ -255,7 +256,7 @@ func (s *JWTSigner) idTokenSigningKey(ctx context.Context, alg signingdomain.Sig
 	default:
 		return nil, errors.New("unsupported ID token signing algorithm")
 	}
-	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
+	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), clock.Now())
 	if err != nil {
 		return nil, err
 	}

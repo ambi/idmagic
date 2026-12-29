@@ -12,6 +12,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/labstack/echo/v5"
 )
@@ -55,7 +56,7 @@ func decodeClientListBody(t *testing.T, body []byte) []map[string]any {
 
 func TestAdminOAuth2ClientListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newAdminOAuth2ClientPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, clientID := range []string{"charlie", "delta", "echo"} {
 		seedOAuth2Client(t, repo, clientID, now)
 	}
@@ -72,7 +73,7 @@ func TestAdminOAuth2ClientListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminOAuth2ClientListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newAdminOAuth2ClientPaginationHandler(t)
-	seedOAuth2Client(t, repo, "solo", time.Now().UTC())
+	seedOAuth2Client(t, repo, "solo", clock.Now())
 
 	resp := adminClientListPageRequest(e, "/api/admin/v1/clients?limit=200")
 	if resp.Code != http.StatusOK {
@@ -85,7 +86,7 @@ func TestAdminOAuth2ClientListOmitsLinkHeaderOnLastPage(t *testing.T) {
 
 func TestAdminOAuth2ClientListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, repo := newAdminOAuth2ClientPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, clientID := range []string{"charlie", "delta", "echo"} {
 		seedOAuth2Client(t, repo, clientID, now)
 	}
@@ -135,7 +136,7 @@ func TestAdminOAuth2ClientListRejectsCursorFromAnotherTenant(t *testing.T) {
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
 		TenantID: pgstore.ID("some-other-tenant"), QueryHash: "ListAdminOAuth2Clients",
-		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)

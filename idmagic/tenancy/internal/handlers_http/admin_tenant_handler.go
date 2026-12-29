@@ -3,11 +3,11 @@ package handlers_http
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancyusecases "github.com/ambi/idmagic/idmagic/tenancy/internal/usecases"
@@ -132,7 +132,7 @@ func (d Deps) handleCreateTenant(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenant, err := tenancyusecases.Create(
 		c.Request().Context(), d.TenantRepo, d.KeyProvisioner, input.Realm, input.DisplayName, now,
 	)
@@ -172,7 +172,7 @@ func (d Deps) handleUpdateTenant(c *echo.Context) error {
 	} else if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenant, err := tenancyusecases.Update(
 		c.Request().Context(), d.TenantRepo, target.ID,
 		tenancyusecases.UpdateInput{
@@ -225,7 +225,7 @@ func (d Deps) handleSetTenantEndpointStyle(c *echo.Context) error {
 	} else if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenant, err := tenancyusecases.SetEndpointStyle(
 		c.Request().Context(), d.TenantRepo, target.ID, input.EndpointStyle, d.TenantBaseDomain, now,
 	)
@@ -300,7 +300,7 @@ func (d Deps) handleSetTenantDisabled(c *echo.Context, disabled bool, r tenantSt
 	} else if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenant, err := tenancyusecases.SetDisabled(
 		c.Request().Context(), d.TenantRepo, target.ID, disabled, now,
 	)
@@ -386,7 +386,7 @@ func (d Deps) handleUpdateTenantQuota(c *echo.Context) error {
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantQuotaUpdated{
-			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: target.ID,
+			At: clock.Now(), ActorUserID: actor.ID, TenantID: target.ID,
 			ChangedFields: quotaChangedFields(req),
 		})
 	}

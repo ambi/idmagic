@@ -9,6 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
@@ -86,7 +87,7 @@ func StartApproval(ctx context.Context, deps StartApprovalDeps, in StartApproval
 		return nil, err
 	}
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	tenantID := tenantports.TenantID(ctx)
 	client, err := deps.ClientRepo.FindByID(ctx, tenantID, in.ClientID)
@@ -231,7 +232,7 @@ func ExchangeApproval(ctx context.Context, deps ExchangeApprovalDeps, in Exchang
 		return nil, oauthusecases.NewOAuthError("invalid_request", "auth_req_id is required")
 	}
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	hash := approvaldomain.HashAuthReqID(in.AuthReqID)
 	rec, err := deps.Store.FindByAuthReqIDHash(ctx, hash)

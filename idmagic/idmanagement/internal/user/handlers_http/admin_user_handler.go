@@ -12,6 +12,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/idmanagement/internal/deps_http"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -250,7 +251,7 @@ func HandleCreateAdminUser(d Deps, c *echo.Context) error {
 		userusecases.CreateUserInput{
 			ActorUserID: actor.ID, PreferredUsername: input.PreferredUsername,
 			Password: input.Password, Name: input.Name, Email: input.Email,
-			EmailVerified: input.EmailVerified, Roles: input.Roles, Now: time.Now().UTC(),
+			EmailVerified: input.EmailVerified, Roles: input.Roles, Now: clock.Now(),
 		},
 	)
 	if body, ok := userConflict(err); ok {
@@ -293,7 +294,7 @@ func HandleUpdateAdminUser(d Deps, c *echo.Context) error {
 			PreferredUsername: input.PreferredUsername, Name: input.Name,
 			GivenName: input.GivenName, FamilyName: input.FamilyName, Email: input.Email,
 			EmailVerified: input.EmailVerified, Roles: input.Roles,
-			Attributes: input.Attributes, Now: time.Now().UTC(),
+			Attributes: input.Attributes, Now: clock.Now(),
 		},
 	)
 	if body, ok := userMissing(err); ok {
@@ -358,12 +359,12 @@ func HandleDeleteAdminUser(d Deps, c *echo.Context) error {
 	if c.QueryParam("purge") == "true" || input.Force {
 		err = userusecases.DeleteUser(ctx, adminUserDeps(d), userusecases.DeleteUserInput{
 			CheckCurrent: check,
-			ActorUserID:  actor.ID, Sub: c.Param("sub"), Reason: input.Reason, Now: time.Now().UTC(),
+			ActorUserID:  actor.ID, Sub: c.Param("sub"), Reason: input.Reason, Now: clock.Now(),
 		})
 	} else {
 		err = userusecases.SoftDeleteUser(ctx, adminUserDeps(d), userusecases.SoftDeleteUserInput{
 			CheckCurrent: check,
-			ActorUserID:  actor.ID, Sub: c.Param("sub"), Reason: input.Reason, Now: time.Now().UTC(),
+			ActorUserID:  actor.ID, Sub: c.Param("sub"), Reason: input.Reason, Now: clock.Now(),
 		})
 	}
 	if body, ok := userMissing(err); ok {
@@ -390,7 +391,7 @@ func HandleRestoreAdminUser(d Deps, c *echo.Context) error {
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
 	user, err := userusecases.RestoreUser(
-		ctx, adminUserDeps(d), actor.ID, c.Param("sub"), time.Now().UTC(),
+		ctx, adminUserDeps(d), actor.ID, c.Param("sub"), clock.Now(),
 	)
 	if body, ok := userMissing(err); ok {
 		return r.Status404(c, body)
@@ -419,7 +420,7 @@ func handleSetAdminUserDisabled(d Deps, c *echo.Context, disabled bool, r userSt
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
 	_, err = userusecases.SetUserDisabled(
-		ctx, adminUserDeps(d), actor.ID, c.Param("sub"), disabled, time.Now().UTC(),
+		ctx, adminUserDeps(d), actor.ID, c.Param("sub"), disabled, clock.Now(),
 	)
 	if body, ok := userMissing(err); ok {
 		return r.Status404(c, body)
@@ -502,7 +503,7 @@ func HandleSetUserRequiredAction(d Deps, c *echo.Context) error {
 	defer cancel()
 	user, err := userusecases.SetUserRequiredAction(
 		ctx, adminUserDeps(d), actor.ID, c.Param("sub"),
-		idmdomain.RequiredAction(input.Action), time.Now().UTC(),
+		idmdomain.RequiredAction(input.Action), clock.Now(),
 	)
 	if body, ok := userMissing(err); ok {
 		return r.Status404(c, body)
@@ -529,7 +530,7 @@ func HandleClearUserRequiredAction(d Deps, c *echo.Context) error {
 	defer cancel()
 	user, err := userusecases.ClearUserRequiredAction(
 		ctx, adminUserDeps(d), actor.ID, c.Param("sub"),
-		idmdomain.RequiredAction(c.Param("action")), time.Now().UTC(),
+		idmdomain.RequiredAction(c.Param("action")), clock.Now(),
 	)
 	if body, ok := userMissing(err); ok {
 		return r.Status404(c, body)

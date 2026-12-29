@@ -17,6 +17,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -44,7 +45,7 @@ func (f *accountConsentFixture) seedUser(t *testing.T, sub string) {
 
 func (f *accountConsentFixture) seedConsent(t *testing.T, sub, clientID string, state oauthdomain.ConsentState) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	var revokedAt *time.Time
 	if state == oauthdomain.ConsentRevoked {
 		revokedAt = &now

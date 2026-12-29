@@ -3,8 +3,8 @@ package handlers_http
 import (
 	"errors"
 	"io"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -98,7 +98,7 @@ func (d Deps) handleUpdateBranding(c *echo.Context) error {
 		FooterLink2:  input.FooterLink2,
 		FooterText:   input.FooterText,
 		SignInAside:  input.SignInAside,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := brandingRejected(err); ok {
 		return r.Status400(c, body)
 	}
@@ -107,7 +107,7 @@ func (d Deps) handleUpdateBranding(c *echo.Context) error {
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantBrandingUpdated{
-			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: actor.TenantID,
+			At: clock.Now(), ActorUserID: actor.ID, TenantID: actor.TenantID,
 			ChangedFields: brandingChangedFields(input),
 		})
 	}
@@ -148,7 +148,7 @@ func (d Deps) handleUploadBrandingAsset(c *echo.Context) error {
 	}
 	assetURL := support.TenantRoute(c, "/tenant-branding-assets/"+string(kind)+"/"+objectKey)
 	branding, err := tenancyusecases.UploadBrandingAsset(c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, tenancyusecases.UploadBrandingAssetInput{
-		Kind: kind, ObjectKey: objectKey, Data: data, URL: assetURL, Now: time.Now().UTC(),
+		Kind: kind, ObjectKey: objectKey, Data: data, URL: assetURL, Now: clock.Now(),
 	})
 	if body, ok := brandingRejected(err); ok {
 		return r.Status400(c, body)
@@ -158,7 +158,7 @@ func (d Deps) handleUploadBrandingAsset(c *echo.Context) error {
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantBrandingUpdated{
-			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: actor.TenantID, ChangedFields: []string{string(kind)},
+			At: clock.Now(), ActorUserID: actor.ID, TenantID: actor.TenantID, ChangedFields: []string{string(kind)},
 		})
 	}
 	return r.Status200(c, contract.JSON(map[string]any{"branding": toBrandingResponse(branding)}))
@@ -178,7 +178,7 @@ func (d Deps) handleDeleteBrandingAsset(c *echo.Context) error {
 		return r.Status400(c, problemInvalidBrandingAssetKind)
 	}
 	branding, err := tenancyusecases.DeleteBrandingAsset(
-		c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, kind, time.Now().UTC(),
+		c.Request().Context(), d.BrandingRepo, d.BrandingAssetStore, actor.TenantID, kind, clock.Now(),
 	)
 	if body, ok := brandingRejected(err); ok {
 		return r.Status400(c, body)
@@ -188,7 +188,7 @@ func (d Deps) handleDeleteBrandingAsset(c *echo.Context) error {
 	}
 	if d.Emit != nil {
 		d.Emit(&tenancydomain.TenantBrandingUpdated{
-			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: actor.TenantID, ChangedFields: []string{string(kind)},
+			At: clock.Now(), ActorUserID: actor.ID, TenantID: actor.TenantID, ChangedFields: []string{string(kind)},
 		})
 	}
 	return r.Status200(c, contract.JSON(map[string]any{"branding": toBrandingResponse(branding)}))

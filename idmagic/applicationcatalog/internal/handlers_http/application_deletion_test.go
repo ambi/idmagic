@@ -11,6 +11,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/authentication"
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -24,7 +25,7 @@ func TestHTTPApplicationDeletionRemovesClientState(t *testing.T) {
 	f := newSecretExampleFixtureWithQuota(t, quotas)
 	appID, clientID := f.createApplication(t)
 	_, otherClientID := f.createApplication(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, id := range []string{clientID, otherClientID} {
 		if err := f.oauth.RefreshStore.Save(t.Context(), &oauthdomain.RefreshTokenRecord{ID: id, Hash: id, FamilyID: rows.ID("family-" + id), ClientID: id, TenantID: tenancydomain.DefaultTenantID, UserID: rows.ID("admin"), IssuedAt: now, ExpiresAt: now.Add(time.Hour), AbsoluteExpiresAt: now.Add(24 * time.Hour)}); err != nil {
 			t.Fatal(err)

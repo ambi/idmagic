@@ -14,6 +14,7 @@ import (
 	"github.com/beevik/etree"
 	dsig "github.com/russellhaering/goxmldsig"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/idmagic/signingkeys"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -34,15 +35,15 @@ func TestConfigureEntraFederationReturnsUsableGraphSettings(t *testing.T) {
 	}
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
 	xmlCtx := signingports.WithKeyUsage(ctx, signingdomain.KeyUsageXMLFederationSigning)
-	old, err := store.GetActiveKey(xmlCtx, time.Now().UTC())
+	old, err := store.GetActiveKey(xmlCtx, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	prepared, err := store.Prepare(xmlCtx, time.Now().UTC())
+	prepared, err := store.Prepare(xmlCtx, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	activation, err := store.Activate(xmlCtx, prepared.Next.Kid, time.Now().UTC(), 7*24*time.Hour)
+	activation, err := store.Activate(xmlCtx, prepared.Next.Kid, clock.Now(), 7*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

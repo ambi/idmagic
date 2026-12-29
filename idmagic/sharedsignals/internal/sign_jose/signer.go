@@ -6,8 +6,8 @@ package sign_jose
 
 import (
 	"context"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -23,7 +23,7 @@ var _ ssports.SecurityEventTokenSigner = (*Signer)(nil)
 
 func (s *Signer) Sign(ctx context.Context, tenantID string, claims map[string]any) (string, error) {
 	ctx = signingports.WithKeyUsage(tenantports.WithTenantID(ctx, tenantID), signingdomain.KeyUsageSsfSigning)
-	key, err := s.KeyStore.GetActiveKey(ctx, time.Now().UTC())
+	key, err := s.KeyStore.GetActiveKey(ctx, clock.Now())
 	if err != nil {
 		return "", err
 	}

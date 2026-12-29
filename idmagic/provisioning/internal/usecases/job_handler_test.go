@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
@@ -28,7 +29,7 @@ func newJobHandlerDeps(t *testing.T, client *fakeTargetClient, attrSource *fakeA
 		ExecuteTaskDeps: executeTaskDeps,
 		ConnectionRepo:  connRepo,
 		TaskRepo:        taskRepo,
-		Now:             func() time.Time { return time.Now().UTC() },
+		Now:             clock.Now,
 	}, connRepo, taskRepo
 }
 
@@ -111,7 +112,7 @@ func TestProvisioningTaskHandler_QuarantinesConnectionAfterConsecutiveFailureThr
 	for i := range 2 {
 		d := &provisioningdomain.ProvisioningTask{
 			ID: idFor(i), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
-			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}
 		if _, err := taskRepo.Save(context.Background(), d); err != nil {
 			t.Fatalf("Save() error = %v", err)
@@ -146,7 +147,7 @@ func failTerminally(t *testing.T, deps provisioningusecases.JobHandlerDeps, task
 	for i := range count {
 		task := &provisioningdomain.ProvisioningTask{
 			ID: idFor(i), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
-			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}
 		if _, err := taskRepo.Save(context.Background(), task); err != nil {
 			t.Fatalf("Save() error = %v", err)
@@ -310,7 +311,7 @@ func TestProvisioningTaskHandler_TerminalFailureEmitsFailedThenQuarantinedOnce(t
 	for i := range 3 {
 		d := &provisioningdomain.ProvisioningTask{
 			ID: idFor(i), TenantID: testTenantID, ConnectionID: rows.ID("app-1"), SourceType: provisioningdomain.SourceTypeUser, SourceID: rows.ID("user-1"),
-			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+			SourceVersion: int64(i + 1), Operation: provisioningdomain.OperationCreate, Status: provisioningdomain.TaskInFlight, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}
 		if i == 2 {
 			d.JobID = new(rows.ID("job-1"))

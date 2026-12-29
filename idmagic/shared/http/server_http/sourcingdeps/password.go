@@ -3,11 +3,11 @@ package sourcingdeps
 import (
 	"context"
 	"strings"
-	"time"
 
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/sourcing"
 	directoryports "github.com/ambi/idmagic/idmagic/sourcing/directory/ports"
 )
@@ -79,7 +79,7 @@ func (g passwordDiagnosticGate) Check(ctx context.Context, username, ip string) 
 		if key.value == "" {
 			continue
 		}
-		r, err := g.throttle.TryAcquire(ctx, key.kind, key.value, time.Now().UTC())
+		r, err := g.throttle.TryAcquire(ctx, key.kind, key.value, clock.Now())
 		if err != nil {
 			return 0, err
 		}
@@ -91,7 +91,7 @@ func (g passwordDiagnosticGate) Check(ctx context.Context, username, ip string) 
 }
 
 func (g passwordDiagnosticGate) Record(ctx context.Context, username, ip string, accepted bool) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	if accepted {
 		return g.throttle.RecordSuccess(ctx, sessionports.LoginThrottleAccount, strings.ToLower(username))
 	}

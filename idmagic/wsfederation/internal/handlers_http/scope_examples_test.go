@@ -17,8 +17,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
@@ -82,7 +82,7 @@ func newWsFedScopeServer(t *testing.T) *wsfedScopeServer {
 	}
 	module := wsfedStores(t)
 	if err := module.RPRepo.Save(ctx, &wsfeddomain.WsFedRelyingParty{
-		TenantID: tenancydomain.DefaultTenantID, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		TenantID: tenancydomain.DefaultTenantID, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		Wtrealm: wsfedScopeSeededRealm, ReplyURLs: []string{"https://rp.example/wsfed"},
 		ClaimPolicy: claimdomain.ClaimMappingPolicy{NameID: claimdomain.NameIdConfiguration{
 			Format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent", SourceAttribute: "user_id",

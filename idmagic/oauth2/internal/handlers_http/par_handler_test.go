@@ -17,6 +17,7 @@ import (
 
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -121,8 +122,8 @@ func TestPushAuthorizationRequestRejectsCrossTenantConsumption(t *testing.T) {
 			"code_challenge":        "abcdef0123456789abcdef0123456789abcdef0123ab",
 			"code_challenge_method": "S256",
 		},
-		IssuedAt:  time.Now().UTC(),
-		ExpiresAt: time.Now().UTC().Add(time.Minute),
+		IssuedAt:  clock.Now(),
+		ExpiresAt: clock.Now().Add(time.Minute),
 	}
 	if err := store.Save(tenantports.WithTenantID(context.Background(), rec.TenantID), rec); err != nil {
 		t.Fatalf("seed PAR: %v", err)

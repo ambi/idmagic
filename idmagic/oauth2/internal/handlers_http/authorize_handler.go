@@ -14,6 +14,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	authorizationusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -44,7 +45,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 	if requestURI != "" {
 		// RFC 9101 §6.3: request_uri と client_id 以外にクエリへ重ねた値は拒否せず使わない。
 		// 下で PAR に保存した値だけから q を作り直す。
-		consumed, err := d.PARStore.Consume(c.Request().Context(), requestURI, time.Now().UTC())
+		consumed, err := d.PARStore.Consume(c.Request().Context(), requestURI, clock.Now())
 		if err != nil {
 			return writeOAuthError(c, err)
 		}
@@ -106,7 +107,7 @@ func (d Deps) handleAuthorize(c *echo.Context) error {
 	}
 	if len(out.Request.AuthorizationDetails) > 0 && d.Emit != nil {
 		d.Emit(&oauthdomain.AuthorizationDetailsRequested{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), ClientID: out.Request.ClientID,
+			At: clock.Now(), TenantID: support.RequestTenantID(c), ClientID: out.Request.ClientID,
 			DetailTypes: oauthdomain.DetailTypes(out.Request.AuthorizationDetails),
 		})
 	}

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -35,7 +35,7 @@ func nativeUserEvent(jti, tenantID, userID string) *ssports.VerifiedSecurityEven
 
 //spec:covers REQ-SHAREDSIGNALS-010: User の主体でエポックが進みセッションが終わり、ほかのテナントと未知の主体は拒否すること
 func TestReceiveSecurityEventRevokesUser(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenantID := receiveTestTenantID
 	localUser, foreignUser := rows.ID("user-local"), rows.ID("user-foreign")
 	cases := []struct {

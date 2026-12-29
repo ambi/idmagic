@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -61,7 +62,7 @@ func newKeyAdminServer(t *testing.T, actor *userdomain.User) (*echo.Echo, signin
 }
 
 func keyAdminUser(sub, tenantID string, roles []string) *userdomain.User {
-	now := time.Now().UTC()
+	now := clock.Now()
 	return &userdomain.User{
 		ID: rows.ID(sub), PreferredUsername: sub, TenantID: tenantID, Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
@@ -103,7 +104,7 @@ func TestAdminKeysListReturnsAllKeys(t *testing.T) {
 	// KeyStore は tenant-aware なので acme の ctx で回転する。
 	acmeCtx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: otherTenantID}, "", "")
 	// テナントの作成で作った鍵を 1 回回し、active と verifying の 2 本にする。
-	if _, err := keyStore.Rotate(acmeCtx, time.Now().UTC(), 7*24*time.Hour); err != nil {
+	if _, err := keyStore.Rotate(acmeCtx, clock.Now(), 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	rec := getAdminKeys(e, "/realms/acme/api/admin/v1/keys")
@@ -166,7 +167,7 @@ func TestAdminKeysRotateAllowsTenantAdmin(t *testing.T) {
 func TestAdminKeysRotateRejectsNonAdmin(t *testing.T) {
 	plain := keyAdminUser("user_alice", tenancydomain.DefaultTenantID, []string{})
 	e, keyStore, events := newKeyAdminServer(t, plain)
-	before, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), time.Now().UTC())
+	before, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +175,7 @@ func TestAdminKeysRotateRejectsNonAdmin(t *testing.T) {
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"type":"urn:idmagic:error:access_denied"`) {
 		t.Fatalf("status=%d body=%s, want 403 access_denied", rec.Code, rec.Body.String())
 	}
-	after, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), time.Now().UTC())
+	after, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestAdminKeysRotateRejectsSystemAdminOutsideDefaultPath(t *testing.T) {
 func TestAdminKeysRotateSucceedsAndEmitsEvent(t *testing.T) {
 	sysAdmin := keyAdminUser("user_sys", tenancydomain.DefaultTenantID, []string{"system_admin"})
 	e, keyStore, events := newKeyAdminServer(t, sysAdmin)
-	prevActive, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), time.Now().UTC())
+	prevActive, err := keyStore.GetActiveKey(testing_tenant.Default(context.Background()), clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

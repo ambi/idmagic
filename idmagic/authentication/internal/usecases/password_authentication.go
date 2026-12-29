@@ -25,6 +25,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 
@@ -166,7 +167,7 @@ func (p PasswordAuthentication) authenticatePassword(
 	// 呼び出し元のポリシーの評価より前に記録し、漏洩したパスワードでの最初のサインインから規則を働かせる。
 	// 照合はフェイルオープンだが、検出した漏洩を記録できなければ認証を成功させない。
 	if p.BreachedPasswordChecker != nil && p.BreachedPasswordChecker.IsBreached(ctx, in.Password) {
-		if err := p.UserRisk.RaiseToHigh(ctx, user.TenantID, user.ID, userriskports.LeakedCredentials, time.Now().UTC()); err != nil {
+		if err := p.UserRisk.RaiseToHigh(ctx, user.TenantID, user.ID, userriskports.LeakedCredentials, clock.Now()); err != nil {
 			return signinports.PasswordOutcome{}, err
 		}
 	}
@@ -199,13 +200,13 @@ func passwordChangeRequired(ctx context.Context, user *userdomain.User) bool {
 		return false
 	}
 	policy := passworddomain.PolicyForTenant(tenantports.Tenant(ctx))
-	return passworddomain.PasswordExpired(policy, user.Lifecycle.PasswordChangedAt, time.Now().UTC())
+	return passworddomain.PasswordExpired(policy, user.Lifecycle.PasswordChangedAt, clock.Now())
 }
 
 func (p PasswordAuthentication) emitAuthenticationFailure(ctx context.Context, in signinports.PasswordAttempt, reason string) {
 	if p.Emit != nil {
 		p.Emit(&authdomain.AuthenticationFailed{
-			At: time.Now().UTC(), TenantID: tenantports.TenantID(ctx), Username: in.Username, Reason: reason,
+			At: clock.Now(), TenantID: tenantports.TenantID(ctx), Username: in.Username, Reason: reason,
 			IP: in.ClientIP, UserAgent: in.UserAgent,
 			CountryCode: ipintelligenceports.Lookup(ctx, p.IPIntelligence, in.ClientIP).CountryCode,
 		})
@@ -220,7 +221,7 @@ func (p PasswordAuthentication) acquireLoginThrottle(
 	if p.LoginAttemptThrottle == nil {
 		return sessionports.LoginThrottleResult{Allowed: true}, nil
 	}
-	result, err := p.LoginAttemptThrottle.TryAcquire(ctx, kind, key, time.Now().UTC())
+	result, err := p.LoginAttemptThrottle.TryAcquire(ctx, kind, key, clock.Now())
 	if p.Metrics != nil {
 		outcome := "allowed"
 		switch {
@@ -242,7 +243,7 @@ func (p PasswordAuthentication) recordLoginFailure(ctx context.Context, username
 	if p.LoginAttemptThrottle == nil {
 		return false, nil
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	aggregated := false
 	for _, attempt := range []struct {
 		kind sessionports.LoginThrottleKind

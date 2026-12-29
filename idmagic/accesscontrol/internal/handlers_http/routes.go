@@ -5,12 +5,12 @@ package handlers_http
 import (
 	"encoding/json"
 	"errors"
-	"time"
 
 	accessdomain "github.com/ambi/idmagic/idmagic/accesscontrol/internal/domain"
 	accessinternalports "github.com/ambi/idmagic/idmagic/accesscontrol/internal/ports"
 	accesscontrolusecases "github.com/ambi/idmagic/idmagic/accesscontrol/internal/usecases"
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -220,7 +220,7 @@ func (d Deps) handleWriteMcpAssignments(c *echo.Context) error {
 		write.Deletes = append(write.Deletes, toTuple(t))
 	}
 	outcome, err := accesscontrolusecases.WriteRelationTuples(c.Request().Context(), d.usecaseDeps(),
-		support.RequestTenantID(c), write, time.Now().UTC())
+		support.RequestTenantID(c), write, clock.Now())
 	if errors.Is(err, accessdomain.ErrTupleInvalid) {
 		return r.Status422(c, contract.Problem("relation_tuple_invalid", err.Error()))
 	}

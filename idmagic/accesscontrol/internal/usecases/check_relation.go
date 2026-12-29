@@ -2,10 +2,10 @@ package usecases
 
 import (
 	"context"
-	"time"
 
 	accessdomain "github.com/ambi/idmagic/idmagic/accesscontrol/internal/domain"
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -42,7 +42,7 @@ func (c RelationChecker) CheckRelation(ctx context.Context, check accessports.Re
 		ActorChain:     actors,
 		GrantedScopes:  check.GrantedScopes,
 		RequiredScopes: check.RequiredScopes,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if err != nil {
 		return accessports.RelationDecision{}, err
 	}

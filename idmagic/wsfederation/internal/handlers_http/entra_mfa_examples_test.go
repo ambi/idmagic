@@ -10,8 +10,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -55,7 +55,7 @@ func newEntraMFAServer(t *testing.T) entraMFAServer {
 	sessions := authentication.Module{SessionStore: authentication.NewPostgresModule(rows.Isolated(t), nil, nil).SessionStore}.NewSessionManager()
 	var current *authdomain.AuthenticationContext
 	s := newEntraServerConfigured(t, protectedSourceAnchor(), func(s *wsfedServer) {
-		current = &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: time.Now().Unix()}
+		current = &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: clock.Now().Unix()}
 		s.AuthnResolver = sessionOrActor{sessions: sessions, current: &current}
 	}, entraAlice)
 	if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`); rec.Code != http.StatusCreated {
@@ -69,7 +69,7 @@ func newEntraMFAServer(t *testing.T) entraMFAServer {
 // signIn は amr で認証したログインセッションを作り、その Cookie を返す。
 func (s entraMFAServer) signIn(t *testing.T, userID string, amr ...string) string {
 	t.Helper()
-	authn, err := s.sessions.Create(defaultTenantContext(), userID, amr, time.Now().UTC())
+	authn, err := s.sessions.Create(defaultTenantContext(), userID, amr, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}

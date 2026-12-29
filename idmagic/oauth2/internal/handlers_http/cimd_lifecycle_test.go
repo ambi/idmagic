@@ -21,6 +21,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	cimdhttp "github.com/ambi/idmagic/idmagic/oauth2/internal/client/cimd_http"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -142,7 +143,7 @@ func TestConfidentialCIMDAuthorizationLifecycle(t *testing.T) {
 
 func cimdSignedForm(t *testing.T, s *oauthStack, path string, form url.Values, clientID string, key *rsa.PrivateKey, want int) map[string]any {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	header, err := json.Marshal(map[string]any{"alg": "PS384", "kid": "cimd-key"})
 	if err != nil {
 		t.Fatal(err)

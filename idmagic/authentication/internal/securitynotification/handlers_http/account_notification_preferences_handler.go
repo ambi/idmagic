@@ -5,11 +5,11 @@ package handlers_http
 
 import (
 	"errors"
-	"time"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	securitynotificationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/domain"
 	securitynotificationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -64,7 +64,7 @@ func HandleUpdateNotificationPreferences(d httpdeps.Deps, c *echo.Context) error
 		disabled = append(disabled, securitynotificationdomain.Category(value))
 	}
 	preferences, err := securitynotificationusecases.UpdatePreferences(
-		c.Request().Context(), d.NotificationPreferenceDeps(), sub, disabled, time.Now().UTC(),
+		c.Request().Context(), d.NotificationPreferenceDeps(), sub, disabled, clock.Now(),
 	)
 	switch {
 	case errors.Is(err, securitynotificationdomain.ErrMandatoryCategory):

@@ -29,6 +29,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -51,7 +52,7 @@ func SeedDemoData(
 	// デモはデフォルトテナントへ投入する。保存先は、テナントを文脈から読む。
 	ctx = tenantports.WithTenantID(ctx, tenancydomain.DefaultTenantID)
 	secretHash := oauthdomain.HashClientSecret(clientSecret)
-	now := time.Now().UTC()
+	now := clock.Now()
 	demoClientName := "Demo Client"
 	demoClient := &oauthdomain.OAuth2Client{
 		TenantID: tenancydomain.DefaultTenantID, ClientID: seed.ClientID, ClientName: &demoClientName,

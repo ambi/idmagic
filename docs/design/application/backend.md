@@ -140,6 +140,7 @@ Gateway が使える `idmagic/shared` のパッケージは、次の表に列挙
 
 | MCP Gateway も使う共有ライブラリ | 用途 |
 | --- | --- |
+| `idmagic/shared/clock` | 保存できる精度の現在時刻 |
 | `idmagic/shared/protocol/jsonobject` | 意味が一つに定まる JSON の読み取りとダイジェスト |
 | `idmagic/shared/protocol/resourcemetadata` | 保護リソースのメタデータの場所 |
 | `idmagic/shared/resilience` | 外部への呼び出しの再試行と遮断 |
@@ -420,6 +421,13 @@ wire 名は Go のフィールド名を snake_case にしたもので、入れ�
 
 - 文字列長の検証は、共有の検証ライブラリの文字数と索引の鍵の規則を使う。キーごとのバイト数の予算の合計が上限に収まることも、そのライブラリのテストが確かめる。
 - Go の `len` は UTF-8 のバイト数を数えるため、文字列フィールドの契約上限の判定には使わない。
+
+### 現在時刻の精度
+
+保存する値とレスポンスに使う現在時刻は、`shared/clock` の `clock.Now` で得る。
+`clock.Now` は、PostgreSQL の `timestamptz` と同じマイクロ秒に切り捨てた UTC の時刻を返す。
+Go の現在時刻は、Linux ではナノ秒まで、macOS ではマイクロ秒まで持つので、`time.Now` の値を保存すると、Linux でだけ、作成のレスポンスと後で読み直した値が一致しない。
+経過時間の測定には、単調時計を持つ `time.Now` を使う。
 
 ## HTTP ルーティング
 

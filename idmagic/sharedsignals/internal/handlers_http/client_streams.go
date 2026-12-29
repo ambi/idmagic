@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
@@ -195,7 +196,7 @@ func (d Deps) handleCreateClientStream(c *echo.Context) error {
 	}
 	stream, err := ssusecases.CreateClientStream(c.Request().Context(), d.adminDeps(), clientID, ssusecases.CreateClientStreamInput{
 		EventsRequested: req.EventsRequested, Delivery: req.Delivery.input(), Description: req.Description,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := invalidClientRequest(err); ok {
 		return r.Status400(c, body)
 	}
@@ -268,7 +269,7 @@ func (d Deps) changeClientStream(c *echo.Context, r changeResponses, replace boo
 		StreamID: req.StreamID, Replace: replace, EventsRequested: req.EventsRequested, Delivery: req.Delivery.input(), Description: req.Description,
 		Issuer: req.Issuer, Audience: (*[]string)(req.Audience), EventsSupported: req.EventsSupported,
 		EventsDelivered: req.EventsDelivered, MinVerificationInterval: req.MinVerificationInterval,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -287,7 +288,7 @@ func (d Deps) handleDeleteClientStream(c *echo.Context) error {
 	if err != nil {
 		return refuseClient(c, err, r)
 	}
-	err = ssusecases.DeleteClientStream(c.Request().Context(), d.adminDeps(), clientID, c.QueryParam("stream_id"), time.Now().UTC())
+	err = ssusecases.DeleteClientStream(c.Request().Context(), d.adminDeps(), clientID, c.QueryParam("stream_id"), clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -339,7 +340,7 @@ func (d Deps) handleUpdateClientStreamStatus(c *echo.Context) error {
 	if req.StreamID == "" {
 		return r.Status400(c, problemStreamIDRequired)
 	}
-	stream, err := ssusecases.ChangeClientStreamStatus(c.Request().Context(), d.adminDeps(), clientID, req.StreamID, ssdomain.SsfStreamStatus(req.Status), req.Reason, time.Now().UTC())
+	stream, err := ssusecases.ChangeClientStreamStatus(c.Request().Context(), d.adminDeps(), clientID, req.StreamID, ssdomain.SsfStreamStatus(req.Status), req.Reason, clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -373,7 +374,7 @@ func (d Deps) handleVerifyClientStream(c *echo.Context) error {
 	if req.StreamID == "" {
 		return r.Status400(c, problemStreamIDRequired)
 	}
-	err = ssusecases.VerifyClientStream(c.Request().Context(), d.adminDeps(), clientID, req.StreamID, req.State, time.Now().UTC())
+	err = ssusecases.VerifyClientStream(c.Request().Context(), d.adminDeps(), clientID, req.StreamID, req.State, clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}

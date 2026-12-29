@@ -10,6 +10,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -154,7 +155,7 @@ func HandleRegisterAgent(d Deps, c *echo.Context) error {
 	}
 	agent, err := agentusecases.RegisterAgent(c.Request().Context(), adminAgentDeps(d), agentusecases.RegisterAgentInput{
 		ActorUserID: actor.ID, Name: input.Name, Description: input.Description,
-		Kind: kind, OwnerUserID: ownerUserID, OwnerGroupID: ownerGroupID, Now: time.Now().UTC(),
+		Kind: kind, OwnerUserID: ownerUserID, OwnerGroupID: ownerGroupID, Now: clock.Now(),
 	})
 	if body, ok := agentConflict(err); ok {
 		return r.Status409(c, body)
@@ -185,7 +186,7 @@ func HandleUpdateAgent(d Deps, c *echo.Context) error {
 	_, err = agentusecases.UpdateAgent(c.Request().Context(), adminAgentDeps(d), agentusecases.UpdateAgentInput{
 		ActorUserID: actor.ID, ID: agentID,
 		Name: input.Name, Description: input.Description, Kind: input.Kind,
-		OwnerUserID: input.OwnerUserID, OwnerGroupID: input.OwnerGroupID, Now: time.Now().UTC(),
+		OwnerUserID: input.OwnerUserID, OwnerGroupID: input.OwnerGroupID, Now: clock.Now(),
 	})
 	if body, ok := agentMissing(err); ok {
 		return r.Status404(c, body)
@@ -211,28 +212,28 @@ func HandleUpdateAgent(d Deps, c *echo.Context) error {
 
 func HandleDisableAgent(d Deps, c *echo.Context) error {
 	return changeAgentStatus(d, c, contract.DisableAgent{}, func(actorUserID, id string) error {
-		_, err := agentusecases.SetAgentDisabled(c.Request().Context(), adminAgentDeps(d), actorUserID, id, true, time.Now().UTC())
+		_, err := agentusecases.SetAgentDisabled(c.Request().Context(), adminAgentDeps(d), actorUserID, id, true, clock.Now())
 		return err
 	})
 }
 
 func HandleEnableAgent(d Deps, c *echo.Context) error {
 	return changeAgentStatus(d, c, contract.EnableAgent{}, func(actorUserID, id string) error {
-		_, err := agentusecases.SetAgentDisabled(c.Request().Context(), adminAgentDeps(d), actorUserID, id, false, time.Now().UTC())
+		_, err := agentusecases.SetAgentDisabled(c.Request().Context(), adminAgentDeps(d), actorUserID, id, false, clock.Now())
 		return err
 	})
 }
 
 func HandleKillAgent(d Deps, c *echo.Context) error {
 	return changeAgentStatus(d, c, contract.KillAgent{}, func(actorUserID, id string) error {
-		_, err := agentusecases.KillAgent(c.Request().Context(), adminAgentDeps(d), actorUserID, id, time.Now().UTC())
+		_, err := agentusecases.KillAgent(c.Request().Context(), adminAgentDeps(d), actorUserID, id, clock.Now())
 		return err
 	})
 }
 
 func HandleDeleteAgent(d Deps, c *echo.Context) error {
 	return changeAgentStatus(d, c, contract.DeleteAgent{}, func(actorUserID, id string) error {
-		return agentusecases.DeleteAgent(c.Request().Context(), adminAgentDeps(d), actorUserID, id, time.Now().UTC())
+		return agentusecases.DeleteAgent(c.Request().Context(), adminAgentDeps(d), actorUserID, id, clock.Now())
 	})
 }
 
@@ -249,7 +250,7 @@ func HandleBindAgentCredential(d Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	err = agentusecases.BindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), input.ClientID, time.Now().UTC())
+	err = agentusecases.BindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), input.ClientID, clock.Now())
 	if body, ok := agentMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -274,7 +275,7 @@ func HandleUnbindAgentCredential(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = agentusecases.UnbindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), support.PathParam(c, "client_id"), time.Now().UTC())
+	err = agentusecases.UnbindCredential(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("agent_id"), support.PathParam(c, "client_id"), clock.Now())
 	if body, ok := agentMissing(err); ok {
 		return r.Status404(c, body)
 	}

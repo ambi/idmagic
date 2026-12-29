@@ -3,12 +3,12 @@ package handlers_http
 import (
 	"context"
 	"net/http"
-	"time"
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -56,7 +56,7 @@ func (d Deps) issueIDJAG(c *echo.Context, client authedClient, dpopJKT string) e
 		AuthorizationDetails: details,
 		ProofJKT:             dpopJKT,
 		ProofX5TS256:         client.MTLSThumbprintS256,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if err != nil {
 		return writeOAuthError(c, err)
 	}
@@ -81,7 +81,7 @@ func (d Deps) redeemIDJAG(c *echo.Context, client authedClient, grant, dpopJKT, 
 	}, tokenusecases.RedeemIDJAGInput{
 		ClientID: client.ID, GrantType: spec.GrantType(grant), Assertion: c.Request().PostFormValue("assertion"),
 		SelfIssuer: support.RequestIssuer(c, d.Issuer), ProofJKT: dpopJKT, ProofX5TS256: client.MTLSThumbprintS256,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if err != nil {
 		return writeOAuthError(c, err)
 	}

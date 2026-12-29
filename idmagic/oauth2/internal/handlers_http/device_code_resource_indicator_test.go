@@ -12,7 +12,6 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/ambi/idmagic/idmagic/application"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
@@ -20,6 +19,7 @@ import (
 	deviceusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/device/usecases"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
@@ -42,13 +42,13 @@ func newApprovedDeviceCodeServer(t *testing.T, mcpResourceServerRepo oauthports.
 	// device_authorization + 承認 (usecase を直接呼び出し、HTTP フォームは token 交換だけに絞る)。
 	authOut, err := deviceusecases.RequestDeviceAuthorization(testing_tenant.Default(t.Context()), deviceusecases.DeviceAuthorizationDeps{
 		ClientRepo: clientRepo, DeviceCodeStore: deviceStore, BaseVerification: "http://test/device",
-	}, deviceusecases.DeviceAuthorizationInput{ClientID: "device-client-2", Scope: "openid"}, time.Now().UTC())
+	}, deviceusecases.DeviceAuthorizationInput{ClientID: "device-client-2", Scope: "openid"}, clock.Now())
 	if err != nil {
 		t.Fatalf("RequestDeviceAuthorization: %v", err)
 	}
 	if _, err := deviceusecases.ApproveUserCode(testing_tenant.Default(t.Context()), deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: deviceStore}, application.NewPostgresModule(pgstore.DB(t), application.ProtocolLinkers{
 		OIDC: pgstore.LinkApplicationInTx, SAML: pgstore.LinkApplicationInTx, WsFed: pgstore.LinkApplicationInTx,
-	}).Gate(nil, nil, nil, nil), deviceusecases.ApproveUserCodeInput{UserCode: authOut.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user-1")}}, time.Now().UTC()); err != nil {
+	}).Gate(nil, nil, nil, nil), deviceusecases.ApproveUserCodeInput{UserCode: authOut.UserCode, Authn: &authdomain.AuthenticationContext{UserID: pgstore.ID("user-1")}}, clock.Now()); err != nil {
 		t.Fatalf("ApproveUserCode: %v", err)
 	}
 	return newOAuth2Echo(deps), authOut.DeviceCode

@@ -22,6 +22,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -132,7 +133,7 @@ func (d Deps) handleCreateApplication(c *echo.Context) error {
 			return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 		}
 		ctx := c.Request().Context()
-		now := time.Now().UTC()
+		now := clock.Now()
 		if req.ClientIDMetadataDocument != nil {
 			return d.createMetadataDocumentApplication(c, r, actor.ID, req, now)
 		}
@@ -394,7 +395,7 @@ func (d Deps) resolveProtocolConfig(c *echo.Context, app *appdomain.Application)
 		protocol := app.Protocol
 		switch protocol.Type {
 		case appdomain.ApplicationProtocolOIDC:
-			if config, err := d.oidcConfiguration(ctx, tenantID, protocol.ClientID, time.Now().UTC()); err == nil {
+			if config, err := d.oidcConfiguration(ctx, tenantID, protocol.ClientID, clock.Now()); err == nil {
 				oidc = config
 			}
 		case appdomain.ApplicationProtocolWsFed:
@@ -541,7 +542,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		RedirectURIs: req.RedirectURIs, GrantTypes: req.GrantTypes, ResponseTypes: req.ResponseTypes,
 		Scope: req.Scope, RequirePAR: req.RequirePAR, DpopBoundTokens: req.DpopBoundTokens,
 		McpEntitlementResourceIDs: req.McpEntitlementResourceIDs,
-		Now:                       time.Now().UTC(),
+		Now:                       clock.Now(),
 	}); err != nil {
 		if errors.Is(err, errCIMDScopeOnly) {
 			return r.Status400(c, contract.Problem("invalid_request", "Only scope can be updated for a client ID metadata document."))
@@ -552,7 +553,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 		return err
 	}
 	if req.SubSourceAttribute != nil || req.Rules != nil {
-		now := time.Now().UTC()
+		now := clock.Now()
 		if err := d.Clients.UpdateClaims(ctx, tenantID, clientID, clientports.ClientClaimUpdate{
 			SubSourceAttribute: req.SubSourceAttribute, Rules: req.Rules, Now: now,
 		}); err != nil {
@@ -565,7 +566,7 @@ func (d Deps) handleUpdateOIDCConfig(c *echo.Context) error {
 			At: now, TenantID: tenantID, ActorUserID: actor.ID, ApplicationID: app.ID, Protocol: string(appdomain.ApplicationProtocolOIDC),
 		})
 	}
-	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), time.Now().UTC())
+	d.emitProtocolConfigUpdated(tenantID, actor.ID, app.ID, req.specifiedFields(), clock.Now())
 	return r.Status204(c, contract.NoContent())
 }
 
@@ -659,7 +660,7 @@ func (d Deps) handleUpdateWsFedConfig(c *echo.Context) error {
 			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 		}
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := d.RelyingParties.Update(ctx, wsfedports.UpdateRelyingPartyInput{
 		TenantID: tenantID, Wtrealm: wtrealm,
 		ReplyURLs: req.ReplyURLs, Audience: req.Audience, TokenType: req.TokenType,
@@ -755,7 +756,7 @@ func (d Deps) handleUpdateSamlConfig(c *echo.Context) error {
 			return r.Status400(c, contract.Problem("invalid_request", err.Error()))
 		}
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := d.ServiceProviders.Update(ctx, samlports.UpdateServiceProviderInput{
 		TenantID: tenantID, EntityID: entityID,
 		IDPProfileID: req.IDPProfileID, ACSURLs: req.ACSURLs, SLOURL: req.SLOURL, Audience: req.Audience,

@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	ssdomain "github.com/ambi/idmagic/idmagic/sharedsignals/domain"
@@ -37,7 +37,7 @@ func receiverInput() ssusecases.RegisterSsfReceiverStreamInput {
 // 利用量が戻る。
 func TestRegisterSsfStream_HardQuota(t *testing.T) {
 	ctx := adminStreamTestCtx()
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	newDeps := func(t *testing.T, limit int) ssusecases.AdminStreamDeps {
 		t.Helper()

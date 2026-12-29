@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -56,7 +57,7 @@ type singleTenantRepo struct {
 }
 
 func newSingleTenantRepo() *singleTenantRepo {
-	now := time.Now().UTC()
+	now := clock.Now()
 	return &singleTenantRepo{tenant: &tenancydomain.Tenant{
 		ID: acmeID, Realm: "acme", Status: tenancydomain.TenantStatusActive, CreatedAt: now,
 	}}
@@ -116,7 +117,7 @@ func newAuditAdminServer(t *testing.T, actor *userdomain.User, events []*auditpo
 	resolver := &fakeAuthnResolver{}
 	if actor != nil {
 		resolver.ctx = &authdomain.AuthenticationContext{
-			UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+			UserID: actor.ID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"},
 		}
 	}
 	return newAuditServer(auditServer{
@@ -128,7 +129,7 @@ func newAuditAdminServer(t *testing.T, actor *userdomain.User, events []*auditpo
 }
 
 func auditUser(sub, tenantID string, roles []string) *userdomain.User {
-	now := time.Now().UTC()
+	now := clock.Now()
 	return &userdomain.User{
 		ID: rows.ID(sub), PreferredUsername: sub, TenantID: tenantID, Roles: roles,
 		CreatedAt: now, UpdatedAt: now,
@@ -181,7 +182,7 @@ func TestAdminAuditEventsResolvesUsernameToUserID(t *testing.T) {
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = userRepo.Save(context.Background(), admin)
 	_ = userRepo.Save(context.Background(), target)
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now),
 		auditEvent(acmeID, "UserAuthenticated", "user_admin", now),
@@ -214,7 +215,7 @@ func TestAdminAuditEventsUnknownUsernameReturnsEmptyNotError(t *testing.T) {
 	admin := auditUser("user_admin", acmeID, []string{"admin"})
 	userRepo := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = userRepo.Save(context.Background(), admin)
-	now := time.Now().UTC()
+	now := clock.Now()
 	auditStore := audit.NewPostgresModule(rows.Isolated(t)).AuditEventRepo
 	_ = auditStore.Append(context.Background(), auditEvent(acmeID, "UserAuthenticated", "alice", now))
 	e := newAuditServer(auditServer{
@@ -250,7 +251,7 @@ func TestAdminAuditEventsRequiresAdminRole(t *testing.T) {
 
 func TestAdminAuditEventsScopesToOwnTenant(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now.Add(-time.Minute)),
 		auditEvent(tenancydomain.DefaultTenantID, "UserAuthenticated", "ops", now.Add(-30*time.Second)),
@@ -282,7 +283,7 @@ func TestAdminAuditEventsScopesToOwnTenant(t *testing.T) {
 //verify:operation ExportAdminAuditEvents: 同じ期間でのエクスポートの 200 本文が同じテナントの一致するイベントだけを返す。
 func TestAdminAuditEventsFiltersRecentWindowAndExportsSameTenantScope(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now.Add(-time.Hour)),                      // 直近 24h、所属テナント
 		auditEvent(acmeID, "UserAuthenticated", "bob", now.Add(-48*time.Hour)),                     // 24h より前、所属テナント
@@ -328,7 +329,7 @@ func TestAdminAuditEventsFiltersRecentWindowAndExportsSameTenantScope(t *testing
 func TestAdminAuditEventsAllTenantsRequiresSystemAdminOnDefaultTenant(t *testing.T) {
 	// admin (acme) が all_tenants=true を渡しても自テナント限定で動く。
 	admin := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "X", "a", now),
 		auditEvent(tenancydomain.DefaultTenantID, "X", "b", now),
@@ -349,7 +350,7 @@ func TestAdminAuditEventsAllTenantsRequiresSystemAdminOnDefaultTenant(t *testing
 
 func TestAdminAuditEventsAllTenantsRejectsSystemAdminOutsideControlPlaneTenant(t *testing.T) {
 	sysAdmin := auditUser("tenant_system_admin", acmeID, []string{"system_admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "X", "a", now),
 		auditEvent(tenancydomain.DefaultTenantID, "X", "b", now),
@@ -376,7 +377,7 @@ func TestAdminAuditEventsAllTenantsRejectsSystemAdminOutsideControlPlaneTenant(t
 //verify:operation GetSystemAuditEvent: 他テナントの ID を指定した GET の 200 本文の識別子、所属、種類、時刻とペイロードを照合する。
 func TestListSystemAuditEventsSpansEveryTenant(t *testing.T) {
 	sysAdmin := auditUser("user_system_admin", tenancydomain.DefaultTenantID, []string{"system_admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	foreign := auditEvent(acmeID, "X", "a", now)
 	events := []*auditports.AuditEventRecord{
 		foreign,
@@ -431,7 +432,7 @@ func TestListSystemAuditEventsSpansEveryTenant(t *testing.T) {
 //spec:covers EX-AUDIT-007-03: テナント管理経路で発行したカーソルはシステム経路の続きにならない。
 func TestTenantAuditCursorDoesNotContinueTheSystemSearch(t *testing.T) {
 	sysAdmin := auditUser("user_system_admin", tenancydomain.DefaultTenantID, []string{"system_admin", "admin"})
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	events := []*auditports.AuditEventRecord{}
 	for i := range 3 {
 		events = append(events,
@@ -472,7 +473,7 @@ func TestTenantAuditCursorDoesNotContinueTheSystemSearch(t *testing.T) {
 //verify:operation ExportSystemAuditEvents: 制御面主体でない実行者のエクスポート要求は 403 access_denied の本文を返す。
 //verify:operation GetSystemAuditEvent: 制御面主体でない実行者の参照要求は 403 access_denied の本文を返す。
 func TestSystemAuditEventRoutesRefuseNonControlPlaneActor(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	foreign := auditEvent(acmeID, "X", "a", now)
 	events := []*auditports.AuditEventRecord{foreign, auditEvent(tenancydomain.DefaultTenantID, "X", "b", now)}
 
@@ -508,7 +509,7 @@ func TestSystemAuditEventRoutesRefuseNonControlPlaneActor(t *testing.T) {
 // 横断を求める入力を添えても、要求元の所属テナントへ閉じる。REQ-AUDIT-001。
 func TestAdminAuditEventsIgnoreAnyCrossTenantInput(t *testing.T) {
 	sysAdmin := auditUser("user_system_admin", tenancydomain.DefaultTenantID, []string{"system_admin", "admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	foreign := auditEvent(acmeID, "X", "a", now)
 	events := []*auditports.AuditEventRecord{
 		foreign,
@@ -545,7 +546,7 @@ func TestAdminAuditEventsIgnoreAnyCrossTenantInput(t *testing.T) {
 //verify:operation GetAdminAuditEvent: 別テナントの ID に対する 404 event_not_found の本文を照合する。
 func TestAdminAuditEventsGetReturns404ForCrossTenant(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	foreign := auditEvent(tenancydomain.DefaultTenantID, "X", "alice", now)
 	e := newAuditAdminServer(t, user, []*auditports.AuditEventRecord{foreign})
 	rec := getAdminAuditEvents(e, "/realms/acme/api/admin/v1/audit-events/"+foreign.ID)
@@ -557,7 +558,7 @@ func TestAdminAuditEventsGetReturns404ForCrossTenant(t *testing.T) {
 
 //verify:operation GetAdminAuditEvent: 自テナントの ID を指定した GET の 200 本文の全フィールドを保存済みイベントと照合する。
 func TestAdminAuditEventHTTPDetailContract(t *testing.T) {
-	event := auditEvent(acmeID, "UserAuthenticated", "alice", time.Now().UTC())
+	event := auditEvent(acmeID, "UserAuthenticated", "alice", clock.Now())
 	e := newAuditAdminServer(t, auditUser("admin", acmeID, []string{"admin"}), []*auditports.AuditEventRecord{event})
 	response := getAdminAuditEvents(e, "/realms/acme/api/admin/v1/audit-events/"+event.ID)
 	if response.Code != http.StatusOK {
@@ -572,7 +573,7 @@ func TestAdminAuditEventHTTPDetailContract(t *testing.T) {
 
 func TestAdminAuditEventsFilterByTypeAndSub(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now),
 		auditEvent(acmeID, "UserAuthenticated", "bob", now.Add(-time.Second)),
@@ -594,7 +595,7 @@ func TestAdminAuditEventsFilterByTypeAndSub(t *testing.T) {
 // 監査ログ検索のイベントカテゴリ絞り込み (認証サブ分類 + 管理操作) を検証する。
 func TestAdminAuditEventsFilterByCategory(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now),
 		auditEvent(acmeID, "AuthenticationFailed", "", now.Add(-time.Second)),
@@ -638,7 +639,7 @@ func TestAdminAuditEventsFilterByCategory(t *testing.T) {
 //spec:covers REQ-AUDIT-001: category=tenant は、制御面のクォータ更新と正規ロケーション切替の記録も返す
 func TestAdminAuditEventsTenantCategoryIncludesQuotaAndEndpointStyleChanges(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	e := newAuditAdminServer(t, user, []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "TenantQuotaUpdated", "ops", now),
 		auditEvent(acmeID, "TenantEndpointStyleChanged", "ops", now.Add(-time.Second)),
@@ -664,7 +665,7 @@ func TestAdminAuditEventsTenantCategoryIncludesQuotaAndEndpointStyleChanges(t *t
 
 func TestAdminAuditEventsFilterAndQUseSearchAttributes(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now),
 		auditEvent(acmeID, "AuthenticationFailed", "bob", now.Add(-time.Second)),
@@ -699,7 +700,7 @@ func TestAdminAuditEventsFiltersPlaintextUsernameAndIP(t *testing.T) {
 	// actor.username / client.ip は平文のまま
 	// 完全一致で検索する。サーバ側の hash/truncate transform はしない。
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	ev := auditEvent(acmeID, "AuthenticationFailed", "", now)
 	ev.Payload["username"] = "alice"
 	ev.Payload["ip"] = "203.0.113.9"
@@ -726,7 +727,7 @@ func TestAdminAuditEventsFiltersPlaintextUsernameAndIP(t *testing.T) {
 //spec:covers EX-AUDIT-005-04: 許可リストに無い検索軸はフィルターの解析で拒否され、問い合わせが発行されないので既存のイベントも一切応答に含まれないことを固定する。
 func TestAdminAuditEventsRejectsUnknownFilterField(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{auditEvent(acmeID, "UserAuthenticated", "alice", now)}
 	e := newAuditAdminServer(t, user, events)
 	rec := getAdminAuditEvents(e, "/realms/acme/api/admin/v1/audit-events?filter=payload.any:eq:value")
@@ -778,7 +779,7 @@ func TestAdminAuditEventSearchOptionsReturnsAllowlist(t *testing.T) {
 
 func TestAdminAuditEventsExportSetsAttachment(t *testing.T) {
 	user := auditUser("user_admin", acmeID, []string{"admin"})
-	now := time.Now().UTC()
+	now := clock.Now()
 	events := []*auditports.AuditEventRecord{
 		auditEvent(acmeID, "UserAuthenticated", "alice", now),
 	}

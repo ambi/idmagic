@@ -7,6 +7,7 @@ import (
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
@@ -30,7 +31,7 @@ func LoadSelfUser(ctx context.Context, repo userports.UserRepository, sub string
 
 func NormalizedNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

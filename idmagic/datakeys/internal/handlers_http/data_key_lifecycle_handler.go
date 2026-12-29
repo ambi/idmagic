@@ -3,10 +3,10 @@ package handlers_http
 import (
 	"errors"
 	"strconv"
-	"time"
 
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	datakeysusecases "github.com/ambi/idmagic/idmagic/datakeys/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	"github.com/labstack/echo/v5"
 )
@@ -35,7 +35,7 @@ func (d Deps) handleRotateTenantDataKey(c *echo.Context) error {
 	if tenant == nil {
 		return r.Status404(c, problemTenantNotFound)
 	}
-	next, err := datakeysusecases.RotateTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, time.Now().UTC())
+	next, err := datakeysusecases.RotateTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, clock.Now())
 	if body, ok := dataKeyRejected(err); ok {
 		return r.Status400(c, body)
 	}
@@ -71,7 +71,7 @@ func (d Deps) handleDisableTenantDataKey(c *echo.Context) error {
 	if tenant == nil {
 		return r.Status404(c, problemTenantNotFound)
 	}
-	err = datakeysusecases.DisableTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, version, time.Now().UTC())
+	err = datakeysusecases.DisableTenantDataKey(ctx, d.lifecycleDeps(actor.ID), tenant.ID, version, clock.Now())
 	if body, ok := dataKeyRejected(err); ok {
 		return r.Status400(c, body)
 	}

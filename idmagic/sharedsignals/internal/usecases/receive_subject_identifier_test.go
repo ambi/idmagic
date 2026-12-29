@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
@@ -20,7 +20,7 @@ const caepSessionRevokedURI = "https://schemas.openid.net/secevent/caep/event-ty
 // `subject` member of the sole CAEP event claim.
 func subjectIdentifierEvent(jti string, subjectID map[string]any) *ssports.VerifiedSecurityEvent {
 	return &ssports.VerifiedSecurityEvent{
-		JTI: jti, Issuer: "https://transmitter.example", Audience: []string{"aud"}, IssuedAt: time.Now().UTC(),
+		JTI: jti, Issuer: "https://transmitter.example", Audience: []string{"aud"}, IssuedAt: clock.Now(),
 		Events: map[string]any{caepSessionRevokedURI: map[string]any{"subject": subjectID}},
 	}
 }
@@ -53,7 +53,7 @@ func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
 		t.Helper()
 		d := newReceiveTestDeps(t, &fakeVerifier{result: verified})
 		seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
-		now := time.Now().UTC()
+		now := clock.Now()
 		seedReceiveAgent(t, d, agentID)
 		ensureClient(t, receiveTestTenantID, boundClientID)
 		if _, err := d.agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{
@@ -106,7 +106,7 @@ func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
 	}
 	for _, tc := range accepted {
 		t.Run(tc.name, func(t *testing.T) {
-			now := time.Now().UTC()
+			now := clock.Now()
 			d := seed(t, subjectIdentifierEvent("jti-"+tc.name, tc.subjectID))
 			if err := ssusecases.ReceiveSecurityEvent(receiveTestCtx(), d.deps, receiveTestStreamID, "token", now); err != nil {
 				t.Fatalf("expected the SET to be accepted: %v", err)
@@ -140,7 +140,7 @@ func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
 	}
 	for _, tc := range rejected {
 		t.Run(tc.name, func(t *testing.T) {
-			now := time.Now().UTC()
+			now := clock.Now()
 			d := seed(t, subjectIdentifierEvent("jti-"+tc.name, tc.subjectID))
 			err := ssusecases.ReceiveSecurityEvent(receiveTestCtx(), d.deps, receiveTestStreamID, "token", now)
 			if !errors.Is(err, ssusecases.ErrSecurityEventRejected) {
@@ -167,7 +167,7 @@ func TestReceiveSecurityEvent_Rfc9493SubjectIdentifiers(t *testing.T) {
 
 	// idmagic 自身の transmitter が使う独自形式は引き続き受理する (共存)。
 	t.Run("idmagic's own wire format still resolves", func(t *testing.T) {
-		now := time.Now().UTC()
+		now := clock.Now()
 		d := seed(t, validAgentEvent("jti-native", receiveTestTenantID, agentID))
 		if err := ssusecases.ReceiveSecurityEvent(receiveTestCtx(), d.deps, receiveTestStreamID, "token", now); err != nil {
 			t.Fatalf("expected the native format to keep working: %v", err)
@@ -229,7 +229,7 @@ func TestReceiveSecurityEventTopLevelSubject(t *testing.T) {
 			seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 			seedReceiveAgent(t, d, agentID)
 			seedReceiveAgent(t, d, otherAgentID)
-			now := time.Now().UTC()
+			now := clock.Now()
 			ensureClient(t, receiveTestTenantID, clientID)
 			if _, err := d.agentRepo.AddBinding(context.Background(), &agentdomain.AgentCredentialBinding{AgentID: agentID, ClientID: clientID, CreatedAt: now}); err != nil {
 				t.Fatal(err)

@@ -10,6 +10,7 @@ import (
 
 	accessports "github.com/ambi/idmagic/idmagic/accesscontrol/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
@@ -58,7 +59,7 @@ type RefreshDeps struct {
 
 func RefreshTokens(ctx context.Context, deps RefreshDeps, in RefreshInput, now time.Time) (*RefreshResult, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	tenantID := tenantports.TenantID(ctx)
 	client, err := deps.ClientRepo.FindByID(ctx, tenantID, in.ClientID)

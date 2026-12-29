@@ -10,6 +10,7 @@ import (
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/resilience"
@@ -56,7 +57,7 @@ type RunnerDeps struct {
 	Repo     jobsports.JobRepository
 	Handlers *HandlerRegistry
 	Emit     func(spec.DomainEvent)
-	// Now returns the current time; defaults to time.Now().UTC() when nil.
+	// Now returns the current time; defaults to clock.Now() when nil.
 	// Tests inject a fixed/controllable clock.
 	Now func() time.Time
 	// RandomDelay は 0 以上上限以下の待ち時間を返す。並行呼び出し可能な関数を渡す。
@@ -106,7 +107,7 @@ func NewRunner(cfg RunnerConfig, deps RunnerDeps) *Runner {
 	}
 	cfg = cfg.withDefaults()
 	if deps.Now == nil {
-		deps.Now = func() time.Time { return time.Now().UTC() }
+		deps.Now = clock.Now
 	}
 	if deps.RandomDelay == nil {
 		deps.RandomDelay = resilience.RandomDelay

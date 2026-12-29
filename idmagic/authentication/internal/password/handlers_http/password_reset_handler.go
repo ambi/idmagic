@@ -10,6 +10,7 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	passwordusecases "github.com/ambi/idmagic/idmagic/authentication/internal/password/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -54,7 +55,7 @@ func HandleForgotPasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 			Notifier: d.Notifier, Emit: d.Emit,
 			Issuer: support.RequestIssuer(c, d.Issuer), TokenTTL: ttl,
 		},
-		passwordusecases.RequestPasswordResetInput{Email: input.Email, Now: time.Now().UTC()},
+		passwordusecases.RequestPasswordResetInput{Email: input.Email, Now: clock.Now()},
 	); err != nil {
 		return err
 	}
@@ -86,7 +87,7 @@ func HandleResetPasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 			Emit:                    d.Emit, Policy: snap,
 		},
 		passwordusecases.ResetPasswordWithTokenInput{
-			Token: input.Token, NewPassword: input.NewPassword, Now: time.Now().UTC(),
+			Token: input.Token, NewPassword: input.NewPassword, Now: clock.Now(),
 		},
 	)
 	switch {

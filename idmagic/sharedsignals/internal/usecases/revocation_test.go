@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -33,7 +34,7 @@ func TestAdvanceRevocationEpoch_EmitsForEachAgent(t *testing.T) {
 			return nil
 		},
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	if err := ssusecases.AdvanceRevocationEpoch(ctx, deps, rows.ID("tenant-a"), []string{rows.ID("agent_1"), rows.ID("agent_2")}, ssdomain.RevocationReasonAgentKilled, nil, now); err != nil {
 		t.Fatalf("AdvanceRevocationEpoch: %v", err)
@@ -58,7 +59,7 @@ func TestAdvanceRevocationEpoch_EmitsForEachAgent(t *testing.T) {
 func TestAdvanceRevocationEpoch_AlreadyRevokedIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	repo := ssStores(t).RevocationEpochRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := repo.Advance(ctx, ssdomain.AgentRevocationEpoch{
 		AgentID: rows.ID("agent_1"), TenantID: rows.ID("tenant-a"), Epoch: now, Reason: ssdomain.RevocationReasonAgentKilled, AdvancedAt: now,
 	}); err != nil {
@@ -90,7 +91,7 @@ func seedAgent(ctx context.Context, t *testing.T, repo agentports.AgentRepositor
 	agent := &agentdomain.Agent{
 		ID: id, TenantID: tenantID, Name: id, Kind: idmdomain.AgentKindAutonomous,
 		OwnerUserID: ownerUserID, Status: idmdomain.AgentStatusActive,
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}
 	if err := repo.Save(ctx, agent); err != nil {
 		t.Fatalf("seed agent %s: %v", id, err)
@@ -103,7 +104,7 @@ func seedAgent(ctx context.Context, t *testing.T, repo agentports.AgentRepositor
 // reactor 側の追加呼び出しは不要 (トリガーは既存の Emit)。
 func TestAgentRevocationReactor_ReactsToAgentEvents(t *testing.T) {
 	ctx := context.Background()
-	now := time.Now().UTC()
+	now := clock.Now()
 	cases := []struct {
 		name   string
 		event  spec.DomainEvent
@@ -137,7 +138,7 @@ func TestAgentRevocationReactor_ReactsToAgentEvents(t *testing.T) {
 // Agent 群だけを一括前進させ、他所有者の Agent には触れない。
 func TestAgentRevocationReactor_ReactsToOwnerEvents(t *testing.T) {
 	ctx := context.Background()
-	now := time.Now().UTC()
+	now := clock.Now()
 	cases := []struct {
 		name   string
 		event  spec.DomainEvent
@@ -180,7 +181,7 @@ func TestAgentRevocationReactor_OwnerWithNoAgentsIsNoop(t *testing.T) {
 	reactor := &ssusecases.AgentRevocationReactor{
 		EpochRepo: ssStores(t).RevocationEpochRepo, AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
 	}
-	if err := reactor.React(ctx, &idmdomain.UserDeleted{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user_without_agents")}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.UserDeleted{At: clock.Now(), TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user_without_agents")}); err != nil {
 		t.Fatalf("React (empty owner set): %v", err)
 	}
 }
@@ -192,7 +193,7 @@ func TestAgentRevocationReactor_IgnoresUnrelatedEvents(t *testing.T) {
 	reactor := &ssusecases.AgentRevocationReactor{
 		EpochRepo: ssStores(t).RevocationEpochRepo, AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo,
 	}
-	if err := reactor.React(ctx, &idmdomain.AgentRegistered{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.AgentRegistered{At: clock.Now(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}); err != nil {
 		t.Fatalf("React (unrelated event): %v", err)
 	}
 }
@@ -205,7 +206,7 @@ func TestAgentRevocationReactor_IgnoresUnrelatedEvents(t *testing.T) {
 func TestAgentRevocationReactor_NilEpochRepoIsNoop(t *testing.T) {
 	ctx := context.Background()
 	reactor := &ssusecases.AgentRevocationReactor{AgentRepo: idmanagement.NewPostgresModule(rows.Isolated(t)).AgentRepo}
-	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}); err != nil {
+	if err := reactor.React(ctx, &idmdomain.AgentKilled{At: clock.Now(), TenantID: rows.ID("tenant-a"), AgentID: rows.ID("agent_1")}); err != nil {
 		t.Fatalf("React (nil EpochRepo): %v", err)
 	}
 }

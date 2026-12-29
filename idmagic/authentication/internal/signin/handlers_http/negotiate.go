@@ -14,6 +14,7 @@ import (
 	negotiatedomain "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/domain"
 	negotiateusecases "github.com/ambi/idmagic/idmagic/authentication/internal/negotiate/usecases"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/labstack/echo/v5"
@@ -91,7 +92,7 @@ func (d Deps) negotiate(c *echo.Context, returnTo string) (string, bool, error) 
 	if blocked, err := support.CheckRateLimit(c, d.RateLimiter, d.Metrics, "login", c.RealIP()); blocked || err != nil {
 		return "", true, err
 	}
-	tenantID, now := support.RequestTenantID(c), time.Now().UTC()
+	tenantID, now := support.RequestTenantID(c), clock.Now()
 	// CSRF と認可のトランザクションを含め、別のログイン試行へ Cookie を流用しない。
 	var key strings.Builder
 	key.WriteString(c.Request().URL.Path + "\x00" + returnTo)

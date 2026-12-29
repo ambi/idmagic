@@ -22,6 +22,7 @@ import (
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	signingusecases "github.com/ambi/idmagic/idmagic/signingkeys/internal/usecases"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -117,7 +118,7 @@ func (d Deps) handleRotateTenantKey(c *echo.Context) error {
 	ctx, cancel := d.OperationContext(c.Request().Context())
 	defer cancel()
 	ctx = signingports.WithKeyScope(signingports.WithKeyUsage(ctx, req.Usage), req.ScopeID)
-	prev, err := d.KeyStore.GetActiveKey(ctx, time.Now().UTC())
+	prev, err := d.KeyStore.GetActiveKey(ctx, clock.Now())
 	if errors.Is(err, signingdomain.ErrNoActiveKey) {
 		// 鍵の集合は主体の作成で始めるので、ローテーションでは集合を作らない (REQ-SIGNINGKEYS-001)。
 		return support.WriteProblem(c, http.StatusNotFound, "key_not_found", "The signing key set does not exist.")
@@ -125,7 +126,7 @@ func (d Deps) handleRotateTenantKey(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	var next *signingdomain.SigningKey
 	if req.Action == "rotate" {
 		next, err = signingusecases.RotateSigningKey(ctx, signingusecases.RotateSigningKeyDeps{KeyStore: d.KeyStore, Emit: d.Emit}, now)

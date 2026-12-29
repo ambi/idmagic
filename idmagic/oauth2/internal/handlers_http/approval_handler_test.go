@@ -15,6 +15,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -74,7 +75,7 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 	seedClients(t, deps.OAuth2.ClientRepo, testing_client.Confidential(
 		"agent-app", "client-secret", testing_client.Grants(spec.GrantCiba), testing_client.Scope("openid"),
 	))
-	deps.AuthnResolver = &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: pgstore.ID("alice-id"), AuthTime: time.Now().Unix(), StepUpAt: time.Now().Unix()}}
+	deps.AuthnResolver = &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: pgstore.ID("alice-id"), AuthTime: clock.Now().Unix(), StepUpAt: clock.Now().Unix()}}
 	store, e := deps.OAuth2.ApprovalRequestStore, newOAuth2Echo(deps)
 
 	startForm := url.Values{"login_hint": {"alice"}, "scope": {"openid"}}
@@ -93,7 +94,7 @@ func TestBackchannelApprovalIssuesTokenOnce(t *testing.T) {
 		t.Fatalf("backchannel response=%+v err=%v", started, err)
 	}
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	pending, err := store.ListPendingForUser(ctx, pgstore.ID("alice-id"), time.Now().UTC())
+	pending, err := store.ListPendingForUser(ctx, pgstore.ID("alice-id"), clock.Now())
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("pending approvals=%#v err=%v", pending, err)
 	}
@@ -162,7 +163,7 @@ func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, "agent-app")
 	store := deps.OAuth2.ApprovalRequestStore
 	ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenancydomain.DefaultTenantID}, "", "")
-	now := time.Now().UTC()
+	now := clock.Now()
 	id, err := approvaldomain.NewApprovalRequestID()
 	if err != nil {
 		t.Fatal(err)
@@ -184,7 +185,7 @@ func newApprovalHandlerFixture(t *testing.T) approvalHandlerFixture {
 //spec:covers REQ-OAUTH2-043, EX-OAUTH2-043-02: a stale session cannot decide even with a valid CSRF token, and the refused request stays Pending.
 func TestApprovalDecisionRequiresRecentStepUp(t *testing.T) {
 	fix := newApprovalHandlerFixture(t)
-	fix.authn.ctx.AuthTime = time.Now().Add(-time.Hour).Unix()
+	fix.authn.ctx.AuthTime = clock.Now().Add(-time.Hour).Unix()
 	fix.authn.ctx.StepUpAt = 0
 	req := approvalDecisionRequest(fix.id, true)
 	rec := httptest.NewRecorder()

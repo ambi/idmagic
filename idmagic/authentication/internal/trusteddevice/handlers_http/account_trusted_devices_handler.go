@@ -11,6 +11,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	trusteddeviceusecases "github.com/ambi/idmagic/idmagic/authentication/internal/trusteddevice/usecases"
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -69,7 +70,7 @@ func HandleListTrustedDevices(d httpdeps.Deps, c *echo.Context) error {
 		return contract.RefuseAccount(c, err, contract.ListMyTrustedDevices{})
 	}
 	devices, err := trusteddeviceusecases.ListActive(
-		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub, time.Now().UTC(),
+		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub, clock.Now(),
 	)
 	if err != nil {
 		return err
@@ -101,7 +102,7 @@ func HandleRevokeTrustedDevice(d httpdeps.Deps, c *echo.Context) error {
 	}
 	err = trusteddeviceusecases.RevokeOne(
 		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub,
-		c.Param("id"), spec.TrustedDeviceSelfRevoke, time.Now().UTC(),
+		c.Param("id"), spec.TrustedDeviceSelfRevoke, clock.Now(),
 	)
 	switch {
 	case errors.Is(err, trusteddeviceusecases.ErrTrustedDeviceNotFound):
@@ -121,7 +122,7 @@ func HandleRevokeAllTrustedDevices(d httpdeps.Deps, c *echo.Context) error {
 		return httpdeps.RefuseWithoutStepUp(c, err, contract.RevokeMyTrustedDevices{})
 	}
 	if err := trusteddeviceusecases.RevokeAllForUser(
-		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub, spec.TrustedDeviceSelfRevoke, time.Now().UTC(),
+		c.Request().Context(), d.TrustedDeviceDeps(), support.RequestTenantID(c), sub, spec.TrustedDeviceSelfRevoke, clock.Now(),
 	); err != nil {
 		return err
 	}

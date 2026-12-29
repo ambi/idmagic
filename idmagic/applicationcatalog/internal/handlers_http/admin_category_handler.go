@@ -7,6 +7,7 @@ import (
 
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -61,7 +62,7 @@ func (d Deps) handleCreateCategory(c *echo.Context) error {
 			return r.Status400(c, problemInvalidJSONBody)
 		}
 		category, err := appusecases.CreateCategory(c.Request().Context(), d.categoryDeps(), appusecases.CreateCategoryInput{
-			ActorUserID: actor.ID, Name: req.Name, Position: req.Position, Now: time.Now().UTC(),
+			ActorUserID: actor.ID, Name: req.Name, Position: req.Position, Now: clock.Now(),
 		})
 		if body, ok := invalidCategory(err); ok {
 			return r.Status422(c, body)
@@ -91,7 +92,7 @@ func (d Deps) handleUpdateCategory(c *echo.Context) error {
 		name = nil
 	}
 	category, err := appusecases.UpdateCategory(c.Request().Context(), d.categoryDeps(), appusecases.UpdateCategoryInput{
-		ActorUserID: actor.ID, CategoryID: c.Param("id"), Name: name, Position: req.Position, Now: time.Now().UTC(),
+		ActorUserID: actor.ID, CategoryID: c.Param("id"), Name: name, Position: req.Position, Now: clock.Now(),
 	})
 	if body, ok := categoryMissing(err); ok {
 		return r.Status404(c, body)
@@ -114,7 +115,7 @@ func (d Deps) handleDeleteCategory(c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err = appusecases.DeleteCategory(c.Request().Context(), d.categoryDeps(), actor.ID, c.Param("id"), time.Now().UTC())
+	err = appusecases.DeleteCategory(c.Request().Context(), d.categoryDeps(), actor.ID, c.Param("id"), clock.Now())
 	if body, ok := categoryMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -138,7 +139,7 @@ func (d Deps) handleSetApplicationCategories(c *echo.Context) error {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
 	app, err := appusecases.SetApplicationCategories(c.Request().Context(), d.categoryDeps(), appusecases.SetApplicationCategoriesInput{
-		ActorUserID: actor.ID, ApplicationID: c.Param("id"), CategoryIDs: req.CategoryIDs, Now: time.Now().UTC(),
+		ActorUserID: actor.ID, ApplicationID: c.Param("id"), CategoryIDs: req.CategoryIDs, Now: clock.Now(),
 	})
 	if body, ok := categoryMissing(err); ok {
 		return r.Status404(c, body)

@@ -19,6 +19,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -50,7 +51,7 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 			req.TenantID = pgstore.ID("foreign-tenant")
 		}},
 		{name: "deadline", state: spec.AuthFlowConsentPending, change: func(req *oauthdomain.AuthorizationRequest, _ *authdomain.AuthenticationContext) {
-			req.ExpiresAt = time.Now().Add(-time.Minute)
+			req.ExpiresAt = clock.Now().Add(-time.Minute)
 		}},
 		{name: "different_subject", state: spec.AuthFlowConsentPending, change: func(_ *oauthdomain.AuthorizationRequest, authn *authdomain.AuthenticationContext) {
 			authn.UserID = pgstore.ID("bob")
@@ -64,7 +65,7 @@ func TestConsentRejectsUnavailableOrMismatchedTransactions(t *testing.T) {
 			requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
 			codes := &countingCodeStore{AuthorizationCodeStore: pgstore.NewAuthorizationCodeStore(t)}
 			consents := pgstore.NewConsentRepository(t)
-			authn := &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+			authn := &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}}
 			e, events := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) {
 				d.OAuth2.RequestStore, d.OAuth2.CodeStore, d.OAuth2.ConsentRepo = requests, codes, consents
 			})
@@ -144,7 +145,7 @@ func TestAuthorizationConsentStateProgression(t *testing.T) {
 			codes := &countingCodeStore{AuthorizationCodeStore: pgstore.NewAuthorizationCodeStore(t)}
 			consents := pgstore.NewConsentRepository(t)
 			authn := &authdomain.AuthenticationContext{
-				UserID: pgstore.ID("alice"), SessionID: "session-alice", AuthTime: time.Now().Unix(), AMR: []string{"pwd"}, ACR: "urn:pwd",
+				UserID: pgstore.ID("alice"), SessionID: "session-alice", AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}, ACR: "urn:pwd",
 			}
 			e, events := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) {
 				d.OAuth2.RequestStore, d.OAuth2.CodeStore, d.OAuth2.ConsentRepo = requests, codes, consents
@@ -242,7 +243,7 @@ func TestConsentedAuthorizationResumesWithoutRequestingConsentAgain(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			ctx := testing_tenant.Default(context.Background())
 			requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
-			authn := &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+			authn := &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}}
 			e, _ := newAuthorizeTestServer(t, authn, nil, func(d *serverDeps) { d.OAuth2.RequestStore = requests })
 			response := runAuthorize(t, e, authorizeQuery(url.Values{"prompt": {"consent"}}))
 			if err := requests.UpdateState(ctx, requests.id, spec.AuthFlowConsented); err != nil {

@@ -13,6 +13,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
@@ -53,7 +54,7 @@ func WithClock(now func() time.Time) Option { return func(s *Service) { s.now = 
 
 // New は Service を作る。replay は Connector の JWT の jti を一度だけ記録する。
 func New(repository directoryinternalports.ConnectorRepository, replay tokens_jose.ReplayStore, emit func(spec.DomainEvent), options ...Option) *Service {
-	s := &Service{repository: repository, replay: replay, emit: emit, now: time.Now}
+	s := &Service{repository: repository, replay: replay, emit: emit, now: clock.Now}
 	for _, option := range options {
 		option(s)
 	}

@@ -11,6 +11,7 @@ import (
 	sessiondomain "github.com/ambi/idmagic/idmagic/authentication/session/domain"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	samltoken "github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -91,7 +92,7 @@ func (d Deps) handleWsFedSignIn(c *echo.Context, req wsfeddomain.WsFedSignInRequ
 			}
 		}
 		if outcome.Kind == wsfedusecases.SignInNeedKerberos {
-			d.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, Reason: "requested authentication method was not satisfied: Kerberos authentication unavailable"})
+			d.emit(&wsfeddomain.WsFedSignInRejected{At: clock.Now(), TenantID: support.RequestTenantID(c), Wtrealm: req.Wtrealm, Reason: "requested authentication method was not satisfied: Kerberos authentication unavailable"})
 			return c.String(http.StatusBadRequest, "The relying party requires Kerberos authentication, which is unavailable.")
 		}
 		return c.Redirect(http.StatusSeeOther, loginRedirect(c))
@@ -185,7 +186,7 @@ func (d Deps) handleWsFedSignOut(c *echo.Context, req wsfeddomain.WsFedSignInReq
 		_ = d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie"))
 	}
 	d.clearSessionCookie(c)
-	d.emit(&wsfeddomain.WsFedSignOut{At: time.Now().UTC(), TenantID: tenantID, Wtrealm: req.Wtrealm})
+	d.emit(&wsfeddomain.WsFedSignOut{At: clock.Now(), TenantID: tenantID, Wtrealm: req.Wtrealm})
 
 	if req.Wa == wsfeddomain.WaSignOut {
 		if target := d.signOutService().ResolveReply(ctx, tenantID, c.Param("application_id"), req); target != "" {

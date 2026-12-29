@@ -4,10 +4,10 @@ package handlers_http
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 
@@ -72,7 +72,7 @@ func (d Deps) handleCreateAdminCrossAppAccessIssuePolicy(c *echo.Context) error 
 		TenantID: tenantID, ID: id, ClientID: req.ClientID, Audience: req.Audience,
 		RelyingPartyClientID: req.RelyingPartyClientID, TargetClientID: req.TargetClientID,
 		Resources: req.Resources, Scopes: req.Scopes, AuthorizationDetailTypes: types,
-		ReleaseEmail: req.ReleaseEmail, CreatedAt: time.Now().UTC(),
+		ReleaseEmail: req.ReleaseEmail, CreatedAt: clock.Now(),
 	}
 	if err := policy.Validate(); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The policy is invalid.")
@@ -148,7 +148,7 @@ func (d Deps) handleCreateAdminCrossAppAccessRedeemPolicy(c *echo.Context) error
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
 	policy := &oauthdomain.CrossAppAccessRedeemPolicy{
-		TenantID: tenantID, ID: id, ProviderID: req.ProviderID, ClientID: req.ClientID, Scopes: req.Scopes, CreatedAt: time.Now().UTC(),
+		TenantID: tenantID, ID: id, ProviderID: req.ProviderID, ClientID: req.ClientID, Scopes: req.Scopes, CreatedAt: clock.Now(),
 	}
 	if err := policy.Validate(); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", "The policy is invalid.")
@@ -203,7 +203,7 @@ func (d Deps) handleDeleteAdminCrossAppAccessRedeemPolicy(c *echo.Context) error
 func (d Deps) emitCrossAppAccessCreated(c *echo.Context, id, direction, clientID string) {
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.CrossAppAccessPolicyCreated{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), PolicyID: id, Direction: direction, ClientID: clientID,
+			At: clock.Now(), TenantID: support.RequestTenantID(c), PolicyID: id, Direction: direction, ClientID: clientID,
 		})
 	}
 }
@@ -211,7 +211,7 @@ func (d Deps) emitCrossAppAccessCreated(c *echo.Context, id, direction, clientID
 func (d Deps) emitCrossAppAccessDeleted(c *echo.Context, id, direction, clientID string) {
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.CrossAppAccessPolicyDeleted{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), PolicyID: id, Direction: direction, ClientID: clientID,
+			At: clock.Now(), TenantID: support.RequestTenantID(c), PolicyID: id, Direction: direction, ClientID: clientID,
 		})
 	}
 }

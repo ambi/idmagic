@@ -21,6 +21,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
@@ -80,8 +81,8 @@ func clientCertificateHeader(t *testing.T, commonName string) string {
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: commonName},
-		NotBefore:    time.Now().Add(-time.Minute),
-		NotAfter:     time.Now().Add(time.Hour),
+		NotBefore:    clock.Now().Add(-time.Minute),
+		NotAfter:     clock.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -192,7 +193,7 @@ func TestClientAuthenticationFailuresAreUniform(t *testing.T) {
 }
 
 func TestClientAuthenticationUsesAnyActiveCredentialOnly(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	repo := pgstore.NewClientRepository(t)
 	// 移行前の単一のハッシュは持たせず、資格情報の一覧だけで照合させる。
 	repo.Seed(testing_client.Confidential("client", "", func(c *oauthdomain.OAuth2Client) { c.ClientSecretHash = nil }))
@@ -271,7 +272,7 @@ func TestPrivateKeyJWTAuthentication(t *testing.T) {
 		return c.String(http.StatusOK, client.ID)
 	})
 
-	now := time.Now()
+	now := clock.Now()
 	header, err := json.Marshal(map[string]any{"alg": "PS256", "kid": "key-1"})
 	if err != nil {
 		t.Fatal(err)

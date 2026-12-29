@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -34,7 +34,7 @@ import (
 //
 //spec:covers EX-PROVISIONING-002-01: 管理 API で接続を登録すると ProvisioningConnectionRegistered が発行され、接続テストで capabilities がキャッシュされる。
 func TestAdminConnectionAPIEmitsLifecycleEvents(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	connections := provisioningStores(t).ConnectionRepo
 	users := idmanagement.NewPostgresModule(rows.Isolated(t)).UserRepo
 	_ = users.Save(context.Background(), &userdomain.User{

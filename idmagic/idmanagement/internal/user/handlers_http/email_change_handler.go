@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -49,7 +49,7 @@ func HandleRequestEmailChange(d Deps, c *echo.Context) error {
 	err = userusecases.RequestEmailChange(c.Request().Context(), userusecases.RequestEmailChangeDeps{
 		UserRepo: d.UserRepo, TokenStore: d.EmailChangeTokenStore,
 		Notifier: d.Notifier, Emit: d.Emit, Issuer: support.RequestIssuer(c, d.Issuer),
-	}, userusecases.RequestEmailChangeInput{Sub: sub, NewEmail: input.NewEmail, Now: time.Now().UTC()})
+	}, userusecases.RequestEmailChangeInput{Sub: sub, NewEmail: input.NewEmail, Now: clock.Now()})
 	if body, ok := selfMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -82,7 +82,7 @@ func HandleConfirmEmailChange(d Deps, c *echo.Context) error {
 	}
 	_, err := userusecases.ConfirmEmailChange(c.Request().Context(), userusecases.ConfirmEmailChangeDeps{
 		UserRepo: d.UserRepo, TokenStore: d.EmailChangeTokenStore, Emit: d.Emit,
-	}, userusecases.ConfirmEmailChangeInput{Token: input.Token, Now: time.Now().UTC()})
+	}, userusecases.ConfirmEmailChangeInput{Token: input.Token, Now: clock.Now()})
 	if body, ok := emailTaken(err); ok {
 		return r.Status409(c, body)
 	}

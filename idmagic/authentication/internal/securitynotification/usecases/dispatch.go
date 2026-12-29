@@ -20,6 +20,7 @@ import (
 	securitynotificationports "github.com/ambi/idmagic/idmagic/authentication/internal/securitynotification/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/notification/template"
@@ -127,7 +128,7 @@ func Dispatch(ctx context.Context, deps DispatchDeps, event spec.DomainEvent) er
 	})
 	if deps.Emit != nil {
 		deps.Emit(&securitynotificationdomain.AccountSecurityNotificationSent{
-			At: time.Now().UTC(), TenantID: tenantID, UserID: user.ID,
+			At: clock.Now(), TenantID: tenantID, UserID: user.ID,
 			Category: trigger.Category, TriggerEventType: event.EventType(), Delivered: delivered,
 		})
 	}

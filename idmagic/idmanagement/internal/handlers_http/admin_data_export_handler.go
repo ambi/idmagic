@@ -17,6 +17,7 @@ import (
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -134,7 +135,7 @@ func handleStartExport(d Deps, c *echo.Context, target idmdomain.DataExportTarge
 		if target == idmdomain.ExportTargetGroupMembership {
 			filter = map[string]string{"group_id": c.Param("group_id")}
 		}
-		view, err := idmusecases.StartDataExport(c.Request().Context(), exportUsecaseDeps(d), actor.ID, string(target), in.Columns, filter, time.Now().UTC())
+		view, err := idmusecases.StartDataExport(c.Request().Context(), exportUsecaseDeps(d), actor.ID, string(target), in.Columns, filter, clock.Now())
 		switch {
 		case errors.Is(err, idmdomain.ErrInvalidExportColumns):
 			return r.Status422(c, contract.Problem("invalid_columns", "The selected columns are not allowed for this target."))

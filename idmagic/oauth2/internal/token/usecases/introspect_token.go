@@ -11,6 +11,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -209,7 +210,7 @@ func delegationWithdrawn(ctx context.Context, deps IntrospectDeps, tenantID stri
 	if deps.Consents == nil {
 		return true, nil
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	scopes := strings.Fields(r.Scope)
 	// Agent 自身が交換して得たトークンは付与だけで確かめ、Gateway が引き継いだトークンだけ同意も見る。
 	var direct agentConsent
@@ -273,7 +274,7 @@ func (i RevocationCheckingIntrospector) IntrospectAccessToken(ctx context.Contex
 	if err != nil || r == nil || !r.Active {
 		return r, err
 	}
-	revoked, err := AccessTokenIsRevoked(ctx, i.Deps, r, time.Now().UTC())
+	revoked, err := AccessTokenIsRevoked(ctx, i.Deps, r, clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -289,7 +290,7 @@ func (i RevocationCheckingIntrospector) IntrospectAccessToken(ctx context.Contex
 // 探す (RFC7662-HINT-UNKNOWN)。
 func IntrospectToken(ctx context.Context, deps IntrospectDeps, in IntrospectInput, now time.Time) (*IntrospectionResponse, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if in.TokenTypeHint == "access_token" {
 		resp, err := introspectAccessToken(ctx, deps, in.Token, now)

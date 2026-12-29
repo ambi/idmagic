@@ -13,6 +13,7 @@ import (
 	auditports "github.com/ambi/idmagic/idmagic/audit/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -48,7 +49,7 @@ func (d ExportDeps) now() time.Time {
 	if d.Now != nil {
 		return d.Now().UTC()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 func (d ExportDeps) record(op, outcome string) {

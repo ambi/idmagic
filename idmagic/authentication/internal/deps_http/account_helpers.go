@@ -1,12 +1,11 @@
 package deps_http
 
 import (
-	"time"
-
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -43,7 +42,7 @@ func RequireStepUpSession(d Deps, c *echo.Context) (sub, sessionID string, err e
 	if authn == nil || authn.AuthenticationPending {
 		return "", "", support.ErrAdminAuthenticationRequired
 	}
-	if !mfadomain.StepUpSatisfied(authn, time.Now().UTC()) {
+	if !mfadomain.StepUpSatisfied(authn, clock.Now()) {
 		return "", "", mfausecases.ErrStepUpRequired
 	}
 	return authn.UserID, authn.SessionID, nil
@@ -76,7 +75,7 @@ func (a AccountIdentity) RequireStepUpSub(c *echo.Context) (string, error) {
 	if authn == nil || authn.Pending() {
 		return "", support.ErrAdminAuthenticationRequired
 	}
-	if !mfadomain.StepUpSatisfied(authn, time.Now().UTC()) {
+	if !mfadomain.StepUpSatisfied(authn, clock.Now()) {
 		return "", mfausecases.ErrStepUpRequired
 	}
 	return authn.Subject(), nil

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
@@ -18,7 +19,7 @@ import (
 
 // seedWsFedRelyingParty は WS-Federation passive のデモ用 relying party を投入する。
 func SeedWsFedRelyingParty(ctx context.Context, repo wsfedports.WsFedRelyingPartyRepository, seed seedingdomain.DevelopmentDemoSeed, operations *resourceOperations, commands ResourceCommands) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	rp := &wsfeddomain.WsFedRelyingParty{
 		TenantID:    tenancydomain.DefaultTenantID,
 		Wtrealm:     seed.WsFedRealm,
@@ -47,7 +48,7 @@ func SeedWsFedRelyingParty(ctx context.Context, repo wsfedports.WsFedRelyingPart
 
 // seedSamlServiceProvider は SAML 2.0 Web Browser SSO のデモ用 service provider を投入する。
 func SeedSamlServiceProvider(ctx context.Context, repo samlports.SamlServiceProviderRepository, seed seedingdomain.DevelopmentDemoSeed, operations *resourceOperations, commands ResourceCommands) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	sp := &samldomain.SamlServiceProvider{
 		TenantID:     tenancydomain.DefaultTenantID,
 		IDPProfileID: samldomain.DefaultIDPProfileID,

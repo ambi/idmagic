@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	keysJOSE "github.com/ambi/idmagic/idmagic/signingkeys/internal/keys_jose"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -70,7 +71,7 @@ func (s *VaultKeyStore) storedActive(ctx context.Context, _ time.Time) (*signing
 
 func (s *VaultKeyStore) provisionStored(ctx context.Context, now time.Time) (*signingdomain.SigningKey, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	result, err := s.changeStoredKeys(ctx, "initialize", "", now, 0)
 	return result.Next, err
@@ -195,7 +196,7 @@ func (s *VaultKeyStore) disableStoredKey(ctx context.Context, kid string) (*sign
 				return signingdomain.ErrActiveSigningKeyCannotBeDisabled
 			}
 			if key.ArchivedAt == nil {
-				now := time.Now().UTC()
+				now := clock.Now()
 				key.Prepared = false
 				key.ArchivedAt = &now
 				changed = true

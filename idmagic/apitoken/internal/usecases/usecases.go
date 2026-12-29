@@ -12,6 +12,7 @@ import (
 	apitokenports "github.com/ambi/idmagic/idmagic/apitoken/ports"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -42,7 +43,7 @@ func WithTokenIntrospector(introspector oauthports.TokenIntrospector) Option {
 }
 
 func New(repository apitokenports.Repository, options ...Option) *Service {
-	service := &Service{repository: repository, now: time.Now}
+	service := &Service{repository: repository, now: clock.Now}
 	for _, option := range options {
 		option(service)
 	}

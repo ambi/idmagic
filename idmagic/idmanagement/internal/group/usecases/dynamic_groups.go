@@ -15,6 +15,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -172,11 +173,11 @@ func DynamicGroupReconcileHandler(deps DynamicGroupDeps) func(context.Context, *
 		if rule == nil || !rule.Enabled || rule.Version != params.RuleVersion {
 			return json.Marshal(DynamicReconcileResult{})
 		}
-		result, err := ReconcileDynamicGroup(ctx, deps, rule, time.Now().UTC())
+		result, err := ReconcileDynamicGroup(ctx, deps, rule, clock.Now())
 		if err != nil {
 			return nil, err
 		}
-		if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicMembershipEvaluated{At: time.Now().UTC(), TenantID: rule.TenantID, GroupID: rule.GroupID, RuleVersion: rule.Version, AddedCount: result.Added, RemovedCount: result.Removed, UnchangedCount: result.Unchanged, ErrorCount: result.Errors}); err != nil {
+		if err := idmusecases.AdminEmit(deps.Emit, &idmdomain.DynamicMembershipEvaluated{At: clock.Now(), TenantID: rule.TenantID, GroupID: rule.GroupID, RuleVersion: rule.Version, AddedCount: result.Added, RemovedCount: result.Removed, UnchangedCount: result.Unchanged, ErrorCount: result.Errors}); err != nil {
 			return nil, err
 		}
 		return json.Marshal(result)

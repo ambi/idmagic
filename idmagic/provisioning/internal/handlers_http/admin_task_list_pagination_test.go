@@ -11,6 +11,7 @@ import (
 
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -29,12 +30,12 @@ func newAdminTaskPaginationHandler(t *testing.T) (*echo.Echo, provisioningports.
 		ApplicationID: appOne, TenantID: tenancydomain.DefaultTenantID, Status: provisioningdomain.ConnectionActive,
 		BaseURL: "https://downstream.example/scim/v2",
 		Credential: provisioningdomain.ProvisioningConnectionCredentialMetadata{
-			CredentialID: rows.ID("credential-1"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: time.Now().UTC(),
+			CredentialID: rows.ID("credential-1"), AuthMethod: provisioningdomain.AuthBearerToken, CreatedAt: clock.Now(),
 		},
 		Scope:              provisioningdomain.ScopeAssignedOnly,
 		DeprovisionPolicy:  provisioningdomain.DeprovisionPolicy{OnUnassign: provisioningdomain.DeprovisionDeactivate, OnDelete: provisioningdomain.DeprovisionDeactivate},
 		RateLimitPerMinute: 60, MaxAttempts: 8, QuarantineAfterConsecutiveFailure: 10, Health: provisioningdomain.HealthOK,
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}, "secret"); err != nil {
 		t.Fatalf("register connection: %v", err)
 	}
@@ -88,7 +89,7 @@ func decodeTaskListBody(t *testing.T, body []byte) []map[string]any {
 
 func TestAdminTaskListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newAdminTaskPaginationHandler(t)
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	for i, id := range []string{"charlie", "delta", "echo"} {
 		seedTask(t, repo, id, base.Add(time.Duration(i)*time.Minute))
 	}
@@ -105,7 +106,7 @@ func TestAdminTaskListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminTaskListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newAdminTaskPaginationHandler(t)
-	seedTask(t, repo, "solo", time.Now().UTC())
+	seedTask(t, repo, "solo", clock.Now())
 
 	resp := adminTaskListRequest(e, "/api/admin/v1/applications/"+appOne+"/provisioning/tasks?limit=200")
 	if resp.Code != http.StatusOK {
@@ -118,7 +119,7 @@ func TestAdminTaskListOmitsLinkHeaderOnLastPage(t *testing.T) {
 
 func TestAdminTaskListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, repo := newAdminTaskPaginationHandler(t)
-	base := time.Now().UTC().Add(-time.Hour)
+	base := clock.Now().Add(-time.Hour)
 	for i, id := range []string{"charlie", "delta", "echo"} {
 		seedTask(t, repo, id, base.Add(time.Duration(i)*time.Minute))
 	}
@@ -157,7 +158,7 @@ func TestAdminTaskListNextPageContinuesWithoutOverlap(t *testing.T) {
 
 func TestAdminTaskListFiltersBySourceType(t *testing.T) {
 	e, repo := newAdminTaskPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	seedTask(t, repo, "user-task", now)
 	if _, err := repo.Save(context.Background(), &provisioningdomain.ProvisioningTask{
 		ID: rows.ID("group-task"), TenantID: tenancydomain.DefaultTenantID, ConnectionID: appOne,
@@ -200,7 +201,7 @@ func TestAdminTaskListRejectsCursorFromAnotherTenant(t *testing.T) {
 	// 空文字列になる (cursor/limit を除いた残りの query をそのまま hash にするため)。
 	foreignCursor, err := codec.Encode(support.Cursor{
 		TenantID: "some-other-tenant", QueryHash: "",
-		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)

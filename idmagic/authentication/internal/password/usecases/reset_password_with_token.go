@@ -17,6 +17,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/actiontoken"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -75,7 +76,7 @@ func ResetPasswordWithToken(
 	}
 	now := in.Now.UTC()
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if _, err := actiontoken.Verify(actiontoken.VerifyInput{RawToken: in.Token, ExpectedPurpose: actiontoken.PurposePasswordReset, Stored: *stored, Now: now}); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidResetToken, err)
@@ -99,7 +100,7 @@ func ResetPasswordWithToken(
 func resetPasswordWithToken(ctx context.Context, deps ResetPasswordWithTokenDeps, in ResetPasswordWithTokenInput) (*userdomain.User, error) {
 	now := in.Now.UTC()
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	stored, err := deps.TokenStore.Find(ctx, actiontoken.Fingerprint(in.Token))
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -44,7 +45,7 @@ func validRegisterInput() workloadusecases.RegisterWorkloadTrustBundleInput {
 func TestRegisterWorkloadTrustBundle(t *testing.T) {
 	deps := newAdminDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
@@ -120,7 +121,7 @@ func TestRegisterWorkloadTrustBundle(t *testing.T) {
 
 func TestGetWorkloadTrustBundle_CrossTenantIsNotFound(t *testing.T) {
 	deps := newAdminDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(withTenant(rows.ID("tenant-a")), deps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
@@ -199,7 +200,7 @@ func TestWorkloadTrustBundleDisableEnableLifecycle(t *testing.T) {
 func TestUpdateWorkloadTrustBundlePreservesIssuer(t *testing.T) {
 	deps := newAdminDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
@@ -223,7 +224,7 @@ func TestUpdateWorkloadTrustBundlePreservesIssuer(t *testing.T) {
 func TestUpdateWorkloadTrustBundleSwitchesJWKSSource(t *testing.T) {
 	deps := newAdminDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
@@ -274,7 +275,7 @@ func TestUpdateWorkloadTrustBundleSwitchesJWKSSource(t *testing.T) {
 func TestDeleteWorkloadTrustBundleCascadesBindings(t *testing.T) {
 	agentDeps := newAdminBindingDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, agentDeps.AdminWorkloadIdentityDeps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)
@@ -302,7 +303,7 @@ func TestDeleteWorkloadTrustBundleCascadesBindings(t *testing.T) {
 func TestRefreshWorkloadTrustBundleJWKS(t *testing.T) {
 	deps := newAdminDeps(t)
 	ctx := withTenant(rows.ID("tenant-a"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	bundle, err := workloadusecases.RegisterWorkloadTrustBundle(ctx, deps, validRegisterInput(), now)
 	if err != nil {
 		t.Fatalf("RegisterWorkloadTrustBundle: %v", err)

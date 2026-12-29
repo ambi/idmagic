@@ -2,10 +2,10 @@ package cimd_http
 
 import (
 	"context"
-	"time"
 
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	clientdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/client/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -65,7 +65,7 @@ func (r *ClientRepositoryWithCIMD) FindByID(ctx context.Context, tenantID, clien
 		return nil, nil //nolint:nilnil // 取得に失敗した URL は未知のクライアントとして扱う。
 	}
 	r.emit(&clientdomain.ClientIdMetadataDocumentResolved{
-		At: time.Now().UTC(), TenantID: tenantID, ClientID: clientID,
+		At: clock.Now(), TenantID: tenantID, ClientID: clientID,
 	})
 	return allowedDocumentClient(client, resolved), nil
 }
@@ -85,7 +85,7 @@ func allowedDocumentClient(allowance, resolved *clientdomain.OAuth2Client) *clie
 
 func (r *ClientRepositoryWithCIMD) reject(tenantID, clientID, reason string) {
 	r.emit(&clientdomain.ClientIdMetadataDocumentRejected{
-		At: time.Now().UTC(), TenantID: tenantID, ClientID: clientID, Reason: reason,
+		At: clock.Now(), TenantID: tenantID, ClientID: clientID, Reason: reason,
 	})
 }
 

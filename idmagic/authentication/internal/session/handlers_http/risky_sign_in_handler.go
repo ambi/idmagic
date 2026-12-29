@@ -10,6 +10,7 @@ import (
 	signinriskports "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/ports"
 	signinriskusecases "github.com/ambi/idmagic/idmagic/authentication/internal/signinrisk/usecases"
 	userriskports "github.com/ambi/idmagic/idmagic/authentication/internal/userrisk/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -168,7 +169,7 @@ func reviewRiskySignIn(
 		return d.WriteAdminAccessError(c, err)
 	}
 	ctx := c.Request().Context()
-	signIn, err := confirm(ctx, support.RequestTenantID(c), c.Param("id"), actor.ID, time.Now().UTC())
+	signIn, err := confirm(ctx, support.RequestTenantID(c), c.Param("id"), actor.ID, clock.Now())
 	if errors.Is(err, signinriskusecases.ErrRiskySignInNotFound) {
 		return r.Status404(c, contract.Problem("risky_sign_in_not_found", "The risky sign-in does not exist."))
 	}

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -55,7 +56,7 @@ func TestExecuteTask_DisabledStopsEveryOperationBeforeCredentials(t *testing.T) 
 					built = true
 					return nil, errors.New("unexpected client construction")
 				}
-				event, execErr := provisioningusecases.ExecuteTask(ctx, deps, testTenantID, task.ID, time.Now())
+				event, execErr := provisioningusecases.ExecuteTask(ctx, deps, testTenantID, task.ID, clock.Now())
 				stored, err := tasks.Find(ctx, testTenantID, task.ID)
 				if err != nil || execErr == nil || event != nil || credentials.reads != 0 || built || stored.Status != provisioningdomain.TaskInFlight {
 					t.Fatalf("event=%v error=%v reads=%d built=%v task=%+v read=%v", event, execErr, credentials.reads, built, stored, err)
@@ -79,7 +80,7 @@ func TestDispatchPendingTasks_SkipsDisabledWithoutStarvingHealthyTasks(t *testin
 	}
 	dispatcherConnections(t)
 	tasks := stores(t).TaskRepo
-	now := time.Now()
+	now := clock.Now()
 	for i, id := range []string{rows.ID("held-1"), rows.ID("held-2"), rows.ID("healthy")} {
 		connectionID := rows.ID("app-1")
 		if id == rows.ID("healthy") {

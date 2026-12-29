@@ -12,6 +12,7 @@ import (
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 )
@@ -141,7 +142,7 @@ func TestRefreshRequestResourceCannotWidenTheOriginalGrant(t *testing.T) {
 func TestRefreshRequestKeepsTheOriginalAuthentication(t *testing.T) {
 	f := newTokenIssuanceFixture(t)
 	ctx := testing_tenant.Default(t.Context())
-	authenticatedAt := time.Now().Add(-time.Hour).Unix()
+	authenticatedAt := clock.Now().Add(-time.Hour).Unix()
 	amr := []string{"pwd", "otp"}
 	acr := authdomain.ACRMFA
 

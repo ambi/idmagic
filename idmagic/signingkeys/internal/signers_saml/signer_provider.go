@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_saml"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
@@ -47,7 +48,7 @@ func (p KeyStoreSignerProvider) Resolve(ctx context.Context) (*tokens_saml.Signe
 	if p.KeyStore == nil || !p.KeyStore.Healthy(ctx) {
 		return nil, fmt.Errorf("samltoken: federation key provider unavailable")
 	}
-	key, err := p.KeyStore.GetActiveKey(p.xmlContext(ctx), time.Now().UTC())
+	key, err := p.KeyStore.GetActiveKey(p.xmlContext(ctx), clock.Now())
 	if err != nil {
 		return nil, err
 	}

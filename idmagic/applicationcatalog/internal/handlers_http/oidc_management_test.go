@@ -9,6 +9,7 @@ import (
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
@@ -60,7 +61,7 @@ func TestOIDCAdministrationPreservesInputsAndOwnerState(t *testing.T) {
 	module := oauth2.NewPostgresModule(rows.Isolated(t))
 	var events []spec.DomainEvent
 	admin := module.ClientAdministration(func(e spec.DomainEvent) { events = append(events, e) }, nil)
-	now := time.Now().UTC()
+	now := clock.Now()
 	created, err := admin.Create(ctx, clientports.CreateAdminOAuth2ClientInput{ActorUserID: "actor", Now: now, Registration: clientports.RegisterClientInput{
 		ClientName: "Payroll", ClientType: spec.ClientConfidential, RedirectURIs: []string{"https://rp.example/callback"},
 		GrantTypes: []spec.GrantType{spec.GrantAuthorizationCode, spec.GrantRefreshToken}, ResponseTypes: []spec.ResponseType{spec.ResponseTypeCode},
@@ -128,7 +129,7 @@ func TestOIDCRegistrationKeepsPublicKeySettings(t *testing.T) {
 	module := oauth2.NewPostgresModule(rows.Isolated(t))
 	admin := module.ClientAdministration(func(spec.DomainEvent) {}, nil)
 	uri, dn := "https://rp.example/jwks", "CN=client"
-	created, err := admin.Create(ctx, clientports.CreateAdminOAuth2ClientInput{ActorUserID: "actor", Now: time.Now().UTC(), Registration: clientports.RegisterClientInput{
+	created, err := admin.Create(ctx, clientports.CreateAdminOAuth2ClientInput{ActorUserID: "actor", Now: clock.Now(), Registration: clientports.RegisterClientInput{
 		ClientName: "Key client", ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials}, TokenEndpointAuthMethod: "private_key_jwt", Scope: "openid", JwksURI: &uri, TlsClientAuthSubjectDN: &dn,
 	}})
 	if err != nil || created == nil || created.ClientSecret != "" {
@@ -162,7 +163,7 @@ func (r faultyClients) ListClientSecretCredentials(ctx context.Context, clientID
 func TestOIDCQueriesPreserveMissingValuesAndErrors(t *testing.T) {
 	ctx := context.Background()
 	repo := oauth2.NewPostgresModule(rows.Isolated(t)).ClientRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, repository := range []clientports.OAuth2ClientRepository{nil, repo} {
 		if got, err := (Deps{ClientRepo: repository}).oidcConfiguration(ctx, rows.ID("tenant-a"), "missing", now); got != nil || err != nil {
 			t.Fatalf("missing config=%+v err=%v", got, err)

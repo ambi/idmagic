@@ -10,6 +10,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
 	consentusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/consent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -60,7 +61,7 @@ func (d Deps) handleListAdminConsents(c *echo.Context) error {
 	}
 	clientNames := d.ClientDisplayNameResolver.ResolveAll(ctx, tenantID, clientIDs)
 	usernames := map[string]string{}
-	now := time.Now().UTC()
+	now := clock.Now()
 	response := make([]adminConsentResponse, len(consents))
 	for i, consent := range consents {
 		response[i] = toAdminConsentResponse(
@@ -94,7 +95,7 @@ func (d Deps) handleGetAdminConsent(c *echo.Context) error {
 		return err
 	}
 	clientName := d.ClientDisplayNameResolver.Resolve(ctx, support.RequestTenantID(c), consent.ClientID)
-	response := toAdminConsentResponse(consent, clientName, d.resolveUsername(ctx, map[string]string{}, consent.UserID), time.Now().UTC())
+	response := toAdminConsentResponse(consent, clientName, d.resolveUsername(ctx, map[string]string{}, consent.UserID), clock.Now())
 	return r.Status200(c, contract.JSON(response))
 }
 
@@ -125,7 +126,7 @@ func (d Deps) handleRevokeAdminConsent(c *echo.Context) error {
 	}
 	err = consentusecases.RevokeConsent(
 		c.Request().Context(), d.ConsentDeps(), actor.ID,
-		c.Param("sub"), support.PathParam(c, "client_id"), time.Now().UTC(),
+		c.Param("sub"), support.PathParam(c, "client_id"), clock.Now(),
 	)
 	if body, ok := consentMissing(err); ok {
 		return r.Status404(c, body)

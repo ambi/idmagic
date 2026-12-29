@@ -6,12 +6,12 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 
 	samlusecases "github.com/ambi/idmagic/idmagic/saml/internal/usecases"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -92,7 +92,7 @@ func (d Deps) handleUpsertServiceProvider(c *echo.Context) error {
 		ClaimPolicy: req.ClaimPolicy, SignAssertion: req.SignAssertion, SignResponse: req.SignResponse,
 		WantAuthnRequestsSigned:           req.WantAuthnRequestsSigned,
 		AuthnRequestSigningCertificatePEM: req.SigningCertificatePEM,
-		Now:                               time.Now().UTC(),
+		Now:                               clock.Now(),
 	})
 	if errors.Is(err, samlusecases.ErrApplicationOwned) {
 		return r.Status409(c, problemApplicationOwned)

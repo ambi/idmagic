@@ -20,8 +20,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -59,7 +59,7 @@ func (r *countedTenants) FindAll(ctx context.Context) ([]*tenancydomain.Tenant, 
 type fixedResolver struct{ sub string }
 
 func (r fixedResolver) Resolve(context.Context, authdomain.Headers) (*authdomain.AuthenticationContext, error) {
-	return &authdomain.AuthenticationContext{UserID: r.sub, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"}}, nil
+	return &authdomain.AuthenticationContext{UserID: r.sub, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"}}, nil
 }
 
 type healthServer struct {
@@ -72,8 +72,8 @@ func newHealthServer(t *testing.T, keyStore signingports.KeyStore, groups groupp
 	t.Helper()
 	tenants := &countedTenants{TenantRepository: tenantRepo(t)}
 	for _, tenant := range []*tenancydomain.Tenant{
-		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()},
-		{ID: tenantAID, Realm: tenantA, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()},
+		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now()},
+		{ID: tenantAID, Realm: tenantA, DisplayName: "Acme", Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now()},
 	} {
 		if err := tenants.Save(t.Context(), tenant); err != nil {
 			t.Fatal(err)
@@ -97,7 +97,7 @@ func (h healthServer) get(t *testing.T, path string) *httptest.ResponseRecorder 
 }
 
 func healthUser(id, tenantID string, roles ...string) *userdomain.User {
-	now := time.Now().UTC()
+	now := clock.Now()
 	return &userdomain.User{ID: rows.ID(id), TenantID: tenantID, PreferredUsername: id, Roles: roles, CreatedAt: now, UpdatedAt: now}
 }
 
@@ -189,7 +189,7 @@ func decodeHealth(t *testing.T, recorder *httptest.ResponseRecorder) map[string]
 func TestKeyProviderOutageIsVisibleInHealthWhileJWKSServesCachedKeys(t *testing.T) {
 	transit := &transitDouble{keys: map[string]*rsa.PrivateKey{}, reachable: true}
 	keyStore := signingvault.NewVaultKeyStore(transit, "idmagic-signing-")
-	cached, err := keyStore.Provision(tenantContext(tenantAID), time.Now().UTC())
+	cached, err := keyStore.Provision(tenantContext(tenantAID), clock.Now())
 	if err != nil {
 		t.Fatalf("load tenant-a key while Vault is reachable: %v", err)
 	}
@@ -220,7 +220,7 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 	}
 	var kids []string
 	for _, tenantID := range []string{tenancydomain.DefaultTenantID, tenantAID} {
-		key, err := keyStore.Provision(tenantContext(tenantID), time.Now().UTC())
+		key, err := keyStore.Provision(tenantContext(tenantID), clock.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -230,7 +230,7 @@ func TestSigningKeyHealthRefusesActorsOutsideTheControlPlane(t *testing.T) {
 	groups := identities(t).GroupRepo
 	if err := groups.Save(t.Context(), &groupdomain.Group{
 		ID: rows.ID("ops"), TenantID: tenantAID, Name: "ops", Roles: []string{"system_admin"},
-		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		MembershipType: groupdomain.GroupMembershipManual, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}

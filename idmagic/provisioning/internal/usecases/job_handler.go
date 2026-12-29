@@ -12,6 +12,7 @@ import (
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -32,7 +33,7 @@ type JobHandlerDeps struct {
 	ExecuteTaskDeps ExecuteTaskDeps
 	ConnectionRepo  provisioningports.ProvisioningConnectionRepository
 	TaskRepo        provisioningports.ProvisioningTaskRepository
-	// Now returns the current time; defaults to time.Now().UTC() when nil.
+	// Now returns the current time; defaults to clock.Now() when nil.
 	Now func() time.Time
 	// Emit はプロビジョニングタスクの終端遷移と接続の隔離を、それぞれの保存の後に発行する。
 	Emit func(spec.DomainEvent)
@@ -72,7 +73,7 @@ type provisioningTaskParams struct {
 func ProvisioningTaskHandler(deps JobHandlerDeps) jobsports.Handler {
 	now := deps.Now
 	if now == nil {
-		now = func() time.Time { return time.Now().UTC() }
+		now = clock.Now
 	}
 	return func(ctx context.Context, job *jobsdomain.Job) (json.RawMessage, error) {
 		var params provisioningTaskParams

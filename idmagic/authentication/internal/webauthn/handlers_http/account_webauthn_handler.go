@@ -6,10 +6,10 @@ package handlers_http
 import (
 	"encoding/json"
 	"errors"
-	"time"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -72,7 +72,7 @@ func HandleFinishWebAuthnRegistration(d httpdeps.Deps, c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	err = webauthnusecases.FinishWebAuthnRegistration(
-		c.Request().Context(), WebAuthnAccountDeps(d, c), sub, []byte(input.Attestation), input.Label, time.Now().UTC(),
+		c.Request().Context(), WebAuthnAccountDeps(d, c), sub, []byte(input.Attestation), input.Label, clock.Now(),
 	)
 	switch {
 	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):
@@ -105,7 +105,7 @@ func HandleRemoveWebAuthnCredential(d httpdeps.Deps, c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	err = webauthnusecases.RemoveWebAuthnCredential(
-		c.Request().Context(), WebAuthnAccountDeps(d, c), sub, input.CredentialID, time.Now().UTC(),
+		c.Request().Context(), WebAuthnAccountDeps(d, c), sub, input.CredentialID, clock.Now(),
 	)
 	switch {
 	case errors.Is(err, webauthnusecases.ErrWebAuthnNotConfigured):

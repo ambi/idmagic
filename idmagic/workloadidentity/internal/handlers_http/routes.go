@@ -9,6 +9,7 @@ import (
 	"time"
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
@@ -172,7 +173,7 @@ func (d Deps) handleRegisterTrustBundle(c *echo.Context) error {
 		Name: req.Name, Profile: workloaddomain.WorkloadTrustBundleProfile(req.Profile), TrustDomain: req.TrustDomain,
 		Issuer: req.Issuer, JWKSURI: req.JWKSURI,
 		JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences, MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := workloadRequestInvalid(err); ok {
 		return r.Status400(c, body)
 	}
@@ -203,7 +204,7 @@ func (d Deps) handleUpdateTrustBundle(c *echo.Context) error {
 	bundle, err := workloadusecases.UpdateWorkloadTrustBundle(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"), workloadusecases.UpdateWorkloadTrustBundleInput{
 		Name: req.Name, JWKSURI: req.JWKSURI, JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences,
 		MaxSubjectTokenTTLSeconds: req.MaxSubjectTokenTTLSeconds,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -252,7 +253,7 @@ func (d Deps) changeTrustBundleStatus(c *echo.Context, r statusChangeResponses, 
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err := action(c.Param("trust_bundle_id"), time.Now().UTC())
+	err := action(c.Param("trust_bundle_id"), clock.Now())
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -276,7 +277,7 @@ func (d Deps) handleRefreshTrustBundleJWKS(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	res, err := workloadusecases.RefreshWorkloadTrustBundleJWKS(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"), time.Now().UTC())
+	res, err := workloadusecases.RefreshWorkloadTrustBundleJWKS(c.Request().Context(), d.adminDeps(), c.Param("trust_bundle_id"), clock.Now())
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -348,7 +349,7 @@ func (d Deps) handleCreateBinding(c *echo.Context) error {
 	}
 	binding, err := workloadusecases.CreateAgentWorkloadBinding(c.Request().Context(), d.adminBindingDeps(), c.Param("trust_bundle_id"), workloadusecases.CreateAgentWorkloadBindingInput{
 		SubjectPattern: req.SubjectPattern, AgentID: req.AgentID,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -391,7 +392,7 @@ func (d Deps) changeBindingStatus(c *echo.Context, r statusChangeResponses, acti
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err := action(c.Param("binding_id"), time.Now().UTC())
+	err := action(c.Param("binding_id"), clock.Now())
 	if body, ok := workloadMissing(err); ok {
 		return r.Status404(c, body)
 	}

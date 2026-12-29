@@ -12,6 +12,7 @@ import (
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	directoryports "github.com/ambi/idmagic/idmagic/sourcing/directory/ports"
 	directorydomain "github.com/ambi/idmagic/idmagic/sourcing/internal/directory/domain"
@@ -57,7 +58,7 @@ func NewIngestion(deps IngestionDeps) *Ingestion {
 	if deps.Connectors == nil || deps.Emit == nil {
 		panic("directory ingestion requires connector settings and an event sink")
 	}
-	return &Ingestion{deps: deps, now: time.Now}
+	return &Ingestion{deps: deps, now: clock.Now}
 }
 
 // Failure は実行の失敗した項目である。

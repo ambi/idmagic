@@ -1,8 +1,7 @@
 package support_http
 
 import (
-	"time"
-
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 	"github.com/labstack/echo/v5"
 )
@@ -36,7 +35,7 @@ func CheckRateLimit(c *echo.Context, limiter rlports.RateLimiter, metrics Metric
 	if limiter == nil {
 		return false, nil
 	}
-	result, err := limiter.Allow(c.Request().Context(), policyID, key, time.Now().UTC())
+	result, err := limiter.Allow(c.Request().Context(), policyID, key, clock.Now())
 	if err != nil {
 		if metrics != nil {
 			metrics.RecordEndpointRateLimit(policyID, "store_unavailable")

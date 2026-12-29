@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 
@@ -24,7 +25,7 @@ func userRevocation(at time.Time) ssdomain.UserRevocation {
 
 //spec:covers REQ-SHAREDSIGNALS-012: 同じか前の時刻の前進がエポックを変えずイベントも発行しないこと
 func TestAdvanceUserRevocationEpochIsMonotonic(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	repo := ssStores(t).UserRevocationEpochRepo
 	ensureOwner(t, rows.ID("tenant-a"), rows.ID("user-1"))
 	var events []spec.DomainEvent
@@ -52,7 +53,7 @@ func TestAdvanceUserRevocationEpochIsMonotonic(t *testing.T) {
 
 //spec:covers REQ-SHAREDSIGNALS-012: 物理削除はエポックを記録せず失効を発行すること
 func TestAdvanceUserRevocationEpochRecordsNoRowForDeletion(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	repo := ssStores(t).UserRevocationEpochRepo
 	ensureOwner(t, rows.ID("tenant-a"), rows.ID("user-1"))
 	var events []spec.DomainEvent
@@ -80,7 +81,7 @@ func TestReactorPropagatesUserEpochFailure(t *testing.T) {
 		EpochRepo:     ssStores(t).RevocationEpochRepo,
 		UserEpochRepo: failingUserEpochs{UserRevocationEpochRepository: ssStores(t).UserRevocationEpochRepo, err: boom},
 	}
-	err := reactor.React(context.Background(), &idmdomain.UserDisabled{At: time.Now().UTC(), TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user-1")})
+	err := reactor.React(context.Background(), &idmdomain.UserDisabled{At: clock.Now(), TenantID: rows.ID("tenant-a"), TargetUserID: rows.ID("user-1")})
 	if !errors.Is(err, boom) {
 		t.Fatalf("err=%v", err)
 	}
@@ -94,7 +95,7 @@ func TestReactorProjectsUserRevocation(t *testing.T) {
 		EpochRepo: ssStores(t).RevocationEpochRepo, UserEpochRepo: ssStores(t).UserRevocationEpochRepo, Projector: deps,
 	})
 	ensureOwner(t, rows.ID("tenant-a"), rows.ID("user-1"))
-	if err := reactor.RevokeUser(context.Background(), userRevocation(time.Now().UTC())); err != nil {
+	if err := reactor.RevokeUser(context.Background(), userRevocation(clock.Now())); err != nil {
 		t.Fatal(err)
 	}
 	deliveries, err := deliveryRepo.ListByStream(context.Background(), rows.ID("tenant-a"), rows.ID("stream-1"))

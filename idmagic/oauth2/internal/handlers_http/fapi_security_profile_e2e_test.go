@@ -30,6 +30,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -115,7 +116,7 @@ func fpProceeded(status int, body string) bool {
 // clientAssertion は private_key_jwt のアサーションを 1 通署名する。
 func (f *fpFixture) clientAssertion(t *testing.T, clientID string) string {
 	t.Helper()
-	now := time.Now()
+	now := clock.Now()
 	header, err := json.Marshal(map[string]any{"alg": "PS256", "kid": "fapi-profile-key"})
 	if err != nil {
 		t.Fatal(err)
@@ -190,7 +191,7 @@ func (f *fpFixture) postToken(t *testing.T, clientID, proof string) (int, string
 // dpopProof は `/token` 宛ての DPoP 証明を 1 通署名する。
 func (f *fpFixture) dpopProof(t *testing.T, clientID string) string {
 	t.Helper()
-	now := time.Now()
+	now := clock.Now()
 	jwk := map[string]any{
 		"kty": "RSA",
 		"n":   base64.RawURLEncoding.EncodeToString(f.signingKey.N.Bytes()),

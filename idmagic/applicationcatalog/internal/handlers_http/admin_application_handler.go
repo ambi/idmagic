@@ -16,6 +16,7 @@ import (
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	appusecases "github.com/ambi/idmagic/idmagic/application/usecases"
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -309,7 +310,7 @@ func (d Deps) handleUpdateApplication(c *echo.Context) error {
 	app, err := appusecases.UpdateApplication(c.Request().Context(), d.applicationDeps(), appusecases.UpdateApplicationInput{
 		CheckCurrent: check,
 		ActorUserID:  actor.ID, ApplicationID: c.Param("id"),
-		Name: req.Name, Status: req.Status, LaunchURL: req.LaunchURL, Now: time.Now().UTC(),
+		Name: req.Name, Status: req.Status, LaunchURL: req.LaunchURL, Now: clock.Now(),
 	})
 	if invalid, ok := invalidApplicationRequest(err); ok {
 		return contract.UpdateAdminApplication{}.Status400(c, invalid)
@@ -361,7 +362,7 @@ func (d Deps) handleUploadApplicationIcon(c *echo.Context) error {
 	iconURL := support.TenantRoute(c, "/application-icons/"+c.Param("id")+"/"+objectKey)
 	app, err := appusecases.UploadApplicationIcon(c.Request().Context(), d.applicationDeps(), appusecases.UploadApplicationIconInput{
 		ActorUserID: actor.ID, ApplicationID: c.Param("id"), ObjectKey: objectKey,
-		Data: data, IconURL: iconURL, Now: time.Now().UTC(),
+		Data: data, IconURL: iconURL, Now: clock.Now(),
 	})
 	if invalid, ok := invalidApplicationIcon(err); ok {
 		return contract.UploadApplicationIcon{}.Status400(c, invalid)
@@ -384,7 +385,7 @@ func (d Deps) handleDeleteApplicationIcon(c *echo.Context) error {
 		return d.WriteAdminAccessError(c, err)
 	}
 	app, err := appusecases.DeleteApplicationIcon(
-		c.Request().Context(), d.applicationDeps(), actor.ID, c.Param("id"), time.Now().UTC(),
+		c.Request().Context(), d.applicationDeps(), actor.ID, c.Param("id"), clock.Now(),
 	)
 	switch {
 	case applicationMissing(err):
@@ -450,7 +451,7 @@ func (d Deps) handleDeleteApplication(c *echo.Context) error {
 		checks = append(checks, check)
 	}
 	err = appusecases.DeleteApplication(
-		c.Request().Context(), d.applicationDeps(), actor.ID, c.Param("id"), time.Now().UTC(), checks...,
+		c.Request().Context(), d.applicationDeps(), actor.ID, c.Param("id"), clock.Now(), checks...,
 	)
 	switch {
 	case entraManaged(err):
@@ -523,7 +524,7 @@ func (d Deps) handleAssignApplication(c *echo.Context) error {
 	}
 	assignment, err := appusecases.AssignApplication(c.Request().Context(), d.assignmentDeps(), appusecases.AssignApplicationInput{
 		ActorUserID: actor.ID, ApplicationID: c.Param("id"),
-		SubjectType: req.SubjectType, SubjectID: req.SubjectID, Visibility: req.Visibility, Now: time.Now().UTC(),
+		SubjectType: req.SubjectType, SubjectID: req.SubjectID, Visibility: req.Visibility, Now: clock.Now(),
 	})
 	if invalid, ok := invalidApplicationRequest(err); ok {
 		return contract.AssignApplication{}.Status400(c, invalid)
@@ -547,7 +548,7 @@ func (d Deps) handleUnassignApplication(c *echo.Context) error {
 	}
 	if err := appusecases.UnassignApplication(
 		c.Request().Context(), d.assignmentDeps(), actor.ID, c.Param("id"),
-		appdomain.AssignmentSubjectType(c.Param("subject_type")), c.Param("subject_id"), time.Now().UTC(),
+		appdomain.AssignmentSubjectType(c.Param("subject_type")), c.Param("subject_id"), clock.Now(),
 	); err != nil {
 		return err
 	}
@@ -622,7 +623,7 @@ func (d Deps) handleUpdateSignInPolicy(c *echo.Context) error {
 		CheckCurrent: func(current *policydomain.AppSignInPolicy) error {
 			return condition.Check(signInPolicyResponse(current, defaultPolicy))
 		},
-		ActorUserID: actor.ID, ApplicationID: c.Param("id"), Rules: req.Rules, Now: time.Now().UTC(),
+		ActorUserID: actor.ID, ApplicationID: c.Param("id"), Rules: req.Rules, Now: clock.Now(),
 	})
 	if invalid, ok := invalidSignInPolicy(err); ok {
 		return r.Status400(c, invalid)
@@ -679,7 +680,7 @@ func (d Deps) handleUpdateDefaultSignInPolicy(c *echo.Context) error {
 		CheckCurrent: func(current *policydomain.TenantDefaultSignInPolicy) error {
 			return condition.Check(map[string]any{"policy": toTenantDefaultSignInPolicyResponse(current), "unenrolled_user_count": count})
 		},
-		ActorUserID: actor.ID, Rules: req.Rules, Now: time.Now().UTC(),
+		ActorUserID: actor.ID, Rules: req.Rules, Now: clock.Now(),
 	})
 	if invalid, ok := invalidSignInPolicy(err); ok {
 		return contract.UpdateTenantDefaultSignInPolicy{}.Status400(c, invalid)

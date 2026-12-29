@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -82,7 +83,7 @@ func activeTenants(t *testing.T, otherTenants ...string) tenantports.TenantRepos
 
 func saveActiveTenant(t *testing.T, tenants tenantports.TenantRepository, id, realm string) {
 	t.Helper()
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := clock.Now().Truncate(time.Microsecond)
 	if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
 		ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
@@ -175,7 +176,7 @@ func saveConsent(t *testing.T, consents oauthports.ConsentRepository, tenantID s
 
 // activeUser は default テナントの有効な利用者を返す。
 func activeUser(id, username string, changes ...func(*userdomain.User)) *userdomain.User {
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := clock.Now().Truncate(time.Microsecond)
 	user := &userdomain.User{
 		ID: id, TenantID: tenancydomain.DefaultTenantID, PreferredUsername: username,
 		Lifecycle: userdomain.UserLifecycle{Status: idmdomain.UserStatusActive, StatusChangedAt: &now},
@@ -203,7 +204,7 @@ func seedMcpServers(t *testing.T, servers oauthports.McpResourceServerRepository
 
 // activeMcpServer は、DPoP を求めない有効な接続先を返す。ID は pgstore.ID(name) である。
 func activeMcpServer(name, resource string, scopes ...string) *oauthdomain.McpResourceServer {
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := clock.Now().Truncate(time.Microsecond)
 	return &oauthdomain.McpResourceServer{
 		TenantID: tenancydomain.DefaultTenantID, ID: pgstore.ID(name), Resource: resource, Name: name, Scopes: scopes,
 		DPoPRequired: new(false), State: oauthdomain.McpResourceServerActive, CreatedAt: now, UpdatedAt: now,
@@ -238,6 +239,6 @@ func withRoles(roles ...string) func(*userdomain.User) {
 // signedInAs は、いまパスワードで認証した userID のセッションだけを返す解決器である。
 func signedInAs(userID string) *fakeAuthnResolver {
 	return &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-		UserID: userID, AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+		UserID: userID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd"},
 	}}
 }

@@ -8,6 +8,7 @@ import (
 
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingports "github.com/ambi/idmagic/idmagic/signingkeys/ports"
 )
@@ -20,7 +21,7 @@ type RotateSigningKeyDeps struct {
 
 func RotateSigningKey(ctx context.Context, deps RotateSigningKeyDeps, now time.Time) (*signingdomain.SigningKey, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	prev, _ := deps.KeyStore.GetActiveKey(ctx, now)
 	if deps.Grace == 0 {
@@ -53,7 +54,7 @@ func RotateSigningKeyIfDue(
 	cadence time.Duration,
 ) (*signingdomain.SigningKey, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if cadence <= 0 {
 		return nil, errors.New("signing key rotation cadence must be positive")

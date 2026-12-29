@@ -10,6 +10,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/actiontoken"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -43,7 +44,7 @@ type ConfirmEmailChangeInput struct {
 func ConfirmEmailChange(ctx context.Context, deps ConfirmEmailChangeDeps, in ConfirmEmailChangeInput) (*userdomain.User, error) {
 	now := in.Now.UTC()
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	stored, err := deps.TokenStore.Find(ctx, actiontoken.Fingerprint(in.Token))
 	if err != nil {

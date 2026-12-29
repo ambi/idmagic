@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -134,7 +135,7 @@ func (d Deps) handleApproveResourceAccess(c *echo.Context) error {
 		Approvals: d.ApprovalRequestStore, Emit: d.Emit,
 		Recipients: d.UserRepo, Notifier: d.Notifier,
 		ApprovalURL: strings.TrimSuffix(support.RequestIssuer(c, d.Issuer), "/") + "/account/approvals",
-	}, in, time.Now().UTC())
+	}, in, clock.Now())
 	if errors.Is(err, tokenusecases.ErrOperationKeyRequired) {
 		return support.NoStoreJSON(c, http.StatusBadRequest,
 			support.OAuthErrorBody("invalid_request", "operation_key is required for this operation"))

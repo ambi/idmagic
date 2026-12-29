@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	wsfedusecases "github.com/ambi/idmagic/idmagic/wsfederation/internal/usecases"
@@ -160,7 +161,7 @@ func (d Deps) handleRecordEntraFederationObservation(c *echo.Context) error {
 	if err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 	}
-	verification, err := d.entraVerification().Record(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"), c.Param("domain_name"), observation, time.Now().UTC())
+	verification, err := d.entraVerification().Record(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"), c.Param("domain_name"), observation, clock.Now())
 	switch {
 	case errors.Is(err, wsfedusecases.ErrEntraApplicationNotFound):
 		return writeEntraApplicationNotFound(c)
@@ -180,7 +181,7 @@ func (d Deps) handleRemoveEntraFederationDomain(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	result, err := d.entraVerification().Remove(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"), c.Param("domain_name"), time.Now().UTC())
+	result, err := d.entraVerification().Remove(c.Request().Context(), support.RequestTenantID(c), c.Param("application_id"), c.Param("domain_name"), clock.Now())
 	switch {
 	case errors.Is(err, wsfedusecases.ErrEntraApplicationNotFound):
 		return writeEntraApplicationNotFound(c)

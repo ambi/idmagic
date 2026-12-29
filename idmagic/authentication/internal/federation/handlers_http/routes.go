@@ -17,6 +17,7 @@ import (
 	samlprotocol "github.com/ambi/idmagic/idmagic/authentication/internal/federation/protocol_saml"
 	federationusecases "github.com/ambi/idmagic/idmagic/authentication/internal/federation/usecases"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -167,7 +168,7 @@ func (d Deps) redirectToProvider(c *echo.Context, providerID, returnTo, linkUser
 	}
 	callbackURL := support.TenantURL(c, callbackPath, d.Auth.Issuer)
 	start, err := federationusecases.StartLogin(
-		c.Request().Context(), d.Broker, providerID, returnTo, linkUserID, callbackURL, time.Now().UTC(),
+		c.Request().Context(), d.Broker, providerID, returnTo, linkUserID, callbackURL, clock.Now(),
 	)
 	if err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "federation_failed", "The identity provider login could not be started.")
@@ -189,7 +190,7 @@ func (d Deps) complete(c *echo.Context, state, response, callbackPath string) er
 	}
 	completion, err := federationusecases.CompleteLogin(
 		c.Request().Context(), broker, state, response,
-		support.TenantURL(c, callbackPath, d.Auth.Issuer), time.Now().UTC(),
+		support.TenantURL(c, callbackPath, d.Auth.Issuer), clock.Now(),
 	)
 	if err != nil {
 		return support.WriteProblem(c, http.StatusUnauthorized, "federation_failed", "The identity provider response was rejected.")
@@ -244,7 +245,7 @@ func (d Deps) unlink(c *echo.Context) error {
 		return contract.RefuseAccount(c, err, r)
 	}
 	if err := federationusecases.UnlinkIdentity(
-		c.Request().Context(), d.Broker, authn, c.Param("provider_id"), time.Now().UTC(),
+		c.Request().Context(), d.Broker, authn, c.Param("provider_id"), clock.Now(),
 	); err != nil {
 		return support.WriteProblem(c, http.StatusForbidden, "unlink_denied", "The linked identity cannot be removed.")
 	}
@@ -309,7 +310,7 @@ func (d Deps) createAdmin(c *echo.Context) error {
 		if err := input.apply(&connection); err != nil {
 			return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 		}
-		now := time.Now().UTC()
+		now := clock.Now()
 		if connection.ID == "" {
 			connection.ID = uuid.NewV4().String()
 		}
@@ -346,7 +347,7 @@ func (d Deps) updateAdmin(c *echo.Context) error {
 		connection.SecretReference = existing.SecretReference
 	}
 	connection.Status = federationusecases.ResolveUpdatedStatus(*existing, connection)
-	connection.UpdatedAt = time.Now().UTC()
+	connection.UpdatedAt = clock.Now()
 	if err := connection.Validate(); err != nil {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())
 	}
@@ -386,7 +387,7 @@ func (d Deps) changeStatus(c *echo.Context, activate bool) error {
 	if err != nil || connection == nil {
 		return support.WriteProblem(c, http.StatusNotFound, "not_found", "The identity provider does not exist.")
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if activate {
 		err = connection.Activate(now)
 	} else {
@@ -446,7 +447,7 @@ func (d Deps) test(c *echo.Context) error {
 				failures = d.OIDC.TestConnection(c.Request().Context(), *connection)
 			}
 		case federationdomain.ProtocolSAML:
-			failures = samlprotocol.ValidateSigningCertificates(connection.SAMLSigningCertificates, time.Now().UTC())
+			failures = samlprotocol.ValidateSigningCertificates(connection.SAMLSigningCertificates, clock.Now())
 		}
 	}
 	if failures == nil {

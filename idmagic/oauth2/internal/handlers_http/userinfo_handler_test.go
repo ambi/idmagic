@@ -31,6 +31,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -133,7 +134,7 @@ func signDPoPProof(t *testing.T, key *rsa.PrivateKey, jwk map[string]any, htu, j
 
 //spec:covers EX-OAUTH2-045-01, EX-OAUTH2-045-02, EX-OAUTH2-045-03: 提示したアクセストークンの ath を持つ proof だけが保護リソースで受理され、ath を欠く proof も別トークンの ath を持つ proof も invalid_token になる。
 func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	key := testing_rsa.Key(t)
 	jwk := rsaJWK(&key.PublicKey)
 	jkt := rsaJWKThumbprint(t, jwk)
@@ -192,7 +193,7 @@ func TestUserInfoDPoPBoundRequiresMatchingProof(t *testing.T) {
 func TestUserInfoDPoPHTUUsesTenantPrefix(t *testing.T) {
 	// /realms/{tenant}/userinfo にアクセスした場合、DPoP proof の htu に
 	// テナント prefix が含まれていれば受理される (Phase 1 #3 の回帰防止)。
-	now := time.Now().UTC()
+	now := clock.Now()
 	key := testing_rsa.Key(t)
 	jwk := rsaJWK(&key.PublicKey)
 	jkt := rsaJWKThumbprint(t, jwk)
@@ -356,8 +357,8 @@ func clientCertificateHeader(t *testing.T, commonName string) string {
 	template := &x509.Certificate{
 		SerialNumber: big.NewInt(1),
 		Subject:      pkix.Name{CommonName: commonName},
-		NotBefore:    time.Now().Add(-time.Minute),
-		NotAfter:     time.Now().Add(time.Hour),
+		NotBefore:    clock.Now().Add(-time.Minute),
+		NotAfter:     clock.Now().Add(time.Hour),
 		KeyUsage:     x509.KeyUsageDigitalSignature,
 	}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
@@ -427,7 +428,7 @@ func signECDPoPProof(t *testing.T, key *ecdsa.PrivateKey, jwk map[string]any, ht
 func TestUserInfoDPoPAcceptsES256Proof(t *testing.T) {
 	//spec:covers RFC9449-TOKEN-BINDING / REQ-OAUTH2-045: DPoP proof の alg として ES256 を
 	// 宣言どおり受理する以上、EC 鍵でも jkt の照合が成立しなければならない。
-	now := time.Now().UTC()
+	now := clock.Now()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)

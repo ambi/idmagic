@@ -17,6 +17,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	approvaldomain "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -102,7 +103,7 @@ func TestConsentScopeDescriptions(t *testing.T) {
 	payload["scope_descriptions"] = map[string]any{"openid": map[string]any{"ja": "本人の確認"}}
 	jsonBody(t, adminJSONRequest(t, admin, "POST", "/api/admin/v1/mcp-resource-servers", csrf, cookie, payload), 201)
 	requests := &consentStateStore{AuthorizationRequestStore: pgstore.NewAuthorizationRequestStore(t)}
-	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *serverDeps) {
+	e, _ := newAuthorizeTestServer(t, &authdomain.AuthenticationContext{UserID: pgstore.ID("alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}}, nil, func(d *serverDeps) {
 		d.OAuth2.RequestStore = requests
 		d.OAuth2.McpResourceServerRepo = module.McpResourceServerRepo
 		d.OAuth2.AuthzDetailTypeRepo = module.AuthzDetailTypeRepo
@@ -148,7 +149,7 @@ func TestApprovalToolName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now().UTC().Truncate(time.Microsecond)
+	now := clock.Now().Truncate(time.Microsecond)
 	request := &approvaldomain.ApprovalRequest{ID: id, UserID: pgstore.ID("admin"), ClientID: "client", TenantID: tenancydomain.DefaultTenantID, State: spec.ApprovalPending, Scopes: []string{"docs.read", "unknown"}, AuthorizationDetails: []spec.AuthorizationDetail{{Type: spec.ApprovedOperationDetailType}}, RequestedAt: now, ExpiresAt: now.Add(time.Minute), ResourceServerID: &serverID, ToolName: "pay"}
 	pgstore.SeedClients(t, tenancydomain.DefaultTenantID, request.ClientID)
 	if err := module.ApprovalRequestStore.Save(ctx, request); err != nil {

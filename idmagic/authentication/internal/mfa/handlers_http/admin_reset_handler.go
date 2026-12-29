@@ -2,10 +2,10 @@ package handlers_http
 
 import (
 	"errors"
-	"time"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -39,7 +39,7 @@ func HandleResetUserAuthenticators(d httpdeps.Deps, c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	result, err := mfausecases.ResetUserAuthenticators(
-		c.Request().Context(), authenticatorResetDeps(d), actor.ID, c.Param("sub"), input.Targets, time.Now().UTC(),
+		c.Request().Context(), authenticatorResetDeps(d), actor.ID, c.Param("sub"), input.Targets, clock.Now(),
 	)
 	if body, ok := resetNotAllowed(err); ok {
 		return r.Status422(c, body)

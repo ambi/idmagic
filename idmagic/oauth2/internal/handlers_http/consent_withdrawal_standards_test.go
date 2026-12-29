@@ -25,6 +25,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -67,7 +68,7 @@ func newWithdrawalFixture(t *testing.T) *withdrawalFixture {
 // grantConsent は撤回の対象になる同意を Granted で置く。
 func (f *withdrawalFixture) grantConsent(t *testing.T) {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := saveConsent(t, f.consents, tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: withdrawalUserID, ClientID: withdrawalClientID,
 		Scopes: []string{"openid", "profile"}, State: oauthdomain.ConsentGranted,
@@ -87,7 +88,7 @@ func (f *withdrawalFixture) accessToken(t *testing.T, scope string) string {
 	)
 	token, _, err := f.signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: "api"}, Sub: withdrawalUserID,
-		Scopes: strings.Fields(scope), AuthTime: time.Now().UTC().Unix(),
+		Scopes: strings.Fields(scope), AuthTime: clock.Now().Unix(),
 	})
 	if err != nil {
 		t.Fatal(err)

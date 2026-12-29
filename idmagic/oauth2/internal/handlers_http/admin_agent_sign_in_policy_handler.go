@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
@@ -100,7 +101,7 @@ func (d Deps) handleUpdateAdminAgentSignInPolicy(c *echo.Context) error {
 		CheckCurrent: func(current policyusecases.AgentSignInPolicySet) error {
 			return condition.Check(toAgentSignInPolicySetResponse(current))
 		},
-		ActorUserID: actor.ID, AgentID: c.Param("agent_id"), Rules: req.Rules, Now: time.Now().UTC(),
+		ActorUserID: actor.ID, AgentID: c.Param("agent_id"), Rules: req.Rules, Now: clock.Now(),
 	})
 	switch {
 	case errors.Is(err, policyusecases.ErrInvalidSignInPolicy):

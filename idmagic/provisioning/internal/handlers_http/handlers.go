@@ -5,6 +5,7 @@ import (
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -47,7 +48,7 @@ func (d Deps) handleRegisterConnection(c *echo.Context) error {
 	}
 	conn, err := provisioningusecases.RegisterConnection(c.Request().Context(), d.adminDeps(), provisioningusecases.RegisterConnectionInput{
 		TenantID: support.RequestTenantID(c), ApplicationID: c.Param("id"),
-		BaseURL: req.BaseURL, Credential: req.Credential.toDomain(), Now: time.Now().UTC(),
+		BaseURL: req.BaseURL, Credential: req.Credential.toDomain(), Now: clock.Now(),
 	})
 	if body, ok := invalidProvisioningRequest(err); ok {
 		return r.Status400(c, body)
@@ -113,7 +114,7 @@ func (d Deps) handleUpdateConnection(c *echo.Context) error {
 		GroupPush: req.GroupPush, AttributeMappings: req.AttributeMappings, Matching: req.Matching,
 		DeprovisionPolicy: req.DeprovisionPolicy, RateLimitPerMinute: req.RateLimitPerMinute,
 		MaxAttempts: req.MaxAttempts, NotificationEmail: req.NotificationEmail,
-		QuarantineAfterConsecutiveFailure: req.QuarantineAfterConsecutiveFailure, Now: time.Now().UTC(),
+		QuarantineAfterConsecutiveFailure: req.QuarantineAfterConsecutiveFailure, Now: clock.Now(),
 	}
 	if req.Credential != nil {
 		cred := req.Credential.toDomain()
@@ -140,7 +141,7 @@ func (d Deps) handleDeleteConnection(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err := provisioningusecases.DeleteConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
+	err := provisioningusecases.DeleteConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), clock.Now())
 	if body, ok := provisioningMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -158,7 +159,7 @@ func (d Deps) handleTestConnection(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	result, err := provisioningusecases.TestConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
+	result, err := provisioningusecases.TestConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), clock.Now())
 	if body, ok := provisioningMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -185,7 +186,7 @@ func (d Deps) handleProvisionOnDemand(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &req); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	task, err := provisioningusecases.ProvisionOnDemand(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), req.SubjectType, req.SubjectID, time.Now().UTC())
+	task, err := provisioningusecases.ProvisionOnDemand(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), req.SubjectType, req.SubjectID, clock.Now())
 	if body, ok := invalidProvisioningRequest(err); ok {
 		return r.Status400(c, body)
 	}
@@ -209,7 +210,7 @@ func (d Deps) handleStartFullResync(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	enqueued, err := provisioningusecases.StartFullResync(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
+	enqueued, err := provisioningusecases.StartFullResync(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), clock.Now())
 	if body, ok := provisioningMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -230,7 +231,7 @@ func (d Deps) handleResumeConnection(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	conn, err := provisioningusecases.ResumeConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), time.Now().UTC())
+	conn, err := provisioningusecases.ResumeConnection(c.Request().Context(), d.adminDeps(), support.RequestTenantID(c), c.Param("id"), clock.Now())
 	if body, ok := invalidProvisioningRequest(err); ok {
 		return r.Status400(c, body)
 	}

@@ -16,6 +16,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	idmusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/usecases"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/actiontoken"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -62,7 +63,7 @@ type RequestEmailChangeInput struct {
 func RequestEmailChange(ctx context.Context, deps RequestEmailChangeDeps, in RequestEmailChangeInput) error {
 	now := in.Now.UTC()
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	addr, err := mail.ParseAddress(strings.TrimSpace(in.NewEmail))
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 	userusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/user/usecases"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -124,7 +125,7 @@ func HandleUpdateAccountProfile(d Deps, c *echo.Context) error {
 	user, defs, err := userusecases.UpdateUserProfile(c.Request().Context(), accountProfileDeps(d),
 		userusecases.UpdateUserProfileInput{
 			Sub: sub, Name: input.Name, GivenName: input.GivenName, FamilyName: input.FamilyName,
-			Attributes: input.Attributes, Now: time.Now().UTC(),
+			Attributes: input.Attributes, Now: clock.Now(),
 		})
 	if body, ok := attributeNotEditable(err); ok {
 		return r.Status403(c, body)

@@ -3,7 +3,6 @@ package handlers_http_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/labstack/echo/v5"
 
@@ -13,6 +12,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/idmanagement"
 	"github.com/ambi/idmagic/idmagic/oauth2"
 	"github.com/ambi/idmagic/idmagic/saml"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/http/testing_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -113,7 +113,7 @@ func defaultTenantOnly(t *testing.T) tenantports.TenantRepository {
 	if err := repo.Save(context.Background(), &tenancydomain.Tenant{
 		ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 		Status:    tenancydomain.TenantStatusActive,
-		CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatal(err)
 	}

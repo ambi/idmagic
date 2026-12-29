@@ -12,8 +12,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -49,7 +49,7 @@ func newCatalogSignInPolicyModule(t *testing.T) signinpolicy.Module {
 func newApplicationHandler(t *testing.T) *echo.Echo {
 	t.Helper()
 	users := idmModule(t).UserRepo
-	now := time.Now().UTC()
+	now := clock.Now()
 	_ = users.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("admin"), TenantID: tenancydomain.DefaultTenantID, PreferredUsername: "admin",
 		PasswordHash: "unused", Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,

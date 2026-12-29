@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	deviceusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/device/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -41,7 +41,7 @@ func (d Deps) handleDeviceAuthorization(c *echo.Context) error {
 		ClientRepo: d.ClientRepo, DeviceCodeStore: d.DeviceCodeStore,
 		BaseVerification: support.RequestIssuer(c, d.Issuer) + "/device", Emit: d.Emit,
 		McpResourceServerRepo: d.McpResourceServerRepo,
-	}, in, time.Now().UTC())
+	}, in, clock.Now())
 	if err != nil {
 		return writeOAuthError(c, err)
 	}
@@ -83,7 +83,7 @@ func (d Deps) handleDeviceAPI(c *echo.Context) error {
 			deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: d.DeviceCodeStore, Emit: d.Emit, Delegation: d.Delegation},
 			input.UserCode,
 			authn.UserID,
-			time.Now().UTC(),
+			clock.Now(),
 		); err != nil {
 			return writeOAuthError(c, err)
 		}
@@ -94,7 +94,7 @@ func (d Deps) handleDeviceAPI(c *echo.Context) error {
 		deviceusecases.VerifyUserCodeDeps{DeviceCodeStore: d.DeviceCodeStore, Emit: d.Emit, Delegation: d.Delegation},
 		d.ApplicationGate,
 		deviceusecases.ApproveUserCodeInput{UserCode: input.UserCode, Authn: authn, ClientIP: c.RealIP()},
-		time.Now().UTC(),
+		clock.Now(),
 	)
 	if err != nil {
 		return writeOAuthError(c, err)

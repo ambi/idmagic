@@ -21,6 +21,7 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/safehttp"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 
@@ -422,7 +423,7 @@ func verifyUpstreamIDToken(
 
 func normalizedNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

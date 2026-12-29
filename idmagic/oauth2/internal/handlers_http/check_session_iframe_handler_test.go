@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -70,9 +71,9 @@ func TestCheckSessionIframe_validSession_respondsUnchanged(t *testing.T) {
 	e, store := newCheckSessionIframeServer(t)
 	sess := &sessiondomain.LoginSession{
 		ID: pgstore.ID("sess-1"), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("user-1"),
-		AuthTime: time.Now().Unix(), AMR: []string{"pwd"},
+		AuthTime: clock.Now().Unix(), AMR: []string{"pwd"},
 		ACR:       authdomain.DeriveACR([]string{"pwd"}),
-		ExpiresAt: time.Now().Add(time.Hour),
+		ExpiresAt: clock.Now().Add(time.Hour),
 	}
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, sess.UserID)
 	if err := store.Save(testing_tenant.Default(context.Background()), sess); err != nil {

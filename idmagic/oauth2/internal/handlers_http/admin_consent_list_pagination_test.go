@@ -11,6 +11,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	"github.com/labstack/echo/v5"
@@ -60,7 +61,7 @@ func decodeConsentListBody(t *testing.T, body []byte) []map[string]any {
 
 func TestAdminConsentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 	e, repo := newAdminConsentPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, userID := range []string{"charlie", "delta", "echo"} {
 		seedConsent(t, repo, pgstore.ID(userID), "client-1", now)
 	}
@@ -77,7 +78,7 @@ func TestAdminConsentListSetsLinkHeaderWhenMorePagesExist(t *testing.T) {
 
 func TestAdminConsentListOmitsLinkHeaderOnLastPage(t *testing.T) {
 	e, repo := newAdminConsentPaginationHandler(t)
-	seedConsent(t, repo, pgstore.ID("solo"), "client-1", time.Now().UTC())
+	seedConsent(t, repo, pgstore.ID("solo"), "client-1", clock.Now())
 
 	resp := adminConsentListPageRequest(e, "/api/admin/v1/consents?limit=200")
 	if resp.Code != http.StatusOK {
@@ -90,7 +91,7 @@ func TestAdminConsentListOmitsLinkHeaderOnLastPage(t *testing.T) {
 
 func TestAdminConsentListNextPageContinuesWithoutOverlap(t *testing.T) {
 	e, repo := newAdminConsentPaginationHandler(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	for _, userID := range []string{"charlie", "delta", "echo"} {
 		seedConsent(t, repo, pgstore.ID(userID), "client-1", now)
 	}
@@ -140,7 +141,7 @@ func TestAdminConsentListRejectsCursorFromAnotherTenant(t *testing.T) {
 	codec := support.NewCursorCodec([]byte("test-pagination-secret"))
 	foreignCursor, err := codec.Encode(support.Cursor{
 		TenantID: pgstore.ID("some-other-tenant"), QueryHash: "ListAdminConsents",
-		After: "zzz", ExpiresAt: time.Now().Add(time.Hour),
+		After: "zzz", ExpiresAt: clock.Now().Add(time.Hour),
 	})
 	if err != nil {
 		t.Fatalf("encode foreign cursor: %v", err)

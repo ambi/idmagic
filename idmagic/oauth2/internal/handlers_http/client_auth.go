@@ -7,10 +7,10 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	certificatesMTLS "github.com/ambi/idmagic/idmagic/shared/security/certificates_mtls"
 	tokensJOSE "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -109,7 +109,7 @@ func (d Deps) authenticateTokenClient(c *echo.Context) (authedClient, error) {
 				}
 				return resolver.Resolve(ctx, tokensJOSE.JWKSource{JWKS: cl.JWKS, JwksURI: cl.JwksURI})
 			},
-			d.ClientAssertionReplayStore, time.Now().UTC(), nil,
+			d.ClientAssertionReplayStore, clock.Now(), nil,
 		)
 		if err != nil {
 			return authedClient{}, invalidClientError()
@@ -186,7 +186,7 @@ func (d Deps) authenticateTokenClient(c *echo.Context) (authedClient, error) {
 	if err != nil {
 		return authedClient{}, invalidClientError()
 	}
-	if !client.AcceptsClientSecret(credentials, secret, time.Now().UTC()) {
+	if !client.AcceptsClientSecret(credentials, secret, clock.Now()) {
 		return authedClient{}, invalidClientError()
 	}
 	return authedClient{ID: clientID}, nil

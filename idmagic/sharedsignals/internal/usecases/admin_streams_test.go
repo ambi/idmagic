@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -41,7 +41,7 @@ func adminStreamTestCtx() context.Context {
 func TestRegisterSsfTransmitterStream_ValidatesInput(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, _ := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	cases := []struct {
 		name    string
@@ -67,7 +67,7 @@ func TestRegisterSsfTransmitterStream_ValidatesInput(t *testing.T) {
 func TestRegisterSsfTransmitterStream_Succeeds(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, events := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	authz := "Bearer secret"
 
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
@@ -97,7 +97,7 @@ func TestRegisterSsfTransmitterStream_Succeeds(t *testing.T) {
 func TestRegisterSsfReceiverStream_ValidatesInputAndSucceeds(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, events := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	if _, err := ssusecases.RegisterSsfReceiverStream(ctx, deps, ssusecases.RegisterSsfReceiverStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, TrustedIssuer: "https://issuer.example",
@@ -133,7 +133,7 @@ func TestRegisterSsfReceiverStream_ValidatesInputAndSucceeds(t *testing.T) {
 func TestUpdateSsfStream_OmittedEventTypesKeepsCurrent(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, events := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, DeliveryEndpoint: "https://receiver.example", Audience: "aud",
 	}, now)
@@ -172,7 +172,7 @@ func TestUpdateSsfStream_OmittedEventTypesKeepsCurrent(t *testing.T) {
 func TestDisableEnableSsfStream_IsIdempotent(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, events := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, DeliveryEndpoint: "https://receiver.example", Audience: "aud",
 	}, now)
@@ -204,7 +204,7 @@ func TestDisableEnableSsfStream_IsIdempotent(t *testing.T) {
 func TestDeleteSsfStream_CascadesTransmitterConfig(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, events := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, DeliveryEndpoint: "https://receiver.example", Audience: "aud",
 	}, now)
@@ -236,7 +236,7 @@ func TestDeleteSsfStream_CascadesTransmitterConfig(t *testing.T) {
 func TestGetSsfStream_CrossTenantIsNotFound(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, _ := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, DeliveryEndpoint: "https://receiver.example", Audience: "aud",
 	}, now)
@@ -255,7 +255,7 @@ func TestGetSsfStream_CrossTenantIsNotFound(t *testing.T) {
 func TestListSecurityEventDeliveries_ReturnsStreamDeliveries(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, _ := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, DeliveryEndpoint: "https://receiver.example", Audience: "aud",
 	}, now)
@@ -289,7 +289,7 @@ func TestListSecurityEventDeliveries_ReturnsStreamDeliveries(t *testing.T) {
 func TestRedeliverDeadLetteredDeliveries_EmitFailureDoesNotStopTheRest(t *testing.T) {
 	ctx := adminStreamTestCtx()
 	deps, _ := newAdminStreamDeps(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	stream, err := ssusecases.RegisterSsfTransmitterStream(ctx, deps, ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, DeliveryEndpoint: "https://receiver.example/hook", Audience: "aud",
 	}, now)

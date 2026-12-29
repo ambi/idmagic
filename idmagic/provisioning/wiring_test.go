@@ -5,11 +5,11 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
-	"time"
 
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -43,7 +43,7 @@ func (c *groupPushTarget) PatchGroupMembers(_ context.Context, groupID, operatio
 //spec:covers RFC7643-OUT-GROUP-RESOURCES, RFC7643-OUT-GROUP-MEMBERS-ADD, RFC7643-OUT-GROUP-MEMBERS-PROVISIONED: worker の組み立ては Group の表示名と、対応関係のある直接メンバーの増分 add を供給し、配送後の対応関係と成功状態を保存する。
 func TestTaskHandlerWiresGroupAttributesAndMembers(t *testing.T) {
 	ctx := t.Context()
-	now := time.Now().UTC()
+	now := clock.Now()
 	db := rows.Isolated(t)
 	apps.Seed(t, db, rows.ID("tenant-a"), rows.ID("application"))
 	users := idmanagement.NewPostgresModule(db).UserRepo

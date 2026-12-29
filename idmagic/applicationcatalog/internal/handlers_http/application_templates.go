@@ -4,11 +4,11 @@ import (
 	"errors"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/ambi/idmagic/idmagic/applicationcatalog/internal/templates"
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -117,7 +117,7 @@ func (d Deps) handleCreateApplicationFromTemplate(c *echo.Context) error {
 		return d.createSAMLApplication(c, contract.CreateApplicationFromTemplate{}, actor.ID, settings.LaunchURL, samlports.CreateApplicationServiceProviderInput{
 			TenantID: tenantID, EntityID: settings.EntityID, DisplayName: name,
 			ACSURLs: []string{settings.ACSURL}, NameIDFormat: settings.NameIDFormat, NameIDSource: settings.NameIDSource,
-			SignResponse: settings.SignResponse, Rules: settings.Rules, Now: time.Now().UTC(),
+			SignResponse: settings.SignResponse, Rules: settings.Rules, Now: clock.Now(),
 		})
 	})
 }

@@ -19,6 +19,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
 	wsfedports "github.com/ambi/idmagic/idmagic/wsfederation/ports"
@@ -115,7 +116,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 	req := in.Request
 
 	if req.Wtrealm == "" {
-		s.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: tenantID, Reason: "wtrealm is required"})
+		s.emit(&wsfeddomain.WsFedSignInRejected{At: clock.Now(), TenantID: tenantID, Reason: "wtrealm is required"})
 		return SignInOutcome{Kind: SignInRejected, Message: "wtrealm is required"}, nil
 	}
 
@@ -124,13 +125,13 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 		return SignInOutcome{}, err
 	}
 	if rp == nil {
-		s.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: tenantID, Wtrealm: req.Wtrealm, Reason: "unknown relying party"})
+		s.emit(&wsfeddomain.WsFedSignInRejected{At: clock.Now(), TenantID: tenantID, Wtrealm: req.Wtrealm, Reason: "unknown relying party"})
 		return SignInOutcome{Kind: SignInRejected, Message: "unknown relying party"}, nil
 	}
 
 	validated, err := wsfeddomain.ValidateSignIn(req, *rp)
 	if err != nil {
-		s.emit(&wsfeddomain.WsFedSignInRejected{At: time.Now().UTC(), TenantID: tenantID, Wtrealm: req.Wtrealm, Reason: err.Error()})
+		s.emit(&wsfeddomain.WsFedSignInRejected{At: clock.Now(), TenantID: tenantID, Wtrealm: req.Wtrealm, Reason: err.Error()})
 		//nolint:nilerr // 検証エラーは 400 の reject outcome へ変換し、呼び出し側には error を返さない。
 		return SignInOutcome{Kind: SignInRejected, Message: err.Error()}, nil
 	}
@@ -156,7 +157,7 @@ func (s SignInService) Issue(ctx context.Context, in SignInInput) (SignInOutcome
 		}
 	}
 
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	// 割当ゲート: RP が Application binding に属する場合、未割当 subject には
 	// assertion を発行しない (fail-closed, AssignmentGatesProtocol)。

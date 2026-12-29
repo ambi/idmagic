@@ -33,6 +33,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/testing_httprecord"
 )
 
@@ -44,8 +45,8 @@ func idpExampleCertificate(t *testing.T) (tls.Certificate, []byte) {
 		t.Fatal(err)
 	}
 	template := &x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "idp.example"},
-		DNSNames: []string{"idp.example"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		SerialNumber: big.NewInt(clock.Now().UnixNano()), Subject: pkix.Name{CommonName: "idp.example"},
+		DNSNames: []string{"idp.example"}, NotBefore: clock.Now().Add(-time.Hour), NotAfter: clock.Now().Add(time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true, IsCA: true,
 	}
@@ -198,7 +199,7 @@ func TestRecordMSALWsTrust(t *testing.T) {
 	rec := testing_httprecord.Recording{
 		Counterpart:        "MSAL.NET の AcquireTokenByUsernamePassword（連携した WS-Trust のアカウント）",
 		CounterpartVersion: "Microsoft.Identity.Client " + msalVersion + "（.NET " + runtime + "）",
-		RetrievedAt:        time.Now().Format(time.DateOnly),
+		RetrievedAt:        clock.Now().Format(time.DateOnly),
 		Method: "mise run record-msal が、wsfederation の受け入れテストのスタック（発行者 " + issuer + "、利用者 alice、RP " + passiveRealm +
 			"）を idp.example の名前のテストの証明書で待ち受け、" + image + " の中で testdata/record/msal の MSAL.NET を dotnet run で実行した。" +
 			"login.microsoftonline.com の userrealm だけを WithHttpClientFactory の手元の応答で連携の WS-Trust のアカウントとして答えた。" +

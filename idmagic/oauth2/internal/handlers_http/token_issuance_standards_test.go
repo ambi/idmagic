@@ -35,6 +35,7 @@ import (
 	"github.com/ambi/idmagic/idmagic/oauth2/internal/client/testing_client"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	authorizationlocal "github.com/ambi/idmagic/idmagic/shared/policy/authorization_local"
 	testingpasswords "github.com/ambi/idmagic/idmagic/shared/security/testing_passwords"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
@@ -258,8 +259,8 @@ func (f *tiFixture) expireCode(t *testing.T, code string) {
 	if err != nil || rec == nil {
 		t.Fatalf("認可コードが見つからない: %v %+v", err, rec)
 	}
-	rec.IssuedAt = time.Now().Add(-90 * time.Second).UTC()
-	rec.ExpiresAt = time.Now().Add(-30 * time.Second).UTC()
+	rec.IssuedAt = clock.Now().Add(-90 * time.Second).UTC()
+	rec.ExpiresAt = clock.Now().Add(-30 * time.Second).UTC()
 	if err := f.codes.Save(ctx, rec); err != nil {
 		t.Fatalf("認可コードの期限を書き換えられない: %v", err)
 	}
@@ -774,7 +775,7 @@ func TestTokenExchangeDelegatesByDefaultAndBoundsTheActorChain(t *testing.T) {
 	t.Run("テナントが下げた上限を超える交換は拒否される", func(t *testing.T) {
 		lowered := 1
 		saveTenant := func(depth *int) {
-			now := time.Now().UTC()
+			now := clock.Now()
 			if err := fixture.tenants.Save(context.WithoutCancel(t.Context()), &tenancydomain.Tenant{
 				ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default",
 				Status: tenancydomain.TenantStatusActive, MaxDelegationDepth: depth, CreatedAt: now, UpdatedAt: now,
@@ -899,7 +900,7 @@ func TestClientAssertionVerifiesEveryDeclaredElement(t *testing.T) {
 		"aud が別の値": func(c map[string]any) { c["aud"] = "https://other.example/token" },
 		// 許容する時計のずれ (60 秒) より十分に過去へ置く。境界ぎりぎりでは、
 		// 期限を見ていない実装と時計のずれの許容を区別できない。
-		"exp が過去": func(c map[string]any) { c["exp"] = time.Now().Add(-10 * time.Minute).Unix() },
+		"exp が過去": func(c map[string]any) { c["exp"] = clock.Now().Add(-10 * time.Minute).Unix() },
 		"jti が無い": func(c map[string]any) { delete(c, "jti") },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -988,7 +989,7 @@ func TestClientAssertionAcceptsOmittedOptionalClaimsAndAnAudienceArray(t *testin
 		"aud を受け入れる値を含む配列にする": func(c map[string]any) {
 			c["aud"] = []any{"https://other.example/token", c["aud"]}
 		},
-		"過去の nbf を付ける": func(c map[string]any) { c["nbf"] = time.Now().Add(-time.Minute).Unix() },
+		"過去の nbf を付ける": func(c map[string]any) { c["nbf"] = clock.Now().Add(-time.Minute).Unix() },
 	} {
 		t.Run(name+"と受け入れる", func(t *testing.T) {
 			if status, body := post(t, mutate); status != http.StatusOK || !strings.Contains(body, `"access_token"`) {
@@ -998,7 +999,7 @@ func TestClientAssertionAcceptsOmittedOptionalClaimsAndAnAudienceArray(t *testin
 	}
 
 	t.Run("未来の nbf は拒否する", func(t *testing.T) {
-		status, body := post(t, func(c map[string]any) { c["nbf"] = time.Now().Add(10 * time.Minute).Unix() })
+		status, body := post(t, func(c map[string]any) { c["nbf"] = clock.Now().Add(10 * time.Minute).Unix() })
 		if status == http.StatusOK {
 			t.Fatalf("未来の nbf のアサーションが受理された: %s", body)
 		}
@@ -1010,7 +1011,7 @@ func TestClientAssertionAcceptsOmittedOptionalClaimsAndAnAudienceArray(t *testin
 // audience は httptest の URL ではなく、製品が発行者として名乗る値である。
 func (f *tiFixture) assertionClaims(t *testing.T) map[string]any {
 	t.Helper()
-	now := time.Now()
+	now := clock.Now()
 	return map[string]any{
 		"iss": tiAssertionClient, "sub": tiAssertionClient,
 		"aud": tiIssuer + "/realms/default/token", "jti": "jti-" + t.Name(),

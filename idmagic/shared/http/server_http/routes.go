@@ -34,6 +34,7 @@ import (
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/provisioning"
 	"github.com/ambi/idmagic/idmagic/saml"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/http/server_http/applicationdeps"
 	"github.com/ambi/idmagic/idmagic/shared/http/server_http/sourcingdeps"
 
@@ -543,7 +544,7 @@ func registerTenantRoutes(g *echo.Group, d Deps) {
 // 本人の絞り込みと Granted の判定は OAuth2 に残す。
 func accountConsentExport(consents consentports.AccountConsents) func(context.Context, string) ([]userports.AccountConsent, error) {
 	return func(ctx context.Context, sub string) ([]userports.AccountConsent, error) {
-		granted, err := consents.ListGranted(ctx, sub, time.Now().UTC())
+		granted, err := consents.ListGranted(ctx, sub, clock.Now())
 		if err != nil {
 			return nil, err
 		}

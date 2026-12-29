@@ -8,6 +8,7 @@ import (
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -93,7 +94,7 @@ func HandleImportAgentObservations(d Deps, c *echo.Context) error {
 			batch[i].ObservedAt = *item.ObservedAt
 		}
 	}
-	counts, err := agentusecases.ImportObservations(c.Request().Context(), adminAgentDeps(d), actor.ID, tokenID, batch, time.Now().UTC())
+	counts, err := agentusecases.ImportObservations(c.Request().Context(), adminAgentDeps(d), actor.ID, tokenID, batch, clock.Now())
 	if body, ok := observationConflict(err); ok {
 		return r.Status409(c, body)
 	}
@@ -142,7 +143,7 @@ func HandleListAgentObservations(d Deps, c *echo.Context) error {
 	if page.Anchor == support.PageAnchorEnd {
 		rows = support.TrimEndPage(rows, totalItems, page.Limit)
 	}
-	views, err := agentusecases.ViewObservations(ctx, adminAgentDeps(d), rows, time.Now().UTC())
+	views, err := agentusecases.ViewObservations(ctx, adminAgentDeps(d), rows, clock.Now())
 	if err != nil {
 		return err
 	}
@@ -180,7 +181,7 @@ func HandleConfirmAgentObservation(d Deps, c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &input); err != nil || input.AgentID == "" {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
-	view, err := agentusecases.ConfirmAgentMatch(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), input.AgentID, time.Now().UTC())
+	view, err := agentusecases.ConfirmAgentMatch(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), input.AgentID, clock.Now())
 	if body, ok := observationMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -203,7 +204,7 @@ func HandleExcludeAgentObservation(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	view, err := agentusecases.ExcludeObservation(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), time.Now().UTC())
+	view, err := agentusecases.ExcludeObservation(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), clock.Now())
 	if body, ok := observationMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -226,7 +227,7 @@ func HandleReopenAgentObservation(d Deps, c *echo.Context) error {
 	if err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	view, err := agentusecases.ReopenObservation(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), time.Now().UTC())
+	view, err := agentusecases.ReopenObservation(c.Request().Context(), adminAgentDeps(d), actor.ID, c.Param("observation_id"), clock.Now())
 	if body, ok := observationMissing(err); ok {
 		return r.Status404(c, body)
 	}

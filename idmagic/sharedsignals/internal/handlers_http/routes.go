@@ -12,6 +12,7 @@ import (
 
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -97,7 +98,7 @@ func (d Deps) handleReceiveSecurityEvent(c *echo.Context) error {
 	if len(body) > maxSecurityEventTokenBytes {
 		return r.Status413(c, contract.JSON(map[string]string{"err": "security_event_token_too_large", "description": "The Security Event Token exceeds the accepted size."}))
 	}
-	err = ssusecases.ReceiveSecurityEvent(c.Request().Context(), d.receiveDeps(), c.Param("stream_id"), string(body), time.Now().UTC())
+	err = ssusecases.ReceiveSecurityEvent(c.Request().Context(), d.receiveDeps(), c.Param("stream_id"), string(body), clock.Now())
 	switch {
 	case errors.Is(err, ssusecases.ErrStreamNotFound):
 		return r.Status404(c, contract.JSON(map[string]string{"err": "ssf_stream_not_found", "description": "The SSF stream does not exist."}))
@@ -223,7 +224,7 @@ func (d Deps) handleRegisterTransmitterStream(c *echo.Context) error {
 	stream, err := ssusecases.RegisterSsfTransmitterStream(c.Request().Context(), d.adminDeps(), ssusecases.RegisterSsfTransmitterStreamInput{
 		EventTypes: caepEventTypesFromStrings(req.EventTypes), AuditEventTypes: req.AuditEventTypes, DeliveryEndpoint: req.DeliveryEndpoint,
 		Audience: req.Audience, DeliveryAuthorization: req.DeliveryAuthorization, MaxDeliveryAttempts: req.MaxDeliveryAttempts,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := invalidStream(err); ok {
 		return r.Status422(c, body)
 	}
@@ -248,7 +249,7 @@ func (d Deps) handleRegisterReceiverStream(c *echo.Context) error {
 	stream, err := ssusecases.RegisterSsfReceiverStream(c.Request().Context(), d.adminDeps(), ssusecases.RegisterSsfReceiverStreamInput{
 		EventTypes: caepEventTypesFromStrings(req.EventTypes), TrustedIssuer: req.TrustedIssuer,
 		JWKSURI: req.JWKSURI, JWKS: req.JWKS, AcceptedAudiences: req.AcceptedAudiences,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := invalidStream(err); ok {
 		return r.Status422(c, body)
 	}
@@ -277,7 +278,7 @@ func (d Deps) handleUpdateStream(c *echo.Context) error {
 	}
 	stream, err := ssusecases.UpdateSsfStream(c.Request().Context(), d.adminDeps(), c.Param("stream_id"), ssusecases.UpdateSsfStreamInput{
 		EventTypes: eventTypes, AuditEventTypes: req.AuditEventTypes,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -323,7 +324,7 @@ func (d Deps) changeStreamStatus(c *echo.Context, r statusChangeResponses, actio
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err := action(c.Param("stream_id"), time.Now().UTC())
+	err := action(c.Param("stream_id"), clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}
@@ -383,7 +384,7 @@ func (d Deps) handleRedeliverDeadLetteredDeliveries(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	count, err := ssusecases.RedeliverDeadLetteredDeliveries(c.Request().Context(), d.adminDeps(), c.Param("stream_id"), time.Now().UTC())
+	count, err := ssusecases.RedeliverDeadLetteredDeliveries(c.Request().Context(), d.adminDeps(), c.Param("stream_id"), clock.Now())
 	if body, ok := streamMissing(err); ok {
 		return r.Status404(c, body)
 	}

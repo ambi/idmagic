@@ -15,6 +15,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -111,7 +112,7 @@ type DataExportDeps struct {
 	Enqueuer jobsports.Enqueuer
 	// JobCanceler はエクスポートのジョブを取り消し、active_jobs を減らし、JobCanceled を発行する。
 	JobCanceler jobsports.Canceler
-	// Now returns the current time; defaults to time.Now().UTC() when nil.
+	// Now returns the current time; defaults to clock.Now() when nil.
 	Now func() time.Time
 }
 
@@ -139,7 +140,7 @@ func (d DataExportDeps) now() time.Time {
 	if d.Now != nil {
 		return d.Now()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 // StartDataExport validates the request and enqueues a data_export Job

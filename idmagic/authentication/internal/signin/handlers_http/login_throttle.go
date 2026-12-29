@@ -1,9 +1,8 @@
 package handlers_http
 
 import (
-	"time"
-
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -12,7 +11,7 @@ import (
 func (d Deps) emitAuthenticationFailure(c *echo.Context, username, reason string) {
 	if d.Emit != nil {
 		d.Emit(&authdomain.AuthenticationFailed{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), Username: username, Reason: reason,
+			At: clock.Now(), TenantID: support.RequestTenantID(c), Username: username, Reason: reason,
 			IP: c.RealIP(), CountryCode: d.ClientIPIntelligence(c).CountryCode, UserAgent: c.Request().UserAgent(),
 		})
 	}

@@ -7,6 +7,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
 	mfadomain "github.com/ambi/idmagic/idmagic/authentication/mfa/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	policydomain "github.com/ambi/idmagic/idmagic/signinpolicy/domain"
@@ -26,7 +27,7 @@ func (d Deps) enrollmentNow() time.Time {
 	if d.Now != nil {
 		return d.Now().UTC()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 func (d Deps) pendingAuthPath(c *echo.Context, authn *authdomain.AuthenticationContext) string {

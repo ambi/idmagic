@@ -5,10 +5,10 @@ package handlers_http
 
 import (
 	"errors"
-	"time"
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	mfausecases "github.com/ambi/idmagic/idmagic/authentication/internal/mfa/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -76,7 +76,7 @@ func HandleConfirmTotpEnrollment(d httpdeps.Deps, c *echo.Context) error {
 	}
 	err = mfausecases.ConfirmTOTPEnrollment(c.Request().Context(), accountMfaDeps(d),
 		mfausecases.ConfirmTOTPEnrollmentInput{
-			Sub: sub, Secret: input.Secret, Code: input.Code, Now: time.Now().UTC(),
+			Sub: sub, Secret: input.Secret, Code: input.Code, Now: clock.Now(),
 		})
 	switch {
 	case errors.Is(err, mfausecases.ErrMfaAlreadyEnrolled):
@@ -106,7 +106,7 @@ func HandleRemoveTotpFactor(d httpdeps.Deps, c *echo.Context) error {
 		return r.Status400(c, contract.Problem("invalid_request", "The JSON request body is invalid."))
 	}
 	err = mfausecases.RemoveTOTPFactor(c.Request().Context(), accountMfaDeps(d),
-		mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: input.Code, Now: time.Now().UTC()})
+		mfausecases.RemoveTOTPFactorInput{Sub: sub, Code: input.Code, Now: clock.Now()})
 	switch {
 	case errors.Is(err, mfausecases.ErrMfaNotEnrolled):
 		return r.Status404(c, httpdeps.ProblemMfaNotEnrolled)

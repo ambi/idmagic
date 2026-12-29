@@ -12,6 +12,7 @@ import (
 
 	clientusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/client/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -162,7 +163,7 @@ func (d Deps) handleCreateAdminOAuth2Client(c *echo.Context) error {
 			registration.ResponseTypes = append(registration.ResponseTypes, spec.ResponseType(responseType))
 		}
 		result, err := clientusecases.CreateAdminOAuth2Client(c.Request().Context(), d.adminClientDeps(), clientusecases.CreateAdminOAuth2ClientInput{
-			ActorUserID: actor.ID, ClientIDMetadataDocument: req.ClientIDMetadataDocument, Registration: registration, Now: time.Now().UTC(),
+			ActorUserID: actor.ID, ClientIDMetadataDocument: req.ClientIDMetadataDocument, Registration: registration, Now: clock.Now(),
 		})
 		if body, ok := invalidAdminClient(err); ok {
 			return r.Status400(c, body)
@@ -208,7 +209,7 @@ func (d Deps) handleUpdateAdminOAuth2Client(c *echo.Context) error {
 		RequirePKCE:          req.RequirePKCE,
 		BackChannelLogoutURI: req.BackChannelLogoutURI, BackChannelLogoutSessionRequired: req.BackChannelLogoutSessionRequired,
 		FrontChannelLogoutURI: req.FrontChannelLogoutURI, FrontChannelLogoutSessionRequired: req.FrontChannelLogoutSessionRequired,
-		Now: time.Now().UTC(),
+		Now: clock.Now(),
 	})
 	if body, ok := invalidAdminClient(err); ok {
 		return r.Status400(c, body)
@@ -236,7 +237,7 @@ func (d Deps) handleDeleteAdminOAuth2Client(c *echo.Context) error {
 		return err
 	}
 	err = clientusecases.DeleteAdminOAuth2Client(
-		c.Request().Context(), d.adminClientDeps(), actor.ID, support.PathParam(c, "client_id"), time.Now().UTC(),
+		c.Request().Context(), d.adminClientDeps(), actor.ID, support.PathParam(c, "client_id"), clock.Now(),
 		func(current *oauthdomain.OAuth2Client) error {
 			return condition.Check(toAdminOAuth2ClientResponse(current))
 		},

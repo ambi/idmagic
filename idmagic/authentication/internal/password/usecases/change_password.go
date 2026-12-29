@@ -17,6 +17,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
 
@@ -121,7 +122,7 @@ func changePassword(ctx context.Context, deps ChangePasswordDeps, in ChangePassw
 
 	now := in.Now.UTC()
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	encoded, err := deps.PasswordHasher.Hash(in.NewPassword)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -29,7 +30,7 @@ import (
 // startFullResyncOverHTTP は本番と同じ Module.Register の経路で管理 API のフル同期を呼ぶ。
 func (r *lifecycleRun) startFullResyncOverHTTP() {
 	r.h.t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	_ = r.h.userRepo.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("resync-admin"), TenantID: r.h.tenantID, PreferredUsername: "resync-admin", PasswordHash: "unused",
 		Roles: []string{"admin"}, CreatedAt: now, UpdatedAt: now,
@@ -68,9 +69,9 @@ func TestE2E_FullResyncEmitsCompletedOnceAllTasksSettle(t *testing.T) {
 	h := newE2EHarness(t)
 	run := newLifecycleRun(h)
 	h.createUser("alice-resync")
-	run.drainAt(time.Now().UTC())
+	run.drainAt(clock.Now())
 	// イベント同期を通らない User は下流と乖離している。
-	now := time.Now().UTC()
+	now := clock.Now()
 	_ = h.userRepo.Save(context.Background(), &userdomain.User{
 		ID: rows.ID("carol-resync"), TenantID: h.tenantID, PreferredUsername: "carol-resync", PasswordHash: "unused",
 		CreatedAt: now, UpdatedAt: now,
@@ -80,7 +81,7 @@ func TestE2E_FullResyncEmitsCompletedOnceAllTasksSettle(t *testing.T) {
 
 	run.startFullResyncOverHTTP()
 	run.dispatch()
-	jobs, err := run.jobs.ClaimBatch(testing_tenant.Default(context.Background()), "worker-e2e", jobsdomain.LaneDefault, 10, time.Minute, time.Now().UTC())
+	jobs, err := run.jobs.ClaimBatch(testing_tenant.Default(context.Background()), "worker-e2e", jobsdomain.LaneDefault, 10, time.Minute, clock.Now())
 	if err != nil || len(jobs) != 3 {
 		t.Fatalf("ClaimBatch() = %d jobs, %v; want one per subject (admin, alice, carol)", len(jobs), err)
 	}

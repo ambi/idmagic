@@ -8,6 +8,7 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/agent/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -50,7 +51,7 @@ func HandleListAgentInventory(d Deps, c *echo.Context) error {
 		}
 		filter.DormantDays = days
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	entries, err := agentusecases.ListAgentInventory(c.Request().Context(), adminAgentDeps(d), filter, now)
 	if errors.Is(err, agentusecases.ErrInvalidDormantDays) || errors.Is(err, agentusecases.ErrInvalidInventoryFinding) {
 		return support.WriteProblem(c, http.StatusBadRequest, "invalid_request", err.Error())

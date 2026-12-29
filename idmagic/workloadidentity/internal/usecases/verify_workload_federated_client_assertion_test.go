@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
@@ -80,7 +81,7 @@ func TestVerifyWorkloadClientAssertion_OIDCRejections(t *testing.T) {
 		"iss のない トークン":          {"agent_1-client", func(c map[string]any) { delete(c, "iss") }, nil, "unregistered_issuer"},
 		"別の Agent のクライアント":      {"agent_2-client", nil, nil, "client_not_bound"},
 		"関連付けに一致しない":            {"agent_1-client", func(c map[string]any) { c["sub"] = "system:serviceaccount:dev:doc-agent" }, nil, "no_binding_match"},
-		"期限切れ":                  {"agent_1-client", func(c map[string]any) { c["exp"] = time.Now().Add(-10 * time.Minute).Unix() }, nil, "expired"},
+		"期限切れ":                  {"agent_1-client", func(c map[string]any) { c["exp"] = clock.Now().Add(-10 * time.Minute).Unix() }, nil, "expired"},
 		"最大 TTL を超える": {"agent_1-client", nil, func(b *workloaddomain.WorkloadTrustBundle) {
 			b.MaxSubjectTokenTTLSeconds = 60
 		}, "ttl_exceeded"},

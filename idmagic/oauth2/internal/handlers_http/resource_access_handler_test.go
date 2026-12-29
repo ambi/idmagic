@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
@@ -53,7 +54,7 @@ func (f *resourceAccessFixture) approvedToken(t *testing.T) string {
 	if err != nil || rec == nil {
 		t.Fatalf("approval: %v %v", rec, err)
 	}
-	if decided, err := f.approvals.Decide(ctx, rec.ID, stackUserID, spec.ApprovalEventApprove, time.Now().UTC()); err != nil || decided == nil {
+	if decided, err := f.approvals.Decide(ctx, rec.ID, stackUserID, spec.ApprovalEventApprove, clock.Now()); err != nil || decided == nil {
 		t.Fatalf("decide: %v %v", decided, err)
 	}
 	status, body = f.post(t, "token", resourceAccessClientID, url.Values{"grant_type": {"urn:openid:params:grant-type:ciba"}, "auth_req_id": {authReqID}})
@@ -109,7 +110,7 @@ func newResourceAccessLimiter(t *testing.T, maxRequests int) *resourceAccessCloc
 		"resource_access":            {MaxRequests: maxRequests, WindowSeconds: 60},
 		"token":                      {MaxRequests: 100_000, WindowSeconds: 60},
 		"backchannel_authentication": {MaxRequests: 100_000, WindowSeconds: 60},
-	}}, now: time.Now().UTC()}
+	}}, now: clock.Now()}
 }
 
 func (l *resourceAccessClock) Allow(ctx context.Context, policy, key string, _ time.Time) (rlports.RateLimitResult, error) {
@@ -192,7 +193,7 @@ func TestResourceAccessRateLimitDoesNotConsumeDPoPProof(t *testing.T) {
 	f := newResourceAccessFixture(t, limiter)
 	f.requireDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	token := f.resourceToken(t, resourceAccessURI, func(r *http.Request) {
 		r.Header.Set("DPoP", tpDPoPProof(t, key, jwk, tpDPoPProofInput{
 			htm: http.MethodPost,
@@ -233,9 +234,9 @@ func TestResourceAccessRateLimitUnavailableStopsEvaluation(t *testing.T) {
 		t.Run(fmt.Sprint(unavailable), func(t *testing.T) {
 			var limiter rlports.RateLimiter
 			if unavailable {
-				clock := newResourceAccessLimiter(t, 2)
-				clock.unavailable = true
-				limiter = clock
+				failing := newResourceAccessLimiter(t, 2)
+				failing.unavailable = true
+				limiter = failing
 			}
 			f := newResourceAccessFixture(t, limiter)
 			token := f.resourceToken(t, resourceAccessURI)
@@ -372,7 +373,7 @@ func TestEvaluateRequiresSenderProof(t *testing.T) {
 	f.requireDPoP(t)
 	key, jwk, _ := tpDPoPKey(t)
 	otherKey, otherJWK, _ := tpDPoPKey(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	endpoint := stackIssuer + "/realms/default/token"
 	token := f.resourceToken(t, resourceAccessURI, func(request *http.Request) {
 		request.Header.Set("DPoP", tpDPoPProof(t, key, jwk, tpDPoPProofInput{htm: http.MethodPost, htu: endpoint, jti: "issue", iat: now}))

@@ -11,6 +11,7 @@ import (
 
 	approvalusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/approval/usecases"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -51,7 +52,7 @@ func (d Deps) handleBackchannelAuthenticate(c *echo.Context) error {
 		IDTokenHint: c.Request().PostFormValue("id_token_hint"), Scope: c.Request().PostFormValue("scope"),
 		AuthorizationDetailsRaw: c.Request().PostFormValue("authorization_details"),
 		BindingMessage:          c.Request().PostFormValue("binding_message"), RequestedExpiry: requestedExpiry,
-	}, time.Now().UTC())
+	}, clock.Now())
 	if err != nil {
 		return writeOAuthError(c, err)
 	}
@@ -81,7 +82,7 @@ func (d Deps) handleListMyApprovalRequests(c *echo.Context) error {
 	if authn == nil || authn.AuthenticationPending {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
 	}
-	records, err := approvalusecases.ListPendingApprovals(c.Request().Context(), d.ApprovalRequestStore, authn.UserID, time.Now().UTC())
+	records, err := approvalusecases.ListPendingApprovals(c.Request().Context(), d.ApprovalRequestStore, authn.UserID, clock.Now())
 	if err != nil {
 		return err
 	}
@@ -143,7 +144,7 @@ func (d Deps) handleDecideMyApprovalRequest(c *echo.Context) error {
 	if authn == nil || authn.AuthenticationPending {
 		return r.Status401(c, contract.Problem("authentication_required", "An authenticated session is required."))
 	}
-	if !mfadomain.StepUpSatisfied(authn, time.Now().UTC()) {
+	if !mfadomain.StepUpSatisfied(authn, clock.Now()) {
 		return contract.RefuseStepUp(c, r)
 	}
 	var input accountApprovalDecisionRequest
@@ -153,7 +154,7 @@ func (d Deps) handleDecideMyApprovalRequest(c *echo.Context) error {
 	if input.Decision != "approve" && input.Decision != "deny" {
 		return r.Status400(c, contract.Problem("invalid_request", "decision must be approve or deny"))
 	}
-	err = approvalusecases.DecideApproval(c.Request().Context(), d.ApprovalRequestStore, d.Emit, authn.UserID, c.Param("id"), input.Decision == "approve", time.Now().UTC())
+	err = approvalusecases.DecideApproval(c.Request().Context(), d.ApprovalRequestStore, d.Emit, authn.UserID, c.Param("id"), input.Decision == "approve", clock.Now())
 	if body, ok := approvalRejected(err); ok {
 		return r.Status400(c, body)
 	}

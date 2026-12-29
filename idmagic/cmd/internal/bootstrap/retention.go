@@ -11,6 +11,7 @@ import (
 
 	"github.com/ambi/idmagic/idmagic/jobs"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -18,7 +19,7 @@ import (
 // RunRetentionSweepOnce は保持期間境界を現在時刻で一度だけ適用する。
 func RunRetentionSweepOnce(ctx context.Context, deps *Dependencies, now time.Time) error {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if deps.Idempotency != nil {
 		if err := deps.Idempotency.PurgeExpired(ctx, now); err != nil {

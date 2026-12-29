@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -76,7 +77,7 @@ func CompleteLogin(ctx context.Context, deps CompleteLoginDeps, in CompleteLogin
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	record := &oauthdomain.AuthorizationCodeRecord{
 		Code:                   codeValue,
 		TenantID:               req.TenantID,

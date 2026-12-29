@@ -15,6 +15,7 @@ import (
 
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/security/actiontoken"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -44,7 +45,7 @@ type RequestPasswordResetInput struct {
 func RequestPasswordReset(ctx context.Context, deps RequestPasswordResetDeps, in RequestPasswordResetInput) error {
 	now := in.Now.UTC()
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	if deps.Emit != nil {

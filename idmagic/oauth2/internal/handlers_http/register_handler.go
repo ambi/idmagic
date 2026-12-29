@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"time"
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 
 	clientusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/client/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -70,7 +70,7 @@ func (d Deps) handleRegisterClient(c *echo.Context) error {
 	}
 	result, err := clientusecases.RegisterClient(c.Request().Context(), clientusecases.RegisterClientDeps{
 		ClientRepo: d.ClientRepo, Emit: d.Emit, QuotaRepo: d.QuotaRepo,
-	}, in, time.Now().UTC())
+	}, in, clock.Now())
 	if err != nil {
 		// QuotaExceededError bypasses the RFC 7591 error mapping (writeOAuthRequestError
 		// only understands *usecases.OAuthError and would otherwise flatten a

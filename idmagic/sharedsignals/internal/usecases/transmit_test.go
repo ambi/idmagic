@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 	ssports "github.com/ambi/idmagic/idmagic/sharedsignals/ports"
 
@@ -101,7 +102,7 @@ func (f *transmitFixture) send(t *testing.T, content func(*ssdomain.SecurityEven
 func (f *transmitFixture) ssfKey(t *testing.T) *signingdomain.SigningKey {
 	t.Helper()
 	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), signingdomain.KeyUsageSsfSigning)
-	key, err := f.keys.GetActiveKey(ctx, time.Now().UTC())
+	key, err := f.keys.GetActiveKey(ctx, clock.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -257,7 +258,7 @@ func TestRetrySignsTheSameContentWithTheCurrentKey(t *testing.T) {
 	before := f.send(t, caepDelivery(ssdomain.CaepEventTypeSessionRevoked, ssdomain.SsfSubjectTypeUser, "u", &reason, f.now))
 	oldKid := jwtHeader(t, f.pusher.sets[0])["kid"]
 	ctx := signingports.WithKeyUsage(tenantports.WithTenantID(t.Context(), rows.ID("tenant-a")), signingdomain.KeyUsageSsfSigning)
-	if _, err := f.keys.Rotate(ctx, time.Now().UTC(), time.Hour); err != nil {
+	if _, err := f.keys.Rotate(ctx, clock.Now(), time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	f.pusher.err = nil

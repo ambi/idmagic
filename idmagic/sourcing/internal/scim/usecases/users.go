@@ -11,6 +11,7 @@ import (
 
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	scimdomain "github.com/ambi/idmagic/idmagic/sourcing/internal/scim/domain"
 	"github.com/ambi/idmagic/idmagic/sourcing/internal/sourceuser"
 	scimports "github.com/ambi/idmagic/idmagic/sourcing/scim/ports"
@@ -44,7 +45,7 @@ func (u *Usecases) createUser(ctx context.Context, tenantID string, body map[str
 	if err != nil {
 		return nil, err
 	}
-	now := time.Now()
+	now := clock.Now()
 	user := &userdomain.User{
 		TenantID:      tenantID,
 		PasswordHash:  "", // SCIM users usually don't have local password initially
@@ -118,7 +119,7 @@ func (u *Usecases) updateUser(ctx context.Context, tenantID, scimID string, body
 		return nil, err
 	}
 	attributes.Apply(user)
-	user.UpdatedAt = time.Now()
+	user.UpdatedAt = clock.Now()
 	ref, err := u.directoryRef(ctx, tenantID, scimID)
 	if err != nil {
 		return nil, err
@@ -185,7 +186,7 @@ func (u *Usecases) patchUser(ctx context.Context, tenantID, scimID string, body 
 		}
 	}
 
-	user.UpdatedAt = time.Now()
+	user.UpdatedAt = clock.Now()
 	user, err = u.saveDirectoryUser(ctx, user, ref, previousAnchor)
 	if err != nil {
 		return nil, err
@@ -346,7 +347,7 @@ func (u *Usecases) applyActive(ctx context.Context, tenantID string, user *userd
 	if active == (user.Lifecycle.Status == idmdomain.UserStatusActive) {
 		return user, nil
 	}
-	if _, err := u.UserLifecycle.SetUserDisabled(ctx, tenantID, user.ID, !active, time.Now()); err != nil {
+	if _, err := u.UserLifecycle.SetUserDisabled(ctx, tenantID, user.ID, !active, clock.Now()); err != nil {
 		return nil, err
 	}
 	updated, err := u.UserRepo.FindBySub(ctx, user.ID)
@@ -367,7 +368,7 @@ func (u *Usecases) DeleteUser(ctx context.Context, tenantID, scimID string) erro
 	}
 
 	// 削除は予約にとどめ、IdManagement の操作へ渡す。User は PendingDeletion になる。
-	return u.UserLifecycle.ScheduleUserDeletion(ctx, tenantID, user.ID, time.Now())
+	return u.UserLifecycle.ScheduleUserDeletion(ctx, tenantID, user.ID, clock.Now())
 }
 
 func (u *Usecases) ListUsers(ctx context.Context, tenantID string, query ListQuery) (ListResult, error) {

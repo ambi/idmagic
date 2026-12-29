@@ -9,13 +9,13 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	testapps "github.com/ambi/idmagic/idmagic/application/testing_applications"
 
 	"github.com/ambi/idmagic/idmagic/wsfederation"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/beevik/etree"
@@ -98,7 +98,7 @@ func newEntraServerWith(t *testing.T, def userdomain.UserAttributeDef, users ...
 func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, configure func(*wsfedServer), users ...entraUser) entraServer {
 	t.Helper()
 	ctx := context.Background()
-	current := &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: time.Now().Unix()}
+	current := &authdomain.AuthenticationContext{UserID: entraAdmin.id, AuthTime: clock.Now().Unix()}
 	identity := idmModule(t)
 	saveSchema := func(def userdomain.UserAttributeDef) {
 		if err := identity.AttrSchemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
@@ -133,7 +133,7 @@ func newEntraServerConfigured(t *testing.T, def userdomain.UserAttributeDef, con
 	return entraServer{
 		e: e, events: events, schema: saveSchema,
 		actAs: func(userID string) {
-			current = &authdomain.AuthenticationContext{UserID: userID, AuthTime: time.Now().Unix(), AMR: []string{"pwd"}}
+			current = &authdomain.AuthenticationContext{UserID: userID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}}
 		},
 	}
 }
@@ -181,7 +181,7 @@ func newEntraServer(t *testing.T) (*echo.Echo, *[]spec.DomainEvent, func(userID 
 // entraRST は、Entra のリッチクライアントが送る AppliesTo の RST を作る。
 func entraRST(t *testing.T, messageID, upn string) string {
 	t.Helper()
-	out := strings.Replace(wsTrustRST(time.Now().UTC(), messageID, entraRealm),
+	out := strings.Replace(wsTrustRST(clock.Now(), messageID, entraRealm),
 		"https://idp.example/realms/default/trust/usernamemixed", "https://idp.example/realms/default"+entraPassivePath+"/trust/usernamemixed", 1)
 	if !strings.Contains(out, "<o:Username>alice</o:Username>") {
 		t.Fatal("RST にユーザー名の要素が無い")

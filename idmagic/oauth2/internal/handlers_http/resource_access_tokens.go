@@ -3,10 +3,10 @@ package handlers_http
 import (
 	"context"
 	"errors"
-	"time"
 
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -39,7 +39,7 @@ func (r ResourceAccessTokens) IntrospectAccessToken(ctx context.Context, token s
 	if res == nil || !res.Active || res.Sub == "" || res.WAG != nil {
 		return nil, nil //nolint:nilnil // 無効なトークンは nil で表し、拒否の種類は呼び出し元が決める。
 	}
-	revoked, err := tokenusecases.AccessTokenIsRevoked(ctx, r.Revocation, res, time.Now().UTC())
+	revoked, err := tokenusecases.AccessTokenIsRevoked(ctx, r.Revocation, res, clock.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +65,7 @@ func (r ResourceAccessTokens) VerifyDPoPProof(ctx context.Context, proof support
 		return "", errDPoPReplayStoreUnavailable
 	}
 	verified, err := tokens_jose.VerifyDPoPForResource(
-		ctx, proof.Header, proof.Method, proof.HTU, proof.AccessToken, r.DpopReplayStore, time.Now().UTC(),
+		ctx, proof.Header, proof.Method, proof.HTU, proof.AccessToken, r.DpopReplayStore, clock.Now(),
 	)
 	if err != nil {
 		return "", err

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	jose "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
@@ -21,7 +22,7 @@ func (s *JWTSigner) IDJAGTTLSeconds() int { return idJagTTLSeconds }
 
 // SignIDJAG は ID-JAG に専用の RS256 の鍵で署名する (REQ-SIGNINGKEYS-013)。
 func (s *JWTSigner) SignIDJAG(ctx context.Context, in oauthports.IDJAGInput) (string, string, error) {
-	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, signingdomain.KeyUsageIdJagSigning), time.Now().UTC())
+	key, err := s.KeyStore.GetActiveKey(signingports.WithKeyUsage(ctx, signingdomain.KeyUsageIdJagSigning), clock.Now())
 	if err != nil {
 		return "", "", err
 	}

@@ -14,6 +14,7 @@ import (
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 )
 
 // postedForm は、自動送信の HTML から読み取った送信先と hidden の入力である。
@@ -128,11 +129,11 @@ func TestAuthorizeFormPostReturnsTheErrorAsAnAutoSubmittingForm(t *testing.T) {
 //spec:covers REQ-OAUTH2-103: 同意済みのセッションへの form_post の要求に、認可コード、state、iss を hidden に持つフォームを /authorize から直接返すこと
 func TestAuthorizeFormPostIssuesTheCodeAsAForm(t *testing.T) {
 	authn := &authdomain.AuthenticationContext{
-		UserID: pgstore.ID("user_alice"), AuthTime: time.Now().Unix(), AMR: []string{"pwd"}, SessionID: "sess-1",
+		UserID: pgstore.ID("user_alice"), AuthTime: clock.Now().Unix(), AMR: []string{"pwd"}, SessionID: "sess-1",
 	}
 	consent := &oauthdomain.Consent{
 		UserID: pgstore.ID("user_alice"), ClientID: authClientID, Scopes: []string{"openid", "profile"},
-		State: oauthdomain.ConsentGranted, GrantedAt: time.Now().UTC(), ExpiresAt: time.Now().Add(time.Hour),
+		State: oauthdomain.ConsentGranted, GrantedAt: clock.Now(), ExpiresAt: clock.Now().Add(time.Hour),
 	}
 	e, _ := newAuthorizeTestServer(t, authn, consent)
 	rec := runAuthorize(t, e, authorizeQuery(url.Values{"response_mode": {"form_post"}, "state": {"st"}}))

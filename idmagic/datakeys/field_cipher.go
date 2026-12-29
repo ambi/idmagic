@@ -3,11 +3,11 @@ package datakeys
 import (
 	"context"
 	"errors"
-	"time"
 
 	datakeysdomain "github.com/ambi/idmagic/idmagic/datakeys/internal/domain"
 	datakeysports "github.com/ambi/idmagic/idmagic/datakeys/internal/ports"
 	datakeysusecases "github.com/ambi/idmagic/idmagic/datakeys/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/envelope_crypto"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -38,7 +38,7 @@ func (f *FieldCipher) Encrypt(ctx context.Context, tenantID, recordContext, tabl
 	version, dek, err := f.Cache.GetActive(ctx, tenantID)
 	if errors.Is(err, datakeysdomain.ErrNoActiveDataKey) {
 		bootstrapDeps := datakeysusecases.Deps{Repository: f.Repository, Crypto: f.Crypto, Cache: f.Cache, Emit: f.Emit}
-		_, bootstrapErr := datakeysusecases.BootstrapTenantDataKey(ctx, bootstrapDeps, tenantID, time.Now().UTC())
+		_, bootstrapErr := datakeysusecases.BootstrapTenantDataKey(ctx, bootstrapDeps, tenantID, clock.Now())
 		// A concurrent request may have bootstrapped the tenant's DEK first;
 		// that is not a failure here, just proceed to read the now-active key.
 		if bootstrapErr != nil && !errors.Is(bootstrapErr, datakeysdomain.ErrDataKeyAlreadyBootstrapped) {

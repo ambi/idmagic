@@ -12,6 +12,7 @@ import (
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -69,7 +70,7 @@ func (c *seedContributor) operations(ctx context.Context, request seedingdomain.
 	if request.Profile == seedingdomain.ProfileConfiguration {
 		return c.configurationOperations(ctx, request, apply)
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	redirectURIs := request.FirstPartyRedirectURIs
 	if len(redirectURIs) == 0 {
 		redirectURIs = []string{

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -78,7 +79,7 @@ func ExchangeCodeForToken(ctx context.Context, deps ExchangeCodeDeps, in Exchang
 	if rec.TenantID != tenantID {
 		return nil, NewOAuthError("invalid_grant", "The authorization code is invalid.")
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if !now.Before(rec.ExpiresAt) {
 		// issued のまま期限切れになったコードが提示されたときだけ expired へ遷移させる
 		// (EX-OAUTH2-005-08)。既に redeemed / expired の行は状態がもう変わらない。期限の

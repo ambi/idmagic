@@ -12,6 +12,7 @@ import (
 	appdomain "github.com/ambi/idmagic/idmagic/application/domain"
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	deviceports "github.com/ambi/idmagic/idmagic/oauth2/internal/device/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
@@ -52,7 +53,7 @@ type DeviceAuthorizationDeps struct {
 
 func RequestDeviceAuthorization(ctx context.Context, deps DeviceAuthorizationDeps, in DeviceAuthorizationInput, now time.Time) (*DeviceAuthorizationResponse, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	tenantID := tenantports.TenantID(ctx)
 	client, err := deps.ClientRepo.FindByID(ctx, tenantID, in.ClientID)
@@ -139,7 +140,7 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 		return refused, NewOAuthError("access_denied", "application access evaluation requires an authenticated user and a gate")
 	}
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	rec, err := deps.DeviceCodeStore.FindByUserCode(ctx, oauthdomain.NormalizeUserCode(in.UserCode))
 	if err != nil {
@@ -213,7 +214,7 @@ func ApproveUserCode(ctx context.Context, deps VerifyUserCodeDeps, gate devicepo
 
 func DenyUserCode(ctx context.Context, deps VerifyUserCodeDeps, userCode, sub string, now time.Time) error {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	rec, err := deps.DeviceCodeStore.FindByUserCode(ctx, oauthdomain.NormalizeUserCode(userCode))
 	if err != nil {
@@ -323,7 +324,7 @@ type ExchangeDeviceCodeDeps struct {
 
 func ExchangeDeviceCode(ctx context.Context, deps ExchangeDeviceCodeDeps, in ExchangeDeviceCodeInput, now time.Time) (*ExchangeDeviceCodeResult, error) {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	hash := oauthdomain.HashDeviceCode(in.DeviceCode)
 	rec, err := deps.DeviceCodeStore.FindByDeviceCodeHash(ctx, hash)

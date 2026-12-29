@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"reflect"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
@@ -94,12 +94,12 @@ func TestDeleteConnectionFailureLeavesStateAndEventsUntouched(t *testing.T) {
 	}
 	var events []spec.DomainEvent
 	deps.Emit = func(event spec.DomainEvent) { events = append(events, event) }
-	if err := provisioningusecases.DeleteConnection(ctx, deps, rows.ID("other-tenant"), rows.ID("app-1"), time.Now()); !errors.Is(err, provisioningusecases.ErrConnectionNotFound) {
+	if err := provisioningusecases.DeleteConnection(ctx, deps, rows.ID("other-tenant"), rows.ID("app-1"), clock.Now()); !errors.Is(err, provisioningusecases.ErrConnectionNotFound) {
 		t.Fatalf("other tenant delete=%v", err)
 	}
 	injected := errors.New("delete failed")
 	deps.ConnectionRepo = deletionErrorRepository{ProvisioningConnectionRepository: connections, err: injected}
-	if err := provisioningusecases.DeleteConnection(ctx, deps, testTenantID, rows.ID("app-1"), time.Now()); !errors.Is(err, injected) {
+	if err := provisioningusecases.DeleteConnection(ctx, deps, testTenantID, rows.ID("app-1"), clock.Now()); !errors.Is(err, injected) {
 		t.Fatalf("delete error=%v", err)
 	}
 	stored, err := connections.Find(ctx, testTenantID, rows.ID("app-1"))

@@ -21,11 +21,11 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/ambi/idmagic/idmagic/provisioning"
 
 	apps "github.com/ambi/idmagic/idmagic/application/testing_applications"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/authentication"
@@ -215,7 +215,7 @@ func (h *e2eHarness) adminUsers() idmanagement.AdminUsers {
 
 func (h *e2eHarness) registerActiveConnection() {
 	h.t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	conn := &provisioningdomain.ProvisioningConnection{
 		ApplicationID: h.connectionID, TenantID: h.tenantID, Status: provisioningdomain.ConnectionActive,
 		BaseURL:    h.server.URL,
@@ -254,7 +254,7 @@ func (h *e2eHarness) executePendingTask(userID string) *provisioningdomain.Provi
 	if target == nil {
 		h.t.Fatalf("no pending task found for user %s", userID)
 	}
-	if _, err := provisioningusecases.ExecuteTask(ctx, h.executeTaskDeps, h.tenantID, target.ID, time.Now().UTC()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(ctx, h.executeTaskDeps, h.tenantID, target.ID, clock.Now()); err != nil {
 		h.t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	got, err := h.taskRepo.Find(ctx, h.tenantID, target.ID)
@@ -272,7 +272,7 @@ func TestE2E_CreateUpdateDisableDelete_ReachesRealDownstream(t *testing.T) {
 	// 1. Create: IdManagement.CreateUser -> real ProvisioningNotifier -> real
 	// CaptureLifecycleEvent -> real ExecuteTask -> real scim.Client POST.
 	user, err := h.adminUsers().CreateUser(ctx, idmanagement.CreateUserInput{
-		PreferredUsername: "alice-e2e", Password: "correct-horse-battery-staple-9", Now: time.Now().UTC(),
+		PreferredUsername: "alice-e2e", Password: "correct-horse-battery-staple-9", Now: clock.Now(),
 	})
 	if err != nil {
 		t.Fatalf("CreateUser() error = %v", err)
@@ -295,7 +295,7 @@ func TestE2E_CreateUpdateDisableDelete_ReachesRealDownstream(t *testing.T) {
 	// 2. Update: UpdateUser -> ProvisioningUserAttributesChanged -> update task -> PUT/PATCH.
 	newName := "Alice E2E"
 	if _, err := h.adminUsers().UpdateUser(ctx, idmanagement.UpdateUserInput{
-		Sub: user.ID, Name: &newName, Now: time.Now().UTC(),
+		Sub: user.ID, Name: &newName, Now: clock.Now(),
 	}); err != nil {
 		t.Fatalf("UpdateUser() error = %v", err)
 	}
@@ -308,7 +308,7 @@ func TestE2E_CreateUpdateDisableDelete_ReachesRealDownstream(t *testing.T) {
 	}
 
 	// 3. Disable: SetUserDisabled(true) -> deactivate task.
-	if _, err := h.adminUsers().SetUserDisabled(ctx, "actor", user.ID, true, time.Now().UTC()); err != nil {
+	if _, err := h.adminUsers().SetUserDisabled(ctx, "actor", user.ID, true, clock.Now()); err != nil {
 		t.Fatalf("SetUserDisabled() error = %v", err)
 	}
 	disabled := h.executePendingTask(user.ID)
@@ -318,7 +318,7 @@ func TestE2E_CreateUpdateDisableDelete_ReachesRealDownstream(t *testing.T) {
 
 	// 4. Delete: DeleteUser -> deprovision per policy (on_delete=deactivate here) -> task.
 	if err := h.adminUsers().DeleteUser(ctx, idmanagement.DeleteUserInput{
-		ActorUserID: "actor", Sub: user.ID, Now: time.Now().UTC(),
+		ActorUserID: "actor", Sub: user.ID, Now: clock.Now(),
 	}); err != nil {
 		t.Fatalf("DeleteUser() error = %v", err)
 	}
@@ -348,7 +348,7 @@ func TestE2E_DeleteWithDeleteOnPolicy_SendsRealDELETE(t *testing.T) {
 	}
 
 	user, err := h.adminUsers().CreateUser(ctx, idmanagement.CreateUserInput{
-		PreferredUsername: "bob-e2e", Password: "correct-horse-battery-staple-9", Now: time.Now().UTC(),
+		PreferredUsername: "bob-e2e", Password: "correct-horse-battery-staple-9", Now: clock.Now(),
 	})
 	if err != nil {
 		t.Fatalf("CreateUser() error = %v", err)
@@ -356,7 +356,7 @@ func TestE2E_DeleteWithDeleteOnPolicy_SendsRealDELETE(t *testing.T) {
 	h.executePendingTask(user.ID)
 
 	if err := h.adminUsers().DeleteUser(ctx, idmanagement.DeleteUserInput{
-		ActorUserID: "actor", Sub: user.ID, Now: time.Now().UTC(),
+		ActorUserID: "actor", Sub: user.ID, Now: clock.Now(),
 	}); err != nil {
 		t.Fatalf("DeleteUser() error = %v", err)
 	}
@@ -400,7 +400,7 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 	stores := provisioning.NewPostgresModule(db)
 	taskRepo, linkRepo, connRepo := stores.TaskRepo, stores.RemoteLinkRepo, stores.ConnectionRepo
 	ctx := testing_tenant.Default(context.Background())
-	now := time.Now().UTC()
+	now := clock.Now()
 	apps.Seed(t, db, tenancydomain.DefaultTenantID, rows.ID("app-retry"))
 	conn := &provisioningdomain.ProvisioningConnection{
 		ApplicationID: rows.ID("app-retry"), TenantID: tenancydomain.DefaultTenantID, Status: provisioningdomain.ConnectionActive, BaseURL: server.URL,
@@ -443,11 +443,11 @@ func TestE2E_TransientFailureThenSuccess_ConvergesAcrossRetries(t *testing.T) {
 	// Attempt 1 and 2 fail (503, non-terminal from the caller's perspective —
 	// the Jobs runner would retry); attempt 3 succeeds.
 	for i := range 2 {
-		if _, err := provisioningusecases.ExecuteTask(ctx, executeTaskDeps, tenancydomain.DefaultTenantID, tasks[0].ID, time.Now().UTC()); err == nil {
+		if _, err := provisioningusecases.ExecuteTask(ctx, executeTaskDeps, tenancydomain.DefaultTenantID, tasks[0].ID, clock.Now()); err == nil {
 			t.Fatalf("ExecuteTask() attempt %d: want error (downstream returns 503), got nil", i+1)
 		}
 	}
-	if _, err := provisioningusecases.ExecuteTask(ctx, executeTaskDeps, tenancydomain.DefaultTenantID, tasks[0].ID, time.Now().UTC()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(ctx, executeTaskDeps, tenancydomain.DefaultTenantID, tasks[0].ID, clock.Now()); err != nil {
 		t.Fatalf("ExecuteTask() attempt 3: want success after transient failures, got %v", err)
 	}
 	got, err := taskRepo.Find(ctx, tenancydomain.DefaultTenantID, tasks[0].ID)
@@ -470,7 +470,7 @@ func TestE2E_GroupChange_ReachesRealDownstream(t *testing.T) {
 	h := newE2EHarness(t)
 	h.enablePushGroups()
 	ctx := testing_tenant.Default(context.Background())
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	group := h.seedGroup()
 
@@ -508,7 +508,7 @@ func TestE2E_GroupChange_ProducesNothingWhenPushGroupsIsOff(t *testing.T) {
 	group := h.seedGroup()
 
 	if err := h.groupNotifier.NotifyGroupMutation(
-		ctx, h.tenantID, group.ID, groupports.ProvisioningGroupCreated, time.Now().UTC(),
+		ctx, h.tenantID, group.ID, groupports.ProvisioningGroupCreated, clock.Now(),
 	); err != nil {
 		t.Fatalf("NotifyGroupMutation() error = %v", err)
 	}
@@ -556,7 +556,7 @@ func (h *e2eHarness) enablePushGroups() {
 func (h *e2eHarness) seedGroup() *groupdomain.Group {
 	h.t.Helper()
 	id, name := rows.ID("group-eng"), "engineering"
-	now := time.Now().UTC()
+	now := clock.Now()
 	group := &groupdomain.Group{
 		ID: id, TenantID: h.tenantID, Name: name,
 		MembershipType: groupdomain.GroupMembershipManual,
@@ -587,7 +587,7 @@ func (h *e2eHarness) executePendingGroupTask(sourceID string) *provisioningdomai
 	if target == nil {
 		h.t.Fatalf("no pending %s task for %s (tasks=%d)", sourceType, sourceID, len(tasks))
 	}
-	if _, err := provisioningusecases.ExecuteTask(ctx, h.executeTaskDeps, h.tenantID, target.ID, time.Now().UTC()); err != nil {
+	if _, err := provisioningusecases.ExecuteTask(ctx, h.executeTaskDeps, h.tenantID, target.ID, clock.Now()); err != nil {
 		h.t.Fatalf("ExecuteTask() error = %v", err)
 	}
 	got, err := h.taskRepo.Find(ctx, h.tenantID, target.ID)
@@ -608,7 +608,7 @@ func TestE2E_GroupMembership_PatchesOnlyProvisionedMembers(t *testing.T) {
 	h.enablePushGroups()
 	h.executeTaskDeps.GroupMemberSource = &identitysource.GroupMemberSource{GroupRepo: h.groupRepo}
 	ctx := testing_tenant.Default(context.Background())
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	group := h.seedGroup()
 	// 1 人は下流へ provision 済み、もう 1 人はまだである。
@@ -694,7 +694,7 @@ func (h *e2eHarness) addMember(groupID, userID string) {
 	h.t.Helper()
 	if _, err := h.groupRepo.AddMember(testing_tenant.Default(context.Background()), &groupdomain.GroupMember{
 		GroupID: groupID, UserID: userID,
-		Source: groupdomain.MembershipSourceManual, CreatedAt: time.Now().UTC(),
+		Source: groupdomain.MembershipSourceManual, CreatedAt: clock.Now(),
 	}); err != nil {
 		h.t.Fatalf("AddMember() error = %v", err)
 	}
@@ -766,7 +766,7 @@ func TestE2E_GroupChange_EachGuardStopsTaskOnItsOwn(t *testing.T) {
 func (h *e2eHarness) notifyGroupCreated(groupID string) {
 	h.t.Helper()
 	if err := h.groupNotifier.NotifyGroupMutation(
-		testing_tenant.Default(context.Background()), h.tenantID, groupID, groupports.ProvisioningGroupCreated, time.Now().UTC(),
+		testing_tenant.Default(context.Background()), h.tenantID, groupID, groupports.ProvisioningGroupCreated, clock.Now(),
 	); err != nil {
 		h.t.Fatalf("NotifyGroupMutation() error = %v", err)
 	}
@@ -836,7 +836,7 @@ func TestE2E_GroupDeleted_SendsRealDELETE(t *testing.T) {
 	}
 
 	if err := h.groupNotifier.NotifyGroupMutation(
-		testing_tenant.Default(context.Background()), h.tenantID, group.ID, groupports.ProvisioningGroupDeleted, time.Now().UTC(),
+		testing_tenant.Default(context.Background()), h.tenantID, group.ID, groupports.ProvisioningGroupDeleted, clock.Now(),
 	); err != nil {
 		t.Fatalf("NotifyGroupMutation() error = %v", err)
 	}
@@ -936,7 +936,7 @@ func TestE2E_GroupMembership_NeverSendsRemovalWhenAMemberLeaves(t *testing.T) {
 func (h *e2eHarness) provisionUser(username string) string {
 	h.t.Helper()
 	created, err := h.adminUsers().CreateUser(testing_tenant.Default(context.Background()), idmanagement.CreateUserInput{
-		PreferredUsername: username, Password: "correct-horse-battery-staple-9", Now: time.Now().UTC(),
+		PreferredUsername: username, Password: "correct-horse-battery-staple-9", Now: clock.Now(),
 	})
 	if err != nil {
 		h.t.Fatalf("CreateUser() error = %v", err)
@@ -958,7 +958,7 @@ func (h *e2eHarness) remoteUserID(userID string) string {
 func (h *e2eHarness) notifyGroupMembershipChanged(groupID string) {
 	h.t.Helper()
 	if err := h.groupNotifier.NotifyGroupMutation(
-		testing_tenant.Default(context.Background()), h.tenantID, groupID, groupports.ProvisioningGroupMembershipChanged, time.Now().UTC(),
+		testing_tenant.Default(context.Background()), h.tenantID, groupID, groupports.ProvisioningGroupMembershipChanged, clock.Now(),
 	); err != nil {
 		h.t.Fatalf("NotifyGroupMutation() error = %v", err)
 	}

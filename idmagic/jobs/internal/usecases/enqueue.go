@@ -8,6 +8,7 @@ import (
 
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/observability/tracing"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -53,7 +54,7 @@ func Enqueue(ctx context.Context, deps EnqueueDeps, input jobsports.EnqueueInput
 	}
 	input.Lane = lane
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	if input.MaxAttempts <= 0 {
 		input.MaxAttempts = jobsdomain.DefaultMaxAttempts

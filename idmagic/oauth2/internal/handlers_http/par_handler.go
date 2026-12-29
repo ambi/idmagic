@@ -3,9 +3,9 @@ package handlers_http
 
 import (
 	"net/http"
-	"time"
 
 	authorizationusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -43,7 +43,7 @@ func (d Deps) handlePAR(c *echo.Context) error {
 	res, err := authorizationusecases.PushAuthorizationRequest(ctx, authorizationusecases.PARDeps{
 		ClientRepo: d.ClientRepo, Store: d.PARStore, AuthzDetailTypeRepo: d.AuthzDetailTypeRepo,
 		McpResourceServerRepo: d.McpResourceServerRepo, Emit: d.Emit,
-	}, authorizationusecases.PARInput{ClientID: clientStub.ID, Parameters: params, Resource: c.Request().PostForm["resource"]}, time.Now().UTC())
+	}, authorizationusecases.PARInput{ClientID: clientStub.ID, Parameters: params, Resource: c.Request().PostForm["resource"]}, clock.Now())
 	if err != nil {
 		return writeOAuthError(c, err)
 	}

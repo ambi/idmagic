@@ -2,8 +2,8 @@ package handlers_http
 
 import (
 	"net/http"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	metadata "github.com/ambi/idmagic/idmagic/wsfederation/internal/metadata_wsfederation"
 
@@ -12,7 +12,7 @@ import (
 
 func (d Deps) handleFederationMetadata(c *echo.Context) error {
 	endpoints := d.federationEndpoints(c)
-	now := time.Now().UTC()
+	now := clock.Now()
 	certs, err := d.FederationSigner.Certificates(c.Request().Context(), now)
 	if err != nil {
 		return c.String(http.StatusInternalServerError, "federation metadata unavailable")

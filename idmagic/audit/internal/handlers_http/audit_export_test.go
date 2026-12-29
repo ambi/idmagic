@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/audit"
@@ -31,7 +32,7 @@ import (
 func TestLegacyAuditExportReadsBeyondOneStoragePage(t *testing.T) {
 	var events []*auditports.AuditEventRecord
 	for i := range 1001 {
-		events = append(events, auditEvent(acmeID, "UserAuthenticated", fmt.Sprint(i), time.Now().Add(-time.Minute)))
+		events = append(events, auditEvent(acmeID, "UserAuthenticated", fmt.Sprint(i), clock.Now().Add(-time.Minute)))
 	}
 	e := newAuditAdminServer(t, auditUser("admin", acmeID, []string{"admin"}), events)
 	rec := httptest.NewRecorder()
@@ -88,10 +89,10 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 			if err := users.Save(ctx, actor); err != nil {
 				t.Fatal(err)
 			}
-			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"}}}
+			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{UserID: actor.ID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"}}}
 			module := audit.NewPostgresModule(rows.Isolated(t))
 			for _, id := range []string{acmeID, tenancydomain.DefaultTenantID} {
-				if err := module.AuditEventRepo.Append(ctx, auditEvent(id, "UserAuthenticated", "user", time.Now().Add(-time.Minute))); err != nil {
+				if err := module.AuditEventRepo.Append(ctx, auditEvent(id, "UserAuthenticated", "user", clock.Now().Add(-time.Minute))); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -128,7 +129,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 			if rec := exportRequest(e, "GET", path+"/"+view.ID+"/download"); rec.Code != 409 {
 				t.Fatalf("queued download=%d", rec.Code)
 			}
-			claims, err := jobModule.Repo.ClaimBatch(ctx, "worker", jobsdomain.LaneBulk, 1, time.Minute, time.Now().UTC())
+			claims, err := jobModule.Repo.ClaimBatch(ctx, "worker", jobsdomain.LaneBulk, 1, time.Minute, clock.Now())
 			if err != nil || len(claims) != 1 {
 				t.Fatalf("claim %v %v", claims, err)
 			}
@@ -142,7 +143,7 @@ func TestAuditExportHTTPAuthorization(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := jobModule.Repo.Complete(ctx, view.ID, "worker", result, time.Now().UTC()); err != nil {
+			if _, err := jobModule.Repo.Complete(ctx, view.ID, "worker", result, clock.Now()); err != nil {
 				t.Fatal(err)
 			}
 			rec := exportRequest(e, "GET", path+"/"+view.ID+"/download")
@@ -231,7 +232,7 @@ func TestAuditExportUnavailable(t *testing.T) {
 				t.Fatal(err)
 			}
 			resolver := &fakeAuthnResolver{ctx: &authdomain.AuthenticationContext{
-				UserID: actor.ID, AuthTime: time.Now().Unix(), AMR: []string{"pwd", "otp"},
+				UserID: actor.ID, AuthTime: clock.Now().Unix(), AMR: []string{"pwd", "otp"},
 			}}
 			module := audit.NewPostgresModule(rows.Isolated(t))
 			module.ExportArtifacts = nil

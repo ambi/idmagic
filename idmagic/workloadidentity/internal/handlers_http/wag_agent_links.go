@@ -4,6 +4,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
@@ -84,7 +85,7 @@ func (d Deps) handleCreateWAGAgentLink(c *echo.Context) error {
 	}
 	link, err := d.wagAgentLinks().Create(c.Request().Context(), support.RequestTenantID(c), workloadusecases.WAGAgentLinkInput{
 		ProviderID: request.ProviderID, AgentID: request.AgentID, Subject: request.Subject, Claims: request.Claims,
-	}, time.Now().UTC())
+	}, clock.Now())
 	switch {
 	case errors.Is(err, workloaddomain.ErrInvalidWAGAgentLink):
 		return r.Status400(c, contract.Problem("invalid_request", "Specify either a valid subject or a list of claim conditions."))
@@ -112,7 +113,7 @@ func (d Deps) handleUpdateWAGAgentLink(c *echo.Context) error {
 	if err := support.DecodeJSON(c.Request(), &request); err != nil {
 		return r.Status400(c, problemInvalidJSONBody)
 	}
-	link, err := d.wagAgentLinks().Update(c.Request().Context(), support.RequestTenantID(c), c.Param("link_id"), request.AgentID, request.Enabled, time.Now().UTC())
+	link, err := d.wagAgentLinks().Update(c.Request().Context(), support.RequestTenantID(c), c.Param("link_id"), request.AgentID, request.Enabled, clock.Now())
 	switch {
 	case errors.Is(err, workloadusecases.ErrWAGAgentLinkNothingToUpdate):
 		return r.Status400(c, contract.Problem("invalid_request", "Specify agent_id or enabled."))
@@ -134,7 +135,7 @@ func (d Deps) handleDeleteWAGAgentLink(c *echo.Context) error {
 	if _, err := d.RequireAdmin(c); err != nil {
 		return d.WriteAdminAccessError(c, err)
 	}
-	err := d.wagAgentLinks().Delete(c.Request().Context(), support.RequestTenantID(c), c.Param("link_id"), time.Now().UTC())
+	err := d.wagAgentLinks().Delete(c.Request().Context(), support.RequestTenantID(c), c.Param("link_id"), clock.Now())
 	if errors.Is(err, workloadusecases.ErrWAGAgentLinkNotFound) {
 		return r.Status404(c, wagAgentLinkNotFound())
 	}

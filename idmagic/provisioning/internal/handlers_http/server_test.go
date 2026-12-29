@@ -3,8 +3,8 @@ package handlers_http_test
 import (
 	"context"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -53,7 +53,7 @@ func newProvisioningServer(t *testing.T, module provisioning.Module) provisionin
 		tenancydomain.DefaultTenantID: tenancydomain.DefaultRealm, foreignTenantID: foreignRealm,
 	} {
 		if err := tenants.TenantRepo.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+			ID: id, Realm: realm, DisplayName: realm, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}); err != nil {
 			t.Fatal(err)
 		}

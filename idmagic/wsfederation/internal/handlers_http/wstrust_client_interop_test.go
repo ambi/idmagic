@@ -13,6 +13,7 @@ import (
 	"github.com/beevik/etree"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 )
 
 const (
@@ -49,7 +50,7 @@ func msalRST(now time.Time, action, appliesTo string) string {
 //spec:covers MSAL-WSTRUST-RST: MSAL.NET が組み立てる形の WS-Trust 1.3 の RST に RSTR を返すこと。
 func TestWsTrustIssue_AcceptsTheRSTThatMSALSends(t *testing.T) {
 	e, events := newServer(t, nil)
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	accepted := postWsTrustSOAP(e, msalRST(now, msalActionIssue13, passiveRealm))
 	if accepted.Code != http.StatusOK || !strings.Contains(accepted.Body.String(), "RequestSecurityTokenResponse") {

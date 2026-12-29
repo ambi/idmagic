@@ -9,6 +9,7 @@ import (
 
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -53,7 +54,7 @@ func (f *reconcileFixture) saveUser(tenantID, id string, status idmdomain.UserSt
 	f.t.Helper()
 	user := &userdomain.User{
 		ID: id, TenantID: tenantID, PreferredUsername: id, Lifecycle: userdomain.UserLifecycle{Status: status},
-		CreatedAt: time.Now().Add(-time.Hour), UpdatedAt: time.Now().Add(-time.Hour),
+		CreatedAt: clock.Now().Add(-time.Hour), UpdatedAt: clock.Now().Add(-time.Hour),
 	}
 	if err := f.userRepo.Save(context.Background(), user); err != nil {
 		f.t.Fatalf("Save(user) error = %v", err)
@@ -63,7 +64,7 @@ func (f *reconcileFixture) saveUser(tenantID, id string, status idmdomain.UserSt
 func (f *reconcileFixture) linkActiveUser(connectionID, userID string) {
 	f.t.Helper()
 	link := provisioningdomain.NewRemoteResourceLink(connectionID, testTenantID, provisioningdomain.SourceTypeUser, userID)
-	_ = link.ApplySync(time.Now().UnixNano(), "remote-"+userID, userID, nil, time.Now())
+	_ = link.ApplySync(clock.Now().UnixNano(), "remote-"+userID, userID, nil, clock.Now())
 	link.Active = true
 	if err := f.linkRepo.Upsert(context.Background(), link); err != nil {
 		f.t.Fatalf("Upsert(link) error = %v", err)
@@ -96,7 +97,7 @@ func TestReconcileConnections_SchedulesTheDeletionOfADeletedUserWithAGracePeriod
 	f := newReconcileFixture(t, conn)
 	f.saveUser(testTenantID, rows.ID("u-deleted"), idmdomain.UserStatusDeleted)
 	f.linkActiveUser(rows.ID("app-1"), rows.ID("u-deleted"))
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	if created := f.reconcile(now); created != 1 {
 		t.Fatalf("created = %d, want 1 reservation", created)
@@ -119,7 +120,7 @@ func TestReconcileConnections_LeavesALinkToAnotherTenantsUserAlone(t *testing.T)
 	f.saveUser(rows.ID("tenant-b"), rows.ID("u-foreign"), idmdomain.UserStatusDeleted)
 	f.linkActiveUser(rows.ID("app-1"), rows.ID("u-foreign"))
 
-	if created := f.reconcile(time.Now().UTC()); created != 0 {
+	if created := f.reconcile(clock.Now()); created != 0 {
 		t.Fatalf("created = %d, want 0 for another tenant's user: %+v", created, f.tasks(rows.ID("app-1")))
 	}
 }
@@ -131,12 +132,12 @@ func TestReconcileConnections_ScopesAnAssignedOnlyConnectionByAssignments(t *tes
 	f.saveUser(testTenantID, rows.ID("u-unassigned"), idmdomain.UserStatusActive)
 	if err := f.assignmentRepo.Save(context.Background(), &appdomain.ApplicationAssignment{
 		TenantID: testTenantID, ApplicationID: rows.ID("app-1"), SubjectType: appdomain.AssignmentSubjectUser, SubjectID: rows.ID("u-assigned"),
-		CreatedAt: time.Now(), UpdatedAt: time.Now(), Visibility: appdomain.AssignmentVisible,
+		CreatedAt: clock.Now(), UpdatedAt: clock.Now(), Visibility: appdomain.AssignmentVisible,
 	}); err != nil {
 		t.Fatalf("Save(assignment) error = %v", err)
 	}
 
-	if created := f.reconcile(time.Now().UTC()); created != 1 {
+	if created := f.reconcile(clock.Now()); created != 1 {
 		t.Fatalf("created = %d, want 1", created)
 	}
 	tasks := f.tasks(rows.ID("app-1"))
@@ -149,7 +150,7 @@ func TestReconcileConnections_ScopesAnAssignedOnlyConnectionByAssignments(t *tes
 func TestReconcileConnections_SkipsQuarantinedAndDisabledConnections(t *testing.T) {
 	quarantined := activeConnection(rows.ID("app-q"), provisioningdomain.ScopeAllUsers)
 	quarantined.Health = provisioningdomain.HealthQuarantined
-	now := time.Now().UTC()
+	now := clock.Now()
 	quarantined.QuarantinedAt = &now
 	f := newReconcileFixture(t, quarantined)
 	disabled := activeConnection(rows.ID("app-d"), provisioningdomain.ScopeAllUsers)

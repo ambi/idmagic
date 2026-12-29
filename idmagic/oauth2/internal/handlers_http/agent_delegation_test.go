@@ -26,6 +26,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
 	"github.com/ambi/idmagic/idmagic/oauth2/testing_clientauth"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	"github.com/ambi/idmagic/idmagic/tenancy"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -62,7 +63,7 @@ func delegationRoles(id string) []string {
 func newDelegationFixture(t *testing.T) *delegationFixture {
 	t.Helper()
 	ctx := testing_tenant.Default(context.Background())
-	now := time.Now().UTC()
+	now := clock.Now()
 	deps := newServerDeps(t, delegationIssuer)
 	events := deps.captureEvents()
 	deps.Tenancy = tenancy.Module{QuotaRepo: tenancy.NewQuotaRepository(pgstore.DB(t))}
@@ -109,7 +110,7 @@ func (f *delegationFixture) subjectToken(t *testing.T, sub, scope string) string
 		delegationIssuer+delegationBase, delegationBase)
 	token, _, err := f.signer.SignAccessToken(ctx, oauthports.AccessTokenInput{
 		Client: &oauthdomain.OAuth2Client{ClientID: "portal"}, Sub: sub,
-		Scopes: strings.Fields(scope), AuthTime: time.Now().UTC().Unix(),
+		Scopes: strings.Fields(scope), AuthTime: clock.Now().Unix(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -207,7 +208,7 @@ func TestExchangeRequiresTheUsersDelegationGrant(t *testing.T) {
 //spec:covers REQ-OAUTH2-060: 期限切れの付与では交換を拒否する
 func TestExchangeRejectsAnExpiredDelegationGrant(t *testing.T) {
 	f := newDelegationFixture(t)
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := f.consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("alice"), AgentID: delegationAgentID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(-time.Hour),
@@ -265,7 +266,7 @@ func TestRegrantDoesNotReviveEarlierTokens(t *testing.T) {
 	token, _ := body["access_token"].(string)
 
 	// 撤回と再付与を、発行より後の秒に起きたことにする。
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := f.consents.SaveAgentDelegation(context.Background(), tenancydomain.DefaultTenantID, &oauthdomain.Consent{
 		UserID: pgstore.ID("alice"), AgentID: delegationAgentID, Scopes: []string{"read"},
 		State: oauthdomain.ConsentGranted, GrantedAt: now.Add(2 * time.Second), ExpiresAt: now.Add(time.Hour),
@@ -305,8 +306,8 @@ func TestGrantValidatesTheAgentAndTheInput(t *testing.T) {
 		!strings.Contains(listed.Body.String(), `"`+pgstore.ID("owner-1")+`"`) || strings.Contains(listed.Body.String(), "Stopped bot") {
 		t.Fatalf("delegable status=%d body=%s", listed.Code, listed.Body.String())
 	}
-	tooFar := time.Now().UTC().Add(366 * 24 * time.Hour).Format(time.RFC3339)
-	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	tooFar := clock.Now().Add(366 * 24 * time.Hour).Format(time.RFC3339)
+	past := clock.Now().Add(-time.Hour).Format(time.RFC3339)
 	for name, want := range map[string]struct {
 		body   string
 		status int
@@ -385,7 +386,7 @@ func TestDelegationStaysOutOfConnectedApps(t *testing.T) {
 func TestAdminReadsTenantDelegationsOnly(t *testing.T) {
 	f := newDelegationFixture(t)
 	ctx := testing_tenant.Default(context.Background())
-	now := time.Now().UTC()
+	now := clock.Now()
 	f.grant(t, pgstore.ID("alice"), "read")
 	f.grant(t, pgstore.ID("bob"), "read")
 	if response := f.session(t, http.MethodPost, "/api/account/v1/agent-delegations/"+delegationAgentID+"/revoke", pgstore.ID("bob"), ""); response.Code != http.StatusNoContent {

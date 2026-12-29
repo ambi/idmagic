@@ -16,6 +16,7 @@ import (
 	userports "github.com/ambi/idmagic/idmagic/idmanagement/user/ports"
 	jobsdomain "github.com/ambi/idmagic/idmagic/jobs/domain"
 	jobsports "github.com/ambi/idmagic/idmagic/jobs/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
 
@@ -162,7 +163,7 @@ func (d UserImportJobDeps) now() time.Time {
 	if d.Now != nil {
 		return d.Now().UTC()
 	}
-	return time.Now().UTC()
+	return clock.Now()
 }
 
 func UserImportJobHandler(deps UserImportJobDeps, mode UserImportMode) func(context.Context, *jobsdomain.Job) (json.RawMessage, error) {

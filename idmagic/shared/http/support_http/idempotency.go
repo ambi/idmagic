@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/idempotency"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/labstack/echo/v5"
@@ -37,7 +38,7 @@ func WithIdempotency(c *echo.Context, deps Deps, principalID string, next echo.H
 		return WriteProblem(c, http.StatusBadRequest, "invalid_request", "The request body is invalid or exceeds its size limit.")
 	}
 	ctx := c.Request().Context()
-	record, acquired, err := deps.Idempotency.Claim(ctx, RequestTenantID(c), principalID, key, fingerprint, time.Now().UTC())
+	record, acquired, err := deps.Idempotency.Claim(ctx, RequestTenantID(c), principalID, key, fingerprint, clock.Now())
 	if err != nil {
 		return err
 	}

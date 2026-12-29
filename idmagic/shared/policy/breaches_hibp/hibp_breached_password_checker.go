@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 
 	"go.opentelemetry.io/otel"
@@ -80,7 +81,7 @@ func NewHibpBreachedPasswordChecker(version string, opts ...HibpOption) *HibpBre
 		endpoint: hibpDefaultEndpoint,
 		client:   &http.Client{Timeout: hibpDefaultTimeout, Transport: tracing.Transport("breached_passwords", nil)},
 		meter:    otel.Meter("idmagic"),
-		now:      time.Now,
+		now:      clock.Now,
 	}
 	for _, opt := range opts {
 		opt(&cfg)

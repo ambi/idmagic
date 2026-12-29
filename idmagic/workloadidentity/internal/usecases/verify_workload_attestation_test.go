@@ -19,6 +19,7 @@ import (
 
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -118,7 +119,7 @@ func newFixture(t *testing.T) *fixture {
 	for _, id := range []string{"agent_1-client", "agent_1-second-client"} {
 		if err := clients.Save(t.Context(), &oauthdomain.OAuth2Client{
 			TenantID: testTenant, ClientID: id, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
-			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+			CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -126,11 +127,11 @@ func newFixture(t *testing.T) *fixture {
 	idm := idmanagement.NewPostgresModule(rows.Isolated(t))
 	agentRepo := idm.AgentRepo
 	// Agent の所有者の利用者を先に置く。
-	if err := idm.UserRepo.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + testTenant), TenantID: testTenant, PreferredUsername: "owner", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := idm.UserRepo.Save(t.Context(), &userdomain.User{ID: rows.ID("owner-" + testTenant), TenantID: testTenant, PreferredUsername: "owner", CreatedAt: clock.Now(), UpdatedAt: clock.Now()}); err != nil {
 		t.Fatal(err)
 	}
 
-	f := &fixture{key: key, kid: kid, now: time.Now().UTC()}
+	f := &fixture{key: key, kid: kid, now: clock.Now()}
 	f.deps = workloadusecases.VerifyWorkloadAttestationDeps{
 		TrustBundleRepo: bundleRepo,
 		BindingRepo:     bindingRepo,

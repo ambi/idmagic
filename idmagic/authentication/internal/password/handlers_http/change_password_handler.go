@@ -3,7 +3,6 @@ package handlers_http
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	passwordports "github.com/ambi/idmagic/idmagic/authentication/password/ports"
 
@@ -14,6 +13,7 @@ import (
 
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	passwordusecases "github.com/ambi/idmagic/idmagic/authentication/internal/password/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 )
 
@@ -34,7 +34,7 @@ func HandleChangePasswordAPI(d httpdeps.Deps, c *echo.Context) error {
 		return support.WriteProblem(c, http.StatusUnauthorized, "authentication_required", "An authenticated session is required.")
 	}
 	// パスワード変更は高 sensitivity 操作。step-up 再認証を要求する。
-	if !mfadomain.StepUpSatisfied(authn, time.Now().UTC()) {
+	if !mfadomain.StepUpSatisfied(authn, clock.Now()) {
 		return support.WriteStepUpRequired(c)
 	}
 	var input changePasswordAPIRequest
@@ -69,7 +69,7 @@ func ApplyChange(d httpdeps.Deps, c *echo.Context, authn *authdomain.Authenticat
 		Sub:             authn.UserID,
 		CurrentPassword: current,
 		NewPassword:     replacement,
-		Now:             time.Now().UTC(),
+		Now:             clock.Now(),
 
 		SecondFactorVerified: authn.SecondFactorAuthenticated(),
 	})

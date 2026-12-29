@@ -11,6 +11,7 @@ import (
 
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	samlusecases "github.com/ambi/idmagic/idmagic/saml/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/beevik/etree"
@@ -33,7 +34,7 @@ func (d Deps) handleSamlSLO(c *echo.Context) error {
 		_ = d.SessionManager.Revoke(ctx, c.Request().Header.Get("Cookie"))
 	}
 	d.clearSessionCookie(c)
-	d.emit(&samldomain.SamlLogout{At: time.Now().UTC(), TenantID: tenantID, EntityID: entityID})
+	d.emit(&samldomain.SamlLogout{At: clock.Now(), TenantID: tenantID, EntityID: entityID})
 
 	if target := d.logoutService().ResolveRedirect(ctx, tenantID, requestedIDPProfileID(c), entityID, relayState); target != "" {
 		return c.Redirect(http.StatusSeeOther, target)
@@ -43,7 +44,7 @@ func (d Deps) handleSamlSLO(c *echo.Context) error {
 }
 
 func (d Deps) handleSamlLogoutRequest(c *echo.Context, encodedRequest, relayState string) error {
-	now := time.Now().UTC()
+	now := clock.Now()
 	ctx := c.Request().Context()
 	tenantID := support.RequestTenantID(c)
 	binding := samldomain.BindingRedirect

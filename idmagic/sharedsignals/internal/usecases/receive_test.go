@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -33,7 +33,7 @@ func (f *fakeVerifier) Verify(context.Context, *ssdomain.SsfReceiverConfig, stri
 
 func validAgentEvent(jti, tenantID, agentID string) *ssports.VerifiedSecurityEvent {
 	return &ssports.VerifiedSecurityEvent{
-		JTI: jti, Issuer: "https://transmitter.example", Audience: []string{"aud"}, IssuedAt: time.Now().UTC(),
+		JTI: jti, Issuer: "https://transmitter.example", Audience: []string{"aud"}, IssuedAt: clock.Now(),
 		Events: map[string]any{
 			"https://schemas.openid.net/secevent/caep/event-type/session-revoked": map[string]any{
 				"subject": map[string]any{"subject_type": "Agent", "tenant_id": tenantID, "principal_id": agentID},
@@ -78,7 +78,7 @@ func seedReceiveStream(t *testing.T, d receiveTestDeps, status ssdomain.SsfStrea
 	ctx := context.Background()
 	if err := d.streamRepo.Save(ctx, &ssdomain.SsfStream{
 		ID: receiveTestStreamID, TenantID: receiveTestTenantID, Direction: ssdomain.SsfStreamDirectionReceive,
-		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, Status: status, CreatedAt: time.Now().UTC(),
+		EventTypes: []ssdomain.CaepEventType{ssdomain.CaepEventTypeSessionRevoked}, Status: status, CreatedAt: clock.Now(),
 	}); err != nil {
 		t.Fatalf("seed stream: %v", err)
 	}
@@ -95,7 +95,7 @@ func seedReceiveStream(t *testing.T, d receiveTestDeps, status ssdomain.SsfStrea
 func seedReceiveAgent(t *testing.T, d receiveTestDeps, agentID string) {
 	t.Helper()
 	ensureOwner(t, receiveTestTenantID, rows.ID("owner_1"))
-	now := time.Now().UTC()
+	now := clock.Now()
 	if err := d.agentRepo.Save(context.Background(), &agentdomain.Agent{
 		ID: agentID, TenantID: receiveTestTenantID, Name: agentID,
 		Kind: idmdomain.AgentKindAutonomous, OwnerUserID: rows.ID("owner_1"), Status: idmdomain.AgentStatusActive,
@@ -115,7 +115,7 @@ func TestReceiveSecurityEvent_RejectsDisabledOrMissingStream(t *testing.T) {
 	verifier := &fakeVerifier{}
 	d := newReceiveTestDeps(t, verifier)
 	ctx := receiveTestCtx()
-	now := time.Now().UTC()
+	now := clock.Now()
 
 	if err := ssusecases.ReceiveSecurityEvent(ctx, d.deps, "no-such-stream", "token", now); !errors.Is(err, ssusecases.ErrSecurityEventRejected) {
 		t.Fatalf("expected ErrSecurityEventRejected, got %v", err)
@@ -152,7 +152,7 @@ func TestReceiveSecurityEvent_RejectsOnVerificationFailure(t *testing.T) {
 			verifier := &fakeVerifier{err: failure.err}
 			d := newReceiveTestDeps(t, verifier)
 			ctx := receiveTestCtx()
-			now := time.Now().UTC()
+			now := clock.Now()
 			seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 			seedReceiveAgent(t, d, rows.ID("agent_1"))
 
@@ -185,7 +185,7 @@ func TestReceiveSecurityEvent_RejectsReplay(t *testing.T) {
 	verifier := &fakeVerifier{result: verified}
 	d := newReceiveTestDeps(t, verifier)
 	ctx := receiveTestCtx()
-	now := time.Now().UTC()
+	now := clock.Now()
 	seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 	if err := d.receivedRepo.Save(context.Background(), &ssdomain.ReceivedSecurityEvent{
 		ID: rows.ID("existing"), TenantID: receiveTestTenantID, StreamID: receiveTestStreamID, SetJTI: "jti-1", EventType: ssdomain.CaepEventTypeSessionRevoked,
@@ -213,7 +213,7 @@ func TestReceiveSecurityEvent_RejectsUnresolvedSubject(t *testing.T) {
 		verifier := &fakeVerifier{result: verified}
 		d := newReceiveTestDeps(t, verifier)
 		ctx := receiveTestCtx()
-		now := time.Now().UTC()
+		now := clock.Now()
 		seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 
 		if err := ssusecases.ReceiveSecurityEvent(ctx, d.deps, receiveTestStreamID, "token", now); !errors.Is(err, ssusecases.ErrSecurityEventRejected) {
@@ -230,7 +230,7 @@ func TestReceiveSecurityEvent_RejectsUnresolvedSubject(t *testing.T) {
 		verifier := &fakeVerifier{result: verified}
 		d := newReceiveTestDeps(t, verifier)
 		ctx := receiveTestCtx()
-		now := time.Now().UTC()
+		now := clock.Now()
 		seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 
 		if err := ssusecases.ReceiveSecurityEvent(ctx, d.deps, receiveTestStreamID, "token", now); !errors.Is(err, ssusecases.ErrSecurityEventRejected) {
@@ -247,7 +247,7 @@ func TestReceiveSecurityEvent_AcceptsAndReflectsLocalRevocation(t *testing.T) {
 	verifier := &fakeVerifier{result: verified}
 	d := newReceiveTestDeps(t, verifier)
 	ctx := receiveTestCtx()
-	now := time.Now().UTC()
+	now := clock.Now()
 	seedReceiveStream(t, d, ssdomain.SsfStreamStatusEnabled)
 	ensureOwner(t, receiveTestTenantID, rows.ID("user_1"))
 	if err := d.agentRepo.Save(context.Background(), &agentdomain.Agent{

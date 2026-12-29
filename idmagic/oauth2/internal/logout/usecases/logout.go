@@ -13,6 +13,7 @@ import (
 	clientports "github.com/ambi/idmagic/idmagic/oauth2/client/ports"
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutports "github.com/ambi/idmagic/idmagic/oauth2/logout/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
 )
@@ -153,7 +154,7 @@ func BackChannelLogoutHandler(deps BackChannelLogoutHandlerDeps) func(context.Co
 		if notification.State != logoutdomain.LogoutNotificationPending {
 			return json.RawMessage("{}"), nil
 		}
-		now := time.Now().UTC()
+		now := clock.Now()
 		if deps.Now != nil {
 			now = deps.Now().UTC()
 		}

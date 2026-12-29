@@ -16,6 +16,7 @@ import (
 	"time"
 
 	apitokendomain "github.com/ambi/idmagic/idmagic/apitoken/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	wsfeddomain "github.com/ambi/idmagic/idmagic/wsfederation/domain"
@@ -170,7 +171,7 @@ func removedEvent(t *testing.T, events []spec.DomainEvent) map[string]any {
 
 func issueTo(t *testing.T, s entraServer, user entraUser) (int, string) {
 	t.Helper()
-	rec := postWsTrustSOAPTo(s.e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:removal-"+user.id+"-"+time.Now().Format(time.RFC3339Nano), user.upn))
+	rec := postWsTrustSOAPTo(s.e, defaultRealmPath(entraPassivePath+"/trust/usernamemixed"), entraRST(t, "urn:uuid:removal-"+user.id+"-"+clock.Now().Format(time.RFC3339Nano), user.upn))
 	return rec.Code, rec.Body.String()
 }
 
@@ -186,7 +187,7 @@ func TestEntraDomainRemovalKeepsTheOtherDomainSigningIn(t *testing.T) {
 		t.Fatalf("configured RP = %+v", before)
 	}
 	// 構成の後に取り込んだ一致の観測は、解除と同時に消える。
-	recordObservation(t, s, observationDocument(t, contosoTenantID, "contoso.com", time.Now().UTC(), appliedContosoConfig(keys.current)))
+	recordObservation(t, s, observationDocument(t, contosoTenantID, "contoso.com", clock.Now(), appliedContosoConfig(keys.current)))
 	realms.answer("contoso.com", managedRealm)
 
 	rec := doJSON(s.e, http.MethodDelete, contosoDomainPath, "")
@@ -269,7 +270,7 @@ func TestEntraDomainRemovalKeepsTheOtherDomainSigningIn(t *testing.T) {
 //
 //spec:covers REQ-WSFEDERATION-001: 探索が IdMagic の受動のエンドポイントを答える間は観測記録を問わずに 422 の entra_federation_still_active で、探索が失敗するか Unknown で切り戻しを示す観測記録がない間は 422 の entra_rollback_unconfirmed で拒否し、RP、観測記録、イベントを変えないこと。探索が失敗しても切り戻しを示す観測記録を根拠に解除すること。構成していないドメインを探索を呼ばずに 404 で拒否すること。
 func TestEntraDomainRemovalRefusesWhileEntraStillFederatesTheDomain(t *testing.T) {
-	retrievedAt := time.Now().UTC().Add(-time.Minute)
+	retrievedAt := clock.Now().Add(-time.Minute)
 	managedObservation := func(t *testing.T) string {
 		t.Helper()
 		return managedRollbackObservation(t, retrievedAt)
@@ -385,7 +386,7 @@ func TestEntraDomainRemovalFollowsTheGranularScopes(t *testing.T) {
 	if rec := wsfedAdminRequest(s, http.MethodPost, wsfedScopeEntraPath, write, wsfedScopeEntraBody()); rec.Code != http.StatusCreated {
 		t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 	}
-	managedAt := time.Now().UTC().Add(-time.Minute)
+	managedAt := clock.Now().Add(-time.Minute)
 	if rec := wsfedAdminRequest(s, http.MethodPost, contosoObservePath, write, managedRollbackObservation(t, managedAt)); rec.Code != http.StatusOK {
 		t.Fatalf("observation: status=%d body=%s", rec.Code, rec.Body.String())
 	}
@@ -429,7 +430,7 @@ func TestMicrosoft365ApplicationRemovalScopes(t *testing.T) {
 //verify:operation DeleteWsFedRelyingParty: Entra の realm を指定した削除が Entra の連携を消さないこと。
 func TestDeleteWsFedRelyingPartyKeepsTheEntraFederation(t *testing.T) {
 	s, _, observations, _ := entraRemovalServer(t)
-	recordObservation(t, s, managedRollbackObservation(t, time.Now().UTC()))
+	recordObservation(t, s, managedRollbackObservation(t, clock.Now()))
 	rec := doJSON(s.e, http.MethodDelete, "/api/admin/v1/wsfed/relying-parties?wtrealm="+entraRealm, "")
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("status=%d body=%s, want 204", rec.Code, rec.Body.String())
@@ -487,7 +488,7 @@ func TestEntraDomainRemovalCanResumeAfterStorageFailure(t *testing.T) {
 			if rec := configureEntra(s.e, `{"domain":"contoso.com","source_anchor_attribute":"object_guid"}`); rec.Code != http.StatusCreated {
 				t.Fatalf("configure: status=%d body=%s", rec.Code, rec.Body.String())
 			}
-			recordObservation(t, s, managedRollbackObservation(t, time.Now().UTC()))
+			recordObservation(t, s, managedRollbackObservation(t, clock.Now()))
 			before, err := json.Marshal(entraRelyingParty(t, s))
 			if err != nil {
 				t.Fatal(err)

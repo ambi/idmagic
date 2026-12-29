@@ -11,8 +11,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/idmanagement"
@@ -348,7 +348,7 @@ func TestListAdminApplicationsRefusesAUserWithoutTheAdminRole(t *testing.T) {
 // 存在しないテナントの拒否と区別して観測できない。
 func newTwoTenantApplicationHandler(t *testing.T) *echo.Echo {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	tenants := tenants(t)
 	for _, tenant := range []*tenancydomain.Tenant{
 		{ID: tenancydomain.DefaultTenantID, Realm: tenancydomain.DefaultRealm, DisplayName: "Default", Status: tenancydomain.TenantStatusActive, CreatedAt: now, UpdatedAt: now},

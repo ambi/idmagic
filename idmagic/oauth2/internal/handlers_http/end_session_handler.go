@@ -11,6 +11,7 @@ import (
 	logoutdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/domain"
 	logoutusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/logout/usecases"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -92,7 +93,7 @@ type settledLogout struct {
 
 func (d Deps) endLocalSession(c *echo.Context, sid, subject string) settledLogout {
 	ctx := c.Request().Context()
-	now := time.Now().UTC()
+	now := clock.Now()
 	if d.LoginSessions == nil {
 		return settledLogout{}
 	}
@@ -131,7 +132,7 @@ func (d Deps) propagateLogout(c *echo.Context, logout settledLogout) []logoutdom
 	}
 	ctx := c.Request().Context()
 	issuer := support.RequestIssuer(c, d.Issuer)
-	now := time.Now().UTC()
+	now := clock.Now()
 	if d.LogoutNotificationStore != nil && d.JobEnqueuer != nil {
 		_, err := logoutusecases.StartBackChannelLogout(ctx, logoutusecases.StartBackChannelLogoutDeps{
 			ClientSessions: d.ClientSessionStore, Clients: d.ClientRepo, Notifications: d.LogoutNotificationStore, NewID: spec.NewUUIDv4,

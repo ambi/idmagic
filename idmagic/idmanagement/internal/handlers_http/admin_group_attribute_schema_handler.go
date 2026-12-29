@@ -10,6 +10,7 @@ import (
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 
 	groupusecases "github.com/ambi/idmagic/idmagic/idmanagement/internal/group/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
 	"github.com/labstack/echo/v5"
@@ -82,7 +83,7 @@ func handleUpdateGroupAttributeSchema(d Deps, c *echo.Context) error {
 		return err
 	}
 	schema, err := groupusecases.UpdateGroupAttributeSchema(
-		c.Request().Context(), d.GroupAttrSchemaRepo, actor.TenantID, input.Attributes, time.Now().UTC(),
+		c.Request().Context(), d.GroupAttrSchemaRepo, actor.TenantID, input.Attributes, clock.Now(),
 		func(current *groupdomain.TenantGroupAttributeSchema) error {
 			return condition.Check(toGroupAttributeSchemaResponse(current))
 		},
@@ -99,7 +100,7 @@ func handleUpdateGroupAttributeSchema(d Deps, c *echo.Context) error {
 			keys[i] = def.Key
 		}
 		d.Emit(&tenancydomain.TenantGroupAttributeSchemaUpdated{
-			At: time.Now().UTC(), ActorUserID: actor.ID, TenantID: actor.TenantID, AttributeKeys: keys,
+			At: clock.Now(), ActorUserID: actor.ID, TenantID: actor.TenantID, AttributeKeys: keys,
 		})
 	}
 	return support.ETagJSON(c, http.StatusOK, toGroupAttributeSchemaResponse(schema))

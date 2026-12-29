@@ -20,6 +20,7 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/textlimit"
 )
 
@@ -356,7 +357,7 @@ func textOf(parent *etree.Element, local string) string {
 
 func normalizedNow(now time.Time) time.Time {
 	if now.IsZero() {
-		return time.Now().UTC()
+		return clock.Now()
 	}
 	return now.UTC()
 }

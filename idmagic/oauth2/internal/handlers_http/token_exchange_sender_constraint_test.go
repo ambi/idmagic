@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
@@ -31,7 +31,7 @@ func newExchDPoPKey(t *testing.T) exchDPoPKey {
 
 func (k exchDPoPKey) proof(t *testing.T, jti string) string {
 	t.Helper()
-	return resourceTestDPoPProof(t, k.key, k.jwk, http.MethodPost, exchTokenHTU, jti, "", time.Now().UTC())
+	return resourceTestDPoPProof(t, k.key, k.jwk, http.MethodPost, exchTokenHTU, jti, "", clock.Now())
 }
 
 func newDPoPTokenExchangeServer(t *testing.T) string {

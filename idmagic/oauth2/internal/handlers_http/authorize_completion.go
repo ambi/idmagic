@@ -12,6 +12,7 @@ import (
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	authorizationusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/usecases"
 	oauthusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -137,7 +138,7 @@ func (d Deps) recordClientAccessDenied(tenantID string, agent *agentdomain.Agent
 	if d.Emit == nil {
 		return
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	if agent != nil {
 		d.Emit(&oauthdomain.AgentDelegationDenied{
 			At: now, TenantID: tenantID, AgentID: agent.ID, ClientID: clientID, UserID: userID, Reason: reason,
@@ -202,7 +203,7 @@ func (d Deps) issueCode(
 		if decision.StepUpRequired {
 			if d.Emit != nil && decision.ApplicationID != "" {
 				d.Emit(&appdomain.AppStepUpRequired{
-					At: time.Now().UTC(), TenantID: tenantID, ApplicationID: decision.ApplicationID,
+					At: clock.Now(), TenantID: tenantID, ApplicationID: decision.ApplicationID,
 					Protocol: string(appdomain.ApplicationProtocolOIDC), Subject: authn.UserID,
 				})
 			}
@@ -257,7 +258,7 @@ func (d Deps) issueCode(
 	}
 	if d.Emit != nil {
 		d.Emit(&oauthdomain.AuthorizationCodeIssued{
-			At: time.Now().UTC(), TenantID: tenantID, ClientID: req.ClientID, UserID: authn.UserID,
+			At: clock.Now(), TenantID: tenantID, ClientID: req.ClientID, UserID: authn.UserID,
 			Scopes: out.Code.Scopes, CodeChallengeMethod: req.CodeChallengeMethod,
 		})
 	}
@@ -291,7 +292,7 @@ func (d Deps) narrowAuthorizationScopes(ctx context.Context, req *oauthdomain.Au
 	if errors.Is(err, oauthusecases.ErrClientNotBound) {
 		if d.Emit != nil {
 			d.Emit(&oauthdomain.ResourceAudienceRejected{
-				At: time.Now().UTC(), TenantID: req.TenantID, ClientID: req.ClientID, Reason: oauthusecases.ClientNotBoundReason,
+				At: clock.Now(), TenantID: req.TenantID, ClientID: req.ClientID, Reason: oauthusecases.ClientNotBoundReason,
 			})
 		}
 		return respondNext(authorizationErrorResponse(req, iss, "access_denied", "The client is not allowed to access the resource.")), true, nil

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	sessionports "github.com/ambi/idmagic/idmagic/authentication/session/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	rlports "github.com/ambi/idmagic/idmagic/shared/ratelimit/ports"
 )
@@ -27,7 +28,7 @@ const EphemeralSweepBatchLimit = 1000
 // best-effort であり、あるストアの失敗は他ストアの回収を止めない。
 func RunEphemeralSweepOnce(ctx context.Context, deps *Dependencies, now time.Time) error {
 	if now.IsZero() {
-		now = time.Now().UTC()
+		now = clock.Now()
 	}
 	stores := []struct {
 		name  string

@@ -23,6 +23,7 @@ import (
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	tokenusecases "github.com/ambi/idmagic/idmagic/oauth2/internal/token/usecases"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/security/testing_rsa"
 	tokensjose "github.com/ambi/idmagic/idmagic/shared/security/tokens_jose"
@@ -94,7 +95,7 @@ func resourceTestJKT(t *testing.T, jwk map[string]any) string {
 //
 //spec:covers REQ-OAUTH2-045: a DPoP proof at a protected resource is bound to the presented access
 func TestResourceDPoPProofBindsToPresentedAccessToken(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	key := testing_rsa.Key(t)
 	jwk := resourceTestJWK(&key.PublicKey)
 	const (
@@ -153,7 +154,7 @@ func TestResourceDPoPProofBindsToPresentedAccessToken(t *testing.T) {
 //
 //spec:covers EX-OAUTH2-047-01, EX-OAUTH2-047-02, EX-OAUTH2-047-03: revocation epoch より前に発行された token と jti が失効リストに載った token は invalid_token で拒否され、epoch より後に発行された token は認証が成立する。
 func TestResolveAuthnContextAppliesRevocation(t *testing.T) {
-	now := time.Now().UTC()
+	now := clock.Now()
 	const clientID = "agent_client"
 
 	pgstore.SeedUsers(t, tenancydomain.DefaultTenantID, pgstore.ID("owner_1"))

@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/ambi/idmagic/idmagic/signingkeys"
@@ -29,7 +29,7 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 	tenants := tenantRepo(t)
 	for _, id := range []string{"tenant-a", "tenant-b"} {
 		if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-			ID: rows.ID(id), Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+			ID: rows.ID(id), Realm: id, DisplayName: id, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -41,13 +41,13 @@ func TestPerTenantJwksIsolation(t *testing.T) {
 	// テナントの作成と同じ操作で、各テナントの鍵の集合を作る。
 	publishedKids := func(tenantID string) map[string]bool {
 		t.Helper()
-		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenantID, time.Now().UTC()); err != nil {
+		if err := (signingkeys.Module{KeyStore: keyStore}).ProvisionTenantKeys(context.Background(), tenantID, clock.Now()); err != nil {
 			t.Fatal(err)
 		}
 		ctx := tenantports.WithTenant(context.Background(), &tenancydomain.Tenant{ID: tenantID}, "", "")
 		kids := map[string]bool{}
 		for _, usage := range []signingdomain.KeyUsage{signingdomain.KeyUsageSigning, signingdomain.KeyUsageOIDCSigning, signingdomain.KeyUsageIdJagSigning, signingdomain.KeyUsageSsfSigning} {
-			key, err := keyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), time.Now().UTC())
+			key, err := keyStore.GetActiveKey(signingports.WithKeyUsage(ctx, usage), clock.Now())
 			if err != nil {
 				t.Fatal(err)
 			}

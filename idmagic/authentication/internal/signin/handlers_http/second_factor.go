@@ -9,7 +9,6 @@ import (
 	"errors"
 	"net/http"
 	"slices"
-	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
@@ -18,6 +17,7 @@ import (
 	webauthnusecases "github.com/ambi/idmagic/idmagic/authentication/internal/webauthn/usecases"
 	signinports "github.com/ambi/idmagic/idmagic/authentication/signin/ports"
 	userdomain "github.com/ambi/idmagic/idmagic/idmanagement/user/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -110,7 +110,7 @@ func (d Deps) requireSecondFactor(
 	}
 	if d.Emit != nil {
 		d.Emit(&authdomain.MfaChallengeIssued{
-			At: time.Now().UTC(), TenantID: tenantports.TenantID(ctx), UserID: pending.UserID,
+			At: clock.Now(), TenantID: tenantports.TenantID(ctx), UserID: pending.UserID,
 			FactorTypes: mfaFactorTypes(d.secondFactorMethods(c, pending.UserID)), SessionID: pending.SessionID, //nolint:contextcheck // HTTP request context is required for factor lookup.
 		})
 	}
@@ -121,7 +121,7 @@ func (d Deps) requireSecondFactor(
 func (d Deps) emitMfaChallengeFailed(c *echo.Context, authn *authdomain.AuthenticationContext, factor spec.MfaFactorType) {
 	if d.Emit != nil {
 		d.Emit(&authdomain.MfaChallengeFailed{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), UserID: authn.UserID,
+			At: clock.Now(), TenantID: support.RequestTenantID(c), UserID: authn.UserID,
 			FactorType: factor, SessionID: authn.SessionID,
 		})
 	}
@@ -203,7 +203,7 @@ func (d Deps) handleWebAuthnAPI(c *echo.Context) error {
 		return err
 	}
 	if _, err := webauthnusecases.FinishWebAuthnAssertion(
-		c.Request().Context(), d.webAuthnLoginDeps(c), authn.SessionID, authn.UserID, []byte(input.Assertion), time.Now().UTC(),
+		c.Request().Context(), d.webAuthnLoginDeps(c), authn.SessionID, authn.UserID, []byte(input.Assertion), clock.Now(),
 	); err != nil {
 		d.recordLoginOutcome("failure", "webauthn_invalid", "webauthn")
 		d.emitMfaChallengeFailed(c, authn, spec.MfaFactorWebAuthn)
@@ -236,7 +236,7 @@ func (d Deps) handleRecoveryCodeAPI(c *echo.Context) error {
 		return err
 	}
 	if _, err := recoveryusecases.ConsumeRecoveryCode(
-		c.Request().Context(), d.recoveryCodesDeps(), authn.UserID, input.Code, time.Now().UTC(),
+		c.Request().Context(), d.recoveryCodesDeps(), authn.UserID, input.Code, clock.Now(),
 	); err != nil {
 		if errors.Is(err, recoveryusecases.ErrRecoveryCodeInvalid) {
 			d.recordLoginOutcome("failure", "recovery_code_invalid", "recovery_code")
@@ -277,7 +277,7 @@ func (d Deps) handleTOTPAPI(c *echo.Context) error {
 		d.MfaFactorRepo,
 		authn.UserID,
 		input.Code,
-		time.Now().UTC(),
+		clock.Now(),
 	)
 	if err != nil {
 		return err
@@ -311,7 +311,7 @@ func (d Deps) finishSecondFactor(
 	d.setSessionCookie(c, completed.SessionID)
 	if factor, ok := mfaFactorForAMR(amr); ok && d.Emit != nil {
 		d.Emit(&authdomain.MfaChallengeSucceeded{
-			At: time.Now().UTC(), TenantID: support.RequestTenantID(c), UserID: completed.UserID,
+			At: clock.Now(), TenantID: support.RequestTenantID(c), UserID: completed.UserID,
 			FactorType: factor, SessionID: completed.SessionID,
 		})
 	}
@@ -329,10 +329,10 @@ func (d Deps) finishSecondFactor(
 	if authorization != nil {
 		clientID = authorization.ClientID()
 	}
-	d.emitAuthenticationSuccess(c, time.Now().UTC(), user, completed, clientID)
+	d.emitAuthenticationSuccess(c, clock.Now(), user, completed, clientID)
 	// full authentication 完了 (pwd + 第二要素)。last_login_at 記録 + required action gate。
 	if user != nil {
-		gateNext, err := d.recordLoginAndRequiredAction(c, user, completed, time.Now().UTC())
+		gateNext, err := d.recordLoginAndRequiredAction(c, user, completed, clock.Now())
 		if err != nil {
 			return err
 		}

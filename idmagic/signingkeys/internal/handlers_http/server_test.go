@@ -3,8 +3,8 @@ package handlers_http_test
 import (
 	"context"
 	"testing"
-	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	rows "github.com/ambi/idmagic/idmagic/shared/storage/testing_rows"
 
 	"github.com/labstack/echo/v5"
@@ -80,7 +80,7 @@ func newExampleTenants(t *testing.T) tenantports.TenantRepository {
 	tenants := tenantRepo(t)
 	for id, realmName := range map[string]string{tenancydomain.DefaultTenantID: realm, otherTenantID: otherRealm} {
 		if err := tenants.Save(context.Background(), &tenancydomain.Tenant{
-			ID: id, Realm: realmName, DisplayName: realmName, Status: tenancydomain.TenantStatusActive, CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
+			ID: id, Realm: realmName, DisplayName: realmName, Status: tenancydomain.TenantStatusActive, CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}); err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ type exampleStack struct {
 // 発行したイベントは、製品と同じ変換 (audit.NewEventRecord) で監査の保存先にも追記する。
 func newExampleStack(t *testing.T) *exampleStack {
 	t.Helper()
-	now := time.Now().UTC()
+	now := clock.Now()
 	keyStore, err := newKeyStore(t)
 	if err != nil {
 		t.Fatal(err)

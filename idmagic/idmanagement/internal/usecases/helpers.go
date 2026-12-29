@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	"github.com/ambi/idmagic/idmagic/shared/logging"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
@@ -39,11 +40,11 @@ func NormalizeRoles(roles []string) ([]string, error) {
 	return out, nil
 }
 
-// NormalizedNow は now が zero-value の場合に time.Now() を使い、UTC の値を返す。
+// NormalizedNow は now が zero-value の場合に現在時刻を使い、UTC の値を返す。
 // 時刻は TIMESTAMPTZ と同じマイクロ秒に切り捨て、ユースケースが返す値と保存後に読み直す値を一致させる。
 func NormalizedNow(now time.Time) time.Time {
 	if now.IsZero() {
-		now = time.Now()
+		now = clock.Now()
 	}
 	return now.UTC().Truncate(time.Microsecond)
 }

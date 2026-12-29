@@ -3,10 +3,10 @@ package deps_http
 import (
 	"context"
 	"net/http"
-	"time"
 
 	authdomain "github.com/ambi/idmagic/idmagic/authentication/domain"
 	sessionusecases "github.com/ambi/idmagic/idmagic/authentication/internal/session/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 )
@@ -39,5 +39,5 @@ func (s SessionAuthentications) EndSession(ctx context.Context, sessionID string
 	if s.Sessions == nil {
 		return nil
 	}
-	return s.Sessions.End(ctx, sessionID, spec.SessionEndOther, time.Now().UTC())
+	return s.Sessions.End(ctx, sessionID, spec.SessionEndOther, clock.Now())
 }

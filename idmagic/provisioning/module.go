@@ -8,7 +8,6 @@ package provisioning
 import (
 	"context"
 	"encoding/json"
-	"time"
 
 	appports "github.com/ambi/idmagic/idmagic/application/ports"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
@@ -19,6 +18,7 @@ import (
 	provisioninghttp "github.com/ambi/idmagic/idmagic/provisioning/internal/handlers_http"
 	provisioningports "github.com/ambi/idmagic/idmagic/provisioning/internal/ports"
 	provisioningusecases "github.com/ambi/idmagic/idmagic/provisioning/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	notificationports "github.com/ambi/idmagic/idmagic/shared/notification/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -79,7 +79,7 @@ func (e jobEnqueuer) EnqueueProvisioningTask(ctx context.Context, tenantID, dedu
 	if err != nil {
 		return "", err
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	job, err := e.Jobs.Enqueue(ctx, jobsports.EnqueueInput{
 		TenantID: tenantID, Kind: provisioningusecases.KindProvisioningTask, Params: params, DedupKey: &dedupKey, Now: now,
 	}, now)

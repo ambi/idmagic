@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 
@@ -138,7 +139,7 @@ func (d Deps) saveAgentGuardrail(c *echo.Context, r guardrailSaveResponses, acto
 		return r.Status400(c, contract.Problem("invalid_agent_guardrail", "The guardrail policy is invalid."))
 	}
 	tenantID := support.RequestTenantID(c)
-	now := time.Now().UTC()
+	now := clock.Now()
 	policy := &oauthdomain.AgentGuardrailPolicy{TenantID: tenantID, AgentID: agentID, AgentGuardrailLimits: req.AgentGuardrailLimits, UpdatedAt: now}
 	err := d.AgentGuardrailPolicies.Save(c.Request().Context(), policy, *req.ExpectedVersion)
 	if errors.Is(err, oauthports.ErrAgentGuardrailConflict) {
@@ -191,7 +192,7 @@ func (d Deps) deleteAgentGuardrail(c *echo.Context, r guardrailDeleteResponses, 
 		return err
 	}
 	if d.Emit != nil {
-		d.Emit(&oauthdomain.AgentGuardrailPolicyChanged{At: time.Now().UTC(), TenantID: tenantID, AgentID: agentID, ActorUserID: actorUserID})
+		d.Emit(&oauthdomain.AgentGuardrailPolicyChanged{At: clock.Now(), TenantID: tenantID, AgentID: agentID, ActorUserID: actorUserID})
 	}
 	return r.Status204(c, contract.NoContent())
 }

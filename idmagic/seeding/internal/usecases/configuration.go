@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	seedingdomain "github.com/ambi/idmagic/idmagic/seeding/domain"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
@@ -52,7 +53,7 @@ func (c *seedContributor) configurationOperations(ctx context.Context, request s
 	if request.TenantID == "" {
 		return nil, fmt.Errorf("configuration seed target tenant is not resolved")
 	}
-	now := time.Now().UTC()
+	now := clock.Now()
 	operations := &resourceOperations{apply: apply}
 	for _, resource := range c.manifest.Manifest.Resources {
 		seed := *resource.Application

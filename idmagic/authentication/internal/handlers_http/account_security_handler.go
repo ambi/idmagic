@@ -11,6 +11,7 @@ import (
 	httpdeps "github.com/ambi/idmagic/idmagic/authentication/internal/deps_http"
 	recoveryusecases "github.com/ambi/idmagic/idmagic/authentication/internal/recovery/usecases"
 	authusecases "github.com/ambi/idmagic/idmagic/authentication/internal/usecases"
+	"github.com/ambi/idmagic/idmagic/shared/clock"
 	contract "github.com/ambi/idmagic/idmagic/shared/http/contract_http"
 	support "github.com/ambi/idmagic/idmagic/shared/http/support_http"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
@@ -128,5 +129,5 @@ func upcomingMfaEnforcementStart(d Deps, c *echo.Context) (*time.Time, error) {
 	if err != nil || policy == nil {
 		return nil, err
 	}
-	return policydomain.UpcomingMfaEnforcementStart(policy.Rules, time.Now().UTC()), nil
+	return policydomain.UpcomingMfaEnforcementStart(policy.Rules, clock.Now()), nil
 }
