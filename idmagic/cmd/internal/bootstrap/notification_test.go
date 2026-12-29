@@ -83,7 +83,7 @@ func TestAssembleNotificationUsesTenantDefaultLocale(t *testing.T) {
 	deps := &Dependencies{Tenancy: tenancy.Module{
 		TenantRepo:            tenants,
 		BrandingRepo:          module.BrandingRepo,
-		NotificationTemplates: tenancy.NewMemoryModule().NotificationTemplates,
+		NotificationTemplates: module.NotificationTemplates,
 	}}
 	deps.Notification.EmailSender = sender
 	if err := AssembleNotification(deps, loadSharedConfigOrFatal(t, map[string]string{})); err != nil {
