@@ -1,6 +1,5 @@
 // フロントエンドの置き場所どうしの import の向きを確かめる
-// (docs/design/application/frontend.md の依存の向き)。
-// 機能スライスどうしの参照は、まだこの検査の対象にしていない。
+// (docs/design/application/frontend.md の依存の向き)。機能スライスは別の機能スライスを参照しない。
 
 import { posix } from 'node:path'
 
@@ -41,9 +40,20 @@ function layerOf(path: string): Layer | undefined {
   }
 }
 
-/** テストは、画面の外枠を実際の画面で包んで確かめるなど、上の層を読むことがあるので対象にしない。 */
+function sliceOf(path: string): string | undefined {
+  return path.startsWith(`${SOURCE_ROOT}features/`)
+    ? path.slice(SOURCE_ROOT.length).split('/')[1]
+    : undefined
+}
+
+function isTest(path: string): boolean {
+  return /\.test\.(ts|tsx)$/.test(path)
+}
+
+/** 置き場所の間の向きはテストを対象にしないので、機能スライスの外のテストは読まない。 */
 export function isFrontendImportTarget(path: string): boolean {
-  return /\.(ts|tsx)$/.test(path) && !/\.test\.(ts|tsx)$/.test(path) && layerOf(path) !== undefined
+  if (!/\.(ts|tsx)$/.test(path) || layerOf(path) === undefined) return false
+  return !isTest(path) || sliceOf(path) !== undefined
 }
 
 function resolveImport(path: string, specifier: string): string | undefined {
@@ -52,7 +62,10 @@ function resolveImport(path: string, specifier: string): string | undefined {
   return undefined
 }
 
-function isAllowed(from: Layer, target: string): boolean {
+function isAllowed(path: string, from: Layer, target: string): boolean {
+  const slice = sliceOf(target)
+  if (from === 'features' && slice !== undefined && slice !== sliceOf(path)) return false
+  if (isTest(path)) return true
   if (from === 'api' && target.startsWith(`${SOURCE_ROOT}lib/i18n/`)) return true
   const to = layerOf(target)
   return to !== undefined && ALLOWED[from].includes(to)
@@ -66,7 +79,7 @@ export function disallowedFrontendImports(
   if (from === undefined) return []
   return [...source.matchAll(IMPORT)].flatMap((match) => {
     const target = resolveImport(path, match[1] ?? '')
-    if (target === undefined || isAllowed(from, target)) return []
+    if (target === undefined || isAllowed(path, from, target)) return []
     return [{ line: source.slice(0, match.index).split('\n').length, target }]
   })
 }

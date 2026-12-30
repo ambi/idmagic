@@ -10,9 +10,10 @@ function targets(path: string, source: string): string[] {
 }
 
 describe('isFrontendImportTarget', () => {
-  it('targets production sources and skips tests, test support, and files outside src', () => {
+  it('targets production sources and slice tests, and skips other tests and files outside src', () => {
     expect(isFrontendImportTarget(`${SRC}/lib/adminNav.ts`)).toBe(true)
     expect(isFrontendImportTarget(`${SRC}/components/AuthShell.tsx`)).toBe(true)
+    expect(isFrontendImportTarget(`${SRC}/features/account/AccountHomePage.test.tsx`)).toBe(true)
     expect(isFrontendImportTarget(`${SRC}/components/AuthShell.test.tsx`)).toBe(false)
     expect(isFrontendImportTarget(`${SRC}/test/globals.ts`)).toBe(false)
     expect(isFrontendImportTarget('idmagic/frontend/tests/support/admin-navigation.ts')).toBe(false)
@@ -56,6 +57,29 @@ describe('disallowedFrontendImports', () => {
     ])
     expect(targets('api/core.ts', "import { cn } from '../lib/utils'")).toEqual(['lib/utils'])
     expect(targets('lib/a.ts', "import { stub } from '../test/globals'")).toEqual(['test/globals'])
+  })
+
+  it('rejects a feature slice importing another slice, in production code and in tests', () => {
+    const source = [
+      "import { ApiTokensTab } from '../admin-settings/ApiTokensTab'",
+      "import { t } from '@/features/admin-agents/AdminAgentsPage.i18n'",
+      "import { AccountHomePage } from './AccountHomePage'",
+    ].join('\n')
+    const expected = [
+      'features/admin-settings/ApiTokensTab',
+      'features/admin-agents/AdminAgentsPage.i18n',
+    ]
+    expect(targets('features/account/AccountApiTokensPage.tsx', source)).toEqual(expected)
+    expect(targets('features/account/AccountApiTokensPage.test.tsx', source)).toEqual(expected)
+  })
+
+  it('lets a slice test import test support and layers above the slice', () => {
+    expect(
+      targets(
+        'features/account/A.test.tsx',
+        "import { stub } from '../../test/globals'\nimport { r } from '../../router'",
+      ),
+    ).toEqual([])
   })
 
   it('accepts the directions the design allows', () => {
