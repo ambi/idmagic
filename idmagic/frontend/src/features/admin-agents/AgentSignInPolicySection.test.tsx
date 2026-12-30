@@ -3,12 +3,12 @@ import { afterEach, expect, mock, test } from 'bun:test'
 import { fireEvent, screen, within } from '@testing-library/react'
 import { restoreGlobals, stubGlobal } from '../../test/globals'
 import { renderWithRouter } from '../../test/renderWithRouter'
-import { adminSignInPolicyDictionary } from '../admin-sign-in-policy/AdminSignInPolicyPage.i18n'
+import { signInPolicyFormDictionary } from '../../components/SignInPolicyForm.i18n'
 import { agentSignInPolicyDictionary } from './agentSignInPolicy.i18n'
 import { AgentSignInPolicySection } from './AgentSignInPolicySection'
 
 const t = agentSignInPolicyDictionary.en
-const policyText = adminSignInPolicyDictionary.en
+const policyText = signInPolicyFormDictionary.en
 
 const agent: AgentSummaryResponse = {
   id: 'agent-1',

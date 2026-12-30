@@ -1,13 +1,13 @@
-import type { SignInRule } from '../../types'
+import type { SignInRule } from '../types'
 import { describe, expect, it, mock } from 'bun:test'
 import { fireEvent, render, screen } from '@testing-library/react'
-import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
-import { LocaleProvider } from '../../lib/i18n'
-import { chooseSelectValue } from '../../test/select'
-import { DefaultPolicyFormPresentation } from './AdminSignInPolicyPage'
-import { adminSignInPolicyDictionary } from './AdminSignInPolicyPage.i18n'
+import { signInRiskRuleDictionary } from './SignInRiskRuleFields.i18n'
+import { LocaleProvider } from '../lib/i18n'
+import { chooseSelectValue } from '../test/select'
+import { DefaultPolicyFormPresentation } from './SignInPolicyForm'
+import { signInPolicyFormDictionary } from './SignInPolicyForm.i18n'
 
-const t = adminSignInPolicyDictionary.en
+const t = signInPolicyFormDictionary.en
 const risk = signInRiskRuleDictionary.en
 
 const baseRule: SignInRule = {

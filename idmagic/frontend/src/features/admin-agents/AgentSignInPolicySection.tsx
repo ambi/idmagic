@@ -2,6 +2,8 @@ import type { AgentSignInPolicyResponse, AgentSummaryResponse, SignInRule } from
 import { useState } from 'react'
 import { AuthenticationAPIError, updateAgentSignInPolicy } from '../../api'
 import { ConfirmActionDialog } from '../../components/ConfirmActionDialog'
+import { DefaultPolicyFormPresentation, summarizeRules } from '../../components/SignInPolicyForm'
+import { signInPolicyFormDictionary } from '../../components/SignInPolicyForm.i18n'
 import { signInRiskRuleDictionary } from '../../components/SignInRiskRuleFields.i18n'
 import { Alert } from '../../components/ui/alert'
 import { Button } from '../../components/ui/button'
@@ -9,11 +11,6 @@ import { Card } from '../../components/ui/card'
 import { Toast } from '../../components/ui/toast'
 import { useDictionary } from '../../lib/i18n'
 import { splitSignInRules } from '../../lib/signInRisk'
-import {
-  DefaultPolicyFormPresentation,
-  summarizeRules,
-} from '../admin-sign-in-policy/AdminSignInPolicyPage'
-import { adminSignInPolicyDictionary } from '../admin-sign-in-policy/AdminSignInPolicyPage.i18n'
 import { agentSignInPolicyDictionary } from './agentSignInPolicy.i18n'
 
 // 内部ルール名。UI には表示しないが、保存契約上ルールには名前が要る。
@@ -31,7 +28,7 @@ export function AgentSignInPolicySection({
   view: AgentSignInPolicyResponse
 }) {
   const t = useDictionary(agentSignInPolicyDictionary)
-  const policyText = useDictionary(adminSignInPolicyDictionary)
+  const policyText = useDictionary(signInPolicyFormDictionary)
   const riskText = useDictionary(signInRiskRuleDictionary)
   const [view, setView] = useState(initial)
   const [editing, setEditing] = useState(false)
