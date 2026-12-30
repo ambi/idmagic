@@ -97,7 +97,10 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("change が失敗した後の接続 = (%+v, %v)", got, err)
 	}
 	testing_invariants.RequireUpdateLocksRow(t, func(during func()) error {
-		_, err := f.Connections.Update(ctx, f.TenantA, f.Application, func(*provisioningdomain.ProvisioningConnection) (*string, error) { during(); return nil, nil })
+		_, err := f.Connections.Update(ctx, f.TenantA, f.Application, func(*provisioningdomain.ProvisioningConnection) (*string, error) {
+			during()
+			return nil, nil //nolint:nilnil // nil のシークレットは、保存済みの値を変えないことを表す。
+		})
 		return err
 	})
 	if missing, err := f.Connections.Update(ctx, f.TenantB, f.Application, func(*provisioningdomain.ProvisioningConnection) (*string, error) {
