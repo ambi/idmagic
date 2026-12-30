@@ -31,6 +31,18 @@ ON CONFLICT (id) DO UPDATE SET
     revoked_at = EXCLUDED.revoked_at,
     revoke_reason = EXCLUDED.revoke_reason;
 
+-- name: SaveTrustedDeviceRotation :execrows
+-- 照合の途中で確定した失効を、読んだ時点の値で上書きしない。
+UPDATE trusted_devices
+SET verifier_hash = $4, last_used_at = $5
+WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND revoked_at IS NULL;
+
+-- name: SaveTrustedDeviceRevocation :execrows
+-- 先に確定した失効の時刻と理由を上書きしない。
+UPDATE trusted_devices
+SET revoked_at = $4, revoke_reason = $5
+WHERE tenant_id = $1 AND user_id = $2 AND id = $3 AND revoked_at IS NULL;
+
 -- name: RevokeTrustedDevicesForUser :many
 UPDATE trusted_devices
 SET revoked_at = $3, revoke_reason = $4

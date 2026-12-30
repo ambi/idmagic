@@ -77,7 +77,8 @@
 - 認可の要求が `acr_values` で MFA の水準を求め、`max_age` か `prompt=login` で再認証も求めている間、信頼済みデバイスの Cookie とともに正しいパスワードを受けたとき、Authentication は、サインインポリシーによらず `tdev` を MFA の充足と認めずに第二要素の画面へ進ませる。
 - **判断**：再認証は、直前に要素を提示したことを求める要求である。記憶した端末は要素の提示ではないので、MFA の水準を求める再認証を満たさない。満たしたものとして発行すると、`amr` から記憶した端末を除いて判定するリソースサーバーが拒否し、再認可が往復する。
 - 絶対期限か idle 期限を過ぎた Cookie、回転の前の古い Cookie、別のテナントの realm で発行された Cookie、verifier の一致しない Cookie、`Revoked` のデバイスの Cookie を受けた場合、Authentication は、第二要素を省略せずにログインセッションを `authentication_pending=true` にし、`amr` に `tdev` を加えない。
-- **例**：EX-AUTHENTICATION-027-01、EX-AUTHENTICATION-027-02、EX-AUTHENTICATION-027-03、EX-AUTHENTICATION-027-04、EX-AUTHENTICATION-027-05
+- Cookie の照合の途中で信頼済みデバイスが `Revoked` になった場合、Authentication は、失効の時刻と理由を保ち、第二要素を省略しない。
+- **例**：EX-AUTHENTICATION-027-01、EX-AUTHENTICATION-027-02、EX-AUTHENTICATION-027-03、EX-AUTHENTICATION-027-04、EX-AUTHENTICATION-027-05、EX-AUTHENTICATION-027-06
 
 ### 本人による信頼済みデバイスの失効
 
@@ -90,6 +91,7 @@
 - 本人がステップアップ認証を経て一つの信頼済みデバイスを失効させたとき、Authentication は、204 を返し、そのデバイスを `Revoked` にし、`TrustedDeviceRevoked` を発行する。
 - 本人がステップアップ認証を経て信頼済みデバイスを一括で失効させたとき、Authentication は、204 を返し、本人のすべての `Active` のデバイスを `Revoked` にし、デバイスごとに `TrustedDeviceRevoked` を発行する。
 - 本人が `Revoked` のデバイスの失効を要求したとき、Authentication は、204 を返し、最初の失効の時刻を保持し、イベントを発行しない。
+- 本人が信頼済みデバイスを失効させる途中で別の失効が確定した場合、Authentication は、204 を返し、最初の失効の時刻と理由を保持し、イベントを発行しない。
 - ステップアップ認証を満たさない信頼済みデバイスの失効を受けた場合、Authentication は、REQ-AUTHENTICATION-039 の応答で拒否し、デバイスを `Active` のままにする。
 - 本人のものでないか存在しないデバイスの失効を受けた場合、Authentication は、404 と `trusted_device_not_found` で拒否する。
 - **例**：EX-AUTHENTICATION-029-01、EX-AUTHENTICATION-029-02、EX-AUTHENTICATION-029-03

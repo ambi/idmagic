@@ -84,6 +84,22 @@ func (r *TrustedDeviceRepository) Save(ctx context.Context, device *trusteddevic
 	})
 }
 
+func (r *TrustedDeviceRepository) SaveRotation(ctx context.Context, device *trusteddevicedomain.TrustedDevice) (bool, error) {
+	saved, err := r.queries().SaveTrustedDeviceRotation(ctx, SaveTrustedDeviceRotationParams{
+		TenantID: device.TenantID, UserID: device.UserID, ID: device.ID,
+		VerifierHash: device.VerifierHash, LastUsedAt: device.LastUsedAt,
+	})
+	return saved == 1, err
+}
+
+func (r *TrustedDeviceRepository) SaveRevocation(ctx context.Context, device *trusteddevicedomain.TrustedDevice) (bool, error) {
+	saved, err := r.queries().SaveTrustedDeviceRevocation(ctx, SaveTrustedDeviceRevocationParams{
+		TenantID: device.TenantID, UserID: device.UserID, ID: device.ID,
+		RevokedAt: timestamptzOrNil(device.RevokedAt), RevokeReason: revokeReasonOrNil(device.RevokeReason),
+	})
+	return saved == 1, err
+}
+
 // RevokeAllForUser は未失効の行を 1 度の UPDATE でまとめて失効させる。RETURNING で
 // 実際に失効した行だけが返るので、既に失効済みの行に対する再送は自然に no-op になる。
 func (r *TrustedDeviceRepository) RevokeAllForUser(

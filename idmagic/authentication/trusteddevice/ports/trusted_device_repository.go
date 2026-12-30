@@ -21,6 +21,12 @@ type TrustedDeviceRepository interface {
 	// idle 期限の判定は時刻の比較なので呼び出し側 (domain.Active) が行う。
 	ListActiveByUser(ctx context.Context, tenantID, userID string, now time.Time) ([]*trusteddevicedomain.TrustedDevice, error)
 	Save(ctx context.Context, device *trusteddevicedomain.TrustedDevice) error
+	// SaveRotation は Rotate の結果（verifier_hash と last_used_at）だけを、失効していない行に書く。
+	// 読んだ後に失効したか消えた行には書かず、false を返す。
+	SaveRotation(ctx context.Context, device *trusteddevicedomain.TrustedDevice) (bool, error)
+	// SaveRevocation は Revoke の結果（revoked_at と revoke_reason）だけを、失効していない行に書く。
+	// 読んだ後に失効したか消えた行には書かず、false を返す。
+	SaveRevocation(ctx context.Context, device *trusteddevicedomain.TrustedDevice) (bool, error)
 	// RevokeAllForUser は対象ユーザーの未失効の行をすべて失効させ、失効した行を返す。
 	// 既に失効済みの行は idempotent にスキップする。
 	RevokeAllForUser(
