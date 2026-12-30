@@ -7,6 +7,7 @@ import (
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 	authorizationports "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -81,6 +82,11 @@ func codeRoundTrip(t *testing.T, f CodeFixture) {
 		t.Fatal("保存したコードを読めない")
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireRejected(t, *full,
+		func(c *authorizationdomain.AuthorizationCodeRecord) error {
+			return f.Store.Save(f.Tenants.In(f.Tenants.Owner), c)
+		},
+		func() (*authorizationdomain.AuthorizationCodeRecord, error) { return findCode(t, f, full.Code), nil })
 }
 
 // codeTenant は、別のテナントから引いたコードを、交換が拒否できることを確かめる。交換は、読み出した記録の

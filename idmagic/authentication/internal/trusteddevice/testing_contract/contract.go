@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/ambi/idmagic/idmagic/shared/security/entropy"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 
 	trusteddevicedomain "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/domain"
 	trusteddeviceports "github.com/ambi/idmagic/idmagic/authentication/trusteddevice/ports"
@@ -45,8 +46,21 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || byID == nil || byID.ID != device.ID {
 		t.Fatalf("FindByID = (%+v, %v)", byID, err)
 	}
+	testing_invariants.RequireRejected(t, *device,
+		func(d *trusteddevicedomain.TrustedDevice) error { return f.Repository.Save(ctx, d) },
+		func() (*trusteddevicedomain.TrustedDevice, error) {
+			return f.Repository.FindByID(ctx, f.TenantID, f.UserID, device.ID)
+		})
 	rotated := *byID
 	rotated.VerifierHash, rotated.LastUsedAt = trusteddevicedomain.HashVerifier("rotated"), f.Now.Add(time.Second)
+	testing_invariants.RequireRejected(t, rotated,
+		func(d *trusteddevicedomain.TrustedDevice) error {
+			_, err := f.Repository.SaveRotation(ctx, d)
+			return err
+		},
+		func() (*trusteddevicedomain.TrustedDevice, error) {
+			return f.Repository.FindByID(ctx, f.TenantID, f.UserID, device.ID)
+		})
 	foreign := rotated
 	foreign.TenantID = f.UserID
 	if saved, err := f.Repository.SaveRotation(ctx, &foreign); err != nil || saved {
@@ -70,6 +84,14 @@ func Run(t *testing.T, newFixture NewFixture) {
 		t.Fatalf("Save: %v", err)
 	}
 	single.Revoke(spec.TrustedDeviceSelfRevoke, f.Now)
+	testing_invariants.RequireRejected(t, *single,
+		func(d *trusteddevicedomain.TrustedDevice) error {
+			_, err := f.Repository.SaveRevocation(ctx, d)
+			return err
+		},
+		func() (*trusteddevicedomain.TrustedDevice, error) {
+			return f.Repository.FindByID(ctx, f.TenantID, f.UserID, single.ID)
+		})
 	foreign = *single
 	foreign.TenantID = f.UserID
 	if saved, err := f.Repository.SaveRevocation(ctx, &foreign); err != nil || saved {

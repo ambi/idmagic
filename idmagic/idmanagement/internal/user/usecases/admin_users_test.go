@@ -123,15 +123,7 @@ func federatedProvisioningDeps(
 	t.Helper()
 	userRepo := pgstore.NewUserRepository(t)                        //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 	schemaRepo := pgstore.NewTenantUserAttributeSchemaRepository(t) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
-	if err := schemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
-		TenantID: tenancydomain.DefaultTenantID,
-		Attributes: []userdomain.UserAttributeDef{
-			{Key: "department", Type: idmdomain.AttributeTypeString},
-		},
-	}); err != nil {
-		t.Fatalf("Save schema: %v", err)
-	}
-	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t)) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
+	quotaRepo := tenancy.NewQuotaRepository(pgstore.DB(t))          //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 	if userLimit > 0 {
 		if err := quotaRepo.SetQuota(
 			ctx, tenancydomain.DefaultTenantID, &tenancydomain.TenantQuota{Users: &userLimit},

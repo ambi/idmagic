@@ -36,9 +36,8 @@ import (
 	"github.com/labstack/echo/v5"
 )
 
-// seedAttributeSchema は、テナントが `employee_number` を `SelfReadable` で、内部属性を
-// `Private` で定義した状態を置く。具体例 006-01 の `Given` はこの定義を前提にしており、
-// 定義が無ければ規則の保存そのものが可視性 floor で拒否され、許可側を観測できない。
+// seedAttributeSchema は、テナントが内部属性を `Private` で定義した状態を置く。具体例 006-01 の
+// `Given` が名指す `employee_number` は、組み込みの属性として `SelfReadable` で定義されている。
 func seedAttributeSchema(t *testing.T) userports.TenantUserAttributeSchemaRepository {
 	t.Helper()
 	repo := idmModule(t).AttrSchemaRepo
@@ -46,10 +45,6 @@ func seedAttributeSchema(t *testing.T) userports.TenantUserAttributeSchemaReposi
 	if err := repo.Save(context.Background(), &userdomain.TenantUserAttributeSchema{
 		TenantID: tenancydomain.DefaultTenantID,
 		Attributes: []userdomain.UserAttributeDef{
-			{
-				Key: "employee_number", Type: idmdomain.AttributeTypeString,
-				Visibility: idmdomain.AttrVisibilitySelfReadable,
-			},
 			{
 				Key: "password_reset_token", Type: idmdomain.AttributeTypeString,
 				Visibility: idmdomain.AttrVisibilityPrivate,

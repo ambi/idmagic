@@ -103,7 +103,7 @@ func seedSignOutSession(t *testing.T, s *stack.Stack) string {
 	now := time.Now().UTC()
 	session := &sessiondomain.LoginSession{
 		ID: rows.ID("sess-sign-out"), TenantID: tenancydomain.DefaultTenantID, UserID: stack.UserID,
-		AuthTime: now.Unix(), AMR: []string{"pwd"}, ExpiresAt: now.Add(time.Hour),
+		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: authdomain.ACRPassword, ExpiresAt: now.Add(time.Hour),
 	}
 	if err := s.SessionStore.Save(s.RealmContext(t, tenancydomain.DefaultRealm), session); err != nil {
 		t.Fatal(err)

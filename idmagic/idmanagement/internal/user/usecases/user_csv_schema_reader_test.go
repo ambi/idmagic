@@ -31,7 +31,7 @@ func TestTenantUserCSVSchemaReaderIncludesBuiltinDefs(t *testing.T) {
 	// A tenant custom schema exists but only defines an unrelated attribute.
 	if err := schemaRepo.Save(ctx, &userdomain.TenantUserAttributeSchema{
 		TenantID:   pgstore.ID("acme"),
-		Attributes: []userdomain.UserAttributeDef{{Key: "cost_code", Type: idmdomain.AttributeTypeString}},
+		Attributes: []userdomain.UserAttributeDef{{Key: "cost_code", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}},
 	}); err != nil {
 		t.Fatal(err)
 	}

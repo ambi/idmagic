@@ -45,6 +45,9 @@ func (r *SsfReceiverConfigRepository) FindByStream(ctx context.Context, tenantID
 }
 
 func (r *SsfReceiverConfigRepository) Save(ctx context.Context, tenantID string, c *ssdomain.SsfReceiverConfig) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	audiences := c.AcceptedAudiences
 	if audiences == nil {
 		audiences = []string{}

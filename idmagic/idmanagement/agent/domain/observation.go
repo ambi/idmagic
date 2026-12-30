@@ -106,8 +106,16 @@ func (o *AgentObservation) Normalize() {
 	}
 }
 
-// Validate は取り込む項目の上限を確かめる (REQ-IDMANAGEMENT-096)。now は受信の時刻である。
-func (o AgentObservation) Validate(now time.Time) error {
+// ValidateAt は、受信の時刻 now で取り込める項目かを確かめる (REQ-IDMANAGEMENT-096)。
+func (o AgentObservation) ValidateAt(now time.Time) error {
+	if o.ObservedAt.After(now.Add(ObservationFutureSkew)) {
+		return ErrInvalidObservation
+	}
+	return o.Validate()
+}
+
+// Validate は、時刻によらず成り立つ項目の上限を確かめる。
+func (o AgentObservation) Validate() error {
 	if !withinLength(o.Issuer, maxObservationKeyLength) || !withinLength(o.Subject, maxObservationKeyLength) {
 		return ErrInvalidObservation
 	}
@@ -124,7 +132,7 @@ func (o AgentObservation) Validate(now time.Time) error {
 			return ErrInvalidObservation
 		}
 	}
-	if o.ObservedAt.IsZero() || o.ObservedAt.After(now.Add(ObservationFutureSkew)) {
+	if o.ObservedAt.IsZero() {
 		return ErrInvalidObservation
 	}
 	return nil

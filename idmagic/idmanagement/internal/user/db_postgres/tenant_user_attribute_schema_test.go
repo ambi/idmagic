@@ -31,7 +31,7 @@ func TestTenantUserAttributeSchemaRepositoryRoundTrip(t *testing.T) {
 	schema := &userdomain.TenantUserAttributeSchema{
 		TenantID: tenant.ID,
 		Attributes: []userdomain.UserAttributeDef{
-			{Key: "department", Label: "Department", Type: idmdomain.AttributeTypeString},
+			{Key: "team", Label: "Team", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate},
 		},
 		CreatedAt: now,
 		UpdatedAt: now,
@@ -44,7 +44,7 @@ func TestTenantUserAttributeSchemaRepositoryRoundTrip(t *testing.T) {
 	if err != nil || got == nil || len(got.Attributes) != 1 {
 		t.Fatalf("find by tenant: %v %+v", err, got)
 	}
-	if got.Attributes[0].Key != "department" {
+	if got.Attributes[0].Key != "team" {
 		t.Fatalf("attributes not round-tripped: %+v", got.Attributes)
 	}
 

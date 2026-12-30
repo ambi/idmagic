@@ -8,6 +8,7 @@ import (
 
 	webauthndomain "github.com/ambi/idmagic/idmagic/authentication/webauthn/domain"
 	webauthnports "github.com/ambi/idmagic/idmagic/authentication/webauthn/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -100,6 +101,11 @@ func RunCredentialLifecycle(t *testing.T, newFixture NewCredentialFixture) {
 		t.Fatalf("FindByCredentialID = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireRejected(t, *full,
+		func(c *webauthndomain.WebAuthnCredential) error { return f.Repo.Save(ctx, c) },
+		func() (*webauthndomain.WebAuthnCredential, error) {
+			return f.Repo.FindByCredentialID(ctx, full.CredentialID)
+		})
 
 	used := f.Now.Add(time.Minute)
 	if err := f.Repo.UpdateSignCount(ctx, full.CredentialID, 9, used); err != nil {

@@ -163,6 +163,16 @@ func SeedAgents(tb testing.TB, tenantID, ownerUserID string, agentIDs ...string)
 	}
 }
 
+// StoreAgentKind は、保存済みの Agent の区分を kind に書き換える。保存先は未知の区分を拒否するので、
+// 区分を減らす前の行が残っている状態はこの書き換えで作る。
+func StoreAgentKind(tb testing.TB, agentID, kind string) {
+	tb.Helper()
+	//sql:raw 保存先が拒否する行を作る。
+	if _, err := DB(tb).Exec(tb.Context(), "UPDATE agents SET kind = $2 WHERE id = $1", agentID, kind); err != nil {
+		tb.Fatalf("store agent kind: %v", err)
+	}
+}
+
 const seedSessions = `INSERT INTO authentication_sessions (id, tenant_id, user_id, auth_time, amr, acr, expires_at)
 SELECT id::uuid, $1::uuid, $2::uuid, 0, '{pwd}', 'urn:pwd', now() + interval '1 hour' FROM unnest($3::text[]) AS t(id)
 ON CONFLICT DO NOTHING`

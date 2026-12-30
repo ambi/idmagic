@@ -47,7 +47,7 @@ func relyingPartyFromRow[R relyingPartyRow](r *R) (*wsfeddomain.WsFedRelyingPart
 			return nil, err
 		}
 	}
-	return rp, nil
+	return rp, rp.Validate()
 }
 
 func (r *WsFedRelyingPartyRepository) FindByWtrealm(ctx context.Context, tenantID, wtrealm string) (*wsfeddomain.WsFedRelyingParty, error) {
@@ -119,6 +119,9 @@ func (r *WsFedRelyingPartyRepository) Update(ctx context.Context, tenantID, wtre
 }
 
 func writeRelyingParty(ctx context.Context, db DBTX, rp *wsfeddomain.WsFedRelyingParty) error {
+	if err := rp.Validate(); err != nil {
+		return err
+	}
 	replyURLs, err := json.Marshal(rp.ReplyURLs)
 	if err != nil {
 		return err
@@ -222,6 +225,9 @@ func InsertEntraRelyingParty(ctx context.Context, tx pgx.Tx, rp *wsfeddomain.WsF
 }
 
 func entraRowParams(rp *wsfeddomain.WsFedRelyingParty) (InsertEntraRelyingPartyParams, error) {
+	if err := rp.Validate(); err != nil {
+		return InsertEntraRelyingPartyParams{}, err
+	}
 	if rp.EntraProfile == nil {
 		return InsertEntraRelyingPartyParams{}, errors.New("entra federation: the relying party has no Entra profile")
 	}

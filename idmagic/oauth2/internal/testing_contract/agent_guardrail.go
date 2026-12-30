@@ -8,6 +8,8 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -60,7 +62,7 @@ func RunAgentGuardrail(t *testing.T, f AgentGuardrailFixture) {
 	depth, expiresAt := 3, f.Now.Add(time.Hour)
 	full := &oauthdomain.AgentGuardrailPolicy{
 		TenantID: f.TenantID, AgentID: f.AgentID, UpdatedAt: f.Now.Add(time.Minute),
-		AllowedResources: []string{"https://rs.example/"}, AllowedAuthorizationDetailTypes: []string{"payment"},
+		AllowedResources: []string{"https://rs.example/"}, AllowedAuthorizationDetailTypes: []string{spec.ApprovedOperationDetailType},
 		IssuanceRate:       &oauthdomain.AgentGuardrailIssuanceRate{MaxIssuances: 10, WindowSeconds: 60},
 		MaxTokenTTLSeconds: &ttl, ExpiresAt: &expiresAt, MaxDelegationDepth: &depth, RequireApproval: true,
 		OnViolation: oauthdomain.AgentGuardrailOnViolation{
@@ -76,6 +78,11 @@ func RunAgentGuardrail(t *testing.T, f AgentGuardrailFixture) {
 		t.Fatalf("find every limit = (%+v, %v)", found, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *found)
+	testing_invariants.RequireRejected(t, *full,
+		func(p *oauthdomain.AgentGuardrailPolicy) error { return f.Repo.Save(f.Context, p, full.Version()) },
+		func() (*oauthdomain.AgentGuardrailPolicy, error) {
+			return f.Repo.Find(f.Context, f.TenantID, f.AgentID)
+		})
 
 	tenantDefault := &oauthdomain.AgentGuardrailPolicy{TenantID: f.TenantID, UpdatedAt: f.Now, RequireApproval: true}
 	if err := f.Repo.Save(f.Context, tenantDefault, ""); err != nil {

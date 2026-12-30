@@ -8,6 +8,7 @@ import (
 	authorizationdomain "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/domain"
 	authorizationports "github.com/ambi/idmagic/idmagic/oauth2/internal/authorization/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -84,6 +85,11 @@ func requestRoundTrip(t *testing.T, f RequestFixture) {
 		t.Fatal("保存した要求を読めない")
 	}
 	testing_roundtrip.AssertEqual(t, want, *got)
+	testing_invariants.RequireRejected(t, want,
+		func(r *authorizationdomain.AuthorizationRequest) error {
+			return f.Store.Save(f.Tenants.In(f.Tenants.Owner), r)
+		},
+		func() (*authorizationdomain.AuthorizationRequest, error) { return findRequest(t, f, want.ID), nil })
 }
 
 // requestTenant は、別のテナントから引いた要求を、呼び出し側が拒否できることを確かめる。認可エンドポイントは読み出した

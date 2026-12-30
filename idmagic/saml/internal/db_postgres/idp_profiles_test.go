@@ -9,6 +9,7 @@ import (
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/idmagic/shared/testing/fixtures_postgres"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -33,6 +34,11 @@ func TestSamlIdentityProviderProfileRepository(t *testing.T) {
 	if err := profiles.SaveIDPProfile(ctx, dedicated); err != nil {
 		t.Fatal(err)
 	}
+	testing_invariants.RequireRejected(t, *dedicated,
+		func(p *samldomain.SamlIdentityProviderProfile) error { return profiles.SaveIDPProfile(ctx, p) },
+		func() (*samldomain.SamlIdentityProviderProfile, error) {
+			return profiles.FindIDPProfileByID(ctx, tenant.ID, dedicated.ProfileID)
+		})
 	if err := serviceProviders.Save(ctx, &samldomain.SamlServiceProvider{
 		TenantID: tenant.ID, EntityID: "urn:sp:a", IDPProfileID: dedicated.ProfileID,
 	}); err != nil {

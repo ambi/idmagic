@@ -16,6 +16,9 @@ import (
 type TenantGroupAttributeSchemaRepository struct{ Pool sharedpg.DB }
 
 func (r *TenantGroupAttributeSchemaRepository) Save(ctx context.Context, schema *groupdomain.TenantGroupAttributeSchema) error {
+	if err := schema.Validate(); err != nil {
+		return err
+	}
 	_, err := r.Update(ctx, schema.TenantID, func(_ *groupdomain.TenantGroupAttributeSchema) (*groupdomain.TenantGroupAttributeSchema, error) {
 		return schema, nil
 	})
@@ -60,10 +63,13 @@ func (r *TenantGroupAttributeSchemaRepository) FindByTenant(
 			return nil, err
 		}
 	}
-	return s, nil
+	return s, s.Validate()
 }
 
 func (r *TenantGroupAttributeSchemaRepository) save(ctx context.Context, s *groupdomain.TenantGroupAttributeSchema) error {
+	if err := s.Validate(); err != nil {
+		return err
+	}
 	attributes, err := json.Marshal(s.Attributes)
 	if err != nil {
 		return err

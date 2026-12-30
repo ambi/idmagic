@@ -147,6 +147,9 @@ func refreshFromRow(row *oauth2pg.GetRefreshTokenByHashRow) (*oauthdomain.Refres
 }
 
 func refreshInsertParams(rec *oauthdomain.RefreshTokenRecord) (oauth2pg.InsertRefreshTokenParams, error) {
+	if err := rec.Validate(); err != nil {
+		return oauth2pg.InsertRefreshTokenParams{}, err
+	}
 	scopes, err := json.Marshal(rec.Scopes)
 	if err != nil {
 		return oauth2pg.InsertRefreshTokenParams{}, err

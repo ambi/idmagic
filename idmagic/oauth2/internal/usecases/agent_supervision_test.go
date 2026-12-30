@@ -72,11 +72,12 @@ func TestResolveIssuableAgentWithoutApproval(t *testing.T) {
 		}
 		if err := agentRepo.Save(ctx, &agentdomain.Agent{
 			ID: pgstore.ID("agent_1"), TenantID: tenancydomain.DefaultTenantID, Name: "agent_1",
-			Kind: kind, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
+			Kind: idmdomain.AgentKindAutonomous, OwnerUserID: pgstore.ID("owner_1"), Status: idmdomain.AgentStatusActive,
 			CreatedAt: now, UpdatedAt: now,
 		}); err != nil {
 			t.Fatalf("seed agent: %v", err)
 		}
+		pgstore.StoreAgentKind(t, pgstore.ID("agent_1"), string(kind)) //nolint:contextcheck // DB はテストの文脈から自分の文脈を作る。
 		if _, err := agentRepo.AddBinding(ctx, &agentdomain.AgentCredentialBinding{
 			AgentID: pgstore.ID("agent_1"), ClientID: "agent_client", CreatedAt: now,
 		}); err != nil {

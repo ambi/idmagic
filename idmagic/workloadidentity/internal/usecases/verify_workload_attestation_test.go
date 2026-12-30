@@ -28,6 +28,7 @@ import (
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	signingdomain "github.com/ambi/idmagic/idmagic/signingkeys/domain"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	"github.com/ambi/idmagic/idmagic/workloadidentity/internal/db_postgres"
 	workloadusecases "github.com/ambi/idmagic/idmagic/workloadidentity/internal/usecases"
@@ -119,6 +120,7 @@ func newFixture(t *testing.T) *fixture {
 	for _, id := range []string{"agent_1-client", "agent_1-second-client"} {
 		if err := clients.Save(t.Context(), &oauthdomain.OAuth2Client{
 			TenantID: testTenant, ClientID: id, ClientType: spec.ClientConfidential, GrantTypes: []spec.GrantType{spec.GrantClientCredentials},
+			TokenEndpointAuthMethod: oauthdomain.AuthMethodClientSecretBasic, FapiProfile: oauthdomain.FapiNone, IDTokenSignedResponseAlg: signingdomain.SigAlgPS256,
 			CreatedAt: clock.Now(), UpdatedAt: clock.Now(),
 		}); err != nil {
 			t.Fatal(err)

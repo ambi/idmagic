@@ -58,6 +58,9 @@ func (r *ConnectorRepository) encryptSecret(ctx context.Context, connector *upst
 
 // Create はコネクタを保存する。名前が重複すれば ErrConnectorConflict を返す。
 func (r *ConnectorRepository) Create(ctx context.Context, c *upstreamoauthdomain.Connector) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	version, ciphertext, err := r.encryptSecret(ctx, c)
 	if err != nil {
 		return err
@@ -85,6 +88,9 @@ func (r *ConnectorRepository) Create(ctx context.Context, c *upstreamoauthdomain
 
 // Update は読んだバージョンが保存の値と一致するときだけ更新する。
 func (r *ConnectorRepository) Update(ctx context.Context, c *upstreamoauthdomain.Connector) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	version, ciphertext, err := r.encryptSecret(ctx, c)
 	if err != nil {
 		return err
@@ -170,7 +176,7 @@ func (r *ConnectorRepository) toDomain(ctx context.Context, row *UpstreamOauthCo
 	if err := json.Unmarshal(row.AllowedScopes, &connector.AllowedScopes); err != nil {
 		return nil, err
 	}
-	return connector, nil
+	return connector, connector.Validate()
 }
 
 func isUniqueViolation(err error) bool {

@@ -9,6 +9,7 @@ import (
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	sharedpg "github.com/ambi/idmagic/idmagic/shared/storage/db_postgres"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
 	pgfixtures "github.com/ambi/idmagic/idmagic/shared/testing/fixtures_postgres"
 )
@@ -29,6 +30,19 @@ func serviceProvider(tenantID, entityID string) *samldomain.SamlServiceProvider 
 		CreatedAt: now,
 		UpdatedAt: now,
 	}
+}
+
+// upsertUnvalidated は、Validate で先に止める保存先を通さず、CHECK に届くようにクエリを直接呼ぶ。
+func upsertUnvalidated(t *testing.T, db sharedpg.DB, sp *samldomain.SamlServiceProvider) error {
+	t.Helper()
+	q := New(db)
+	if _, err := q.EnsureDefaultSamlIDPProfile(t.Context(), EnsureDefaultSamlIDPProfileParams{TenantID: sp.TenantID, Now: sp.UpdatedAt}); err != nil {
+		t.Fatal(err)
+	}
+	return q.UpsertSamlServiceProvider(t.Context(), UpsertSamlServiceProviderParams{
+		TenantID: sp.TenantID, EntityID: sp.EntityID, IdpProfileID: sp.IDPProfileID,
+		AcsUrls: []byte("[]"), ClaimPolicy: []byte("{}"), CreatedAt: sp.CreatedAt, UpdatedAt: sp.UpdatedAt,
+	})
 }
 
 // domain が受ける値は DB も受ける。上限が 2 つの境界で食い違うと、Go を通った
@@ -52,10 +66,8 @@ func TestSamlServiceProviderAcceptsEntityIDAtTheCeiling(t *testing.T) {
 func TestSamlServiceProviderCheckStopsOversizedEntityID(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)
-	repo := &SamlServiceProviderRepository{Pool: db}
-
 	sp := serviceProvider(tenant.ID, strings.Repeat("a", spec.BytesSamlEntityID+1))
-	err := repo.Save(context.Background(), sp)
+	err := upsertUnvalidated(t, db, sp)
 	if err == nil {
 		t.Fatal("oversized entity id was stored")
 	}
@@ -69,10 +81,8 @@ func TestSamlServiceProviderCheckStopsOversizedEntityID(t *testing.T) {
 func TestSamlServiceProviderCheckStopsMultibyteEntityIDOverTheByteCeiling(t *testing.T) {
 	db := pgtest.Require(t)
 	tenant := pgfixtures.SeedTenant(t, db)
-	repo := &SamlServiceProviderRepository{Pool: db}
-
 	sp := serviceProvider(tenant.ID, strings.Repeat("あ", 1024)) // 1024 code points / 3072 bytes
-	err := repo.Save(context.Background(), sp)
+	err := upsertUnvalidated(t, db, sp)
 	if err == nil {
 		t.Fatal("entity id of 3072 bytes was stored")
 	}

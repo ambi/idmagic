@@ -46,7 +46,7 @@ func ImportObservations(
 	tenantID := tenantports.TenantID(ctx)
 	for _, item := range batch {
 		item.Normalize()
-		if err := item.Validate(now); err != nil {
+		if err := item.ValidateAt(now); err != nil {
 			return agentports.ObservationImportCounts{}, err
 		}
 		id, err := agentdomain.NewAgentObservationID()

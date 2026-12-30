@@ -18,16 +18,20 @@ import (
 // フィルタを付けない (期限判定は呼び出し側の domain)。
 type PARStore struct{ Pool sharedpg.DB }
 
-func parFromPayload(payload []byte) (*oauthdomain.PARRecord, error) {
+func parFromPayload(payload []byte, used bool) (*oauthdomain.PARRecord, error) {
 	var rec oauthdomain.PARRecord
 	if err := json.Unmarshal(payload, &rec); err != nil {
 		return nil, err
 	}
-	return &rec, nil
+	rec.Used = used
+	return &rec, rec.Validate()
 }
 
 func (s *PARStore) Save(ctx context.Context, rec *oauthdomain.PARRecord) error {
 	rec.TenantID = tenantports.TenantID(ctx)
+	if err := rec.Validate(); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(rec)
 	if err != nil {
 		return err
@@ -52,12 +56,7 @@ func (s *PARStore) Find(ctx context.Context, requestURI string) (*oauthdomain.PA
 	if err != nil {
 		return nil, err
 	}
-	rec, err := parFromPayload(row.Payload)
-	if err != nil {
-		return nil, err
-	}
-	rec.Used = row.Used
-	return rec, nil
+	return parFromPayload(row.Payload, row.Used)
 }
 
 func (s *PARStore) Consume(ctx context.Context, requestURI string, now time.Time) (*oauthdomain.PARRecord, error) {
@@ -72,12 +71,7 @@ func (s *PARStore) Consume(ctx context.Context, requestURI string, now time.Time
 	if err != nil {
 		return nil, err
 	}
-	rec, err := parFromPayload(payload)
-	if err != nil {
-		return nil, err
-	}
-	rec.Used = true
-	return rec, nil
+	return parFromPayload(payload, true)
 }
 
 func (s *PARStore) DeleteExpiredBatch(ctx context.Context, cutoff time.Time, limit int) (int, error) {

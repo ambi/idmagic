@@ -38,12 +38,6 @@ func TestFederatedUserProvisionerEvaluatesDynamicGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
-	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
-		TenantID:   tenancydomain.DefaultTenantID,
-		Attributes: []userdomain.UserAttributeDef{{Key: "department", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}},
-	}); err != nil {
-		t.Fatal(err)
-	}
 
 	provision := userhttp.FederatedUserProvisioner(userhttp.Deps{Authenticator: &support.Authenticator{}, UserRepo: users, GroupRepo: groups, AttrSchemaRepo: schemas})
 	engineering := "Engineering"

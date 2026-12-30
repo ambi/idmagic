@@ -10,6 +10,7 @@ import (
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -154,4 +155,9 @@ func checkConnections(t *testing.T, f Fixture) {
 	if err != nil || found == nil || found.TokenEndpointAuthMethod != federationdomain.TokenEndpointAuthClientSecretPost {
 		t.Fatalf("Find = (%+v, %v), want client_secret_post read back", found, err)
 	}
+	testing_invariants.RequireRejected(t, *foreign,
+		func(c *federationdomain.IdentityProviderConnection) error { return f.Connections.Save(ctx, c) },
+		func() (*federationdomain.IdentityProviderConnection, error) {
+			return f.Connections.Find(ctx, f.TenantB, foreign.ID)
+		})
 }

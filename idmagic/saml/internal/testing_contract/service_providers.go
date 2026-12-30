@@ -9,6 +9,7 @@ import (
 	claimdomain "github.com/ambi/idmagic/idmagic/claimmapping/domain"
 	samldomain "github.com/ambi/idmagic/idmagic/saml/domain"
 	samlports "github.com/ambi/idmagic/idmagic/saml/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -96,6 +97,11 @@ func serviceProviderRoundTrip(t *testing.T, f ServiceProviderFixture) {
 		t.Fatalf("ListAll = (%+v, %v)", listed, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *listed[0], applicationOwned)
+	testing_invariants.RequireRejected(t, *full,
+		func(sp *samldomain.SamlServiceProvider) error { return f.Providers.Save(context.Background(), sp) },
+		func() (*samldomain.SamlServiceProvider, error) {
+			return findServiceProvider(t, f, f.TenantA, full.EntityID), nil
+		})
 }
 
 // serviceProviderUpdate は、同じ entityID の保存が登録を置き換え、外した項目を空で読み戻すことを確かめる。

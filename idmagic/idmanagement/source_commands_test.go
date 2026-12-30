@@ -33,7 +33,7 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 	var defs []userdomain.UserAttributeDef
 	if err := json.Unmarshal([]byte(`[
 		{"key":"approval","type":"string","visibility":"admin_readable","write_authority":"local"},
-		{"key":"cost_center","type":"string","visibility":"admin_readable"}
+		{"key":"cost_code","type":"string","visibility":"admin_readable"}
 	]`), &defs); err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 	if saved, err := m.UserRepo.FindByUsername(ctx, pgstore.DefaultTenant, "alice"); err != nil || saved != nil || len(events) != 0 || notifications.calls != 0 {
 		t.Fatalf("refused creation left state or effects: user=%+v err=%v events=%d notifications=%d", saved, err, len(events), notifications.calls)
 	}
-	input.Attributes = map[string]userdomain.AttributeValue{"cost_center": value("100")}
+	input.Attributes = map[string]userdomain.AttributeValue{"cost_code": value("100")}
 	user, err := commands.CreateUser(ctx, input)
 	if err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 		if remove {
 			delete(next.Attributes, "approval")
 		}
-		next.Attributes["cost_center"] = value("200")
+		next.Attributes["cost_code"] = value("200")
 		eventCount, notificationCount := len(events), notifications.calls
 		if got, err := commands.UpdateUser(ctx, &next); !errors.Is(err, idmanagement.ErrSourceInvalidAttribute) || got != nil {
 			t.Fatalf("remove=%v: update=%+v, %v; want refusal", remove, got, err)
@@ -92,9 +92,9 @@ func TestSourceCommandsRespectAttributeWriteAuthority(t *testing.T) {
 		}
 	}
 	user.Attributes = maps.Clone(user.Attributes)
-	user.Attributes["cost_center"] = value("300")
+	user.Attributes["cost_code"] = value("300")
 	updated, err := commands.UpdateUser(ctx, user)
-	if err != nil || updated == nil || *updated.Attributes["approval"].String != "reviewed" || *updated.Attributes["cost_center"].String != "300" {
+	if err != nil || updated == nil || *updated.Attributes["approval"].String != "reviewed" || *updated.Attributes["cost_code"].String != "300" {
 		t.Fatalf("preserving local attribute: updated=%+v err=%v", updated, err)
 	}
 }

@@ -27,7 +27,9 @@ func TestValidateHappyAndFailure(t *testing.T) {
 
 	validConsent := Consent{UserID: "user_1", ClientID: "demo", Scopes: []string{"openid"}, State: ConsentGranted, GrantedAt: now, ExpiresAt: now}
 	badConsent := validConsent
-	badConsent.Scopes = nil
+	badConsent.ClientID, badConsent.AgentID, badConsent.Scopes = "", "agent_1", nil
+	scopelessConsent := validConsent
+	scopelessConsent.Scopes = nil
 
 	validDetailType := AuthorizationDetailType{
 		TenantID: tenancydomain.DefaultTenantID, Type: "payment", DisplayTemplate: "{{.amount}}", State: DetailTypeEnabled,
@@ -45,7 +47,8 @@ func TestValidateHappyAndFailure(t *testing.T) {
 		{"client ok", validClient, false},
 		{"client bad", badClient, true},
 		{"consent ok", validConsent, false},
-		{"consent bad", badConsent, true},
+		{"consent without scopes ok", scopelessConsent, false},
+		{"delegation without scopes bad", badConsent, true},
 		{"detail type ok", validDetailType, false},
 		{"detail type bad", badDetailType, true},
 	}

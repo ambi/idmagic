@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	workloaddomain "github.com/ambi/idmagic/idmagic/workloadidentity/domain"
 	workloadports "github.com/ambi/idmagic/idmagic/workloadidentity/internal/ports"
 )
@@ -22,6 +23,11 @@ func RunBindingMapping(t *testing.T, f BindingMappingFixture) {
 	if err := f.Repository.Save(ctx, original); err != nil {
 		t.Fatal(err)
 	}
+	testing_invariants.RequireRejected(t, *original,
+		func(b *workloaddomain.AgentWorkloadBinding) error { return f.Repository.Save(ctx, b) },
+		func() (*workloaddomain.AgentWorkloadBinding, error) {
+			return f.Repository.FindByID(ctx, f.TenantA, f.BindingID)
+		})
 	updated, err := f.Repository.UpdateMapping(ctx, f.TenantA, f.BindingID, new("new-*"), new(f.ReplacementAgentID), f.Now.Add(time.Minute))
 	if err != nil || updated == nil || updated.SubjectPattern != "new-*" || updated.AgentID != f.ReplacementAgentID {
 		t.Fatalf("updated=(%+v,%v)", updated, err)

@@ -32,14 +32,15 @@ func deliveryFromRow(row *SecurityEventDelivery) (*ssdomain.SecurityEventDeliver
 			return nil, err
 		}
 	}
-	return &ssdomain.SecurityEventDelivery{
+	delivery := &ssdomain.SecurityEventDelivery{
 		ID: row.ID, TenantID: row.TenantID, StreamID: row.StreamID, SetJTI: row.SetJti,
 		Event: payload.Event, Verification: payload.Verification, StreamUpdate: payload.StreamUpdate,
 		Status:       ssdomain.SecurityEventDeliveryStatus(row.Status),
 		AttemptCount: int(row.AttemptCount), NextAttemptAt: timestamptzPtrOrNil(row.NextAttemptAt),
 		LastError: textPtrOrNil(row.LastError), CreatedAt: row.CreatedAt,
 		DeliveredAt: timestamptzPtrOrNil(row.DeliveredAt), AuditEvent: auditEvent,
-	}, nil
+	}
+	return delivery, delivery.Validate()
 }
 
 func (r *SecurityEventDeliveryRepository) ListByStream(ctx context.Context, tenantID, streamID string) ([]*ssdomain.SecurityEventDelivery, error) {
@@ -81,6 +82,9 @@ func (r *SecurityEventDeliveryRepository) RedeliverDeadLettered(ctx context.Cont
 }
 
 func (r *SecurityEventDeliveryRepository) Save(ctx context.Context, d *ssdomain.SecurityEventDelivery) error {
+	if err := d.Validate(); err != nil {
+		return err
+	}
 	payload, err := json.Marshal(deliveryPayload{Event: d.Event, Verification: d.Verification, StreamUpdate: d.StreamUpdate})
 	if err != nil {
 		return err
@@ -94,6 +98,9 @@ func (r *SecurityEventDeliveryRepository) Save(ctx context.Context, d *ssdomain.
 }
 
 func (r *SecurityEventDeliveryRepository) SaveAttempt(ctx context.Context, d *ssdomain.SecurityEventDelivery) error {
+	if err := d.Validate(); err != nil {
+		return err
+	}
 	return New(r.Pool).SaveSecurityEventDeliveryAttempt(ctx, SaveSecurityEventDeliveryAttemptParams{
 		ID: d.ID, TenantID: d.TenantID, Status: string(d.Status), AttemptCount: int32(d.AttemptCount), //nolint:gosec // G115: bounded by max_delivery_attempts
 		NextAttemptAt: timestamptzOrNilPtr(d.NextAttemptAt), LastError: textOrNilPtr(d.LastError), DeliveredAt: timestamptzOrNilPtr(d.DeliveredAt),

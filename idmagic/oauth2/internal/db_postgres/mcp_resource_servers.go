@@ -118,6 +118,9 @@ func (r *McpResourceServerRepository) FindByResource(ctx context.Context, tenant
 }
 
 func (r *McpResourceServerRepository) Save(ctx context.Context, m *oauthdomain.McpResourceServer) error {
+	if err := m.Validate(); err != nil {
+		return err
+	}
 	descriptions, err := json.Marshal(m.ScopeDescriptions)
 	if err != nil {
 		return err
@@ -157,6 +160,9 @@ func (r *McpResourceServerRepository) Delete(ctx context.Context, tenantID, reso
 }
 
 func (r *McpResourceServerRepository) SaveIfUnchanged(ctx context.Context, m *oauthdomain.McpResourceServer, expectedUpdatedAt time.Time) (bool, error) {
+	if err := m.Validate(); err != nil {
+		return false, err
+	}
 	descriptions, err := json.Marshal(m.ScopeDescriptions)
 	if err != nil {
 		return false, err

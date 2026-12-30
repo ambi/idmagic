@@ -11,6 +11,7 @@ import (
 
 	provisioningdomain "github.com/ambi/idmagic/idmagic/provisioning/internal/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 // runConnectionDeletion は削除する全状態と残すべき別接続を同時に置き、再登録後の冪等キーも検査する。
@@ -56,6 +57,12 @@ func runConnectionDeletion(t *testing.T, f Fixture, connection *provisioningdoma
 			if created, err := f.Tasks.SaveFullResyncTask(ctx, s.resync.ID, task); err != nil || !created {
 				t.Fatalf("SaveFullResyncTask = %v, %v", created, err)
 			}
+			testing_invariants.RequireRejected(t, *task,
+				func(d *provisioningdomain.ProvisioningTask) error {
+					_, err := f.Tasks.SaveFullResyncTask(ctx, s.resync.ID, d)
+					return err
+				},
+				func() (*provisioningdomain.ProvisioningTask, error) { return f.Tasks.Find(ctx, conn.TenantID, task.ID) })
 			if j == 1 || j == 2 {
 				jobID := newID()
 				if attached, err := f.Tasks.AttachJob(ctx, conn.TenantID, task.ID, jobID, nil); err != nil || !attached {

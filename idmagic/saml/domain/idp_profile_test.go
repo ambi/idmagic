@@ -63,9 +63,12 @@ func TestSamlIdentityProviderProfileValidation(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			err := tt.profile.Validate(tt.boundCount)
+			err := tt.profile.Validate()
+			if err == nil {
+				err = tt.profile.ValidateBindings(tt.boundCount)
+			}
 			if !errors.Is(err, tt.wantErr) {
-				t.Fatalf("Validate(%d) error = %v, want %v", tt.boundCount, err, tt.wantErr)
+				t.Fatalf("validate with %d bindings: error = %v, want %v", tt.boundCount, err, tt.wantErr)
 			}
 		})
 	}

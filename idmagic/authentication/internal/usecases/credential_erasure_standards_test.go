@@ -78,7 +78,7 @@ func TestCredentialErasureLeavesNothingAuthenticable(t *testing.T) {
 	}
 	if err := sessions.Save(ctx, &sessiondomain.LoginSession{
 		ID: pgstore.ID("session-erasure"), TenantID: tenancydomain.DefaultTenantID, UserID: credentialSubject,
-		AuthTime: now.Unix(), AMR: []string{"pwd"}, ExpiresAt: now.Add(time.Hour),
+		AuthTime: now.Unix(), AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd", ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}

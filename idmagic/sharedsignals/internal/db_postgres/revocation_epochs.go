@@ -14,12 +14,13 @@ import (
 // 強制する (WHERE EXCLUDED.epoch >= 既存 epoch でなければ更新自体が起きず 0 行になる)。
 type AgentRevocationEpochRepository struct{ Pool sharedpg.DB }
 
-func revocationEpochFromRow(row *AgentRevocationEpoch) *ssdomain.AgentRevocationEpoch {
-	return &ssdomain.AgentRevocationEpoch{
+func revocationEpochFromRow(row *AgentRevocationEpoch) (*ssdomain.AgentRevocationEpoch, error) {
+	epoch := &ssdomain.AgentRevocationEpoch{
 		AgentID: row.AgentID, TenantID: row.TenantID, Epoch: row.Epoch,
 		Reason: ssdomain.RevocationReason(row.Reason), AdvancedAt: row.AdvancedAt,
 		SourceEventID: textPtrOrNil(row.SourceEventID),
 	}
+	return epoch, epoch.Validate()
 }
 
 func (r *AgentRevocationEpochRepository) FindByAgent(ctx context.Context, tenantID, agentID string) (*ssdomain.AgentRevocationEpoch, error) {
@@ -30,10 +31,13 @@ func (r *AgentRevocationEpochRepository) FindByAgent(ctx context.Context, tenant
 	if err != nil {
 		return nil, err
 	}
-	return revocationEpochFromRow(row), nil
+	return revocationEpochFromRow(row)
 }
 
 func (r *AgentRevocationEpochRepository) Advance(ctx context.Context, epoch ssdomain.AgentRevocationEpoch) error {
+	if err := epoch.Validate(); err != nil {
+		return err
+	}
 	_, err := New(r.Pool).AdvanceAgentRevocationEpoch(ctx, AdvanceAgentRevocationEpochParams{
 		AgentID: epoch.AgentID, TenantID: epoch.TenantID, Epoch: epoch.Epoch,
 		Reason: string(epoch.Reason), AdvancedAt: epoch.AdvancedAt,
@@ -62,14 +66,18 @@ func (r *UserRevocationEpochRepository) FindByUser(ctx context.Context, tenantID
 	if err != nil {
 		return nil, err
 	}
-	return &ssdomain.UserRevocationEpoch{
+	epoch := &ssdomain.UserRevocationEpoch{
 		UserID: row.UserID, TenantID: row.TenantID, Epoch: row.Epoch,
 		Reason: ssdomain.RevocationReason(row.Reason), AdvancedAt: row.AdvancedAt,
 		SourceEventID: textPtrOrNil(row.SourceEventID),
-	}, nil
+	}
+	return epoch, epoch.Validate()
 }
 
 func (r *UserRevocationEpochRepository) Advance(ctx context.Context, epoch ssdomain.UserRevocationEpoch) error {
+	if err := epoch.Validate(); err != nil {
+		return err
+	}
 	_, err := New(r.Pool).AdvanceUserRevocationEpoch(ctx, AdvanceUserRevocationEpochParams{
 		UserID: epoch.UserID, TenantID: epoch.TenantID, Epoch: epoch.Epoch,
 		Reason: string(epoch.Reason), AdvancedAt: epoch.AdvancedAt,

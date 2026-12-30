@@ -100,6 +100,9 @@ func (r *TenantRepository) ListPage(ctx context.Context, page tenantports.Tenant
 }
 
 func (r *TenantRepository) Save(ctx context.Context, tenant *tenancydomain.Tenant) error {
+	if err := tenant.Validate(); err != nil {
+		return err
+	}
 	override, err := marshalPolicyOverride(tenant.PasswordPolicyOverride)
 	if err != nil {
 		return err

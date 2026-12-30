@@ -300,6 +300,7 @@ func TestRedeliverDeadLetteredDeliveries_EmitFailureDoesNotStopTheRest(t *testin
 		if err := deps.DeliveryRepo.Save(ctx, &ssdomain.SecurityEventDelivery{
 			ID: id, TenantID: rows.ID("tenant-a"), StreamID: stream.ID, SetJTI: id,
 			Status: ssdomain.SecurityEventDeliveryStatusDeadLetter, CreatedAt: now,
+			Verification: &ssdomain.VerificationEvent{},
 		}); err != nil {
 			t.Fatalf("Save: %v", err)
 		}

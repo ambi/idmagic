@@ -63,6 +63,9 @@ func (r *WebAuthnCredentialRepository) FindByCredentialID(
 const sqlstateUniqueViolation = "23505"
 
 func (r *WebAuthnCredentialRepository) Save(ctx context.Context, c *webauthndomain.WebAuthnCredential) error {
+	if err := c.Validate(); err != nil {
+		return err
+	}
 	transports := c.Transports
 	if transports == nil {
 		transports = []string{}

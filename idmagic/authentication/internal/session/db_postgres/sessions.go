@@ -27,6 +27,9 @@ type SessionRepository struct{ Pool sharedpg.DB }
 func (r *SessionRepository) queries() *Queries { return New(r.Pool) }
 
 func (r *SessionRepository) Save(ctx context.Context, sess *sessiondomain.LoginSession) error {
+	if err := sess.Validate(); err != nil {
+		return err
+	}
 	pendingPurpose := sess.PendingPurpose
 	if pendingPurpose == "" {
 		pendingPurpose = sessiondomain.LoginPendingNone
@@ -80,7 +83,7 @@ func (r *SessionRepository) Find(ctx context.Context, sessionID string, now time
 	if err != nil {
 		return nil, err
 	}
-	return sessionFromActiveRow(row), nil
+	return sessionFromActiveRow(row)
 }
 
 func (r *SessionRepository) FindOwned(ctx context.Context, sessionID, userID string) (*sessiondomain.LoginSession, error) {
@@ -98,7 +101,7 @@ func (r *SessionRepository) FindOwned(ctx context.Context, sessionID, userID str
 	if err != nil {
 		return nil, err
 	}
-	return sessionFromOwnedRow(row), nil
+	return sessionFromOwnedRow(row)
 }
 
 func (r *SessionRepository) Revoke(ctx context.Context, sessionID string, reason spec.SessionEndReason, now time.Time) (bool, error) {
@@ -149,7 +152,7 @@ func (r *SessionRepository) ListBySub(ctx context.Context, sub string, now time.
 	}
 	out := make([]*sessiondomain.LoginSession, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, &sessiondomain.LoginSession{
+		session := &sessiondomain.LoginSession{
 			ID: row.ID, TenantID: row.TenantID, UserID: row.UserID, AuthTime: row.AuthTime,
 			AMR: row.Amr, ACR: row.Acr, AuthenticationPending: row.AuthenticationPending,
 			PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
@@ -157,7 +160,11 @@ func (r *SessionRepository) ListBySub(ctx context.Context, sub string, now time.
 			StepUpAt: row.StepUpAt, ExpiresAt: row.ExpiresAt, LastSeenAt: row.LastSeenAt,
 			SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
 			RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
-		})
+		}
+		if err := session.Validate(); err != nil {
+			return nil, err
+		}
+		out = append(out, session)
 	}
 	return out, nil
 }
@@ -188,8 +195,8 @@ func sessionEndReasonPtr(t pgtype.Text) *spec.SessionEndReason {
 	return &r
 }
 
-func sessionFromActiveRow(row *FindActiveAuthenticationSessionRow) *sessiondomain.LoginSession {
-	return &sessiondomain.LoginSession{
+func sessionFromActiveRow(row *FindActiveAuthenticationSessionRow) (*sessiondomain.LoginSession, error) {
+	session := &sessiondomain.LoginSession{
 		ID: row.ID, TenantID: row.TenantID, UserID: row.UserID, AuthTime: row.AuthTime,
 		AMR: row.Amr, ACR: row.Acr, AuthenticationPending: row.AuthenticationPending,
 		PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
@@ -198,10 +205,11 @@ func sessionFromActiveRow(row *FindActiveAuthenticationSessionRow) *sessiondomai
 		SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
 		RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
 	}
+	return session, session.Validate()
 }
 
-func sessionFromOwnedRow(row *FindOwnedAuthenticationSessionRow) *sessiondomain.LoginSession {
-	return &sessiondomain.LoginSession{
+func sessionFromOwnedRow(row *FindOwnedAuthenticationSessionRow) (*sessiondomain.LoginSession, error) {
+	session := &sessiondomain.LoginSession{
 		ID: row.ID, TenantID: row.TenantID, UserID: row.UserID, AuthTime: row.AuthTime,
 		AMR: row.Amr, ACR: row.Acr, AuthenticationPending: row.AuthenticationPending,
 		PendingPurpose:     sessiondomain.LoginPendingPurpose(row.PendingPurpose),
@@ -210,4 +218,5 @@ func sessionFromOwnedRow(row *FindOwnedAuthenticationSessionRow) *sessiondomain.
 		SignInRiskLevel: row.SignInRiskLevel.String, SignInRiskSignals: signalsOrNil(row.SignInRiskSignals),
 		RevokedAt: timestamptzPtr(row.RevokedAt), RevokeReason: sessionEndReasonPtr(row.RevokeReason),
 	}
+	return session, session.Validate()
 }

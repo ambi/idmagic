@@ -2,6 +2,7 @@ package db_postgres
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
@@ -38,5 +39,28 @@ func TestSsfReceiverConfigRepository_CascadesOnStreamDelete(t *testing.T) {
 	}
 	if gone != nil {
 		t.Fatalf("expected receiver config to be cascade-deleted with stream, got %+v", gone)
+	}
+}
+
+// 列の制約は、JSON の列に入るイベントの種類を見ない。未知の種類の行を、配送や受信の判定に使えるストリームとして返さない。
+func TestSsfStreamRepositoryRejectsAStoredStreamThatBreaksItsInvariant(t *testing.T) {
+	db := pgtest.Require(t)
+	ctx := context.Background()
+	repo := &SsfStreamRepository{Pool: db}
+	s := newStream(t, seedTenant(t, db).ID, ssdomain.SsfStreamDirectionReceive)
+	if err := repo.Save(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := repo.FindByID(ctx, s.TenantID, s.ID); err != nil || got == nil {
+		t.Fatalf("壊す前の FindByID = (%+v, %v)", got, err)
+	}
+	if tag, err := db.Exec(ctx, `UPDATE ssf_streams SET event_types = '["unknown"]' WHERE id = $1`, s.ID); err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("行を壊せない: %v, %v", tag, err)
+	}
+	broken := *s
+	broken.EventTypes = []ssdomain.CaepEventType{"unknown"}
+	want := broken.Validate()
+	if _, err := repo.FindByID(ctx, s.TenantID, s.ID); want == nil || !errors.Is(err, want) {
+		t.Fatalf("FindByID = %v、%v のはず", err, want)
 	}
 }

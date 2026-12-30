@@ -8,6 +8,7 @@ import (
 
 	agentdomain "github.com/ambi/idmagic/idmagic/idmanagement/agent/domain"
 	agentports "github.com/ambi/idmagic/idmagic/idmanagement/agent/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 // ObservationFixture は観測の保存先と、その確認先になる Agent の保存先である。OtherTenantID は
@@ -62,6 +63,12 @@ func RunAgentObservationContract(t *testing.T, newFixture func(t *testing.T) Obs
 		if counts := importOne(t, f, observation(f, "order", "first", base)); counts.Created != 1 {
 			t.Fatalf("counts=%+v", counts)
 		}
+		testing_invariants.RequireRejected(t, *only(t, f, "order"),
+			func(o *agentdomain.AgentObservation) error {
+				_, err := f.Repository.Import(ctx, f.TenantID, []*agentdomain.AgentObservation{o}, 100)
+				return err
+			},
+			func() (*agentdomain.AgentObservation, error) { return only(t, f, "order"), nil })
 		if counts := importOne(t, f, observation(f, "order", "resend", base)); counts.Unchanged != 1 {
 			t.Fatalf("再送の counts=%+v", counts)
 		}

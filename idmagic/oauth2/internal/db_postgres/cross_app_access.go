@@ -29,7 +29,7 @@ func issuePolicyFromRow(row *CrossAppAccessIssuePolicy) (*oauthdomain.CrossAppAc
 			return nil, err
 		}
 	}
-	return policy, nil
+	return policy, policy.Validate()
 }
 
 func redeemPolicyFromRow(row *CrossAppAccessRedeemPolicy) (*oauthdomain.CrossAppAccessRedeemPolicy, error) {
@@ -39,7 +39,7 @@ func redeemPolicyFromRow(row *CrossAppAccessRedeemPolicy) (*oauthdomain.CrossApp
 	if err := json.Unmarshal(row.Scopes, &policy.Scopes); err != nil {
 		return nil, err
 	}
-	return policy, nil
+	return policy, policy.Validate()
 }
 
 func (r *CrossAppAccessPolicyRepository) ListIssuePolicies(ctx context.Context, tenantID string) ([]*oauthdomain.CrossAppAccessIssuePolicy, error) {
@@ -73,6 +73,9 @@ func (r *CrossAppAccessPolicyRepository) FindIssuePolicy(ctx context.Context, te
 }
 
 func (r *CrossAppAccessPolicyRepository) CreateIssuePolicy(ctx context.Context, policy *oauthdomain.CrossAppAccessIssuePolicy) error {
+	if err := policy.Validate(); err != nil {
+		return err
+	}
 	resources, err := json.Marshal(policy.Resources)
 	if err != nil {
 		return err
@@ -153,6 +156,9 @@ func (r *CrossAppAccessPolicyRepository) FindRedeemPolicyFor(ctx context.Context
 }
 
 func (r *CrossAppAccessPolicyRepository) CreateRedeemPolicy(ctx context.Context, policy *oauthdomain.CrossAppAccessRedeemPolicy) error {
+	if err := policy.Validate(); err != nil {
+		return err
+	}
 	scopes, err := json.Marshal(policy.Scopes)
 	if err != nil {
 		return err

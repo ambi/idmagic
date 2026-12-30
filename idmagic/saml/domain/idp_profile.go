@@ -36,7 +36,19 @@ type SamlIdentityProviderProfile struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 }
 
-func (p SamlIdentityProviderProfile) Validate(boundServiceProviderCount int) error {
+// ValidateBindings は、boundServiceProviderCount 件の SP に割り当てられるかだけを確かめる。
+func (p SamlIdentityProviderProfile) ValidateBindings(boundServiceProviderCount int) error {
+	if boundServiceProviderCount < 0 {
+		return fmt.Errorf("%w: negative service provider count", ErrInvalidIDPProfile)
+	}
+	if p.Mode == IDPProfileModeDedicated && boundServiceProviderCount > 1 {
+		return ErrDedicatedIDPProfileCardinality
+	}
+	return nil
+}
+
+// Validate は、割り当てによらず成り立つ条件を確かめる。
+func (p SamlIdentityProviderProfile) Validate() error {
 	if p.TenantID == "" || p.ProfileID == "" || p.Name == "" || !p.Mode.Valid() {
 		return ErrInvalidIDPProfile
 	}
@@ -45,12 +57,6 @@ func (p SamlIdentityProviderProfile) Validate(boundServiceProviderCount int) err
 	}
 	if p.IsDefault && p.Mode != IDPProfileModeShared {
 		return ErrInvalidIDPProfile
-	}
-	if boundServiceProviderCount < 0 {
-		return fmt.Errorf("%w: negative service provider count", ErrInvalidIDPProfile)
-	}
-	if p.Mode == IDPProfileModeDedicated && boundServiceProviderCount > 1 {
-		return ErrDedicatedIDPProfileCardinality
 	}
 	return nil
 }

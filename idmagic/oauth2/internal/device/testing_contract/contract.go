@@ -12,6 +12,7 @@ import (
 	devicedomain "github.com/ambi/idmagic/idmagic/oauth2/internal/device/domain"
 	deviceports "github.com/ambi/idmagic/idmagic/oauth2/internal/device/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 	tenantports "github.com/ambi/idmagic/idmagic/tenancy/ports"
@@ -114,6 +115,9 @@ func roundTrip(t *testing.T, f Fixture) {
 		t.Fatalf("FindByUserCode = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireRejected(t, *full,
+		func(d *devicedomain.DeviceAuthorization) error { return f.Store.Save(f.in(f.Owner), d) },
+		func() (*devicedomain.DeviceAuthorization, error) { return byHash(t, f, full.DeviceCodeHash), nil })
 }
 
 // tenant は、別のテナントから引いた記録を、承認と交換が拒否できることを確かめる。どちらも読み出した記録のテナントが

@@ -211,6 +211,7 @@ func TestConsentRepositoryRoundTrip(t *testing.T) {
 		UserID:   user.ID,
 		ClientID: client.ClientID,
 		Scopes:   []string{"openid", "profile"},
+		State:    oauthdomain.ConsentGranted,
 		// State は Find 時に実時刻 (time.Now) で導出されるため、有効期限は実時刻基準で未来に置く。
 		GrantedAt: now,
 		ExpiresAt: pgtest.Now().Add(24 * time.Hour),

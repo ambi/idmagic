@@ -11,6 +11,7 @@ import (
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	groupports "github.com/ambi/idmagic/idmagic/idmanagement/group/ports"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 )
 
 type Fixture struct {
@@ -39,6 +40,9 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || got == nil || got.Name != f.Group.Name {
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
+	testing_invariants.RequireRejected(t, *f.Group,
+		func(g *groupdomain.Group) error { return f.Repository.Save(ctx, g) },
+		func() (*groupdomain.Group, error) { return f.Repository.FindByID(ctx, f.TenantID, f.Group.ID) })
 	all, err := f.Repository.ListAll(ctx, f.TenantID)
 	if err != nil || len(all) == 0 || all[0].ID != f.Group.ID {
 		t.Fatalf("ListAll = (%+v, %v)", all, err)
@@ -58,6 +62,15 @@ func Run(t *testing.T, newFixture NewFixture) {
 	if err != nil || len(members) != 1 || members[0].UserID != f.UserID {
 		t.Fatalf("ListMembersByGroup = (%+v, %v)", members, err)
 	}
+	testing_invariants.RequireRejected(t, *member,
+		func(m *groupdomain.GroupMember) error { _, err := f.Repository.AddMember(ctx, m); return err },
+		func() (*groupdomain.GroupMember, error) {
+			got, err := f.Repository.ListMembersByGroup(ctx, f.TenantID, f.Group.ID)
+			if err != nil || len(got) != 1 {
+				return nil, err
+			}
+			return got[0], nil
+		})
 	if removed, err := f.Repository.RemoveMember(ctx, f.TenantID, f.Group.ID, f.UserID); err != nil || !removed {
 		t.Fatalf("RemoveMember = (%v, %v)", removed, err)
 	}
@@ -190,9 +203,15 @@ func roleDelegation(t *testing.T, newFixture NewFixture) {
 				}
 			})
 			if dynamic {
-				if err := f.Repository.SaveDynamicRule(ctx, &groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}); err != nil {
+				rule := groupdomain.DynamicGroupRule{TenantID: f.TenantID, GroupID: g.ID, Expression: expression, Enabled: true, Version: 1, CreatedAt: f.Now, UpdatedAt: f.Now}
+				if err := f.Repository.SaveDynamicRule(ctx, &rule); err != nil {
 					t.Fatal(err)
 				}
+				testing_invariants.RequireRejected(t, rule,
+					func(r *groupdomain.DynamicGroupRule) error { return f.Repository.SaveDynamicRule(ctx, r) },
+					func() (*groupdomain.DynamicGroupRule, error) {
+						return f.Repository.FindDynamicRule(ctx, f.TenantID, g.ID)
+					})
 			}
 			if _, err := f.Repository.AddMember(ctx, member); err != nil {
 				t.Fatal(err)

@@ -87,7 +87,7 @@ func TestAdminConsents(t *testing.T) {
 		consent := &oauthdomain.Consent{
 			UserID:   pgstore.ID("user-1"),
 			ClientID: "client-1",
-			Scopes:   []string{"openid"}, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
+			Scopes:   []string{"openid"}, State: oauthdomain.ConsentGranted, GrantedAt: now, ExpiresAt: now.Add(time.Hour),
 		}
 		if err := consentRepo.Save(ctx, tenancydomain.DefaultTenantID, consent); err != nil {
 			t.Fatal(err)

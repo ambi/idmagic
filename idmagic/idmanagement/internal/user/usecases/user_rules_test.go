@@ -284,14 +284,8 @@ func dynamicDepartmentGroup(t *testing.T) (*pgstore.GroupRepository, *pgstore.Te
 	}); err != nil {
 		t.Fatal(err)
 	}
-	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
-	if err := schemas.Save(ctx, &userdomain.TenantUserAttributeSchema{
-		TenantID:   tenancydomain.DefaultTenantID,
-		Attributes: []userdomain.UserAttributeDef{{Key: "department", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate}},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return groups, schemas
+	// department は組み込みの属性なので、テナントのスキーマに定義しない。
+	return groups, pgstore.NewTenantUserAttributeSchemaRepository(t)
 }
 
 //spec:covers EX-IDMANAGEMENT-044-02: 期限切れの削除予約の完全削除が、猶予期間ちょうどの User と時刻を持たない User を残し、過ぎた User だけを system と auto_purge で完全削除すること。
@@ -324,7 +318,7 @@ func TestPurgeExpiredSoftDeletedKeepsUsersAtTheExactBoundary(t *testing.T) {
 //spec:covers EX-IDMANAGEMENT-045-01, REQ-IDMANAGEMENT-045: 更新が値の変わった属性のキーだけを昇順で changed_fields に載せ、何も変わらない更新は updated_at を進めず UserUpdated を発行しないこと。
 func TestUpdateUserRecordsOnlyChangedFields(t *testing.T) {
 	f := newUserRulesFixture(t)
-	f.deps.AttrSchemaRepo = departmentAndTitleSchema(t)
+	f.deps.AttrSchemaRepo = pgstore.NewTenantUserAttributeSchemaRepository(t)
 	sales := "Sales"
 	alice := f.seed("alice", func(user *userdomain.User) {
 		user.Attributes = map[string]userdomain.AttributeValue{"department": {Type: idmdomain.AttributeTypeString, String: &sales}}
@@ -356,21 +350,6 @@ func TestUpdateUserRecordsOnlyChangedFields(t *testing.T) {
 	if updates := f.eventsOf("UserUpdated"); len(updates) != 1 {
 		t.Fatalf("何も変わらない更新が UserUpdated を発行した: %d 件", len(updates))
 	}
-}
-
-func departmentAndTitleSchema(t *testing.T) *pgstore.TenantUserAttributeSchemaRepository {
-	t.Helper()
-	schemas := pgstore.NewTenantUserAttributeSchemaRepository(t)
-	if err := schemas.Save(testing_tenant.Default(context.Background()), &userdomain.TenantUserAttributeSchema{
-		TenantID: tenancydomain.DefaultTenantID,
-		Attributes: []userdomain.UserAttributeDef{
-			{Key: "department", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate},
-			{Key: "title", Type: idmdomain.AttributeTypeString, Visibility: idmdomain.AttrVisibilityPrivate},
-		},
-	}); err != nil {
-		t.Fatal(err)
-	}
-	return schemas
 }
 
 //spec:covers EX-IDMANAGEMENT-045-03, REQ-IDMANAGEMENT-045: email_verified を指定せずに確認済みのメールアドレスを変える更新が email_verified を false にして changed_fields に載せ、同じ要求で指定した email_verified は保存すること。
@@ -669,8 +648,8 @@ func TestDeleteUserAnonymizesAnActiveUserAndReleasesItsQuota(t *testing.T) {
 		user.Lifecycle.RequiredActions = []idmdomain.RequiredAction{idmdomain.RequiredActionUpdatePassword}
 	})
 	if err := f.sessions.Save(ctx, &sessiondomain.LoginSession{
-		AMR: []string{"pwd"},
-		ID:  pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: alice.ID,
+		AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
+		ID: pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: alice.ID,
 		AuthTime: userRulesNow.Unix(), ExpiresAt: time.Now().Add(24 * time.Hour),
 	}); err != nil {
 		t.Fatal(err)
@@ -773,8 +752,8 @@ func TestDeleteUserResumesAPurgeThatFailedAfterAnonymizing(t *testing.T) {
 		sessions := &failingSessionStore{SessionStore: f.sessions, failFor: pgstore.ID("alice")}
 		f.deps.SessionStore = sessions
 		if err := f.sessions.Save(testing_tenant.Default(context.Background()), &sessiondomain.LoginSession{
-			AMR: []string{"pwd"},
-			ID:  pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"),
+			AMR: []string{"pwd"}, ACR: "urn:idmagic:acr:pwd",
+			ID: pgstore.ID("session-1"), TenantID: tenancydomain.DefaultTenantID, UserID: pgstore.ID("alice"),
 			AuthTime: userRulesNow.Unix(), ExpiresAt: time.Now().Add(24 * time.Hour),
 		}); err != nil {
 			t.Fatal(err)

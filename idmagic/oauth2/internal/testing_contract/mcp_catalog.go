@@ -8,6 +8,7 @@ import (
 
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	oauthports "github.com/ambi/idmagic/idmagic/oauth2/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -40,6 +41,12 @@ func RunMcpCatalogCAS(t *testing.T, repo oauthports.McpResourceServerRepository,
 	if saved, err := repo.SaveIfUnchanged(ctx, server, previous); err != nil || !saved {
 		t.Fatalf("recreate: %v %v", saved, err)
 	}
+	testing_invariants.RequireRejected(t, *server,
+		func(m *oauthdomain.McpResourceServer) error {
+			_, err := repo.SaveIfUnchanged(ctx, m, server.UpdatedAt)
+			return err
+		},
+		func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
 	stale.Name = "stale"
 	stale.UpdatedAt = now.Add(time.Second)
 	if saved, err := repo.SaveIfUnchanged(ctx, stale, now); err != nil || saved {
@@ -112,6 +119,9 @@ func mcpServerRoundTrip(t *testing.T, repo oauthports.McpResourceServerRepositor
 		t.Fatalf("FindByID = (%+v, %v)", got, err)
 	}
 	testing_roundtrip.AssertEqual(t, *full, *got)
+	testing_invariants.RequireRejected(t, *full,
+		func(server *oauthdomain.McpResourceServer) error { return repo.Save(ctx, server) },
+		func() (*oauthdomain.McpResourceServer, error) { return repo.FindByID(ctx, tenantID, id) })
 	if err := repo.Delete(ctx, tenantID, id); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}

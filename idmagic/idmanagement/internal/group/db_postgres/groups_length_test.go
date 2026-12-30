@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	groupdomain "github.com/ambi/idmagic/idmagic/idmanagement/group/domain"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
 	pgtest "github.com/ambi/idmagic/idmagic/shared/storage/testing_postgres"
@@ -43,7 +44,13 @@ func TestGroupRepositoryRejectsNamesOverTheDomainLimit(t *testing.T) {
 	if err := group.Validate(); err == nil {
 		t.Fatal("domain accepted a name over the limit")
 	}
-	err := (&GroupRepository{Pool: db}).Save(context.Background(), group)
+	// 保存先は Validate で先に止めるので、CHECK に届くようにクエリを直接呼ぶ。
+	err := New(db).SaveGroup(context.Background(), SaveGroupParams{
+		ID: group.ID, TenantID: group.TenantID, Name: group.Name, NameKey: idmdomain.NameKey(group.Name),
+		Attributes: []byte("{}"), Roles: []byte("[]"), RoleDelegation: []byte("null"),
+		MembershipType: string(group.MembershipType.Effective()), MemberType: string(group.MemberType.Effective()),
+		CreatedAt: group.CreatedAt, UpdatedAt: group.UpdatedAt,
+	})
 	if err == nil {
 		t.Fatal("database accepted a name over the limit")
 	}

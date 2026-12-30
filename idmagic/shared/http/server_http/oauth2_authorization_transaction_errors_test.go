@@ -134,8 +134,8 @@ func newTransactionErrorFixture(t *testing.T, enrollment bool) *transactionError
 		saveUser: func(user *userdomain.User) error { return users.Save(ctx, user) },
 	}
 	f.request = &oauthdomain.AuthorizationRequest{
-		ID: "transaction-1", TenantID: user.TenantID, ClientID: authClientID,
-		State: spec.AuthFlowAuthenticationPending, RedirectURI: authRedirectURI, Scope: "openid", CreatedAt: now, ExpiresAt: now.Add(time.Hour),
+		ID: rows.ID("transaction-1"), TenantID: user.TenantID, ClientID: authClientID,
+		State: spec.AuthFlowAuthenticationPending, ResponseType: spec.ResponseTypeCode, RedirectURI: authRedirectURI, Scope: "openid", CreatedAt: now, ExpiresAt: now.Add(time.Hour),
 	}
 	if err := f.requests.Save(ctx, f.request); err != nil {
 		t.Fatal(err)

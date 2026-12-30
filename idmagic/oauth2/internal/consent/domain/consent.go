@@ -71,7 +71,9 @@ func (c Consent) Validate() error {
 	}
 	return spec.All(
 		spec.Required("UserID", c.UserID),
-		spec.NonEmpty("Scopes", c.Scopes),
+		// スコープを登録していない接続先への同意は、要求したスコープを一つも持たないことがある (REQ-OAUTH2-124)。
+		// Agent への代行は、許すスコープがなければ何も許さない (REQ-OAUTH2-057)。
+		spec.Condition(c.AgentID == "" || len(c.Scopes) > 0, "an agent delegation must have at least one scope"),
 		spec.Required("State", c.State, spec.Must(ConsentState.Valid, "state is not in enum")),
 		spec.Required("GrantedAt", c.GrantedAt),
 		spec.Required("ExpiresAt", c.ExpiresAt),

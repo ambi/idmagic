@@ -6,28 +6,22 @@ package handlers_http_test
 // 通していることだけを見る。
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/ambi/idmagic/idmagic/tenancy/testing_tenant"
-
 	idmdomain "github.com/ambi/idmagic/idmagic/idmanagement/domain"
 	oauthdomain "github.com/ambi/idmagic/idmagic/oauth2/domain"
 	pgstore "github.com/ambi/idmagic/idmagic/oauth2/internal/testing_pgstore"
 	"github.com/ambi/idmagic/idmagic/shared/spec"
-	tenancydomain "github.com/ambi/idmagic/idmagic/tenancy/domain"
 )
 
 // 区分を読まずに一律で拒否する実装と区別するため、両側を同じ経路で踏む。
 //
 //spec:covers REQ-OAUTH2-050, EX-OAUTH2-050-01, EX-OAUTH2-050-02, EX-OAUTH2-050-03: /token の client_credentials は Supervised または未知の区分の Agent を拒否し、Autonomous には発行する。
 func TestTokenClientCredentials_supervisedAgent_rejected(t *testing.T) {
-	ctx := testing_tenant.Default(context.Background())
-
 	var events *[]spec.DomainEvent
 	f := newTokenServer(t, func(deps *serverDeps) { events = deps.captureEvents() })
 	// 共有シークレットのクライアントは区分より前に認証方式で拒否される (REQ-OAUTH2-055)。
@@ -35,15 +29,7 @@ func TestTokenClientCredentials_supervisedAgent_rejected(t *testing.T) {
 	bindActiveAgent(t, f.userRepo, f.agentRepo, pgstore.ID("agent-1"), agentClientID)
 	setKind := func(t *testing.T, kind idmdomain.AgentKind) {
 		t.Helper()
-		agent, err := f.agentRepo.FindByID(ctx, tenancydomain.DefaultTenantID, pgstore.ID("agent-1"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		changed := *agent
-		changed.Kind = kind
-		if err := f.agentRepo.Save(ctx, &changed); err != nil {
-			t.Fatal(err)
-		}
+		pgstore.StoreAgentKind(t, pgstore.ID("agent-1"), string(kind))
 	}
 	setKind(t, idmdomain.AgentKindAutonomous)
 

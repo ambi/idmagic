@@ -127,6 +127,9 @@ func (r *WorkloadTrustBundleRepository) FindSPIFFEByTrustDomain(ctx context.Cont
 }
 
 func (r *WorkloadTrustBundleRepository) Save(ctx context.Context, b *workloaddomain.WorkloadTrustBundle) error {
+	if err := b.Validate(); err != nil {
+		return err
+	}
 	audiences := b.AcceptedAudiences
 	if audiences == nil {
 		audiences = []string{}

@@ -8,6 +8,7 @@ import (
 
 	federationdomain "github.com/ambi/idmagic/idmagic/authentication/internal/federation/domain"
 	federationports "github.com/ambi/idmagic/idmagic/authentication/internal/federation/ports"
+	"github.com/ambi/idmagic/idmagic/shared/testing_invariants"
 	"github.com/ambi/idmagic/idmagic/shared/testing_roundtrip"
 )
 
@@ -77,6 +78,11 @@ func identityRoundTrip(t *testing.T, f IdentityFixture) {
 		t.Fatalf("ListByUser = (%+v, %v)", listed, err)
 	}
 	testing_roundtrip.AssertEqual(t, *identity, *listed[0])
+	testing_invariants.RequireRejected(t, *identity,
+		func(i *federationdomain.FederatedIdentity) error { return f.Identities.Create(ctx, i) },
+		func() (*federationdomain.FederatedIdentity, error) {
+			return f.Identities.FindBySubject(ctx, f.TenantA, f.ProviderID, "external")
+		})
 	if got, err := f.Identities.FindByUserProvider(ctx, f.TenantA, f.ProviderID, f.OtherUserID); err != nil || got != nil {
 		t.Fatalf("連携のない利用者の FindByUserProvider = (%+v, %v)", got, err)
 	}
