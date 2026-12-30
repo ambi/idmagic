@@ -217,17 +217,22 @@ Application に属するプロトコル設定を、各プロトコルの管理 A
 ## セキュリティ上の考慮
 
 Application、プロトコル設定、カテゴリ、割り当て、サインインポリシーの管理は、いずれも `admin` ロールを持つ、有効かつ認証済みのユーザーに限る。
+
 AuthZEN の action は対象ごとに分かれ、`admin:applications_manage`、`admin:application_assignments_manage`、`admin:application_policies_manage`、`admin:application_categories_manage`、`admin:tenant_default_sign_in_policy_manage` を要求する。
+
 いずれも、操作の対象が呼び出し元と同じテナントに属することを条件とする。
 
 ## 実現方式
 
 HTTP とプロトコル設定の管理の編成は ApplicationCatalog が担当する。
 Application の状態、更新操作とアクセス判定は Application に残し、各プロトコルからの評価は Catalog を経由しない。
+
 OIDC とサービスクライアントの管理では、Catalog が OAuth2 の公開する `ClientAdministration` と、その入力、結果とエラーを直接利用する。
 クォータ、登録の検証、設定とクレームの更新、関連付け、削除とシークレットの管理は OAuth2 が担当する。
+
 Catalog は公開する設定値と資格情報のメタデータへ写す非公開の表示型を持ち、保存型をそのまま JSON へ渡さない。
 資格情報の状態も OAuth2 の判定から写し、ハッシュと保存上のクライアント ID を表示へ含めない。
+
 同意などで使う表示名は独立した `ClientNames` の照会で取得し、名前の欠落、空白、読み取りエラーではカタログ名とクライアント ID へ順にフォールバックする。
 
 クライアントをカタログの外で作成した後、[作成の原子性](../data.md#作成の原子性)に従って Application と関連付けを確定し、保存側の関連付けの射影も同期する。
@@ -237,6 +242,7 @@ Catalog は公開する設定値と資格情報のメタデータへ写す非公
 
 統合テンプレートのカタログは、ApplicationCatalog がバイナリに埋め込む、一項目一ファイルの静的なデータである。
 読み込みの時に全項目の形を検査し、失敗すれば起動を止める。
+
 テンプレートからの作成は、入力の形式と、組み立てた ACS URL と起動の URL が https の絶対 URL であることを検査して、汎用の作成と同じ SAML の SP の作成入力を組み立てる。
 entityID の長さ、重複と署名の検証は Saml に任せる。
 クレームの開示の規則は SP の作成入力に含めて同じ保存で確定するので、規則のない SP が残る間はない。

@@ -17,9 +17,9 @@
 
    1 つの `grant_type` に偏っているなら、その交付方式の依存先を疑う。`urn:ietf:params:oauth:grant-type:token-exchange` だけなら WorkloadIdentity の外部アテステーション検証、`refresh_token` だけなら PostgreSQL の書き込みである。全体に均等なら共通経路（PostgreSQL、署名鍵）を疑う。
 
-2. **署名鍵に到達できるか。** トークンは署名できなければ発行できない。`KeyProvider` が `VaultTransit` なら OpenBao の到達性と封印状態を確認する。`GET /api/admin/data-keys/health` は DEK 側の提供元到達性を返す（`system_admin` 限定）。
+2. **署名鍵に到達できるか。** トークンは署名できなければ発行できない。`KeyProvider` が `VaultTransit` なら OpenBao の到達性と封印状態を確認する。`GET /api/admin/v1/data-keys/health` は DEK 側の提供元到達性を返す（`system_admin` 限定）。
 
-3. **PostgreSQL。** `/readyz?verbose` が依存ごとの状態を返す。`503` なら API は自ら受付不可を宣言している。
+3. **PostgreSQL。** `/readyz?verbose=1` が PostgreSQL への到達性を返す。`503` なら API は自ら受付不可を宣言している。
 
 4. **直近のデプロイと設定変更。** リリース、テナント設定、鍵のローテーションのいずれかが直前にあるか。
 
@@ -36,4 +36,4 @@
 
 ## エスカレーション
 
-15 分以内に軽減できなければ指揮者を任命し SEV-1 を宣言する。**テナント境界の逸脱が疑われる場合は、軽減より先に該当経路を遮断する**（[認可設計](../design/security/authorization.md)）。
+15 分以内に軽減できなければ指揮を任命し、[重大の水準](../operations/service-management.md#宣言の水準)を宣言する。**テナント境界の逸脱が疑われる場合は、軽減より先に該当経路を遮断する**（[認可設計](../design/security/authorization.md)）。

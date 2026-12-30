@@ -140,6 +140,7 @@ OpenAPI 文書は JSON または YAML を文字列として埋め込む。
 
 設定を置いて再起動した後、割当のあるトークンで公開 URL の `tools/list` を呼び、選択した操作のうちトークンのスコープで呼べるものだけが出ることを確かめる。
 続いて `tools/call` の `arguments` に `{"id":"7"}` を指定し、上流が `GET /v1/documents/7` を一回受けることを確かめる。
+
 本人の接続がないトークン、スコープの足りないトークン、未公開のツールでは、上流の呼び出し回数が増えないことも確かめる。
 一覧と準備操作は上流へ送らない。
 
@@ -171,13 +172,16 @@ Linux では systemd のユニットとして実行のアカウントで動か�
 ツールに必要なスコープ、引数による拒否、承認、回数の上限は、設定ファイルの `rules` に書き、ゲートウェイを再起動して反映する。
 `scopes` を書かないツールは、上流の `scopes` のすべてを持つトークンにだけ使わせる。
 接続先のスコープの登録を変えたら、上流の `scopes` も同じ値に直して再起動する。
+
 ツール名は、上流の `tools/list` の結果から書き写す。管理の構成では、管理画面の MCP サーバーの編集で取得できる（REQ-MCPGATEWAY-039）。
 規則の書き方は [Gateway の規則](../modules/mcp-gateway/features/runtime.md#gateway-の規則)にある。
+
 同じ接続先に複数のゲートウェイを置くときは、すべてに同じ `rules` を置く。
 上限の回数は各ゲートウェイがプロセスのメモリーで数え、ゲートウェイの間で共有しない。
 再起動すると回数は 0 に戻る。
 複数台で動かすときは、全体で許したい回数を台数で割った値を `max_requests` に書く。
 振り分けが偏ると、上限より早く止まる呼び出し元が出る。
+
 上限を超えた呼び出しは、監査ログの `reasons` が `limit_exceeded` になり、超えた上限の `exceeded_limit_by` と `exceeded_limit_window_seconds` が載る。
 
 ## 上流へ直接届かないことの確認
@@ -216,6 +220,7 @@ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out /etc/idmagic
 
 設定ファイルの構成で上流 OAuth を使う場合は、Gateway 専用の PostgreSQL に `mcpgateway/internal/upstreamoauth/selfhost/schema.sql` を適用する。
 二台以上の Gateway は同じ DB と暗号化の鍵、コネクタの設定を使う。
+
 IdMagic に認可コードフローを使う機密クライアントを登録し、ID Token の署名方式を RS256、クライアント認証を `client_secret_basic` とする。
 リダイレクト先は Gateway の公開 HTTPS URL に `/connections/login/callback` を継いだ URL とする。
 外部サービスの OAuth クライアントには `/connections/{connector_id}/callback` を登録する。
@@ -248,11 +253,14 @@ upstreams:
 
 鍵セットは `mise run generate-data-master-keyset` で生成できる。
 OpenBao Transit を使う場合は `keyset_file` の代わりに `openbao` の `address`、`token_file`、任意の `mount`、`key_prefix` を設定する。
+
 IdMagic の SSF 送信側ストリームを作り、`account-disabled`、`account-enabled`、`account-purged` を購読する。
 配送先と audience はどちらも `https://gateway.example.com/connections/security-events` を指定する。
+
 利用者は `https://gateway.example.com/connections` で本人のアカウントから接続し、エージェントを MCP の公開 URL に接続する。
 公開 URL の `/connections` と `/connections/security-events` を Gateway に届ける。
 RISC の送信側ストリームの配送が成功することを確認する。
+
 複数台の Gateway は同じ DB と鍵を使い、DB と鍵のバックアップは別々に保管する。
 
 ## Envoy の背後に置く
@@ -272,8 +280,10 @@ RISC の送信側ストリームの配送が成功することを確認する。
 IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒待ってから呼び直させる。
 
 ツールの呼び出しは、必要なスコープをトークンがすべて持つかを手元で判定し、持たなければ IdMagic を呼ばずに 403 と必要なスコープを返す（REQ-MCPGATEWAY-019）。
+
 割当の範囲を広げても、発行済みのトークンのスコープは広がらない。MCP クライアントにトークンを取り直させる。
 割当の縮小と取消は、通常の操作では接続先のトークンの有効期間まで遅れる。
+
 承認を求める操作では、IdMagic の承認の API が現在の割当と失効を確かめる。
 `require_approval`、`require_approval_when` または `downstream` を使う構成では、接続先に指定した機密クライアントの資格情報を設定する。
 通常の要求の監査ログでは `evaluation_request_id` が空になる。
@@ -282,6 +292,7 @@ IdMagic の署名鍵を入れ替えた直後に 401 が続くときは、30 秒�
 
 IdMagic 以外の OpenID の IdP が発行した JWT のアクセストークンを受け付けるときは、`idmagic` の代わりに `identity_provider` を書く（REQ-MCPGATEWAY-025）。
 割当はその IdP で行い、結果をスコープとしてトークンに載せる。
+
 人の承認、トークンの差し替え、上流 OAuth、Agent 単位の上限は使えず、書くと起動しない（REQ-MCPGATEWAY-026）。
 上流 OAuth を別の IdP で使うときは、[管理画面で上流を管理する](#管理画面で上流を管理する)構成にする。
 
@@ -370,7 +381,9 @@ upstreams:
 
 IdMagic のテナントでは、公開 URL を `resource` とする MCP サーバーを IdMagic に登録する。
 集約も、その公開 URL とスコープの和を持つ一つの MCP サーバーとして登録し、利用者とエージェントに割り当てる。
+
 管理者を表すクレームには `roles` を使える。ゲートウェイのログイン用のアプリケーションの[属性の公開](../modules/claim-mapping/features/issuance.md)で `roles` を ID トークンに載せ、`login.admin_claim` を `roles`、`login.admin_values` を管理者のロールにする。
+
 外部サービスの接続を使うなら、SSF のストリームの配送先と audience を `https://gateway.example.com/t/<テナント>/connections/security-events` にする。
 
 `private_networks` には、そのテナントの上流がある範囲だけを書く。
@@ -414,7 +427,7 @@ IdMagic の運用者が、この管理の構成を IdMagic の API とは別に�
 | --- | --- |
 | `mcp_gateway_requests_total` の `unavailable` と `upstream_failed` の割合 | IdMagic、DB、上流への経路の障害を見分ける |
 | `mcp_gateway_evaluation_duration_seconds` | 承認の API の遅れを見る |
-| ゲートウェイの DB の接続数と容量 | 版を確かめられない間は、すべての要求を拒否する |
+| ゲートウェイの DB の接続数と容量 | 設定のバージョンを確かめられない間は、すべての要求を拒否する |
 | 監査ログの `reasons` の `tenant_busy`、`too_many_requests`、`gateway_busy` | 上限に達したテナントか台を見つけ、上限か台数を見直す |
 
 テナントの追加と削除、IdP の変更は、設定ファイルを直して全台を再起動する。
@@ -487,7 +500,7 @@ DB には上流、規則、集約、コネクタ、暗号化した資格情報�
 | 結果が `upstream_failed` で 502 | 上流が止まっている、`upstream` の誤り | 上流を復旧する。ゲートウェイは再送しない |
 | MCP クライアントが保護リソースのメタデータを拒否する | 接続先の URI、設定の `resource`、MCP クライアントの接続 URL が末尾まで一致しない | 三つを同じ値に揃える。前段で経路を書き換えていないかも確かめる |
 | 管理の構成で、一つのテナントの呼び出しだけが 503 になる | 起動時の設定を変え、保存済みの設定が検証を通らなくなった。`gateway settings are unavailable` の行の `error` に理由が出る | 起動時の設定を戻すか、管理画面で理由の項目を直して保存する |
-| 管理の構成で、すべての呼び出しが 503 になる | DB へ届かない | DB を復旧する。版を確かめられない間は、古い規則で続けない |
+| 管理の構成で、すべての呼び出しが 503 になる | DB へ届かない | DB を復旧する。設定のバージョンを確かめられない間は、古い規則で続けない |
 | 管理画面で登録した上流だけが 502 になる | 上流のアドレスが公開されておらず、`private_networks` にもない | 上流の範囲をテナントの `private_networks` に足し、全台を再起動する |
 | 公開 URL へ 404 が返る | 前段がゲートウェイへ渡す経路が `resource` の経路と違う、`envoy_ext_authz` でクエリを付けた | 前段の転送の設定を直す |
 | ブラウザーのクライアントだけ 403 になる | `Origin` が `allowed_origins` にない | 値を足して再起動する |

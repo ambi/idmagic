@@ -13,8 +13,10 @@
 ## モデル
 
 `AuthorizationRequest`、`AuthorizationCodeRecord`、`PARRecord` のライフサイクルは、条件分岐ではなく宣言的な遷移表で表す。
+
 PKCE は public、クライアント認証が `none`、または FAPI 2.0 のクライアントで必須とし、そのほかの confidential クライアントでは `require_pkce` で定め、デフォルトは任意とする。
 PKCE を使う場合、`code_challenge_method` は `S256` だけを許す。
+
 認可コードは、PKCE の有無によらず一度だけ使える短命な値（60 秒以下）とする。
 `request_uri` は一度だけ使え、TTL は 600 秒以下とする。
 
@@ -292,7 +294,9 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 
 #### 認可とデバイスのライフサイクルを表す宣言的状態機械
 
-`AuthorizationRequest` とデバイスコードのライフサイクルは、`if` / `switch` のロジックへ分散させず、機能仕様の状態遷移の節が規定する宣言的な遷移表（状態、イベント、遷移）で表す。アダプター層を再生成しても、クライアントに許可する遷移の集合が暗黙にずれないようにするためである。リフレッシュトークンファミリーは意図的に対象外とする。その状態空間は実質的に `{active, revoked, rotated}` だけであり、遷移の適否より親子関係のローテーショングラフが重要なため、レコードのフィールドと失効規則で表す（[トークンの設計](token.md#実現方式)のリフレッシュトークンのローテーションを参照）。`authorization/usecase` と `device/usecase` は遷移ロジックを再実装せず、これらの表を直接使う。
+`AuthorizationRequest` とデバイスコードのライフサイクルは、`if` / `switch` のロジックへ分散させず、機能仕様の状態遷移の節が規定する宣言的な遷移表（状態、イベント、遷移）で表す。アダプター層を再生成しても、クライアントに許可する遷移の集合が暗黙にずれないようにするためである。
+
+リフレッシュトークンファミリーは意図的に対象外とする。その状態空間は実質的に `{active, revoked, rotated}` だけであり、遷移の適否より親子関係のローテーショングラフが重要なため、レコードのフィールドと失効規則で表す（[トークンの設計](token.md#実現方式)のリフレッシュトークンのローテーションを参照）。`authorization/usecase` と `device/usecase` は遷移ロジックを再実装せず、これらの表を直接使う。
 
 ### セキュリティ
 
@@ -301,8 +305,14 @@ PAR で発行した `request_uri` のライフサイクル。`/authorize` から
 PKCE は public と FAPI 2.0 のクライアントでは設定によらず必須とし、そのほかの confidential クライアントでは `require_pkce` のデフォルトを false とする。
 PKCE 非対応の confidential クライアントとの互換性を保ち、必要な連携では管理者が必須にできるようにするためである。
 任意のクライアントも PKCE を利用でき、利用した認可コードの交換では verifier の照合を省かない。
+
 `code_challenge_method` は `S256` だけを許可し、認可要求から verifier を復元できる `plain` は拒否する。
 PKCE を省く confidential OIDC クライアントには、RFC 9700 の 4.5.3.2 節に従った nonce 検証などのコード注入対策が必要である。
+
 認可コードは PKCE の有無にかかわらず、一度だけ使用できる 60 秒以下の値とする。
 
-Pushed Authorization Requests（`/par`）により、クライアントは認証済みのバックチャネルで認可パラメーターを送り、`request_uri` を介して `/authorize` から参照できる。これにより、`/authorize` における URL の改ざん、オープンリダイレクトの悪用、未認証リクエストの偽造を防ぐ。FAPI 2.0 クライアント（`require_pushed_authorization_requests`）には PAR を必須とし、それ以外のクライアントはどちらの経路も利用できる。`request_uri` は一度だけ使用でき、TTL は 600 秒以下とする。`/authorize` が `request_uri` を解決した後は、攻撃者が正当なプッシュ済みリクエストへパラメーターを追加できないよう、同じリクエストに追加されたクエリパラメーターを無視し、送信済みの値を優先する（RFC 9126 §4）。
+Pushed Authorization Requests（`/par`）により、クライアントは認証済みのバックチャネルで認可パラメーターを送り、`request_uri` を介して `/authorize` から参照できる。これにより、`/authorize` における URL の改ざん、オープンリダイレクトの悪用、未認証リクエストの偽造を防ぐ。
+
+FAPI 2.0 クライアント（`require_pushed_authorization_requests`）には PAR を必須とし、それ以外のクライアントはどちらの経路も利用できる。`request_uri` は一度だけ使用でき、TTL は 600 秒以下とする。
+
+`/authorize` が `request_uri` を解決した後は、攻撃者が正当なプッシュ済みリクエストへパラメーターを追加できないよう、同じリクエストに追加されたクエリパラメーターを無視し、送信済みの値を優先する（RFC 9126 §4）。

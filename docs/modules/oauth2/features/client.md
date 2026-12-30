@@ -15,6 +15,7 @@
 `token_endpoint_auth_method` は、`private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 7 種類に対応する。
 `spiffe_jwt` と `federated_jwt` は Agent に束縛したクライアントだけが認証に使える（REQ-OAUTH2-089、REQ-OAUTH2-108）。
 `client_secret_jwt` は意図的に除く。
+
 クライアント認証が `none` のクライアントは、`client_type` の申告によらず、PKCE の必須判定で公開クライアントとして扱う（REQ-OAUTH2-005）。
 
 - **判断**：`client_secret_jwt` を除く理由は、[クライアントの認証から client_secret_jwt を除く](../decisions.md#クライアントの認証から-client_secret_jwt-を除く)。
@@ -230,13 +231,16 @@
 
 RFC 7591 の Dynamic Client Registration に加え、パスを持つ `https` URL 形式の `client_id` は、クライアントがホストする Client ID Metadata Document からその場で解決する。
 管理者が許可した URL は、`client_id` を URL とする `oauth2_clients` の行として保存する。
+
 行が持つのは、管理者が決めるスコープの上限、アプリケーションとの関連付け、メタデータを文書から得る印だけであり、文書の内容は保存しない。
 `client_id` を URL にできるよう、`oauth2_clients.client_id` と、それを参照する同意、リフレッシュトークン、セッションの関連付けなどの列は TEXT である。
+
 外部キーを保つので、同意、リフレッシュトークン、アプリケーションの削除、クォータは、登録したクライアントと同じ経路を通る。
 
 統合点は、クライアントの Repository を包み、ID による取得だけを上書きする Decorator である。
 印のない行は取得せずに返す。
 印のある行は、文書を取得して 5 分間キャッシュし、他の処理経路と同じ `OAuth2Client` の形へ変換したうえで、行のスコープとアプリケーションの関連付けを重ねる。
+
 行のない URL は取得せず、未知の `client_id` として扱う。
 これにより、`redirect_uri` の照合、同意画面の描画、PKCE、スコープの処理、アプリケーションの割り当ての関門に CIMD 固有の分岐は不要になる。
 保存、削除、一覧、資格情報の一覧は変更せず委譲する。
@@ -245,18 +249,23 @@ RFC 7591 の Dynamic Client Registration に加え、パスを持つ `https` URL
 取得には、`jwks_uri` からの鍵の解決と同じ SSRF 対策済みの共有ダイヤラーを使う。
 HTTPS のみ、DNS 解決後にパブリック IP だけを許可、検証済み IP への直接接続、タイムアウトとレスポンスボディサイズの上限を強制する。
 運用者が転送プロキシを設定したときの扱いは [REQ-SYSTEM-038](../../system/features/startup-configuration.md#req-system-038-外向きの-http-通信は運用者の転送プロキシを検査済みの宛先に限って使う) が定める。
+
 CIMD の取得はリダイレクトを追従せず、3xx を 200 以外の応答として拒否する（CIMD02-NO-REDIRECT）。
 リダイレクトの方針は取得器の側で設定し、`jwks_uri` など共通パッケージのほかの用途は変えない。
+
 プロキシは検査済みの接続経路の外で最終送信先を解決して接続し、トランスポート層の SSRF 境界を迂回し得るため、プロキシ経路でも接続の前に宛先を検査する。
 共通パッケージでは 2 つの取得処理を別々に実装せず、1 つの堅牢化した実装の背後に置く。
 
 認証方式省略または `none` は公開クライアントとし、文書の鍵情報は認証に使わない。
 `private_key_jwt` は公開鍵だけの `jwks` または HTTPS の `jwks_uri` のいずれか一方を持つ文書から confidential クライアントへ変換する。
 インライン鍵は P-256 または 2048 ビット以上の RSA の公開鍵を検証する。
+
 認可コードと refresh だけを許し、`require_pkce=true` を保持するので、分類が confidential に変わっても PKCE が不要にならない。
+
 文書の `client_id` フィールドは取得元 URL と完全に一致しなければならない。
 共有シークレットや秘密鍵を公開している文書は、信頼モデルが壊れている印として解決しない（CIMD02-CREDENTIAL-MATERIAL）。
 解決したクライアントの `scope` は、文書の自己申告ではなく、管理者が許可したときに指定した値とする（REQ-OAUTH2-118）。
+
 許可した URL は、`Application` か Agent に結び付いている間だけ解決するので、認可エンドポイントの割当の関門と、発行済みのトークンの使用時の確認（REQ-OAUTH2-116）が、登録したクライアントと同じく働く。
 
 #### 文書から鍵を得る秘密鍵クライアントの接続例
@@ -278,6 +287,7 @@ CIMD の取得はリダイレクトを追従せず、3xx を 200 以外の応答
 管理者は、この URL と `openid profile offline_access` のようなスコープの上限を指定して、OIDC のアプリケーションを作る。
 クライアントは、この URL を `client_id` とし、S256 の PKCE を付けて本人にログインと同意を求める。
 コード交換、refresh、失効では、このクライアントの鍵で署名した毎回異なる `jti` の assertion を提示する。
+
 refresh token の発行条件は REQ-OAUTH2-021 に従い、文書だけで本人の付与や Agent の束縛を作らない。
 これは汎用 CIMD の接続例であり、企業の発見や付与の意味まで含む Poppy の適合例ではない。
 
@@ -285,6 +295,12 @@ refresh token の発行条件は REQ-OAUTH2-021 に従い、文書だけで本�
 
 #### クライアント認証
 
-`token_endpoint_auth_method` は `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 7 種類に対応する。FAPI 級の非対称認証から従来の共有シークレット方式までを覆い、新しいクライアントを最も強い選択肢へ誘導しながら、既存環境の移行を継続できるようにする。`client_secret_jwt`（HMAC）は意図的に実装しない。`private_key_jwt` を利用できる場合、対称鍵による代替は能力を増やさずリスクだけを増やすためである。クライアント認証の失敗では `client_id` の登録有無を明かさず、常に `401 invalid_client` を返す。未登録の `client_id` にも同程度の検証コストを課し、タイミングオラクルを避ける。
+`token_endpoint_auth_method` は `private_key_jwt`、`tls_client_auth`、`spiffe_jwt`、`federated_jwt`、`none`、`client_secret_post`、`client_secret_basic` の 7 種類に対応する。FAPI 級の非対称認証から従来の共有シークレット方式までを覆い、新しいクライアントを最も強い選択肢へ誘導しながら、既存環境の移行を継続できるようにする。
 
-`handlers_http` の `private_key_jwt` 検証は固定した規則の集合に従い、Discovery Metadata での広告とサーバーの実際の検査を一致させる。署名アルゴリズムは `PS256`、`ES256`、`PS384` を許可し（`none` と HMAC は不可）、`iss == sub == client_id`、このサーバーの発行者またはエンドポイント URL に一致する `audience`、クライアントが登録したインラインの `jwks` または `jwks_uri` から解決した署名鍵、上限付きのアサーション有効期間、`jti` の一度限りの利用を検査する。`jti` は DPoP と TTL および監査上の意味が異なるため、DPoP のリプレイストアとは別のストアに置く。同じリクエストで `client_assertion` と Basic 認証またはシークレット認証を組み合わせた場合は、RFC 6749 §2.3 に従い `invalid_request` として拒否する。
+`client_secret_jwt`（HMAC）は意図的に実装しない。`private_key_jwt` を利用できる場合、対称鍵による代替は能力を増やさずリスクだけを増やすためである。
+
+クライアント認証の失敗では `client_id` の登録有無を明かさず、常に `401 invalid_client` を返す。未登録の `client_id` にも同程度の検証コストを課し、タイミングオラクルを避ける。
+
+`handlers_http` の `private_key_jwt` 検証は固定した規則の集合に従い、Discovery Metadata での広告とサーバーの実際の検査を一致させる。署名アルゴリズムは `PS256`、`ES256`、`PS384` を許可し（`none` と HMAC は不可）、`iss == sub == client_id`、このサーバーの発行者またはエンドポイント URL に一致する `audience`、クライアントが登録したインラインの `jwks` または `jwks_uri` から解決した署名鍵、上限付きのアサーション有効期間、`jti` の一度限りの利用を検査する。
+
+`jti` は DPoP と TTL および監査上の意味が異なるため、DPoP のリプレイストアとは別のストアに置く。同じリクエストで `client_assertion` と Basic 認証またはシークレット認証を組み合わせた場合は、RFC 6749 §2.3 に従い `invalid_request` として拒否する。

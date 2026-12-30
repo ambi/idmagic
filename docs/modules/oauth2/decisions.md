@@ -329,6 +329,7 @@ IdMagic はテナントごとに発行者が分かれるので、どちらの役
 
 発行は Token Exchange の `requested_token_type` で別のユースケースへ分け、償還は `jwt-bearer` と `jwt-dpop` のグラントとして新設する。
 許可は OAuth2 が所有し、Application は割り当ての関門としてだけ関わる。
+
 受け入れ側の信頼は、SSO に使う `IdentityProviderConnection` と `FederatedIdentity` の上に置く。
 `actor_token` と `act` は draft が処理を定めないので、両ホップで拒否する。
 
@@ -429,6 +430,7 @@ POST を使う RP から SSO の報告があるか、POST でセッションの�
 
 RFC 6749 §4.1.2 は、認可コードの再利用を拒否すること（MUST）に加え、そのコードから発行したトークンを可能なら失効させること（SHOULD）を求める。
 OAuth 2.1 の草案 §7.5.3 は、`code_verifier` やクライアント認証が不正な再提示では失効させないこと（SHOULD NOT）を加えている。
+
 アクセストークンは付与の ID を持たない JWT なので、失効させるには、そのコードで発行したアクセストークンを別に記録しなければならない。
 使用済みのコードの記録をアクセストークンの寿命のあいだ残せば、使い終えたコードの保持が延びる。
 
@@ -467,7 +469,9 @@ OAuth 2.1 の草案 §7.5.3 は、`code_verifier` やクライアント認証が
 ネイティブアプリと CLI は、OS から得た一時的なポートで待ち受けて認可の応答を受ける。
 RFC 8252 §7.3 は、ループバックの IP の値ならポートの違いを許すよう認可サーバーに求める。§8.3 は、名前解決に依存する `localhost` の使用を勧めない（NOT RECOMMENDED）。
 IdMagic はこれに従い、ポートの例外を字句 `127.0.0.1` と `[::1]` に限っていた。
+
 一方、MCP のクライアントは `localhost` を使う。[MCP の認可仕様](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)の例は `http://localhost:3000/callback` であり、[Claude Code](https://code.claude.com/docs/en/mcp.md) は `http://localhost:<port>/callback` を使う。Claude Code では、`127.0.0.1` に変えた版（2.1.229）が、完全一致で照合する認可サーバーとの互換性を壊したため差し戻された（2.1.231）。いずれも 2026-12-16 に確認した。
+
 例外がなければ、利用者はクライアントの待ち受けのポートを固定し、そのポートをアプリケーションに登録しなければならない。
 
 ### 決定

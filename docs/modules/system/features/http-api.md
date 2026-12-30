@@ -126,12 +126,15 @@ HTTP の共有ライブラリが Problem Details とエラーの書き出し、�
 - **判断**：結果が不明な操作の再実行は二重発行を起こし得るため、保持期間内は拒否する。応答を失ったシークレットの自動回復は提供しない。保持期間を過ぎたキーの再利用に重複排除の保証はない。
 
 同じ要求かどうかは、HTTP メソッド、テナントの接頭辞を除いた具体的なパス、クエリ、Content-Type とボディから判定する。
+
 JSON は文字列の外の空白だけを除き、プロパティと配列の順序、数値と文字列の表記は保つ。
 プロパティの順序を含め、空白以外を変えたボディは異なる要求として扱う。
 CSV はバイト列を比較する。
+
 再生するヘッダーは Content-Type、Cache-Control、Content-Disposition、Location、Retry-After とする。
 相関 ID、Cookie とセキュリティヘッダーは保存した値で上書きしない。
 Problem Details の `instance` は再送の相関 ID に合わせる。
+
 キー付き要求の読み込みは JSON を 64 KiB、CSV を 64 MiB までとし、超過した要求は 400 `invalid_request` で拒否する。
 
 この契約のヘッダー形式と重複要求の分類は [IETF draft-09](https://datatracker.ietf.org/doc/html/draft-ietf-httpapi-idempotency-key-header-09) に基づく。

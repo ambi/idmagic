@@ -78,7 +78,7 @@ func TestVerifierAcceptsBoundTicketAndRejectsInvalidCredentials(t *testing.T) {
 	}
 }
 
-// THREAT-083: 異なるサービス名、証明書と時刻のチケットを、暗号化された実物の入力で拒否する。
+// THREAT-161: 異なるサービス名、証明書と時刻のチケットを、暗号化された実物の入力で拒否する。
 //
 //spec:covers REQ-AUTHENTICATION-042: SPN、TLS の終端と 5 分の許容時刻差を独立に検証する。
 func TestVerifierRejectsWrongSPNBindingAndClock(t *testing.T) {

@@ -19,6 +19,7 @@
 
 SOAP、WS-Security、WS-Addressing、SAML の署名は相互に関係する。
 対応するバインディングを増やすほど、再送や XML 署名の包み替えへの攻撃面が広がる。
+
 能動的な WS-Trust を使うのは、主に Microsoft 365 型のリッチクライアントである。
 Microsoft Entra hybrid join の端末は、コンピューターアカウントの Kerberos で `windowstransport` を呼ぶ。
 Microsoft は `windowstransport` を社内向けの入口にだけ置き、社外へ公開してはならないと求める（[Microsoft Entra hybrid join の計画](https://learn.microsoft.com/en-us/entra/identity/devices/hybrid-join-plan)）。
@@ -39,7 +40,9 @@ Microsoft は `windowstransport` を社内向けの入口にだけ置き、社�
 
 リッチクライアントのサインインに要る経路だけを、フェイルクローズで検証すれば足りる。
 その代わり、WS-Trust の Kerberos による統合認証と、フェデレーションによる Hybrid Join の即時の登録は使えない。
+
 Hybrid Join の端末は、即時の登録に失敗した後、Entra Connect がコンピューターを同期すると登録を終える（Windows 10 1803 以降。[Configure Microsoft Entra hybrid join](https://learn.microsoft.com/en-us/entra/identity/devices/how-to-hybrid-join) の Federation caveats）。
+
 社内に置く入口を IdMagic が持つようになるか、Microsoft が `windowstransport` を社外に置くことを認めた場合に見直す。
 
 ### 関連する要件
@@ -102,7 +105,9 @@ Entra のドメインフェデレーションは、汎用の RP の設定では�
 
 管理者は、ドメイン、IssuerUri、sourceAnchor の属性を指定するだけで、Entra との信頼関係を作れる。
 Entra はどのドメインとテナントでも同じ realm を送るので、定型設定は Microsoft Entra ID の Application ごとの RP に一つの Entra のテナントの複数のドメインを持ち、要求を受けたアプリのエンドポイントで RP を、利用者の UPN のドメインで発行者の IssuerUri を選ぶ。
+
 sourceAnchor の属性を、重ならず本人が書き換えられない属性に限り、設定の時点でフェデレーションするドメインの利用者の欠けた値と使えない値を拒否できる。
+
 その代わり、Entra が求めるクレームが変わったら、定型設定のコードを変える。
 Entra 以外にも定型設定が要る RP が増えた場合に、定型設定の一般化を検討する。
 
@@ -118,6 +123,7 @@ Entra 以外にも定型設定が要る RP が増えた場合に、定型設定�
 
 Entra のドメインフェデレーションは、`preferredAuthenticationProtocol` に `wsFed` と `saml` を受け付ける。
 Microsoft の [SAML 2.0 IdP の文書](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-fed-saml-idp)によれば、SAML 2.0 の構成で使えるのは Web のクライアントと、ECP の拡張を置いた基本認証のメールクライアントだけである。
+
 Exchange Online の基本認証は廃止済みで、WS-Trust の能動的な要求は SAML 2.0 の構成では使われない。
 同じ文書は、Assertion の署名に `rsa-sha1` と `sha1` だけを求める。
 
@@ -198,8 +204,10 @@ IdMagic は Graph のクライアントを持たず、Entra の状態を自分�
 
 管理者は Entra を戻した後、画面で解除を押すだけでよい。
 探索はサインインの画面が実際に使う送り先なので、Graph の構成の値より直接に「まだ IdMagic へ送るか」に答える。
+
 その代わり、Microsoft の公式の文書にないエンドポイントに依存する。
 `Unknown` やほかの値、失敗は解除の根拠にせず、観測記録へ戻るので、応答が変わっても解除を許す方向に倒れない。
+
 探索が使えなくなった場合か、IdMagic が Graph のクライアントを持った場合に、根拠を Graph の読み取りへ移すことを検討する。
 
 ### 関連する要件

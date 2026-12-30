@@ -80,12 +80,15 @@ URL、本文、クエリ文字列で与えられた `sub` や `tenant_id` を信
 
 ステップアップ認証を求める操作は、TypeSpec の 401 の応答に `InsufficientUserAuthenticationError` を、403 の応答に `StepUpRequiredError` を宣言する。
 拒否の応答は共有の HTTP 支援の一つの関数が書き、要求が Authorization の資格情報を持つかで RFC 9470 の 401 と Cookie の 403 を選ぶ。
+
 ログインの直後のセッションとトークンもステップアップ認証済みであり、Google や Okta で利用者が慣れている再認証の形と一致する。
 
 ポータルは `insufficient_user_authentication` の 401 を、トークンの失効を表す `invalid_token` の 401 と区別する。
 確認を表示し、利用者が押したボタンで、応答が示した `max_age` と `acr_values` を付けた `/authorize` をポップアップに開く。
+
 ポップアップの `/callback` は `state` と `code` を同じオリジンの `postMessage` で元の画面へ返し、元の画面がコードを交換して元の要求を一回だけ送り直す。
 ポップアップを開けない場合は画面全体で再認可し、入力は引き継がない。
+
 Cookie の要求のための `POST /api/account/v1/step-up/complete` と `step_up_at` の記録は残す。
 
 認証の新しさは `LoginSession` のレコード自体に `step_up_at` として保存するので、Cookie とともに別の端末へ引き継がれることはない。

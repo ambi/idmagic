@@ -10,8 +10,10 @@ OIDC のクライアント、SAML の SP、WS-Fed の RP は、Application に�
 [SignInPolicy](../sign-in-policy/README.md) が条件を管理し、各プロトコルは発行前の関門を通して Application の割り当てを確認する。
 
 割り当てとサインインポリシーは、ポータルでの表示とフェデレーションの可否をフェイルクローズで制御する。
+
 Application は、プロトコル設定を中身に依存しないキーで参照する。
 公開する `usecases` は、状態の更新、検証とイベントを所有し、ApplicationCatalog が同じ入力型と操作を直接利用する。
+
 プロトコル設定の管理の依存は ApplicationCatalog に置き、アクセス判定の側へ持ち込まない。
 サインインの評価と保存は SignInPolicy の公開契約を使い、認証方式と保存表現の解釈は Authentication に閉じる。
 

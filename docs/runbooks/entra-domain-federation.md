@@ -24,10 +24,13 @@ IdMagic は Entra へ書き込まず、Graph の資格情報も保存しない�
 管理画面の「アプリケーション」の追加で「Microsoft Entra ID」を選び、Entra のテナント ID を入力して登録する。
 Entra のテナントごとにアプリを一つ登録する。
 同じテナント ID のアプリがすでにあれば登録は拒否されるので、そのアプリにドメインを追加する。
+
 登録したアプリの割り当てで、利用を許可するユーザーとグループを割り当てる。
 ドメインを Entra に適用した後は、割り当てられた利用者だけが、Microsoft 365 などの Entra へのサインインを許可される。
 割り当てがない間、アプリの詳細とドメインの詳細は、適用すると全員がサインインできなくなることを警告する。
+
 WS-Trust のパスワード認証でポリシーが追加の認証を要求すると、IdMagic はトークンを発行しない。
+
 登録したアプリの編集画面では、割り当て、ポリシー、ポータルに表示するアイコンを変更できる。
 運用済みの連携を切り替える場合は、現在利用しているユーザーを割り当てに含める。
 
@@ -36,10 +39,12 @@ WS-Trust のパスワード認証でポリシーが追加の認証を要求す�
 先に[ImmutableID を同期側と合わせる](#immutableid-を同期側と合わせる)を実施する。
 登録したアプリの詳細の「Microsoft Entra ID の連携」で「ドメインを追加」を開き、検証済みドメインを入力して保存する。
 スクリプトはアプリの Entra のテナントへ接続し、確認ファイルの照合でもこのテナント ID と比べる。
+
 通常は組み込みの保存先 `on_premises_immutable_id` を使うため、属性名の入力は要らない。
 既存の別属性を使う構成は、その保存先が読み取り専用で表示され、編集や別ドメインの追加でも保持される。
 変更するときだけ「ImmutableID の詳細設定」を開く。
 この欄に入れるのは IdMagic の属性名であり、AD の属性名でもユーザーごとの識別子の値でもない。
+
 保存するとドメインの詳細へ移る。
 詳細の状態は「未確認」であり、この時点では Entra は何も変わっていない。
 取り込み元の User のうち UPN がどのドメインにも属さない人数が表示されたら、取り込みの対応付けを先に確かめる。
@@ -74,6 +79,7 @@ Disconnect-MgGraph
 
 通常の `Get-MgUser` は一部のプロパティだけを返すため、`-Property` を指定する（[Get-MgUser の資料](https://learn.microsoft.com/en-us/powershell/module/microsoft.graph.users/get-mguser?view=graph-powershell-1.0)）。
 GUID の生バイトを一度だけ Base64 にした文字列を比較し、GUID の表示文字列、その文字列の Base64、Base64 の二重変換を使わない。
+
 Connector は AD のバイト列を Base64 にし、WsFederation は保存した値をそのまま発行する。
 比較に使ったユーザーの値をドメイン設定の観測文書に混ぜず、公開の試験結果や監査ログへ貼り付けない。
 
@@ -128,14 +134,18 @@ IdMagic は Microsoft Entra hybrid join の即時の登録（`windowstransport`�
 
 一つのドメインをフェデレーションから外すときに使う。
 ほかのドメインのサインインは続く。
+
 IdMagic 側だけを先に外すと、Entra はそのドメインの利用者を IdMagic へ送り続け、IdMagic は発行を拒否するので、そのドメインの全員がサインインできなくなる。
 そのため、Entra 側を先に切り戻してから IdMagic 側を外す。
 解除のとき、IdMagic は Microsoft のレルム探索に問い合わせ、Entra がまだそのドメインを IdMagic へ送っていれば解除しない。
+
 汎用の RP の削除は、Microsoft Entra ID のアプリの連携を変えない。
 
 1. Entra を切り戻す。次のどちらかを行う。
    - Managed に戻す：パスワードハッシュ同期かパススルー認証を先に準備し、クラウドでサインインできる管理者を確保する（[Microsoft の移行の手順](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/migrate-from-federation-to-cloud-authentication)）。ドメインの詳細の「Managed に切り替えるコマンド」を実行する。変換には最大 60 分かかる。
-   - 以前の IdP に戻す：IdMagic を適用する前に「変更前の構成を保存」で書き出したファイルがあるときだけ選べる。IdMagic を適用した後に保存したファイルは IdMagic の値を持つので使えない。「1. 接続」の後、保存したファイルの `IssuerUri`、`PassiveSignInUri`、`ActiveSignInUri`、`MetadataExchangeUri`、`SignOutUri`、`SigningCertificate`、`PreferredAuthenticationProtocol`、`FederatedIdpMfaBehavior` の値で `Update-MgDomainFederationConfiguration -DomainId <ドメイン> -InternalDomainFederationId <現在の構成の Id>` を実行する。
+   - 以前の IdP に戻す：IdMagic を適用する前に「変更前の構成を保存」で書き出したファイルがあるときだけ選べる。IdMagic を適用した後に保存したファイルは IdMagic の値を持つので使えない。
+
+      「1. 接続」の後、保存したファイルの `IssuerUri`、`PassiveSignInUri`、`ActiveSignInUri`、`MetadataExchangeUri`、`SignOutUri`、`SigningCertificate`、`PreferredAuthenticationProtocol`、`FederatedIdpMfaBehavior` の値で `Update-MgDomainFederationConfiguration -DomainId <ドメイン> -InternalDomainFederationId <現在の構成の Id>` を実行する。
 2. 詳細の「ドメインのフェデレーションの解除」で「ドメインを解除」を押し、確認の画面で残るドメインを確かめて確定する。
 3. 切り戻し先でサインインできることと、残るドメインでサインインできることを、それぞれ確かめる。
 

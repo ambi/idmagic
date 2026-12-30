@@ -52,14 +52,19 @@ sync:
 
 StartTLS を使う場合は、`url` を `ldap://dc1.corp.example.com:389` にし、`start_tls: true` を足す。
 平文の LDAP で bind する設定は起動時に拒否される。
+
 `base_dns` には同期する OU を並べる。互いに含み合う OU は拒否されるので、親の OU だけを書く。
+
 `group_filter` は、取り込むグループを選ぶ LDAP フィルターである。省くとグループを読まない。
 グループは `base_dns` の配下から探すので、グループの OU も `base_dns` に含める。
 OpenLDAP では `(objectClass=groupOfNames)` のように書く。
+
 IdMagic の Group の名前は `cn` になり、直接のメンバーのうち取り込んだ User だけが所属になる。
 入れ子のグループのメンバー、取り込んでいない User、コンピューターは所属にならない。
+
 取り込んだ Group は上流の管理になり、同期のたびに、この Connector の User の所属をディレクトリに合わせる。
 管理画面で足した、この Connector の User の所属は、次にそのグループが同期に現れたときに外れる。
+
 IdMagic へ HTTP プロキシを通して出る場合は、`idmagic:` の下に `proxy_url: http://proxy.corp.example.com:8080` を足す。LDAP への接続はプロキシを通らない。
 
 5. IdMagic に送る前に、設定の確認のコマンドで LDAP の読み取りを確かめる。IdMagic へは何も送らず、登録も要らない。
@@ -164,9 +169,12 @@ ldap:
 
 `objectGUID` の構成も明示する場合は、同じキーの値を `objectGUID` にする。
 どちらも AD の生バイトを Connector が Base64 にするので、表示用の GUID 文字列や Base64 済みの文字列を AD に代入しない。
+
 対応付けの変更後は `check` で対象人数を確認し、Connector を再起動して、次の完全な再同期（`sync.full_interval`）の完了を待つ。
+
 急ぐ場合は Connector を止め、`state_dir` 内の `cursor.json` だけを削除して起動する。
 `enrollment.json` と `connector-key.pem` は残す。
+
 完全な再同期は検索範囲に現れないユーザーを無効にするので、先に範囲を確認する。
 その後、[Graph の実値との比較](entra-domain-federation.md#immutableid-を同期側と合わせる)まで行う。
 
@@ -201,8 +209,10 @@ ldap:
 
 `ldap.transforms` には `preferred_username`、`name`、`given_name`、`family_name`、`email`、`employee_number`、`department` の規則を指定できる。
 それぞれ `ldap.attributes` で上書きした LDAP 属性か、方言のデフォルトの属性から取得した値に置換を適用する。
+
 Group の名前にも同じ形式で `ldap.group_transforms.name` を指定できる。
 Group の名前の取得元は `ldap.group_attributes.name` で指定し、省略時は `cn` を使う。
+
 `pattern` は [Go の正規表現の構文](https://pkg.go.dev/regexp/syntax)で指定する。
 値の中で一致する箇所をすべて置換し、一致しない値はそのまま使う。
 `replacement` にはキャプチャの参照（`${1}`、`${name}`）や空文字列を指定できる。

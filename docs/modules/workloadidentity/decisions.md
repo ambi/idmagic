@@ -67,8 +67,10 @@ X.509-SVID による mTLS など、JWT 以外のアテステーションが要�
 WAG の対応付けでは、一つの主体を値の完全一致で指す個別の対応付けだけを、条件より優先する（[WAG の外部主体を、登録済みの Agent に対応付ける](#adr-workloadidentity-005)）。
 条件どうしの重なりは、この判断と同じく拒否する。
 個別の対応付けは一つの主体を名指すので、対応先が変わる主体を、管理者が登録の時点で分かる。
+
 その代わり、管理者はパターンが重ならないように関連付けを書く必要がある。
 管理画面は主体の例による試行と近似による重なりの警告を返し、重なりを一般的に判定して登録を拒否する規則は設けない。
+
 重なりを登録の時点で検出して拒否できるようになった場合に見直す。
 
 ### 関連する要件
@@ -84,6 +86,7 @@ WAG の対応付けでは、一つの主体を値の完全一致で指す個別�
 [JWT-SVID 仕様](https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md)は、`sub` が SPIFFE ID であることを求め、`iss` を定めない。
 参照実装の go-spiffe は、`sub` のトラストドメインで検証に使うバンドルを選び、`kid` のないトークンを拒否し、`iss` を確かめない。
 `kid` は仕様の JOSE ヘッダーの節では任意だが、バンドルの各鍵には `kid` が必須であり、`kid` で鍵を一つに決められる。
+
 一方、Kubernetes の投影 ServiceAccount トークンなど OIDC 互換の JWT の `sub` は SPIFFE ID ではない。
 SPIRE は `jwt_issuer` を設定しない限り `iss` を入れないため、`iss` だけで信頼設定を探すと、デフォルトの SPIRE の JWT-SVID を検証できない。
 
@@ -123,6 +126,7 @@ X.509-SVID を受け付ける場合に、種別とトラストドメインの扱
 [SPIFFE Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md) のバンドルは JWKS であり、鍵ごとに `use` が `x509-svid`、`jwt-svid`、`wit-svid` のいずれかである。
 `use` がないか未知の値の鍵は無視しなければならない（4.2.2 節）。
 `spiffe_refresh_hint` は秒単位の推奨の再取得の間隔で、ないときは 5 分程度を使う（4.1.2、6.1 節）。
+
 [SPIFFE Federation](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Federation.md) は、Bundle Endpoint のクライアントに `https_web` と `https_spiffe` の両方への対応を求める（5.2 節）。
 
 一方、Entra ID は SPIRE の OIDC Discovery Provider の JWKS で JWT-SVID を検証し、鍵に `use: sig` を求める（SPIRE の `set_key_use`）。
@@ -140,6 +144,7 @@ X.509-SVID を受け付ける場合に、種別とトラストドメインの扱
 
 `spiffe` の信頼設定では、取得した JWKS に `use` が `x509-svid`、`jwt-svid`、`wit-svid` のいずれかの鍵があれば SPIFFE バンドルとして読み、`jwt-svid` の鍵だけを使う。
 なければ通常の JWKS として読み、`use` が `sig` か省略の鍵だけを使う。
+
 `jwks_uri` の取得結果は 5 分を上限に再利用し、SPIFFE バンドルの `spiffe_refresh_hint` が短ければ、30 秒を下限としてその秒数まで縮める。
 Bundle Endpoint は Web PKI で検証する `https_web` だけに対応する。
 
@@ -156,8 +161,10 @@ Bundle Endpoint は Web PKI で検証する `https_web` だけに対応する。
 
 SPIFFE バンドルの `x509-svid` の鍵で署名したトークンを受け付けない。
 OIDC Discovery Provider の JWKS も、`spiffe` の信頼設定でそのまま使える。
+
 SPIFFE バンドルに `use` のない鍵を混ぜた取得元では、その鍵を使えない。
 取得元の文書の形式で読み方を選ぶが、取得元は管理者が登録したものであり、ワークロードが提示するトークンでは選べない。
+
 `https_spiffe` の Bundle Endpoint だけを公開する利用者の要求が生じたら、対応を見直す。
 `kid` の不一致で取得し直す仕組みを足すなら、ヒントを 5 分より長く使うことを見直す。
 

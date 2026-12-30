@@ -22,8 +22,10 @@
 ### 背景
 
 Kerberos のサービスチケットはサービス鍵で検証できるが、検証した principal と内部 User の同一性は別の信頼判断である。
+
 Okta の Agentless Desktop SSO はクラウドで Kerberos を検証する一方、製品の前提として AD の統合と delegated authentication を求め、Classic Engine の JIT では AD Agent に UPN を照会する。
 「agentless」をディレクトリーへの照会も不要という意味では使わない。
+
 出典は [Okta の前提条件](https://help.okta.com/en-us/content/topics/directory/ad-dsso-prerequisites.htm)と [DSSO と JIT](https://help.okta.com/en-us/Content/Topics/Directory/ad-dsso-about-jit.htm)（2026-10-24 参照）である。
 
 ### 決定
@@ -36,6 +38,7 @@ keytab の利用には [Keycloak の Kerberos 構成](https://www.keycloak.org/d
 AD の同期を利用する場合は、検証済みチケットの PAC の利用者 SID と、指定した Connector から取り込んだ `objectSid` を照合する。
 [Microsoft Entra Seamless SSO](https://learn.microsoft.com/en-us/entra/identity/hybrid/connect/how-to-connect-sso) もチケット内の SID で同期済み利用者を検索する。
 [Keycloak の LDAP ストレージ](https://github.com/keycloak/keycloak/blob/main/federation/ldap/src/main/java/org/keycloak/storage/ldap/LDAPStorageProvider.java) は principal 属性と LDAP UUID を確認し、Okta は AD Agent で UPN を検索する（2026-12-21 参照）。
+
 IdMagic は非同期取り込みのため、名前の再利用による誤った対応付けを防ぐ SID を採用する。
 対応は Sourcing が所有し、Authentication の利用者検索に組み立て地点から渡す。
 

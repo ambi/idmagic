@@ -6,20 +6,20 @@
 
 API プロセスは、実行中の要求数が優先度クラスごとの上限を超えると、そのクラスのリクエストを 503 で拒否する。拒否はハンドラーの手前で起きるので、拒否された要求は状態を一切変えていない。
 
-**どの経路がどのクラスに属するかは [経路の優先度リファレンス](../operations/route-priority.md) を引く。** 「この操作はなぜ 503 になったのか」「この操作は次にどのステージで落ちるのか」はそこで直接引ける。分類はコードに 1 箇所あり、この生成物はそこから導かれるので、実装を読んで前方一致の優先順位を解く必要はない。
+**どの経路がどのクラスに属し、次にどのステージで落ちるかは [経路の優先度リファレンス](../operations/route-priority.md) で調べる。**
 
 | アラート | 意味 |
 | --- | --- |
 | `ApiAdmissionShedding` | `management` または `management_bulk` を捨てている。設計どおりの縮退であり、対話的な認証はまだ守られている |
 | `ApiAdmissionSheddingInteractiveAuth` | 対話的な認証まで捨てている。縮退の最終ステージであり、`SLO-PRIMARY-ERRORS` と `SLO-OAUTH2-AVAILABILITY` はこの時点で失われている |
-| `ApiAdmissionUnclassifiedRoute` | 優先度クラスの無い経路が配信されている。縮退の順序がその経路に及ばない |
+| `ApiAdmissionUnclassifiedRoute` | 優先度クラスのない経路が配信されている。縮退の順序がその経路に及ばない |
 
 ## 最初に見るもの
 
 1. `http_admission_in_flight_requests` と、`ADMISSION_*` の 3 つの上限を並べる。実行中数がどの上限に張り付いているかで、どのステージにいるかが分かる。
 2. `rate(http_admission_decisions_total{outcome="shed"}[5m])` をクラス別に見る。`management_bulk` だけなら想定内である。
 3. `idmagic:http_request_duration_seconds:p99_5m` を認証系の経路で見る。アドミッションコントロールが効いていれば、ここは劣化していないはずである。効いていなければ、束縛条件は同時実行数ではなく別の場所にある。
-4. API レプリカ数と HorizontalPodAutoscaler の状態を見る。上限 (`maxReplicas`) に張り付いているなら、増やせる余地がもう無い。
+4. API レプリカ数と HorizontalPodAutoscaler の状態を見る。上限 (`maxReplicas`) に張り付いているなら、増やせる余地がもうない。
 
 ## ステージごとの対応
 
@@ -32,7 +32,7 @@ API プロセスは、実行中の要求数が優先度クラスごとの上限�
 - PostgreSQL 側が束縛条件なら、レプリカを増やしても悪化する。接続の待ち時間と `DB_MAX_CONNS` を先に見る。
 - 収まった後、[キャパシティ設計](../design/performance/capacity.md#ロードシェディング順序) のロードシェディング順序に照らして、この事象が [System の設計判断](../modules/system/decisions.md#api-のプレーンを分けない) の再検討条件 (a) に当たるかを判断する。当たるなら記録を残す。
 
-**分類の無い経路が現れた場合。** 経路を足したときに分類を足し忘れている。`TestEveryAssembledRouteDeclaresAPriorityClass` が本来これをデプロイ前に落とす。落ちずにここまで来たなら、その検査が回っていないか、経路の登録が検査の見ている router を通っていない。どちらもデプロイの前に直す問題である。
+**分類のない経路が現れた場合。** 経路を足したときに分類を足し忘れている。`TestEveryAssembledRouteDeclaresAPriorityClass` が本来これをデプロイ前に落とす。落ちずにここまで来たなら、その検査が回っていないか、経路の登録が検査の見ている router を通っていない。どちらもデプロイの前に直す問題である。
 
 ## やってはいけないこと
 

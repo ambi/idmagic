@@ -258,6 +258,7 @@ User と値の有無、ローカルでの上書き、取り込み元の解除と
 
 手順 2 と 3 は何度行っても同じ結果になる。
 冪等でない手順 4 と 5 は、終えるたびに `pending_purge` を進めるので、再実行は終えていない手順から再開する。
+
 再実行するのは、同じ User の完全削除の要求と、Batch の `retention-sweep` である。
 `retention-sweep` は、各テナントで猶予期間を過ぎた `PendingDeletion` の User と、`pending_purge` を持つ Tombstone を探して完全削除し、一人の失敗で残りを止めない。
 

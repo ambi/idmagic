@@ -18,5 +18,6 @@
 - **判断**：ポリシーを独立した Aggregate にしない理由は、[ClaimMappingPolicy を信頼先に埋め込む値オブジェクトにする](decisions.md#claimmappingpolicy-を信頼先に埋め込む値オブジェクトにする)。
 
 `User` の中核の項目（`user_id`、`email`、`name`、`given_name`、`family_name`、`preferred_username`、`email_verified`、ロール）は、テナントの属性定義に現れず、常にソースにできる。
+
 `user_id` は User Aggregate の識別子を指す、プロトコルに依存しない内部の属性キーであり、OIDC の ID Token や UserInfo が発行するクレーム `sub` とは別物である。
 両者の対応付けは `OAuth2` の発行側が行う。

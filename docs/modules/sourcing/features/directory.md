@@ -53,6 +53,7 @@ Connector を再導入して位置を失ったときは、完全な再同期で�
 
 User の属性の対応は SCIM と同じであり、`employee_number` と `department` は User の同名の属性に保存する。
 `on_premises_immutable_id` は、Entra のドメインフェデレーションの sourceAnchor にする値であり、User の同名の組み込みの属性に保存する。SCIM はこの属性を変えない。
+
 取り込んだ User は、パスワードを持たず、メールアドレスを確認済みとし、CSV のインポートが変更しない取り込み元の管理下の User になる。
 
 - **判断**：User を外部の不変 ID で相関し、ユーザー名で既存の User に結び付けない。名前の一致だけで結び付けると、取り込み元の別人が既存のアカウントを乗っ取れるからである。
@@ -462,6 +463,7 @@ Connector の秘密鍵、AD のサービスアカウントの資格情報と利�
 取り込みの実行と対応は、それを作った Connector に属する。
 Connector は、別の Connector の実行へバッチを送れず、別の Connector の対応の User と Group を変えられない。
 外部の不変 ID が同じでも Connector が違えば別の対応であり、別の Connector の User にはユーザー名の衝突として、別の Connector の Group には名前の衝突として失敗する。
+
 Group の所属に加えるのは、同じ Connector の対応を持つ User だけであり、Connector は別の Connector の User と、取り込んでいない User を Group に加えられない。
 
 ## 実現方式
@@ -470,8 +472,10 @@ Group の所属に加えるのは、同じ Connector の対応を持つ User だ
 
 未配信の暗号文、単回の配信と結果は Sourcing の PostgreSQL の配送状態で共有する。
 Connector ごとの投入だけを短い advisory lock で直列化して上限を検査し、取得は `FOR UPDATE SKIP LOCKED` と配信状態の更新で一回に確定する。
+
 取得の確定後に通信が切れた要求は再配送せず、元のログインを失敗させる。
 同じ結果の再送に答えられるよう、結果だけは期限まで保持する。
+
 要求の終了時の回収に加え、取得、投入と既存の保持期間のバッチが期限切れの状態を掃除する。
 API プロセス単位のキューは、本番の別レプリカに接続した Connector へ配送できないため使わない。
 

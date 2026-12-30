@@ -1,7 +1,7 @@
 # 単一ホストの構築と運用
 
-対象は利用者を受け入れる前の新しい GCE 環境である。
-配置と現在の適用状況は[デプロイメントアーキテクチャ](../design/architecture/deployment.md#デプロイプロファイル)、費用と移行判断は[プラットフォーム設計](../design/infrastructure/platform.md#単一ホストの費用)を参照する。
+この手順書は、利用者を受け入れる前の新しい GCE 環境に単一ホストの構成を作り、運用する作業を扱う。
+配置と現在の適用状況は[デプロイメントアーキテクチャ](../design/architecture/deployment.md#デプロイプロファイル)、費用は[プラットフォーム設計の費用](../design/infrastructure/platform.md#費用)、移行の判断は[段階を上がる条件](../design/infrastructure/platform.md#段階を上がる条件)を参照する。
 構成の変更を main に取り込んでから適用する。
 以下の GCP プロジェクト、バケット、ドメインは運用者が指定する。
 
@@ -9,6 +9,7 @@
 
 適用を始めるときに、プロジェクト ID、利用する課金アカウント、OpenTofu の認証情報を用意する。
 コードの編集、イメージのビルド、ローカルの構成検査には GCP のアカウントも CLI も要らない。
+
 運用者にはリソースの作成、API の有効化、IAM の設定に必要な権限が要る。
 SSH を使う運用者には IAP の TCP 転送、Compute の閲覧、OS Admin Login、VM のサービスアカウントの使用権限が要る。
 サービスアカウントの鍵ファイルは作らない。
@@ -60,14 +61,15 @@ mise run single-host-tofu -- environment apply environment.tfplan
 mise run single-host-tofu -- environment plan -var-file=environment.tfvars -detailed-exitcode
 ```
 
-二度目の plan が終了コード 0 で変更なしになることを確認する。
-出力の `public_host`、`external_ip`、`backup_bucket`、`image_repository`、`workload_identity_provider`、`ci_service_account` を記録する。
-GitHub の repository variables に `GCP_PROJECT_ID`、`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_CI_SERVICE_ACCOUNT` を設定する。
-値は OpenTofu の出力に合わせ、GitHub の secrets に GCP の鍵を登録しない。
-公開ジョブは三つの変数が揃ってから実行される。
-設定後の main への push で二つのイメージを公開する。
-レジストリの読み取り権限を持つ運用者の短命トークンで、ジョブ要約の二つのダイジェストを確認する。
-`IDMAGIC_IMAGE` と `FRONTEND_IMAGE` には、ジョブ要約にある完全なイメージ参照を設定する。
+1. 二度目の plan が終了コード 0 で変更なしになることを確認する。
+2. 出力の `public_host`、`external_ip`、`backup_bucket`、`image_repository`、`workload_identity_provider`、`ci_service_account` を記録する。
+3. GitHub の repository variables に `GCP_PROJECT_ID`、`GCP_WORKLOAD_IDENTITY_PROVIDER`、`GCP_CI_SERVICE_ACCOUNT` を設定する。
+   値は OpenTofu の出力に合わせ、GitHub の secrets に GCP の鍵を登録しない。
+4. main へ push し、二つのイメージを公開する。
+   公開ジョブは三つの変数が揃ってから実行される。
+5. レジストリの読み取り権限を持つ運用者の短命トークンで、ジョブ要約の二つのダイジェストを確認する。
+6. `IDMAGIC_IMAGE` と `FRONTEND_IMAGE` には、ジョブ要約にある完全なイメージ参照を設定する。
+
 稼働中、切り戻し先、保存中のバックアップが参照するダイジェストを保持できるまでは、レジストリのクリーンアップを試算だけにする。
 
 ```bash
@@ -131,8 +133,10 @@ mise run single-host -- configure -i "$INVENTORY"
 
 運用端末で `runtime.env.example` を参照し、公開ホスト名、バックアップ専用バケット名、32 桁以上のランダムな 16 進数の DB パスワードを作業ツリー外の 0600 のファイルに保存する。
 同じ保管場所に `mise run generate-data-master-keyset` の出力を保存し、別途オフラインにも保管する。
+
 VM 上のファイルは Ansible が所定の所有者と権限で配置する。
 すでに VM にファイルがあれば同じ内容のときだけ権限を修正する。
+
 パスワード変更と鍵の更新は、DB の資格情報と鍵の復旧手順に合わせて計画する。
 
 ```bash
@@ -159,8 +163,10 @@ mise run single-host -- deploy -i "$INVENTORY" -e "@$RELEASE_VARS"
 Ansible は指定コミットの Compose、スキーマとバックアップ実行ファイルを VM のリリースディレクトリに配置する。
 短命トークンでイメージを取得し、更新の場合は稼働中の DB と鍵を退避してから DB を起動し、毎回新しいコンテナでスキーマを適用する。
 API、worker、frontend を起動し、運用端末から HTTPS で discovery の issuer を照合する。
+
 成功したリリースと一つ前のリリースは `/opt/idmagic/release.json` に記録する。
 スキーマまたは疎通が失敗したら、リリースの受け入れを中止し、VM でコンテナのログを調べる。
+
 すでに旧 cloud-init 方式で稼働しているホストは、DB、マスター鍵、稼働中のリリースを保全し、別途移行手順をレビューする。
 
 ## 初期構築と動作確認
@@ -186,18 +192,26 @@ mise run single-host -- seed -i "$INVENTORY" -e "@$SEED_VARS"
 ```
 
 この操作でファーストパーティークライアントを作る。
-最初の運用者を登録するには、運用端末の安全な場所に `bootstrap-admin.yaml.example` をコピーし、新しい UUID と運用者の利用者名を入れ、専用の初期パスワードを別ファイルに保存する。
-`$SEED_VARS` に二つのファイルの絶対パスを `single_host_seed_manifest` と `single_host_seed_password` で指定し、引数に `--manifest` と `/run/idmagic-seed/bootstrap-admin.yaml` を加える。
-`--mode` を `dry_run` にして同じタスクを実行し、成功後に `apply` に戻して再実行する。
+
+続けて、最初の運用者を登録する。
+
+1. 運用端末の安全な場所に `bootstrap-admin.yaml.example` をコピーし、新しい UUID と運用者の利用者名を入れ、専用の初期パスワードを別ファイルに保存する。
+2. `$SEED_VARS` に二つのファイルの絶対パスを `single_host_seed_manifest` と `single_host_seed_password` で指定し、引数に `--manifest` と `/run/idmagic-seed/bootstrap-admin.yaml` を加える。
+3. `--mode` を `dry_run` にして同じタスクを実行し、成功後に `apply` に戻して再実行する。
+4. `https://<公開ホスト名>/realms/default/admin` に登録した運用者で入れることを確認する。
+
 Ansible は呼び出しごとにファイルを配置し、正常終了と処理失敗のどちらでも取り除く。
-`https://<公開ホスト名>/realms/default/admin` に登録した運用者で入れることを確認する。
 
 `https://<公開ホスト名>/realms/default/.well-known/openid-configuration` の issuer が `https://<公開ホスト名>/realms/default` と一致することを確認する。
-k6 の実行前に、管理コンソールから `default` realm に試験専用の一般利用者を作り、使い捨てのパスワードを設定する。
-試験専用の機密クライアントも作り、認証方式を `client_secret_basic`、グラント種別を `authorization_code, refresh_token, client_credentials`、応答種別を `code` とする。
-リダイレクト URI は `https://<公開ホスト名>/realms/default/callback`、スコープは `openid offline_access` を設定する。
-クライアントに利用者の割り当てを求める設定なら、作成した試験利用者を割り当てる。
-`IDMAGIC_CLIENT_ID`、`IDMAGIC_CLIENT_SECRET`、`IDMAGIC_USERNAME`、`IDMAGIC_PASSWORD`、`IDMAGIC_REDIRECT_URI`、`IDMAGIC_BROWSER_ORIGIN` に、試験利用者とクライアントの値を設定する。
+
+続けて、k6 の実行を準備する。
+
+1. 管理コンソールから `default` realm に試験専用の一般利用者を作り、使い捨てのパスワードを設定する。
+2. 試験専用の機密クライアントも作り、認証方式を `client_secret_basic`、グラント種別を `authorization_code, refresh_token, client_credentials`、応答種別を `code` とする。
+   リダイレクト URI は `https://<公開ホスト名>/realms/default/callback`、スコープは `openid offline_access` を設定する。
+3. クライアントに利用者の割り当てを求める設定なら、作成した試験利用者を割り当てる。
+4. `IDMAGIC_CLIENT_ID`、`IDMAGIC_CLIENT_SECRET`、`IDMAGIC_USERNAME`、`IDMAGIC_PASSWORD`、`IDMAGIC_REDIRECT_URI`、`IDMAGIC_BROWSER_ORIGIN` に、試験利用者とクライアントの値を設定する。
+
 開発用の既知のパスワードを公開環境へ投入しない。
 次の k6 は、Docker を使える手元のリポジトリで、`PUBLIC_HOST` を設定して実行する。
 
@@ -233,6 +247,7 @@ mise run single-host -- restore -i "$INVENTORY" -e "single_host_restore_archive=
 ダンプのチェックサムを照合し、内部ネットワークと一時ストレージを持つ空 DB `idmagic_restore` に戻す。
 保存したイメージと鍵で整合性を確認し、試験終了後に試験用 DB と VM 上の復元ファイルを消す。
 整合性検査だけでは実際の復号は保証できないため、鍵を使うデータの代表例の照合も行う。
+
 本番の切り替えでは、まず隔離した永続 DB へ同じ試験を行い、業務データと削除済み個人データの扱いを確認してから接続先を切り替える。
 既存の DB を上書きしない。
 
@@ -251,21 +266,27 @@ mise run single-host -- rollback -i "$INVENTORY"
 更新が成功した後に実行すると、一つ前のリリースへ戻す。
 初回デプロイが失敗した場合は、原因を直してデプロイをやり直す。
 更新が中断した状態では、デプロイかロールバックを完了してからバックアップ、保守バッチ、seed を再開する。
+
 端末や SSH が途中で切れた場合は、運用者全員の Ansible 実行が終わり、VM に起動中の Compose 操作がないことを確かめる。
 そのうえで、残留した `/run/lock/idmagic-operation` が空なら `sudo rmdir /run/lock/idmagic-operation` で解放し、デプロイまたはロールバックを再実行する。
 `/opt/idmagic/deploy-pending` は疎通に成功した playbook が消す。
+
 強制中断した隔離復元では `/var/lib/idmagic/restore.*` に鍵とダンプが残り得るため、動作が止まったことを確認して除去する。
 強制中断した管理者 seed では `/etc/idmagic/seed/` に残った入力ファイルも除去する。
+
 ロールバックではスキーマ適用を省き、DB のボリュームを保持する。
 スキーマと互換性がない場合はイメージの後退を中止し、隔離 DB での復元と移行を計画する。
+
 VM とディスクとバケットは削除保護があるため、廃止時はバックアップの保管と復元を確認する別の作業で扱う。
 
 ## OS 更新と検証環境の記録
 
 運用者はメンテナンス時間内にバックアップの成功を確認し、IAP 経由で Ubuntu のパッケージ更新候補を確認する。
 通常のホスト再適用は不足パッケージの導入と設定の修正を行う。
+
 OS の更新が必要なら運用者が `sudo apt-get update` と `sudo apt-get upgrade` を実行し、`/var/run/reboot-required` または更新内容に応じて `sudo systemctl reboot` を行う。
 再起動後は同じ inventory でホストの構成を再適用し、Docker、timer、HTTPS と DB データおよび Caddy の証明書の保持を確認する。
+
 VM を交換する場合は保持した起動ディスクをレビュー済みの OpenTofu plan で接続し、同じ確認を行う。
 ディスクを失った場合は専用バケットのバックアップを隔離環境で復元してから切り替える。
 
